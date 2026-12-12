@@ -84,11 +84,17 @@ fn pluie_slows_a_rocky_route_through_the_grip() {
 }
 
 #[test]
-fn chaud_slows_through_the_heat_drift_only_after_15_min() {
-    // Flat at 2 000 m, Chaud: ≈ 25,8 °C, drift × 1,56.
+fn chaud_slows_through_the_heat_hr_then_the_heat_drift() {
+    // Flat at 2 000 m, Chaud: ≈ 25,8 °C, drift × 1,56. Passe réalisme: the
+    // direct heat effect on the HR (+0,8 bpm/°C above 21 °C) acts from the
+    // start — at a constant zone the runner slows a little before 15 min,
+    // then the drift adds to it.
     let short_n = run(2.0, 0.0, 2_000.0, Surface::Normal, None);
     let short_h = run(2.0, 0.0, 2_000.0, Surface::Normal, Some(ScenarioId::Chaud));
-    assert_eq!(short_n, short_h, "no drift before 15 min");
+    assert!(
+        short_h > short_n && short_h < short_n * 1.08,
+        "heat HR only before 15 min: {short_n} → {short_h}"
+    );
     let long_n = run(14.0, 0.0, 2_000.0, Surface::Normal, None);
     let long_h = run(14.0, 0.0, 2_000.0, Surface::Normal, Some(ScenarioId::Chaud));
     println!(
@@ -131,7 +137,9 @@ fn metabolic_power_is_unchanged_by_the_weather() {
         assert_eq!(r.hr_model, base.hr_model, "{id:?}");
         assert_eq!(r.glycogen_g, base.glycogen_g, "{id:?}");
         if id == ScenarioId::Chaud {
-            assert!(r.hr > base.hr);
+            // Drift and the direct heat effect, on the HR only.
+            assert!(r.hr_target > base.hr_target);
+            assert!(r.thermal_hr_bpm > 0.0);
         } else {
             assert_eq!(r, base, "{id:?}");
         }

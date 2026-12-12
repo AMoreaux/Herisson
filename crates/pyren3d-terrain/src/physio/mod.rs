@@ -33,6 +33,13 @@
 //! * [`materiel_ui`]: US-34, the « Matériel technique » section, the HUD
 //!   line, the pills, bilan rows.
 //!
+//! Passe réalisme physiologique: HR kinetics (rise τ = 40 s, bi-exponential
+//! recovery, micro-variability, terrain coupling), direct heat effect on
+//! the HR, intensity-weighted drift ([`model`]); progressive carbohydrate
+//! absorption, gut queue and « Digestion chargée », capped autoplay plan
+//! ([`sac`]); cold-recalibrated `g_T` and gastric water reservoir
+//! ([`hydratation`]); muscular fatigue from the eccentric D− ([`model`]).
+//!
 //! Nothing here is ever broadcast by the multiplayer (US-24).
 
 pub mod compare;
@@ -45,6 +52,8 @@ pub mod model;
 pub mod params;
 pub mod points_eau;
 pub mod profile;
+#[cfg(test)]
+mod realisme_tests;
 pub mod realiste_ui;
 pub mod sac;
 pub mod sac_ui;

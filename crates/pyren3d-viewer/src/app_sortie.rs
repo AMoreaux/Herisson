@@ -1850,9 +1850,45 @@ impl App {
     }
 
     /// The Sac's plan, g/h (the planned duration typed, or the route's).
+    /// Passe réalisme: capped at the physiological caps and 0 for a short
+    /// run (`autoplay_plan_g_h`) — no more « Sac vide » after 13 min.
     pub(super) fn sac_plan_g_h(&self, sac: &pyren3d_terrain::physio::sac::Sac) -> Option<f64> {
         let duration = self.sac.route_s.map(|s| s / 3_600.0).or(sac.duree_prevue_h);
-        pyren3d_terrain::physio::sac::planned_g_per_h(sac.carbs_g(), duration)
+        pyren3d_terrain::physio::sac::autoplay_plan_g_h(
+            &Params::v1().alimentation,
+            sac.carbs_g(),
+            duration,
+            sac.has_multi(),
+        )
+    }
+
+    /// Passe réalisme: the ghost's physiology for `pyren3dPhysioInfo`
+    /// (`null` without a ghost run).
+    pub(super) fn ghost_physio_json(&self) -> serde_json::Value {
+        let Some(run) = self.sortie.ghost.as_ref().and_then(|g| g.run.as_ref()) else {
+            return serde_json::Value::Null;
+        };
+        let s = &run.sortie;
+        match s.last_readout.as_ref() {
+            Some(r) => {
+                let mut v = s.rt.physio_info(r, s.plan_target_g_h());
+                if let Some(o) = v.as_object_mut() {
+                    o.insert("clockS".into(), s.clock_s.into());
+                    o.insert("done".into(), run.done.into());
+                    o.insert(
+                        "sacEmptyAlerts".into(),
+                        s.alerts
+                            .iter()
+                            .filter(|a| a.kind == pyren3d_terrain::sortie::sim::AlertKind::SacEmpty)
+                            .count()
+                            .into(),
+                    );
+                    o.insert("portionsEaten".into(), s.rt.fuel.portions.into());
+                }
+                v
+            }
+            None => serde_json::json!({ "clockS": s.clock_s, "done": run.done }),
+        }
     }
 
     /// The summary and the file (size, points) of a finished run.

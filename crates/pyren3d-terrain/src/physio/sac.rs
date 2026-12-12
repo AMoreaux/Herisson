@@ -4,11 +4,15 @@
 //! the account row and the intake used by the US-27 badge. Pure, native.
 //!
 //! **Absorption (parameters `alimentation` of `modele-physio.v1.json`).**
-//! Eating one portion puts its carbohydrates `g` in a gut pool. A portion is
-//! available `τ = delai_absorption_s` (15 min, hypothesis) after it was
-//! eaten. Available carbohydrates leave the pool at most at the availability
-//! caps (hypothesis built on the published landmarks, Jeukendrup 2014;
-//! Thomas, Erdman and Burke 2016, ACSM):
+//! Eating one portion puts its carbohydrates `g` in a gut pool. Passe
+//! réalisme ([`passed_share`], `notes.alimentation_courbe`): nothing of a
+//! portion passes before 5 min, its passing rate ramps up linearly until
+//! 15 min then stays constant until all has passed, after
+//! `1 200 s + 20 s/g` bounded to 30–45 min (closed form, exact whatever the
+//! step). What has passed leaves the pool at most at the availability caps
+//! (hypothesis built on the published landmarks, Jeukendrup 2014; Thomas,
+//! Erdman and Burke 2016, ACSM); the rest waits in the gut (« Digestion
+//! chargée » above `seuil_digestion_g`, [`Fuel::digestion_loaded`]):
 //! * 60 g/h (`plafond_glucose_g_h`) in total for glucose-only portions, and
 //!   for every portion before the threshold;
 //! * 90 g/h (`plafond_multi_g_h`) in total once the session lasted 2,5 h
@@ -556,6 +560,57 @@ pub fn planned_g_per_h(carbs_g: f64, duration_h: Option<f64>) -> Option<f64> {
     (carbs_g > 0.0).then(|| carbs_g / h)
 }
 
+/// Passe réalisme: the intake the autoplay and the ghost aim at, g/h, for
+/// `carbs_g` packed and a run of `duration_h` (`notes.alimentation_plan`):
+/// `min(carbs / duration, cap)`, the cap being 0 below `plan_court_h`
+/// (45 min), `plan_moyen_g_h` (30 g/h) below `plan_moyen_h` (1 h 15), 60 g/h
+/// beyond, 90 g/h from `seuil_multi_h` (2,5 h) with glucose + fructose
+/// portions. `None`: no plan (nothing packed, no duration, or too short).
+/// Fixes the « Sac vide » of short runs (the whole Sac divided by 10 min).
+pub fn autoplay_plan_g_h(
+    a: &Alimentation,
+    carbs_g: f64,
+    duration_h: Option<f64>,
+    multi: bool,
+) -> Option<f64> {
+    let h = duration_h.filter(|h| *h > 0.0 && h.is_finite())?;
+    if !(carbs_g > 0.0 && carbs_g.is_finite()) {
+        return None;
+    }
+    let cap = if h < a.plan_court_h {
+        0.0
+    } else if h < a.plan_moyen_h {
+        a.plan_moyen_g_h.min(a.plafond_glucose_g_h)
+    } else if multi && h >= a.seuil_multi_h {
+        a.plafond_multi_g_h
+    } else {
+        a.plafond_glucose_g_h
+    };
+    let g = (carbs_g / h).min(cap);
+    (g > 0.0).then_some(g)
+}
+
+/// Share of a portion of `g` grams passed (available to absorb) `since_s`
+/// seconds after it was eaten (passe réalisme): 0 before
+/// `absorption_debut_s`, quadratic during the ramp to `absorption_pic_s`,
+/// then linear until 1.
+pub fn passed_share(a: &Alimentation, g: f64, since_s: f64) -> f64 {
+    let t0 = a.absorption_debut_s.max(0.0);
+    let t1 = a.absorption_pic_s.max(t0);
+    let total = (a.absorption_duree_base_s + a.absorption_duree_par_g_s * g.max(0.0))
+        .clamp(a.absorption_duree_min_s, a.absorption_duree_max_s)
+        .max(t1 + 1.0);
+    // Rate r on the plateau: ramp area r (t1 − t0) / 2 + r (total − t1) = 1.
+    let r = 1.0 / (0.5 * (t1 - t0) + (total - t1));
+    if since_s <= t0 {
+        0.0
+    } else if since_s <= t1 {
+        r * (since_s - t0).powi(2) / (2.0 * (t1 - t0).max(1e-9))
+    } else {
+        (r * (0.5 * (t1 - t0) + (since_s - t1))).min(1.0)
+    }
+}
+
 /// The US-27 badge: a constant intake `min(60 g/h, carbs / duration)`,
 /// starting after the absorption delay (see [`super::estimate::estimate_with_intake`]).
 pub fn estimate_intake_g_per_h(a: &Alimentation, carbs_g: f64, duration_s: f64) -> f64 {
@@ -568,10 +623,22 @@ pub fn estimate_intake_g_per_h(a: &Alimentation, carbs_g: f64, duration_s: f64) 
 /// One portion in the gut.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pending {
-    /// Session time when it becomes available, s.
-    ready_at_s: f64,
+    /// Session time when it was eaten, s.
+    eaten_at_s: f64,
+    /// Its carbohydrates, g.
+    g: f64,
+    /// Passed so far (available to absorb, or absorbed), g.
+    passed_g: f64,
+    /// Not absorbed yet, g.
     left_g: f64,
     multi: bool,
+}
+
+impl Pending {
+    /// Passed and waiting for the absorption caps, g.
+    fn ready_g(&self) -> f64 {
+        (self.left_g - (self.g - self.passed_g)).max(0.0)
+    }
 }
 
 /// What the run carries of one article (the run's stock, not the saved
@@ -693,23 +760,28 @@ impl Fuel {
         self.pool.iter().map(|p| p.left_g).sum()
     }
 
-    /// Of which still within the 15 min delay.
+    /// Of which not passed yet (still on its absorption curve).
     pub fn waiting_g(&self) -> f64 {
-        self.pool
-            .iter()
-            .filter(|p| p.ready_at_s > self.clock_s)
-            .map(|p| p.left_g)
-            .sum()
+        self.pool.iter().map(|p| (p.g - p.passed_g).max(0.0)).sum()
+    }
+
+    /// Passe réalisme: « Digestion chargée » — more than `seuil_digestion_g`
+    /// eaten and not absorbed yet.
+    pub fn digestion_loaded(&self, a: &Alimentation) -> bool {
+        self.pending_g() > a.seuil_digestion_g
     }
 
     /// Eats one portion of `g` grams now.
-    pub fn eat_grams(&mut self, a: &Alimentation, g: f64, kind: CarbKind) {
+    /// (`_a`: the absorption curve is read at each tick, passe réalisme.)
+    pub fn eat_grams(&mut self, _a: &Alimentation, g: f64, kind: CarbKind) {
         self.portions += 1;
         if !(g > 0.0 && g.is_finite()) {
             return;
         }
         self.pool.push(Pending {
-            ready_at_s: self.clock_s + a.delai_absorption_s,
+            eaten_at_s: self.clock_s,
+            g,
+            passed_g: 0.0,
             left_g: g,
             multi: kind.multi(),
         });
@@ -765,10 +837,13 @@ impl Fuel {
             return 0.0;
         }
         let multi_ok = t0 >= a.seuil_multi_h * 3_600.0;
-        let any_multi = self
-            .pool
-            .iter()
-            .any(|p| p.multi && p.ready_at_s < t1 && p.left_g > 0.0);
+        // Passe réalisme: what each portion has passed by the end of the
+        // step (closed form).
+        for p in &mut self.pool {
+            let share = passed_share(a, p.g, t1 - p.eaten_at_s);
+            p.passed_g = p.passed_g.max(p.g * share).min(p.g);
+        }
+        let any_multi = self.pool.iter().any(|p| p.multi && p.ready_g() > 0.0);
         let cap = if multi_ok && any_multi {
             a.plafond_multi_g_h
         } else {
@@ -778,17 +853,17 @@ impl Fuel {
         let mut glucose = a.plafond_glucose_g_h * dt / 3_600.0;
         let mut absorbed = 0.0;
         for p in &mut self.pool {
-            if p.ready_at_s >= t1 || total <= 0.0 {
+            let ready = p.ready_g();
+            if ready <= 0.0 || total <= 0.0 {
                 continue;
             }
-            let window = ((t1 - p.ready_at_s.max(t0)) / dt).clamp(0.0, 1.0);
             let fast = p.multi && multi_ok;
             let own = if fast {
                 a.plafond_multi_g_h
             } else {
                 a.plafond_glucose_g_h
             };
-            let mut take = p.left_g.min(total).min(own * dt / 3_600.0 * window);
+            let mut take = ready.min(total).min(own * dt / 3_600.0);
             if !fast {
                 take = take.min(glucose);
                 glucose -= take;
@@ -1036,31 +1111,138 @@ mod tests {
         max
     }
 
+    /// Passe réalisme: nothing before 5 min, a ramp until 15 min, a gel of
+    /// 25 g fully passed after 30 min (no more all-or-nothing at 15 min).
     #[test]
-    fn nothing_is_absorbed_during_the_first_15_min() {
+    fn nothing_is_absorbed_during_the_first_5_min_then_progressively() {
         let mut f = Fuel::default();
         f.eat_grams(a(), 25.0, CarbKind::Glucose);
-        assert_eq!(run(&mut f, 900), 0.0);
+        assert_eq!(run(&mut f, 300), 0.0);
         assert_eq!(f.absorbed_g, 0.0);
         assert_eq!(f.pending_g(), 25.0);
-        assert_eq!(f.waiting_g(), 0.0, "available now");
-        assert!(f.tick(a(), 1.0) > 0.0);
+        assert_eq!(f.waiting_g(), 25.0, "nothing passed yet");
+        // At 10 min: started, well below the cap.
+        let r10 = run(&mut f, 300);
+        assert!(r10 > 0.0 && r10 < 60.0, "{r10}");
+        let at10 = f.absorbed_g;
+        assert!(at10 > 0.5 && at10 < 5.0, "{at10}");
+        // At 15 min the ramp is over; the gel has passed after 30 min.
+        run(&mut f, 300);
+        let at15 = f.absorbed_g;
+        assert!(at15 > at10 && at15 < 12.5, "{at15}");
+        assert!((passed_share(a(), 25.0, 1_800.0) - 1.0).abs() < 1e-12);
+        assert!(passed_share(a(), 25.0, 1_799.0) < 1.0);
+        run(&mut f, 1_500);
+        assert!(f.waiting_g() < 1e-9);
+        assert!((f.absorbed_g + f.pending_g() - 25.0).abs() < 1e-9);
+        run(&mut f, 900);
+        assert!(f.pending_g() < 1e-9);
+        assert!((f.absorbed_g - 25.0).abs() < 1e-9);
     }
 
+    /// The curve: 30 min for 25 g, 40 min for 60 g, 45 min at most;
+    /// continuous and increasing.
+    #[test]
+    fn absorption_curve_by_mass() {
+        let done = |g: f64| {
+            (0..=4_000)
+                .find(|&t| passed_share(a(), g, f64::from(t)) >= 1.0 - 1e-12)
+                .unwrap()
+        };
+        assert_eq!(done(25.0), 1_800);
+        assert_eq!(done(60.0), 2_400);
+        assert_eq!(done(150.0), 2_700);
+        for g in [10.0, 25.0, 60.0, 120.0] {
+            let mut last = 0.0;
+            for t in 0..=3_000 {
+                let x = passed_share(a(), g, f64::from(t));
+                assert!(x >= last - 1e-12 && (x - last) < 0.01, "{g} {t}");
+                last = x;
+            }
+            assert_eq!(passed_share(a(), g, 300.0), 0.0);
+        }
+    }
+
+    /// Beyond the absorption cap the carbohydrates wait in the gut (not
+    /// lost, not teleported): « Digestion chargée » above 80 g.
     #[test]
     fn rate_capped_at_60_and_pool_conserved() {
         let mut f = Fuel::default();
         for _ in 0..4 {
             f.eat_grams(a(), 40.0, CarbKind::Glucose);
         }
+        assert!(f.digestion_loaded(a()), "160 g at once");
         let max = run(&mut f, 3_600);
         assert!((max - 60.0).abs() < 1e-9, "{max}");
-        // 45 min at 60 g/h after the 15 min delay.
-        assert!((f.absorbed_g - 45.0).abs() < 1e-6, "{}", f.absorbed_g);
+        // Under 60 g in the first hour (the ramp), more than 45 (old 15 min
+        // all-or-nothing delay).
+        assert!(
+            f.absorbed_g > 45.0 && f.absorbed_g < 60.0,
+            "{}",
+            f.absorbed_g
+        );
         assert!((f.eaten_g - (f.absorbed_g + f.pending_g())).abs() < 1e-6);
+        assert!(f.waiting_g() < 1e-9, "all passed: the rest is queued");
+        assert!(f.pending_g() > 100.0 && f.digestion_loaded(a()));
         run(&mut f, 3 * 3_600);
         assert!(f.pending_g() < 1e-9);
+        assert!(!f.digestion_loaded(a()));
         assert!((f.absorbed_g - 160.0).abs() < 1e-6);
+    }
+
+    /// The step does not change the result (closed-form curve, linear
+    /// caps): 1 s, 7 s and 60 s steps agree.
+    #[test]
+    fn absorption_is_dt_independent() {
+        let absorbed = |dt: f64| {
+            let mut f = Fuel::default();
+            f.eat_grams(a(), 30.0, CarbKind::Glucose);
+            f.eat_grams(a(), 45.0, CarbKind::Glucose);
+            let mut t = 0.0;
+            let mut marks = Vec::new();
+            while t < 5_400.0 - 1e-9 {
+                f.tick(a(), dt);
+                t += dt;
+                if (t % 1_260.0).abs() < 1e-6 {
+                    marks.push(f.absorbed_g);
+                }
+            }
+            (marks, f.absorbed_g)
+        };
+        let (m1, a1) = absorbed(1.0);
+        let (m7, a7) = absorbed(7.0);
+        let (m60, a60) = absorbed(60.0);
+        assert!((a1 - 75.0).abs() < 1e-6 && (a7 - 75.0).abs() < 1e-6 && (a60 - 75.0).abs() < 1e-6);
+        for k in 0..m1.len().min(m7.len()) {
+            assert!((m1[k] - m7[k]).abs() < 1.0, "{k}: {} vs {}", m1[k], m7[k]);
+        }
+        for k in 0..m1.len().min(m60.len()) {
+            assert!((m1[k] - m60[k]).abs() < 2.0, "{k}: {} vs {}", m1[k], m60[k]);
+        }
+    }
+
+    /// Passe réalisme, the « Sac vide » bug: 200 g packed for a 10 min run
+    /// used to give a plan of 1 200 g/h (8 gels in 13 min).
+    #[test]
+    fn autoplay_plan_is_capped_and_zero_for_short_runs() {
+        let old = planned_g_per_h(200.0, Some(10.0 / 60.0)).unwrap();
+        assert!((old - 1_200.0).abs() < 1e-9, "the old plan");
+        assert_eq!(
+            autoplay_plan_g_h(a(), 200.0, Some(10.0 / 60.0), false),
+            None
+        );
+        assert_eq!(autoplay_plan_g_h(a(), 200.0, Some(0.7), true), None);
+        // 1 h: at most 30 g/h.
+        assert_eq!(autoplay_plan_g_h(a(), 200.0, Some(1.0), false), Some(30.0));
+        assert_eq!(autoplay_plan_g_h(a(), 20.0, Some(1.0), false), Some(20.0));
+        // 4 h: at most 60, 90 only with glucose + fructose.
+        assert_eq!(autoplay_plan_g_h(a(), 400.0, Some(4.0), false), Some(60.0));
+        assert_eq!(autoplay_plan_g_h(a(), 400.0, Some(4.0), true), Some(90.0));
+        assert_eq!(autoplay_plan_g_h(a(), 160.0, Some(4.0), true), Some(40.0));
+        // 2 h with glucose + fructose: below 2,5 h, 60.
+        assert_eq!(autoplay_plan_g_h(a(), 400.0, Some(2.0), true), Some(60.0));
+        assert_eq!(autoplay_plan_g_h(a(), 0.0, Some(4.0), false), None);
+        assert_eq!(autoplay_plan_g_h(a(), 100.0, None, false), None);
     }
 
     #[test]

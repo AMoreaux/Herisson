@@ -112,6 +112,10 @@ pub fn gauges(r: &Readout, target: u8, asked: u8, boost: bool, paused: bool) -> 
     if r.drift > 0.005 {
         sub.push(format!("dérive +{:.0}\u{202f}%", (r.drift * 100.0).round()));
     }
+    // Passe réalisme: the direct heat effect on the HR.
+    if r.thermal_hr_bpm >= 1.0 {
+        sub.push(format!("chaleur +{:.0}", r.thermal_hr_bpm));
+    }
     if boost {
         sub.push(format!("relance Z{asked}"));
     }
@@ -395,7 +399,10 @@ mod tests {
             m_tech: 1.0,
             moving: true,
         };
-        e.instant(&e.start(), e.reference_effort(), at, &Modifiers::default())
+        // Passe réalisme: a steady HR (a run starts at rest).
+        let mut s = e.start();
+        e.settle(&mut s, e.reference_effort(), at, &Modifiers::default());
+        e.instant(&s, e.reference_effort(), at, &Modifiers::default())
     }
 
     #[test]

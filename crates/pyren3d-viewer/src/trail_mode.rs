@@ -58,12 +58,18 @@ thread_local! {
     static SCRUBBING: Cell<bool> = const { Cell::new(false) };
     static SUB: Cell<SubMode> = const { Cell::new(SubMode::Replay) };
     static REALISTE_INFO: RefCell<String> = RefCell::new(String::from("{\"active\":false}"));
+    static PHYSIO_INFO: RefCell<String> = RefCell::new(String::from("{\"active\":false}"));
     static OVERLAYS: RefCell<(String, String)> = const { RefCell::new((String::new(), String::new())) };
 }
 
 /// `pyren3dRealisteInfo()` (never broadcast).
 pub fn publish_realiste_info(json: String) {
     REALISTE_INFO.with(|i| *i.borrow_mut() = json);
+}
+
+/// Passe réalisme: `pyren3dPhysioInfo()` (JSON text, never broadcast).
+pub fn publish_physio_info(json: String) {
+    PHYSIO_INFO.with(|i| *i.borrow_mut() = json);
 }
 
 /// The Réaliste overlays (US-26): the pause card and the bilan /
@@ -428,6 +434,12 @@ pub fn wire(document: &web_sys::Document) {
     // step, possibly several simulated steps per frame.
     let info = Closure::<dyn FnMut() -> String>::new(|| REALISTE_INFO.with(|i| i.borrow().clone()));
     let _ = js_sys::Reflect::set(&window, &"pyren3dRealisteInfo".into(), info.as_ref());
+    info.forget();
+    // Passe réalisme: `pyren3dPhysioInfo()` (JSON text): HR kinetics, heat,
+    // drift, digestion, stomach, sweat, muscular fatigue of the live run
+    // and of the ghost.
+    let info = Closure::<dyn FnMut() -> String>::new(|| PHYSIO_INFO.with(|i| i.borrow().clone()));
+    let _ = js_sys::Reflect::set(&window, &"pyren3dPhysioInfo".into(), info.as_ref());
     info.forget();
     let end = Closure::<dyn FnMut()>::new(|| push(TrailAction::EndSession));
     let _ = js_sys::Reflect::set(&window, &"pyren3dRealisteEnd".into(), end.as_ref());

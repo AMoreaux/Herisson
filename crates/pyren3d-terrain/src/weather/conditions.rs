@@ -298,6 +298,7 @@ pub fn physio_modifiers(base: Modifiers, c: Option<&Conditions>) -> Modifiers {
         ambient_c: Some(c.t_c),
         wind_mps: Some(c.wind_mps),
         drift_scale: (c.drift_scale != 1.0).then_some(c.drift_scale),
+        apparent_c: Some(c.apparent_c),
         ..base
     }
 }

@@ -318,6 +318,12 @@ pub enum EventKind {
     RefugeUnverified {
         refuge: String,
     },
+    /// Passe réalisme « Digestion chargée »: more carbohydrates eaten than
+    /// the gut absorbs (a light event, no pause).
+    Digestion {
+        /// Eaten and not absorbed yet, g.
+        g: f64,
+    },
     // Game events (not part of the simulation: they depend on how the run
     // was played, not on its states).
     Start {
@@ -599,6 +605,8 @@ struct Watch {
     cold: bool,
     cold_alerted: bool,
     sac_empty: bool,
+    /// Passe réalisme: « Digestion chargée » in progress.
+    digestion: bool,
     sunset: bool,
     /// Water points of the route already passed.
     water_done: usize,
@@ -673,6 +681,10 @@ pub struct Sortie {
     /// Souffle is empty (by hand and, as the player's explicit choice, in
     /// the autoplay; the policies never set it).
     pub relance: bool,
+    /// Passe réalisme: the readout of the last step (`pyren3dPhysioInfo`).
+    pub last_readout: Option<crate::physio::model::Readout>,
+    /// Passe réalisme: the physiology figures of the bilan (maxima, end).
+    pub physio: super::bilan::PhysioBilan,
     watch: Watch,
     params: &'static Params,
 }
@@ -716,6 +728,8 @@ impl Sortie {
             weather_frozen: false,
             refuges: RefugeRun::default(),
             relance: false,
+            last_readout: None,
+            physio: super::bilan::PhysioBilan::default(),
             watch: Watch::default(),
             params,
         }
@@ -1062,10 +1076,52 @@ impl Sortie {
         }
     }
 
-    /// The next portion of the Sac's plan, if any is due now: `(item, g)`.
-    fn eat_due(&self) -> Option<Result<usize, ()>> {
+    /// Passe réalisme: the intake the policy aims at now, g/h — the Sac's
+    /// plan capped at the absorption caps (60 g/h; 90 g/h after 2,5 h with
+    /// glucose + fructose portions left). `None`: no plan.
+    pub fn plan_target_g_h(&self) -> Option<f64> {
+        let a = &self.params.alimentation;
         let plan = self.setup.plan_g_h.filter(|g| *g > 0.0)?;
-        let due_g = plan * f64::from(self.clock_s) / 3_600.0;
+        let multi = f64::from(self.clock_s) >= a.seuil_multi_h * 3_600.0
+            && self
+                .rt
+                .fuel
+                .stock
+                .iter()
+                .any(|s| s.left > 0 && s.kind.multi());
+        Some(plan.min(if multi {
+            a.plafond_multi_g_h
+        } else {
+            a.plafond_glucose_g_h
+        }))
+    }
+
+    /// The next portion of the Sac's plan, if any is due now: `(item, g)`.
+    /// Passe réalisme: the plan is capped at the absorption caps (60 g/h,
+    /// 90 g/h after 2,5 h with glucose + fructose portions left), and
+    /// nothing is eaten while the digestion is loaded.
+    fn eat_due(&self) -> Option<Result<usize, ()>> {
+        let a = &self.params.alimentation;
+        let plan = self.setup.plan_g_h.filter(|g| *g > 0.0)?;
+        if self.rt.fuel.digestion_loaded(a) {
+            return None;
+        }
+        // The grams due: the capped rate integrated over the run (60 g/h
+        // up to 2,5 h, then up to 90 g/h with glucose + fructose left), so
+        // the higher cap never makes the policy catch up in a burst.
+        let t_h = f64::from(self.clock_s) / 3_600.0;
+        let early = plan.min(a.plafond_glucose_g_h);
+        let multi = self
+            .rt
+            .fuel
+            .stock
+            .iter()
+            .any(|s| s.left > 0 && s.kind.multi());
+        let due_g = if multi && t_h > a.seuil_multi_h {
+            early * a.seuil_multi_h + plan.min(a.plafond_multi_g_h) * (t_h - a.seuil_multi_h)
+        } else {
+            early * t_h
+        };
         let next = self
             .rt
             .fuel
@@ -1278,6 +1334,9 @@ impl Sortie {
             dt,
         });
         self.clock_s += 1;
+        self.last_readout = Some(frame.readout);
+        let plan = self.plan_target_g_h();
+        self.physio.track(&self.rt, &frame.readout, plan);
         if self.relance && self.rt.state.souffle_empty {
             self.relance = false;
             out.relance_ended = true;
@@ -1666,6 +1725,13 @@ impl Sortie {
             }
         }
         self.watch.low = low;
+        // Passe réalisme: « Digestion chargée » (an event, never a pause).
+        let digestion = self.rt.fuel.digestion_loaded(&p.alimentation);
+        if digestion && !self.watch.digestion {
+            let g = self.rt.fuel.pending_g();
+            self.push(EventKind::Digestion { g });
+        }
+        self.watch.digestion = digestion;
         // Fluid balance and flasks (US-29).
         let (dehydrated, flasks) =
             self.rt

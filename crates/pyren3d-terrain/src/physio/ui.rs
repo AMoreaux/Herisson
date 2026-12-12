@@ -523,6 +523,14 @@ pub fn readout_line(
     if r.refuel_needed {
         parts.push("Réserves basses".to_string());
     }
+    // Passe réalisme: the muscular fatigue, once it shows (≥ 1 %).
+    if r.muscle_fatigue >= 0.01 {
+        parts.push(format!(
+            "fatigue musculaire {:.0}\u{202f}% (+{}\u{202f}% de coût)",
+            r.muscle_fatigue * 100.0,
+            format!("{:.1}", r.economy_penalty * 100.0).replace('.', ",")
+        ));
+    }
     parts.join(" · ")
 }
 
@@ -702,6 +710,8 @@ mod tests {
             m_tech: 1.2,
             moving: true,
         };
+        // Passe réalisme: a steady HR (a run starts at rest).
+        e.settle(&mut s, e.reference_effort(), at, &Default::default());
         let r = e.step(&mut s, e.reference_effort(), at, &Default::default(), 0.016);
         let cells = readout_cells(&r);
         assert!(cells[0].ends_with("marche"), "{}", cells[0]);
