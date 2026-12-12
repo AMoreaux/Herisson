@@ -10,6 +10,21 @@
 //! * `VO2max_alt = VO2max × (1 − 0,063 × h / 1 000)` (Wehrlin and Hallén 2006);
 //! * `Ė = VO2_cible × 20,9 / 60` (W/kg), `v = Ė / (C(i) × m_tech)`;
 //! * `FC = FC_repos + %VO2R × (FCmax − FC_repos)` (Swain and Leutholtz 1997).
+//!
+//! **Passe réalisme** (parameters `fc_cinetique`, `fc_chaleur`,
+//! `fatigue_musculaire`, `drift.poids_*`; every update is an exact
+//! exponential or a linear accumulation, so the result does not depend on
+//! the step `dt`, and nothing is random):
+//! * the formula above is the **target** HR ([`Readout::hr_target`], with
+//!   the drift, the direct heat effect and a transient terrain offset); the
+//!   displayed HR follows it in two compartments (60 % fast, 40 % slow)
+//!   rising together with τ = 40 s and recovering with τ = 25 s and 6 min
+//!   (bi-exponential recovery), plus a ±1,5 bpm deterministic
+//!   micro-variability while moving, bounded to `[FC_repos, FCmax]`;
+//! * standing, the VO2 returns to rest exponentially (τ = 30 s);
+//! * the drift clock is the moving time weighted by the intensity;
+//! * a muscular fatigue gauge (equivalent eccentric D−) adds an energy
+//!   surcharge on climbs and the flat and lowers the descent cap.
 
 use super::params::{Params, Poly5};
 use crate::trails::Difficulty;
@@ -151,19 +166,39 @@ pub fn speed_for_power_with(
     walk_only: bool,
     v_max: Option<f64>,
 ) -> Speed {
+    speed_for_power_fatigued(p, e, slope, m_tech, previous, walk_only, v_max, 0.0, 0.0)
+}
+
+/// [`speed_for_power_with`] with the passe réalisme muscular fatigue: the
+/// cost multiplied by `1 + economy` and the descent cap `5 m/s / m_tech`
+/// multiplied by `1 − cap_cut` (a gear cap `v_max` replaces it unchanged).
+/// `(0, 0)`: exactly [`speed_for_power_with`].
+#[allow(clippy::too_many_arguments)]
+pub fn speed_for_power_fatigued(
+    p: &Params,
+    e: f64,
+    slope: f64,
+    m_tech: f64,
+    previous: Option<GaitKind>,
+    walk_only: bool,
+    v_max: Option<f64>,
+    economy: f64,
+    cap_cut: f64,
+) -> Speed {
     let m_tech = m_tech.max(0.5);
+    let k = 1.0 + economy.max(0.0);
     let walk = cost(p, GaitKind::Walk, slope);
     let gait = if walk_only {
         GaitKind::Walk
     } else {
-        choose_gait(p, e / (walk.c * m_tech), previous)
+        choose_gait(p, e / (walk.c * m_tech * k), previous)
     };
     let c = match gait {
         GaitKind::Walk => walk,
         GaitKind::Run => cost(p, GaitKind::Run, slope),
     };
-    let v = e / (c.c * m_tech);
-    let cap = v_max.unwrap_or(p.descent_cap_mps / m_tech);
+    let v = e / (c.c * m_tech * k);
+    let cap = v_max.unwrap_or(p.descent_cap_mps * (1.0 - cap_cut.clamp(0.0, 1.0)) / m_tech);
     Speed {
         v: v.min(cap),
         gait,
@@ -261,9 +296,91 @@ impl Zones {
 }
 
 /// HR drift factor after `t` s of exercise (hypothesis): 0 before 15 min,
-/// then +5 % per 100 min.
+/// then +5 % per 100 min. Passe réalisme: `t` is the intensity-weighted
+/// drift clock ([`PhysioState::drift_load_s`]; equal to the moving time at
+/// the middle of Z2).
 pub fn drift(p: &Params, t: f64) -> f64 {
     ((t - p.drift.delay_s).max(0.0) / 6_000.0) * p.drift.per_100_min
+}
+
+/// Weight of one second of exercise in the drift clock at share `f` of
+/// VO2R (passe réalisme): 1 at the middle of Z2, more in Z3 / Z4.
+pub fn drift_weight(p: &Params, f: f64) -> f64 {
+    super::hydratation::piecewise(&p.drift.poids_vo2r, &p.drift.poids_intensite, f).max(0.0)
+}
+
+/// `1 − exp(−dt / τ)`: the share of a gap closed in `dt` by a first-order
+/// response (exact whatever `dt`).
+pub fn approach(dt: f64, tau: f64) -> f64 {
+    if tau <= 0.0 {
+        1.0
+    } else {
+        1.0 - (-dt / tau).exp()
+    }
+}
+
+/// Direct heat effect on the HR, bpm (passe réalisme, `fc_chaleur`):
+/// `bpm_par_c` per °C of apparent temperature above the threshold, plus
+/// the « Chaud » bonus, capped. 0 without weather.
+pub fn thermal_hr_bpm(p: &Params, apparent_c: Option<f64>, chaud: bool) -> f64 {
+    let c = &p.fc_chaleur;
+    let heat = apparent_c
+        .filter(|t| t.is_finite())
+        .map_or(0.0, |t| (t - c.seuil_ressenti_c).max(0.0) * c.bpm_par_c);
+    let bonus = if chaud { c.bonus_chaud_bpm } else { 0.0 };
+    (heat + bonus).clamp(0.0, c.plafond_bpm)
+}
+
+/// Deterministic micro-variability of the HR at session time `t`, bpm:
+/// a sum of incommensurate sinusoids (0 at `t` = 0), within
+/// ±`variabilite_bpm`.
+pub fn hr_variability(p: &Params, t: f64) -> f64 {
+    let k = &p.fc_cinetique;
+    let total: f64 = k.variabilite_poids.iter().map(|w| w.abs()).sum();
+    if total <= 0.0 {
+        return 0.0;
+    }
+    let sum: f64 = k
+        .variabilite_periodes_s
+        .iter()
+        .zip(&k.variabilite_poids)
+        .map(|(&per, &w)| w * (std::f64::consts::TAU * t / per.max(1.0)).sin())
+        .sum();
+    k.variabilite_bpm * sum / total
+}
+
+/// Muscular fatigue 0 … 1 from the equivalent eccentric D− `ecc_m`
+/// (passe réalisme): 0 below the threshold, then `1 − exp(−excess / scale)`.
+pub fn muscle_fatigue(p: &Params, ecc_m: f64) -> f64 {
+    let m = &p.fatigue_musculaire;
+    let excess = (ecc_m - m.seuil_m).max(0.0);
+    if excess <= 0.0 {
+        0.0
+    } else {
+        (1.0 - (-excess / m.echelle_m.max(1.0)).exp()).clamp(0.0, 1.0)
+    }
+}
+
+/// Energy surcharge of the fatigue at slope `slope` (share): full on climbs
+/// and the flat, ramping to 0 in descents.
+pub fn economy_penalty(p: &Params, fatigue: f64, slope: f64) -> f64 {
+    let m = &p.fatigue_musculaire;
+    let span = (m.pente_plat - m.pente_descente).max(1e-6);
+    let w = ((slope - m.pente_descente) / span).clamp(0.0, 1.0);
+    fatigue.clamp(0.0, 1.0) * m.penalite_economie_max * w
+}
+
+/// Weight of one metre of descent (eccentric work): walking lighter,
+/// steeper heavier.
+pub fn eccentric_weight(p: &Params, gait: GaitKind, slope: f64) -> f64 {
+    let m = &p.fatigue_musculaire;
+    let g = match gait {
+        GaitKind::Run => 1.0,
+        GaitKind::Walk => m.poids_marche,
+    };
+    let steep = (1.0 + (slope.abs() - m.pente_raide).max(0.0) * m.poids_raide_par_pente)
+        .min(m.poids_raide_max.max(1.0));
+    g * steep
 }
 
 /// Share of carbohydrates at `x` = VO2 / VO2max_alt (crossover, hypothesis
@@ -362,6 +479,11 @@ pub struct Modifiers {
     pub v_max_mps: Option<f64>,
     /// US-34: the walking gait is forced (crampons on).
     pub walk_only: bool,
+    /// Passe réalisme: apparent temperature at the runner (US-30), °C, for
+    /// the direct heat effect on the HR (`None`: no weather, no effect).
+    pub apparent_c: Option<f64>,
+    /// Passe réalisme: the US-31 thermal state is « Chaud » (HR bonus).
+    pub chaud: bool,
 }
 
 /// Where the runner is, this frame.
@@ -400,6 +522,18 @@ pub struct PhysioState {
     pub vo2r: f64,
     /// Standing: intensity when it stopped, and seconds since.
     pub stopped: Option<(f64, f64)>,
+    /// Passe réalisme: HR elevation above rest, fast and slow compartments,
+    /// bpm (the displayed HR is `rest + fast + slow` ± variability).
+    pub hr_fast_bpm: f64,
+    pub hr_slow_bpm: f64,
+    /// Running mean of the slope (terrain coupling of the HR).
+    pub slope_mean: f64,
+    /// Intensity-weighted drift clock, s.
+    pub drift_load_s: f64,
+    /// Vertical descent while moving, m, and its eccentric-weighted
+    /// equivalent (plus the long-duration term), m.
+    pub descent_m: f64,
+    pub ecc_m: f64,
 }
 
 /// One instant of the engine. `Copy`, built without allocation.
@@ -419,8 +553,13 @@ pub struct Readout {
     pub descent_capped: bool,
     /// HR of the model, without drift.
     pub hr_model: f64,
-    /// Displayed HR, with drift, at most HRmax.
+    /// Displayed HR (kinetics, variability), within `[HRrest, HRmax]`.
     pub hr: f64,
+    /// Passe réalisme: the HR the kinetics head for (drift, heat, terrain;
+    /// HRrest when standing), at most HRmax.
+    pub hr_target: f64,
+    /// Passe réalisme: direct heat effect in the target, bpm.
+    pub thermal_hr_bpm: f64,
     pub drift: f64,
     pub zone: u8,
     pub glycogen_g: f64,
@@ -431,6 +570,11 @@ pub struct Readout {
     pub m_tech: f64,
     /// Whole-body metabolic power, W.
     pub power_w: f64,
+    /// Passe réalisme: muscular fatigue 0 … 1, the energy surcharge of this
+    /// slope (share) and the descent cap in use, m/s.
+    pub muscle_fatigue: f64,
+    pub economy_penalty: f64,
+    pub descent_cap_mps: f64,
 }
 
 /// The engine for one athlete.
@@ -471,7 +615,31 @@ impl Engine {
             gait: None,
             vo2r: 0.0,
             stopped: None,
+            hr_fast_bpm: 0.0,
+            hr_slow_bpm: 0.0,
+            slope_mean: 0.0,
+            drift_load_s: 0.0,
+            descent_m: 0.0,
+            ecc_m: 0.0,
         }
+    }
+
+    /// Passe réalisme: the HR compartments of `state` put at the steady
+    /// state of this instant (the displayed HR equals the target, up to the
+    /// variability). For previews and tests: a run always starts at rest.
+    pub fn settle(
+        &self,
+        state: &mut PhysioState,
+        effort: Effort,
+        at: Conditions,
+        mods: &Modifiers,
+    ) {
+        state.slope_mean = at.slope;
+        let r = self.instant(state, effort, at, mods);
+        let e = (r.hr_target - self.athlete.hr_rest).max(0.0);
+        let share = self.params.fc_cinetique.part_rapide.clamp(0.0, 1.0);
+        state.hr_fast_bpm = share * e;
+        state.hr_slow_bpm = (1.0 - share) * e;
     }
 
     /// Speed for an absolute VO2 target (ml·kg⁻¹·min⁻¹), body mass only.
@@ -557,17 +725,24 @@ impl Engine {
             }
             f
         } else {
+            // Passe réalisme: exponential return to rest (τ = 30 s).
             match state.stopped {
-                Some((f0, t)) => f0 * (1.0 - t / p.recovery_s).max(0.0),
+                Some((f0, t)) => f0 * (-t / p.fc_cinetique.tau_vo2_arret_s.max(1e-6)).exp(),
                 None => state.vo2r,
             }
         };
         let vo2 = vo2_target(p, f, alt);
         let e = power_w_per_kg(p, vo2);
+        let fatigue = muscle_fatigue(p, state.ecc_m);
+        let economy = economy_penalty(p, fatigue, at.slope);
+        let cap_cut = fatigue * p.fatigue_musculaire.reduction_descente_max;
+        let descent_cap = mods
+            .v_max_mps
+            .unwrap_or(p.descent_cap_mps * (1.0 - cap_cut.clamp(0.0, 1.0)) / at.m_tech.max(0.5));
         let speed = if at.moving {
             let body = a.mass_kg.max(1.0);
             let load = body / (body + mods.carried_kg.max(0.0));
-            speed_for_power_with(
+            speed_for_power_fatigued(
                 p,
                 e * load,
                 at.slope,
@@ -575,6 +750,8 @@ impl Engine {
                 state.gait,
                 mods.walk_only,
                 mods.v_max_mps,
+                economy,
+                cap_cut,
             )
         } else {
             Speed {
@@ -584,8 +761,26 @@ impl Engine {
                 capped: false,
             }
         };
-        let d = drift(p, state.moving_s) * mods.drift_scale.unwrap_or(1.0);
-        let (hr_model, hr) = self.hr(f, d);
+        let d = drift(p, state.drift_load_s) * mods.drift_scale.unwrap_or(1.0);
+        let (hr_model, hr_steady) = self.hr(f, d);
+        // Passe réalisme: the target (heat, terrain) and the kinetics.
+        let k = &p.fc_cinetique;
+        let (thermal, hr_target) = if at.moving {
+            let thermal = thermal_hr_bpm(p, mods.apparent_c, mods.chaud);
+            let terrain = (k.terrain_bpm_par_pente * (at.slope - state.slope_mean))
+                .clamp(-k.terrain_max_bpm, k.terrain_max_bpm);
+            let target = (hr_steady + thermal + terrain).clamp(a.hr_rest, a.hr_max);
+            (thermal, target)
+        } else {
+            (0.0, a.hr_rest)
+        };
+        let wobble = if at.moving {
+            hr_variability(p, state.elapsed_s)
+        } else {
+            0.0
+        };
+        let hr = (a.hr_rest + state.hr_fast_bpm + state.hr_slow_bpm + wobble)
+            .clamp(a.hr_rest, a.hr_max.max(a.hr_rest));
         let fcr = (hr - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.0);
         Readout {
             speed_mps: speed.v,
@@ -599,6 +794,8 @@ impl Engine {
             descent_capped: speed.capped,
             hr_model,
             hr,
+            hr_target,
+            thermal_hr_bpm: thermal,
             drift: d,
             zone: self.zones.zone(fcr + 1e-9),
             glycogen_g: state.glycogen_g,
@@ -608,6 +805,9 @@ impl Engine {
             limit,
             m_tech: at.m_tech,
             power_w: e * a.mass_kg,
+            muscle_fatigue: fatigue,
+            economy_penalty: if at.moving { economy } else { 0.0 },
+            descent_cap_mps: descent_cap,
         }
     }
 
@@ -626,6 +826,45 @@ impl Engine {
         }
         let p = self.params;
         state.elapsed_s += dt;
+        // Passe réalisme: HR kinetics, two compartments, exact updates.
+        let k = &p.fc_cinetique;
+        let elevation = (r.hr_target - self.athlete.hr_rest).max(0.0);
+        let share = k.part_rapide.clamp(0.0, 1.0);
+        let follow = |x: &mut f64, target: f64, tau_down: f64| {
+            let tau = if target > *x {
+                k.tau_montee_s
+            } else {
+                tau_down
+            };
+            *x += (target - *x) * approach(dt, tau);
+        };
+        follow(
+            &mut state.hr_fast_bpm,
+            share * elevation,
+            k.tau_recuperation_rapide_s,
+        );
+        follow(
+            &mut state.hr_slow_bpm,
+            (1.0 - share) * elevation,
+            k.tau_recuperation_lente_s,
+        );
+        if at.moving {
+            state.slope_mean += (at.slope - state.slope_mean) * approach(dt, k.terrain_tau_s);
+            state.drift_load_s += dt * drift_weight(p, r.vo2r);
+            // Muscular fatigue: eccentric D− (horizontal speed × slope)
+            // and the long duration under load.
+            let m = &p.fatigue_musculaire;
+            if at.slope < 0.0 {
+                let drop = r.speed_mps * -at.slope * dt;
+                state.descent_m += drop;
+                state.ecc_m += drop * eccentric_weight(p, r.gait, at.slope);
+            }
+            let long = (state.moving_s + dt - m.duree_debut_s.max(state.moving_s)).max(0.0);
+            if long > 0.0 {
+                let load = 1.0 + mods.carried_kg.max(0.0) / m.charge_ref_kg.max(1e-6);
+                state.ecc_m += long / 3_600.0 * m.duree_m_par_h * load;
+            }
+        }
         if at.moving {
             state.moving_s += dt;
             state.stopped = None;
@@ -851,18 +1090,20 @@ pub(crate) mod tests {
         assert!(f > 0.7 && f < 0.95, "{f}");
     }
 
-    /// HR at mid-Z2: 50 + 0,65 × 140 = 141 bpm, zone 2.
+    /// HR at mid-Z2: 50 + 0,65 × 140 = 141 bpm (the target, then the
+    /// displayed HR once settled), zone 2.
     #[test]
     fn hr_by_reserve_equivalence() {
         let e = Engine::new(athlete());
         let mut s = e.start();
-        let r = e.step(
-            &mut s,
-            e.reference_effort(),
-            flat(1_000.0, true),
-            &Modifiers::default(),
-            0.016,
-        );
+        let m = Modifiers::default();
+        let r = e.step(&mut s, e.reference_effort(), flat(1_000.0, true), &m, 0.016);
+        assert!((r.hr_target - 141.0).abs() < 1e-9, "{}", r.hr_target);
+        // Passe réalisme: the run starts at rest.
+        assert!((r.hr - 50.0).abs() < 1e-9, "{}", r.hr);
+        let mut s = e.start();
+        e.settle(&mut s, e.reference_effort(), flat(1_000.0, true), &m);
+        let r = e.instant(&s, e.reference_effort(), flat(1_000.0, true), &m);
         assert!((r.hr - 141.0).abs() < 1e-9, "{}", r.hr);
         assert_eq!(r.zone, 2);
     }
@@ -878,19 +1119,26 @@ pub(crate) mod tests {
         let m = Modifiers::default();
         let mut s = e.start();
         let r0 = e.step(&mut s, e.reference_effort(), flat(0.0, true), &m, 1.0);
-        s.moving_s = 900.0 + 6_000.0;
+        // Passe réalisme: the drift clock is `drift_load_s` (the moving
+        // time at mid-Z2); the drift acts on the target HR.
+        s.drift_load_s = 900.0 + 6_000.0;
         let r1 = e.instant(&s, e.reference_effort(), flat(0.0, true), &m);
-        assert!((r1.hr / r0.hr - 1.05).abs() < 1e-9, "{} → {}", r0.hr, r1.hr);
+        assert!(
+            (r1.hr_target / r0.hr_target - 1.05).abs() < 1e-9,
+            "{} → {}",
+            r0.hr_target,
+            r1.hr_target
+        );
         assert_eq!(r1.speed_mps, r0.speed_mps);
         assert_eq!(r1.hr_model, r0.hr_model);
-        s.moving_s = 100_000.0;
+        s.drift_load_s = 100_000.0;
         let r2 = e.instant(&s, e.reference_effort(), flat(0.0, true), &m);
-        assert_eq!(r2.hr, 190.0);
+        assert_eq!(r2.hr_target, 190.0);
         let scaled = Modifiers {
             drift_scale: Some(2.0),
             ..m
         };
-        s.moving_s = 900.0 + 6_000.0;
+        s.drift_load_s = 900.0 + 6_000.0;
         let r3 = e.instant(&s, e.reference_effort(), flat(0.0, true), &scaled);
         assert!((r3.drift - 0.10).abs() < 1e-12);
     }
@@ -973,8 +1221,11 @@ pub(crate) mod tests {
         assert!((b.glycogen_g - a.glycogen_g - 60.0).abs() < 0.5);
     }
 
+    /// Passe réalisme: standing, the VO2 returns to rest exponentially
+    /// (τ = 30 s, no more linear 60 s ramp); the HR recovers on its own
+    /// bi-exponential kinetics (tests below).
     #[test]
-    fn stopped_vo2_back_to_rest_in_60_s_and_glycogen_does_not_rise() {
+    fn stopped_vo2_back_to_rest_exponentially_and_glycogen_does_not_rise() {
         let e = Engine::new(athlete());
         let m = Modifiers::default();
         let mut s = e.start();
@@ -986,11 +1237,16 @@ pub(crate) mod tests {
         assert_eq!(r.speed_mps, 0.0);
         assert!((r.vo2r - 0.65).abs() < 1e-12);
         let r = e.step(&mut s, e.reference_effort(), flat(0.0, false), &m, 1.0);
-        assert!((r.vo2r - 0.325).abs() < 1e-9, "{}", r.vo2r);
-        e.step(&mut s, e.reference_effort(), flat(0.0, false), &m, 40.0);
+        let tau = p().fc_cinetique.tau_vo2_arret_s;
+        assert!(
+            (r.vo2r - 0.65 * (-30.0 / tau).exp()).abs() < 1e-9,
+            "{}",
+            r.vo2r
+        );
+        e.step(&mut s, e.reference_effort(), flat(0.0, false), &m, 600.0);
         let r = e.instant(&s, e.reference_effort(), flat(0.0, false), &m);
-        assert_eq!(r.vo2r, 0.0);
-        assert!((r.hr - 50.0).abs() < 1e-9);
+        assert!(r.vo2r < 1e-6, "{}", r.vo2r);
+        assert!(r.hr >= 50.0 && r.hr < 60.0, "{}", r.hr);
         assert!(s.glycogen_g <= g);
     }
 

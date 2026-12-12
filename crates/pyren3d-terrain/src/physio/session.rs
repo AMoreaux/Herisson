@@ -15,8 +15,13 @@
 //! with `drift` evaluated at the current exercise time (and the US-29 / 30
 //! `drift_scale`). Before 15 min `f = m_z` (the middle of Z2 is the US-25
 //! reference effort, 0,65 VO2R); then the drift lowers `f` and therefore the
-//! speed at a constant zone, « comportement de terrain ». The model has no
-//! HR kinetics, so the HR reaches the middle of the zone at once. The US-25
+//! speed at a constant zone, « comportement de terrain ». Passe réalisme:
+//! `drift` uses the intensity-weighted drift clock
+//! ([`PhysioState::drift_load_s`]) and the direct heat effect
+//! ([`super::model::thermal_hr_bpm`]) is taken off the target the same way,
+//! so in the heat the runner slows to keep the zone; the closed form gives
+//! the **target** HR ([`Readout::hr_target`]), which the displayed HR
+//! reaches with its kinetics (τ = 40 s, ≈ 2 min). The US-25
 //! limits still apply after the law: low-reserve cap and Souffle emptied →
 //! threshold; then the actual zone can differ from the target one.
 //!
@@ -55,7 +60,9 @@
 
 use super::hydratation::{combined_drift_scale, Hydration, HydrationBilan};
 use super::materiel::GearRun;
-use super::model::{drift, Conditions, Effort, Engine, Modifiers, PhysioState, Readout};
+use super::model::{
+    drift, thermal_hr_bpm, Conditions, Effort, Engine, Modifiers, PhysioState, Readout,
+};
 use super::sac::Fuel;
 use super::thermique::{Thermal, ThermalBilan};
 use crate::track::ELEVATION_THRESHOLD_M;
@@ -188,14 +195,17 @@ impl ZoneControl {
     }
 }
 
-/// Intensity (share of VO2R) putting the displayed HR at the middle of
-/// `zone` after `moving_s` s of exercise (closed-form law, module doc).
-pub fn effort_for_zone(engine: &Engine, zone: u8, moving_s: f64, mods: &Modifiers) -> Effort {
+/// Intensity (share of VO2R) putting the target HR at the middle of
+/// `zone` with `drift_s` s on the drift clock (the intensity-weighted
+/// exercise time, [`PhysioState::drift_load_s`]; closed-form law, module
+/// doc), the direct heat effect of `mods` taken off.
+pub fn effort_for_zone(engine: &Engine, zone: u8, drift_s: f64, mods: &Modifiers) -> Effort {
     let a = &engine.athlete;
     let hrr = (a.hr_max - a.hr_rest).max(1.0);
     let target_hr = a.hr_rest + engine.zones.middle(usize::from(zone)) * hrr;
-    let d = drift(engine.params, moving_s) * mods.drift_scale.unwrap_or(1.0);
-    let f = ((target_hr / (1.0 + d) - a.hr_rest) / hrr).clamp(0.0, 1.0);
+    let d = drift(engine.params, drift_s) * mods.drift_scale.unwrap_or(1.0);
+    let heat = thermal_hr_bpm(engine.params, mods.apparent_c, mods.chaud);
+    let f = (((target_hr - heat) / (1.0 + d) - a.hr_rest) / hrr).clamp(0.0, 1.0);
     Effort { vo2r: f }
 }
 
@@ -461,13 +471,26 @@ impl Realiste {
         {
             m.souffle_refill_scale = Some(k);
         }
+        // Passe réalisme: « Chaud » adds to the direct heat effect on the HR.
+        if self
+            .thermal
+            .as_ref()
+            .is_some_and(|t| t.state() == super::thermique::ThermalState::Chaud)
+        {
+            m.chaud = true;
+        }
         m
     }
 
     /// Effort of this frame, the zone asked and whether the relance is on.
     pub fn effort(&self, boost: bool) -> (Effort, u8, bool) {
         let (zone, active) = self.control.effective(boost, self.state.souffle_empty);
-        let effort = effort_for_zone(&self.engine, zone, self.state.moving_s, &self.mods_now());
+        let effort = effort_for_zone(
+            &self.engine,
+            zone,
+            self.state.drift_load_s,
+            &self.mods_now(),
+        );
         (effort, zone, active)
     }
 
@@ -659,6 +682,66 @@ impl Realiste {
         }
     }
 
+    /// Passe réalisme: the figures of `pyren3dPhysioInfo` (never
+    /// broadcast) for the readout `r` of the last step and the intake the
+    /// policy aims at (`plan_g_h`).
+    pub fn physio_info(&self, r: &Readout, plan_g_h: Option<f64>) -> serde_json::Value {
+        let p = self.engine.params;
+        let a = &self.engine.athlete;
+        let mods = self.mods_now();
+        let h = self.hydration.as_ref();
+        let mut out = serde_json::json!({
+            "hrBpm": r.hr,
+            "hrTargetBpm": r.hr_target,
+            "hrModelBpm": r.hr_model,
+            "hrRest": a.hr_rest,
+            "hrMax": a.hr_max,
+            "hrFastBpm": self.state.hr_fast_bpm,
+            "hrSlowBpm": self.state.hr_slow_bpm,
+            "thermalHrBpm": r.thermal_hr_bpm,
+            "apparentC": mods.apparent_c,
+            "chaud": mods.chaud,
+            "driftPct": r.drift * 100.0,
+            "driftLoadS": self.state.drift_load_s,
+            "driftScale": mods.drift_scale,
+            "vo2r": r.vo2r,
+            "zone": r.zone,
+            "speedMps": r.speed_mps,
+            "carbPlanGH": plan_g_h,
+            "carbAbsorptionGH": self.fuel.rate_g_h,
+            "carbsEatenG": self.fuel.eaten_g,
+            "carbsAbsorbedG": self.fuel.absorbed_g,
+            "gastricCarbsG": self.fuel.pending_g(),
+            "carbsNotPassedG": self.fuel.waiting_g(),
+            "digestionAlert": self.fuel.digestion_loaded(&p.alimentation),
+            "glycogenG": r.glycogen_g,
+        });
+        let more = serde_json::json!({
+            "gastricWaterL": h.map(|h| h.gastric_l),
+            "waterDrunkL": h.map(|h| h.drunk_l),
+            "waterAbsorbedL": h.map(|h| h.absorbed_l),
+            "sweatLostL": h.map(|h| h.lost_l),
+            "waterDeficitL": h.map(|h| (h.lost_l - h.absorbed_l).max(0.0)),
+            "waterDeficitPct": h.map(|h| h.deficit() * 100.0),
+            "sweatLH": h.map(|h| h.factors.rate_l_h),
+            "gT": h.map(|h| h.factors.g_t),
+            "gI": h.map(|h| h.factors.g_i),
+            "gV": h.map(|h| h.factors.g_v),
+            "muscleFatigue": r.muscle_fatigue,
+            "eccentricDescentM": self.state.ecc_m,
+            "descentM": self.state.descent_m,
+            "economyPenaltyPct": r.economy_penalty * 100.0,
+            "descentCapMps": r.descent_cap_mps,
+            "elapsedS": self.state.elapsed_s,
+            "movingS": self.state.moving_s,
+            "paused": self.paused,
+        });
+        if let (Some(o), serde_json::Value::Object(m)) = (out.as_object_mut(), more) {
+            o.extend(m);
+        }
+        out
+    }
+
     pub fn toggle_pause(&mut self) {
         self.paused = !self.paused;
     }
@@ -764,41 +847,55 @@ mod tests {
         assert!((f.vo2r - 0.65).abs() < 1e-12);
     }
 
-    /// The displayed HR sits at the middle of the target zone, whatever the
-    /// drift, and the actual zone is the target.
+    /// The target HR sits at the middle of the target zone, whatever the
+    /// drift (and the heat), and once settled the displayed HR and the
+    /// actual zone are the target.
     #[test]
-    fn hr_control_law_puts_displayed_hr_at_zone_middle() {
+    fn hr_control_law_puts_target_hr_at_zone_middle() {
         let e = Engine::new(athlete());
-        let mods = Modifiers::default();
-        for zone in 1..=4u8 {
-            for &t in &[0.0, 1_200.0, 3_600.0, 7_200.0] {
-                let state = PhysioState {
-                    moving_s: t,
-                    ..e.start()
-                };
-                let f = effort_for_zone(&e, zone, t, &mods);
-                let r = e.instant(&state, f, flat(true), &mods);
-                let mid = 50.0 + e.zones.middle(usize::from(zone)) * 140.0;
-                assert!(
-                    (r.hr - mid).abs() < 1e-6,
-                    "Z{zone} t {t}: {} vs {mid}",
-                    r.hr
-                );
-                assert_eq!(r.zone, zone, "Z{zone} t {t}");
+        let hot = Modifiers {
+            apparent_c: Some(30.0),
+            chaud: true,
+            ..Modifiers::default()
+        };
+        for mods in [Modifiers::default(), hot] {
+            for zone in 1..=4u8 {
+                for &t in &[0.0, 1_200.0, 3_600.0, 7_200.0] {
+                    let mut state = PhysioState {
+                        moving_s: t,
+                        drift_load_s: t,
+                        ..e.start()
+                    };
+                    let f = effort_for_zone(&e, zone, t, &mods);
+                    let r = e.instant(&state, f, flat(true), &mods);
+                    let mid = 50.0 + e.zones.middle(usize::from(zone)) * 140.0;
+                    assert!(
+                        (r.hr_target - mid).abs() < 1e-6,
+                        "Z{zone} t {t}: {} vs {mid}",
+                        r.hr_target
+                    );
+                    e.settle(&mut state, f, flat(true), &mods);
+                    let r = e.instant(&state, f, flat(true), &mods);
+                    assert!((r.hr - mid).abs() < 1e-6, "Z{zone} t {t}: {}", r.hr);
+                    assert_eq!(r.zone, zone, "Z{zone} t {t}");
+                }
             }
         }
     }
 
-    /// Converges over a run: stepping the Réaliste for 2 h at Z2, every
-    /// frame's displayed HR stays at the middle of Z2.
+    /// Converges over a run: stepping the Réaliste for 2 h at Z2, the target
+    /// stays at the middle of Z2 and, after the rise (≈ 2 min), the
+    /// displayed HR within the micro-variability (±1,5 bpm).
     #[test]
     fn hr_stays_at_target_over_a_long_run() {
         let mut r = Realiste::new(Engine::new(athlete()));
         let mid = 50.0 + 0.65 * 140.0;
         for k in 0..7_200 {
             let f = r.step(input(true, false, 1.0));
-            if k > 0 {
-                assert!((f.readout.hr - mid).abs() < 1e-6, "{k}");
+            assert!((f.readout.hr_target - mid).abs() < 1e-6, "{k}");
+            if k >= 240 {
+                assert!((f.readout.hr - mid).abs() < 1.6, "{k}: {}", f.readout.hr);
+                assert_eq!(f.readout.zone, 2, "{k}");
             }
             assert_eq!(f.zone, 2);
         }
@@ -898,11 +995,16 @@ mod tests {
         r.step(input(true, false, 600.0));
         let g = r.state.glycogen_g;
         let mut last = None;
+        let hr0 = r.state.hr_fast_bpm + r.state.hr_slow_bpm;
         for _ in 0..61 {
             last = Some(r.step(input(false, false, 1.0)));
         }
         let f = last.unwrap();
-        assert!(f.readout.vo2r < 1e-9);
+        // Passe réalisme: VO2 exponential (τ = 30 s), the HR bi-exponential:
+        // ≈ 60 % of its elevation gone after 1 min, not all of it.
+        assert!(f.readout.vo2r < 0.15 * 0.85, "{}", f.readout.vo2r);
+        let left = (f.readout.hr - 50.0) / hr0;
+        assert!(left > 0.3 && left < 0.5, "{left}");
         assert!(r.state.glycogen_g <= g);
         assert_eq!(r.session.moving_s, 600.0);
         assert!((r.session.total_s - 661.0).abs() < 1e-9);
@@ -961,7 +1063,14 @@ mod tests {
         assert!((bilan.descent_m - 30.0).abs() < 1e-6, "{}", bilan.descent_m);
         let sum: f64 = bilan.zone_s.iter().sum();
         assert!((sum - bilan.moving_s).abs() < 1e-9);
-        assert!(bilan.zone_s[2] > 40.0 && bilan.zone_s[3] > 40.0);
+        // Passe réalisme: zones of the displayed HR, which starts at rest and
+        // rises with τ = 40 s (≈ [71, 40, 68, 21, 0, 0] here).
+        assert!(bilan.zone_s[0] > 0.0, "the run starts at rest");
+        assert!(
+            bilan.zone_s[2] > 40.0 && bilan.zone_s[3] > 10.0,
+            "{:?}",
+            bilan.zone_s
+        );
         assert!((bilan.glycogen_end_g - g_end).abs() < 1e-12);
         assert!((bilan.glycogen_used_g - (540.0 - g_end)).abs() < 1e-9);
         assert!(bilan.glycogen_used_g > 0.0);
@@ -1040,7 +1149,7 @@ mod tests {
         let mods = Modifiers::default();
         for k in 0..7_200 {
             let f = fed.step(input(k % 600 < 500, false, 1.0));
-            let effort = effort_for_zone(&e, 2, state.moving_s, &mods);
+            let effort = effort_for_zone(&e, 2, state.drift_load_s, &mods);
             let r = e.step(&mut state, effort, flat(k % 600 < 500), &mods, 1.0);
             assert_eq!(f.readout, r, "{k}");
         }
@@ -1199,11 +1308,14 @@ mod tests {
         assert_eq!(r.mods_now().fluid_deficit, Some(h.deficit()));
         // Drinking everything lost: back to the US-25 drift (factor 1).
         let lost = h.lost_l;
+        // (Passe réalisme: the balance counts what was absorbed.)
         r.hydration.as_mut().unwrap().drunk_l = lost;
+        r.hydration.as_mut().unwrap().absorbed_l = lost;
         assert_eq!(r.mods_now().drift_scale, None);
         // With weather heat: multiplied.
         r.mods.drift_scale = Some(1.3);
         r.hydration.as_mut().unwrap().drunk_l = 0.0;
+        r.hydration.as_mut().unwrap().absorbed_l = 0.0;
         assert!((r.mods_now().drift_scale.unwrap() - 2.6).abs() < 1e-12);
         r.mods.drift_scale = None;
         // Paused: no sweat.
@@ -1435,8 +1547,11 @@ mod tests {
         assert!(lh > ll, "more sweat");
         // The same water drunk by both: a lower replaced share, a larger
         // deficit and a stronger drift for the over-dressed runner.
+        // (Passe réalisme: absorbed water counts; 0,2 L — the cold g_T
+        // recalibration made both losses smaller at 8 °C.)
         for r in [&mut hot, &mut light] {
-            r.hydration.as_mut().unwrap().drunk_l = 0.3;
+            r.hydration.as_mut().unwrap().drunk_l = 0.2;
+            r.hydration.as_mut().unwrap().absorbed_l = 0.2;
         }
         assert!(
             hot.hydration.as_ref().unwrap().deficit() > light.hydration.as_ref().unwrap().deficit()

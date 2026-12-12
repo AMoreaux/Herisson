@@ -75,6 +75,17 @@ fn rt(sac: &Sac) -> Realiste {
     rt
 }
 
+/// Passe réalisme: g_T was recalibrated in the cold (≈ × 0,44 in « Beau
+/// froid »); a heavy sweater (2,3 L/h measured at 20 °C) keeps a run in the
+/// cold drinking — and refilling — as it did before.
+fn heavy_sweater(mut rt: Realiste) -> Realiste {
+    if let Some(h) = rt.hydration.as_mut() {
+        h.sweat.rate_l_h = 2.3;
+        h.sweat.measured = true;
+    }
+    rt
+}
+
 fn scenario(id: ScenarioId) -> SimWeather {
     SimWeather::Fixed {
         values: id.scenario().values,
@@ -285,13 +296,13 @@ fn water_route() -> RouteProfile {
 #[test]
 fn one_sample_per_second_and_x1_equals_x50_even_with_a_fallback() {
     let mut a = Sortie::new(
-        rt(&full_sac()),
+        heavy_sweater(rt(&full_sac())),
         Some(water_route()),
         setup(Gestion::Auto, Some(40.0)),
     );
     let (pa, fa) = autoplay(&mut a, 1.0, 60.0, false, 4 * 3_600);
     let mut b = Sortie::new(
-        rt(&full_sac()),
+        heavy_sweater(rt(&full_sac())),
         Some(water_route()),
         setup(Gestion::Auto, Some(40.0)),
     );
@@ -762,4 +773,161 @@ fn ghost_step_cost() {
         }
     );
     assert!(per < 1.0);
+}
+
+/// Passe réalisme, the « Sac vide » at 0:13: 8 gels of 25 g for a 10 min
+/// run used to give a plan of 1 200 g/h — a gel every 75 s, the Sac empty
+/// after 10 min, « Sac vide » at 0:13. The plan the viewer now gives is
+/// `None` (too short to eat), and even the old figure is capped by the run
+/// (60 g/h: the first gel after 25 min), in the autoplay as in the ghost.
+#[test]
+fn short_run_no_longer_empties_the_sac() {
+    use crate::physio::sac::{autoplay_plan_g_h, planned_g_per_h};
+    let a = &p().alimentation;
+    let packed = 8.0 * 25.0;
+    let old = planned_g_per_h(packed, Some(10.0 / 60.0)).unwrap();
+    assert!((old - 1_200.0).abs() < 1e-9);
+    assert_eq!(autoplay_plan_g_h(a, packed, Some(10.0 / 60.0), true), None);
+    for plan in [
+        Some(old),
+        autoplay_plan_g_h(a, packed, Some(10.0 / 60.0), true),
+    ] {
+        let mut s = Sortie::new(
+            rt(&sac(vec![gels(8)], vec![flasks(2)], vec![])),
+            Some(line(2_500.0, 0.0)),
+            setup(Gestion::Auto, plan),
+        );
+        autoplay(&mut s, 10.0, 60.0, false, 20 * 60);
+        assert!(s.clock_s >= 13 * 60 || s.arrived, "{}", s.clock_s);
+        assert_eq!(
+            s.rt.fuel.portions, 0,
+            "{plan:?}: nothing eaten in a short run"
+        );
+        assert!(
+            !s.alerts.iter().any(|x| x.kind == AlertKind::SacEmpty),
+            "{plan:?}"
+        );
+        let mut g = GhostRun::new(
+            rt(&sac(vec![gels(8)], vec![flasks(2)], vec![])),
+            line(2_500.0, 0.0),
+            Setup {
+                ghost: true,
+                ..setup(Gestion::Auto, plan)
+            },
+        );
+        g.run_all();
+        assert!(!g
+            .sortie
+            .alerts
+            .iter()
+            .any(|x| x.kind == AlertKind::SacEmpty));
+        assert_eq!(g.sortie.rt.fuel.portions, 0);
+    }
+}
+
+/// A 4 h run with 16 gels: the plan is 60 g/h (not 100), the policy never
+/// eats beyond what the gut absorbs (no « Digestion chargée »), and the
+/// gels last 4 h.
+#[test]
+fn four_hour_run_eats_at_most_the_absorption_caps() {
+    use crate::physio::sac::autoplay_plan_g_h;
+    let a = &p().alimentation;
+    let plan = autoplay_plan_g_h(a, 16.0 * 25.0, Some(4.0), false);
+    assert_eq!(plan, Some(60.0));
+    let mut s = Sortie::new(
+        rt(&sac(vec![gels(16)], vec![], vec![])),
+        Some(line(60_000.0, 0.0)),
+        setup(Gestion::Auto, plan),
+    );
+    autoplay(&mut s, 50.0, 60.0, false, 4 * 3_600);
+    let eaten = s.rt.fuel.eaten_g;
+    assert!((eaten - 240.0).abs() <= 25.0, "{eaten} g in 4 h");
+    assert!(!s.alerts.iter().any(|x| x.kind == AlertKind::SacEmpty));
+    assert!(!s
+        .events
+        .iter()
+        .any(|e| matches!(e.kind, EventKind::Digestion { .. })));
+    assert!(s.physio.gastric_carbs_max_g < a.seuil_digestion_g);
+    assert_eq!(s.physio.plan_g_h, Some(60.0));
+    // An absurd plan (the old 1 000 g/h) is capped: 60 g/h, then 90 g/h
+    // after 2,5 h with these glucose + fructose gels — no burst.
+    let mut x = Sortie::new(
+        rt(&sac(vec![gels(16)], vec![], vec![])),
+        Some(line(60_000.0, 0.0)),
+        setup(Gestion::Auto, Some(1_000.0)),
+    );
+    autoplay(&mut x, 50.0, 60.0, false, 4 * 3_600);
+    let x_eaten = x.rt.fuel.eaten_g;
+    assert!(
+        x_eaten <= 60.0 * 2.5 + 90.0 * 1.5 + 1e-9 && x_eaten >= eaten,
+        "{x_eaten}"
+    );
+    let at_2_5 = x
+        .events
+        .iter()
+        .filter(|e| e.t_s <= 9_000 && matches!(e.kind, EventKind::Eat { .. }))
+        .count();
+    assert!(at_2_5 <= 6, "{at_2_5} gels in 2,5 h");
+    assert!(!x
+        .events
+        .iter()
+        .any(|e| matches!(e.kind, EventKind::Digestion { .. })));
+}
+
+/// Eating 4 gels at once by hand: « Digestion chargée » (an event, no
+/// pause), the carbohydrates wait in the gut, nothing is lost.
+#[test]
+fn digestion_loaded_is_a_light_event() {
+    let mut s = Sortie::new(
+        rt(&sac(vec![gels(8)], vec![], vec![])),
+        Some(line(20_000.0, 0.0)),
+        setup(Gestion::Auto, None),
+    );
+    let q = s.route.as_ref().unwrap().pts[0];
+    s.start(true, [q.x, q.y, q.h]);
+    let a = &p().alimentation;
+    for _ in 0..4 {
+        s.rt.fuel.eat(a, 0).unwrap();
+    }
+    s.step(Motion::Route);
+    assert_eq!(s.phase, Phase::Running, "no pause");
+    assert!(s
+        .events
+        .iter()
+        .any(|e| matches!(e.kind, EventKind::Digestion { g } if (g - 100.0).abs() < 1e-9)));
+    for _ in 0..3_600 {
+        if s.phase == Phase::Paused {
+            s.resume(false);
+        }
+        s.step(Motion::Route);
+    }
+    let f = &s.rt.fuel;
+    assert!((f.eaten_g - (f.absorbed_g + f.pending_g())).abs() < 1e-6);
+    assert!(
+        f.absorbed_g > 45.0 && f.absorbed_g < 60.0,
+        "{}",
+        f.absorbed_g
+    );
+    let b = build(&s, &BilanContext::default()).unwrap();
+    let ph = b.physio.unwrap();
+    assert!(ph.digestion_s > 600, "{}", ph.digestion_s);
+    assert!(b.events.iter().any(|e| e.key == "digestion"));
+}
+
+/// The « Physiologie » section never prints « −0 » for an empty gut.
+#[test]
+fn physio_section_has_no_negative_zero() {
+    let mut s = Sortie::new(
+        rt(&sac(vec![gels(2)], vec![flasks(1)], vec![])),
+        Some(line(2_000.0, 0.0)),
+        setup(Gestion::Auto, None),
+    );
+    let q = s.route.as_ref().unwrap().pts[0];
+    s.start(true, [q.x, q.y, q.h]);
+    for _ in 0..120 {
+        s.step(Motion::Route);
+    }
+    let html = super::ui::physio_section(&s.physio);
+    assert!(!html.contains("−0"), "{html}");
+    assert!(html.contains("0&#8239;g de glucides"), "{html}");
 }

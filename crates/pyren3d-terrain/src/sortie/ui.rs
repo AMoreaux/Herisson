@@ -320,6 +320,49 @@ fn fig(k: &str, v: String, sub: String) -> String {
 }
 
 /// The bilan screen.
+/// A non-negative figure, never « −0 » (an empty f64 sum is −0.0, and
+/// `max` may keep the sign of a zero).
+fn nonneg(x: f64) -> f64 {
+    if x > 0.0 {
+        x
+    } else {
+        0.0
+    }
+}
+
+/// Passe réalisme: the « Physiologie » section of the bilan.
+pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
+    let heat = match p.apparent_max_c {
+        Some(t) => format!(
+            "+{}&#8239;bpm (ressenti max {}&#8239;°C)",
+            comma(nonneg(p.thermal_hr_max_bpm), 0),
+            comma(t, 0)
+        ),
+        None => format!("+{}&#8239;bpm", comma(nonneg(p.thermal_hr_max_bpm), 0)),
+    };
+    let plan = p.plan_g_h.map_or_else(
+        || "aucun".to_string(),
+        |g| format!("{}&#8239;g/h", comma(nonneg(g), 0)),
+    );
+    format!(
+        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Estomac au plus plein</dt><dd>{}&#8239;L d’eau · {}&#8239;g de glucides</dd><dt>Digestion chargée</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd><dt>Fatigue musculaire</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
+        comma(nonneg(p.drift_end * 100.0), 1),
+        comma(nonneg(p.sweat_max_l_h), 2),
+        comma(nonneg(p.g_t_at_max), 2),
+        comma(nonneg(p.gastric_water_max_l), 2),
+        comma(nonneg(p.gastric_carbs_max_g), 0),
+        if p.digestion_s > 0 {
+            hms(p.digestion_s)
+        } else {
+            "jamais".into()
+        },
+        comma(nonneg(p.muscle_fatigue * 100.0), 0),
+        comma(nonneg(p.eccentric_m), 0),
+        comma(nonneg(p.economy_penalty * 100.0), 1),
+        comma(nonneg(p.descent_cap_mps), 1),
+    )
+}
+
 pub fn bilan_markup(
     b: &StoredBilan,
     candidates: &[Candidate<'_>],
@@ -510,6 +553,8 @@ pub fn bilan_markup(
         r#"<section class="so-sec"><h3>Souffle et mode de jeu</h3><dl><dt>Vidanges du Souffle</dt><dd>{}</dd><dt>Zone cible</dt><dd>Z{}</dd></dl></section>"#,
         b.souffle_empties, b.target_zone
     );
+    // Passe réalisme: heat on the HR, drift, digestion, stomach, muscles.
+    let physio = b.physio.as_ref().map(physio_section).unwrap_or_default();
     let events: String = if b.events.is_empty() {
         r#"<li class="so-none">Aucun événement</li>"#.to_string()
     } else {
@@ -574,7 +619,7 @@ pub fn bilan_markup(
         Export::Gone => format!(r#"<button type="button" class="so-btn" data-so="export" disabled aria-disabled="true" title="{EXPORT_GONE}">Exporter le fantôme (GPX)</button>"#),
     };
     format!(
-        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body"><div class="so-figs">{figures}</div>{chart}<div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}</div><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section>{credit}</div><footer class="so-foot">{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body"><div class="so-figs">{figures}</div>{chart}<div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section>{credit}</div><footer class="so-foot">{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
         chart = chart(b, axis),
         materiel = b
             .materiel
@@ -717,6 +762,7 @@ mod tests {
             meteo: None,
             refuges: None,
             destination: None,
+            physio: None,
         }
     }
 

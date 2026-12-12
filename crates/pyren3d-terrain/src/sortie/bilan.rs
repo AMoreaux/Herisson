@@ -159,6 +159,74 @@ pub struct Thermal {
     pub changes: u32,
 }
 
+/// Passe réalisme: the physiology of the run (heat on the HR, drift,
+/// digestion, stomach, muscular fatigue), maxima over the run and values at
+/// the end. Tracked by the run at each step ([`Sortie::physio`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PhysioBilan {
+    /// Direct heat effect on the HR at its highest, bpm.
+    pub thermal_hr_max_bpm: f64,
+    /// Highest apparent temperature at the runner, °C (`None`: no weather).
+    pub apparent_max_c: Option<f64>,
+    /// Cardiac drift at the end, share.
+    pub drift_end: f64,
+    /// Sweat rate at its highest, L/h, and its `g_T` then.
+    pub sweat_max_l_h: f64,
+    pub g_t_at_max: f64,
+    /// Water in the stomach at its highest, L.
+    pub gastric_water_max_l: f64,
+    /// Carbohydrates eaten and not absorbed at their highest, g.
+    pub gastric_carbs_max_g: f64,
+    /// Seconds with « Digestion chargée ».
+    pub digestion_s: u32,
+    /// The intake aimed at by the policy (capped plan), g/h.
+    pub plan_g_h: Option<f64>,
+    /// Muscular fatigue at the end (0 … 1), equivalent eccentric D− (m),
+    /// energy surcharge on the flat at the end (share), descent cap at
+    /// m_tech 1 at the end (m/s).
+    pub muscle_fatigue: f64,
+    pub eccentric_m: f64,
+    pub economy_penalty: f64,
+    pub descent_cap_mps: f64,
+}
+
+impl PhysioBilan {
+    /// One step of the run.
+    pub fn track(
+        &mut self,
+        rt: &crate::physio::session::Realiste,
+        r: &crate::physio::model::Readout,
+        plan_g_h: Option<f64>,
+    ) {
+        let p = rt.engine.params;
+        self.thermal_hr_max_bpm = self.thermal_hr_max_bpm.max(r.thermal_hr_bpm);
+        self.drift_end = r.drift;
+        if let Some(h) = rt.hydration.as_ref() {
+            if let Some(t) = h.apparent_c {
+                self.apparent_max_c = Some(self.apparent_max_c.map_or(t, |m| m.max(t)));
+            }
+            if h.factors.rate_l_h > self.sweat_max_l_h {
+                self.sweat_max_l_h = h.factors.rate_l_h;
+                self.g_t_at_max = h.factors.g_t;
+            }
+            self.gastric_water_max_l = self.gastric_water_max_l.max(h.gastric_l);
+        }
+        // `+ 0.0`: an empty sum is −0.0 (never « −0 g » in the bilan).
+        let pending = rt.fuel.pending_g() + 0.0;
+        self.gastric_carbs_max_g = self.gastric_carbs_max_g.max(pending);
+        if rt.fuel.digestion_loaded(&p.alimentation) {
+            self.digestion_s += 1;
+        }
+        self.plan_g_h = plan_g_h;
+        let f = crate::physio::model::muscle_fatigue(p, rt.state.ecc_m);
+        self.muscle_fatigue = f;
+        self.eccentric_m = rt.state.ecc_m;
+        self.economy_penalty = crate::physio::model::economy_penalty(p, f, 0.0);
+        let cut = f * p.fatigue_musculaire.reduction_descente_max;
+        self.descent_cap_mps = p.descent_cap_mps * (1.0 - cut.clamp(0.0, 1.0));
+    }
+}
+
 /// Against the Découvrir estimate (US-27).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct VsEstimate {
@@ -216,6 +284,10 @@ pub struct StoredBilan {
     /// `None`). Set by the viewer after [`build`].
     #[serde(default)]
     pub destination: Option<crate::destination::guide::DestBilan>,
+    /// Passe réalisme: « Physiologie » (a bilan stored before reads
+    /// `None`).
+    #[serde(default)]
+    pub physio: Option<PhysioBilan>,
 }
 
 pub const STORED_VERSION: u32 = 1;
@@ -385,14 +457,13 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         if stops > 0 {
             causes.push(("Arrêts".to_string(), super::text::hms(stops)));
         }
-        let drift = s.rt.engine.params.drift.per_100_min;
-        if moving > p.drift.delay_s {
+        // Passe réalisme: the drift at the end (intensity-weighted clock,
+        // heat and fluid factors), as the HR showed it.
+        let drift = s.physio.drift_end;
+        if drift > 0.0 {
             causes.push((
                 "Dérive cardiaque".to_string(),
-                format!(
-                    "+{} %",
-                    super::text::comma((moving - p.drift.delay_s) / 6_000.0 * drift * 100.0, 1)
-                ),
+                format!("+{} %", super::text::comma(drift * 100.0, 1)),
             ));
         }
         if nutrition.low_s > 0 {
@@ -443,6 +514,7 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         meteo: meteo(s),
         refuges: refuges(s),
         destination: None,
+        physio: Some(s.physio),
     })
 }
 
@@ -573,6 +645,7 @@ pub fn event_key(k: &EventKind) -> &'static str {
         EventKind::Decision { .. } => "decision",
         EventKind::LowReserves => "reserves-basses",
         EventKind::Dehydrated => "deshydratation",
+        EventKind::Digestion { .. } => "digestion",
         EventKind::Cold => "froid",
         EventKind::SouffleEmptied => "souffle-vide",
         EventKind::Arrival => "arrivee",

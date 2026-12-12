@@ -696,8 +696,16 @@ fn ac8_counters_bilan_and_mini_summary_split_sources_and_refuges() {
         },
     );
     r.enrich_refuges(&p().refuges, &sites());
+    // Passe réalisme: g_T was recalibrated in the cold (≈ × 0,44 in « Beau
+    // froid »); a heavy sweater (2,3 L/h measured at 20 °C) still drinks
+    // before the source, so it refills there as before.
+    let mut runner = rt(false);
+    if let Some(h) = runner.hydration.as_mut() {
+        h.sweat.rate_l_h = 2.3;
+        h.sweat.measured = true;
+    }
     let mut s = Sortie::new(
-        rt(false),
+        runner,
         Some(r.clone()),
         setup(paris(2026, 12, 12, 10, 0), Gestion::Auto),
     );

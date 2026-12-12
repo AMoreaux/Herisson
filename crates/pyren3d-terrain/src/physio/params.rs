@@ -82,6 +82,74 @@ pub struct Drift {
     pub delay_s: f64,
     /// Relative HR increase per 100 min after the delay.
     pub per_100_min: f64,
+    /// Passe réalisme: the drift clock is weighted by the intensity, a
+    /// piecewise-linear weight of the share of VO2R (1 at the middle of
+    /// Z2: the US-25 drift unchanged there).
+    pub poids_vo2r: Vec<f64>,
+    pub poids_intensite: Vec<f64>,
+}
+
+/// Passe réalisme: heart-rate kinetics (`notes.fc_cinetique`,
+/// `fc_variabilite`, `fc_terrain`). Every update is an exact exponential.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct FcCinetique {
+    /// First-order rise, s (63 % of the gap after τ).
+    pub tau_montee_s: f64,
+    /// Share of the elevation recovering in the fast phase.
+    pub part_rapide: f64,
+    pub tau_recuperation_rapide_s: f64,
+    pub tau_recuperation_lente_s: f64,
+    /// Standing: VO2 back to rest, exponential, s.
+    pub tau_vo2_arret_s: f64,
+    /// Micro-variability amplitude while moving, bpm.
+    pub variabilite_bpm: f64,
+    pub variabilite_periodes_s: Vec<f64>,
+    pub variabilite_poids: Vec<f64>,
+    /// Transient HR target offset per unit of slope above its running mean.
+    pub terrain_bpm_par_pente: f64,
+    pub terrain_max_bpm: f64,
+    /// Running mean of the slope, s.
+    pub terrain_tau_s: f64,
+}
+
+/// Passe réalisme: direct heat effect on the HR (`notes.fc_chaleur`).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct FcChaleur {
+    pub seuil_ressenti_c: f64,
+    pub bpm_par_c: f64,
+    /// Extra in the US-31 thermal state « Chaud ».
+    pub bonus_chaud_bpm: f64,
+    pub plafond_bpm: f64,
+}
+
+/// Passe réalisme: the muscular fatigue gauge (`notes.fatigue_musculaire`).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct FatigueMusculaire {
+    /// Nothing below this equivalent eccentric D−, m.
+    pub seuil_m: f64,
+    /// `F = 1 − exp(−(D − seuil) / echelle)`, m.
+    pub echelle_m: f64,
+    /// Walking descents weigh this much (running: 1).
+    pub poids_marche: f64,
+    /// Steeper than this (|tan|), the descent weighs more…
+    pub pente_raide: f64,
+    /// …by this much per unit of slope…
+    pub poids_raide_par_pente: f64,
+    /// …at most this factor.
+    pub poids_raide_max: f64,
+    /// Long duration under load: after this much moving time, s…
+    pub duree_debut_s: f64,
+    /// …this many equivalent metres per hour…
+    pub duree_m_par_h: f64,
+    /// …times `1 + carried / charge_ref_kg`.
+    pub charge_ref_kg: f64,
+    /// Energy surcharge at F = 1 (climbs and flat).
+    pub penalite_economie_max: f64,
+    /// Descent cap reduction at F = 1.
+    pub reduction_descente_max: f64,
+    /// The surcharge ramps from `pente_descente` (0) to `pente_plat` (full).
+    pub pente_plat: f64,
+    pub pente_descente: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -113,6 +181,24 @@ pub struct Alimentation {
     pub repere_g_h: [f64; 2],
     /// Reminder after this much session time without carbohydrates, s.
     pub rappel_s: f64,
+    /// Passe réalisme, progressive absorption (`notes.alimentation_courbe`):
+    /// nothing passes before this, s…
+    pub absorption_debut_s: f64,
+    /// …the passing rate ramps up to its plateau at this time, s…
+    pub absorption_pic_s: f64,
+    /// …and everything has passed after `base + par_g × g`, bounded, s.
+    pub absorption_duree_base_s: f64,
+    pub absorption_duree_par_g_s: f64,
+    pub absorption_duree_min_s: f64,
+    pub absorption_duree_max_s: f64,
+    /// « Digestion chargée » above this much eaten and not absorbed, g.
+    pub seuil_digestion_g: f64,
+    /// The autoplay's plan (`notes.alimentation_plan`): nothing below this
+    /// duration, h…
+    pub plan_court_h: f64,
+    /// …at most `plan_moyen_g_h` below this one, h.
+    pub plan_moyen_h: f64,
+    pub plan_moyen_g_h: f64,
 }
 
 /// A piecewise-linear shape: `x` increasing, one `forme` value per anchor,
@@ -147,6 +233,8 @@ pub struct Hydratation {
     pub g_i: ShapeI,
     /// US-31 hook (clothing): 1 in v1.
     pub g_v: f64,
+    /// Passe réalisme: gastric emptying / absorption of water, L/h.
+    pub vidange_gastrique_max_l_h: f64,
     /// Hamilton et al. 1991: drift per 100 min with full replacement…
     pub d_ref_remplacement: f64,
     /// …and with nothing drunk.
@@ -386,6 +474,12 @@ pub struct Params {
     pub technicity: Technicity,
     pub glycogen: Glycogen,
     pub drift: Drift,
+    /// Passe réalisme: HR kinetics, variability, terrain coupling.
+    pub fc_cinetique: FcCinetique,
+    /// Passe réalisme: direct heat effect on the HR.
+    pub fc_chaleur: FcChaleur,
+    /// Passe réalisme: muscular fatigue (eccentric D−, duration).
+    pub fatigue_musculaire: FatigueMusculaire,
     pub souffle: Souffle,
     pub recovery_s: f64,
     pub alimentation: Alimentation,
@@ -674,6 +768,84 @@ mod tests {
         ] {
             assert!(notes[key].contains("Hypothèse"), "{key}");
         }
+    }
+
+    /// Passe réalisme: every new parameter, named, with its French
+    /// justification (« Hypothèse designer », sources cited).
+    #[test]
+    fn realisme_parameters_and_their_notes() {
+        let p = Params::v1();
+        let k = &p.fc_cinetique;
+        assert_eq!(
+            (k.tau_montee_s, k.part_rapide, k.tau_recuperation_rapide_s),
+            (40.0, 0.6, 25.0)
+        );
+        assert_eq!(
+            (k.tau_recuperation_lente_s, k.tau_vo2_arret_s),
+            (360.0, 30.0)
+        );
+        assert_eq!(k.variabilite_bpm, 1.5);
+        assert_eq!(k.variabilite_periodes_s.len(), k.variabilite_poids.len());
+        assert_eq!(
+            (k.terrain_bpm_par_pente, k.terrain_max_bpm, k.terrain_tau_s),
+            (50.0, 8.0, 60.0)
+        );
+        let c = &p.fc_chaleur;
+        assert_eq!(
+            (
+                c.seuil_ressenti_c,
+                c.bpm_par_c,
+                c.bonus_chaud_bpm,
+                c.plafond_bpm
+            ),
+            (21.0, 0.8, 3.0, 12.0)
+        );
+        assert_eq!(p.drift.poids_vo2r.len(), p.drift.poids_intensite.len());
+        let m = &p.fatigue_musculaire;
+        assert_eq!((m.seuil_m, m.echelle_m), (700.0, 2_500.0));
+        assert_eq!(
+            (m.penalite_economie_max, m.reduction_descente_max),
+            (0.12, 0.35)
+        );
+        let a = &p.alimentation;
+        assert_eq!((a.absorption_debut_s, a.absorption_pic_s), (300.0, 900.0));
+        assert_eq!(
+            (a.absorption_duree_min_s, a.absorption_duree_max_s),
+            (1_800.0, 2_700.0)
+        );
+        assert_eq!(a.seuil_digestion_g, 80.0);
+        assert_eq!(
+            (a.plan_court_h, a.plan_moyen_h, a.plan_moyen_g_h),
+            (0.75, 1.25, 30.0)
+        );
+        assert_eq!(p.hydratation.vidange_gastrique_max_l_h, 0.9);
+        assert_eq!(p.hydratation.g_t.forme, [0.15, 0.25, 0.45, 1.0, 1.45, 1.85]);
+        assert_eq!(p.hydratation.g_t.plancher, 0.12);
+        let notes = &p.notes;
+        for key in [
+            "drift_intensite",
+            "fc_cinetique",
+            "fc_variabilite",
+            "fc_terrain",
+            "fc_chaleur",
+            "fatigue_musculaire",
+            "alimentation_courbe",
+            "alimentation_digestion",
+            "alimentation_plan",
+            "hydratation_vidange",
+        ] {
+            assert!(
+                notes
+                    .get(key)
+                    .is_some_and(|n| n.contains("Hypothèse designer")),
+                "{key}"
+            );
+        }
+        assert!(notes["fc_cinetique"].contains("Poole et Jones 2012"));
+        assert!(notes["fc_chaleur"].contains("González-Alonso et al. 1999"));
+        assert!(notes["fatigue_musculaire"].contains("Millet et al. 2011"));
+        assert!(notes["hydratation_vidange"].contains("Costill et Saltin 1974"));
+        assert!(notes["hydratation_g_t"].contains("0,25 à 0 °C"));
     }
 
     #[test]

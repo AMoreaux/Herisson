@@ -46,7 +46,12 @@ fn sac(filter: bool) -> Sac {
 fn rt(sac: &Sac) -> Realiste {
     let engine = Engine::new(athlete());
     let mut rt = Realiste::new(engine);
-    let sweat = SweatProfile::of(p(), None, &engine.zones);
+    let mut sweat = SweatProfile::of(p(), None, &engine.zones);
+    // Passe réalisme: g_T was recalibrated in the cold (≈ × 0,44 in « Beau
+    // froid »); a heavy sweater (2,3 L/h measured at 20 °C) keeps these runs
+    // drinking — and refilling — as they did before.
+    sweat.rate_l_h = 2.3;
+    sweat.measured = true;
     equip(&mut rt, sweat, athlete().mass_kg, sac);
     rt
 }

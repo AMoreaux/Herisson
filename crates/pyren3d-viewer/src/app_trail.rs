@@ -1236,6 +1236,29 @@ impl App {
             "driving": self.trail.drive.is_some(),
         });
         ui::publish_realiste_info(json.to_string());
+        // Passe réalisme: `pyren3dPhysioInfo()`.
+        let live = self
+            .trail
+            .physio
+            .as_ref()
+            .filter(|_| realistic)
+            .and_then(|p| {
+                let r = p.frame.map(|f| f.readout).or(p.run.last_readout)?;
+                Some(p.run.rt.physio_info(&r, p.run.plan_target_g_h()))
+            });
+        let ghost = self.ghost_physio_json();
+        let mut physio = live.clone().unwrap_or(serde_json::Value::Null);
+        let mut top = serde_json::json!({
+            "active": realistic && live.is_some(),
+            "live": live,
+            "ghost": ghost,
+        });
+        if let (Some(o), Some(l)) = (top.as_object_mut(), physio.as_object_mut()) {
+            for (k, v) in std::mem::take(l) {
+                o.entry(k).or_insert(v);
+            }
+        }
+        ui::publish_physio_info(top.to_string());
     }
 
     /// `pyren3dRealisteSet({...})`.

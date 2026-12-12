@@ -1200,11 +1200,13 @@ fn boire_drinks_the_loss_since_the_last_drink_at_least_100_ml() {
     assert_eq!(min, 0.1);
     let l = run.drink_by_hand(min).unwrap();
     assert!(l >= min - 1e-9);
-    for _ in 0..1_800 {
+    // Passe réalisme: 1 h (not 30 min) in the cold — g_T was recalibrated
+    // there, the loss needs longer to pass the 100 ml.
+    for _ in 0..3_600 {
         run.step(manual([0.0, 0.0, 1_000.0], 3.0));
     }
     let loss = run.loss_since_drink_l();
-    assert!(loss > min);
+    assert!(loss > min, "{loss}");
     let l = run.drink_by_hand(min).unwrap();
     let gorgee = p().hydratation.gorgee_ml / 1_000.0;
     assert!(l >= loss - 1e-9 && l < loss + gorgee + 1e-9, "{l} {loss}");

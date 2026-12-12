@@ -26,9 +26,12 @@
 //!
 //! **Balance.** 1 L = 1 kg. `déficit = max(0, perdu − bu) / masse`: drinking
 //! more than the loss creates no surplus (hyponatraemia and electrolytes are
-//! out of scope, said in the help). A gorgée counts at once (no gastric
-//! emptying delay, hypothesis). Paused time is never counted (the Réaliste
-//! does not tick while paused).
+//! out of scope, said in the help). Passe réalisme: a gorgée first fills a
+//! gastric reservoir ([`Hydration::gastric_l`]) emptied at most at
+//! `vidange_gastrique_max_l_h` (0,9 L/h); the deficit and the replaced share
+//! count what was absorbed ([`Hydration::absorbed_l`]), « bu » what was
+//! drunk. Paused time is never counted (the Réaliste does not tick while
+//! paused).
 //!
 //! **Drift (Hamilton et al. 1991).** `d_ref` is interpolated linearly
 //! between +5 % / 100 min (full replacement, `bu ≥ perdu`) and +10 % (nothing
@@ -528,6 +531,10 @@ pub struct Hydration {
     pub stock: Vec<StockContenant>,
     pub lost_l: f64,
     pub drunk_l: f64,
+    /// Passe réalisme: drunk, still in the stomach, L.
+    pub gastric_l: f64,
+    /// Passe réalisme: drunk and absorbed (counts in the balance), L.
+    pub absorbed_l: f64,
     pub max_deficit: f64,
     pub beyond_s: f64,
     pub refills: u32,
@@ -556,6 +563,8 @@ impl Hydration {
             stock: Vec::new(),
             lost_l: 0.0,
             drunk_l: 0.0,
+            gastric_l: 0.0,
+            absorbed_l: 0.0,
             max_deficit: 0.0,
             beyond_s: 0.0,
             refills: 0,
@@ -648,12 +657,20 @@ impl Hydration {
             .sum()
     }
 
+    /// The balance counts the water absorbed (passe réalisme), not the
+    /// water still in the stomach.
     pub fn deficit(&self) -> f64 {
-        deficit_share(self.lost_l, self.drunk_l, self.mass_kg)
+        deficit_share(self.lost_l, self.absorbed_l, self.mass_kg)
     }
 
     pub fn replacement(&self) -> f64 {
-        replacement_fraction(self.lost_l, self.drunk_l)
+        replacement_fraction(self.lost_l, self.absorbed_l)
+    }
+
+    /// The deficit if the stomach were emptied now (what drinking already
+    /// covers), share of body mass.
+    pub fn deficit_after_stomach(&self) -> f64 {
+        deficit_share(self.lost_l, self.absorbed_l + self.gastric_l, self.mass_kg)
     }
 
     pub fn fluid_factor(&self, h: &HParams) -> f64 {
@@ -676,6 +693,16 @@ impl Hydration {
         }
         self.factors = sweat_factors_with(h, &self.sweat, self.apparent_c, vo2r, self.g_v_clothing);
         self.lost_l += self.factors.rate_l_h * dt / 3_600.0;
+        // Passe réalisme: the stomach empties at most at 0,9 L/h (linear,
+        // exact whatever dt).
+        let pass = self
+            .gastric_l
+            .min(h.vidange_gastrique_max_l_h.max(0.0) * dt / 3_600.0);
+        self.gastric_l -= pass;
+        self.absorbed_l += pass;
+        if self.gastric_l < 1e-12 {
+            self.gastric_l = 0.0;
+        }
         self.refill_left_s = (self.refill_left_s - dt).max(0.0);
         let d = self.deficit();
         self.max_deficit = self.max_deficit.max(d);
@@ -703,6 +730,7 @@ impl Hydration {
             *unit = 0.0;
         }
         self.drunk_l += taken;
+        self.gastric_l += taken;
         self.gorgees += 1;
         Ok(taken)
     }
@@ -928,9 +956,9 @@ pub(crate) mod tests {
             last = g;
         }
         assert!(g_t(h(), 30.0, 20.0) > 1.0 && g_t(h(), 10.0, 20.0) < 1.0);
-        // Piecewise linear between the anchors: 25 °C halfway 1,0 → 1,4.
-        assert!((g_t(h(), 25.0, 20.0) - 1.2).abs() < 1e-12);
-        // Capped: measured at −10, run at 40 → 1,8 / 0,4 = 4,5 → 2,5.
+        // Piecewise linear between the anchors: 25 °C halfway 1,0 → 1,45.
+        assert!((g_t(h(), 25.0, 20.0) - 1.225).abs() < 1e-12);
+        // Capped: measured at −10, run at 40 → 1,85 / 0,15 → 2,5.
         assert_eq!(g_t(h(), 40.0, -10.0), h().g_t.plafond);
         assert_eq!(g_t(h(), -10.0, 40.0), h().g_t.plancher);
     }
@@ -1098,7 +1126,9 @@ pub(crate) mod tests {
         assert!((hy.deficit() - 0.04).abs() < 1e-9);
         assert!((hy.beyond_s - 1_800.0).abs() <= 1.0, "{}", hy.beyond_s);
         assert!((hy.cap(p()) - 0.94).abs() < 1e-9);
+        // Passe réalisme: the balance counts what was absorbed.
         hy.drunk_l = 1.0;
+        hy.absorbed_l = 1.0;
         let b = hy.bilan();
         assert!((b.end_deficit - 0.02).abs() < 1e-9);
         assert!((b.max_deficit - 0.04).abs() < 1e-9);
