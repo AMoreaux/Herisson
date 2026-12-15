@@ -37,7 +37,6 @@
   background: rgba(14, 20, 30, 0.72);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
 }
 
 .so-bar {
