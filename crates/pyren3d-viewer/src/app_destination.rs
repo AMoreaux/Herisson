@@ -3046,6 +3046,7 @@ fn wire() {
     let key = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(|event: web_sys::KeyboardEvent| {
         if event.code() != "Escape"
             || !ESC.with(Cell::get)
+            || super::app_map::help_open()
             || element("sortie-overlay").is_some_and(|el| !el.has_attribute("hidden"))
             || crate::sac::is_open()
             || crate::sortie::bilan_open()

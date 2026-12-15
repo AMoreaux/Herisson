@@ -118,7 +118,7 @@ const markup = () => `
   <div class="rh-clock rh-glass">
   ${press("pause", icon("pause"), 'id="rh-pause" aria-label="Pause" title="Pause · Espace"')}
   <time id="rh-timer"></time>
-  ${press("speed", '<b id="rh-mult"></b>' + icon("arrow"), 'id="rh-speed" aria-label="Vitesse de simulation"')}
+  ${press("speed", '<b id="rh-mult"></b>' + icon("arrow"), 'id="rh-speed" aria-controls="rh-speeds" aria-expanded="false" aria-label="Vitesse de simulation"')}
   ${press("end", icon("stop"), 'title="Terminer la sortie · X" aria-label="Terminer la sortie"')}
   <div class="rh-pop rh-glass" id="rh-speeds" hidden>${speeds.map((x, i) => press("s" + i, "×" + x)).join("")}</div></div>
   <section class="rh-weather rh-glass"><div><span id="rh-sky"></span><b id="rh-temp"></b>${icon("wind")}<span id="rh-wind"></span><time id="rh-hour"></time></div>
@@ -141,7 +141,7 @@ const markup = () => `
   <nav class="rh-tools" aria-label="Course">
   ${press("plan", icon("pulse") + "Stratégie <kbd>Tab</kbd>", 'id="rh-plan"')}
   ${press("bag", icon("bag") + "Sac <kbd>B</kbd>", 'id="rh-bag" aria-controls="rh-pack"')}
-  ${press("more", icon("more"), 'id="rh-more" aria-label="Options de course"')}
+  ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options de course"')}
   </nav>
   <div id="rh-options" class="rh-pop rh-glass" hidden>
   <small>Décisions en course</small>
@@ -336,6 +336,15 @@ export function packRows(pack, actions) {
     group("Alimentation", "bolt", food, "Aucune portion emportée.")
   );
 }
+// Only blocking dialogs take control of a race. Map cards and side panels
+// can stay open across HUD refreshes, including a refuge's destination preview.
+const raceDialogs = [
+  "sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog", "tour",
+];
+export function raceMenuBlocked(free, lookup = by) {
+  return !free || raceDialogs.some((id) => lookup(id)?.hidden === false);
+}
+
 function init() {
   const body = document.body,
     root = document.createElement("div");
@@ -640,10 +649,6 @@ function init() {
     },
     true,
   );
-  const obstructed = () =>
-    document.querySelector(
-      ":is(#sortie-overlay,#sortie-bilan,#help,#sac-dialog,#auth-dialog,#profil-dialog,#reglages-drawer,#traces-panel,#mp-panel,#discover-panel,#dest-card,#realiste-card,#fantome-pop,#tour):not([hidden])",
-    );
   window.addEventListener(
     "keydown",
     (e) => {
@@ -673,11 +678,18 @@ function init() {
         return;
       }
       if (
-        live?.free &&
-        !obstructed() &&
-        ["KeyJ", "KeyK"].includes(e.code) &&
-        !e.target.matches('textarea,select,input:not([type="range"])')
-      ) {
+        raceMenuBlocked(live?.free) ||
+        e.target.closest('input:not([type="range"]),textarea,select,[contenteditable=true]')
+      )
+        return;
+      // Do not steal keys from controls in another panel.
+      if (
+        e.target.closest(
+          "#reglages-drawer,#traces-panel,#mp-panel,#discover-panel,#dest-card,#realiste-card,#fantome-pop",
+        )
+      )
+        return;
+      if (["KeyJ", "KeyK"].includes(e.code)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         changeIntensity(
@@ -685,12 +697,6 @@ function init() {
         );
         return;
       }
-      if (
-        !live?.free ||
-        obstructed() ||
-        e.target.closest('input:not([type="range"]),textarea,select,[contenteditable=true]')
-      )
-        return;
       const terrain = e.target === body || e.target.tagName === "CANVAS";
       let action =
         e.code === "KeyB"
@@ -785,7 +791,7 @@ function init() {
     set("rh-pilot", s.auto ? "Passer en manuel" : "Suivre le tracé");
     for (const b of by("rh-speeds").children)
       b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
-    for (const b of by("rh-options").querySelectorAll("div button"))
+    for (const b of by("rh-options").querySelectorAll(":scope > div > button"))
       b.setAttribute("aria-pressed", (b.dataset.h === "ask") === s.asking);
     const w = s.weather;
     const sky = by("rh-sky"),
@@ -874,10 +880,8 @@ function init() {
     }
     live = s;
     if (detailed) return;
-    if (!s.free || obstructed()) {
-      if (menu) panel();
-      if (dialog.open && !s.free) closeStrategy(false, true);
-    }
+    if (menu && raceMenuBlocked(s.free)) panel();
+    if (dialog.open && !s.free) closeStrategy(false, true);
     if (!dialog.open) paint(s);
   }
   setInterval(tick, 160);
