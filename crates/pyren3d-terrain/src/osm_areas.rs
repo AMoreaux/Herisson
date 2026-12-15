@@ -401,8 +401,7 @@ impl OsmAreas {
         best
     }
 
-    /// Distance to the nearest lake shore within `max_m` (US-22: stop at the
-    /// shore), whichever side of it the point is.
+    /// Distance to the nearest lake shore within `max_m`, on either side.
     pub fn shore_distance_m(&self, x: f64, y: f64, max_m: f64) -> Option<f64> {
         self.edge_distance(AreaKind::Water, x, y, max_m)
     }
@@ -493,10 +492,38 @@ impl OsmAreas {
     /// Rasterises every polygon over `cols × rows` cells of `cell` metres
     /// from `min`, testing the cell centres (even-odd per polygon).
     pub fn rasterize(&self, min: [f64; 2], cell: f64, cols: usize, rows: usize) -> AreaRaster {
+        self.rasterize_kind(min, cell, cols, rows, None)
+    }
+
+    /// Mask for the close-range lake shader. Reuse the same even-odd
+    /// scan conversion as vegetation, without scanning large forests.
+    pub fn lake_mask(&self, min: [f64; 2], cell: f64, size: usize) -> Vec<u8> {
+        let mut bits = self
+            .rasterize_kind(min, cell, size, size, Some(AreaKind::Water))
+            .bits;
+        for v in &mut bits {
+            if *v != 0 {
+                *v = 255;
+            }
+        }
+        bits
+    }
+
+    fn rasterize_kind(
+        &self,
+        min: [f64; 2],
+        cell: f64,
+        cols: usize,
+        rows: usize,
+        kind: Option<AreaKind>,
+    ) -> AreaRaster {
         let mut bits = vec![0u8; cols * rows];
         let max = [min[0] + cell * cols as f64, min[1] + cell * rows as f64];
         let mut xs: Vec<f64> = Vec::new();
         for polygon in &self.polygons {
+            if kind.is_some_and(|k| k != polygon.kind) {
+                continue;
+            }
             if polygon.max[0] < min[0]
                 || polygon.max[1] < min[1]
                 || polygon.min[0] > max[0]
@@ -588,6 +615,23 @@ mod tests {
         assert_eq!(extract.roads.len(), 1);
         assert_eq!(extract.roads[0].highway, "track");
         assert!(parse_osm_areas("[]").is_err());
+    }
+
+    #[test]
+    fn lake_mask_agrees_with_movement_including_islands() {
+        let areas = parse_osm_areas(SAMPLE).unwrap().project(&projection());
+        let (x, y) = at(0.605, 42.605);
+        let mask = areas.lake_mask([x - 640., y - 640.], 10., 128);
+        assert!(mask.contains(&255) && mask.contains(&0));
+        for (i, pixel) in mask.iter().enumerate() {
+            assert_eq!(
+                *pixel == 255,
+                areas.in_water(
+                    x - 635. + 10. * (i % 128) as f64,
+                    y - 635. + 10. * (i / 128) as f64
+                )
+            );
+        }
     }
 
     #[test]

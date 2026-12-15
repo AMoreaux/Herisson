@@ -44,7 +44,7 @@ use pyren3d_terrain::trail_mode::keys::{SubMode, TrailKey, UNAVAILABLE_MESSAGE};
 use pyren3d_terrain::trail_mode::replay::{
     cumulative, step_multiplier, PartTimes, Playback, ReplayEvent, Timeline,
 };
-use pyren3d_terrain::trail_mode::skeleton::Rig;
+use pyren3d_terrain::trail_mode::skeleton::{Rig, Swim};
 use pyren3d_terrain::trail_mode::snap::{SnapIndex, SnapStatus, Snapper};
 use pyren3d_terrain::trail_mode::spec::*;
 use pyren3d_terrain::trail_mode::speed::{
@@ -266,6 +266,7 @@ pub(super) struct TrailModeState {
     pub(super) eye_pitch: Option<f32>,
     pub(super) blender: WeightBlender,
     pub(super) phases: [f32; 4],
+    pub(super) swim: Swim,
     pub(super) posture: (f64, f64),
     pub(super) ik: f64,
     /// Feet of the runner, `[east, up, north]`, and its body heading.
@@ -331,6 +332,7 @@ impl TrailModeState {
             camera: ChaseCamera::new(replay, prefs.camera_distance_m),
             blender: WeightBlender::default(),
             phases: [0.0; 4],
+            swim: Swim::default(),
             posture: (0.0, 0.0),
             ik: 0.0,
             feet: [0.0; 3],
@@ -512,6 +514,7 @@ impl App {
         }
         ui::set_active(true);
         self.trail.fade = 0.0;
+        self.trail.swim = Swim::default();
         self.trail.sun_announced = false;
         self.trail.photos_seen.clear();
         self.trail.stats = FreeStats::default();
@@ -1861,6 +1864,11 @@ impl App {
             SubMode::FreeRun | SubMode::Realistic => self.trail_free_frame(dt),
         }
         self.trail.fade = (self.trail.fade + dt / RUNNER_FADE_S).min(1.0);
+        self.trail.swim.update(
+            self.trail.sub.keyboard() && self.trail.free.swimming,
+            self.trail.speed,
+            dt,
+        );
         self.trail_animate(dt);
         // US-37: the choice view drives the camera itself (US-16 gestures).
         if !changing_mode && !self.dest_choosing() {
@@ -1888,7 +1896,11 @@ impl App {
             };
             let reduced = super::app_map::reduced_motion();
             let (eye, heading, pitch) = self.trail.camera.update(
-                self.trail.feet,
+                [
+                    self.trail.feet[0],
+                    self.trail.feet[1] - 0.75 * f64::from(self.trail.swim.blend),
+                    self.trail.feet[2],
+                ],
                 self.trail.heading,
                 recentre,
                 reduced,
@@ -1899,7 +1911,11 @@ impl App {
                 self.gpu.runner.visible = false;
                 let [x, y, z] = self.trail.feet;
                 Camera {
-                    position: Vec3::new(x as f32, y as f32 + EYE_HEIGHT_M, z as f32),
+                    position: Vec3::new(
+                        x as f32,
+                        y as f32 + EYE_HEIGHT_M - self.trail.swim.blend * (EYE_HEIGHT_M - 0.32),
+                        z as f32,
+                    ),
                     heading_deg: (self.trail.heading + self.trail.camera.yaw_offset) as f32,
                     pitch_deg,
                     fov_y_deg: GROUND_FOV_DEG,
@@ -2240,6 +2256,11 @@ impl App {
             .as_ref()
             .is_some_and(|p| realistic && p.run.rt.paused);
         if !paused {
+            // Refined terrain tiles may change the drawn height at rest.
+            // Neither that nor a lake's rough DEM represents a climb.
+            if free.swimming || self.trail.stats.distance == 0. {
+                self.trail.stats.low = None;
+            }
             self.trail.stats.push(step, h, dt * f64::from(substeps));
         }
         let now = now_s();
@@ -2265,7 +2286,12 @@ impl App {
         let asked = keys.direction(camera_heading);
         let visible = self.trail_state.toggle.visible;
         let p = [self.trail.free.x, self.trail.free.y];
+        let swimming = self.trail_world().in_water(p[0], p[1]);
+        if swimming {
+            self.trail.snapper.release();
+        }
         let mut guide = match &self.trail.snap_index {
+            _ if swimming => None,
             Some((_, index)) => self.trail.snapper.update(index, visible, p, asked, dt),
             None => None,
         }
@@ -2298,6 +2324,7 @@ impl App {
                 // and of the ground. Paused: nothing moves, nothing advances.
                 let flags = world.areas.map(|a| a.flags_at(free.x, free.y));
                 physio.surface = match flags {
+                    _ if swimming => Surface::Water,
                     Some(f) if f.glacier => Surface::Glacier,
                     Some(f) if f.scree => Surface::Scree,
                     Some(f) if f.bare_rock => Surface::Rock,
@@ -2353,7 +2380,13 @@ impl App {
                     .gear
                     .is_some()
                     .then(|| physio.run.gear_eval(ground_here, altitude));
-                let tech = tech + here_imp.map_or(0.0, |i| i.extra_m_tech);
+                let here_imp = here_imp.filter(|_| !swimming);
+                physio.run.rt.mods.swimming = swimming;
+                let tech = if swimming {
+                    1.
+                } else {
+                    tech + here_imp.map_or(0.0, |i| i.extra_m_tech)
+                };
                 if let Some(i) = here_imp {
                     physio.run.rt.mods.v_max_mps = i.v_max;
                     physio.run.rt.mods.walk_only = i.walk_only;
@@ -2401,7 +2434,7 @@ impl App {
                 // US-34: the step into a point whose gear is missing is
                 // refused (after the US-22 50° rule, which stays first);
                 // the runner stands, may turn and go back.
-                if let Some(hi) = here_imp.filter(|_| step > 0.0) {
+                if let Some(hi) = here_imp.filter(|_| step > 0.0 && !free.swimming) {
                     let tg = self.gear.cache.get(free.x, free.y, &sampler);
                     let th = height(free.x, free.y).unwrap_or(altitude);
                     let ti = physio.run.gear_eval(tg, th);
@@ -2449,6 +2482,21 @@ impl App {
                 step
             }
         };
+        if self.trail.free.swimming != free.swimming {
+            self.trail.snapper.release();
+            self.trail.snap_status = self.trail.snapper.status(visible);
+            self.trail.stats.low = None;
+            ui::show_pill(
+                if free.swimming {
+                    "Nage · Maj pour accélérer"
+                } else {
+                    "Retour sur la berge"
+                },
+                2.5,
+                false,
+                now_s(),
+            );
+        }
         self.trail.free = free;
         self.trail_place_free();
         step
@@ -2525,7 +2573,7 @@ impl App {
             let gz = (height(x, z + e) - height(x, z - e)) / (2.0 * e);
             Vec3::new(-gx, 1.0, -gz).normalize()
         };
-        if st.ik > 0.0 {
+        if st.ik > 0.0 && st.swim.blend < 1.0 {
             let ground = |mx: f32, mz: f32| {
                 let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
                 (height(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
@@ -2536,6 +2584,7 @@ impl App {
             };
             rig.foot_ik(&mut pose, &ground, &normal, st.ik as f32);
         }
+        rig.swim_pose(&mut pose, st.swim);
         let mut joints = [[0.0f32; 16]; MAX_JOINTS];
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
             *slot = m;
@@ -2552,7 +2601,7 @@ impl App {
         let n = normal_at(feet.x, feet.z);
         let light = &self.gpu.lighting;
         let sun_up = ((light.elevation_deg - 2.0) / 6.0).clamp(0.0, 1.0);
-        let shadow = SHADOW_OPACITY as f32 * sun_up * st.fade as f32;
+        let shadow = SHADOW_OPACITY as f32 * sun_up * st.fade as f32 * (1. - st.swim.blend);
         let uniform = RunnerUniform {
             model: model.to_cols_array(),
             tee: hex_to_linear_rgba(&tee, 1.0),
@@ -2776,6 +2825,7 @@ impl App {
             let realistic = false;
             let visible = self.trail_state.toggle.visible;
             let (label, dot) = match st.snap_status {
+                _ if st.free.swimming => ("Nage libre".to_string(), "#58d4eb".to_string()),
                 SnapStatus::On(way) => {
                     let trail = self.trail_state.trails.get(way);
                     let grade = trail.and_then(|t| t.difficulty.grade()).unwrap_or("—");
@@ -2788,14 +2838,36 @@ impl App {
                     ("Sentiers masqués (L)".to_string(), "#8592A3".to_string())
                 }
             };
-            let on = st.snapper.enabled && visible;
+            let on = st.snapper.enabled && visible && !st.free.swimming;
             structure = format!(
                 r##"<div class="td-head"><div class="td-snap"><span class="td-dot" style="background:{dot}"></span><span>{label}</span><button type="button" class="td-switch" role="switch" data-ta="snap" aria-checked="{on}" aria-label="Accrochage aux sentiers (I)" title="Accrochage aux sentiers (I)"{dis}><span class="td-knob"></span></button></div><span class="td-hint">{hint}</span>{switch}</div><div class="td-free"><div class="td-lastkm"><span class="td-k">Altitude · dernier km</span><svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><polyline id="td-km" points="" fill="none" stroke="#F3F5F7" stroke-opacity="0.7" stroke-width="2"/></svg></div><div class="td-stats td-stats-6">{c0}{c1}{c2}{c3}{c4}{c5}</div>{line}<button type="button" class="td-reset" data-ta="reset" aria-label="Remettre à zéro" title="Remettre à zéro">↺</button></div>{credit}"##,
-                dis = if visible { "" } else { " disabled" },
-                hint = "Maj : courir (× 1,5)",
+                dis = if st.free.swimming {
+                    " disabled hidden"
+                } else if visible {
+                    ""
+                } else {
+                    " disabled"
+                },
+                hint = if st.free.swimming {
+                    "Maj pour accélérer"
+                } else {
+                    "Maj : courir (× 1,5)"
+                },
                 line = "",
-                c0 = cell(0, "Vitesse", "Tobler × 2"),
-                c1 = cell(1, "Pente", ""),
+                c0 = cell(
+                    0,
+                    if st.free.swimming { "Nage" } else { "Vitesse" },
+                    if st.free.swimming {
+                        "Brasse"
+                    } else {
+                        "Tobler × 2"
+                    }
+                ),
+                c1 = if st.free.swimming {
+                    cell(1, "Allure", "min/100 m")
+                } else {
+                    cell(1, "Pente", "")
+                },
                 c2 = cell(2, "Altitude", ""),
                 c3 = cell(3, "Distance", ""),
                 c4 = cell(4, "D+", ""),
@@ -2803,7 +2875,15 @@ impl App {
             );
             let blocked = st.free.blocked.is_some();
             fields.push(("td-c0".into(), format_speed_kmh(st.speed)));
-            fields.push(("td-c1".into(), format_slope(st.slope)));
+            let pace_or_slope = if !st.free.swimming {
+                format_slope(st.slope)
+            } else if st.speed > 0.0 {
+                let t = (100.0 / st.speed).round() as u32;
+                format!("{}′{:02}″", t / 60, t % 60)
+            } else {
+                "Sur place".into()
+            };
+            fields.push(("td-c1".into(), pace_or_slope));
             fields.push(("td-c2".into(), format_alt(st.feet[1])));
             fields.push(("td-c3".into(), format_km(st.stats.distance)));
             fields.push(("td-c4".into(), format_alt(st.stats.ascent)));
@@ -2862,6 +2942,7 @@ impl App {
         let st = &self.trail;
         let visible = self.trail_state.toggle.visible;
         let (label, dot) = match st.snap_status {
+            _ if st.free.swimming => ("Nage libre".to_string(), "#58d4eb".to_string()),
             SnapStatus::On(way) => {
                 let trail = self.trail_state.trails.get(way);
                 let grade = trail.and_then(|t| t.difficulty.grade()).unwrap_or("—");
@@ -2872,7 +2953,7 @@ impl App {
             SnapStatus::Off => ("Accrochage désactivé".to_string(), "#8592A3".to_string()),
             SnapStatus::TrailsHidden => ("Sentiers masqués (L)".to_string(), "#8592A3".to_string()),
         };
-        let on = st.snapper.enabled && visible;
+        let on = st.snapper.enabled && visible && !st.free.swimming;
         // US-37: the effort slider replaces the Zone block (D37-18).
         let bars: String = self.dest_slider_markup().unwrap_or_else(|| {
             let bars: String = ZONE_COLORS
@@ -2927,7 +3008,13 @@ impl App {
             } else {
                 "J / K : zone · Maj : relance · U : masquer"
             },
-            dis = if visible { "" } else { " disabled" },
+            dis = if st.free.swimming {
+                " disabled hidden"
+            } else if visible {
+                ""
+            } else {
+                " disabled"
+            },
             // US-34: class, θ and the gear (« glacier · 31° · crampons aux
             // pieds · piolet au sac »).
             mat = if st.physio.as_ref().is_some_and(|p| p.run.rt.gear.is_some()) {
@@ -3144,6 +3231,7 @@ impl App {
             "playing": st.playback.playing,
             "ended": st.playback.ended,
             "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
+            "swimming": st.sub.keyboard() && st.free.swimming,
             "speedMps": st.speed,
             "slopeDeg": st.slope,
             "snapEnabled": st.snapper.enabled,

@@ -1,5 +1,5 @@
 //! Course libre: Tobler × 2 speed model, slope sampling and smoothing, the
-//! refusal rules (50° up and down, lakes, edge of the data) and one step of
+//! refusal rules (50° up and down, edge of the data) and one step of
 //! the runner. Au sol (US-05, `crate::ground`) is not touched (decision 26).
 //!
 //! Heading follows the viewer: 0° is north, 90° is east; forward is
@@ -82,7 +82,6 @@ impl SlopeSmoother {
 pub enum Blocked {
     /// Steeper than 50° along the movement; degrees, negative downhill.
     Slope(f64),
-    Lake,
     Edge,
 }
 
@@ -94,7 +93,6 @@ impl Blocked {
                 format!("Pente trop raide ({:.0}°, descente)", deg.abs())
             }
             Blocked::Slope(deg) => format!("Pente trop raide ({deg:.0}°)"),
-            Blocked::Lake => "Lac : passage impossible".to_string(),
             Blocked::Edge => "Limite de la carte".to_string(),
         }
     }
@@ -104,7 +102,6 @@ impl Blocked {
         match self {
             Blocked::Slope(deg) if deg < 0.0 => "slope-down",
             Blocked::Slope(_) => "slope-up",
-            Blocked::Lake => "lake",
             Blocked::Edge => "edge",
         }
     }
@@ -133,8 +130,10 @@ pub fn check_step(
     if !terrain.in_bounds(tx, ty) || terrain.height(tx, ty).is_none() {
         return Err(Blocked::Edge);
     }
-    if terrain.in_water(tx, ty) && !terrain.in_water(x, y) {
-        return Err(Blocked::Lake);
+    // Do not treat noise in the lake DEM as a cliff. The bank is
+    // checked in both directions, including the first step onto land.
+    if terrain.in_water(tx, ty) && terrain.in_water(x, y) {
+        return Ok(());
     }
     let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
     if let Some(s) = slope_along(tx, ty, dir_deg, &sample) {
@@ -148,8 +147,11 @@ pub fn check_step(
 
 /// Whether a point may hold the runner (start point, sub-mode switch).
 pub fn valid_start(terrain: &impl Terrain, x: f64, y: f64) -> bool {
-    if !terrain.in_bounds(x, y) || terrain.height(x, y).is_none() || terrain.in_water(x, y) {
+    if !terrain.in_bounds(x, y) || terrain.height(x, y).is_none() {
         return false;
+    }
+    if terrain.in_water(x, y) {
+        return true;
     }
     let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
     [0.0, 45.0, 90.0, 135.0].iter().all(|&dir| {
@@ -259,6 +261,7 @@ pub struct FreeRunner {
     pub slope: SlopeSmoother,
     pub blocked: Option<Blocked>,
     pub on_glacier: bool,
+    pub swimming: bool,
 }
 
 impl FreeRunner {
@@ -271,6 +274,7 @@ impl FreeRunner {
             slope: SlopeSmoother::default(),
             blocked: None,
             on_glacier: false,
+            swimming: false,
         }
     }
 
@@ -291,6 +295,7 @@ pub fn free_step(
     dt: f64,
     terrain: &impl Terrain,
 ) -> f64 {
+    let swimming = terrain.in_water(runner.x, runner.y);
     free_step_with(
         runner,
         keys,
@@ -298,7 +303,14 @@ pub fn free_step(
         guide,
         dt,
         terrain,
-        runner_speed,
+        |s, sprint, ice, back| {
+            if swimming {
+                let v = if sprint { 1.25 } else { 0.85 };
+                v * if back { BACK_FACTOR } else { 1.0 }
+            } else {
+                runner_speed(s, sprint, ice, back)
+            }
+        },
     )
 }
 
@@ -314,7 +326,14 @@ pub fn free_step_with(
     terrain: &impl Terrain,
     mut speed: impl FnMut(f64, bool, bool, bool) -> f64,
 ) -> f64 {
-    runner.on_glacier = terrain.in_glacier(runner.x, runner.y);
+    runner.swimming = terrain.in_water(runner.x, runner.y);
+    runner.on_glacier = !runner.swimming && terrain.in_glacier(runner.x, runner.y);
+    let guide = if runner.swimming {
+        runner.slope.reset();
+        None
+    } else {
+        guide
+    };
     let Some(asked) = keys.direction(camera_heading_deg) else {
         runner.speed = 0.0;
         runner.blocked = None;
@@ -326,7 +345,11 @@ pub fn free_step_with(
     let dir = guide.map_or(asked, |(tangent, _)| tangent);
     runner.heading = turn_toward(runner.heading, dir, dt);
     let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
-    let raw = slope_along(runner.x, runner.y, dir, &sample).unwrap_or(0.0);
+    let raw = if runner.swimming {
+        0.0
+    } else {
+        slope_along(runner.x, runner.y, dir, &sample).unwrap_or(0.0)
+    };
     let s = runner.slope.push(raw, dt);
     let back = keys.backward() && guide.is_none();
     let v = speed(s, keys.run, runner.on_glacier, back);
@@ -337,6 +360,12 @@ pub fn free_step_with(
     let ty = runner.y + h.cos() * step + pull[1];
     match check_step(terrain, runner.x, runner.y, tx, ty, dir) {
         Ok(()) => {
+            let water = terrain.in_water(tx, ty);
+            if water != runner.swimming {
+                runner.slope.reset();
+                runner.swimming = water;
+                runner.on_glacier = !water && terrain.in_glacier(tx, ty);
+            }
             runner.x = tx;
             runner.y = ty;
             runner.speed = v;
@@ -462,29 +491,48 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn lake_and_edge_stop() {
-        let flat = Plane { deg: 0.0 };
-        let lake = check_step(&flat, 99.9, 0.0, 100.1, 0.0, 90.0).unwrap_err();
-        assert_eq!(lake, Blocked::Lake);
-        assert_eq!(lake.message(), "Lac : passage impossible");
-        let edge = check_step(&flat, 999.9, 0.0, 1_000.1, 0.0, 90.0);
-        // The lake starts first in this world: test the edge northward.
-        assert!(edge.is_err());
-        let edge = check_step(&flat, 0.0, 999.9, 0.0, 1_000.1, 0.0).unwrap_err();
-        assert_eq!(edge, Blocked::Edge);
-        assert_eq!(edge.message(), "Limite de la carte");
-        // A runner held at the shore does not move and shows 0 km/h.
-        let mut r = FreeRunner::new(99.95, 0.0, 90.0);
-        let keys = RunKeys {
+    fn crossing_the_shore_switches_gait_without_losing_control() {
+        let flat = Plane { deg: 0. };
+        let mut r = FreeRunner::new(99.95, 0., 90.);
+        let forward = RunKeys {
             forward: true,
             ..RunKeys::default()
         };
-        for _ in 0..30 {
-            free_step(&mut r, keys, 90.0, None, 1.0 / 30.0, &flat);
-        }
-        assert!(r.x <= 100.0);
-        assert_eq!(r.speed, 0.0);
-        assert_eq!(r.blocked, Some(Blocked::Lake));
+        free_step(&mut r, forward, 90., None, 0.05, &flat);
+        assert!(r.swimming && r.blocked.is_none());
+        let x = r.x;
+        free_step(&mut r, forward, 90., Some((0., [0., 1.])), 1., &flat);
+        assert!((r.x - x - 0.85).abs() < 1e-6 && r.y.abs() < 1e-6);
+        free_step(&mut r, RunKeys::default(), 90., None, 1., &flat);
+        assert!(r.swimming && r.speed == 0.);
+        free_step(
+            &mut r,
+            RunKeys {
+                run: true,
+                ..forward
+            },
+            270.,
+            None,
+            1.,
+            &flat,
+        );
+        assert!(!r.swimming && r.speed > 0.85 && r.x < 100.);
+        free_step(&mut r, forward, 270., None, 0.1, &flat);
+        assert!(r.speed > 2.);
+    }
+
+    #[test]
+    fn swimming_respects_edges_and_steep_banks() {
+        let bank = Plane { deg: 60. };
+        assert_eq!(check_step(&bank, 101., 0., 102., 1., 0.), Ok(()));
+        assert!(matches!(
+            check_step(&bank, 100.1, 0., 99.9, 1., 0.),
+            Err(Blocked::Slope(_))
+        ));
+        assert_eq!(
+            check_step(&bank, 999.9, 0., 1000.1, 0., 90.),
+            Err(Blocked::Edge)
+        );
     }
 
     #[test]
@@ -547,9 +595,8 @@ pub(crate) mod tests {
     fn start_point_avoids_forbidden_places() {
         let flat = Plane { deg: 0.0 };
         assert_eq!(find_start(&flat, 0.0, 0.0), Some((0.0, 0.0)));
-        let (x, _) = find_start(&flat, 120.0, 0.0).unwrap();
-        assert!(x <= 100.0);
-        assert_eq!(find_start(&flat, 300.0, 0.0), None);
+        assert_eq!(find_start(&flat, 300.0, 0.0), Some((300., 0.)));
+        assert_eq!(find_start(&flat, 1100.0, 0.0), None);
         assert!(!valid_start(&Plane { deg: 60.0 }, 0.0, 0.0));
     }
 }

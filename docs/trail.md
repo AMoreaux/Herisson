@@ -120,9 +120,11 @@ Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
   runner stands and can turn; pill « Pente trop raide (58°) » or « Pente trop
   raide (58°, descente) » with the accent border, speed 0,0 km/h and the
   slope in orange in the dock.
-- Lakes (`natural=water` from the OSM areas of US-21, decision 29, no
-  second load): stop at the shore, « Lac : passage impossible ». Streams are
-  not areas, so they stay passable.
+- In manual Trail, mapped lake polygons switch the runner to breaststroke
+  (0.85 m/s in Course libre, 1.25 with Shift). Islands and the far shore
+  return the runner to land. Trail snapping is suspended in water.
+  Réaliste uses a cubic power law, no pole benefit, increased arm load
+  and a low effort while treading. Streams mapped as lines remain passable.
 - Glaciers (`natural=glacier`): pace × 0.7, pill « Glacier · allure × 0,7 ».
   The US-21 névés are visual only.
 - Edge of the data: « Limite de la carte ».

@@ -176,7 +176,8 @@ impl Realiste {
         let up = (at.slope / 0.20).clamp(0., 1.);
         let down = (-at.slope / 0.18).clamp(0., 1.);
         let q = self.fatigue;
-        l.using_poles = !self.hands_required
+        l.using_poles = !mods.swimming
+            && !self.hands_required
             && self
                 .gear
                 .as_ref()
@@ -193,19 +194,37 @@ impl Realiste {
             l.poles_cost = 0.015 - leverage * (0.095 * up + down * (0.025 + 0.05 * tech));
             l.leg_relief = leverage * (0.26 * up + down * (0.20 + 0.18 * tech));
         }
+        if mods.swimming {
+            l.leg_relief = 0.45;
+            mods.stride_delta = 0.;
+        }
         mods.eccentric_relief = 1. - (1. - l.leg_relief) * (1. - 0.25 * b(skills.descent) * down);
         l.costs = Fatigue {
             cardio: 0.09 * q.cardio,
             legs: (0.10 + 0.07 * up + 0.05 * down) * q.legs * (1. - l.leg_relief),
-            arms: (if l.using_poles { 0.08 } else { 0.012 }) * q.arms,
+            arms: (if mods.swimming {
+                0.24
+            } else if l.using_poles {
+                0.08
+            } else {
+                0.012
+            }) * q.arms,
             mental: (0.055 + 0.10 * tech) * q.mental,
             gut: 0.12 * q.gut,
             thermal: 0.13 * q.thermal,
         };
-        let terrain_skill = 0.18 * tech * b(skills.technique);
+        let terrain_skill = if mods.swimming {
+            0.
+        } else {
+            0.18 * tech * b(skills.technique)
+        };
         mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill;
         let grade = at.slope.clamp(-0.09, 0.3);
-        let terrain = 0.25 * tech - 0.45 * terrain_skill;
+        let terrain = if mods.swimming {
+            0.18
+        } else {
+            0.25 * tech - 0.45 * terrain_skill
+        };
         let altitude = 0.45 * (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
         let pack = 0.5 * (mods.carried_kg / a.mass_kg.max(1.)).clamp(0., 0.4);
         let fatigue = 0.08 * muscle_fatigue(p, self.state.ecc_m) + 0.45 * l.costs.sum();
@@ -271,7 +290,9 @@ impl Realiste {
                 + 0.25 * technical)
             * (1. - l.leg_relief)
             * long;
-        let arms = if l.using_poles {
+        let arms = if self.mods.swimming {
+            1.15 * f
+        } else if l.using_poles {
             f * (0.34 + 0.70 * up + 0.45 * down) * (1. - 0.30 * b(skills.poles))
         } else if axe || self.hands_required {
             0.65 * f
@@ -497,6 +518,49 @@ mod tests {
             pos: [0.; 3],
             moved_m: 2.,
         }
+    }
+
+    #[test]
+    fn treading_uses_energy_but_never_advances_the_track() {
+        let mut swim = runner(false);
+        let mut dry = swim.clone();
+        let mut step = input(0.);
+        step.at.moving = false;
+        step.moved_m = 0.;
+        swim.mods.swimming = true;
+        for _ in 0..60 {
+            assert_eq!(swim.step(step).readout.speed_mps, 0.);
+            dry.step(step);
+        }
+        assert!(swim.state.glycogen_g < dry.state.glycogen_g);
+        assert!(swim.fatigue.arms > 0.);
+        assert_eq!(swim.session.moving_s, 0.);
+        assert_eq!(swim.session.distance_m, 0.);
+    }
+
+    #[test]
+    fn swimming_uses_the_arms_and_responds_to_intensity() {
+        let mut swim = runner(true);
+        let mut land = swim.clone();
+        let step = input(0.);
+        swim.mods.swimming = true;
+        for _ in 0..180 {
+            swim.step(step);
+            land.step(step);
+        }
+        assert!(!swim.last_load.using_poles);
+        assert!(swim.fatigue.arms > land.fatigue.arms);
+        assert!(swim.fatigue.legs < land.fatigue.legs);
+        assert!(swim.last_load.terrain > land.last_load.terrain);
+        let speed = |r: &Realiste| r.speed(r.effort(false).0, step.at);
+        assert!(speed(&swim) < speed(&land));
+        let v = speed(&swim);
+        swim.fatigue.arms = 1.;
+        assert!(speed(&swim) < v);
+        swim.control.set_intensity(20);
+        let easy = speed(&swim);
+        swim.control.set_intensity(85);
+        assert!(easy < speed(&swim));
     }
 
     #[test]

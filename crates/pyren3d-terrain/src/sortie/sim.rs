@@ -1209,11 +1209,13 @@ impl Sortie {
             ),
         };
         let altitude = here[2];
-        self.rt.hands_required = self.rt.control.intensity.is_some()
-            && matches!(
-                difficulty,
-                Some(crate::Difficulty::T5 | crate::Difficulty::T6)
-            );
+        let swimming = surface == Surface::Water;
+        self.rt.hands_required = swimming
+            || self.rt.control.intensity.is_some()
+                && matches!(
+                    difficulty,
+                    Some(crate::Difficulty::T5 | crate::Difficulty::T6)
+                );
         if self.rt.hands_required {
             self.watch.batons_done = false;
             if self
@@ -1285,7 +1287,7 @@ impl Sortie {
                 .map(|(v, _)| WxAt::Cell(v)),
         };
         self.meteo.wx = values.filter(|_| series.is_some());
-        let imp = self.rt.gear.as_ref().map(|g| {
+        let imp = self.rt.gear.as_ref().filter(|_| !swimming).map(|g| {
             evaluate(
                 &p.materiel,
                 ground,
@@ -1298,6 +1300,10 @@ impl Sortie {
         }
         self.gear_impact = imp;
         self.rt.mods = physio_modifiers(Modifiers::default(), weather.as_ref());
+        self.rt.mods.swimming = swimming;
+        if swimming {
+            tech = 1.;
+        }
         if let Some(i) = imp {
             self.rt.mods.v_max_mps = i.v_max;
             self.rt.mods.walk_only = i.walk_only;
@@ -1346,7 +1352,11 @@ impl Sortie {
             }
             Motion::Manual(m) => (m.pos, m.moved_m.max(0.0), m.moved_m.max(0.0) / dt),
         };
-        let moving = speed >= s.seuil_mouvement_mps && !self.rt.standing_still();
+        let moving = (if swimming {
+            moved > 0.
+        } else {
+            speed >= s.seuil_mouvement_mps
+        }) && !self.rt.standing_still();
         let frame = self.rt.step(StepInput {
             at: AtConditions {
                 slope,

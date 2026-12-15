@@ -72,6 +72,7 @@ struct BodyAnim {
     fade: LodFade,
     blender: WeightBlender,
     phases: [f32; 4],
+    swim: pyren3d_terrain::trail_mode::skeleton::Swim,
 }
 
 /// A flight toward a player, its target updated as the player moves.
@@ -221,6 +222,15 @@ fn v3(p: Vec3) -> Vec3d {
 }
 
 impl App {
+    fn mp_swimming(&self, mode: PlayMode, x: f64, y: f64) -> bool {
+        mode == PlayMode::TrailFree
+            && self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|a| a.in_water(x, y))
+    }
+
     fn mp_ground(&self, x: f64, y: f64) -> f64 {
         ground_height(&self.layout, &self.heights, x, y)
             .map_or(f64::from(self.elevation_min), f64::from)
@@ -727,6 +737,7 @@ impl App {
         struct Candidate {
             id: String,
             feet: Vec3d,
+            swimming: bool,
             heading: f64,
             speed: f64,
             alpha: f64,
@@ -750,6 +761,7 @@ impl App {
             candidates.push(Candidate {
                 id: p.id.clone(),
                 feet,
+                swimming: self.mp_swimming(s.mode, s.x, s.y),
                 heading: s.heading_deg,
                 speed: if s.frozen || p.paused_since.is_some() {
                     0.0
@@ -799,7 +811,12 @@ impl App {
                         0.0
                     };
                     impostors.push(Impostor {
-                        feet: [c.feet[0] as f32, c.feet[1] as f32, c.feet[2] as f32, 1.75],
+                        feet: [
+                            c.feet[0] as f32,
+                            c.feet[1] as f32,
+                            c.feet[2] as f32,
+                            if c.swimming { 0.4 } else { 1.75 },
+                        ],
                         colour: [colour[0], colour[1], colour[2], alpha],
                         extra: [c.heading.to_radians() as f32, desat, pose, 0.0],
                     });
@@ -819,7 +836,9 @@ impl App {
                         phases[k] = (phases[k] + (dt * rate) as f32 / clip.duration).fract();
                     }
                     phases[2] = phases[1];
-                    let pose = rig.blend(weights, phases);
+                    anim.swim.update(c.swimming, c.speed, dt);
+                    let mut pose = rig.blend(weights, phases);
+                    rig.swim_pose(&mut pose, anim.swim);
                     let mut joints = [[0.0f32; 16]; MAX_JOINTS];
                     for (j, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
                         *j = m;
@@ -828,7 +847,7 @@ impl App {
                     let model = Mat4::from_translation(feet)
                         * Mat4::from_rotation_y(c.heading.to_radians() as f32)
                         * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
-                    let shadow_on = *lod == BodyLod::Mesh0 && light.casts_shadows;
+                    let shadow_on = *lod == BodyLod::Mesh0 && light.casts_shadows && !c.swimming;
                     let shadow = SHADOW_OPACITY * sun_up * alpha;
                     let n = Vec3::Y;
                     let uniform = RunnerUniform {
@@ -881,7 +900,13 @@ impl App {
             };
             let ground = self.mp_ground(s.x, s.y) as f32;
             let on_ground = s.mode.on_ground();
-            let lift = if on_ground { HEAD_M } else { 0.0 };
+            let lift = if !on_ground {
+                0.0
+            } else if self.mp_swimming(s.mode, s.x, s.y) {
+                0.62
+            } else {
+                HEAD_M
+            };
             let world = Vec3::new(s.x as f32, ground + lift, s.y as f32);
             let d = f64::from(eye.distance(world));
             let Some((x, y)) = project_css(view_proj, world, css_w, css_h) else {

@@ -37,6 +37,8 @@ struct Frame {
     // x, y wind toward east and north (m/s), z fall speed (m/s),
     // w visibility extinction σ beyond the clear reference (Koschmieder, m⁻¹, US-35).
     wind: vec4<f32>,
+    lake: vec4<f32>,
+    swimmer: vec4<f32>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -50,6 +52,8 @@ var<uniform> frame: Frame;
 var shadow_map: texture_depth_2d;
 @group(0) @binding(2)
 var shadow_sampler: sampler_comparison;
+@group(0) @binding(3)
+var lake_mask: texture_2d<f32>;
 
 // Sky gradient in a direction, without the sun. Below the horizon it turns
 // from the horizon colour to the preset's haze colour.
@@ -440,6 +444,42 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         let half_v = normalize(sun + view_dir);
         let spec = pow(max(dot(n, half_v), 0.0), 48.0) * WET_GLOSS * wet * visibility;
         lit = lit + frame.sun_light.rgb * spec;
+    }
+
+    // Local OSM lake mask. The surface follows the drawn DEM so the
+    // character can pass through the waterline even at a tile boundary.
+    let delta = in.world.xz - frame.swimmer.xy;
+    let radius = length(delta);
+    if (frame.lake.w > 0.0 && radius < 93.0) {
+        let uv = (in.world.xz - frame.lake.xy) * frame.lake.z;
+        let coverage = textureSampleLevel(lake_mask, ortho_sampler, uv, 0.0).r;
+        if (coverage > 0.0) {
+            let time = frame.params.x;
+            let p = in.world.xz;
+            // Break up long wave fronts and filter tiny ripples near the horizon.
+            let rough = noise_d(vec3<f32>(p*0.68, time*0.37));
+            let ripple = sin(p.x*3.1+p.y*5.7+time*1.6+rough.x*4.2)
+                + sin(p.y*8.3-p.x*1.3-time*2.7+rough.y*1.4);
+            let chop = sin(p.x*16.0+p.y*11.2+ripple-time*3.1+rough.z);
+            let detail = 1.0-smoothstep(0.06,0.65,footprint);
+            let wave = normalize(vec3<f32>(0.034*ripple*detail+rough.y*0.038,1.0,0.036*chop*detail+rough.z*0.042));
+            let sky = reflect(-view_dir,wave);
+            let fresnel = 0.06+0.45*pow(1.0-clamp(dot(view_dir,wave),0.0,1.0),4.0);
+            let glint = pow(max(dot(sky,sun),0.0),170.0)*visibility;
+            var water = mix(vec3<f32>(0.016,0.165,0.21)*light*(0.96+0.08*ripple*detail+0.15*rough.x),haze_color(sky),fresnel)
+                      + glint*frame.sun_light.rgb;
+            if (frame.swimmer.w >= 0.0 && radius < 5.0) {
+                let forward = vec2<f32>(sin(frame.swimmer.z),cos(frame.swimmer.z));
+                let along = dot(delta,forward);
+                let lateral = abs(dot(delta,vec2<f32>(forward.y,-forward.x)));
+                let trail = lateral+0.41*along-0.42;
+                let wake = exp(-12.0*abs(trail+0.06*ripple))*smoothstep(0.1,0.8,-along)*min(frame.swimmer.w,1.0);
+                let ringlets = pow(0.5+0.5*sin(16.0*radius-time*5.0+ripple*0.55),6.0);
+                let foam = (0.32*ringlets*exp(-1.3*radius)+0.4*wake)*(1.0-smoothstep(1.0,4.0,radius));
+                water += light*foam*(0.68+0.32*chop);
+            }
+            lit = mix(lit,water,coverage*(1.0-smoothstep(22.0,93.0,radius)));
+        }
     }
 
     let radial = length(vec2<f32>(in.world.x - frame.pad0.x, in.world.z - frame.pad0.y));

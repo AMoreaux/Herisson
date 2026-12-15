@@ -37,6 +37,24 @@ struct Leg {
     foot: usize,
 }
 
+/// The same stroke clock and entry blend are used by local and remote bodies.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Swim {
+    pub blend: f32,
+    phase: f32,
+    travel: f32,
+}
+
+impl Swim {
+    pub fn update(&mut self, water: bool, speed: f64, dt: f64) {
+        let dt = dt.clamp(0., 0.15) as f32;
+        self.blend = (self.blend + if water { dt * 1.9 } else { -dt * 2.5 }).clamp(0., 1.);
+        let travel = (speed as f32 / 0.6).clamp(0., 1.);
+        self.travel += (travel - self.travel).clamp(-dt * 2., dt * 2.);
+        self.phase = (self.phase + dt * (0.36 + 0.28 * speed.min(1.7) as f32)).fract();
+    }
+}
+
 /// Skeleton and clips of the runner.
 #[derive(Clone, Debug)]
 pub struct Rig {
@@ -52,6 +70,9 @@ pub struct Rig {
     pelvis: usize,
     spine: usize,
     legs: [Leg; 2],
+    arms: [[usize; 2]; 2],
+    neck: usize,
+    head: usize,
 }
 
 fn trs_to(trs: &Trs) -> (Vec3, Quat) {
@@ -179,6 +200,12 @@ impl Rig {
             pelvis: find("pelvis")?,
             spine: find("spine_01")?,
             legs: [leg("l")?, leg("r")?],
+            arms: [
+                [find("upperarm_l")?, find("lowerarm_l")?],
+                [find("upperarm_r")?, find("lowerarm_r")?],
+            ],
+            neck: find("neck_01")?,
+            head: find("Head")?,
             inverse_bind: glb.inverse_bind.iter().map(Mat4::from_cols_array).collect(),
             names,
             parent,
@@ -284,6 +311,106 @@ impl Rig {
         }
     }
 
+    /// Symmetric breaststroke: pull, recover the heels, kick, glide.
+    /// The local waterline is Y=0, forward is +Z. At rest the swimmer
+    /// stays upright and sculls with both forearms.
+    pub fn swim_pose(&self, pose: &mut Pose, swim: Swim) {
+        if swim.blend <= 0. {
+            return;
+        }
+        let wave = |centre: f32, width: f32| {
+            let d = (swim.phase - centre).abs();
+            let x = (1. - d.min(1. - d) / width).max(0.);
+            x * x * (3. - 2. * x)
+        };
+        let pull = wave(0.26, 0.24);
+        let recover = wave(0.46, 0.23);
+        let kick = wave(0.63, 0.15);
+        let glide = swim.travel;
+        let bob = (swim.phase * std::f32::consts::TAU).sin();
+        let tilt = 0.25 + glide * (0.98 - 0.22 * pull);
+        let mut target = self.rest.clone();
+        let g = self.globals(&target);
+        self.rotate_global(&mut target, &g, self.pelvis, Quat::from_rotation_x(tilt));
+        let height = -0.54 + glide * (0.415 + 0.015 * pull) + bob * 0.022;
+        target.t[self.pelvis] += self.parent_rotation(&g, self.pelvis).inverse()
+            * (Vec3::new(0., height, 0.) - g[self.pelvis].w_axis.truncate());
+        target.r[self.neck] *= Quat::from_rotation_x(-tilt * 0.43);
+        target.r[self.head] *= Quat::from_rotation_x(-tilt * 0.31);
+        // Aim the long bones in model space. Solve parents first so a
+        // bent elbow or knee does not change the intended distal direction.
+        for distal in [false, true] {
+            let g = self.globals(&target);
+            let mut aim = |j: usize, dir: Vec3| {
+                let from = g[j].y_axis.truncate().normalize();
+                self.rotate_global(
+                    &mut target,
+                    &g,
+                    j,
+                    Quat::from_rotation_arc(from, dir.normalize()),
+                );
+            };
+            for (i, side) in [1., -1.].into_iter().enumerate() {
+                let leg = self.legs[i];
+                let arm = self.arms[i];
+                if !distal {
+                    aim(
+                        arm[0],
+                        Vec3::new(side * (0.75 + 0.18 * bob), -0.48, 0.18).lerp(
+                            Vec3::new(
+                                side * (0.18 + 0.92 * pull + 0.45 * recover),
+                                -0.12 - 0.22 * recover,
+                                1. - 1.4 * pull - 0.92 * recover,
+                            ),
+                            glide,
+                        ),
+                    );
+                    aim(
+                        leg.thigh,
+                        Vec3::new(side * 0.28, -1., 0.25 + 0.2 * bob).lerp(
+                            Vec3::new(
+                                side * (0.06 + 0.46 * recover + 0.26 * kick),
+                                -0.12 - 0.5 * recover,
+                                -1. + 0.58 * recover,
+                            ),
+                            glide,
+                        ),
+                    );
+                } else {
+                    aim(
+                        arm[1],
+                        Vec3::new(side * 0.4 * bob, 0.2, 0.9).lerp(
+                            Vec3::new(
+                                side * (-0.15 - 0.69 * pull - 0.62 * recover),
+                                0.03 - 0.29 * pull + 0.15 * recover,
+                                1. - 0.65 * pull,
+                            ),
+                            glide,
+                        ),
+                    );
+                    aim(
+                        leg.calf,
+                        Vec3::new(side * 0.12, -1., -0.38).lerp(
+                            Vec3::new(
+                                side * (0.33 * recover + 0.5 * kick),
+                                -0.1 + 0.52 * recover,
+                                -1. + 0.43 * recover,
+                            ),
+                            glide,
+                        ),
+                    );
+                }
+            }
+        }
+        for leg in self.legs {
+            target.r[leg.foot] *= Quat::from_rotation_x(0.9 * glide * (1. - recover));
+        }
+        for j in 0..self.joint_count() {
+            pose.t[j] = pose.t[j].lerp(target.t[j], swim.blend);
+            pose.r[j] = pose.r[j].slerp(target.r[j], swim.blend).normalize();
+        }
+    }
+
     /// Ankle heights of the pose, model space (left, right).
     pub fn ankles(&self, pose: &Pose) -> [Vec3; 2] {
         let g = self.globals(pose);
@@ -384,6 +511,30 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    #[test]
+    fn swimming_keeps_the_head_above_the_lake_and_blends_back_to_land() {
+        let (_, rig) = rig();
+        let mut swim = Swim::default();
+        for v in [0., 0.85, 1.25, 0.] {
+            for _ in 0..90 {
+                swim.update(true, v, 1. / 30.);
+                let mut pose = rig.rest.clone();
+                rig.swim_pose(&mut pose, swim);
+                let g = rig.globals(&pose);
+                assert!(g.iter().all(|m| m.is_finite()));
+                if swim.blend >= 1. {
+                    let head = g[rig.head].w_axis.y;
+                    assert!(head > 0.02 && head < 0.6, "head {head} {swim:?}");
+                    assert!(rig.ankles(&pose).iter().all(|p| p.y < 0.1));
+                }
+            }
+        }
+        for _ in 0..20 {
+            swim.update(false, 2., 1. / 30.);
+        }
+        assert_eq!(swim.blend, 0.);
     }
 
     #[test]

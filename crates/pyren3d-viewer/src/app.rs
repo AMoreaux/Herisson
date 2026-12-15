@@ -1140,6 +1140,18 @@ impl App {
         }
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
+        let [east, _, north] = self.trail.feet;
+        self.gpu.lakes(
+            if self.mode == CameraMode::Trail {
+                self.trail_state.areas.as_deref()
+            } else {
+                None
+            },
+            [east, north],
+            self.trail.heading,
+            self.trail.sub.keyboard() && self.trail.free.swimming,
+            self.trail.speed,
+        );
         let meshes: Vec<(TileId, &GpuMesh)> = selected
             .iter()
             .filter_map(|id| self.meshes.get(id).map(|mesh| (*id, mesh)))
@@ -1156,6 +1168,15 @@ impl App {
             self.presented = true;
             if let Some(window) = web_sys::window() {
                 let _ = js_sys::Reflect::set(&window, &"__pyren3dReady".into(), &JsValue::TRUE);
+                // Optional swim start at the Boums du Port, facing the refuge.
+                if window.location().hash().as_deref() == Ok("#nage")
+                    && self.mode == CameraMode::Flight
+                    && !self.discover.planning
+                {
+                    let (x, z) = self.layout.projection.to_local(0.6385, 42.69744);
+                    self.trail.enter_at = Some((x, z, 48.));
+                    self.switch_mode(CameraMode::Trail);
+                }
             }
         }
     }

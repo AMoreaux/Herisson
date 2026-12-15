@@ -712,13 +712,28 @@ impl Realiste {
             at.moving = false;
         }
         let mut mods = self.mods_now();
+        // Treading consumes energy without adding distance or moving
+        // time to the activity. The explicit pause above still freezes it.
+        let travelling = at.moving;
+        let treading = mods.swimming && !travelling;
+        let effort = if treading {
+            at.moving = true;
+            Effort { vo2r: 0.18 }
+        } else {
+            effort
+        };
         let reference = self.reference_speed(effort, at, mods);
         self.last_load = self.performance(effort, at, &mut mods);
         let effort = self.last_load.demand();
-        let readout = self
+        let mut readout = self
             .engine
             .step(&mut self.state, effort, at, &mods, input.dt);
-        self.last_load.skill_speed_delta = reference.map(|v| readout.speed_mps / v - 1.);
+        if treading {
+            readout.speed_mps = 0.;
+        }
+        self.last_load.skill_speed_delta = reference
+            .filter(|_| travelling)
+            .map(|v| readout.speed_mps / v - 1.);
         let zone = if self.control.intensity.is_some() {
             readout.zone
         } else {
@@ -753,7 +768,7 @@ impl Realiste {
             input.dt,
             input.moved_m,
             input.pos,
-            at.moving,
+            travelling,
             readout.zone,
             self.state.glycogen_g,
         );

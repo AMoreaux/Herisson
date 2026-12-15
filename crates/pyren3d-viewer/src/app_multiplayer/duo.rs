@@ -182,7 +182,11 @@ impl App {
                 let text = if !pair.host {
                     "Vous invite à rejoindre son trail"
                 } else if self.mp_local_sample().mode == PlayMode::TrailFree {
-                    "Souhaite vous rejoindre sur le sentier"
+                    if self.trail.free.swimming {
+                        "Souhaite nager avec vous"
+                    } else {
+                        "Souhaite vous rejoindre sur le sentier"
+                    }
                 } else {
                     "Souhaite partir avec vous depuis cette vue"
                 };
@@ -204,8 +208,13 @@ impl App {
                         distance_text(d)
                     };
                     let pace = if !s.frozen && s.speed > 0.6 && s.speed < 15. {
-                        let secs = (1000. / s.speed).round() as u32;
-                        format!(" · {}′{:02}″/km", secs / 60, secs % 60)
+                        let (metres, unit) = if self.mp_swimming(s.mode, s.x, s.y) {
+                            (100., "100 m")
+                        } else {
+                            (1000., "km")
+                        };
+                        let secs = (metres / s.speed).round() as u32;
+                        format!(" · {}′{:02}″/{unit}", secs / 60, secs % 60)
                     } else {
                         String::new()
                     };
