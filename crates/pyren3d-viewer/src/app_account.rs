@@ -103,7 +103,7 @@ impl App {
         };
         // US-16: the saved mode; a view saved before it has none and keeps
         // its meaning (flight, or a walk).
-        let mode = view.camera_mode();
+        let mode = view.camera_mode().view();
         if mode != self.mode {
             self.pending_mode = Some(ModeCommand::Set(mode));
         } else if mode == CameraMode::Map {

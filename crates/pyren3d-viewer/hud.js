@@ -147,6 +147,8 @@ const markup = () => `
   <small>Décisions en course</small>
   <div>${press("auto", "Auto")}${press("ask", "Me demander")}</div>
   ${press("pilot", "", 'id="rh-pilot"')}
+  ${press("camera", "Changer de caméra · C")}
+  ${press("faune", "Carnet naturaliste · Maj+N")}
   ${press("full", "Interface détaillée")}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
   </div>
@@ -517,6 +519,11 @@ function init() {
     }
     planFrame = requestAnimationFrame(() => step("plan"));
   }
+  window.holdForJournal = () => {
+    const held = call("pause");
+    if (held.resume) return () => call("resume");
+    return null;
+  };
   function openStrategy() {
     const held = call("pause");
     if (held.error) return;
@@ -568,6 +575,12 @@ function init() {
       return panel(menu === action ? "" : action);
     if (/^s\d$/.test(action)) native(`#sortie-bar [data-so=mult][data-i="${action[1]}"]`);
     switch (action) {
+      case "camera":
+        panel("");
+        return window.pyren3dTrailSet({ toggleCamera: true });
+      case "faune":
+        panel("");
+        return window.openNaturalist();
       case "cancel-action":
         if (read("rh-undo") !== "Confirmer") return set("rh-undo", "Confirmer");
         call("use", undefined, { kind: "cancel-stop" });
@@ -615,8 +628,8 @@ function init() {
     (e) => {
       if (menu && !root.contains(e.target) && !rail.contains(e.target)) panel();
       if (
-        ![tools, by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
-          (el) => el.contains(e.target),
+        ![tools, by("fn-tools"), by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
+          (el) => el?.contains(e.target),
         )
       )
         explore(false);

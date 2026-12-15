@@ -12,6 +12,7 @@ pub mod discover;
 mod encoding;
 mod exif;
 pub mod fantome;
+pub mod fauna;
 mod fine;
 mod gpx;
 mod ground;

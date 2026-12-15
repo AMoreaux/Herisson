@@ -222,6 +222,51 @@ pub(super) struct VegetationState {
 }
 
 impl VegetationState {
+    /// Short rays for the naturalist journal. Test trunk cylinders and the
+    /// dense crown of procedural trees in the intersected cells.
+    pub(super) fn tree_on_ray(&self, eye: glam::Vec3, to: glam::Vec3) -> bool {
+        if !page::current().enabled || self.instances == 0 {
+            return false;
+        }
+        use glam::Vec3Swizzles;
+        let delta = to - eye;
+        let len = delta.xz().length_squared().max(0.001);
+        let lo = eye.min(to) - glam::Vec3::splat(4.);
+        let hi = eye.max(to) + glam::Vec3::splat(4.);
+        let cell = |v: f32| (v / TILE_M as f32).floor() as i32;
+        for x in cell(lo.x)..=cell(hi.x) {
+            for z in cell(lo.z)..=cell(hi.z) {
+                let Some(rec) = self.records.get(&(JobKind::Trees, x, z)) else {
+                    continue;
+                };
+                for item in &rec.items {
+                    let foot = glam::Vec3::from(item.pos);
+                    if foot.x < lo.x || foot.z < lo.z || foot.x > hi.x || foot.z > hi.z {
+                        continue;
+                    }
+                    let t = (foot - eye).xz().dot(delta.xz()) / len;
+                    if !(0.0..1.0).contains(&t) {
+                        continue;
+                    }
+                    let d = eye + delta * t - foot;
+                    let h = item.a[0];
+                    if d.y < 0. || d.y > h {
+                        continue;
+                    }
+                    let r = if d.y < h * 0.39 || item.b[3] as u8 == MODEL_SNAG {
+                        h * 0.018
+                    } else {
+                        (h - d.y) * 0.21
+                    };
+                    if d.xz().length_squared() < r * r {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub fn new() -> Self {
         Self {
             records: HashMap::new(),
@@ -856,7 +901,17 @@ impl App {
         let rule = job.rule;
         let zoom = job.photo_zoom_min;
         let missing = job.missing_photo;
-        let placed = job.finish();
+        let mut placed = job.finish();
+        let pastures = &self.fauna.pop.meadows;
+        placed.retain(|p| {
+            p.model > MODEL_SNAG
+                || !pastures.iter().any(|m| {
+                    m.contains(
+                        glam::Vec2::new(p.x as f32, p.y as f32),
+                        f32::from(p.rand) / 255.,
+                    )
+                })
+        });
         let mut rec = Record {
             items: Vec::with_capacity(placed.len()),
             keys: Vec::with_capacity(placed.len()),

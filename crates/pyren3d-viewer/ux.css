@@ -299,8 +299,7 @@ body[data-mode="trail"] #refuge-card {
 }
 
 /* ------------------------------------------------------------------------
-   P1-2 — the mode bar shows each digit (1 Carte · 2 Vol · 3 Au sol ·
-   4 Trail), as in the Commandes. */
+   The mode bar mirrors the shortcuts in Commandes. */
 
 .mode-seg .mode-key {
   display: inline-block;

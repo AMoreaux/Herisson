@@ -1,0 +1,476 @@
+//! Articulated volumes. X is anatomical right, Y up, Z forward.
+//! Each local basis maps a shared unit mesh to one tapered muscle or feather.
+use super::{Animal, Species::*};
+use glam::{vec3 as v, Mat3, Vec3};
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Part {
+    pub origin: [f32; 4],
+    pub x: [f32; 4],
+    pub y: [f32; 4],
+    pub z: [f32; 4],
+}
+struct Body<'a> {
+    root: Vec3,
+    frame: Mat3,
+    parts: &'a mut Vec<Part>,
+    tint: f32,
+    detail: bool,
+}
+impl Body<'_> {
+    fn volume(&mut self, center: Vec3, basis: Mat3, color: u32, taper: f32) {
+        let m = self.frame * basis;
+        let c = self.root + self.frame * center;
+        self.parts.push(Part {
+            origin: c.extend(taper).to_array(),
+            x: m.x_axis
+                .extend(((color >> 16) & 255) as f32 / 255. * self.tint)
+                .to_array(),
+            y: m.y_axis
+                .extend(((color >> 8) & 255) as f32 / 255. * self.tint)
+                .to_array(),
+            z: m.z_axis
+                .extend((color & 255) as f32 / 255. * self.tint)
+                .to_array(),
+        });
+    }
+    fn ball(&mut self, c: Vec3, r: Vec3, color: u32) {
+        self.volume(c, Mat3::from_diagonal(r), color, 0.);
+    }
+    // Rounded endpoints and an elliptical cross section. Positive taper
+    // narrows the distal end along the longitudinal axis.
+    fn link(&mut self, a: Vec3, b: Vec3, w: f32, h: f32, color: u32, taper: f32) {
+        let d = b - a;
+        let z = d.normalize_or(Vec3::Z);
+        let x = if z.x.abs() > 0.96 {
+            Vec3::Y.cross(z)
+        } else {
+            Vec3::X - z * z.x
+        }
+        .normalize();
+        let m = Mat3::from_cols(
+            x * w,
+            z.cross(x) * h,
+            z * (0.5 * d.length() + 0.46 * w.min(h)),
+        );
+        self.volume((a + b) * 0.5, m, color, taper);
+    }
+    fn raptor(&mut self, a: &Animal) {
+        let beard = a.species == Bearded;
+        let dark = if beard { 0x292c33 } else { 0x382d28 };
+        let mantle = if beard { 0x4a4b51 } else { 0xab8157 };
+        let breast = if beard { 0xc0793d } else { 0xb69062 };
+        let head = if beard { 0xe7b575 } else { 0xe2d6be };
+        self.link(
+            v(0., 0., -0.28),
+            v(0., 0.03, 0.31),
+            0.117,
+            0.115,
+            breast,
+            -0.16,
+        );
+        self.link(
+            v(0., 0.05, -0.28),
+            v(0., 0.08, 0.24),
+            0.108,
+            0.085,
+            mantle,
+            0.,
+        );
+        self.link(
+            v(0., 0.01, 0.22),
+            v(0., 0.025, 0.435),
+            0.072,
+            0.068,
+            head,
+            0.24,
+        );
+        self.link(
+            v(0., 0.03, 0.405),
+            v(0., 0.006, 0.516),
+            0.033,
+            0.036,
+            dark,
+            0.7,
+        );
+        let span = if beard { 1.37 } else { 1.31 };
+        let stroke = a.gait.sin() * a.moving * 0.36;
+        for side in [-1., 1.] {
+            let wrist = v(side * 0.69, 0.09 + stroke * 0.56, 0.18);
+            let tip = v(side * span, 0.175 + stroke, -0.028);
+            let width = if beard { 0.204 } else { 0.282 };
+            self.link(
+                v(0., 0., 0.026),
+                wrist - v(0., 0., 0.15),
+                width,
+                0.063,
+                mantle,
+                0.,
+            );
+            self.link(
+                wrist - v(side * 0.18, 0., 0.13),
+                tip,
+                0.177,
+                0.04,
+                dark,
+                0.54,
+            );
+            let count = if self.detail { 17 } else { 6 };
+            for i in 0..count {
+                let t = i as f32 / count as f32;
+                let base = if t < 0.56 {
+                    v(0., 0.01, 0.13).lerp(wrist, t / 0.56)
+                } else {
+                    wrist.lerp(tip, (t - 0.56) / 0.44)
+                };
+                let spread = ((t - 0.58) * 2.35).max(0.);
+                let end = base
+                    + v(
+                        side * (0.07 + 0.13 * spread),
+                        -0.04 - 0.07 * spread,
+                        -width * (1.9 - spread * 1.72),
+                    );
+                self.link(base, end, 1.08 / count as f32, 0.016, dark, 0.30);
+            }
+            let tail = if beard { 0.66 } else { 0.43 };
+            self.link(
+                v(0., 0.02, -0.16),
+                v(side * 0.096, 0., -tail),
+                0.109,
+                0.026,
+                dark,
+                if beard { 0.13 } else { -0.31 },
+            );
+            if self.detail {
+                self.ball(
+                    v(side * 0.055, 0.045, 0.399),
+                    v(0.011, 0.011, 0.018),
+                    0x171210,
+                );
+                if beard {
+                    self.link(
+                        v(side * 0.06, 0.047, 0.36),
+                        v(side * 0.025, 0.026, 0.467),
+                        0.013,
+                        0.018,
+                        dark,
+                        0.,
+                    );
+                    self.link(
+                        v(0., -0.012, 0.439),
+                        v(0., -0.085, 0.408),
+                        0.012,
+                        0.01,
+                        dark,
+                        0.6,
+                    );
+                }
+            }
+        }
+        if beard {
+            self.link(v(0., 0., -0.24), v(0., 0., -0.75), 0.101, 0.022, dark, 0.59);
+        }
+    }
+
+    fn mammal(&mut self, a: &Animal, t: f32) {
+        let kind = a.species;
+        let bear = kind == Bear;
+        let marmot = kind == Marmot;
+        let sheep = kind == Sheep;
+        let cow = kind == Cow;
+        let isard = kind == Isard;
+        let (coat, face, legs) = match kind {
+            Bear => (0x59402d, 0x966d49, 0x37291f),
+            Marmot => (0x93704c, 0xc0a37a, 0x574437),
+            Isard => (0x996039, 0xe9c89b, 0x362a23),
+            Sheep => (0xe4ddca, 0x59463a, 0x49392e),
+            _ => (
+                if a.seed < 0.44 { 0x935336 } else { 0xbe8355 },
+                0xe4c197,
+                0x804830,
+            ),
+        };
+        let dark = 0x251d19;
+        // Dimensions are proportional to withers height.
+        let (length, width, depth, hip, thigh) = if marmot {
+            (2.42, 0.59, 0.63, 0.77, 0.33)
+        } else if bear {
+            (1.63, 0.40, 0.44, 0.74, 0.216)
+        } else if sheep {
+            (1.46, 0.344, 0.362, 0.73, 0.147)
+        } else if cow {
+            (1.64, 0.32, 0.344, 0.735, 0.135)
+        } else {
+            (1.31, 0.226, 0.261, 0.77, 0.113)
+        };
+        let cycle = a.gait;
+        let step = a.moving;
+        let sentry = a.vigilance * (1. - step);
+        let stand = if marmot { sentry } else { 0. };
+        let breath = 0.012 * (t * 2.7 + a.seed * 8.).sin();
+        let bob = breath + 0.031 * step * (cycle * 2.).sin();
+        let back = v(0., hip + bob, -length * 0.285 + stand * 0.4);
+        let front = v(
+            0.,
+            hip + bob + stand * 0.93,
+            length * (0.288 - 0.35 * stand),
+        );
+        self.link(
+            back - v(0., 0., length * 0.18),
+            front + v(0., 0., length * 0.155),
+            width,
+            depth * (1. + breath),
+            coat,
+            0.,
+        );
+        self.ball(back, v(width * 0.98, depth * 1.01, length * 0.225), coat);
+        self.ball(
+            front,
+            v(
+                width,
+                depth * (if bear { 1.23 } else { 1. }),
+                length * 0.204,
+            ),
+            coat,
+        );
+        if cow {
+            // Fill the ribcage behind the shoulder and taper the dewlap.
+            self.ball(v(0., hip - 0.026 + bob, 0.), v(0.324, 0.334, 0.68), coat);
+            self.ball(back - v(0., 0.314, 0.), v(0.14, 0.115, 0.15), 0xc69379);
+        }
+        if self.detail && sheep {
+            for j in 0..13 {
+                let p = j as f32 * 2.4;
+                self.ball(
+                    v(
+                        p.cos() * 0.11,
+                        0.79 + 0.13 * p.sin() + bob,
+                        (j as f32 - 6.) * 0.07,
+                    ),
+                    v(0.242, 0.231, 0.206),
+                    coat,
+                );
+            }
+        }
+        let graze = if bear || marmot {
+            0.
+        } else {
+            (0.5 + 0.69 * (t * 0.59 + a.seed * 72.).sin()).clamp(0., 1.)
+                * (1. - step)
+                * (1. - a.vigilance)
+        };
+        let tilt = (t * 1.07 + a.seed * 29.).sin() * (0.049 + sentry * 0.11);
+        let head = front
+            + if marmot {
+                v(tilt, 0.154 + 0.69 * stand, 0.60 - 0.47 * stand)
+            } else if bear {
+                v(tilt, 0.125 + 0.165 * sentry, 0.42)
+            } else {
+                v(
+                    tilt,
+                    (if cow { 0.21 } else { 0.33 }) + 0.097 * a.vigilance
+                        - (if cow { 0.645 } else { 0.81 }) * graze,
+                    0.343 + 0.102 * graze,
+                )
+            };
+        let skull = if marmot {
+            0.36
+        } else if bear {
+            0.217
+        } else if cow {
+            0.15
+        } else {
+            0.123
+        };
+        self.link(
+            front - v(0., 0.04, 0.),
+            head,
+            width * 0.71,
+            depth * 0.84,
+            coat,
+            0.28,
+        );
+        self.ball(
+            head,
+            v(skull, skull * 1.1, skull * 1.26),
+            if bear || marmot { coat } else { face },
+        );
+        let muzzle = head
+            + v(
+                0.,
+                -skull
+                    * (if bear || marmot {
+                        0.4
+                    } else {
+                        1.1 + graze * 0.42
+                    }),
+                skull * (if cow { 1.64 } else { 1.41 }) * (1. - graze * 0.48),
+            );
+        self.link(head, muzzle, skull * 0.77, skull * 0.78, face, 0.28);
+        self.ball(
+            muzzle,
+            v(skull * 0.54, skull * 0.405, skull * 0.457),
+            if cow { 0xb48474 } else { dark },
+        );
+        let tail = back - v(0., 0., length * 0.155);
+        if marmot {
+            self.link(tail, tail + v(0.28, 0.03, -0.83), 0.17, 0.145, legs, 0.22);
+        } else if !bear {
+            let end = tail
+                + v(
+                    (t * 3. + a.seed * 33.).sin() * 0.119,
+                    -if cow { 0.54 } else { 0.19 },
+                    -0.066,
+                );
+            self.link(tail, end, 0.034, 0.04, coat, 0.36);
+            if cow {
+                self.ball(end, v(0.033, 0.073, 0.035), dark);
+            }
+        }
+        for side in [-1., 1.] {
+            let ear = head + v(side * skull * 0.68, skull * 0.69, -0.04);
+            if bear || marmot {
+                self.ball(ear, v(skull * 0.38, skull * 0.45, skull * 0.31), legs);
+            } else {
+                self.link(
+                    ear,
+                    ear + v(
+                        side * 0.139,
+                        if isard { 0.13 } else { 0.031 + 0.04 * tilt },
+                        -0.04,
+                    ),
+                    0.048,
+                    0.043,
+                    legs,
+                    0.52,
+                );
+            }
+            if isard {
+                let base = head + v(side * 0.055, 0.093, 0.);
+                let peak = base + v(side * 0.029, 0.212, 0.025);
+                self.link(base, peak, 0.019, 0.019, dark, 0.36);
+                self.link(peak, peak - v(0., 0.02, 0.054), 0.013, 0.013, dark, 0.45);
+                self.link(
+                    peak - v(0., 0.015, 0.054),
+                    peak - v(0., 0.075, 0.063),
+                    0.009,
+                    0.009,
+                    dark,
+                    0.68,
+                );
+                self.link(
+                    ear,
+                    muzzle + v(side * 0.05, 0., 0.),
+                    0.041,
+                    0.033,
+                    legs,
+                    0.26,
+                );
+            } else if cow {
+                self.link(
+                    ear,
+                    ear + v(side * 0.15, 0.111, 0.043),
+                    0.027,
+                    0.026,
+                    0xe6d7ae,
+                    0.69,
+                );
+            }
+            if self.detail {
+                let eye = head + v(side * 0.884, 0.15, 0.64) * skull;
+                self.ball(eye, Vec3::splat(skull * 0.126), 0x110e0b);
+                self.ball(
+                    eye + v(side * 0.065, 0.055, 0.077) * skull,
+                    Vec3::splat(skull * 0.032),
+                    0xfff5dc,
+                );
+                self.ball(
+                    muzzle + v(side * 0.268, 0.12, 0.366) * skull,
+                    Vec3::splat(skull * 0.095),
+                    0x191514,
+                );
+            }
+            for fore in [false, true] {
+                let top = if fore { front } else { back } + Vec3::X * side * width * 0.58;
+                let phase = cycle
+                    + if side < 0. { std::f32::consts::PI } else { 0. }
+                    + if fore { 2.14 } else { 0. };
+                let swing = step * phase.sin();
+                let lift = step * phase.cos().max(0.) * (if cow { 0.088 } else { 0.15 });
+                let paw = if marmot && fore { stand } else { 0. };
+                let foot = v(
+                    top.x,
+                    lift + 0.053 + paw * 1.09,
+                    top.z + swing * 0.259 + 0.044 + paw * 0.32,
+                );
+                let joint = top.lerp(foot, 0.52)
+                    + v(
+                        0.,
+                        0.,
+                        if fore {
+                            0.021 + lift * 0.48
+                        } else {
+                            -0.122 - lift * 0.35
+                        },
+                    );
+                let ankle = joint.lerp(foot, 0.8) - v(0., 0., 0.04);
+                self.link(
+                    top + v(0., thigh, 0.),
+                    joint,
+                    thigh,
+                    thigh * 1.29,
+                    coat,
+                    0.45,
+                );
+                if self.detail {
+                    self.ball(joint, v(thigh * 0.61, thigh * 0.72, thigh * 0.72), legs);
+                    self.ball(ankle, Vec3::splat(thigh * 0.435), legs);
+                }
+                self.link(joint, ankle, thigh * 0.46, thigh * 0.53, legs, 0.23);
+                self.link(ankle, foot, thigh * 0.415, thigh * 0.43, legs, 0.);
+                self.ball(foot, v(thigh * 0.48, 0.055, thigh * 0.65), dark);
+            }
+        }
+        if (sheep || cow) && a.seed < 0.28 && self.detail {
+            let bell = front.lerp(head, 0.46) - v(0., width * 0.84, 0.);
+            self.link(bell, bell - v(0., 0.094, 0.), 0.047, 0.042, 0xa67636, -0.38);
+        }
+    }
+}
+
+pub fn pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, detail: bool, parts: &mut Vec<Part>) {
+    let f = Vec3::new(a.yaw.sin(), 0., a.yaw.cos());
+    let right = normal.cross(f).normalize();
+    let mut frame = Mat3::from_cols(right, normal, right.cross(normal));
+    let bird = a.species.bird();
+    let scale = if bird {
+        1.
+    } else {
+        match a.species {
+            Marmot => 0.184,
+            Isard => 0.803,
+            Cow => 1.35,
+            Sheep => 0.756,
+            _ => 1.07,
+        }
+    };
+    if bird {
+        frame *= Mat3::from_rotation_z(-0.2 + a.gait.sin() * 0.025);
+    }
+    let mut body = Body {
+        parts,
+        frame: frame * (scale * (0.89 + 0.17 * a.seed)),
+        root,
+        tint: 0.87 + 0.17 * a.seed,
+        detail,
+    };
+    if bird {
+        body.raptor(a)
+    } else {
+        let shadow = body.parts.len();
+        body.ball(v(0., 0.024, 0.), v(0.36, 0.009, 0.68), 0);
+        body.parts[shadow].origin[3] = 2.;
+        body.mammal(a, t);
+    }
+}
