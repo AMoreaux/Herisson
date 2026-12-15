@@ -15,6 +15,19 @@ function current(key) {
   return document.getElementById((skill ? "pf-skill-" : "pf-") + key)?.value || "";
 }
 
+// A saved selection can be empty after manual corrections. Only a new
+// connection or a one-off import starts with all compatible COROS values.
+export function selectActivityRow(row, old, service, fields) {
+  if (row.previous === undefined) {
+    if (fields !== null && (fields.length || service === "coros"))
+      row.selected = fields.includes(row.key);
+    else row.selected = service === "coros" || (!row.estimate && !old);
+  } else if (row.previous !== old) {
+    row.selected = false;
+  }
+  row.previous = old;
+}
+
 function showPreview(host) {
   const { rows, count, failed } = preview;
   host.innerHTML =
@@ -55,6 +68,7 @@ function showPreview(host) {
       ? "Appliquer " + n + " valeur" + (n === 1 ? "" : "s")
       : "Choisir des valeurs";
   };
+  const fields = preview.link && preview.link === preference?.link ? chosen() : null;
   for (const row of rows) {
     const old = current(row.key);
     const label = document.createElement("label");
@@ -64,14 +78,7 @@ function showPreview(host) {
     const checkbox = label.querySelector("input");
     checkbox.id = "co-" + row.key;
     checkbox.value = String(row.value);
-    // A manual edit on another tab takes precedence over an earlier selection.
-    if (row.previous !== old) {
-      row.selected =
-        row.previous === undefined && preview.link && chosen().length
-          ? chosen().includes(row.key)
-          : !row.estimate && !old;
-    }
-    row.previous = old;
+    selectActivityRow(row, old, provider, fields);
     checkbox.checked = row.selected;
     checkbox.onchange = () => {
       row.selected = checkbox.checked;
@@ -105,8 +112,8 @@ function introduction(host) {
   }
   host.innerHTML =
     '<div class="co-intro"><div class="co-mark"><svg viewBox="0 0 56 56" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="11" y="11" width="34" height="34" rx="12"/><path d="M18 11 20 3h16l2 8M18 45l2 8h16l2-8M17 29h6l4-9 5 15 3-6h4M49 22v7"/></svg></div>' +
-    "<div><h3>Utiliser mes données COROS</h3><p>Comparez vos mesures avec la fiche athlète et choisissez ce que vous souhaitez reprendre.</p></div></div>" +
-    '<div class="co-cards"><div><strong>Physiologie</strong><p>Poids, âge, VO₂max, allure au seuil et fréquence cardiaque au repos sur 14 jours.</p></div>' +
+    "<div><h3>Utiliser mes données COROS</h3><p>Toutes les valeurs disponibles sont sélectionnées par défaut. Si votre fiche est vide, COROS remplit directement le brouillon.</p></div></div>" +
+    '<div class="co-cards"><div><strong>Physiologie</strong><p>Poids, âge, VO₂max, allure au seuil, FC maximale observée et FC de repos sur 14 jours.</p></div>' +
     "<div><strong>Expérience en trail</strong><p>Jusqu’à 40 courses sur 90 jours et les tours de 6 sorties pour estimer l’endurance, la montée et la descente.</p></div></div>" +
     '<p class="co-help">Lecture à la demande. Les activités et le jeton restent en mémoire le temps de l’import. Seules les valeurs choisies peuvent être enregistrées avec la fiche, selon votre accord.</p>' +
     '<div class="co-bottom"><span role="status"></span><button type="button"></button></div>';
@@ -205,7 +212,7 @@ async function start(task) {
     if (action === "link") render();
     return data;
   };
-  let auto = false;
+  let autoAction;
   try {
     if (task === "status" || task === "disconnect") {
       await call(task, task === "disconnect" ? { link: connection.link } : {});
@@ -232,12 +239,17 @@ async function start(task) {
     // Only a complete response for the explicitly selected fields may be
     // saved directly. Missing data, a changed draft or a hidden tab => review.
     const fields = chosen();
-    auto =
-      task === "sync" &&
-      !data.failed &&
-      fields.length > 0 &&
-      fields.every((key) => data.rows.some((row) => row.key === key));
-    if (task === "sync" && !auto) preview.review = true;
+    if (task === "sync") {
+      if (
+        !data.failed &&
+        fields.length > 0 &&
+        fields.every((key) => data.rows.some((row) => row.key === key))
+      )
+        autoAction = "activity-sync";
+      else preview.review = true;
+    } else if (provider === "coros" && !data.failed && (task === "link" || task === "once")) {
+      autoAction = "activity-prefill";
+    }
   } catch (e) {
     if (signal.aborted) return;
     if (e.status === "reconnect") connection = provider === "strava" ? null : { link: null };
@@ -254,8 +266,8 @@ async function start(task) {
     if (pending === controller) {
       pending = null;
       const button = render();
-      if (auto && button && !button.disabled) {
-        button.dataset.pf = "activity-sync";
+      if (autoAction && button && !button.disabled) {
+        button.dataset.pf = autoAction;
         button.click();
         button.dataset.pf = "activity-apply";
       }
