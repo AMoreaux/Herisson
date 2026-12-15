@@ -774,8 +774,6 @@ body:has(
 /* Forecast and choices for the last step. */
 .rc-effort-title,
 .rc-events-head,
-.rc-basis,
-.rc-zones,
 .rc-cards,
 .rc-projection,
 .rc-modes {
@@ -786,70 +784,59 @@ body:has(
 .rc-effort-title {
   margin: 18px 0 10px;
 }
-.rc-effort-title span {
-  font-size: 13px;
-  color: var(--dim);
-}
-.rc-effort-title .rc-bounds {
+#course .rc-effort-title output {
   margin-left: auto;
   color: var(--accent);
+  font-weight: 750;
+  font-size: 18px;
 }
-.rc-zones {
-  gap: 6px;
-}
-.rc-zones button:nth-child(1),
-.so-effort button:nth-child(1) {
-  --zone: #83baff;
-}
-.rc-zones button:nth-child(2),
-.so-effort button:nth-child(2) {
-  --zone: #6cd69f;
-}
-.rc-zones button:nth-child(3),
-.so-effort button:nth-child(3) {
-  --zone: #f8bc54;
-}
-.rc-zones button:nth-child(4),
-.so-effort button:nth-child(4) {
-  --zone: #ff944d;
-}
-.rc-zones button:nth-child(5),
-.so-effort button:nth-child(5) {
-  --zone: #ff7f77;
-}
-#course .rc-zones button,
-.so-effort button {
-  border: 1px solid #ffffff20;
-  background: #22303d;
-  color: var(--zone);
-  flex: 1;
-  padding: 10px 0;
-  font:
-    600 14px Inter,
-    sans-serif;
-  cursor: pointer;
-  border-radius: 7px;
-}
-#course .rc-zones button[aria-pressed="true"],
-.so-effort button[aria-pressed="true"] {
-  background: var(--zone);
-  color: #141c25;
-  border-color: transparent;
-}
-#course .rc-basis {
-  gap: 4px;
-  margin: 9px 0 14px;
-}
-#course .rc-basis button {
-  flex: auto;
+.rc-scale {
+  display: flex;
+  justify-content: space-between;
   font-size: 12px;
-  padding: 7px;
   color: var(--dim);
-  border-radius: 5px;
+  margin: 2px 0 16px;
 }
-#course .rc-basis [aria-pressed="true"] {
-  background: #293847;
-  color: white;
+.rc-bounds {
+  font-size: 13px;
+  color: #c3e9e3;
+}
+#course #rc-intensity,
+.so-effort input,
+#ef-block input {
+  width: 100%;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #ff8a4b;
+}
+#course #rc-intensity {
+  height: 22px;
+  padding: 0;
+  display: block;
+}
+.rc-meter {
+  width: 100%;
+  height: 6px;
+  display: block;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  accent-color: #72ddbb;
+  margin: 6px 0 16px;
+}
+.rc-meter::-webkit-progress-bar {
+  background: #334150;
+}
+.rc-meter::-webkit-progress-value {
+  background: #72ddbb;
+}
+#course #rc-intensity:focus-visible {
+  outline: 2px solid #ffc690;
+  outline-offset: 3px;
+}
+.so-effort output {
+  font-weight: 700;
+  color: #ffa773;
 }
 .rc-projection {
   justify-content: space-between;

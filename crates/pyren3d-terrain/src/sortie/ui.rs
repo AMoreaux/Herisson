@@ -283,7 +283,11 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
             r#"<div class="so-metrics"><span>Réserves<b>{energy:.0} %</b></span><span>Eau restante<b>{} L</b></span><span>Glucides en sac<b>{carbs:.0} g</b></span></div>"#,
             comma(water, 2)
         );
-        if !blocked {
+        if let Some(i) = s.rt.control.intensity.filter(|_| !blocked) {
+            intensity = format!(
+                r#"<div class="so-effort"><div><b>Intensité à la reprise</b><output>{i} %</output></div><input type="range" min="0" max="100" step="1" value="{i}" data-intensity="alert" aria-label="Intensité à la reprise"></div>"#
+            );
+        } else if !blocked {
             let zone = s.rt.control.target;
             let buttons:String=(1..=5).map(|z|format!(r#"<button type="button" data-so="zone" data-v="{z}" aria-pressed="{}" title="{} · {}">Z{z}</button>"#,zone==z,zone_label(z),effort_bounds(s,z))).collect();
             intensity = format!(
@@ -656,8 +660,15 @@ pub fn bilan_markup(
         None => String::new(),
     };
     let souffle = format!(
-        r#"<section class="so-sec"><h3>Souffle et mode de jeu</h3><dl><dt>Vidanges du Souffle</dt><dd>{}</dd><dt>Zone cible</dt><dd>Z{}</dd></dl></section>"#,
-        b.souffle_empties, b.target_zone
+        r#"<section class="so-sec"><h3>Souffle et mode de jeu</h3><dl><dt>Vidanges du Souffle</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd></dl></section>"#,
+        b.souffle_empties,
+        if b.intensity.is_some() {
+            "Dernière intensité"
+        } else {
+            "Zone cible"
+        },
+        b.intensity
+            .map_or_else(|| format!("Z{}", b.target_zone), |i| format!("{i} %"))
     );
     // Passe réalisme: heat on the HR, drift, digestion, stomach, muscles.
     let physio = b.physio.as_ref().map(physio_section).unwrap_or_default();
@@ -829,6 +840,7 @@ mod tests {
                 pace_s_per_km: Some(1_216.0),
             },
             target_zone: 2,
+            intensity: None,
             nutrition: Nutrition {
                 glycogen_start_g: 540.0,
                 glycogen_min_g: 300.0,

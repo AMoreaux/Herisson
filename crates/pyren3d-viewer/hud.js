@@ -17,7 +17,8 @@ const num = (n, d = 0) =>
 const km = (m) => num(m / 1000, 1) + " km";
 const dist = (m) => (m < 1000 ? num(Math.max(0, m)) + " m" : km(m));
 const pad = (n) => String(n).padStart(2, "0");
-export const elapsed = (t) => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(pad).join(":");
+export const elapsed = (t) =>
+  [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(pad).join(":");
 const paris = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Europe/Paris",
   hour: "2-digit",
@@ -37,25 +38,21 @@ const weatherIcon = (text) =>
         : "cloud";
 const press = (key, body, attrs = "") =>
   `<button type="button" data-h="${key}" ${attrs}>${body}</button>`;
-const zones = () =>
-  `<div class="rh-zones" role="group" aria-label="Intensité cible">${names
-    .slice(1)
-    .map((name, i) =>
-      press(
-        "z" + (i + 1),
-        "Z" + (i + 1),
-        `title="${name} · touche ${i + 1}" style="--zc:${colors[i + 1]}"`,
-      ),
-    )
-    .join("")}</div>`;
+const slider = (id, label) =>
+  `<input class="rh-slider" id="${id}" type="range" min="0" max="100" step="1" aria-label="${label}" value="65">`;
+function updateSlider(el, n) {
+  if (+el.value !== n) el.value = n;
+  el.style.setProperty("--amount", n + "%");
+  el.setAttribute("aria-valuetext", n + " %");
+}
 const by = (id) => document.getElementById(id);
 const read = (id) => by(id)?.textContent || "";
 const set = (id, value) => {
   const el = by(id);
   if (el.textContent !== String(value)) el.textContent = value;
 };
-const call = (cmd, zone) =>
-  JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "hud-" + cmd, zone })));
+const call = (cmd, intensity, extra) =>
+  JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "hud-" + cmd, intensity, ...extra })));
 const native = (selector) => document.querySelector(selector)?.click();
 
 export function upcoming(route, cursor) {
@@ -116,7 +113,8 @@ function graph(route, cursor, large = false) {
 const markup = () => `
   <section class="rh-route rh-glass" aria-label="Parcours">
   <header>${icon("ridge")}<strong id="rh-name"></strong></header>
-  <div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div></section>
+  <div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div>
+  <div id="rh-eta" class="rh-between" hidden><span>Arrivée estimée</span><b id="rh-eta-time"></b></div></section>
   <div class="rh-clock rh-glass">
   ${press("pause", icon("pause"), 'id="rh-pause" aria-label="Pause" title="Pause · Espace"')}
   <time id="rh-timer"></time>
@@ -131,12 +129,16 @@ const markup = () => `
   <div>${icon("bolt")}<span>Énergie</span><b id="rh-energy"></b></div>
   <div>${icon("drop")}<span>Eau</span><b id="rh-water"></b></div>
   </section>
-  <section class="rh-effort rh-glass"><div class="rh-between"><strong id="rh-target"></strong><small id="rh-bounds"></small></div>
-  ${zones()}<div class="rh-data"><span id="rh-pace"></span><span id="rh-grade"></span><span id="rh-speed-val"></span></div>
+  <section class="rh-effort rh-glass">
+  <div class="rh-between"><label for="rh-power">Intensité</label><small>J / K · ±1 %</small><strong id="rh-target"></strong></div>
+  ${slider("rh-power", "Intensité de course")}
+  <div class="rh-between"><b>Effort réel</b><span id="rh-band"></span><strong id="rh-load"></strong></div>
+  <div class="rh-meter" id="rh-meter" role="meter" aria-label="Effort réel" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+  <div class="rh-data"><span id="rh-pace"></span><span id="rh-grade"></span><span id="rh-speed-val"></span></div>
   <div id="rh-limit" role="status" hidden></div></section>
   <nav class="rh-tools" aria-label="Course">
   ${press("plan", icon("pulse") + "Stratégie <kbd>Tab</kbd>", 'id="rh-plan"')}
-  ${press("bag", icon("bag") + "Sac <kbd>B</kbd>", 'id="rh-bag" aria-controls="actions-rail"')}
+  ${press("bag", icon("bag") + "Sac <kbd>B</kbd>", 'id="rh-bag" aria-controls="rh-pack"')}
   ${press("more", icon("more"), 'id="rh-more" aria-label="Options de course"')}
   </nav>
   <div id="rh-options" class="rh-pop rh-glass" hidden>
@@ -146,11 +148,15 @@ const markup = () => `
   ${press("full", "Interface détaillée")}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
   </div>
-  <div id="rh-bag-head" hidden>${icon("bag")}<b>Mon sac</b>${press("bag", icon("close"), 'aria-label="Fermer le sac"')}</div>
+  <aside class="rh-glass" id="rh-pack" hidden aria-label="Mon sac">
+    <div id="rh-bag-head">${icon("bag")}<b>Mon sac</b><span id="rh-weight"></span>${press("bag", icon("close"), 'aria-label="Fermer le sac"')}</div>
+    <div id="rh-comfort"></div><div id="rh-pack-status" hidden><span id="rh-message" role="status"></span>${press("cancel-action", "Annuler", 'id="rh-undo" hidden')}</div>
+    <div id="rh-inventory"></div>
+  </aside>
   <dialog id="rh-strategy" aria-labelledby="rh-title">
   <header><div><small>STRATÉGIE · EN PAUSE</small><h2 id="rh-title"></h2></div>${press("cancel", icon("close"), 'aria-label="Fermer la stratégie"')}</header>
   <div class="rh-body">
-  <div class="rh-plan-top"><div><small id="rh-preview-zone">Intensité prévue</small>${zones()}</div><div id="rh-projected" aria-live="polite"></div></div>
+  <div class="rh-plan-top"><div><label for="rh-trial" id="rh-trial-label"></label>${slider("rh-trial", "Intensité à la reprise")}<small id="rh-preview-zone"></small></div><div id="rh-projected" aria-live="polite"></div></div>
   <div class="rh-between" id="rh-remaining"></div><div id="rh-plot"></div>
   <div id="rh-weather-row"></div>
   <div class="rh-grid"><section><h3>Prochains événements</h3><div id="rh-events"></div></section>
@@ -158,19 +164,17 @@ const markup = () => `
   </div>
   <footer><small>Projection en gestion automatique · <a target="_blank" rel="noopener" href="https://open-meteo.com/">Open-Meteo (CC BY 4.0)</a></small>${press("apply", "", 'id="rh-apply"')}</footer></dialog>`;
 
-function selectZone(parent, zone) {
-  for (const b of parent.querySelectorAll(".rh-zones button"))
-    b.setAttribute("aria-pressed", b.dataset.h === "z" + zone);
-}
 function row(symbol, title, label) {
   return `<div class="rh-item">${icon(symbol)}<span>${esc(title)}</span><b>${esc(label)}</b></div>`;
 }
-function renderPlan(live, plan, choice) {
+function renderPlan(live, plan) {
   const { scene, time } = live;
   const events = plan.events || [];
   set(
     "rh-preview-zone",
-    "Cible Z" + choice + " · " + names[choice] + (plan.bounds ? " · " + plan.bounds : ""),
+    plan.error
+      ? ""
+      : `Effort moyen ${num(plan.mean * 100)} % · ${plan.zone ? "Z" + plan.zone : "Sous Z1"}`,
   );
   const at = (e) => local(scene + e.seconds - time);
   const actual = plan.arrived ? "Arrivée estimée" : "Arrêt prévu";
@@ -221,9 +225,96 @@ function renderPlan(live, plan, choice) {
           km(e.m) + " · " + at(e),
         ),
       )
-      .join("") || (plan.error ? "Suivre le tracé pour afficher la suite." : "Aucun événement prévu.");
+      .join("") ||
+    (plan.error ? "Suivre le tracé pour afficher la suite." : "Aucun événement prévu.");
 }
 
+const comfortLabels = { froid: "Froid", confort: "Confort", chaud: "Chaud" };
+const advice = {
+  froid: "Récupération du souffle ralentie",
+  confort: "Isolation adaptée",
+  chaud: "Transpiration et effort accrus",
+};
+export function packRows(pack, actions) {
+  function group(title, symbol, content, none) {
+    return `<section><h3>${icon(symbol)}${title}</h3>${content.join("") || `<small>${none}</small>`}</section>`;
+  }
+  function line(name, meta, kind, i, title, disabled, bar = "") {
+    return `<div class="rh-piece"><div><b>${esc(name)}</b><small>${esc(meta)}</small>${bar}</div>${press(
+      `use:${kind}:${i}`,
+      esc(title),
+      `aria-label="${esc(title + " · " + name)}" ${pack.paused || disabled ? "disabled" : ""}`,
+    )}</div>`;
+  }
+  const kit = (worn) => [
+    ...pack.layers
+      .filter((l) => l.worn === worn)
+      .map((l) => {
+        const after = l.after;
+        const forecast = after
+          ? `Prévision · ${comfortLabels[after.state]}${after.wet ? " · isolant mouillé" : ""}${after.state === "chaud" ? " · effort accru" : after.state === "froid" ? " · récupération ralentie" : ""}`
+          : `${num(l.g)} g${l.shell ? " · imperméable" : ""}`;
+        return line(
+          l.name,
+          forecast,
+          "layer",
+          l.index,
+          `${worn ? "Retirer" : "Mettre"} · ${pack.change} s`,
+          pack.busy,
+        );
+      }),
+    ...pack.gear
+      .filter((g) => g.worn === worn)
+      .map((g) => {
+        const state = actions[g.key];
+        const label =
+          g.key === "crampons" ? (worn ? "Déchausser" : "Chausser") : worn ? "Ranger" : "Sortir";
+        const meta = `${g.label} · ${state?.detail || num(g.g) + " g"}`;
+        return line(g.name, meta, g.key, 0, label, pack.busy || !state?.enabled);
+      }),
+  ];
+  const water = pack.water.map((c, i) => {
+    const name = c.name + (c.number ? " n°" + c.number : "");
+    const bar = `<div class="rh-fill"><i style="width:${(100 * c.ml) / c.max}%"></i></div>`;
+    return line(
+      name,
+      `${num(c.ml)} / ${num(c.max)} ml`,
+      "water",
+      i,
+      c.ml ? `Boire ${num(c.sip)} ml` : "Vide",
+      !c.ml || pack.busy,
+      bar,
+    );
+  });
+  const refill = actions.ravitailler;
+  if (refill)
+    water.push(
+      line(
+        refill.label,
+        refill.detail,
+        "ravitailler",
+        0,
+        refill.enabled ? "Accéder" : "Indisponible",
+        !refill.enabled || pack.busy,
+      ),
+    );
+  const food = pack.food.map((f, i) =>
+    line(
+      f.name + " × " + f.qty,
+      `${num(f.g)} g de glucides · sans arrêt`,
+      "food",
+      i,
+      f.qty ? "Manger" : "Épuisé",
+      !f.qty || pack.busy,
+    ),
+  );
+  return (
+    group("Sur moi", "layers", kit(true), "Aucun vêtement ou accessoire porté.") +
+    group("Dans mon sac", "bag", kit(false), "Aucun équipement rangé.") +
+    group("Hydratation", "drop", water, "Aucun contenant emporté.") +
+    group("Alimentation", "bolt", food, "Aucune portion emportée.")
+  );
+}
 function init() {
   const body = document.body,
     root = document.createElement("div");
@@ -258,32 +349,112 @@ function init() {
     planFrame,
     resume,
     choice;
+
+  let rows = "",
+    lastMessage = "",
+    until = 0;
+  function paintPack(error) {
+    const p = call("pack");
+    if (p.error) return;
+    const actions = {};
+    for (const el of rail.querySelectorAll(".ar-btn")) {
+      actions[el.dataset.act] = {
+        label: el.querySelector(".ar-l").textContent,
+        detail: el.querySelector(".ar-s").textContent,
+        enabled: !el.classList.contains("is-off") && !el.closest(".is-busy"),
+      };
+    }
+    set("rh-weight", num(p.kg, 2) + " kg");
+    const thermal = by("rh-comfort");
+    thermal.dataset.state = p.comfort || "";
+    const text = p.comfort
+      ? `${comfortLabels[p.comfort]} · ${advice[p.comfort]}`
+      : "Bilan thermique indisponible";
+    set("rh-comfort", text);
+    if (error) {
+      lastMessage = error;
+      until = performance.now() + 3600;
+    }
+    const wait = rail.querySelector(".is-busy .ar-s")?.textContent;
+    const message = p.paused
+      ? "Reprends la course pour agir."
+      : performance.now() < until
+        ? lastMessage
+        : p.busy
+          ? wait || "Action en cours…"
+          : "";
+    const status = by("rh-pack-status");
+    status.hidden = !message;
+    set("rh-message", message);
+    const undo = by("rh-undo");
+    undo.hidden = !p.busy || p.paused;
+    if (undo.hidden) set("rh-undo", "Annuler");
+    const next = packRows(p, actions);
+    const list = by("rh-inventory");
+    if (rows !== next && !list.querySelector("button:active")) {
+      const was = list.contains(document.activeElement) && document.activeElement.dataset.h;
+      rows = next;
+      const scroll = list.scrollTop;
+      list.innerHTML = next;
+      list.scrollTop = scroll;
+      if (was) list.querySelector(`[data-h="${was}"]`)?.focus({ preventScroll: true });
+    }
+  }
+  function drawIntensity(value) {
+    set("rh-target", value + " %");
+    updateSlider(by("rh-power"), value);
+  }
+  function changeIntensity(value) {
+    if (!call("intensity", value).error) drawIntensity(value);
+  }
+  by("rh-power").oninput = (e) => changeIntensity(e.target.valueAsNumber);
+  by("rh-trial").oninput = (e) => project(e.target.valueAsNumber);
+  document.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.dataset.intensity === "alert")
+      el.closest(".so-effort").querySelector("output").textContent = el.value + " %";
+  });
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.matches("input[data-intensity]")) changeIntensity(el.valueAsNumber);
+  });
   function panel(name = "") {
     menu = name;
     by("rh-speeds").hidden = name !== "speed";
     by("rh-options").hidden = name !== "more";
-    by("rh-bag-head").hidden = name !== "bag";
+    by("rh-pack").hidden = name !== "bag";
+    if (name === "bag") {
+      by("rh-pack-status").hidden = true;
+      until = 0;
+      set("rh-undo", "Annuler");
+      paintPack();
+      by("rh-inventory").scrollTop = 0;
+    }
     body.classList.toggle("rh-packed", name === "bag");
-    for (const k of ["bag", "more", "speed"]) by("rh-" + k).setAttribute("aria-expanded", name === k);
+    for (const k of ["bag", "more", "speed"])
+      by("rh-" + k).setAttribute("aria-expanded", name === k);
   }
   function project(z) {
     choice = z;
-    selectZone(dialog, z);
+    updateSlider(by("rh-trial"), z);
+    set("rh-trial-label", "Intensité · " + z + " %");
+    set("rh-preview-zone", "");
     cancelAnimationFrame(planFrame);
-    set("rh-apply", (resume ? "Reprendre" : "Valider") + " en Z" + z);
+    set("rh-apply", (resume ? "Reprendre" : "Valider") + " à " + z + " %");
     set("rh-projected", "Calcul de la suite…");
     for (const id of ["rh-weather-row", "rh-events", "rh-stock"]) by(id).replaceChildren();
     const snapshot = live;
     function step(cmd) {
       const plan = call(cmd, z);
       if (plan.waiting) planFrame = requestAnimationFrame(() => step("next"));
-      else renderPlan(snapshot, plan, z);
+      else renderPlan(snapshot, plan);
     }
-    step("plan");
+    planFrame = requestAnimationFrame(() => step("plan"));
   }
   function openStrategy() {
     const held = call("pause");
     if (held.error) return;
+    clearEta();
     resume = held.resume;
     live = call("now");
     panel();
@@ -297,12 +468,12 @@ function init() {
         .join("") || "Aucun point à venir sur ce tracé.";
     dialog.showModal();
     by("rh-plot").parentElement.scrollTop = 0;
-    project(live.zone);
+    project(live.intensity);
   }
   function closeStrategy(apply = false, abort = false) {
     cancelAnimationFrame(planFrame);
     call("cancel");
-    if (apply) call("zone", choice);
+    if (apply) call("intensity", choice);
     dialog.close();
     if (resume && !abort) call("resume");
     by("rh-plan").blur();
@@ -312,6 +483,7 @@ function init() {
     closeStrategy();
   };
   function view(on) {
+    if (on) clearEta();
     detailed = on;
     panel();
     back.hidden = !on;
@@ -320,14 +492,22 @@ function init() {
   }
   back.onclick = () => view(false);
   function activate(action) {
-    if (/^z[1-5]$/.test(action)) {
-      if (dialog.open) project(+action[1]);
-      else call("zone", +action[1]);
+    if (action.startsWith("use:")) {
+      const [, kind, index] = action.split(":");
+      const reply = call("use", undefined, { kind, index: Number(index) });
+      paintPack(reply.error);
       return;
     }
     if (["speed", "more", "bag"].includes(action)) return panel(menu === action ? "" : action);
     if (/^s\d$/.test(action)) native(`#sortie-bar [data-so=mult][data-i="${action[1]}"]`);
     switch (action) {
+      case "cancel-action":
+        if (read("rh-undo") !== "Confirmer") return set("rh-undo", "Confirmer");
+        call("use", undefined, { kind: "cancel-stop" });
+        set("rh-undo", "Annuler");
+        clearEta();
+        paintPack();
+        return;
       case "plan":
         return openStrategy();
       case "apply":
@@ -388,31 +568,48 @@ function init() {
         return;
       }
       if (root.hidden || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-      const n = /^(Digit|Numpad)[1-5]$/.test(e.code) ? +e.code.at(-1) : 0;
       if (dialog.open) {
         e.stopImmediatePropagation();
-        if (n) {
-          e.preventDefault();
-          if (!e.repeat) project(n);
-        }
         return;
       }
-      if (n && !by("sortie-overlay").hidden) {
+      if (
+        e.target.matches('input[type="range"]') &&
+        [
+          "ArrowRight",
+          "ArrowLeft",
+          "ArrowUp",
+          "ArrowDown",
+          "Home",
+          "End",
+          "PageUp",
+          "PageDown",
+        ].includes(e.key)
+      ) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (
+        live?.free &&
+        !obstructed() &&
+        ["KeyJ", "KeyK"].includes(e.code) &&
+        !e.target.matches('textarea,select,input:not([type="range"])')
+      ) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!e.repeat) native(`#sortie-overlay .so-alert [data-so=zone][data-v="${n}"]`);
+        changeIntensity(
+          Math.min(100, Math.max(0, +by("rh-power").value + (e.code === "KeyK" ? 1 : -1))),
+        );
         return;
       }
       if (
         !live?.free ||
         obstructed() ||
-        e.target.closest("input,textarea,select,[contenteditable=true]")
+        e.target.closest('input:not([type="range"]),textarea,select,[contenteditable=true]')
       )
         return;
       const terrain = e.target === body || e.target.tagName === "CANVAS";
-      let action = n
-        ? "z" + n
-        : e.code === "KeyB"
+      let action =
+        e.code === "KeyB"
           ? "bag"
           : e.key === "Tab" && terrain && !e.shiftKey && !menu
             ? "plan"
@@ -425,6 +622,43 @@ function init() {
     },
     true,
   );
+  // Separate, time-sliced simulation. Wait for the slider to settle and
+  // discard obsolete jobs when the route, intensity or equipment changes.
+  let etaFrame, etaTimer, etaKey, etaTime;
+  function clearEta() {
+    clearTimeout(etaTimer);
+    cancelAnimationFrame(etaFrame);
+    if (etaKey) call("eta-clear");
+    etaKey = null;
+  }
+  function updateEta(s) {
+    const line = by("rh-eta");
+    line.hidden = !s.auto || !s.length || s.finished;
+    if (line.hidden || !s.free) return clearEta();
+    const id = [key, s.intensity, s.events].join("/");
+    if (etaKey === id && s.time >= etaTime && s.time - etaTime < 120) return;
+    if (etaKey !== id) set("rh-eta-time", "Calcul…");
+    clearEta();
+    etaKey = id;
+    etaTime = s.time;
+    function slice(cmd) {
+      const result = call(cmd);
+      if (result.waiting) {
+        etaFrame = requestAnimationFrame(() => slice("eta-next"));
+        return;
+      }
+      line.firstElementChild.textContent = result.stop != null ? "Arrêt prévu" : "Arrivée estimée";
+      set(
+        "rh-eta-time",
+        result.arrival != null
+          ? local(result.arrival)
+          : result.stop != null
+            ? km(result.stop)
+            : "Indisponible",
+      );
+    }
+    etaTimer = setTimeout(() => slice("eta"), 320);
+  }
   function paint(s) {
     const nextKey = [s.name, s.length].join("/");
     if (key !== nextKey) {
@@ -433,6 +667,7 @@ function init() {
       drawn = null;
       set("rh-name", s.name || "Sortie libre");
     }
+    updateEta(s);
     if (drawn !== Math.floor(s.cursor / 10)) {
       drawn = Math.floor(s.cursor / 10);
       by("rh-profile").innerHTML = graph(route, s.cursor);
@@ -440,11 +675,17 @@ function init() {
     const left = Math.max(0, s.length - s.cursor);
     set(
       "rh-left",
-      s.finished ? "Arrivée" : s.length ? dist(left) + " restants" : dist(s.distance) + " parcourus",
+      s.finished
+        ? "Arrivée"
+        : s.length
+          ? dist(left) + " restants"
+          : dist(s.distance) + " parcourus",
     );
     set(
       "rh-up",
-      s.length ? "D+ " + num(remaining(route.profile, s.cursor)) + " m" : "Alt. " + num(s.alt) + " m",
+      s.length
+        ? "D+ " + num(remaining(route.profile, s.cursor)) + " m"
+        : "Alt. " + num(s.alt) + " m",
     );
     set("rh-timer", elapsed(s.time));
     const pause = by("rh-pause"),
@@ -486,9 +727,29 @@ function init() {
     by("rh-zone").style.color = colors[s.actual || 0];
     set("rh-energy", num(s.energy * 100) + " %");
     set("rh-water", num(s.water, 2) + " L");
-    set("rh-target", "Cible Z" + s.zone + " · " + names[s.zone]);
-    set("rh-bounds", s.bounds);
-    selectZone(root.querySelector(".rh-effort"), s.zone);
+    drawIntensity(s.intensity);
+    const load = Math.round(s.effort * 100);
+    set("rh-load", load + " %");
+    set("rh-band", s.actual ? "Z" + s.actual + " · " + names[s.actual] : "Sous Z1");
+    const meter = by("rh-meter");
+    meter.setAttribute("aria-valuenow", load);
+    meter.setAttribute("aria-valuetext", load + " % · " + read("rh-band"));
+    if (meter.dataset.thresholds !== s.thresholds.join(",")) {
+      meter.dataset.thresholds = s.thresholds.join(",");
+      const bounds = s.thresholds.slice(0, 5);
+      meter.title =
+        "Réserve cardiaque · " +
+        bounds.map((x, i) => "Z" + (i + 1) + " à " + num(x * 100, 1) + " %").join(" · ");
+      meter.querySelectorAll("i").forEach((el) => el.remove());
+      for (const edge of bounds) {
+        const tick = document.createElement("i");
+        tick.style.left = edge * 100 + "%";
+        meter.append(tick);
+      }
+    }
+    meter.firstElementChild.style.width = 100 * s.effort + "%";
+    meter.parentElement.style.setProperty("--zone", colors[s.actual]);
+    if (menu === "bag") paintPack();
     set("rh-pace", read("rg-pace") + " /km");
     set("rh-grade", (s.slope > 0 ? "+" : "") + num(s.slope * 100) + " %");
     set("rh-speed-val", num(s.velocity * 3.6, 1) + " km/h");
@@ -514,6 +775,7 @@ function init() {
         root.hidden = true;
         body.classList.remove("rh-live");
         back.hidden = true;
+        clearEta();
         live = null;
         key = null;
         detailed = false;

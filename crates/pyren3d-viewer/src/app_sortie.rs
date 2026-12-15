@@ -1239,6 +1239,29 @@ impl App {
         }
     }
 
+    pub(super) fn resume_for_list_choice(&mut self) {
+        // Only release a pause owned by the fast-play list. Never bypass
+        // a manual pause, a hidden tab or a pending decision.
+        if self.dest.list_open
+            && self.sortie.auto_paused
+            && !ui::page_hidden()
+            && !crate::photos::card_open()
+            && !super::app_map::help_open()
+            && !ui::search_open()
+            && !crate::sac::is_open()
+            && !self.dest_choosing()
+            && self
+                .trail_run()
+                .is_some_and(|r| r.phase == Phase::Paused && r.pending.is_none())
+        {
+            self.sortie.auto_paused = false;
+            self.sortie.resume_at = None;
+            if let Some(run) = self.trail_run_mut() {
+                run.resume(false);
+            }
+        }
+    }
+
     /// Auto-pauses (US-22 rules): hidden tab (no resume, « Interrompue »
     /// written), help / search / photo card (resume 0,5 s after), the Sac
     /// beyond ×1 in the autoplay.

@@ -20,6 +20,11 @@ use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
 
 mod hud;
+fn intensity(v: &Value, fallback: u8) -> u8 {
+    v["intensity"]
+        .as_u64()
+        .map_or(fallback, |n| n.min(100) as u8)
+}
 type Reply = Result<Value, &'static str>;
 
 pub(super) fn wire(app: &Rc<RefCell<App>>) {
@@ -252,11 +257,9 @@ impl App {
                 .discover_profile_at(index)
                 .ok_or("Relief en cours de chargement.")?;
             let mut rt = realiste_for_with(&profile, &bag, &gear);
-            rt.engine.target_vo2 = super::super::app_destination::target_vo2();
-            let zone = v["zone"].as_u64().unwrap_or(2).clamp(1, 5) as u8;
+            rt.control.set_intensity(intensity(v, 65));
             let (sunset_unix_s, start_unix_s) = self.sortie_sun();
             let setup = Setup {
-                zone,
                 start_unix_s,
                 sunset_unix_s,
                 weather: self.sim_weather(None, start_unix_s),
@@ -291,7 +294,6 @@ impl App {
             return Err("Le relief est encore en chargement.");
         }
         let speed = v["speed"].as_f64().unwrap_or(10.);
-        let zone = v["zone"].as_u64().unwrap_or(2).clamp(1, 5);
         crate::sac::pack_course(bag, gear);
         self.discover_resume(key);
         if !self.trail_realiste_active() {
@@ -304,7 +306,7 @@ impl App {
             Gestion::Auto
         };
         if let Some(run) = self.trail_run_mut() {
-            run.rt.control.set(zone as u8);
+            run.rt.control.set_intensity(intensity(v, 65));
         }
         self.course_close();
         self.sortie_key(TrailKey::Autoplay);
@@ -360,11 +362,20 @@ impl App {
         }
         let q = s.samples.last();
         let weather = from.map(|start| hud::forecast_weather(s, start));
+        let (sum, n) = s
+            .samples
+            .iter()
+            .skip(from.unwrap_or(0) as usize)
+            .filter(|q| q.moving)
+            .fold((0., 0usize), |(sum, n), q| {
+                (sum + hud::effort(s, q.hr), n + 1)
+            });
+        let mean = sum / n.max(1) as f64;
         let reply = json!({"weather":weather,"events":events,"seconds":s.clock_s,"arrived":s.arrived && !s.partial,
             "distance":s.cursor_d, "plan":s.setup.plan_g_h,
             "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
             "energy":q.map_or(100.,|q|q.glycogen_frac*100.),
-            "bounds":pyren3d_terrain::sortie::ui::effort_bounds(s,s.setup.zone)});
+            "mean":mean,"zone":s.rt.engine.zones.zone(mean)});
         self.discover.forecast = None;
         Ok(reply)
     }

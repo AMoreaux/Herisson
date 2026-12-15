@@ -35,9 +35,9 @@
   stroke-linejoin: round;
 }
 @media (min-width: 980px) {
-  body:not(.course-mode, .rh-live, [data-hud="off"]):has(#tour[hidden]):has(#trail-dock[hidden]):has(
-      #discover-panel[hidden]
-    ):has(#traces-panel[hidden]):has(#mp-panel[hidden]) {
+  body:not(.course-mode, .rh-live, [data-hud="off"]):has(#tour[hidden]):has(
+      #trail-dock[hidden]
+    ):has(#discover-panel[hidden]):has(#traces-panel[hidden]):has(#mp-panel[hidden]) {
     #rh-explore {
       display: flex;
       top: 72px;
@@ -98,7 +98,7 @@ body.rh-live
   ) {
   display: none !important;
 }
-body.rh-live:not(.rh-packed) #actions-rail {
+body.rh-live #actions-rail {
   display: none !important;
 }
 #race-hud[hidden],
@@ -185,7 +185,6 @@ body.rh-live:not(.rh-packed) #actions-rail {
 .rh-clock,
 .rh-tools,
 .rh-data,
-.rh-zones,
 #rh-weather-row,
 .rh-plan-top,
 #rh-projected,
@@ -222,6 +221,14 @@ body.rh-live:not(.rh-packed) #actions-rail {
   height: 34px;
   overflow: visible;
   margin: 9px 0;
+}
+#race-hud #rh-eta {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rh-line);
+}
+#rh-eta-time {
+  color: #ffd2b8;
 }
 .rh-route .rh-between {
   font-size: 12px;
@@ -345,23 +352,74 @@ body.rh-live:not(.rh-packed) #actions-rail {
   bottom: var(--bottom);
   left: 50%;
   transform: translateX(-50%);
-  width: clamp(326px, 27vw, 400px);
+  width: clamp(340px, 29vw, 430px);
 }
-.rh-zones {
-  gap: 6px;
-  margin: 9px 0;
+.rh-effort label,
+#rh-trial-label {
+  font-weight: 700;
 }
-#race-hud .rh-zones button {
-  flex: 1;
-  padding: 8px 6px;
-  color: var(--zc);
-  background: color-mix(in srgb, var(--zc) 10%, transparent);
-  border-color: color-mix(in srgb, var(--zc) 20%, transparent);
+.rh-effort .rh-between strong {
+  font-size: 16px;
+  min-width: 52px;
+  text-align: right;
 }
-#race-hud .rh-zones button[aria-pressed="true"] {
-  background: var(--zc);
-  color: #101823;
-  font-weight: 800;
+#rh-target,
+#rh-trial-label {
+  color: var(--rh-orange);
+}
+#rh-load,
+#rh-band {
+  color: var(--zone);
+}
+#rh-band {
+  font-size: 12px;
+}
+#race-hud .rh-slider {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 2px 0 7px;
+  padding: 0;
+  cursor: pointer;
+  appearance: none;
+  background: linear-gradient(to right, #ff8a4b var(--amount, 65%), #3a4958 var(--amount, 65%))
+    center/100% 6px no-repeat;
+  border: none;
+  border-radius: 4px;
+  accent-color: var(--rh-orange);
+}
+#race-hud .rh-slider:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+#race-hud .rh-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 3px solid #ff9a64;
+  background: white;
+  box-shadow: 0 1px 5px #0007;
+}
+.rh-meter,
+.rh-fill {
+  border-radius: 8px;
+  background: #ffffff25;
+  overflow: hidden;
+  height: 6px;
+  margin: 6px 0 12px;
+}
+.rh-meter div,
+.rh-fill i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--zone);
+  transition: width 150ms linear;
+}
+.rh-data {
+  border-top: 1px solid var(--rh-line);
+  padding-top: 8px;
 }
 .rh-data {
   font-size: 12px;
@@ -443,91 +501,131 @@ body.rh-live #realiste-pause {
 body.rh-live #toasts {
   bottom: 180px;
 }
-body.rh-live #actions-rail {
-  top: 89px !important;
-  left: auto !important;
-  bottom: auto !important;
-  right: clamp(16px, 1.8vw, 32px) !important;
-  width: 318px;
-  max-height: calc(100vh - 196px);
-  overflow: auto;
+
+#race-hud #rh-pack {
+  display: flex;
+  flex-direction: column;
+  top: var(--edge);
+  right: var(--edge);
+  width: clamp(358px, 29vw, 418px);
+  max-height: calc(100vh - var(--edge) - var(--bottom) - 60px);
+  padding: 0;
   z-index: 12;
-  border: 1px solid #ffffff29;
-  border-radius: 0 0 16px 16px;
-  background: #101c28fa;
-  color: #f4f8ff;
-  padding: 0 15px 15px;
-  scrollbar-width: thin;
+  overflow: hidden;
+  background: #101c29f7;
+  box-shadow: 0 12px 50px #06101a50;
 }
 #rh-bag-head {
-  position: fixed;
-  right: var(--edge);
-  width: 318px;
-  top: 34px;
-  z-index: 13;
-  padding: 10px 16px;
-  background: #101c28;
-  border-radius: 16px 16px 0 0;
-  border: 1px solid #ffffff29;
-  border-bottom: 0;
+  padding: 13px 15px 9px;
+  font-size: 17px;
+  letter-spacing: -0.3px;
 }
 #rh-bag-head button {
   margin-left: auto;
 }
-
-body.rh-live .ar-head {
-  display: none;
-}
-body.rh-live .ar-item {
-  margin-top: 5px;
-  flex-wrap: wrap;
-}
-body.rh-live .ar-btn,
-body.rh-live .ar-li {
-  padding: 9px 12px;
-  border-radius: 9px;
-  gap: 3px;
-}
-body.rh-live .ar-l {
-  font-size: 14px;
+#rh-weight {
+  font-size: 13px;
+  color: #cbd9e5;
   font-weight: 600;
 }
-body.rh-live .ar-s {
+#rh-comfort,
+#rh-pack-status {
+  margin: 0 15px 8px;
+  padding: 8px 11px;
+  background: #ffffff0b;
+  border-radius: 8px;
   font-size: 12px;
-  color: #b5c5d6;
+  color: #cbd9e5;
 }
-body.rh-live .ar-caret {
-  width: 38px;
-  border-radius: 9px;
+#rh-comfort[data-state="confort"] {
+  color: #81e7c2;
+  background: #53e0ad13;
 }
-body.rh-live .ar-btn:hover,
-body.rh-live .ar-li:hover {
-  background: #ffffff16;
+#rh-comfort[data-state="froid"] {
+  color: #8ed5ff;
+  background: #78cfff16;
 }
-body.rh-live .ar-item:before {
-  display: block;
-  flex-basis: 100%;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: #aabed2;
-  margin: 9px 0 4px;
+#rh-comfort[data-state="chaud"],
+#rh-pack-status {
+  color: #ffb586;
+  background: #ff985917;
+}
+#rh-inventory {
+  overflow: auto;
+  padding: 0 15px 10px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#rh-inventory h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #b5c8d8;
+  font-size: 11px;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.15px;
+  margin: 13px 0 2px;
 }
-body.rh-live .ar-item:has(#ar-boire):before {
-  content: "Hydratation";
+#rh-inventory h3 svg {
+  width: 15px;
+  height: 15px;
+  color: var(--rh-orange);
 }
-body.rh-live .ar-item:has(#ar-manger):before {
-  content: "Alimentation";
+.rh-piece {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid #ffffff12;
 }
-body.rh-live .ar-item:has(#ar-vetement):before {
-  content: "Vêtements";
+.rh-piece > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-body.rh-live .ar-item:has(#ar-crampons):before {
-  content: "Matériel technique";
+.rh-piece b {
+  font-size: 13px;
+  line-height: 1.3;
 }
-body.rh-live .ar-item:has(#ar-ravitailler):before {
-  content: "Ravitaillement";
+.rh-piece small {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+#race-hud .rh-piece button {
+  padding: 8px 10px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 650;
+  color: #ffb284;
+  background: #ff914213;
+  border: 1px solid #ff91422e;
+}
+#race-hud .rh-piece button:hover:not(:disabled) {
+  background: #ff9859;
+  color: #111a24;
+}
+#race-hud .rh-piece button:disabled {
+  color: #9eafbf;
+  background: #ffffff08;
+  border-color: transparent;
+}
+.rh-fill {
+  height: 4px;
+  margin: 5px 0 0;
+}
+.rh-fill i {
+  background: #6bc7ff;
+}
+@media (max-width: 1160px) {
+  .rh-packed .rh-effort {
+    left: calc((100vw - 350px) / 2);
+  }
+  .rh-packed .rh-health {
+    bottom: auto;
+    top: 185px;
+  }
 }
 body.rh-live.rh-packed .rh-weather {
   visibility: hidden;
@@ -759,4 +857,36 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   .rh-item {
     padding: 6px 0;
   }
+}
+
+.rh-meter {
+  position: relative;
+}
+.rh-meter i {
+  position: absolute;
+  width: 2px;
+  background: #0d1721b0;
+  top: 0;
+  bottom: 0;
+}
+#rh-pack-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#race-hud #rh-undo {
+  padding: 5px 8px;
+  border-color: #ffc48f42;
+}
+#rh-eta b {
+  white-space: nowrap;
+}
+#race-hud #rh-pack {
+  min-height: 0;
+}
+#rh-pack-status,
+#rh-comfort,
+#rh-bag-head {
+  flex-shrink: 0;
 }

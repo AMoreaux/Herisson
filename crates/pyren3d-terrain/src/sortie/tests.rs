@@ -1041,6 +1041,43 @@ fn empty_pack_displays_unsigned_zero_in_decisions() {
 }
 
 #[test]
+fn intensity_projections_change_time_without_editing_the_runner() {
+    use crate::destination::eta::EtaRun;
+    let mut runner = rt(&full_sac());
+    runner.control.set_intensity(53);
+    let mut s = Sortie::new(
+        runner,
+        Some(line(2500., 0.)),
+        setup(Gestion::Auto, Some(40.)),
+    );
+    s.start(true, [0., 0., 1500.]);
+    for _ in 0..60 {
+        s.step(Motion::Route);
+    }
+    assert_eq!(s.rt.control.intensity, Some(53));
+    let mut eta = EtaRun::new(&s, None, [0.; 3], 0., None, None);
+    eta.run_all();
+    s.pause();
+    let panel = super::ui::decision_markup(AlertKind::NoPlan, 60, Some(&s));
+    assert!(panel.contains(r#"data-intensity="alert""#));
+    assert!(!panel.contains(r#"data-so="zone""#));
+    let project = |n| {
+        let mut job = GhostRun::from_pause(&s, 2).unwrap();
+        job.sortie.rt.control.set_intensity(n);
+        job.run_all();
+        assert!(job.sortie.arrived);
+        job.sortie.clock_s
+    };
+    let normal = project(53);
+    assert_eq!(eta.total_s(), Some(normal - 60));
+    assert!(project(54) < normal);
+    assert_eq!(s.rt.control.intensity, Some(53));
+    assert_eq!(s.clock_s, 60);
+    assert_eq!(s.phase, Phase::Paused);
+    assert!(s.drink_unit(0).is_err());
+}
+
+#[test]
 fn mid_run_forecast_keeps_history_and_leaves_the_live_pack_untouched() {
     let mut s = Sortie::new(
         rt(&full_sac()),

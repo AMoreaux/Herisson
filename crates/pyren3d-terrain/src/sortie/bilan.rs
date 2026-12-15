@@ -254,6 +254,8 @@ pub struct StoredBilan {
     pub modes: Vec<(String, u32)>,
     pub totals: Totals,
     pub target_zone: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intensity: Option<u8>,
     pub nutrition: Nutrition,
     pub water: Option<Water>,
     pub thermal: Option<Thermal>,
@@ -504,6 +506,7 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         modes: modes(p, s),
         totals,
         target_zone: s.setup.zone,
+        intensity: s.rt.control.intensity,
         nutrition,
         water,
         thermal,

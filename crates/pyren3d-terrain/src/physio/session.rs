@@ -1,3 +1,5 @@
+//! Desktop races request a continuous intensity. The HR reserve and zone
+//! are outputs. Historical simulations retain the zone controller below.
 //! « Mode jeu réaliste » (US-26): the effort chosen by heart-rate zone
 //! (J / K, Maj relance), the pause, and the session accumulator that gives
 //! the bilan and the breadcrumb compared with a real track ([`super::compare`]).
@@ -162,28 +164,53 @@ pub const MIN_SESSION_M: f64 = 1.0;
 pub struct ZoneControl {
     /// 1 … 5.
     pub target: u8,
+    /// None keeps old, reproducible zone-based ghosts and benchmarks.
+    pub intensity: Option<u8>,
 }
 
 impl Default for ZoneControl {
     fn default() -> Self {
         Self {
             target: DEFAULT_ZONE,
+            intensity: None,
         }
     }
 }
 
 impl ZoneControl {
-    /// J: one zone down, at least Z1.
+    pub fn set_intensity(&mut self, value: u8) {
+        self.intensity = Some(value.min(100));
+    }
+
+    /// The low end denotes an easy walk. Pause is a separate command.
+    pub fn demand(self) -> Option<f64> {
+        self.intensity.map(|p| {
+            if p < 30 {
+                0.18 + 0.004 * f64::from(p)
+            } else {
+                f64::from(p) / 100.
+            }
+        })
+    }
+
+    /// J: one point down in race mode.
     pub fn down(&mut self) {
+        if let Some(i) = self.intensity {
+            return self.set_intensity(i.saturating_sub(1));
+        }
         self.target = self.target.saturating_sub(1).clamp(1, 5);
     }
 
-    /// K: one zone up, at most Z5.
+    /// K: one point up in race mode.
     pub fn up(&mut self) {
+        if let Some(i) = self.intensity {
+            return self.set_intensity(i + 1);
+        }
         self.target = (self.target + 1).clamp(1, 5);
     }
 
     pub fn set(&mut self, zone: u8) {
+        self.intensity = None;
         self.target = zone.clamp(1, 5);
     }
 
@@ -454,6 +481,13 @@ impl Realiste {
     /// and the fluid drift factor. Neutral inputs give `mods` unchanged.
     pub fn mods_now(&self) -> Modifiers {
         let mut m = self.mods;
+        // The walking end of the slider also constrains downhill speed.
+        // Tighter equipment limits always win.
+        if let Some(i) = self.control.intensity.filter(|i| *i <= 20) {
+            let walk = 1.2 + f64::from(i) * 0.04;
+            m.walk_only = true;
+            m.v_max_mps = Some(m.v_max_mps.map_or(walk, |v| v.min(walk)));
+        }
         let carried_g = self.fuel.carried_g()
             + self.hydration.as_ref().map_or(0.0, Hydration::carried_g)
             + self.thermal.as_ref().map_or(0.0, Thermal::carried_g)
@@ -489,6 +523,15 @@ impl Realiste {
 
     /// Effort of this frame, the zone asked and whether the relance is on.
     pub fn effort(&self, boost: bool) -> (Effort, u8, bool) {
+        if let Some(base) = self.control.demand() {
+            let active = boost && !self.state.souffle_empty && base < 1.;
+            let vo2r = if active { (base + 0.1).min(1.) } else { base };
+            return (
+                Effort { vo2r },
+                self.engine.zones.zone(self.state.vo2r),
+                active,
+            );
+        }
         let (zone, active) = self.control.effective(boost, self.state.souffle_empty);
         let effort = effort_for_zone(
             &self.engine,
@@ -545,14 +588,41 @@ impl Realiste {
             .start(gs, auto)
     }
 
+    /// Gameplay calibration: the runner shares a change in difficulty
+    /// between extra metabolic power and a slower pace. The engine converts
+    /// that power to speed once, using its usual load, terrain and fatigue
+    /// costs. Heat and drift are no longer subtracted from the request.
+    fn demand_at(&self, effort: Effort, at: Conditions, mods: &Modifiers) -> Effort {
+        if self.control.intensity.is_none() {
+            return effort;
+        }
+        let a = &self.engine.athlete;
+        let p = self.engine.params;
+        let (alt, _) = super::model::vo2max_at(p, a.vo2max, at.altitude_m);
+        let hypoxia = (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
+        let grade = at.slope.clamp(-0.09, 0.3);
+        let terrain = (at.m_tech - 1.).clamp(0., 0.7);
+        let load = (mods.carried_kg / a.mass_kg.max(1.)).clamp(0., 0.4);
+        let fatigue = super::model::muscle_fatigue(p, self.state.ecc_m);
+        let strain =
+            (grade + 0.25 * terrain + 0.45 * hypoxia + 0.5 * load + 0.08 * fatigue).min(0.48);
+        // Taper the extra demand as headroom runs out. The response stays
+        // monotonic all the way to 100%, before physiological limits.
+        let f = effort.vo2r;
+        Effort {
+            vo2r: f + 2. * strain * f * (1. - f),
+        }
+    }
+
     /// Speed of the model for a slope (the movement probe of the frame);
     /// 0 while refilling or changing a layer.
     pub fn speed(&self, effort: Effort, at: Conditions) -> f64 {
         if self.standing_still() {
             return 0.0;
         }
+        let mods = self.mods_now();
         self.engine
-            .instant(&self.state, effort, at, &self.mods_now())
+            .instant(&self.state, self.demand_at(effort, at, &mods), at, &mods)
             .speed_mps
     }
 
@@ -647,9 +717,15 @@ impl Realiste {
             at.moving = false;
         }
         let mods = self.mods_now();
+        let effort = self.demand_at(effort, at, &mods);
         let readout = self
             .engine
             .step(&mut self.state, effort, at, &mods, input.dt);
+        let zone = if self.control.intensity.is_some() {
+            readout.zone
+        } else {
+            zone
+        };
         // US-31: the thermal balance at the step's metabolic power and
         // speed; its g_V reaches the sweat of the same step.
         let vp = &self.engine.params.vetements;
@@ -816,6 +892,86 @@ mod tests {
     }
 
     #[test]
+    fn intensity_respects_walk_equipment_heat_and_reserve_limits() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        r.control.set_intensity(0);
+        let mut step = input(true, false, 1.);
+        step.at.slope = -0.12;
+        assert!(r.step(step).readout.speed_mps <= 1.2);
+        r.mods.v_max_mps = Some(0.7);
+        assert!(r.step(step).readout.speed_mps <= 0.7);
+        r.mods.v_max_mps = None;
+        r.control.set_intensity(60);
+        let mut hot = r.clone();
+        hot.mods.apparent_c = Some(36.);
+        hot.mods.chaud = true;
+        let step = input(true, false, 1.);
+        for _ in 0..120 {
+            hot.step(step);
+            r.step(step);
+        }
+        let warm = hot.step(step).readout;
+        let cool = r.step(step).readout;
+        assert!(warm.hr > cool.hr);
+        assert_eq!(warm.vo2r, cool.vo2r);
+        hot.state.glycogen_g = 0.;
+        hot.control.set_intensity(100);
+        assert!(hot.step(step).readout.vo2r < 1.);
+        assert_eq!(hot.control.intensity, Some(100));
+    }
+
+    #[test]
+    fn all_intensity_steps_are_distinct_even_on_a_steep_climb() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        let mut at = flat(true);
+        at.slope = 0.4;
+        at.m_tech = 1.8;
+        at.altitude_m = 2800.;
+        let mut last = 0.;
+        for n in 0..=100 {
+            r.control.set_intensity(n);
+            let f = r.demand_at(r.effort(false).0, at, &r.mods_now()).vo2r;
+            assert!(f > last && f <= 1.);
+            last = f;
+        }
+    }
+
+    #[test]
+    fn intensity_is_continuous_and_actual_zone_follows_the_heart() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        r.control.set_intensity(65);
+        let speed = r.speed(r.effort(false).0, flat(true));
+        r.control.up();
+        assert_eq!(r.control.intensity, Some(66));
+        assert!(r.speed(r.effort(false).0, flat(true)) > speed);
+        r.control.down();
+        let mut step = input(true, false, 1.);
+        for _ in 0..180 {
+            r.step(step);
+        }
+        let easy = r.step(step).readout;
+        let mut climb = r.clone();
+        step.at.slope = 0.18;
+        step.at.altitude_m = 2400.;
+        climb.mods.carried_kg = 3.;
+        let first = climb.step(step).readout;
+        assert!(first.vo2r > easy.vo2r);
+        assert!(first.speed_mps < easy.speed_mps);
+        for _ in 0..150 {
+            climb.step(step);
+        }
+        let hard = climb.step(step).readout;
+        assert!(hard.hr > first.hr && hard.zone > easy.zone);
+        assert_eq!(climb.control.intensity, Some(65));
+        climb.control.set_intensity(0);
+        let walk = climb.step(step).readout;
+        assert!(walk.speed_mps > 0. && walk.vo2r < 0.4);
+        assert!(walk.hr > easy.hr);
+        climb.control.set_intensity(255);
+        assert_eq!(climb.control.intensity, Some(100));
+    }
+
+    #[test]
     fn j_k_clamp_between_z1_and_z5_default_z2() {
         let mut c = ZoneControl::default();
         assert_eq!(c.target, 2);
@@ -836,11 +992,21 @@ mod tests {
 
     #[test]
     fn boost_is_one_zone_up_capped_and_only_with_souffle() {
-        let c = ZoneControl { target: 3 };
+        let c = ZoneControl {
+            target: 3,
+            intensity: None,
+        };
         assert_eq!(c.effective(true, false), (4, true));
         assert_eq!(c.effective(false, false), (3, false));
         assert_eq!(c.effective(true, true), (3, false));
-        assert_eq!(ZoneControl { target: 5 }.effective(true, false), (5, false));
+        assert_eq!(
+            ZoneControl {
+                target: 5,
+                intensity: None
+            }
+            .effective(true, false),
+            (5, false)
+        );
     }
 
     /// Before the drift, Z2 is the US-25 reference effort.

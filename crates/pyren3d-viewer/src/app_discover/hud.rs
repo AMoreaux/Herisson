@@ -2,15 +2,28 @@
 use super::*;
 use pyren3d_terrain::sortie::sim::{Phase, Sortie};
 
+pub(super) fn effort(s: &Sortie, hr: f64) -> f64 {
+    let a = &s.rt.engine.athlete;
+    ((hr - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.)).clamp(0., 1.)
+}
+
 impl App {
     pub(super) fn hud(&mut self, cmd: &str, v: &Value) -> Reply {
+        if cmd == "intensity" && self.trail_run().is_some_and(|s| s.phase == Phase::Ready) {
+            self.dest_effort(&format!("i:{}", intensity(v, 65)));
+            return Ok(json!({}));
+        }
+        if cmd == "eta-clear" {
+            self.discover.live_eta = None;
+            return Ok(json!({}));
+        }
         let run = self
             .trail_run()
             .filter(|s| matches!(s.phase, Phase::Running | Phase::Paused))
             .ok_or("Pas de sortie en cours.")?;
         let clock = run.clock_s;
-        let zone = run.rt.control.target;
-        let zone_arg = v["zone"].as_u64().unwrap_or(zone.into()).clamp(1, 5) as u8;
+        let requested = run.rt.control.intensity.unwrap_or(65);
+        let setting = intensity(v, requested);
         let free =
             run.pending.is_none() && !self.sortie_guard_open() && !crate::sortie::bilan_open();
         match cmd {
@@ -28,19 +41,43 @@ impl App {
                     .conditions
                     .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
                 let route = run.route.as_ref();
-                let bounds = pyren3d_terrain::sortie::ui::effort_bounds(run, zone);
+                let load = q.map_or(0., |p| effort(run, p.hr));
+                let actual = run.rt.engine.zones.zone(load + 1e-9);
                 Ok(json!({
-                    "time":clock,"scene":run.scene_unix_s(),"zone":zone,"bounds":bounds,
+                    "time":clock,"scene":run.scene_unix_s(),"intensity":requested,"effort":load,"thresholds":run.rt.engine.zones.bounds,"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "asking":run.setup.gestion==Gestion::Ask,"speed":self.sortie.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),
                     "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":q.map(|p|p.h),
                     "slope":q.map_or(0.,|p|p.slope),"velocity":q.map_or(0.,|p|p.speed_mps),
-                    "hr":q.map(|p|p.hr),"actual":q.map(|p|p.zone),"weather":conditions,
+                    "hr":q.map(|p|p.hr),"actual":actual,"weather":conditions,
                     "energy":q.map_or(1.,|p|p.glycogen_frac),"breath":run.rt.state.souffle,
                     "water":water.map_or(0.,|w|w.water_left_l()),"capacity":water.map_or(0.,|w|w.capacity_l()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
                 }))
+            }
+            "eta" | "eta-next" if free && run.auto && run.route.is_some() => {
+                if cmd == "eta" {
+                    // With no replacement route EtaRun keeps the current cursor.
+                    self.discover.live_eta = Some(pyren3d_terrain::destination::eta::EtaRun::new(
+                        run,
+                        None,
+                        [0.; 3],
+                        run.scene_unix_s(),
+                        None,
+                        None,
+                    ));
+                }
+                let job = self.discover.live_eta.as_mut().ok_or("Calcul annulé.")?;
+                let start = now_ms();
+                while !job.run(64) {
+                    if now_ms() - start >= 3. {
+                        return Ok(json!({"waiting":true}));
+                    }
+                }
+                let result = json!({"arrival":job.total_s().map(|_|job.sortie.scene_unix_s()),"stop":job.stop.as_ref().map(|x|x.cursor_m)});
+                self.discover.live_eta = None;
+                Ok(result)
             }
             "route" => {
                 let r = run.route.as_ref().ok_or("Sortie libre")?;
@@ -78,13 +115,39 @@ impl App {
                 self.sortie_key(TrailKey::Pause);
                 Ok(json!({}))
             }
-            "zone" if free => {
-                self.dest_effort(&zone_arg.to_string());
+            "intensity" if free || run.pending.is_some() => {
+                self.dest_effort(&format!("i:{setting}"));
+                Ok(json!({}))
+            }
+            "pack" if free => Ok(pack(run)),
+            "use" if free && run.phase == Phase::Running => {
+                let key = v["kind"].as_str().ok_or("Action manquante.")?;
+                let index = v["index"].as_u64().unwrap_or(u64::MAX) as usize;
+                let before = run.events.len();
+                let run = self.trail_run_mut().ok_or("Course terminée.")?;
+                match key {
+                    "layer" => {
+                        run.layer_by_hand(index)?;
+                    }
+                    "food" => {
+                        run.eat_by_hand(index)?;
+                    }
+                    "water" => {
+                        run.drink_unit(index)?;
+                    }
+                    "crampons" | "piolet" | "batons" | "ravitailler" | "cancel-stop" => {
+                        self.dest_rail_action(key, "");
+                        return Ok(json!({}));
+                    }
+                    _ => return Err("Action indisponible."),
+                }
+                self.dest_note_manual(before, clock);
                 Ok(json!({}))
             }
             "plan" if free => {
-                let plan = GhostRun::from_pause(run, zone_arg)
+                let mut plan = GhostRun::from_pause(run, run.setup.zone)
                     .ok_or("La projection nécessite un tracé suivi en mode automatique.")?;
+                plan.sortie.rt.control.set_intensity(setting);
                 self.discover.forecast = Some(plan);
                 self.forecast_step(Some(clock))
             }
@@ -120,4 +183,70 @@ pub(super) fn forecast_weather(s: &Sortie, start: u32) -> Vec<Value> {
         }
     }
     values
+}
+
+/// A live snapshot, not the pre-race pack. Keep the indexes of consumed
+/// portions and empty flasks so a click always targets the same item.
+fn pack(run: &Sortie) -> Value {
+    use pyren3d_terrain::physio::thermique::{balance, WornLayer};
+    let rt = &run.rt;
+    let params = rt.engine.params;
+    let mut layers = Vec::new();
+    let mut comfort = None;
+    if let Some(t) = &rt.thermal {
+        if t.active() && t.last.is_some() {
+            comfort = Some(t.state().key());
+        }
+        for (index, l) in t.layers.iter().enumerate() {
+            // Compare at the same pace, power, wind and precipitation.
+            // Predict the balance, not an instantaneous change of body state.
+            let after = t.weather.zip(t.last).map(|(wx, b)| {
+                let worn: Vec<_> = t
+                    .layers
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, a)| a.worn != (*i == index))
+                    .map(|(_, a)| WornLayer {
+                        clo: a.clo,
+                        impermeable: a.impermeable,
+                    })
+                    .collect();
+                let speed = run.last_readout.map_or(0., |r| r.speed_mps);
+                let next = balance(&params.vetements, &worn, &wx, b.m_w_m2, speed);
+                json!({"state":next.raw.key(),"wet":next.wetted,"clo":next.effective_clo})
+            });
+            layers.push(json!({"index":index,"name":l.nom,"worn":l.worn,"after":after,"shell":l.impermeable,"g":l.masse_g}));
+        }
+    }
+    let mut gear = Vec::new();
+    if let Some(g) = &rt.gear {
+        for k in Item::ALL {
+            let item = g.sac.get(k);
+            if item.emporte {
+                let on = match k {
+                    Item::Crampons => g.equip.crampons,
+                    Item::Batons => g.equip.batons,
+                    Item::Piolet => g.equip.piolet,
+                };
+                gear.push(json!({"key":k.key(),"label":k.title(),"name":item.nom.as_deref().unwrap_or(k.title()),"worn":on,"g":item.masse_kg*1000.}));
+            }
+        }
+    }
+    let mut water = Vec::new();
+    if let Some(h) = &rt.hydration {
+        for c in &h.stock {
+            for (i, u) in c.units.iter().enumerate() {
+                water.push(json!({"name":c.nom,"number":if c.units.len()>1{i+1}else{0},
+                    "ml":u*1000.,"max":c.contenance_l*1000.,"sip":params.hydratation.gorgee_ml.min(u*1000.)}));
+            }
+        }
+    }
+    let food = rt
+        .fuel
+        .stock
+        .iter()
+        .map(|s| json!({"name":s.nom,"g":s.glucides_g,"qty":s.left}))
+        .collect::<Vec<_>>();
+    json!({"kg":rt.mods_now().carried_kg,"comfort":comfort,"layers":layers,"gear":gear,"water":water,"food":food,
+        "change":params.vetements.changement_s,"busy":rt.standing_still(),"paused":rt.paused})
 }

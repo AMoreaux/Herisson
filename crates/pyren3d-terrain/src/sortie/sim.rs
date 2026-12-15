@@ -704,7 +704,9 @@ impl Sortie {
     pub fn new(rt: Realiste, route: Option<RouteProfile>, setup: Setup) -> Self {
         let params = rt.engine.params;
         let mut rt = rt;
-        rt.control.set(setup.zone);
+        if rt.control.intensity.is_none() {
+            rt.control.set(setup.zone);
+        }
         rt.paused = false;
         Self {
             rt,
@@ -1938,6 +1940,26 @@ impl Sortie {
         if drunk <= 0.0 {
             return Err(err.unwrap_or(crate::physio::hydratation::ERR_NO_CONTAINER));
         }
+        self.note_drink(drunk);
+        Ok(drunk)
+    }
+
+    /// One manual serving from a specific flask, including a partial last sip.
+    pub fn drink_unit(&mut self, index: usize) -> Result<f64, &'static str> {
+        if self.phase != Phase::Running || self.rt.paused {
+            return Err(crate::physio::hydratation::ERR_PAUSED);
+        }
+        let h = self
+            .rt
+            .hydration
+            .as_mut()
+            .ok_or(crate::physio::hydratation::ERR_NO_CONTAINER)?;
+        let drunk = h.drink_from(index, self.params.hydratation.gorgee_ml / 1_000.)?;
+        self.note_drink(drunk);
+        Ok(drunk)
+    }
+
+    fn note_drink(&mut self, drunk: f64) {
         self.watch.drink_mark_l = (self.watch.drink_mark_l + drunk).max(0.0);
         let every = sp(self.params).boire_toutes_s.max(1.0) as u32;
         self.watch.drink_offset_s = self.clock_s % every;
@@ -1945,7 +1967,6 @@ impl Sortie {
             l: drunk,
             auto: false,
         });
-        Ok(drunk)
     }
 
     /// US-37: the sweat loss since the last drink, L (the rail's hint).

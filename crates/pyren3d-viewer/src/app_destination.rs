@@ -1846,6 +1846,11 @@ impl App {
     pub(super) fn dest_slider_markup(&self) -> Option<String> {
         let run = self.trail_run()?;
         let rt = &run.rt;
+        if let Some(i) = rt.control.intensity {
+            return Some(format!(
+                r#"<div class="rg-cell rg-zone ef" id="ef-block"><span class="td-k ef-head"><span id="rg-zhead"></span><span id="ef-rr"></span></span><div class="ef-row"><button type="button" class="ef-pm" data-ta="effort-down" aria-label="Réduire l’intensité">−</button><input type="range" min="0" max="100" step="1" value="{i}" data-intensity="detail" aria-label="Intensité" /><button type="button" class="ef-pm" data-ta="effort-up" aria-label="Augmenter l’intensité">+</button></div><span class="rg-sub" id="rg-zsub"></span></div>"#
+            ));
+        }
         let auto = run.auto && run.started();
         let bounds = |z| pyren3d_terrain::sortie::ui::effort_bounds(run, z);
         let e = Effort {
@@ -1895,6 +1900,9 @@ impl App {
     /// « Effort · cible Z2 » (the field of the dock).
     pub(super) fn dest_slider_head(&self) -> Option<String> {
         let run = self.trail_run()?;
+        if let Some(i) = run.rt.control.intensity {
+            return Some(format!("Intensité · {i} %"));
+        }
         let label = dui::slider_head(run.rt.control.target, run.relance);
         Some(if run.rt.engine.target_vo2 {
             label.replace("Effort", "VO₂R")
@@ -1907,6 +1915,21 @@ impl App {
         let Some(run) = self.trail_run_mut() else {
             return;
         };
+        if let Some(i) = value.strip_prefix("i:").and_then(|i| i.parse::<u8>().ok()) {
+            run.rt.control.set_intensity(i);
+            run.relance = false;
+            self.dest.guide_eta_due = true;
+            return;
+        }
+        if run.rt.control.intensity.is_some() && matches!(value, "up" | "down") {
+            if value == "up" {
+                run.rt.control.up();
+            } else {
+                run.rt.control.down();
+            }
+            self.dest.guide_eta_due = true;
+            return;
+        }
         let mut e = Effort {
             target: run.rt.control.target,
             relance: run.relance,
@@ -2197,7 +2220,7 @@ impl App {
     }
 
     /// A rail button (the same functions as the Sac, D37-18).
-    fn dest_rail_action(&mut self, key: &str, value: &str) {
+    pub(super) fn dest_rail_action(&mut self, key: &str, value: &str) {
         let Some(input) = self.dest_rail_input() else {
             return;
         };
@@ -2319,7 +2342,7 @@ impl App {
 
     /// The gestures the rail made, marked « manuel » in the bilan; the ETA
     /// is recomputed after an action.
-    fn dest_note_manual(&mut self, before: usize, clock: u32) {
+    pub(super) fn dest_note_manual(&mut self, before: usize, clock: u32) {
         let labels: Vec<String> = self
             .trail_run()
             .map(|r| {
@@ -2337,6 +2360,7 @@ impl App {
     }
 
     fn dest_list_item(&mut self, key: &str, i: usize) {
+        self.resume_for_list_choice();
         let clock = self.dest_clock();
         let before = self.trail_run().map_or(0, |r| r.events.len());
         let r = match key {

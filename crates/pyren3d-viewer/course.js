@@ -44,7 +44,8 @@ export const esc = (v) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const fmt = (n, d = 0) => (n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: d }));
+const fmt = (n, d = 0) =>
+  n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: d });
 const km = (m) => fmt(m / 1000, 1) + " km";
 const duration = (s) =>
   `${Math.floor(Math.round(s / 60) / 60)} h ${String(Math.round(s / 60) % 60).padStart(2, "0")}`;
@@ -60,7 +61,8 @@ const credit =
 const count = (n, label) => fmt(n) + " " + label + (n > 1 ? "s" : "");
 const note = (s, warn = false) => `<p class="rc-note ${warn ? "warn" : ""}">${s}</p>`;
 const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-const ask = (action, args = {}) => JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...args })));
+const ask = (action, args = {}) =>
+  JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...args })));
 const weather = () => JSON.parse(window.pyren3dMeteoInfo() || "{}");
 const profile = () => JSON.parse(window.pyren3dProfilInfo() || "{}");
 const setWeather = (k) => window.pyren3dMeteoSet(k === "live" ? { mode: k } : { scenario: k });
@@ -102,7 +104,9 @@ export function totals({ bag, gear }) {
 
 export function matches(routes, type, query) {
   const needle = fold(query);
-  return routes.filter((r) => !r.custom && (!type || r.kind === type) && fold(r.name).includes(needle));
+  return routes.filter(
+    (r) => !r.custom && (!type || r.kind === type) && fold(r.name).includes(needle),
+  );
 }
 function frame() {
   return `<header class="rc-head">
@@ -149,8 +153,6 @@ function planner(root, inventory, exit) {
     weather().scenario ||
     document.querySelector("#meteo-choices [aria-checked=true]")?.dataset.meteo ||
     "live";
-  const target = document.getElementById("target-vo2");
-  const previousTarget = target.checked;
   let mode = original,
     step = 0,
     tab = "",
@@ -165,7 +167,7 @@ function planner(root, inventory, exit) {
     loaded = false;
   let estimate = {},
     speed = 10,
-    zone = 2,
+    intensity = 65,
     askStops = false,
     hasProfile = !!profile().profile,
     previousWeather = "";
@@ -387,7 +389,6 @@ function planner(root, inventory, exit) {
       ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
       <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
   }
-  const levels = ["Récupération", "Endurance", "Tempo", "Seuil", "VO₂max"];
   const road = find(".rc-roadbook");
   let nextFrame,
     projection,
@@ -456,13 +457,15 @@ function planner(root, inventory, exit) {
       return;
     }
     projection = result;
-    const { events, seconds, arrived, distance, energy, water, bounds, plan } = result;
+    const { events, seconds, arrived, distance, energy, water, mean, zone, plan } = result;
     const time = arrived ? duration(seconds) : "Incomplet";
     find(".rc-stats > div:last-child").innerHTML =
-      `<small>${icon("watch")}${arrived ? "Simul." : "Arrêt"} Z${zone}</small><strong>${arrived ? time : km(distance)}</strong>`;
+      `<small>${icon("watch")}${arrived ? "Simul." : "Arrêt"} ${intensity} %</small><strong>${arrived ? time : km(distance)}</strong>`;
     summary.innerHTML = `<div><span>${arrived ? "Durée prévue" : "Arrêt prévu"}</span><b>${arrived ? time : km(distance)}</b></div>
       <div><span>Eau restante</span><b>${fmt(water, 2)} L</b></div><div><span>Réserves</span><b>${fmt(energy)} %</b></div>`;
-    find(".rc-bounds").textContent = bounds;
+    find(".rc-bounds").textContent =
+      `Effort moyen ${fmt(mean * 100)} % · ${zone ? "Z" + zone : "Sous Z1"}`;
+    find(".rc-meter").value = mean * 100;
     find(".rc-plan").textContent = plan
       ? `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence Z2.`
       : "Aucune prise alimentaire automatique prévue.";
@@ -506,7 +509,7 @@ function planner(root, inventory, exit) {
             key: route.key,
             bag: inventory.bag,
             gear: inventory.gear,
-            zone,
+            intensity,
           })
         : ask("forecast-next");
       if (result.waiting) nextFrame = requestAnimationFrame(() => batch(false));
@@ -536,9 +539,10 @@ function planner(root, inventory, exit) {
         ask === askStops,
       );
     return `${!hasProfile ? button("profile", icon("user") + "Créer mon profil pour simuler", 'class="rc-profile"') : ""}
-      <div class="rc-effort-title"><b>Intensité</b><span>${levels[zone - 1]}</span><span class="rc-bounds"></span></div>
-      <div class="rc-zones">${levels.map((name, i) => choice("zone:" + (i + 1), "Z" + (i + 1), i + 1 === zone)).join("")}</div>
-      <div class="rc-basis">${choice("target:hr", "Fréquence cardiaque", !target.checked)}${choice("target:vo2", "Réserve de VO₂", target.checked)}</div>
+      <div class="rc-effort-title"><label for="rc-intensity">Intensité au départ</label><output for="rc-intensity">${intensity} %</output></div>
+      <input id="rc-intensity" type="range" min="0" max="100" step="1" value="${intensity}">
+      <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>
+      ${hasProfile ? '<span class="rc-bounds">Simulation de l’effort…</span><progress class="rc-meter" aria-label="Effort moyen simulé" max="100" value="0"></progress>' : ""}
       ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small>' : ""}
       <h3>Décisions en course</h3>
       <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
@@ -675,12 +679,6 @@ function planner(root, inventory, exit) {
       case "manage":
         askStops = val === "ask";
         break;
-      case "zone":
-        zone = +val;
-        break;
-      case "target":
-        target.checked = val === "vo2";
-        return refresh();
       case "speed":
         speed = +val;
         break;
@@ -711,13 +709,16 @@ function planner(root, inventory, exit) {
           gear: inventory.gear,
           version: inventory.version,
           speed,
-          zone,
+          intensity,
           ask: askStops,
         });
         if (reply.started) return exit(true);
         error(reply.error || "La simulation n’a pas pu démarrer.");
         if (reply.error?.includes("Rechargez"))
-          find("[role=alert]").insertAdjacentHTML("beforeend", button("reload", "Recharger mon sac"));
+          find("[role=alert]").insertAdjacentHTML(
+            "beforeend",
+            button("reload", "Recharger mon sac"),
+          );
         return;
       }
     }
@@ -733,7 +734,9 @@ function planner(root, inventory, exit) {
       const keyboard = e.detail === 0;
       click(b.dataset.do);
       if (keyboard && root.isConnected && !root.hidden && b.dataset.do !== "profile") {
-        (find(`[data-do="${b.dataset.do}"]`) || find("[aria-current]"))?.focus({ preventScroll: true });
+        (find(`[data-do="${b.dataset.do}"]`) || find("[aria-current]"))?.focus({
+          preventScroll: true,
+        });
       }
     }
   };
@@ -746,6 +749,17 @@ function planner(root, inventory, exit) {
     render();
   }
   root.oninput = (e) => {
+    if (e.target.id === "rc-intensity") {
+      intensity = e.target.valueAsNumber;
+      find(".rc-effort-title output").textContent = intensity + " %";
+      if (hasProfile) {
+        find(".rc-bounds").textContent = "Simulation de l’effort…";
+        find(".rc-projection").textContent = "Calcul en cours…";
+        find(".rc-meter").value = 0;
+        forecast();
+      }
+      return;
+    }
     if (e.target.type === "search") {
       query = e.target.value;
       filterRoutes();
@@ -817,7 +831,6 @@ function planner(root, inventory, exit) {
     map.destroy();
     if (!launched) {
       if (mode !== original) setWeather(original);
-      target.checked = previousTarget;
       ask("close");
     }
     root.onclick = root.onchange = root.oninput = null;
@@ -842,7 +855,8 @@ function wire() {
     root.replaceChildren();
     root.hidden = true;
     document.body.classList.remove("course-mode");
-    if (location.hash === "#course") history.replaceState(null, "", location.pathname + location.search);
+    if (location.hash === "#course")
+      history.replaceState(null, "", location.pathname + location.search);
     if (!launched) open.focus();
   }
   function init() {

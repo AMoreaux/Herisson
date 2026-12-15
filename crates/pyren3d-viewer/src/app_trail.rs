@@ -168,6 +168,7 @@ impl Physio {
         // US-34: and the gear of the Sac's « Matériel technique ».
         let mut rt = realiste_for_with(profile, &crate::sac::current(), &crate::sac::materiel());
         rt.engine.target_vo2 = super::app_destination::target_vo2();
+        rt.control.set_intensity(65);
         Self {
             version,
             run: Sortie::new(rt, None, Setup::default()),
@@ -940,7 +941,7 @@ impl App {
         let Some(f) = p.frame else {
             return serde_json::json!({
                 "effortVo2r": effort,
-                "targetZone": rt.control.target,
+                "targetZone": rt.control.intensity.is_none().then_some(rt.control.target), "intensity":rt.control.intensity,
                 "paused": rt.paused,
             });
         };
@@ -981,7 +982,7 @@ impl App {
         });
         serde_json::json!({
             "effortVo2r": rt.effort(f.boost_active).0.vo2r,
-            "targetZone": rt.control.target,
+            "targetZone": rt.control.intensity.is_none().then_some(rt.control.target), "intensity":rt.control.intensity,
             "askedZone": f.zone,
             "boost": f.boost_active,
             "paused": rt.paused,
@@ -1412,13 +1413,13 @@ impl App {
         );
         // The driven run is a session of its own, from the track's point.
         if let Some(physio) = self.trail.physio.as_mut() {
-            let target = physio.run.rt.control.target;
+            let target = physio.run.rt.control;
             // A fresh run (its water and layers reloaded), same zone.
             let mut rt = physio.run.rt.clone();
             let _ = rt.finish();
             let setup = physio.run.setup.clone();
             physio.run = Sortie::new(rt, None, setup);
-            physio.run.rt.control.set(target);
+            physio.run.rt.control = target;
             physio.frame = None;
         }
         self.trail.free = FreeRunner::new(start[0], start[1], heading);

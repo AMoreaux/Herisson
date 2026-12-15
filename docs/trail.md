@@ -309,21 +309,32 @@ pause, session, bilan, breadcrumb), `physio/compare.rs` (matching and
 comparison) and `physio/realiste_ui.rs` (texts and markup); the frame loop
 is in `app_trail.rs`.
 
-- **Effort by HR zone** (PO choice 6.4 B). J / K move the target zone
-  between Z1 and Z5 (Z2 at entry). The intensity is solved so that the
-  *displayed* HR, drift included, sits at the middle of the zone:
-  `f = clamp(((HRrest + m_z·(HRmax − HRrest)) / (1 + drift) − HRrest) / (HRmax − HRrest), 0, 1)`.
-  Before 15 min, Z2 gives the US-25 reference effort (0,65 VO2R); then the
-  drift lowers `f`, so the runner slows down at a constant zone. The US-25
-  low-reserve cap and the emptied Souffle (back to the threshold) apply
-  after the law.
-- **Maj held = relance**: +1 zone (at most Z5) while the Souffle is not
-  emptied; emptied, Maj does nothing.
+- **Intensity** is a persistent 0–100 command. J / K change it by one point
+  in the immersive HUD. The first 20 points enforce walking, capped from
+  1.2 to 2 m/s or less when equipment restricts speed. Below 30, the base
+  VO₂ reserve fraction ramps from 0.18 to 0.30. Above that it follows the
+  slider. Shift adds 0.10 while breath is available in manual mode.
+- **Simulation assumptions**. A bounded terrain adjustment `s` combines the
+  gradient, technical footing, altitude, carried load and muscle fatigue.
+  Demand is `f + 2 s f (1 − f)` for base fraction `f`. This leaves room to
+  accelerate at high settings. Existing supply, water and breath limits
+  still apply. The model calculates speed from the resulting power.
+  These coefficients tune gameplay and have no clinical validation.
+- **Effort** is the current heart rate reserve fraction, clamped to 0–100%.
+  The runner's own thresholds determine the zone. Heat and drift can push
+  effort up at unchanged intensity. The race planner and the paused strategy
+  preview show average effort while moving. The arrival estimate uses a
+  separate automatic simulation with the same load and weather.
+  Older zone-based ghost exports and reference estimates keep their controller.
+- **Sac** opens with B or a click. Actions apply to the live layer, tool,
+  portion or flask selected. The thermal preview compares outfits at the
+  current power and speed. Manual pause blocks actions. Selecting an item
+  from the detailed fast-play list releases its automatic pause first.
 - **Space = pause**: nothing advances (glycogen, drift and recovery clocks,
   Souffle, movement, session time). A card « Pause · Espace pour reprendre »
   offers « Terminer la sortie ».
 - **Gauges** (MockJauges) replace the US-25 readout: FC (zone colour),
-  zone bars (▲ target, outlined actual, dashed relance), Énergie
+  intensity slider and effort gauge, Énergie
   (glycogen %), Allure (min/km, course / marche / arrêt / pause), Souffle
   (only when not full), then the line altitude · pente · VO2 dispo ·
   technicité · surface, the US-25 notes, chrono · distance · D+. U hides the
