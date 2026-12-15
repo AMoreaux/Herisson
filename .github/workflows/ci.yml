@@ -4,13 +4,26 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: JavaScript tests
+        run: node --test crates/pyren3d-viewer/*.test.mjs
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
       - name: Format
@@ -23,9 +36,105 @@ jobs:
         run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
       - name: Install Trunk 0.22.2
         run: |
-          curl -fsSL -o /tmp/trunk.tar.gz \
+          curl -fsSL --retry 3 -o /tmp/trunk.tar.gz \
             https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz
+          echo "26fca8a9952e46cd7d8b8b9a2e2c1786c090fc14b8e10b6678ab4d0f9f1a385f  /tmp/trunk.tar.gz" | sha256sum -c -
           tar -xzf /tmp/trunk.tar.gz -C "$HOME/.cargo/bin" trunk
+      - name: Restore terrain
+        id: terrain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/tiles/maladeta
+          key: terrain-v1-${{ hashFiles('scripts/ci-terrain.sh', 'scripts/fetch-mdt05.sh', 'crates/pyren3d-dem/**', 'crates/pyren3d-terrain/src/*tile*.rs', 'crates/pyren3d-terrain/src/quadtree.rs', 'Cargo.lock') }}
+      - name: Generate Copernicus and MDT05 tiles
+        if: steps.terrain.outputs.cache-hit != 'true'
+        run: bash scripts/ci-terrain.sh
       - name: Build the viewer
         working-directory: crates/pyren3d-viewer
         run: trunk build --release
+      - name: Validate and package the static site
+        run: |
+          node scripts/pack-vercel.mjs
+          tar -czf site.tar.gz .vercel/output
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: site-${{ github.sha }}
+          path: site.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'AMoreaux/pyrenees-3d'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: vercel-production
+      url: https://pyrenees-3d.vercel.app
+    concurrency:
+      group: vercel-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare Vercel CLI and verified output
+        run: |
+          tar -xzf site.tar.gz
+          rm site.tar.gz
+          npm install --global vercel@69.2.0
+      - name: Check that this commit is still at the tip of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "::error::A newer commit is on main. Refusing to deploy an older build."
+            exit 1
+          fi
+      - name: Authenticate for this deployment only
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: ${{ vars.VERCEL_ORG_ID }}
+          policy: ${{ vars.VERCEL_POLICY_ID }}
+          audience: https://github.com/AMoreaux
+      - name: Deploy production
+        run: vercel deploy --prebuilt --prod --archive=tgz --yes --meta githubCommitSha="$GITHUB_SHA"
+      - name: Verify the production domain
+        run: |
+          base=https://pyrenees-3d.vercel.app
+          # The production alias may still serve the previous build with HTTP 200.
+          deadline=$((SECONDS + 60))
+          for file in index.html tiles/index.json tiles/6/42/44.u16; do
+            expected=".vercel/output/static/$file"
+            test -s "$expected"
+            attempt=0
+            while true; do
+              remaining=$((deadline - SECONDS))
+              if (( remaining <= 0 )); then
+                echo "::error::Production did not serve the expected $file within 60 seconds"
+                exit 1
+              fi
+              attempt=$((attempt + 1))
+              url="$base/$file?revision=$GITHUB_SHA&attempt=$attempt"
+              if curl -fsSL --max-time "$remaining" "$url" -o /tmp/published &&
+                 cmp -s "$expected" /tmp/published; then
+                echo "Verified $file on attempt $attempt"
+                break
+              fi
+              echo "Waiting for $file to match $GITHUB_SHA"
+              sleep 3
+            done
+          done
