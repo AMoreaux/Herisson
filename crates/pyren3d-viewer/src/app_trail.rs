@@ -263,6 +263,7 @@ pub(super) struct TrailModeState {
     pub(super) snap_index: Option<(usize, SnapIndex)>,
     pub(super) snap_status: SnapStatus,
     pub(super) camera: ChaseCamera,
+    pub(super) eye_pitch: Option<f32>,
     pub(super) blender: WeightBlender,
     pub(super) phases: [f32; 4],
     pub(super) posture: (f64, f64),
@@ -302,7 +303,8 @@ impl TrailModeState {
         let replay = prefs.sub_mode() == SubMode::Replay;
         Self {
             sub: prefs.sub_mode(),
-            previous: CameraMode::Map,
+            previous: CameraMode::Flight,
+            eye_pitch: None,
             rig: None,
             asset_requested: false,
             asset_error: None,
@@ -436,9 +438,6 @@ impl App {
 
     /// The tiles drawn this frame (called after the LOD selection).
     pub(super) fn trail_note_drawn(&mut self, drawn: &[TileId]) {
-        if self.mode != CameraMode::Trail {
-            return;
-        }
         let mut keys: Vec<(u32, u32, u32)> = drawn.iter().map(|t| (t.level, t.x, t.y)).collect();
         keys.sort_unstable();
         self.trail.drawn = keys;
@@ -504,7 +503,8 @@ impl App {
     /// Camera of the transition into the Trail; sets the runner up.
     pub(super) fn trail_enter(&mut self, from: CameraMode) -> Camera {
         if from != CameraMode::Trail {
-            self.trail.previous = from;
+            self.trail.previous = from.view();
+            self.trail.eye_pitch = None;
         }
         if !self.trail.asset_requested {
             self.trail.asset_requested = true;
@@ -632,7 +632,7 @@ impl App {
     }
 
     /// Camera when leaving the Trail for `target`. Map: an orbit centred on
-    /// the runner; Flight: the pose kept; Au sol: the runner's place and
+    /// the runner; legacy ground: the runner's place and
     /// heading, eye at 1.7 m.
     pub(super) fn trail_exit_camera(&mut self, target: CameraMode) -> Camera {
         let [x, y, z] = self.trail.feet;
@@ -648,7 +648,7 @@ impl App {
                     fov_y_deg: GROUND_FOV_DEG,
                 }
             }
-            CameraMode::Map => {
+            CameraMode::Map | CameraMode::Flight => {
                 let heading = f64::from(self.camera.heading_deg);
                 let (pitch, distance) = (-40.0f64, 900.0);
                 let h = heading.to_radians();
@@ -1606,12 +1606,9 @@ impl App {
                     ui::show_pill("Sentiers masqués (L)", TOAST_UNAVAILABLE_S, false, now);
                 }
             }
-            TrailKey::ZoomIn | TrailKey::ZoomOut => {
-                self.trail
-                    .camera
-                    .zoom(if key == TrailKey::ZoomIn { 1.0 } else { -1.0 });
-                self.trail.save();
-            }
+            TrailKey::ZoomIn => self.trail_wheel(-1.),
+            TrailKey::ZoomOut => self.trail_wheel(1.),
+            TrailKey::ToggleCamera => self.trail_point_of_view(),
             TrailKey::Unavailable => {
                 ui::show_pill(UNAVAILABLE_MESSAGE, TOAST_UNAVAILABLE_S, false, now);
             }
@@ -1634,16 +1631,43 @@ impl App {
         }
     }
 
-    /// Mouse drag in the Trail: orbit around the runner.
-    pub(super) fn trail_orbit(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        self.trail
-            .camera
-            .orbit(f64::from(yaw_deg), f64::from(pitch_deg));
+    // Looking from the runner's eyes changes only the camera. The same
+    // route, current run, equipment and controls remain active.
+    fn trail_point_of_view(&mut self) {
+        if self.dest_choosing() {
+            return;
+        }
+        self.trail.eye_pitch = if self.trail.eye_pitch.is_some() {
+            None
+        } else {
+            Some(0.)
+        };
+        self.trail.camera.yaw_offset = 0.;
+        self.trail.camera.snap();
     }
 
-    /// Wheel in the Trail: camera distance (3 to 15 m).
+    pub(super) fn trail_orbit(&mut self, yaw_deg: f32, pitch_deg: f32) {
+        if let Some(pitch) = &mut self.trail.eye_pitch {
+            *pitch = (*pitch - pitch_deg).clamp(-85., 85.);
+            self.trail.camera.orbit(yaw_deg as f64, 0.);
+        } else {
+            self.trail.camera.orbit(yaw_deg as f64, pitch_deg as f64);
+        }
+    }
+
     pub(super) fn trail_wheel(&mut self, delta_y: f64) {
-        if delta_y != 0.0 {
+        if delta_y == 0. {
+            return;
+        }
+        if self.trail.eye_pitch.is_some() {
+            if delta_y > 0. {
+                self.trail_point_of_view();
+            }
+        } else if delta_y < 0.
+            && self.trail.camera.distance <= pyren3d_terrain::trail_mode::camera::clamp_distance(0.)
+        {
+            self.trail_point_of_view();
+        } else {
             self.trail.camera.zoom(-delta_y.signum());
             self.trail.save();
         }
@@ -1727,6 +1751,9 @@ impl App {
             if snap != self.trail.snapper.enabled {
                 self.trail.snapper.toggle();
             }
+        }
+        if v["toggleCamera"].as_bool() == Some(true) {
+            self.trail_point_of_view();
         }
         if let Some(d) = v["distance"].as_f64() {
             self.trail.camera.distance = pyren3d_terrain::trail_mode::camera::clamp_distance(d);
@@ -1828,11 +1855,22 @@ impl App {
                 dt,
                 &sample,
             );
-            self.camera = Camera {
-                position: Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32),
-                heading_deg: heading as f32,
-                pitch_deg: pitch as f32,
-                fov_y_deg: TRAIL_FOV_DEG as f32,
+            self.camera = if let Some(pitch_deg) = self.trail.eye_pitch {
+                self.gpu.runner.visible = false;
+                let [x, y, z] = self.trail.feet;
+                Camera {
+                    position: Vec3::new(x as f32, y as f32 + EYE_HEIGHT_M, z as f32),
+                    heading_deg: (self.trail.heading + self.trail.camera.yaw_offset) as f32,
+                    pitch_deg,
+                    fov_y_deg: GROUND_FOV_DEG,
+                }
+            } else {
+                Camera {
+                    position: Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32),
+                    heading_deg: heading as f32,
+                    pitch_deg: pitch as f32,
+                    fov_y_deg: TRAIL_FOV_DEG as f32,
+                }
             };
         }
         let [x, y, z] = self.trail.feet;
@@ -3082,6 +3120,7 @@ impl App {
             "anim": weights_json(w),
             "ik": st.ik,
             "cameraDistance": st.camera.distance,
+            "firstPerson":st.eye_pitch.is_some(),
             "cameraYawOffset": st.camera.yaw_offset,
             "fade": st.fade,
             "modelLoaded": st.rig.is_some(),
@@ -3106,7 +3145,7 @@ impl App {
 
 /// Height of the drawn terrain mesh under `(x, y)`: the finest drawn tile
 /// with the same triangles as the GPU (`mesh_height`), else the DEM.
-fn drawn_ground(
+pub(super) fn drawn_ground(
     layout: &QuadtreeLayout,
     heights: &HashMap<TileId, Vec<u16>>,
     drawn: &[(u32, u32, u32)],

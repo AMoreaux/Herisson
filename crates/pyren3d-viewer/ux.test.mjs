@@ -42,12 +42,10 @@ test("collisions list visible overlapping pairs, sorted, minus allowed ones", ()
 
 test("mode keys follow the bar's labels", () => {
   const keys = modeKeys([
-    { label: "Carte", key: "1" },
-    { label: "Vol", key: "2" },
-    { label: "Au sol", key: "3" },
-    { label: "Trail", key: "4" },
+    { label: "Vol", key: "1" },
+    { label: "Trail", key: "2" },
   ]);
-  assert.deepEqual(keys, { Carte: "1", Vol: "2", "Au sol": "3", Trail: "4" });
+  assert.deepEqual(keys, { Vol: "1", Trail: "2" });
 });
 
 test("storage keys and watched elements are the documented ones", () => {

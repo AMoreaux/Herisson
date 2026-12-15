@@ -122,6 +122,7 @@ pub struct Gpu {
     pub understory: [f32; 4],
     /// The Trail runner (US-22), and the meshes of other players (US-24).
     pub runner: RunnerGpu,
+    pub fauna: crate::fauna_gpu::FaunaGpu,
     /// Other players far away: impostors (US-24).
     pub others: ImpostorGpu,
     /// Rain or snow around the camera (US-30).
@@ -403,6 +404,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     let ortho = OrthoGpu::new(&device, ortho_layout);
     let trails = TrailsGpu::new(&device, &pipeline_layout, view_format, &terrain_wgsl);
     let vegetation = VegetationGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let fauna = crate::fauna_gpu::FaunaGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let runner = RunnerGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let others = ImpostorGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let precip = PrecipGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
@@ -433,6 +435,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         vegetation,
         understory: [0.0; 4],
         runner,
+        fauna,
         others,
         precip,
         weather: [0.0; 4],
@@ -587,6 +590,10 @@ impl Gpu {
     /// This frame's vegetation draws.
     pub fn set_vegetation_draws(&mut self, draws: Vec<DrawCall>) {
         self.vegetation.set_draws(&self.queue, draws);
+    }
+
+    pub fn set_fauna(&mut self, parts: &[Vec<pyren3d_terrain::fauna::anatomy::Part>; 2]) {
+        self.fauna.set(&self.queue, parts);
     }
 
     /// Uploads the runner's LOD0 and LOD1 (US-22).
@@ -772,6 +779,7 @@ impl Gpu {
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
             }
             self.vegetation.draw(&mut pass);
+            self.fauna.draw(&mut pass);
             self.runner.draw(&mut pass);
             self.others.draw(&mut pass);
             self.trails.draw(&mut pass);

@@ -130,7 +130,7 @@ Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks,
 
 ## Mode Trail (US-22)
 
-A runner on the relief, in third person. **R** (`KeyR`) enters from Carte, Vol or Au sol and goes back; the mode pill has a fourth segment « Trail » and **G** cycles Carte → Vol → Au sol → Trail. Details in [`docs/trail.md`](docs/trail.md).
+Choose **Trail** with **2**, or toggle between Vol and Trail with **R** or **G**. **C** switches between the chase camera and the runner’s eye level while keeping the route and simulation. The same control is available in the race options. See [the Trail mechanics](docs/trail.md).
 
 - **Rejeu** replays a visible track at its recorded pace (Space, J / K for 0.5× to 64×, ← / → by 1 %, Home), or at Tobler × 2 when it has no timestamps (« Allure estimée »); stops over 60 s are played in 2 s from 2×; the sun follows the track's time within daylight. « Rejouer » ▶ on the track rows and card opens it.
 - **Course libre**: ZQSD / WASD or arrows relative to the camera, Shift to run; Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s), refused beyond 50° up or down, stopped by lakes and the map edge, × 0.7 on glaciers; snapping to the OSM trails within 8 m (**I**). Au sol is unchanged.
@@ -232,58 +232,47 @@ The table below is **Vol** (free flight). Keys are physical positions (`Keyboard
 | E or Space / Q or C | Up / down |
 | Shift / Alt | ×3 / ×0.25 speed |
 | H | Return to the opening view |
-| Left drag | Look |
-| Right drag, or Shift + left drag | Slide sideways and up / down |
-| Wheel | Dolly along the view |
+| Left drag | Pan the terrain |
+| Alt + left drag | Look around |
+| Right drag, or Shift + left drag | Orbit the terrain under the pointer |
+| Alt + right drag | Slide sideways and up / down |
+| Wheel | Zoom at the pointer. Hold Alt to move along the sightline. |
 | Double-click | Fly to the terrain point |
-| G, or 1 / 2 / 3 | Cycle Carte → Vol → Au sol, or pick Vol / Au sol / Carte |
+| G or R | Switch between Vol (1) and Trail (2) |
 | N, or the compass | Back to north |
 | T | Open or close the Traces · Photos panel |
 | Left / right (photo open) | Previous / next photo instead of strafing |
 
 Speed is `clamp(0.5 × height above ground, 20, 1200)` metres per second. The camera stays at least 25 m above the loaded terrain and at most 7000 m above the local origin. Which tiles are drawn depends on distance to each tile, including height above a reference elevation, so a high viewpoint stays on a coarse level. Every tile is still downloaded up front; the selection only changes the draw set.
 
-### Ground mode
+### Wildlife and field guide
 
-`G` cycles Carte → Vol → Au sol; `1` selects flight, `2` ground and `3` the map (physical keys, so the AZERTY `&`, `é` and `"` keys). The Carte | Vol | Au sol pill at the bottom centre does the same. On foot:
+In **Vol** or **Trail**, keep a nearby animal in view for three observation ticks. **Shift + N** opens the local field guide, also available in **Outils**, **Réglages** and the race menu. During a live realistic run the guide pauses the simulation, resuming only if the runner was moving through simulated time when it opened.
 
-| Key | Action |
-| --- | --- |
-| W / S, or up / down | Walk forward / back (Z / S on AZERTY) |
-| A / D, or left / right | Step sideways (Q / D on AZERTY) |
-| Shift | Run, ×3 |
-| Drag | Look around (no pointer capture since US-16) |
-| H | Back to flight at the opening view |
-
-The eye is 1.7 m above the heightmap: the finest loaded tile under the walker, bilinear between posts. A nodata post is left out of the blend; a cell with no data falls back to the next coarser tile, then to the last ground walked on. Rising ground lifts the eye at once and falling ground lowers it over 0.15 s, so the eye is never below ground + 1.7 m. The pace is 1.4 m/s, 4.2 m/s with Shift, normalised on diagonals and scaled by frame time. Uphill it is multiplied by `clamp(1 − slope / 45°, 0.3, 1)`, and a step steeper than 50° is refused (the HUD says `Pente trop raide`). The walker stays inside the tileset box (0.50–0.73°E, 42.57–42.75°N). Pitch is limited to ±85° and the field of view is 70°.
-
-Flight to ground drops onto the terrain under the camera over 1.5 s, pulled into the box first, with the pitch levelled. Ground to flight rises vertically to 300 m above the ground over 1.2 s, pitch −20°, field of view back to 55°. Choosing a summit in search while on foot switches to the map and flies there. On foot a click on the terrain does not close the summit card; Escape closes it. The HUD at the bottom left shows the position, the ground altitude, the slope under the feet (with ↗ / ↘ along the heading), and the pace. Camera keys do nothing while focus is in the search field or any other text field. The walking logic is `pyren3d-terrain/src/ground.rs` and is unit-tested.
+- This is a fictional local population of one brown bear, 50 marmots, 30 Pyrenean chamois, two bearded vultures, 12 griffon vultures, two flocks of sheep (162 animals) and three cattle herds (37 animals). No live tracking. Locations and counts are gameplay choices.
+- The journal keeps counts, first and last 12 encounters per species and a small image from the latest encounter when supported. Repeat observations of a group require 90 seconds away. The journal, volume and bear position stay in local browser storage. The race summary includes encounter counts.
+- Atmospheric conditions, daylight, nearby motion and wind influence the simulation. Occlusion checks use terrain and approximate tree volumes. Animal poses and movement are procedural. The sounds combine [credited recordings](crates/pyren3d-viewer/assets/CREDITS.md) with synthesised bells and movement. A click or keypress enables browser audio.
 
 Snow in the shader is decorative and on by default. It is not a glacier map.
 
-## Navigation : mode Carte (US-16)
+## Navigation dans le monde ouvert
 
-Sur ordinateur, le viewer s’ouvre en mode **Carte**. Les touches `1`, `2`, `3` et `4` activent respectivement **Carte**, **Vol**, **Au sol** et **Trail**. La touche `G` parcourt ces quatre modes. Sur téléphone ou tablette, un écran invite à ouvrir le lien sur ordinateur.
+Le monde s’ouvre en **Vol**. Les touches physiques **1** et **2** choisissent respectivement **Vol** ou **Trail**, y compris sur un clavier AZERTY. **G** bascule entre les deux. Les anciennes vues enregistrées Carte et Au sol sont rattachées à Vol et Trail.
 
 - Lancez la visite en cinq étapes à l’accueil ou via « Revoir le guide » dans les Commandes et les Réglages. Utilisez les flèches gauche et droite pour naviguer, Échap pour quitter.
 - Recherchez un sommet ou un refuge avec `/`, `Ctrl + K` ou `⌘ K`. En Réaliste, ouvrez le menu de l’aperçu pour cadrer le lieu ou quitter le Trail et y voler.
 - Dans Réglages, avant d’entrer en Réaliste, choisissez le pilotage par zones de VO₂ pour la session. Par défaut, le coureur vise une zone de fréquence cardiaque.
 
 
-| Geste | Carte (défaut) | Vol libre | Au sol |
-| --- | --- | --- | --- |
-| Glisser (clic gauche) | Déplacer la carte : le point saisi reste sous le curseur | Tourner le regard | Tourner le regard, sans capture du pointeur |
-| Glisser clic droit, ou Maj + glisser | Tourner (horizontal) et incliner (vertical) autour du point saisi | Déplacer latéralement | — |
-| Molette, pincement du pavé tactile, `+` / `−` | Zoomer vers le point sous le curseur (ou le centre) | Avancer ou reculer (molette) | — |
-| Double-clic | Voler jusqu’au point (centré, deux fois plus près) | Voler jusqu’au point | — |
-| ZQSD / WASD / flèches | Déplacer la carte | Se déplacer | Marcher |
-| Maj + ← / → | Tourner autour du point au centre de l’écran | — | — |
-| Maj + ↑ / ↓ | Incliner (↓ vers la vue de dessus) | — | — |
-| Boussole (clic) ou `N` | Revenir au nord en tournant autour du centre | Revenir au nord | Revenir au nord |
-| `?` | Afficher ou masquer les « Commandes » | idem | idem |
+| Geste | Vol | Trail |
+| --- | --- | --- |
+| Glisser | Déplacer le relief | Regarder autour du coureur |
+| Clic droit ou Maj + glisser | Tourner autour du point saisi | |
+| Molette ou + / − | Zoomer vers le point visé | Rapprocher ou éloigner la caméra, jusqu’à hauteur des yeux |
+| C | Descendre | Basculer entre le suivi et la première personne |
+| ZQSD / WASD | Voler | Avancer en course libre ou en pilotage manuel |
+| Maj + N | Ouvrir le carnet naturaliste | Ouvrir le carnet naturaliste |
 
-- **Inclinaison** : de 8° de la verticale (presque vue de dessus, tangage −82°) à 80° de la verticale (rasante, 10° sous l’horizon, tangage −10°), jamais au-dessus de l’horizon. Glisser vers le bas (ou Maj + ↓) incline vers la vue de dessus.
-- **Altitude** : plafond de 8 000 m (altitude absolue de l’œil), plancher à 5 m au-dessus du relief.
 - **Double-clic** : vol animé (accélère puis ralentit), jamais un saut ; durée `clamp(0,8 + 0,22 × √distance_km, 0,8, 1,5)` s, soit 0,8 à 1,5 s (0,2 s avec `prefers-reduced-motion`). Le point arrive au centre, deux fois plus près. La collision (5 m, crêtes) s’applique à chaque image. Tout geste de navigation (appui, clic, molette, ZQSD, flèches, + / −, N, G, 1 / 2 / 3, H, Espace, C, Échap) arrête le vol sur place.
 - **Zoom** : multiplicatif (`distance × exp(molette)`), entre 30 m et 40 km du point visé. Les `deltaMode` lignes (×33 px) et pages (×hauteur) sont ramenés en pixels, chaque événement est borné, et Ctrl + molette (pincement dans Chrome et Firefox) zoome la carte sans zoomer la page.
 - **Inertie** : après un déplacement, une rotation ou un coup de molette, le mouvement continue et s’amortit (constante de temps 0,2 s) ; il s’arrête toujours avant 1 s. Un nouvel appui l’arrête.
@@ -291,9 +280,7 @@ Sur ordinateur, le viewer s’ouvre en mode **Carte**. Les touches `1`, `2`, `3`
 - **Collision** : l’œil reste au moins 5 m au-dessus du relief, et le segment œil → point saisi ne traverse pas de crête (la caméra est relevée, ou inclinée vers la vue de dessus pendant une rotation). Le pivot est toujours un point du relief. La contrainte (avec le plafond de 8 000 m) s’applique après chaque geste, pas d’inertie, zoom, animation et changement de mode. Exception : pendant le retour au nord, seuls les 5 m et le plafond sont vérifiés, pour garder l’inclinaison et l’altitude.
 - **Boussole** : en haut à droite, verre comme le reste de l’interface ; l’aiguille montre le nord. Elle se décale à gauche quand une fiche est ouverte à droite. Un clic ou `N` revient au nord en 600 ms (ease-out cubique `1 − (1 − t)³`, 300 ms avec `prefers-reduced-motion`) sans changer le point visé, l’inclinaison ni l’altitude.
 - **Commandes** : le bouton « ? » sous la boussole, ou la touche `?`, ouvre l’aide, en français, avec les gestes du mode actif. Elle s’affiche seule à la première visite (`localStorage` `pyrenees3d.commandes.vuee`) et se ferme avec ×, Échap ou un clic à côté.
-- **Vue enregistrée** (lien magique, US-13) : `SavedView` porte désormais `mode` (`carte`, `vol`, `sol`) en plus de `ground`. Une vue enregistrée avant US-16 n’a pas de `mode` : elle revient en Vol (ou Au sol si `ground`), son sens d’origine.
-
-Les calculs sont dans `pyren3d-terrain/src/map_camera.rs` (fonctions pures, testées) ; `pyren3d-viewer/src/app_map.rs` relie les événements DOM. La caméra Carte est la même caméra que le vol (œil, cap, tangage) rendue par la même `camera_view_proj` main gauche ; seuls les gestes changent. Déplacer : `E' = G − t·r` avec `r` le rayon sous le curseur et `t = (G.y − E.y) / r.y` (altitude conservée). Tourner : `E' = P − d·r(curseur, nouvelle orientation)`, `d = |E − P|`. Zoomer : `E' = P + (E − P)·k`.
+Les calculs de navigation sont dans `pyren3d-terrain/src/map_camera.rs`. Les fichiers `app_map.rs` et `app_trail.rs` appliquent les gestes à chaque vue.
 
 ## Account and sync (US-13)
 

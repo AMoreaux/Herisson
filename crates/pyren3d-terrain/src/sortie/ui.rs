@@ -756,7 +756,29 @@ pub fn bilan_markup(
         Export::Gone => format!(r#"<button type="button" class="so-btn" data-so="export" disabled aria-disabled="true" title="{EXPORT_GONE}">Exporter le fantôme (GPX)</button>"#),
     };
     format!(
-        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body"><div class="so-figs">{figures}</div>{chart}<div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section>{credit}</div><footer class="so-foot">{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body"><div class="so-figs">{figures}</div>{chart}{wildlife}<div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section>{credit}</div><footer class="so-foot">{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        wildlife = if b.wildlife.iter().all(|n| *n == 0) {
+            String::new()
+        } else {
+            let species = [
+                "Ours brun",
+                "Marmotte",
+                "Isard",
+                "Gypaète barbu",
+                "Vautour fauve",
+                "Mouton",
+                "Vache",
+            ]
+            .into_iter()
+            .zip(b.wildlife)
+            .filter(|(_, n)| *n > 0)
+            .map(|(name, n)| format!("{name} × {n}"))
+            .collect::<Vec<_>>()
+            .join(" · ");
+            format!(
+                r#"<section class="so-sec"><h3>Rencontres en montagne</h3><p>{species}</p></section>"#
+            )
+        },
         chart = chart(b, axis),
         materiel = b
             .materiel
@@ -839,6 +861,7 @@ mod tests {
 
     fn bilan() -> StoredBilan {
         StoredBilan {
+            wildlife: [0; 7],
             version: 1,
             interrupted: false,
             name: Some("Boucle du Forau d'Aiguallut".into()),
@@ -903,6 +926,21 @@ mod tests {
             destination: None,
             physio: None,
         }
+    }
+
+    #[test]
+    fn fauna_survives_reload_and_old_results_still_open() {
+        let mut b = bilan();
+        b.wildlife = [0, 2, 1, 0, 0, 0, 0];
+        let saved = StoredBilan::from_json(&b.to_json()).unwrap();
+        let html = bilan_markup(&saved, &[], Export::Ready, Axis::Distance);
+        assert!(html.contains("Marmotte × 2 · Isard × 1"));
+        let mut legacy = serde_json::to_value(b).unwrap();
+        legacy.as_object_mut().unwrap().remove("wildlife");
+        let old = StoredBilan::from_json(&legacy.to_string()).unwrap();
+        assert_eq!(old.wildlife, [0; 7]);
+        assert!(!bilan_markup(&old, &[], Export::Ready, Axis::Distance)
+            .contains("Rencontres en montagne"));
     }
 
     #[test]

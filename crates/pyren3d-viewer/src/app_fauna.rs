@@ -1,0 +1,327 @@
+//! Glue between the terrain simulation, the renderer and the local journal.
+use super::{app_trail::drawn_ground, App};
+use glam::{Mat4, Vec2, Vec3, Vec3Swizzles};
+use pyren3d_terrain::{
+    fauna::{
+        anatomy::{pose, Part},
+        Activity, Population, Scene, Species,
+    },
+    physio::model::Surface,
+    sortie::sim::Phase,
+    CameraMode, LocalProjection,
+};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name=pyrenWildlife)]
+    fn publish(data: &str);
+    #[wasm_bindgen(js_name=pyrenHabitat)]
+    fn habitat() -> String;
+    #[wasm_bindgen(js_name=pyrenFieldGuideOpen)]
+    fn reading() -> bool;
+}
+pub(super) struct Fauna {
+    pub pop: Population,
+    batches: [Vec<Part>; 2],
+    next: f64,
+    saved_at: f64,
+    run: Option<(u64, f64)>,
+    pub seen: [u32; 7],
+    last: Vec<f64>,
+    watching: Vec<f32>,
+    last_clock: f64,
+    last_eye: Option<Vec3>,
+}
+impl Fauna {
+    pub fn new(proj: &LocalProjection) -> Self {
+        let [time, x, z] = serde_json::from_str::<[f64; 3]>(&habitat()).unwrap_or_default();
+        let mut pop = Population::new(proj, if (0.0..1e9).contains(&time) { time } else { 0. });
+        let p = Vec2::new(x as f32, z as f32);
+        if p.distance(pop.animals[0].home) < 1000. {
+            pop.animals[0].point = p;
+        }
+        Self {
+            pop,
+            batches: Default::default(),
+            next: 0.,
+            saved_at: -1e5,
+            run: None,
+            seen: [0; 7],
+            last: vec![-1e5; 64],
+            watching: vec![0.; 64],
+            last_clock: 0.,
+            last_eye: None,
+        }
+    }
+}
+impl App {
+    pub(super) fn fauna_frame(&mut self, view: Mat4, dt: f32) {
+        let now = self.last_time;
+        let eye = self.camera.position;
+        let eye2 = eye.xz();
+        let trail = self.mode == CameraMode::Trail;
+        let walker = self.mode == CameraMode::Ground;
+        let feet = self.trail.feet;
+        let runner = if trail {
+            Some(Vec2::new(feet[0] as f32, feet[2] as f32))
+        } else {
+            walker.then_some(eye2)
+        };
+        let mut speed = if trail {
+            self.trail.speed as f32
+        } else {
+            self.fauna
+                .last_eye
+                .map_or(0., |p| p.distance(eye) / dt.max(0.01))
+        };
+        self.fauna.last_eye = Some(eye);
+        let run = self.trail_run();
+        let replay = trail && !self.trail.sub.keyboard();
+        let playing = !reading()
+            && (!replay || self.trail.playback.playing)
+            && run.is_none_or(|r| r.phase == Phase::Running);
+        let session = run.map(|r| {
+            (
+                self.trail.physio.as_ref().unwrap().version,
+                r.setup.start_unix_s,
+            )
+        });
+        let sim_clock = run.map_or(0., |r| f64::from(r.clock_s));
+        let rate = if replay {
+            self.trail.playback.multiplier()
+        } else {
+            self.sortie_anim_multiplier()
+        };
+        if speed > 0.1 && run.is_some_and(|r| r.equip().batons) {
+            speed += if self.trail.physio.as_ref().is_some_and(|p| {
+                matches!(p.surface, Surface::Rock | Surface::Scree | Surface::Gravel)
+            }) {
+                1.6
+            } else {
+                0.4
+            };
+        }
+        let sun = self.gpu.lighting.elevation_deg;
+        let weather = self.weather.conditions.as_ref();
+        let scene = Scene {
+            runner,
+            speed,
+            wind: Vec2::new(self.gpu.wind[0], self.gpu.wind[1]),
+            rain: weather.map_or(0., |w| w.precip_mm_h as f32),
+            snow: weather.is_some_and(|w| w.snowing || w.fresh_snow),
+            sun,
+        };
+        let stamp = run.map_or_else(
+            || self.trail.sun.unwrap_or_else(|| self.scene_unix_ms()),
+            |r| r.scene_unix_s() * 1000.,
+        );
+        let visibility = weather.map_or(20000., |w| w.visibility_m as f32);
+        let f = &mut self.fauna;
+        if session != f.run || sim_clock + 1. < f.last_clock {
+            f.last_clock = sim_clock;
+            f.run = session;
+            f.seen = [0; 7];
+            f.last.fill(-1e5);
+            f.watching.fill(0.);
+        }
+        // Keep sub-second motion smooth while following actual simulated
+        // seconds, including the governor slowing autoplay down.
+        let elapsed = if !playing {
+            0.
+        } else if session.is_some() {
+            let target = (f.last_clock + dt as f64 * rate).clamp(sim_clock, sim_clock + 0.999);
+            let d = target - f.last_clock;
+            f.last_clock = target;
+            d.clamp(0., 6.) as f32
+        } else {
+            dt * rate as f32
+        };
+        let stride = self.relief.stride();
+        let height = |p: Vec2| {
+            drawn_ground(
+                &self.layout,
+                &self.heights,
+                &self.trail.drawn,
+                stride,
+                p.x as f64,
+                p.y as f64,
+            )
+        };
+        let land = |p: Vec2| {
+            let (x, y) = (p.x as f64, p.y as f64);
+            if self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|a| a.in_water(x, y) || a.in_glacier(x, y))
+            {
+                None
+            } else {
+                height(p)
+            }
+        };
+        f.pop.advance(elapsed, eye, scene, &land);
+        for b in &mut f.batches {
+            b.clear();
+        }
+        let poll = now >= f.next;
+        let mut visible = [false; 64];
+        let mut sources = Vec::new();
+        let mut records = Vec::new();
+        let heading = self.camera.heading_deg.to_radians();
+        let right = Vec3::new(heading.cos(), 0., -heading.sin());
+        let forward =
+            crate::project::camera_forward(self.camera.heading_deg, self.camera.pitch_deg);
+        let up = forward.cross(right);
+        for (id, a) in f.pop.animals.iter_mut().enumerate() {
+            let species = a.species;
+            let bird = species.bird();
+            let range = species.range();
+            if a.activity == Activity::Shelter
+                || eye2.distance_squared(a.point) > (range * 2.7).powi(2)
+            {
+                a.alarm = false;
+                continue;
+            }
+            let y = if bird {
+                a.altitude
+            } else if let Some(h) = land(a.point) {
+                h
+            } else {
+                continue;
+            };
+            let root = Vec3::new(a.point.x, y, a.point.y);
+            let target = root + Vec3::Y * if bird { 0. } else { species.size() * 0.72 };
+            let rel = target - eye;
+            let distance = rel.length();
+            if distance > range * 2.7 {
+                continue;
+            }
+            let clip = view * target.extend(1.);
+            let in_frame =
+                clip.w > 0. && clip.z > 0. && clip.x.abs() < clip.w && clip.y.abs() < clip.w;
+            let draw = clip.w > 0.
+                && clip.x.abs() < clip.w + species.size() * 3.
+                && clip.y.abs() < clip.w + species.size() * 3.;
+            if draw {
+                let normal = if bird {
+                    Vec3::Y
+                } else {
+                    let e = species.size() * 0.43;
+                    let diff = |d: Vec2| {
+                        height(a.point - d * e).unwrap_or(y) - height(a.point + d * e).unwrap_or(y)
+                    };
+                    let n = Vec3::new(diff(Vec2::X), 2. * e, diff(Vec2::Y)).normalize();
+                    if n.y
+                        < match species {
+                            Species::Cow | Species::Sheep => 0.78,
+                            Species::Isard => 0.48,
+                            _ => 0.59,
+                        }
+                    {
+                        continue;
+                    }
+                    n
+                };
+                let detail = distance < range * 0.39;
+                pose(
+                    a,
+                    root,
+                    normal,
+                    (f.pop.time % 3600.) as f32,
+                    detail,
+                    &mut f.batches[usize::from(!detail)],
+                );
+            }
+            if !poll {
+                continue;
+            }
+            let alarm = std::mem::take(&mut a.alarm);
+            let may_see = playing
+                && in_frame
+                && draw
+                && (walker || trail || self.mode == CameraMode::Flight)
+                && sun > -5.
+                && distance < range.min(visibility * 0.6);
+            if !may_see && distance > 160. {
+                continue;
+            }
+            let n = (distance / 3.).ceil().clamp(4., 100.) as usize;
+            let clear = (1..n).all(|i| {
+                let p = eye.lerp(target, i as f32 / n as f32);
+                height(p.xz()).is_some_and(|h| h < p.y)
+            });
+            if playing && distance < 160. && (walker || trail || self.mode == CameraMode::Flight) {
+                sources.push(serde_json::json!([
+                    id,
+                    species as u8,
+                    rel.dot(right),
+                    rel.dot(up),
+                    -rel.dot(forward),
+                    clear,
+                    alarm,
+                    a.moving,
+                    a.seed
+                ]));
+            }
+            let g = a.group;
+            if may_see && clear && !visible[g] {
+                if trail && self.trail.eye_pitch.is_none() {
+                    let runner = Vec3::new(feet[0] as f32, feet[1] as f32, feet[2] as f32);
+                    let t =
+                        (runner - eye).xz().dot(rel.xz()) / rel.xz().length_squared().max(0.001);
+                    let offset = eye + rel * t - runner;
+                    if (0.0..1.0).contains(&t)
+                        && (0.0..1.79).contains(&offset.y)
+                        && offset.xz().length() < 0.22
+                    {
+                        continue;
+                    }
+                }
+                if self.vegetation.tree_on_ray(eye, target) {
+                    continue;
+                }
+                visible[g] = true;
+                f.watching[g] += 1.;
+                if f.watching[g] >= 3. && now - f.last[g] > 90000. {
+                    f.last[g] = now;
+                    if session.is_some() {
+                        f.seen[species as usize] += 1;
+                    }
+                    records.push(serde_json::json!({
+                        "kind":species as u8,
+                        "frame":[0.5+0.5*clip.x/clip.w,0.5-0.5*clip.y/clip.w],
+                        "stamp":stamp, "alt":y.round(),"metres":distance.round(),
+                        "snow":scene.snow, "rain":scene.rain, "wind":scene.wind.length(),
+                        "sun":sun,"temp":weather.map(|w|w.t_c)
+                    }));
+                } else if f.watching[g] >= 3. {
+                    f.last[g] = now;
+                }
+            }
+        }
+        if poll {
+            f.next = now + 100.;
+            for (g, seen) in visible.iter().enumerate() {
+                if !seen {
+                    f.watching[g] = 0.;
+                }
+            }
+            let bear = f.pop.animals[0].point;
+            let save = now - f.saved_at >= 3000.;
+            if save {
+                f.saved_at = now;
+            }
+            publish(
+                &serde_json::json!({
+                    "sources":sources, "records":records,
+                    "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
+                    "active":playing
+                })
+                .to_string(),
+            );
+        }
+        self.gpu.set_fauna(&f.batches);
+    }
+}
