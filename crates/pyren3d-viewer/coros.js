@@ -1,4 +1,4 @@
-import { connect } from "./coros-client.js";
+import { connect, connectStrava } from "./coros-client.js";
 import { collect, CorosError } from "../../supabase/functions/_shared/coros/data.js";
 import { currentClient } from "./auth.js";
 const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
@@ -7,7 +7,9 @@ const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 let pending = null,
   preview = null,
   notice = "";
-const panel = () => document.getElementById("pf-coros");
+let provider = "coros";
+const brand = () => (provider === "strava" ? "Strava" : "COROS");
+const panel = () => document.getElementById("pf-" + provider);
 function current(key) {
   const skill = ["climb", "descent", "endurance"].includes(key);
   return document.getElementById((skill ? "pf-skill-" : "pf-") + key)?.value || "";
@@ -17,9 +19,19 @@ function showPreview(host) {
   const { rows, count, failed } = preview;
   host.innerHTML =
     '<div class="co-top"><div><h3>Comparer avec ma fiche</h3><p></p></div><button type="button" class="pf-secondary">Effacer l’aperçu</button></div>' +
-    '<div class="co-head"><span>Donnée</span><span>Ma fiche</span><span>COROS</span></div><div class="co-list"></div>' +
-    '<p class="co-help">Les notes sur 5 sont des estimations du simulateur. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes.</p>' +
-    '<div class="co-bottom"><span>Vous pourrez vérifier le brouillon avant de l’enregistrer.</span><button type="button" class="pf-primary" data-pf="coros-apply"></button></div>';
+    '<div class="co-head"><span>Donnée</span><span>Ma fiche</span><span>' +
+    brand() +
+    '</span></div><div class="co-list"></div>' +
+    '<p class="co-help">Les notes sur 5 sont des estimations du simulateur. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes. Les champs choisis ici ne seront plus actualisés par Strava.</p>' +
+    '<div class="co-bottom"><span>Vous pourrez vérifier le brouillon avant de l’enregistrer.</span><button type="button" class="pf-primary" data-pf="activity-apply"></button></div>';
+  if (provider === "strava")
+    host.querySelector(".co-help").textContent =
+      "Powered by Strava · Estimations sur des séquences de 5, 10 ou 15 min et au moins 60 m de dénivelé net. Un champ choisi ici ne sera plus actualisé par COROS.";
+  if (!rows.length && provider === "strava") {
+    host.querySelector(".co-head").remove();
+    host.querySelector(".co-help").textContent =
+      "Pas assez de mesures exploitables. Il faut au moins deux sorties avec fréquence cardiaque ou trois courses de 10 min ou plus sur 90 jours.";
+  }
   host.querySelector(".co-top p").textContent =
     count +
     " sortie" +
@@ -30,7 +42,7 @@ function showPreview(host) {
     preview = null;
     render();
   };
-  const action = host.querySelector("[data-pf=coros-apply]");
+  const action = host.querySelector("[data-pf=activity-apply]");
   if (preview.link) {
     action.dataset.v = preview.link;
     host.querySelector(".co-bottom span").textContent =
@@ -81,6 +93,16 @@ function showPreview(host) {
 }
 
 function introduction(host) {
+  if (provider === "strava") {
+    host.innerHTML =
+      '<div class="co-intro"><div class="co-mark"><svg viewBox="0 0 48 48" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 35 17 13 24 24 31 16 44 35H4ZM12 22l6 2 4-3M29 27l4 2 4-3"/></svg></div>' +
+      "<div><h3>Utiliser mes sorties Strava</h3><p>Comparez vos 90 derniers jours de course avec votre fiche et choisissez les valeurs à reprendre.</p></div></div>" +
+      '<div class="co-cards"><div><strong>Endurance et FC maximale observée</strong><p>Jusqu’à 40 courses et trails en extérieur. Les activités « Moi uniquement » sont exclues.</p></div>' +
+      "<div><strong>Montée et descente</strong><p>Analyse du temps et de l’altitude sur vos six parcours les plus vallonnés. Aucun tracé GPS enregistré.</p></div></div>" +
+      '<p class="co-help">En connectant Strava, vous autorisez Pyrénées 3D à conserver un accès chiffré en lecture seule dans votre compte. Actualisation à la demande. Déconnexion à tout moment.</p>' +
+      '<div class="co-bottom"><span role="status"></span><button type="button"></button></div>';
+    return;
+  }
   host.innerHTML =
     '<div class="co-intro"><div class="co-mark"><svg viewBox="0 0 56 56" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="11" y="11" width="34" height="34" rx="12"/><path d="M18 11 20 3h16l2 8M18 45l2 8h16l2-8M17 29h6l4-9 5 15 3-6h4M49 22v7"/></svg></div>' +
     "<div><h3>Utiliser mes données COROS</h3><p>Comparez vos mesures avec la fiche athlète et choisissez ce que vous souhaitez reprendre.</p></div></div>" +
@@ -110,12 +132,12 @@ function chosen() {
     : [];
 }
 
-export async function accountCall(uid, body, signal) {
+export async function accountCall(uid, body, signal, service = "coros") {
   const client = currentClient();
   const session = (await client?.auth.getSession())?.data?.session;
   if (!uid || session?.user?.id !== uid) throw new CorosError("Reconnectez-vous à Pyrénées 3D.");
   signal.throwIfAborted();
-  const { data, error } = await client.functions.invoke("coros", {
+  const { data, error } = await client.functions.invoke(service, {
     body,
     headers: { Authorization: "Bearer " + session.access_token },
     signal: AbortSignal.any([signal, AbortSignal.timeout(body.action === "read" ? 110000 : 25000)]),
@@ -126,13 +148,21 @@ export async function accountCall(uid, body, signal) {
       ?.json?.()
       .then((d) => d.error)
       .catch(() => null);
+    const name = service === "strava" ? "Strava" : "COROS";
     const messages = {
-      reconnect: "Autorisation expirée. Reconnectez COROS.",
+      scope: "Lecture des activités non autorisée. Déconnectez puis reconnectez Strava.",
+      rate_limit: "Limite de lecture Strava atteinte. Réessayez plus tard.",
+      revoke_failed: "Déconnexion non confirmée par Strava. Réessayez.",
+      configuration: "La connexion " + name + " n’est pas encore configurée.",
+      reconnect: "Autorisation expirée. Reconnectez " + name + ".",
       busy: "Une autre actualisation est en cours. Réessayez dans un instant.",
       login: "Reconnectez-vous à Pyrénées 3D.",
-      oauth_failed: "Connexion refusée par COROS. Relancez l’autorisation.",
+      oauth_failed: "Connexion refusée par " + name + ". Relancez l’autorisation.",
     };
-    throw new CorosError(messages[code] || "Connexion au service COROS indisponible. Réessayez.", code);
+    throw new CorosError(
+      messages[code] || "Connexion au service " + name + " indisponible. Réessayez.",
+      code,
+    );
   }
   return data;
 }
@@ -146,9 +176,9 @@ async function start(task) {
     {
       status: "Vérification de la connexion…",
       disconnect: "Déconnexion…",
-      read: "Lecture des données COROS…",
+      read: "Lecture des données " + brand() + "…",
       sync: "Actualisation de la fiche…",
-    }[task] || "Connexion à COROS…";
+    }[task] || "Connexion à " + brand() + "…";
   render();
   const status = (text) => {
     if (signal.aborted) return;
@@ -165,9 +195,13 @@ async function start(task) {
         button.textContent = "Enregistrement…";
       }
     }
-    const data = await accountCall(owner, { action, ...extra }, signal);
+    const data = await accountCall(owner, { action, ...extra }, signal, provider);
     signal.throwIfAborted();
-    connection = { link: data.link, lastRead: data.lastRead };
+    connection = {
+      link: data.link,
+      lastRead: data.lastRead,
+      client: data.client ?? connection?.client,
+    };
     if (action === "link") render();
     return data;
   };
@@ -175,7 +209,7 @@ async function start(task) {
   try {
     if (task === "status" || task === "disconnect") {
       await call(task, task === "disconnect" ? { link: connection.link } : {});
-      notice = task === "disconnect" ? "COROS déconnecté. Votre fiche est conservée." : "";
+      notice = task === "disconnect" ? brand() + " déconnecté. Votre fiche est conservée." : "";
       return;
     }
     let data;
@@ -183,8 +217,12 @@ async function start(task) {
       const read = await connect(signal, status);
       data = await collect(read, signal, status);
     } else {
-      if (task === "link")
-        await connect(signal, status, (params) => call("link", { ...params, consent: true }));
+      if (task === "link") {
+        const save = (params) => call("link", { ...params, consent: true });
+        if (provider === "strava")
+          await save(await connectStrava(connection.client, signal, status));
+        else await connect(signal, status, save);
+      }
       signal.throwIfAborted();
       data = await call("read", { link: connection.link });
     }
@@ -202,11 +240,13 @@ async function start(task) {
     if (task === "sync" && !auto) preview.review = true;
   } catch (e) {
     if (signal.aborted) return;
-    if (e.status === "reconnect") connection = { link: null };
+    if (e.status === "reconnect") connection = provider === "strava" ? null : { link: null };
     if (e.status === "busy") connection = null;
     notice =
       task === "status"
-        ? "Connexion durable indisponible. Import ponctuel possible."
+        ? provider === "strava"
+          ? "Connexion Strava indisponible. Vérifiez la configuration du service."
+          : "Connexion durable indisponible. Import ponctuel possible."
         : e instanceof CorosError
           ? e.message
           : "Connexion impossible. Vérifiez le réseau et réessayez.";
@@ -215,9 +255,9 @@ async function start(task) {
       pending = null;
       const button = render();
       if (auto && button && !button.disabled) {
-        button.dataset.pf = "coros-sync";
+        button.dataset.pf = "activity-sync";
         button.click();
-        button.dataset.pf = "coros-apply";
+        button.dataset.pf = "activity-apply";
       }
     }
   }
@@ -253,7 +293,7 @@ function render() {
   };
   if (connection?.link) {
     host.classList.add("co-linked");
-    host.querySelector("h3").textContent = "COROS connecté";
+    host.querySelector("h3").textContent = brand() + " connecté";
     host.querySelector(".co-intro p").textContent = connection.lastRead
       ? "Dernière lecture le " +
         new Date(connection.lastRead).toLocaleString("fr-FR", {
@@ -267,7 +307,7 @@ function render() {
     cards.innerHTML = "<strong></strong><div></div>";
     cards.firstChild.textContent = fields.length
       ? "Champs actualisés en un clic"
-      : "Comparer les données de votre montre";
+      : "Comparer mes données " + brand();
     for (const key of fields) {
       const tag = document.createElement("span");
       tag.textContent = labels[key];
@@ -293,7 +333,16 @@ function render() {
     info.textContent = notice || "Lecture à la demande uniquement.";
   } else {
     host.classList.remove("co-linked");
-    if (connection && owner) {
+    if (provider === "strava") {
+      if (!owner) {
+        button.remove();
+        notice = "Connectez-vous à Pyrénées 3D pour associer votre compte Strava.";
+      } else if (connection?.client) {
+        main("Connecter Strava", "link");
+      } else {
+        main("Réessayer", "status");
+      }
+    } else if (connection && owner) {
       help.textContent =
         "En connectant COROS, vous autorisez Pyrénées 3D à conserver un accès chiffré dans votre compte Supabase pour vos prochaines actualisations. Vous pouvez le supprimer à tout moment.";
       main("Connecter et mémoriser", "link");
@@ -303,7 +352,7 @@ function render() {
       if (owner && !pending) secondary(footer, "Réessayer", () => start("status"));
       if (!owner) help.textContent += " Connectez-vous à Pyrénées 3D pour mémoriser la connexion.";
     }
-    info.textContent = notice || "Autorisation dans une fenêtre COROS.";
+    info.textContent = notice || "Autorisation dans une fenêtre " + brand() + ".";
   }
   if (pending) {
     button.className = "pf-secondary";
@@ -311,14 +360,14 @@ function render() {
     button.onclick = () => {
       pending?.abort();
       pending = null;
-      notice = "Import annulé. Vous pouvez fermer la fenêtre COROS.";
+      notice = "Import annulé. Vous pouvez fermer la fenêtre " + brand() + ".";
       render();
     };
   }
 }
 
-export function corosPanel(reset, uid = "", sync = "null") {
-  if (reset || owner !== uid) {
+export function activityPanel(reset, uid = "", sync = "null", service = "coros") {
+  if (reset || owner !== uid || provider !== service) {
     pending?.abort();
     pending = null;
     preview = null;
@@ -328,6 +377,7 @@ export function corosPanel(reset, uid = "", sync = "null") {
     owner = uid;
     panel()?.replaceChildren();
     if (reset) return;
+    provider = service;
   }
   preference = JSON.parse(sync);
   if (owner && !connection && !pending && !preview) {

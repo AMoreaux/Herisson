@@ -17,7 +17,7 @@
 // account, for headless screenshots of the consent flow), and Supabase is
 // never contacted. Off by default.
 
-import { corosPanel } from "./coros.js";
+import { activityPanel } from "./coros.js";
 import { currentClient, normalizeError } from "./auth.js";
 
 export const TABLE = "profil_physio";
@@ -119,5 +119,5 @@ export const profil = {
 
 if (typeof window !== "undefined") {
   window.pyren3dProfil = profil;
-  window.pyren3dCorosPanel = corosPanel;
+  window.pyren3dActivityPanel = activityPanel;
 }

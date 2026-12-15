@@ -676,24 +676,24 @@
 }
 
 /* The import has its own draft action. Save remains on the other tabs. */
-.pf-card:has(#pf-coros:not([hidden])) .pf-foot {
+.pf-card:has(:is(#pf-coros, #pf-strava):not([hidden])) .pf-foot {
   display: none;
 }
-#pf-coros {
+:is(#pf-coros, #pf-strava) {
   line-height: 1.45;
   color: var(--ink-dim);
   padding: 0 2px 2px;
 }
-#pf-coros h3 {
+:is(#pf-coros, #pf-strava) h3 {
   margin: 0 0 4px;
   color: var(--ink);
   font-size: 19px;
   letter-spacing: -0.4px;
 }
-#pf-coros p {
+:is(#pf-coros, #pf-strava) p {
   margin: 0;
 }
-#pf-coros strong {
+:is(#pf-coros, #pf-strava) strong {
   color: var(--ink);
   font-size: 14px;
 }
@@ -747,7 +747,7 @@
 .co-top button {
   flex-shrink: 0;
 }
-#pf-coros .co-help {
+:is(#pf-coros, #pf-strava) .co-help {
   font-size: 12px;
   padding: 17px 0;
   max-width: 660px;
