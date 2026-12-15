@@ -232,10 +232,7 @@ impl App {
             // Re-evaluate the selected route only, with the draft instead of the saved pack.
             let mut selected = route.clone();
             if let Some(pr) = profile {
-                let engine = Engine {
-                    target_vo2: super::super::app_destination::target_vo2(),
-                    ..Engine::new(pr.athlete(p))
-                };
+                let engine = Engine::new(pr.athlete(p));
                 let weather = current.as_ref().map(|(values, _)| values);
                 let one = std::slice::from_mut(&mut selected);
                 estimate_all_with(graph, one, Some(&engine), weather);

@@ -521,7 +521,7 @@ pub fn results_markup_with_water(
                 r#"<div class="dc-r3">{pill}{partly}{refuel}{water_line}</div>"#,
                 r#"<div class="dc-r4"><span class="dc-basis">{basis}</span>"#,
                 r#"<span class="dc-actions"><button type="button" class="dc-btn is-ghost" data-action="voir" data-route="{rank}">Voir</button>"#,
-                r#"<button type="button" class="dc-btn" data-action="realiste" data-route="{rank}">Partir en Réaliste</button></span></div></li>"#
+                r#"<button type="button" class="dc-btn" data-action="realiste" data-route="{rank}">Partir en mode Course</button></span></div></li>"#
             ),
             active = if active == Some(rank) { " is-active" } else { "" },
             rank = rank,
@@ -736,7 +736,7 @@ mod tests {
         assert!(html.contains("selon votre profil · zone 2 · temps de mouvement"));
         assert!(html.contains("dc-route is-active"));
         assert!(html.contains(r#"data-action="voir""#));
-        assert!(html.contains("Partir en Réaliste"));
+        assert!(html.contains("Partir en mode Course"));
         assert!(!html.contains("Tobler"));
         let routes = vec![route(TimeSource::Tobler, false)];
         let html = results_markup(

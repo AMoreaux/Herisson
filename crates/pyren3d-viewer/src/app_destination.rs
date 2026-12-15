@@ -1124,11 +1124,6 @@ impl App {
             self.dest_action(&kind, &value);
         }
         let realistic = self.trail_realiste_active();
-        if let Some(input) = element("target-vo2") {
-            if input.has_attribute("disabled") != realistic {
-                let _ = input.toggle_attribute("disabled");
-            }
-        }
         if !realistic {
             if self.dest.pin.is_some() || self.dest.choosing.is_some() {
                 self.dest_close_card();
@@ -2927,12 +2922,6 @@ fn thousands(v: f64) -> String {
     } else {
         n.to_string()
     }
-}
-
-pub(super) fn target_vo2() -> bool {
-    element("target-vo2")
-        .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
-        .is_some_and(|el| el.checked())
 }
 
 fn element(id: &str) -> Option<web_sys::Element> {

@@ -132,7 +132,7 @@ impl App {
     pub(super) fn gear_gesture_by_hand(&mut self, gs: &[Gesture]) {
         let [x, h, z] = self.trail.feet;
         let Some(run) = self.trail_run_mut() else {
-            ui::show_pill("Matériel : en Trail Réaliste", 3.0, false, now_s());
+            ui::show_pill("Matériel disponible en mode Course", 3.0, false, now_s());
             return;
         };
         if run.phase == Phase::Ready {

@@ -167,7 +167,6 @@ impl Physio {
         // (a snapshot of it), the profile's sweat rate.
         // US-34: and the gear of the Sac's « Matériel technique ».
         let mut rt = realiste_for_with(profile, &crate::sac::current(), &crate::sac::materiel());
-        rt.engine.target_vo2 = super::app_destination::target_vo2();
         rt.control.set_intensity(65);
         Self {
             version,
@@ -535,9 +534,7 @@ impl App {
             } else {
                 SubMode::FreeRun
             }
-        } else if can_replay
-            && (self.trail.prefs.sub_mode() == SubMode::Replay || self.trail.autoplay)
-        {
+        } else if can_replay && self.trail.autoplay {
             SubMode::Replay
         } else if self.trail.prefs.sub_mode() == SubMode::Realistic
             && !self.trail.autoplay
@@ -548,9 +545,6 @@ impl App {
             SubMode::FreeRun
         };
         self.trail.track_id = wanted;
-        if !can_replay && sub == SubMode::FreeRun && enter_at.is_none() {
-            ui::show_pill(NO_TRACK_MESSAGE, TOAST_NO_TRACK_S, false, now_s());
-        }
         self.trail.sub = sub;
         match sub {
             SubMode::Replay => {
@@ -2643,6 +2637,11 @@ impl App {
 
     // --- dock and info -------------------------------------------------
 
+    pub(super) fn discovery_metrics(&self) -> (f64, f64, f64) {
+        let s = &self.trail.stats;
+        (s.time, s.distance, s.ascent)
+    }
+
     fn trail_paint_dock(&mut self) {
         let st = &self.trail;
         let replay = st.sub == SubMode::Replay;
@@ -2658,10 +2657,10 @@ impl App {
             )
         };
         let switch = format!(
-            r#"<div class="td-seg" role="radiogroup" aria-label="Sous-mode (B)">{}{}{}</div><button type="button" class="td-close" data-ta="close" aria-label="Quitter le Trail (R)" title="Quitter le Trail (R)">×</button>"#,
+            r#"<div class="td-seg" role="radiogroup" aria-label="Activité Trail">{}{}{}</div><button type="button" class="td-close" data-ta="close" aria-label="Quitter le Trail (R)" title="Quitter le Trail (R)">×</button>"#,
             seg(replay, "rejeu", "Rejeu", !has_track),
-            seg(st.sub == SubMode::FreeRun, "libre", "Course libre", false),
-            seg(st.sub == SubMode::Realistic, "realiste", "Réaliste", false)
+            seg(st.sub == SubMode::FreeRun, "libre", "Découverte", false),
+            seg(st.sub == SubMode::Realistic, "realiste", "Course", false)
         );
         let credit = format!(r#"<p class="td-credit">{RUNNER_CREDIT}</p>"#);
         let cell = |i: usize, k: &str, sub: &str| {
@@ -3006,7 +3005,7 @@ impl App {
             jk = if self.trail_run().is_some_and(|r| r.auto && r.started()) {
                 "J / K : multiplicateur · Y : reprendre la main · U : masquer"
             } else {
-                "J / K : zone · Maj : relance · U : masquer"
+                "J / K : intensité · Maj : relance · U : masquer"
             },
             dis = if st.free.swimming {
                 " disabled hidden"

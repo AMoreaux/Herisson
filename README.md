@@ -133,11 +133,11 @@ Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks,
 Choose **Trail** with **2**, or toggle between Vol and Trail with **R** or **G**. **C** switches between the chase camera and the runner’s eye level while keeping the route and simulation. The same control is available in the race options. See [the Trail mechanics](docs/trail.md).
 
 - **Rejeu** replays a visible track at its recorded pace (Space, J / K for 0.5× to 64×, ← / → by 1 %, Home), or at Tobler × 2 when it has no timestamps (« Allure estimée »); stops over 60 s are played in 2 s from 2×; the sun follows the track's time within daylight. « Rejouer » ▶ on the track rows and card opens it.
-- **Course libre**: ZQSD / WASD or arrows relative to the camera, Shift to run; Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s), refused beyond 50° up or down, swim across mapped lakes, stop at the map edge, × 0.7 on glaciers; snapping to the OSM trails within 8 m (**I**). Au sol is unchanged.
-- Chase camera (drag to orbit, wheel or + / − for 3 to 15 m), trees fading around the runner, a dock above the mode pill, settings in `localStorage` (`pyrenees3d.trail`). Dev hooks: `window.pyren3dTrailInfo()`, `window.pyren3dTrailSet({...})`.
+- **Découverte**: ZQSD / WASD or arrows relative to the camera, Shift to run; Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s), refused beyond 50° up or down, swim across mapped lakes, stop at the map edge, × 0.7 on glaciers; snapping to the OSM trails within 8 m (**I**). Au sol is unchanged.
+- Chase camera (drag to orbit, wheel or + / − for 3 to 15 m), trees fading around the runner, a shared Trail HUD, settings in `localStorage` (`pyrenees3d.trail`). Dev hooks: `window.pyren3dTrailInfo()`, `window.pyren3dTrailSet({...})`.
 - **Strava** can refresh selected trail skills and observed peak heart rate from recent runs. [Connection, setup and scoring](docs/strava.md).
 - **COROS** in the athlete profile supports one-off imports and an optional Supabase connection to refresh selected fields in one click. [Setup, data handling and scoring](docs/coros.md).
-- **Réaliste** (US-25, third position of **B**: Rejeu → Course libre → Réaliste): same keys as the Course libre, but the speed comes from the physiological model of the runner's profile at a fixed effort (middle of zone 2), with the slope, the altitude and the technicity; one-line readout in the dock (allure, FC, zone, glycogène, altitude, pente, VO2 decline, technicity). Without a profile the « Mon profil » form opens (also in the account row of the Traces panel). Model, sources and every hypothesis: `crates/pyren3d-terrain/src/physio/` and `modele-physio.v1.json`; storage and consent: [`docs/supabase-auth.md`](docs/supabase-auth.md), section 9. Dev hooks: `window.pyren3dProfilInfo()`, `window.pyren3dProfilOpen()`, `window.pyren3dProfilSet({...})`, `window.pyren3dTrailSubmode(sub?)`; `?profil=dev-compte` (dev only) emulates an account with an in-memory server.
+- **Course** uses the athlete profile, terrain, weather and equipment to simulate performance. Set intensity from 0 to 100% with the slider or J / K. Actual effort determines the displayed zone. Open the pack with B or O in either Trail mode. Without a profile the « Mon profil » form opens (also in the account row of the Traces panel). Model, sources and every hypothesis: `crates/pyren3d-terrain/src/physio/` and `modele-physio.v1.json`; storage and consent: [`docs/supabase-auth.md`](docs/supabase-auth.md), section 9. Dev hooks: `window.pyren3dProfilInfo()`, `window.pyren3dProfilOpen()`, `window.pyren3dProfilSet({...})`, `window.pyren3dTrailSubmode(sub?)`; `?profil=dev-compte` (dev only) emulates an account with an in-memory server.
 - Runner: « Universal Animation Library » by Quaternius (CC0 1.0), trimmed to `assets/runner.glb` (7 136 triangles, 25 joints, 4 clips, 427 KB) by `tools/build_runner_glb.mjs`, which also adds a cap and bakes the trail outfit's colours (authored in the script; still CC0, no other asset). Credits in [`crates/pyren3d-viewer/assets/CREDITS.md`](crates/pyren3d-viewer/assets/CREDITS.md).
 
 ## Météo (US-30)
@@ -258,9 +258,9 @@ Snow in the shader is decorative and on by default. It is not a glacier map.
 
 ## Nager en Trail
 
-[Essayer la nage aux Boums du Port](https://pyrenees-3d.vercel.app/?sun=13#nage) ou avancer depuis une berge en Course libre ou en Réaliste manuel. La brasse démarre dans les surfaces d’eau cartographiées. Les flèches ou ZQSD donnent la direction, Maj accélère. Relâcher les touches pour nager sur place. L’accrochage aux sentiers reprend en sortant de l’eau.
+[Essayer la nage aux Boums du Port](https://pyrenees-3d.vercel.app/?sun=13#nage) ou avancer depuis une berge en Découverte ou en Course manuelle. La brasse démarre dans les surfaces d’eau cartographiées. Les flèches ou ZQSD donnent la direction, Maj accélère. Relâcher les touches pour nager sur place. L’accrochage aux sentiers reprend en sortant de l’eau.
 
-Le mode Réaliste affiche l’allure aux 100 m. La puissance, la charge portée et les fatigues influencent la vitesse. Les bras travaillent davantage et les bâtons ne procurent aucun avantage. Les paramètres de nage sont des hypothèses de jeu. Le modèle ne simule ni la température de l’eau, ni le courant, ni la profondeur. Les parcours automatiques ne proposent pas de traversée en nage.
+Le mode Course affiche l’allure aux 100 m. La puissance, la charge portée et les fatigues influencent la vitesse. Les bras travaillent davantage et les bâtons ne procurent aucun avantage. Les paramètres de nage sont des hypothèses de jeu. Le modèle ne simule ni la température de l’eau, ni le courant, ni la profondeur. Les parcours automatiques ne proposent pas de traversée en nage.
 
 ## Courir ensemble
 
@@ -278,8 +278,8 @@ Pour tester localement, ouvrir `?mp=local&mp_as=Camille` et `?mp=local&mp_as=Ale
 Le monde s’ouvre en **Vol**. Les touches physiques **1** et **2** choisissent respectivement **Vol** ou **Trail**, y compris sur un clavier AZERTY. **G** bascule entre les deux. Les anciennes vues enregistrées Carte et Au sol sont rattachées à Vol et Trail.
 
 - Lancez la visite en cinq étapes à l’accueil ou via « Revoir le guide » dans les Commandes et les Réglages. Utilisez les flèches gauche et droite pour naviguer, Échap pour quitter.
-- Recherchez un sommet ou un refuge avec `/`, `Ctrl + K` ou `⌘ K`. En Réaliste, ouvrez le menu de l’aperçu pour cadrer le lieu ou quitter le Trail et y voler.
-- Dans Réglages, avant d’entrer en Réaliste, choisissez le pilotage par zones de VO₂ pour la session. Par défaut, le coureur vise une zone de fréquence cardiaque.
+- Recherchez un sommet ou un refuge avec `/`, `Ctrl + K` ou `⌘ K`. En mode Course, ouvrez le menu de l’aperçu pour cadrer le lieu ou quitter le Trail et y voler.
+- En Trail, le sélecteur en haut à gauche permet de passer de Découverte à Course. Les estimations de référence compensent la dérive cardiaque. La VO₂max du profil reste prise en compte.
 
 
 | Geste | Vol | Trail |

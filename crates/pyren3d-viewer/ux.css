@@ -748,8 +748,4 @@ body[data-hud="off"] #profil-pill {
 }
 @keyframes tour-pulse { 50% { opacity: .65; } }
 .tour-replay { margin: 10px 0; }
-.effort-setting { border-top: 1px solid #ffffff30; padding-top: 12px; font-size: 13px; }
-.effort-setting label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
-.effort-setting input { accent-color: #ff7a3d; }
-#effort-note { color: #b7c0cc; font-size: 12px; line-height: 1.4; }
 @media (max-width: 759px) { #discover-toggle { display: none; } }

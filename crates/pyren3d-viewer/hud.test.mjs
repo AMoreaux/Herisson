@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked } from "./hud.js";
+import { elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, trailView } from "./hud.js";
 
 test("the simulation timer keeps hours past midnight", () => {
   assert.equal(elapsed(65), "00:01:05");
@@ -110,4 +110,12 @@ test("an open refuge, its destination preview and the player list do not dismiss
     visible.delete(id);
     assert.equal(raceMenuBlocked(true, lookup), false, id);
   }
+});
+
+test("Trail uses the compact HUD from the first frame until the end of the outing", () => {
+  assert.equal(trailView(null), "off");
+  assert.equal(trailView({discovery:true}), "discovery");
+  assert.equal(trailView({ready:true, time:0}), "ready");
+  assert.equal(trailView({ready:false, time:0}), "race");
+  assert.equal(trailView({paused:true, auto:true}), "race");
 });

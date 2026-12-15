@@ -240,15 +240,15 @@ function info() {
 export const TOUR_KEY = "pyrenees3d.tour.vue";
 
 const steps = [
-  ["Explorez la 3D", "Glissez pour explorer, zoomez à la molette et tournez au clic droit. En Réaliste, cliquez sur un sommet puis sur « Aller ici » pour le rejoindre.",
+  ["Explorez la 3D", "Glissez pour explorer, zoomez à la molette et tournez au clic droit. En mode Course, cliquez sur un sommet puis sur « Aller ici » pour le rejoindre.",
     '#mode-switch [data-mode="vol"]', "#nav-tools"],
   ["209 itinéraires", "Ouvrez Découvrir. Choisissez un refuge ou un parking, puis filtrez par durée, niveau et matériel. Importez vos GPX dans Traces · Photos.",
     "#discover-toggle", "#traces-toggle"],
-  ["Profil et Sac", "Renseignez votre VO₂max et votre fréquence cardiaque dans Profil. Appuyez sur O pour ouvrir le Sac et choisir eau, vêtements, crampons et ravitaillement parmi 26 références.",
+  ["Profil et Sac", "Renseignez votre VO₂max et votre fréquence cardiaque dans Profil. Appuyez sur O pour ouvrir le Sac et choisir eau, vêtements, crampons et ravitaillement dans le catalogue.",
     "#profil-pill", "#discover-toggle"],
-  ["Météo et refuges", "Dans Réglages, essayez les prévisions à 48 h ou une journée d’orage. En Réaliste, faites le plein aux refuges gardés.",
+  ["Météo et refuges", "Dans Réglages, essayez les prévisions à 48 h ou une journée d’orage. En mode Course, faites le plein aux refuges gardés.",
     "#reglages-toggle", "#meteo-pill"],
-  ["Simulez votre sortie", "Choisissez Trail puis Réaliste. Buvez et mangez à la souris. Sur un itinéraire, lancez la course avec Y, accélérez avec K et ouvrez le bilan avec X. Vous pouvez aussi générer un fantôme GPX.",
+  ["Simulez votre sortie", "En Trail, explorez en Découverte ou passez en Course avec votre profil. Réglez votre intensité avec J et K. B ou O ouvre le sac et X termine la sortie.",
     '#mode-switch [data-mode="trail"]', "#trail-dock"],
 ];
 

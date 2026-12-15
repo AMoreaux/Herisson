@@ -16,7 +16,7 @@ pub const NO_ROUTE_PILL: &str =
     "Choisissez un itinéraire (Découvrir) ou une trace (T) pour l’autoplay";
 pub const PAUSED_PILL: &str = "En pause · Espace pour reprendre";
 pub const ARRIVAL_PILL: &str = "Arrivée · X pour terminer, Espace pour continuer à la main";
-pub const UNAVAILABLE_PILL: &str = "Disponible en Trail Réaliste";
+pub const UNAVAILABLE_PILL: &str = "Disponible en mode Course";
 pub const INTERRUPTED_PILL: &str = "Dernière sortie interrompue";
 pub const SUNSET_PILL: &str = "Lumière figée, la nuit n’est pas rendue";
 pub const EXPORT_GONE: &str =

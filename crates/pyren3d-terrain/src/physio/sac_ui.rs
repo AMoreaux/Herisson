@@ -452,7 +452,7 @@ pub fn run_line(r: &RunView<'_>) -> String {
     parts.join(" · ")
 }
 
-/// Where « Partir en Réaliste » starts.
+/// Where « Partir en mode Course » starts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StartFrom<'a> {
     /// The route in focus in « Découvrir ».
@@ -479,7 +479,7 @@ pub fn start_hint(s: StartFrom<'_>) -> String {
 /// Where the planned duration comes from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DurationView<'a> {
-    /// The US-27 estimate of the route of « Partir en Réaliste ».
+    /// The US-27 estimate of the route of « Partir en mode Course ».
     Route { seconds: f64 },
     /// « Durée prévue (h) », as typed, and its error.
     Field {
@@ -767,7 +767,7 @@ pub fn panel_markup_full(
     let start = match v.start {
         StartFrom::Running => format!(r#"<p class="sac-hint">{}</p>"#, esc(&start_hint(v.start))),
         s => format!(
-            r#"<p class="sac-hint">{}</p><button type="button" class="sac-btn sac-primary sac-go" data-sac="go">Partir en Réaliste</button>"#,
+            r#"<p class="sac-hint">{}</p><button type="button" class="sac-btn sac-primary sac-go" data-sac="go">Partir en mode Course</button>"#,
             esc(&start_hint(s))
         ),
     };
@@ -1060,7 +1060,7 @@ mod tests {
             "238\u{202f}g",
             "≈\u{a0}45\u{202f}g/h sur 4\u{202f}h",
             "repère publié",
-            "Partir en Réaliste",
+            "Partir en mode Course",
             r#"data-sac="go""#,
             r#"data-sac="close""#,
             r#"data-sac="del" data-i="1""#,
@@ -1132,7 +1132,7 @@ mod tests {
         assert!(html.contains(r#"data-sac="eat" data-i="0""#));
         assert!(html.contains("estimation de l’itinéraire"));
         assert!(html.contains("en absorption\u{a0}: 25\u{202f}g"));
-        assert!(!html.contains("Partir en Réaliste"));
+        assert!(!html.contains("Partir en mode Course"));
         assert!(html.contains("Scénario Pluie"));
         assert!(!html.contains(" disabled"));
         let paused = RunView {
