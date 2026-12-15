@@ -166,7 +166,9 @@ impl Physio {
         // US-28 / 29 / 31: the run carries the Sac's food, water and layers
         // (a snapshot of it), the profile's sweat rate.
         // US-34: and the gear of the Sac's « Matériel technique ».
-        let rt = realiste_for_with(profile, &crate::sac::current(), &crate::sac::materiel());
+        let mut rt = realiste_for_with(profile, &crate::sac::current(), &crate::sac::materiel());
+        rt.engine.target_vo2 = super::app_destination::target_vo2();
+        rt.control.set_intensity(65);
         Self {
             version,
             run: Sortie::new(rt, None, Setup::default()),
@@ -543,7 +545,7 @@ impl App {
             SubMode::FreeRun
         };
         self.trail.track_id = wanted;
-        if !can_replay {
+        if !can_replay && sub == SubMode::FreeRun {
             ui::show_pill(NO_TRACK_MESSAGE, TOAST_NO_TRACK_S, false, now_s());
         }
         self.trail.sub = sub;
@@ -939,7 +941,7 @@ impl App {
         let Some(f) = p.frame else {
             return serde_json::json!({
                 "effortVo2r": effort,
-                "targetZone": rt.control.target,
+                "targetZone": rt.control.intensity.is_none().then_some(rt.control.target), "intensity":rt.control.intensity,
                 "paused": rt.paused,
             });
         };
@@ -980,7 +982,7 @@ impl App {
         });
         serde_json::json!({
             "effortVo2r": rt.effort(f.boost_active).0.vo2r,
-            "targetZone": rt.control.target,
+            "targetZone": rt.control.intensity.is_none().then_some(rt.control.target), "intensity":rt.control.intensity,
             "askedZone": f.zone,
             "boost": f.boost_active,
             "paused": rt.paused,
@@ -1152,6 +1154,8 @@ impl App {
         let realistic = self.mode == CameraMode::Trail && self.trail.sub == SubMode::Realistic;
         // US-32: the pause on alert and the guard have their own card.
         let paused = realistic
+            && !self.sortie_guard_open()
+            && !self.dest_choosing()
             && self.trail.physio.as_ref().is_some_and(|p| {
                 p.run.rt.paused
                     && p.run.pending.is_none()
@@ -1409,13 +1413,13 @@ impl App {
         );
         // The driven run is a session of its own, from the track's point.
         if let Some(physio) = self.trail.physio.as_mut() {
-            let target = physio.run.rt.control.target;
+            let target = physio.run.rt.control;
             // A fresh run (its water and layers reloaded), same zone.
             let mut rt = physio.run.rt.clone();
             let _ = rt.finish();
             let setup = physio.run.setup.clone();
             physio.run = Sortie::new(rt, None, setup);
-            physio.run.rt.control.set(target);
+            physio.run.rt.control = target;
             physio.frame = None;
         }
         self.trail.free = FreeRunner::new(start[0], start[1], heading);
@@ -1447,8 +1451,14 @@ impl App {
         };
         let sub = if in_trail { self.trail.sub.key() } else { "" };
         crate::profil::frame(altitude, self.trail_physio_json(), sub);
-        if crate::profil::take_saved_for_realistic() && in_trail {
-            self.trail_set_sub(SubMode::Realistic);
+        if crate::profil::take_saved_for_realistic() {
+            if let Some(key) = self.discover.pending_start.take() {
+                self.discover_resume(key);
+            } else if in_trail {
+                self.trail_set_sub(SubMode::Realistic);
+            }
+        } else if !crate::profil::is_open() {
+            self.discover.pending_start = None;
         }
         if in_trail && self.trail.sub == SubMode::Realistic {
             let version = crate::profil::version();
@@ -1511,7 +1521,7 @@ impl App {
                 }
                 TrailAction::Debug(json) => self.trail_debug(&json),
                 TrailAction::EndSession if in_trail && self.trail.sub == SubMode::Realistic => {
-                    self.trail_realiste_end();
+                    self.sortie_key(TrailKey::EndRun);
                 }
                 TrailAction::ShowBilan => {
                     crate::sortie::push(crate::sortie::SortieAction::ShowBilan);
@@ -2959,6 +2969,11 @@ impl App {
         attrs.push(("rg-hr".into(), "style", format!("color:{}", g.hr_color)));
         let slider = self.dest_slider_markup().is_some();
         let relance = self.trail_run().is_some_and(|r| r.relance);
+        let actual = if rt.engine.target_vo2 {
+            rt.engine.zones.zone(rt.state.vo2r)
+        } else {
+            g.actual
+        };
         for z in 1..=5u8 {
             let mut class = String::from(if slider { "ef-n" } else { "rg-zb" });
             if z == g.target && !(slider && relance) {
@@ -2967,7 +2982,7 @@ impl App {
             if z == g.asked && g.boost {
                 class.push_str(" is-asked");
             }
-            if z == g.actual {
+            if z == actual {
                 class.push_str(" is-actual");
             }
             attrs.push((format!("rg-z{z}"), "class", class));

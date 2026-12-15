@@ -34,7 +34,7 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 
-BBOX = (0.50, 42.57, 0.73, 42.71)
+BBOX = (0.50, 42.57, 0.73, 42.75)
 LAKE_TOLERANCE_M = 6.0
 LAKE_WATER = {None, "lake", "reservoir", "pond", "lagoon", "basin"}
 
@@ -193,7 +193,10 @@ def main():
             if pts:
                 c = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
                 if inside(c):
-                    add("parking", "way", wid, tags.get("name"), c)
+                    # The four adjacent parking areas are unnamed. Name the main
+                    # one after the OSM locality (node 410941806) for clustering.
+                    name = tags.get("name") or ("Parking de l’Hospice de France" if wid == 34983460 else None)
+                    add("parking", "way", wid, name, c)
     for rid, (tags, members) in sorted(rels.items()):
         if tags.get("amenity") == "parking":
             pts = [p for t, ref, _ in members if t == "way" for p in (way_points(ref) or [])]

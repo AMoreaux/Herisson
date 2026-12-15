@@ -746,20 +746,20 @@ mod tests {
     fn the_committed_extract_has_the_expected_counts() {
         let text = include_str!("../../pyren3d-viewer/assets/trails.geojson");
         let trails = parse_trails(text).expect("extract parses");
-        assert_eq!(trails.len(), 1426);
+        assert_eq!(trails.len(), 1770);
         let count = |sac: Option<&str>| {
             trails
                 .iter()
                 .filter(|t| t.sac_scale.as_deref() == sac)
                 .count()
         };
-        assert_eq!(count(None), 756);
-        assert_eq!(count(Some("mountain_hiking")), 317);
-        assert_eq!(count(Some("hiking")), 108);
-        assert_eq!(count(Some("alpine_hiking")), 98);
-        assert_eq!(count(Some("demanding_mountain_hiking")), 94);
-        assert_eq!(count(Some("demanding_alpine_hiking")), 35);
-        assert_eq!(count(Some("difficult_alpine_hiking")), 18);
+        assert_eq!(count(None), 1020);
+        assert_eq!(count(Some("mountain_hiking")), 357);
+        assert_eq!(count(Some("hiking")), 137);
+        assert_eq!(count(Some("alpine_hiking")), 101);
+        assert_eq!(count(Some("demanding_mountain_hiking")), 100);
+        assert_eq!(count(Some("demanding_alpine_hiking")), 36);
+        assert_eq!(count(Some("difficult_alpine_hiking")), 19);
         assert!(trails.iter().all(|t| t.osm_id > 0));
         let gr11 = trails
             .iter()

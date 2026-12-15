@@ -624,7 +624,8 @@ impl Hydration {
     }
 
     pub fn water_left_l(&self) -> f64 {
-        self.stock.iter().map(StockContenant::left_l).sum()
+        // A floating-point sum over an empty stock can display as −0 L.
+        self.stock.iter().fold(0., |total, c| total + c.left_l())
     }
 
     pub fn capacity_l(&self) -> f64 {
@@ -717,12 +718,23 @@ impl Hydration {
         if !self.has_containers() {
             return Err(ERR_NO_CONTAINER);
         }
-        let want = h.gorgee_ml / 1_000.0;
+        let index = self
+            .stock
+            .iter()
+            .flat_map(|s| &s.units)
+            .position(|u| *u > 1e-9)
+            .ok_or(ERR_EMPTY)?;
+        self.drink_from(index, h.gorgee_ml / 1_000.0)
+    }
+
+    /// The flattened unit order is stable, including empty containers.
+    pub(crate) fn drink_from(&mut self, index: usize, want: f64) -> Result<f64, &'static str> {
         let unit = self
             .stock
             .iter_mut()
-            .flat_map(|s| s.units.iter_mut())
-            .find(|u| **u > 1e-9)
+            .flat_map(|s| &mut s.units)
+            .nth(index)
+            .filter(|u| **u > 1e-9)
             .ok_or(ERR_EMPTY)?;
         let taken = want.min(*unit);
         *unit -= taken;
@@ -1038,6 +1050,19 @@ pub(crate) mod tests {
         assert_eq!(combined_drift_scale(Some(1.3), 1.0), Some(1.3));
         assert_eq!(combined_drift_scale(None, 2.0), Some(2.0));
         assert!((combined_drift_scale(Some(1.3), 1.5).unwrap() - 1.95).abs() < 1e-12);
+    }
+
+    #[test]
+    fn single_flask_does_not_spill_into_its_neighbour() {
+        let mut hy = Hydration::new(reference(), 70.);
+        hy.load(&[flasques()]);
+        assert_eq!(hy.drink_from(1, 0.15), Ok(0.15));
+        assert_eq!(hy.stock[0].units, vec![0.5, 0.35]);
+        assert_eq!(hy.drink_from(1, 0.4), Ok(0.35));
+        assert_eq!(hy.drink_from(1, 0.15), Err(ERR_EMPTY));
+        assert_eq!(hy.water_left_l(), 0.5);
+        assert_eq!(hy.gastric_l, 0.5);
+        assert_eq!(hy.gorgees, 2);
     }
 
     #[test]

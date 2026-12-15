@@ -27,7 +27,7 @@ use pyren3d_terrain::sortie::sim::{
 };
 use pyren3d_terrain::sortie::text::{alert_question, hms};
 use pyren3d_terrain::sortie::ui::{
-    alert_markup, badge, bar_markup, bilan_markup, dock_last, esc, far_text, guard_markup,
+    badge, bar_markup, bilan_markup, decision_markup, dock_last, esc, far_text, guard_markup,
     scene_time_text, Axis, BarView, Export, ARRIVAL_PILL, INTERRUPTED_PILL, NO_ROUTE_PILL,
     PAUSED_PILL, READY_PILL, SUNSET_PILL,
 };
@@ -71,6 +71,8 @@ pub(super) enum Deferred {
     Mode(CameraMode),
     Trail(TrailAction),
     Fly(u64),
+    FlyTo([f64; 3]),
+    Discover(String),
     Track(crate::tracks::TrackAction),
 }
 
@@ -281,6 +283,8 @@ impl App {
         match action {
             Deferred::Mode(m) => self.switch_mode(m),
             Deferred::Trail(a) => ui::push(a),
+            Deferred::Discover(key) => self.discover_resume(key),
+            Deferred::FlyTo(pos) => self.dest_fly(pos),
             Deferred::Fly(id) => self.start_summit_flight(id),
             Deferred::Track(a) => crate::tracks::push(a),
         }
@@ -410,6 +414,7 @@ impl App {
         let weather = self.sim_weather(None, start_for_weather);
         let mult = self.sortie.mult_index;
         let gestion = self.sortie.gestion;
+        let plan = self.sac_plan_g_h(&crate::sac::current());
         let Some(run) = self.trail_run_mut() else {
             return;
         };
@@ -423,6 +428,7 @@ impl App {
                 let q = route.at(d);
                 let heading = route.heading_at(d);
                 run.setup.gestion = gestion;
+                run.setup.plan_g_h = plan;
                 run.setup.zone = run.rt.control.target;
                 run.mult_index = mult;
                 if run.phase == Phase::Ready {
@@ -467,11 +473,13 @@ impl App {
         let weather = self.sim_weather(None, start_for_weather);
         let mult = self.sortie.mult_index;
         let gestion = self.sortie.gestion;
+        let plan = self.sac_plan_g_h(&crate::sac::current());
         let heading = profile.heading_at(0.0);
         let Some(run) = self.trail_run_mut() else {
             return;
         };
         run.follow_route(Some(profile));
+        run.setup.plan_g_h = plan;
         run.setup.gestion = gestion;
         run.setup.zone = run.rt.control.target;
         run.mult_index = mult;
@@ -811,7 +819,7 @@ impl App {
     }
 
     /// `(sunset, scene time now)`, Unix s.
-    fn sortie_sun(&self) -> (Option<f64>, f64) {
+    pub(super) fn sortie_sun(&self) -> (Option<f64>, f64) {
         // US-36, test hook: `pyren3dRefugeSet({ time })` forces the start.
         let start = self
             .refuge_start_override()
@@ -868,12 +876,7 @@ impl App {
                 "end" => {
                     self.sortie_key(TrailKey::EndRun);
                 }
-                "zone" => {
-                    if let (Ok(z), Some(run)) = (value.parse::<u8>(), self.trail_run_mut()) {
-                        run.rt.control.set(z);
-                        run.setup.zone = z.clamp(1, 5);
-                    }
-                }
+                "zone" => self.dest_effort(&value),
                 "gestion" => {
                     if let Some(g) = Gestion::parse(&value) {
                         self.sortie.gestion = g;
@@ -1236,6 +1239,29 @@ impl App {
         }
     }
 
+    pub(super) fn resume_for_list_choice(&mut self) {
+        // Only release a pause owned by the fast-play list. Never bypass
+        // a manual pause, a hidden tab or a pending decision.
+        if self.dest.list_open
+            && self.sortie.auto_paused
+            && !ui::page_hidden()
+            && !crate::photos::card_open()
+            && !super::app_map::help_open()
+            && !ui::search_open()
+            && !crate::sac::is_open()
+            && !self.dest_choosing()
+            && self
+                .trail_run()
+                .is_some_and(|r| r.phase == Phase::Paused && r.pending.is_none())
+        {
+            self.sortie.auto_paused = false;
+            self.sortie.resume_at = None;
+            if let Some(run) = self.trail_run_mut() {
+                run.resume(false);
+            }
+        }
+    }
+
     /// Auto-pauses (US-22 rules): hidden tab (no resume, « Interrompue »
     /// written), help / search / photo card (resume 0,5 s after), the Sac
     /// beyond ×1 in the autoplay.
@@ -1307,7 +1333,10 @@ impl App {
     fn sortie_bilan_of_run(&self, interrupted: bool) -> Option<StoredBilan> {
         let run = self.trail.physio.as_ref().map(|p| &p.run)?;
         let (name, source, estimate) = match (&self.sortie.route, &run.route) {
-            (Some(r), Some(_)) => (Some(r.name.clone()), r.source, r.estimate_s),
+            (Some(r), Some(p)) if !self.dest_active() && p.name.as_ref() == Some(&r.name) => {
+                (Some(r.name.clone()), r.source, r.estimate_s)
+            }
+            (Some(_), Some(p)) => (p.name.clone(), "destination", None),
             (None, Some(p)) => (p.name.clone(), "trace", None),
             _ => (None, "libre", None),
         };
@@ -1403,7 +1432,7 @@ impl App {
             let now = now_s();
             if std::mem::take(&mut self.sortie.interrupted_pill) {
                 ui::show_pill(INTERRUPTED_PILL, READY_PILL_S, false, now);
-            } else {
+            } else if !self.trail_run().is_some_and(|r| r.started()) {
                 ui::show_pill(READY_PILL, READY_PILL_S, false, now);
             }
         }
@@ -1435,7 +1464,7 @@ impl App {
             .trail_run()
             .and_then(|r| r.pending.filter(|_| r.phase == Phase::Paused))
         {
-            Some(alert_markup(a.kind, a.t_s))
+            Some(decision_markup(a.kind, a.t_s, self.trail_run()))
         } else {
             self.sortie.far.filter(|_| self.trail_run().is_some_and(|r| !r.started())).map(|off| {
                 format!(
@@ -1831,6 +1860,7 @@ impl App {
         };
         // US-34: the Sac's gear too (a copy: the ghost changes nothing).
         let mut rt = realiste_for_with(&profile, &sac, &crate::sac::materiel());
+        rt.engine.target_vo2 = super::app_destination::target_vo2();
         rt.control.set(g.zone);
         let start = g.start_unix_s as f64;
         let setup = Setup {

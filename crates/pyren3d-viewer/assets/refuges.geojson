@@ -363,6 +363,40 @@
     "tourism": "wilderness_hut",
     "type_source": "brief"
    }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     0.654936,
+     42.721138
+    ]
+   },
+   "properties": {
+    "id": "way/63820853",
+    "name": "Hospice de France",
+    "kind": "garde",
+    "tourism": "alpine_hut",
+    "type_source": "osm"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     0.54912,
+     42.71481
+    ]
+   },
+   "properties": {
+    "id": "node/11190742937",
+    "name": "Refuge de Maupas",
+    "kind": "garde",
+    "tourism": "alpine_hut",
+    "type_source": "osm"
+   }
   }
  ]
 }

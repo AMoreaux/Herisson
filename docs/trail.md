@@ -309,21 +309,79 @@ pause, session, bilan, breadcrumb), `physio/compare.rs` (matching and
 comparison) and `physio/realiste_ui.rs` (texts and markup); the frame loop
 is in `app_trail.rs`.
 
-- **Effort by HR zone** (PO choice 6.4 B). J / K move the target zone
-  between Z1 and Z5 (Z2 at entry). The intensity is solved so that the
-  *displayed* HR, drift included, sits at the middle of the zone:
-  `f = clamp(((HRrest + m_z·(HRmax − HRrest)) / (1 + drift) − HRrest) / (HRmax − HRrest), 0, 1)`.
-  Before 15 min, Z2 gives the US-25 reference effort (0,65 VO2R); then the
-  drift lowers `f`, so the runner slows down at a constant zone. The US-25
-  low-reserve cap and the emptied Souffle (back to the threshold) apply
-  after the law.
-- **Maj held = relance**: +1 zone (at most Z5) while the Souffle is not
-  emptied; emptied, Maj does nothing.
+- **Intensity** is a persistent 0–100 command. J / K change it by one point
+  in the immersive HUD. The first 20 points enforce walking, capped from
+  1.2 to 2 m/s or less when equipment restricts speed. Below 30, the base
+  VO₂ reserve fraction ramps from 0.18 to 0.30. Above that it follows the
+  slider. Shift adds 0.10 while breath is available in manual mode.
+- **Simulation assumptions**. A bounded terrain adjustment `s` combines the
+  gradient, technical footing, altitude, carried load, fatigue and pole use.
+  Demand is `f + 2 s f (1 − f)` for base fraction `f`. This leaves room to
+  accelerate at high settings. Existing supply, water and breath limits
+  still apply. The model calculates speed from the resulting power.
+  These coefficients tune gameplay and have no clinical validation.
+- **Effort** is the current heart rate reserve fraction, clamped to 0–100%.
+  The runner's own thresholds determine the zone. Heat and drift can push
+  effort up at unchanged intensity. The race planner and the paused strategy
+  preview show average effort while moving. The arrival estimate uses a
+  separate automatic simulation with the same load and weather.
+  Older zone-based ghost exports and reference estimates keep their controller.
+- **Fiche athlète** opens the athlete editor before the start. In the race
+  use the button under heart rate, energy and water for a read-only snapshot
+  with the current heart rate and zone. Each ability runs from 1 to 5.
+  Existing profiles start at the neutral setting of 3. No ratings are
+  inferred from an athlete’s personal details.
+- **Trail abilities** influence the continuous-intensity simulation in
+  `physio/performance.rs`. Uphill and downhill endurance modulate leg load
+  separately. Downhill endurance also affects eccentric damage. Technique
+  affects technical footing cost and mental load. Pole skill requires poles
+  in hand. Digestion changes the discomfort threshold. Heat and altitude
+  acclimatisation modulate their respective penalties. Long-run endurance
+  ramps in between 15 minutes and 3 hours of movement. Recovery speeds
+  the decay of the six loads, heart rate recovery and breath recharge.
+  These tuning assumptions apply equally to the race and its preview.
+  Movement interpolates power between walking and running near the gait
+  transition to avoid a speed drop when the running cost is higher.
+- **Speed calibration.** After the walk/run interpolation, skills change
+  distance per stride at equal power. Grade, leg load, technical footing,
+  use of poles, elevation and elapsed moving time weight the contributions.
+  A heavy stomach, heat strain and depleted breath impose penalties that
+  better skills can mitigate. The combined stride change saturates at ±24%.
+  The limit applies to this term alone. The engine still models altered
+  metabolic cost, VO₂max and fatigue. Braking on descents can reduce the
+  terrain ceiling. Equipment limits and walking caps still apply last.
+  The 12 km climb at 12% and 65% intensity targets a 12–20% time reduction
+  between climbing levels 1 and 5, a game balance choice.
+- **Effet des aptitudes sur la vitesse** compares the current step with a
+  second calculation at level 3 for all nine skills. Both use the same
+  starting fatigue, reserves, intensity, terrain, weather and equipment.
+  This isolates instantaneous impact. The comparison never advances time
+  and excludes cumulative differences from earlier in the run.
+- **Profile storage** includes `aptitudes` in the local profile and the
+  consented account row. Migration `20261215190000_aptitudes_trail.sql`
+  adds the optional extension with neutral defaults. If the account table
+  lacks that column, a per-account browser copy preserves the settings
+  until the next successful save with the migration installed.
+- **Effort réel** opens the breakdown of the latest simulated second. The
+  cardiac contributions are signed reserve points. Their sum with the base
+  matches the gauge before rounding, including supply limits, drift, heat,
+  slope changes and cardiac lag. The movement costs are separate percentages.
+  Speed limits can mask an efficiency change.
+- **Fatigue** tracks cardiovascular, leg, arm, mental, digestive and thermal
+  loads in `physio/performance.rs`. Each approaches a workload-dependent target
+  with separate rise and recovery times. An actual stop allows recovery
+  while digestion and thermal exposure continue. Pausing freezes all six.
+  Lasting eccentric damage remains separate. Live runs, forecasts and ghosts
+  in continuous mode update once per simulated second, irrespective of playback.
+- **Sac** opens with B or a click. Actions apply to the live layer, tool,
+  portion or flask selected. The thermal preview compares outfits at the
+  current power and speed. Manual pause blocks actions. Selecting an item
+  from the detailed fast-play list releases its automatic pause first.
 - **Space = pause**: nothing advances (glycogen, drift and recovery clocks,
   Souffle, movement, session time). A card « Pause · Espace pour reprendre »
   offers « Terminer la sortie ».
 - **Gauges** (MockJauges) replace the US-25 readout: FC (zone colour),
-  zone bars (▲ target, outlined actual, dashed relance), Énergie
+  intensity slider and effort gauge, Énergie
   (glycogen %), Allure (min/km, course / marche / arrêt / pause), Souffle
   (only when not full), then the line altitude · pente · VO2 dispo ·
   technicité · surface, the US-25 notes, chrono · distance · D+. U hides the

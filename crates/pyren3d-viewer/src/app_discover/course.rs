@@ -1,0 +1,421 @@
+//! Synchronous boundary for the desktop race planner. The pack remains
+//! a draft until we have a profile and a runnable route.
+use super::*;
+use pyren3d_terrain::{
+    catalogue::Catalogue,
+    fantome::generate::GhostRun,
+    physio::{
+        materiel::{parse_mass_kg, Item, MaterielSac},
+        sac::Sac,
+    },
+    sortie::{clock::multiplier_index, sim::Gestion},
+    sortie::{
+        sim::{realiste_for_with, EventKind, Setup},
+        text::{alert_question, event_label},
+    },
+    trail_mode::keys::TrailKey,
+};
+use serde_json::{json, Value};
+use std::{cell::RefCell, rc::Rc};
+use wasm_bindgen::{prelude::*, JsCast};
+
+mod hud;
+fn intensity(v: &Value, fallback: u8) -> u8 {
+    v["intensity"]
+        .as_u64()
+        .map_or(fallback, |n| n.min(100) as u8)
+}
+type Reply = Result<Value, &'static str>;
+
+pub(super) fn wire(app: &Rc<RefCell<App>>) {
+    let app = Rc::clone(app);
+    let callback = Closure::<dyn FnMut(String) -> String>::new(move |text: String| {
+        let request: Value = serde_json::from_str(&text).unwrap_or_default();
+        app.try_borrow_mut()
+            .map_err(|_| "Le moteur est occupé. Réessayez.")
+            .and_then(|mut app| app.course(&request))
+            .unwrap_or_else(|error| json!({"error":error}))
+            .to_string()
+    });
+    let _ = js_sys::Reflect::set(
+        &web_sys::window().unwrap(),
+        &"pyren3dCourse".into(),
+        callback.as_ref().unchecked_ref(),
+    );
+    callback.forget();
+}
+
+fn inventory() -> Reply {
+    let cat = Catalogue::parse(include_str!("../../donnees/catalogue-equipements.v1.json"))
+        .map_err(|_| "Catalogue indisponible.")?;
+    let rev = &cat.revision;
+    let items = cat
+        .offered(false)
+        .filter(|e| e.copiable())
+        .map(|e| {
+            json!({"id":e.id,"decathlon":e.decathlon(),
+            "food":e.to_article(rev),"water":e.to_contenant(rev),
+            "layer":e.to_couche(rev),"gear":e.to_item_sac(rev).map(|(i,a)|(i.key(),a))})
+        })
+        .collect::<Vec<_>>();
+    Ok(
+        json!({"catalog":items,"bag":crate::sac::current(),"gear":crate::sac::materiel(),"version":crate::sac::version()}),
+    )
+}
+
+fn read_pack(request: &Value) -> Result<(Sac, MaterielSac), &'static str> {
+    let bag: Sac = serde_json::from_value(request["bag"].clone()).map_err(|_| "Sac incomplet.")?;
+    let gear: MaterielSac =
+        serde_json::from_value(request["gear"].clone()).map_err(|_| "Équipement incomplet.")?;
+    if Sac::from_local_json(&bag.to_local_json()).as_ref() != Some(&bag)
+        || Item::ALL
+            .iter()
+            .any(|&i| parse_mass_kg(&gear.get(i).masse_kg.to_string()).is_err())
+    {
+        return Err("Vérifiez les quantités et les masses du sac.");
+    }
+    Ok((bag, gear))
+}
+
+impl App {
+    fn course_close(&mut self) {
+        self.discover.planning = false;
+        self.discover.forecast = None;
+        self.discover.via.clear();
+        self.discover.routes_key = None;
+    }
+
+    fn course(&mut self, v: &Value) -> Reply {
+        let action = v["action"].as_str().unwrap_or("");
+        if let Some(cmd) = action.strip_prefix("hud-") {
+            return self.hud(cmd, v);
+        }
+        if action == "close" {
+            self.course_close();
+            return Ok(json!({}));
+        }
+        if self.trail_run().is_some_and(|r| r.started())
+            || crate::sortie::bilan_open()
+            || self.sortie_guard_open()
+        {
+            return Err(
+                "Terminez la sortie en cours et fermez son bilan pour en préparer une autre.",
+            );
+        }
+        if action == "open" {
+            self.discover_set_open(false);
+            self.discover.planning = true;
+            self.discover_ensure_network();
+            if self.discover.net.is_none() {
+                return Ok(json!({"waiting":true}));
+            }
+            return inventory();
+        }
+        if !self.discover.planning {
+            return Err("Ouvrez la préparation de course.");
+        }
+        if action == "forecast-next" {
+            return self.forecast_step(None);
+        }
+        if action == "bag" {
+            return inventory();
+        }
+        if action == "routes" {
+            if let Some(key) = v["start"].as_str() {
+                self.discover_set_start(key);
+            }
+            if !matches!(self.discover.start, Start::Place(_)) {
+                self.discover.start = self.discover_default_start();
+            }
+            let via: Vec<usize> = serde_json::from_value(v["via"].clone()).unwrap_or_default();
+            let back = v["back"].as_bool().unwrap_or(false);
+            if via != self.discover.via || back != self.discover.back {
+                self.discover.via = via;
+                self.discover.back = back;
+                self.discover.routes_key = None;
+            }
+            self.discover_ensure_routes();
+            self.discover_refuges_update();
+            return self.course_routes();
+        }
+        let index = v["index"].as_u64().ok_or("Choisissez une course.")? as usize;
+        let d = &self.discover;
+        let route = d.routes.get(index).ok_or("Itinéraire introuvable.")?;
+        let key = route_key(route);
+        if v["key"].as_str() != Some(&key) {
+            return Err("Le parcours a changé. Sélectionnez-le à nouveau.");
+        }
+        if action == "line" {
+            let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
+            let line = net.graph.legs_line(&route.legs);
+            let mut pts = Vec::new();
+            for w in line.windows(2) {
+                let dx = w[1][0] - w[0][0];
+                let dy = w[1][1] - w[0][1];
+                let n = (dx.hypot(dy) / 20.).ceil().max(1.) as usize;
+                for i in 0..n {
+                    let t = i as f64 / n as f64;
+                    pts.push([w[0][0] + t * dx, w[0][1] + t * dy]);
+                }
+            }
+            if let Some(p) = line.last() {
+                pts.push(*p);
+            }
+            let samples = pts
+                .iter()
+                .map(|&[x, y]| {
+                    [
+                        x.round(),
+                        y.round(),
+                        ground_height(&self.layout, &self.heights, x, y)
+                            .map_or(0., |h| f64::from(h.round())),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            let radius = Params::v1().hydratation.remplir_m;
+            let mut water = Vec::new();
+            for (&pos, point) in self.water.local.iter().zip(&self.water.points) {
+                if pyren3d_terrain::physio::points_eau::polyline_distance(&line, pos) <= radius {
+                    water.push(json!({"pos":pos,"title":point.title(),"potable":point.potable}));
+                }
+            }
+            return Ok(json!({"points":samples, "water":water, "waterLoaded":self.water.loaded}));
+        }
+        if action == "estimate" {
+            use pyren3d_terrain::{
+                discover::routes::{apply_packed_carbs, estimate_all_with},
+                physio::{
+                    hydratation::SweatProfile,
+                    hydratation_ui::sweat_line,
+                    model::Zones,
+                    thermique_ui::{sac_bar, BarView},
+                },
+                weather::MeteoParams,
+            };
+            let (bag, _) = read_pack(v)?;
+            let graph = &d.net.as_ref().ok_or("Réseau indisponible.")?.graph;
+            let (x, y, _) = self
+                .discover_route_start(index)
+                .ok_or("Départ introuvable.")?;
+            let z = ground_height(&self.layout, &self.heights, x, y)
+                .map(f64::from)
+                .ok_or("Le relief est encore en chargement.")?;
+            let p = Params::v1();
+            let profile = crate::profil::active_profile();
+            let current = self.weather.resolved.map(|r| (r.values, r.source));
+            let departure = self.weather.at(z);
+            let peak = self.weather.at(route.max_altitude_m);
+            let bar = sac_bar(
+                p,
+                MeteoParams::v1(),
+                profile.as_ref(),
+                &bag.vetements,
+                None,
+                current,
+                route.max_altitude_m,
+                now_ms(),
+            );
+            let isolation = match bar {
+                BarView::Ready(b) => Some(json!({"effective":b.effective_clo,
+                    "minimum":b.ireq_min_clo,"valid":b.in_domain})),
+                _ => None,
+            };
+            let sweat = profile.as_ref().map(|pr| {
+                let zones = Zones::new(p, pr.threshold_fcr(p));
+                let model = SweatProfile::of(p, Some(pr), &zones);
+                sweat_line(
+                    &p.hydratation,
+                    &model,
+                    departure.as_ref().map(|c| c.apparent_c),
+                )
+            });
+            // Re-evaluate the selected route only, with the draft instead of the saved pack.
+            let mut selected = route.clone();
+            if let Some(pr) = profile {
+                let engine = Engine {
+                    target_vo2: super::super::app_destination::target_vo2(),
+                    ..Engine::new(pr.athlete(p))
+                };
+                let weather = current.as_ref().map(|(values, _)| values);
+                let one = std::slice::from_mut(&mut selected);
+                estimate_all_with(graph, one, Some(&engine), weather);
+                apply_packed_carbs(graph, one, &engine, weather, bag.carbs_g());
+            }
+            return Ok(json!({
+                "alt":z,"temp":departure.as_ref().map(|c|c.t_c),
+                "label":departure.as_ref().map(|c|c.label()),
+                "top":peak.map(|c|c.t_c),"sweat":sweat,"isolation":isolation,
+                "refuel":selected.time.refuel_needed,"refuelAt":selected.time.refuel_at_m,
+                "extrapolated":selected.time.altitude_extrapolated || selected.time.out_of_domain
+            }));
+        }
+        if action == "forecast" {
+            let duration = route.time.seconds / 3600.;
+            let profile = crate::profil::active_profile().ok_or("Complétez votre profil.")?;
+            let (bag, gear) = read_pack(v)?;
+            let (_, _, path) = self
+                .discover_profile_at(index)
+                .ok_or("Relief en cours de chargement.")?;
+            let mut rt = realiste_for_with(&profile, &bag, &gear);
+            rt.control.set_intensity(intensity(v, 65));
+            let (sunset_unix_s, start_unix_s) = self.sortie_sun();
+            let setup = Setup {
+                start_unix_s,
+                sunset_unix_s,
+                weather: self.sim_weather(None, start_unix_s),
+                plan_g_h: pyren3d_terrain::physio::sac::autoplay_plan_g_h(
+                    &Params::v1().alimentation,
+                    bag.carbs_g(),
+                    Some(duration),
+                    bag.has_multi(),
+                ),
+                ..Setup::default()
+            };
+            self.discover.forecast = Some(GhostRun::with_refuges(
+                rt,
+                path,
+                setup,
+                self.refuge_sites(),
+                crate::sac::au_refuge().articles,
+            ));
+            return self.forecast_step(None);
+        }
+        if action != "launch" {
+            return Err("Action inconnue.");
+        }
+        if crate::profil::active_profile().is_none() {
+            return Err("Complétez votre profil pour simuler cette course.");
+        }
+        if v["version"].as_u64() != Some(crate::sac::version()) {
+            return Err("Votre sac a changé. Rechargez-le avant de partir.");
+        }
+        let (bag, gear) = read_pack(v)?;
+        if self.discover_route_start(index).is_none() || self.discover_profile_at(index).is_none() {
+            return Err("Le relief est encore en chargement.");
+        }
+        let speed = v["speed"].as_f64().unwrap_or(10.);
+        crate::sac::pack_course(bag, gear);
+        self.discover_resume(key);
+        if !self.trail_realiste_active() {
+            return Err("Départ impossible. Vérifiez le profil.");
+        }
+        self.sortie.mult_index = multiplier_index(&Params::v1().sortie, speed);
+        self.sortie.gestion = if v["ask"].as_bool() == Some(true) {
+            Gestion::Ask
+        } else {
+            Gestion::Auto
+        };
+        if let Some(run) = self.trail_run_mut() {
+            run.rt.control.set_intensity(intensity(v, 65));
+        }
+        self.course_close();
+        self.sortie_key(TrailKey::Autoplay);
+        Ok(json!({"started":self.trail_run().is_some_and(|r|r.started())}))
+    }
+
+    // Bound the work per animation frame even on long or steep routes.
+    fn forecast_step(&mut self, from: Option<u32>) -> Reply {
+        let ghost = self
+            .discover
+            .forecast
+            .as_mut()
+            .ok_or("Projection interrompue.")?;
+        let start = now_ms();
+        while !ghost.run(128) {
+            if now_ms() - start > 6. {
+                return Ok(json!({"waiting":true}));
+            }
+        }
+        let s = &ghost.sortie;
+        let mut events = Vec::new();
+        for e in s.events.iter().filter(|e| from.is_none_or(|t| e.t_s > t)) {
+            let category = match &e.kind {
+                EventKind::Drink { .. }
+                | EventKind::Refill { .. }
+                | EventKind::RefugeWater { .. } => "water",
+                EventKind::Eat { .. } | EventKind::RefugeSupply { .. } => "food",
+                EventKind::Meteo(_) | EventKind::Cold => "weather",
+                EventKind::Layer { .. } | EventKind::Gesture { .. } => "gear",
+                EventKind::Alert(_) => "warning",
+                EventKind::Arrival => "finish",
+                _ => continue,
+            };
+            let (text, code) = if let EventKind::Alert(kind) = e.kind {
+                let text = match kind {
+                    pyren3d_terrain::sortie::sim::AlertKind::GearMissing { .. } => s
+                        .gear_stop
+                        .map(|block| block.cause())
+                        .unwrap_or_else(|| alert_question(kind).to_string()),
+                    _ => alert_question(kind).to_string(),
+                };
+                (text, kind.key())
+            } else {
+                (event_label(&e.kind).unwrap_or_default(), "")
+            };
+            let sample = s.samples.get(e.t_s.saturating_sub(1) as usize);
+            let d = if e.t_s == 0 {
+                0.
+            } else {
+                sample.map_or(s.cursor_d, |q| q.d)
+            };
+            events.push(json!({"kind":category,"code":code,"text":text,"seconds":e.t_s,"m":d}));
+        }
+        let q = s.samples.last();
+        let weather = from.map(|start| hud::forecast_weather(s, start));
+        let (sum, n) = s
+            .samples
+            .iter()
+            .skip(from.unwrap_or(0) as usize)
+            .filter(|q| q.moving)
+            .fold((0., 0usize), |(sum, n), q| {
+                (sum + hud::effort(s, q.hr), n + 1)
+            });
+        let mean = sum / n.max(1) as f64;
+        let reply = json!({"weather":weather,"events":events,"seconds":s.clock_s,"arrived":s.arrived && !s.partial,
+            "distance":s.cursor_d, "plan":s.setup.plan_g_h,
+            "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
+            "energy":q.map_or(100.,|q|q.glycogen_frac*100.),
+            "mean":mean,"zone":s.rt.engine.zones.zone(mean)});
+        self.discover.forecast = None;
+        Ok(reply)
+    }
+
+    fn course_routes(&self) -> Reply {
+        let d = &self.discover;
+        let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
+        let starts = net
+            .starts
+            .iter()
+            .map(|&i| {
+                let p = &net.places[i];
+                let n = net.graph.nodes[net.node_of(i).expect("a start is anchored")];
+                json!({"id":p.id,"name":p.name,"type":p.kind.key(),"x":n.x,"y":n.y})
+            })
+            .collect::<Vec<_>>();
+        let places=net.destinations.iter().enumerate().map(|(id,p)|{
+            let n=net.graph.nodes[p.node];
+            json!({"id":id,"name":p.name,"kind":p.kind.key(),"x":n.x.round(),"y":n.y.round(),"alt":p.altitude_m})
+        }).collect::<Vec<_>>();
+        let routes=d.routes.iter().enumerate().map(|(index,r)|{
+            let gear=d.gear.get(index);
+            let refs=d.refuges.get(index);
+            json!({"index":index,"key":route_key(r),"name":r.name,"dest":r.dest_name,"custom":r.id==usize::MAX,
+            "kind":r.kind.key(),"type":r.kind.label(),"target":r.dest_kind.key(),
+            "m":r.distance_m.round(),"up":r.ascent_m.round(),"down":r.descent_m.round(),"max":r.max_altitude_m.round(),
+            "seconds":r.time.seconds.round(),"source":r.time.source.key(),"grade":r.difficulty.grade().unwrap_or("NC"),
+            "water":d.water.get(index).map_or(0, |w|w.points),"uncertain":d.water.get(index).map_or(0,|w|w.non_guaranteed),
+            "refuges":refs.map(|r|&r.open),"unverified":refs.map(|r|&r.unverified),
+            "needs":gear.map(|g|g.missing_items(&MaterielSac::default()).iter().map(|i|i.key()).collect::<Vec<_>>()),
+            "warning":gear.and_then(|g|g.badge())})
+        }).collect::<Vec<_>>();
+        let start = match d.start {
+            Start::Place(i) => net.places[i].id.as_str(),
+            _ => "",
+        };
+        let p = self.layout.projection;
+        let grid = json!({"size":self.layout.root_size_m,
+            "lon":p.center_lon_deg,"lat":p.center_lat_deg,
+            "east":p.meters_per_deg_lon,"north":p.meters_per_deg_lat});
+        Ok(json!({"start":start,"starts":starts,"places":places,"routes":routes,"grid":grid}))
+    }
+}

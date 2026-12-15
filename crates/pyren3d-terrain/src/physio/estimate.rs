@@ -53,7 +53,6 @@ pub fn segments_from_profile(samples: &[(f64, f64)], m_tech: f64) -> Vec<Segment
 
 /// Moving time at the reference intensity over `segments`.
 pub fn estimate(engine: &Engine, segments: &[Segment], mods: &Modifiers) -> Estimate {
-    let effort = engine.reference_effort();
     let mut state = engine.start();
     let mut out = Estimate::default();
     for s in segments.iter().filter(|s| s.length_m > 0.0) {
@@ -63,6 +62,12 @@ pub fn estimate(engine: &Engine, segments: &[Segment], mods: &Modifiers) -> Esti
             m_tech: s.m_tech,
             moving: true,
         };
+        let effort = super::session::effort_for_zone(
+            engine,
+            engine.params.reference_zone as u8,
+            state.drift_load_s,
+            mods,
+        );
         let r = engine.instant(&state, effort, at, mods);
         let dt = s.length_m / r.speed_mps.max(1e-3);
         engine.advance(&mut state, &r, at, mods, dt);
@@ -102,7 +107,6 @@ pub fn estimate_with_intake(
     if !(intake_g_per_h > 0.0 && intake_g_per_h.is_finite()) {
         return estimate(engine, segments, mods);
     }
-    let effort = engine.reference_effort();
     let mut state = engine.start();
     let mut fed_g = state.glycogen_g;
     let mut out = Estimate::default();
@@ -114,6 +118,12 @@ pub fn estimate_with_intake(
             m_tech: s.m_tech,
             moving: true,
         };
+        let effort = super::session::effort_for_zone(
+            engine,
+            engine.params.reference_zone as u8,
+            state.drift_load_s,
+            mods,
+        );
         let r = engine.instant(&state, effort, at, mods);
         let dt = s.length_m / r.speed_mps.max(1e-3);
         let t0 = out.moving_s;

@@ -42,6 +42,8 @@
 //!
 //! Nothing here is ever broadcast by the multiplayer (US-24).
 
+pub mod aptitudes;
+pub mod athlete_ui;
 pub mod compare;
 pub mod estimate;
 pub mod hydratation;
@@ -50,6 +52,7 @@ pub mod materiel;
 pub mod materiel_ui;
 pub mod model;
 pub mod params;
+pub mod performance;
 pub mod points_eau;
 pub mod profile;
 #[cfg(test)]

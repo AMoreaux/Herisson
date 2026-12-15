@@ -154,6 +154,10 @@ pub enum AlertKind {
         item: usize,
     },
     AskDrink,
+    /// In interactive mode, one opportunity per wet spell.
+    AskShell {
+        index: usize,
+    },
     AskRefill {
         water: usize,
     },
@@ -219,6 +223,7 @@ impl AlertKind {
             AlertKind::Sunset => "coucher",
             AlertKind::AskEat { .. } => "manger",
             AlertKind::AskDrink => "boire",
+            AlertKind::AskShell { .. } => "impermeable",
             AlertKind::AskRefill { .. } => "remplir",
             AlertKind::AskLayer { .. } => "couche",
             AlertKind::TrackHidden => "trace-masquee",
@@ -615,6 +620,7 @@ struct Watch {
     /// asked again before this second.
     ask_eat_after: u32,
     ask_layer_after: u32,
+    shell_offered: bool,
     /// US-34: precarious at the previous step (freeze detection).
     precarious_was: Option<bool>,
     /// Last distance where the crampons / the piolet were of use.
@@ -698,7 +704,9 @@ impl Sortie {
     pub fn new(rt: Realiste, route: Option<RouteProfile>, setup: Setup) -> Self {
         let params = rt.engine.params;
         let mut rt = rt;
-        rt.control.set(setup.zone);
+        if rt.control.intensity.is_none() {
+            rt.control.set(setup.zone);
+        }
         rt.paused = false;
         Self {
             rt,
@@ -901,7 +909,9 @@ impl Sortie {
                     });
                 }
             }
-            AlertKind::AskLayer { index, .. } => self.layer(index, false),
+            AlertKind::AskLayer { index, .. } | AlertKind::AskShell { index } => {
+                self.layer(index, false)
+            }
             AlertKind::SouffleTwice => self.rt.control.down(),
             AlertKind::GearMissing {
                 missing,
@@ -1199,6 +1209,22 @@ impl Sortie {
             ),
         };
         let altitude = here[2];
+        self.rt.hands_required = self.rt.control.intensity.is_some()
+            && matches!(
+                difficulty,
+                Some(crate::Difficulty::T5 | crate::Difficulty::T6)
+            );
+        if self.rt.hands_required {
+            self.watch.batons_done = false;
+            if self
+                .rt
+                .gear
+                .as_ref()
+                .is_some_and(|g| g.equip.batons && !g.busy())
+            {
+                let _ = self.gear_gesture(&[Gesture::RangerBatons], true);
+            }
+        }
         let mp = MeteoParams::v1();
         // The weather at this simulated instant (fixed at the start). US-35:
         // the series interpolated at the runner, with H and fresh snow.
@@ -1293,7 +1319,7 @@ impl Sortie {
                     m_tech: tech,
                     moving: true,
                 };
-                let (effort, _, _) = self.rt.effort(false);
+                let (effort, _, _) = self.rt.effort(boost);
                 let v = self.rt.speed(effort, probe).max(0.0);
                 let total = route.total_m();
                 let mut d1 = (self.cursor_d + v * dt).min(total);
@@ -1483,6 +1509,27 @@ impl Sortie {
                 }
             }
         }
+        // Offer rain protection after the route checks. Never replace a
+        // pending decision, start two stops or ask again within the same shower.
+        if !raining {
+            self.watch.shell_offered = false;
+        } else if self.auto
+            && self.setup.gestion == Gestion::Ask
+            && self.phase == Phase::Running
+            && !self.watch.shell_offered
+            && !self.rt.standing_still()
+        {
+            self.watch.shell_offered = true;
+            if let Some(index) = self
+                .rt
+                .thermal
+                .as_ref()
+                .filter(|t| !t.layers.iter().any(|l| l.worn && l.impermeable))
+                .and_then(|t| t.waterproof_packed())
+            {
+                self.alert(AlertKind::AskShell { index }, &mut out);
+            }
+        }
         // The ghost's longest run.
         if self.setup.ghost && f64::from(self.clock_s) >= p.fantome.duree_max_s && !out.arrived {
             self.partial = true;
@@ -1635,7 +1682,7 @@ impl Sortie {
             self.watch.piolet_use_d = d;
         }
         let mut todo: Option<Gesture> = None;
-        if !self.watch.batons_done {
+        if !self.watch.batons_done && !self.rt.hands_required {
             self.watch.batons_done = true;
             if sac.batons.emporte && !e.batons && !e.piolet {
                 todo = Some(Gesture::SortirBatons);
@@ -1647,7 +1694,7 @@ impl Sortie {
             && !self.need_ahead(h.sans_exigence_m, values, |n| n == Need::Piolet)
         {
             todo = Some(Gesture::RangerPiolet {
-                batons: sac.batons.emporte,
+                batons: sac.batons.emporte && !self.rt.hands_required,
             });
         }
         if todo.is_none()
@@ -1909,6 +1956,26 @@ impl Sortie {
         if drunk <= 0.0 {
             return Err(err.unwrap_or(crate::physio::hydratation::ERR_NO_CONTAINER));
         }
+        self.note_drink(drunk);
+        Ok(drunk)
+    }
+
+    /// One manual serving from a specific flask, including a partial last sip.
+    pub fn drink_unit(&mut self, index: usize) -> Result<f64, &'static str> {
+        if self.phase != Phase::Running || self.rt.paused {
+            return Err(crate::physio::hydratation::ERR_PAUSED);
+        }
+        let h = self
+            .rt
+            .hydration
+            .as_mut()
+            .ok_or(crate::physio::hydratation::ERR_NO_CONTAINER)?;
+        let drunk = h.drink_from(index, self.params.hydratation.gorgee_ml / 1_000.)?;
+        self.note_drink(drunk);
+        Ok(drunk)
+    }
+
+    fn note_drink(&mut self, drunk: f64) {
         self.watch.drink_mark_l = (self.watch.drink_mark_l + drunk).max(0.0);
         let every = sp(self.params).boire_toutes_s.max(1.0) as u32;
         self.watch.drink_offset_s = self.clock_s % every;
@@ -1916,7 +1983,6 @@ impl Sortie {
             l: drunk,
             auto: false,
         });
-        Ok(drunk)
     }
 
     /// US-37: the sweat loss since the last drink, L (the rail's hint).
@@ -2092,6 +2158,7 @@ pub fn realiste_for(
     let params = Params::v1();
     let engine = Engine::new(profile.athlete(params));
     let mut rt = Realiste::new(engine);
+    rt.profile = Some(profile.clone());
     let sweat = SweatProfile::of(params, Some(profile), &engine.zones);
     equip(&mut rt, sweat, profile.mass_kg, sac);
     rt

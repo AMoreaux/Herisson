@@ -97,9 +97,27 @@ impl LoadProgress {
     }
 }
 
+/// Keep the preview below the search row. A tall menu scrolls within
+/// the remaining space instead of moving the top past its lower bound.
+pub fn preview_top(requested: f64, height: f64, bar_top: f64) -> f64 {
+    const MIN_TOP: f64 = 56.0;
+    requested.clamp(MIN_TOP, (bar_top - height - 12.0).max(MIN_TOP))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_larger_than_the_available_space() {
+        for limit in [55.99, 56.0, 56.01] {
+            let top = preview_top(90., 300., 312. + limit);
+            assert!((top - limit.max(56.)).abs() < 1e-8);
+        }
+        assert_eq!(preview_top(-1., 316.34, 247.55), 56.);
+        assert_eq!(preview_top(72., 402.34, 427.55), 56.);
+        assert_eq!(preview_top(72., 210., 427.55), 72.);
+    }
 
     #[test]
     fn startup_batch_shows_and_reaches_one() {

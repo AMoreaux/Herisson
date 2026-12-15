@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pyrénées 3D — Maladeta</title>
     <style>
       html, body {
@@ -70,20 +71,42 @@
     <link data-trunk rel="css" href="sortie.css" />
     <link data-trunk rel="css" href="destination.css" />
     <link data-trunk rel="css" href="ux.css" />
+    <link data-trunk rel="copy-file" href="course.css" />
+    <link data-trunk rel="copy-file" href="course.js" />
+    <link data-trunk rel="copy-file" href="course-map.js" />
+    <link rel="stylesheet" href="course.css" />
+    <link data-trunk rel="copy-file" href="hud.css" />
+    <link data-trunk rel="copy-file" href="hud.js" />
+    <link rel="stylesheet" href="hud.css" />
+    <link data-trunk rel="css" href="mobile.css" />
+    <link data-trunk rel="copy-file" href="startup.js" />
     <link data-trunk rel="copy-file" href="auth.js" />
-    <script type="module" src="auth.js"></script>
     <link data-trunk rel="copy-file" href="multiplayer.js" />
-    <script type="module" src="multiplayer.js"></script>
     <link data-trunk rel="copy-file" href="profil.js" />
-    <script type="module" src="profil.js"></script>
     <link data-trunk rel="copy-file" href="sac.js" />
-    <script type="module" src="sac.js"></script>
     <link data-trunk rel="copy-file" href="ux.js" />
-    <script type="module" src="ux.js"></script>
     <link data-trunk rel="copy-dir" href="assets" />
     <link data-trunk rel="copy-dir" href="donnees" />
   </head>
-  <body>
+  <body hidden>
+    <template id="mobile-screen">
+      <main class="mobile">
+        <div class="mobile-content">
+          <div class="mobile-brand">Pyrénées <span>3D</span></div>
+          <h1>Rendez-vous sur ordinateur</h1>
+          <p>Pour explorer le massif de la Maladeta en 3D, ouvrez ce lien sur un ordinateur avec un clavier et une souris.</p>
+          <button type="button" id="copy-link">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="8" y="8" width="13" height="13" rx="3" />
+              <path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2" />
+            </svg>
+            Copier le lien
+          </button>
+          <div role="status" id="copy-status"></div>
+          <input id="site-link" type="url" aria-label="Lien à copier" readonly hidden />
+        </div>
+      </main>
+    </template>
     <canvas id="viewport"></canvas>
     <svg id="leaders" xmlns="http://www.w3.org/2000/svg"></svg>
     <div id="photo-pins"></div>
@@ -222,10 +245,11 @@
       <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <button type="button" id="help-close" class="help-close" data-action="close-help" aria-label="Fermer les commandes">×</button>
         <h2 id="help-title" class="help-title">Commandes</h2>
+        <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
         <p class="help-mode help-carte">Mode <strong>Carte</strong> (par défaut)</p>
         <p class="help-mode help-vol">Mode <strong>Vol libre</strong></p>
         <p class="help-mode help-sol">Mode <strong>Au sol</strong></p>
-        <p class="help-mode help-trail">Mode <strong>Trail</strong> · Rejeu, Course libre ou Réaliste (J / K zone, Maj relance, Espace pause)</p>
+        <p class="help-mode help-trail">Mode <strong>Trail</strong> · Rejeu, Course libre ou Réaliste (J / K intensité, Maj relance, Espace pause)</p>
         <dl class="help-list help-carte">
           <dt>Glisser</dt><dd>Déplacer la carte</dd>
           <dt>Glisser clic droit · Maj + glisser</dt><dd>Tourner et incliner autour du point saisi (8° à 80° de la verticale)</dd>
@@ -257,8 +281,8 @@
           <dt>← / → · Début</dt><dd>Rejeu : reculer ou avancer de 1 % · revenir au départ</dd>
           <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Course libre : courir (Maj : plus vite, × 1,5)</dd>
           <dt>I</dt><dd>Course libre : accrochage aux sentiers</dd>
-          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Réaliste : courir à l’allure du modèle (profil coureur), à l’effort de la zone choisie</dd>
-          <dt>J / K · Maj</dt><dd>Réaliste : zone de FC −1 / +1 (Z1 à Z5) · relance +1 zone, souffle permettant</dd>
+          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Réaliste : courir à l’allure du modèle (profil coureur), selon l’intensité choisie</dd>
+          <dt>J / K · Maj</dt><dd>Réaliste : intensité −1 / +1 point · relance de 10 points si le souffle le permet</dd>
           <dt>Espace · U</dt><dd>Réaliste : pause (temps physiologique figé) · masquer les jauges</dd>
           <dt>O · Boire · Remplir</dt><dd>Réaliste : dans le Sac, une gorgée (150 ml) · remplir à 15 m d’un point d’eau (gouttes bleues à moins de 500 m ; 20 s par contenant). Une source sans tag de potabilité : « potabilité non garantie » ; à traiter ou filtrer dans la réalité. Électrolytes et hyponatrémie hors périmètre.</dd>
           <dt>O · Mettre · Retirer</dt><dd>Réaliste : dans le Sac, une couche de vêtement (30 s d’arrêt, une à la fois). Isolation portée comparée à l’IREQ (ISO 11079) au métabolisme du moment : froid, le Souffle se recharge 30 % moins vite (FC et plafond inchangés) et « Vous avez froid » ; trop couvert, plus de sueur. Pluie : une couche non imperméable perd la moitié de son isolation sans veste imperméable portée. clo indicatifs, à confirmer (ISO 9920). Les vêtements ne changent pas la couleur de tenue vue par les autres.</dd>
@@ -272,15 +296,19 @@
           <dt>Y</dt><dd>Lancer l’autoplay : la destination cliquée en priorité, sinon l’itinéraire (Découvrir), sinon la trace active (T) · reprendre la main</dd>
           <dt>X</dt><dd>Terminer la sortie (confirmation ; X une seconde fois termine)</dd>
           <dt>Espace</dt><dd>Pause ou reprise, en manuel comme en autoplay</dd>
-          <dt>J / K</dt><dd>Autoplay : multiplicateur ×1 à ×50 · en manuel : zone de FC</dd>
+          <dt>J / K</dt><dd>Ajuster l’intensité de 1 point en vue immersive. La vitesse de simulation se règle à côté du chrono.</dd>
           <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Pendant l’autoplay : reprendre la main à ×1 (destination gardée, recalculée à la reprise)</dd>
-          <dt>Actions</dt><dd>Rail à droite du dock : Boire, Manger, Vêtement, Crampons, Piolet, Bâtons, Ravitailler (un arrêt à la fois ; clic sur l’arrêt en cours pour l’annuler) · curseur d’effort Z1 à Z5 et Relance dans le dock. Aucune touche nouvelle.</dd>
+          <dt>Effort réel</dt><dd>Part de la réserve cardiaque utilisée. La zone suit les seuils du profil et évolue progressivement avec l’effort.</dd>
+          <dt>Tab</dt><dd>Depuis le terrain, ouvrir la stratégie en pause. Échap pour revenir.</dd>
+          <dt>B</dt><dd>Afficher les actions du sac de course.</dd>
+          <dt>Actions</dt><dd>Choisir sa flasque et sa portion, changer de couche ou de matériel. Les changements demandent un arrêt. Reprendre la course avant d’agir en pause manuelle.</dd>
         </dl>
         <p class="help-mode help-trail help-mat">Matériel (US-34) : sur la neige, la glace et le sol gelé, le modèle lit la plus grande pente du terrain θ (MNT lissé sur 25&#8239;m). Glacier au-delà de 10°, neige gelée au-delà de 15°, neige au-delà de 30° : crampons requis ; au-delà de 30° (glacier, gelé) ou 40° (neige) : crampons et piolet ; sinon le pas est refusé (demi-tour possible). Les névés du modèle suivent toujours la règle Relief (altitude, pente, exposition, concavités), même quand l’habillage Photo ou Mélange dessine d’autres névés : la ligne d’état dit ce que le modèle voit (« névé (modèle) · 28° »). Chausser 2&#8239;min, déchausser 1&#8239;min, piolet et bâtons 15&#8239;s, immobiles : boutons du Sac et de la pastille, aucune touche. Seuils et durées : hypothèses designer.</p>
         <dl class="help-list help-all">
           <dt>G</dt><dd>Mode suivant : Carte → Vol → Au sol → Trail</dd>
           <dt>R</dt><dd>Mode Trail : entrer, ou revenir au mode précédent</dd>
           <dt>1 · 2 · 3 · 4</dt><dd>Carte · Vol · Au sol · Trail (dans l’ordre de la barre des modes)</dd>
+          <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
           <dt>T</dt><dd>Traces et photos</dd>
           <dt>P</dt><dd>Ouvrir ou fermer la liste des joueurs</dd>
@@ -306,7 +334,7 @@
         <p class="dz-title">Déposez vos traces GPX ou vos photos</p>
         <p class="dz-sub">Traces drapées sur le relief · photos placées par leur GPS EXIF</p>
         <p class="dz-sub">Gardées en local dans ce navigateur (pas encore de compte)</p>
-        <p class="dz-limits">GPX : 20 Mo max · Photos JPEG, PNG, WebP : 25 Mo max, 200 au plus · emprise 0,50–0,73° E, 42,57–42,71° N</p>
+        <p class="dz-limits">GPX : 20 Mo max · Photos JPEG, PNG, WebP : 25 Mo max, 200 au plus · emprise 0,50–0,73° E, 42,57–42,75° N</p>
         <span id="drop-count" class="dz-count" hidden></span>
       </div>
     </div>
@@ -371,6 +399,10 @@
             <p class="hb-meteo-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></p>
           </div>
         </div>
+        <div class="effort-setting">
+          <label><input id="target-vo2" type="checkbox" aria-describedby="effort-note" /> Utiliser la VO₂ pour les estimations de référence</label>
+          <p id="effort-note">Ce réglage concerne les estimations par zone et les fantômes. En course, règle ton intensité de la marche douce (0 %) à l’effort maximal (100 %).</p>
+        </div>
         <div id="relief-detail" role="group" aria-labelledby="relief-title" lang="fr">
           <div class="rd-head">
             <label id="relief-title" for="relief-range" class="rd-title">Détail du relief</label>
@@ -381,6 +413,7 @@
           <div class="rd-ticks" aria-hidden="true"><span>Économe</span><span>Équilibré</span><span>Détaillé</span><span>Maximal</span></div>
           <p id="relief-note" class="rd-note"></p>
         </div>
+        <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
       </div>
     </aside>
     <div id="veg-announce" role="status" aria-live="polite" lang="fr" hidden></div>
@@ -396,9 +429,18 @@
         <li><span class="wc-k">Double-clic</span><span class="wc-d">voler jusqu’au point</span></li>
       </ul>
       <div class="wc-foot">
-        <button type="button" class="wc-link" data-action="welcome-help">Toutes les commandes <kbd>?</kbd></button>
-        <button type="button" class="wc-go" data-action="welcome-go">C’est parti</button>
+        <button type="button" class="wc-link" data-action="welcome-go">Passer</button>
+        <button type="button" class="wc-go" data-tour-start>Faire le tour (5 étapes)</button>
       </div>
+    </section>
+    <button id="course-open" type="button" hidden>Créer une course</button>
+    <main id="course" hidden lang="fr" aria-label="Préparer une course"></main>
+    <div id="tour-ring" hidden></div>
+    <section id="tour" role="dialog" lang="fr" aria-describedby="tour-copy" hidden>
+      <header><span id="tour-count"></span><button type="button" id="tour-skip">Passer</button></header>
+      <h2 id="tour-title" aria-live="polite"></h2>
+      <p id="tour-copy"></p>
+      <footer><button type="button" id="tour-prev">Précédent</button><button type="button" id="tour-next">Suivant</button></footer>
     </section>
     <div id="status">Chargement du relief de la Maladeta…</div>
     <div id="credits">

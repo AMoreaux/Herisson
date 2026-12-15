@@ -1,0 +1,130 @@
+//! Shared, read-only view of the profile in the editor and the live HUD.
+//! Only typed numbers and static labels enter the markup.
+use super::{
+    aptitudes::Aptitudes,
+    hydratation::SweatProfile,
+    model::Zones,
+    params::Params,
+    profile::{format_number as num, format_pace_input, Profile},
+};
+use std::fmt::Write;
+
+pub fn card(p: &Profile) -> String {
+    let params = Params::v1();
+    let zones = Zones::new(params, p.threshold_fcr(params));
+    let sweat = SweatProfile::of(params, Some(p), &zones);
+    let mut html = String::from(r#"<div class="ath-card"><div class="ath-metrics">"#);
+    let measured = |estimated| if estimated { " · estimée" } else { "" };
+    let threshold = match (p.threshold_hr, p.threshold_pace_s_per_km) {
+        (Some(t), _) => format!("{} bpm", num(t)),
+        (_, Some(t)) => format!("{} /km", format_pace_input(t)),
+        _ => "Par défaut".into(),
+    };
+    for (name, value, unit) in [
+        (
+            "VO₂max",
+            num(p.vo2max),
+            format!("ml/kg/min{}", measured(p.vo2max_estimated)),
+        ),
+        ("FC au repos", num(p.hr_rest), "bpm".into()),
+        (
+            "FC max",
+            num(p.hr_max),
+            format!("bpm{}", measured(p.hr_max_estimated)),
+        ),
+    ] {
+        let _ = write!(
+            html,
+            r#"<div><span>{name}</span><strong>{value}</strong><small>{unit}</small></div>"#
+        );
+    }
+    html.push_str(r#"</div><div class="ath-grid"><section><h3>Physiologie</h3>"#);
+    for (label, value) in [
+        ("Masse", format!("{} kg", num(p.mass_kg))),
+        (
+            "Âge",
+            p.age
+                .map_or_else(|| "Non renseigné".into(), |age| format!("{} ans", num(age))),
+        ),
+        ("Seuil", threshold),
+        (
+            "Glycogène au départ",
+            format!("{} g", num(p.glycogen0_g(params))),
+        ),
+        (
+            "Sudation",
+            format!(
+                "{} L/h{}",
+                num(sweat.rate_l_h),
+                if sweat.measured { "" } else { " · estimée" }
+            ),
+        ),
+        (
+            "Référence",
+            format!("{} °C · Z{}", num(sweat.ref_temp_c), sweat.ref_zone),
+        ),
+    ] {
+        let _ = write!(
+            html,
+            r#"<div class="ath-line"><span>{label}</span><b>{value}</b></div>"#
+        );
+    }
+    html.push_str(r#"<h3>Zones cardiaques <small>bpm</small></h3>"#);
+    for (i, pair) in zones.bounds.windows(2).take(5).enumerate() {
+        let bpm = |v: f64| p.hr_rest + (p.hr_max - p.hr_rest) * v;
+        let _ = write!(
+            html,
+            r#"<div class="ath-line ath-zone"><span>Z{} · {}</span><b>{:.0} à {:.0}</b></div>"#,
+            i + 1,
+            ["Récupération", "Endurance", "Tempo", "Seuil", "VO₂max"][i],
+            bpm(pair[0]),
+            bpm(pair[1])
+        );
+    }
+    html.push_str(r#"</section><section><h3>Aptitudes trail <small>sur 5</small></h3>"#);
+    for (_, label, hint, level) in p.aptitudes.rows() {
+        let _ = write!(
+            html,
+            r#"<div class="ath-line ath-rating" title="{hint}" data-rating="{level}"><span>{label}</span><i><i style="width:{}%"></i></i><b>{level}</b></div>"#,
+            level * 20
+        );
+    }
+    html.push_str(r#"<div class="ath-legend"><span>Point fort</span><span>Standard</span><span>À travailler</span></div></section></div></div>"#);
+    html
+}
+
+pub fn controls(a: Aptitudes) -> String {
+    let mut html = String::from(
+        r#"<div class="ath-intro"><span>Estime ton niveau actuel. Chaque réglage agit sur la simulation.</span><button type="button" class="pf-link" data-pf="neutral">Tout remettre à 3</button></div><div class="ath-scale"><span>1 · À travailler</span><span>3 · Standard</span><span>5 · Point fort</span></div>"#,
+    );
+    for (key, label, hint, level) in a.rows() {
+        let _ = write!(
+            html,
+            r#"<div class="ath-adjust"><div><label for="pf-skill-{key}">{label}</label><small id="pf-hint-{key}">{hint}</small></div><input type="range" min="1" max="5" step="1" value="{level}" id="pf-skill-{key}" data-apt="{key}" aria-describedby="pf-hint-{key}"><output id="pf-level-{key}" for="pf-skill-{key}">{level}/5</output></div>"#
+        );
+    }
+    html
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn athlete_card_read_only_and_all_adjustments_are_labeled() {
+        let mut p = crate::physio::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        p.aptitudes.poles = 5;
+        let html = card(&p);
+        assert!(!html.contains("<input") && !html.contains("<button"));
+        assert_eq!(html.matches("ath-line ath-zone").count(), 5);
+        assert!(html.contains("Maîtrise des bâtons") && html.contains("data-rating=\"5\""));
+        let fields = controls(p.aptitudes);
+        for (key, label, hint, _) in p.aptitudes.rows() {
+            assert!(html.contains(label));
+            assert!(fields.contains(hint));
+            assert!(fields.contains(&format!("for=\"pf-skill-{key}\"")));
+            assert!(fields.contains(&format!("id=\"pf-skill-{key}\"")));
+        }
+    }
+}

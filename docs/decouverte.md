@@ -38,7 +38,28 @@ multiplayer channel (US-24).
 | Lakes | OSM named `natural=water` (lake, reservoir, pond, lagoon, basin; no rivers), outer ring simplified at 6 m (destination, anchored on the nearest trail of the shore) |
 | Current position | the runner (Trail), the walker (Au sol), else the point at the centre of the view |
 
-The extract (75 cols, 88 car parks, 83 lakes, 74 KB) is built from the same
+The extension to 42.75° N uses the OSM map extract of 15 December 2026.
+The Hospice de France is both a refuge (way 63820853) and a neighbouring
+car park (way 34983460, named after locality node 410941806). The latter
+represents the four parking areas. Open `/?depart=parking:way/34983460#course`
+to select it directly. The `depart` parameter accepts any start id or name.
+Neither the Hospice nor Maupas has a verified opening schedule in the simulator.
+
+The additional 344 line features include footpaths, tracks, hiking route
+members and the public approaches to the Hospice. They exclude explicitly
+private or prohibited paths. Ways crossing the new outer edge are split
+to avoid shortcuts across unmapped land. The two hiking relations 5982370
+and 5985464 retain all their member ways.
+
+To rebuild the summit catalogue, combine the two OSM snapshots by node id.
+
+```sh
+mkdir -p data/cache
+jq -s '{elements: (map(.elements) | add | unique_by(.id))}' data/sources/*natural-peak*.json > data/cache/peaks.json
+cargo run -p pyren3d-dem -- peaks --overpass data/cache/peaks.json
+```
+
+The extract (82 cols, 104 car parks, 98 lakes, 84 KB) is built from the same
 raw OSM `/api/0.6/map` downloads as the trails (US-19) and the areas
 (US-21):
 
@@ -97,18 +118,16 @@ route that has some).
   km/h over the same segments (5,04 km/h on the flat). The list says
   « Estimation générique (Tobler) — créez votre profil pour un temps
   personnalisé » with « Créer mon profil » (the US-25 form).
-- Consistency with the Réaliste (same engine): a run at constant Z2 without
-  stops is within 1 % of the estimate at 1 h and 3 % at 2 h 10. Beyond, the
-  US-26 zone control lowers the effort as the displayed HR drifts (+5 % per
-  100 min after 15 min) while the US-25 estimate keeps the reference effort,
-  so the run is slower: 5 % at about 2 h 50, 7 to 8 % at 4 h
-  (`long_routes_drift_beyond_5_percent`).
-- **Known limit:** the page's rule « le temps réalisé en Réaliste à effort
-  Z2 constant, sans arrêt, doit s'écarter de moins de 5 % de l'estimé » is
-  met only for routes up to about **2 h 50** of estimated time. Beyond, the
-  Réaliste run is slower than the estimate by more than 5 % (about 7 to 8 %
-  at 4 h). The estimate is kept as the US-25 `physio::estimate`, unchanged
-  (PO decision: reuse the model); the gap is reported to the PO.
+- The estimate and the Réaliste share the zone controller. By default,
+  the Z2 target compensates heart-rate drift at each segment. With VO₂
+  control enabled in Réglages, the target stays at the midpoint of the
+  oxygen reserve zone. Choose before entering Réaliste. The choice applies
+  to discovery, the run and its ghost for this page session.
+- The regression tests compare steady Z2 moving time with a simulation
+  at 0.1 s intervals. The tolerance is 5% on 10, 20 and 40 km, including
+  both control modes on 40 km. A separate test uses one-second autoplay
+  on flat T1 terrain at all three distances in both modes. Stops, different
+  gear and changing weather can still affect a real session.
 
 ## Filters and sort
 

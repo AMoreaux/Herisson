@@ -101,6 +101,16 @@
       "osm_id": "way/188469292",
       "nom": "Refugi dera Artiga de Lin",
       "raison": "Aucune période de gardiennage publiée sur le site officiel artigadelin.com (consulté le 12 déc. 2026) ; pyrenees-refuges.com indique seulement « gardé l'été », sans dates. → « Ouverture non vérifiée »."
+    },
+    {
+      "osm_id": "way/63820853",
+      "nom": "Hospice de France",
+      "raison": "Périodes de gardiennage non vérifiées."
+    },
+    {
+      "osm_id": "node/11190742937",
+      "nom": "Refuge de Maupas",
+      "raison": "Périodes de gardiennage non vérifiées."
     }
   ]
 }

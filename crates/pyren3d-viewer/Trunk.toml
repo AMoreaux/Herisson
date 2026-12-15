@@ -2,6 +2,15 @@
 target = "index.html"
 dist = "dist"
 
+# Only preload the device check. The desktop path fetches JS and WASM together.
+pattern_preload = '<link rel="modulepreload" href="{base}startup.js">'
+pattern_script = """
+<script type="module">
+  import { start } from "{base}startup.js";
+  await start("{base}{js}", "{base}{wasm}");
+</script>
+"""
+
 # Copy a generated quadtree into the site when one exists. `trunk build` still
 # succeeds before the CLI has been run; the viewer then explains how to make it.
 [[hooks]]

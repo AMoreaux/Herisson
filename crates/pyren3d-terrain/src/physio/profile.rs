@@ -82,6 +82,8 @@ impl Carbs {
 /// A complete, valid profile.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
+    #[serde(default)]
+    pub aptitudes: super::aptitudes::Aptitudes,
     pub mass_kg: f64,
     /// Measured on the plain (0 m).
     pub vo2max: f64,
@@ -224,6 +226,7 @@ pub enum ThresholdKind {
 /// « Normal ».
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Draft {
+    pub aptitudes: super::aptitudes::Aptitudes,
     pub mass: String,
     pub vo2max: String,
     pub hr_max: String,
@@ -333,6 +336,7 @@ impl Draft {
             _ => (ThresholdKind::Hr, String::new()),
         };
         Self {
+            aptitudes: p.aptitudes.checked(),
             mass: format_number(p.mass_kg),
             vo2max: format_number(p.vo2max),
             hr_max: format_number(p.hr_max),
@@ -665,6 +669,7 @@ impl Draft {
         }
         match (mass, vo2max, hr_max, hr_rest) {
             (Some(mass_kg), Some(vo2max), Some(hr_max), Some(hr_rest)) => Ok(Profile {
+                aptitudes: self.aptitudes.checked(),
                 mass_kg,
                 vo2max,
                 hr_max,
@@ -697,6 +702,8 @@ pub const SWEAT_COLUMNS: [&str; 3] = ["sweat_rate_l_h", "sweat_ref_temp_c", "swe
 /// consent (`consent_at`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProfilPhysioRow {
+    #[serde(default)]
+    pub aptitudes: super::aptitudes::Aptitudes,
     pub user_id: String,
     pub mass_kg: f64,
     pub vo2max: f64,
@@ -740,6 +747,7 @@ pub fn iso_utc(ms: f64) -> String {
 impl ProfilPhysioRow {
     pub fn new(user_id: &str, p: &Profile, consent_at_ms: f64) -> Self {
         Self {
+            aptitudes: p.aptitudes,
             user_id: user_id.to_string(),
             mass_kg: p.mass_kg,
             vo2max: p.vo2max,
@@ -781,6 +789,7 @@ impl ProfilPhysioRow {
         let row: ProfilPhysioRow = serde_json::from_value(value.clone()).ok()?;
         let consent = crate::account::parse_timestamp_ms(&row.consent_at)?;
         let profile = Profile {
+            aptitudes: row.aptitudes,
             mass_kg: row.mass_kg,
             vo2max: row.vo2max,
             hr_max: row.hr_max,
@@ -804,6 +813,40 @@ impl ProfilPhysioRow {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn skills_round_trip_and_old_profiles_are_neutral() {
+        let mut p = draft().validate(true).unwrap();
+        p.aptitudes.climb = 5;
+        p.aptitudes.heat = 1;
+        assert_eq!(
+            Profile::from_local_json(&p.to_local_json()),
+            Some(p.clone())
+        );
+        let mut row = ProfilPhysioRow::new("runner", &p, 1_796_479_380_000.).to_json(true);
+        assert_eq!(ProfilPhysioRow::from_json(&row).unwrap().0, p);
+        row.as_object_mut().unwrap().remove("aptitudes");
+        assert_eq!(
+            ProfilPhysioRow::from_json(&row).unwrap().0.aptitudes,
+            Default::default()
+        );
+        let mut old = serde_json::to_value(&p).unwrap();
+        old.as_object_mut().unwrap().remove("aptitudes");
+        assert_eq!(
+            Profile::from_local_json(&old.to_string())
+                .unwrap()
+                .aptitudes,
+            Default::default()
+        );
+        old["aptitudes"] = serde_json::json!({"heat":0,"poles":6,"recovery":4});
+        let restored = Profile::from_local_json(&old.to_string())
+            .unwrap()
+            .aptitudes;
+        assert_eq!(
+            (restored.heat, restored.poles, restored.recovery),
+            (3, 3, 4)
+        );
+    }
 
     pub fn draft() -> Draft {
         Draft {
@@ -1106,7 +1149,8 @@ pub(crate) mod tests {
         // US-29: the sweat columns live in the later migration.
         let migration = concat!(
             include_str!("../../../../supabase/migrations/20261205110000_profil_physio.sql"),
-            include_str!("../../../../supabase/migrations/20261211200000_hydratation.sql")
+            include_str!("../../../../supabase/migrations/20261211200000_hydratation.sql"),
+            include_str!("../../../../supabase/migrations/20261215190000_aptitudes_trail.sql")
         );
         for key in value.as_object().unwrap().keys() {
             assert!(

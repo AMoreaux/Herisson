@@ -24,6 +24,30 @@ pub struct GhostRun {
 }
 
 impl GhostRun {
+    /// Project the remainder from a settled pause. Preserve the runner's
+    /// stock, fatigue, route cursor, weather history and pending stop times.
+    pub fn from_pause(run: &Sortie, zone: u8) -> Option<Self> {
+        if run.phase != Phase::Paused
+            || run.pending.is_some()
+            || !run.auto
+            || run.route.is_none()
+            || run.arrived
+            || run.partial
+        {
+            return None;
+        }
+        let mut sortie = run.clone();
+        sortie.setup.ghost = true;
+        sortie.setup.gestion = Gestion::Auto;
+        sortie.setup.zone = zone.clamp(1, 5);
+        sortie.rt.control.set(sortie.setup.zone);
+        sortie.resume(false);
+        Some(Self {
+            sortie,
+            done: false,
+        })
+    }
+
     /// From the start of `route`, with a copy of the Réaliste (its Sac
     /// loaded). The setup's gestion is forced to « Automatique ».
     pub fn new(rt: Realiste, route: RouteProfile, setup: Setup) -> Self {

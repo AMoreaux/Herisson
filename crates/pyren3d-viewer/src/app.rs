@@ -443,6 +443,7 @@ fn occlusion_matters(tier: Tier, distance: f32) -> bool {
 
 fn start_loop(app: App) {
     let state = Rc::new(RefCell::new(app));
+    app_discover::wire_course(&state);
     listen(&state);
     app_multiplayer::install_background(&state);
 
@@ -540,8 +541,25 @@ fn listen(state: &Rc<RefCell<App>>) {
                 return;
             }
         }
-        // « ? » (the Slash key, with or without Shift): the Commandes overlay.
-        if code == "Slash" {
+        if (plain && event.key() == "/")
+            || (code == "KeyK"
+                && (event.ctrl_key() || event.meta_key())
+                && !event.alt_key()
+                && !event.shift_key())
+        {
+            if !event.repeat()
+                && !crate::sortie::bilan_open()
+                && !keys.borrow().sortie_guard_open()
+                && !app_map::help_open()
+                && !crate::profil::is_open()
+                && !crate::sac::is_open()
+            {
+                event.prevent_default();
+                overlay::focus_search();
+            }
+            return;
+        }
+        if event.key() == "?" {
             if !event.repeat() && plain {
                 event.prevent_default();
                 if app_map::help_open() {
@@ -1108,6 +1126,11 @@ impl App {
         self.dest_frame(view_proj);
         self.sortie_paint();
         self.ux_frame();
+        // The full-screen planner still needs the terrain data, profile
+        // and weather. Skip the hidden 3D draw once the world is ready.
+        if self.presented && self.discover.planning {
+            return;
+        }
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         let meshes: Vec<(TileId, &GpuMesh)> = selected
             .iter()
@@ -1590,8 +1613,19 @@ impl Camera {
     }
 }
 
+// Index and heights share a cache revision because the new bounds
+// change the ground coordinates of every tile, including the fine levels.
+const TERRAIN_REVISION: &str = "4275";
+
+fn tile_url(id: TileId) -> String {
+    format!(
+        "tiles/{}/{}/{}.u16?v={TERRAIN_REVISION}",
+        id.level, id.x, id.y
+    )
+}
+
 async fn load_index() -> Result<TileIndex, String> {
-    let bytes = fetch_bytes("tiles/index.json").await?;
+    let bytes = fetch_bytes(&format!("tiles/index.json?v={TERRAIN_REVISION}")).await?;
     serde_json::from_slice(&bytes).map_err(|err| {
         format!("tiles/index.json is missing or invalid ({err}). Generate it with pyren3d-dem, then restart trunk serve.")
     })
@@ -1616,7 +1650,7 @@ async fn load_tiles(
     for chunk in ids.chunks(24) {
         let sample_count = (samples * samples) as usize;
         let futs = chunk.iter().copied().map(|id| async move {
-            let url = format!("tiles/{}/{}/{}.u16", id.level, id.x, id.y);
+            let url = tile_url(id);
             let bytes = fetch_bytes(&url).await?;
             let decoded =
                 decode_u16_le(&bytes, sample_count).map_err(|err| format!("{url}: {err}"))?;

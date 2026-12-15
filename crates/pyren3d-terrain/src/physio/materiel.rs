@@ -26,8 +26,8 @@
 //! * **Gestures** ([`GearRun`]): chausser 2 min, déchausser 1 min, piolet
 //!   and bâtons 15 s, all standing still (total time yes, moving time no).
 //!
-//! The bâtons have no effect on the cost (PO 34.1 A): only their mass
-//! counts; `materiel.batons.facteur_cout` stays 1,0 and unused. Nothing
+//! Pole mass always counts. In continuous mode, `performance` applies
+//! slope-dependent leverage and upper-body fatigue. Nothing
 //! here is ever broadcast by the multiplayer (US-24).
 
 use serde::{Deserialize, Serialize};

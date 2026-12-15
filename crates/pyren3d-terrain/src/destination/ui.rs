@@ -230,7 +230,14 @@ pub fn preview_markup(v: &Preview) -> String {
         let fiche = v
             .fiche
             .as_ref()
-            .map(|f| button("fiche", f, "", None))
+            .map(|f| {
+                [
+                    button("fiche", f, "", None),
+                    button("view", "Voir sur la carte", "", None),
+                    button("fly", "Quitter le Trail et y voler", "", None),
+                ]
+                .concat()
+            })
             .unwrap_or_default();
         body.push_str(&format!(
             r#"<div class="dc-menu" role="menu">{ghost}{fiche}<button type="button" class="dc-btn" data-dest="coords" title="{c}">Copier les coordonnées</button></div>"#,
@@ -302,8 +309,8 @@ pub struct SliderView<'a> {
     pub target: u8,
     pub relance: bool,
     pub actual: u8,
-    /// Bounds of each zone in bpm (« 128–141 »).
-    pub bpm: [String; 5],
+    /// Bounds of each zone including units.
+    pub bounds: [String; 5],
     /// Relance greyed (« Souffle en recharge (18 %) »: the text goes to
     /// the field `ef-rr`, the structure stays stable).
     pub relance_reason: Option<&'a str>,
@@ -319,13 +326,13 @@ pub fn slider_markup(v: &SliderView<'_>) -> String {
         let n = Notch::Zone(z);
         let on = !v.relance && v.target == z;
         notches.push_str(&format!(
-            r#"<button type="button" class="ef-n{on}{act}" id="rg-z{z}" data-ta="effort" data-v="{k}" style="--zc:{c}" aria-pressed="{on_b}" aria-label="Zone Z{z} · {bpm} bpm" title="Z{z} · {bpm} bpm"><span class="ef-l">Z{z}</span></button>"#,
+            r#"<button type="button" class="ef-n{on}{act}" id="rg-z{z}" data-ta="effort" data-v="{k}" style="--zc:{c}" aria-pressed="{on_b}" aria-label="Zone Z{z} · {bounds}" title="Z{z} · {bounds}"><span class="ef-l">Z{z}</span></button>"#,
             on = if on { " is-target" } else { "" },
             act = if v.actual == z { " is-actual" } else { "" },
             k = n.key(),
             c = zone_color(z),
             on_b = on,
-            bpm = esc(&v.bpm[usize::from(z) - 1]),
+            bounds = esc(&v.bounds[usize::from(z) - 1]),
         ));
     }
     let (rdis, rlabel) = match v.relance_reason {

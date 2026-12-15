@@ -797,6 +797,16 @@ fn clear_or_blur_search() {
     }
 }
 
+pub fn focus_search() {
+    if let Some(input) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| summit_input(&d))
+    {
+        let _ = input.focus();
+        input.select();
+    }
+}
+
 fn choose_peak(id: u64) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
@@ -813,6 +823,7 @@ fn choose_peak(id: u64) {
     };
     if let Some(input) = summit_input(&document) {
         input.set_value(&name);
+        let _ = input.blur();
         let _ = input.set_attribute("aria-expanded", "false");
     }
     if let Some(list) = document.get_element_by_id("summit-results") {
@@ -841,6 +852,7 @@ fn choose_refuge(id: &str) {
     };
     if let Some(input) = summit_input(&document) {
         input.set_value(&name);
+        let _ = input.blur();
         let _ = input.set_attribute("aria-expanded", "false");
     }
     if let Some(list) = document.get_element_by_id("summit-results") {

@@ -3,7 +3,7 @@
     0.5,
     42.57,
     0.73,
-    42.71
+    42.75
   ],
   "features": [
     {
@@ -777,7 +777,7 @@
         "ele_osm": 3133.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Punta de Literola",
+        "name_es": "Pointe de Litérole / Punta de Literola",
         "name_local": "Tuca de Lliterola",
         "tier": "D"
       },
@@ -819,7 +819,7 @@
         "ele_osm": 3122.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Pico Royo",
+        "name_es": "Pic Royo / Pico Royo",
         "name_local": "Tuca Roya de Lliterola",
         "tier": "D"
       },
@@ -903,7 +903,7 @@
         "ele_osm": 3109.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Pico de Maupás",
+        "name_es": "Pic de Maupas / Pico de Maupás",
         "name_local": "Tuca de Malpás",
         "tier": "D"
       },
@@ -924,7 +924,7 @@
         "ele_osm": 3107.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Pico de Crabioules Oriental",
+        "name_es": "Pic des Crabioules / Pico de Crabioules Oriental",
         "name_local": "Tuca de Crabioles",
         "tier": "D"
       },
@@ -1199,6 +1199,27 @@
         "ele_uiaa": null,
         "name_es": "Aguja Franqueville",
         "name_local": "Agulla de Franqueville",
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.515096,
+          42.713383
+        ],
+        "type": "Point"
+      },
+      "id": 1089570462,
+      "properties": {
+        "catalog": false,
+        "ele_display": 3060.0,
+        "ele_osm": 3060.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Grand Quayrat",
+        "name_local": null,
         "tier": "D"
       },
       "type": "Feature"
@@ -1848,8 +1869,8 @@
         "ele_osm": 2984.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Mall Barrat",
-        "name_local": "Mail Barrat",
+        "name_es": "Mail Barrat / Mall Barrat",
+        "name_local": null,
         "tier": "D"
       },
       "type": "Feature"
@@ -2163,7 +2184,7 @@
         "ele_osm": 2941.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Mall Plané",
+        "name_es": "Mail Planet / Mall Plané",
         "name_local": "Mall Planet",
         "tier": "D"
       },
@@ -2823,6 +2844,27 @@
     {
       "geometry": {
         "coordinates": [
+          0.518016,
+          42.722918
+        ],
+        "type": "Point"
+      },
+      "id": 2296094273,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2847.0,
+        "ele_osm": 2847.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Petit Quayrat",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
           0.587526,
           42.69462
         ],
@@ -2835,7 +2877,7 @@
         "ele_osm": 2846.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Mall Pintrat",
+        "name_es": "Mail Pintrat / Mall Pintrat",
         "name_local": "Tuca del Porto Viello de Gorgutes",
         "tier": "D"
       },
@@ -4209,6 +4251,27 @@
     {
       "geometry": {
         "coordinates": [
+          0.515059,
+          42.733624
+        ],
+        "type": "Point"
+      },
+      "id": 988137886,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2698.0,
+        "ele_osm": 2698.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Cap des Hounts secs",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
           0.679727,
           42.668594
         ],
@@ -4473,8 +4536,29 @@
         "ele_osm": 2676.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Pico de Sacroux",
-        "name_local": "Pic de Sacroux",
+        "name_es": "Pic de Sacroux / Pico de Sacroux",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.522303,
+          42.730725
+        ],
+        "type": "Point"
+      },
+      "id": 10219967914,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2676.0,
+        "ele_osm": 2676.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Faux Pic Sarnès",
+        "name_local": null,
         "tier": "D"
       },
       "type": "Feature"
@@ -5166,8 +5250,8 @@
         "ele_osm": 2622.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Pic de Pessó",
-        "name_local": "Pic de la Pesse",
+        "name_es": "Pic de la Pesse / Pic de Pessó",
+        "name_local": null,
         "tier": "D"
       },
       "type": "Feature"
@@ -5419,6 +5503,27 @@
         "ele_source": "osm",
         "ele_uiaa": null,
         "name_es": "Pico dels Bous",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.529015,
+          42.729749
+        ],
+        "type": "Point"
+      },
+      "id": 5705570259,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2600.0,
+        "ele_osm": 2600.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Pic Sarnès",
         "name_local": null,
         "tier": "D"
       },
@@ -5754,7 +5859,7 @@
         "ele_osm": 2558.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Pico de la Montañeta",
+        "name_es": "Pic de la Montagnette / Pico de la Montañeta",
         "name_local": "Tuca de la Montañeta",
         "tier": "D"
       },
@@ -5965,6 +6070,27 @@
         "ele_source": "osm",
         "ele_uiaa": null,
         "name_es": "",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.55418,
+          42.713954
+        ],
+        "type": "Point"
+      },
+      "id": 5707709830,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2541.0,
+        "ele_osm": 2541.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Tusse de Prat Long",
         "name_local": null,
         "tier": "D"
       },
@@ -6489,8 +6615,8 @@
         "ele_osm": 2489.0,
         "ele_source": "osm",
         "ele_uiaa": null,
-        "name_es": "Tuca de la Glera",
-        "name_local": "Pic de la Glère",
+        "name_es": "Pic de la Glère / Tuca de la Glera",
+        "name_local": null,
         "tier": "D"
       },
       "type": "Feature"
@@ -6939,6 +7065,27 @@
     {
       "geometry": {
         "coordinates": [
+          0.527787,
+          42.745541
+        ],
+        "type": "Point"
+      },
+      "id": 5705570261,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2436.0,
+        "ele_osm": 2436.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Pic de Suberscale",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
           0.522267,
           42.637073
         ],
@@ -6994,6 +7141,27 @@
         "ele_source": "osm",
         "ele_uiaa": null,
         "name_es": "",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.522222,
+          42.74347
+        ],
+        "type": "Point"
+      },
+      "id": 5705570260,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2424.0,
+        "ele_osm": 2424.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Pic de Coume Nère",
         "name_local": null,
         "tier": "D"
       },
@@ -7632,6 +7800,27 @@
     {
       "geometry": {
         "coordinates": [
+          0.696914,
+          42.718046
+        ],
+        "type": "Point"
+      },
+      "id": 988137875,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2269.0,
+        "ele_osm": 2269.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Entecada",
+        "name_local": "Era Entecada",
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
           0.564976,
           42.597975
         ],
@@ -7645,6 +7834,48 @@
         "ele_source": "osm",
         "ele_uiaa": null,
         "name_es": "Picalbo",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.689479,
+          42.720389
+        ],
+        "type": "Point"
+      },
+      "id": 7279824606,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2266.0,
+        "ele_osm": 2266.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Cap de Poilanèr",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.57902,
+          42.727
+        ],
+        "type": "Point"
+      },
+      "id": 1060153576,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2234.0,
+        "ele_osm": 2234.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Mont du Lys",
         "name_local": null,
         "tier": "D"
       },
@@ -7716,6 +7947,27 @@
     {
       "geometry": {
         "coordinates": [
+          0.680142,
+          42.72326
+        ],
+        "type": "Point"
+      },
+      "id": 3708331238,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2221.0,
+        "ele_osm": 2221.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Pic de Pouylané / Tuc de Poilanèr",
+        "name_local": "Tuc de Poilanèr",
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
           0.517089,
           42.628161
         ],
@@ -7729,6 +7981,27 @@
         "ele_source": "osm",
         "ele_uiaa": null,
         "name_es": "",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.685464,
+          42.72302
+        ],
+        "type": "Point"
+      },
+      "id": 3708918164,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2191.0,
+        "ele_osm": 2191.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Ròca dera Entecada",
         "name_local": null,
         "tier": "D"
       },
@@ -7800,6 +8073,27 @@
     {
       "geometry": {
         "coordinates": [
+          0.663337,
+          42.743701
+        ],
+        "type": "Point"
+      },
+      "id": 2098614304,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2161.0,
+        "ele_osm": 2161.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Pic d'Arrès",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
           0.682405,
           42.70833
         ],
@@ -7834,6 +8128,90 @@
         "ele_source": "osm",
         "ele_uiaa": null,
         "name_es": "",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.667453,
+          42.738485
+        ],
+        "type": "Point"
+      },
+      "id": 964827463,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2149.5,
+        "ele_osm": 2149.5,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Montagut",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.669954,
+          42.733999
+        ],
+        "type": "Point"
+      },
+      "id": 3708918165,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2142.1,
+        "ele_osm": 2142.1,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Pic de Campsaure / Tuc de Campsaure",
+        "name_local": "Tuc de Campsaure",
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.680777,
+          42.710522
+        ],
+        "type": "Point"
+      },
+      "id": 3708331239,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2139.0,
+        "ele_osm": 2139.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Pic de Ribesautes / Pico de Ribassetes",
+        "name_local": "Tuc de Ribassetes",
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.642445,
+          42.711774
+        ],
+        "type": "Point"
+      },
+      "id": 5707709833,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2113.0,
+        "ele_osm": 2113.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Pic Penjat",
         "name_local": null,
         "tier": "D"
       },
@@ -7898,6 +8276,27 @@
         "ele_uiaa": null,
         "name_es": "Corona de Aigües Pases",
         "name_local": "Corona d'Aigüespasses",
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.604683,
+          42.723274
+        ],
+        "type": "Point"
+      },
+      "id": 5707709832,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2058.0,
+        "ele_osm": 2058.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Mail d'Auéran",
+        "name_local": null,
         "tier": "D"
       },
       "type": "Feature"
@@ -7978,6 +8377,27 @@
         "catalog": false,
         "ele_display": 2036.0,
         "ele_osm": 2036.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.605826,
+          42.716293
+        ],
+        "type": "Point"
+      },
+      "id": 5693833959,
+      "properties": {
+        "catalog": false,
+        "ele_display": 2017.0,
+        "ele_osm": 2017.0,
         "ele_source": "osm",
         "ele_uiaa": null,
         "name_es": "",
@@ -8128,6 +8548,27 @@
         "ele_source": "osm",
         "ele_uiaa": null,
         "name_es": "",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          0.645979,
+          42.733964
+        ],
+        "type": "Point"
+      },
+      "id": 12376592496,
+      "properties": {
+        "catalog": false,
+        "ele_display": 1736.0,
+        "ele_osm": 1736.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Plateau de Campsaure",
         "name_local": null,
         "tier": "D"
       },
@@ -8367,6 +8808,27 @@
     {
       "geometry": {
         "coordinates": [
+          0.728391,
+          42.746086
+        ],
+        "type": "Point"
+      },
+      "id": 3709005275,
+      "properties": {
+        "catalog": false,
+        "ele_display": 1289.0,
+        "ele_osm": 1289.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
           0.529309,
           42.612113
         ],
@@ -8451,6 +8913,27 @@
     {
       "geometry": {
         "coordinates": [
+          0.718316,
+          42.73741
+        ],
+        "type": "Point"
+      },
+      "id": 4146181650,
+      "properties": {
+        "catalog": false,
+        "ele_display": 895.0,
+        "ele_osm": 895.0,
+        "ele_source": "osm",
+        "ele_uiaa": null,
+        "name_es": "Malh Pujavaquèr",
+        "name_local": null,
+        "tier": "D"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
           0.713384,
           42.581924
         ],
@@ -8516,7 +8999,8 @@
     "altitude": "UIAA 1995 zone 9 (https://www.theuiaa.org/3000-pyrenees/) wins for the 15 catalogue summits; other summits use OSM ele",
     "attribution": "© OpenStreetMap contributors",
     "license": "ODbL-1.0",
-    "query": "node[natural=peak](42.57,0.50,42.71,0.73)",
+    "northern_extension": "OSM map, 2026-12-15, 42.71 < lat <= 42.75",
+    "query": "node[natural=peak](42.57,0.50,42.75,0.73)",
     "retrieved": "2026-12-01"
   },
   "type": "FeatureCollection"

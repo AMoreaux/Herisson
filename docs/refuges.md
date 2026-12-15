@@ -1,7 +1,7 @@
 # Ravitaillement aux refuges (US-36)
 
 Fill the flasks and, in an open guarded refuge, take carbohydrates, in
-addition to the 45 OSM sources of US-29. No refuge of the area carries
+addition to the 58 OSM water points. No refuge of the area carries
 `drinking_water=yes` in OSM, so the US-29 rule « refuges if
 `drinking_water=yes` » produced no water point: US-36 replaces it with rules
 per US-20 type, sourced guarding seasons and service hours. The tag is still
@@ -41,6 +41,7 @@ a line or is listed under `non_verifies`).
 | Refugio Cap de Llauset | `toute_annee` | FAM, refugiodellauset.es |
 | Refuge du Portillon | `periodes` 2026-05-14 → 2026-10-18 (inclusive), years covered [2026] | refugeduportillon.ffcam.fr |
 | Refuge de Vénasque | `enveloppe_approx` 06-01 → 10-15 (« selon conditions ») | refugedevenasque.ffcam.fr |
+| Hospice de France and Refuge de Maupas | none (`non_verifies`) | No verified dates in the northern extract |
 | Refugi dera Artiga de Lin | none (`non_verifies`) | artigadelin.com publishes no period |
 
 States (`saisons::Etat`, at the Europe/Paris wall clock of the simulated

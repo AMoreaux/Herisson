@@ -164,6 +164,46 @@ fn autoplay(sortie: &mut Sortie, mult: f64, fps: f64, slow: bool, max_s: u32) ->
     (pauses, fallbacks)
 }
 
+/// Test the one-second autoplay separately from the subsecond controller.
+/// Same conditions as the estimate: T1, no weather, food, load or stops.
+#[test]
+fn discovery_z2_matches_one_second_autoplay() {
+    use crate::physio::estimate::{estimate, Segment};
+    use crate::physio::model::{m_tech, Modifiers};
+    let segment = Segment {
+        length_m: 25.,
+        altitude_m: 1500.,
+        slope: 0.,
+        m_tech: m_tech(p(), Some(Difficulty::T1), Surface::Normal),
+    };
+    for km in [10, 20, 40] {
+        let segments = vec![segment; km * 40];
+        let parts = [vec![[0., 0.], [km as f64 * 1000., 0.]]];
+        let profile = profile_of(&parts, &|_, _| Some(1500.), false);
+        for vo2 in [false, true] {
+            let engine = Engine {
+                target_vo2: vo2,
+                ..Engine::new(athlete())
+            };
+            let est = estimate(&engine, &segments, &Modifiers::default()).moving_s;
+            let mut s = Sortie::new(
+                Realiste::new(engine),
+                Some(profile.clone()),
+                Setup::default(),
+            );
+            autoplay(&mut s, 50., 60., false, 36000);
+            assert!(s.arrived);
+            let gap = (f64::from(s.clock_s) - est) / est;
+            println!(
+                "Autoplay {km} km VO2={vo2}: estimate {est:.1} s, run {} s, gap {:.3} %",
+                s.clock_s,
+                gap * 100.
+            );
+            assert!(gap.abs() < 0.05);
+        }
+    }
+}
+
 fn sim_events(s: &Sortie) -> Vec<Event> {
     s.events
         .iter()
@@ -595,6 +635,19 @@ fn bilan_single_slot_500_points_keep_threshold() {
     assert_eq!(back.totals.zone_s, b.totals.zone_s);
     assert!(StoredBilan::from_json("{}").is_none());
     assert!(b.estimate.is_some());
+    assert_eq!(b.shortened_m, None);
+    let mut early = s.clone();
+    early.arrived = false;
+    let cut = build(&early, &ctx).unwrap();
+    assert!(cut.estimate.is_none());
+    assert_eq!(
+        cut.shortened_m,
+        Some(early.route.as_ref().unwrap().total_m())
+    );
+    assert!(StoredBilan::from_json(&cut.to_json())
+        .unwrap()
+        .shortened_m
+        .is_some());
     assert_eq!(b.totals.zone_s.iter().sum::<u32>(), b.totals.total_s);
     assert!(b.events.iter().any(|e| e.key == "source-non-garantie"));
     // No profile value in the stored bilan beyond the derived HR.
@@ -930,4 +983,167 @@ fn physio_section_has_no_negative_zero() {
     let html = super::ui::physio_section(&s.physio);
     assert!(!html.contains("−0"), "{html}");
     assert!(html.contains("0&#8239;g de glucides"), "{html}");
+}
+
+#[test]
+fn rain_offers_the_packed_shell_once_and_respects_the_decision() {
+    for accept in [false, true] {
+        let mut settings = setup(Gestion::Ask, None);
+        settings.weather = scenario(ScenarioId::Pluie);
+        let mut s = Sortie::new(rt(&full_sac()), Some(line(5000., 0.)), settings);
+        s.start(true, [0., 0., 1500.]);
+        s.step(Motion::Route);
+        let alert = s.pending.expect("shell in pack during rain");
+        assert_eq!(alert.kind, AlertKind::AskShell { index: 2 });
+        let panel = super::ui::decision_markup(alert.kind, alert.t_s, Some(&s));
+        assert!(panel.contains("Veste") && panel.contains("Enfiler"));
+        assert_eq!(panel.matches("data-so=\"zone\"").count(), 5);
+        let clock = s.clock_s;
+        s.rt.control.set(3);
+        s.step(Motion::Route);
+        assert_eq!(s.clock_s, clock);
+        s.resume(accept);
+        for _ in 0..45 {
+            s.step(Motion::Route);
+        }
+        assert_eq!(s.rt.control.target, 3);
+        assert_eq!(s.rt.thermal.as_ref().unwrap().layers[2].worn, accept);
+        assert_eq!(s.alerts.len(), 1);
+    }
+}
+
+#[test]
+fn decision_shows_escaped_food_name_and_real_stock() {
+    let mut bag = full_sac();
+    bag.articles[0].nom = "<gel>".into();
+    let mut s = Sortie::new(
+        rt(&bag),
+        Some(water_route()),
+        setup(Gestion::Ask, Some(40.)),
+    );
+    s.start(true, [0., 0., 1500.]);
+    let panel = super::ui::decision_markup(AlertKind::AskEat { item: 0 }, 120, Some(&s));
+    assert!(panel.contains("&lt;gel&gt;") && !panel.contains("<gel>"));
+    assert!(panel.contains("200 g") && panel.contains("1,00 L"));
+    assert!(panel.contains("bpm"));
+    s.rt.engine.target_vo2 = true;
+    assert!(super::ui::effort_bounds(&s, 4).contains("VO₂R"));
+}
+
+#[test]
+fn empty_pack_displays_unsigned_zero_in_decisions() {
+    let run = Sortie::new(rt(&Sac::default()), None, setup(Gestion::Auto, None));
+    let panel = super::ui::decision_markup(AlertKind::NoPlan, 2700, Some(&run));
+    assert!(
+        panel.contains(">0,00 L<") && panel.contains(">0 g<"),
+        "{panel}"
+    );
+}
+
+#[test]
+fn intensity_projections_change_time_without_editing_the_runner() {
+    use crate::destination::eta::EtaRun;
+    let mut runner = rt(&full_sac());
+    runner.control.set_intensity(53);
+    let mut s = Sortie::new(
+        runner,
+        Some(line(2500., 0.)),
+        setup(Gestion::Auto, Some(40.)),
+    );
+    s.start(true, [0., 0., 1500.]);
+    for _ in 0..60 {
+        s.step(Motion::Route);
+    }
+    assert_eq!(s.rt.control.intensity, Some(53));
+    let mut eta = EtaRun::new(&s, None, [0.; 3], 0., None, None);
+    eta.run_all();
+    s.pause();
+    let panel = super::ui::decision_markup(AlertKind::NoPlan, 60, Some(&s));
+    assert!(panel.contains(r#"data-intensity="alert""#));
+    assert!(!panel.contains(r#"data-so="zone""#));
+    let project = |n| {
+        let mut job = GhostRun::from_pause(&s, 2).unwrap();
+        job.sortie.rt.control.set_intensity(n);
+        job.run_all();
+        assert!(job.sortie.arrived);
+        job.sortie.clock_s
+    };
+    let normal = project(53);
+    assert_eq!(eta.total_s(), Some(normal - 60));
+    assert!(project(54) < normal);
+    assert_eq!(s.rt.control.intensity, Some(53));
+    assert_eq!(s.clock_s, 60);
+    assert_eq!(s.phase, Phase::Paused);
+    assert!(s.drink_unit(0).is_err());
+}
+
+#[test]
+fn mid_run_forecast_keeps_history_and_leaves_the_live_pack_untouched() {
+    let mut s = Sortie::new(
+        rt(&full_sac()),
+        Some(line(8500., 0.)),
+        setup(Gestion::Auto, Some(40.)),
+    );
+    s.start(true, [0., 0., 1500.]);
+    for _ in 0..300 {
+        s.step(Motion::Route);
+    }
+    assert!(GhostRun::from_pause(&s, 2).is_none());
+    s.pause();
+    let before = s.clone();
+    let mut trial = GhostRun::from_pause(&s, 3).unwrap();
+    assert_eq!(trial.sortie.clock_s, s.clock_s);
+    assert_eq!(trial.sortie.cursor_d, s.cursor_d);
+    assert_eq!(trial.sortie.rt.control.target, 3);
+    trial.run_all();
+    assert!(trial.sortie.arrived);
+    assert!(trial.sortie.samples.starts_with(&s.samples));
+    assert_eq!(s.phase, Phase::Paused);
+    assert_eq!(s.clock_s, before.clock_s);
+    assert_eq!(s.events, before.events);
+    assert_eq!(s.rt.control.target, 2);
+    assert_eq!(s.rt.fuel.stock[0].left, before.rt.fuel.stock[0].left);
+    let mut same = GhostRun::from_pause(&s, 2).unwrap();
+    same.run_all();
+    assert_ne!(same.sortie.clock_s, trial.sortie.clock_s);
+    s.auto = false;
+    assert!(GhostRun::from_pause(&s, 2).is_none());
+}
+
+/// An uninterrupted climb, separate from the gear-capped glacier scenario.
+#[test]
+fn same_runner_on_a_sustained_climb_at_three_levels() {
+    let course = profile_of(
+        &[vec![[0., 0.], [12000., 0.]]],
+        &|x: f64, _| Some(900. + 0.12 * x),
+        false,
+    );
+    let race = |climb| {
+        let mut profile = crate::physio::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        profile.aptitudes.climb = climb;
+        let mut runner = super::sim::realiste_for(&profile, &full_sac());
+        runner.control.set_intensity(65);
+        // A clothing stop costs 30 s and can mask the difference in moving
+        // time. Keep that decision out of this single-variable comparison.
+        let mut settings = setup(Gestion::Auto, Some(40.));
+        settings.weather = SimWeather::None;
+        let mut run = Sortie::new(runner, Some(course.clone()), settings);
+        autoplay(&mut run, 50., 60., false, 5 * 3600);
+        assert!(run.arrived);
+        assert!(run.samples.iter().all(|s| s.moving || s.d >= 11999.));
+        (run.clock_s, run.rt.fatigue.legs)
+    };
+    let weak = race(1);
+    let neutral = race(3);
+    let strong = race(5);
+    println!("12 km +1440 m at 65%: 1/5 {weak:?}, 3/5 {neutral:?}, 5/5 {strong:?}");
+    let times = [weak, race(2), neutral, race(4), strong];
+    println!("climb times and leg loads: {times:?}");
+    assert!(times.windows(2).all(|t| t[0].0 > t[1].0 && t[0].1 > t[1].1));
+    // Keep an appreciable difference without turning this into a shortcut.
+    let spread = f64::from(weak.0 - strong.0) / f64::from(weak.0);
+    assert!((0.12..=0.20).contains(&spread), "{spread}");
+    assert!(weak.1 > neutral.1 && neutral.1 > strong.1);
 }

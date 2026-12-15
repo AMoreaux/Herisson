@@ -1,0 +1,299 @@
+{
+  "source": "© OpenStreetMap contributors, ODbL 1.0, map API, northern extension 42.71 < lat <= 42.75",
+  "elements": [
+    {
+      "type": "node",
+      "id": 964827463,
+      "lat": 42.7384849,
+      "lon": 0.6674534,
+      "tags": {
+        "boundary": "marker",
+        "ele": "2149.5",
+        "historic": "boundary_stone",
+        "name": "Montagut",
+        "name:ca": "Montagut",
+        "name:fr": "Mont de Montagou",
+        "name:oc": "Montagut",
+        "natural": "peak",
+        "ref": "349",
+        "source": "Institut Cartogràfic de Catalunya",
+        "wikidata": "Q17482707",
+        "wikipedia": "ca:Montagut (Arres)"
+      }
+    },
+    {
+      "type": "node",
+      "id": 988137875,
+      "lat": 42.7180459,
+      "lon": 0.6969142,
+      "tags": {
+        "ele": "2269.0",
+        "name": "Era Entecada",
+        "name:ca": "Entecada",
+        "name:es": "Entecada",
+        "name:fr": "Pic de l'Entecade",
+        "natural": "peak",
+        "source": "Institut Cartogràfic de Catalunya",
+        "wikidata": "Q17481923",
+        "wikipedia": "ca:Era Entecada"
+      }
+    },
+    {
+      "type": "node",
+      "id": 988137886,
+      "lat": 42.7336242,
+      "lon": 0.515059,
+      "tags": {
+        "ele": "2698",
+        "name": "Cap des Hounts secs",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1060153576,
+      "lat": 42.7269995,
+      "lon": 0.57902,
+      "tags": {
+        "ele": "2234",
+        "name": "Mont du Lys",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1089570462,
+      "lat": 42.7133834,
+      "lon": 0.5150965,
+      "tags": {
+        "ele": "3060",
+        "name": "Grand Quayrat",
+        "natural": "peak",
+        "prominence": "153",
+        "source:prominence": "IGN map. Key col: Brèche Quayrat-Lézat 2907m",
+        "wikidata": "Q2717767"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2098614304,
+      "lat": 42.7437013,
+      "lon": 0.663337,
+      "tags": {
+        "ele": "2161",
+        "name": "Pic d'Arrès",
+        "name:fr": "Pic d'Arrès",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2296094273,
+      "lat": 42.722918,
+      "lon": 0.5180157,
+      "tags": {
+        "ele": "2847",
+        "name": "Petit Quayrat",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3708331238,
+      "lat": 42.7232598,
+      "lon": 0.6801419,
+      "tags": {
+        "alt_name:fr": "Pic de Roumingau",
+        "ele": "2221",
+        "name": "Pic de Pouylané / Tuc de Poilanèr",
+        "name:ca": "Tuc de Poilanèr",
+        "name:fr": "Pic de Pouylané",
+        "natural": "peak",
+        "source": "Institut Cartogràfic de Catalunya",
+        "wikidata": "Q11953293",
+        "wikipedia": "ca:Tuc de Poilanèr"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3708331239,
+      "lat": 42.710522,
+      "lon": 0.6807767,
+      "tags": {
+        "ele": "2139",
+        "name": "Pic de Ribesautes / Pico de Ribassetes",
+        "name:ca": "Tuc de Ribassetes",
+        "name:es": "Pico de Ribassetes",
+        "name:fr": "Pic de Ribesautes",
+        "natural": "peak",
+        "source": "Institut Cartogràfic de Catalunya;cadastre-dgi-fr source : Direction Générale des Impôts - Cadastre. Mise à jour : 2008",
+        "wikidata": "Q11953300",
+        "wikipedia": "ca:Tuc de Ribassetes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3708918164,
+      "lat": 42.7230202,
+      "lon": 0.6854641,
+      "tags": {
+        "ele": "2191",
+        "name": "Ròca dera Entecada",
+        "natural": "peak",
+        "source": "Institut Cartogràfic de Catalunya",
+        "wikidata": "Q11946491",
+        "wikipedia": "ca:Ròca dera Entecada"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3708918165,
+      "lat": 42.7339993,
+      "lon": 0.6699535,
+      "tags": {
+        "ele": "2142.1",
+        "name": "Pic de Campsaure / Tuc de Campsaure",
+        "name:ca": "Tuc de Campsaure",
+        "name:fr": "Pic de Campsaure",
+        "natural": "peak",
+        "source": "Institut Cartogràfic de Catalunya;cadastre-dgi-fr source : Direction Générale des Impôts - Cadastre. Mise à jour : 2008",
+        "wikidata": "Q17481478",
+        "wikipedia": "ca:Tuc de Campsaure"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3709005275,
+      "lat": 42.746086,
+      "lon": 0.7283912,
+      "tags": {
+        "ele": "1289",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 4146181650,
+      "lat": 42.7374099,
+      "lon": 0.7183157,
+      "tags": {
+        "ele": "895",
+        "name": "Malh Pujavaquèr",
+        "name:ca": "Malh Pujavaquèr",
+        "name:oc": "Malh Pujavaquèr",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 5693833959,
+      "lat": 42.7162934,
+      "lon": 0.6058259,
+      "tags": {
+        "ele": "2017",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 5705570259,
+      "lat": 42.7297493,
+      "lon": 0.529015,
+      "tags": {
+        "ele": "2600",
+        "name": "Pic Sarnès",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 5705570260,
+      "lat": 42.7434696,
+      "lon": 0.5222215,
+      "tags": {
+        "ele": "2424",
+        "name": "Pic de Coume Nère",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 5705570261,
+      "lat": 42.7455406,
+      "lon": 0.527787,
+      "tags": {
+        "ele": "2436",
+        "name": "Pic de Suberscale",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 5707709830,
+      "lat": 42.7139541,
+      "lon": 0.5541797,
+      "tags": {
+        "ele": "2541",
+        "name": "Tusse de Prat Long",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 5707709832,
+      "lat": 42.723274,
+      "lon": 0.6046833,
+      "tags": {
+        "ele": "2058",
+        "name": "Mail d'Auéran",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 5707709833,
+      "lat": 42.7117737,
+      "lon": 0.6424449,
+      "tags": {
+        "ele": "2113",
+        "name": "Pic Penjat",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7279824606,
+      "lat": 42.720389,
+      "lon": 0.6894785,
+      "tags": {
+        "ele": "2266",
+        "name": "Cap de Poilanèr",
+        "natural": "peak",
+        "source": "Instituto Geográfico Nacional",
+        "wikidata": "Q118399091"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10219967914,
+      "lat": 42.7307252,
+      "lon": 0.5223027,
+      "tags": {
+        "ele": "2676",
+        "name": "Faux Pic Sarnès",
+        "natural": "peak"
+      }
+    },
+    {
+      "type": "node",
+      "id": 12376592496,
+      "lat": 42.733964,
+      "lon": 0.6459785,
+      "tags": {
+        "ele": "1736",
+        "name": "Plateau de Campsaure",
+        "natural": "peak"
+      }
+    }
+  ]
+}

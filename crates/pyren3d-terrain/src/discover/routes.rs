@@ -329,6 +329,50 @@ fn make_route(
     }
 }
 
+/// Join ordered waypoints on the same trail graph and with the same
+/// distance and elevation calculations as a suggested route.
+pub fn via(
+    graph: &Graph,
+    start: usize,
+    dests: &[Destination],
+    stops: &[usize],
+    back: bool,
+) -> Option<Route> {
+    let limits = Limits::default();
+    let mut node = start;
+    let mut legs = Vec::new();
+    if stops.is_empty() || stops.len() > 8 || start >= graph.nodes.len() {
+        return None;
+    }
+    for &i in stops {
+        let next = dests.get(i)?.node;
+        if next == node || next >= graph.nodes.len() {
+            return None;
+        }
+        let tree = graph.shortest(node, limits.max_total_m, |_| 1.);
+        legs.extend(graph.path(&tree, next)?);
+        node = next;
+    }
+    let out = legs.len();
+    let kind = if back {
+        legs.extend(reversed(&legs));
+        RouteKind::OutAndBack
+    } else {
+        RouteKind::OneWay
+    };
+    if legs.is_empty() || legs_length(graph, &legs) > limits.max_total_m {
+        return None;
+    }
+    let i = *stops.last()?;
+    let mut route = make_route(graph, kind, i, &dests[i], legs, out);
+    route.name = stops
+        .iter()
+        .map(|&i| dests[i].name.as_str())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    Some(route)
+}
+
 /// Every route from `start` to the destinations within the limits:
 /// shortest path out (aller simple), the same path back (aller-retour), and
 /// a « boucle » when a way back that mostly avoids the way out exists
@@ -864,6 +908,29 @@ mod tests {
     }
 
     #[test]
+    fn ordered_stops_follow_edges_and_retrace_the_complete_route() {
+        let g = build_network();
+        let a = node(&g, 0., 0.);
+        let dests = vec![
+            dest(&g, 0, PlaceKind::Peak, "Pic D", 0., 1000.),
+            dest(&g, 1, PlaceKind::Lake, "Lac E", 600., 500.),
+        ];
+        let one = via(&g, a, &dests, &[0, 1], false).unwrap();
+        assert_eq!(one.name, "Pic D · Lac E");
+        assert_eq!(one.dest, 1);
+        assert_eq!(one.difficulty, Difficulty::T3);
+        assert!((one.distance_m - 2100.).abs() < 1e-6);
+        let back = via(&g, a, &dests, &[0, 1], true).unwrap();
+        assert_eq!(back.out_legs, one.legs.len());
+        assert_eq!(&back.legs[back.out_legs..], reversed(&one.legs));
+        assert!((back.ascent_m - back.descent_m).abs() < 1e-6);
+        assert!((back.distance_m - 4200.).abs() < 1e-6);
+        for bad in [&[][..], &[0, 0], &[2], &[0, 1, 0, 1, 0, 1, 0, 1, 0]] {
+            assert!(via(&g, a, &dests, bad, false).is_none());
+        }
+    }
+
+    #[test]
     fn generation_out_and_back_and_loops() {
         let g = build_network();
         let a = node(&g, 0.0, 0.0);
@@ -1239,27 +1306,27 @@ mod tests {
         assert!(gap(&twice).abs() < 0.05);
     }
 
-    /// Known limit, reported in the PR: `physio::estimate` (US-25) holds the
-    /// reference effort (0,65 VO2R) for the whole route, while the US-26
-    /// zone control lowers the effort as the displayed HR drifts (+5 % per
-    /// 100 min after 15 min). The run is slower, by about 5 % at 2 h 50 and
-    /// 7 to 8 % at 4 h. Pinned here so that a change of either side shows.
     #[test]
-    fn long_routes_drift_beyond_5_percent() {
-        let engine = Engine::new(athlete());
+    fn long_routes_match_z2_in_both_control_modes() {
+        let mut engine = Engine::new(athlete());
         let (g, legs) = synthetic_route();
         let segments = route_segments(&g, &legs);
         let four: Vec<Segment> = (0..4).flat_map(|_| segments.iter().copied()).collect();
-        let est = route_time(Some(&engine), &four).seconds;
-        let run = realiste_run_s(engine, &four);
-        let gap = (run - est) / est;
-        println!(
-            "4 × 10 km: estimate {:.0} min, run {:.0} min",
-            est / 60.0,
-            run / 60.0
-        );
-        assert!(est > 4.0 * 3_600.0);
-        assert!(gap > 0.05 && gap < 0.10, "gap {:.2} %", gap * 100.0);
+        let mut times = Vec::new();
+        for vo2 in [false, true] {
+            engine.target_vo2 = vo2;
+            let est = route_time(Some(&engine), &four).seconds;
+            let run = realiste_run_s(engine, &four);
+            let gap = (run - est) / est;
+            println!(
+                "40 km VO2={vo2}: estimate {est:.1} s, run {run:.1} s, gap {:.3} %",
+                gap * 100.
+            );
+            assert!(est > 4.0 * 3_600.0);
+            assert!(gap.abs() < 0.05, "gap {:.2} %", gap * 100.0);
+            times.push(est);
+        }
+        assert!(times[0] > times[1]);
     }
 
     /// The US-30 run of the Réaliste: like [`realiste_run_s`], with the

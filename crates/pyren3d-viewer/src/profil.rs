@@ -63,6 +63,7 @@ struct State {
     server: Option<(Profile, f64)>,
     open: bool,
     draft: Draft,
+    tab: &'static str,
     errors: Vec<(Field, &'static str)>,
     consent_checked: bool,
     confirm_revoke: bool,
@@ -91,6 +92,7 @@ impl Default for State {
             server: None,
             open: false,
             draft: Draft::default(),
+            tab: "physio",
             errors: Vec::new(),
             consent_checked: false,
             confirm_revoke: false,
@@ -278,6 +280,10 @@ fn start() {
     });
 }
 
+fn skills_key(uid: &str) -> String {
+    format!("pyren3d.aptitudes.v1.{uid}")
+}
+
 async fn load_server(uid: String) {
     let reply: BackendResult<serde_json::Value> = parsed(js_load(&uid).await);
     if st(|s| s.uid.as_deref() != Some(uid.as_str())) {
@@ -295,6 +301,22 @@ async fn load_server(uid: String) {
             // take it) completes the account's profile.
             let no_sweat_columns = !value.is_null() && value.get("sweat_rate_l_h").is_none();
             let row = row.map(|(mut p, at)| {
+                if value
+                    .get("aptitudes")
+                    .and_then(|v| v.as_object())
+                    .is_none_or(|o| o.is_empty())
+                {
+                    if let Some(text) =
+                        storage().and_then(|s| s.get_item(&skills_key(&uid)).ok().flatten())
+                    {
+                        if let Ok(skills) = serde_json::from_str::<
+                            pyren3d_terrain::physio::aptitudes::Aptitudes,
+                        >(&text)
+                        {
+                            p.aptitudes = skills.checked();
+                        }
+                    }
+                }
                 if no_sweat_columns {
                     if let Some(local) = read_local() {
                         p.sweat_rate_l_h = local.sweat_rate_l_h;
@@ -356,6 +378,11 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
     }
     st(|s| {
         s.open = true;
+        s.tab = if draft.validate(true).is_ok() {
+            "overview"
+        } else {
+            "physio"
+        };
         s.draft = draft;
         s.errors.clear();
         s.consent_checked = false;
@@ -366,7 +393,12 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
         s.for_realistic = for_realistic;
     });
     paint();
-    if let Some(input) = element(Field::Mass.id()).and_then(|e| e.dyn_into::<HtmlElement>().ok()) {
+    let initial = if st(|s| s.tab == "overview") {
+        "pf-tab-overview"
+    } else {
+        Field::Mass.id()
+    };
+    if let Some(input) = element(initial).and_then(|e| e.dyn_into::<HtmlElement>().ok()) {
         let _ = input.focus();
     }
 }
@@ -407,6 +439,29 @@ fn view_message(s: &State) -> Option<String> {
     }
 }
 
+fn apply_tab() {
+    let selected = st(|s| s.tab);
+    for (name, id) in [
+        ("overview", "pf-overview"),
+        ("physio", "pf-form"),
+        ("skills", "pf-skills"),
+    ] {
+        if let Some(page) = element(id) {
+            if selected == name {
+                let _ = page.remove_attribute("hidden");
+            } else {
+                let _ = page.set_attribute("hidden", "");
+            }
+        }
+        if let Some(button) = element(&format!("pf-tab-{name}")) {
+            let _ = button.set_attribute(
+                "aria-pressed",
+                if name == selected { "true" } else { "false" },
+            );
+        }
+    }
+}
+
 fn paint() {
     let Some(host) = element("profil-dialog") else {
         return;
@@ -433,6 +488,7 @@ fn paint() {
     match html {
         Some(html) => {
             host.set_inner_html(&html);
+            apply_tab();
             let _ = host.remove_attribute("hidden");
         }
         None => {
@@ -534,6 +590,7 @@ fn save() {
         Ok(p) => p,
         Err(errors) => {
             st(|s| {
+                s.tab = "physio";
                 s.errors = errors;
                 s.message = Some("Vérifiez les champs signalés.".into());
             });
@@ -564,25 +621,42 @@ fn save() {
             paint();
             wasm_bindgen_futures::spawn_local(async move {
                 let row = ProfilPhysioRow::new(&uid, &profile, consent_at_ms);
-                let text = row.to_json(true).to_string();
-                let mut reply = parsed(js_save(&text).await);
-                // US-29: a table without the sweat columns yet: the profile
-                // is saved once more without them (one retry, no loop); the
-                // sweat rate stays in the local copy.
+                // Older account tables may lack either extension. Drop each
+                // unsupported group at most once, never retry unrelated failures.
+                use pyren3d_terrain::physio::{profile::SWEAT_COLUMNS, sac::missing_column};
+                let mut payload = row.to_json(true);
                 let mut sweat_kept_local = false;
-                if let Err(f) = &reply {
-                    let missing = pyren3d_terrain::physio::profile::SWEAT_COLUMNS
-                        .iter()
-                        .any(|c| {
-                            pyren3d_terrain::physio::sac::missing_column(
-                                f.code.as_deref(),
-                                &f.message,
-                                c,
-                            )
-                        });
-                    if missing {
+                let mut skills_local = false;
+                let reply = loop {
+                    let result = parsed(js_save(&payload.to_string()).await);
+                    let Err(f) = &result else { break result };
+                    let missing = |key: &str| missing_column(f.code.as_deref(), &f.message, key);
+                    if !skills_local && missing("aptitudes") {
+                        skills_local = true;
+                        payload.as_object_mut().unwrap().remove("aptitudes");
+                    } else if !sweat_kept_local && SWEAT_COLUMNS.iter().any(|key| missing(key)) {
                         sweat_kept_local = true;
-                        reply = parsed(js_save(&row.to_json(false).to_string()).await);
+                        for key in SWEAT_COLUMNS {
+                            payload.as_object_mut().unwrap().remove(key);
+                        }
+                    } else {
+                        break result;
+                    }
+                };
+                if st(|s| s.uid.as_deref() != Some(uid.as_str())) {
+                    return;
+                }
+                let mut cached = false;
+                if reply.is_ok() {
+                    if let Some(store) = storage() {
+                        let key = skills_key(&uid);
+                        if skills_local {
+                            cached = store
+                                .set_item(&key, &serde_json::json!(profile.aptitudes).to_string())
+                                .is_ok();
+                        } else {
+                            let _ = store.remove_item(&key);
+                        }
                     }
                 }
                 if sweat_kept_local && reply.is_ok() {
@@ -602,9 +676,13 @@ fn save() {
                         toast_ok(
                             "Profil coureur",
                             "enregistré dans votre compte",
-                            sweat_kept_local.then_some(
-                                "Taux de sueur gardé sur cet appareil (base du compte à mettre à jour).",
-                            ),
+                            match (skills_local,cached,sweat_kept_local) {
+                                (true,false,_)=>Some("Aptitudes non enregistrées. Stockage local indisponible."),
+                                (true,true,true)=>Some("Aptitudes et sudation enregistrées uniquement sur cet appareil."),
+                                (true,true,false)=>Some("Aptitudes enregistrées uniquement sur cet appareil."),
+                                (_,_,true)=>Some("Taux de sueur gardé sur cet appareil."),
+                                _=>None,
+                            },
                         );
                     }
                     Err(failure) => {
@@ -640,6 +718,9 @@ fn revoke() {
             Ok(_) => {
                 // US-32: the bilan's HR came from this profile (6.3).
                 crate::sortie::forget_bilan();
+                if let Some(store) = storage() {
+                    let _ = store.remove_item(&skills_key(&uid));
+                }
                 write_local(&profile);
                 st(|s| {
                     s.local = Some(profile);
@@ -676,6 +757,41 @@ fn revoke() {
 
 fn action(name: &str, value: Option<String>) {
     match name {
+        "tab" => {
+            let tab = match value.as_deref() {
+                Some("skills") => "skills",
+                Some("overview") => "overview",
+                _ => "physio",
+            };
+            read_fields();
+            st(|s| s.tab = tab);
+            if tab == "overview" {
+                if let Some(page) = element("pf-overview") {
+                    let result = st(|s| s.draft.validate(true));
+                    match result {
+                        Ok(profile) => page
+                            .set_inner_html(&pyren3d_terrain::physio::athlete_ui::card(&profile)),
+                        Err(_) => page.set_text_content(Some(
+                            "Complète le profil physiologique pour afficher ta fiche.",
+                        )),
+                    }
+                }
+            }
+            apply_tab();
+        }
+        "neutral" => {
+            st(|s| s.draft.aptitudes = Default::default());
+            for (key, _, _, _) in st(|s| s.draft.aptitudes.rows()) {
+                if let Some(input) = element(&format!("pf-skill-{key}"))
+                    .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
+                {
+                    input.set_value("3");
+                }
+                if let Some(out) = element(&format!("pf-level-{key}")) {
+                    out.set_text_content(Some("3/5"));
+                }
+            }
+        }
         "close" => close(),
         "save" => save(),
         "est-vo2" => estimate("vo2"),
@@ -782,6 +898,15 @@ pub fn wire(document: &web_sys::Document) {
             else {
                 return;
             };
+            if let Some(key) = input.get_attribute("data-apt") {
+                if let Ok(value) = input.value().parse::<u8>() {
+                    st(|s| s.draft.aptitudes.set(&key, value));
+                    if let Some(out) = element(&format!("pf-level-{key}")) {
+                        out.set_text_content(Some(&format!("{value}/5")));
+                    }
+                }
+                return;
+            }
             if input.id() == "pf-consent" {
                 st(|s| s.consent_checked = input.checked());
                 return;

@@ -9,9 +9,11 @@ slows down sharply, then the step is refused beyond a clear threshold.
 **No published physiological constant is added.** Every threshold, malus,
 cap, duration and the hysteresis are named designer hypotheses in
 `modele-physio.v1.json` (group `materiel`, notes `materiel_*`), recalibrable.
-**PO decision 34.1 = A:** the bâtons count only as mass; the parameter
-`materiel.batons.facteur_cout = 1.0` is kept, neutral and read by nothing,
-until a published source is extracted.
+**Continuous intensity.** Pole mass counts in the pack and in hand.
+`physio/performance.rs` adds a swing cost on level terrain and reduces the
+cost on slopes. On climbs the arms take some of the leg load. On descents
+support also reduces eccentric load. Tired arms reduce leverage. These are
+gameplay assumptions. Legacy zone simulations retain mass-only behaviour.
 
 Scope: Trail Réaliste (manual and autoplay), the US-32 ghost (GPX),
 Découvrir (US-27). Unchanged: Course libre arcade (glacier × 0,7, 50° refusal,
@@ -51,7 +53,7 @@ hypothèses ».
 | --- | --- | --- | --- |
 | Crampons (paire) | 0,90 kg | lift the « sans crampons » slowdown and the first refusal | Chausser 2 min, déchausser 1 min |
 | Piolet | 0,50 kg | with crampons, lifts the second refusal | Sortir / ranger 15 s (stows the bâtons) |
-| Bâtons (paire) | 0,40 kg | mass only (34.1 A) | Sortir / ranger 15 s |
+| Bâtons (paire) | 0,40 kg | slope and upper-body load | Sortir / ranger 15 s |
 
 Every carried item joins `carried_kg` **to the gram** (worn, in hand or
 packed: the model does not place the load, a limit already documented by
@@ -102,7 +104,7 @@ the model sees (« névé (modèle) · 28° »), and the help explains it.
   joins m_tech and **0,6 m/s** at most (`sans.v_max_mps`). T3 glacier at 8°:
   m_tech = 1,10 + 0,20 + 0,40 = 1,70 (tested).
 * Crampons on dry ground: +0,15 (`crampons.hors_neige`), same 1,2 m/s.
-* Piolet in hand, bâtons: no effect on the cost (D34-3).
+* The piolet requires stowing poles. Both tools can fatigue the arms.
 * Frozen ground without crampons: « progression précaire », +0,40 and
   0,6 m/s (`precaire`).
 
@@ -150,7 +152,9 @@ Combined gestures run in sequence (chausser then piolet, 2 min 15).
 * chausser / sortir le piolet at the last practicable metre before the
   first point that requires them (only when the Sac holds them);
 * bâtons out at the start if carried; stowed when the piolet comes out,
-  out again when it is stowed (same 15 s gesture);
+  out again when it is stowed (same 15 s gesture). In continuous mode
+  T5/T6 passages require stowing poles even under manual control. Automatic
+  management can redeploy them after the passage;
 * piolet stowed, then crampons off, after 150 m without need and only if
   nothing requires them in the next 300 m (hysteresis);
 * « besoin » for the crampons: the point slows or blocks a runner without
@@ -253,5 +257,4 @@ only: crampons without `pente_raide` are as if absent for the refusal where
 glacier, without `neve` on snow, névé or frozen ground. Typed rows and Sacs
 saved before count for every usage (behaviour above unchanged). Crampons on
 but not made for the terrain: no gesture helps, the autoplay pauses on the
-alert and the ghost stops (« Partiel »). The bâtons stay mass only (PO 34.1
-A). See [`catalogue.md`](catalogue.md).
+alert and the ghost stops (« Partiel »). See [`catalogue.md`](catalogue.md).

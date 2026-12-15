@@ -1359,7 +1359,7 @@ fn preview_card_toggle_line_slider_and_rail_markup() {
         target: 2,
         relance: false,
         actual: 2,
-        bpm: Default::default(),
+        bounds: Default::default(),
         relance_reason: Some("Souffle en recharge (18 %)"),
         jk_here: true,
         minus_hint: false,

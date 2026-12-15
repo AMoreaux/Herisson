@@ -285,7 +285,24 @@ pub fn simplify(points: &[LocalPoint], tolerance_m: f64) -> Vec<LocalPoint> {
     let mut keep = vec![false; points.len()];
     keep[0] = true;
     keep[points.len() - 1] = true;
-    let mut stack = vec![(0usize, points.len() - 1)];
+    // A spatially redundant point can start or end a pause. Split the
+    // simplification there so the replay keeps both timestamps, even when
+    // the track is straight and the two positions coincide.
+    let mut stack = Vec::new();
+    let mut first = 0;
+    let mut stopped = false;
+    for (i, pair) in points.windows(2).enumerate() {
+        let slow = pair[0].time_s.zip(pair[1].time_s).is_some_and(|(a, b)| {
+            b > a && pair[0].distance(pair[1]) < (b - a) * crate::trail_mode::spec::STOP_SPEED_MPS
+        });
+        if slow != stopped {
+            keep[i] = true;
+            stack.push((first, i));
+            first = i;
+            stopped = slow;
+        }
+    }
+    stack.push((first, points.len() - 1));
     while let Some((first, last)) = stack.pop() {
         if last <= first + 1 {
             continue;
@@ -920,6 +937,25 @@ mod tests {
             (200.0, 0.0),
         ]);
         assert_eq!(simplify(&small, SIMPLIFY_TOLERANCE_M).len(), 2);
+    }
+
+    #[test]
+    fn simplification_keeps_both_times_of_a_stop() {
+        let points = [
+            (0., 0.),
+            (111., 60.),
+            (111., 120.),
+            (111., 180.),
+            (222., 240.),
+        ]
+        .map(|(x, t)| LocalPoint {
+            time_s: Some(t),
+            ..LocalPoint::xy(x, 0.)
+        });
+        assert_eq!(
+            simplify(&points, 5.),
+            [points[0], points[1], points[3], points[4]]
+        );
     }
 
     #[test]

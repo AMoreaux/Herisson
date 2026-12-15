@@ -36,7 +36,7 @@ Heights are orthometric metres on the DEM vertical datum (EGM2008 for WorldDEM-3
 
 ## Generate the Maladeta tiles
 
-The default box is longitude 0.50°E to 0.73°E, latitude 42.57°N to 42.71°N. Output goes to `data/tiles/maladeta`, which is gitignored. Regenerate it locally; do not commit it.
+The default box is longitude 0.50°E to 0.73°E, latitude 42.57°N to 42.75°N. Output goes to `data/tiles/maladeta`, which is gitignored. Regenerate it locally; do not commit it.
 
 The source is the public Cloud Optimized GeoTIFF `Copernicus_DSM_COG_10_N42_00_E000_00_DEM`. Passing `--input` reads a file you already have. Omitting it downloads the tile into `data/cache` (also gitignored) from the AWS open-data bucket.
 
@@ -53,9 +53,11 @@ Leaf level is chosen so the posting is at most `--target-spacing-m` (default 30 
 
 The CLI prints a sample near Pico de Aneto. GLO-30 posts about 30 m, so the 3404 m summit is rounded off; a reading a little above 3360 m on that posting is expected.
 
+The northern extension to the Luchonnais uses GLO-30. The optional Spanish MDT05 strip requests still stop at 42.71° N. After changing the base bounds, rebuild the fine levels, render the planner image with the command in `tools/course-relief.mjs`, and bump `TERRAIN_REVISION` in the viewer to invalidate cached heights.
+
 ## Fine terrain: MDT05 (US-15)
 
-Levels 5 and 6 of the quadtree (posts every 9.2 m and 4.6 m) come from the IGN / CNIG MDT05, 5 m, 1.ª cobertura PNOA-LiDAR, fetched from the public INSPIRE WCS (no CNIG account). Levels 0 to 4 stay GLO-30 and are never rewritten. Source, licence, sheets, the vertical-datum measurement and the blend are in [`docs/mdt05.md`](docs/mdt05.md).
+Levels 5 and 6 of the quadtree (posts every 9.8 m and 4.9 m) come from the IGN / CNIG MDT05, 5 m, 1.ª cobertura PNOA-LiDAR, fetched from the public INSPIRE WCS (no CNIG account). Levels 0 to 4 stay GLO-30 and are never rewritten. Source, licence, sheets, the vertical-datum measurement and the blend are in [`docs/mdt05.md`](docs/mdt05.md).
 
 ```sh
 cargo run -p pyren3d-dem --release -- tile      # levels 0 to 4, as above
@@ -68,7 +70,7 @@ scripts/fetch-mdt05.sh --tile                   # fetch the WCS strips, then add
 cargo run -p pyren3d-dem --release -- detail --mdt05 west.tif --mdt05 east.tif
 ```
 
-`detail` reads `data/tiles/maladeta` (`--tiles`), joins the strips in Rust, writes `5/` and `6/` beside `0/` to `4/`, and updates `index.json`: `max_level` becomes 6 and a `detail` block records the source, coverage id, licence, MTN50 sheets 180 and 148, the vertical-datum note, the raster extent, the blend width and the tiles that exist. For the Maladeta box that is 896 + 3 584 = 4 480 tiles, 37 856 000 bytes (36.1 MiB), generated in about a second. They are gitignored with the rest of `data/`. `pyren3d-dem tile` deletes them (it rebuilds the base): run `detail` after it. Projected rasters (the UTM sheets of the Centro de Descargas) are refused with a message rather than misplaced.
+`detail` reads `data/tiles/maladeta` (`--tiles`), joins the strips in Rust, writes `5/` and `6/` beside `0/` to `4/`, and updates `index.json`: `max_level` becomes 6 and a `detail` block records the source, coverage id, licence, MTN50 sheets 180 and 148, the vertical-datum note, the raster extent, the blend width and the tiles that exist. For the Maladeta box that is 832 + 3 328 = 4 160 tiles, 35 152 000 bytes (33.5 MiB). They are gitignored with the rest of `data/`. `pyren3d-dem tile` deletes them (it rebuilds the base): run `detail` after it. Projected rasters (the UTM sheets of the Centro de Descargas) are refused with a message rather than misplaced.
 
 **Heights.** MDT05 is orthometric on REDNAP, GLO-30 on EGM2008. Measured over the box, MDT05 minus GLO-30 has mean +0.07 m, median +0.44 m and std 9.6 m, which is the 30 m against 5 m difference of the terrain, not a stable datum offset. **No offset is applied.** Within 50 m (`--feather-m`) of the edge of the MDT05 raster the fine heights are blended toward the GLO-30 parent, so the terrain does not step where the coverage ends.
 
@@ -82,8 +84,8 @@ A slider at the bottom right with four steps. It sets both how close the camera 
 | --- | --- | --- | --- | --- |
 | Économe | 4 (GLO-30) | 2.8 × tile | none | every other post |
 | Équilibré | 4 (GLO-30) | 4 × tile (as before) | none | every post |
-| Détaillé | 5 (9.2 m) | 4 × tile | 2 × tile | every post |
-| Maximal | 6 (4.6 m) | 4 × tile | 2.5 × tile | every post |
+| Détaillé | 5 (9.8 m) | 4 × tile | 2 × tile | every post |
+| Maximal | 6 (4.9 m) | 4 × tile | 2.5 × tile | every post |
 
 - The choice is kept in `localStorage` (`pyren3d.reliefDetail`) and survives a reload.
 - With nothing stored, the default follows a probe of the WebGL renderer string: software rendering (SwiftShader, llvmpipe) starts on Économe; Intel, phone GPUs and unknown renderers on Équilibré; NVIDIA GeForce / RTX, AMD Radeon RX / Pro and Apple silicon on Détaillé. No default is Maximal.
@@ -252,15 +254,20 @@ Speed is `clamp(0.5 × height above ground, 20, 1200)` metres per second. The ca
 | Drag | Look around (no pointer capture since US-16) |
 | H | Back to flight at the opening view |
 
-The eye is 1.7 m above the heightmap: the finest loaded tile under the walker, bilinear between posts. A nodata post is left out of the blend; a cell with no data falls back to the next coarser tile, then to the last ground walked on. Rising ground lifts the eye at once and falling ground lowers it over 0.15 s, so the eye is never below ground + 1.7 m. The pace is 1.4 m/s, 4.2 m/s with Shift, normalised on diagonals and scaled by frame time. Uphill it is multiplied by `clamp(1 − slope / 45°, 0.3, 1)`, and a step steeper than 50° is refused (the HUD says `Pente trop raide`). The walker stays inside the tileset box (0.50–0.73°E, 42.57–42.71°N). Pitch is limited to ±85° and the field of view is 70°.
+The eye is 1.7 m above the heightmap: the finest loaded tile under the walker, bilinear between posts. A nodata post is left out of the blend; a cell with no data falls back to the next coarser tile, then to the last ground walked on. Rising ground lifts the eye at once and falling ground lowers it over 0.15 s, so the eye is never below ground + 1.7 m. The pace is 1.4 m/s, 4.2 m/s with Shift, normalised on diagonals and scaled by frame time. Uphill it is multiplied by `clamp(1 − slope / 45°, 0.3, 1)`, and a step steeper than 50° is refused (the HUD says `Pente trop raide`). The walker stays inside the tileset box (0.50–0.73°E, 42.57–42.75°N). Pitch is limited to ±85° and the field of view is 70°.
 
-Flight to ground drops onto the terrain under the camera over 1.5 s, pulled into the box first (the opening view at 42.712°N lands on the northern edge), with the pitch levelled. Ground to flight rises vertically to 300 m above the ground over 1.2 s, pitch −20°, field of view back to 55°. Choosing a summit in search while on foot switches to the map and flies there. On foot a click on the terrain does not close the summit card; Escape closes it. The HUD at the bottom left shows the position, the ground altitude, the slope under the feet (with ↗ / ↘ along the heading), and the pace. Camera keys do nothing while focus is in the search field or any other text field. The walking logic is `pyren3d-terrain/src/ground.rs` and is unit-tested.
+Flight to ground drops onto the terrain under the camera over 1.5 s, pulled into the box first, with the pitch levelled. Ground to flight rises vertically to 300 m above the ground over 1.2 s, pitch −20°, field of view back to 55°. Choosing a summit in search while on foot switches to the map and flies there. On foot a click on the terrain does not close the summit card; Escape closes it. The HUD at the bottom left shows the position, the ground altitude, the slope under the feet (with ↗ / ↘ along the heading), and the pace. Camera keys do nothing while focus is in the search field or any other text field. The walking logic is `pyren3d-terrain/src/ground.rs` and is unit-tested.
 
 Snow in the shader is decorative and on by default. It is not a glacier map.
 
 ## Navigation : mode Carte (US-16)
 
-Le viewer s’ouvre en mode **Carte**, à la manière de Google Earth : la caméra tourne autour d’un point du relief au lieu de voler à la première personne. Le sélecteur en bas au centre a trois segments, **Carte · Vol · Au sol** ; `G` les parcourt dans cet ordre, `1` = Vol, `2` = Au sol, `3` = Carte. Les transitions sont animées et ne passent jamais sous le sol.
+Sur ordinateur, le viewer s’ouvre en mode **Carte**. Les touches `1`, `2`, `3` et `4` activent respectivement **Carte**, **Vol**, **Au sol** et **Trail**. La touche `G` parcourt ces quatre modes. Sur téléphone ou tablette, un écran invite à ouvrir le lien sur ordinateur.
+
+- Lancez la visite en cinq étapes à l’accueil ou via « Revoir le guide » dans les Commandes et les Réglages. Utilisez les flèches gauche et droite pour naviguer, Échap pour quitter.
+- Recherchez un sommet ou un refuge avec `/`, `Ctrl + K` ou `⌘ K`. En Réaliste, ouvrez le menu de l’aperçu pour cadrer le lieu ou quitter le Trail et y voler.
+- Dans Réglages, avant d’entrer en Réaliste, choisissez le pilotage par zones de VO₂ pour la session. Par défaut, le coureur vise une zone de fréquence cardiaque.
+
 
 | Geste | Carte (défaut) | Vol libre | Au sol |
 | --- | --- | --- | --- |
@@ -425,7 +432,7 @@ A glass search field at the top left (hidden on narrow viewports) matches `data/
 
 ## GPX tracks (US-11)
 
-Drop one or more `.gpx` files anywhere on the view. While a file is dragged over the window the view darkens and a dashed frame recalls the limits: 20 Mo per file and the box 0,50–0,73° E, 42,57–42,71° N. The « + Importer un GPX » button in the Traces panel opens a file picker (several files at once). `T` (physical key) opens or closes the panel, and does nothing while focus is in a text field. Every file gets a notification at the bottom left: green for an import (it fades after 6 s), red for a refusal (it stays until closed). One dropped file opens its track card; several open the panel. Either way the camera flies to frame the new tracks, pitch −35° with a 15 % margin, from the side it is on.
+Drop one or more `.gpx` files anywhere on the view. While a file is dragged over the window the view darkens and a dashed frame recalls the limits: 20 Mo per file and the box 0,50–0,73° E, 42,57–42,75° N. The « + Importer un GPX » button in the Traces panel opens a file picker (several files at once). `T` (physical key) opens or closes the panel, and does nothing while focus is in a text field. Every file gets a notification at the bottom left: green for an import (it fades after 6 s), red for a refusal (it stays until closed). One dropped file opens its track card; several open the panel. Either way the camera flies to frame the new tracks, pitch −35° with a 15 % margin, from the side it is on.
 
 Reading. `pyren3d-terrain/src/gpx.rs` parses with `roxmltree` (no DTD). Elements are matched by local name, so GPX 1.0 and 1.1 read the same. Each `<trk>` is one track and its `<trkseg>` stay separate (no line between them). When a file has no track point, each `<rte>` becomes a track. `<wpt>` is ignored. A point needs readable `lat` and `lon` in range; points without them are skipped and counted in the notification. `<ele>` and `<time>` are optional. The name is `<trk><name>`, then `<metadata><name>` for a single-track file, then the file name.
 
@@ -437,7 +444,7 @@ Limits and messages, all in French:
 | Over 100 000 points | Refused while parsing: « … plus de 100 000 points. Simplifiez la trace (par ex. avec GPSBabel ou votre appli) puis réimportez-la. » |
 | Empty, not XML, or root other than `<gpx>` | « x.gpx n’est pas un fichier GPX lisible. » (or « est vide ») |
 | No usable point | « x.gpx ne contient aucun point de trace. » |
-| Entirely outside the box | « x.gpx est hors de la zone Maladeta (0,50–0,73° E, 42,57–42,71° N). » |
+| Entirely outside the box | « x.gpx est hors de la zone Maladeta (0,50–0,73° E, 42,57–42,75° N). » |
 | Partly outside | Clipped to the box at the crossing points; the card shows « Débordante, rognée · 3,1 km hors emprise » and the row says « rognée ». Statistics cover the part inside |
 | Not `.gpx` | Goes to the photo import (see below): JPEG, PNG and WebP are photos, anything else is refused with a message |
 

@@ -55,7 +55,7 @@ pub fn pace(s_per_km: Option<f64>) -> String {
 pub fn alert_label(k: AlertKind, t: u32, s: &Sortie) -> String {
     let at = hm(t);
     match k {
-        AlertKind::SouffleTwice => format!("{at} · Souffle vidé deux fois · zone gardée"),
+        AlertKind::SouffleTwice => format!("{at} · Souffle vidé deux fois · intensité maintenue"),
         AlertKind::NoPlan => format!("{at} · Rappel : aucun apport depuis 45\u{202f}min"),
         AlertKind::SacEmpty => format!("{at} · Sac vide"),
         AlertKind::LowReserves => {
@@ -95,6 +95,7 @@ pub fn alert_label(k: AlertKind, t: u32, s: &Sortie) -> String {
             format!("Arrivée prévue après la lumière du jour (coucher {set})")
         }
         AlertKind::AskEat { .. } => format!("{at} · Manger ?"),
+        AlertKind::AskShell { .. } => format!("{at} · Mettre la veste imperméable ?"),
         AlertKind::AskDrink => format!("{at} · Boire ?"),
         AlertKind::AskRefill { .. } => format!("{at} · Remplir ?"),
         AlertKind::AskLayer { worn, .. } => {
@@ -181,7 +182,7 @@ pub fn storm_text(in_min: u32) -> String {
 /// The question shown at a pause on alert (the autoplay's pill).
 pub fn alert_question(k: AlertKind) -> &'static str {
     match k {
-        AlertKind::SouffleTwice => "Souffle vidé deux fois en 10 min · baisser d’une zone ?",
+        AlertKind::SouffleTwice => "Souffle vidé deux fois en 10 min · réduire l’intensité ?",
         AlertKind::NoPlan => "Aucun apport depuis 45 min · aucun plan d’apport dans le Sac",
         AlertKind::SacEmpty => "Sac vide · plus d’apport possible",
         AlertKind::LowReserves => "Réserves basses atteintes",
@@ -191,8 +192,9 @@ pub fn alert_question(k: AlertKind) -> &'static str {
         AlertKind::ColdNoLayer => "Froid persistant · aucune couche disponible",
         AlertKind::SlopeOutOfModel { .. } => "Pente au-delà de 50° · terrain hors modèle",
         AlertKind::OffDem => "Portion hors MNT · l’itinéraire s’arrête ici",
-        AlertKind::Sunset => "Lumière figée, la nuit n’est pas rendue",
+        AlertKind::Sunset => "Fin de journée · la nuit n’est pas simulée",
         AlertKind::AskEat { .. } => "Manger la portion suivante du Sac ?",
+        AlertKind::AskShell { .. } => "Précipitations · mettre une couche imperméable ?",
         AlertKind::AskDrink => "Boire ?",
         AlertKind::AskRefill { .. } => "Point d’eau potable · Remplir ?",
         AlertKind::AskLayer { worn: true, .. } => {
@@ -229,9 +231,10 @@ pub fn alert_question(k: AlertKind) -> &'static str {
 /// The action an alert proposes (its button), if any.
 pub fn alert_action(k: AlertKind) -> Option<&'static str> {
     match k {
-        AlertKind::SouffleTwice => Some("Baisser d’une zone"),
+        AlertKind::SouffleTwice => Some("Réduire l’intensité"),
         AlertKind::NonPotable { .. } | AlertKind::AskRefill { .. } => Some("Remplir"),
         AlertKind::AskEat { .. } => Some("Manger"),
+        AlertKind::AskShell { .. } => Some("Enfiler · 30 s"),
         AlertKind::AskDrink => Some("Boire"),
         AlertKind::AskLayer { worn: true, .. } => Some("Mettre"),
         AlertKind::AskLayer { .. } => Some("Retirer"),

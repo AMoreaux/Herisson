@@ -164,6 +164,8 @@ pub struct Thermal {
 /// the end. Tracked by the run at each step ([`Sortie::physio`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PhysioBilan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fatigue: Option<crate::physio::performance::Fatigue>,
     /// Direct heat effect on the HR at its highest, bpm.
     pub thermal_hr_max_bpm: f64,
     /// Highest apparent temperature at the runner, °C (`None`: no weather).
@@ -219,6 +221,7 @@ impl PhysioBilan {
         }
         self.plan_g_h = plan_g_h;
         let f = crate::physio::model::muscle_fatigue(p, rt.state.ecc_m);
+        self.fatigue = rt.control.intensity.map(|_| rt.fatigue);
         self.muscle_fatigue = f;
         self.eccentric_m = rt.state.ecc_m;
         self.economy_penalty = crate::physio::model::economy_penalty(p, f, 0.0);
@@ -254,6 +257,8 @@ pub struct StoredBilan {
     pub modes: Vec<(String, u32)>,
     pub totals: Totals,
     pub target_zone: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intensity: Option<u8>,
     pub nutrition: Nutrition,
     pub water: Option<Water>,
     pub thermal: Option<Thermal>,
@@ -264,6 +269,9 @@ pub struct StoredBilan {
     pub marks: Vec<(u32, String)>,
     pub events: Vec<KeyEvent>,
     pub estimate: Option<VsEstimate>,
+    /// Planned distance when a run ends before its estimated finish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortened_m: Option<f64>,
     /// Weather label (« du jour », « scénario Beau froid »): the credit.
     pub weather: Option<String>,
     pub partial: bool,
@@ -450,7 +458,13 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         }
     }
     events.truncate(max);
-    let estimate = ctx.estimated_s.filter(|e| *e > 0.0).map(|est| {
+    let planned = ctx.estimated_s.filter(|e| *e > 0.0);
+    let complete = s.arrived && !s.partial && s.partial_reason().is_none();
+    let shortened_m = planned
+        .filter(|_| !complete)
+        .and(s.route.as_ref())
+        .map(|r| r.total_m());
+    let estimate = planned.filter(|_| complete).map(|est| {
         let moving = f64::from(totals.moving_s);
         let mut causes = Vec::new();
         let stops = totals.total_s.saturating_sub(totals.moving_s);
@@ -495,6 +509,7 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         modes: modes(p, s),
         totals,
         target_zone: s.setup.zone,
+        intensity: s.rt.control.intensity,
         nutrition,
         water,
         thermal,
@@ -507,6 +522,7 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         marks,
         events,
         estimate,
+        shortened_m,
         weather: ctx.weather.clone(),
         partial: s.partial
             || matches!(s.partial_reason(), Some(Partial::OffDem { .. })) && s.arrived,
