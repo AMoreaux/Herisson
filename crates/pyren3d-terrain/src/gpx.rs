@@ -87,7 +87,7 @@ impl GpxError {
                 )
             }
             GpxError::OutsideArea => {
-                format!("{file_name} est hors de la zone Maladeta (0,50–0,73° E, 42,57–42,71° N).")
+                format!("{file_name} est hors de la zone Maladeta (0,50–0,73° E, 42,57–42,75° N).")
             }
         }
     }
@@ -555,7 +555,7 @@ mod tests {
         );
         assert_eq!(
             GpxError::OutsideArea.message("luchon.gpx"),
-            "luchon.gpx est hors de la zone Maladeta (0,50–0,73° E, 42,57–42,71° N)."
+            "luchon.gpx est hors de la zone Maladeta (0,50–0,73° E, 42,57–42,75° N)."
         );
         assert_eq!(
             GpxError::TooManyPoints { count: 100_001 }.message("x.gpx"),

@@ -699,11 +699,11 @@ mod tests {
     }
 
     #[test]
-    fn the_committed_extract_has_the_fourteen_huts_of_the_brief() {
+    fn the_committed_extract_includes_the_northern_huts() {
         let list = committed();
-        assert_eq!(list.len(), 14);
+        assert_eq!(list.len(), 16);
         let count = |kind| list.iter().filter(|r| r.kind == kind).count();
-        assert_eq!(count(RefugeKind::Garde), 4);
+        assert_eq!(count(RefugeKind::Garde), 6);
         assert_eq!(count(RefugeKind::Gite), 1);
         assert_eq!(count(RefugeKind::Cabane), 9);
         assert_eq!(count(RefugeKind::NonGarde), 0);
@@ -719,6 +719,8 @@ mod tests {
         assert_eq!(
             names_of(RefugeKind::Garde),
             vec![
+                "Hospice de France",
+                "Refuge de Maupas",
                 "Refuge de Vénasque",
                 "Refuge du Portillon",
                 "Refugio Cap de Llauset",
@@ -745,8 +747,8 @@ mod tests {
         );
         for refuge in &list {
             assert!((0.50..=0.73).contains(&refuge.lon), "{}", refuge.name);
-            assert!((42.57..=42.71).contains(&refuge.lat), "{}", refuge.name);
-            assert_eq!(refuge.osm_type, "way");
+            assert!((42.57..=42.75).contains(&refuge.lat), "{}", refuge.name);
+            assert!(matches!(refuge.osm_type.as_str(), "way" | "node"));
         }
     }
 

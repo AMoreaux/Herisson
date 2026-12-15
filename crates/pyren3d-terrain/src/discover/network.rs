@@ -554,13 +554,13 @@ mod tests {
     /// The committed extracts, on a tilted plane (no DEM natively): the
     /// network, the starts, the routes from the Renclusa, and the times.
     #[test]
-    fn the_committed_extracts_from_the_renclusa() {
+    fn the_committed_extracts_from_renclusa_and_hospice_de_france() {
         let t0 = std::time::Instant::now();
         let trails = parse_trails(include_str!(
             "../../../pyren3d-viewer/assets/trails.geojson"
         ))
         .unwrap();
-        let projection = LocalProjection::local_equirectangular(0.615, 42.64);
+        let projection = LocalProjection::local_equirectangular(0.615, 42.66);
         let lines: Vec<Vec<[f64; 2]>> = trails
             .iter()
             .map(|t| {
@@ -614,6 +614,58 @@ mod tests {
             Params::v1(),
         );
         let t_build = t1.elapsed();
+        // Both approaches must join the paths on the old side of 42.71° N.
+        for id in ["parking:way/34983460", "refuge:way/63820853"] {
+            let place = *net
+                .starts
+                .iter()
+                .find(|&&i| net.places[i].id == id)
+                .expect(id);
+            assert!(net.places[place].name.contains("Hospice de France"));
+            let from = net.node_of(place).unwrap();
+            let paths = net.routes(from, None, &Limits::default());
+            for target in [
+                "Refuge de Vénasque",
+                "Port de Vénasque",
+                "Pic de la Montagnette",
+                "Campsaure",
+            ] {
+                assert!(
+                    paths.iter().any(|r| r.dest_name.contains(target)),
+                    "{id} -> {target}: {:?}",
+                    paths.iter().map(|r| &r.dest_name).collect::<Vec<_>>()
+                );
+            }
+            assert!(paths.iter().any(|r| r.kind == RouteKind::Loop));
+        }
+        // An omitted access-road section used to isolate the track west
+        // of the Hospice. Check all nearby sections, including dead ends.
+        let parking = net
+            .starts
+            .iter()
+            .copied()
+            .find(|&i| net.places[i].id == "parking:way/34983460")
+            .unwrap();
+        let [x, y] = net.place_xy[parking];
+        let tree = net
+            .graph
+            .shortest(net.node_of(parking).unwrap(), f64::INFINITY, |_| 1.);
+        let mut nearby = std::collections::BTreeSet::new();
+        for edge in &net.graph.edges {
+            if edge
+                .line
+                .iter()
+                .any(|p| (p[0] - x).hypot(p[1] - y) <= 3_000.)
+            {
+                assert!(
+                    tree.reached(edge.a) && tree.reached(edge.b),
+                    "disconnected way {}",
+                    trails[edge.way].osm_id
+                );
+                nearby.insert(edge.way);
+            }
+        }
+        assert!(nearby.len() >= 150);
         let renclusa = net
             .starts
             .iter()

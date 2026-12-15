@@ -1,5 +1,4 @@
 // Orthographic view of the same metre grid as the terrain renderer.
-const HALF = 9431.770061422;
 const orange = "#ff541b";
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 function surface(canvas) {
@@ -35,7 +34,9 @@ export function courseMap(root, onAdd) {
     const index = dist.findIndex((d) => d >= m);
     return index < 0 ? dist.length - 1 : index;
   };
-  let trails = null,
+  let half = 0,
+    origin = null,
+    trails = null,
     showTrails = true,
     line = [],
     dist = [],
@@ -62,29 +63,32 @@ export function courseMap(root, onAdd) {
   };
   img.onload = draw;
   img.src = "assets/relief.webp";
-  fetch("assets/trails.geojson")
-    .then((r) => r.json())
-    .then((data) => {
+  async function loadTrails(grid) {
+    try {
+      const response = await fetch("assets/trails.geojson");
+      const data = await response.json();
       const paths = new Path2D();
       for (const f of data.features) {
         if (f.geometry.type !== "LineString") continue;
         f.geometry.coordinates.forEach(([lon, lat], i) => {
-          paths[i ? "lineTo" : "moveTo"]((lon - 0.615) * 82015.39183845, (lat - 42.64) * 111085.725888);
+          paths[i ? "lineTo" : "moveTo"]((lon - grid.lon) * grid.east, (lat - grid.lat) * grid.north);
         });
       }
       trails = paths;
       draw();
-    })
-    .catch(() => {
+    } catch {
       root.querySelector('[data-map="paths"]').disabled = true;
-    });
+    }
+  }
 
   function fit() {
     const x = line.map((p) => p[0]),
       y = line.map((p) => p[1]);
     const [l, r, b, t] = line.length
       ? [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)]
-      : [-4300, 4300, -3500, 3500];
+      : origin
+        ? [origin.x - 4300, origin.x + 4300, origin.y - 3500, origin.y + 3500]
+        : [-4300, 4300, -3500, 3500];
     cx = (l + r) / 2;
     cy = (b + t) / 2;
     s = Math.min(
@@ -102,11 +106,11 @@ export function courseMap(root, onAdd) {
   }
   function map() {
     const [c, w, h] = surface(canvas);
-    if (!w || !h) return;
-    s = clamp(s, Math.max(w, h) / (2 * HALF), 2);
-    cx = clamp(cx, -HALF + w / 2 / s, HALF - w / 2 / s);
-    cy = clamp(cy, -HALF + h / 2 / s, HALF - h / 2 / s);
-    if (img.naturalWidth) c.drawImage(img, ...project([-HALF, HALF]), 2 * HALF * s, 2 * HALF * s);
+    if (!w || !h || !half) return;
+    s = clamp(s, Math.max(w, h) / (2 * half), 2);
+    cx = clamp(cx, -half + w / 2 / s, half - w / 2 / s);
+    cy = clamp(cy, -half + h / 2 / s, half - h / 2 / s);
+    if (img.naturalWidth) c.drawImage(img, ...project([-half, half]), 2 * half * s, 2 * half * s);
     if (trails && showTrails) {
       c.save();
       c.translate(...project([0, 0]));
@@ -179,7 +183,9 @@ export function courseMap(root, onAdd) {
         c.restore();
         next += 100;
       }
-      const [x, y] = path[0];
+    }
+    if (path.length || origin) {
+      const [x, y] = path[0] || project([origin.x, origin.y]);
       disc(x, y, 7, "#182931");
       c.fillStyle = "#182931";
       c.beginPath();
@@ -189,7 +195,8 @@ export function courseMap(root, onAdd) {
       c.font = "600 11px Inter, sans-serif";
       c.fillText("DÉPART", x, y - 26);
       reserve(x, y - 20, 45, 22);
-      if (Math.hypot(x - path.at(-1)[0], y - path.at(-1)[1]) > 25) disc(...path.at(-1), 8, orange);
+      if (path.length && Math.hypot(x - path.at(-1)[0], y - path.at(-1)[1]) > 25)
+        disc(...path.at(-1), 8, orange);
     }
     water.forEach(({ pos }, i) => {
       const [x, y] = project(pos);
@@ -385,7 +392,12 @@ export function courseMap(root, onAdd) {
         return showTrails;
       } else zoom(key === "in" ? 1.4 : 1 / 1.4);
     },
-    set(points, poi, stops) {
+    set(points, poi, stops, grid, start) {
+      origin = start;
+      if (!half) {
+        half = grid.size / 2;
+        loadTrails(grid);
+      }
       line = points;
       dist = distances(line);
       hover = -1;

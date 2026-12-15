@@ -302,7 +302,7 @@ impl App {
             self.relief.pending.insert(id);
             let samples = (self.layout.samples() * self.layout.samples()) as usize;
             wasm_bindgen_futures::spawn_local(async move {
-                let url = format!("tiles/{}/{}/{}.u16", id.level, id.x, id.y);
+                let url = super::tile_url(id);
                 let result = match fetch_bytes(&url).await {
                     Ok(bytes) => {
                         decode_u16_le(&bytes, samples).map_err(|err| format!("{url}: {err}"))

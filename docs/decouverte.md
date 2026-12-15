@@ -38,7 +38,28 @@ multiplayer channel (US-24).
 | Lakes | OSM named `natural=water` (lake, reservoir, pond, lagoon, basin; no rivers), outer ring simplified at 6 m (destination, anchored on the nearest trail of the shore) |
 | Current position | the runner (Trail), the walker (Au sol), else the point at the centre of the view |
 
-The extract (75 cols, 88 car parks, 83 lakes, 74 KB) is built from the same
+The extension to 42.75° N uses the OSM map extract of 15 December 2026.
+The Hospice de France is both a refuge (way 63820853) and a neighbouring
+car park (way 34983460, named after locality node 410941806). The latter
+represents the four parking areas. Open `/?depart=parking:way/34983460#course`
+to select it directly. The `depart` parameter accepts any start id or name.
+Neither the Hospice nor Maupas has a verified opening schedule in the simulator.
+
+The additional 344 line features include footpaths, tracks, hiking route
+members and the public approaches to the Hospice. They exclude explicitly
+private or prohibited paths. Ways crossing the new outer edge are split
+to avoid shortcuts across unmapped land. The two hiking relations 5982370
+and 5985464 retain all their member ways.
+
+To rebuild the summit catalogue, combine the two OSM snapshots by node id.
+
+```sh
+mkdir -p data/cache
+jq -s '{elements: (map(.elements) | add | unique_by(.id))}' data/sources/*natural-peak*.json > data/cache/peaks.json
+cargo run -p pyren3d-dem -- peaks --overpass data/cache/peaks.json
+```
+
+The extract (82 cols, 104 car parks, 98 lakes, 84 KB) is built from the same
 raw OSM `/api/0.6/map` downloads as the trails (US-19) and the areas
 (US-21):
 

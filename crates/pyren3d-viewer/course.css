@@ -498,7 +498,13 @@ body:has(
   display: flex;
   align-items: center;
 }
+.rc-location span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rc-location {
+  max-width: calc(100% - 120px);
   left: 24px;
   padding: 10px 14px;
   font-size: 13px;

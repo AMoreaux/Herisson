@@ -12,7 +12,9 @@ pub struct MosaicReport {
 }
 
 /// Largest offset from a whole pixel that is still one grid.
-const GRID_TOLERANCE_PX: f64 = 0.02;
+// WCS strip origins rounded to decimal degrees can differ by 0.021 px
+// (about 10 cm at MDT05 resolution) on the Benasque sheet.
+const GRID_TOLERANCE_PX: f64 = 0.025;
 
 pub fn mosaic(strips: &[DemRaster]) -> Result<(DemRaster, MosaicReport)> {
     let Some(first) = strips.first() else {
@@ -122,6 +124,15 @@ mod tests {
         let east = strip(0.004, 6, |_| 1_003.0);
         let (_, report) = mosaic(&[west, east]).unwrap();
         assert_eq!(report.max_abs_diff_m, 3.0);
+    }
+
+    #[test]
+    fn rounded_wcs_strip_origins_still_join() {
+        let west = strip(0.0, 6, |_| 1.0);
+        let east = strip(0.004021, 6, |_| 1.0);
+        let (joined, report) = mosaic(&[west, east]).unwrap();
+        assert_eq!(joined.width, 10);
+        assert_eq!(report.overlap_samples, 4);
     }
 
     #[test]

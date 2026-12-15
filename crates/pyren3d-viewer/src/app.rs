@@ -1613,8 +1613,19 @@ impl Camera {
     }
 }
 
+// Index and heights share a cache revision because the new bounds
+// change the ground coordinates of every tile, including the fine levels.
+const TERRAIN_REVISION: &str = "4275";
+
+fn tile_url(id: TileId) -> String {
+    format!(
+        "tiles/{}/{}/{}.u16?v={TERRAIN_REVISION}",
+        id.level, id.x, id.y
+    )
+}
+
 async fn load_index() -> Result<TileIndex, String> {
-    let bytes = fetch_bytes("tiles/index.json").await?;
+    let bytes = fetch_bytes(&format!("tiles/index.json?v={TERRAIN_REVISION}")).await?;
     serde_json::from_slice(&bytes).map_err(|err| {
         format!("tiles/index.json is missing or invalid ({err}). Generate it with pyren3d-dem, then restart trunk serve.")
     })
@@ -1639,7 +1650,7 @@ async fn load_tiles(
     for chunk in ids.chunks(24) {
         let sample_count = (samples * samples) as usize;
         let futs = chunk.iter().copied().map(|id| async move {
-            let url = format!("tiles/{}/{}/{}.u16", id.level, id.x, id.y);
+            let url = tile_url(id);
             let bytes = fetch_bytes(&url).await?;
             let decoded =
                 decode_u16_le(&bytes, sample_count).map_err(|err| format!("{url}: {err}"))?;

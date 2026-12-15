@@ -48,7 +48,7 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 
-BBOX = (0.50, 42.57, 0.73, 42.71)
+BBOX = (0.50, 42.57, 0.73, 42.75)
 
 
 def inside(p):

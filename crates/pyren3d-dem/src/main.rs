@@ -78,7 +78,7 @@ struct TileArgs {
     #[arg(long, default_value_t = 0.73)]
     east: f64,
     /// Northern bound, degrees north.
-    #[arg(long, default_value_t = 42.71)]
+    #[arg(long, default_value_t = 42.75)]
     north: f64,
     /// Existing GeoTIFF. When omitted, the N42 E000 GLO-30 COG is downloaded into `--cache`.
     #[arg(long)]

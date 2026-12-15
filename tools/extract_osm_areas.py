@@ -25,7 +25,7 @@ e.g.
         crates/pyren3d-viewer/assets/osm-areas.geojson
 
 OSM_DIR holds the `/api/0.6/map` downloads (`*.osm` files) that tile
-the bbox 0.50,42.57,0.73,42.71 (see docs/vegetation.md).
+the bbox 0.50,42.57,0.73,42.75 (see docs/vegetation.md).
 """
 
 import glob
@@ -37,7 +37,7 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 
-BBOX = (0.50, 42.57, 0.73, 42.71)
+BBOX = (0.50, 42.57, 0.73, 42.75)
 # Polygons are clipped to the bbox grown by this margin (degrees).
 MARGIN_DEG = 0.004
 # Douglas-Peucker tolerance per kind, metres. Lakes and glaciers are kept

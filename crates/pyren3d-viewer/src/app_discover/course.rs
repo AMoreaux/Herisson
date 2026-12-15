@@ -388,7 +388,8 @@ impl App {
             .iter()
             .map(|&i| {
                 let p = &net.places[i];
-                json!({"id":p.id,"name":p.name,"type":p.kind.key()})
+                let n = net.graph.nodes[net.node_of(i).expect("a start is anchored")];
+                json!({"id":p.id,"name":p.name,"type":p.kind.key(),"x":n.x,"y":n.y})
             })
             .collect::<Vec<_>>();
         let places=net.destinations.iter().enumerate().map(|(id,p)|{
@@ -411,6 +412,10 @@ impl App {
             Start::Place(i) => net.places[i].id.as_str(),
             _ => "",
         };
-        Ok(json!({"start":start,"starts":starts,"places":places,"routes":routes}))
+        let p = self.layout.projection;
+        let grid = json!({"size":self.layout.root_size_m,
+            "lon":p.center_lon_deg,"lat":p.center_lat_deg,
+            "east":p.meters_per_deg_lon,"north":p.meters_per_deg_lat});
+        Ok(json!({"start":start,"starts":starts,"places":places,"routes":routes,"grid":grid}))
     }
 }

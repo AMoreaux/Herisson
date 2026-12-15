@@ -86,7 +86,7 @@ impl PlaceError {
         match self {
             PlaceError::NoTerrain => "Ce clic ne touche pas le relief : visez le terrain.",
             PlaceError::OutsideArea => {
-                "Hors de la zone Maladeta (0,50–0,73° E, 42,57–42,71° N) : cliquez dans la zone."
+                "Hors de la zone Maladeta (0,50–0,73° E, 42,57–42,75° N) : cliquez dans la zone."
             }
         }
     }

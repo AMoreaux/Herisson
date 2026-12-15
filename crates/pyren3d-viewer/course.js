@@ -121,7 +121,7 @@ function frame() {
   <section class="rc-preview" aria-label="Aperçu de la course">
     <div class="rc-terrain">
       <canvas class="race-map" aria-label="Relief de la Maladeta et tracé sur les sentiers"></canvas>
-      <div class="rc-location">${icon("pin")} Massif de la Maladeta</div>
+      <div class="rc-location">${icon("pin")} <span></span></div>
       <div class="rc-tools">${[
         ["in", "plus", "Zoom avant"],
         ["out", "minus", "Zoom arrière"],
@@ -203,7 +203,9 @@ function planner(root, inventory, exit) {
         return { ...w, m: dist[d.indexOf(Math.min(...d))] };
       })
       .sort((a, b) => a.m - b.m);
-    map.set(points || [], data.places, custom ? via : null);
+    const origin = data.starts.find((p) => p.id === data.start);
+    find(".rc-location span").textContent = origin?.name || "Maladeta et Luchonnais";
+    map.set(points, data.places, custom ? via : null, data.grid, origin);
     const stat = (i, label, value) =>
       `<div><small>${icon(i)}${label}</small><strong>${value}</strong></div>`;
     find(".rc-stats").innerHTML = route
@@ -801,7 +803,7 @@ function planner(root, inventory, exit) {
     }
     render();
   };
-  refresh("Renclusa");
+  refresh(new URLSearchParams(location.search).get("depart") || "Renclusa");
   const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
   previousWeather = weatherStamp(weather());
   let prev = JSON.stringify(profile().profile);
@@ -889,7 +891,7 @@ function wire() {
     document.body.classList.add("course-mode");
     opened = performance.now();
     root.hidden = false;
-    root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du massif de la Maladeta…</p><button>Monde ouvert</button></div>`;
+    root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
     root.querySelector("button").onclick = () => exit(false);
     init();
   }

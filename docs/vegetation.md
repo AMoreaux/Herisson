@@ -219,11 +219,11 @@ tiles, nearest first, the old elements staying until replaced.
 
 ## OSM areas (decision 29)
 
-`crates/pyren3d-viewer/assets/osm-areas.geojson` (≈ 820 KB, 180 KB gzipped):
-1 215 features — 318 water (`natural=water`, incl. lakes, reservoirs,
-ponds, lagoons), 19 glaciers, 147 scree, 46 bare rock, 55 `landuse=forest`,
-13 `natural=wood` polygons (multipolygon relations assembled, holes kept),
-and 617 road and track centre lines (`highway=*` other than the path-like
+`crates/pyren3d-viewer/assets/osm-areas.geojson` (≈ 1.01 MB):
+1 526 features including 349 water (`natural=water`, incl. lakes, reservoirs,
+ponds, lagoons), 19 glaciers, 165 scree, 50 bare rock, 111 `landuse=forest`,
+27 `natural=wood` polygons (multipolygon relations assembled, holes kept),
+and 805 road and track centre lines (`highway=*` other than the path-like
 values, minus the ways already in `trails.geojson`). Header as
 `trails.geojson`: `source`, `license: ODbL-1.0`, `attribution: © les
 contributeurs OpenStreetMap`, `bbox`.
@@ -237,9 +237,8 @@ It is fetched at run time with the US-19 trails, in the same batch
 ### How to regenerate osm-areas.geojson
 
 Input: the raw OSM `/api/0.6/map` downloads (`*.osm`) of the bbox
-`0.50,42.57,0.73,42.71` — the API caps one request at 0.25 square degree and
-50 000 nodes, so the bbox is fetched in tiles (the 16 files the US-19 extract
-was built from), for example
+`0.50,42.57,0.73,42.75` — the API caps one request at 0.25 square degree and
+50 000 nodes, so the bbox is fetched in tiles (the original 16 files and four northern extracts), for example
 `curl -o osmmap/0.50_42.57.osm "https://api.openstreetmap.org/api/0.6/map?bbox=0.50,42.57,0.5575,42.605"`
 and so on over the grid, all in one directory. Then, from the repository
 root (Python 3, standard library only):

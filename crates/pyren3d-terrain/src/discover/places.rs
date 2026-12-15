@@ -332,9 +332,9 @@ mod tests {
         let text = include_str!("../../../pyren3d-viewer/assets/discover-places.geojson");
         let places = parse_discover_places(text).expect("extract parses");
         let count = |k| places.iter().filter(|p| p.kind == k).count();
-        assert_eq!(count(PlaceKind::Col), 75);
-        assert_eq!(count(PlaceKind::Parking), 88);
-        assert_eq!(count(PlaceKind::Lake), 83);
+        assert_eq!(count(PlaceKind::Col), 82);
+        assert_eq!(count(PlaceKind::Parking), 104);
+        assert_eq!(count(PlaceKind::Lake), 98);
         assert!(places.iter().any(|p| p.name == "Ibón de Cregüeña"));
     }
 }

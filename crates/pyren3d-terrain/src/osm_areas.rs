@@ -643,7 +643,7 @@ mod tests {
         // The Aneto glacier holds the point below the summit's north face.
         let (x, y) = at(0.6480, 42.6390);
         assert!(areas.in_glacier(x, y), "Aneto glacier");
-        assert!(text.len() < 1_000_000);
+        assert!(text.len() < 1024 * 1024);
     }
 
     #[test]

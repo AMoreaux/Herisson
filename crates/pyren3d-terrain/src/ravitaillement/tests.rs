@@ -47,7 +47,7 @@ fn seasons_file_parses_and_its_ids_exist_in_the_refuges_extract() {
     assert_eq!(s.version, 1);
     assert_eq!(s.consulte_le, "2026-12-12");
     assert_eq!(s.refuges.len(), 4);
-    assert_eq!(s.non_verifies.len(), 1);
+    assert_eq!(s.non_verifies.len(), 3);
     let extract = parse_refuges(include_str!(
         "../../../pyren3d-viewer/assets/refuges.geojson"
     ))
