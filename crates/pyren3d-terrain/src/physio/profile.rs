@@ -225,12 +225,17 @@ pub enum ThresholdKind {
 /// The athlete's explicit selection for future one-click updates.
 /// A new OAuth connection gets a fresh id even on the same account.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct CorosSync {
+pub struct ActivitySync {
     pub link: String,
     pub fields: Vec<String>,
 }
 
-impl CorosSync {
+impl ActivitySync {
+    /// Each metric has a single source, even if both providers report the same value.
+    pub fn exclude(&mut self, taken: &[String]) {
+        self.fields.retain(|key| !taken.contains(key));
+    }
+
     pub fn unchanged(&self, before: &Draft, after: &Draft) -> Self {
         let mut result = self.clone();
         result.fields.retain(|key| match key.as_str() {
@@ -843,8 +848,18 @@ pub(crate) mod tests {
     use super::*;
 
     #[test]
-    fn coros_excludes_manual_changes_and_unknown_fields() {
-        let sync = CorosSync {
+    fn assigning_a_metric_to_strava_removes_it_from_coros() {
+        let mut coros = ActivitySync {
+            link: "watch".into(),
+            fields: vec!["climb".into(), "mass".into()],
+        };
+        coros.exclude(&["climb".into(), "endurance".into()]);
+        assert_eq!(coros.fields, vec!["mass"]);
+    }
+
+    #[test]
+    fn imports_exclude_manual_changes_and_unknown_fields() {
+        let sync = ActivitySync {
             link: "one".into(),
             fields: ["age", "hrmax", "mass", "climb", "threshold", "unknown"]
                 .map(String::from)

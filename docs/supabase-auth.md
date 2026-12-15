@@ -11,6 +11,8 @@ au format JWT.
 
 Pour activer la connexion COROS persistante et l’actualisation de la fiche, suivre la [procédure COROS](coros.md).
 
+Pour associer Strava au même compte, suivre la [procédure Strava](strava.md).
+
 ## 1. Authentication → URL Configuration
 
 - **Site URL** : `https://pyrenees-3d.vercel.app`
