@@ -5,7 +5,9 @@ Dans **Nouvelle course**, ouvrez **Créer mon profil** ou la **Fiche athlète**,
 - Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
 - Pour une lecture ponctuelle, choisissez **Importer une fois**. En mode visiteur, utilisez **Connecter COROS**. Cette option ne conserve aucun jeton COROS.
 
-À la connexion ou lors d’un import ponctuel, toutes les valeurs disponibles sont sélectionnées par défaut, y compris les aptitudes et la FC maximale observée. Une lecture complète remplit directement un brouillon vierge. Si vous avez déjà saisi des valeurs ou si la lecture est partielle, le comparatif vous permet de décocher les champs que vous souhaitez conserver avant d’appliquer l’import. Vous gardez la main sur l’enregistrement. Si des données manquent, complétez la fiche dans **Physiologie** avant de l’enregistrer.
+À la connexion ou lors d’un import ponctuel, toutes les valeurs disponibles sont sélectionnées par défaut, y compris les aptitudes. Une lecture complète remplit directement un brouillon vierge. Si vous avez déjà saisi des valeurs ou si la lecture est partielle, le comparatif vous permet de décocher les champs que vous souhaitez conserver avant d’appliquer l’import. Vous gardez la main sur l’enregistrement. Si des données manquent, complétez la fiche dans **Physiologie** avant de l’enregistrer.
+
+La FC maximale configurée et les bornes des zones ne figurent pas dans les données documentées de COROS MCP. Reportez la FC max depuis **Profil › Zone de FC** dans **Physiologie**. Le pic observé sur plusieurs sorties reste indicatif. Il ne remplace jamais la FC maximale, même pour les connexions qui le synchronisaient auparavant. Si un ancien import avait remplacé votre maximum, corrigez-le une fois.
 
 ## Actualisation
 
@@ -23,7 +25,7 @@ Le simulateur demande jusqu’à 40 sorties de course en extérieur ou de trail 
 
 | Proposition facultative | Calcul |
 | --- | --- |
-| FC maximale observée | Deuxième pic le plus élevé parmi les pics par sortie, afin d’écarter un pic isolé. Peut sous-estimer la FC maximale réelle. |
+| Pic observé (informatif) | Deuxième pic le plus élevé parmi les pics par sortie, afin d’écarter un pic isolé. Peut sous-estimer la FC maximale réelle. |
 | Endurance longue durée | Médiane des trois sorties les plus longues. Les niveaux 2 à 5 commencent à 45, 90, 150 et 240 minutes. |
 | Montée | Médiane des meilleures vitesses verticales par sortie. Les niveaux 2 à 5 commencent à 400, 600, 800 et 1 050 m/h. |
 | Descente | Même méthode avec des seuils de 550, 850, 1 200 et 1 550 m/h. |
