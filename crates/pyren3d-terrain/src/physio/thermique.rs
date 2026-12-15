@@ -762,6 +762,7 @@ pub fn most_demanding(
 /// One layer of the run (the run's copy, not the preparation).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunLayer {
+    pub type_couche: TypeCouche,
     pub nom: String,
     pub clo: f64,
     pub masse_g: f64,
@@ -853,6 +854,7 @@ impl Thermal {
         self.layers = couches
             .iter()
             .map(|c| RunLayer {
+                type_couche: c.type_couche,
                 nom: c.nom.clone(),
                 clo: c.clo_used(v),
                 masse_g: c.masse_g,

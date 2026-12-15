@@ -709,6 +709,10 @@ impl Gpu {
         self.runner.upload(&self.device, lod0, lod1);
     }
 
+    pub fn dress_runner(&mut self, mesh: &pyren3d_terrain::trail_mode::glb::GlbMesh) {
+        self.runner.dress(&self.device, mesh);
+    }
+
     /// This frame's runner pose, tint and shadow plane.
     pub fn write_runner(&self, uniform: &RunnerUniform) {
         self.runner.write(&self.queue, uniform);
