@@ -116,12 +116,15 @@ const markup = () => `
     ${press("libre", icon("ridge") + "Découverte", 'id="rh-libre" title="Explorer librement, sans fatigue"')}
     ${press("realiste", icon("flag") + "Course", 'id="rh-realiste" title="Courir avec son profil et gérer son effort"')}
   </nav>
+  ${press("route",icon("trail")+'<span id="rh-route-label">Parcours</span>'+icon("arrow"),'id="rh-route" aria-label="Parcours et destination" title="Parcours et destination" aria-controls="rh-route-info" aria-expanded="false"')}
+  <div id="rh-route-info" hidden>
   <header>${icon("trail")}<strong id="rh-name"></strong></header>
   <div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div>
   <div id="rh-eta" class="rh-between" hidden><span>Arrivée estimée</span><b id="rh-eta-time"></b></div>
   ${press("routes", icon("trail") + "Itinéraires à proximité", 'class="rh-discovery"')}
   ${press("destination", icon("pin") + '<span id="rh-dest-label"></span>', 'id="rh-destination"')}
-  </section>
+  ${press("prepare", icon("flag") + "Préparer une course", 'id="rh-prepare"')}
+  </div></section>
   <div class="rh-clock rh-glass">
   ${press("pause", icon("pause"), 'id="rh-pause" aria-label="Pause" title="Pause · Espace"')}
   ${press("vol", icon("back") + "Vol", 'class="rh-discovery" title="Retour en vol · R"')}
@@ -130,39 +133,57 @@ const markup = () => `
   ${press("end", icon("stop"), 'title="Terminer la sortie · X" aria-label="Terminer la sortie"')}
   ${press("reset", "↺", 'class="rh-discovery" aria-label="Remettre les compteurs à zéro" title="Remettre les compteurs à zéro"')}
   <div class="rh-pop rh-glass" id="rh-speeds" hidden>${speeds.map((x, i) => press("s" + i, "×" + x)).join("")}</div></div>
-  <section class="rh-weather rh-glass"><div><span id="rh-sky"></span><b id="rh-temp"></b>${icon("wind")}<span id="rh-wind"></span><time id="rh-hour"></time></div>
-  <small id="rh-condition"></small><a target="_blank" rel="noopener" href="https://open-meteo.com/">Open-Meteo · CC BY 4.0</a></section>
+  <section class="rh-weather rh-glass">
+    ${press("weather",'<span id="rh-sky"></span><b id="rh-temp"></b><time id="rh-hour"></time>'+icon("arrow"),'id="rh-weather" title="Météo et heure" aria-controls="rh-conditions" aria-expanded="false"')}
+    <div id="rh-conditions" hidden>
+      <span>${icon("wind")} Vent <b id="rh-wind"></b></span>
+      <small id="rh-condition"></small>
+      <a target="_blank" rel="noopener" href="https://open-meteo.com/">Open-Meteo · CC BY 4.0</a>
+    </div>
+  </section>
   <aside id="rh-near" hidden>${press("bag", icon("pin") + '<span id="rh-next"></span>' + icon("next"))}</aside>
-  <section class="rh-health rh-glass rh-discovery" aria-label="Mesures du parcours">
+  <div class="rh-stats rh-glass">
+    ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span>Mesures'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
+    <section id="rh-stats-info" hidden aria-label="Mesures en direct">
+    <div class="rh-health rh-discovery" aria-label="Mesures du parcours">
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
     <div>${icon("trail")}<span>Distance</span><b id="rh-distance"></b></div>
     ${press("profile", icon("user") + " Mon profil " + icon("next"))}
-  </section>
-  <section class="rh-effort rh-glass rh-discovery" aria-label="Déplacement">
+  </div>
+  <div class="rh-discovery rh-travel">
     <div class="rh-between"><b id="rh-terrain"></b>${press("snap","Sentiers · I",'id="rh-snap" aria-label="Accrochage aux sentiers"')}</div>
     <svg id="rh-history" viewBox="0 0 200 40" preserveAspectRatio="none" aria-label="Altitude du dernier kilomètre"><polyline fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
     <div class="rh-data"><span id="rh-walk"></span><span id="rh-slope"></span><span id="rh-velocity"></span></div>
     <small id="rh-move-help"></small>
-  </section>
-  <section class="rh-health rh-glass rh-course" aria-label="État du coureur">
+  </div>
+  <div class="rh-health rh-course" aria-label="État du coureur">
   <div>${icon("heart")}<b id="rh-hr"></b><span>bpm</span><strong id="rh-zone"></strong></div>
   <div>${icon("bolt")}<span>Énergie</span><b id="rh-energy"></b></div>
   <div>${icon("drop")}<span>Eau</span><b id="rh-water"></b></div>
   ${press("athlete", icon("user") + " Fiche athlète " + icon("next"), 'id="rh-athlete" aria-controls="rh-runner" aria-expanded="false"')}
-  </section>
+  </div>
+  <div class="rh-course rh-travel">
+    <div class="rh-data"><span id="rh-pace"></span><span id="rh-grade"></span><span id="rh-speed-val"></span></div>
+    <div class="rh-between rh-compact-distance"><small>Distance</small><b id="rh-run-distance"></b></div>
+    <div class="rh-between"><small>En mouvement</small><b id="rh-moving"></b></div>
+    <div class="rh-between"><small>Souffle</small><b id="rh-breath"></b></div>
+    <small id="rh-body"></small>
+    <div class="rh-between"><small>Altitude</small><b id="rh-location"></b></div>
+    <small id="rh-ground"></small>
+    <small id="rh-equipment"></small>
+  </div>
+  </section></div>
   <section class="rh-effort rh-glass rh-course">
-  <div class="rh-between"><label for="rh-power">Intensité</label><small>J / K · ±1 %</small><strong id="rh-target"></strong></div>
+  <div class="rh-between"><label for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace"></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité de course")}
   <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
   <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
   <span class="rh-meter" id="rh-meter" role="meter" aria-label="Effort réel" aria-valuemin="0" aria-valuemax="100"><span></span></span></button>
-  <div class="rh-data"><span id="rh-pace"></span><span id="rh-grade"></span><span id="rh-speed-val"></span></div>
   <div id="rh-limit" role="status" hidden></div></section>
   <nav class="rh-tools" aria-label="Actions Trail">
-  ${press("prepare", icon("flag") + "Préparer une course", 'id="rh-prepare"')}
-  ${press("plan", icon("pulse") + "Stratégie <kbd>Tab</kbd>", 'id="rh-plan"')}
-  ${press("bag", icon("bag") + "Sac <kbd>B / O</kbd>", 'id="rh-bag" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
+  ${press("plan", icon("pulse") + "Stratégie", 'id="rh-plan" title="Stratégie · Tab"')}
+  ${press("bag", icon("bag") + "Sac", 'id="rh-bag" title="Sac · B ou O" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
   ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options de course"')}
   </nav>
   <div id="rh-options" class="rh-pop rh-glass" hidden>
@@ -373,10 +394,20 @@ export function raceMenuBlocked(free, lookup = by) {
   return !free || raceDialogs.some((id) => lookup(id)?.hidden === false);
 }
 
+// Keep the full resource readings in Mesures until there is a reason to act.
+export function resourceWarning(s) {
+  if (s.breath <= 0.3) return "Souffle · " + num(s.breath * 100) + " %";
+  if (s.energy <= 0.25) return "Énergie · " + num(s.energy * 100) + " %";
+  if (s.capacity > 0 && s.water <= 0.15 * s.capacity) return s.water > 0 ? "Eau · " + num(s.water, 2) + " L" : "Plus d’eau";
+  return "";
+}
+
 export function trailView(s) {
   if (!s) return "off";
   return s.discovery ? "discovery" : s.ready ? "ready" : "race";
 }
+
+const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info" };
 
 function init() {
   const body = document.body,
@@ -511,7 +542,7 @@ function init() {
       runner.querySelector("button").focus({ preventScroll: true });
     } else {
       if (menu === "athlete" && !name && runner.contains(document.activeElement))
-        by("rh-athlete").focus({ preventScroll: true });
+        by("rh-stats").focus({ preventScroll: true });
       runner.hidden = true;
       by("rh-athlete-card").replaceChildren();
     }
@@ -524,6 +555,13 @@ function init() {
       by("rh-analysis").scrollTop = 0;
       by("rh-explain").querySelector("button").focus({ preventScroll: true });
     } else if (closingEffort) by("rh-effort").focus({ preventScroll: true });
+    for (const [k, id] of Object.entries(drawers)) {
+      const toggle = by("rh-" + k), content = by(id);
+      if (!name && menu === k && content.contains(document.activeElement))
+        toggle.focus({ preventScroll: true });
+      content.hidden = k !== name;
+      toggle.setAttribute("aria-expanded", k === name);
+    }
     menu = name;
     by("rh-speeds").hidden = name !== "speed";
     by("rh-options").hidden = name !== "more";
@@ -604,7 +642,7 @@ function init() {
       paintPack(reply.error);
       return;
     }
-    if (["speed", "more", "bag", "effort", "athlete"].includes(action))
+    if (Object.hasOwn(drawers, action) || ["speed", "more", "bag", "effort", "athlete"].includes(action))
       return panel(menu === action ? "" : action);
     if (/^s\d$/.test(action)) native(`#sortie-bar [data-so=mult][data-i="${action[1]}"]`);
     switch (action) {
@@ -815,7 +853,12 @@ function init() {
     by("rh-prepare").hidden = !preparing;
     by("rh-plan").hidden = preparing;
     by("rh-pause").hidden = discovery;
-    by("rh-speed").hidden = preparing;
+    by("rh-speed").hidden = preparing || !s.auto;
+    if (!s.auto && menu === "speed") panel();
+    by("rh-timer").hidden = !!s.ready;
+    set("rh-route-label", s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
+    set("rh-covered", dist(s.distance));
+    set("rh-elevation", num(s.alt) + " m");
     by("rh-pilot").hidden = discovery;
     by("rh-last").hidden = !s.ready || !document.querySelector("#trail-dock .so-last");
     by("rh-replay").hidden = !preparing || !document.querySelector('#trail-dock [data-ta="rejeu"]:enabled');
@@ -838,7 +881,7 @@ function init() {
       sky.innerHTML = icon(symbol);
     }
     set("rh-temp", w ? num(w.temp) + " °C" : "Indisponible");
-    set("rh-wind", w ? num(w.wind) + " km/h" : "");
+    set("rh-wind", w ? num(w.wind) + " km/h" : "Indisponible");
     set("rh-hour", local(s.scene));
     set("rh-condition", [w?.label, document.querySelector("#meteo-pill .mp-note")?.textContent].filter(Boolean).join(" · "));
   }
@@ -908,6 +951,7 @@ function init() {
     by("rh-near").hidden = !near || near.m - s.cursor > 175 || !!menu;
     if (!by("rh-near").hidden) set("rh-next", near.title + " dans " + dist(near.m - s.cursor));
     set("rh-hr", s.hr ? num(s.hr) : read("rg-hr"));
+    set("rh-pulse", read("rh-hr"));
     set("rh-zone", s.actual ? "Z" + s.actual : "Sous Z1");
     by("rh-zone").style.color = colors[s.actual || 0];
     set("rh-energy", num(s.energy * 100) + " %");
@@ -942,20 +986,33 @@ function init() {
     set("rh-pace", s.ready ? "Au départ" : s.swimming ? swimPace : s.velocity > 0 ? read("rg-pace") + " /km" : "À l’arrêt");
     set("rh-grade", s.swimming ? "Nage" : (s.slope > 0 ? "+" : "") + num(s.slope * 100) + " %");
     set("rh-speed-val", num(s.velocity * 3.6, 1) + " km/h");
+    set("rh-current-pace", s.ready ? "" : read("rh-pace"));
+    if (menu === "stats") {
+      set("rh-run-distance", dist(s.distance));
+      set("rh-moving", read("so-moving") || "00:00:00");
+      set("rh-breath", num(s.breath * 100) + " %");
+      set("rh-body", [read("rg-hydra"), read("rg-thermo") && "Thermique · " + read("rg-thermo")].filter(Boolean).join(" · "));
+      set("rh-location", num(s.alt) + " m");
+      // The native line repeats altitude, slope, elapsed time and distance.
+      const fields = read("td-line").split(" · ");
+      set("rh-ground", fields.length > 5 ? [...fields.slice(2, -3), fields.at(-1)].join(" · ") : read("td-line"));
+      set("rh-equipment", [read("td-mat-a"),read("td-mat-t"),read("td-mat-b")].filter(Boolean).join(" "));
+    }
     const limit = read("rg-zsub")
       .replace(/^(Z\d · [^·]+|sous Z1)\s*·?\s*/, "")
       .trim();
     const stop = rail.querySelector(".is-busy .ar-s")?.textContent;
-    const note =
-      (s.ready && "Espace pour partir · Y pour suivre un tracé") || stop ||
-      limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm") ||
-      (s.breath < 0.95 ? "Souffle " + num(s.breath * 100) + " %" : "");
+    const warning = resourceWarning(s);
+    const note = s.ready ? "" : stop || limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm") || warning;
     by("rh-limit").hidden = !note;
     set("rh-limit", note);
   }
   function tick() {
-    const active = !by("trail-dock").hidden && window.pyren3dCourse && !body.classList.contains("course-mode");
+    const active = !dock.hidden && window.pyren3dCourse && !body.classList.contains("course-mode");
     const state = active ? call("now") : null;
+    // A busy bridge must not briefly replace the active UI with the native controls.
+    if (active && state?.error && live && !dock.querySelector('[data-ta="rejeu"][aria-checked="true"]')
+        && !by("sortie-bar").hidden) return;
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live)) {
       if (dialog.open) closeStrategy(false, true);
@@ -975,6 +1032,9 @@ function init() {
     if (dialog.open && !live.free) closeStrategy(false, true);
     if (!dialog.open) paint(live);
   }
+  const dock = by("trail-dock");
+  // Switch as soon as the engine mounts the Trail controls, before the next paint.
+  new MutationObserver(tick).observe(dock, { attributes: true, attributeFilter: ["hidden"], childList: true });
   setInterval(tick, 160);
 }
 if (typeof document !== "undefined") init();
