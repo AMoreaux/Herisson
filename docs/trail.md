@@ -1,11 +1,16 @@
 # Mode Trail (US-22)
 
-A runner on the relief, in third person, with two sub-modes:
+Trail has two activities and a shared HUD. The selector stays in the upper
+left, with the timer in the middle and weather on the right.
 
-- **Rejeu** follows a visible track (US-11 GPX or US-12b Coros) at the pace
-  of its timestamps, or at an estimated pace when it has none;
-- **Course libre** is driven with the keyboard and follows the terrain, with
-  a Tobler × 2 speed model and optional snapping to the OSM trails (US-19).
+- **Découverte** (internal key `libre`, formerly Course libre) follows the
+  terrain without a profile or fatigue. The HUD shows movement, elevation
+  and distance. Nearby routes and race preparation are available here.
+- **Course** (internal key `realiste`, formerly Réaliste) uses the athlete
+  profile. Start on foot, press Space or prepare a route. Switching to
+  Découverte during a run asks for confirmation before ending it.
+- **Rejeu** remains a tool for playing a visible track from Traces or the
+  options menu. It does not take over when entering Trail normally.
 
 Desktop only (decision 27): no touch, no mobile layout.
 
@@ -30,59 +35,40 @@ Desktop only (decision 27): no touch, no mobile layout.
 
 ## Entering, leaving, switching
 
-- **R** (`KeyR`, same key in AZERTY and QWERTY) enters the Trail from Carte,
-  Vol or Au sol and goes back to the previous mode. Ignored in a text field,
-  on auto-repeat and with Ctrl, Alt or Meta.
-- The mode pill has a fourth segment « Trail » (decision 22); **G** cycles
-  Carte → Vol → Au sol → Trail → Carte. No 1 / 2 / 3 / 4 binding for the
-  Trail (decision 23): the existing Digit1 / Digit2 / Digit3 keys are
-  unchanged and show « Indisponible en mode Trail » for Digit1 inside the
-  Trail (spec keyboard table).
+- Press 1 for Vol or 2 for Trail. R and G toggle the view.
 - « Rejouer » ▶ on every row of the Traces panel and in the track card opens
   the Rejeu of that track, shows it if it was hidden and starts playing at
   the end of the transition, from the profile cursor if it was being hovered.
-- Entry with at least one visible track: Rejeu, paused, on the active track
-  (selected in the panel, else the most recently added visible one), at its
-  last playhead of the session, else at the start. Without visible track:
-  Course libre and the pill « Aucune trace affichée : Course libre. Affichez
-  ou importez une trace (T) pour le Rejeu. » (6 s); the « Rejeu » segment is
-  greyed.
-- Course libre starts at the walker's place coming from Au sol, else at the
-  terrain point at the centre of the screen. A forbidden point (lake, slope
+- Trail restores Course when selected with a complete profile. Otherwise
+  it opens Découverte. Mapped lakes allow swimming.
+- Découverte starts at the current position or the point in the centre
+  of the view. A forbidden point (slope
   over 50°, outside the data) moves to the nearest valid point within 50 m,
   else to the nearest trail point.
 - Transition: the camera reaches the chase position in 1.2 s (0.4 s with
   `prefers-reduced-motion`); the runner fades in over 0.3 s (dithered).
-- Leaving (R, × of the dock, another segment, G): Carte gets an orbit
-  centred on the runner, Vol keeps the pose, Au sol puts the walker at the
-  runner's place and heading, eye at 1.7 m. Escape keeps its role and does
-  not leave the Trail. A search result leaves the Trail for the previous
-  mode, then flies as usual. Importing a GPX in the Trail does not frame the
-  new track (the camera stays on the runner).
-- **B** or the dock's segmented control switch Rejeu ↔ Course libre: the free
-  runner starts where the replay runner stands; back to Rejeu, the playhead
-  resumes (0.3 s fade). Hiding the active track switches to Course libre in
-  place.
+- B and O open the same pack for the current phase. Before departure
+  they open preparation, during a race they open the live inventory.
 
 ## Keys (`KeyboardEvent.code`)
 
 | Action | Code | Context |
 | --- | --- | --- |
 | Enter / leave the Trail | KeyR | every mode |
-| Rejeu ↔ Course libre | KeyB | Trail |
+| Pack | KeyB / KeyO | Trail · Découverte or Course |
 | Play / pause | Space | Trail · Rejeu |
 | Multiplier −1 / +1 step | KeyJ / KeyK | Trail · Rejeu |
 | −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu (a photo card keeps ← → for browsing) |
 | Back to the start | Home | Trail · Rejeu |
-| Run | KeyW/A/S/D (ZQSD in AZERTY), arrows, Shift | Trail · Course libre |
-| Snapping to trails | KeyI | Trail · Course libre |
-| Target HR zone −1 / +1 (Z1–Z5) | KeyJ / KeyK | Trail · Réaliste (US-26) |
-| Relance (+1 zone, Souffle permitting) | Shift held | Trail · Réaliste |
-| Pause (physiological time frozen) | Space | Trail · Réaliste |
-| Hide / show the gauges and the dock | KeyU | Trail · Réaliste |
-| Autoplay / take the hand back (US-32) | KeyY | Trail · Réaliste |
-| End the run: confirmation, X twice ends (US-32) | KeyX | Trail · Réaliste |
-| Autoplay multiplier −1 / +1 (US-32) | KeyJ / KeyK | Trail · Réaliste, autoplay only |
+| Run | KeyW/A/S/D (ZQSD in AZERTY), arrows, Shift | Trail · Découverte |
+| Snapping to trails | KeyI | Trail · Découverte |
+| Intensity −1 / +1 point | KeyJ / KeyK | Trail · Course (US-26) |
+| Boost (+10 points, breath permitting) | Shift held | Trail · Course |
+| Pause (physiological time frozen) | Space | Trail · Course |
+| Hide / show the gauges and the dock | KeyU | Trail · Course |
+| Autoplay / take the hand back (US-32) | KeyY | Trail · Course |
+| End the run: confirmation, X twice ends (US-32) | KeyX | Trail · Course |
+| Autoplay multiplier −1 / +1 (US-32) | KeyJ / KeyK | Trail · Course, autoplay only |
 | Camera distance | Equal / Minus, wheel | Trail |
 | Next mode | KeyG | every mode |
 | Unchanged | KeyT, KeyL, KeyV, KeyN, Slash, Escape | Trail |

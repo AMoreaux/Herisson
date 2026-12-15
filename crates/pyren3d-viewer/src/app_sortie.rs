@@ -29,7 +29,7 @@ use pyren3d_terrain::sortie::text::{alert_question, hms};
 use pyren3d_terrain::sortie::ui::{
     badge, bar_markup, bilan_markup, decision_markup, dock_last, esc, far_text, guard_markup,
     scene_time_text, Axis, BarView, Export, ARRIVAL_PILL, INTERRUPTED_PILL, NO_ROUTE_PILL,
-    PAUSED_PILL, READY_PILL, SUNSET_PILL,
+    PAUSED_PILL, SUNSET_PILL,
 };
 use pyren3d_terrain::trail_mode::daylight::{daylight_clamp, sun_times};
 use pyren3d_terrain::trail_mode::keys::TrailKey;
@@ -314,9 +314,16 @@ impl App {
         match key {
             TrailKey::Pause => {
                 let pos = self.trail_feet_xyz();
+                // The start button, Space and the first step use the same scene clock.
+                let start = self
+                    .refuge_start_override()
+                    .unwrap_or_else(|| self.scene_unix_ms() / 1000.);
                 let run = self.trail_run_mut().expect("run");
                 match phase {
-                    Phase::Ready => run.start(false, pos),
+                    Phase::Ready => {
+                        run.setup.start_unix_s = start;
+                        run.start(false, pos);
+                    }
                     Phase::Paused => {
                         run.resume(false);
                         self.sortie.auto_paused = false;
@@ -1431,13 +1438,11 @@ impl App {
     pub(super) fn sortie_paint(&mut self) {
         self.ghost_frame();
         let realistic = self.trail_realiste_active();
-        if std::mem::take(&mut self.sortie.ready_due) && realistic {
-            let now = now_s();
-            if std::mem::take(&mut self.sortie.interrupted_pill) {
-                ui::show_pill(INTERRUPTED_PILL, READY_PILL_S, false, now);
-            } else if !self.trail_run().is_some_and(|r| r.started()) {
-                ui::show_pill(READY_PILL, READY_PILL_S, false, now);
-            }
+        if std::mem::take(&mut self.sortie.ready_due)
+            && realistic
+            && std::mem::take(&mut self.sortie.interrupted_pill)
+        {
+            ui::show_pill(INTERRUPTED_PILL, READY_PILL_S, false, now_s());
         }
         // Scene time = start + simulated time, the light frozen 1 h before
         // sunset (decision 25).
@@ -1863,7 +1868,6 @@ impl App {
         };
         // US-34: the Sac's gear too (a copy: the ghost changes nothing).
         let mut rt = realiste_for_with(&profile, &sac, &crate::sac::materiel());
-        rt.engine.target_vo2 = super::app_destination::target_vo2();
         rt.control.set(g.zone);
         let start = g.start_unix_s as f64;
         let setup = Setup {

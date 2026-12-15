@@ -97,8 +97,7 @@ pub fn gap_message(metres: f64) -> String {
 
 pub const OUTSIDE_MESSAGE: &str = "Hors de la zone couverte";
 pub const ESTIMATED_LABEL: &str = "Allure estimée (sans horodatage)";
-pub const NO_TRACK_MESSAGE: &str =
-    "Aucune trace affichée : Course libre. Affichez ou importez une trace (T) pour le Rejeu.";
+pub const NO_TRACK_MESSAGE: &str = "Affichez ou importez une trace (T) pour la rejouer.";
 pub const SUN_MESSAGE: &str = "Soleil : heure de la trace";
 pub const RUNNER_CREDIT: &str = "Coureur : Quaternius (CC0)";
 

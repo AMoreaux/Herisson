@@ -259,7 +259,7 @@ pub fn popover_markup(v: &PopoverView<'_>) -> String {
 }
 
 /// « Générer un fantôme (GPX) »: the third action of each Découvrir card,
-/// after « Partir en Réaliste » (the US-27 markup, post-processed).
+/// after « Partir en mode Course » (the US-27 markup, post-processed).
 pub fn add_discover_ghosts(html: &str) -> String {
     let mut out = String::with_capacity(html.len() + 2_048);
     let needle = r#"<button type="button" class="dc-btn" data-action="realiste" data-route=""#;
@@ -284,7 +284,7 @@ pub fn add_discover_ghosts(html: &str) -> String {
     out
 }
 
-/// The Sac's secondary button, left of « Partir en Réaliste »; disabled
+/// The Sac's secondary button, left of « Partir en mode Course »; disabled
 /// with its tooltip when nothing is chosen. No key: reached by Tab.
 pub fn add_sac_ghost(html: &str, enabled: bool) -> String {
     let go = r#"<button type="button" class="sac-btn sac-primary sac-go" data-sac="go">"#;
@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn entry_points_on_the_card_and_in_the_sac() {
-        let card = r#"<span class="dc-actions"><button type="button" class="dc-btn is-ghost" data-action="voir" data-route="3">Voir</button><button type="button" class="dc-btn" data-action="realiste" data-route="3">Partir en Réaliste</button></span>"#;
+        let card = r#"<span class="dc-actions"><button type="button" class="dc-btn is-ghost" data-action="voir" data-route="3">Voir</button><button type="button" class="dc-btn" data-action="realiste" data-route="3">Partir en mode Course</button></span>"#;
         let two = format!("{card}{}", card.replace("\"3\"", "\"4\""));
         let html = add_discover_ghosts(&two);
         assert_eq!(html.matches("Générer un fantôme (GPX)").count(), 2);
@@ -442,19 +442,24 @@ mod tests {
             html.contains(r#"data-fantome="discover:3""#)
                 && html.contains(r#"data-fantome="discover:4""#)
         );
-        let real = html.find("Partir en Réaliste").unwrap();
+        let real = html.find("Partir en mode Course").unwrap();
         let ghost = html.find("Générer un fantôme").unwrap();
-        assert!(real < ghost, "third action, after « Partir en Réaliste »");
-        let sac = r#"<div class="sac-go-box"><p class="sac-hint">x</p><button type="button" class="sac-btn sac-primary sac-go" data-sac="go">Partir en Réaliste</button></div>"#;
+        assert!(
+            real < ghost,
+            "third action, after « Partir en mode Course »"
+        );
+        let sac = r#"<div class="sac-go-box"><p class="sac-hint">x</p><button type="button" class="sac-btn sac-primary sac-go" data-sac="go">Partir en mode Course</button></div>"#;
         let on = add_sac_ghost(sac, true);
-        assert!(on.find("data-fantome=\"sac\"").unwrap() < on.find("Partir en Réaliste").unwrap());
+        assert!(
+            on.find("data-fantome=\"sac\"").unwrap() < on.find("Partir en mode Course").unwrap()
+        );
         assert!(!on.contains("disabled"));
         let off = add_sac_ghost(sac, false);
         assert!(
             off.contains("disabled")
                 && off.contains("Choisissez un itinéraire (Découvrir) ou une trace (T)")
         );
-        // Running: no « Partir en Réaliste », no ghost button.
+        // Running: no « Partir en mode Course », no ghost button.
         assert_eq!(add_sac_ghost("<p>x</p>", true), "<p>x</p>");
     }
 }

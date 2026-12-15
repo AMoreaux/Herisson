@@ -70,7 +70,7 @@ pub(super) struct DiscoverState {
     /// Start, profile version, whether a profile was there, the weather's
     /// grip signature (US-30; 0 when dry) and the Sac's carbohydrates
     /// (US-28, bits of the grams), and the water extract's version (US-29).
-    routes_key: Option<(Start, u64, Option<bool>, u64, u64, u64)>,
+    routes_key: Option<(Start, u64, bool, u64, u64, u64)>,
     /// US-29: water points within 15 m of each route (`water[i]` for
     /// `routes[i]`); the times and badges never depend on them (v1).
     water: Vec<RouteWater>,
@@ -555,11 +555,10 @@ impl App {
         // US-28: the Sac's packed carbohydrates move the « Ravitaillement
         // nécessaire » badge (times unchanged; an empty Sac changes nothing).
         let carbs_g = crate::sac::current().carbs_g();
-        let vo2 = super::app_destination::target_vo2();
         let key = (
             self.discover.start.clone(),
             crate::profil::version(),
-            profile.as_ref().map(|_| vo2),
+            profile.is_some(),
             grip_sig ^ weather.map_or(0, |v| v.t_c.to_bits().rotate_left(7)),
             carbs_g.to_bits(),
             self.water.version,
@@ -579,10 +578,7 @@ impl App {
             Start::Position => net.anchor_point(position),
         };
         // The visitor's profile stays in the page: the estimate runs here.
-        let engine = profile.map(|p| Engine {
-            target_vo2: vo2,
-            ..Engine::new(p.athlete(Params::v1()))
-        });
+        let engine = profile.map(|p| Engine::new(p.athlete(Params::v1())));
         d.source = if engine.is_some() {
             TimeSource::Profile
         } else {

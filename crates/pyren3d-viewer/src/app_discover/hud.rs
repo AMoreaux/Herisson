@@ -9,9 +9,21 @@ pub(super) fn effort(s: &Sortie, hr: f64) -> f64 {
 
 impl App {
     pub(super) fn hud(&mut self, cmd: &str, v: &Value) -> Reply {
-        if cmd == "intensity" && self.trail_run().is_some_and(|s| s.phase == Phase::Ready) {
-            self.dest_effort(&format!("i:{}", intensity(v, 65)));
-            return Ok(json!({}));
+        if cmd == "now"
+            && self.mode == CameraMode::Trail
+            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
+        {
+            let (time, distance, ascent) = self.discovery_metrics();
+            let alt = self.trail.feet[1];
+            let weather = self
+                .weather
+                .at(alt)
+                .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
+            return Ok(json!({
+                "discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
+                "alt":alt, "velocity":self.trail.speed,
+                "weather":weather, "scene":self.scene_unix_ms()/1000., "swimming":self.trail.free.swimming
+            }));
         }
         if cmd == "eta-clear" {
             self.discover.live_eta = None;
@@ -19,7 +31,11 @@ impl App {
         }
         let run = self
             .trail_run()
-            .filter(|s| matches!(s.phase, Phase::Running | Phase::Paused))
+            .filter(|s| {
+                matches!(s.phase, Phase::Running | Phase::Paused)
+                    || (s.phase == Phase::Ready
+                        && matches!(cmd, "now" | "intensity" | "route" | "athlete" | "effort"))
+            })
             .ok_or("Pas de sortie en cours.")?;
         let clock = run.clock_s;
         let requested = run.rt.control.intensity.unwrap_or(65);
@@ -43,21 +59,33 @@ impl App {
                     .iter()
                     .fold(0., |total, f| total + f.glucides_g * f64::from(f.left));
                 let q = run.samples.last().or(run.origin.as_ref());
-                let conditions = run
-                    .meteo
-                    .conditions
-                    .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
+                let ready = run.phase == Phase::Ready;
+                let alt = self.trail.feet[1];
+                // Preview the hourly conditions at the simulated start time.
+                let scene = if ready {
+                    self.scene_unix_ms() / 1000.
+                } else {
+                    run.scene_unix_s()
+                };
+                let conditions = if ready {
+                    self.sim_weather(None, scene).at(scene, alt)
+                } else {
+                    run.meteo
+                        .conditions
+                        .or_else(|| run.setup.weather.at(scene, alt))
+                }
+                .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
                 let route = run.route.as_ref();
                 let load = q.map_or(0., |p| effort(run, p.hr));
                 let actual = run.rt.engine.zones.zone(load + 1e-9);
                 Ok(json!({
-                    "swimming":self.trail.free.swimming,"time":clock,"scene":run.scene_unix_s(),"intensity":requested,"effort":load,"thresholds":run.rt.engine.zones.bounds,"events":run.events.len(),
+                    "ready":ready,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":run.rt.engine.zones.bounds,"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "asking":run.setup.gestion==Gestion::Ask,"speed":self.sortie.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),
-                    "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":q.map(|p|p.h),
+                    "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":q.map_or(alt,|p|p.h),
                     "slope":q.map_or(0.,|p|p.slope),"velocity":if self.trail.free.swimming {self.trail.speed} else {q.map_or(0.,|p|p.speed_mps)},
-                    "hr":q.map(|p|p.hr),"actual":actual,"weather":conditions,
+                    "hr":q.map_or(run.rt.engine.athlete.hr_rest,|p|p.hr),"actual":actual,"weather":conditions,
                     "energy":q.map_or(1.,|p|p.glycogen_frac),"breath":run.rt.state.souffle,
                     "water":water.map_or(0.,|w|w.water_left_l()),"capacity":water.map_or(0.,|w|w.capacity_l()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
