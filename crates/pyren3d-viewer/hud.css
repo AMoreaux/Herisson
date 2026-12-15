@@ -634,6 +634,17 @@ body.rh-live #toasts {
     top: 185px;
   }
 }
+/* Let the active menu sit above map hints, below blocking dialogs. */
+#race-hud .rh-clock:has(#rh-speeds:not([hidden])) {
+  z-index: 11;
+}
+body.rh-live #help {
+  z-index: 15;
+}
+body.rh-live:has(#rh-options:not([hidden])) #refuge-card {
+  max-height: max(100px, calc(100vh - 530px));
+}
+body.rh-live:has(#refuge-card:not([hidden])) .rh-weather,
 body.rh-live.rh-packed .rh-weather {
   visibility: hidden;
 }

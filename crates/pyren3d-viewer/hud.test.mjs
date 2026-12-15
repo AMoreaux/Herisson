@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elapsed, remaining, upcoming, packRows, effortMarkup } from "./hud.js";
+import { elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked } from "./hud.js";
 
 test("the simulation timer keeps hours past midnight", () => {
   assert.equal(elapsed(65), "00:01:05");
@@ -91,4 +91,17 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
 });
 test("effort has a pre-start state",()=>{
   assert.match(effortMarkup({waiting:true}),/départ/);
+});
+
+test("an open refuge, its destination preview and the player list do not dismiss race menus", () => {
+  const visible = new Set(["refuge-card", "dest-card", "mp-panel"]);
+  const lookup = (id) => ({ hidden: !visible.has(id) });
+  assert.equal(raceMenuBlocked(true, lookup), false);
+  assert.equal(raceMenuBlocked(false, lookup), true);
+  for (const id of ["sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog", "tour"]) {
+    visible.add(id);
+    assert.equal(raceMenuBlocked(true, lookup), true, id);
+    visible.delete(id);
+    assert.equal(raceMenuBlocked(true, lookup), false, id);
+  }
 });
