@@ -140,6 +140,8 @@ function frame() {
 function planner(root, inventory, exit) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
+  let decathlonOnly = false;
+  const visibleProduct = (entry) => !decathlonOnly || entry.decathlon;
   const modes = [...document.querySelectorAll("#meteo-choices [data-meteo]")].map(
     (b) => b.dataset.meteo,
   );
@@ -301,7 +303,7 @@ function planner(root, inventory, exit) {
       .map(([k, name]) => {
         const g = gear[k],
           required = route?.needs?.includes(k);
-        const opts = inventory.catalog.filter((e) => e.gear?.[0] === k);
+        const opts = inventory.catalog.filter((e) => e.gear?.[0] === k && visibleProduct(e));
         return `<label class="rc-control">${name} ${required ? "<em>Signalé sur ce tracé</em>" : ""}<select data-field="gear:${k}">
        ${option("", "Ne pas emporter", !g.emporte)}
        ${g.emporte && !opts.some((e) => e.id === g.reference?.id) ? option("original", `${g.nom || name} · ${fmt(g.masse_kg * 1000)} g`, true) : ""}
@@ -316,7 +318,7 @@ function planner(root, inventory, exit) {
     const list = inventory.bag[field];
 
     // Keep each product in place as quantities change.
-    const all = inventory.catalog.filter((e) => e[key]);
+    const all = inventory.catalog.filter((e) => e[key] && visibleProduct(e));
     const rows = [
       ...list.filter((v) => !all.some((e) => v.reference?.id === e.id)),
       ...all.map((e) => list.find((v) => v.reference?.id === e.id) || e[key]),
@@ -577,6 +579,9 @@ function planner(root, inventory, exit) {
       .join("");
     fields.innerHTML =
       `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Mon profil" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
+      (step >= 2 && step <= 4
+        ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
+        : "") +
       [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
     forecast();
     fields.scrollTop = scroll;
@@ -624,6 +629,10 @@ function planner(root, inventory, exit) {
         return exit(false);
       case "profile":
         return window.pyren3dProfilOpen();
+      case "catalog":
+        decathlonOnly = val === "decathlon";
+        render(true);
+        return find(`[data-do="${action}"]`).focus({ preventScroll: true });
       case "step":
         step = +val;
         return render(true);

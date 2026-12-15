@@ -15,18 +15,23 @@ Trunk, `copy-dir` in `index.html`).
 
 | File | Role |
 | --- | --- |
-| `donnees/catalogue-equipements.v1.json` | The catalogue (26 entries today, all `verifie`, revision `2026-12-12`). |
+| `donnees/catalogue-equipements.v1.json` | The catalogue (64 entries, all `verifie`, revision `2026-12-15`). |
 | `donnees/catalogue-equipements.v1.schema.json` | JSON Schema 2020-12 (the `$schema` key lets an editor complete and validate). |
 | `donnees/catalogue-equipements.ids.txt` | Registry of every id ever published: an id never disappears. |
 | `tools/catalogue-verifier.mjs` | `npm run catalogue:verifier` (Node, no dependency, no network). |
 | `crates/pyren3d-viewer/catalogue.test.mjs` | `node --test` of the verifier against the shipped file and broken copies. |
 
-The file is **never compiled into the wasm**: the viewer fetches
-`donnees/catalogue-equipements.v1.json` at the first opening of the Sac (or
-of the drawer), keeps it in memory, and the browser caches it (ETag). It is
-never stored in Supabase. The Rust tests read it with `include_str!` under
-`#[cfg(test)]` only, and `cargo test` runs the same checks as the verifier
-(`catalogue::validate`): CI refuses an invalid shipped file twice.
+The Sac drawer fetches `donnees/catalogue-equipements.v1.json` on first use.
+The race planner embeds the same file via `include_str!` in `app_discover/course.rs`.
+Rebuild the viewer after catalogue changes. The catalogue itself is never
+stored in Supabase. Both the verifier and the Rust tests validate the file.
+
+The 38 Decathlon entries cover 31 manufacturer codes across all four categories.
+Each has the `decathlon` alias (used by the Sac and race planner group filters) and its
+numeric product code as a search alias. Retain the actual brand for the Sac
+brand chips. Use a single food serving, the empty mass of each container and
+the pair mass for poles and crampons. Individual sizes or bindings with
+different masses have separate IDs.
 
 ## Schema (v1)
 
@@ -82,7 +87,7 @@ the Sac, prefiltered on its category, the focus in the search; the left half
 becomes the compact « Dans le Sac » list. During a run every « + Ajouter » is
 hidden and the drawer closes (D38-13).
 
-* Header « Catalogue · rév. 2026-12-12 · 26 articles · marques sans logo »,
+* Header « Catalogue · rév. 2026-12-15 · 64 articles · marques sans logo »,
   search field with the exact result count and ×.
 * Search: case and accents ignored (US-08 folding), apostrophes and dots too
   (« naak » → Näak, « arcteryx » → Arc'teryx, « overstims » → Overstim.s);
@@ -177,7 +182,7 @@ Quantities: food 1–99 (was 50), containers 1–9 (was 6), to match the caps.
 Production offers only `verifie` entries (none retired). A preview build —
 the URL carries `?catalogue=apercu`, or the site is served from `localhost`
 / `127.0.0.1` — also offers the `a_verifier` ones, with the amber « à
-vérifier » pill. All 26 shipped entries are verified today.
+vérifier » pill. All 64 shipped entries are verified today.
 
 ## Performance
 

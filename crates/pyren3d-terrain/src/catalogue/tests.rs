@@ -11,8 +11,7 @@ use crate::physio::materiel::{evaluate, Class, Equip, GearRun, Ground, Item, Mis
 use crate::physio::sac::{planned_g_per_h, CarbKind, Sac, SacRow};
 use crate::physio::thermique::TypeCouche;
 
-/// The shipped catalogue (read under `cfg(test)` only: the wasm fetches
-/// it at runtime).
+/// The same catalogue as the Sac drawer and the course planner.
 pub(crate) const SHIPPED: &str =
     include_str!("../../../pyren3d-viewer/donnees/catalogue-equipements.v1.json");
 pub(crate) const IDS: &str =
@@ -89,7 +88,7 @@ fn the_shipped_catalogue_is_valid() {
     assert_eq!(validate(SHIPPED, IDS), Vec::<String>::new());
     let c = shipped();
     assert_eq!(c.ignored, 0);
-    assert_eq!(c.articles.len(), 26);
+    assert_eq!(c.articles.len(), IDS.lines().count());
     assert!(is_date(&c.revision));
     assert!(!c.avertissement.is_empty());
     // Every id of the registry is there, every entry is registered.
@@ -102,7 +101,7 @@ fn the_shipped_catalogue_is_valid() {
         assert!(e.copiable(), "{} copiable", e.id);
     }
     // 38.2 A: all verified today, so production offers every entry.
-    assert_eq!(c.offered(false).count(), 26);
+    assert_eq!(c.offered(false).count(), c.articles.len());
 }
 
 #[test]
@@ -181,6 +180,28 @@ fn lenient_read_ignores_x_fields_skips_unknown_values_and_retire_hides() {
 }
 
 // --- search and filters ---------------------------------------------------
+
+#[test]
+fn decathlon_search_includes_house_brands_and_product_codes() {
+    let c = shipped();
+    let idx = Index::new(&c, false);
+    for (category, expected) in [
+        (Categorie::Alimentation, 10),
+        (Categorie::Hydratation, 5),
+        (Categorie::Vetement, 12),
+        (Categorie::Alpinisme, 11),
+    ] {
+        assert_eq!(
+            find(&c, &idx, "décathlon", Chip::Categorie(category)).len(),
+            expected
+        );
+    }
+    assert_eq!(
+        find(&c, &idx, "decathlon 8600920", Chip::Tout),
+        vec!["kiprun-flasque-running-500"]
+    );
+    assert_eq!(find(&c, &idx, "8858208", Chip::Tout).len(), 3);
+}
 
 #[test]
 fn search_folds_case_accents_and_punctuation_with_and_of_word_starts() {
@@ -267,7 +288,7 @@ fn category_single_brands_or_and_with_the_rest_and_exact_counter() {
         .len()
     };
     let cat_n = |k: Categorie| c.articles.iter().filter(|e| e.categorie == k).count();
-    assert_eq!(count("", Chip::Tout, &[]), 26);
+    assert_eq!(count("", Chip::Tout, &[]), c.articles.len());
     for k in Categorie::ALL {
         assert_eq!(count("", Chip::Categorie(k), &[]), cat_n(k));
     }
@@ -276,14 +297,32 @@ fn category_single_brands_or_and_with_the_rest_and_exact_counter() {
     assert_eq!(count("", Chip::Categorie(Categorie::Vetement), &pm), 5);
     assert_eq!(count("", Chip::Categorie(Categorie::Alpinisme), &pm), 0);
     assert_eq!(count("atom", Chip::Categorie(Categorie::Vetement), &pm), 1);
+    let group = ["Decathlon".to_string()];
+    assert_eq!(count("", Chip::Tout, &group), 38);
+    assert_eq!(
+        count("kiprun", Chip::Categorie(Categorie::Hydratation), &group),
+        1
+    );
+    assert_eq!(
+        count("", Chip::Tout, &["Decathlon".into(), "Simond".into()]),
+        38
+    );
     // Brand chips: present in the category, alphabetical.
     assert_eq!(
         idx.marques(Chip::Categorie(Categorie::Hydratation), &[]),
-        vec!["HydraPak", "Katadyn", "Salomon"]
+        vec![
+            "Decathlon",
+            "Forclaz",
+            "HydraPak",
+            "Katadyn",
+            "Kiprun",
+            "Quechua",
+            "Salomon"
+        ]
     );
     assert_eq!(
         idx.marques(Chip::Categorie(Categorie::Alpinisme), &[]),
-        vec!["Black Diamond", "Petzl"]
+        vec!["Black Diamond", "Decathlon", "Kiprun", "Petzl", "Simond"]
     );
     let s = synthetic();
     assert_eq!(
@@ -547,6 +586,28 @@ fn mass_and_plan_are_the_copies_times_quantities_plus_water() {
 }
 
 #[test]
+fn decathlon_pack_uses_portions_full_flasks_and_a_pair_of_poles() {
+    let c = shipped();
+    let mut sac = Sac::default();
+    let mut mat = crate::physio::materiel::MaterielSac::default();
+    for (id, qty) in [
+        ("decathlon-energy-gel-plus-citron", 3),
+        ("kiprun-flasque-running-500", 2),
+        ("kiprun-run-900-pluie-h", 1),
+        ("kiprun-trail-carbone-120", 1),
+    ] {
+        for _ in 0..qty {
+            add_one(&mut sac, &mut mat, c.get(id).unwrap(), &c.revision).unwrap();
+        }
+    }
+    assert_eq!(sac.carbs_g(), 90.0);
+    assert_eq!(sac.mass_g(), 3.0 * 46.0 + 2.0 * 535.0 + 182.0);
+    assert_eq!(mat.mass_g(), 296.0);
+    assert!(sac.vetements[0].impermeable);
+    assert!(sac.has_multi());
+}
+
+#[test]
 fn copies_are_stored_and_identical_after_reload_old_sacs_still_load() {
     let c = shipped();
     let rev = c.revision.clone();
@@ -566,7 +627,7 @@ fn copies_are_stored_and_identical_after_reload_old_sacs_still_load() {
     let local = sac.to_local_json();
     assert!(local.contains(r#""origine":"catalogue""#));
     assert!(local.contains(
-        r#""reference":{"id":"maurten-gel-100","revision":"2026-12-12","statut":"verifie"}"#
+        r#""reference":{"id":"maurten-gel-100","revision":"2026-12-15","statut":"verifie"}"#
     ));
     let mback =
         crate::physio::materiel::MaterielSac::from_local_json(&mat.to_local_json()).unwrap();
@@ -808,11 +869,11 @@ fn drawer_is_neutral_and_complete() {
     }
     let html = drawer(&c, false, &sac, "gel");
     assert!(html.contains(
-        "Catalogue</p><p class=\"cat-sub\">rév. 2026-12-12 · 26 articles · marques sans logo"
+        "Catalogue</p><p class=\"cat-sub\">rév. 2026-12-15 · 64 articles · marques sans logo"
     ));
     assert!(html.contains(r#"id="cat-q""#) && html.contains(r#"value="gel""#));
     assert!(
-        html.contains("4 résultats"),
+        html.contains("6 résultats"),
         "gels of the shipped catalogue"
     );
     for chip in [

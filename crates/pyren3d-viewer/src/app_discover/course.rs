@@ -48,7 +48,8 @@ fn inventory() -> Reply {
         .offered(false)
         .filter(|e| e.copiable())
         .map(|e| {
-            json!({"id":e.id,"food":e.to_article(rev),"water":e.to_contenant(rev),
+            json!({"id":e.id,"decathlon":e.decathlon(),
+            "food":e.to_article(rev),"water":e.to_contenant(rev),
             "layer":e.to_couche(rev),"gear":e.to_item_sac(rev).map(|(i,a)|(i.key(),a))})
         })
         .collect::<Vec<_>>();

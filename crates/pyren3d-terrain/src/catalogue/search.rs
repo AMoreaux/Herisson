@@ -106,7 +106,7 @@ struct Indexed {
     at: usize,
     id: String,
     categorie: Categorie,
-    marque: String,
+    marques: Vec<String>,
     generique: bool,
     words: Vec<(String, u32)>,
     sort_key: String,
@@ -130,7 +130,11 @@ impl Index {
                 at,
                 id: e.id.clone(),
                 categorie: e.categorie,
-                marque: e.marque.clone(),
+                marques: if e.decathlon() && e.marque != "Decathlon" {
+                    vec![e.marque.clone(), "Decathlon".into()]
+                } else {
+                    vec![e.marque.clone()]
+                },
                 generique: e.generique(),
                 words: entry_words(e),
                 sort_key: fold_name(&e.ligne()),
@@ -165,8 +169,10 @@ impl Index {
     pub fn marques(&self, chip: Chip, recents: &[String]) -> Vec<String> {
         let mut v: Vec<(bool, String, String)> = Vec::new();
         for i in self.in_chip(chip, recents) {
-            if !v.iter().any(|(_, _, m)| *m == i.marque) {
-                v.push((i.generique, fold_name(&i.marque), i.marque.clone()));
+            for marque in &i.marques {
+                if !v.iter().any(|(_, _, m)| m == marque) {
+                    v.push((i.generique, fold_name(marque), marque.clone()));
+                }
             }
         }
         v.sort();
@@ -178,7 +184,7 @@ impl Index {
         let q = query_words(f.query);
         let mut hits: Vec<(bool, std::cmp::Reverse<u32>, usize, &str, usize)> = Vec::new();
         for i in self.in_chip(f.chip, f.recents) {
-            if !f.marques.is_empty() && !f.marques.contains(&i.marque) {
+            if !f.marques.is_empty() && !i.marques.iter().any(|m| f.marques.contains(m)) {
                 continue;
             }
             let Some(score) = score(&i.words, &q) else {

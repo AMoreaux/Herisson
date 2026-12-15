@@ -266,6 +266,11 @@ pub struct Entree {
 }
 
 impl Entree {
+    /// The group filter includes its sports brands in both catalogue views.
+    pub fn decathlon(&self) -> bool {
+        self.marque == "Decathlon" || self.alias.iter().any(|a| a == "decathlon")
+    }
+
     pub fn generique(&self) -> bool {
         self.marque == GENERIQUE
     }
