@@ -140,7 +140,7 @@ const markup = () => `
   <div id="rh-limit" role="status" hidden></div></section>
   <nav class="rh-tools" aria-label="Course">
   ${press("plan", icon("pulse") + "Stratégie <kbd>Tab</kbd>", 'id="rh-plan"')}
-  ${press("bag", icon("bag") + "Sac <kbd>B</kbd>", 'id="rh-bag" aria-controls="rh-pack"')}
+  ${press("bag", icon("bag") + "Sac <kbd>B / O</kbd>", 'id="rh-bag" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
   ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options de course"')}
   </nav>
   <div id="rh-options" class="rh-pop rh-glass" hidden>
@@ -656,7 +656,9 @@ function init() {
         explore(false);
         return;
       }
-      if (root.hidden || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+      if (!live || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+      const bagKey = e.code === "KeyB" || e.code === "KeyO";
+      if (root.hidden && !bagKey) return;
       if (dialog.open) {
         e.stopImmediatePropagation();
         return;
@@ -677,18 +679,24 @@ function init() {
         e.stopImmediatePropagation();
         return;
       }
-      if (
-        raceMenuBlocked(live?.free) ||
-        e.target.closest('input:not([type="range"]),textarea,select,[contenteditable=true]')
-      )
+      if (e.target.closest('input:not([type="range"]),textarea,select,[contenteditable=true]'))
         return;
-      // Do not steal keys from controls in another panel.
-      if (
-        e.target.closest(
-          "#reglages-drawer,#traces-panel,#mp-panel,#discover-panel,#dest-card,#realiste-card,#fantome-pop",
-        )
-      )
-        return;
+      const inPanel = e.target.closest(
+        "#reglages-drawer,#traces-panel,#mp-panel,#discover-panel,#dest-card,#realiste-card,#fantome-pop",
+      );
+      // Own both shortcuts during a race, even while a decision blocks the
+      // inventory. Otherwise the viewer opens preparation or changes Trail mode.
+      if (bagKey) {
+        e.stopImmediatePropagation();
+        if (inPanel) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        if (!by("sac-dialog").hidden) return window.pyren3dSacOpen(false);
+        if (raceMenuBlocked(live.free)) return;
+        if (detailed) return window.pyren3dSacOpen(true);
+        return activate("bag");
+      }
+      if (inPanel || raceMenuBlocked(live.free)) return;
       if (["KeyJ", "KeyK"].includes(e.code)) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -698,12 +706,7 @@ function init() {
         return;
       }
       const terrain = e.target === body || e.target.tagName === "CANVAS";
-      let action =
-        e.code === "KeyB"
-          ? "bag"
-          : e.key === "Tab" && terrain && !e.shiftKey && !menu
-            ? "plan"
-            : null;
+      let action = e.key === "Tab" && terrain && !e.shiftKey && !menu ? "plan" : null;
       if (e.key === "Escape" && menu) action = menu;
       if (!action) return;
       e.preventDefault();
