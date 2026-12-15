@@ -34,6 +34,8 @@ const DEV_UID: &str = "dev-compte";
 
 #[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(js_name = pyren3dCorosPanel)]
+    fn coros_panel(reset: bool);
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = configure, catch)]
     fn js_configure(mode: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = load, catch)]
@@ -63,6 +65,7 @@ struct State {
     server: Option<(Profile, f64)>,
     open: bool,
     draft: Draft,
+    coros_import: bool,
     tab: &'static str,
     errors: Vec<(Field, &'static str)>,
     consent_checked: bool,
@@ -92,6 +95,7 @@ impl Default for State {
             server: None,
             open: false,
             draft: Draft::default(),
+            coros_import: false,
             tab: "physio",
             errors: Vec::new(),
             consent_checked: false,
@@ -252,7 +256,12 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
         }
     });
     if changed && is_open() {
-        paint();
+        coros_panel(true);
+        if st(|s| s.coros_import) {
+            close();
+        } else {
+            paint();
+        }
     }
     let ready = dev || crate::account::can_sync_now();
     let fetch = st(|s| s.uid.is_some() && s.server_state == Server::Unknown && ready);
@@ -371,6 +380,7 @@ pub fn open(for_realistic: bool) {
 fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
     // US-28: the profile form and the Sac are exclusive.
     crate::sac::close();
+    coros_panel(true);
     let first = st(|s| !s.open);
     if first {
         let active = document().and_then(|d| d.active_element());
@@ -384,6 +394,7 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
             "physio"
         };
         s.draft = draft;
+        s.coros_import = false;
         s.errors.clear();
         s.consent_checked = false;
         s.confirm_revoke = false;
@@ -404,6 +415,7 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
 }
 
 fn close() {
+    coros_panel(true);
     let (prev, migration, uid) = st(|s| {
         s.open = false;
         s.for_realistic = false;
@@ -445,6 +457,7 @@ fn apply_tab() {
         ("overview", "pf-overview"),
         ("physio", "pf-form"),
         ("skills", "pf-skills"),
+        ("coros", "pf-coros"),
     ] {
         if let Some(page) = element(id) {
             if selected == name {
@@ -459,6 +472,9 @@ fn apply_tab() {
                 if name == selected { "true" } else { "false" },
             );
         }
+    }
+    if selected == "coros" {
+        coros_panel(false);
     }
 }
 
@@ -619,8 +635,11 @@ fn save() {
                 s.message = None;
             });
             paint();
+            let mut row = ProfilPhysioRow::new(&uid, &profile, consent_at_ms);
+            if st(|s| s.coros_import) {
+                row.source = "coros".into();
+            }
             wasm_bindgen_futures::spawn_local(async move {
-                let row = ProfilPhysioRow::new(&uid, &profile, consent_at_ms);
                 // Older account tables may lack either extension. Drop each
                 // unsupported group at most once, never retry unrelated failures.
                 use pyren3d_terrain::physio::{profile::SWEAT_COLUMNS, sac::missing_column};
@@ -755,11 +774,77 @@ fn revoke() {
     });
 }
 
+// Only selected suggestions enter the draft. The normal Save action still
+// owns validation, consent, account storage and simulation invalidation.
+fn apply_coros() {
+    if !st(|s| s.open && s.tab == "coros" && !s.saving) {
+        return;
+    }
+    read_fields();
+    let selected = |key: &str| {
+        let input = element(&format!("co-{key}"))?
+            .dyn_into::<HtmlInputElement>()
+            .ok()?;
+        (input.checked() && !input.disabled()).then(|| input.value())
+    };
+    let mut count = 0;
+    st(|s| {
+        for (key, field) in [
+            ("mass", Field::Mass),
+            ("age", Field::Age),
+            ("vo2max", Field::Vo2max),
+            ("hrrest", Field::HrRest),
+            ("hrmax", Field::HrMax),
+            ("threshold", Field::Threshold),
+        ] {
+            if let Some(value) = selected(key) {
+                s.draft.set(field, &value);
+                match field {
+                    Field::Threshold => s.draft.threshold_kind = ThresholdKind::Pace,
+                    Field::Vo2max => s.draft.vo2max_estimated = true,
+                    Field::HrMax => s.draft.hr_max_estimated = true,
+                    _ => {}
+                }
+                count += 1;
+            }
+        }
+        for key in ["climb", "descent", "endurance"] {
+            if let Some(level) = selected(key)
+                .and_then(|v| v.parse::<u8>().ok())
+                .filter(|n| (1..=5).contains(n))
+            {
+                s.draft.aptitudes.set(key, level);
+                count += 1;
+            }
+        }
+        if count > 0 {
+            s.draft.estimate_note = None;
+            s.coros_import = true;
+            s.errors = s.draft.validate(true).err().unwrap_or_default();
+            s.tab = if s.errors.is_empty() {
+                "overview"
+            } else {
+                "physio"
+            };
+            s.message = Some(if s.errors.is_empty() {
+                "Import COROS appliqué au brouillon. Vérifiez les valeurs puis enregistrez la fiche."
+            } else {
+                "Import COROS appliqué au brouillon. Complétez les champs indiqués avant d’enregistrer."
+            }.into());
+        }
+    });
+    if count > 0 {
+        coros_panel(true);
+        paint();
+    }
+}
+
 fn action(name: &str, value: Option<String>) {
     match name {
         "tab" => {
             let tab = match value.as_deref() {
                 Some("skills") => "skills",
+                Some("coros") => "coros",
                 Some("overview") => "overview",
                 _ => "physio",
             };
@@ -779,6 +864,7 @@ fn action(name: &str, value: Option<String>) {
             }
             apply_tab();
         }
+        "coros-apply" => apply_coros(),
         "neutral" => {
             st(|s| s.draft.aptitudes = Default::default());
             for (key, _, _, _) in st(|s| s.draft.aptitudes.rows()) {
