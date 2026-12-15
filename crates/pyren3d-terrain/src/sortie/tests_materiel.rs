@@ -704,3 +704,31 @@ fn poles_stow_once_before_hands_required_and_resume_after() {
         1
     );
 }
+
+#[test]
+fn same_vo2_different_climbing_endurance_changes_time_and_matches_forecast() {
+    let race = |climb| {
+        let mut profile = crate::physio::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        profile.aptitudes.climb = climb;
+        let mut rt = realiste_for_with(
+            &profile,
+            &Sac::default(),
+            &gear(&[Item::Crampons, Item::Piolet, Item::Batons]),
+        );
+        rt.control.set_intensity(65);
+        let mut run = Sortie::new(rt.clone(), Some(aneto()), setup(SimWeather::None));
+        let mut forecast = GhostRun::new(rt, aneto(), setup(SimWeather::None));
+        forecast.run_all();
+        autoplay(&mut run, 50., 6 * 3600, None);
+        assert!(run.arrived && forecast.sortie.arrived);
+        assert_eq!(forecast.sortie.samples, run.samples);
+        assert_eq!(run.rt.profile.as_ref(), Some(&profile));
+        (run.clock_s, run.rt.fatigue.legs)
+    };
+    let weak = race(1);
+    let strong = race(5);
+    println!("3 km +360 m, climb 1/5 {weak:?}, climb 5/5 {strong:?}");
+    assert!(weak.0 > strong.0 && weak.1 > strong.1);
+}

@@ -434,6 +434,8 @@ pub struct Frame {
 /// the session since it started.
 #[derive(Clone, Debug)]
 pub struct Realiste {
+    /// Immutable snapshot for the simulation and its read-only athlete panel.
+    pub profile: Option<super::profile::Profile>,
     pub fatigue: super::performance::Fatigue,
     pub last_load: super::performance::Load,
     pub hands_required: bool,
@@ -474,6 +476,7 @@ impl Realiste {
             fuel: Fuel::default(),
             hydration: None,
             thermal: None,
+            profile: None,
             gear: None,
             fatigue: Default::default(),
             last_load: Default::default(),

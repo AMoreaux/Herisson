@@ -502,6 +502,7 @@ body.rh-live #toasts {
   bottom: 180px;
 }
 
+#race-hud #rh-runner,
 #race-hud #rh-explain,
 #race-hud #rh-pack {
   display: flex;
@@ -883,6 +884,7 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
 #rh-eta b {
   white-space: nowrap;
 }
+#race-hud #rh-runner,
 #race-hud #rh-explain,
 #race-hud #rh-pack {
   min-height: 0;
@@ -924,22 +926,22 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
 .rh-meter {
   display: block;
 }
-#rh-explain header,
-#rh-explain footer {
+:is(#rh-explain, #rh-runner) header,
+:is(#rh-explain, #rh-runner) footer {
   padding: 10px 16px;
   flex-shrink: 0;
 }
-#rh-explain header {
+:is(#rh-explain, #rh-runner) header {
   font-size: 17px;
   border-bottom: 1px solid var(--rh-line);
 }
-#rh-explain header svg:first-child {
+:is(#rh-explain, #rh-runner) header svg:first-child {
   color: var(--rh-orange);
 }
-#rh-explain header b {
+:is(#rh-explain, #rh-runner) header b {
   flex: 1;
 }
-#rh-explain footer {
+:is(#rh-explain, #rh-runner) footer {
   border-top: 1px solid var(--rh-line);
 }
 #rh-analysis {
@@ -1012,4 +1014,65 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   display: block;
   margin-top: 6px;
   line-height: 1.45;
+}
+
+#race-hud #rh-athlete {
+  width: 100%;
+  margin: 12px 0 -3px;
+  padding: 8px 0;
+  font-size: 12px;
+}
+#rh-athlete svg {
+  width: 15px;
+  height: 15px;
+}
+#rh-athlete svg:first-child {
+  color: var(--rh-orange);
+}
+#rh-runner #rh-athlete-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px;
+  scrollbar-width: thin;
+}
+#rh-athlete-now {
+  color: #90dec8;
+  font-size: 13px;
+  font-weight: 600;
+  padding-bottom: 12px;
+}
+#rh-runner .ath-grid {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0;
+}
+#rh-runner .ath-metrics > div {
+  padding: 0 10px;
+}
+#rh-runner .ath-metrics strong {
+  font-size: 21px;
+}
+#rh-runner .ath-metrics small {
+  font-size: 10px;
+}
+#rh-runner .ath-line {
+  padding: 4px 0;
+}
+#rh-runner h3 {
+  margin-top: 14px;
+}
+#rh-runner .ath-legend {
+  margin: 9px 0 0;
+}
+#race-hud #rh-runner footer button {
+  font-size: 12px;
+}
+
+#rh-runner .ath-zone.is-current {
+  font-weight: 700;
+  color: var(--tone);
+  background: #ffffff0b;
+}
+#rh-runner .ath-zone.is-current b {
+  color: var(--tone);
 }

@@ -582,7 +582,7 @@ function planner(root, inventory, exit) {
       )
       .join("");
     fields.innerHTML =
-      `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Mon profil" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
+      `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
       (step >= 2 && step <= 4
         ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
         : "") +

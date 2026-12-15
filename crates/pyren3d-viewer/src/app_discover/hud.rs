@@ -27,6 +27,12 @@ impl App {
         let free =
             run.pending.is_none() && !self.sortie_guard_open() && !crate::sortie::bilan_open();
         match cmd {
+            "athlete" => run
+                .rt
+                .profile
+                .as_ref()
+                .map(|p| json!({"html":pyren3d_terrain::physio::athlete_ui::card(p)}))
+                .ok_or("Fiche athlète indisponible."),
             "effort" => Ok(explain(run)),
             "now" => {
                 let water = run.rt.hydration.as_ref();

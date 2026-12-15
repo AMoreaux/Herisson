@@ -42,6 +42,8 @@
 //!
 //! Nothing here is ever broadcast by the multiplayer (US-24).
 
+pub mod aptitudes;
+pub mod athlete_ui;
 pub mod compare;
 pub mod estimate;
 pub mod hydratation;

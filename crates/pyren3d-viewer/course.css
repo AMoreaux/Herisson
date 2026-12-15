@@ -1261,3 +1261,17 @@ body:has(
     top: 68px;
   }
 }
+
+#course .rc-heading button[data-do="profile"] {
+  padding: 7px 10px;
+  border: 1px solid #ffffff24;
+  border-radius: 9px;
+  background: #ffffff0b;
+  color: #ecf4fb;
+}
+#course .rc-heading button[data-do="profile"] svg {
+  color: var(--accent);
+}
+#course .rc-heading button[data-do="profile"]:hover {
+  background: #ffffff1a;
+}

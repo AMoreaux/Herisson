@@ -2,7 +2,8 @@
 //! not measured athlete parameters. A probe reads the same snapshot as a
 //! committed step, but only a committed step advances the six loads.
 use super::{
-    model::{muscle_fatigue, vo2max_at, Conditions, Effort, Modifiers, Readout},
+    aptitudes::Aptitudes,
+    model::{adapted_vo2max, muscle_fatigue, Conditions, Effort, Modifiers, Readout},
     session::Realiste,
     thermique::ThermalState,
 };
@@ -62,6 +63,17 @@ fn approach(x: &mut f64, target: f64, dt: f64, rise_s: f64, fall_s: f64) {
 }
 
 impl Realiste {
+    fn skills(&self) -> Aptitudes {
+        self.profile
+            .as_ref()
+            .map_or_else(Aptitudes::default, |p| p.aptitudes)
+    }
+
+    fn duration_load(&self) -> f64 {
+        // Progressively relevant between 15 minutes and 3 hours of movement.
+        ((self.state.moving_s - 900.) / 9900.).clamp(0., 1.)
+    }
+
     pub(super) fn performance(&self, effort: Effort, at: Conditions, mods: &mut Modifiers) -> Load {
         let f = effort.vo2r;
         let mut l = Load {
@@ -69,12 +81,26 @@ impl Realiste {
             base: f,
             ..Load::default()
         };
-        if self.control.intensity.is_none() || !at.moving {
+        if self.control.intensity.is_none() {
+            return l;
+        }
+        let skills = self.skills();
+        let b = Aptitudes::bias;
+        mods.continuous_gait = true;
+        mods.recovery_bonus = 0.35 * b(skills.recovery);
+        if mods.recovery_bonus != 0. {
+            mods.souffle_refill_scale =
+                Some(mods.souffle_refill_scale.unwrap_or(1.) * (1. + mods.recovery_bonus));
+        }
+        mods.altitude_relief = 0.25 * b(skills.altitude);
+        mods.heat_relief = 0.25 * b(skills.heat);
+        mods.endurance_relief = 0.25 * b(skills.endurance) * self.duration_load();
+        if !at.moving {
             return l;
         }
         let a = &self.engine.athlete;
         let p = self.engine.params;
-        let (alt, _) = vo2max_at(p, a.vo2max, at.altitude_m);
+        let (alt, _) = adapted_vo2max(p, a.vo2max, at.altitude_m, mods.altitude_relief);
         let tech = (at.m_tech - 1.).clamp(0., 0.7);
         let up = (at.slope / 0.20).clamp(0., 1.);
         let down = (-at.slope / 0.18).clamp(0., 1.);
@@ -87,11 +113,11 @@ impl Realiste {
         if l.using_poles {
             // Swinging on the flat costs a little. Tired arms progressively
             // lose leverage. The mass is already included even when stowed.
-            let leverage = 1. - 0.8 * q.arms;
+            let leverage = (1. - 0.8 * q.arms) * (1. + 0.30 * b(skills.poles));
             l.poles_cost = 0.015 - leverage * (0.095 * up + down * (0.025 + 0.05 * tech));
             l.leg_relief = leverage * (0.26 * up + down * (0.20 + 0.18 * tech));
-            mods.eccentric_relief = l.leg_relief;
         }
+        mods.eccentric_relief = 1. - (1. - l.leg_relief) * (1. - 0.25 * b(skills.descent) * down);
         l.costs = Fatigue {
             cardio: 0.09 * q.cardio,
             legs: (0.10 + 0.07 * up + 0.05 * down) * q.legs * (1. - l.leg_relief),
@@ -100,9 +126,10 @@ impl Realiste {
             gut: 0.12 * q.gut,
             thermal: 0.13 * q.thermal,
         };
-        mods.cost_delta = l.costs.sum() + l.poles_cost;
+        let terrain_skill = 0.18 * tech * b(skills.technique);
+        mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill;
         let grade = at.slope.clamp(-0.09, 0.3);
-        let terrain = 0.25 * tech;
+        let terrain = 0.25 * tech - 0.45 * terrain_skill;
         let altitude = 0.45 * (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
         let pack = 0.5 * (mods.carried_kg / a.mass_kg.max(1.)).clamp(0., 0.4);
         let fatigue = 0.08 * muscle_fatigue(p, self.state.ecc_m) + 0.45 * l.costs.sum();
@@ -122,6 +149,11 @@ impl Realiste {
 
     pub(super) fn accumulate(&mut self, at: Conditions, r: &Readout, dt: f64) {
         let l = self.last_load;
+        let skills = self.skills();
+        let b = Aptitudes::bias;
+        let long = 1. - 0.25 * b(skills.endurance) * self.duration_load();
+        let recover = 1. + 0.35 * b(skills.recovery);
+        let air = 1. - 0.25 * b(skills.altitude) * ((1. - r.vo2max_ratio) / 0.20).clamp(0., 1.);
         let f = if at.moving { r.vo2r } else { 0. };
         let up = (at.slope / 0.2).clamp(0., 1.);
         let down = (-at.slope / 0.2).clamp(0., 1.);
@@ -141,37 +173,55 @@ impl Realiste {
             ThermalState::Chaud => 0.55 + 0.45 * f,
         };
         let stress = clothing.max(heat * (0.50 + 0.50 * f));
+        let stress = if self
+            .thermal
+            .as_ref()
+            .is_some_and(|t| t.state() == ThermalState::Froid)
+        {
+            stress
+        } else {
+            stress * (1. - 0.30 * b(skills.heat))
+        };
         let water = self.hydration.as_ref().map_or(0., |h| h.gastric_l);
         let food =
             self.fuel.pending_g() / self.engine.params.alimentation.seuil_digestion_g.max(1.);
         let reserve = self.state.glycogen_g / self.engine.athlete.glycogen0_g.max(1.);
         let q = &mut self.fatigue;
-        let legs = f * (0.50 + 0.54 * up + 0.75 * down + 0.25 * tech) * (1. - l.leg_relief);
+        let technical = tech * (1. - 0.35 * b(skills.technique));
+        let legs = f
+            * (0.50
+                + 0.54 * up * (1. - 0.40 * b(skills.climb))
+                + 0.75 * down * (1. - 0.40 * b(skills.descent))
+                + 0.25 * technical)
+            * (1. - l.leg_relief)
+            * long;
         let arms = if l.using_poles {
-            f * (0.34 + 0.70 * up + 0.45 * down)
+            f * (0.34 + 0.70 * up + 0.45 * down) * (1. - 0.30 * b(skills.poles))
         } else if axe || self.hands_required {
             0.65 * f
         } else {
             0.
         };
-        approach(&mut q.cardio, (f - 0.42) * 1.85, dt, 1500., 240.);
-        approach(&mut q.legs, legs, dt, 3200., 1200.);
-        approach(&mut q.arms, arms, dt, 1950., 540.);
-        approach(
+        // Each load recovers only when its target falls below the current value.
+        let update = |x: &mut f64, target: f64, rise: f64, fall: f64| {
+            approach(x, target, dt, rise, fall / recover)
+        };
+        update(&mut q.cardio, (f - 0.42) * 1.85 * long * air, 1500., 240.);
+        update(&mut q.legs, legs, 3200., 1200.);
+        update(&mut q.arms, arms, 1950., 540.);
+        update(
             &mut q.mental,
-            f * (0.40 + 0.65 * tech + (0.45 - reserve).max(0.) + 0.3 * stress),
-            dt,
+            f * (0.40 + 0.65 * technical + (0.45 - reserve).max(0.) + 0.3 * stress) * long,
             5100.,
             1800.,
         );
-        approach(
+        update(
             &mut q.gut,
-            (food + water - 0.72) * (0.4 + f * f),
-            dt,
+            (food + water - 0.72 * (1. + 0.30 * b(skills.digestion))) * (0.4 + f * f),
             180.,
             420.,
         );
-        approach(&mut q.thermal, stress, dt, 900., 540.);
+        update(&mut q.thermal, stress, 900., 540.);
     }
 }
 
@@ -183,6 +233,120 @@ mod tests {
         model::{tests::athlete, Engine},
         session::StepInput,
     };
+
+    fn athlete_run(key: &str, level: u8) -> Realiste {
+        let mut p = crate::physio::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        p.aptitudes.set(key, level);
+        let mut r = runner(key == "poles");
+        r.engine = Engine::new(p.athlete(r.engine.params));
+        r.state = r.engine.start();
+        r.profile = Some(p);
+        r
+    }
+
+    #[test]
+    fn nine_aptitudes_change_the_relevant_load_and_performance() {
+        for (key, _, _, _) in Aptitudes::default().rows() {
+            let trial = |level| {
+                let mut r = athlete_run(key, level);
+                let mut step = input(0.);
+                step.at.altitude_m = 0.;
+                step.at.m_tech = 1.;
+                match key {
+                    "climb" | "poles" => step.at.slope = 0.18,
+                    "descent" => {
+                        step.at.slope = -0.08;
+                        r.control.set_intensity(48);
+                    }
+                    "technique" => step.at.m_tech = 1.6,
+                    "heat" => r.mods.apparent_c = Some(34.),
+                    "altitude" => step.at.altitude_m = 2750.,
+                    "digestion" => r.fuel.eat_grams(
+                        &r.engine.params.alimentation,
+                        90.,
+                        crate::physio::sac::CarbKind::Glucose,
+                    ),
+                    "endurance" => r.state.moving_s = 10800.,
+                    "recovery" => {
+                        r.fatigue.legs = 0.7;
+                        r.fatigue.cardio = 0.7;
+                        r.state.souffle = 0.1;
+                        r.control.set_intensity(34);
+                    }
+                    _ => panic!("missing scenario"),
+                }
+                let seconds = if key == "recovery" { 90 } else { 600 };
+                for _ in 0..seconds {
+                    r.step(step);
+                }
+                let q = r.fatigue;
+                let load = match key {
+                    "descent" | "climb" => q.legs,
+                    "technique" => q.mental,
+                    "poles" => q.arms,
+                    "heat" => q.thermal,
+                    "digestion" => q.gut,
+                    _ => q.cardio,
+                };
+                let probe = r.speed(r.effort(false).0, step.at);
+                let read = r.step(step).readout;
+                assert_eq!(probe, read.speed_mps);
+                (load, probe, r.state.ecc_m, r.state.souffle)
+            };
+            let weak = trial(1);
+            let neutral = trial(3);
+            let strong = trial(5);
+            assert!(
+                weak.0 > neutral.0 && neutral.0 > strong.0,
+                "{key} load: {weak:?} {neutral:?} {strong:?}"
+            );
+            assert!(
+                weak.1 < neutral.1 && neutral.1 < strong.1,
+                "{key} speed: {weak:?} {neutral:?} {strong:?}"
+            );
+            if key == "descent" {
+                assert!(weak.2 > strong.2);
+            }
+            if key == "recovery" {
+                assert!(weak.3 < strong.3);
+            }
+        }
+    }
+
+    #[test]
+    fn no_free_bonuses_on_a_short_flat_cool_run_with_poles_stowed() {
+        let mut a = athlete_run("climb", 1);
+        let mut b = a.clone();
+        let mut step = input(0.);
+        step.at.altitude_m = 0.;
+        step.at.m_tech = 1.;
+        for (key, _, _, _) in Aptitudes::default().rows() {
+            if key != "recovery" {
+                a.profile.as_mut().unwrap().aptitudes.set(key, 1);
+                b.profile.as_mut().unwrap().aptitudes.set(key, 5);
+            }
+        }
+        for _ in 0..300 {
+            assert_eq!(a.step(step), b.step(step));
+        }
+        assert_eq!(a.fatigue, b.fatigue);
+    }
+
+    #[test]
+    fn more_power_never_slows_the_walking_to_running_transition() {
+        for slope in [-0.2, 0., 0.08, 0.18, 0.25, 0.4] {
+            let mut r = runner(true);
+            let mut last = 0.;
+            for level in 21..=100 {
+                r.control.set_intensity(level);
+                let v = r.speed(r.effort(false).0, input(slope).at);
+                assert!(v >= last, "{slope} at {level}: {last} to {v}");
+                last = v;
+            }
+        }
+    }
 
     fn runner(equipped: bool) -> Realiste {
         let mut rt = Realiste::new(Engine::new(athlete()));

@@ -1109,3 +1109,36 @@ fn mid_run_forecast_keeps_history_and_leaves_the_live_pack_untouched() {
     s.auto = false;
     assert!(GhostRun::from_pause(&s, 2).is_none());
 }
+
+/// An uninterrupted climb, separate from the gear-capped glacier scenario.
+#[test]
+fn same_runner_on_a_sustained_climb_at_three_levels() {
+    let course = profile_of(
+        &[vec![[0., 0.], [12000., 0.]]],
+        &|x: f64, _| Some(900. + 0.12 * x),
+        false,
+    );
+    let race = |climb| {
+        let mut profile = crate::physio::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        profile.aptitudes.climb = climb;
+        let mut runner = super::sim::realiste_for(&profile, &full_sac());
+        runner.control.set_intensity(65);
+        // A clothing stop costs 30 s and can mask the difference in moving
+        // time. Keep that decision out of this single-variable comparison.
+        let mut settings = setup(Gestion::Auto, Some(40.));
+        settings.weather = SimWeather::None;
+        let mut run = Sortie::new(runner, Some(course.clone()), settings);
+        autoplay(&mut run, 50., 60., false, 5 * 3600);
+        assert!(run.arrived);
+        assert!(run.samples.iter().all(|s| s.moving || s.d >= 11999.));
+        (run.clock_s, run.rt.fatigue.legs)
+    };
+    let weak = race(1);
+    let neutral = race(3);
+    let strong = race(5);
+    println!("12 km +1440 m at 65%: 1/5 {weak:?}, 3/5 {neutral:?}, 5/5 {strong:?}");
+    assert!(weak.0 > neutral.0 && neutral.0 > strong.0);
+    assert!(weak.1 > neutral.1 && neutral.1 > strong.1);
+}

@@ -326,6 +326,27 @@ is in `app_trail.rs`.
   preview show average effort while moving. The arrival estimate uses a
   separate automatic simulation with the same load and weather.
   Older zone-based ghost exports and reference estimates keep their controller.
+- **Fiche athlète** opens the athlete editor before the start. In the race
+  use the button under heart rate, energy and water for a read-only snapshot
+  with the current heart rate and zone. Each ability runs from 1 to 5.
+  Existing profiles start at the neutral setting of 3. No ratings are
+  inferred from an athlete’s personal details.
+- **Trail abilities** influence the continuous-intensity simulation in
+  `physio/performance.rs`. Uphill and downhill endurance modulate leg load
+  separately. Downhill endurance also affects eccentric damage. Technique
+  affects technical footing cost and mental load. Pole skill requires poles
+  in hand. Digestion changes the discomfort threshold. Heat and altitude
+  acclimatisation modulate their respective penalties. Long-run endurance
+  ramps in between 15 minutes and 3 hours of movement. Recovery speeds
+  the decay of the six loads, heart rate recovery and breath recharge.
+  These tuning assumptions apply equally to the race and its preview.
+  Movement interpolates power between walking and running near the gait
+  transition to avoid a speed drop when the running cost is higher.
+- **Profile storage** includes `aptitudes` in the local profile and the
+  consented account row. Migration `20261215190000_aptitudes_trail.sql`
+  adds the optional extension with neutral defaults. If the account table
+  lacks that column, a per-account browser copy preserves the settings
+  until the next successful save with the migration installed.
 - **Effort réel** opens the breakdown of the latest simulated second. The
   cardiac contributions are signed reserve points. Their sum with the base
   matches the gauge before rounding, including supply limits, drift, heat,

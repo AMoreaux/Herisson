@@ -69,7 +69,10 @@
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.06);
   color: #f3f5f7;
-  font: 600 15px/26px Inter, "Segoe UI", sans-serif;
+  font:
+    600 15px/26px Inter,
+    "Segoe UI",
+    sans-serif;
   cursor: pointer;
 }
 
@@ -125,7 +128,10 @@
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.06);
   color: #f3f5f7;
-  font: 600 14px/26px Inter, "Segoe UI", sans-serif;
+  font:
+    600 14px/26px Inter,
+    "Segoe UI",
+    sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -160,7 +166,10 @@
   border: 0;
   background: none;
   color: #ffb08a;
-  font: 600 11px Inter, "Segoe UI", sans-serif;
+  font:
+    600 11px Inter,
+    "Segoe UI",
+    sans-serif;
   cursor: pointer;
 }
 
@@ -215,7 +224,10 @@
   border-radius: 7px;
   background: transparent;
   color: var(--ink);
-  font: 600 12px Inter, "Segoe UI", sans-serif;
+  font:
+    600 12px Inter,
+    "Segoe UI",
+    sans-serif;
   cursor: pointer;
 }
 
@@ -350,7 +362,10 @@
   height: 30px;
   padding: 0 16px;
   border-radius: 15px;
-  font: 600 12px Inter, "Segoe UI", sans-serif;
+  font:
+    600 12px Inter,
+    "Segoe UI",
+    sans-serif;
   cursor: pointer;
 }
 
@@ -410,4 +425,252 @@
 /* US-29: room for the « 1,0 · à mesurer » placeholder. */
 #pf-sweat {
   width: 132px;
+}
+
+/* Fiche athlète */
+#profil-dialog .pf-card {
+  width: 808px;
+  background: #101c29f7;
+  border-color: #ffffff28;
+  --ink-dim: #b6c6d6;
+  --ink: #edf4fa;
+}
+#profil-dialog .pf-title {
+  font-size: 23px;
+  letter-spacing: -0.7px;
+}
+#profil-dialog .pf-sub {
+  margin-top: 5px;
+}
+#profil-dialog .pf-close {
+  width: 32px;
+  height: 32px;
+  font-size: 19px;
+}
+#profil-dialog [hidden] {
+  display: none !important;
+}
+#profil-dialog .pf-body {
+  grid-template-columns: 1fr 280px;
+  gap: 32px;
+}
+.pf-tabs {
+  display: flex;
+  gap: 22px;
+  border-bottom: 1px solid #ffffff20;
+  margin-bottom: 16px;
+  flex-shrink: 0;
+}
+.pf-tabs button {
+  font-size: 14px;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  background: none;
+  border: none;
+  color: #b9c9d7;
+  padding: 8px 0 12px;
+  border-bottom: 2px solid transparent;
+}
+.pf-tabs button:hover {
+  color: white;
+}
+.pf-tabs button[aria-pressed="true"] {
+  border-color: #ff935a;
+  color: #ffab77;
+}
+.pf-sheet {
+  overflow: auto;
+  min-height: 0;
+  font-size: 13px;
+  scrollbar-width: thin;
+}
+.ath-card {
+  font-size: 13px;
+  color: #eff6fc;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.ath-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #243344;
+  border-radius: 12px;
+  padding: 13px 0;
+}
+.ath-metrics > div {
+  display: grid;
+  gap: 2px;
+  padding: 0 18px;
+}
+.ath-metrics > div + div {
+  border-left: 1px solid #ffffff20;
+}
+.ath-metrics span {
+  font-weight: 600;
+}
+.ath-metrics strong {
+  font-size: 26px;
+  letter-spacing: -0.8px;
+  color: #ffab77;
+}
+.ath-metrics small,
+.ath-card h3 small {
+  font-size: 11px;
+  color: #b6c5d3;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ath-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.17fr;
+  gap: 34px;
+}
+.ath-grid h3 {
+  margin: 19px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1.1px;
+  color: #afc4d6;
+  font-weight: 650;
+}
+.ath-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  color: #cbdae7;
+}
+.ath-line b {
+  color: #fff;
+  font-weight: 600;
+}
+.ath-line + .ath-line {
+  border-top: 1px solid #ffffff0f;
+}
+.ath-zone span::before,
+.ath-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: var(--tone);
+}
+.ath-zone {
+  --tone: #88beea;
+}
+.ath-zone:nth-last-child(4) {
+  --tone: #75d7b1;
+}
+.ath-zone:nth-last-child(3) {
+  --tone: #ffce74;
+}
+.ath-zone:nth-last-child(2) {
+  --tone: #ff9861;
+}
+.ath-zone:last-child {
+  --tone: #ff8586;
+}
+.ath-rating {
+  padding: 9px 0;
+  --tone: #93adc9;
+}
+.ath-rating[data-rating="4"],
+.ath-rating[data-rating="5"],
+.ath-legend span:first-child {
+  --tone: #77ddbd;
+}
+.ath-rating[data-rating="1"],
+.ath-rating[data-rating="2"],
+.ath-legend span:last-child {
+  --tone: #ffad75;
+}
+.ath-rating > i {
+  margin-left: auto;
+  width: 27%;
+  height: 7px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #ffffff20;
+  mask-image: repeating-linear-gradient(
+    90deg,
+    black 0 calc(20% - 3px),
+    transparent calc(20% - 3px) 20%
+  );
+}
+.ath-rating i i {
+  display: block;
+  height: 100%;
+  background: var(--tone);
+}
+.ath-rating b {
+  color: var(--tone);
+  min-width: 12px;
+}
+.ath-legend,
+.ath-intro,
+.ath-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ath-legend {
+  --tone: #93adc9;
+  color: #b9c9d8;
+  font-size: 12px;
+  margin: 17px 0 8px;
+}
+.ath-intro {
+  color: #d5e0eb;
+  margin: 0 0 12px;
+}
+.ath-scale {
+  font-size: 12px;
+  color: #c5d5e5;
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: #ffffff0b;
+}
+.ath-adjust {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 30% 34px;
+  gap: 14px;
+  padding: 10px 6px;
+}
+.ath-adjust + .ath-adjust {
+  border-top: 1px solid #ffffff14;
+}
+.ath-adjust label,
+.ath-adjust output {
+  font-weight: 650;
+  font-size: 14px;
+}
+.ath-adjust small {
+  display: block;
+  font-size: 12px;
+  color: #b2c3d4;
+  margin-top: 3px;
+}
+.ath-adjust input {
+  width: 100%;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #ff9255;
+}
+.ath-adjust output {
+  text-align: right;
+  color: #ffb58c;
+}
+.ath-adjust input:focus-visible {
+  outline: 2px solid #ffab77;
+  outline-offset: 3px;
 }

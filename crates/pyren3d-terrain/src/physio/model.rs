@@ -96,6 +96,12 @@ pub fn vo2max_at(p: &Params, vo2max: f64, h: f64) -> (f64, bool) {
     (vo2max * ratio, h > p.altitude.validated_max_m)
 }
 
+/// Only the altitude loss is modulated. The sea-level ceiling never changes.
+pub(super) fn adapted_vo2max(p: &Params, max: f64, h: f64, relief: f64) -> (f64, bool) {
+    let (base, flag) = vo2max_at(p, max, h);
+    ((base + (max - base) * relief).max(0.05 * max), flag)
+}
+
 /// `VO2_repos + f × (VO2max_alt − VO2_repos)`, ml·kg⁻¹·min⁻¹.
 pub fn vo2_target(p: &Params, f: f64, vo2max_alt: f64) -> f64 {
     p.vo2_rest_ml_kg_min + f * (vo2max_alt - p.vo2_rest_ml_kg_min)
@@ -203,6 +209,39 @@ pub fn speed_for_power_fatigued(
         v: v.min(cap),
         gait,
         out_of_domain: c.out_of_domain,
+        capped: v > cap,
+    }
+}
+
+/// Bridge the two cost curves in power space. A direct switch at 2 m/s
+/// otherwise makes an efficient runner slower when running costs more.
+/// The animation keeps its hysteresis without changing the speed curve.
+fn continuous_speed(
+    p: &Params,
+    power: f64,
+    at: Conditions,
+    previous: Option<GaitKind>,
+    economy: f64,
+    cap: f64,
+) -> Speed {
+    let walk = cost(p, GaitKind::Walk, at.slope);
+    let run = cost(p, GaitKind::Run, at.slope);
+    let e = power / (at.m_tech.max(0.5) * (1. + economy.max(0.)));
+    let lo = p.gait.walk_max_mps - p.gait.hysteresis_mps;
+    let hi = p.gait.walk_max_mps + p.gait.hysteresis_mps;
+    let a = lo * walk.c;
+    let b = hi * run.c;
+    let v = if e <= a {
+        e / walk.c
+    } else if e >= b {
+        e / run.c
+    } else {
+        lo + (hi - lo) * (e - a) / (b - a)
+    };
+    Speed {
+        v: v.min(cap),
+        gait: choose_gait(p, v, previous),
+        out_of_domain: walk.out_of_domain || run.out_of_domain,
         capped: v > cap,
     }
 }
@@ -457,7 +496,13 @@ pub struct Effort {
 pub struct Modifiers {
     /// Additional fractional movement cost and eccentric load avoided.
     pub cost_delta: f64,
+    pub continuous_gait: bool,
     pub eccentric_relief: f64,
+    /// Signed individual adjustments, zero for reference simulations.
+    pub altitude_relief: f64,
+    pub heat_relief: f64,
+    pub recovery_bonus: f64,
+    pub endurance_relief: f64,
     /// US-28: carbohydrates absorbed, g/h, spared 1 for 1 (0 for now).
     pub carb_intake_g_per_h: f64,
     /// US-31: carried mass (sac, clothing), kg; Minetti's cost applies per
@@ -703,7 +748,7 @@ impl Engine {
     ) -> Readout {
         let p = self.params;
         let a = &self.athlete;
-        let (alt, extrapolated) = vo2max_at(p, a.vo2max, at.altitude_m);
+        let (alt, extrapolated) = adapted_vo2max(p, a.vo2max, at.altitude_m, mods.altitude_relief);
         let g_frac = if a.glycogen0_g > 0.0 {
             (state.glycogen_g / a.glycogen0_g).clamp(0.0, 1.0)
         } else {
@@ -748,17 +793,22 @@ impl Engine {
         let speed = if at.moving {
             let body = a.mass_kg.max(1.0);
             let load = body / (body + mods.carried_kg.max(0.0));
-            speed_for_power_fatigued(
-                p,
-                e * load / (1. + mods.cost_delta).max(0.5),
-                at.slope,
-                at.m_tech,
-                state.gait,
-                mods.walk_only,
-                mods.v_max_mps,
-                economy,
-                cap_cut,
-            )
+            let power = e * load / (1. + mods.cost_delta).max(0.5);
+            if mods.continuous_gait && !mods.walk_only {
+                continuous_speed(p, power, at, state.gait, economy, descent_cap)
+            } else {
+                speed_for_power_fatigued(
+                    p,
+                    power,
+                    at.slope,
+                    at.m_tech,
+                    state.gait,
+                    mods.walk_only,
+                    mods.v_max_mps,
+                    economy,
+                    cap_cut,
+                )
+            }
         } else {
             Speed {
                 v: 0.0,
@@ -772,7 +822,9 @@ impl Engine {
         // Passe réalisme: the target (heat, terrain) and the kinetics.
         let k = &p.fc_cinetique;
         let (thermal, hr_target) = if at.moving {
-            let thermal = thermal_hr_bpm(p, mods.apparent_c, mods.chaud);
+            let thermal = (thermal_hr_bpm(p, mods.apparent_c, mods.chaud)
+                * (1. - mods.heat_relief))
+                .min(p.fc_chaleur.plafond_bpm);
             let terrain = (k.terrain_bpm_par_pente * (at.slope - state.slope_mean))
                 .clamp(-k.terrain_max_bpm, k.terrain_max_bpm);
             let target = (hr_steady + thermal + terrain).clamp(a.hr_rest, a.hr_max);
@@ -840,7 +892,7 @@ impl Engine {
             let tau = if target > *x {
                 k.tau_montee_s
             } else {
-                tau_down
+                tau_down / (1. + mods.recovery_bonus)
             };
             *x += (target - *x) * approach(dt, tau);
         };
@@ -856,7 +908,7 @@ impl Engine {
         );
         if at.moving {
             state.slope_mean += (at.slope - state.slope_mean) * approach(dt, k.terrain_tau_s);
-            state.drift_load_s += dt * drift_weight(p, r.vo2r);
+            state.drift_load_s += dt * drift_weight(p, r.vo2r) * (1. - mods.endurance_relief);
             // Muscular fatigue: eccentric D− (horizontal speed × slope)
             // and the long duration under load.
             let m = &p.fatigue_musculaire;
@@ -865,12 +917,13 @@ impl Engine {
                 state.descent_m += drop;
                 state.ecc_m += drop
                     * eccentric_weight(p, r.gait, at.slope)
-                    * (1. - mods.eccentric_relief.clamp(0., 1.));
+                    * (1. - mods.eccentric_relief.clamp(-0.4, 1.));
             }
             let long = (state.moving_s + dt - m.duree_debut_s.max(state.moving_s)).max(0.0);
             if long > 0.0 {
                 let load = 1.0 + mods.carried_kg.max(0.0) / m.charge_ref_kg.max(1e-6);
-                state.ecc_m += long / 3_600.0 * m.duree_m_par_h * load;
+                state.ecc_m +=
+                    long / 3_600.0 * m.duree_m_par_h * load * (1. - mods.endurance_relief);
             }
         }
         if at.moving {

@@ -2158,6 +2158,7 @@ pub fn realiste_for(
     let params = Params::v1();
     let engine = Engine::new(profile.athlete(params));
     let mut rt = Realiste::new(engine);
+    rt.profile = Some(profile.clone());
     let sweat = SweatProfile::of(params, Some(profile), &engine.zones);
     equip(&mut rt, sweat, profile.mass_kg, sac);
     rt

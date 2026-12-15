@@ -128,6 +128,7 @@ const markup = () => `
   <div>${icon("heart")}<b id="rh-hr"></b><span>bpm</span><strong id="rh-zone"></strong></div>
   <div>${icon("bolt")}<span>Énergie</span><b id="rh-energy"></b></div>
   <div>${icon("drop")}<span>Eau</span><b id="rh-water"></b></div>
+  ${press("athlete", icon("user") + " Fiche athlète " + icon("next"), 'id="rh-athlete" aria-controls="rh-runner" aria-expanded="false"')}
   </section>
   <section class="rh-effort rh-glass">
   <div class="rh-between"><label for="rh-power">Intensité</label><small>J / K · ±1 %</small><strong id="rh-target"></strong></div>
@@ -149,6 +150,14 @@ const markup = () => `
   ${press("full", "Interface détaillée")}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
   </div>
+  <aside class="rh-glass" id="rh-runner" hidden aria-label="Fiche athlète">
+    <header class="rh-between">${icon("user")}<b>Fiche athlète</b>${press("athlete", icon("close"), 'aria-label="Fermer la fiche athlète"')}</header>
+    <div id="rh-athlete-scroll" tabindex="0">
+      <div id="rh-athlete-now" class="rh-between"></div>
+      <div id="rh-athlete-card"></div>
+    </div>
+    <footer class="rh-between"><small>Profil au départ · lecture seule</small>${press("effort", icon("pulse") + " Effort et fatigue")}</footer>
+  </aside>
   <aside class="rh-glass" id="rh-explain" hidden aria-label="Comprendre mon effort">
     <header class="rh-between">${icon("pulse")}<b>Mon effort</b>${press("effort", icon("close"), 'aria-label="Fermer le détail de l’effort"')}</header>
     <div id="rh-analysis" tabindex="0"></div>
@@ -435,7 +444,38 @@ function init() {
     by("rh-analysis").innerHTML = effortMarkup(d);
     explainedAt = live.time;
   }
+  function paintAthlete(s) {
+    const zone = s.actual || 0;
+    set(
+      "rh-athlete-now",
+      `${num(s.hr)} bpm · ${zone ? "Z" + zone + " · " : ""}${names[zone]} · Effort ${num(100 * s.effort)} %`,
+    );
+    const card = by("rh-athlete-card");
+    if (card.dataset.zone !== String(zone)) {
+      card.dataset.zone = zone;
+      card
+        .querySelectorAll(".ath-zone")
+        .forEach((row, i) => row.classList.toggle("is-current", i + 1 === zone));
+    }
+  }
   function panel(name = "") {
+    const runner = by("rh-runner");
+    if (name === "athlete") {
+      const result = call("athlete");
+      const card = by("rh-athlete-card");
+      delete card.dataset.zone;
+      if (result.html) card.innerHTML = result.html;
+      else card.textContent = result.error || "Profil indisponible.";
+      paintAthlete(live);
+      runner.hidden = false;
+      by("rh-athlete-scroll").scrollTop = 0;
+      runner.querySelector("button").focus({ preventScroll: true });
+    } else {
+      if (menu === "athlete" && !name && runner.contains(document.activeElement))
+        by("rh-athlete").focus({ preventScroll: true });
+      runner.hidden = true;
+      by("rh-athlete-card").replaceChildren();
+    }
     const closingEffort =
       menu === "effort" && !name && by("rh-explain").contains(document.activeElement);
     by("rh-explain").hidden = name !== "effort";
@@ -456,8 +496,8 @@ function init() {
       paintPack();
       by("rh-inventory").scrollTop = 0;
     }
-    body.classList.toggle("rh-packed", name === "bag" || name === "effort");
-    for (const k of ["bag", "more", "speed", "effort"])
+    body.classList.toggle("rh-packed", name === "bag" || name === "effort" || name === "athlete");
+    for (const k of ["bag", "more", "speed", "effort", "athlete"])
       by("rh-" + k).setAttribute("aria-expanded", name === k);
   }
   function project(z) {
@@ -524,7 +564,7 @@ function init() {
       paintPack(reply.error);
       return;
     }
-    if (["speed", "more", "bag", "effort"].includes(action))
+    if (["speed", "more", "bag", "effort", "athlete"].includes(action))
       return panel(menu === action ? "" : action);
     if (/^s\d$/.test(action)) native(`#sortie-bar [data-so=mult][data-i="${action[1]}"]`);
     switch (action) {
@@ -778,6 +818,7 @@ function init() {
     meter.parentElement.style.setProperty("--zone", colors[s.actual]);
     if (menu === "bag") paintPack();
     if (menu === "effort") paintEffort();
+    if (menu === "athlete") paintAthlete(s);
     set("rh-pace", read("rg-pace") + " /km");
     set("rh-grade", (s.slope > 0 ? "+" : "") + num(s.slope * 100) + " %");
     set("rh-speed-val", num(s.velocity * 3.6, 1) + " km/h");

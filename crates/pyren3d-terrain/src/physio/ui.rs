@@ -358,8 +358,13 @@ pub fn form_markup(v: &FormView<'_>) -> String {
     }
     left.push_str(&sweat_markup(d, e));
     let foot = foot_markup(v);
+    let overview = d.validate(true).map_or_else(
+        |_| String::from("<p>Complète le profil physiologique pour afficher ta fiche.</p>"),
+        |p| super::athlete_ui::card(&p),
+    );
+    let sliders = super::athlete_ui::controls(d.aptitudes);
     format!(
-        r#"<div class="pf-card" role="dialog" aria-modal="true" aria-labelledby="pf-title"><header class="pf-head"><div><h2 id="pf-title" class="pf-title">Profil physiologique</h2><p class="pf-sub">Saisie manuelle</p></div><button type="button" class="pf-close" data-pf="close" aria-label="Fermer le profil">×</button></header>{mig}<form class="pf-body" id="pf-form" novalidate><div class="pf-left">{left}</div><aside class="pf-right" aria-live="polite"><h3 class="pf-rt">Ce que le modèle en déduit</h3><div id="pf-derived">{derived}</div></aside></form>{foot}</div>"#,
+        r#"<div class="pf-card" role="dialog" aria-modal="true" aria-labelledby="pf-title"><header class="pf-head"><div><h2 id="pf-title" class="pf-title">Fiche athlète</h2><p class="pf-sub">Profil physiologique · Saisie manuelle</p></div><button type="button" class="pf-close" data-pf="close" aria-label="Fermer le profil">×</button></header>{mig}<nav class="pf-tabs" aria-label="Fiche athlète"><button type="button" data-pf="tab" data-v="overview" id="pf-tab-overview">Vue d’ensemble</button><button type="button" data-pf="tab" data-v="physio" id="pf-tab-physio">Physiologie</button><button type="button" data-pf="tab" data-v="skills" id="pf-tab-skills">Aptitudes trail</button></nav><section id="pf-overview" class="pf-sheet">{overview}</section><section id="pf-skills" class="pf-sheet">{sliders}</section><form class="pf-body" id="pf-form" novalidate><div class="pf-left">{left}</div><aside class="pf-right" aria-live="polite"><h3 class="pf-rt">Ce que le modèle en déduit</h3><div id="pf-derived">{derived}</div></aside></form>{foot}</div>"#,
         mig = if v.migration {
             r#"<p class="pf-mig">Un profil coureur est enregistré sur cet appareil. Voulez-vous le garder aussi dans votre compte ?</p>"#
         } else {
@@ -443,7 +448,7 @@ fn foot_markup(v: &FormView<'_>) -> String {
         Role::Account {
             consent_at_ms: None,
         } => format!(
-            r#"<footer class="pf-foot"><div class="pf-consent"><p class="pf-ctext">La FC et le VO2max sont des données de santé. Avec votre accord, ce profil est enregistré dans votre compte, visible par vous seul ; vous pouvez retirer cet accord à tout moment, il est alors supprimé du compte. Sans accord, il reste seulement sur cet appareil.</p><label class="pf-check"><input type="checkbox" id="pf-consent"{c}/> J’accepte d’enregistrer ces données de santé dans mon compte</label></div>{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#,
+            r#"<footer class="pf-foot"><div class="pf-consent"><p class="pf-ctext">La FC et le VO2max sont des données de santé. Le profil inclut les aptitudes trail. Avec votre accord, ce profil est enregistré dans votre compte, visible par vous seul ; vous pouvez retirer cet accord à tout moment, il est alors supprimé du compte. Sans accord, il reste seulement sur cet appareil.</p><label class="pf-check"><input type="checkbox" id="pf-consent"{c}/> J’accepte d’enregistrer ces données de santé dans mon compte</label></div>{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#,
             c = if v.consent_checked { " checked" } else { "" },
         ),
         Role::Account {
