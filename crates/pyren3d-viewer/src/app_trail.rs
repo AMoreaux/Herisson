@@ -166,7 +166,8 @@ impl Physio {
         // US-28 / 29 / 31: the run carries the Sac's food, water and layers
         // (a snapshot of it), the profile's sweat rate.
         // US-34: and the gear of the Sac's « Matériel technique ».
-        let rt = realiste_for_with(profile, &crate::sac::current(), &crate::sac::materiel());
+        let mut rt = realiste_for_with(profile, &crate::sac::current(), &crate::sac::materiel());
+        rt.engine.target_vo2 = super::app_destination::target_vo2();
         Self {
             version,
             run: Sortie::new(rt, None, Setup::default()),
@@ -1152,6 +1153,8 @@ impl App {
         let realistic = self.mode == CameraMode::Trail && self.trail.sub == SubMode::Realistic;
         // US-32: the pause on alert and the guard have their own card.
         let paused = realistic
+            && !self.sortie_guard_open()
+            && !self.dest_choosing()
             && self.trail.physio.as_ref().is_some_and(|p| {
                 p.run.rt.paused
                     && p.run.pending.is_none()
@@ -1447,8 +1450,14 @@ impl App {
         };
         let sub = if in_trail { self.trail.sub.key() } else { "" };
         crate::profil::frame(altitude, self.trail_physio_json(), sub);
-        if crate::profil::take_saved_for_realistic() && in_trail {
-            self.trail_set_sub(SubMode::Realistic);
+        if crate::profil::take_saved_for_realistic() {
+            if let Some(key) = self.discover.pending_start.take() {
+                self.discover_resume(key);
+            } else if in_trail {
+                self.trail_set_sub(SubMode::Realistic);
+            }
+        } else if !crate::profil::is_open() {
+            self.discover.pending_start = None;
         }
         if in_trail && self.trail.sub == SubMode::Realistic {
             let version = crate::profil::version();
@@ -1511,7 +1520,7 @@ impl App {
                 }
                 TrailAction::Debug(json) => self.trail_debug(&json),
                 TrailAction::EndSession if in_trail && self.trail.sub == SubMode::Realistic => {
-                    self.trail_realiste_end();
+                    self.sortie_key(TrailKey::EndRun);
                 }
                 TrailAction::ShowBilan => {
                     crate::sortie::push(crate::sortie::SortieAction::ShowBilan);
@@ -2959,6 +2968,11 @@ impl App {
         attrs.push(("rg-hr".into(), "style", format!("color:{}", g.hr_color)));
         let slider = self.dest_slider_markup().is_some();
         let relance = self.trail_run().is_some_and(|r| r.relance);
+        let actual = if rt.engine.target_vo2 {
+            rt.engine.zones.zone(rt.state.vo2r)
+        } else {
+            g.actual
+        };
         for z in 1..=5u8 {
             let mut class = String::from(if slider { "ef-n" } else { "rg-zb" });
             if z == g.target && !(slider && relance) {
@@ -2967,7 +2981,7 @@ impl App {
             if z == g.asked && g.boost {
                 class.push_str(" is-asked");
             }
-            if z == g.actual {
+            if z == actual {
                 class.push_str(" is-actual");
             }
             attrs.push((format!("rg-z{z}"), "class", class));

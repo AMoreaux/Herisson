@@ -698,3 +698,59 @@ body[data-hud="off"] #profil-pill {
 .so-dest {
   flex-wrap: wrap;
 }
+
+/* Desktop tour. Only the bubble receives clicks. */
+#tour, #tour-ring {
+  position: fixed;
+  box-sizing: border-box;
+  z-index: 40;
+  border-radius: 16px;
+}
+#tour-ring {
+  pointer-events: none;
+  border: 2px solid rgba(255,122,61,.95);
+  box-shadow: 0 0 0 5px rgba(255,122,61,.25), 0 0 0 9px rgba(255,122,61,.10);
+}
+#tour {
+  width: min(320px, 100vw - 32px);
+  padding: 14px 18px 18px;
+  color: #f3f5f7;
+  background: rgba(12,16,22,.92);
+  border: 1px solid #ffffff36;
+  box-shadow: 0 12px 36px #0005;
+  font: 14px/1.45 Inter, "Segoe UI", sans-serif;
+}
+#tour[hidden], #tour-ring[hidden], #tour button[hidden] { display: none; }
+#tour header, #tour footer { display: flex; align-items: center; justify-content: space-between; }
+#tour-count { font-size: 12px; font-weight: 700; color: #ff955d; }
+#tour h2 { font-size: 20px; margin: 8px 0 6px; }
+#tour p { margin: 0 0 16px; }
+#tour button, .tour-replay {
+  border-radius: 18px;
+  border: 1px solid #ffffff52;
+  background: transparent;
+  color: #f3f5f7;
+  padding: 7px 12px;
+  font: 600 13px/1.3 Inter, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+#tour #tour-skip { color: #b7c0cc; border: 0; padding: 4px; }
+#tour #tour-next { color: #0c1016; background: #ff7a3d; border-color: transparent; margin-left: auto; }
+#tour button:focus-visible, .tour-replay:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+#tour button:hover, .tour-replay:hover { text-decoration: underline; }
+#tour::before { position: absolute; width: 12px; height: 12px; transform: rotate(45deg); background: #181c21; }
+#tour[data-side="top"]::before { content: ""; left: calc(var(--tip) - 6px); top: -6px; }
+#tour[data-side="bottom"]::before { content: ""; left: calc(var(--tip) - 6px); bottom: -6px; }
+#tour[data-side="left"]::before { content: ""; top: calc(var(--tip) - 6px); left: -6px; }
+#tour[data-side="right"]::before { content: ""; top: calc(var(--tip) - 6px); right: -6px; }
+@media (prefers-reduced-motion: no-preference) {
+  #tour-ring { animation: tour-pulse 2s ease-in-out infinite; }
+  #tour { transition: top 160ms ease-out, left 160ms ease-out; }
+}
+@keyframes tour-pulse { 50% { opacity: .65; } }
+.tour-replay { margin: 10px 0; }
+.effort-setting { border-top: 1px solid #ffffff30; padding-top: 12px; font-size: 13px; }
+.effort-setting label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.effort-setting input { accent-color: #ff7a3d; }
+#effort-note { color: #b7c0cc; font-size: 12px; line-height: 1.4; }
+@media (max-width: 759px) { #discover-toggle { display: none; } }

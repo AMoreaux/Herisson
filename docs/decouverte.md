@@ -97,18 +97,16 @@ route that has some).
   km/h over the same segments (5,04 km/h on the flat). The list says
   « Estimation générique (Tobler) — créez votre profil pour un temps
   personnalisé » with « Créer mon profil » (the US-25 form).
-- Consistency with the Réaliste (same engine): a run at constant Z2 without
-  stops is within 1 % of the estimate at 1 h and 3 % at 2 h 10. Beyond, the
-  US-26 zone control lowers the effort as the displayed HR drifts (+5 % per
-  100 min after 15 min) while the US-25 estimate keeps the reference effort,
-  so the run is slower: 5 % at about 2 h 50, 7 to 8 % at 4 h
-  (`long_routes_drift_beyond_5_percent`).
-- **Known limit:** the page's rule « le temps réalisé en Réaliste à effort
-  Z2 constant, sans arrêt, doit s'écarter de moins de 5 % de l'estimé » is
-  met only for routes up to about **2 h 50** of estimated time. Beyond, the
-  Réaliste run is slower than the estimate by more than 5 % (about 7 to 8 %
-  at 4 h). The estimate is kept as the US-25 `physio::estimate`, unchanged
-  (PO decision: reuse the model); the gap is reported to the PO.
+- The estimate and the Réaliste share the zone controller. By default,
+  the Z2 target compensates heart-rate drift at each segment. With VO₂
+  control enabled in Réglages, the target stays at the midpoint of the
+  oxygen reserve zone. Choose before entering Réaliste. The choice applies
+  to discovery, the run and its ghost for this page session.
+- The regression tests compare steady Z2 moving time with a simulation
+  at 0.1 s intervals. The tolerance is 5% on 10, 20 and 40 km, including
+  both control modes on 40 km. A separate test uses one-second autoplay
+  on flat T1 terrain at all three distances in both modes. Stops, different
+  gear and changing weather can still affect a real session.
 
 ## Filters and sort
 

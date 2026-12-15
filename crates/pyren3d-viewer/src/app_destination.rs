@@ -43,8 +43,8 @@ use pyren3d_terrain::sortie::route::RouteProfile;
 use pyren3d_terrain::sortie::sim::Phase;
 use pyren3d_terrain::sortie::text::{comma, duration, event_label, km};
 use pyren3d_terrain::{
-    ground_height, hex_to_linear_rgba, occluded_by_ridge, push_trail_segments, CameraMode,
-    Difficulty, TrailSegment, MARKER_LIFT_M,
+    ground_height, hex_to_linear_rgba, occluded_by_ridge, push_trail_segments, Difficulty,
+    TrailSegment, MARKER_LIFT_M,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -1080,6 +1080,9 @@ impl App {
     /// The run is over: the destination goes with it (its bilan was
     /// written).
     pub(super) fn dest_reset(&mut self) {
+        self.dest_close_card();
+        self.dest_choose(false);
+        self.dest.costs = None;
         self.dest.guide = Guide::default();
         self.dest.active = None;
         self.dest.arrival = None;
@@ -1117,9 +1120,14 @@ impl App {
             self.dest.wired = true;
             wire();
         }
-        let realistic = self.trail_realiste_active() && self.mode == CameraMode::Trail;
         for (kind, value) in ACTIONS.with(|a| std::mem::take(&mut *a.borrow_mut())) {
             self.dest_action(&kind, &value);
+        }
+        let realistic = self.trail_realiste_active();
+        if let Some(input) = element("target-vo2") {
+            if input.has_attribute("disabled") != realistic {
+                let _ = input.toggle_attribute("disabled");
+            }
         }
         if !realistic {
             if self.dest.pin.is_some() || self.dest.choosing.is_some() {
@@ -1727,7 +1735,7 @@ impl App {
             .filter(|l| *l > 0.0)
             .unwrap_or(css_w);
         // US-33 (S-1): never under the « Réglages » drawer.
-        let right_edge = drawer_left(css_w);
+        let right_edge = drawer_left(css_w).min(rail_left);
         let screen = anchor.and_then(|q| {
             let g = ground_height(&self.layout, &self.heights, q[0], q[1]).unwrap_or(0.0);
             project_css(
@@ -1751,7 +1759,7 @@ impl App {
             None => ((css_w - w) / 2.0, 72.0),
         };
         left = left.clamp(8.0, (right_edge - w - 8.0).max(8.0));
-        top = top.clamp(56.0, (bar_top - h - 12.0).max(8.0));
+        top = pyren3d_terrain::ux::preview_top(top, h, bar_top);
         // US-33 (S-1): never on the weather pill nor a card of the right
         // column: to its left when there is room, else below it.
         let obstacles = [
@@ -1764,6 +1772,7 @@ impl App {
             "summit-search",
             "profil-pill",
             "discover-toggle",
+            "discover-panel",
         ];
         let rects: Vec<(f64, f64, f64, f64)> = obstacles
             .iter()
@@ -1821,7 +1830,7 @@ impl App {
         let style = if room < h {
             format!(
                 "left:{left:.0}px;top:{top:.0}px;max-height:{:.0}px;overflow-y:auto",
-                room.max(120.0)
+                room.max(48.0)
             )
         } else {
             format!("left:{left:.0}px;top:{top:.0}px")
@@ -1840,10 +1849,13 @@ impl App {
         let auto = run.auto && run.started();
         let a = &rt.engine.athlete;
         let b = &rt.engine.zones.bounds;
-        let bpm = |z: usize| {
+        let bounds = |z: usize| {
+            if rt.engine.target_vo2 {
+                return format!("{:.0}–{:.0} % VO₂R", 100. * b[z - 1], 100. * b[z]);
+            }
             let lo = a.hr_rest + b[z - 1] * (a.hr_max - a.hr_rest);
             let hi = a.hr_rest + b[z] * (a.hr_max - a.hr_rest);
-            format!("{:.0}–{:.0}", lo, hi)
+            format!("{:.0}–{:.0} bpm", lo, hi)
         };
         let e = Effort {
             target: rt.control.target,
@@ -1865,7 +1877,7 @@ impl App {
             target: rt.control.target,
             relance: run.relance,
             actual,
-            bpm: [bpm(1), bpm(2), bpm(3), bpm(4), bpm(5)],
+            bounds: [bounds(1), bounds(2), bounds(3), bounds(4), bounds(5)],
             relance_reason: reason.as_deref(),
             jk_here: !auto,
             minus_hint: minus,
@@ -1892,7 +1904,12 @@ impl App {
     /// « Effort · cible Z2 » (the field of the dock).
     pub(super) fn dest_slider_head(&self) -> Option<String> {
         let run = self.trail_run()?;
-        Some(dui::slider_head(run.rt.control.target, run.relance))
+        let label = dui::slider_head(run.rt.control.target, run.relance);
+        Some(if run.rt.engine.target_vo2 {
+            label.replace("Effort", "VO₂R")
+        } else {
+            label
+        })
     }
 
     fn dest_effort(&mut self, value: &str) {
@@ -2360,8 +2377,17 @@ impl App {
         if self.dest.choosing.is_some() {
             return;
         }
+        self.dest_choose_at(self.trail_feet());
+    }
+
+    pub(super) fn dest_fly(&mut self, pos: [f64; 3]) {
+        self.dest_choose(false);
+        self.dest_close_card();
+        self.fly_to_point(Vec3::new(pos[0] as f32, pos[1] as f32, pos[2] as f32));
+    }
+
+    fn dest_choose_at(&mut self, f: [f64; 3]) {
         let d = &p().destination;
-        let f = self.trail_feet();
         let tilt = d.vue_choix_inclinaison_deg.to_radians();
         let back = d.vue_choix_hauteur_m / tilt.tan();
         let heading = self.trail.camera.heading.to_radians();
@@ -2395,6 +2421,20 @@ impl App {
 
     fn dest_action(&mut self, kind: &str, value: &str) {
         match kind {
+            "view" | "fly" => {
+                let Some([x, y]) = self.dest.pin.as_ref().map(|pin| pin.pos) else {
+                    return;
+                };
+                let h =
+                    ground_height(&self.layout, &self.heights, x, y).unwrap_or(self.elevation_min);
+                let pos = [x, f64::from(h), y];
+                self.dest.menu_open = false;
+                if kind == "view" {
+                    self.dest_choose_at(pos);
+                } else if !self.sortie_guard(super::app_sortie::Deferred::FlyTo(pos)) {
+                    self.dest_fly(pos);
+                }
+            }
             "go" => self.dest_go(false),
             "nearest" => self.dest_go(true),
             "step" => self.dest_add_step(),
@@ -2874,6 +2914,12 @@ fn thousands(v: f64) -> String {
     }
 }
 
+pub(super) fn target_vo2() -> bool {
+    element("target-vo2")
+        .and_then(|el| el.dyn_into::<web_sys::HtmlInputElement>().ok())
+        .is_some_and(|el| el.checked())
+}
+
 fn element(id: &str) -> Option<web_sys::Element> {
     web_sys::window()?.document()?.get_element_by_id(id)
 }
@@ -2985,6 +3031,7 @@ fn wire() {
     let key = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(|event: web_sys::KeyboardEvent| {
         if event.code() != "Escape"
             || !ESC.with(Cell::get)
+            || element("sortie-overlay").is_some_and(|el| !el.has_attribute("hidden"))
             || crate::sac::is_open()
             || crate::sortie::bilan_open()
         {

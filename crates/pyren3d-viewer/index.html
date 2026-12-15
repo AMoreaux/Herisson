@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pyrénées 3D — Maladeta</title>
     <style>
       html, body {
@@ -70,20 +71,35 @@
     <link data-trunk rel="css" href="sortie.css" />
     <link data-trunk rel="css" href="destination.css" />
     <link data-trunk rel="css" href="ux.css" />
+    <link data-trunk rel="css" href="mobile.css" />
+    <link data-trunk rel="copy-file" href="startup.js" />
     <link data-trunk rel="copy-file" href="auth.js" />
-    <script type="module" src="auth.js"></script>
     <link data-trunk rel="copy-file" href="multiplayer.js" />
-    <script type="module" src="multiplayer.js"></script>
     <link data-trunk rel="copy-file" href="profil.js" />
-    <script type="module" src="profil.js"></script>
     <link data-trunk rel="copy-file" href="sac.js" />
-    <script type="module" src="sac.js"></script>
     <link data-trunk rel="copy-file" href="ux.js" />
-    <script type="module" src="ux.js"></script>
     <link data-trunk rel="copy-dir" href="assets" />
     <link data-trunk rel="copy-dir" href="donnees" />
   </head>
-  <body>
+  <body hidden>
+    <template id="mobile-screen">
+      <main class="mobile">
+        <div class="mobile-content">
+          <div class="mobile-brand">Pyrénées <span>3D</span></div>
+          <h1>Rendez-vous sur ordinateur</h1>
+          <p>Pour explorer le massif de la Maladeta en 3D, ouvrez ce lien sur un ordinateur avec un clavier et une souris.</p>
+          <button type="button" id="copy-link">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="8" y="8" width="13" height="13" rx="3" />
+              <path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2" />
+            </svg>
+            Copier le lien
+          </button>
+          <div role="status" id="copy-status"></div>
+          <input id="site-link" type="url" aria-label="Lien à copier" readonly hidden />
+        </div>
+      </main>
+    </template>
     <canvas id="viewport"></canvas>
     <svg id="leaders" xmlns="http://www.w3.org/2000/svg"></svg>
     <div id="photo-pins"></div>
@@ -222,6 +238,7 @@
       <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <button type="button" id="help-close" class="help-close" data-action="close-help" aria-label="Fermer les commandes">×</button>
         <h2 id="help-title" class="help-title">Commandes</h2>
+        <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
         <p class="help-mode help-carte">Mode <strong>Carte</strong> (par défaut)</p>
         <p class="help-mode help-vol">Mode <strong>Vol libre</strong></p>
         <p class="help-mode help-sol">Mode <strong>Au sol</strong></p>
@@ -272,7 +289,7 @@
           <dt>Y</dt><dd>Lancer l’autoplay : la destination cliquée en priorité, sinon l’itinéraire (Découvrir), sinon la trace active (T) · reprendre la main</dd>
           <dt>X</dt><dd>Terminer la sortie (confirmation ; X une seconde fois termine)</dd>
           <dt>Espace</dt><dd>Pause ou reprise, en manuel comme en autoplay</dd>
-          <dt>J / K</dt><dd>Autoplay : multiplicateur ×1 à ×50 · en manuel : zone de FC</dd>
+          <dt>J / K</dt><dd>Autoplay : multiplicateur ×1 à ×50 · en manuel : zone de FC ou de VO₂</dd>
           <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Pendant l’autoplay : reprendre la main à ×1 (destination gardée, recalculée à la reprise)</dd>
           <dt>Actions</dt><dd>Rail à droite du dock : Boire, Manger, Vêtement, Crampons, Piolet, Bâtons, Ravitailler (un arrêt à la fois ; clic sur l’arrêt en cours pour l’annuler) · curseur d’effort Z1 à Z5 et Relance dans le dock. Aucune touche nouvelle.</dd>
         </dl>
@@ -281,6 +298,7 @@
           <dt>G</dt><dd>Mode suivant : Carte → Vol → Au sol → Trail</dd>
           <dt>R</dt><dd>Mode Trail : entrer, ou revenir au mode précédent</dd>
           <dt>1 · 2 · 3 · 4</dt><dd>Carte · Vol · Au sol · Trail (dans l’ordre de la barre des modes)</dd>
+          <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
           <dt>T</dt><dd>Traces et photos</dd>
           <dt>P</dt><dd>Ouvrir ou fermer la liste des joueurs</dd>
@@ -371,6 +389,10 @@
             <p class="hb-meteo-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></p>
           </div>
         </div>
+        <div class="effort-setting">
+          <label><input id="target-vo2" type="checkbox" aria-describedby="effort-note" /> Piloter l’effort par zones de VO₂</label>
+          <p id="effort-note">Par défaut, le coureur ajuste son effort pour stabiliser sa fréquence cardiaque. Avec cette option, il vise un pourcentage de sa réserve de VO₂. Choisissez avant d’entrer en Réaliste.</p>
+        </div>
         <div id="relief-detail" role="group" aria-labelledby="relief-title" lang="fr">
           <div class="rd-head">
             <label id="relief-title" for="relief-range" class="rd-title">Détail du relief</label>
@@ -381,6 +403,7 @@
           <div class="rd-ticks" aria-hidden="true"><span>Économe</span><span>Équilibré</span><span>Détaillé</span><span>Maximal</span></div>
           <p id="relief-note" class="rd-note"></p>
         </div>
+        <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
       </div>
     </aside>
     <div id="veg-announce" role="status" aria-live="polite" lang="fr" hidden></div>
@@ -396,9 +419,16 @@
         <li><span class="wc-k">Double-clic</span><span class="wc-d">voler jusqu’au point</span></li>
       </ul>
       <div class="wc-foot">
-        <button type="button" class="wc-link" data-action="welcome-help">Toutes les commandes <kbd>?</kbd></button>
-        <button type="button" class="wc-go" data-action="welcome-go">C’est parti</button>
+        <button type="button" class="wc-link" data-action="welcome-go">Passer</button>
+        <button type="button" class="wc-go" data-tour-start>Faire le tour (5 étapes)</button>
       </div>
+    </section>
+    <div id="tour-ring" hidden></div>
+    <section id="tour" role="dialog" lang="fr" aria-describedby="tour-copy" hidden>
+      <header><span id="tour-count"></span><button type="button" id="tour-skip">Passer</button></header>
+      <h2 id="tour-title" aria-live="polite"></h2>
+      <p id="tour-copy"></p>
+      <footer><button type="button" id="tour-prev">Précédent</button><button type="button" id="tour-next">Suivant</button></footer>
     </section>
     <div id="status">Chargement du relief de la Maladeta…</div>
     <div id="credits">

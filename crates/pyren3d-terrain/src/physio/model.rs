@@ -583,6 +583,8 @@ pub struct Engine {
     pub params: &'static Params,
     pub athlete: Athlete,
     pub zones: Zones,
+    /// Target oxygen reserve directly instead of compensating HR drift.
+    pub target_vo2: bool,
 }
 
 impl Engine {
@@ -595,6 +597,7 @@ impl Engine {
             params,
             athlete,
             zones: Zones::new(params, athlete.threshold_fcr),
+            target_vo2: false,
         }
     }
 

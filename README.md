@@ -260,7 +260,12 @@ Snow in the shader is decorative and on by default. It is not a glacier map.
 
 ## Navigation : mode Carte (US-16)
 
-Le viewer s’ouvre en mode **Carte**, à la manière de Google Earth : la caméra tourne autour d’un point du relief au lieu de voler à la première personne. Le sélecteur en bas au centre a trois segments, **Carte · Vol · Au sol** ; `G` les parcourt dans cet ordre, `1` = Vol, `2` = Au sol, `3` = Carte. Les transitions sont animées et ne passent jamais sous le sol.
+Sur ordinateur, le viewer s’ouvre en mode **Carte**. Les touches `1`, `2`, `3` et `4` activent respectivement **Carte**, **Vol**, **Au sol** et **Trail**. La touche `G` parcourt ces quatre modes. Sur téléphone ou tablette, un écran invite à ouvrir le lien sur ordinateur.
+
+- Lancez la visite en cinq étapes à l’accueil ou via « Revoir le guide » dans les Commandes et les Réglages. Utilisez les flèches gauche et droite pour naviguer, Échap pour quitter.
+- Recherchez un sommet ou un refuge avec `/`, `Ctrl + K` ou `⌘ K`. En Réaliste, ouvrez le menu de l’aperçu pour cadrer le lieu ou quitter le Trail et y voler.
+- Dans Réglages, avant d’entrer en Réaliste, choisissez le pilotage par zones de VO₂ pour la session. Par défaut, le coureur vise une zone de fréquence cardiaque.
+
 
 | Geste | Carte (défaut) | Vol libre | Au sol |
 | --- | --- | --- | --- |

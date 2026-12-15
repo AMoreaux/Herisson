@@ -540,8 +540,25 @@ fn listen(state: &Rc<RefCell<App>>) {
                 return;
             }
         }
-        // « ? » (the Slash key, with or without Shift): the Commandes overlay.
-        if code == "Slash" {
+        if (plain && event.key() == "/")
+            || (code == "KeyK"
+                && (event.ctrl_key() || event.meta_key())
+                && !event.alt_key()
+                && !event.shift_key())
+        {
+            if !event.repeat()
+                && !crate::sortie::bilan_open()
+                && !keys.borrow().sortie_guard_open()
+                && !app_map::help_open()
+                && !crate::profil::is_open()
+                && !crate::sac::is_open()
+            {
+                event.prevent_default();
+                overlay::focus_search();
+            }
+            return;
+        }
+        if event.key() == "?" {
             if !event.repeat() && plain {
                 event.prevent_default();
                 if app_map::help_open() {

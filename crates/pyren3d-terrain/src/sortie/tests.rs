@@ -164,6 +164,46 @@ fn autoplay(sortie: &mut Sortie, mult: f64, fps: f64, slow: bool, max_s: u32) ->
     (pauses, fallbacks)
 }
 
+/// Test the one-second autoplay separately from the subsecond controller.
+/// Same conditions as the estimate: T1, no weather, food, load or stops.
+#[test]
+fn discovery_z2_matches_one_second_autoplay() {
+    use crate::physio::estimate::{estimate, Segment};
+    use crate::physio::model::{m_tech, Modifiers};
+    let segment = Segment {
+        length_m: 25.,
+        altitude_m: 1500.,
+        slope: 0.,
+        m_tech: m_tech(p(), Some(Difficulty::T1), Surface::Normal),
+    };
+    for km in [10, 20, 40] {
+        let segments = vec![segment; km * 40];
+        let parts = [vec![[0., 0.], [km as f64 * 1000., 0.]]];
+        let profile = profile_of(&parts, &|_, _| Some(1500.), false);
+        for vo2 in [false, true] {
+            let engine = Engine {
+                target_vo2: vo2,
+                ..Engine::new(athlete())
+            };
+            let est = estimate(&engine, &segments, &Modifiers::default()).moving_s;
+            let mut s = Sortie::new(
+                Realiste::new(engine),
+                Some(profile.clone()),
+                Setup::default(),
+            );
+            autoplay(&mut s, 50., 60., false, 36000);
+            assert!(s.arrived);
+            let gap = (f64::from(s.clock_s) - est) / est;
+            println!(
+                "Autoplay {km} km VO2={vo2}: estimate {est:.1} s, run {} s, gap {:.3} %",
+                s.clock_s,
+                gap * 100.
+            );
+            assert!(gap.abs() < 0.05);
+        }
+    }
+}
+
 fn sim_events(s: &Sortie) -> Vec<Event> {
     s.events
         .iter()
@@ -595,6 +635,19 @@ fn bilan_single_slot_500_points_keep_threshold() {
     assert_eq!(back.totals.zone_s, b.totals.zone_s);
     assert!(StoredBilan::from_json("{}").is_none());
     assert!(b.estimate.is_some());
+    assert_eq!(b.shortened_m, None);
+    let mut early = s.clone();
+    early.arrived = false;
+    let cut = build(&early, &ctx).unwrap();
+    assert!(cut.estimate.is_none());
+    assert_eq!(
+        cut.shortened_m,
+        Some(early.route.as_ref().unwrap().total_m())
+    );
+    assert!(StoredBilan::from_json(&cut.to_json())
+        .unwrap()
+        .shortened_m
+        .is_some());
     assert_eq!(b.totals.zone_s.iter().sum::<u32>(), b.totals.total_s);
     assert!(b.events.iter().any(|e| e.key == "source-non-garantie"));
     // No profile value in the stored bilan beyond the derived HR.

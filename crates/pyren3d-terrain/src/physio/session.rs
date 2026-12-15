@@ -198,11 +198,16 @@ impl ZoneControl {
 /// Intensity (share of VO2R) putting the target HR at the middle of
 /// `zone` with `drift_s` s on the drift clock (the intensity-weighted
 /// exercise time, [`PhysioState::drift_load_s`]; closed-form law, module
-/// doc), the direct heat effect of `mods` taken off.
+/// doc), the direct heat effect of `mods` taken off. With VO2 control,
+/// the target stays at the zone midpoint as the heart rate drifts.
 pub fn effort_for_zone(engine: &Engine, zone: u8, drift_s: f64, mods: &Modifiers) -> Effort {
     let a = &engine.athlete;
     let hrr = (a.hr_max - a.hr_rest).max(1.0);
-    let target_hr = a.hr_rest + engine.zones.middle(usize::from(zone)) * hrr;
+    let vo2r = engine.zones.middle(usize::from(zone));
+    if engine.target_vo2 {
+        return Effort { vo2r };
+    }
+    let target_hr = a.hr_rest + vo2r * hrr;
     let d = drift(engine.params, drift_s) * mods.drift_scale.unwrap_or(1.0);
     let heat = thermal_hr_bpm(engine.params, mods.apparent_c, mods.chaud);
     let f = (((target_hr - heat) / (1.0 + d) - a.hr_rest) / hrr).clamp(0.0, 1.0);

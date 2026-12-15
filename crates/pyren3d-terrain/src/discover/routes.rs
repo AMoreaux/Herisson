@@ -1239,27 +1239,27 @@ mod tests {
         assert!(gap(&twice).abs() < 0.05);
     }
 
-    /// Known limit, reported in the PR: `physio::estimate` (US-25) holds the
-    /// reference effort (0,65 VO2R) for the whole route, while the US-26
-    /// zone control lowers the effort as the displayed HR drifts (+5 % per
-    /// 100 min after 15 min). The run is slower, by about 5 % at 2 h 50 and
-    /// 7 to 8 % at 4 h. Pinned here so that a change of either side shows.
     #[test]
-    fn long_routes_drift_beyond_5_percent() {
-        let engine = Engine::new(athlete());
+    fn long_routes_match_z2_in_both_control_modes() {
+        let mut engine = Engine::new(athlete());
         let (g, legs) = synthetic_route();
         let segments = route_segments(&g, &legs);
         let four: Vec<Segment> = (0..4).flat_map(|_| segments.iter().copied()).collect();
-        let est = route_time(Some(&engine), &four).seconds;
-        let run = realiste_run_s(engine, &four);
-        let gap = (run - est) / est;
-        println!(
-            "4 × 10 km: estimate {:.0} min, run {:.0} min",
-            est / 60.0,
-            run / 60.0
-        );
-        assert!(est > 4.0 * 3_600.0);
-        assert!(gap > 0.05 && gap < 0.10, "gap {:.2} %", gap * 100.0);
+        let mut times = Vec::new();
+        for vo2 in [false, true] {
+            engine.target_vo2 = vo2;
+            let est = route_time(Some(&engine), &four).seconds;
+            let run = realiste_run_s(engine, &four);
+            let gap = (run - est) / est;
+            println!(
+                "40 km VO2={vo2}: estimate {est:.1} s, run {run:.1} s, gap {:.3} %",
+                gap * 100.
+            );
+            assert!(est > 4.0 * 3_600.0);
+            assert!(gap.abs() < 0.05, "gap {:.2} %", gap * 100.0);
+            times.push(est);
+        }
+        assert!(times[0] > times[1]);
     }
 
     /// The US-30 run of the Réaliste: like [`realiste_run_s`], with the

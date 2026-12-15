@@ -380,6 +380,8 @@ pub fn bilan_markup(
         .collect();
     let state = if b.interrupted {
         "Interrompue"
+    } else if b.shortened_m.is_some() {
+        "Sortie écourtée"
     } else {
         "Terminée"
     };
@@ -586,7 +588,9 @@ pub fn bilan_markup(
                 causes
             )
         }
-        None => String::new(),
+        None => b.shortened_m.map(|total| format!(
+            r#"<div class="so-est"><p class="so-k">Itinéraire inachevé</p><p>{:.0} m parcourus sur {:.0} m prévus. La comparaison de temps nécessite une arrivée.</p></div>"#,
+            b.totals.distance_m,total)).unwrap_or_default(),
     };
     let compare = if candidates.is_empty() {
         r#"<p class="so-note">Aucune trace affichée ne suit ce parcours (même départ, même arrivée, 80 % du tracé ; fantômes exclus).</p>"#.to_string()
@@ -750,6 +754,7 @@ mod tests {
                 key: "manger".into(),
                 label: "Gel · 25 g".into(),
             }],
+            shortened_m: None,
             estimate: Some(VsEstimate {
                 estimated_s: 8_000.0,
                 moving_s: 9_000.0,

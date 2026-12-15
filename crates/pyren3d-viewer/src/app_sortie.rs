@@ -71,6 +71,8 @@ pub(super) enum Deferred {
     Mode(CameraMode),
     Trail(TrailAction),
     Fly(u64),
+    FlyTo([f64; 3]),
+    Discover(String),
     Track(crate::tracks::TrackAction),
 }
 
@@ -281,6 +283,8 @@ impl App {
         match action {
             Deferred::Mode(m) => self.switch_mode(m),
             Deferred::Trail(a) => ui::push(a),
+            Deferred::Discover(key) => self.discover_resume(key),
+            Deferred::FlyTo(pos) => self.dest_fly(pos),
             Deferred::Fly(id) => self.start_summit_flight(id),
             Deferred::Track(a) => crate::tracks::push(a),
         }
@@ -1307,7 +1311,10 @@ impl App {
     fn sortie_bilan_of_run(&self, interrupted: bool) -> Option<StoredBilan> {
         let run = self.trail.physio.as_ref().map(|p| &p.run)?;
         let (name, source, estimate) = match (&self.sortie.route, &run.route) {
-            (Some(r), Some(_)) => (Some(r.name.clone()), r.source, r.estimate_s),
+            (Some(r), Some(p)) if !self.dest_active() && p.name.as_ref() == Some(&r.name) => {
+                (Some(r.name.clone()), r.source, r.estimate_s)
+            }
+            (Some(_), Some(p)) => (p.name.clone(), "destination", None),
             (None, Some(p)) => (p.name.clone(), "trace", None),
             _ => (None, "libre", None),
         };
@@ -1831,6 +1838,7 @@ impl App {
         };
         // US-34: the Sac's gear too (a copy: the ghost changes nothing).
         let mut rt = realiste_for_with(&profile, &sac, &crate::sac::materiel());
+        rt.engine.target_vo2 = super::app_destination::target_vo2();
         rt.control.set(g.zone);
         let start = g.start_unix_s as f64;
         let setup = Setup {

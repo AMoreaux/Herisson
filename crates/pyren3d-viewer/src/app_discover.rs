@@ -47,6 +47,7 @@ enum Start {
 
 pub(super) struct DiscoverState {
     pub open: bool,
+    pub(super) pending_start: Option<String>,
     /// The extract of cols, car parks and lakes (empty when unavailable).
     places: Option<Vec<Place>>,
     places_failed: bool,
@@ -59,7 +60,7 @@ pub(super) struct DiscoverState {
     /// Start, profile version, whether a profile was there, the weather's
     /// grip signature (US-30; 0 when dry) and the Sac's carbohydrates
     /// (US-28, bits of the grams), and the water extract's version (US-29).
-    routes_key: Option<(Start, u64, bool, u64, u64, u64)>,
+    routes_key: Option<(Start, u64, Option<bool>, u64, u64, u64)>,
     /// US-29: water points within 15 m of each route (`water[i]` for
     /// `routes[i]`); the times and badges never depend on them (v1).
     water: Vec<RouteWater>,
@@ -106,6 +107,7 @@ impl DiscoverState {
     pub fn new() -> Self {
         Self {
             open: false,
+            pending_start: None,
             places: None,
             places_failed: false,
             net: None,
@@ -538,10 +540,11 @@ impl App {
         // US-28: the Sac's packed carbohydrates move the « Ravitaillement
         // nécessaire » badge (times unchanged; an empty Sac changes nothing).
         let carbs_g = crate::sac::current().carbs_g();
+        let vo2 = super::app_destination::target_vo2();
         let key = (
             self.discover.start.clone(),
             crate::profil::version(),
-            profile.is_some(),
+            profile.as_ref().map(|_| vo2),
             grip_sig ^ weather.map_or(0, |v| v.t_c.to_bits().rotate_left(7)),
             carbs_g.to_bits(),
             self.water.version,
@@ -561,7 +564,10 @@ impl App {
             Start::Position => net.anchor_point(position),
         };
         // The visitor's profile stays in the page: the estimate runs here.
-        let engine = profile.map(|p| Engine::new(p.athlete(Params::v1())));
+        let engine = profile.map(|p| Engine {
+            target_vo2: vo2,
+            ..Engine::new(p.athlete(Params::v1()))
+        });
         d.source = if engine.is_some() {
             TimeSource::Profile
         } else {
@@ -961,11 +967,11 @@ impl App {
         });
     }
 
-    /// The start of route `rank` and the direction of its first metres.
-    fn discover_route_start(&self, rank: usize) -> Option<(f64, f64, f64)> {
+    /// The start of route `index` and the direction of its first metres.
+    fn discover_route_start(&self, index: usize) -> Option<(f64, f64, f64)> {
         let d = &self.discover;
         let net = d.net.as_ref()?;
-        let route = d.routes.get(*d.shown.get(rank)?)?;
+        let route = d.routes.get(index)?;
         let n = net.graph.nodes[d.start_node?];
         let line = net.graph.legs_line(&route.legs);
         let ahead = line
@@ -983,17 +989,19 @@ impl App {
         &mut self,
         rank: usize,
     ) -> Option<(String, String, pyren3d_terrain::sortie::route::RouteProfile)> {
+        self.discover_profile_at(*self.discover.shown.get(rank)?)
+    }
+
+    fn discover_profile_at(
+        &mut self,
+        index: usize,
+    ) -> Option<(String, String, pyren3d_terrain::sortie::route::RouteProfile)> {
         let d = &self.discover;
         let net = d.net.as_ref()?;
-        let route = d.routes.get(*d.shown.get(rank)?)?;
+        let route = d.routes.get(index)?;
         let line = net.graph.legs_line(&route.legs);
         let tech = pyren3d_terrain::sortie::route::GraphTech::of(&net.graph, &route.legs);
-        let legs: Vec<String> = route
-            .legs
-            .iter()
-            .map(|l| format!("{}{}", l.edge, if l.forward { "+" } else { "-" }))
-            .collect();
-        let key = format!("route:{}", legs.join(","));
+        let key = route_key(route);
         let name = route.name.clone();
         let is_loop = route.kind == RouteKind::Loop;
         let p = self.sortie_route_profile(&key, &name, &line, &tech, is_loop)?;
@@ -1002,7 +1010,12 @@ impl App {
 
     /// « Voir »: the flight of US-16 to the start of the route.
     fn discover_voir(&mut self, rank: usize) {
-        let Some((x, y, _)) = self.discover_route_start(rank) else {
+        let Some((x, y, _)) = self
+            .discover
+            .shown
+            .get(rank)
+            .and_then(|&i| self.discover_route_start(i))
+        else {
             return;
         };
         let h = ground_height(&self.layout, &self.heights, x, y).unwrap_or(self.elevation_min);
@@ -1011,21 +1024,58 @@ impl App {
         self.fly_to_point(Vec3::new(x as f32, h, y as f32));
     }
 
-    /// « Partir en Réaliste »: the Trail, at the start, facing the route.
-    /// The route stays drawn and in focus.
+    /// Ranks change when a first profile replaces the Tobler estimates.
+    /// Keep the ordered, oriented legs across both dialogs.
     fn discover_realiste(&mut self, rank: usize) {
-        let Some((x, y, heading)) = self.discover_route_start(rank) else {
+        let Some(key) = self.discover_route(rank).map(route_key) else {
             return;
         };
-        self.discover.selected = Some(rank);
-        self.discover.dirty = true;
-        let seconds = self.discover_route(rank).map(|r| r.time.seconds);
-        let water = self.discover_rank_water(rank);
-        let refuges = self.discover_rank_refuges(rank);
-        // US-32: the route the autoplay follows (it wins over a track).
-        let profile = self.discover_route_profile(rank);
+        if !self.sortie_guard(super::app_sortie::Deferred::Discover(key.clone())) {
+            self.discover_resume(key);
+        }
+    }
+
+    pub(super) fn discover_resume(&mut self, key: String) {
+        if crate::profil::active_profile().is_none() {
+            self.discover.pending_start = Some(key);
+            crate::profil::open(true);
+            return;
+        }
+        self.discover_ensure_routes();
+        self.discover_refuges_update();
+        let Some(index) = self
+            .discover
+            .routes
+            .iter()
+            .position(|r| route_key(r) == key)
+        else {
+            crate::trail_mode::show_pill(
+                "Itinéraire indisponible, choisissez un autre départ.",
+                4.0,
+                false,
+                now_ms() / 1000.0,
+            );
+            return;
+        };
+        let Some((x, y, heading)) = self.discover_route_start(index) else {
+            return;
+        };
+        let seconds = Some(self.discover.routes[index].time.seconds);
+        let water = self.discover.water.get(index).copied();
+        let refuges = self.discover.refuges.get(index).cloned();
+        let Some((key, name, p)) = self.discover_profile_at(index) else {
+            return;
+        };
+        self.discover_set_open(false);
+        self.label_layout.select(None);
+        crate::overlay::request_select(None);
+        self.open_refuge(None);
+        self.open_photo(None);
+        self.open_trail(None);
+        self.open_track(None);
+        self.dest_reset();
         self.trail_start_realiste_at(x, y, heading);
-        if let Some((key, name, p)) = profile.filter(|_| self.trail_realiste_active()) {
+        if self.trail_realiste_active() {
             self.sortie.route = Some(super::app_sortie::RouteChoice {
                 key,
                 name,
@@ -1036,10 +1086,7 @@ impl App {
             if let Some(run) = self.trail_run_mut() {
                 run.route = Some(p);
             }
-        }
-        // US-28: the Sac's planned duration is this route's estimate, for
-        // the session just started. US-29: its water points.
-        if self.trail_realiste_active() {
+            // The Sac follows this same route, even after a profile change.
             self.sac.route_s = seconds;
             self.sac.route_water = water;
             // US-36: its refuges at the estimated passage.
@@ -1338,4 +1385,13 @@ fn point_along(line: &[[f64; 2]], d: f64) -> [f64; 2] {
         left -= len;
     }
     line.last().copied().unwrap_or([0.0, 0.0])
+}
+
+fn route_key(route: &Route) -> String {
+    let legs: Vec<String> = route
+        .legs
+        .iter()
+        .map(|l| format!("{}{}", l.edge, if l.forward { "+" } else { "-" }))
+        .collect();
+    format!("route:{}", legs.join(","))
 }

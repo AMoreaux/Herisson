@@ -264,6 +264,9 @@ pub struct StoredBilan {
     pub marks: Vec<(u32, String)>,
     pub events: Vec<KeyEvent>,
     pub estimate: Option<VsEstimate>,
+    /// Planned distance when a run ends before its estimated finish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortened_m: Option<f64>,
     /// Weather label (« du jour », « scénario Beau froid »): the credit.
     pub weather: Option<String>,
     pub partial: bool,
@@ -450,7 +453,13 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         }
     }
     events.truncate(max);
-    let estimate = ctx.estimated_s.filter(|e| *e > 0.0).map(|est| {
+    let planned = ctx.estimated_s.filter(|e| *e > 0.0);
+    let complete = s.arrived && !s.partial && s.partial_reason().is_none();
+    let shortened_m = planned
+        .filter(|_| !complete)
+        .and(s.route.as_ref())
+        .map(|r| r.total_m());
+    let estimate = planned.filter(|_| complete).map(|est| {
         let moving = f64::from(totals.moving_s);
         let mut causes = Vec::new();
         let stops = totals.total_s.saturating_sub(totals.moving_s);
@@ -507,6 +516,7 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         marks,
         events,
         estimate,
+        shortened_m,
         weather: ctx.weather.clone(),
         partial: s.partial
             || matches!(s.partial_reason(), Some(Partial::OffDem { .. })) && s.arrived,
