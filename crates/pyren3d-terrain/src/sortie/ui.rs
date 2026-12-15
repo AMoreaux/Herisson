@@ -243,11 +243,12 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
         SouffleTwice => ("Effort","Souffle épuisé deux fois","Deux épuisements en 10 min. Baisse l’intensité ou conserve ta cible.".into()),
         ColdNoLayer => ("Température","Froid persistant","Aucune couche supplémentaire dans le sac. La récupération du souffle ralentit.".into()),
         GearMissing{in_sac,..} => {
-            let cause = run.and_then(|r|r.gear_block).map(|g|g.cause()).unwrap_or_else(||alert_question(kind).into());
+            let cause = run.and_then(|r| r.gear_block.map(|b| b.detail(r.rt.gear.as_ref())))
+                .unwrap_or_else(|| alert_question(kind).into());
             if in_sac {
                 ("Terrain","Équiper le matériel ?",format!("{cause} · Le chrono avance pendant l’arrêt."))
             } else {
-                ("Terrain","Passage bloqué",format!("{cause} · Équipement absent ou inadapté. Choisis un autre passage en manuel ou termine la sortie."))
+                ("Terrain","Passage bloqué",format!("{cause}. Choisis un autre passage en manuel ou termine la sortie."))
             }
         }
         GroundFreezes{in_sac} => {

@@ -10,6 +10,23 @@ const titles = [
   "Stratégie de course",
 ];
 const equipment = { batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
+// A route requiring a piolet also checks the crampons for steep terrain.
+// Legacy and manually entered items have no usage restrictions.
+export function steepMismatch(needs, key, item) {
+  return (
+    !!needs?.includes("piolet") &&
+    (key === "crampons" || key === "piolet") &&
+    !!item?.emporte &&
+    item.usages?.pente_raide === false
+  );
+}
+
+function gearLabel(item, name) {
+  return [item.nom || name, fmt(item.masse_kg * 1000) + " g", item.usages?.pente_raide && "pente raide"]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export const icons = {
   logo: "M1 20 9 5l4 7 3-5 7 13h-6l-4-8-5 8z",
   trail:
@@ -310,9 +327,9 @@ function planner(root, inventory, exit) {
         const opts = inventory.catalog.filter((e) => e.gear?.[0] === k && visibleProduct(e));
         return `<label class="rc-control">${name} ${required ? "<em>Signalé sur ce tracé</em>" : ""}<select data-field="gear:${k}">
        ${option("", "Ne pas emporter", !g.emporte)}
-       ${g.emporte && !opts.some((e) => e.id === g.reference?.id) ? option("original", `${g.nom || name} · ${fmt(g.masse_kg * 1000)} g`, true) : ""}
-       ${opts.map((e) => option(e.id, `${e.gear[1].nom} · ${fmt(e.gear[1].masse_kg * 1000)} g`, g.emporte && e.id === g.reference?.id)).join("")}
-      </select></label>`;
+       ${g.emporte && !opts.some((e) => e.id === g.reference?.id) ? option("original", gearLabel(g, name), true) : ""}
+       ${opts.map((e) => option(e.id, gearLabel(e.gear[1], name), g.emporte && e.id === g.reference?.id)).join("")}
+      </select></label>${steepMismatch(route?.needs, k, g) ? note(`${name} · Choisis un modèle marqué « pente raide » pour ce tracé.`, true) : ""}`;
       })
       .join(
         "",
@@ -525,6 +542,9 @@ function planner(root, inventory, exit) {
     const missing = (route.needs || []).filter((k) => !gear[k]?.emporte).map((k) => equipment[k]);
     const issues = [
       missing.length ? "Matériel à vérifier · " + missing.join(", ") : "",
+      ...Object.keys(equipment)
+        .filter((k) => steepMismatch(route.needs, k, gear[k]))
+        .map((k) => equipment[k] + " · usage « pente raide » manquant"),
       !t.litres ? "Départ sans eau" : "",
       !t.carbs ? "Aucun glucide emporté" : "",
     ].filter(Boolean);

@@ -8,8 +8,8 @@
 //! gesture is a button (mouse and Tab): no new key.
 
 use super::materiel::{
-    absent_text, block_title, duration_text, gestures_for, gestures_label, items_text, kg_text,
-    GearRun, Gesture, Item, Label, MaterielSac, Missing, RouteNeed,
+    absent_text, block_title, duration_text, gestures_label, items_text, kg_text, GearRun, Gesture,
+    Item, Label, MaterielSac, Missing, RouteNeed,
 };
 use super::sac_ui::format_mass;
 use crate::sortie::text::{comma, hms, km};
@@ -174,25 +174,32 @@ pub fn block_pill_markup(
     theta_deg: f64,
     gear: &GearRun,
 ) -> String {
-    let title = block_title(missing, class, label, theta_deg);
-    let absent = gear.absent(missing);
-    let (line, buttons) = if absent.is_empty() {
-        let gs = gestures_for(missing, gear.equip);
-        (
-            "Pas refusé · demi-tour possible · le matériel est dans le Sac".to_string(),
-            format!(
-                r#"<button type="button" class="mat-btn mat-primary" data-mat="gesture" data-v="{}">{}</button><button type="button" class="mat-btn" data-mat="sac">Ouvrir le Sac</button>"#,
+    let mut title = block_title(missing, class, label, theta_deg);
+    let mut buttons = String::new();
+    let line = match gear.passage(missing, class, theta_deg) {
+        Ok(gs) => {
+            buttons = format!(
+                r#"<button type="button" class="mat-btn mat-primary" data-mat="gesture" data-v="{}">{}</button>"#,
                 gs.iter().map(|g| g.key()).collect::<Vec<_>>().join(","),
                 esc(&gestures_label(&gs))
-            ),
-        )
-    } else {
-        (
-            absent_text(&absent),
-            r#"<button type="button" class="mat-btn" data-mat="sac">Ouvrir le Sac</button>"#
-                .to_string(),
-        )
+            );
+            "Pas refusé · demi-tour possible · le matériel est dans le Sac".to_string()
+        }
+        Err(reason) => {
+            let absent = gear.absent(missing);
+            if absent.len() == missing.items().len() {
+                absent_text(&absent)
+            } else {
+                title = format!(
+                    "Passage bloqué · {}",
+                    super::materiel::passage_terrain(class, label, theta_deg)
+                );
+                format!("{reason}. Demi-tour possible.")
+            }
+        }
     };
+    buttons
+        .push_str(r#"<button type="button" class="mat-btn" data-mat="sac">Ouvrir le Sac</button>"#);
     format!(
         r#"<div class="mat-pill is-block" role="alert"><p class="mat-t"><span class="mat-warn" aria-hidden="true">▲</span>{}</p><p class="mat-l">{}</p><div class="mat-b">{}<span class="mat-persist">persistant</span></div></div>"#,
         esc(&title),
@@ -461,6 +468,25 @@ mod tests {
             "3,9\u{202f}kg dont matériel 1,8\u{202f}kg"
         );
         assert_eq!(mass_line(2_100.0, 0.0), "2,1\u{202f}kg");
+    }
+
+    #[test]
+    fn incompatible_piolet_in_hand_has_no_empty_action() {
+        let mut g = gear(&[Item::Crampons, Item::Piolet]);
+        g.sac.piolet.nom = Some("Simond Ocelot Hyperlight 60 cm".into());
+        g.sac.piolet.usages = Some(super::super::materiel::Usages::from_keys(&[
+            "neve", "glacier",
+        ]));
+        g.equip.usages = g.sac.usages();
+        g.equip.crampons = true;
+        g.equip.piolet = true;
+        let html = block_pill_markup(Missing::Piolet, Class::Frozen, Label::NeigeDure, 30.2, &g);
+        assert!(html.contains("Piolet en main (Simond Ocelot Hyperlight 60 cm)"));
+        assert!(html.contains("pente raide") && html.contains("30°"));
+        assert!(
+            !html.contains(r#"data-mat="gesture""#)
+                && !html.contains("le matériel est dans le Sac")
+        );
     }
 
     #[test]

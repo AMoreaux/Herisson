@@ -388,7 +388,7 @@ pub struct GearBlock {
     pub class: Class,
     pub label: Label,
     pub theta_deg: f64,
-    /// Every missing item is in the Sac (a gesture is possible).
+    /// The carried gear can clear this refusal with a gesture.
     pub in_sac: bool,
 }
 
@@ -396,11 +396,23 @@ impl GearBlock {
     /// « crampons requis (glacier 14°) ».
     pub fn cause(&self) -> String {
         format!(
-            "{} ({} {:.0}°)",
+            "{} ({})",
             self.missing.lower(),
-            crate::physio::materiel::class_name(self.class, self.label),
-            self.theta_deg
+            crate::physio::materiel::passage_terrain(self.class, self.label, self.theta_deg)
         )
+    }
+
+    /// Use the original slope, before rounding it for the alert.
+    pub fn detail(&self, gear: Option<&GearRun>) -> String {
+        if let Some(reason) =
+            gear.and_then(|g| g.passage(self.missing, self.class, self.theta_deg).err())
+        {
+            return format!(
+                "{} · {reason}",
+                crate::physio::materiel::passage_terrain(self.class, self.label, self.theta_deg)
+            );
+        }
+        self.cause()
     }
 
     pub fn alert(&self) -> AlertKind {
@@ -1592,11 +1604,8 @@ impl Sortie {
                 let Some(g) = self.rt.gear.as_ref() else {
                     return;
                 };
-                let gs = gestures_for(missing, g.equip);
-                // US-38: gear on but not made for this terrain (crampons
-                // without `pente_raide` on a steep slope): no gesture helps,
-                // the refusal stands (alert, ghost stop).
-                let in_sac = g.absent(missing).is_empty() && !gs.is_empty();
+                let gs = g.passage(missing, t.class, t.theta_deg).unwrap_or_default();
+                let in_sac = !gs.is_empty();
                 let busy = g.busy();
                 if in_sac && self.auto && self.setup.gestion == Gestion::Auto && !busy {
                     // « Automatique »: the gear goes on at the last
