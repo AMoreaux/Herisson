@@ -27,6 +27,11 @@ use pyren3d_terrain::{
 };
 
 use super::{now_ms, App};
+#[path = "app_discover/course.rs"]
+mod course;
+pub(super) fn wire_course(app: &std::rc::Rc<std::cell::RefCell<App>>) {
+    course::wire(app);
+}
 use crate::discover::{self as page, Controls, DiscoverAction};
 use crate::project::project_css;
 
@@ -47,6 +52,9 @@ enum Start {
 
 pub(super) struct DiscoverState {
     pub open: bool,
+    pub(super) planning: bool,
+    via: Vec<usize>,
+    back: bool,
     pub(super) pending_start: Option<String>,
     /// The extract of cols, car parks and lakes (empty when unavailable).
     places: Option<Vec<Place>>,
@@ -107,6 +115,9 @@ impl DiscoverState {
     pub fn new() -> Self {
         Self {
             open: false,
+            planning: false,
+            via: Vec::new(),
+            back: false,
             pending_start: None,
             places: None,
             places_failed: false,
@@ -578,6 +589,22 @@ impl App {
             .map(|n| {
                 let w = weather.as_ref().filter(|_| grip_sig != 0);
                 let mut routes = net.routes_with(n, engine.as_ref(), &Limits::default(), w);
+                if let Some(mut custom) = pyren3d_terrain::discover::routes::via(
+                    &net.graph,
+                    n,
+                    &net.destinations,
+                    &d.via,
+                    d.back,
+                ) {
+                    custom.id = usize::MAX;
+                    pyren3d_terrain::discover::routes::estimate_all_with(
+                        &net.graph,
+                        std::slice::from_mut(&mut custom),
+                        engine.as_ref(),
+                        w,
+                    );
+                    routes.push(custom);
+                }
                 if let Some(engine) = engine.as_ref() {
                     pyren3d_terrain::discover::routes::apply_packed_carbs(
                         &net.graph,
@@ -633,6 +660,7 @@ impl App {
             })
             .collect();
         d.gear_ms = now_ms() - t1;
+        d.refuges_sig = (0, 0, 0);
         d.routes_key = Some(key);
         d.hover = None;
         d.selected = None;

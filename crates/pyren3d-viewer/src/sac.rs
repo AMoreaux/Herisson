@@ -435,6 +435,15 @@ fn alimentation() -> &'static pyren3d_terrain::physio::params::Alimentation {
 // ---------------------------------------------------------------------------
 // Questions and orders of the frame loop
 
+/// Commit a verified course draft using the normal local and account sync path.
+pub fn pack_course(sac: Sac, gear: MaterielSac) {
+    st(|s| {
+        s.sac = sac;
+        s.materiel = gear;
+    });
+    persist();
+}
+
 /// The Sac in use (the preparation).
 pub fn current() -> Sac {
     st(|s| s.sac.clone())

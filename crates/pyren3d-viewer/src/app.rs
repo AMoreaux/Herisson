@@ -443,6 +443,7 @@ fn occlusion_matters(tier: Tier, distance: f32) -> bool {
 
 fn start_loop(app: App) {
     let state = Rc::new(RefCell::new(app));
+    app_discover::wire_course(&state);
     listen(&state);
     app_multiplayer::install_background(&state);
 
@@ -1125,6 +1126,11 @@ impl App {
         self.dest_frame(view_proj);
         self.sortie_paint();
         self.ux_frame();
+        // The full-screen planner still needs the terrain data, profile
+        // and weather. Skip the hidden 3D draw once the world is ready.
+        if self.presented && self.discover.planning {
+            return;
+        }
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         let meshes: Vec<(TileId, &GpuMesh)> = selected
             .iter()

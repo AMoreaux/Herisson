@@ -71,6 +71,10 @@
     <link data-trunk rel="css" href="sortie.css" />
     <link data-trunk rel="css" href="destination.css" />
     <link data-trunk rel="css" href="ux.css" />
+    <link data-trunk rel="copy-file" href="course.css" />
+    <link data-trunk rel="copy-file" href="course.js" />
+    <link data-trunk rel="copy-file" href="course-map.js" />
+    <link rel="stylesheet" href="course.css" />
     <link data-trunk rel="css" href="mobile.css" />
     <link data-trunk rel="copy-file" href="startup.js" />
     <link data-trunk rel="copy-file" href="auth.js" />
@@ -423,6 +427,8 @@
         <button type="button" class="wc-go" data-tour-start>Faire le tour (5 étapes)</button>
       </div>
     </section>
+    <button id="course-open" type="button" hidden>Créer une course</button>
+    <main id="course" hidden lang="fr" aria-label="Préparer une course"></main>
     <div id="tour-ring" hidden></div>
     <section id="tour" role="dialog" lang="fr" aria-describedby="tour-copy" hidden>
       <header><span id="tour-count"></span><button type="button" id="tour-skip">Passer</button></header>

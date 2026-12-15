@@ -329,6 +329,50 @@ fn make_route(
     }
 }
 
+/// Join ordered waypoints on the same trail graph and with the same
+/// distance and elevation calculations as a suggested route.
+pub fn via(
+    graph: &Graph,
+    start: usize,
+    dests: &[Destination],
+    stops: &[usize],
+    back: bool,
+) -> Option<Route> {
+    let limits = Limits::default();
+    let mut node = start;
+    let mut legs = Vec::new();
+    if stops.is_empty() || stops.len() > 8 || start >= graph.nodes.len() {
+        return None;
+    }
+    for &i in stops {
+        let next = dests.get(i)?.node;
+        if next == node || next >= graph.nodes.len() {
+            return None;
+        }
+        let tree = graph.shortest(node, limits.max_total_m, |_| 1.);
+        legs.extend(graph.path(&tree, next)?);
+        node = next;
+    }
+    let out = legs.len();
+    let kind = if back {
+        legs.extend(reversed(&legs));
+        RouteKind::OutAndBack
+    } else {
+        RouteKind::OneWay
+    };
+    if legs.is_empty() || legs_length(graph, &legs) > limits.max_total_m {
+        return None;
+    }
+    let i = *stops.last()?;
+    let mut route = make_route(graph, kind, i, &dests[i], legs, out);
+    route.name = stops
+        .iter()
+        .map(|&i| dests[i].name.as_str())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    Some(route)
+}
+
 /// Every route from `start` to the destinations within the limits:
 /// shortest path out (aller simple), the same path back (aller-retour), and
 /// a « boucle » when a way back that mostly avoids the way out exists
@@ -861,6 +905,29 @@ mod tests {
             changed |= r.time != p.time;
         }
         assert!(changed, "the food helps on some route");
+    }
+
+    #[test]
+    fn ordered_stops_follow_edges_and_retrace_the_complete_route() {
+        let g = build_network();
+        let a = node(&g, 0., 0.);
+        let dests = vec![
+            dest(&g, 0, PlaceKind::Peak, "Pic D", 0., 1000.),
+            dest(&g, 1, PlaceKind::Lake, "Lac E", 600., 500.),
+        ];
+        let one = via(&g, a, &dests, &[0, 1], false).unwrap();
+        assert_eq!(one.name, "Pic D · Lac E");
+        assert_eq!(one.dest, 1);
+        assert_eq!(one.difficulty, Difficulty::T3);
+        assert!((one.distance_m - 2100.).abs() < 1e-6);
+        let back = via(&g, a, &dests, &[0, 1], true).unwrap();
+        assert_eq!(back.out_legs, one.legs.len());
+        assert_eq!(&back.legs[back.out_legs..], reversed(&one.legs));
+        assert!((back.ascent_m - back.descent_m).abs() < 1e-6);
+        assert!((back.distance_m - 4200.).abs() < 1e-6);
+        for bad in [&[][..], &[0, 0], &[2], &[0, 1, 0, 1, 0, 1, 0, 1, 0]] {
+            assert!(via(&g, a, &dests, bad, false).is_none());
+        }
     }
 
     #[test]

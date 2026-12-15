@@ -1,0 +1,733 @@
+import { courseMap, distances } from "./course-map.js";
+
+const steps = ["Tracé", "Météo", "Équipement", "Hydratation", "Alimentation", "Départ"];
+const titles = [
+  "Choisir le tracé",
+  "Conditions météo",
+  "S’équiper",
+  "Prévoir l’eau",
+  "Prévoir les vivres",
+  "Prêt à partir ?",
+];
+const equipment = { batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
+const icons = {
+  logo: "M1 20 9 5l4 7 3-5 7 13h-6l-4-8-5 8z",
+  trail:
+    "M8 5h8a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h8 M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  user: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
+  back: "M20 12H4m7-7-7 7 7 7",
+  next: "M4 12h16m-7-7 7 7-7 7",
+  check: "m4 12 5 5L20 6",
+  fit: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6 M10 12h4m-2-2v4",
+  layers: "m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5",
+  bag: "M5 10a7 7 0 0 1 14 0v9q0 2-2 2H7q-2 0-2-2zM9 4V2h6v2M8 21v-8h8v8m-8-5h8",
+  play: "M6 4v16l14-8z",
+  plus: "M5 12h14M12 5v14",
+  minus: "M5 12h14",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
+  sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
+  rain: "M5 14a4 4 0 0 1 0-8A6 6 0 0 1 16 7a4 4 0 1 1 2 7H5M7 17l-1 3m6-3-1 3m6-3-1 3",
+  snow: "M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l3-2-1-4m14 8-3 2 1 4M6 19l1-4-3-2M18 5l-1 4 3 2",
+  wind: "M3 8h10a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3",
+  drop: "M12 2Q5 11 5 15a7 7 0 0 0 14 0q0-4-7-13Z",
+  flag: "M5 22V3q4-2 8 0t7 0v10q-3 2-7 0t-8 0",
+  watch: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+  up: "m3 17 6-7 4 4 8-9m-6 0h6v6",
+  down: "m3 7 6 7 4-4 8 9m-6 0h6v-6",
+  close: "M6 6l12 12M18 6 6 18",
+  pin: "M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+};
+const icon = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
+const esc = (v) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const fmt = (n, d = 0) => (n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: d }));
+const km = (m) => fmt(m / 1000, 1) + " km";
+const duration = (s) =>
+  `${Math.floor(Math.round(s / 60) / 60)} h ${String(Math.round(s / 60) % 60).padStart(2, "0")}`;
+const button = (action, body, attrs = "") =>
+  `<button type="button" data-do="${action}" ${attrs}>${body}</button>`;
+const option = (id, label, picked) =>
+  `<option value="${esc(id)}" ${picked ? "selected" : ""}>${esc(label)}</option>`;
+const toggle = (field, label, value) =>
+  `<label class="rc-check"><input type="checkbox" data-field="${field}" ${value ? "checked" : ""}>${label}</label>`;
+const choice = (action, label, on) => button(action, label, `aria-pressed="${on}"`);
+const credit =
+  '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com (CC BY 4.0)</a>';
+const count = (n, label) => fmt(n) + " " + label + (n > 1 ? "s" : "");
+const note = (s, warn = false) => `<p class="rc-note ${warn ? "warn" : ""}">${s}</p>`;
+const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const ask = (action, args = {}) => JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...args })));
+const weather = () => JSON.parse(window.pyren3dMeteoInfo() || "{}");
+const profile = () => JSON.parse(window.pyren3dProfilInfo() || "{}");
+const setWeather = (k) => window.pyren3dMeteoSet(k === "live" ? { mode: k } : { scenario: k });
+const scenarios = [
+  "Du jour",
+  "Beau froid",
+  "Chaud",
+  "Vent fort",
+  "Pluie",
+  "Neige",
+  "Averse orageuse",
+  "Vent et neige",
+  "Éclaircie et dégel",
+  "Pluie puis regel",
+];
+const symbols = ["watch", "sun", "sun", "wind", "rain", "snow", "rain", "snow", "sun", "rain"];
+
+export function totals({ bag, gear }) {
+  let g = 0,
+    litres = 0,
+    capacity = 0,
+    carbs = 0,
+    portions = 0;
+  for (const item of Object.values(gear)) if (item.emporte) g += item.masse_kg * 1000;
+  for (const layer of bag.vetements) g += layer.masse_g;
+  for (const w of bag.contenants) {
+    const l = w.contenance_l * w.quantite;
+    g += (w.masse_vide_g || 0) * w.quantite;
+    capacity += l;
+    if (w.plein_au_depart) litres += l;
+  }
+  for (const f of bag.articles) {
+    g += f.quantite * f.masse_g_par_portion;
+    carbs += f.quantite * f.glucides_g_par_portion;
+    portions += f.quantite;
+  }
+  return { kg: g / 1000 + litres, litres, capacity, carbs, portions };
+}
+
+export function matches(routes, type, query) {
+  const needle = fold(query);
+  return routes.filter((r) => !r.custom && (!type || r.kind === type) && fold(r.name).includes(needle));
+}
+function frame() {
+  return `<header class="rc-head">
+    <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>Nouvelle course</small></div></div>
+    <nav aria-label="Étapes de préparation"></nav>
+    ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}
+  </header>
+  <div class="rc-space"><aside>
+    <div class="rc-form"></div>
+    <div class="rc-footer"><div role="alert"></div><div class="rc-summary"></div><div class="rc-actions"></div></div>
+  </aside>
+  <section class="rc-preview" aria-label="Aperçu de la course">
+    <div class="rc-terrain">
+      <canvas class="race-map" aria-label="Relief de la Maladeta et tracé sur les sentiers"></canvas>
+      <div class="rc-location">${icon("pin")} Massif de la Maladeta</div>
+      <div class="rc-tools">${[
+        ["in", "plus", "Zoom avant"],
+        ["out", "minus", "Zoom arrière"],
+        ["fit", "fit", "Cadrer le tracé"],
+        ["paths", "layers", "Afficher les sentiers"],
+      ]
+        .map(
+          ([key, i, t]) =>
+            `<button data-map="${key}" title="${t}" aria-label="${t}" ${key === "paths" ? 'aria-pressed="true"' : ""}>${icon(i)}</button>`,
+        )
+        .join("")}</div>
+      <div class="race-scale"></div><div class="rc-credits">© IGN / CNIG · Copernicus · © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></div>
+    </div>
+    <div class="rc-bottom"><div class="rc-stats"></div>
+      <canvas class="race-chart" aria-label="Profil altimétrique de la course"></canvas>
+    </div>
+  </section></div>`;
+}
+
+function planner(root, inventory, exit) {
+  const find = (s) => root.querySelector(s);
+  const fields = find(".rc-form");
+  const modes = [...document.querySelectorAll("#meteo-choices [data-meteo]")].map(
+    (b) => b.dataset.meteo,
+  );
+  const original =
+    weather().scenario ||
+    document.querySelector("#meteo-choices [aria-checked=true]")?.dataset.meteo ||
+    "live";
+  const target = document.getElementById("target-vo2");
+  const previousTarget = target.checked;
+  let mode = original,
+    step = 0,
+    tab = "",
+    via = [],
+    back = true,
+    custom = false,
+    query = "",
+    data,
+    route,
+    preferred = null;
+  let refills = [],
+    loaded = false;
+  let estimate = {},
+    speed = 10,
+    zone = 2,
+    askStops = false,
+    hasProfile = !!profile().profile,
+    previousWeather = "";
+  const map = courseMap(root, addStop);
+  function refresh(start) {
+    const result = ask("routes", { start, via: custom ? via : [], back: custom && back });
+    if (result.error) {
+      error(result.error);
+      return;
+    }
+    data = result;
+    const valid = matches(data.routes, tab, query);
+    route = custom
+      ? data.routes.find((r) => r.custom)
+      : valid.find((r) => r.key === preferred) ||
+        valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
+        valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
+        valid[0];
+    if (!custom) preferred = route?.key;
+    preview();
+    render();
+  }
+  function preview() {
+    const line = route ? ask("line", { index: route.index, key: route.key }) : {};
+    const points = line.points || [];
+    loaded = !!line.waterLoaded;
+    const dist = distances(points);
+    // Label the first visit on routes that pass a refill point twice.
+    refills = (line.water || [])
+      .map((w) => {
+        const [x, y] = w.pos;
+        const d = points.map(([a, b]) => Math.hypot(a - x, b - y));
+        return { ...w, m: dist[d.indexOf(Math.min(...d))] };
+      })
+      .sort((a, b) => a.m - b.m);
+    map.set(points || [], data.places, custom ? via : null);
+    const stat = (i, label, value) =>
+      `<div><small>${icon(i)}${label}</small><strong>${value}</strong></div>`;
+    find(".rc-stats").innerHTML = route
+      ? `<div class="rc-route-name"><small>${esc(route.type)} · ${route.grade}</small><strong title="${esc(route.name)}">${esc(custom ? route.name : route.dest)}</strong></div>
+     ${stat("trail", "Distance", km(route.m))}${stat("up", "Dénivelé +", fmt(route.up) + " m")}${stat("down", "Dénivelé −", fmt(route.down) + " m")}${stat("logo", "Alt. max", fmt(route.max) + " m")}${stat("watch", route.source === "profile" ? "Estim. Z2" : "Estim. marche", duration(route.seconds))}`
+      : "Sélectionnez un parcours pour afficher son profil.";
+  }
+  function results() {
+    const routes = matches(data.routes, tab, query);
+    const index = routes.indexOf(route);
+    if (index > 0) routes.unshift(...routes.splice(index, 1));
+    return `<div class="rc-count">${routes.length} parcours</div>${
+      routes
+        .map((r) =>
+          button(
+            "route:" + r.index,
+            `<span class="rc-line"><b>${esc(r.dest)}</b><span class="rc-grade g${r.grade}">${r.grade}</span></span>
+       <small>${esc(r.type)} <i>·</i> ${km(r.m)} <i>·</i> +${fmt(r.up)} m <i>·</i> ${duration(r.seconds)}</small>`,
+            `class="rc-route" aria-pressed="${r === route}"`,
+          ),
+        )
+        .join("") || note("Aucun résultat. Changez de filtre ou de départ.")
+    }`;
+  }
+  function trace() {
+    const start = `<label class="rc-control">Point de départ<select data-field="start">${data.starts.map((p) => option(p.id, p.name, p.id === data.start)).join("")}</select></label>`;
+    const tabs = `<div class="rc-tabs">${choice("preset", "Itinéraires", !custom)}${choice("custom", "Sur mesure", custom)}</div>`;
+    if (!custom)
+      return (
+        tabs +
+        start +
+        `<label class="rc-search">${icon("search")}<input type="search" placeholder="Rechercher un lac, un sommet…" aria-label="Rechercher une destination" value="${esc(query)}"></label>
+     <div class="rc-filters">${[
+       ["", "Tous"],
+       ["boucle", "Boucle"],
+       ["aller-retour", "Aller-retour"],
+       ["aller-simple", "Aller simple"],
+     ]
+       .map(([k, v]) => choice("filter:" + k, v, k === tab))
+       .join("")}</div>
+     <div class="rc-results">${results()}</div>`
+      );
+    return (
+      tabs +
+      start +
+      `<p>Choisissez jusqu’à 8 étapes sur la carte ou dans la liste. Le tracé suit les sentiers entre chaque étape.</p>
+     ${via
+       .map(
+         (
+           id,
+           i,
+         ) => `<div class="rc-item"><span class="rc-index">${i + 1}</span><b>${esc(data.places[id].name)}</b>
+       ${i ? button("earlier:" + i, "↑", 'aria-label="Avancer cette étape"') : ""}${button("remove:" + i, icon("close"), 'aria-label="Retirer cette étape"')}</div>`,
+       )
+       .join("")}
+     ${
+       via.length < 8
+         ? `<label class="rc-control">Ajouter une étape<select data-field="stop"><option value="">Sommet, col, lac, refuge…</option>${[
+             ...data.places,
+           ]
+             .sort((a, b) => a.name.localeCompare(b.name))
+             .map((p) =>
+               option(p.id, `${p.name} · ${p.kind}${p.alt == null ? "" : ` · ${fmt(p.alt)} m`}`),
+             )
+             .join("")}</select></label>`
+         : ""
+     }
+     ${toggle("back", "Retour par le même chemin", back)}
+     ${via.length && !route ? note("Tracé impossible. Vérifiez les étapes en double, la continuité des sentiers et la limite de 40 km.", true) : ""}`
+    );
+  }
+  function currentWeather() {
+    const w = weather(),
+      c = w.conditions;
+    if ((w.scenario || "live") !== mode || !c)
+      return note(
+        w.offline
+          ? "Météo indisponible. Choisissez un scénario enregistré."
+          : "Chargement des conditions…",
+      );
+    return `<div class="rc-meteo"><div>${icon(symbols[modes.indexOf(mode)])}<b>${fmt(estimate.temp ?? c.tC)} °C</b>${esc(estimate.label ?? c.label)}</div>
+      <p>Départ à ${fmt(estimate.alt ?? c.altitudeM)} m · Vent ${fmt(c.windKmh)} km/h · ${fmt(w.raw?.precipMmH ?? 0, 1)} mm/h</p>
+      ${estimate.top != null ? `<p>Point haut à ${fmt(route.max)} m · ${fmt(estimate.top, 1)} °C</p>` : ""}
+      <small>${esc(w.sourceLine)} · ${credit}</small></div>`;
+  }
+  function meteo() {
+    return `<div class="rc-condition">${currentWeather()}</div>${modes.map((k, i) => `${i === 0 ? '<h3>Conditions de départ</h3><div class="rc-choices">' : i === 6 ? '</div><h3>Scénarios évolutifs · 48 h</h3><div class="rc-choices">' : ""}${choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k)}`).join("")}</div><p>Le moteur ajuste la température selon l’altitude et l’adhérence selon les conditions du terrain.</p>`;
+  }
+  function gearPanel() {
+    const { gear } = inventory;
+    const b = estimate.isolation;
+    const message = b?.valid
+      ? note(
+          `Isolation à ${fmt(route.max)} m en Z2 · ${fmt(b.effective, 2)} clo portés, minimum simulé de ${fmt(b.minimum, 2)} clo.<br>${credit}`,
+          b.effective < b.minimum,
+        )
+      : "";
+    return `${message}<h3>Matériel technique</h3>${Object.entries(equipment)
+      .map(([k, name]) => {
+        const g = gear[k],
+          required = route?.needs?.includes(k);
+        const opts = inventory.catalog.filter((e) => e.gear?.[0] === k);
+        return `<label class="rc-control">${name} ${required ? "<em>Signalé sur ce tracé</em>" : ""}<select data-field="gear:${k}">
+       ${option("", "Ne pas emporter", !g.emporte)}
+       ${g.emporte && !opts.some((e) => e.id === g.reference?.id) ? option("original", `${g.nom || name} · ${fmt(g.masse_kg * 1000)} g`, true) : ""}
+       ${opts.map((e) => option(e.id, `${e.gear[1].nom} · ${fmt(e.gear[1].masse_kg * 1000)} g`, g.emporte && e.id === g.reference?.id)).join("")}
+      </select></label>`;
+      })
+      .join(
+        "",
+      )}<h3>Vêtements</h3><p>Les couches portées agissent dès le départ. Celles du sac restent disponibles en course.</p>${items("vetements", "layer")}`;
+  }
+  function items(field, key) {
+    const list = inventory.bag[field];
+
+    // Keep each product in place as quantities change.
+    const all = inventory.catalog.filter((e) => e[key]);
+    const rows = [
+      ...list.filter((v) => !all.some((e) => v.reference?.id === e.id)),
+      ...all.map((e) => list.find((v) => v.reference?.id === e.id) || e[key]),
+    ];
+    return rows
+      .map((v) => {
+        const i = list.indexOf(v),
+          added = i !== -1;
+        const label =
+          key === "layer"
+            ? [
+                v.masse_g + " g",
+                v.impermeable ? "Imperméable" : v.coupe_vent ? "Coupe-vent" : v.type,
+              ].join(" · ")
+            : key === "water"
+              ? `${fmt(v.contenance_l, 2)} L · ${fmt(v.masse_vide_g ?? 0)} g à vide${v.filtre ? " · Filtre" : ""}`
+              : `${fmt(v.glucides_g_par_portion, 1)} g glucides · ${fmt(v.masse_g_par_portion, 1)} g`;
+        const ref = field + ":" + i;
+        return `<div class="rc-item ${added ? "packed" : ""}"><div><b>${esc(v.nom)}</b><small>${esc(label)}</small>
+        ${added && key === "layer" ? toggle("wear:" + i, "Porté au départ", v.portee_au_depart) : ""}
+        ${added && key === "water" ? toggle("fill:" + i, "Plein au départ", v.plein_au_depart) : ""}</div>
+        ${
+          !added
+            ? button(
+                `add:${field}:${v.reference.id}`,
+                icon("plus"),
+                `aria-label="Ajouter ${esc(v.nom)}"`,
+              )
+            : button(
+                "less:" + ref,
+                icon(key === "layer" ? "close" : "minus"),
+                `aria-label="Retirer ${esc(v.nom)}"`,
+              ) +
+              (key !== "layer"
+                ? `<strong>${v.quantite}</strong>` +
+                  button(
+                    "more:" + ref,
+                    icon("plus"),
+                    `aria-label="Ajouter ${esc(v.nom)}" ${v.quantite >= (key === "water" ? 9 : 99) ? "disabled" : ""}`,
+                  )
+                : "")
+        }
+       </div>`;
+      })
+      .join("");
+  }
+  function waterInfo() {
+    if (!loaded) return "Données sur les points d’eau indisponibles.";
+    return `${count(refills.length, "point")} d’eau sur le tracé${route.uncertain ? `, dont ${route.uncertain} sans garantie de potabilité` : ""}.`;
+  }
+  function waterPanel(t) {
+    return `<div class="rc-total"><b>${fmt(t.litres, 2)} L</b> au départ · ${fmt(t.capacity, 2)} L de capacité</div>
+     ${note(waterInfo())}
+     ${refills.map((w, i) => `<div class="rc-item"><span class="rc-index rc-water">${i + 1}</span><div><b>${esc(w.title)}</b><small>${km(w.m)} · ${w.potable ? "Eau indiquée potable" : "Potabilité non garantie"}</small></div></div>`).join("")}
+     ${estimate.sweat ? `<p>${esc(estimate.sweat)} · ${credit}</p>` : ""}<h3>Flasques et réservoirs</h3>${items("contenants", "water")}`;
+  }
+  function fuelAlert() {
+    if (!estimate.refuel) return "";
+    return estimate.refuelAt
+      ? `Réserves basses vers le km ${fmt(estimate.refuelAt / 1000, 1)} en Z2 selon le modèle.`
+      : "Ravitaillement nécessaire selon le modèle en Z2.";
+  }
+  function foodPanel(t) {
+    return `<div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
+      <p>${fmt((t.carbs * 3600) / Math.max(1, route.seconds))} g/h en répartissant les vivres sur la durée estimée de ${duration(route.seconds)}.</p>
+      ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
+      <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
+  }
+  function review(t) {
+    const { gear, bag } = inventory;
+    const missing = (route.needs || []).filter((k) => !gear[k]?.emporte).map((k) => equipment[k]);
+    const line = (i, value) =>
+      button(
+        "step:" + i,
+        `<span>${steps[i]}</span><b>${esc(value)}</b>${icon("next")}`,
+        'class="rc-review"',
+      );
+    const issues = [
+      fuelAlert(),
+      estimate.extrapolated ? "Estimation hors de la plage de référence du modèle" : "",
+      missing.length ? "Matériel signalé à vérifier : " + missing.join(", ") : "",
+      !t.litres ? "Départ sans eau" : "",
+      !t.carbs ? "Aucun glucide emporté" : "",
+    ].filter(Boolean);
+    return `${!hasProfile ? button("profile", icon("user") + "Compléter mon profil pour partir", 'class="rc-profile"') : ""}
+      ${line(0, data.starts.find((p) => p.id === data.start)?.name + " · " + km(route.m))}
+      ${line(1, scenarios[modes.indexOf(mode)])}
+      ${line(2, `${count(Object.values(gear).filter((g) => g.emporte).length, "outil")} · ${count(bag.vetements.length, "couche")}`)}
+      ${line(3, fmt(t.litres, 2) + " L au départ")}
+      ${line(4, fmt(t.carbs) + " g de glucides")}
+      ${issues.length ? note(issues.join(" · "), true) : ""}
+      ${route.refuges?.length ? note("Refuges ouverts sur le parcours · " + esc(route.refuges.join(", "))) : ""}
+      <h3>Effort de départ</h3>
+      <div class="rc-tabs">${choice("target:hr", "Fréquence cardiaque", !target.checked)}${choice("target:vo2", "VO₂", target.checked)}</div>
+      <div class="rc-tabs">${[1, 2, 3, 4, 5].map((z) => choice("zone:" + z, "Z" + z, z === zone)).join("")}</div>
+      <h3>Vitesse de simulation</h3>
+      <div class="rc-tabs">${[1, 2, 5, 10, 20, 50].map((n) => choice("speed:" + n, "×" + n, n === speed)).join("")}</div>
+      ${toggle("ask", "Me demander avant les actions automatiques", askStops)}
+      <p>Le lancement enregistre ce sac et démarre la course en mode Réaliste. L’estimation reste indicative.</p>`;
+  }
+  function render(reset = false) {
+    const scroll = reset ? 0 : fields.scrollTop;
+    const active = fields.contains(document.activeElement) ? document.activeElement : null;
+    const position = active?.type === "search" ? active.selectionStart : null;
+    map.hydration(step === 3 ? refills : []);
+    const t = totals(inventory);
+    if (step && route)
+      estimate = ask("estimate", {
+        index: route.index,
+        key: route.key,
+        bag: inventory.bag,
+        gear: inventory.gear,
+      });
+    if (!route) step = 0;
+    find("nav").innerHTML = steps
+      .map((label, i) =>
+        button(
+          "step:" + i,
+          `<span>${i < step ? icon("check") : i + 1}</span>${label}`,
+          `${step === i ? 'aria-current="step"' : ""} ${!route && i ? "disabled" : ""}`,
+        ),
+      )
+      .join("");
+    fields.innerHTML =
+      `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Mon profil" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
+      [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
+    fields.scrollTop = scroll;
+    if (active?.type === "search" && step === 0 && !custom) {
+      const search = find('input[type="search"]');
+      search.focus({ preventScroll: true });
+      search.setSelectionRange(position, position);
+    } else if (active?.dataset.field) {
+      find(`[data-field="${active.dataset.field}"]`)?.focus({ preventScroll: true });
+    }
+    find(".rc-summary").innerHTML =
+      `${icon("bag")} Charge totale <b>${fmt(t.kg, 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
+    const last = step === 5;
+    find(".rc-actions").innerHTML =
+      (step ? button("step:" + (step - 1), icon("back"), 'aria-label="Étape précédente"') : "") +
+      button(
+        last ? (hasProfile ? "launch" : "profile") : "step:" + (step + 1),
+        last
+          ? hasProfile
+            ? "Lancer la simulation " + icon("play")
+            : "Compléter mon profil " + icon("user")
+          : "Continuer vers " +
+              ["", "la météo", "l’équipement", "l’hydratation", "l’alimentation", "le départ"][
+                step + 1
+              ] +
+              icon("next"),
+        `class="rc-primary" ${route ? "" : "disabled"}`,
+      );
+  }
+  function error(message) {
+    find("[role=alert]").textContent = message;
+  }
+  function addStop(id) {
+    if (step !== 0 || !custom) return;
+    if (via.length >= 8) return error("Limite de 8 étapes atteinte.");
+    via.push(id);
+    refresh();
+  }
+  function click(action) {
+    const [key, val, id] = action.split(":");
+    const { bag, catalog } = inventory;
+    error("");
+    switch (key) {
+      case "exit":
+        return exit(false);
+      case "profile":
+        return window.pyren3dProfilOpen();
+      case "step":
+        step = +val;
+        return render(true);
+      case "route":
+        route = data.routes[+val];
+        preferred = route.key;
+        preview();
+        return render(true);
+      case "filter":
+        tab = val;
+        fields.scrollTop = 0;
+        return filterRoutes();
+      case "custom":
+      case "preset":
+        custom = key === "custom";
+        return refresh();
+      case "remove":
+        via.splice(+val, 1);
+        return refresh();
+      case "earlier":
+        via.splice(+val - 1, 0, ...via.splice(+val, 1));
+        return refresh();
+      case "weather":
+        mode = val;
+        previousWeather = "";
+        setWeather(mode);
+        break;
+      case "zone":
+        zone = +val;
+        break;
+      case "target":
+        target.checked = val === "vo2";
+        return refresh();
+      case "speed":
+        speed = +val;
+        break;
+      case "add": {
+        const type = { vetements: "layer", contenants: "water", articles: "food" }[val];
+        if (bag[val].length >= { vetements: 12, contenants: 10, articles: 30 }[val])
+          return error("Limite atteinte pour cette catégorie.");
+        bag[val].push({ ...catalog.find((e) => e.id === id)[type] });
+        break;
+      }
+      case "less":
+        if (bag[val][id].quantite > 1) bag[val][id].quantite--;
+        else bag[val].splice(+id, 1);
+        break;
+      case "more":
+        bag[val][id].quantite++;
+        break;
+      case "reload":
+        inventory = ask("bag");
+        break;
+      case "launch": {
+        if ((weather().scenario || "live") !== mode)
+          return error("Attendez la mise à jour des conditions météo.");
+        const reply = ask("launch", {
+          key: route.key,
+          index: route.index,
+          bag,
+          gear: inventory.gear,
+          version: inventory.version,
+          speed,
+          zone,
+          ask: askStops,
+        });
+        if (reply.started) return exit(true);
+        error(reply.error || "La simulation n’a pas pu démarrer.");
+        if (reply.error?.includes("Rechargez"))
+          find("[role=alert]").insertAdjacentHTML("beforeend", button("reload", "Recharger mon sac"));
+        return;
+      }
+    }
+    render();
+  }
+  root.onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.dataset.map) {
+      const on = map.control(b.dataset.map);
+      if (on !== undefined) b.setAttribute("aria-pressed", on);
+    } else if (b.dataset.do) {
+      const keyboard = e.detail === 0;
+      click(b.dataset.do);
+      if (keyboard && root.isConnected && !root.hidden && b.dataset.do !== "profile") {
+        (find(`[data-do="${b.dataset.do}"]`) || find("[aria-current]"))?.focus({ preventScroll: true });
+      }
+    }
+  };
+  function filterRoutes() {
+    const choices = matches(data.routes, tab, query);
+    if (!choices.includes(route)) {
+      route = choices.find((r) => r.key === preferred) || choices[0];
+      preview();
+    }
+    render();
+  }
+  root.oninput = (e) => {
+    if (e.target.type === "search") {
+      query = e.target.value;
+      filterRoutes();
+    }
+  };
+  root.onchange = (e) => {
+    const el = e.target;
+    if (!el.dataset.field) return;
+    const [field, i] = el.dataset.field.split(":");
+    const { bag, gear, catalog } = inventory;
+    switch (field) {
+      case "start":
+        via = [];
+        preferred = null;
+        return refresh(el.value);
+      case "stop":
+        if (el.value !== "") addStop(+el.value);
+        return;
+      case "back":
+        back = el.checked;
+        return refresh();
+      case "gear":
+        gear[i] = el.value
+          ? { ...catalog.find((r) => r.id === el.value).gear[1] }
+          : { ...gear[i], emporte: false };
+        break;
+      case "wear":
+        bag.vetements[i].portee_au_depart = el.checked;
+        break;
+      case "fill":
+        bag.contenants[i].plein_au_depart = el.checked;
+        break;
+      case "remind":
+        bag.rappel_actif = el.checked;
+        break;
+      case "ask":
+        askStops = el.checked;
+        break;
+    }
+    render();
+  };
+  refresh("Renclusa");
+  const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
+  previousWeather = weatherStamp(weather());
+  let prev = JSON.stringify(profile().profile);
+  const poll = setInterval(() => {
+    const p = profile();
+    if (p.open) return;
+    const signature = JSON.stringify(p.profile);
+    const w = weather();
+    const weatherKey = weatherStamp(w);
+    if (
+      signature !== prev ||
+      weatherKey !== previousWeather ||
+      (!loaded &&
+        window.pyren3dWaterInfo &&
+        JSON.parse(window.pyren3dWaterInfo() || "{}").loaded &&
+        route)
+    ) {
+      prev = signature;
+      previousWeather = weatherKey;
+      hasProfile = !!p.profile;
+      refresh();
+    }
+  }, 400);
+  return (launched) => {
+    clearInterval(poll);
+    map.destroy();
+    if (!launched) {
+      if (mode !== original) setWeather(original);
+      target.checked = previousTarget;
+      ask("close");
+    }
+    root.onclick = root.onchange = root.oninput = null;
+  };
+}
+
+function wire() {
+  const root = document.getElementById("course");
+  const open = document.getElementById("course-open");
+  const dialog = document.getElementById("profil-dialog");
+  open.innerHTML = icon("trail") + "Créer une course";
+  open.hidden = false;
+  open.onclick = () => {
+    location.hash = "course";
+  };
+  let stop, timer, opened;
+  function exit(launched) {
+    clearTimeout(timer);
+    if (stop) stop(launched);
+    else if (window.pyren3dCourse) ask("close");
+    stop = null;
+    root.replaceChildren();
+    root.hidden = true;
+    document.body.classList.remove("course-mode");
+    if (location.hash === "#course") history.replaceState(null, "", location.pathname + location.search);
+    if (!launched) open.focus();
+  }
+  function init() {
+    if (root.hidden) return;
+    const inv = window.pyren3dCourse && ask("open");
+    if (!inv || inv.waiting) {
+      if (performance.now() - opened > 45000) {
+        root.querySelector("p").textContent =
+          "Le réseau de sentiers est indisponible. Rechargez la page pour réessayer.";
+        return;
+      }
+      if (!document.getElementById("fatal").hidden) return exit(false);
+      timer = setTimeout(init, 160);
+      return;
+    }
+    if (inv.error) {
+      root.querySelector("p").textContent = inv.error;
+      return;
+    }
+    window.pyren3dWelcome?.(false);
+    root.innerHTML = frame();
+    stop = planner(root, inv, exit);
+  }
+  function sync() {
+    if (location.hash !== "#course") {
+      if (!root.hidden) exit(false);
+      return;
+    }
+    if (!root.hidden) return;
+    document.body.classList.add("course-mode");
+    opened = performance.now();
+    root.hidden = false;
+    root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du massif de la Maladeta…</p><button>Monde ouvert</button></div>`;
+    root.querySelector("button").onclick = () => exit(false);
+    init();
+  }
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (root.hidden || !dialog.hidden) return;
+      e.stopImmediatePropagation();
+      if (e.key === "Escape" && !["INPUT", "SELECT"].includes(e.target.tagName)) exit(false);
+    },
+    true,
+  );
+  window.addEventListener("hashchange", sync);
+  sync();
+}
+if (typeof document !== "undefined") wire();

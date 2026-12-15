@@ -1,0 +1,20 @@
+# Préparer une course
+
+Sur ordinateur, ouvrir « Créer une course » ou ajouter `#course` à l’adresse de l’application.
+« Monde ouvert » rend la main au rendu 3D. Le brouillon du sac est local à l’écran et disparaît à la fermeture.
+Le profil enregistré dans sa propre fenêtre reste disponible.
+
+## Parcours de vérification
+
+1. Choisir le refuge de la Renclusa, rechercher « Paderna » et filtrer les boucles. Survoler le profil pour repérer les montées sur la carte.
+2. Essayer « Sur mesure » avec le Collado de la Renclusa puis l’Ibón de Villamuerta. Inverser les étapes et désactiver le retour. Le chemin suit les sentiers. Un tronçon sans liaison, une étape consécutive identique ou un total supérieur à 40 km empêche le départ. La limite est de huit étapes.
+3. Choisir la pluie, une veste portée, des bâtons, deux flasques pleines de 500 ml et trois Maurten Gel 100. Vérifier 1 L et 75 g de glucides. Les points d’eau sont numérotés sur la carte à l’étape Hydratation. Leur position est donnée au premier passage.
+4. Compléter le profil dans la fenêtre habituelle. La durée de marche de Tobler est remplacée par une estimation personnalisée à effort constant en Z2. Les alertes sont indicatives. La zone choisie à la dernière étape pilote la simulation dès le départ.
+5. Sélectionner Z3 et ×5. Lancer la simulation. Vérifier le tracé, la météo, la zone, la vitesse et les réserves dans le mode Réaliste. Le sac est enregistré avec les règles de synchronisation habituelles du compte.
+6. Refaire une préparation et sortir par « Monde ouvert » avant le lancement. Le sac précédent et le mode météo initial doivent être conservés.
+
+## Maintenance
+
+Le module `course.js` dialogue avec `src/app_discover/course.rs`. Le moteur Rust reste responsable du réseau, des estimations, de la validation du sac et de la sortie. La carte et le profil dans `course-map.js` utilisent les coordonnées locales du massif. Le relief statique se régénère avec `tools/course-relief.mjs` après création des tuiles détaillées MDT05, selon la commande en tête du script. Les crédits figurent dans `assets/CREDITS.md`.
+
+Les contrôles locaux couvrent notamment `cargo test --workspace` et `node --test crates/pyren3d-viewer/*.test.mjs`. Le test du parcours complet nécessite un navigateur de bureau avec WebGL2.
