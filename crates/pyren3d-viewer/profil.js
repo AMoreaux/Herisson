@@ -72,7 +72,7 @@ export const profil = {
   },
 
   /** Insert or update the account's row; only with `consent_at`. */
-  async save(rowJson) {
+  async save(rowJson, expected = "") {
     let row;
     try {
       row = JSON.parse(rowJson);
@@ -87,11 +87,14 @@ export const profil = {
       return ok(stored);
     }
     try {
-      const { data, error, status } = await client()
-        .from(TABLE)
-        .upsert(row, { onConflict: "user_id" })
-        .select()
-        .single();
+      const table = client().from(TABLE);
+      // A one-click update must never recreate a revoked profile or overwrite
+      // changes made on another device since the athlete sheet was opened.
+      const { data, error, status } = expected
+        ? await table.update(row).eq("user_id", row.user_id).eq("updated_at", expected).select().maybeSingle()
+        : await table.upsert(row, { onConflict: "user_id" }).select().single();
+      if (expected && !error && !data)
+        return refuse("stale_profile", "Fiche modifiée ailleurs. Rechargez la page avant de réessayer.");
       return error ? fail(error, status) : ok(data);
     } catch (error) {
       return fail(error);

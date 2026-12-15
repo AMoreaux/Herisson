@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { records, lapSummary, suggestions, collect } from "./coros.js";
-import { reader, register, parseResponse } from "./coros-client.js";
+import {
+  records,
+  lapSummary,
+  suggestions,
+  collect,
+  reader,
+  parseResponse,
+} from "../../supabase/functions/_shared/coros/data.js";
+import { register } from "./coros-client.js";
 
 const sport = (id, type = 102, duration = "2:35:10") =>
   "1. Trail Run\n   Duration: " +

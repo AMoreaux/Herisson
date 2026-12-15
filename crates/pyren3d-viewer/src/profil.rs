@@ -18,7 +18,8 @@ use std::cell::RefCell;
 
 use pyren3d_terrain::physio::profile::Carbs;
 use pyren3d_terrain::physio::profile::{
-    Draft, Field, ProfilPhysioRow, Profile, ThresholdKind, LOCAL_KEY, MIGRATION_LATER_KEY,
+    CorosSync, Draft, Field, ProfilPhysioRow, Profile, ThresholdKind, LOCAL_KEY,
+    MIGRATION_LATER_KEY,
 };
 use pyren3d_terrain::physio::storage::{self, Active, Role, SavePlan, SignIn};
 use pyren3d_terrain::physio::ui::{derived_markup, form_markup, FormView};
@@ -35,13 +36,13 @@ const DEV_UID: &str = "dev-compte";
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_name = pyren3dCorosPanel)]
-    fn coros_panel(reset: bool);
+    fn coros_panel(reset: bool, uid: &str, sync: &str);
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = configure, catch)]
     fn js_configure(mode: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = load, catch)]
     async fn js_load(uid: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = save, catch)]
-    async fn js_save(row: &str) -> Result<JsValue, JsValue>;
+    async fn js_save(row: &str, expected: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = remove, catch)]
     async fn js_remove(uid: &str) -> Result<JsValue, JsValue>;
 }
@@ -66,6 +67,9 @@ struct State {
     open: bool,
     draft: Draft,
     coros_import: bool,
+    coros_saved: Option<CorosSync>,
+    coros_choice: Option<(CorosSync, Draft)>,
+    updated_at: String,
     tab: &'static str,
     errors: Vec<(Field, &'static str)>,
     consent_checked: bool,
@@ -96,6 +100,9 @@ impl Default for State {
             open: false,
             draft: Draft::default(),
             coros_import: false,
+            coros_saved: None,
+            coros_choice: None,
+            updated_at: String::new(),
             tab: "physio",
             errors: Vec::new(),
             consent_checked: false,
@@ -246,6 +253,10 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
     let changed = st(|s| {
         if s.uid != uid {
             s.uid = uid.clone();
+            s.saving = false;
+            s.coros_saved = None;
+            s.coros_choice = None;
+            s.updated_at.clear();
             s.server = None;
             s.server_state = Server::Unknown;
             s.migration = false;
@@ -256,7 +267,7 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
         }
     });
     if changed && is_open() {
-        coros_panel(true);
+        coros_panel(true, "", "");
         if st(|s| s.coros_import) {
             close();
         } else {
@@ -336,6 +347,8 @@ async fn load_server(uid: String) {
                 (p, at)
             });
             let (has_local, later) = st(|s| {
+                s.coros_saved = serde_json::from_value(value["coros_sync"].clone()).ok();
+                s.updated_at = value["updated_at"].as_str().unwrap_or_default().into();
                 s.server = row;
                 s.server_state = Server::Loaded;
                 s.version += 1;
@@ -380,7 +393,7 @@ pub fn open(for_realistic: bool) {
 fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
     // US-28: the profile form and the Sac are exclusive.
     crate::sac::close();
-    coros_panel(true);
+    coros_panel(true, "", "");
     let first = st(|s| !s.open);
     if first {
         let active = document().and_then(|d| d.active_element());
@@ -395,6 +408,7 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
         };
         s.draft = draft;
         s.coros_import = false;
+        s.coros_choice = None;
         s.errors.clear();
         s.consent_checked = false;
         s.confirm_revoke = false;
@@ -415,7 +429,7 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
 }
 
 fn close() {
-    coros_panel(true);
+    coros_panel(true, "", "");
     let (prev, migration, uid) = st(|s| {
         s.open = false;
         s.for_realistic = false;
@@ -474,7 +488,22 @@ fn apply_tab() {
         }
     }
     if selected == "coros" {
-        coros_panel(false);
+        let (uid, sync) = st(|s| {
+            let uid = s
+                .uid
+                .clone()
+                .filter(|_| !s.dev && s.server_state == Server::Loaded)
+                .unwrap_or_default();
+            let sync = s.coros_saved.as_ref().filter(|_| {
+                !s.updated_at.is_empty()
+                    && !s.coros_import
+                    && s.server
+                        .as_ref()
+                        .is_some_and(|(p, _)| Draft::from_profile(p) == s.draft)
+            });
+            (uid, serde_json::json!(sync).to_string())
+        });
+        coros_panel(false, &uid, &sync);
     }
 }
 
@@ -592,6 +621,10 @@ fn estimate(which: &str) {
 }
 
 fn save() {
+    save_profile(false);
+}
+
+fn save_profile(automatic: bool) {
     read_fields();
     let checked = st(|s| {
         (
@@ -639,15 +672,38 @@ fn save() {
             if st(|s| s.coros_import) {
                 row.source = "coros".into();
             }
+            let (sync, expected) = st(|s| {
+                let sync = if let Some((selection, before)) = &s.coros_choice {
+                    Some(selection.unchanged(before, &s.draft))
+                } else {
+                    s.coros_saved
+                        .as_ref()
+                        .zip(s.server.as_ref())
+                        .map(|(selection, (p, _))| {
+                            selection.unchanged(&Draft::from_profile(p), &s.draft)
+                        })
+                };
+                (
+                    sync,
+                    if automatic || s.coros_choice.is_some() {
+                        s.updated_at.clone()
+                    } else {
+                        String::new()
+                    },
+                )
+            });
             wasm_bindgen_futures::spawn_local(async move {
                 // Older account tables may lack either extension. Drop each
                 // unsupported group at most once, never retry unrelated failures.
                 use pyren3d_terrain::physio::{profile::SWEAT_COLUMNS, sac::missing_column};
                 let mut payload = row.to_json(true);
+                if sync.is_some() {
+                    payload["coros_sync"] = serde_json::json!(sync);
+                }
                 let mut sweat_kept_local = false;
                 let mut skills_local = false;
-                let reply = loop {
-                    let result = parsed(js_save(&payload.to_string()).await);
+                let reply: BackendResult<serde_json::Value> = loop {
+                    let result = parsed(js_save(&payload.to_string(), &expected).await);
                     let Err(f) = &result else { break result };
                     let missing = |key: &str| missing_column(f.code.as_deref(), &f.message, key);
                     if !skills_local && missing("aptitudes") {
@@ -682,8 +738,10 @@ fn save() {
                     write_local(&profile);
                 }
                 match reply {
-                    Ok(_) => {
+                    Ok(saved) => {
                         st(|s| {
+                            s.updated_at = saved["updated_at"].as_str().unwrap_or_default().into();
+                            s.coros_saved = sync;
                             s.server = Some((profile, consent_at_ms));
                             s.server_state = Server::Loaded;
                             s.version += 1;
@@ -694,7 +752,7 @@ fn save() {
                         close();
                         toast_ok(
                             "Profil coureur",
-                            "enregistré dans votre compte",
+                            if automatic {"actualisé depuis COROS"} else {"enregistré dans votre compte"},
                             match (skills_local,cached,sweat_kept_local) {
                                 (true,false,_)=>Some("Aptitudes non enregistrées. Stockage local indisponible."),
                                 (true,true,true)=>Some("Aptitudes et sudation enregistrées uniquement sur cet appareil."),
@@ -743,6 +801,9 @@ fn revoke() {
                 write_local(&profile);
                 st(|s| {
                     s.local = Some(profile);
+                    s.coros_saved = None;
+                    s.coros_choice = None;
+                    s.updated_at.clear();
                     s.server = None;
                     s.saving = false;
                     s.confirm_revoke = false;
@@ -776,18 +837,33 @@ fn revoke() {
 
 // Only selected suggestions enter the draft. The normal Save action still
 // owns validation, consent, account storage and simulation invalidation.
-fn apply_coros() {
+fn apply_coros(link: Option<String>, automatic: bool) {
     if !st(|s| s.open && s.tab == "coros" && !s.saving) {
         return;
     }
     read_fields();
+    if automatic
+        && !st(|s| {
+            !s.coros_import
+                && !s.updated_at.is_empty()
+                && s.server_state == Server::Loaded
+                && s.coros_saved
+                    .as_ref()
+                    .is_some_and(|c| Some(&c.link) == link.as_ref())
+                && s.server
+                    .as_ref()
+                    .is_some_and(|(p, _)| Draft::from_profile(p) == s.draft)
+        })
+    {
+        return;
+    }
     let selected = |key: &str| {
         let input = element(&format!("co-{key}"))?
             .dyn_into::<HtmlInputElement>()
             .ok()?;
         (input.checked() && !input.disabled()).then(|| input.value())
     };
-    let mut count = 0;
+    let mut fields = Vec::new();
     st(|s| {
         for (key, field) in [
             ("mass", Field::Mass),
@@ -805,7 +881,7 @@ fn apply_coros() {
                     Field::HrMax => s.draft.hr_max_estimated = true,
                     _ => {}
                 }
-                count += 1;
+                fields.push(key.to_string());
             }
         }
         for key in ["climb", "descent", "endurance"] {
@@ -814,12 +890,21 @@ fn apply_coros() {
                 .filter(|n| (1..=5).contains(n))
             {
                 s.draft.aptitudes.set(key, level);
-                count += 1;
+                fields.push(key.to_string());
             }
         }
-        if count > 0 {
+        if !fields.is_empty() {
             s.draft.estimate_note = None;
             s.coros_import = true;
+            s.coros_choice = link.map(|link| {
+                (
+                    CorosSync {
+                        link,
+                        fields: fields.clone(),
+                    },
+                    s.draft.clone(),
+                )
+            });
             s.errors = s.draft.validate(true).err().unwrap_or_default();
             s.tab = if s.errors.is_empty() {
                 "overview"
@@ -833,9 +918,12 @@ fn apply_coros() {
             }.into());
         }
     });
-    if count > 0 {
-        coros_panel(true);
+    if !fields.is_empty() {
+        coros_panel(true, "", "");
         paint();
+        if automatic && st(|s| s.errors.is_empty()) {
+            save_profile(true);
+        }
     }
 }
 
@@ -864,7 +952,8 @@ fn action(name: &str, value: Option<String>) {
             }
             apply_tab();
         }
-        "coros-apply" => apply_coros(),
+        "coros-apply" => apply_coros(value, false),
+        "coros-sync" => apply_coros(value, true),
         "neutral" => {
             st(|s| s.draft.aptitudes = Default::default());
             for (key, _, _, _) in st(|s| s.draft.aptitudes.rows()) {

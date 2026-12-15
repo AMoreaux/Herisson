@@ -454,7 +454,7 @@ fn foot_markup(v: &FormView<'_>) -> String {
         Role::Account {
             consent_at_ms: Some(at),
         } if v.confirm_revoke => format!(
-            r#"<footer class="pf-foot"><p class="pf-note">Retirer votre accord supprime ce profil de votre compte (enregistré depuis le {}). Une copie reste sur cet appareil.</p>{msg}<div class="pf-actions"><button type="button" class="pf-secondary" data-pf="revoke-cancel">Annuler</button><button type="button" class="pf-danger" data-pf="revoke-confirm">Retirer et supprimer</button></div></footer>"#,
+            r#"<footer class="pf-foot"><p class="pf-note">Retirer votre accord déconnecte COROS et supprime ce profil de votre compte (enregistré depuis le {}). Une copie reste sur cet appareil.</p>{msg}<div class="pf-actions"><button type="button" class="pf-secondary" data-pf="revoke-cancel">Annuler</button><button type="button" class="pf-danger" data-pf="revoke-confirm">Retirer et supprimer</button></div></footer>"#,
             format_date_fr(at)
         ),
         Role::Account {

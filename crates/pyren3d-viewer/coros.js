@@ -1,181 +1,7 @@
-import { connect, CorosError } from "./coros-client.js";
-
-const between = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid] + sorted[mid - 1]) / 2;
-};
-const level = (n, cuts) => 1 + cuts.filter((c) => n >= c).length;
+import { connect } from "./coros-client.js";
+import { collect, CorosError } from "../../supabase/functions/_shared/coros/data.js";
+import { currentClient } from "./auth.js";
 const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-
-export function records(text) {
-  const unique = new Map();
-  for (const block of String(text)
-    .split(/^\s*\d+\.\s+/m)
-    .slice(1)) {
-    const id = block.match(/LabelId:\s*(\d+)\s*\|\s*SportType:\s*(\d+)/i);
-    const duration = block.match(/Duration:\s*(?:(\d+):)?(\d{1,2}):([0-5]\d)\s*\|/i);
-    if (!id || ![100, 102].includes(+id[2]) || !duration || +duration[2] > 59) continue;
-    const minutes = Number(duration[1] || 0) * 60 + Number(duration[2]) + duration[3] / 60;
-    if (between(minutes, 10, 2880)) unique.set(id[1], { labelId: id[1], sportType: +id[2], minutes });
-  }
-  return [...unique.values()];
-}
-
-// One sample per outing. Never double-count the same effort in multiple lap groups.
-export function lapSummary(data) {
-  const laps = data?.lapGroups?.find((g) => Array.isArray(g.laps) && g.laps.length)?.laps || [];
-  const summary = { peak: 0, climb: 0, descent: 0 };
-  for (const lap of laps) {
-    if (between(lap.maxHr, 120, 230) && lap.maxHr >= lap.avgHr)
-      summary.peak = Math.max(summary.peak, lap.maxHr);
-    if (
-      !between(lap.time, 300, 7200) ||
-      !between(lap.elevGain, 0, 5000) ||
-      !between(lap.totalDescent, 0, 5000)
-    )
-      continue;
-    const net = lap.elevGain - lap.totalDescent;
-    const rate = Math.round((Math.abs(net) * 3600) / lap.time);
-    if (Math.abs(net) < 60 || rate > 3000) continue;
-    const k = net > 0 ? "climb" : "descent";
-    summary[k] = Math.max(summary[k], rate);
-  }
-  return summary;
-}
-
-export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
-  const rows = [];
-  const add = (key, label, value, unit, why, estimate = false) =>
-    rows.push({ key, label, value, unit, why, estimate });
-  const mass = Number(String(user).match(/Weight:\s*(\d+(?:\.\d+)?)\s*kg/i)?.[1]);
-  const age = Number(String(user).match(/\bAge:\s*(\d+)\b/i)?.[1]);
-  const vo2 = Number(String(fitness).match(/VO[2₂]max:\s*(\d+(?:\.\d+)?)/i)?.[1]);
-  const pace = String(fitness).match(/Threshold Pace:\s*(\d{1,2}):([0-5]\d)\s*\/km/i);
-  const readings = new Map();
-  for (const [, day, v] of String(rest).matchAll(/^(\d{4}-\d\d-\d\d):\s*(\d+)\s*bpm/gim))
-    if (between(+v, 30, 110)) readings.set(day, +v);
-  if (between(mass, 30, 200)) add("mass", "Poids", mass, "kg", "Profil COROS");
-  if (between(age, 10, 100)) add("age", "Âge", age, "ans", "Profil COROS");
-  if (between(vo2, 20, 90)) add("vo2max", "VO₂max", vo2, "ml/kg/min", "Estimation COROS");
-  if (readings.size)
-    add(
-      "hrrest",
-      "FC de repos",
-      Math.round(median([...readings.values()])),
-      "bpm",
-      "Médiane sur " + readings.size + (readings.size === 1 ? " jour" : " jours"),
-    );
-  if (pace && between(+pace[1] * 60 + Number(pace[2]), 150, 900))
-    add(
-      "threshold",
-      "Allure au seuil",
-      pace[1] + ":" + pace[2],
-      "/km",
-      "Remplacera votre seuil en bpm",
-    );
-  const peaks = laps
-    .map((x) => x.peak)
-    .filter((n) => n > 0)
-    .sort((a, b) => b - a);
-  if (peaks.length >= 2)
-    add(
-      "hrmax",
-      "FC max observée",
-      peaks[1],
-      "bpm",
-      "Pic atteint sur au moins 2 sorties. Peut sous-estimer votre maximum.",
-      true,
-    );
-  const longest = runs
-    .map((r) => r.minutes)
-    .sort((a, b) => b - a)
-    .slice(0, 3);
-  if (longest.length === 3)
-    add(
-      "endurance",
-      "Endurance longue durée",
-      level(longest[1], [45, 90, 150, 240]),
-      "/5",
-      "Deux sorties d’au moins " + Math.floor(longest[1]) + " min",
-      true,
-    );
-  for (const [key, label, cuts] of [
-    ["climb", "Endurance en montée", [400, 600, 800, 1050]],
-    ["descent", "Endurance en descente", [550, 850, 1200, 1550]],
-  ]) {
-    const speeds = laps.map((l) => l[key]).filter((n) => n > 0);
-    if (speeds.length < 3) continue;
-    const speed = median(speeds);
-    add(
-      key,
-      label,
-      level(speed, cuts),
-      "/5",
-      fmt(speed) + " m/h · médiane des meilleurs tours de " + speeds.length + " sorties",
-      true,
-    );
-  }
-  return rows;
-}
-
-function dateKey(date) {
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((x) => String(x).padStart(2, "0"))
-    .join("");
-}
-
-export async function collect(read, signal, status, now = new Date()) {
-  const start = new Date(now);
-  start.setDate(start.getDate() - 89);
-  let failed = 0,
-    firstError;
-  async function optional(name, args) {
-    signal.throwIfAborted();
-    try {
-      return await read(name, args);
-    } catch (e) {
-      signal.throwIfAborted();
-      failed++;
-      firstError ??= e;
-      return null;
-    }
-  }
-  const [user, fitness, rest, sports] = await Promise.all([
-    optional("queryUserInfo"),
-    optional("queryFitnessAssessmentOverview"),
-    optional("queryRestingHeartRate", { days: 14 }),
-    optional("querySportRecords", {
-      startDate: dateKey(start),
-      endDate: dateKey(now),
-      sportTypeCodes: [100, 102],
-      limit: 40,
-    }),
-  ]);
-  if (failed === 4) throw firstError;
-  const runs = records(sports);
-  const sample = [
-    ...runs.filter((r) => r.sportType === 102),
-    ...runs.filter((r) => r.sportType === 100),
-  ].slice(0, 6);
-  const laps = [];
-  for (let i = 0; i < sample.length; i += 2) {
-    status("Analyse des tours · " + (i + 1) + " sur " + sample.length);
-    const batch = await Promise.all(
-      sample
-        .slice(i, i + 2)
-        .map(({ labelId, sportType }) => optional("queryActivityLapData", { labelId, sportType })),
-    );
-    for (const entry of batch) if (entry) laps.push(lapSummary(entry));
-  }
-  const rows = suggestions({ user, fitness, rest, runs, laps });
-  if (!rows.length)
-    throw new CorosError(
-      "Aucune valeur compatible avec la fiche. Vérifiez la synchronisation de votre montre dans COROS.",
-    );
-  return { rows, failed, count: runs.length };
-}
 
 // Import state lives only as long as this editor, including across tab changes.
 let pending = null,
@@ -202,9 +28,14 @@ function showPreview(host) {
     (failed ? " · Import partiel, certaines données sont indisponibles." : "");
   host.querySelector(".co-top button").onclick = () => {
     preview = null;
-    corosPanel(false);
+    render();
   };
   const action = host.querySelector("[data-pf=coros-apply]");
+  if (preview.link) {
+    action.dataset.v = preview.link;
+    host.querySelector(".co-bottom span").textContent =
+      "Une fois enregistrés, les champs cochés pourront être actualisés en un clic.";
+  }
   const update = () => {
     const n = rows.filter((r) => r.selected).length;
     action.disabled = !n;
@@ -222,7 +53,12 @@ function showPreview(host) {
     checkbox.id = "co-" + row.key;
     checkbox.value = String(row.value);
     // A manual edit on another tab takes precedence over an earlier selection.
-    if (row.previous !== old) row.selected = !row.estimate && !old;
+    if (row.previous !== old) {
+      row.selected =
+        row.previous === undefined && preview.link && chosen().length
+          ? chosen().includes(row.key)
+          : !row.estimate && !old;
+    }
     row.previous = old;
     checkbox.checked = row.selected;
     checkbox.onchange = () => {
@@ -241,55 +77,10 @@ function showPreview(host) {
     host.querySelector(".co-list").append(label);
   }
   update();
+  return action;
 }
 
-async function startImport() {
-  if (pending) return;
-  const controller = new AbortController();
-  pending = controller;
-  notice = "Connexion à COROS…";
-  corosPanel(false);
-  const status = (text) => {
-    if (controller.signal.aborted) return;
-    notice = text;
-    const statusNode = panel()?.querySelector("[role=status]");
-    if (statusNode) statusNode.textContent = text;
-  };
-  try {
-    const read = await connect(controller.signal, status);
-    const data = await collect(read, controller.signal, status);
-    controller.signal.throwIfAborted();
-    preview = data;
-    notice = "";
-  } catch (error) {
-    if (controller.signal.aborted) return;
-    notice =
-      error instanceof CorosError
-        ? error.message
-        : "Connexion impossible. Vérifiez le réseau et réessayez.";
-  } finally {
-    if (pending === controller) {
-      pending = null;
-      corosPanel(false);
-    }
-  }
-}
-
-export function corosPanel(reset) {
-  if (reset) {
-    pending?.abort();
-    pending = null;
-    preview = null;
-    notice = "";
-    panel()?.replaceChildren();
-    return;
-  }
-  const host = panel();
-  if (!host || host.hidden) return;
-  if (preview) {
-    showPreview(host);
-    return;
-  }
+function introduction(host) {
   host.innerHTML =
     '<div class="co-intro"><div class="co-mark"><svg viewBox="0 0 56 56" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="11" y="11" width="34" height="34" rx="12"/><path d="M18 11 20 3h16l2 8M18 45l2 8h16l2-8M17 29h6l4-9 5 15 3-6h4M49 22v7"/></svg></div>' +
     "<div><h3>Utiliser mes données COROS</h3><p>Comparez vos mesures avec la fiche athlète et choisissez ce que vous souhaitez reprendre.</p></div></div>" +
@@ -297,15 +88,251 @@ export function corosPanel(reset) {
     "<div><strong>Expérience en trail</strong><p>Jusqu’à 40 courses sur 90 jours et les tours de 6 sorties pour estimer l’endurance, la montée et la descente.</p></div></div>" +
     '<p class="co-help">Lecture à la demande. Les activités et le jeton restent en mémoire le temps de l’import. Seules les valeurs choisies peuvent être enregistrées avec la fiche, selon votre accord.</p>' +
     '<div class="co-bottom"><span role="status"></span><button type="button"></button></div>';
-  host.querySelector("[role=status]").textContent = notice || "Autorisation dans une fenêtre COROS.";
-  const button = host.querySelector("button");
-  button.className = pending ? "pf-secondary" : "pf-primary";
-  button.textContent = pending ? "Annuler la connexion" : "Connecter COROS";
-  button.onclick = pending
-    ? () => {
-        corosPanel(true);
-        notice = "Import annulé. Vous pouvez fermer la fenêtre COROS.";
-        corosPanel(false);
+}
+
+let owner = "",
+  preference = null,
+  connection = null;
+const labels = {
+  age: "Âge",
+  mass: "Poids",
+  hrrest: "FC de repos",
+  hrmax: "FC max",
+  vo2max: "VO₂max",
+  threshold: "Allure au seuil",
+  climb: "Montée",
+  descent: "Descente",
+  endurance: "Endurance",
+};
+function chosen() {
+  return connection?.link && preference?.link === connection.link
+    ? preference.fields.filter((key) => Object.hasOwn(labels, key))
+    : [];
+}
+
+export async function accountCall(uid, body, signal) {
+  const client = currentClient();
+  const session = (await client?.auth.getSession())?.data?.session;
+  if (!uid || session?.user?.id !== uid) throw new CorosError("Reconnectez-vous à Pyrénées 3D.");
+  signal.throwIfAborted();
+  const { data, error } = await client.functions.invoke("coros", {
+    body,
+    headers: { Authorization: "Bearer " + session.access_token },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(body.action === "read" ? 110000 : 25000)]),
+  });
+  signal.throwIfAborted();
+  if (error) {
+    const code = await error.context
+      ?.json?.()
+      .then((d) => d.error)
+      .catch(() => null);
+    const messages = {
+      reconnect: "Autorisation expirée. Reconnectez COROS.",
+      busy: "Une autre actualisation est en cours. Réessayez dans un instant.",
+      login: "Reconnectez-vous à Pyrénées 3D.",
+      oauth_failed: "Connexion refusée par COROS. Relancez l’autorisation.",
+    };
+    throw new CorosError(messages[code] || "Connexion au service COROS indisponible. Réessayez.", code);
+  }
+  return data;
+}
+
+async function start(task) {
+  if (pending) return;
+  const controller = new AbortController();
+  const signal = controller.signal;
+  pending = controller;
+  notice =
+    {
+      status: "Vérification de la connexion…",
+      disconnect: "Déconnexion…",
+      read: "Lecture des données COROS…",
+      sync: "Actualisation de la fiche…",
+    }[task] || "Connexion à COROS…";
+  render();
+  const status = (text) => {
+    if (signal.aborted) return;
+    notice = text;
+    const node = panel()?.querySelector("[role=status]");
+    if (node) node.textContent = text;
+  };
+  const call = async (action, extra = {}) => {
+    signal.throwIfAborted();
+    if (action === "link" || action === "disconnect") {
+      const button = panel()?.querySelector(".co-bottom button");
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Enregistrement…";
       }
-    : startImport;
+    }
+    const data = await accountCall(owner, { action, ...extra }, signal);
+    signal.throwIfAborted();
+    connection = { link: data.link, lastRead: data.lastRead };
+    if (action === "link") render();
+    return data;
+  };
+  let auto = false;
+  try {
+    if (task === "status" || task === "disconnect") {
+      await call(task, task === "disconnect" ? { link: connection.link } : {});
+      notice = task === "disconnect" ? "COROS déconnecté. Votre fiche est conservée." : "";
+      return;
+    }
+    let data;
+    if (task === "once") {
+      const read = await connect(signal, status);
+      data = await collect(read, signal, status);
+    } else {
+      if (task === "link")
+        await connect(signal, status, (params) => call("link", { ...params, consent: true }));
+      signal.throwIfAborted();
+      data = await call("read", { link: connection.link });
+    }
+    signal.throwIfAborted();
+    preview = data;
+    notice = "";
+    // Only a complete response for the explicitly selected fields may be
+    // saved directly. Missing data, a changed draft or a hidden tab => review.
+    const fields = chosen();
+    auto =
+      task === "sync" &&
+      !data.failed &&
+      fields.length > 0 &&
+      fields.every((key) => data.rows.some((row) => row.key === key));
+    if (task === "sync" && !auto) preview.review = true;
+  } catch (e) {
+    if (signal.aborted) return;
+    if (e.status === "reconnect") connection = { link: null };
+    if (e.status === "busy") connection = null;
+    notice =
+      task === "status"
+        ? "Connexion durable indisponible. Import ponctuel possible."
+        : e instanceof CorosError
+          ? e.message
+          : "Connexion impossible. Vérifiez le réseau et réessayez.";
+  } finally {
+    if (pending === controller) {
+      pending = null;
+      const button = render();
+      if (auto && button && !button.disabled) {
+        button.dataset.pf = "coros-sync";
+        button.click();
+        button.dataset.pf = "coros-apply";
+      }
+    }
+  }
+}
+
+function render() {
+  const host = panel();
+  if (!host || host.hidden) return;
+  if (preview) {
+    const button = showPreview(host);
+    if (preview.review)
+      host.querySelector(".co-top p").textContent =
+        "Données incomplètes. Vérifiez les valeurs avant de les appliquer.";
+    return button;
+  }
+  introduction(host);
+  const footer = host.querySelector(".co-bottom");
+  const help = host.querySelector(".co-help");
+  const info = host.querySelector("[role=status]");
+  const button = footer.querySelector("button");
+  const main = (label, task) => {
+    button.className = "pf-primary";
+    button.textContent = label;
+    button.onclick = () => start(task);
+  };
+  const secondary = (parent, label, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pf-secondary";
+    b.textContent = label;
+    b.onclick = fn;
+    parent.append(b);
+  };
+  if (connection?.link) {
+    host.classList.add("co-linked");
+    host.querySelector("h3").textContent = "COROS connecté";
+    host.querySelector(".co-intro p").textContent = connection.lastRead
+      ? "Dernière lecture le " +
+        new Date(connection.lastRead).toLocaleString("fr-FR", {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "Connecté à votre compte Pyrénées 3D";
+    const fields = chosen();
+    const cards = host.querySelector(".co-cards");
+    cards.className = "co-selection";
+    cards.innerHTML = "<strong></strong><div></div>";
+    cards.firstChild.textContent = fields.length
+      ? "Champs actualisés en un clic"
+      : "Comparer les données de votre montre";
+    for (const key of fields) {
+      const tag = document.createElement("span");
+      tag.textContent = labels[key];
+      cards.lastChild.append(tag);
+    }
+    help.textContent = fields.length
+      ? "Actualiser enregistre directement ces valeurs. Toute correction manuelle enregistrée retirera le champ de cette liste."
+      : "Vérifiez les valeurs avant de les appliquer. Enregistrez votre fiche pour mémoriser votre sélection.";
+    if (!pending) {
+      secondary(host.querySelector(".co-intro"), "Déconnecter", () => {
+        info.textContent = "Supprimer la connexion et garder la fiche ?";
+        button.textContent = "Confirmer la déconnexion";
+        button.onclick = () => start("disconnect");
+        footer.querySelector(".pf-secondary")?.remove();
+        secondary(footer, "Annuler", render);
+      });
+      if (fields.length) secondary(footer, "Choisir les champs", () => start("read"));
+    }
+    main(
+      fields.length ? "Actualiser ma fiche" : "Comparer mes données",
+      fields.length ? "sync" : "read",
+    );
+    info.textContent = notice || "Lecture à la demande uniquement.";
+  } else {
+    host.classList.remove("co-linked");
+    if (connection && owner) {
+      help.textContent =
+        "En connectant COROS, vous autorisez Pyrénées 3D à conserver un accès chiffré dans votre compte Supabase pour vos prochaines actualisations. Vous pouvez le supprimer à tout moment.";
+      main("Connecter et mémoriser", "link");
+      if (!pending) secondary(footer, "Importer une fois", () => start("once"));
+    } else {
+      main("Connecter COROS", "once");
+      if (owner && !pending) secondary(footer, "Réessayer", () => start("status"));
+      if (!owner) help.textContent += " Connectez-vous à Pyrénées 3D pour mémoriser la connexion.";
+    }
+    info.textContent = notice || "Autorisation dans une fenêtre COROS.";
+  }
+  if (pending) {
+    button.className = "pf-secondary";
+    button.textContent = "Annuler";
+    button.onclick = () => {
+      pending?.abort();
+      pending = null;
+      notice = "Import annulé. Vous pouvez fermer la fenêtre COROS.";
+      render();
+    };
+  }
+}
+
+export function corosPanel(reset, uid = "", sync = "null") {
+  if (reset || owner !== uid) {
+    pending?.abort();
+    pending = null;
+    preview = null;
+    notice = "";
+    connection = null;
+    preference = null;
+    owner = uid;
+    panel()?.replaceChildren();
+    if (reset) return;
+  }
+  preference = JSON.parse(sync);
+  if (owner && !connection && !pending && !preview) {
+    start("status");
+    return;
+  }
+  render();
 }

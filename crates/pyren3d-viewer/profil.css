@@ -793,3 +793,37 @@
   display: block;
   font-size: 11px;
 }
+
+.co-intro button {
+  margin-left: auto;
+}
+.co-selection {
+  padding: 18px;
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  background: #ffffff08;
+}
+.co-selection div:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.co-selection span {
+  color: #bcebd7;
+  background: #54c9a61a;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.co-linked .co-mark {
+  color: #7adebb;
+  background: #54c9a61a;
+}
+.co-bottom [role="status"] {
+  margin-right: auto;
+}
+.co-bottom .pf-primary {
+  order: 2;
+}

@@ -1,21 +1,6 @@
-// Public OAuth client. Only the public registration id survives the import.
-// COROS uses regional issuers and a stateless MCP tools/call endpoint.
-const issuers = new Set([
-  "https://mcp.coros.com",
-  "https://mcpeu.coros.com",
-  "https://mcpus.coros.com",
-  "https://mcpcn.coros.com",
-]);
-const scope = "openid mcp.tools";
-const readTools = new Set([
-  "queryUserInfo",
-  "queryFitnessAssessmentOverview",
-  "queryRestingHeartRate",
-  "querySportRecords",
-  "queryActivityLapData",
-]);
-
-export class CorosError extends Error {}
+import { issuers, reader, request, CorosError } from "../../supabase/functions/_shared/coros/data.js";
+const basicScope = "openid mcp.tools";
+const persistentScope = "openid offline_access mcp.tools";
 const encode = (bytes) =>
   btoa(String.fromCharCode(...bytes))
     .replaceAll("+", "-")
@@ -23,28 +8,16 @@ const encode = (bytes) =>
     .replaceAll("=", "");
 const nonce = () => encode(crypto.getRandomValues(new Uint8Array(32)));
 
-async function request(url, signal, options) {
-  const res = await fetch(url, {
-    ...options,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-    credentials: "omit",
-    cache: "no-store",
-    referrerPolicy: "no-referrer",
-    redirect: "error",
-  });
-  if (res.status === 429) throw new CorosError("Trop de demandes. Réessayez dans quelques minutes.");
-  if (!res.ok) throw new CorosError("COROS n’a pas pu répondre. Relancez la connexion.");
-  return res;
-}
-
-export async function register(signal, redirect) {
+export async function register(signal, redirect, persistent = false) {
+  const scope = persistent ? persistentScope : basicScope;
   const metadata = await (
     await request("https://mcp.coros.com/.well-known/oauth-protected-resource/mcp", signal)
   ).json();
   const issuer = metadata.authorization_servers?.[0];
   if (!issuers.has(issuer) || metadata.resource !== issuer + "/mcp")
     throw new CorosError("Serveur COROS non reconnu.");
-  const key = "pyren3d.coros.client:" + issuer + ":" + redirect;
+  const key =
+    (persistent ? "pyren3d.coros.offline:" : "pyren3d.coros.client:") + issuer + ":" + redirect;
   let client;
   try {
     client = localStorage.getItem(key);
@@ -58,7 +31,7 @@ export async function register(signal, redirect) {
       body: JSON.stringify({
         client_name: "Pyrénées 3D",
         redirect_uris: [redirect],
-        grant_types: ["authorization_code"],
+        grant_types: persistent ? ["authorization_code", "refresh_token"] : ["authorization_code"],
         response_types: ["code"],
         scope,
         token_endpoint_auth_method: "none",
@@ -108,7 +81,8 @@ function waitForCode(popup, url, issuer, state, signal) {
   });
 }
 
-export async function connect(signal, status) {
+export async function connect(signal, status, link) {
+  const scope = link ? persistentScope : basicScope;
   const popup = window.open("about:blank", "_blank", "popup,width=560,height=760");
   if (!popup) throw new CorosError("Autorisez les fenêtres contextuelles pour connecter COROS.");
   try {
@@ -116,7 +90,7 @@ export async function connect(signal, status) {
     popup.document.title = "Connexion COROS";
     popup.document.body.textContent = "Ouverture de COROS…";
     const redirect = new URL("coros-return.html", location.href).href;
-    const { client, issuer, key } = await register(signal, redirect);
+    const { client, issuer, key } = await register(signal, redirect, !!link);
     const state = nonce(),
       verifier = nonce();
     const challenge = encode(
@@ -136,6 +110,8 @@ export async function connect(signal, status) {
     status("Lecture du profil et des sorties…");
     let result;
     try {
+      signal.throwIfAborted();
+      if (link) return await link({ issuer, client, code, verifier });
       const response = await request(issuer + "/oauth2/token", signal, {
         method: "POST",
         body: new URLSearchParams({
@@ -165,60 +141,4 @@ export async function connect(signal, status) {
       // The user cancelled while the external login page was still open.
     }
   }
-}
-
-export function parseResponse(raw, id) {
-  const messages = raw.trim().startsWith("{")
-    ? [raw]
-    : raw.split(/\r?\n\r?\n/).map((group) =>
-        group
-          .split(/\r?\n/)
-          .filter((s) => s.startsWith("data:"))
-          .map((s) => s.slice(5))
-          .join("\n"),
-      );
-  for (const msg of messages) {
-    if (!msg.trim() || msg.trim() === "[DONE]") continue;
-    const rpc = JSON.parse(msg);
-    if (rpc.id !== id) continue;
-    if (rpc.error || !rpc.result || rpc.result.isError) break;
-    let value =
-      rpc.result.content
-        ?.filter((c) => c.type === "text")
-        .map((c) => c.text)
-        .join("\n") || rpc.result.structuredContent;
-    for (let i = 0; i < 2 && typeof value === "string" && /^\s*["{\[]/.test(value); i++) {
-      try {
-        value = JSON.parse(value);
-      } catch {
-        break;
-      }
-    }
-    return value;
-  }
-  throw new CorosError("Données COROS indisponibles.");
-}
-
-export function reader(issuer, token, signal) {
-  if (!issuers.has(issuer)) throw new CorosError("Serveur COROS non reconnu.");
-  let sequence = 0;
-  return async (name, args = {}) => {
-    if (!readTools.has(name)) throw new CorosError("Opération COROS non autorisée.");
-    const id = ++sequence;
-    const response = await request(issuer + "/mcp", signal, {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        Accept: "application/json, text/event-stream",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id,
-        method: "tools/call",
-        params: { name, arguments: args },
-      }),
-    });
-    return parseResponse(await response.text(), id);
-  };
 }
