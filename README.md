@@ -372,38 +372,21 @@ Google Photos and the duplicate chooser (US-14), Coros (US-12b), queuing deletio
 
 ## Deploy to Vercel
 
-Link the GitHub repository to the Vercel project. Leave the root directory at the repository root and the framework preset on Other. There is no Node package. `vercel.json` sets `installCommand` to an empty string so the install step is skipped, `buildCommand` to `bash scripts/vercel-build.sh`, and `outputDirectory` to `crates/pyren3d-viewer/dist`. A push to the linked branch builds and deploys. The same command reproduces the build locally:
+GitHub Actions owns delivery to [pyrenees-3d.vercel.app](https://pyrenees-3d.vercel.app). The [CI workflow](.github/workflows/ci.yml) runs JavaScript and Rust checks, builds the viewer, and verifies the terrain before packaging a Vercel Build Output API v3 directory. The terrain cache includes the Copernicus base and the two partial MDT05 levels. The package check requires all 4,501 tiles and the northern extension.
+
+Only a push to `main` can publish. The deploy job downloads the artifact from that same run, checks that the commit is still current, deploys it with `vercel deploy --prebuilt --prod`, then compares the live HTML, tile index and a level 6 tile against the build. If the post-deploy check fails, inspect the Vercel deployment before deciding whether to roll back. The workflow never runs Supabase migrations.
+
+The GitHub environment `vercel-production` is restricted to the `main` branch. Its variables are `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_POLICY_ID`. The [Vercel CLI OIDC policy](https://vercel.com/docs/cli/oidc-policies) named `pyrenees-3d-main` grants the deploy command on this project for the GitHub Actions issuer. It requires the GitHub owner URL as audience, the repository name and numeric ID, a push on `refs/heads/main`, the production environment and the exact workflow reference. Update that policy if renaming the workflow, environment or repository. No long-lived Vercel credential is stored in GitHub.
+
+Keep native Vercel Git deployments disconnected while this workflow is in use. The standalone `scripts/vercel-build.sh` produces only the base terrain. To reproduce the full static package on Linux in a clean checkout with Rust, the WASM target, Node 24 and Trunk 0.22.2 installed, run
 
 ```sh
-bash scripts/vercel-build.sh
-```
-
-The script installs rustup with the minimal profile and the `wasm32-unknown-unknown` target, downloads the Trunk 0.22.2 release binary (it does not `cargo install` Trunk), downloads `Copernicus_DSM_COG_10_N42_00_E000_00_DEM`, runs `pyren3d-dem tile`, then `trunk build --release`. The viewer requests `tiles/index.json` and `tiles/{level}/{x}/{y}.u16` relative to the page. Those files are copied from `data/tiles/maladeta` into `dist/tiles`, and Vercel serves that directory as the site root. Tile requests are not rewritten to a function.
-
-Hobby builds are limited to 45 minutes. The first build on a branch compiles the CLI and the wasm viewer from scratch. After a successful build, Vercel restores `.vercel/cache`: the rustup toolchain, the Cargo registry and release artifacts, Trunk's downloaded wasm-bindgen and wasm-opt, and the GLO-30 GeoTIFF (about 41 MiB). Later builds recompile what changed and reuse that file instead of downloading it again.
-
-Trunk content-hashes the `.js`, `.css`, and `.wasm` filenames, so those responses are cached for a year and immutable. `.wasm` is served as `application/wasm`. Each `.u16` tile is raw little-endian bytes with no registered media type, so it is served as `application/octet-stream`. Tile URLs and `tiles/index.json` do not contain a content hash. They are cached for a day and may be served stale for a week while revalidating. `index.html` keeps Vercel's default of revalidating on each request, so a new deploy's hashed wasm is picked up immediately.
-
-The deployment at `https://pyrenees-3d.vercel.app` today is a prebuilt upload, not a Git build. It rewrites `/tiles/:level/:x/:y.u16` to a serverless function, `api/tile.js`, which reads a byte range out of `api/tiles.bin`. Neither file is in this repository. Once a Git deploy is serving `dist/tiles`, that function, `api/tiles.bin`, and the rewrite are unused. Do not add them back.
-
-### Putting levels 5 and 6 on the site
-
-`scripts/vercel-build.sh` does not do this today, and cannot be used as it stands to publish them. Two things in it matter:
-
-- it runs `pyren3d-dem tile`, which deletes `data/tiles/maladeta/5` and `6` and writes an `index.json` with `max_level` 4. Levels generated earlier are gone before the copy to `dist/tiles`;
-- `verify_dist` counts every `.u16` under `dist/tiles` and requires exactly `1 + 4 + … + 4^max_level` tiles. With levels 5 and 6 present only where MDT05 exists (4 480 tiles, not 5 120), it would fail the build.
-
-It also downloads nothing from the IGN. Until a separate change teaches it to fetch MDT05, run `detail` after `tile` and build the site by hand on the machine that does the prebuilt upload:
-
-```sh
-cargo run -p pyren3d-dem --release -- tile      # levels 0 to 4
-scripts/fetch-mdt05.sh --tile                   # + levels 5 and 6, about 38 MB
+bash scripts/ci-terrain.sh
 (cd crates/pyren3d-viewer && trunk build --release)
+node scripts/pack-vercel.mjs
 ```
 
-The Trunk `post_build` hook copies the whole `data/tiles/maladeta` to `crates/pyren3d-viewer/dist/tiles`, levels 5 and 6 included (`dist` is about 62 MB). Upload `dist` as before; that is under the 100 MB limit of a Hobby upload. Do not run `bash scripts/vercel-build.sh` between the two steps: it would remove them again. Do not put these tiles in `tiles.bin`: they are served as static files. Vercel checks static files before applying rewrites, so they should win over the `/tiles/:level/:x/:y.u16` rewrite of the current prebuilt deployment (confirm on the first deploy). If a fine tile is missing, the viewer keeps the GLO-30 tile in its place.
-
-The follow-up for a Git build is two edits to `vercel-build.sh`: fetch the strips (`scripts/fetch-mdt05.sh`, cached under `.vercel/cache`) and run `detail` after `generate_tiles`, and make `verify_dist` count the tiles listed in `index.json` (`detail.levels`) instead of a full square.
+The output goes to a new `.vercel/output` directory. The packager reads cache and content headers from `vercel.json`. All terrain tiles are static files.
 
 ## Tests
 
