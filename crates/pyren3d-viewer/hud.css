@@ -166,9 +166,6 @@ body.rh-live #actions-rail {
   color: #f6fafc;
   background: var(--rh-bg);
   backdrop-filter: blur(16px);
-  box-shadow:
-    0 6px 24px #0003,
-    inset 0 1px #ffffff0a;
 }
 #race-hud .rh-glass {
   padding: 14px 16px;
@@ -307,7 +304,6 @@ body.rh-live #actions-rail {
   padding: 15px;
   border: 1px solid var(--rh-line);
   border-radius: 15px;
-  box-shadow: 0 12px 30px #0003;
   background: #101b26f7;
   max-height: calc(100dvh - 170px);
   overflow: auto;
@@ -416,7 +412,6 @@ body.rh-live #actions-rail {
   border-radius: 50%;
   border: 3px solid #ff9a64;
   background: white;
-  box-shadow: 0 1px 5px #0007;
 }
 .rh-meter,
 .rh-fill {
@@ -532,7 +527,6 @@ body.rh-live #toasts {
   z-index: 12;
   overflow: hidden;
   background: #101c29f7;
-  box-shadow: 0 12px 50px #06101a50;
 }
 #rh-bag-head {
   padding: 13px 15px 9px;
@@ -666,7 +660,6 @@ body.rh-live.rh-packed .rh-weather {
   background: #111c27;
   border: 1px solid #ffffff36;
   border-radius: 20px;
-  box-shadow: 0 24px 75px #0007;
   font-size: 14px;
   overflow: hidden;
 }
@@ -922,7 +915,6 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
 #race-hud #rh-effort:hover,
 #race-hud #rh-effort[aria-expanded="true"] {
   background: #ffffff0b;
-  box-shadow: 0 0 0 4px #ffffff0b;
 }
 #rh-effort b {
   display: flex;
