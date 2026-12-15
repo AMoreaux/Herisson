@@ -624,7 +624,8 @@ impl Hydration {
     }
 
     pub fn water_left_l(&self) -> f64 {
-        self.stock.iter().map(StockContenant::left_l).sum()
+        // A floating-point sum over an empty stock can display as −0 L.
+        self.stock.iter().fold(0., |total, c| total + c.left_l())
     }
 
     pub fn capacity_l(&self) -> f64 {

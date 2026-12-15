@@ -1029,3 +1029,13 @@ fn decision_shows_escaped_food_name_and_real_stock() {
     s.rt.engine.target_vo2 = true;
     assert!(super::ui::effort_bounds(&s, 4).contains("VO₂R"));
 }
+
+#[test]
+fn empty_pack_displays_unsigned_zero_in_decisions() {
+    let run = Sortie::new(rt(&Sac::default()), None, setup(Gestion::Auto, None));
+    let panel = super::ui::decision_markup(AlertKind::NoPlan, 2700, Some(&run));
+    assert!(
+        panel.contains(">0,00 L<") && panel.contains(">0 g<"),
+        "{panel}"
+    );
+}

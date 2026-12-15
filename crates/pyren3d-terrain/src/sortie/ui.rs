@@ -277,8 +277,7 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
             s.rt.fuel
                 .stock
                 .iter()
-                .map(|f| f.glucides_g * f64::from(f.left))
-                .sum();
+                .fold(0., |total, f| total + f.glucides_g * f64::from(f.left));
         let energy = 100. * s.rt.state.glycogen_g / s.rt.engine.athlete.glycogen0_g.max(1.);
         stats = format!(
             r#"<div class="so-metrics"><span>Réserves<b>{energy:.0} %</b></span><span>Eau restante<b>{} L</b></span><span>Glucides en sac<b>{carbs:.0} g</b></span></div>"#,
