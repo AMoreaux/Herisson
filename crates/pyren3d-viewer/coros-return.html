@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" />
+  <meta name="referrer" content="no-referrer" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+  />
+  <title>COROS · Pyrénées 3D</title>
+  <style>
+    body {
+      background: #101c29;
+      color: #edf4fa;
+      font: 16px/1.6 system-ui;
+      padding: 10vw;
+    }
+    h1 {
+      color: #ffab77;
+    }
+  </style>
+  <h1>Pyrénées 3D</h1>
+  <p>Revenez à la fiche athlète. Vous pouvez fermer cette fenêtre.</p>
+  <script>
+    const query = new URLSearchParams(location.search);
+    history.replaceState(null, "", location.pathname);
+    const state = query.get("state");
+    if (/^[A-Za-z0-9_-]{43}$/.test(state || "")) {
+      const channel = new BroadcastChannel("pyren3d.coros." + state);
+      channel.postMessage({
+        state,
+        code: query.get("code"),
+        error: query.get("error"),
+        issuer: query.get("iss"),
+      });
+      channel.close();
+      window.close();
+    }
+  </script>
+</html>

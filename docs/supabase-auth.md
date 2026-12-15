@@ -9,6 +9,8 @@ est la clé publiable `sb_publishable_e84iAz6fItzq06JNIUw2ag_Nu2gGsxl` ; ne
 jamais ajouter de clé `service_role`, de clé secrète ni l’ancienne clé « anon »
 au format JWT.
 
+Pour activer la connexion COROS persistante et l’actualisation de la fiche, suivre la [procédure COROS](coros.md).
+
 ## 1. Authentication → URL Configuration
 
 - **Site URL** : `https://pyrenees-3d.vercel.app`

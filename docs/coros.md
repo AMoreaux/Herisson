@@ -1,0 +1,55 @@
+# Ajuster son profil avec COROS
+
+Dans **Nouvelle course**, ouvrez **Créer mon profil** ou la **Fiche athlète**, puis **COROS**.
+
+- Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Cochez les mesures et aptitudes souhaitées, appliquez-les au brouillon et enregistrez la fiche dans votre compte avec votre accord.
+- Pour une lecture ponctuelle, choisissez **Importer une fois**. En mode visiteur, utilisez **Connecter COROS**. Cette option ne conserve aucun jeton COROS.
+
+Au premier import, les champs déjà remplis restent décochés. Choisissez explicitement les aptitudes et la FC maximale observée si vous souhaitez les utiliser. Si des données manquent, complétez la fiche dans **Physiologie** avant de l’enregistrer.
+
+## Actualisation
+
+**Actualiser ma fiche** relit COROS et enregistre uniquement les changements des champs sélectionnés. Leur liste et la date de dernière lecture figurent dans l’onglet COROS. Le nouveau profil est repris par le simulateur. Aucune actualisation en arrière-plan.
+
+**Choisir les champs** ouvre le comparatif pour modifier la sélection. Une correction manuelle enregistrée retire le champ de la prochaine actualisation. Un brouillon modifié ou une réponse partielle demande une vérification avant enregistrement. Si un autre appareil a modifié la fiche, rechargez la page pour reprendre la dernière version.
+
+**Déconnecter** efface les jetons détenus par Pyrénées 3D et conserve la fiche. Une nouvelle connexion impose une nouvelle sélection. Retirer le consentement au stockage de la fiche supprime aussi la connexion lors de la suppression du profil en ligne. Se déconnecter du compte Pyrénées 3D ferme la session sur cet appareil, sans supprimer la liaison COROS du compte.
+
+## Origine des valeurs
+
+Les données du profil et de la forme physique fournissent le poids en kg, l’âge, la VO₂max estimée et l’allure au seuil en min/km. Choisir cette allure remplace un éventuel seuil cardiaque. La FC de repos est la médiane arrondie des jours valides sur 14 jours.
+
+Le simulateur demande jusqu’à 40 sorties de course en extérieur ou de trail sur les 90 derniers jours. Il écarte les doublons et les durées hors de la plage de 10 minutes à 48 heures. Six sorties au plus, en priorité les trails, servent à examiner les tours. Seul le premier groupe de tours non vide de chaque activité est utilisé.
+
+| Proposition facultative | Calcul |
+| --- | --- |
+| FC maximale observée | Deuxième pic le plus élevé parmi les pics par sortie, afin d’écarter un pic isolé. Peut sous-estimer la FC maximale réelle. |
+| Endurance longue durée | Médiane des trois sorties les plus longues. Les niveaux 2 à 5 commencent à 45, 90, 150 et 240 minutes. |
+| Montée | Médiane des meilleures vitesses verticales par sortie. Les niveaux 2 à 5 commencent à 400, 600, 800 et 1 050 m/h. |
+| Descente | Même méthode avec des seuils de 550, 850, 1 200 et 1 550 m/h. |
+
+Chaque direction exige au moins trois sorties avec un tour de 5 à 120 minutes, un dénivelé net d’au moins 60 m dans cette direction et une vitesse verticale au plus égale à 3 000 m/h. Les notes sur 5 sont des hypothèses de jeu propres à Pyrénées 3D. Le relief, les pauses, les conditions et le choix d’allure influencent les résultats. Les autres aptitudes restent manuelles.
+
+## Accès et conservation
+
+Le navigateur utilise [COROS MCP](https://github.com/coroslab/COROS-MCP), OAuth avec PKCE S256 et un état aléatoire par tentative. Le retour se fait sur `coros-return.html` à la racine du site. L’identifiant public d’enregistrement est distinct pour chaque mode, origine et région.
+
+L’import ponctuel lit directement COROS. Pour la connexion mémorisée, le navigateur demande aussi `offline_access` et transmet le code à la fonction Supabase `coros`. La fonction vérifie la session auprès de Supabase Auth et choisit le compte d’après cette session. Elle échange le code, chiffre les jetons en AES-256-GCM avec l’identifiant du compte et de la liaison comme données associées, puis renouvelle les jetons à la demande. Les navigateurs n’ont aucun accès direct à la table `coros_connections`. Un verrou temporaire protège les renouvellements simultanés.
+
+Les deux modes utilisent les mêmes [lectures COROS](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md) et les mêmes calculs. La fonction renvoie les valeurs proposées, sans les activités brutes ni les jetons. Les valeurs choisies suivent les [règles de stockage de la fiche](supabase-auth.md). La colonne `profil_physio.coros_sync` contient uniquement l’identifiant de liaison et les noms de champs. Aucun tracé GPS n’est importé.
+
+## Mise en service sur un projet Supabase
+
+1. Vérifier la présence de la table `profil_physio` et de la migration `20261215190000_aptitudes_trail.sql` pour enregistrer les aptitudes sur plusieurs appareils. Appliquer `supabase/migrations/20261215210000_coros.sql`.
+2. Créer une seule fois le [secret de fonction Supabase](https://supabase.com/docs/guides/functions/secrets) `COROS_TOKEN_KEY` avec 32 octets aléatoires encodés en base64, par exemple avec `openssl rand -base64 32`. Ne jamais exposer cette clé dans le navigateur ou dans Git. La conserver pour les prochains déploiements. Son remplacement exige de rechiffrer les liaisons existantes ou de les déconnecter.
+3. Par défaut, la fonction accepte uniquement `https://pyrenees-3d.vercel.app`. Pour un environnement de test, configurer `COROS_ORIGINS` dans le projet de test avec les origines exactes autorisées, séparées par une virgule, sans barre finale. Le serveur lit aussi `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans l’environnement de la fonction.
+4. Déployer depuis la racine avec `supabase functions deploy coros --project-ref <référence-du-projet>`, avec la [vérification JWT](https://supabase.com/docs/guides/functions/auth) activée. Déployer ensuite le site via le processus habituel. La distribution statique contient seulement le module de calcul partagé, jamais le code de la fonction serveur.
+5. Avec un compte de test, vérifier la connexion, la sauvegarde, l’actualisation après rechargement et la déconnexion. Une autorisation expirée demande une nouvelle connexion. En cas d’indisponibilité du service, l’import ponctuel reste accessible.
+
+Tests hors ligne depuis la racine
+
+```sh
+node --test crates/pyren3d-viewer/coros*.test.mjs
+deno check supabase/functions/coros/index.ts
+deno lint supabase/functions
+```

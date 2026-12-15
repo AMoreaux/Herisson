@@ -1,0 +1,338 @@
+import { connect } from "./coros-client.js";
+import { collect, CorosError } from "../../supabase/functions/_shared/coros/data.js";
+import { currentClient } from "./auth.js";
+const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+
+// Import state lives only as long as this editor, including across tab changes.
+let pending = null,
+  preview = null,
+  notice = "";
+const panel = () => document.getElementById("pf-coros");
+function current(key) {
+  const skill = ["climb", "descent", "endurance"].includes(key);
+  return document.getElementById((skill ? "pf-skill-" : "pf-") + key)?.value || "";
+}
+
+function showPreview(host) {
+  const { rows, count, failed } = preview;
+  host.innerHTML =
+    '<div class="co-top"><div><h3>Comparer avec ma fiche</h3><p></p></div><button type="button" class="pf-secondary">Effacer l’aperçu</button></div>' +
+    '<div class="co-head"><span>Donnée</span><span>Ma fiche</span><span>COROS</span></div><div class="co-list"></div>' +
+    '<p class="co-help">Les notes sur 5 sont des estimations du simulateur. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes.</p>' +
+    '<div class="co-bottom"><span>Vous pourrez vérifier le brouillon avant de l’enregistrer.</span><button type="button" class="pf-primary" data-pf="coros-apply"></button></div>';
+  host.querySelector(".co-top p").textContent =
+    count +
+    " sortie" +
+    (count === 1 ? "" : "s") +
+    " sur 90 jours" +
+    (failed ? " · Import partiel, certaines données sont indisponibles." : "");
+  host.querySelector(".co-top button").onclick = () => {
+    preview = null;
+    render();
+  };
+  const action = host.querySelector("[data-pf=coros-apply]");
+  if (preview.link) {
+    action.dataset.v = preview.link;
+    host.querySelector(".co-bottom span").textContent =
+      "Une fois enregistrés, les champs cochés pourront être actualisés en un clic.";
+  }
+  const update = () => {
+    const n = rows.filter((r) => r.selected).length;
+    action.disabled = !n;
+    action.textContent = n
+      ? "Appliquer " + n + " valeur" + (n === 1 ? "" : "s")
+      : "Choisir des valeurs";
+  };
+  for (const row of rows) {
+    const old = current(row.key);
+    const label = document.createElement("label");
+    label.className = "co-row";
+    label.innerHTML =
+      '<input type="checkbox"><span><strong></strong><small></small></span><span class="co-old"></span><b></b>';
+    const checkbox = label.querySelector("input");
+    checkbox.id = "co-" + row.key;
+    checkbox.value = String(row.value);
+    // A manual edit on another tab takes precedence over an earlier selection.
+    if (row.previous !== old) {
+      row.selected =
+        row.previous === undefined && preview.link && chosen().length
+          ? chosen().includes(row.key)
+          : !row.estimate && !old;
+    }
+    row.previous = old;
+    checkbox.checked = row.selected;
+    checkbox.onchange = () => {
+      row.selected = checkbox.checked;
+      update();
+    };
+    label.querySelector("strong").textContent = row.label;
+    label.querySelector("small").textContent = row.why;
+    const oldHR = row.key === "threshold" && old && !old.includes(":");
+    if (row.key === "threshold" && !oldHR)
+      label.querySelector("small").textContent = "Allure estimée par COROS";
+    const unit = oldHR ? "bpm" : row.unit;
+    label.querySelector(".co-old").textContent = old ? old + " " + unit : "Non saisi";
+    label.querySelector("b").textContent =
+      (typeof row.value === "number" ? fmt(row.value) : row.value) + " " + row.unit;
+    host.querySelector(".co-list").append(label);
+  }
+  update();
+  return action;
+}
+
+function introduction(host) {
+  host.innerHTML =
+    '<div class="co-intro"><div class="co-mark"><svg viewBox="0 0 56 56" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="11" y="11" width="34" height="34" rx="12"/><path d="M18 11 20 3h16l2 8M18 45l2 8h16l2-8M17 29h6l4-9 5 15 3-6h4M49 22v7"/></svg></div>' +
+    "<div><h3>Utiliser mes données COROS</h3><p>Comparez vos mesures avec la fiche athlète et choisissez ce que vous souhaitez reprendre.</p></div></div>" +
+    '<div class="co-cards"><div><strong>Physiologie</strong><p>Poids, âge, VO₂max, allure au seuil et fréquence cardiaque au repos sur 14 jours.</p></div>' +
+    "<div><strong>Expérience en trail</strong><p>Jusqu’à 40 courses sur 90 jours et les tours de 6 sorties pour estimer l’endurance, la montée et la descente.</p></div></div>" +
+    '<p class="co-help">Lecture à la demande. Les activités et le jeton restent en mémoire le temps de l’import. Seules les valeurs choisies peuvent être enregistrées avec la fiche, selon votre accord.</p>' +
+    '<div class="co-bottom"><span role="status"></span><button type="button"></button></div>';
+}
+
+let owner = "",
+  preference = null,
+  connection = null;
+const labels = {
+  age: "Âge",
+  mass: "Poids",
+  hrrest: "FC de repos",
+  hrmax: "FC max",
+  vo2max: "VO₂max",
+  threshold: "Allure au seuil",
+  climb: "Montée",
+  descent: "Descente",
+  endurance: "Endurance",
+};
+function chosen() {
+  return connection?.link && preference?.link === connection.link
+    ? preference.fields.filter((key) => Object.hasOwn(labels, key))
+    : [];
+}
+
+export async function accountCall(uid, body, signal) {
+  const client = currentClient();
+  const session = (await client?.auth.getSession())?.data?.session;
+  if (!uid || session?.user?.id !== uid) throw new CorosError("Reconnectez-vous à Pyrénées 3D.");
+  signal.throwIfAborted();
+  const { data, error } = await client.functions.invoke("coros", {
+    body,
+    headers: { Authorization: "Bearer " + session.access_token },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(body.action === "read" ? 110000 : 25000)]),
+  });
+  signal.throwIfAborted();
+  if (error) {
+    const code = await error.context
+      ?.json?.()
+      .then((d) => d.error)
+      .catch(() => null);
+    const messages = {
+      reconnect: "Autorisation expirée. Reconnectez COROS.",
+      busy: "Une autre actualisation est en cours. Réessayez dans un instant.",
+      login: "Reconnectez-vous à Pyrénées 3D.",
+      oauth_failed: "Connexion refusée par COROS. Relancez l’autorisation.",
+    };
+    throw new CorosError(messages[code] || "Connexion au service COROS indisponible. Réessayez.", code);
+  }
+  return data;
+}
+
+async function start(task) {
+  if (pending) return;
+  const controller = new AbortController();
+  const signal = controller.signal;
+  pending = controller;
+  notice =
+    {
+      status: "Vérification de la connexion…",
+      disconnect: "Déconnexion…",
+      read: "Lecture des données COROS…",
+      sync: "Actualisation de la fiche…",
+    }[task] || "Connexion à COROS…";
+  render();
+  const status = (text) => {
+    if (signal.aborted) return;
+    notice = text;
+    const node = panel()?.querySelector("[role=status]");
+    if (node) node.textContent = text;
+  };
+  const call = async (action, extra = {}) => {
+    signal.throwIfAborted();
+    if (action === "link" || action === "disconnect") {
+      const button = panel()?.querySelector(".co-bottom button");
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Enregistrement…";
+      }
+    }
+    const data = await accountCall(owner, { action, ...extra }, signal);
+    signal.throwIfAborted();
+    connection = { link: data.link, lastRead: data.lastRead };
+    if (action === "link") render();
+    return data;
+  };
+  let auto = false;
+  try {
+    if (task === "status" || task === "disconnect") {
+      await call(task, task === "disconnect" ? { link: connection.link } : {});
+      notice = task === "disconnect" ? "COROS déconnecté. Votre fiche est conservée." : "";
+      return;
+    }
+    let data;
+    if (task === "once") {
+      const read = await connect(signal, status);
+      data = await collect(read, signal, status);
+    } else {
+      if (task === "link")
+        await connect(signal, status, (params) => call("link", { ...params, consent: true }));
+      signal.throwIfAborted();
+      data = await call("read", { link: connection.link });
+    }
+    signal.throwIfAborted();
+    preview = data;
+    notice = "";
+    // Only a complete response for the explicitly selected fields may be
+    // saved directly. Missing data, a changed draft or a hidden tab => review.
+    const fields = chosen();
+    auto =
+      task === "sync" &&
+      !data.failed &&
+      fields.length > 0 &&
+      fields.every((key) => data.rows.some((row) => row.key === key));
+    if (task === "sync" && !auto) preview.review = true;
+  } catch (e) {
+    if (signal.aborted) return;
+    if (e.status === "reconnect") connection = { link: null };
+    if (e.status === "busy") connection = null;
+    notice =
+      task === "status"
+        ? "Connexion durable indisponible. Import ponctuel possible."
+        : e instanceof CorosError
+          ? e.message
+          : "Connexion impossible. Vérifiez le réseau et réessayez.";
+  } finally {
+    if (pending === controller) {
+      pending = null;
+      const button = render();
+      if (auto && button && !button.disabled) {
+        button.dataset.pf = "coros-sync";
+        button.click();
+        button.dataset.pf = "coros-apply";
+      }
+    }
+  }
+}
+
+function render() {
+  const host = panel();
+  if (!host || host.hidden) return;
+  if (preview) {
+    const button = showPreview(host);
+    if (preview.review)
+      host.querySelector(".co-top p").textContent =
+        "Données incomplètes. Vérifiez les valeurs avant de les appliquer.";
+    return button;
+  }
+  introduction(host);
+  const footer = host.querySelector(".co-bottom");
+  const help = host.querySelector(".co-help");
+  const info = host.querySelector("[role=status]");
+  const button = footer.querySelector("button");
+  const main = (label, task) => {
+    button.className = "pf-primary";
+    button.textContent = label;
+    button.onclick = () => start(task);
+  };
+  const secondary = (parent, label, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pf-secondary";
+    b.textContent = label;
+    b.onclick = fn;
+    parent.append(b);
+  };
+  if (connection?.link) {
+    host.classList.add("co-linked");
+    host.querySelector("h3").textContent = "COROS connecté";
+    host.querySelector(".co-intro p").textContent = connection.lastRead
+      ? "Dernière lecture le " +
+        new Date(connection.lastRead).toLocaleString("fr-FR", {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "Connecté à votre compte Pyrénées 3D";
+    const fields = chosen();
+    const cards = host.querySelector(".co-cards");
+    cards.className = "co-selection";
+    cards.innerHTML = "<strong></strong><div></div>";
+    cards.firstChild.textContent = fields.length
+      ? "Champs actualisés en un clic"
+      : "Comparer les données de votre montre";
+    for (const key of fields) {
+      const tag = document.createElement("span");
+      tag.textContent = labels[key];
+      cards.lastChild.append(tag);
+    }
+    help.textContent = fields.length
+      ? "Actualiser enregistre directement ces valeurs. Toute correction manuelle enregistrée retirera le champ de cette liste."
+      : "Vérifiez les valeurs avant de les appliquer. Enregistrez votre fiche pour mémoriser votre sélection.";
+    if (!pending) {
+      secondary(host.querySelector(".co-intro"), "Déconnecter", () => {
+        info.textContent = "Supprimer la connexion et garder la fiche ?";
+        button.textContent = "Confirmer la déconnexion";
+        button.onclick = () => start("disconnect");
+        footer.querySelector(".pf-secondary")?.remove();
+        secondary(footer, "Annuler", render);
+      });
+      if (fields.length) secondary(footer, "Choisir les champs", () => start("read"));
+    }
+    main(
+      fields.length ? "Actualiser ma fiche" : "Comparer mes données",
+      fields.length ? "sync" : "read",
+    );
+    info.textContent = notice || "Lecture à la demande uniquement.";
+  } else {
+    host.classList.remove("co-linked");
+    if (connection && owner) {
+      help.textContent =
+        "En connectant COROS, vous autorisez Pyrénées 3D à conserver un accès chiffré dans votre compte Supabase pour vos prochaines actualisations. Vous pouvez le supprimer à tout moment.";
+      main("Connecter et mémoriser", "link");
+      if (!pending) secondary(footer, "Importer une fois", () => start("once"));
+    } else {
+      main("Connecter COROS", "once");
+      if (owner && !pending) secondary(footer, "Réessayer", () => start("status"));
+      if (!owner) help.textContent += " Connectez-vous à Pyrénées 3D pour mémoriser la connexion.";
+    }
+    info.textContent = notice || "Autorisation dans une fenêtre COROS.";
+  }
+  if (pending) {
+    button.className = "pf-secondary";
+    button.textContent = "Annuler";
+    button.onclick = () => {
+      pending?.abort();
+      pending = null;
+      notice = "Import annulé. Vous pouvez fermer la fenêtre COROS.";
+      render();
+    };
+  }
+}
+
+export function corosPanel(reset, uid = "", sync = "null") {
+  if (reset || owner !== uid) {
+    pending?.abort();
+    pending = null;
+    preview = null;
+    notice = "";
+    connection = null;
+    preference = null;
+    owner = uid;
+    panel()?.replaceChildren();
+    if (reset) return;
+  }
+  preference = JSON.parse(sync);
+  if (owner && !connection && !pending && !preview) {
+    start("status");
+    return;
+  }
+  render();
+}

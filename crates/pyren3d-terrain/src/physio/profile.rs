@@ -222,6 +222,34 @@ pub enum ThresholdKind {
     Pace,
 }
 
+/// The athlete's explicit selection for future one-click updates.
+/// A new OAuth connection gets a fresh id even on the same account.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CorosSync {
+    pub link: String,
+    pub fields: Vec<String>,
+}
+
+impl CorosSync {
+    pub fn unchanged(&self, before: &Draft, after: &Draft) -> Self {
+        let mut result = self.clone();
+        result.fields.retain(|key| match key.as_str() {
+            "climb" => before.aptitudes.climb == after.aptitudes.climb,
+            "descent" => before.aptitudes.descent == after.aptitudes.descent,
+            "endurance" => before.aptitudes.endurance == after.aptitudes.endurance,
+            "threshold" => {
+                before.threshold_kind == after.threshold_kind && before.threshold == after.threshold
+            }
+            "mass" | "age" | "vo2max" | "hrrest" | "hrmax" => {
+                let field = Field::from_id(&format!("pf-{key}")).unwrap();
+                before.get(field) == after.get(field)
+            }
+            _ => false,
+        });
+        result
+    }
+}
+
 /// The form as typed. Starts empty (PO choice 6.1 C), carbohydrates on
 /// « Normal ».
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -813,6 +841,22 @@ impl ProfilPhysioRow {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn coros_excludes_manual_changes_and_unknown_fields() {
+        let sync = CorosSync {
+            link: "one".into(),
+            fields: ["age", "hrmax", "mass", "climb", "threshold", "unknown"]
+                .map(String::from)
+                .to_vec(),
+        };
+        let before = Draft::default();
+        let mut after = before.clone();
+        after.mass = "79".into();
+        after.aptitudes.climb = 5;
+        after.threshold_kind = ThresholdKind::Pace;
+        assert_eq!(sync.unchanged(&before, &after).fields, ["age", "hrmax"]);
+    }
 
     #[test]
     fn skills_round_trip_and_old_profiles_are_neutral() {

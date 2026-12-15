@@ -674,3 +674,156 @@
   outline: 2px solid #ffab77;
   outline-offset: 3px;
 }
+
+/* The import has its own draft action. Save remains on the other tabs. */
+.pf-card:has(#pf-coros:not([hidden])) .pf-foot {
+  display: none;
+}
+#pf-coros {
+  line-height: 1.45;
+  color: var(--ink-dim);
+  padding: 0 2px 2px;
+}
+#pf-coros h3 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 19px;
+  letter-spacing: -0.4px;
+}
+#pf-coros p {
+  margin: 0;
+}
+#pf-coros strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.co-intro,
+.co-top,
+.co-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.co-intro {
+  padding: 10px 0 22px;
+  justify-content: flex-start;
+}
+.co-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 70px;
+  height: 70px;
+  border-radius: 20px;
+  background: #ff86401a;
+  color: #ff995f;
+}
+.co-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.co-cards div {
+  background: #ffffff09;
+  border: 1px solid #ffffff14;
+  padding: 15px 17px;
+  border-radius: 12px;
+}
+.co-cards strong {
+  display: block;
+  margin-bottom: 6px;
+}
+.co-bottom {
+  position: sticky;
+  bottom: 0;
+  background: #101c29;
+  border-top: 1px solid #ffffff21;
+  padding-top: 14px;
+  padding-bottom: 3px;
+  font-size: 12px;
+}
+.co-bottom button,
+.co-top button {
+  flex-shrink: 0;
+}
+#pf-coros .co-help {
+  font-size: 12px;
+  padding: 17px 0;
+  max-width: 660px;
+}
+.co-head,
+.co-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 128px 124px;
+  gap: 7px;
+  align-items: center;
+  padding: 9px 10px;
+}
+.co-head {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+  margin-top: 8px;
+}
+.co-head span:first-child {
+  grid-column: span 2;
+}
+.co-row {
+  cursor: pointer;
+  border-top: 1px solid #ffffff16;
+  font-variant-numeric: tabular-nums;
+}
+.co-row:hover {
+  background: #ffffff07;
+}
+.co-row:has(:checked) {
+  background: #ff935a0c;
+}
+.co-row input {
+  accent-color: #ff935a;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.co-row b {
+  color: #ffb689;
+}
+.co-row small {
+  display: block;
+  font-size: 11px;
+}
+
+.co-intro button {
+  margin-left: auto;
+}
+.co-selection {
+  padding: 18px;
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  background: #ffffff08;
+}
+.co-selection div:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.co-selection span {
+  color: #bcebd7;
+  background: #54c9a61a;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.co-linked .co-mark {
+  color: #7adebb;
+  background: #54c9a61a;
+}
+.co-bottom [role="status"] {
+  margin-right: auto;
+}
+.co-bottom .pf-primary {
+  order: 2;
+}
