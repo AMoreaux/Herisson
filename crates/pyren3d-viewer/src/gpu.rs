@@ -74,7 +74,13 @@ struct FrameUniforms {
     /// x, y wind toward east and north (m/s), z fall speed (m/s), w the
     /// visibility's extinction σ (Koschmieder, m⁻¹, US-35).
     wind: [f32; 4],
+    lake: [f32; 4],
+    swimmer: [f32; 4],
 }
+
+const MASK_SIZE: u32 = 512;
+const MASK_CELL: f64 = 0.5;
+const MASK_SPAN: f64 = MASK_SIZE as f64 * MASK_CELL;
 
 pub struct GpuMesh {
     pub vertex: wgpu::Buffer,
@@ -132,6 +138,10 @@ pub struct Gpu {
     pub wind: [f32; 4],
     /// US-35: wet ground H (0 … 1), `pad1.w`.
     pub wet: f32,
+    lake_mask: wgpu::Texture,
+    lake_origin: Option<[f64; 2]>,
+    lake_visible: bool,
+    swimmer: [f32; 4],
 }
 
 pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
@@ -225,6 +235,16 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                 count: None,
             },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
         ],
     });
     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -236,7 +256,21 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     // Software renderers get no shadow map (US-18), integrated GPUs a smaller one.
     let gpu_class = classify_renderer(&crate::relief::probe_renderer());
     let shadow = ShadowMap::new(&device, ShadowQuality::for_class(gpu_class));
-    let bind_group = frame_bind_group(&device, &bind_layout, &uniform, &shadow);
+    let lake_mask = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("lake-mask"),
+        size: wgpu::Extent3d {
+            width: MASK_SIZE,
+            height: MASK_SIZE,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::R8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let bind_group = frame_bind_group(&device, &bind_layout, &uniform, &shadow, &lake_mask);
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("frame"),
         bind_group_layouts: &[Some(&bind_layout)],
@@ -441,6 +475,10 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         weather: [0.0; 4],
         wet: 0.0,
         wind: [0.0; 4],
+        lake_mask,
+        lake_origin: None,
+        lake_visible: false,
+        swimmer: [0.; 4],
     })
 }
 
@@ -449,6 +487,7 @@ fn frame_bind_group(
     layout: &wgpu::BindGroupLayout,
     uniform: &wgpu::Buffer,
     shadow: &ShadowMap,
+    lake_mask: &wgpu::Texture,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("frame"),
@@ -465,6 +504,12 @@ fn frame_bind_group(
             wgpu::BindGroupEntry {
                 binding: 2,
                 resource: wgpu::BindingResource::Sampler(&shadow.sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(
+                    &lake_mask.create_view(&Default::default()),
+                ),
             },
         ],
     })
@@ -494,6 +539,60 @@ fn depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureVi
 }
 
 impl Gpu {
+    /// Cache a world-aligned 256 m square around the runner. Only refresh
+    /// after 32 m of travel, well outside the visible wake.
+    pub fn lakes(
+        &mut self,
+        areas: Option<&pyren3d_terrain::OsmAreas>,
+        runner: [f64; 2],
+        heading: f64,
+        swimming: bool,
+        speed: f64,
+    ) {
+        let Some(areas) = areas else {
+            self.lake_origin = None;
+            return;
+        };
+        let [x, z] = runner;
+        self.swimmer = [
+            x as f32,
+            z as f32,
+            heading.to_radians() as f32,
+            if swimming { speed as f32 } else { -1. },
+        ];
+        let half = MASK_SPAN * 0.5;
+        if self
+            .lake_origin
+            .is_some_and(|[a, b]| (x - a - half).abs() < 32. && (z - b - half).abs() < 32.)
+        {
+            return;
+        }
+        let origin = [x.round() - half, z.round() - half];
+        self.lake_origin = Some(origin);
+        self.lake_visible = !areas
+            .polygons_near(
+                pyren3d_terrain::AreaKind::Water,
+                origin,
+                [origin[0] + MASK_SPAN, origin[1] + MASK_SPAN],
+                0.,
+            )
+            .is_empty();
+        if !self.lake_visible {
+            return;
+        }
+        let mask = areas.lake_mask(origin, MASK_CELL, MASK_SIZE as usize);
+        self.queue.write_texture(
+            self.lake_mask.as_image_copy(),
+            &mask,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(MASK_SIZE),
+                rows_per_image: Some(MASK_SIZE),
+            },
+            self.lake_mask.size(),
+        );
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) {
         self.config.width = width.max(1);
         self.config.height = height.max(1);
@@ -544,8 +643,13 @@ impl Gpu {
             return;
         }
         self.shadow.set_quality(&self.device, quality);
-        self.bind_group =
-            frame_bind_group(&self.device, &self.bind_layout, &self.uniform, &self.shadow);
+        self.bind_group = frame_bind_group(
+            &self.device,
+            &self.bind_layout,
+            &self.uniform,
+            &self.shadow,
+            &self.lake_mask,
+        );
     }
 
     /// Drawing-buffer height, pixels.
@@ -733,6 +837,13 @@ impl Gpu {
             veg: self.understory,
             weather: self.weather,
             wind: self.wind,
+            lake: self
+                .lake_origin
+                .filter(|_| self.lake_visible)
+                .map_or([0.; 4], |o| {
+                    [o[0] as f32, o[1] as f32, 1. / MASK_SPAN as f32, 1.]
+                }),
+            swimmer: self.swimmer,
         };
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));

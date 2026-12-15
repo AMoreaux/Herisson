@@ -51,12 +51,12 @@ impl App {
                 let load = q.map_or(0., |p| effort(run, p.hr));
                 let actual = run.rt.engine.zones.zone(load + 1e-9);
                 Ok(json!({
-                    "time":clock,"scene":run.scene_unix_s(),"intensity":requested,"effort":load,"thresholds":run.rt.engine.zones.bounds,"events":run.events.len(),
+                    "swimming":self.trail.free.swimming,"time":clock,"scene":run.scene_unix_s(),"intensity":requested,"effort":load,"thresholds":run.rt.engine.zones.bounds,"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "asking":run.setup.gestion==Gestion::Ask,"speed":self.sortie.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),
                     "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":q.map(|p|p.h),
-                    "slope":q.map_or(0.,|p|p.slope),"velocity":q.map_or(0.,|p|p.speed_mps),
+                    "slope":q.map_or(0.,|p|p.slope),"velocity":if self.trail.free.swimming {self.trail.speed} else {q.map_or(0.,|p|p.speed_mps)},
                     "hr":q.map(|p|p.hr),"actual":actual,"weather":conditions,
                     "energy":q.map_or(1.,|p|p.glycogen_frac),"breath":run.rt.state.souffle,
                     "water":water.map_or(0.,|w|w.water_left_l()),"capacity":water.map_or(0.,|w|w.capacity_l()),
@@ -287,7 +287,7 @@ fn explain(run: &Sortie) -> Value {
         "speed":run.samples.last().map_or(r.speed_mps,|s|s.speed_mps)*3.6,
         "capped":r.descent_capped,"axe":rt.gear.as_ref().is_some_and(|g|g.equip.piolet),
         "ecc":r.muscle_fatigue,"penalty":r.economy_penalty,
-        "hands":rt.hands_required,
+        "swimming":rt.mods.swimming,"hands":rt.hands_required,
         "packed":rt.gear.as_ref().is_some_and(|g| g.sac.batons.emporte),
         "worn":rt.gear.as_ref().is_some_and(|g| g.equip.batons),
         "comfort":rt.thermal.as_ref().map(|t|t.state().key()),

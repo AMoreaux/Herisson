@@ -83,6 +83,12 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
   assert.match(effortMarkup(d),/rh-tax">−4,2 %/);
   d.load.skill_speed_delta=0;
   assert.match(effortMarkup(d),/Effet des aptitudes sur la vitesse.*>0 %/s);
+  const swim={...d, swimming:true, hands:true, load:{...d.load,terrain:.09,using_poles:false}};
+  const moving=effortMarkup(swim);
+  assert.match(moving,/Résistance de l’eau/);
+  assert.match(moving,/Brasse/);
+  assert.doesNotMatch(moving,/Passage technique/);
+  assert.match(effortMarkup({...swim,speed:0}),/Nage sur place/);
   d.load.moving=false;
   d.load.using_poles=false;
   const stopped=effortMarkup(d);

@@ -133,7 +133,7 @@ Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks,
 Choose **Trail** with **2**, or toggle between Vol and Trail with **R** or **G**. **C** switches between the chase camera and the runner’s eye level while keeping the route and simulation. The same control is available in the race options. See [the Trail mechanics](docs/trail.md).
 
 - **Rejeu** replays a visible track at its recorded pace (Space, J / K for 0.5× to 64×, ← / → by 1 %, Home), or at Tobler × 2 when it has no timestamps (« Allure estimée »); stops over 60 s are played in 2 s from 2×; the sun follows the track's time within daylight. « Rejouer » ▶ on the track rows and card opens it.
-- **Course libre**: ZQSD / WASD or arrows relative to the camera, Shift to run; Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s), refused beyond 50° up or down, stopped by lakes and the map edge, × 0.7 on glaciers; snapping to the OSM trails within 8 m (**I**). Au sol is unchanged.
+- **Course libre**: ZQSD / WASD or arrows relative to the camera, Shift to run; Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s), refused beyond 50° up or down, swim across mapped lakes, stop at the map edge, × 0.7 on glaciers; snapping to the OSM trails within 8 m (**I**). Au sol is unchanged.
 - Chase camera (drag to orbit, wheel or + / − for 3 to 15 m), trees fading around the runner, a dock above the mode pill, settings in `localStorage` (`pyrenees3d.trail`). Dev hooks: `window.pyren3dTrailInfo()`, `window.pyren3dTrailSet({...})`.
 - **Strava** can refresh selected trail skills and observed peak heart rate from recent runs. [Connection, setup and scoring](docs/strava.md).
 - **COROS** in the athlete profile supports one-off imports and an optional Supabase connection to refresh selected fields in one click. [Setup, data handling and scoring](docs/coros.md).
@@ -255,6 +255,12 @@ In **Vol** or **Trail**, keep a nearby animal in view for three observation tick
 - Atmospheric conditions, daylight, nearby motion and wind influence the simulation. Occlusion checks use terrain and approximate tree volumes. Animal poses and movement are procedural. The sounds combine [credited recordings](crates/pyren3d-viewer/assets/CREDITS.md) with synthesised bells and movement. A click or keypress enables browser audio.
 
 Snow in the shader is decorative and on by default. It is not a glacier map.
+
+## Nager en Trail
+
+[Essayer la nage aux Boums du Port](https://pyrenees-3d.vercel.app/?sun=13#nage) ou avancer depuis une berge en Course libre ou en Réaliste manuel. La brasse démarre dans les surfaces d’eau cartographiées. Les flèches ou ZQSD donnent la direction, Maj accélère. Relâcher les touches pour nager sur place. L’accrochage aux sentiers reprend en sortant de l’eau.
+
+Le mode Réaliste affiche l’allure aux 100 m. La puissance, la charge portée et les fatigues influencent la vitesse. Les bras travaillent davantage et les bâtons ne procurent aucun avantage. Les paramètres de nage sont des hypothèses de jeu. Le modèle ne simule ni la température de l’eau, ni le courant, ni la profondeur. Les parcours automatiques ne proposent pas de traversée en nage.
 
 ## Courir ensemble
 

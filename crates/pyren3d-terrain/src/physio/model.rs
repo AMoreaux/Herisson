@@ -266,6 +266,7 @@ pub enum Surface {
     Scree,
     Snow,
     Glacier,
+    Water,
 }
 
 impl Surface {
@@ -277,6 +278,7 @@ impl Surface {
             Surface::Scree => Some("scree"),
             Surface::Snow => Some("snow"),
             Surface::Glacier => Some("glacier"),
+            Surface::Water => Some("water"),
         }
     }
 
@@ -288,6 +290,7 @@ impl Surface {
             Surface::Rock => Some("rocher"),
             Surface::Scree => Some("éboulis"),
             Surface::Snow => Some("neige"),
+            Surface::Water => Some("nage"),
             Surface::Glacier => Some("glacier"),
         }
     }
@@ -504,6 +507,8 @@ pub struct Effort {
 /// mass) from [`super::session::Realiste::mods_now`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Modifiers {
+    /// Manual lake crossing. Uses water resistance instead of a walking gait.
+    pub swimming: bool,
     /// Additional fractional movement cost and eccentric load avoided.
     pub cost_delta: f64,
     pub continuous_gait: bool,
@@ -809,7 +814,17 @@ impl Engine {
             let body = a.mass_kg.max(1.0);
             let load = body / (body + mods.carried_kg.max(0.0));
             let power = e * load / (1. + mods.cost_delta).max(0.5);
-            if mods.continuous_gait {
+            if mods.swimming {
+                // Gameplay calibration: 10 W/kg sustains 1 m/s. Drag grows
+                // with velocity squared, so required power is cubic.
+                let v = (power.max(0.) / 10.).cbrt();
+                Speed {
+                    v: v.min(1.65),
+                    gait: state.gait.unwrap_or(GaitKind::Walk),
+                    out_of_domain: false,
+                    capped: v > 1.65,
+                }
+            } else if mods.continuous_gait {
                 continuous_speed(p, power, at, state.gait, economy, mods, descent_cap)
             } else {
                 speed_for_power_fatigued(

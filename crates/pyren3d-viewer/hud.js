@@ -842,8 +842,9 @@ function init() {
     if (menu === "bag") paintPack();
     if (menu === "effort") paintEffort();
     if (menu === "athlete") paintAthlete(s);
-    set("rh-pace", read("rg-pace") + " /km");
-    set("rh-grade", (s.slope > 0 ? "+" : "") + num(s.slope * 100) + " %");
+    const pace = s.swimming && s.velocity > 0 ? Math.round(100 / s.velocity) : 0;
+    set("rh-pace", s.swimming ? (pace ? Math.floor(pace / 60) + "′" + pad(pace % 60) + "″ /100 m" : "Sur place") : read("rg-pace") + " /km");
+    set("rh-grade", s.swimming ? "Nage" : (s.slope > 0 ? "+" : "") + num(s.slope * 100) + " %");
     set("rh-speed-val", num(s.velocity * 3.6, 1) + " km/h");
     const limit = read("rg-zsub")
       .replace(/^(Z\d · [^·]+|sous Z1)\s*·?\s*/, "")
@@ -901,6 +902,7 @@ const signed = (n, unit) => (n < 0 ? "−" : "+") + num(Math.abs(n) * 100, 1) + 
 
 function effortHint(d) {
   const l = d.load;
+  if (d.swimming) return d.speed > 0 ? "Brasse · la résistance de l’eau et la fatigue des bras limitent ton allure." : "Nage sur place · avance pour repartir.";
   if (!l.moving) return "À l’arrêt, le cœur revient progressivement au repos.";
   if (d.limit) return d.limit + " · le moteur limite ta puissance.";
   if (d.capped) return "Vitesse plafonnée. Accélérer coûte de l’énergie sans gagner de vitesse.";
@@ -948,7 +950,7 @@ export function effortMarkup(d) {
   const l = d.load;
   const factors = [
     ["Pente", l.grade],
-    ["Technicité du terrain", l.terrain],
+    [d.swimming ? "Résistance de l’eau" : "Technicité du terrain", l.terrain],
     ["Altitude", l.altitude],
     ["Poids porté", l.pack],
     ["Bâtons", l.poles],
@@ -956,7 +958,7 @@ export function effortMarkup(d) {
     [d.limit || "Plafond d’effort", d.cap],
     ["Dérive cardiaque", d.drift],
     ["Chaleur", d.heat],
-    ["Changement de pente", d.transition],
+    [d.swimming ? "Variation d’effort" : "Changement de pente", d.transition],
     ["Réponse du cœur", d.lag],
   ];
   const delta = (label, n, unit) =>
@@ -965,7 +967,7 @@ export function effortMarkup(d) {
   const active = factors.filter(([, v]) => Math.abs(v) >= 0.0005);
   const hint = effortHint(d);
   const costs = loads.reduce((v, [k]) => v + l.costs[k], 0);
-  const poleLine = d.hands
+  const poleLine = d.swimming ? "Nage · mains libres" : d.hands
     ? "Mains libres · passage technique"
     : l.using_poles
       ? `Bâtons · ${signed(l.poles_cost, "%")} de coût${l.leg_relief > 0.005 ? ` · ${pct(l.leg_relief)} de charge en moins sur les jambes` : ""}`

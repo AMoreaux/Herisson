@@ -72,6 +72,7 @@ struct BodyAnim {
     fade: LodFade,
     blender: WeightBlender,
     phases: [f32; 4],
+    swim: pyren3d_terrain::trail_mode::skeleton::Swim,
 }
 
 /// A flight toward a player, its target updated as the player moves.
@@ -819,7 +820,14 @@ impl App {
                         phases[k] = (phases[k] + (dt * rate) as f32 / clip.duration).fract();
                     }
                     phases[2] = phases[1];
-                    let pose = rig.blend(weights, phases);
+                    let water = self
+                        .trail_state
+                        .areas
+                        .as_ref()
+                        .is_some_and(|a| a.in_water(c.feet[0], c.feet[2]));
+                    anim.swim.update(water, c.speed, dt);
+                    let mut pose = rig.blend(weights, phases);
+                    rig.swim_pose(&mut pose, anim.swim);
                     let mut joints = [[0.0f32; 16]; MAX_JOINTS];
                     for (j, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
                         *j = m;
@@ -828,7 +836,7 @@ impl App {
                     let model = Mat4::from_translation(feet)
                         * Mat4::from_rotation_y(c.heading.to_radians() as f32)
                         * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
-                    let shadow_on = *lod == BodyLod::Mesh0 && light.casts_shadows;
+                    let shadow_on = *lod == BodyLod::Mesh0 && light.casts_shadows && !water;
                     let shadow = SHADOW_OPACITY * sun_up * alpha;
                     let n = Vec3::Y;
                     let uniform = RunnerUniform {
