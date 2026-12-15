@@ -153,6 +153,8 @@ pub struct RowView {
     pub selected: bool,
     /// « Signal perdu » and the like: drawn at 55 %.
     pub dim: bool,
+    pub can_view: bool,
+    pub action: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -185,18 +187,26 @@ pub fn dark_colour(hex: &str) -> bool {
 
 pub fn panel_markup(view: &PanelView) -> String {
     let mut html = String::new();
-    html.push_str("<div class=\"mp-head\"><span class=\"mp-title\">En ligne</span>");
+    html.push_str("<div class=\"mp-head\"><span class=\"mp-title\">Courir ensemble</span>");
     html.push_str(&format!(
         "<span class=\"mp-count\">{}</span>",
-        players_text(view.rows.len())
+        if view.join_offer {
+            String::new()
+        } else {
+            players_text(view.rows.len())
+        }
     ));
     html.push_str("<kbd class=\"mp-key\" aria-hidden=\"true\">P</kbd>");
     html.push_str("<button type=\"button\" class=\"mp-close\" data-mp=\"close\" aria-label=\"Fermer la liste des joueurs\">×</button></div>");
     if view.join_offer {
-        html.push_str("<div class=\"mp-join\"><p>Voyez les autres joueurs en direct et apparaissez « Visiteur » sur leur carte. Rien n’est enregistré.</p>");
-        html.push_str("<button type=\"button\" class=\"mp-join-btn\" data-mp=\"join\">Rejoindre</button></div>");
+        html.push_str("<div class=\"mp-join\"><p>Rejoignez le monde en tant que visiteur pour inviter un joueur. Les autres verront votre position en direct.</p>");
+        html.push_str("<button type=\"button\" class=\"mp-join-btn\" data-mp=\"join\">Rejoindre en visiteur</button></div>");
     }
-    html.push_str("<ul class=\"mp-rows\" role=\"listbox\" aria-label=\"Joueurs\">");
+    html.push_str("<ul class=\"mp-rows\" role=\"list\" aria-label=\"Joueurs\">");
+    if !view.join_offer && !view.rows.iter().any(|r| !r.me) && matches!(view.net, NetLine::Live(_))
+    {
+        html.push_str(r#"<li class="mp-empty"><strong>Aucun autre joueur en ligne</strong><span>Partagez le lien du monde avec un ami. Il pourra rejoindre la liste en visiteur.</span><button type="button" class="mp-copy" data-mp="copy">Copier le lien du monde</button></li>"#);
+    }
     for row in &view.rows {
         let mut class = String::from("mp-row");
         if row.me {
@@ -213,13 +223,21 @@ pub fn panel_markup(view: &PanelView) -> String {
         } else {
             "mp-dot"
         };
-        let tip = if row.me {
+        let tip = if !row.can_view {
             String::new()
         } else {
             format!(" title=\"{}\"", esc(HOVER_TIP))
         };
+        let id = esc(&row.id);
+        let mut actions = String::new();
+        if row.can_view {
+            actions.push_str(&format!(r#"<button type="button" class="mp-view" data-mp="view" data-peer="{id}" aria-label="Voir {} en vol" title="Voir en vol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>"#,esc(&row.label)));
+        }
+        if let Some(action) = row.action {
+            actions.push_str(&format!(r#"<button type="button" class="mp-primary" data-mp="duo" data-peer="{id}" aria-label="{action} · {}">{action}</button>"#,esc(&row.label)));
+        }
         html.push_str(&format!(
-            "<li class=\"{class}\" role=\"option\" tabindex=\"0\" aria-selected=\"{}\" data-mp-row=\"{}\"{tip}><span class=\"{dot_class}\" style=\"background:{}\"></span><span class=\"mp-text\"><span class=\"mp-name\">{}</span><span class=\"mp-state\">{}</span></span><span class=\"mp-dist\">{}</span></li>",
+            "<li class=\"{class}\" tabindex=\"0\" aria-current=\"{}\" data-mp-row=\"{}\"{tip}><span class=\"{dot_class}\" style=\"background:{}\"></span><span class=\"mp-text\"><span class=\"mp-name\">{}</span><span class=\"mp-state\">{}<span class=\"mp-dist\">{}</span></span></span>{actions}</li>",
             row.selected,
             esc(&row.id),
             row.colour,
@@ -229,6 +247,9 @@ pub fn panel_markup(view: &PanelView) -> String {
         ));
     }
     html.push_str("</ul><div class=\"mp-foot\">");
+    if view.rows.iter().any(|r| r.action.is_some()) {
+        html.push_str(r#"<p class="mp-instruction">Départ après acceptation. Chacun garde son allure et son effort.</p>"#);
+    }
     html.push_str(&format!(
         "<div class=\"mp-inv\"><div class=\"mp-inv-text\"><span id=\"mp-inv-title\" class=\"mp-inv-title\">Rester invisible</span><span class=\"mp-inv-sub\">{INVISIBLE_SUB}</span></div><button type=\"button\" class=\"mp-switch\" role=\"switch\" aria-checked=\"{}\" aria-labelledby=\"mp-inv-title\" data-mp=\"invisible\"><span class=\"mp-knob\"></span></button></div>",
         view.invisible
@@ -300,6 +321,8 @@ mod tests {
                     me: true,
                     selected: false,
                     dim: false,
+                    can_view: false,
+                    action: None,
                 },
                 RowView {
                     id: "x".into(),
@@ -310,6 +333,8 @@ mod tests {
                     me: false,
                     selected: true,
                     dim: false,
+                    can_view: false,
+                    action: None,
                 },
             ],
             join_offer: false,
@@ -324,9 +349,17 @@ mod tests {
         assert!(html.contains("aria-checked=\"true\""));
         assert!(html.contains(REPLAY_NOTE));
         assert!(html.contains("mp-dot is-dark"));
-        assert!(html.contains("Double-clic : rejoindre en vol"));
+        assert!(!html.contains("data-mp=\"duo\""));
         assert!(html.contains("Positions en direct · 5 par seconde"));
         assert!(!html.contains("Rejoindre</button>"));
+        let mut active = view.clone();
+        active.invisible = false;
+        active.rows[1].can_view = true;
+        active.rows[1].action = Some("Rejoindre");
+        let invite = panel_markup(&active);
+        assert!(invite.contains("Double-clic : rejoindre en vol"));
+        assert!(invite.contains(r#"data-mp="duo" data-peer="x""#));
+        assert!(invite.contains("Rejoindre · &lt;b&gt;Julien&lt;/b&gt;"));
         let offer = panel_markup(&PanelView {
             join_offer: true,
             ..view

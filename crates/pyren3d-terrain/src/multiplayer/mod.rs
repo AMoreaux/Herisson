@@ -21,6 +21,7 @@
 //! * [`view`]: body LOD, label rules, overlapping labels, fly-to framing;
 //! * [`ui`]: French texts and the panel markup.
 
+pub mod duo;
 pub mod emit;
 pub mod interp;
 pub mod packet;

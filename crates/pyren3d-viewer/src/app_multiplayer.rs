@@ -9,6 +9,9 @@
 //! ([`App::mp_tick`]) while `document.hidden` or when no frame came for a
 //! second.
 
+#[path = "app_multiplayer/duo.rs"]
+mod duo;
+use pyren3d_terrain::multiplayer::duo::{proposal, Duo, Kind};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -102,6 +105,8 @@ pub(super) struct MpState {
     invisible: bool,
     open: bool,
     selected: Option<String>,
+    duo: Option<Duo>,
+    next_invite: f64,
     bodies: HashMap<String, BodyAnim>,
     markers: Vec<(String, Element)>,
     flight: Option<PlayerFlight>,
@@ -142,6 +147,8 @@ impl MpState {
             invisible,
             open: false,
             selected: None,
+            duo: None,
+            next_invite: 0.,
             bodies: HashMap::new(),
             markers: Vec::new(),
             flight: None,
@@ -289,6 +296,8 @@ impl App {
         mp.identity_known = false;
         mp.tracked = false;
         mp.track_due = None;
+        mp.duo = None;
+        mp.selected = None;
         mp.roster.clear();
         mp.roster.me = None;
         mp.admission.reset();
@@ -446,6 +455,11 @@ impl App {
                     }
                 }
             }
+            "duo" => {
+                if let Some(payload) = value["payload"].as_str() {
+                    self.receive_duo(payload, now);
+                }
+            }
             "rate" => mp.regulator.rate_error(now),
             "presence" => {
                 let state = value
@@ -474,6 +488,7 @@ impl App {
             return;
         }
         if on {
+            self.mp.end_duo(now, true, "");
             // Immediate and first: the leave packet, then `untrack`.
             if let Some(id) = self.mp.me_id().filter(|_| self.mp.broadcasting()) {
                 page::js_send(&encode(&self.mp.emitter.leave(&id, now)));
@@ -509,6 +524,9 @@ impl App {
                     let on = !self.mp.invisible;
                     self.mp_set_invisible(on, now);
                 }
+                MpAction::RequestDuo(peer) => self.request_duo(peer, now),
+                MpAction::AcceptDuo => self.accept_duo(now),
+                MpAction::LeaveDuo => self.mp.end_duo(now, true, ""),
                 MpAction::Select(id) => self.mp.selected = id,
                 MpAction::Fly(id) => self.mp_fly_to(&id),
                 MpAction::Debug(json) => self.mp_debug(&json, now),
@@ -697,6 +715,7 @@ impl App {
         for p in &mut self.mp.roster.players {
             p.interp.update(now, period);
         }
+        self.duo_frame(now);
         self.mp_bodies(dt_ms, now);
         self.mp_markers(view_proj, now);
         self.mp_paint(now);
@@ -964,13 +983,16 @@ impl App {
             || mp.roster.offline_since.is_some()
         {
             Some(pill_text(Pill::Offline))
+        } else if mp.request.is_none() {
+            Some("Courir ensemble".to_string())
         } else if mp.invisible {
             Some(pill_text(Pill::Invisible(n)))
         } else {
-            Some(pill_text(Pill::Online(n)))
+            Some(pill_text(Pill::Online(
+                n + usize::from(mp.subscribed && mp.roster.me.is_some()),
+            )))
         };
         page::paint_pill(pill.as_deref(), mp.open && pill.is_some());
-        let eye = v3(self.camera.position);
         let full = mp.roster.active_broadcasters(now) >= MAX_BROADCASTERS;
         let offline = mp.roster.offline_since.is_some();
         let local = self.mp_local_sample();
@@ -997,6 +1019,8 @@ impl App {
                 me: true,
                 selected: false,
                 dim: false,
+                action: None,
+                can_view: false,
             });
         }
         let with_distance: Vec<_> = mp
@@ -1007,10 +1031,11 @@ impl App {
                 let d = p
                     .shown()
                     .filter(|_| p.has_position())
-                    .map(|s| distance(eye, [s.x, self.mp_ground(s.x, s.y), s.y]));
+                    .map(|s| (s.x - local.x).hypot(s.y - local.y));
                 (p, d)
             })
             .collect();
+        let protected = self.duo_protected();
         for i in order(&with_distance) {
             let (p, d) = with_distance[i];
             let state = p.state(now, full);
@@ -1033,6 +1058,16 @@ impl App {
                 me: false,
                 selected: mp.selected.as_deref() == Some(p.id.as_str()),
                 dim,
+                can_view: self.mode != CameraMode::Trail && !dim && d.is_some(),
+                action: if mp.available() && mp.duo.is_none() {
+                    proposal(local.mode, protected, state).map(|kind| match kind {
+                        Kind::Invite => "Inviter",
+                        _ if matches!(state, State::Live(PlayMode::TrailFree, _)) => "Rejoindre",
+                        _ => "Courir ensemble",
+                    })
+                } else {
+                    None
+                },
             });
         }
         let net = if mp.request.is_none() {
@@ -1074,7 +1109,14 @@ impl App {
             replay_note: replaying && mp.broadcasting(),
         };
         let open = mp.open && pill.is_some();
-        page::paint_panel(open, &panel_markup(&view));
+        page::paint_panel(
+            open,
+            &if open {
+                panel_markup(&view)
+            } else {
+                String::new()
+            },
+        );
         self.mp.rows_json = json_rows;
         self.mp_publish(now, net);
     }
@@ -1118,6 +1160,7 @@ impl App {
             "pill": page::pill_shown(),
             "net": net_text(net),
             "selected": mp.selected,
+            "duo":mp.duo.as_ref().map(|d|serde_json::json!({"peer":d.peer,"stage":format!("{:?}",d.stage)})),
             "meshes": mp.meshes,
             "impostors": mp.impostors,
             "drawCalls": mp.impostors.min(1) + mp.meshes

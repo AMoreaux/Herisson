@@ -148,6 +148,7 @@ const markup = () => `
   <div>${press("auto", "Auto")}${press("ask", "Me demander")}</div>
   ${press("pilot", "", 'id="rh-pilot"')}
   ${press("camera", "Changer de caméra · C")}
+  ${press("online", "Courir ensemble · P")}
   ${press("faune", "Carnet naturaliste · Maj+N")}
   ${press("full", "Interface détaillée")}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
@@ -578,6 +579,9 @@ function init() {
       case "camera":
         panel("");
         return window.pyren3dTrailSet({ toggleCamera: true });
+      case "online":
+        panel("");
+        return by("mp-toggle")?.click();
       case "faune":
         panel("");
         return window.openNaturalist();

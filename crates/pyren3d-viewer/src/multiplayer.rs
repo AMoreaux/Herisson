@@ -24,6 +24,9 @@ pub enum MpAction {
     /// « Rejoindre » (visitor).
     Join,
     ToggleInvisible,
+    RequestDuo(String),
+    AcceptDuo,
+    LeaveDuo,
     Select(Option<String>),
     /// Double-click or Enter on a row or a marker.
     Fly(String),
@@ -35,6 +38,7 @@ thread_local! {
     static ACTIONS: RefCell<Vec<MpAction>> = const { RefCell::new(Vec::new()) };
     static EVENTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static INFO: RefCell<String> = RefCell::new(String::from("{\"joined\":false}"));
+    static DUO_SIG: RefCell<(String,String)> = const { RefCell::new((String::new(),String::new())) };
     static PANEL_SIG: RefCell<String> = const { RefCell::new(String::new()) };
     static PILL: RefCell<String> = const { RefCell::new(String::new()) };
 }
@@ -199,6 +203,38 @@ pub fn js_send(json: &str) -> bool {
     call("send", &[json.into()]).and_then(|v| v.as_bool()) == Some(true)
 }
 
+pub fn duo_key() -> Option<String> {
+    call("duoKey", &[])?.as_string()
+}
+pub fn can_meet() -> bool {
+    call("canMeet", &[]).and_then(|v| v.as_bool()) == Some(true)
+}
+pub fn send_duo(signal: &pyren3d_terrain::multiplayer::duo::Signal) {
+    if let Ok(json) = serde_json::to_string(signal) {
+        let _ = call("duo", &[json.into()]);
+    }
+}
+// Keep the buttons in the DOM while distance, pace and countdown change.
+pub fn paint_duo(html: &str, detail: &str) {
+    DUO_SIG.with(|saved| {
+        let mut saved = saved.borrow_mut();
+        if saved.0 == html && saved.1 == detail {
+            return;
+        }
+        if let Some(el) = element("mp-duo") {
+            if saved.0 != html {
+                set_hidden(&el, html.is_empty());
+                el.set_inner_html(html);
+                saved.0 = html.to_string();
+            }
+            if let Ok(Some(state)) = el.query_selector(".mp-state") {
+                state.set_inner_html(detail);
+            }
+            saved.1 = detail.to_string();
+        }
+    });
+}
+
 pub fn js_set_leave(json: Option<&str>) {
     let _ = call("setLeave", &[json.map_or(JsValue::NULL, JsValue::from)]);
 }
@@ -275,6 +311,15 @@ pub fn paint_panel(open: bool, html: &str) {
     }
     let same = PANEL_SIG.with(|s| *s.borrow() == html);
     if !same {
+        // A live distance can change between pointerdown and click.
+        if panel
+            .query_selector("button:active")
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            return;
+        }
         // Keep the focused row focused across the rebuild.
         let focused = document()
             .and_then(|d| d.active_element())
@@ -284,7 +329,12 @@ pub fn paint_panel(open: bool, html: &str) {
                     .map(|id| format!("[data-mp-row=\"{}\"]", css_escape(&id)))
                     .or_else(|| {
                         e.get_attribute("data-mp")
-                            .map(|a| format!("[data-mp=\"{a}\"]"))
+                            .map(|a| match e.get_attribute("data-peer") {
+                                Some(id) => {
+                                    format!(r#"[data-mp="{a}"][data-peer="{}"]"#, css_escape(&id))
+                                }
+                                None => format!(r#"[data-mp="{a}"]"#),
+                            })
                     })
             });
         panel.set_inner_html(html);
@@ -435,6 +485,15 @@ fn blur_after_mouse(event: &MouseEvent, el: &Element) {
 /// Hooks the pill, the panel, the markers, the transport and the `window`
 /// functions.
 pub fn wire(document: &web_sys::Document) {
+    if window()
+        .and_then(|w| w.location().search().ok())
+        .and_then(|q| web_sys::UrlSearchParams::new_with_str(&q).ok())
+        .and_then(|p| p.get("ensemble"))
+        .as_deref()
+        == Some("1")
+    {
+        push(MpAction::TogglePanel);
+    }
     if let Some(pill) = document.get_element_by_id("mp-toggle") {
         let target = pill.clone();
         listen(&pill, "click", move |event: MouseEvent| {
@@ -443,12 +502,34 @@ pub fn wire(document: &web_sys::Document) {
             blur_after_mouse(&event, &target);
         });
     }
+    if let Some(banner) = document.get_element_by_id("mp-duo") {
+        listen(&banner, "click", |event: MouseEvent| {
+            if let Some(button) = closest(&event, "[data-duo]") {
+                match button.get_attribute("data-duo").as_deref() {
+                    Some("accept") => push(MpAction::AcceptDuo),
+                    Some("leave") => push(MpAction::LeaveDuo),
+                    _ => {}
+                }
+                blur_after_mouse(&event, &button);
+            }
+        });
+    }
     if let Some(panel) = document.get_element_by_id("mp-panel") {
         listen(&panel, "click", |event: MouseEvent| {
             if let Some(button) = closest(&event, "[data-mp]") {
                 event.prevent_default();
                 match button.get_attribute("data-mp").as_deref() {
                     Some("close") => push(MpAction::ClosePanel),
+                    Some("duo") => {
+                        if let Some(id) = button.get_attribute("data-peer") {
+                            push(MpAction::RequestDuo(id))
+                        }
+                    }
+                    Some("view") => {
+                        if let Some(id) = button.get_attribute("data-peer") {
+                            push(MpAction::Fly(id))
+                        }
+                    }
                     Some("join") => push(MpAction::Join),
                     Some("invisible") => push(MpAction::ToggleInvisible),
                     _ => {}
@@ -463,6 +544,9 @@ pub fn wire(document: &web_sys::Document) {
             }
         });
         listen(&panel, "dblclick", |event: MouseEvent| {
+            if closest(&event, "button").is_some() {
+                return;
+            }
             if let Some(id) =
                 closest(&event, "[data-mp-row]").and_then(|r| r.get_attribute("data-mp-row"))
             {
@@ -471,6 +555,9 @@ pub fn wire(document: &web_sys::Document) {
             }
         });
         listen(&panel, "keydown", |event: KeyboardEvent| {
+            if closest(&event, "button").is_some() {
+                return;
+            }
             if event.code() != "Enter" && event.code() != "NumpadEnter" {
                 return;
             }
