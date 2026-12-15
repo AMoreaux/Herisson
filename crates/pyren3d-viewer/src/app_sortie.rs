@@ -1364,7 +1364,10 @@ impl App {
                 interrupted,
             },
         )
-        .map(|b| b.with_destination(self.dest.guide.bilan()))
+        .map(|mut b| {
+            b.wildlife = self.fauna.seen;
+            b.with_destination(self.dest.guide.bilan())
+        })
     }
 
     /// The run is over (X, the guard, leaving the Réaliste): its bilan

@@ -436,9 +436,6 @@ impl App {
 
     /// The tiles drawn this frame (called after the LOD selection).
     pub(super) fn trail_note_drawn(&mut self, drawn: &[TileId]) {
-        if self.mode != CameraMode::Trail {
-            return;
-        }
         let mut keys: Vec<(u32, u32, u32)> = drawn.iter().map(|t| (t.level, t.x, t.y)).collect();
         keys.sort_unstable();
         self.trail.drawn = keys;
@@ -3106,7 +3103,7 @@ impl App {
 
 /// Height of the drawn terrain mesh under `(x, y)`: the finest drawn tile
 /// with the same triangles as the GPU (`mesh_height`), else the DEM.
-fn drawn_ground(
+pub(super) fn drawn_ground(
     layout: &QuadtreeLayout,
     heights: &HashMap<TileId, Vec<u16>>,
     drawn: &[(u32, u32, u32)],

@@ -14,3 +14,11 @@ the README.
 Open-Meteo requires attribution wherever a value shows (US-30): « Données
 météo : Open-Meteo.com (CC BY 4.0) », linked, in the Météo block of
 Habillage, under the Réaliste weather pill and in the credits line.
+
+## Carnet naturaliste · sons
+
+Enregistrements de Wikimedia Commons, convertis en MP3 mono avec filtre passe-haut et fondu. Les adaptations audio restent sous les licences indiquées.
+
+* [2006, Murmeldjur BHW 2006](https://commons.wikimedia.org/wiki/File:2006,_Murmeldjur_BHW_2006.ogg), Holger.Ellgaard, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Extrait des 2,45 premières secondes dans `faune/marmotte.mp3`.
+* [Mudchute cow 1](https://commons.wikimedia.org/wiki/File:Mudchute_cow_1.ogg), Secretlondon, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), `faune/vache.mp3`.
+* [Sheep bleat](https://commons.wikimedia.org/wiki/File:Sheep_bleat.ogg), Eviatar Bach, [CC0](https://creativecommons.org/publicdomain/zero/1.0/), `faune/mouton.mp3`.

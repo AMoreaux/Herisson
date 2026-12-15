@@ -85,6 +85,8 @@ mod app_ravitaillement;
 #[path = "app_trails.rs"]
 mod app_trails;
 // « Hydratation » (US-29): water points in the Réaliste.
+#[path = "app_fauna.rs"]
+mod app_fauna;
 #[path = "app_vegetation.rs"]
 mod app_vegetation;
 #[path = "app_water.rs"]
@@ -184,6 +186,7 @@ struct App {
     /// Refuges, gîtes and cabanes: markers and card (US-20).
     refuge_state: RefugeState,
     /// Trees, blocks, scree and névés (US-21).
+    fauna: app_fauna::Fauna,
     vegetation: VegetationState,
     /// The Trail mode: runner, replay, free run, chase camera (US-22).
     trail: TrailModeState,
@@ -322,6 +325,7 @@ async fn boot() -> Result<(), String> {
         }
     }
     let app = App {
+        fauna: app_fauna::Fauna::new(&layout.projection),
         canvas,
         gpu,
         layout,
@@ -1132,6 +1136,7 @@ impl App {
             return;
         }
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
+        self.fauna_frame(view_proj, dt);
         let meshes: Vec<(TileId, &GpuMesh)> = selected
             .iter()
             .filter_map(|id| self.meshes.get(id).map(|mesh| (*id, mesh)))

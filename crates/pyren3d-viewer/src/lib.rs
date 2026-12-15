@@ -15,6 +15,8 @@ mod backend;
 #[cfg(target_arch = "wasm32")]
 mod discover;
 #[cfg(target_arch = "wasm32")]
+mod fauna_gpu;
+#[cfg(target_arch = "wasm32")]
 mod gpu;
 #[cfg(target_arch = "wasm32")]
 mod lighting;

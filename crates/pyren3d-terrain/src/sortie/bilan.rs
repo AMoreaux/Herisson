@@ -244,6 +244,8 @@ pub struct VsEstimate {
 /// The stored bilan (one `localStorage` slot).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoredBilan {
+    #[serde(default)]
+    pub wildlife: [u32; 7],
     pub version: u32,
     /// « Terminée » or « Interrompue ».
     pub interrupted: bool,
@@ -500,6 +502,7 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         }
     });
     Some(StoredBilan {
+        wildlife: [0; 7],
         version: STORED_VERSION,
         interrupted: ctx.interrupted,
         name: ctx.name.clone(),
