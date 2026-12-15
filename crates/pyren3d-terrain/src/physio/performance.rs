@@ -40,6 +40,8 @@ pub struct Load {
     pub poles_cost: f64,
     pub leg_relief: f64,
     pub using_poles: bool,
+    /// Instantaneous speed change versus level 3 at identical fatigue.
+    pub skill_speed_delta: Option<f64>,
 }
 
 impl Load {
@@ -74,7 +76,77 @@ impl Realiste {
         ((self.state.moving_s - 900.) / 9900.).clamp(0., 1.)
     }
 
+    /// Gameplay calibration for distance covered at equal metabolic power.
+    /// General endurance matters late, local endurance only on its slope.
+    /// Heat, digestion and incomplete recovery can only slow the runner.
+    fn stride_delta(&self, at: Conditions, using_poles: bool, skills: Aptitudes) -> f64 {
+        let b = Aptitudes::bias;
+        let q = self.fatigue;
+        let up = (at.slope / 0.20).clamp(0., 1.);
+        let down = (-at.slope / 0.18).clamp(0., 1.);
+        let technical = ((at.m_tech - 1.) / 0.7).clamp(0., 1.);
+        let elevation = (at.altitude_m / 3000.).clamp(0., 1.);
+        let slope = (0.145 * up * b(skills.climb) + 0.13 * down * b(skills.descent))
+            * (0.78 + 0.55 * q.legs);
+        let poles = if using_poles {
+            0.05 * (up + down) * (1. - 0.8 * q.arms) * b(skills.poles)
+        } else {
+            0.
+        };
+        let terrain = 0.07 * technical * b(skills.technique);
+        let altitude = 0.05 * elevation * b(skills.altitude);
+        let endurance = 0.11 * self.duration_load() * b(skills.endurance);
+        let gut = 0.15 * q.gut * (1. - 0.75 * b(skills.digestion));
+        let heat = if self
+            .thermal
+            .as_ref()
+            .is_some_and(|t| t.state() == ThermalState::Chaud)
+            || self
+                .mods
+                .apparent_c
+                .is_some_and(|t| t > self.engine.params.fc_chaleur.seuil_ressenti_c)
+        {
+            0.10 * q.thermal * (1. - 0.75 * b(skills.heat))
+        } else {
+            0.
+        };
+        let recovery = 0.105 * (1. - self.state.souffle) * (1. - 0.75 * b(skills.recovery));
+        // Saturate smoothly so stacking specialities cannot erase the
+        // physical costs of a steep, hot, technical high-altitude course.
+        let sum = slope + poles + terrain + altitude + endurance - gut - heat - recovery;
+        const MAX: f64 = 0.24;
+        MAX * (sum / MAX).tanh()
+    }
+
     pub(super) fn performance(&self, effort: Effort, at: Conditions, mods: &mut Modifiers) -> Load {
+        self.performance_for(effort, at, mods, self.skills())
+    }
+
+    /// Probe only. Account for all ceilings and the same pre-step state.
+    pub(super) fn reference_speed(
+        &self,
+        effort: Effort,
+        at: Conditions,
+        mut mods: Modifiers,
+    ) -> Option<f64> {
+        if !at.moving || self.control.intensity.is_none() || self.skills() == Aptitudes::default() {
+            return None;
+        }
+        let load = self.performance_for(effort, at, &mut mods, Aptitudes::default());
+        let v = self
+            .engine
+            .instant(&self.state, load.demand(), at, &mods)
+            .speed_mps;
+        (v > 0.).then_some(v)
+    }
+
+    fn performance_for(
+        &self,
+        effort: Effort,
+        at: Conditions,
+        mods: &mut Modifiers,
+        skills: Aptitudes,
+    ) -> Load {
         let f = effort.vo2r;
         let mut l = Load {
             moving: at.moving,
@@ -84,17 +156,16 @@ impl Realiste {
         if self.control.intensity.is_none() {
             return l;
         }
-        let skills = self.skills();
         let b = Aptitudes::bias;
         mods.continuous_gait = true;
-        mods.recovery_bonus = 0.35 * b(skills.recovery);
+        mods.recovery_bonus = 0.55 * b(skills.recovery);
         if mods.recovery_bonus != 0. {
             mods.souffle_refill_scale =
                 Some(mods.souffle_refill_scale.unwrap_or(1.) * (1. + mods.recovery_bonus));
         }
         mods.altitude_relief = 0.25 * b(skills.altitude);
         mods.heat_relief = 0.25 * b(skills.heat);
-        mods.endurance_relief = 0.25 * b(skills.endurance) * self.duration_load();
+        mods.endurance_relief = 0.35 * b(skills.endurance) * self.duration_load();
         if !at.moving {
             return l;
         }
@@ -110,6 +181,11 @@ impl Realiste {
                 .gear
                 .as_ref()
                 .is_some_and(|g| g.equip.batons && !g.equip.piolet && g.sac.batons.emporte);
+        mods.stride_delta = self.stride_delta(at, l.using_poles, skills);
+        // Skill still matters when power exceeds the terrain speed limit.
+        // Braking can only lower this limit, and never changes gear rules.
+        mods.braking = down
+            * (0.08 * (1. - b(skills.descent)) + 0.04 * (tech / 0.7) * (1. - b(skills.technique)));
         if l.using_poles {
             // Swinging on the flat costs a little. Tired arms progressively
             // lose leverage. The mass is already included even when stowed.
@@ -151,8 +227,8 @@ impl Realiste {
         let l = self.last_load;
         let skills = self.skills();
         let b = Aptitudes::bias;
-        let long = 1. - 0.25 * b(skills.endurance) * self.duration_load();
-        let recover = 1. + 0.35 * b(skills.recovery);
+        let long = 1. - 0.35 * b(skills.endurance) * self.duration_load();
+        let recover = 1. + 0.55 * b(skills.recovery);
         let air = 1. - 0.25 * b(skills.altitude) * ((1. - r.vo2max_ratio) / 0.20).clamp(0., 1.);
         let f = if at.moving { r.vo2r } else { 0. };
         let up = (at.slope / 0.2).clamp(0., 1.);
@@ -298,6 +374,13 @@ mod tests {
             let weak = trial(1);
             let neutral = trial(3);
             let strong = trial(5);
+            let levels = [weak, trial(2), neutral, trial(4), strong];
+            println!("{key} speed m/s: {:?}", levels.map(|v| v.1));
+            assert!(
+                levels.windows(2).all(|p| p[0].1 < p[1].1),
+                "{key}: {levels:?}"
+            );
+            assert!(strong.1 > 1.05 * weak.1, "{key}: {levels:?}");
             assert!(
                 weak.0 > neutral.0 && neutral.0 > strong.0,
                 "{key} load: {weak:?} {neutral:?} {strong:?}"
@@ -346,6 +429,48 @@ mod tests {
                 last = v;
             }
         }
+    }
+
+    #[test]
+    fn steep_descent_rewards_control_and_never_raises_gear_limits() {
+        let step = input(-0.2);
+        let mut last = 0.;
+        for level in 1..=5 {
+            let mut r = athlete_run("descent", level);
+            r.control.set_intensity(100);
+            let read = r.step(step).readout;
+            assert!(read.descent_capped);
+            assert!(
+                read.speed_mps > last
+                    && read.speed_mps <= r.engine.params.descent_cap_mps / step.at.m_tech
+            );
+            last = read.speed_mps;
+            r.mods.v_max_mps = Some(0.65);
+            r.mods.walk_only = true;
+            let slow = r.step(step).readout;
+            assert_eq!(slow.speed_mps, 0.65);
+            assert_eq!(slow.gait, crate::physio::model::GaitKind::Walk);
+            assert_eq!(r.last_load.skill_speed_delta.unwrap_or(0.), 0.);
+        }
+    }
+
+    #[test]
+    fn live_comparison_uses_identical_fatigue_without_advancing_the_runner() {
+        let step = input(0.13);
+        let mut strong = athlete_run("climb", 5);
+        for _ in 0..1800 {
+            strong.step(step);
+        }
+        let mut standard = strong.clone();
+        standard.profile.as_mut().unwrap().aptitudes = Aptitudes::default();
+        let benchmark = standard.step(step).readout;
+        let actual = strong.step(step).readout;
+        let gain = strong.last_load.skill_speed_delta.unwrap();
+        assert!(gain > 0.06);
+        assert_eq!(gain, actual.speed_mps / benchmark.speed_mps - 1.);
+        assert_eq!(strong.state.elapsed_s, 1801.);
+        assert_eq!(strong.state.elapsed_s, standard.state.elapsed_s);
+        assert_eq!(standard.last_load.skill_speed_delta, None);
     }
 
     fn runner(equipped: bool) -> Realiste {

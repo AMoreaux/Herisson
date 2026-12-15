@@ -342,6 +342,21 @@ is in `app_trail.rs`.
   These tuning assumptions apply equally to the race and its preview.
   Movement interpolates power between walking and running near the gait
   transition to avoid a speed drop when the running cost is higher.
+- **Speed calibration.** After the walk/run interpolation, skills change
+  distance per stride at equal power. Grade, leg load, technical footing,
+  use of poles, elevation and elapsed moving time weight the contributions.
+  A heavy stomach, heat strain and depleted breath impose penalties that
+  better skills can mitigate. The combined stride change saturates at ±24%.
+  The limit applies to this term alone. The engine still models altered
+  metabolic cost, VO₂max and fatigue. Braking on descents can reduce the
+  terrain ceiling. Equipment limits and walking caps still apply last.
+  The 12 km climb at 12% and 65% intensity targets a 12–20% time reduction
+  between climbing levels 1 and 5, a game balance choice.
+- **Effet des aptitudes sur la vitesse** compares the current step with a
+  second calculation at level 3 for all nine skills. Both use the same
+  starting fatigue, reserves, intensity, terrain, weather and equipment.
+  This isolates instantaneous impact. The comparison never advances time
+  and excludes cumulative differences from earlier in the run.
 - **Profile storage** includes `aptitudes` in the local profile and the
   consented account row. Migration `20261215190000_aptitudes_trail.sql`
   adds the optional extension with neutral defaults. If the account table

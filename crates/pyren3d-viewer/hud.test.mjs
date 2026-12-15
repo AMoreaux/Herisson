@@ -77,11 +77,17 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
   assert.match(html,/18 % de charge en moins/);
   assert.match(html,/Range les bâtons/);
   assert.doesNotMatch(html,/NaN|undefined/);
+  d.load.skill_speed_delta=.085;
+  assert.match(effortMarkup(d),/rh-good">\+8,5 %/);
+  d.load.skill_speed_delta=-.042;
+  assert.match(effortMarkup(d),/rh-tax">−4,2 %/);
+  d.load.skill_speed_delta=0;
+  assert.match(effortMarkup(d),/Effet des aptitudes sur la vitesse.*>0 %/s);
   d.load.moving=false;
   d.load.using_poles=false;
   const stopped=effortMarkup(d);
   assert.match(stopped,/Récupération/);
-  assert.doesNotMatch(stopped,/Effort cardiaque|Coût \+|charge en moins/);
+  assert.doesNotMatch(stopped,/Effort cardiaque|Coût \+|charge en moins|Effet des aptitudes/);
 });
 test("effort has a pre-start state",()=>{
   assert.match(effortMarkup({waiting:true}),/départ/);

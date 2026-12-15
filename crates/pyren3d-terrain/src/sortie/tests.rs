@@ -1139,6 +1139,11 @@ fn same_runner_on_a_sustained_climb_at_three_levels() {
     let neutral = race(3);
     let strong = race(5);
     println!("12 km +1440 m at 65%: 1/5 {weak:?}, 3/5 {neutral:?}, 5/5 {strong:?}");
-    assert!(weak.0 > neutral.0 && neutral.0 > strong.0);
+    let times = [weak, race(2), neutral, race(4), strong];
+    println!("climb times and leg loads: {times:?}");
+    assert!(times.windows(2).all(|t| t[0].0 > t[1].0 && t[0].1 > t[1].1));
+    // Keep an appreciable difference without turning this into a shortcut.
+    let spread = f64::from(weak.0 - strong.0) / f64::from(weak.0);
+    assert!((0.12..=0.20).contains(&spread), "{spread}");
     assert!(weak.1 > neutral.1 && neutral.1 > strong.1);
 }

@@ -712,11 +712,13 @@ impl Realiste {
             at.moving = false;
         }
         let mut mods = self.mods_now();
+        let reference = self.reference_speed(effort, at, mods);
         self.last_load = self.performance(effort, at, &mut mods);
         let effort = self.last_load.demand();
         let readout = self
             .engine
             .step(&mut self.state, effort, at, &mods, input.dt);
+        self.last_load.skill_speed_delta = reference.map(|v| readout.speed_mps / v - 1.);
         let zone = if self.control.intensity.is_some() {
             readout.zone
         } else {

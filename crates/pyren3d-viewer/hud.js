@@ -913,6 +913,15 @@ function effortHint(d) {
   return "L’effort suit ta fréquence cardiaque, entre repos et maximum.";
 }
 
+function skillComparison(change) {
+  if (!Number.isFinite(change)) return "";
+  const neutral = Math.abs(change) < 0.0005;
+  const tone = neutral ? "" : change > 0 ? "rh-good" : "rh-tax";
+  return `<div class="rh-between rh-caption"><b>Effet des aptitudes sur la vitesse</b>
+    <strong class="${tone}">${neutral ? "0 %" : signed(change, "%")}</strong></div>
+    <small>Comparaison avec 3/5 partout, à intensité et fatigue identiques.</small>`;
+}
+
 export function effortMarkup(d) {
   if (d.waiting) return "<p>Les premières données apparaîtront dès le départ.</p>";
   const l = d.load;
@@ -944,6 +953,7 @@ export function effortMarkup(d) {
         : "Bâtons rangés · poids toujours porté";
   return `<div class="rh-between rh-vitals"><strong>${pct(d.effort)}</strong><span>${num(d.hr)} bpm<small>Repos ${num(d.rest)} · Max ${num(d.max)}</small></span><b>${num(d.speed, 1)} km/h</b></div>
     <p class="rh-tip">${esc(hint)}</p>
+    ${l.moving ? skillComparison(l.skill_speed_delta) : ""}
     ${
       l.moving
         ? `<div class="rh-between rh-caption"><b>Effort cardiaque</b><span>Base ${pct(l.base, 1)}</span></div>

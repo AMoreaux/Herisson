@@ -1,4 +1,4 @@
-//! Self-assessed trail skills. Level 3 reproduces the original calibration.
+//! Self-assessed trail skills. Level 3 is the reference for each ability.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -42,37 +42,37 @@ impl Aptitudes {
             (
                 "climb",
                 "Endurance en montée",
-                "Limite la fatigue des jambes dans les côtes.",
+                "Améliore la vitesse en côte et retarde la fatigue des jambes.",
                 self.climb,
             ),
             (
                 "descent",
                 "Endurance en descente",
-                "Réduit l’usure musculaire au freinage.",
+                "Améliore la vitesse en descente et réduit l’usure au freinage.",
                 self.descent,
             ),
             (
                 "technique",
                 "Technique de terrain",
-                "Économise les jambes et le mental sur sol difficile.",
+                "Améliore la vitesse et la concentration sur sol difficile.",
                 self.technique,
             ),
             (
                 "poles",
                 "Maîtrise des bâtons",
-                "Améliore les appuis et préserve les bras.",
+                "Améliore la progression en pente avec les bâtons et préserve les bras.",
                 self.poles,
             ),
             (
                 "digestion",
                 "Tolérance digestive",
-                "Atténue la gêne après un ravitaillement important.",
+                "Limite le ralentissement après un ravitaillement important.",
                 self.digestion,
             ),
             (
                 "heat",
                 "Adaptation à la chaleur",
-                "Réduit la surcharge cardiaque et thermique par temps chaud.",
+                "Préserve l’allure et réduit la charge cardiaque par temps chaud.",
                 self.heat,
             ),
             (
@@ -84,7 +84,7 @@ impl Aptitudes {
             (
                 "endurance",
                 "Endurance longue durée",
-                "Ralentit la fatigue et la dérive cardiaque au fil des heures.",
+                "Aide à tenir l’allure et réduit la dérive cardiaque au fil des heures.",
                 self.endurance,
             ),
             (
