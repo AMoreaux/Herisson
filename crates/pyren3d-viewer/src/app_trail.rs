@@ -236,6 +236,7 @@ pub(super) struct TrailModeState {
     pub sub: SubMode,
     pub(super) previous: CameraMode,
     pub(super) rig: Option<Rig>,
+    wardrobe: Option<crate::outfit::Wardrobe>,
     pub(super) asset_requested: bool,
     pub(super) asset_error: Option<String>,
     /// Active track of the Rejeu.
@@ -306,6 +307,7 @@ impl TrailModeState {
             previous: CameraMode::Flight,
             eye_pitch: None,
             rig: None,
+            wardrobe: None,
             asset_requested: false,
             asset_error: None,
             track_id: None,
@@ -1994,6 +1996,7 @@ impl App {
                 let lod0 = mesh("Mannequin").or(glb.meshes.first());
                 let lod1 = mesh("Mannequin_LOD1").or(lod0);
                 if let (Some(lod0), Some(lod1)) = (lod0, lod1) {
+                    self.trail.wardrobe = crate::outfit::Wardrobe::new(&rig, lod0);
                     let v0 = runner_gpu::vertices(lod0);
                     let v1 = runner_gpu::vertices(lod1);
                     self.gpu
@@ -2564,11 +2567,11 @@ impl App {
             let gz = (height(x, z + e) - height(x, z - e)) / (2.0 * e);
             Vec3::new(-gx, 1.0, -gz).normalize()
         };
+        let ground = |mx: f32, mz: f32| {
+            let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
+            (height(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
+        };
         if st.ik > 0.0 && st.swim.blend < 1.0 {
-            let ground = |mx: f32, mz: f32| {
-                let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
-                (height(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
-            };
             let normal = |mx: f32, mz: f32| {
                 let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
                 inverse.transform_vector3(normal_at(w.x, w.z)).normalize()
@@ -2579,6 +2582,18 @@ impl App {
         let mut joints = [[0.0f32; 16]; MAX_JOINTS];
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
             *slot = m;
+        }
+        if let Some(wardrobe) = &mut st.wardrobe {
+            let look = match st.sub {
+                SubMode::Replay => crate::outfit::Outfit::default(),
+                SubMode::FreeRun => crate::sac::outfit(),
+                SubMode::Realistic => st.physio.as_ref().map_or_else(crate::sac::outfit, |p| {
+                    crate::outfit::Outfit::current(&p.run.rt, st.swim.blend > 0.1)
+                }),
+            };
+            if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
+                self.gpu.dress_runner(&mesh);
+            }
         }
         let tee = match st.sub {
             SubMode::Replay => self

@@ -3,6 +3,8 @@
 //! The wasm entry point is compiled only for `wasm32-unknown-unknown`. A native
 //! `cargo test --workspace` therefore does not build the GPU stack.
 
+#[cfg(any(target_arch = "wasm32", test))]
+mod outfit;
 mod project;
 mod shadow_fit;
 

@@ -449,6 +449,11 @@ pub fn current() -> Sac {
     st(|s| s.sac.clone())
 }
 
+/// Discovery uses the prepared kit, without copying inventory strings per frame.
+pub fn outfit() -> crate::outfit::Outfit {
+    st(|s| crate::outfit::Outfit::prepared(&s.sac, &s.materiel))
+}
+
 /// Changes whenever the Sac does.
 pub fn version() -> u64 {
     st(|s| s.version)
