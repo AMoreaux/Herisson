@@ -971,6 +971,13 @@ fn action(name: &str, value: Option<String>) {
             }
             apply_tab();
         }
+        "activity-prefill" => {
+            // Leave an existing profile or unsaved edits in the comparison view.
+            read_fields();
+            if st(|s| s.tab == "coros" && s.import_from.is_none() && s.draft == Draft::default()) {
+                apply_activity(value, false);
+            }
+        }
         "activity-apply" => apply_activity(value, false),
         "activity-sync" => apply_activity(value, true),
         "neutral" => {

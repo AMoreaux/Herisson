@@ -9,6 +9,7 @@ import {
   parseResponse,
 } from "../../supabase/functions/_shared/coros/data.js";
 import { register } from "./coros-client.js";
+import { selectActivityRow } from "./coros.js";
 
 const sport = (id, type = 102, duration = "2:35:10") =>
   "1. Trail Run\n   Duration: " +
@@ -111,4 +112,43 @@ test("refuse unexpected issuers and writes before transmitting any credentials",
     /non autorisée/,
   );
   assert.equal(mock.mock.callCount(), 1);
+});
+
+test("COROS selects all nine supported values, including estimates and populated fields", async () => {
+  const sample = lapSummary(lapData);
+  const rows = suggestions({
+    user: "Weight: 68.5 kg\nBirthday: 1996-02-01 (Age: 30)",
+    fitness: "VO2max: 51\nThreshold Pace: 4:12 /km",
+    rest: "2026-10-12: 55 bpm",
+    laps: [sample, sample, sample],
+    runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
+  });
+  assert.equal(rows.length, 9);
+  for (const row of rows) {
+    for (const old of ["", "3"]) {
+      const field = { ...row };
+      selectActivityRow(field, old, "coros", null);
+      assert.equal(field.selected, true, field.key);
+    }
+  }
+});
+
+test("saved choices, unchecked values and edits take precedence over COROS defaults", async () => {
+  for (const fields of [[], ["mass"]]) {
+    const row = { key: "hrmax", estimate: true };
+    selectActivityRow(row, "183", "coros", fields);
+    assert.equal(row.selected, false);
+  }
+  const row = { key: "climb", estimate: true };
+  selectActivityRow(row, "3", "coros", ["climb"]);
+  assert.equal(row.selected, true);
+  row.selected = false;
+  selectActivityRow(row, "3", "coros", null);
+  assert.equal(row.selected, false);
+  row.selected = true;
+  selectActivityRow(row, "4", "coros", null);
+  assert.equal(row.selected, false);
+  const strava = { key: "climb", estimate: true };
+  selectActivityRow(strava, "3", "strava", null);
+  assert.equal(strava.selected, false);
 });
