@@ -241,7 +241,7 @@ export const TOUR_KEY = "pyrenees3d.tour.vue";
 
 const steps = [
   ["Explorez la 3D", "Glissez pour explorer, zoomez à la molette et tournez au clic droit. En Réaliste, cliquez sur un sommet puis sur « Aller ici » pour le rejoindre.",
-    '#mode-switch [data-mode="carte"]', "#nav-tools"],
+    '#mode-switch [data-mode="vol"]', "#nav-tools"],
   ["209 itinéraires", "Ouvrez Découvrir. Choisissez un refuge ou un parking, puis filtrez par durée, niveau et matériel. Importez vos GPX dans Traces · Photos.",
     "#discover-toggle", "#traces-toggle"],
   ["Profil et Sac", "Renseignez votre VO₂max et votre fréquence cardiaque dans Profil. Appuyez sur O pour ouvrir le Sac et choisir eau, vêtements, crampons et ravitaillement parmi 26 références.",
@@ -432,13 +432,13 @@ function wire() {
     e.preventDefault();
     setWelcome(false);
   });
-  // Leaving the map (another mode) or opening Découvrir ends the welcome:
-  // its gestures are those of the Carte, and it never sits on the panel.
+  // Leaving Vol (another mode) or opening Découvrir ends the welcome:
+  // its gestures are those of Vol, and it never sits on the panel.
   const follow = () => {
     if (!welcomeVisible()) return;
     const mode = document.body.dataset.mode;
     const disc = document.getElementById("discover-panel");
-    if ((mode && mode !== "carte") || (disc && !disc.hidden)) setWelcome(false);
+    if ((mode && mode !== "vol") || (disc && !disc.hidden)) setWelcome(false);
   };
   const obs = new MutationObserver(follow);
   obs.observe(document.body, { attributes: true, attributeFilter: ["data-mode"] });

@@ -90,6 +90,7 @@ pub enum TrailKey {
     /// + / − (both): camera distance.
     ZoomIn,
     ZoomOut,
+    ToggleCamera,
     /// F, H, E, Q, C, brackets: pill « Indisponible en mode Trail ». The
     /// digits 1 to 4 choose a mode, like the mode bar (US-33, P1-2).
     Unavailable,
@@ -114,6 +115,7 @@ pub fn trail_key(code: &str, sub: SubMode) -> Option<TrailKey> {
     let realistic = sub == SubMode::Realistic;
     Some(match code {
         "KeyB" => TrailKey::ToggleSubMode,
+        "KeyC" => TrailKey::ToggleCamera,
         "Equal" | "NumpadAdd" => TrailKey::ZoomIn,
         "Minus" | "NumpadSubtract" => TrailKey::ZoomOut,
         "Space" if replay => TrailKey::PlayPause,
@@ -137,9 +139,7 @@ pub fn trail_key(code: &str, sub: SubMode) -> Option<TrailKey> {
         }
         // Space, E, Q and C have no effect in Course libre (no jump).
         "Space" => return None,
-        "KeyF" | "KeyH" | "KeyE" | "KeyQ" | "KeyC" | "BracketLeft" | "BracketRight" => {
-            TrailKey::Unavailable
-        }
+        "KeyF" | "KeyH" | "KeyE" | "KeyQ" | "BracketLeft" | "BracketRight" => TrailKey::Unavailable,
         _ => return None,
     })
 }
@@ -223,8 +223,9 @@ mod tests {
         assert_eq!(trail_key("KeyI", FreeRun), Some(TrailKey::ToggleSnap));
         assert_eq!(trail_key("KeyI", Replay), None);
         assert_eq!(trail_key("Equal", Replay), Some(TrailKey::ZoomIn));
+        assert_eq!(trail_key("KeyC", FreeRun), Some(TrailKey::ToggleCamera));
         assert_eq!(trail_key("Minus", FreeRun), Some(TrailKey::ZoomOut));
-        for code in ["KeyF", "KeyH", "KeyE", "KeyQ", "KeyC", "BracketLeft"] {
+        for code in ["KeyF", "KeyH", "KeyE", "KeyQ", "BracketLeft"] {
             assert_eq!(
                 trail_key(code, FreeRun),
                 Some(TrailKey::Unavailable),

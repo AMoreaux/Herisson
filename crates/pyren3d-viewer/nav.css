@@ -156,25 +156,10 @@ body:has(#photo-card:not([hidden])) #nav-tools {
   display: none;
 }
 
-body[data-mode="carte"] p.help-carte,
-body[data-mode="vol"] p.help-vol,
-body[data-mode="sol"] p.help-sol {
-  display: block;
-}
-
-body[data-mode="carte"] dl.help-carte,
-body[data-mode="vol"] dl.help-vol,
-body[data-mode="sol"] dl.help-sol {
-  display: grid;
-}
-
-body[data-mode="carte"] #viewport {
-  cursor: grab;
-}
-
-body[data-mode="carte"] #viewport:active {
-  cursor: grabbing;
-}
+body[data-mode="vol"] p.help-vol { display: block; }
+body[data-mode="vol"] dl.help-vol { display: grid; }
+body[data-mode="vol"] #viewport { cursor: grab; }
+body[data-mode="vol"] #viewport:active { cursor: grabbing; }
 
 @media (prefers-reduced-motion: reduce) {
   #nav-tools {

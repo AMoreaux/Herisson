@@ -162,14 +162,19 @@ impl CameraMode {
         }
     }
 
-    /// Next mode for `G`: Carte → Vol → Au sol → Trail → Carte, the order
-    /// of the segments in the selector (decision 22).
+    /// Old saved cameras and remote peers can still name Carte or Au sol.
+    /// Only Vol and Trail are selectable in the viewer.
+    pub fn view(self) -> Self {
+        match self {
+            Self::Map | Self::Flight => Self::Flight,
+            Self::Ground | Self::Trail => Self::Trail,
+        }
+    }
+
     pub fn next(self) -> Self {
         match self {
-            CameraMode::Map => CameraMode::Flight,
-            CameraMode::Flight => CameraMode::Ground,
-            CameraMode::Ground => CameraMode::Trail,
-            CameraMode::Trail => CameraMode::Map,
+            Self::Map | Self::Flight => Self::Trail,
+            Self::Ground | Self::Trail => Self::Flight,
         }
     }
 }
@@ -182,10 +187,7 @@ pub enum ModeCommand {
     Set(CameraMode),
 }
 
-/// Physical mode keys: `G` cycles; the digits follow the order of the mode
-/// bar (US-33, P1-2): `1` is the map, `2` flight, `3` ground, `4` the Trail.
-/// These are positions, so the AZERTY `&` / `é` / `"` / `'` keys (unshifted
-/// top row) work too.
+/// Physical keys work on AZERTY without holding Shift.
 pub fn mode_command(code: &str) -> Option<ModeCommand> {
     match code {
         "KeyG" => Some(ModeCommand::Cycle),
@@ -193,24 +195,17 @@ pub fn mode_command(code: &str) -> Option<ModeCommand> {
     }
 }
 
-/// The modes of the bottom bar, in its order (Carte, Vol, Au sol, Trail):
-/// the digit of a mode is its position, from 1.
-pub const MODE_BAR: [CameraMode; 4] = [
-    CameraMode::Map,
-    CameraMode::Flight,
-    CameraMode::Ground,
-    CameraMode::Trail,
-];
+pub const MODE_BAR: [CameraMode; 2] = [CameraMode::Flight, CameraMode::Trail];
 
-/// The digit key (1 to 4) of a mode, its position in the mode bar.
+/// The digit key (1 or 2) of a mode, its position in the mode bar.
 pub fn mode_digit(mode: CameraMode) -> u8 {
     MODE_BAR
         .iter()
-        .position(|m| *m == mode)
+        .position(|m| *m == mode.view())
         .map_or(0, |i| i as u8 + 1)
 }
 
-/// The mode of `Digit1`…`Digit4` (top row or numeric keypad).
+/// The mode of `Digit1` and `Digit2` (top row or numeric keypad).
 pub fn mode_digit_target(code: &str) -> Option<CameraMode> {
     let digit = code
         .strip_prefix("Digit")
@@ -223,7 +218,7 @@ pub fn mode_digit_target(code: &str) -> Option<CameraMode> {
 pub fn apply_mode_command(current: CameraMode, command: ModeCommand) -> CameraMode {
     match command {
         ModeCommand::Cycle => current.next(),
-        ModeCommand::Set(mode) => mode,
+        ModeCommand::Set(mode) => mode.view(),
     }
 }
 
@@ -1036,7 +1031,7 @@ mod tests {
     #[test]
     fn mode_digits_follow_the_bar() {
         let digits: Vec<u8> = MODE_BAR.iter().map(|m| mode_digit(*m)).collect();
-        assert_eq!(digits, vec![1, 2, 3, 4]);
+        assert_eq!(digits, vec![1, 2]);
         for (i, mode) in MODE_BAR.iter().enumerate() {
             let code = format!("Digit{}", i + 1);
             assert_eq!(mode_digit_target(&code), Some(*mode));
@@ -1044,49 +1039,42 @@ mod tests {
         }
     }
 
-    /// US-16 replaced the two-way toggle by a three-way cycle (Carte → Vol →
-    /// Au sol → Carte), US-22 added the Trail; US-33 (P1-2) aligned the
-    /// digits with the mode bar: 1 Carte, 2 Vol, 3 Au sol, 4 Trail.
     #[test]
     fn mode_keys_are_physical() {
+        use CameraMode::*;
         assert_eq!(mode_command("KeyG"), Some(ModeCommand::Cycle));
-        assert_eq!(
-            mode_command("Digit1"),
-            Some(ModeCommand::Set(CameraMode::Map))
-        );
-        assert_eq!(
-            mode_command("Numpad2"),
-            Some(ModeCommand::Set(CameraMode::Flight))
-        );
-        assert_eq!(
-            mode_command("Digit3"),
-            Some(ModeCommand::Set(CameraMode::Ground))
-        );
-        assert_eq!(
-            mode_command("Digit4"),
-            Some(ModeCommand::Set(CameraMode::Trail))
-        );
-        assert_eq!(mode_command("g"), None);
-        assert_eq!(mode_command("KeyW"), None);
-        assert_eq!(mode_command("Digit5"), None);
-        assert_eq!(mode_command("Digit0"), None);
-        assert_eq!(mode_command("Numpad5"), None);
-        assert_eq!(mode_command("NumpadAdd"), None);
-        let flight = apply_mode_command(CameraMode::Map, ModeCommand::Cycle);
-        assert_eq!(flight, CameraMode::Flight);
-        let ground = apply_mode_command(flight, ModeCommand::Cycle);
-        assert_eq!(ground, CameraMode::Ground);
-        // US-22 (decision 22): the cycle has four modes, Trail after Au sol.
-        let trail = apply_mode_command(ground, ModeCommand::Cycle);
-        assert_eq!(trail, CameraMode::Trail);
-        assert_eq!(
-            apply_mode_command(trail, ModeCommand::Cycle),
-            CameraMode::Map
-        );
-        assert_eq!(
-            apply_mode_command(ground, ModeCommand::Set(CameraMode::Ground)),
-            CameraMode::Ground
-        );
+        for (code, mode) in [
+            ("Digit1", Flight),
+            ("Numpad1", Flight),
+            ("Digit2", Trail),
+            ("Numpad2", Trail),
+        ] {
+            assert_eq!(mode_command(code), Some(ModeCommand::Set(mode)));
+        }
+        for code in [
+            "g",
+            "KeyW",
+            "Digit0",
+            "Digit3",
+            "Digit4",
+            "Digit5",
+            "Numpad3",
+            "Numpad4",
+            "Numpad5",
+            "NumpadAdd",
+        ] {
+            assert_eq!(mode_command(code), None);
+        }
+        for (old, current) in [
+            (Map, Flight),
+            (Ground, Trail),
+            (Flight, Flight),
+            (Trail, Trail),
+        ] {
+            assert_eq!(apply_mode_command(Flight, ModeCommand::Set(old)), current);
+            assert_eq!(apply_mode_command(old, ModeCommand::Cycle), current.next());
+            assert_eq!(old.next().next(), current);
+        }
         for mode in [
             CameraMode::Map,
             CameraMode::Flight,

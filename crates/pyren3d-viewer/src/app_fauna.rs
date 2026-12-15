@@ -267,7 +267,7 @@ impl App {
             }
             let g = a.group;
             if may_see && clear && !visible[g] {
-                if trail {
+                if trail && self.trail.eye_pitch.is_none() {
                     let runner = Vec3::new(feet[0] as f32, feet[1] as f32, feet[2] as f32);
                     let t =
                         (runner - eye).xz().dot(rel.xz()) / rel.xz().length_squared().max(0.001);

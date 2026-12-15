@@ -172,10 +172,8 @@
       <div class="pg-read"><span id="photo-ghost-alt"></span><span id="photo-ghost-coords"></span></div>
     </div>
     <div id="mode-switch" role="group" aria-label="Mode de caméra" lang="fr">
-      <button type="button" class="mode-seg" data-mode="carte" data-key="1" aria-pressed="true" aria-keyshortcuts="1" title="Carte : déplacer, tourner, zoomer (touche 1 ou G)">Carte<kbd class="mode-key" aria-hidden="true">1</kbd></button>
-      <button type="button" class="mode-seg" data-mode="vol" data-key="2" aria-pressed="false" aria-keyshortcuts="2" title="Vol libre (touche 2 ou G)">Vol<kbd class="mode-key" aria-hidden="true">2</kbd></button>
-      <button type="button" class="mode-seg" data-mode="sol" data-key="3" aria-pressed="false" aria-keyshortcuts="3" title="Marcher au sol (touche 3 ou G)">Au sol<kbd class="mode-key" aria-hidden="true">3</kbd></button>
-      <button type="button" class="mode-seg" data-mode="trail" data-key="4" aria-pressed="false" aria-keyshortcuts="4 R" title="Trail : rejouer une trace ou courir (touche 4, R ou G)">Trail<kbd class="mode-key" aria-hidden="true">4</kbd></button>
+      <button type="button" class="mode-seg" data-mode="vol" data-key="1" aria-pressed="true" aria-keyshortcuts="1 G" title="Explorer le relief et voler librement (1 ou G)">Vol<kbd class="mode-key" aria-hidden="true">1</kbd></button>
+      <button type="button" class="mode-seg" data-mode="trail" data-key="2" aria-pressed="false" aria-keyshortcuts="2 R G" title="Courir, marcher ou rejouer une trace (2 ou G). C pour changer de caméra.">Trail<kbd class="mode-key" aria-hidden="true">2</kbd></button>
     </div>
     <div id="trail-dock" hidden lang="fr" role="region" aria-label="Mode Trail"></div>
     <div id="trail-pill" hidden lang="fr" role="status" aria-live="polite"></div>
@@ -248,37 +246,24 @@
         <button type="button" id="help-close" class="help-close" data-action="close-help" aria-label="Fermer les commandes">×</button>
         <h2 id="help-title" class="help-title">Commandes</h2>
         <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
-        <p class="help-mode help-carte">Mode <strong>Carte</strong> (par défaut)</p>
-        <p class="help-mode help-vol">Mode <strong>Vol libre</strong></p>
-        <p class="help-mode help-sol">Mode <strong>Au sol</strong></p>
-        <p class="help-mode help-trail">Mode <strong>Trail</strong> · Rejeu, Course libre ou Réaliste (J / K intensité, Maj relance, Espace pause)</p>
-        <dl class="help-list help-carte">
+        <p class="help-mode help-vol">Vue <strong>Vol</strong> · Exploration et navigation libre</p>
+        <p class="help-mode help-trail">Vue <strong>Trail</strong> · Rejeu, Course libre ou Réaliste</p>
+        <dl class="help-list help-vol">
           <dt>Glisser</dt><dd>Déplacer la carte</dd>
-          <dt>Glisser clic droit · Maj + glisser</dt><dd>Tourner et incliner autour du point saisi (8° à 80° de la verticale)</dd>
+          <dt>Clic droit + glisser · Maj + glisser</dt><dd>Tourner et incliner autour du point visé</dd>
           <dt>Molette · pincement · + / −</dt><dd>Zoomer vers le curseur</dd>
           <dt>Double-clic</dt><dd>Voler jusqu’au point</dd>
-          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Déplacer la carte</dd>
-          <dt>Maj + flèches</dt><dd>Tourner (← →) et incliner (↑ ↓)</dd>
-          <dt>Boussole · N</dt><dd>Revenir au nord</dd>
-        </dl>
-        <dl class="help-list help-vol">
-          <dt>Glisser</dt><dd>Tourner le regard</dd>
-          <dt>Glisser clic droit · Maj + glisser</dt><dd>Déplacer latéralement</dd>
-          <dt>Molette</dt><dd>Avancer ou reculer</dd>
-          <dt>Double-clic</dt><dd>Voler jusqu’au point</dd>
-          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Se déplacer (Maj : plus vite)</dd>
+          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Voler dans la direction du regard (Maj pour accélérer)</dd>
           <dt>Espace · C</dt><dd>Monter · descendre</dd>
-          <dt>Boussole · N</dt><dd>Revenir au nord</dd>
-        </dl>
-        <dl class="help-list help-sol">
-          <dt>Glisser</dt><dd>Tourner le regard, sans capture</dd>
-          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Marcher (Maj : courir)</dd>
+          <dt>Alt + glisser</dt><dd>Regarder autour de soi</dd>
+          <dt>Alt + molette</dt><dd>Avancer ou reculer</dd>
           <dt>Boussole · N</dt><dd>Revenir au nord</dd>
         </dl>
         <dl class="help-list help-trail">
-          <dt>R</dt><dd>Quitter le Trail (retour au mode précédent)</dd>
+          <dt>R</dt><dd>Revenir en Vol</dd>
+          <dt>C</dt><dd>Voir à hauteur des yeux ou suivre le coureur</dd>
           <dt>B</dt><dd>Rejeu, Course libre ou Réaliste</dd>
-          <dt>Glisser · molette · + / −</dt><dd>Tourner autour du coureur · distance de 3 à 15 m</dd>
+          <dt>Glisser · molette · + / −</dt><dd>Tourner autour du coureur et régler la distance. Zoom maximal pour passer à hauteur des yeux.</dd>
           <dt>Espace · J / K</dt><dd>Rejeu : lecture ou pause · multiplicateur 0,5× à 64×</dd>
           <dt>← / → · Début</dt><dd>Rejeu : reculer ou avancer de 1 % · revenir au départ</dd>
           <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Course libre : courir (Maj : plus vite, × 1,5)</dd>
@@ -307,9 +292,9 @@
         </dl>
         <p class="help-mode help-trail help-mat">Matériel (US-34) : sur la neige, la glace et le sol gelé, le modèle lit la plus grande pente du terrain θ (MNT lissé sur 25&#8239;m). Glacier au-delà de 10°, neige gelée au-delà de 15°, neige au-delà de 30° : crampons requis ; au-delà de 30° (glacier, gelé) ou 40° (neige) : crampons et piolet ; sinon le pas est refusé (demi-tour possible). Les névés du modèle suivent toujours la règle Relief (altitude, pente, exposition, concavités), même quand l’habillage Photo ou Mélange dessine d’autres névés : la ligne d’état dit ce que le modèle voit (« névé (modèle) · 28° »). Chausser 2&#8239;min, déchausser 1&#8239;min, piolet et bâtons 15&#8239;s, immobiles : boutons du Sac et de la pastille, aucune touche. Seuils et durées : hypothèses designer.</p>
         <dl class="help-list help-all">
-          <dt>G</dt><dd>Mode suivant : Carte → Vol → Au sol → Trail</dd>
-          <dt>R</dt><dd>Mode Trail : entrer, ou revenir au mode précédent</dd>
-          <dt>1 · 2 · 3 · 4</dt><dd>Carte · Vol · Au sol · Trail (dans l’ordre de la barre des modes)</dd>
+          <dt>1 · 2</dt><dd>Vol · Trail</dd>
+          <dt>G ou R</dt><dd>Basculer entre Vol et Trail</dd>
+          <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste</dd>
           <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
           <dt>T</dt><dd>Traces et photos</dd>

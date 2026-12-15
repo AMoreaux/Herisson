@@ -258,13 +258,15 @@ impl App {
     }
 
     /// Pointer down on the canvas: choose the gesture.
-    pub(super) fn drag_begin(&mut self, button: i16, shift: bool, x: f64, y: f64) {
+    pub(super) fn drag_begin(&mut self, button: i16, shift: bool, alt: bool, x: f64, y: f64) {
         self.map.press_inertia = self.map.pan_throw.is_some() || self.map.orbit_throw.is_some();
         self.stop_motion();
         self.map.tracker.clear();
         let rotate = button == 2 || (button == 0 && shift);
         self.map.gesture = match self.gesture_mode() {
-            CameraMode::Map if rotate => {
+            CameraMode::Flight if alt && button == 0 => Gesture::Look,
+            CameraMode::Flight if alt && button == 2 => Gesture::Strafe,
+            CameraMode::Map | CameraMode::Flight if rotate => {
                 let under = self.terrain_under(x, y).map(|p| self.in_extent(p));
                 let pose = pose_of(&self.camera);
                 match orbit_press_pivot(&pose, &self.lens(), x, y, under, self.centre_target()) {
@@ -273,17 +275,14 @@ impl App {
                         fixed_px,
                         turned: (0.0, 0.0),
                     },
-                    None => Gesture::None,
+                    None => Gesture::Look,
                 }
             }
-            CameraMode::Map if button == 0 => match self.anchor_under(x, y) {
+            CameraMode::Map | CameraMode::Flight if button == 0 => match self.anchor_under(x, y) {
                 Some(grab) => Gesture::Pan { grab },
-                None => Gesture::None,
+                None => Gesture::Look,
             },
-            CameraMode::Flight if rotate => Gesture::Strafe,
-            CameraMode::Flight | CameraMode::Ground | CameraMode::Trail if button == 0 => {
-                Gesture::Look
-            }
+            CameraMode::Ground | CameraMode::Trail if button == 0 => Gesture::Look,
             _ => Gesture::None,
         };
     }
@@ -409,7 +408,20 @@ impl App {
     pub(super) fn wheel_event(&mut self, event: &WheelEvent) {
         let page = f64::from(self.canvas.client_height().max(1));
         self.cancel_flight();
-        match self.gesture_mode() {
+        let mode = self.gesture_mode();
+        let cursor = if matches!(mode, CameraMode::Map | CameraMode::Flight) {
+            self.anchor_under(f64::from(event.client_x()), f64::from(event.client_y()))
+        } else {
+            None
+        };
+        // In Vol, use the terrain as a zoom anchor. Over sky the wheel
+        // advances along the sightline instead.
+        let gesture = if mode == CameraMode::Flight && !event.alt_key() && cursor.is_some() {
+            CameraMode::Map
+        } else {
+            mode
+        };
+        match gesture {
             CameraMode::Map => {
                 self.map.compass = None;
                 self.map.pan_throw = None;
@@ -419,8 +431,7 @@ impl App {
                 if amount == 0.0 {
                     return;
                 }
-                let (x, y) = (f64::from(event.client_x()), f64::from(event.client_y()));
-                let focus = self.anchor_under(x, y).or_else(|| self.centre_target());
+                let focus = cursor.or_else(|| self.centre_target());
                 if let Some(focus) = focus {
                     self.map.zoom_focus = Some(self.in_extent(focus));
                     self.map.zoom.add(amount);
@@ -521,7 +532,7 @@ impl App {
             self.map.zoom.clear();
         }
         let target = match self.mode {
-            CameraMode::Map => self.centre_target(),
+            CameraMode::Map | CameraMode::Flight => self.centre_target(),
             _ => None,
         };
         self.map.compass = Some(Compass {
@@ -544,7 +555,7 @@ impl App {
         let t = (compass.elapsed / duration).min(1.0);
         let eased = ease_out_cubic(t);
         match compass.target {
-            Some(target) if self.mode == CameraMode::Map => {
+            Some(target) if self.mode.view() == CameraMode::Flight => {
                 // Same target, tilt and altitude: only the 5 m clearance and
                 // the 8 000 m ceiling are enforced on the way.
                 let pose = north_pose(&compass.start, target, eased);
@@ -626,6 +637,13 @@ impl App {
             self.camera.position.x += dx as f32;
             self.camera.position.z += dz as f32;
         }
+        self.glide(dt);
+        let pose = self.map_limits(&pose_of(&self.camera));
+        self.set_pose(&pose);
+        self.wheel = 0.;
+    }
+
+    pub(super) fn glide(&mut self, dt: f64) {
         if let Some(inertia) = self.map.pan_throw.as_mut() {
             match inertia.step(dt) {
                 Some(step) => {
@@ -666,11 +684,6 @@ impl App {
             }
         }
         self.advance_compass(dt);
-        // Whatever moved the camera, it ends above the ground and near the
-        // tiles, looking below the horizon and no flatter than the cap.
-        let pose = self.map_limits(&pose_of(&self.camera));
-        self.set_pose(&pose);
-        self.wheel = 0.0;
     }
 
     /// Terrain constraint on a flight step (summit, double-click, mode

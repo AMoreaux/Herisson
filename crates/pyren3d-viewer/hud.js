@@ -147,6 +147,7 @@ const markup = () => `
   <small>Décisions en course</small>
   <div>${press("auto", "Auto")}${press("ask", "Me demander")}</div>
   ${press("pilot", "", 'id="rh-pilot"')}
+  ${press("camera", "Changer de caméra · C")}
   ${press("faune", "Carnet naturaliste · Maj+N")}
   ${press("full", "Interface détaillée")}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
@@ -574,6 +575,9 @@ function init() {
       return panel(menu === action ? "" : action);
     if (/^s\d$/.test(action)) native(`#sortie-bar [data-so=mult][data-i="${action[1]}"]`);
     switch (action) {
+      case "camera":
+        panel("");
+        return window.pyren3dTrailSet({ toggleCamera: true });
       case "faune":
         panel("");
         return window.openNaturalist();

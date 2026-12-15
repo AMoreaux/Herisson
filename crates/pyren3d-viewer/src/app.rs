@@ -296,7 +296,7 @@ async fn boot() -> Result<(), String> {
         overlay::wire(&document);
         overlay::wire_search(&document, &peaks);
         overlay::wire_mode_switch(&document);
-        overlay::sync_mode(CameraMode::Map);
+        overlay::sync_mode(CameraMode::Flight);
         app_map::wire(&document);
         relief::wire(&document, relief_state.level);
         crate::ortho::wire(&document);
@@ -350,7 +350,7 @@ async fn boot() -> Result<(), String> {
         press_x: 0.0,
         press_y: 0.0,
         flight: None,
-        mode: CameraMode::Map,
+        mode: CameraMode::Flight,
         pending_mode: None,
         bounds,
         eye: EyeFollower::new(),
@@ -655,7 +655,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         // + / −: zoom toward the cursor in Map mode.
         if let Some(amount) = key_zoom_amount(&code) {
             let mut app = keys.borrow_mut();
-            if plain && app.mode == CameraMode::Map {
+            if plain && app.mode.view() == CameraMode::Flight {
                 event.prevent_default();
                 app.key_zoom(amount);
                 return;
@@ -811,7 +811,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         app.last_x = app.press_x;
         app.last_y = app.press_y;
         let (x, y) = (f64::from(app.press_x), f64::from(app.press_y));
-        app.drag_begin(button, event.shift_key(), x, y);
+        app.drag_begin(button, event.shift_key(), event.alt_key(), x, y);
         let _ = app.canvas.set_pointer_capture(event.pointer_id());
     }) as Box<dyn FnMut(_)>);
     let _ = canvas.add_event_listener_with_callback("pointerdown", down.as_ref().unchecked_ref());
@@ -1069,7 +1069,10 @@ impl App {
         if !changing_mode {
             match self.mode {
                 CameraMode::Map => self.map_frame(dt),
-                CameraMode::Flight => self.fly(dt),
+                CameraMode::Flight => {
+                    self.glide(dt.into());
+                    self.fly(dt);
+                }
                 CameraMode::Ground => self.walk(dt),
                 // US-37: « Choisir sur la carte » uses the US-16 gestures.
                 CameraMode::Trail if self.dest_choosing() && self.flight.is_none() => {
@@ -1317,7 +1320,7 @@ impl App {
             self.set_mode(back);
         }
         if self.mode == CameraMode::Ground {
-            self.set_mode(CameraMode::Map);
+            self.set_mode(CameraMode::Flight);
         }
     }
 
@@ -1327,10 +1330,8 @@ impl App {
     /// of view 55°. Flight → map keeps the eye and brings the pitch below the
     /// horizon; map → flight keeps the pose.
     fn switch_mode(&mut self, target: CameraMode) {
-        let busy = self
-            .flight
-            .is_some_and(|flight| flight.kind == FlightKind::Mode);
-        if target == self.mode && !busy {
+        let target = target.view();
+        if target == self.mode {
             return;
         }
         if self
