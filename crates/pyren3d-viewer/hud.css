@@ -72,9 +72,14 @@
       top: 118px !important;
     }
     #mp-toggle {
-      top: 161px !important;
+      top: 72px !important;
+      left: 276px;
+      height: 36px;
+      border-radius: 12px;
+      background: #101b26ed;
+      font-weight: 600;
     }
-    &:not(.rh-explore-open) :is(#traces-toggle, #trails-toggle, #mp-toggle, #profil-pill) {
+    &:not(.rh-explore-open) :is(#traces-toggle, #trails-toggle, #profil-pill) {
       display: none !important;
     }
   }

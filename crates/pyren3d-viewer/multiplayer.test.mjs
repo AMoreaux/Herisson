@@ -216,3 +216,29 @@ test("dev local transport (?mp=local) emulates presence and broadcast between ta
   assert.equal(multiplayer.track('{"v":1,"prenom":"X","t0":1}'), false);
   await multiplayer.disconnect(null);
 });
+
+test("duo uses its own event and respects invisibility in both directions", async () => {
+  const { calls, handlers, events } = await joined("account", account);
+  const payload = { from: "sub-1", to: "other", key: multiplayer.duoKey(), kind: "ask" };
+  const msg = JSON.stringify(payload);
+  const receive = handlers.find(h => h.event === "duo").callback;
+  assert.equal(multiplayer.duo(msg), true);
+  await tick();
+  assert.deepEqual(calls.find(c => c[0] === "send")[1], { type: "broadcast", event: "duo", payload });
+  receive({payload});
+  assert.equal(events.at(-1).type,"duo");
+  assert.equal(events.at(-1).payload,msg);
+  multiplayer.setInvisible(true);
+  assert.equal(multiplayer.duo(msg),false);
+  receive({payload});
+  assert.equal(events.filter(e => e.type === "duo").length,1);
+  multiplayer.setInvisible(false);
+  assert.equal(multiplayer.duo("x".repeat(257)),false);
+  await multiplayer.disconnect(null);
+  assert.equal(multiplayer.duo(msg),false);
+});
+
+test("sharing opens the social drawer without leaking a session or route", async () => {
+  const { worldLink } = await import("./multiplayer.js");
+  assert.equal(worldLink("https://example.org/path?depart=run#access_token=abc"), "https://example.org/?ensemble=1");
+});

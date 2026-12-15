@@ -27,6 +27,7 @@ import { currentClient } from "./auth.js";
 
 export const CHANNEL = "monde-maladeta";
 export const EVENT = "p";
+const DUO = "duo";
 export const DEV_CHANNEL = "pyren3d-mp-dev";
 
 let listener = null;
@@ -93,6 +94,12 @@ async function supabaseTransport(config) {
     const payload = message && message.payload;
     if (payload && typeof payload === "object") emit({ type: "p", payload: JSON.stringify(payload) });
   });
+  // Separate from the strict v1 position protocol. Never accept names
+  // or coordinates from an invitation. The receiver uses its own roster.
+  channel.on("broadcast", { event: DUO }, ({ payload }) => {
+    if (!invisible && payload && typeof payload === "object")
+      emit({ type: DUO, payload: JSON.stringify(payload) });
+  });
   channel.subscribe((status, error) => {
     const message = String((error && error.message) || "");
     emit({ type: "status", status: String(status), message });
@@ -101,8 +108,8 @@ async function supabaseTransport(config) {
   return {
     kind: "supabase",
     canTrack: Boolean(account),
-    async send(json) {
-      const reply = await channel.send({ type: "broadcast", event: EVENT, payload: JSON.parse(json) });
+    async send(json, event = EVENT) {
+      const reply = await channel.send({ type: "broadcast", event, payload: JSON.parse(json) });
       if (reply && reply !== "ok" && RATE.test(String(reply))) emit({ type: "rate", message: String(reply) });
       return reply;
     },
@@ -137,6 +144,7 @@ function localTransport(config) {
   bus.onmessage = (event) => {
     const m = event.data || {};
     if (m.kind === "p" && typeof m.payload === "string") emit({ type: "p", payload: m.payload });
+    if (!invisible && m.kind === DUO && typeof m.payload === "string") emit({ type: DUO, payload: m.payload });
     if (m.kind === "presence" && m.key && m.key !== sub) {
       const known = presence.has(m.key);
       presence.set(m.key, { meta: m.meta, seen: Date.now() });
@@ -161,8 +169,8 @@ function localTransport(config) {
   return {
     kind: "local",
     canTrack: Boolean(account),
-    async send(json) {
-      bus.postMessage({ kind: "p", payload: json });
+    async send(json, event = EVENT) {
+      bus.postMessage({ kind: event, payload: json });
       return "ok";
     },
     async track(json) {
@@ -212,6 +220,21 @@ export const multiplayer = {
   send(json) {
     if (!transport || invisible) return false;
     transport.send(json).catch((error) => emit({ type: "status", status: "SEND_ERROR", message: String(error) }));
+    return true;
+  },
+
+  duoKey() {
+    return crypto.randomUUID();
+  },
+
+  canMeet() {
+    return !document.hidden && !document.body.classList.contains("course-mode") &&
+      !document.querySelector(":is(#sortie-overlay,#sortie-bilan,#profil-dialog,#sac-dialog,#auth-dialog,#help,#tour):not([hidden])");
+  },
+
+  duo(json) {
+    if (!transport || invisible || json.length > 256) return false;
+    transport.send(json, DUO).catch(() => {});
     return true;
   },
 
@@ -271,7 +294,29 @@ export function useBroadcastChannelForTests(factory) {
   channelFactory = factory;
 }
 
+export function worldLink(origin) {
+  // Share only the public world, never the active route, auth hash or player ID.
+  return new URL("/?ensemble=1",origin).href;
+}
+
 if (typeof window !== "undefined") {
+  document.addEventListener("click", async event => {
+    const button = event.target.closest?.("#mp-panel [data-mp=copy]");
+    if (!button) return;
+    const link = worldLink(location.origin);
+    try {
+      await navigator.clipboard.writeText(link);
+      button.textContent = "Lien copié";
+      setTimeout(() => {button.textContent = "Copier le lien du monde";},2400);
+    } catch {
+      const field = document.createElement("input");
+      field.readOnly = true;
+      field.value = link;
+      field.setAttribute("aria-label","Lien du monde à copier");
+      button.replaceWith(field);
+      field.select();
+    }
+  });
   window.pyren3dMultiplayer = multiplayer;
   window.addEventListener("pagehide", () => {
     onPageHide();

@@ -397,3 +397,123 @@
     display: none;
   }
 }
+
+/* Keep the social drawer clear of the discovery and profile shortcuts.
+   In flight it takes the place of the expanded tools, not the search box. */
+body:has(#mp-panel:not([hidden])) :is(#discover-toggle, #traces-toggle, #trails-toggle, #profil-pill) {
+  visibility: hidden;
+  pointer-events: none;
+}
+body:has(#mp-panel:not([hidden])) #mp-toggle {
+  top: 72px !important;
+  left: 16px;
+  height: 32px;
+  background: #101c29ee;
+}
+#mp-panel, #mp-duo {
+  position: fixed;
+  box-sizing: border-box;
+  background: rgba(15, 27, 40, .94);
+  backdrop-filter: blur(18px);
+  border: 1px solid #ffffff2b;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px #020a1533;
+  color: #f8fafc;
+  font: 13px/1.4 Inter, system-ui, sans-serif;
+  z-index: 12;
+}
+#mp-panel {
+  top: 114px;
+  width: 358px;
+  padding: 16px;
+  max-height: calc(100dvh - 190px);
+  overscroll-behavior: contain;
+}
+body.rh-live #mp-panel {
+  top: 18px;
+  max-height: calc(100dvh - 36px);
+}
+.mp-head { margin: 0; padding: 0 0 13px; }
+.mp-title { font-size: 16px; letter-spacing: -.4px; font-weight: 700; }
+.mp-count { font-size: 11px; color: #b6c6d6; }
+.mp-close { background: #ffffff0f; }
+.mp-rows { padding: 0; }
+.mp-row { padding: 10px 0; min-height: 34px; gap: 8px; }
+.mp-row + .mp-row { border-top: 1px solid #ffffff17; }
+.mp-row.is-me { background: none; }
+.mp-row.is-selected { box-shadow: none; }
+.mp-row.is-selected .mp-name { color: #ffa473; }
+.mp-text { gap: 2px; }
+.mp-state { font-size: 12px; color: #c1cfda; }
+.mp-dist { font-size: inherit; color: inherit; }
+.mp-dist:not(:empty)::before { content: " · "; }
+.mp-row button, .mp-copy, #mp-duo button, .mp-join-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid #ffffff26;
+  background: #ffffff0a;
+  color: #eef4fa;
+  height: 32px;
+  padding: 0 11px;
+  font: 600 12px Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+.mp-row .mp-view { width: 32px; padding: 0; }
+.mp-view svg { width: 18px; height: 18px; }
+.mp-row .mp-primary, #mp-duo .mp-primary, .mp-join-btn, .mp-copy {
+  background: #ff884b;
+  color: #101b26;
+  border-color: transparent;
+}
+.mp-row button:hover, #mp-duo button:hover, .mp-copy:hover, .mp-join-btn:hover {
+  filter: brightness(1.13);
+  border-color: #ffffff80;
+}
+.mp-join, .mp-empty {
+  margin: 14px 0 4px;
+  border-radius: 12px;
+  background: #ffffff09;
+  padding: 14px;
+  color: #c1cfda;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.mp-empty { display: grid; gap: 5px; }
+.mp-empty strong { font-size: 14px; color: #f7fafc; }
+.mp-empty button { margin-top: 7px; justify-self: start; }
+.mp-empty input { width: 100%; box-sizing: border-box; }
+.mp-foot { margin: 0; padding-top: 12px; }
+.mp-instruction { margin: 0 0 14px; color: #c1cfda; font-size: 12px; }
+.mp-inv-sub { color: #adbdcc; }
+.mp-net { margin: 12px 0 0; color: #afc1d2; }
+.mp-net:empty { display: none; }
+#mp-duo:not([hidden]) {
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 290px;
+  max-width: 440px;
+  padding: 11px 14px;
+}
+#mp-duo .mp-name { max-width: 180px; }
+#mp-duo .mp-state { display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.mp-dir { color: #ff9a66; line-height: 1; font-size: 17px; }
+#mp-duo button:focus-visible { outline: 2px solid #ffa473; outline-offset: 3px; }
+body.rh-live #mp-duo:not([hidden]) { top: 96px; }
+body.rh-live:has(#mp-duo:not([hidden])) #trail-pill { top: 165px !important; }
+@media (max-width: 1200px) {
+  body:has(#mp-panel:not([hidden])) #mp-duo:not([hidden]) { left: 390px; transform: none; }
+}
+body:has(#mp-panel:not([hidden])) #welcome-card { visibility: hidden; }
+body[data-mode="vol"] #trail-pill { top: 122px; max-width: min(460px, 42vw); }
+body[data-mode="vol"]:has(#mp-duo:not([hidden])) #trail-pill { top: 176px; }
+@media (max-width: 1200px) {
+  body:not(.rh-live):has(#mp-panel:not([hidden])) #trail-pill { left: 60%; }
+  body[data-mode="vol"]:has(#mp-duo:not([hidden])) #mp-duo { top: 120px; }
+  body[data-mode="vol"]:has(#mp-duo:not([hidden])) #trail-pill { top: 220px; }
+}

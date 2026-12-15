@@ -256,6 +256,17 @@ In **Vol** or **Trail**, keep a nearby animal in view for three observation tick
 
 Snow in the shader is decorative and on by default. It is not a glacier map.
 
+## Courir ensemble
+
+Dans le monde ouvert, cliquez sur **En ligne** ou appuyez sur **P**. En course, utilisez **… → Courir ensemble**. Un visiteur rejoint le canal uniquement après avoir confirmé sa participation. Le lien `?ensemble=1` ouvre ce panneau sans transmettre d’identité, de session ni de parcours.
+
+- **Rejoindre** demande à partir à côté d’un joueur en Trail. **Inviter** propose au partenaire de vous rejoindre. Si vous êtes tous les deux en Vol, **Courir ensemble** propose un départ au centre de la vue du joueur qui accepte.
+- L’invitation expire après 45 secondes. Une sortie en cours ou en pause ne peut pas être déplacée. Pour accueillir un partenaire, repassez à vitesse normale. Le rejeu et l’accéléré ne sont pas disponibles en duo.
+- Chaque coureur reste maître de ses déplacements, de son effort et de sa propre simulation. Le repère indique la direction relative à la caméra, l’écart horizontal et l’allure estimée du partenaire en mouvement. Quitter le duo conserve les positions et les sorties individuelles.
+- **Rester invisible** coupe la diffusion et termine le duo. Les messages éphémères `duo` passent sur le canal partagé du monde. Les participants y voient les identifiants techniques, un identifiant aléatoire de demande et le type de réponse. Le client filtre le destinataire et ignore les invitations hors contexte. Ce canal ne constitue pas un échange confidentiel ni une preuve d’identité. Aucune mesure physiologique ni donnée de sac n’est échangée.
+
+Pour tester localement, ouvrir `?mp=local&mp_as=Camille` et `?mp=local&mp_as=Alex&ensemble=1` sur la même origine dans deux fenêtres visibles du même navigateur.
+
 ## Navigation dans le monde ouvert
 
 Le monde s’ouvre en **Vol**. Les touches physiques **1** et **2** choisissent respectivement **Vol** ou **Trail**, y compris sur un clavier AZERTY. **G** bascule entre les deux. Les anciennes vues enregistrées Carte et Au sol sont rattachées à Vol et Trail.

@@ -545,7 +545,7 @@ impl App {
             SubMode::FreeRun
         };
         self.trail.track_id = wanted;
-        if !can_replay && sub == SubMode::FreeRun {
+        if !can_replay && sub == SubMode::FreeRun && enter_at.is_none() {
             ui::show_pill(NO_TRACK_MESSAGE, TOAST_NO_TRACK_S, false, now_s());
         }
         self.trail.sub = sub;
@@ -701,6 +701,46 @@ impl App {
                 .insert(id.clone(), self.trail.playback.t);
         }
         self.publish_trail_info();
+    }
+
+    /// Meet on walkable ground. The normal Trail entry selects the
+    /// athlete's profile if available, without requiring one from a guest.
+    pub(super) fn duo_start(&mut self, x: f64, y: f64, heading: f64, beside: bool) -> bool {
+        use pyren3d_terrain::trail_mode::speed::valid_start;
+        if self.duo_protected() || self.pending_mode.is_some() {
+            return false;
+        }
+        let world = self.trail_world();
+        let start = if beside {
+            pyren3d_terrain::multiplayer::duo::beside(x, y, heading)
+                .into_iter()
+                .find(|&(a, b)| valid_start(&world, a, b))
+                .or_else(|| {
+                    find_start(&world, x, y)
+                        .filter(|&(a, b)| (1.0..=10.).contains(&(a - x).hypot(b - y)))
+                })
+        } else {
+            find_start(&world, x, y)
+        };
+        let Some((a, b)) = start else { return false };
+        if self.mode != CameraMode::Trail {
+            self.trail.enter_at = Some((a, b, heading));
+            self.switch_mode(CameraMode::Trail);
+        } else {
+            if !self.trail.sub.keyboard() {
+                return false;
+            }
+            // Keep the distance, time and ascent earned before the meeting.
+            // A change of valley must not count as a climb or a profile segment.
+            self.trail.stats.low = None;
+            self.trail.stats.history.clear();
+            self.trail.free = FreeRunner::new(a, b, heading);
+            self.trail_place_free();
+            self.trail.camera.heading = heading;
+            self.trail.camera.yaw_offset = 0.;
+            self.trail.camera.snap();
+        }
+        true
     }
 
     /// « Partir en Réaliste » from the discovery (US-27): into the Trail
