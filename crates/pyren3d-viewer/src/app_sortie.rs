@@ -27,7 +27,7 @@ use pyren3d_terrain::sortie::sim::{
 };
 use pyren3d_terrain::sortie::text::{alert_question, hms};
 use pyren3d_terrain::sortie::ui::{
-    alert_markup, badge, bar_markup, bilan_markup, dock_last, esc, far_text, guard_markup,
+    badge, bar_markup, bilan_markup, decision_markup, dock_last, esc, far_text, guard_markup,
     scene_time_text, Axis, BarView, Export, ARRIVAL_PILL, INTERRUPTED_PILL, NO_ROUTE_PILL,
     PAUSED_PILL, READY_PILL, SUNSET_PILL,
 };
@@ -414,6 +414,7 @@ impl App {
         let weather = self.sim_weather(None, start_for_weather);
         let mult = self.sortie.mult_index;
         let gestion = self.sortie.gestion;
+        let plan = self.sac_plan_g_h(&crate::sac::current());
         let Some(run) = self.trail_run_mut() else {
             return;
         };
@@ -427,6 +428,7 @@ impl App {
                 let q = route.at(d);
                 let heading = route.heading_at(d);
                 run.setup.gestion = gestion;
+                run.setup.plan_g_h = plan;
                 run.setup.zone = run.rt.control.target;
                 run.mult_index = mult;
                 if run.phase == Phase::Ready {
@@ -471,11 +473,13 @@ impl App {
         let weather = self.sim_weather(None, start_for_weather);
         let mult = self.sortie.mult_index;
         let gestion = self.sortie.gestion;
+        let plan = self.sac_plan_g_h(&crate::sac::current());
         let heading = profile.heading_at(0.0);
         let Some(run) = self.trail_run_mut() else {
             return;
         };
         run.follow_route(Some(profile));
+        run.setup.plan_g_h = plan;
         run.setup.gestion = gestion;
         run.setup.zone = run.rt.control.target;
         run.mult_index = mult;
@@ -815,7 +819,7 @@ impl App {
     }
 
     /// `(sunset, scene time now)`, Unix s.
-    fn sortie_sun(&self) -> (Option<f64>, f64) {
+    pub(super) fn sortie_sun(&self) -> (Option<f64>, f64) {
         // US-36, test hook: `pyren3dRefugeSet({ time })` forces the start.
         let start = self
             .refuge_start_override()
@@ -872,12 +876,7 @@ impl App {
                 "end" => {
                     self.sortie_key(TrailKey::EndRun);
                 }
-                "zone" => {
-                    if let (Ok(z), Some(run)) = (value.parse::<u8>(), self.trail_run_mut()) {
-                        run.rt.control.set(z);
-                        run.setup.zone = z.clamp(1, 5);
-                    }
-                }
+                "zone" => self.dest_effort(&value),
                 "gestion" => {
                     if let Some(g) = Gestion::parse(&value) {
                         self.sortie.gestion = g;
@@ -1410,7 +1409,7 @@ impl App {
             let now = now_s();
             if std::mem::take(&mut self.sortie.interrupted_pill) {
                 ui::show_pill(INTERRUPTED_PILL, READY_PILL_S, false, now);
-            } else {
+            } else if !self.trail_run().is_some_and(|r| r.started()) {
                 ui::show_pill(READY_PILL, READY_PILL_S, false, now);
             }
         }
@@ -1442,7 +1441,7 @@ impl App {
             .trail_run()
             .and_then(|r| r.pending.filter(|_| r.phase == Phase::Paused))
         {
-            Some(alert_markup(a.kind, a.t_s))
+            Some(decision_markup(a.kind, a.t_s, self.trail_run()))
         } else {
             self.sortie.far.filter(|_| self.trail_run().is_some_and(|r| !r.started())).map(|off| {
                 format!(

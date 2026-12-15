@@ -134,19 +134,19 @@ fallback at ×50.
 
 | Domain | « Automatique » (default) | Pause on alert |
 | --- | --- | --- |
-| Effort | target zone frozen at the launch (bar select) | Souffle emptied twice in 10 min |
+| Effort | Z1 to Z5, adjustable in the dock or at a decision | Souffle emptied twice in 10 min |
 | Manger | the Sac's plan (g/h = carbs / planned duration), articles in the Sac's order, a portion once due in full | no plan: the US-28 45 min reminder; Sac empty; low reserves |
 | Boire | every 15 min, whole gorgées of at most the loss since the last drink | flasks empty; beyond −2 % |
 | Remplir | potable point ≤ 15 m of the route: full refill, 20 s per container | source without potability tag (« Remplir ? ») |
 | Vêtements | same thermal state for 5 min: the most insulating packed layer (the waterproof one in the rain), or the outer layer off when hot (30 s) | cold for 5 min with no packed layer |
 | Itinéraire | — | slope > 50°, off the DEM / gap, hidden track, sunset |
 
-« Gestion en autoplay » (bar select, remembered): « Automatique, pause sur
-alerte » or « Me demander » (no automatic action, every opportunity is an
-alert). Space at a pause on alert continues without the proposed action
-(the ghost's resolution); the card also offers the action (« Remplir »,
-« Baisser d'une zone »…) and « Reprendre la main ». Automatic actions give a
-3 s pill, grouped from ×20; alerts are never grouped.
+The « Décisions » controls switch between « Auto » and « Me demander ».
+In the latter mode, the runner also offers a packed waterproof layer once
+per wet spell. Enter activates the focused choice. Space resumes without
+the proposal, returning manual control when required gear is missing.
+Adjusting the target zone keeps the clock paused until a choice is made.
+Automatic actions give a 3 s pill, grouped from ×20. Alerts are never grouped.
 
 ## Bilan (D32-12)
 

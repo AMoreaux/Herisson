@@ -1847,16 +1847,7 @@ impl App {
         let run = self.trail_run()?;
         let rt = &run.rt;
         let auto = run.auto && run.started();
-        let a = &rt.engine.athlete;
-        let b = &rt.engine.zones.bounds;
-        let bounds = |z: usize| {
-            if rt.engine.target_vo2 {
-                return format!("{:.0}–{:.0} % VO₂R", 100. * b[z - 1], 100. * b[z]);
-            }
-            let lo = a.hr_rest + b[z - 1] * (a.hr_max - a.hr_rest);
-            let hi = a.hr_rest + b[z] * (a.hr_max - a.hr_rest);
-            format!("{:.0}–{:.0} bpm", lo, hi)
-        };
+        let bounds = |z| pyren3d_terrain::sortie::ui::effort_bounds(run, z);
         let e = Effort {
             target: rt.control.target,
             relance: run.relance,
@@ -1912,7 +1903,7 @@ impl App {
         })
     }
 
-    fn dest_effort(&mut self, value: &str) {
+    pub(super) fn dest_effort(&mut self, value: &str) {
         let Some(run) = self.trail_run_mut() else {
             return;
         };

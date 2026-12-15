@@ -266,8 +266,20 @@ pub fn paint_bar(markup: Option<&str>, fields: &[(&str, String)], done: Option<f
 /// The guard dialog or the pause on alert; the first button takes the
 /// focus when it appears.
 pub fn paint_overlay(markup: Option<&str>) {
+    let on_zone = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.active_element())
+        .and_then(|e| e.get_attribute("data-so"))
+        .is_some_and(|key| key == "zone");
     if paint(1, "sortie-overlay", markup) {
-        focus_in("sortie-overlay", "button");
+        focus_in(
+            "sortie-overlay",
+            if on_zone {
+                r#"[data-so="zone"][aria-pressed="true"]"#
+            } else {
+                ".so-primary"
+            },
+        );
     }
 }
 
@@ -390,7 +402,7 @@ fn trap(event: &KeyboardEvent, root: &Element) {
     if event.key() != "Tab" {
         return;
     }
-    let Ok(list) = root.query_selector_all("button:not([disabled]), select, input") else {
+    let Ok(list) = root.query_selector_all("button:not([disabled]), select, input, a[href]") else {
         return;
     };
     let n = list.length();
@@ -498,6 +510,23 @@ pub fn wire(document: &web_sys::Document) {
                 let key = select.get_attribute("data-so").unwrap_or_default();
                 push(SortieAction::Bar(key, select.value()));
                 let _ = select.blur();
+            }
+        });
+    }
+    if let Some(el) = document.get_element_by_id("sortie-overlay") {
+        let root = el.clone();
+        listen(&el, "keydown", move |event: KeyboardEvent| {
+            trap(&event, &root);
+            // Space keeps its documented skip action even with a choice
+            // focused. Enter activates the focused choice.
+            if event.key() == " " && closest(&event, ".so-alert").is_some() {
+                event.prevent_default();
+                event.stop_propagation();
+                if !event.repeat() {
+                    push(SortieAction::Bar("pause".into(), String::new()));
+                }
+            } else if event.key() == "Enter" {
+                event.stop_propagation();
             }
         });
     }

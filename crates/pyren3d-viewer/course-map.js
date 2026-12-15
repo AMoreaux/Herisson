@@ -28,7 +28,13 @@ export function courseMap(root, onAdd) {
   const chart = root.querySelector(".race-chart");
   const scaleBar = root.querySelector(".race-scale");
   const img = new Image();
-  let water = [];
+  let water = [],
+    events = [],
+    selected = -1;
+  const pointFor = (m) => {
+    const index = dist.findIndex((d) => d >= m);
+    return index < 0 ? dist.length - 1 : index;
+  };
   let trails = null,
     showTrails = true,
     line = [],
@@ -236,6 +242,10 @@ export function courseMap(root, onAdd) {
       reserve(x, y + 7, a, 19);
       marks.push({ x, y, a, id: p.id });
     }
+    if (selected >= 0 && path[events[selected]?.index]) {
+      const e = events[selected];
+      disc(...path[e.index], 14, "#192534", String(selected + 1));
+    }
     if (hover >= 0 && path[hover]) disc(...path[hover], 7, "#192534");
   }
 
@@ -282,6 +292,17 @@ export function courseMap(root, onAdd) {
     g.addColorStop(1, "#ff773a0c");
     c.fillStyle = g;
     c.fill();
+    for (const [j, e] of events.entries()) {
+      const a = x(e.index),
+        b = y(heights[e.index]);
+      c.beginPath();
+      c.arc(a, b, j === selected ? 7 : 4, 0, Math.PI * 2);
+      c.fillStyle = e.color;
+      c.fill();
+      c.strokeStyle = j === selected ? "white" : "#152333";
+      c.lineWidth = 2;
+      c.stroke();
+    }
     if (hover >= 0) {
       const a = x(hover),
         b = y(heights[hover]);
@@ -347,6 +368,11 @@ export function courseMap(root, onAdd) {
   resize.observe(canvas);
   resize.observe(chart);
   return {
+    events(list, i) {
+      events = list.map((e) => ({ ...e, index: pointFor(e.m) }));
+      selected = i;
+      draw();
+    },
     hydration(refills) {
       water = refills;
       draw();

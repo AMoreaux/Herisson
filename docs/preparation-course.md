@@ -13,6 +13,20 @@ Le profil enregistré dans sa propre fenêtre reste disponible.
 5. Sélectionner Z3 et ×5. Lancer la simulation. Vérifier le tracé, la météo, la zone, la vitesse et les réserves dans le mode Réaliste. Le sac est enregistré avec les règles de synchronisation habituelles du compte.
 6. Refaire une préparation et sortir par « Monde ouvert » avant le lancement. Le sac précédent et le mode météo initial doivent être conservés.
 
+## Comparer deux stratégies
+
+À l’étape Départ, passer de Z2 à Z3 avec le même sac. Vérifier la plage de fréquence cardiaque ou de réserve de VO₂, la durée simulée, l’eau restante et les réserves de glycogène. La zone est une consigne. Le terrain et les limites physiologiques peuvent réduire l’effort tenu. Le multiplicateur ×1 à ×50 règle seulement la vitesse de lecture.
+
+Le déroulé simule le parcours en gestion automatique avec le profil actif, le contenu du sac et la météo du scénario. Sélectionner une prise ou une alerte pour la situer sur la carte et sur le profil. Le bouton des alertes passe à la suivante. Selon la cause, un raccourci rouvre l’étape à modifier. En cas d’interruption, les chiffres correspondent au point d’arrêt.
+
+Le plan alimentaire utilise la durée de référence en Z2 et le stock de glucides. La projection utilise la zone choisie et les règles de la sortie pour convertir le plan en portions. En mode « Me demander », les décisions peuvent modifier les temps, les stocks et les événements qui suivent.
+
+## Tester une décision
+
+1. Choisir la pluie, une veste imperméable dans le sac sans la porter et le mode « Me demander ». Quand il pleut, vérifier la proposition d’enfiler la veste et son coût de 30 secondes. Refuser ne doit pas déclencher une nouvelle proposition à chaque seconde de la même averse.
+2. Pendant une pause, modifier la cible. Le chrono reste arrêté. Entrée active le choix sélectionné et Espace passe la proposition. En mouvement, changer la cible sur le tableau de bord.
+3. Sur une boucle assez longue avec trois gels de 25 g, accepter une portion. Vérifier qu’il reste deux gels, soit 50 g. Les réserves de glycogène et les glucides encore en sac sont deux indicateurs distincts.
+
 ## Maintenance
 
 Le module `course.js` dialogue avec `src/app_discover/course.rs`. Le moteur Rust reste responsable du réseau, des estimations, de la validation du sac et de la sortie. La carte et le profil dans `course-map.js` utilisent les coordonnées locales du massif. Le relief statique se régénère avec `tools/course-relief.mjs` après création des tuiles détaillées MDT05, selon la commande en tête du script. Les crédits figurent dans `assets/CREDITS.md`.

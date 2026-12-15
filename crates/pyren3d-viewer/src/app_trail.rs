@@ -544,7 +544,7 @@ impl App {
             SubMode::FreeRun
         };
         self.trail.track_id = wanted;
-        if !can_replay {
+        if !can_replay && sub == SubMode::FreeRun {
             ui::show_pill(NO_TRACK_MESSAGE, TOAST_NO_TRACK_S, false, now_s());
         }
         self.trail.sub = sub;

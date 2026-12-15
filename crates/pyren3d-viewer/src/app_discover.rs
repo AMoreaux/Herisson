@@ -53,6 +53,7 @@ enum Start {
 pub(super) struct DiscoverState {
     pub open: bool,
     pub(super) planning: bool,
+    forecast: Option<pyren3d_terrain::fantome::generate::GhostRun>,
     via: Vec<usize>,
     back: bool,
     pub(super) pending_start: Option<String>,
@@ -116,6 +117,7 @@ impl DiscoverState {
         Self {
             open: false,
             planning: false,
+            forecast: None,
             via: Vec::new(),
             back: false,
             pending_start: None,

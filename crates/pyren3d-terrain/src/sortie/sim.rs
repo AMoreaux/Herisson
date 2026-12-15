@@ -154,6 +154,10 @@ pub enum AlertKind {
         item: usize,
     },
     AskDrink,
+    /// In interactive mode, one opportunity per wet spell.
+    AskShell {
+        index: usize,
+    },
     AskRefill {
         water: usize,
     },
@@ -219,6 +223,7 @@ impl AlertKind {
             AlertKind::Sunset => "coucher",
             AlertKind::AskEat { .. } => "manger",
             AlertKind::AskDrink => "boire",
+            AlertKind::AskShell { .. } => "impermeable",
             AlertKind::AskRefill { .. } => "remplir",
             AlertKind::AskLayer { .. } => "couche",
             AlertKind::TrackHidden => "trace-masquee",
@@ -615,6 +620,7 @@ struct Watch {
     /// asked again before this second.
     ask_eat_after: u32,
     ask_layer_after: u32,
+    shell_offered: bool,
     /// US-34: precarious at the previous step (freeze detection).
     precarious_was: Option<bool>,
     /// Last distance where the crampons / the piolet were of use.
@@ -901,7 +907,9 @@ impl Sortie {
                     });
                 }
             }
-            AlertKind::AskLayer { index, .. } => self.layer(index, false),
+            AlertKind::AskLayer { index, .. } | AlertKind::AskShell { index } => {
+                self.layer(index, false)
+            }
             AlertKind::SouffleTwice => self.rt.control.down(),
             AlertKind::GearMissing {
                 missing,
@@ -1481,6 +1489,27 @@ impl Sortie {
                         self.pause();
                     }
                 }
+            }
+        }
+        // Offer rain protection after the route checks. Never replace a
+        // pending decision, start two stops or ask again within the same shower.
+        if !raining {
+            self.watch.shell_offered = false;
+        } else if self.auto
+            && self.setup.gestion == Gestion::Ask
+            && self.phase == Phase::Running
+            && !self.watch.shell_offered
+            && !self.rt.standing_still()
+        {
+            self.watch.shell_offered = true;
+            if let Some(index) = self
+                .rt
+                .thermal
+                .as_ref()
+                .filter(|t| !t.layers.iter().any(|l| l.worn && l.impermeable))
+                .and_then(|t| t.waterproof_packed())
+            {
+                self.alert(AlertKind::AskShell { index }, &mut out);
             }
         }
         // The ghost's longest run.

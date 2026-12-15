@@ -984,3 +984,48 @@ fn physio_section_has_no_negative_zero() {
     assert!(!html.contains("−0"), "{html}");
     assert!(html.contains("0&#8239;g de glucides"), "{html}");
 }
+
+#[test]
+fn rain_offers_the_packed_shell_once_and_respects_the_decision() {
+    for accept in [false, true] {
+        let mut settings = setup(Gestion::Ask, None);
+        settings.weather = scenario(ScenarioId::Pluie);
+        let mut s = Sortie::new(rt(&full_sac()), Some(line(5000., 0.)), settings);
+        s.start(true, [0., 0., 1500.]);
+        s.step(Motion::Route);
+        let alert = s.pending.expect("shell in pack during rain");
+        assert_eq!(alert.kind, AlertKind::AskShell { index: 2 });
+        let panel = super::ui::decision_markup(alert.kind, alert.t_s, Some(&s));
+        assert!(panel.contains("Veste") && panel.contains("Enfiler"));
+        assert_eq!(panel.matches("data-so=\"zone\"").count(), 5);
+        let clock = s.clock_s;
+        s.rt.control.set(3);
+        s.step(Motion::Route);
+        assert_eq!(s.clock_s, clock);
+        s.resume(accept);
+        for _ in 0..45 {
+            s.step(Motion::Route);
+        }
+        assert_eq!(s.rt.control.target, 3);
+        assert_eq!(s.rt.thermal.as_ref().unwrap().layers[2].worn, accept);
+        assert_eq!(s.alerts.len(), 1);
+    }
+}
+
+#[test]
+fn decision_shows_escaped_food_name_and_real_stock() {
+    let mut bag = full_sac();
+    bag.articles[0].nom = "<gel>".into();
+    let mut s = Sortie::new(
+        rt(&bag),
+        Some(water_route()),
+        setup(Gestion::Ask, Some(40.)),
+    );
+    s.start(true, [0., 0., 1500.]);
+    let panel = super::ui::decision_markup(AlertKind::AskEat { item: 0 }, 120, Some(&s));
+    assert!(panel.contains("&lt;gel&gt;") && !panel.contains("<gel>"));
+    assert!(panel.contains("200 g") && panel.contains("1,00 L"));
+    assert!(panel.contains("bpm"));
+    s.rt.engine.target_vo2 = true;
+    assert!(super::ui::effort_bounds(&s, 4).contains("VO₂R"));
+}

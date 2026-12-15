@@ -7,7 +7,7 @@ const titles = [
   "S’équiper",
   "Prévoir l’eau",
   "Prévoir les vivres",
-  "Prêt à partir ?",
+  "Stratégie de course",
 ];
 const equipment = { batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
 const icons = {
@@ -131,7 +131,7 @@ function frame() {
         .join("")}</div>
       <div class="race-scale"></div><div class="rc-credits">© IGN / CNIG · Copernicus · © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></div>
     </div>
-    <div class="rc-bottom"><div class="rc-stats"></div>
+    <section class="rc-roadbook" aria-label="Déroulé simulé" hidden></section><div class="rc-bottom"><div class="rc-stats"></div>
       <canvas class="race-chart" aria-label="Profil altimétrique de la course"></canvas>
     </div>
   </section></div>`;
@@ -385,37 +385,172 @@ function planner(root, inventory, exit) {
       ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
       <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
   }
+  const levels = ["Récupération", "Endurance", "Tempo", "Seuil", "VO₂max"];
+  const road = find(".rc-roadbook");
+  let nextFrame,
+    projection,
+    selected = 0;
+  const tags = {
+    water: ["Hydratation", "drop", "#76c9ff"],
+    food: ["Alimentation", "bag", "#ffbe66"],
+    gear: ["Équipement", "bag", "#c8b3ff"],
+    weather: ["Météo", "wind", "#99dcdf"],
+    warning: ["Vigilance", "flag", "#ff8c70"],
+    finish: ["Arrivée", "flag", "#8bdeb2"],
+  };
+
+  function focusEvent(i, focus = false) {
+    selected = i;
+    const cards = road.querySelectorAll("[data-event]");
+    cards.forEach((card, j) => card.setAttribute("aria-pressed", j === i));
+    const card = cards[i];
+    if (!card) return;
+    card.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (focus) card.focus({ preventScroll: true });
+    road.querySelector("[data-do=earlierEvent]").disabled = i === 0;
+    road.querySelector("[data-do=laterEvent]").disabled = i === cards.length - 1;
+    road.querySelector(".rc-position").textContent = `${i + 1} / ${cards.length}`;
+    const event = projection.events[i];
+    const fix = {
+      "sac-vide": 4,
+      "sans-plan": 4,
+      "reserves-basses": 4,
+      "flasques-vides": 3,
+      deshydratation: 3,
+      "source-non-garantie": 3,
+      "froid-sans-couche": 2,
+      "materiel-requis": 2,
+      "sol-gele": 2,
+      orage: 1,
+    }[event.code];
+    const detail = road.querySelector(".rc-warning");
+    detail.hidden = event.kind !== "warning";
+    detail.innerHTML = detail.hidden
+      ? ""
+      : esc(event.text) +
+        (fix
+          ? button(
+              "step:" + fix,
+              [
+                "",
+                "Modifier la météo",
+                "Revoir l’équipement",
+                "Revoir l’hydratation",
+                "Revoir l’alimentation",
+              ][fix],
+            )
+          : "");
+    map.events(
+      projection.events.map((e) => ({ m: e.m, color: tags[e.kind][2] })),
+      i,
+    );
+  }
+
+  function showPlan(result) {
+    const summary = find(".rc-projection");
+    if (result.error) {
+      road.innerHTML = note(esc(result.error), true);
+      summary.textContent = "Projection indisponible";
+      return;
+    }
+    projection = result;
+    const { events, seconds, arrived, distance, energy, water, bounds, plan } = result;
+    const time = arrived ? duration(seconds) : "Incomplet";
+    find(".rc-stats > div:last-child").innerHTML =
+      `<small>${icon("watch")}${arrived ? "Simul." : "Arrêt"} Z${zone}</small><strong>${arrived ? time : km(distance)}</strong>`;
+    summary.innerHTML = `<div><span>${arrived ? "Durée prévue" : "Arrêt prévu"}</span><b>${arrived ? time : km(distance)}</b></div>
+      <div><span>Eau restante</span><b>${fmt(water, 2)} L</b></div><div><span>Réserves</span><b>${fmt(energy)} %</b></div>`;
+    find(".rc-bounds").textContent = bounds;
+    find(".rc-plan").textContent = plan
+      ? `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence Z2.`
+      : "Aucune prise alimentaire automatique prévue.";
+    const warnings = events.filter((e) => e.kind === "warning").length;
+    road.innerHTML = `<div class="rc-events-head"><b>Déroulé simulé</b> ${warnings ? button("warning", count(warnings, "alerte") + " " + icon("next"), 'title="Voir la prochaine alerte"') : ""}
+      <small>Projection en mode automatique</small>
+      <span class="rc-position"></span>${button("earlierEvent", icon("back"), 'aria-label="Événement précédent"')}${button("laterEvent", icon("next"), 'aria-label="Événement suivant"')}</div>
+      <div class="rc-cards">${events
+        .map((e, i) => {
+          const [label, symbol, color] = tags[e.kind];
+          const description = esc(e.text.replace(/ \(auto\)$/, ""));
+          return button(
+            "event:" + i,
+            `<span>${icon(symbol)}${label}</span><b>${km(e.m)} · ${e.seconds < 3570 ? (e.seconds < 60 ? "< 1 min" : Math.round(e.seconds / 60) + " min") : duration(e.seconds)}</b><small>${description}</small>`,
+            `data-event="${i}" style="--event:${color}" title="${description}"`,
+          );
+        })
+        .join("")}</div><div class="rc-warning" aria-live="polite" hidden></div>`;
+    if (events.length) focusEvent(0);
+  }
+
+  function forecast() {
+    cancelAnimationFrame(nextFrame);
+    const active = step === 5 && hasProfile;
+    root.classList.toggle("rc-planning", active);
+    road.hidden = !active;
+    map.events([], -1);
+    projection = null;
+    if (!active) {
+      if (route)
+        find(".rc-stats > div:last-child").innerHTML =
+          `<small>${icon("watch")}${route.source === "profile" ? "Estim. Z2" : "Estim. marche"}</small><strong>${duration(route.seconds)}</strong>`;
+      return;
+    }
+    road.innerHTML =
+      '<div class="rc-computing">Simulation du parcours avec ton profil et ton sac…</div>';
+    const batch = (first) => {
+      const result = first
+        ? ask("forecast", {
+            index: route.index,
+            key: route.key,
+            bag: inventory.bag,
+            gear: inventory.gear,
+            zone,
+          })
+        : ask("forecast-next");
+      if (result.waiting) nextFrame = requestAnimationFrame(() => batch(false));
+      else showPlan(result);
+    };
+    nextFrame = requestAnimationFrame(() => batch(true));
+  }
+
   function review(t) {
     const { gear, bag } = inventory;
     const missing = (route.needs || []).filter((k) => !gear[k]?.emporte).map((k) => equipment[k]);
-    const line = (i, value) =>
+    const issues = [
+      missing.length ? "Matériel à vérifier · " + missing.join(", ") : "",
+      !t.litres ? "Départ sans eau" : "",
+      !t.carbs ? "Aucun glucide emporté" : "",
+    ].filter(Boolean);
+    const item = (i, value) =>
       button(
         "step:" + i,
         `<span>${steps[i]}</span><b>${esc(value)}</b>${icon("next")}`,
         'class="rc-review"',
       );
-    const issues = [
-      fuelAlert(),
-      estimate.extrapolated ? "Estimation hors de la plage de référence du modèle" : "",
-      missing.length ? "Matériel signalé à vérifier : " + missing.join(", ") : "",
-      !t.litres ? "Départ sans eau" : "",
-      !t.carbs ? "Aucun glucide emporté" : "",
-    ].filter(Boolean);
-    return `${!hasProfile ? button("profile", icon("user") + "Compléter mon profil pour partir", 'class="rc-profile"') : ""}
-      ${line(0, data.starts.find((p) => p.id === data.start)?.name + " · " + km(route.m))}
-      ${line(1, scenarios[modes.indexOf(mode)])}
-      ${line(2, `${count(Object.values(gear).filter((g) => g.emporte).length, "outil")} · ${count(bag.vetements.length, "couche")}`)}
-      ${line(3, fmt(t.litres, 2) + " L au départ")}
-      ${line(4, fmt(t.carbs) + " g de glucides")}
-      ${issues.length ? note(issues.join(" · "), true) : ""}
-      ${route.refuges?.length ? note("Refuges ouverts sur le parcours · " + esc(route.refuges.join(", "))) : ""}
-      <h3>Effort de départ</h3>
-      <div class="rc-tabs">${choice("target:hr", "Fréquence cardiaque", !target.checked)}${choice("target:vo2", "VO₂", target.checked)}</div>
-      <div class="rc-tabs">${[1, 2, 3, 4, 5].map((z) => choice("zone:" + z, "Z" + z, z === zone)).join("")}</div>
+    const modeCard = (ask, title, copy) =>
+      choice(
+        "manage:" + (ask ? "ask" : "auto"),
+        `<b>${title}</b><span>${copy}</span>`,
+        ask === askStops,
+      );
+    return `${!hasProfile ? button("profile", icon("user") + "Créer mon profil pour simuler", 'class="rc-profile"') : ""}
+      <div class="rc-effort-title"><b>Intensité</b><span>${levels[zone - 1]}</span><span class="rc-bounds"></span></div>
+      <div class="rc-zones">${levels.map((name, i) => choice("zone:" + (i + 1), "Z" + (i + 1), i + 1 === zone)).join("")}</div>
+      <div class="rc-basis">${choice("target:hr", "Fréquence cardiaque", !target.checked)}${choice("target:vo2", "Réserve de VO₂", target.checked)}</div>
+      ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small>' : ""}
+      <h3>Décisions en course</h3>
+      <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
       <h3>Vitesse de simulation</h3>
       <div class="rc-tabs">${[1, 2, 5, 10, 20, 50].map((n) => choice("speed:" + n, "×" + n, n === speed)).join("")}</div>
-      ${toggle("ask", "Me demander avant les actions automatiques", askStops)}
-      <p>Le lancement enregistre ce sac et démarre la course en mode Réaliste. L’estimation reste indicative.</p>`;
+      ${issues.length ? note(issues.join(" · "), true) : ""}
+      <details class="rc-review-pack"><summary>Vérifier la préparation · ${esc(scenarios[modes.indexOf(mode)])}</summary>
+       ${item(0, data.starts.find((p) => p.id === data.start)?.name + " · " + km(route.m))}
+       ${item(1, scenarios[modes.indexOf(mode)])}
+       ${item(2, `${count(Object.values(gear).filter((g) => g.emporte).length, "outil")} · ${count(bag.vetements.length, "couche")}`)}
+       ${item(3, fmt(t.litres, 2) + " L au départ")}${item(4, fmt(t.carbs) + " g de glucides")}
+       ${route.refuges?.length ? note("Refuges ouverts sur le parcours · " + esc(route.refuges.join(", "))) : ""}
+      </details>
+      <p>Le lancement enregistre le sac. ${estimate.extrapolated ? "Certains passages dépassent la plage de référence du modèle." : ""} Les prévisions restent indicatives.</p>`;
   }
   function render(reset = false) {
     const scroll = reset ? 0 : fields.scrollTop;
@@ -443,6 +578,7 @@ function planner(root, inventory, exit) {
     fields.innerHTML =
       `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Mon profil" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
       [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
+    forecast();
     fields.scrollTop = scroll;
     if (active?.type === "search" && step === 0 && !custom) {
       const search = find('input[type="search"]');
@@ -514,6 +650,21 @@ function planner(root, inventory, exit) {
         mode = val;
         previousWeather = "";
         setWeather(mode);
+        break;
+      case "event":
+        return focusEvent(+val);
+      case "warning": {
+        const alerts = projection.events
+          .map((e, i) => (e.kind === "warning" ? i : -1))
+          .filter((i) => i >= 0);
+        return focusEvent(alerts.find((i) => i > selected) ?? alerts[0]);
+      }
+      case "earlierEvent":
+        return focusEvent(selected - 1);
+      case "laterEvent":
+        return focusEvent(selected + 1);
+      case "manage":
+        askStops = val === "ask";
         break;
       case "zone":
         zone = +val;
@@ -652,6 +803,7 @@ function planner(root, inventory, exit) {
     }
   }, 400);
   return (launched) => {
+    cancelAnimationFrame(nextFrame);
     clearInterval(poll);
     map.destroy();
     if (!launched) {

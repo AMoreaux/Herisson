@@ -3,11 +3,16 @@
 use super::*;
 use pyren3d_terrain::{
     catalogue::Catalogue,
+    fantome::generate::GhostRun,
     physio::{
         materiel::{parse_mass_kg, Item, MaterielSac},
         sac::Sac,
     },
     sortie::{clock::multiplier_index, sim::Gestion},
+    sortie::{
+        sim::{realiste_for_with, EventKind, Setup},
+        text::{alert_question, event_label},
+    },
     trail_mode::keys::TrailKey,
 };
 use serde_json::{json, Value};
@@ -68,6 +73,7 @@ fn read_pack(request: &Value) -> Result<(Sac, MaterielSac), &'static str> {
 impl App {
     fn course_close(&mut self) {
         self.discover.planning = false;
+        self.discover.forecast = None;
         self.discover.via.clear();
         self.discover.routes_key = None;
     }
@@ -97,6 +103,9 @@ impl App {
         }
         if !self.discover.planning {
             return Err("Ouvrez la préparation de course.");
+        }
+        if action == "forecast-next" {
+            return self.forecast_step();
         }
         if action == "bag" {
             return inventory();
@@ -230,6 +239,39 @@ impl App {
                 "extrapolated":selected.time.altitude_extrapolated || selected.time.out_of_domain
             }));
         }
+        if action == "forecast" {
+            let duration = route.time.seconds / 3600.;
+            let profile = crate::profil::active_profile().ok_or("Complétez votre profil.")?;
+            let (bag, gear) = read_pack(v)?;
+            let (_, _, path) = self
+                .discover_profile_at(index)
+                .ok_or("Relief en cours de chargement.")?;
+            let mut rt = realiste_for_with(&profile, &bag, &gear);
+            rt.engine.target_vo2 = super::super::app_destination::target_vo2();
+            let zone = v["zone"].as_u64().unwrap_or(2).clamp(1, 5) as u8;
+            let (sunset_unix_s, start_unix_s) = self.sortie_sun();
+            let setup = Setup {
+                zone,
+                start_unix_s,
+                sunset_unix_s,
+                weather: self.sim_weather(None, start_unix_s),
+                plan_g_h: pyren3d_terrain::physio::sac::autoplay_plan_g_h(
+                    &Params::v1().alimentation,
+                    bag.carbs_g(),
+                    Some(duration),
+                    bag.has_multi(),
+                ),
+                ..Setup::default()
+            };
+            self.discover.forecast = Some(GhostRun::with_refuges(
+                rt,
+                path,
+                setup,
+                self.refuge_sites(),
+                crate::sac::au_refuge().articles,
+            ));
+            return self.forecast_step();
+        }
         if action != "launch" {
             return Err("Action inconnue.");
         }
@@ -262,6 +304,63 @@ impl App {
         self.course_close();
         self.sortie_key(TrailKey::Autoplay);
         Ok(json!({"started":self.trail_run().is_some_and(|r|r.started())}))
+    }
+
+    // Bound the work per animation frame even on long or steep routes.
+    fn forecast_step(&mut self) -> Reply {
+        let ghost = self
+            .discover
+            .forecast
+            .as_mut()
+            .ok_or("Projection interrompue.")?;
+        let start = now_ms();
+        while !ghost.run(128) {
+            if now_ms() - start > 6. {
+                return Ok(json!({"waiting":true}));
+            }
+        }
+        let s = &ghost.sortie;
+        let mut events = Vec::new();
+        for e in &s.events {
+            let category = match &e.kind {
+                EventKind::Drink { .. }
+                | EventKind::Refill { .. }
+                | EventKind::RefugeWater { .. } => "water",
+                EventKind::Eat { .. } | EventKind::RefugeSupply { .. } => "food",
+                EventKind::Meteo(_) | EventKind::Cold => "weather",
+                EventKind::Layer { .. } | EventKind::Gesture { .. } => "gear",
+                EventKind::Alert(_) => "warning",
+                EventKind::Arrival => "finish",
+                _ => continue,
+            };
+            let (text, code) = if let EventKind::Alert(kind) = e.kind {
+                let text = match kind {
+                    pyren3d_terrain::sortie::sim::AlertKind::GearMissing { .. } => s
+                        .gear_stop
+                        .map(|block| block.cause())
+                        .unwrap_or_else(|| alert_question(kind).to_string()),
+                    _ => alert_question(kind).to_string(),
+                };
+                (text, kind.key())
+            } else {
+                (event_label(&e.kind).unwrap_or_default(), "")
+            };
+            let sample = s.samples.get(e.t_s.saturating_sub(1) as usize);
+            let d = if e.t_s == 0 {
+                0.
+            } else {
+                sample.map_or(s.cursor_d, |q| q.d)
+            };
+            events.push(json!({"kind":category,"code":code,"text":text,"seconds":e.t_s,"m":d}));
+        }
+        let q = s.samples.last();
+        let reply = json!({"events":events,"seconds":s.clock_s,"arrived":s.arrived && !s.partial,
+            "distance":s.cursor_d, "plan":s.setup.plan_g_h,
+            "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
+            "energy":q.map_or(100.,|q|q.glycogen_frac*100.),
+            "bounds":pyren3d_terrain::sortie::ui::effort_bounds(s,s.setup.zone)});
+        self.discover.forecast = None;
+        Ok(reply)
     }
 
     fn course_routes(&self) -> Reply {
