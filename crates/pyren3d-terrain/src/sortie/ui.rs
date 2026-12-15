@@ -440,6 +440,24 @@ fn nonneg(x: f64) -> f64 {
 
 /// Passe réalisme: the « Physiologie » section of the bilan.
 pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
+    let loads = p.fatigue.map_or_else(String::new, |q| {
+        [
+            ("Cardio", q.cardio),
+            ("Jambes", q.legs),
+            ("Bras", q.arms),
+            ("Mental", q.mental),
+            ("Digestion", q.gut),
+            ("Stress thermique", q.thermal),
+        ]
+        .into_iter()
+        .map(|(name, v)| {
+            format!(
+                "<dt>{name} à l’arrivée</dt><dd>{}&#8239;%</dd>",
+                comma(v * 100., 0)
+            )
+        })
+        .collect::<String>()
+    });
     let heat = match p.apparent_max_c {
         Some(t) => format!(
             "+{}&#8239;bpm (ressenti max {}&#8239;°C)",
@@ -453,7 +471,7 @@ pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
         |g| format!("{}&#8239;g/h", comma(nonneg(g), 0)),
     );
     format!(
-        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Estomac au plus plein</dt><dd>{}&#8239;L d’eau · {}&#8239;g de glucides</dd><dt>Digestion chargée</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd><dt>Fatigue musculaire</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
+        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Estomac au plus plein</dt><dd>{}&#8239;L d’eau · {}&#8239;g de glucides</dd><dt>Digestion chargée</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd>{loads}<dt>Fatigue musculaire durable</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
         comma(nonneg(p.drift_end * 100.0), 1),
         comma(nonneg(p.sweat_max_l_h), 2),
         comma(nonneg(p.g_t_at_max), 2),

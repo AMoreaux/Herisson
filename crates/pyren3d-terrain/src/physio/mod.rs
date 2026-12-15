@@ -50,6 +50,7 @@ pub mod materiel;
 pub mod materiel_ui;
 pub mod model;
 pub mod params;
+pub mod performance;
 pub mod points_eau;
 pub mod profile;
 #[cfg(test)]

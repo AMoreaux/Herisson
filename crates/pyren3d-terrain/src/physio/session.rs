@@ -434,6 +434,9 @@ pub struct Frame {
 /// the session since it started.
 #[derive(Clone, Debug)]
 pub struct Realiste {
+    pub fatigue: super::performance::Fatigue,
+    pub last_load: super::performance::Load,
+    pub hands_required: bool,
     pub engine: Engine,
     pub state: PhysioState,
     /// US-28 to US-31 extension points, neutral in US-26. Each unpaused
@@ -472,6 +475,9 @@ impl Realiste {
             hydration: None,
             thermal: None,
             gear: None,
+            fatigue: Default::default(),
+            last_load: Default::default(),
+            hands_required: false,
             refuge: None,
         }
     }
@@ -582,36 +588,21 @@ impl Realiste {
         if self.refilling() || self.changing_layer() || self.at_refuge() {
             return Err(super::materiel::ERR_BUSY);
         }
+        use super::materiel::Gesture;
+        if self.hands_required
+            && gs.iter().any(|g| {
+                matches!(
+                    g,
+                    Gesture::SortirBatons | Gesture::RangerPiolet { batons: true }
+                )
+            })
+        {
+            return Err("Passage technique, garde les mains libres.");
+        }
         self.gear
             .as_mut()
             .ok_or(super::materiel::ERR_NOT_CARRIED)?
             .start(gs, auto)
-    }
-
-    /// Gameplay calibration: the runner shares a change in difficulty
-    /// between extra metabolic power and a slower pace. The engine converts
-    /// that power to speed once, using its usual load, terrain and fatigue
-    /// costs. Heat and drift are no longer subtracted from the request.
-    fn demand_at(&self, effort: Effort, at: Conditions, mods: &Modifiers) -> Effort {
-        if self.control.intensity.is_none() {
-            return effort;
-        }
-        let a = &self.engine.athlete;
-        let p = self.engine.params;
-        let (alt, _) = super::model::vo2max_at(p, a.vo2max, at.altitude_m);
-        let hypoxia = (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
-        let grade = at.slope.clamp(-0.09, 0.3);
-        let terrain = (at.m_tech - 1.).clamp(0., 0.7);
-        let load = (mods.carried_kg / a.mass_kg.max(1.)).clamp(0., 0.4);
-        let fatigue = super::model::muscle_fatigue(p, self.state.ecc_m);
-        let strain =
-            (grade + 0.25 * terrain + 0.45 * hypoxia + 0.5 * load + 0.08 * fatigue).min(0.48);
-        // Taper the extra demand as headroom runs out. The response stays
-        // monotonic all the way to 100%, before physiological limits.
-        let f = effort.vo2r;
-        Effort {
-            vo2r: f + 2. * strain * f * (1. - f),
-        }
     }
 
     /// Speed of the model for a slope (the movement probe of the frame);
@@ -620,9 +611,10 @@ impl Realiste {
         if self.standing_still() {
             return 0.0;
         }
-        let mods = self.mods_now();
+        let mut mods = self.mods_now();
+        let load = self.performance(effort, at, &mut mods);
         self.engine
-            .instant(&self.state, self.demand_at(effort, at, &mods), at, &mods)
+            .instant(&self.state, load.demand(), at, &mods)
             .speed_mps
     }
 
@@ -716,8 +708,9 @@ impl Realiste {
         if self.standing_still() {
             at.moving = false;
         }
-        let mods = self.mods_now();
-        let effort = self.demand_at(effort, at, &mods);
+        let mut mods = self.mods_now();
+        self.last_load = self.performance(effort, at, &mut mods);
+        let effort = self.last_load.demand();
         let readout = self
             .engine
             .step(&mut self.state, effort, at, &mods, input.dt);
@@ -739,6 +732,9 @@ impl Realiste {
         if let Some(h) = self.hydration.as_mut() {
             h.g_v_clothing = g_v;
             h.tick(hp, readout.vo2r, input.dt);
+        }
+        if self.control.intensity.is_some() {
+            self.accumulate(at, &readout, input.dt);
         }
         // US-34: the gesture in progress, the time in crampons.
         if let Some(g) = self.gear.as_mut() {
@@ -833,6 +829,9 @@ impl Realiste {
         let fresh = self.engine.start();
         let session = std::mem::replace(&mut self.session, Session::new(fresh.glycogen_g));
         self.state = fresh;
+        self.fatigue = Default::default();
+        self.last_load = Default::default();
+        self.hands_required = false;
         self.paused = false;
         // US-28: « Glucides pris » when food was packed or eaten.
         let eaten = self.fuel.eaten_g;
@@ -906,14 +905,22 @@ mod tests {
         hot.mods.apparent_c = Some(36.);
         hot.mods.chaud = true;
         let step = input(true, false, 1.);
-        for _ in 0..120 {
+        // The ambient HR bonus is independent of power. Only prolonged
+        // exposure builds thermal load and affects movement economy.
+        let first_hot = hot.step(step).readout;
+        let first_cool = r.step(step).readout;
+        assert_eq!(first_hot.vo2r, first_cool.vo2r);
+        assert_eq!(first_hot.speed_mps, first_cool.speed_mps);
+        for _ in 1..120 {
             hot.step(step);
             r.step(step);
         }
         let warm = hot.step(step).readout;
         let cool = r.step(step).readout;
         assert!(warm.hr > cool.hr);
-        assert_eq!(warm.vo2r, cool.vo2r);
+        assert_eq!(hot.control.intensity, r.control.intensity);
+        assert!(warm.vo2r > cool.vo2r);
+        assert!(warm.speed_mps < cool.speed_mps);
         hot.state.glycogen_g = 0.;
         hot.control.set_intensity(100);
         assert!(hot.step(step).readout.vo2r < 1.);
@@ -930,7 +937,10 @@ mod tests {
         let mut last = 0.;
         for n in 0..=100 {
             r.control.set_intensity(n);
-            let f = r.demand_at(r.effort(false).0, at, &r.mods_now()).vo2r;
+            let f = r
+                .performance(r.effort(false).0, at, &mut r.mods_now())
+                .demand()
+                .vo2r;
             assert!(f > last && f <= 1.);
             last = f;
         }
@@ -1301,6 +1311,25 @@ mod tests {
         assert!(s.crumbs.len() > MAX_CRUMBS / 4);
         assert!(s.crumbs.windows(2).all(|w| w[1].d > w[0].d));
         assert_eq!(s.crumbs[0].d, 10.0);
+    }
+
+    #[test]
+    fn digestion_and_overheating_build_distinct_costs_in_continuous_mode() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        r.control.set_intensity(80);
+        dressed(&mut r, &[maillot()], weather(38., 0.));
+        r.fuel.eat_grams(
+            &r.engine.params.alimentation,
+            120.,
+            super::super::sac::CarbKind::Glucose,
+        );
+        z2_run(&mut r, 600, true);
+        assert!(r.fatigue.thermal > 0. && r.last_load.costs.thermal > 0.);
+        assert!(r.fatigue.gut > 0. && r.last_load.costs.gut > 0.);
+        let peak = r.fatigue;
+        r.thermal.as_mut().unwrap().weather = None;
+        z2_run(&mut r, 7200, false);
+        assert!(r.fatigue.thermal < peak.thermal && r.fatigue.gut < peak.gut);
     }
 
     fn z2_run(r: &mut Realiste, seconds: u32, moving: bool) {

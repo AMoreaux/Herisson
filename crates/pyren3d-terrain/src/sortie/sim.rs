@@ -1209,6 +1209,22 @@ impl Sortie {
             ),
         };
         let altitude = here[2];
+        self.rt.hands_required = self.rt.control.intensity.is_some()
+            && matches!(
+                difficulty,
+                Some(crate::Difficulty::T5 | crate::Difficulty::T6)
+            );
+        if self.rt.hands_required {
+            self.watch.batons_done = false;
+            if self
+                .rt
+                .gear
+                .as_ref()
+                .is_some_and(|g| g.equip.batons && !g.busy())
+            {
+                let _ = self.gear_gesture(&[Gesture::RangerBatons], true);
+            }
+        }
         let mp = MeteoParams::v1();
         // The weather at this simulated instant (fixed at the start). US-35:
         // the series interpolated at the runner, with H and fresh snow.
@@ -1303,7 +1319,7 @@ impl Sortie {
                     m_tech: tech,
                     moving: true,
                 };
-                let (effort, _, _) = self.rt.effort(false);
+                let (effort, _, _) = self.rt.effort(boost);
                 let v = self.rt.speed(effort, probe).max(0.0);
                 let total = route.total_m();
                 let mut d1 = (self.cursor_d + v * dt).min(total);
@@ -1666,7 +1682,7 @@ impl Sortie {
             self.watch.piolet_use_d = d;
         }
         let mut todo: Option<Gesture> = None;
-        if !self.watch.batons_done {
+        if !self.watch.batons_done && !self.rt.hands_required {
             self.watch.batons_done = true;
             if sac.batons.emporte && !e.batons && !e.piolet {
                 todo = Some(Gesture::SortirBatons);
@@ -1678,7 +1694,7 @@ impl Sortie {
             && !self.need_ahead(h.sans_exigence_m, values, |n| n == Need::Piolet)
         {
             todo = Some(Gesture::RangerPiolet {
-                batons: sac.batons.emporte,
+                batons: sac.batons.emporte && !self.rt.hands_required,
             });
         }
         if todo.is_none()

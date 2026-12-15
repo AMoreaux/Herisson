@@ -164,6 +164,8 @@ pub struct Thermal {
 /// the end. Tracked by the run at each step ([`Sortie::physio`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PhysioBilan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fatigue: Option<crate::physio::performance::Fatigue>,
     /// Direct heat effect on the HR at its highest, bpm.
     pub thermal_hr_max_bpm: f64,
     /// Highest apparent temperature at the runner, °C (`None`: no weather).
@@ -219,6 +221,7 @@ impl PhysioBilan {
         }
         self.plan_g_h = plan_g_h;
         let f = crate::physio::model::muscle_fatigue(p, rt.state.ecc_m);
+        self.fatigue = rt.control.intensity.map(|_| rt.fatigue);
         self.muscle_fatigue = f;
         self.eccentric_m = rt.state.ecc_m;
         self.economy_penalty = crate::physio::model::economy_penalty(p, f, 0.0);

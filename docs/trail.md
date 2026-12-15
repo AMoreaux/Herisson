@@ -315,7 +315,7 @@ is in `app_trail.rs`.
   VO₂ reserve fraction ramps from 0.18 to 0.30. Above that it follows the
   slider. Shift adds 0.10 while breath is available in manual mode.
 - **Simulation assumptions**. A bounded terrain adjustment `s` combines the
-  gradient, technical footing, altitude, carried load and muscle fatigue.
+  gradient, technical footing, altitude, carried load, fatigue and pole use.
   Demand is `f + 2 s f (1 − f)` for base fraction `f`. This leaves room to
   accelerate at high settings. Existing supply, water and breath limits
   still apply. The model calculates speed from the resulting power.
@@ -326,6 +326,17 @@ is in `app_trail.rs`.
   preview show average effort while moving. The arrival estimate uses a
   separate automatic simulation with the same load and weather.
   Older zone-based ghost exports and reference estimates keep their controller.
+- **Effort réel** opens the breakdown of the latest simulated second. The
+  cardiac contributions are signed reserve points. Their sum with the base
+  matches the gauge before rounding, including supply limits, drift, heat,
+  slope changes and cardiac lag. The movement costs are separate percentages.
+  Speed limits can mask an efficiency change.
+- **Fatigue** tracks cardiovascular, leg, arm, mental, digestive and thermal
+  loads in `physio/performance.rs`. Each approaches a workload-dependent target
+  with separate rise and recovery times. An actual stop allows recovery
+  while digestion and thermal exposure continue. Pausing freezes all six.
+  Lasting eccentric damage remains separate. Live runs, forecasts and ghosts
+  in continuous mode update once per simulated second, irrespective of playback.
 - **Sac** opens with B or a click. Actions apply to the live layer, tool,
   portion or flask selected. The thermal preview compares outfits at the
   current power and speed. Manual pause blocks actions. Selecting an item

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elapsed, remaining, upcoming, packRows } from "./hud.js";
+import { elapsed, remaining, upcoming, packRows, effortMarkup } from "./hud.js";
 
 test("the simulation timer keeps hours past midnight", () => {
   assert.equal(elapsed(65), "00:01:05");
@@ -61,4 +61,28 @@ test("worn and packed items retain their original indices and individual water l
   assert.match(rows, /&lt;gel&gt; × 2/);
   const paused = packRows({ ...pack, paused: true }, {});
   assert.equal((paused.match(/ disabled/g) || []).length, 6);
+});
+
+test("effort distinguishes cardiac points from cost and hides exertion while stopped", () => {
+  const fatigue = {cardio:0.1, legs:0.2, arms:0.3, gut:0, thermal:0, mental:0};
+  const d = {
+    packed:true,worn:true,effort:0.72,hr:149,rest:55,max:185,speed:5.8,
+    load: {moving:true, base:.65,grade:.08,poles:-.01,using_poles:true,
+      poles_cost:-.05, leg_relief:.18,costs:{...fatigue,cardio:0.01,legs:0.02,arms:0.03}},
+    fatigue,energy:.93,pending:20,deficit:.009,comfort:"confort",
+  };
+  const html = effortMarkup(d);
+  assert.match(html,/−1 pt/);
+  assert.match(html,/Coût \+6 %/);
+  assert.match(html,/18 % de charge en moins/);
+  assert.match(html,/Range les bâtons/);
+  assert.doesNotMatch(html,/NaN|undefined/);
+  d.load.moving=false;
+  d.load.using_poles=false;
+  const stopped=effortMarkup(d);
+  assert.match(stopped,/Récupération/);
+  assert.doesNotMatch(stopped,/Effort cardiaque|Coût \+|charge en moins/);
+});
+test("effort has a pre-start state",()=>{
+  assert.match(effortMarkup({waiting:true}),/départ/);
 });

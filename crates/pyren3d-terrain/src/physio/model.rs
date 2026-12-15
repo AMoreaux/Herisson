@@ -455,6 +455,9 @@ pub struct Effort {
 /// mass) from [`super::session::Realiste::mods_now`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Modifiers {
+    /// Additional fractional movement cost and eccentric load avoided.
+    pub cost_delta: f64,
+    pub eccentric_relief: f64,
     /// US-28: carbohydrates absorbed, g/h, spared 1 for 1 (0 for now).
     pub carb_intake_g_per_h: f64,
     /// US-31: carried mass (sac, clothing), kg; Minetti's cost applies per
@@ -747,7 +750,7 @@ impl Engine {
             let load = body / (body + mods.carried_kg.max(0.0));
             speed_for_power_fatigued(
                 p,
-                e * load,
+                e * load / (1. + mods.cost_delta).max(0.5),
                 at.slope,
                 at.m_tech,
                 state.gait,
@@ -860,7 +863,9 @@ impl Engine {
             if at.slope < 0.0 {
                 let drop = r.speed_mps * -at.slope * dt;
                 state.descent_m += drop;
-                state.ecc_m += drop * eccentric_weight(p, r.gait, at.slope);
+                state.ecc_m += drop
+                    * eccentric_weight(p, r.gait, at.slope)
+                    * (1. - mods.eccentric_relief.clamp(0., 1.));
             }
             let long = (state.moving_s + dt - m.duree_debut_s.max(state.moving_s)).max(0.0);
             if long > 0.0 {

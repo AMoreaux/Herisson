@@ -27,6 +27,7 @@ impl App {
         let free =
             run.pending.is_none() && !self.sortie_guard_open() && !crate::sortie::bilan_open();
         match cmd {
+            "effort" => Ok(explain(run)),
             "now" => {
                 let water = run.rt.hydration.as_ref();
                 let carbs = run
@@ -228,7 +229,7 @@ fn pack(run: &Sortie) -> Value {
                     Item::Batons => g.equip.batons,
                     Item::Piolet => g.equip.piolet,
                 };
-                gear.push(json!({"key":k.key(),"label":k.title(),"name":item.nom.as_deref().unwrap_or(k.title()),"worn":on,"g":item.masse_kg*1000.}));
+                gear.push(json!({"hands":rt.hands_required,"key":k.key(),"label":k.title(),"name":item.nom.as_deref().unwrap_or(k.title()),"worn":on,"g":item.masse_kg*1000.}));
             }
         }
     }
@@ -249,4 +250,42 @@ fn pack(run: &Sortie) -> Value {
         .collect::<Vec<_>>();
     json!({"kg":rt.mods_now().carried_kg,"comfort":comfort,"layers":layers,"gear":gear,"water":water,"food":food,
         "change":params.vetements.changement_s,"busy":rt.standing_still(),"paused":rt.paused})
+}
+
+/// Explain the last committed sample. Slider changes and route probes
+/// must never rewrite the attribution of a beat that already happened.
+fn explain(run: &Sortie) -> Value {
+    use pyren3d_terrain::physio::model::Limit;
+    let rt = &run.rt;
+    let Some(r) = run.last_readout else {
+        return json!({"waiting":true});
+    };
+    let a = &rt.engine.athlete;
+    let reserve = (a.hr_max - a.hr_rest).max(1.);
+    let (_, steady) = rt.engine.hr(r.vo2r, r.drift);
+    let load = rt.last_load;
+    let limit = r.limit.map(|reason| match reason {
+        Limit::Souffle => "Souffle épuisé",
+        Limit::LowReserve => "Réserves basses",
+        Limit::Dehydration => "Déficit hydrique",
+    });
+    let heat = r.thermal_hr_bpm.min(a.hr_max - steady);
+    json!({
+        "load":load,"fatigue":rt.fatigue,"hr":r.hr,"effort":effort(run,r.hr),
+        "rest":a.hr_rest,"max":a.hr_max,"limit":limit,
+        "cap":r.vo2r-load.demand().vo2r,
+        "drift":(steady-r.hr_model)/reserve,
+        "heat":heat/reserve,
+        "transition":(r.hr_target-steady-heat)/reserve,
+        "lag":(r.hr-r.hr_target)/reserve,
+        "speed":run.samples.last().map_or(r.speed_mps,|s|s.speed_mps)*3.6,
+        "capped":r.descent_capped,"axe":rt.gear.as_ref().is_some_and(|g|g.equip.piolet),
+        "ecc":r.muscle_fatigue,"penalty":r.economy_penalty,
+        "hands":rt.hands_required,
+        "packed":rt.gear.as_ref().is_some_and(|g| g.sac.batons.emporte),
+        "worn":rt.gear.as_ref().is_some_and(|g| g.equip.batons),
+        "comfort":rt.thermal.as_ref().map(|t|t.state().key()),
+        "energy":r.glycogen_frac,"deficit":rt.hydration.as_ref().map(|h|h.deficit()),
+        "pending":rt.fuel.pending_g(),
+    })
 }

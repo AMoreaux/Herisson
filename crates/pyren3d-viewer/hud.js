@@ -132,8 +132,9 @@ const markup = () => `
   <section class="rh-effort rh-glass">
   <div class="rh-between"><label for="rh-power">Intensité</label><small>J / K · ±1 %</small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité de course")}
-  <div class="rh-between"><b>Effort réel</b><span id="rh-band"></span><strong id="rh-load"></strong></div>
-  <div class="rh-meter" id="rh-meter" role="meter" aria-label="Effort réel" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+  <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
+  <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
+  <span class="rh-meter" id="rh-meter" role="meter" aria-label="Effort réel" aria-valuemin="0" aria-valuemax="100"><span></span></span></button>
   <div class="rh-data"><span id="rh-pace"></span><span id="rh-grade"></span><span id="rh-speed-val"></span></div>
   <div id="rh-limit" role="status" hidden></div></section>
   <nav class="rh-tools" aria-label="Course">
@@ -148,6 +149,11 @@ const markup = () => `
   ${press("full", "Interface détaillée")}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
   </div>
+  <aside class="rh-glass" id="rh-explain" hidden aria-label="Comprendre mon effort">
+    <header class="rh-between">${icon("pulse")}<b>Mon effort</b>${press("effort", icon("close"), 'aria-label="Fermer le détail de l’effort"')}</header>
+    <div id="rh-analysis" tabindex="0"></div>
+    <footer class="rh-between"><small>Simulation · selon ton profil</small>${press("bag", icon("bag") + " Ouvrir le sac")}</footer>
+  </aside>
   <aside class="rh-glass" id="rh-pack" hidden aria-label="Mon sac">
     <div id="rh-bag-head">${icon("bag")}<b>Mon sac</b><span id="rh-weight"></span>${press("bag", icon("close"), 'aria-label="Fermer le sac"')}</div>
     <div id="rh-comfort"></div><div id="rh-pack-status" hidden><span id="rh-message" role="status"></span>${press("cancel-action", "Annuler", 'id="rh-undo" hidden')}</div>
@@ -269,8 +275,11 @@ export function packRows(pack, actions) {
         const state = actions[g.key];
         const label =
           g.key === "crampons" ? (worn ? "Déchausser" : "Chausser") : worn ? "Ranger" : "Sortir";
-        const meta = `${g.label} · ${state?.detail || num(g.g) + " g"}`;
-        return line(g.name, meta, g.key, 0, label, pack.busy || !state?.enabled);
+        const blocked = g.key === "batons" && g.hands && !worn;
+        const meta = blocked
+          ? "Passage technique · mains libres"
+          : `${g.label} · ${state?.detail || num(g.g) + " g"}`;
+        return line(g.name, meta, g.key, 0, label, blocked || pack.busy || !state?.enabled);
       }),
   ];
   const water = pack.water.map((c, i) => {
@@ -418,7 +427,24 @@ function init() {
     const el = e.target;
     if (el.matches("input[data-intensity]")) changeIntensity(el.valueAsNumber);
   });
+  let explainedAt;
+  function paintEffort() {
+    if (explainedAt === live.time) return;
+    const d = call("effort");
+    if (d.error) return;
+    by("rh-analysis").innerHTML = effortMarkup(d);
+    explainedAt = live.time;
+  }
   function panel(name = "") {
+    const closingEffort =
+      menu === "effort" && !name && by("rh-explain").contains(document.activeElement);
+    by("rh-explain").hidden = name !== "effort";
+    if (name === "effort") {
+      explainedAt = null;
+      paintEffort();
+      by("rh-analysis").scrollTop = 0;
+      by("rh-explain").querySelector("button").focus({ preventScroll: true });
+    } else if (closingEffort) by("rh-effort").focus({ preventScroll: true });
     menu = name;
     by("rh-speeds").hidden = name !== "speed";
     by("rh-options").hidden = name !== "more";
@@ -430,8 +456,8 @@ function init() {
       paintPack();
       by("rh-inventory").scrollTop = 0;
     }
-    body.classList.toggle("rh-packed", name === "bag");
-    for (const k of ["bag", "more", "speed"])
+    body.classList.toggle("rh-packed", name === "bag" || name === "effort");
+    for (const k of ["bag", "more", "speed", "effort"])
       by("rh-" + k).setAttribute("aria-expanded", name === k);
   }
   function project(z) {
@@ -498,7 +524,8 @@ function init() {
       paintPack(reply.error);
       return;
     }
-    if (["speed", "more", "bag"].includes(action)) return panel(menu === action ? "" : action);
+    if (["speed", "more", "bag", "effort"].includes(action))
+      return panel(menu === action ? "" : action);
     if (/^s\d$/.test(action)) native(`#sortie-bar [data-so=mult][data-i="${action[1]}"]`);
     switch (action) {
       case "cancel-action":
@@ -750,6 +777,7 @@ function init() {
     meter.firstElementChild.style.width = 100 * s.effort + "%";
     meter.parentElement.style.setProperty("--zone", colors[s.actual]);
     if (menu === "bag") paintPack();
+    if (menu === "effort") paintEffort();
     set("rh-pace", read("rg-pace") + " /km");
     set("rh-grade", (s.slope > 0 ? "+" : "") + num(s.slope * 100) + " %");
     set("rh-speed-val", num(s.velocity * 3.6, 1) + " km/h");
@@ -797,3 +825,99 @@ function init() {
   setInterval(tick, 160);
 }
 if (typeof document !== "undefined") init();
+
+const loads = [
+  ["cardio", "Cardio"],
+  ["legs", "Jambes"],
+  ["arms", "Bras"],
+  ["mental", "Mental"],
+  ["gut", "Digestion"],
+  ["thermal", "Thermique"],
+];
+const pct = (n, d = 0) => num(n * 100, d) + " %";
+const signed = (n, unit) => (n < 0 ? "−" : "+") + num(Math.abs(n) * 100, 1) + " " + unit;
+
+function effortHint(d) {
+  const l = d.load;
+  if (!l.moving) return "À l’arrêt, le cœur revient progressivement au repos.";
+  if (d.limit) return d.limit + " · le moteur limite ta puissance.";
+  if (d.capped) return "Vitesse plafonnée. Accélérer coûte de l’énergie sans gagner de vitesse.";
+  if (d.hands) return "Passage technique, les mains doivent rester libres.";
+  if (l.poles_cost > 0.005) return "Les bâtons coûtent de l’énergie ici. Tu peux les ranger.";
+  const [main] = loads.reduce((a, b) => (l.costs[a[0]] >= l.costs[b[0]] ? a : b));
+  if (l.costs[main] >= 0.015) {
+    switch (main) {
+      case "arms":
+        return "Range les bâtons pour laisser récupérer tes bras.";
+      case "legs":
+        return "Réduis l’intensité pour soulager tes jambes.";
+      case "cardio":
+        return "Lève le pied pour faire redescendre le cardio.";
+      case "mental":
+        return "Ralentis dans les passages techniques.";
+      case "gut":
+        return "Ralentis pendant la digestion.";
+      case "thermal":
+        if (d.heat > 0 && d.comfort !== "chaud")
+          return "La chaleur augmente le coût de l’effort. Réduis l’intensité.";
+        return d.comfort === "confort"
+          ? "Le stress thermique se dissipe progressivement."
+          : "Vérifie tes couches dans le sac.";
+    }
+  }
+  if (d.packed && !d.worn && !d.axe && l.grade > 0.035)
+    return "Sors les bâtons en montée pour soulager tes jambes.";
+  if (Math.abs(d.lag) > 0.03)
+    return "Ton cœur réagit avec un décalage aux changements d’intensité et de pente.";
+  return "L’effort suit ta fréquence cardiaque, entre repos et maximum.";
+}
+
+export function effortMarkup(d) {
+  if (d.waiting) return "<p>Les premières données apparaîtront dès le départ.</p>";
+  const l = d.load;
+  const factors = [
+    ["Pente", l.grade],
+    ["Technicité du terrain", l.terrain],
+    ["Altitude", l.altitude],
+    ["Poids porté", l.pack],
+    ["Bâtons", l.poles],
+    ["Fatigue cumulée", l.fatigue],
+    [d.limit || "Plafond d’effort", d.cap],
+    ["Dérive cardiaque", d.drift],
+    ["Chaleur", d.heat],
+    ["Changement de pente", d.transition],
+    ["Réponse du cœur", d.lag],
+  ];
+  const delta = (label, n, unit) =>
+    `<div class="rh-between"><span>${esc(label)}</span><b class="${n < 0 ? "rh-good" : "rh-tax"}">${signed(n, unit)}</b></div>`;
+  // Keep the labels still as the runner crosses irregular slopes.
+  const active = factors.filter(([, v]) => Math.abs(v) >= 0.0005);
+  const hint = effortHint(d);
+  const costs = loads.reduce((v, [k]) => v + l.costs[k], 0);
+  const poleLine = d.hands
+    ? "Mains libres · passage technique"
+    : l.using_poles
+      ? `Bâtons · ${signed(l.poles_cost, "%")} de coût${l.leg_relief > 0.005 ? ` · ${pct(l.leg_relief)} de charge en moins sur les jambes` : ""}`
+      : d.worn
+        ? "Bâtons en main"
+        : "Bâtons rangés · poids toujours porté";
+  return `<div class="rh-between rh-vitals"><strong>${pct(d.effort)}</strong><span>${num(d.hr)} bpm<small>Repos ${num(d.rest)} · Max ${num(d.max)}</small></span><b>${num(d.speed, 1)} km/h</b></div>
+    <p class="rh-tip">${esc(hint)}</p>
+    ${
+      l.moving
+        ? `<div class="rh-between rh-caption"><b>Effort cardiaque</b><span>Base ${pct(l.base, 1)}</span></div>
+    ${active.map(([label, n]) => delta(label, n, "pt")).join("") || "<small>Aucun ajustement sensible</small>"}`
+        : ""
+    }
+    <div class="rh-between rh-caption"><b>Fatigue</b><span>${l.moving ? "Coût +" + pct(costs, 1) : "Récupération"}</span></div>
+    ${loads
+      .map(([key, label]) => {
+        const v = d.fatigue[key];
+        return `<div class="rh-strain"><span>${label}</span><i><i style="width:${v * 100}%;background:${v > 0.65 ? "#ff907c" : v > 0.35 ? "#ffcd81" : "#72d7ca"}"></i></i><b>${pct(v)}</b><small>${l.moving && l.costs[key] >= 0.0005 ? "+" + pct(l.costs[key], 1) : "·"}</small></div>`;
+      })
+      .join("")}
+    <small class="rh-note">À droite, le surcoût de déplacement à puissance égale.</small>
+    ${d.ecc >= 0.005 ? `<div class="rh-between"><span>Usure musculaire ${pct(d.ecc)}</span><b>+${pct(d.penalty, 1)}</b></div>` : ""}
+    ${d.packed ? `<p class="rh-poles">${poleLine}</p>` : ""}
+    <small class="rh-note">Réserves ${pct(d.energy)} · En digestion ${num(d.pending)} g<br>${d.deficit == null ? "" : "Déficit hydrique " + pct(d.deficit, 2) + " · "}${comfortLabels[d.comfort] || ""}</small>`;
+}

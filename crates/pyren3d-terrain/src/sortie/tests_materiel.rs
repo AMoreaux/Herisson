@@ -640,3 +640,67 @@ fn arcade_and_rejeu_are_unchanged() {
     autoplay(&mut s, 50.0, 6 * 3_600, Some(false));
     assert!(s.arrived && s.blocks.is_empty() && s.gear_impact.is_none());
 }
+
+#[test]
+fn continuous_loads_match_at_x1_x50_and_in_forecasts() {
+    let mut runner = rt(&gear(&[Item::Crampons, Item::Piolet, Item::Batons]));
+    runner.control.set_intensity(65);
+    let mut a = Sortie::new(runner.clone(), Some(aneto()), setup(SimWeather::None));
+    let mut b = a.clone();
+    let mut g = GhostRun::new(runner, aneto(), setup(SimWeather::None));
+    autoplay(&mut a, 1., 6 * 3600, None);
+    autoplay(&mut b, 50., 6 * 3600, None);
+    g.run_all();
+    assert!(a.arrived && b.arrived && g.sortie.arrived);
+    assert_eq!(a.samples, b.samples);
+    assert_eq!(a.samples, g.sortie.samples);
+    assert!(a.rt.fatigue.arms > 0.);
+    assert_eq!(a.physio.fatigue, Some(a.rt.fatigue));
+    assert_eq!(a.rt.fatigue, b.rt.fatigue);
+    assert_eq!(a.rt.fatigue, g.sortie.rt.fatigue);
+}
+
+#[test]
+fn poles_stow_once_before_hands_required_and_resume_after() {
+    let mut runner = rt(&gear(&[Item::Batons]));
+    runner.control.set_intensity(65);
+    let mut route = aneto();
+    for q in &mut route.pts {
+        q.difficulty = Some(if q.d >= 80. && q.d < 140. {
+            Difficulty::T5
+        } else {
+            Difficulty::T2
+        });
+    }
+    let mut s = Sortie::new(runner, Some(route), setup(SimWeather::None));
+    s.start(true, [0., 0., 2200.]);
+    let mut blocked = false;
+    for _ in 0..400 {
+        s.step(Motion::Route);
+        if s.rt.hands_required {
+            assert!(!s.rt.last_load.using_poles);
+            if !s.rt.gesturing() {
+                assert!(!s.rt.gear.as_ref().unwrap().equip.batons);
+                assert!(s.gear_gesture(&[Gesture::SortirBatons], false).is_err());
+                blocked = true;
+            }
+        }
+        if s.cursor_d > 240. {
+            break;
+        }
+    }
+    assert!(blocked && s.rt.last_load.using_poles);
+    assert_eq!(
+        s.events
+            .iter()
+            .filter(|e| matches!(
+                e.kind,
+                EventKind::Gesture {
+                    gesture: Gesture::RangerBatons,
+                    ..
+                }
+            ))
+            .count(),
+        1
+    );
+}
