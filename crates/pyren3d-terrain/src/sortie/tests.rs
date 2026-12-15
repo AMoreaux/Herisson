@@ -1039,3 +1039,36 @@ fn empty_pack_displays_unsigned_zero_in_decisions() {
         "{panel}"
     );
 }
+
+#[test]
+fn mid_run_forecast_keeps_history_and_leaves_the_live_pack_untouched() {
+    let mut s = Sortie::new(
+        rt(&full_sac()),
+        Some(line(8500., 0.)),
+        setup(Gestion::Auto, Some(40.)),
+    );
+    s.start(true, [0., 0., 1500.]);
+    for _ in 0..300 {
+        s.step(Motion::Route);
+    }
+    assert!(GhostRun::from_pause(&s, 2).is_none());
+    s.pause();
+    let before = s.clone();
+    let mut trial = GhostRun::from_pause(&s, 3).unwrap();
+    assert_eq!(trial.sortie.clock_s, s.clock_s);
+    assert_eq!(trial.sortie.cursor_d, s.cursor_d);
+    assert_eq!(trial.sortie.rt.control.target, 3);
+    trial.run_all();
+    assert!(trial.sortie.arrived);
+    assert!(trial.sortie.samples.starts_with(&s.samples));
+    assert_eq!(s.phase, Phase::Paused);
+    assert_eq!(s.clock_s, before.clock_s);
+    assert_eq!(s.events, before.events);
+    assert_eq!(s.rt.control.target, 2);
+    assert_eq!(s.rt.fuel.stock[0].left, before.rt.fuel.stock[0].left);
+    let mut same = GhostRun::from_pause(&s, 2).unwrap();
+    same.run_all();
+    assert_ne!(same.sortie.clock_s, trial.sortie.clock_s);
+    s.auto = false;
+    assert!(GhostRun::from_pause(&s, 2).is_none());
+}

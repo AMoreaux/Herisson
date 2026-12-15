@@ -27,6 +27,22 @@ Le plan alimentaire utilise la durée de référence en Z2 et le stock de glucid
 2. Pendant une pause, modifier la cible. Le chrono reste arrêté. Entrée active le choix sélectionné et Espace passe la proposition. En mouvement, changer la cible sur le tableau de bord.
 3. Sur une boucle assez longue avec trois gels de 25 g, accepter une portion. Vérifier qu’il reste deux gels, soit 50 g. Les réserves de glycogène et les glucides encore en sac sont deux indicateurs distincts.
 
+## Vue immersive sur ordinateur
+
+En exploration, « Outils » donne accès aux traces, aux sentiers, aux joueurs et au profil. Le guide de prise en main conserve ses boutons visibles. L’interface de course apparaît au démarrage effectif de la sortie en mode Réaliste.
+
+| Commande | Effet |
+| --- | --- |
+| 1 à 5 | Choisir la zone cible en course ou dans une décision. Dans la stratégie, essayer la zone sans l’appliquer. |
+| Tab depuis le terrain | Mettre en pause et projeter la suite du tracé. Quand une commande a le focus, Tab conserve la navigation au clavier. |
+| B | Ouvrir ou fermer les actions du sac. Le temps simulé continue. |
+| Espace | Mettre en pause, reprendre ou passer la proposition de la carte de décision. |
+| Menu « … » | Choisir la gestion des décisions, passer en manuel ou retrouver l’interface détaillée. |
+
+Le profil affiche le dénivelé positif restant calculé sur les échantillons de la simulation. Les points d’eau et refuges sont des repères géographiques. La projection utilise la série météo chargée pour la sortie, le temps courant et le sac déjà entamé. Elle suppose une gestion automatique pour la suite, même si les décisions sont interactives. En manuel, l’état du sac reste disponible, sans heure d’arrivée projetée.
+
+Pour contrôler l’isolation du calcul, lancer une sortie, consommer une portion, ouvrir Stratégie, essayer Z1 puis Z3 et fermer avec Échap. La cible initiale et le stock entamé sont conservés. Une course déjà en pause reste en pause. Refaire le test avec « Reprendre en Z3 » et vérifier la cible à la reprise. En cas de manque d’équipement, le point d’arrêt remplace l’arrivée estimée.
+
 ## Maintenance
 
 Le module `course.js` dialogue avec `src/app_discover/course.rs`. Le moteur Rust reste responsable du réseau, des estimations, de la validation du sac et de la sortie. La carte et le profil dans `course-map.js` utilisent les coordonnées locales du massif. Le relief statique se régénère avec `tools/course-relief.mjs` après création des tuiles détaillées MDT05, selon la commande en tête du script. Les crédits figurent dans `assets/CREDITS.md`.

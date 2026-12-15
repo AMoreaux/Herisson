@@ -19,6 +19,7 @@ use serde_json::{json, Value};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
 
+mod hud;
 type Reply = Result<Value, &'static str>;
 
 pub(super) fn wire(app: &Rc<RefCell<App>>) {
@@ -80,6 +81,9 @@ impl App {
 
     fn course(&mut self, v: &Value) -> Reply {
         let action = v["action"].as_str().unwrap_or("");
+        if let Some(cmd) = action.strip_prefix("hud-") {
+            return self.hud(cmd, v);
+        }
         if action == "close" {
             self.course_close();
             return Ok(json!({}));
@@ -105,7 +109,7 @@ impl App {
             return Err("Ouvrez la préparation de course.");
         }
         if action == "forecast-next" {
-            return self.forecast_step();
+            return self.forecast_step(None);
         }
         if action == "bag" {
             return inventory();
@@ -270,7 +274,7 @@ impl App {
                 self.refuge_sites(),
                 crate::sac::au_refuge().articles,
             ));
-            return self.forecast_step();
+            return self.forecast_step(None);
         }
         if action != "launch" {
             return Err("Action inconnue.");
@@ -307,7 +311,7 @@ impl App {
     }
 
     // Bound the work per animation frame even on long or steep routes.
-    fn forecast_step(&mut self) -> Reply {
+    fn forecast_step(&mut self, from: Option<u32>) -> Reply {
         let ghost = self
             .discover
             .forecast
@@ -321,7 +325,7 @@ impl App {
         }
         let s = &ghost.sortie;
         let mut events = Vec::new();
-        for e in &s.events {
+        for e in s.events.iter().filter(|e| from.is_none_or(|t| e.t_s > t)) {
             let category = match &e.kind {
                 EventKind::Drink { .. }
                 | EventKind::Refill { .. }
@@ -354,7 +358,8 @@ impl App {
             events.push(json!({"kind":category,"code":code,"text":text,"seconds":e.t_s,"m":d}));
         }
         let q = s.samples.last();
-        let reply = json!({"events":events,"seconds":s.clock_s,"arrived":s.arrived && !s.partial,
+        let weather = from.map(|start| hud::forecast_weather(s, start));
+        let reply = json!({"weather":weather,"events":events,"seconds":s.clock_s,"arrived":s.arrived && !s.partial,
             "distance":s.cursor_d, "plan":s.setup.plan_g_h,
             "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
             "energy":q.map_or(100.,|q|q.glycogen_frac*100.),

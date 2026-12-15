@@ -10,7 +10,7 @@ const titles = [
   "Stratégie de course",
 ];
 const equipment = { batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
-const icons = {
+export const icons = {
   logo: "M1 20 9 5l4 7 3-5 7 13h-6l-4-8-5 8z",
   trail:
     "M8 5h8a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h8 M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
@@ -38,7 +38,7 @@ const icons = {
   pin: "M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
 };
 const icon = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
-const esc = (v) =>
+export const esc = (v) =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

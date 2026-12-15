@@ -1,0 +1,762 @@
+/* Compact exploration toolbar, except during the tour. */
+#rh-explore,
+#rh-back {
+  display: none;
+  position: fixed;
+  z-index: 9;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #ffffff35;
+  background: #101b26ed;
+  color: #f7f9ff;
+  font:
+    600 13px Inter,
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  border-radius: 12px;
+  padding: 8px 14px;
+}
+#rh-back:not([hidden]) {
+  display: flex;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 8px;
+}
+#rh-explore svg,
+#race-hud svg:not(.rh-chart) {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (min-width: 980px) {
+  body:not(.course-mode, .rh-live, [data-hud="off"]):has(#tour[hidden]):has(#trail-dock[hidden]):has(
+      #discover-panel[hidden]
+    ):has(#traces-panel[hidden]):has(#mp-panel[hidden]) {
+    #rh-explore {
+      display: flex;
+      top: 72px;
+      left: 162px;
+      height: 36px;
+    }
+    #rh-explore[aria-expanded="true"] {
+      color: #ff9b64;
+    }
+    #discover-toggle {
+      top: 72px !important;
+      left: 16px;
+      height: 36px;
+      border-radius: 12px;
+      width: 137px;
+      justify-content: center;
+    }
+    #course-open {
+      border-radius: 13px;
+      background: #ff884b;
+    }
+    #summit-query {
+      background: #101b26ed;
+      border-radius: 13px;
+    }
+    #profil-pill {
+      left: 16px !important;
+      top: 205px !important;
+    }
+    #traces-toggle,
+    #trails-toggle {
+      top: 118px !important;
+    }
+    #mp-toggle {
+      top: 161px !important;
+    }
+    &:not(.rh-explore-open) :is(#traces-toggle, #trails-toggle, #mp-toggle, #profil-pill) {
+      display: none !important;
+    }
+  }
+}
+/* Leave the native controllers mounted. Detailed view restores their original layout. */
+body.rh-live
+  :is(
+    #trail-dock,
+    #sortie-bar,
+    #mode-switch,
+    #profil-pill,
+    #discover-toggle,
+    #mp-toggle,
+    #traces-toggle,
+    #trails-toggle,
+    #sun-time,
+    #nav-tools,
+    #meteo-pill,
+    #reglages-toggle,
+    #summit-search
+  ) {
+  display: none !important;
+}
+body.rh-live:not(.rh-packed) #actions-rail {
+  display: none !important;
+}
+#race-hud[hidden],
+#race-hud [hidden] {
+  display: none !important;
+}
+#race-hud,
+#actions-rail,
+#rh-back {
+  --rh-orange: #ff8a4b;
+  --rh-soft: #bdcbd6;
+  --rh-line: #ffffff24;
+  --rh-bg: rgba(13, 23, 33, 0.93);
+}
+#race-hud {
+  font:
+    500 14px/1.35 Inter,
+    system-ui,
+    sans-serif;
+  color: #f6fafc;
+  font-variant-numeric: tabular-nums;
+  --edge: clamp(16px, 1.8vw, 32px);
+  --bottom: 42px;
+}
+#race-hud * {
+  box-sizing: border-box;
+}
+#race-hud button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  color: inherit;
+  background: #ffffff0c;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 600;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+#race-hud button:hover:not(:disabled),
+#race-hud button[aria-expanded="true"] {
+  background: #ffffff20;
+  border-color: #ffffff52;
+}
+#race-hud button:focus-visible,
+#rh-explore:focus-visible,
+#rh-back:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+#race-hud button:disabled {
+  cursor: default;
+}
+#race-hud small {
+  font-size: 12px;
+  color: var(--rh-soft);
+}
+.rh-glass,
+#race-hud .rh-tools button,
+#race-hud #rh-near button {
+  position: fixed;
+  z-index: 7;
+  border: 1px solid #ffffff29;
+  border-radius: 16px;
+  color: #f6fafc;
+  background: var(--rh-bg);
+  backdrop-filter: blur(16px);
+  box-shadow:
+    0 6px 24px #0003,
+    inset 0 1px #ffffff0a;
+}
+#race-hud .rh-glass {
+  padding: 14px 16px;
+}
+.rh-between,
+.rh-route header,
+.rh-weather > div,
+.rh-health > div,
+.rh-clock,
+.rh-tools,
+.rh-data,
+.rh-zones,
+#rh-weather-row,
+.rh-plan-top,
+#rh-projected,
+#rh-bag-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.rh-between,
+.rh-data,
+.rh-plan-top {
+  justify-content: space-between;
+}
+.rh-route {
+  left: var(--edge);
+  top: var(--edge);
+  width: clamp(250px, 22vw, 332px);
+}
+.rh-route header svg,
+#rh-bag-head > svg,
+#rh-plan svg {
+  color: var(--rh-orange);
+}
+.rh-route header strong {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: -0.3px;
+}
+.rh-chart {
+  display: block;
+  width: 100%;
+  height: 34px;
+  overflow: visible;
+  margin: 9px 0;
+}
+.rh-route .rh-between {
+  font-size: 12px;
+  color: #dce7ef;
+}
+#race-hud .rh-clock {
+  left: 50%;
+  transform: translateX(-50%);
+  top: var(--edge);
+  padding: 7px;
+  gap: 4px;
+}
+#race-hud .rh-clock button {
+  height: 36px;
+  min-width: 36px;
+}
+#race-hud #rh-pause,
+#race-hud #rh-apply {
+  background: var(--rh-orange);
+  color: #15212c;
+}
+#rh-timer {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+  font-weight: 650;
+  margin: 0 9px;
+}
+#rh-speed b {
+  min-width: 32px;
+}
+#race-hud #rh-speed svg {
+  width: 13px;
+}
+#race-hud #rh-speed:disabled svg {
+  display: none;
+}
+#race-hud #rh-speeds {
+  display: flex;
+  gap: 4px;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px;
+  z-index: 12;
+}
+#race-hud .rh-pop button[aria-pressed="true"] {
+  color: #ffab78;
+  background: #ff864a22;
+  border-color: #ff864a88;
+}
+.rh-weather {
+  top: var(--edge);
+  right: var(--edge);
+  max-width: 26vw;
+  text-align: right;
+}
+.rh-weather > div {
+  justify-content: flex-end;
+  gap: 7px;
+}
+#rh-temp {
+  font-size: 18px;
+  white-space: nowrap;
+}
+#rh-wind,
+#rh-hour {
+  white-space: nowrap;
+}
+#rh-hour {
+  border-left: 1px solid #ffffff44;
+  padding-left: 9px;
+}
+#rh-sky {
+  color: #86cfff;
+  display: flex;
+}
+#rh-condition {
+  display: block;
+  margin: 4px 0 0;
+}
+.rh-weather a,
+#rh-strategy a {
+  font-size: 10px;
+  color: #9eb2c3;
+}
+.rh-health {
+  bottom: var(--bottom);
+  left: var(--edge);
+  width: 190px;
+}
+.rh-health > div {
+  gap: 9px;
+  font-size: 13px;
+  color: #c5d3df;
+}
+.rh-health > div:not(:first-child) {
+  margin-top: 7px;
+}
+.rh-health > div b {
+  color: #f6fafc;
+}
+.rh-health > div:nth-child(1) svg {
+  color: #ff797f;
+}
+.rh-health > div:nth-child(2) svg {
+  color: #ffc463;
+}
+.rh-health > div:nth-child(3) svg {
+  color: #6fcaff;
+}
+.rh-health > div:not(:first-child) b,
+#rh-zone {
+  margin-left: auto;
+}
+#rh-hr {
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
+.rh-effort {
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(326px, 27vw, 400px);
+}
+.rh-zones {
+  gap: 6px;
+  margin: 9px 0;
+}
+#race-hud .rh-zones button {
+  flex: 1;
+  padding: 8px 6px;
+  color: var(--zc);
+  background: color-mix(in srgb, var(--zc) 10%, transparent);
+  border-color: color-mix(in srgb, var(--zc) 20%, transparent);
+}
+#race-hud .rh-zones button[aria-pressed="true"] {
+  background: var(--zc);
+  color: #101823;
+  font-weight: 800;
+}
+.rh-data {
+  font-size: 12px;
+  color: #d3dfe9;
+}
+#rh-limit {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 10px;
+  padding: 6px 12px;
+  color: #ffc58c;
+  background: var(--rh-bg);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.rh-tools {
+  position: fixed;
+  right: var(--edge);
+  bottom: var(--bottom);
+  z-index: 8;
+}
+#race-hud .rh-tools button {
+  position: static;
+  height: 48px;
+  padding: 10px 13px;
+  border-radius: 13px;
+}
+#race-hud .rh-tools button:hover,
+#race-hud #rh-near button:hover,
+#race-hud .rh-tools button[aria-expanded="true"] {
+  background: #293b4b;
+}
+#race-hud kbd {
+  font:
+    500 11px Inter,
+    sans-serif;
+  color: #c1ced9;
+  padding: 2px 5px;
+  border: 1px solid #ffffff38;
+  border-radius: 5px;
+}
+#rh-more svg {
+  stroke-width: 3 !important;
+}
+#rh-options {
+  right: var(--edge);
+  bottom: calc(var(--bottom) + 60px);
+  width: 246px;
+  display: grid;
+  gap: 7px;
+  z-index: 11;
+}
+#rh-options div {
+  display: flex;
+  gap: 6px;
+}
+#rh-options div button {
+  flex: auto;
+  font-size: 13px;
+}
+#race-hud #rh-near button {
+  top: calc(var(--edge) + 132px);
+  left: var(--edge);
+  max-width: 300px;
+  padding: 10px 12px;
+  color: #a8ddff;
+  font-size: 13px;
+}
+body.rh-live #trail-pill {
+  top: calc(2vw + 66px) !important;
+  bottom: auto !important;
+  max-width: 36vw;
+}
+body.rh-live #realiste-pause {
+  bottom: 190px;
+}
+body.rh-live #toasts {
+  bottom: 180px;
+}
+body.rh-live #actions-rail {
+  top: 89px !important;
+  left: auto !important;
+  bottom: auto !important;
+  right: clamp(16px, 1.8vw, 32px) !important;
+  width: 318px;
+  max-height: calc(100vh - 196px);
+  overflow: auto;
+  z-index: 12;
+  border: 1px solid #ffffff29;
+  border-radius: 0 0 16px 16px;
+  background: #101c28fa;
+  color: #f4f8ff;
+  padding: 0 15px 15px;
+  scrollbar-width: thin;
+}
+#rh-bag-head {
+  position: fixed;
+  right: var(--edge);
+  width: 318px;
+  top: 34px;
+  z-index: 13;
+  padding: 10px 16px;
+  background: #101c28;
+  border-radius: 16px 16px 0 0;
+  border: 1px solid #ffffff29;
+  border-bottom: 0;
+}
+#rh-bag-head button {
+  margin-left: auto;
+}
+
+body.rh-live .ar-head {
+  display: none;
+}
+body.rh-live .ar-item {
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+body.rh-live .ar-btn,
+body.rh-live .ar-li {
+  padding: 9px 12px;
+  border-radius: 9px;
+  gap: 3px;
+}
+body.rh-live .ar-l {
+  font-size: 14px;
+  font-weight: 600;
+}
+body.rh-live .ar-s {
+  font-size: 12px;
+  color: #b5c5d6;
+}
+body.rh-live .ar-caret {
+  width: 38px;
+  border-radius: 9px;
+}
+body.rh-live .ar-btn:hover,
+body.rh-live .ar-li:hover {
+  background: #ffffff16;
+}
+body.rh-live .ar-item:before {
+  display: block;
+  flex-basis: 100%;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #aabed2;
+  margin: 9px 0 4px;
+  font-weight: 700;
+}
+body.rh-live .ar-item:has(#ar-boire):before {
+  content: "Hydratation";
+}
+body.rh-live .ar-item:has(#ar-manger):before {
+  content: "Alimentation";
+}
+body.rh-live .ar-item:has(#ar-vetement):before {
+  content: "Vêtements";
+}
+body.rh-live .ar-item:has(#ar-crampons):before {
+  content: "Matériel technique";
+}
+body.rh-live .ar-item:has(#ar-ravitailler):before {
+  content: "Ravitaillement";
+}
+body.rh-live.rh-packed .rh-weather {
+  visibility: hidden;
+}
+
+#rh-strategy {
+  width: min(920px, 94vw);
+  max-height: 92vh;
+  padding: 0;
+  color: #ebf3fa;
+  background: #111c27;
+  border: 1px solid #ffffff36;
+  border-radius: 20px;
+  box-shadow: 0 24px 75px #0007;
+  font-size: 14px;
+  overflow: hidden;
+}
+#rh-strategy[open] {
+  display: flex;
+  flex-direction: column;
+}
+#rh-strategy::backdrop {
+  background: #071019aa;
+  backdrop-filter: blur(7px);
+}
+#rh-strategy header,
+#rh-strategy footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 17px 26px;
+  gap: 14px;
+}
+#rh-strategy header {
+  border-bottom: 1px solid var(--rh-line);
+}
+#rh-strategy header small {
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  color: #ff995d;
+  font-size: 11px;
+}
+#rh-strategy h2 {
+  margin: 4px 0 0;
+  font-size: 23px;
+  letter-spacing: -0.7px;
+}
+#rh-strategy footer {
+  border-top: 1px solid var(--rh-line);
+}
+#rh-strategy footer button {
+  padding: 12px 21px;
+  white-space: nowrap;
+}
+#rh-strategy footer small,
+#rh-strategy footer a {
+  font-size: 11px;
+}
+.rh-body {
+  padding: 18px 26px;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.rh-plan-top {
+  gap: 30px;
+}
+.rh-plan-top > div:first-child {
+  width: 40%;
+  min-width: 264px;
+}
+#rh-projected {
+  gap: 35px;
+  color: #bfccda;
+  text-align: right;
+}
+#rh-projected b {
+  display: block;
+  color: white;
+  font-size: 26px;
+  margin-top: 3px;
+  letter-spacing: -0.6px;
+}
+#rh-projected > div:first-child b {
+  color: #81dbb4;
+}
+#rh-remaining {
+  margin-top: 12px;
+  font-size: 13px;
+}
+#rh-plot .rh-chart {
+  height: clamp(72px, 12vh, 120px);
+}
+#rh-weather-row {
+  gap: 6px;
+  align-items: stretch;
+}
+#rh-weather-row > div {
+  flex: 1;
+  background: #1f303f;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: #bed3e3;
+}
+#rh-weather-row b {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 17px;
+  margin: 4px 0;
+  color: white;
+}
+#rh-weather-row svg {
+  color: #83cbff;
+}
+.rh-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 30px;
+  font-size: 13px;
+  color: #b8cadb;
+}
+.rh-grid h3 {
+  margin: 20px 0 8px;
+  font-size: 15px;
+  color: #fff;
+}
+.rh-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid #ffffff15;
+}
+.rh-item b {
+  white-space: nowrap;
+  margin-left: auto;
+  font-weight: 600;
+  color: #f6fafc;
+}
+.rh-item span {
+  overflow-wrap: anywhere;
+}
+#race-hud .rh-item svg {
+  width: 15px;
+  height: 15px;
+  color: #ff975d;
+}
+body.rh-live
+  #sortie-overlay:not([hidden]):has(
+    .so-alert:is(
+      [data-kind="boire"],
+      [data-kind="manger"],
+      [data-kind="couche"],
+      [data-kind="impermeable"],
+      [data-kind="remplir"],
+      [data-kind="alerte-refuge"]
+    )
+  ) {
+  background: linear-gradient(90deg, transparent 45%, #06121c80);
+  backdrop-filter: none;
+  place-items: center end;
+  padding-right: 2vw;
+}
+body.rh-live #sortie-overlay .so-alert {
+  width: min(420px, 94vw);
+  padding: 21px;
+}
+body.rh-live #sortie-overlay .so-alert-t {
+  font-size: 22px;
+}
+body.rh-live:has(#sortie-overlay:not([hidden])) :is(.rh-tools, .rh-weather, #rh-near) {
+  visibility: hidden;
+}
+body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
+  opacity: 0.55;
+}
+@media (max-width: 1190px) {
+  #race-hud kbd {
+    display: none;
+  }
+  #race-hud .rh-tools button {
+    padding: 9px;
+  }
+  .rh-health {
+    width: 165px;
+  }
+  .rh-tools {
+    gap: 5px;
+  }
+}
+@media (max-width: 1010px) {
+  .rh-tools {
+    flex-direction: column;
+    align-items: end;
+  }
+  #rh-options {
+    bottom: 210px;
+  }
+  #race-hud .rh-clock {
+    top: 12px;
+  }
+  .rh-route {
+    width: 215px;
+  }
+  .rh-weather {
+    max-width: 215px;
+  }
+  #rh-wind,
+  .rh-weather > div > svg {
+    display: none;
+  }
+}
+@media (max-height: 760px) {
+  .rh-body {
+    padding: 12px 22px;
+  }
+  #rh-strategy header,
+  #rh-strategy footer {
+    padding: 12px 22px;
+  }
+  #rh-weather-row > div {
+    padding: 8px 11px;
+  }
+  .rh-grid h3 {
+    margin: 12px 0 5px;
+  }
+  .rh-item {
+    padding: 6px 0;
+  }
+}

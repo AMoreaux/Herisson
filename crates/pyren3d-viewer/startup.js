@@ -43,6 +43,7 @@ export async function start(jsUrl, wasmUrl) {
       import("./sac.js"),
       import("./ux.js"),
       import("./course.js"),
+      import("./hud.js"),
     ]);
     const wasm = await bindings.default({ module_or_path: response });
     window.wasmBindings = bindings;
