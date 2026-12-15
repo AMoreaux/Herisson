@@ -190,12 +190,16 @@ impl Usages {
 
     /// The item is good gear for this class at this need.
     pub fn covers(self, class: Class, need: Need) -> bool {
-        let terrain = match class {
-            Class::Dry => true,
-            Class::Glacier => self.glacier,
-            Class::Snow | Class::Frozen => self.neve,
-        };
-        terrain && (need < Need::Piolet || self.pente_raide)
+        self.missing_usage(class, need).is_none()
+    }
+
+    fn missing_usage(self, class: Class, need: Need) -> Option<&'static str> {
+        match class {
+            Class::Glacier if !self.glacier => Some("glacier"),
+            Class::Snow | Class::Frozen if !self.neve => Some("névé"),
+            _ if need == Need::Piolet && !self.pente_raide => Some("pente raide"),
+            _ => None,
+        }
     }
 }
 
@@ -1173,6 +1177,43 @@ impl GearRun {
         }
     }
 
+    /// A refusal can only be cleared if the entire required kit is available
+    /// and covers the simulated terrain, including items already worn.
+    pub fn passage(
+        &self,
+        missing: Missing,
+        class: Class,
+        theta: f64,
+    ) -> Result<Vec<Gesture>, String> {
+        let need = need_of(class.row(mp()), theta);
+        let mut reasons = Vec::new();
+        for &i in missing.items() {
+            let item = self.sac.get(i);
+            if !item.emporte {
+                reasons.push(format!("Pas de {} dans le sac", i.name()));
+            } else if let Some(usage) = item.usages_or_all().missing_usage(class, need) {
+                let model = item
+                    .nom
+                    .as_deref()
+                    .map(|n| format!(" ({n})"))
+                    .unwrap_or_default();
+                reasons.push(format!(
+                    "{} {}{model} · usage « {usage} » manquant",
+                    i.title(),
+                    self.place(i)
+                ));
+            }
+        }
+        if !reasons.is_empty() {
+            return Err(reasons.join(". "));
+        }
+        let gs = gestures_for(missing, self.equip);
+        if gs.is_empty() {
+            return Err("Matériel déjà équipé".into());
+        }
+        Ok(gs)
+    }
+
     /// The carried items absent from `missing` (what a blocked step lacks
     /// and the Sac does not hold).
     pub fn absent(&self, missing: Missing) -> Vec<Item> {
@@ -1239,13 +1280,23 @@ pub fn class_name(class: Class, label: Label) -> &'static str {
     }
 }
 
+/// Avoid rounding a slope back down to a threshold the runner just crossed.
+pub fn passage_terrain(class: Class, label: Label, theta_deg: f64) -> String {
+    let row = class.row(mp());
+    let name = class_name(class, label);
+    if need_of(row, theta_deg.round()) < need_of(row, theta_deg) {
+        format!("{name} >{:.0}°", theta_deg.floor())
+    } else {
+        format!("{name} {theta_deg:.0}°")
+    }
+}
+
 /// The blocking pill's title: « Crampons requis · glacier 14° ».
 pub fn block_title(missing: Missing, class: Class, label: Label, theta_deg: f64) -> String {
     format!(
-        "{} · {} {:.0}°",
+        "{} · {}",
         missing.title(),
-        class_name(class, label),
-        theta_deg
+        passage_terrain(class, label, theta_deg)
     )
 }
 

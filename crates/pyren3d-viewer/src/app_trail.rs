@@ -2438,12 +2438,9 @@ impl App {
                             free.y = before.y;
                             free.speed = 0.0;
                             step = 0.0;
-                            let in_sac = physio
-                                .run
-                                .rt
-                                .gear
-                                .as_ref()
-                                .is_some_and(|g| g.absent(missing).is_empty());
+                            let in_sac = physio.run.rt.gear.as_ref().is_some_and(|g| {
+                                g.passage(missing, ti.class, ti.theta_deg).is_ok()
+                            });
                             let block = GearBlock {
                                 t_s: physio.run.clock_s,
                                 d_m: physio.run.samples.last().map_or(0.0, |q| q.d),

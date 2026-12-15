@@ -341,7 +341,7 @@ impl App {
                 let text = match kind {
                     pyren3d_terrain::sortie::sim::AlertKind::GearMissing { .. } => s
                         .gear_stop
-                        .map(|block| block.cause())
+                        .map(|block| block.detail(s.rt.gear.as_ref()))
                         .unwrap_or_else(|| alert_question(kind).to_string()),
                     _ => alert_question(kind).to_string(),
                 };

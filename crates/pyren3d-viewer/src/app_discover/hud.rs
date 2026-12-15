@@ -263,7 +263,7 @@ fn pack(run: &Sortie) -> Value {
                     Item::Batons => g.equip.batons,
                     Item::Piolet => g.equip.piolet,
                 };
-                gear.push(json!({"hands":rt.hands_required,"key":k.key(),"label":k.title(),"name":item.nom.as_deref().unwrap_or(k.title()),"worn":on,"g":item.masse_kg*1000.}));
+                gear.push(json!({"hands":rt.hands_required,"usages":item.usages.map(|u|u.text()),"key":k.key(),"label":k.title(),"name":item.nom.as_deref().unwrap_or(k.title()),"worn":on,"g":item.masse_kg*1000.}));
             }
         }
     }

@@ -318,7 +318,7 @@ export function packRows(pack, actions) {
         const blocked = g.key === "batons" && g.hands && !worn;
         const meta = blocked
           ? "Passage technique · mains libres"
-          : `${g.label} · ${state?.detail || num(g.g) + " g"}`;
+          : [g.label, state?.detail || num(g.g) + " g", g.usages].filter(Boolean).join(" · ");
         return line(g.name, meta, g.key, 0, label, blocked || pack.busy || !state?.enabled);
       }),
   ];

@@ -1,7 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { totals, matches } from "./course.js";
+import { totals, matches, steepMismatch } from "./course.js";
 import { distances } from "./course-map.js";
+
+test("steep routes check both tools and preserve unrestricted personal gear", () => {
+  const needs = ["crampons", "piolet"];
+  const item = { emporte: true, usages: { neve: true, glacier: true, pente_raide: false } };
+  assert.equal(steepMismatch(needs, "piolet", item), true);
+  assert.equal(steepMismatch(needs, "crampons", item), true);
+  assert.equal(steepMismatch(["crampons"], "crampons", item), false);
+  assert.equal(steepMismatch(needs, "piolet", { emporte: true }), false);
+  assert.equal(steepMismatch(needs, "piolet", { ...item, emporte: false }), false);
+  assert.equal(steepMismatch(needs, "piolet", { emporte: true, usages: { pente_raide: true } }), false);
+});
 
 test("pack counts worn and spare layers, empty flasks, food and packed tools", () => {
   const input = {

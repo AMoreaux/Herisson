@@ -14,8 +14,8 @@
 use std::cell::{Cell, RefCell};
 
 use pyren3d_terrain::physio::materiel::{
-    approach_text, gestures_for, ground_at, route_hint_lines, route_need, Class, Gesture, Ground,
-    GroundCache, Impact, RoutePoint, Winter,
+    approach_text, ground_at, route_hint_lines, route_need, Class, Gesture, Ground, GroundCache,
+    Impact, RoutePoint, Winter,
 };
 use pyren3d_terrain::physio::materiel_ui::{
     block_pill_markup, gesture_pill_markup, RouteHint, FREEZE_TITLE, ROCK_TITLE,
@@ -280,17 +280,14 @@ impl App {
                     };
                     let ahead = from.and_then(|d| run.gear_ahead(d, p.approche_m).map(|a| (d, a)));
                     if let Some((_, (dist, imp))) = ahead.filter(|_| !run.auto) {
-                        let gs: Vec<Gesture> = imp
-                            .missing
-                            .map(|m| gestures_for(m, gear.equip))
-                            .unwrap_or_default()
-                            .into_iter()
-                            .filter(|g| gear.sac.carried(g.item()))
-                            .collect();
+                        let actions = imp.missing.map_or_else(
+                            || Ok(Vec::new()),
+                            |m| gear.passage(m, imp.class, imp.theta_deg),
+                        );
                         html = gesture_pill_markup(
                             &approach_text(p, imp.class, imp.label, imp.need, dist),
-                            None,
-                            &gs,
+                            actions.as_ref().err().map(String::as_str),
+                            actions.as_deref().unwrap_or_default(),
                         );
                         kind = "approche";
                     } else if gear.equip.crampons

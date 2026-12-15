@@ -224,6 +224,31 @@ fn chausser_120_s_and_dechausser_60_s_standing_by_hand() {
 }
 
 #[test]
+fn autoplay_explains_an_incompatible_piolet_without_wasting_a_gesture() {
+    let mut bag = gear(&[Item::Crampons, Item::Piolet]);
+    bag.piolet.usages = Some(crate::physio::materiel::Usages::from_keys(&[
+        "neve", "glacier",
+    ]));
+    bag.piolet.nom = Some("Simond Ocelot Hyperlight 60 cm".into());
+    let mut s = Sortie::new(rt(&bag), Some(aneto()), setup(SimWeather::None));
+    autoplay(&mut s, 50.0, 6 * 3600, None);
+    let a = s.pending.unwrap();
+    assert!(matches!(
+        a.kind,
+        AlertKind::GearMissing {
+            in_sac: false,
+            missing: Missing::Piolet,
+            ..
+        }
+    ));
+    assert!(!gestures(&s).iter().any(|g| g.1 == Gesture::SortirPiolet));
+    let html = super::ui::decision_markup(a.kind, s.clock_s, Some(&s));
+    assert!(
+        html.contains("pente raide") && html.contains("Ocelot") && !html.contains("alert-apply")
+    );
+}
+
+#[test]
 fn autoplay_with_crampons_and_piolet_reaches_the_top() {
     let all = gear(&[Item::Crampons, Item::Piolet, Item::Batons]);
     let mut s = Sortie::new(rt(&all), Some(aneto()), setup(SimWeather::None));
