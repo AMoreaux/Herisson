@@ -1338,7 +1338,8 @@ impl App {
     }
 
     fn sortie_bilan_of_run(&self, interrupted: bool) -> Option<StoredBilan> {
-        let run = self.trail.physio.as_ref().map(|p| &p.run)?;
+        let physio = self.trail.physio.as_ref()?;
+        let run = &physio.run;
         let (name, source, estimate) = match (&self.sortie.route, &run.route) {
             (Some(r), Some(p)) if !self.dest_active() && p.name.as_ref() == Some(&r.name) => {
                 (Some(r.name.clone()), r.source, r.estimate_s)
@@ -1372,6 +1373,7 @@ impl App {
             },
         )
         .map(|mut b| {
+            b.run_id = Some(physio.run_id.clone());
             b.wildlife = self.fauna.seen;
             b.with_destination(self.dest.guide.bilan())
         })
@@ -1420,6 +1422,7 @@ impl App {
         if let Some(physio) = self.trail.physio.as_mut() {
             let rt = physio.run.rt.clone();
             let zone = rt.control.target;
+            physio.run_id = crate::tracks::new_uuid();
             physio.run = Sortie::new(
                 rt,
                 profile,

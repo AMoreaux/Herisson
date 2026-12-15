@@ -83,6 +83,8 @@
     <link rel="stylesheet" href="hud.css" />
     <link data-trunk rel="css" href="mobile.css" />
     <link data-trunk rel="copy-file" href="startup.js" />
+    <link data-trunk rel="copy-file" href="feedback.js" />
+    <link data-trunk rel="css" href="feedback.css" />
     <link data-trunk rel="copy-file" href="auth.js" />
     <link data-trunk rel="copy-file" href="multiplayer.js" />
     <link data-trunk rel="copy-file" href="profil.js" />
@@ -436,6 +438,10 @@
     </section>
     <div id="status">Chargement du relief de la Maladeta…</div>
     <div id="credits">
+      <button id="feedback-open" type="button" data-feedback="monde" aria-haspopup="dialog" title="Signaler un bug ou proposer une amélioration">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h7"/></svg>
+        Avis
+      </button>
       <details id="credits-box">
         <summary id="credits-summary" title="Sources du relief, des photos, des sentiers, des refuges et de la météo — cliquer pour le détail">© Copernicus · IGN · OpenStreetMap · Refuges.info · Open-Meteo.com</summary>
         <div id="credit-glo30">Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved.</div>

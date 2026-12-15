@@ -144,7 +144,7 @@ impl App {
                 if resume {
                     self.sortie_key(TrailKey::Pause);
                 }
-                Ok(json!({"resume":resume}))
+                Ok(json!({"resume":resume,"runId":self.trail.physio.as_ref().map(|p| &p.run_id)}))
             }
             "resume" if free && run.phase == Phase::Paused => {
                 self.sortie_key(TrailKey::Pause);
