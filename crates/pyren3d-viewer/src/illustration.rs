@@ -1,4 +1,23 @@
-//! Camera motion and the local trail ink for the Crêtes dressing.
+//! Atmosphere, camera motion and the local trail ink for the Crêtes dressing.
+
+use pyren3d_terrain::weather::{atmo::freezing_altitude, Conditions, MeteoParams, RenderParams};
+
+/// Cloud cover, exposure, approximate lower limit of fresh snow and lightning.
+/// A dry cold spell alone should never paint the valley white. Keep a little
+/// exposure compensation under thick clouds, as the eye adapts to the light.
+pub fn atmosphere(c: Option<&Conditions>, render: &RenderParams, flash: f32) -> [f32; 4] {
+    let line = c
+        .filter(|c| c.fresh_snow || c.wet || c.precipitating)
+        .map_or(10_000., |c| {
+            let zero = freezing_altitude(MeteoParams::v1(), c.t_c, c.altitude_m);
+            if c.fresh_snow || c.snowing {
+                zero.min(c.altitude_m)
+            } else {
+                zero
+            }
+        });
+    [render.cloud, render.global.sqrt(), line as f32, flash]
+}
 
 /// Lift and pitch over the live chase camera, descending from 1,600 m.
 pub fn descent(t: f32, pitch: f32) -> (f32, f32) {
@@ -40,6 +59,27 @@ pub fn paint_path(pixels: &mut [u8], line: &[[f64; 2]], origin: [f64; 2], cell: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weather_dresses_the_whole_valley_from_one_reference_point() {
+        use pyren3d_terrain::weather::{conditions_at, render_params, ScenarioId, Source};
+        let at = |id: ScenarioId, z| {
+            let c = conditions_at(
+                MeteoParams::v1(),
+                &id.scenario().values,
+                Source::Scenario(id),
+                z,
+            );
+            atmosphere(Some(&c), &render_params(Some(&c)), 0.)
+        };
+        let clear = at(ScenarioId::BeauFroid, 2200.);
+        assert_eq!(clear, atmosphere(None, &RenderParams::NEUTRAL, 0.));
+        let rain = at(ScenarioId::Pluie, 2200.);
+        assert!(rain[0] > clear[0] && rain[1] < clear[1] && rain[2] > 3400.);
+        let snow = at(ScenarioId::Neige, 2200.);
+        assert!((snow[2] - 1902.).abs() < 1.);
+        assert!((snow[2] - at(ScenarioId::Neige, 1500.)[2]).abs() < 0.01);
+    }
 
     #[test]
     fn descent_lands_at_exact_chase_pose() {

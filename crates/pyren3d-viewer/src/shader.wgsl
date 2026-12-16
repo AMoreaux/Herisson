@@ -35,6 +35,8 @@ struct Frame {
     // Weather (US-30): x added to 1 in the fog density, y particle kind
     // (0 none, 1 rain, 2 snow), z particle count, w particle fade.
     weather: vec4<f32>,
+    // Cloud cover, exposure, fresh snow line (m), lightning.
+    atmosphere: vec4<f32>,
     // x, y wind toward east and north (m/s), z fall speed (m/s),
     // w visibility extinction σ beyond the clear reference (Koschmieder, m⁻¹, US-35).
     wind: vec4<f32>,
@@ -76,7 +78,61 @@ fn ridge_sky(dir: vec3<f32>) -> vec3<f32> {
     let t = smoothstep(0.14,0.70,dir.y);
     let sky = mix(low, top, mix(t,smoothstep(-0.02,0.42,dir.y),day));
     let twilight = mix(vec3<f32>(0.11,0.083,0.20), vec3<f32>(0.007,0.012,0.044), t);
-    return mix(sky, twilight, night());
+    // Keep a painted horizon, picking up the actual morning/evening tint
+    // and yielding to the weather model's sky as cloud cover increases.
+    let model = mix(frame.horizon.rgb, frame.zenith.rgb, smoothstep(0.0,0.64,dir.y));
+    let painted = mix(sky, twilight, night());
+    let tint = mix(0.18,0.96,frame.atmosphere.x) * (1.0-0.65*night());
+    let overcast = model * mix(vec3<f32>(1.0),vec3<f32>(0.67,0.76,0.88),frame.atmosphere.x);
+    return mix(painted,overcast,tint) + 0.30*frame.atmosphere.w;
+}
+
+// Two scales of wind-driven cloud banks, only evaluated for the sky.
+fn cloud_layer(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let uv = smoothstep(vec2<f32>(0.0),vec2<f32>(1.0),fract(p));
+    let a = hash33(vec3<f32>(i,0.7)).x;
+    let b = hash33(vec3<f32>(i+vec2<f32>(1.0,0.0),0.7)).x;
+    let c = hash33(vec3<f32>(i+vec2<f32>(0.0,1.0),0.7)).x;
+    let d = hash33(vec3<f32>(i+vec2<f32>(1.0,1.0),0.7)).x;
+    return mix(mix(a,b,uv.x),mix(c,d,uv.x),uv.y);
+}
+
+fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let cover = frame.atmosphere.x;
+    if cover <= 0.0 || dir.y <= 0.0 { return sky; }
+    let p = dir.xz*1.65/(dir.y+0.12) - frame.wind.xy*frame.params.x*0.001;
+    let bank = 0.74*cloud_layer(p) + 0.26*cloud_layer(p*3.1);
+    let mask = smoothstep(-0.09,0.09,bank + 1.65*cover - 0.83);
+    let edge = 1.0-0.55*smoothstep(-0.24,-0.15,bank)-0.45*smoothstep(0.06,0.18,bank);
+    let tone = mix(frame.fog.rgb,frame.horizon.rgb,edge) * vec3<f32>(0.82,0.9,1.0);
+    let cloud = tone*(0.76+0.37*edge)*(1.0-night()*0.72) + 0.3*frame.atmosphere.w;
+    return mix(sky,cloud,mask*smoothstep(0.0,0.20,dir.y)*smoothstep(0.0,0.14,cover));
+}
+
+// Preserve colour separation in shade, but let overcast conditions cool
+// and desaturate every material together. Exposure comes from global light.
+fn ridge_tone(color: vec3<f32>) -> vec3<f32> {
+    let value = dot(color,vec3<f32>(0.213,0.715,0.072));
+    let cool = mix(color,value*vec3<f32>(0.70,0.87,1.06),0.40*frame.atmosphere.x);
+    return cool*frame.atmosphere.y*mix(vec3<f32>(1.0),vec3<f32>(0.14,0.22,0.42),night())
+        + frame.atmosphere.w*(color+0.10);
+}
+
+fn ridge_haze(color: vec3<f32>, dist: f32) -> vec3<f32> {
+    let clear = mix(vec3<f32>(0.68,0.32,0.36),vec3<f32>(0.40,0.65,0.81),daylight());
+    let haze = mix(clear,frame.fog.rgb,0.2+0.8*frame.atmosphere.x);
+    let mist = 1.0-exp(-dist*mix(0.00032,0.00017,daylight()));
+    return mix(color,haze*(1.0-0.85*night()),mist);
+}
+
+// Shared by the nearby drape and distant ribbon, including packed snow.
+fn ridge_path(height: f32, light: f32) -> vec3<f32> {
+    let earth = mix(vec3<f32>(0.30,0.15,0.094),vec3<f32>(0.68,0.43,0.19),daylight());
+    let wet = earth*(1.0-0.34*frame.pad1.w);
+    let snow = smoothstep(-55.0,65.0,height-frame.atmosphere.z);
+    let packed = mix(vec3<f32>(0.18,0.19,0.26),vec3<f32>(0.43,0.51,0.60),daylight());
+    return ridge_tone(mix(wet,packed,snow)*(0.57+0.43*light));
 }
 
 // Sky gradient in a direction, without the sun. Below the horizon it turns
@@ -129,20 +185,11 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let dir = normalize(world.xyz / world.w - frame.camera_pos.xyz);
     if cretes() {
         let sun = normalize(frame.sun_dir.xyz);
-        // Lift the graphic disc above the local ridges while keeping its bearing.
-        let light = normalize(vec3<f32>(sun.x, max(sun.y,0.36), sun.z));
-        let d = distance(light, dir);
-        let sunlit = min(1.0,frame.disc.w*1.6) * (1.0 - night());
-        let glow = vec3<f32>(0.30,0.11,0.025) * (1.0 - smoothstep(0.04,0.54,d));
-        let disc = 1.0 - smoothstep(0.108,0.111,d);
-        let sky = mix(ridge_sky(dir) + glow * sunlit, vec3<f32>(1.0,0.74,0.39), disc * sunlit);
-        // Long, fine cloud banks fixed to the sky, independent of the camera.
-        let x = dot(dir.xz,vec2<f32>(sun.z,-sun.x));
-        let wisp = 1.0-smoothstep(0.0007,0.0026,abs(dir.y-0.296));
-        let veil = 1.0-smoothstep(0.0006,0.0019,abs(dir.y-0.275));
-        let clouds = wisp*(1.0-smoothstep(0.04,0.23,abs(x-0.14)))
-            + veil*(1.0-smoothstep(0.03,0.16,abs(x-0.24)));
-        return vec4<f32>(mix(sky,vec3<f32>(1.0,0.79,0.61),clouds*0.68*sunlit),1.0);
+        let d = distance(sun,dir);
+        let disc = 1.0-smoothstep(0.029,0.032,d);
+        let halo = 0.36*(1.0-smoothstep(0.018,0.45,d));
+        let sky = ridge_sky(dir) + frame.disc.rgb*(disc+halo)*frame.disc.w;
+        return vec4<f32>(ridge_clouds(sky,dir),1.0);
     }
     var sky = sky_gradient(dir);
     let sun = normalize(frame.sun_dir.xyz);
@@ -390,23 +437,28 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     // Shift the colour breaks with the sun. At noon a fixed low threshold
     // flattens almost every meadow into one sunlit plane.
     let key = facing - day * 0.56;
-    let light = 0.36*smoothstep(0.04,0.09,key) + 0.38*smoothstep(0.21,0.26,key)
+    let plane = 0.36*smoothstep(0.04,0.09,key) + 0.38*smoothstep(0.21,0.26,key)
         + 0.26*smoothstep(0.35,0.41,key);
+    let visibility = sun_visibility(world,n,sun);
+    let direct = frame.sun_light.r * visibility;
+    // Diffuse sky still shapes the slopes when a cloud hides the sun.
+    let sky_view = dot(n,normalize(vec3<f32>(-0.34,1.0,0.28)));
+    let diffuse = frame.atmosphere.x*(0.14+0.38*smoothstep(0.55,1.0,sky_view));
+    let light = mix(diffuse,plane,direct);
     let rock = max(smoothstep(2340.0,2660.0,world.y), 1.0-smoothstep(0.70,0.76,n.y));
-    let snow = smoothstep(2780.0,2810.0,world.y+220.0*n.z) * smoothstep(0.69,0.77,n.y);
-    let grass = mix(vec3<f32>(0.023,0.027,0.073),vec3<f32>(0.045,0.19,0.15),day);
-    let stone = mix(vec3<f32>(0.043,0.038,0.109),vec3<f32>(0.07,0.13,0.23),day);
+    let fresh = smoothstep(-55.0,65.0,world.y-frame.atmosphere.z+40.0*n.z);
+    let snow = max(fresh,smoothstep(2780.0,2810.0,world.y+220.0*n.z)) * smoothstep(0.55,0.77,n.y);
+    let grass = mix(vec3<f32>(0.026,0.039,0.068),vec3<f32>(0.054,0.155,0.107),day);
+    let stone = mix(vec3<f32>(0.053,0.045,0.088),vec3<f32>(0.094,0.126,0.173),day);
     let shade = mix(grass,stone,rock);
-    let gold = mix(vec3<f32>(0.24,0.070,0.093),vec3<f32>(0.51,0.57,0.085),day);
-    let lit = mix(gold,mix(vec3<f32>(0.36,0.17,0.24),vec3<f32>(0.45,0.49,0.51),day),rock);
-    var ground = mix(shade,lit,light);
-    ground = mix(ground,mix(vec3<f32>(0.29,0.25,0.40),vec3<f32>(1.0,0.74+0.19*day,0.52+0.38*day),light),snow);
-    ground *= 1.0 - 0.24*frame.pad1.w;
+    let gold = mix(vec3<f32>(0.29,0.13,0.073),vec3<f32>(0.38,0.49,0.105),day);
+    let lit = mix(gold,mix(vec3<f32>(0.36,0.17,0.15),vec3<f32>(0.45,0.46,0.44),day),rock);
+    let warm = mix(vec3<f32>(1.0),frame.disc.rgb,0.32*direct);
+    var ground = mix(shade,lit*warm,light) * (1.0-WET_DARKEN*frame.pad1.w);
+    let snow_shade = mix(vec3<f32>(0.19,0.18,0.28),vec3<f32>(0.32,0.40,0.54),day);
+    ground = mix(ground,mix(snow_shade,warm,light),snow);
     let dist = distance(world,frame.camera_pos.xyz);
-    let haze = mix(vec3<f32>(0.75,0.36,0.44),vec3<f32>(0.40,0.65,0.81),day);
-    let mist = 1.0 - exp(-dist*mix(0.00036,0.00019,day));
-    ground = mix(ground,haze,mist);
-    ground = mix(ground,ground*vec3<f32>(0.11,0.19,0.36),night());
+    ground = ridge_haze(ridge_tone(ground),dist);
 
     let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;
     let width = max(fwidth(world.y),0.1);
@@ -421,9 +473,8 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     if frame.lake.w > 0.0 && r < 93.0 {
         let uv = (world.xz-frame.lake.xy)*frame.lake.z;
         let mask = textureSampleLevel(lake_mask,ortho_sampler,uv,0.0).rg;
-        let path = mix(vec3<f32>(0.90,0.27,0.12),vec3<f32>(0.95,0.60,0.25),day)
-            * (0.62+0.38*smoothstep(0.0,18.0,r)) * (0.82+0.18*light);
-        ground = mix(ground,path*(1.0-night()*0.6),smoothstep(0.32,0.39,mask.g)*(1.0-smoothstep(58.0,90.0,r)));
+        let path = ridge_path(world.y,light)*(0.83+0.17*smoothstep(0.0,18.0,r));
+        ground = mix(ground,path,smoothstep(0.32,0.39,mask.g)*(1.0-smoothstep(58.0,90.0,r)));
         if frame.lake.w > 1.5 && r < 24.0 {
             // Small, fixed flecks along the path provide a speed cue, without
             // additional geometry or photo textures. Fade before subpixel size.
@@ -434,10 +485,10 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             let weight = (1.0-smoothstep(0.07,0.17,spot))*(1.0-smoothstep(6.0,23.0,r));
             ground *= 1.0 + weight*seed.z*0.34;
             let shadow = world.xz-frame.swimmer.xy+0.26*sun.xz;
-            ground *= 0.52+0.48*smoothstep(0.05,0.40,dot(shadow,shadow));
+            ground *= 1.0-(0.18+0.30*direct)*(1.0-smoothstep(0.05,0.40,dot(shadow,shadow)));
         }
         let water = mix(vec3<f32>(0.20,0.10,0.26),vec3<f32>(0.012,0.37,0.43),day);
-        ground = mix(ground,water*(1.0-night()*0.8),mask.r*(1.0-smoothstep(22.0,93.0,r)));
+        ground = mix(ground,ridge_tone(water*(0.62+0.38*direct)),mask.r*(1.0-smoothstep(22.0,93.0,r)));
     }
     return ground;
 }

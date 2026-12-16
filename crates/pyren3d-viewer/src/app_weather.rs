@@ -297,6 +297,8 @@ impl App {
         w.particle_count = (w.shown_density * w.fade.min(1.0) * budget).round() as u32;
         self.gpu.precip.count = w.particle_count;
         self.gpu.weather = [w.render.fog_extra, kind, w.particle_count as f32, w.fade];
+        self.gpu.atmosphere =
+            crate::illustration::atmosphere(w.conditions.as_ref(), &w.render, flash);
         self.gpu.wind = [
             w.render.wind[0],
             w.render.wind[1],

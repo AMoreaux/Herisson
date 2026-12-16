@@ -35,8 +35,9 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         return vec4<f32>(0.027,0.022,0.018,1.0);
     }
     if cretes() {
-        let tone = mix(vec3<f32>(0.26,0.25,0.41),vec3<f32>(1.0,0.76,0.53),smoothstep(0.04,0.10,dot(n,sun)));
-        let fur = (in.dye.rgb*tone + vec3<f32>(0.012,0.012,0.028))*(1.0-0.6*night());
+        let beam = frame.sun_light.rgb * sun_visibility(in.world,n,sun);
+        let tone = vec3<f32>(0.26,0.25,0.36)+0.70*beam*smoothstep(0.04,0.10,dot(n,sun));
+        let fur = ridge_tone(in.dye.rgb*tone + vec3<f32>(0.012,0.012,0.028));
         return vec4<f32>(mix(fur,ridge_sky(-view),fog_amount(in.world)),1.0);
     }
     let light = frame.ambient.rgb * (0.76 + 0.24*n.y) + frame.bounce.rgb * max(n.y,0.0)

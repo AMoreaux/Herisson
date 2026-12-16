@@ -6,11 +6,13 @@ The viewer keeps the canvas, the flight controls, ground walking, summit labels,
 
 ## Crêtes preview
 
-On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. The URL previews Crêtes without saving a preference. To keep it, choose Réglages → Habillage → Crêtes. Above the terrain the illustration blends into a contour atlas. At ground level the selected sun preset drives the palette. The disc is lifted for visibility and is decorative.
+On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. The URL previews Crêtes without saving a preference. To keep it, choose Réglages → Habillage → Crêtes. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
+
+For a fixed comparison at La Renclusa, use `?style=cretes&sun=midi&meteo=pluie#course`. Replace `pluie` with `beau-froid`, `neige` or `live`. The query does not save a weather preference.
 
 Select a route and choose **Courir en liberté** for a free run from the planner in flight mode. Use the arrow keys to move, Shift to run, drag to orbit, R to return to flight. **Commandes** restores the full HUD. **Préparer** keeps the standard simulation workflow. Reduced motion skips the animated descent.
 
-The illustrated renderer skips orthophoto requests, rock noise and the shadow map. It paints the nearby path into the local lake texture and uses the existing ribbon for distant guidance. The atlas image is only requested by this planner style. To regenerate it after a DEM change, run from the root with both height sources installed:
+The illustrated renderer skips orthophoto requests and rock noise. It reuses the terrain shadow map when direct light and the quality setting allow it, except in the full atlas view. It paints the nearby path into the local lake texture and uses the existing ribbon for distant guidance. The atlas image is only requested by this planner style. To regenerate it after a DEM change, run from the root with both height sources installed:
 
 ```sh
 node tools/course-relief.mjs data/tiles/maladeta --atlas | magick ppm:- -resize 2560 -quality 85 crates/pyren3d-viewer/assets/atlas.webp

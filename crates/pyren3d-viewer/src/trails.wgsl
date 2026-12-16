@@ -137,12 +137,14 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
     }
     if cretes() && frame.lake.w > 1.5 {
         let dist = distance(in.world.xz,frame.swimmer.xy);
+        let light = 0.44*frame.atmosphere.x + frame.sun_light.r*max(frame.sun_dir.y,0.0);
+        let ink = ridge_haze(ridge_path(in.world.y,light),dist);
         if in.kind < 0.0 {
             let fade = smoothstep(56.0,85.0,dist);
-            let ink = mix(vec3<f32>(0.90,0.27,0.12),vec3<f32>(0.95,0.6,0.25),daylight());
-            return vec4<f32>(ink, in.color.a*fade*(1.0-smoothstep(200.0,900.0,dist)));
+            let visible = (1.0-fog_amount(in.world))*(1.0-smoothstep(200.0,900.0,dist));
+            return vec4<f32>(ink, in.color.a*fade*visible);
         }
-        return vec4<f32>(0.96,0.63,0.39,in.color.a*0.08*smoothstep(5.0,15.0,dist)*(1.0-smoothstep(80.0,250.0,dist)));
+        return vec4<f32>(ink,in.color.a*0.08*smoothstep(5.0,15.0,dist)*(1.0-smoothstep(80.0,250.0,dist)));
     }
     // A share of the terrain's height fog, like the GPX ribbons.
     let fog = fog_amount(in.world) * 0.55;

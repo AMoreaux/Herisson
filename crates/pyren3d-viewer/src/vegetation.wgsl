@@ -275,10 +275,10 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         let shade = select(tint, vec3<f32>(0.054,0.047,0.082),kind > 0 && kind < 5);
         let warm = mix(vec3<f32>(0.45,0.21,0.28),vec3<f32>(1.0,0.98,0.78),daylight());
         let plane = smoothstep(0.22,0.28,ndl);
-        let painted = (shade + color*warm*(0.14+0.86*plane))*(1.0-0.68*night());
-        let mist = 1.0-exp(-dist*mix(0.00036,0.00019,daylight()));
-        let haze = mix(vec3<f32>(0.75,0.36,0.44),vec3<f32>(0.40,0.65,0.81),daylight());
-        let faded = mix(painted,haze*(1.0-0.8*night()),mist);
+        let beam = frame.sun_light.r * sun_visibility(in.world,n,sun);
+        let painted = (shade + color*warm*(0.14+0.86*plane*beam))*(1.0-0.24*frame.pad1.w);
+        let frost = smoothstep(-55.0,65.0,in.world.y-frame.atmosphere.z)*smoothstep(0.35,0.92,n.y);
+        let faded = ridge_haze(ridge_tone(mix(painted,vec3<f32>(0.39,0.46,0.56),frost)),dist);
         return vec4<f32>(mix(faded,ridge_sky(-view_dir),fog_amount(in.world)),1.0);
     }
     var visibility = 1.0;

@@ -146,10 +146,14 @@ fn choice_of(key: &str) -> Option<Choice> {
 
 const KEYS: [&str; 6] = ["live", "beau-froid", "chaud", "vent-fort", "pluie", "neige"];
 
-/// Hooks the selector and the `window` functions; returns the remembered
-/// choice for the first frame.
+/// A shared preview may override the remembered choice for this visit only.
 pub fn wire(document: &Document) -> Choice {
-    let choice = stored_choice();
+    let choice = web_sys::window()
+        .and_then(|w| w.location().search().ok())
+        .and_then(|s| web_sys::UrlSearchParams::new_with_str(&s).ok())
+        .and_then(|params| params.get("meteo"))
+        .and_then(|key| choice_of(&key))
+        .unwrap_or_else(stored_choice);
     CURRENT.with(|c| c.set(choice));
     paint_choice(choice);
     if let Some(group) = document.get_element_by_id("meteo-choices") {

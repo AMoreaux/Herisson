@@ -71,6 +71,7 @@ struct FrameUniforms {
     /// Weather (US-30): x added to 1 in the fog density, y particle kind
     /// (0 none, 1 rain, 2 snow), z particle count, w particle fade.
     weather: [f32; 4],
+    atmosphere: [f32; 4],
     /// x, y wind toward east and north (m/s), z fall speed (m/s), w the
     /// visibility's extinction σ (Koschmieder, m⁻¹, US-35).
     wind: [f32; 4],
@@ -135,6 +136,7 @@ pub struct Gpu {
     pub precip: PrecipGpu,
     /// `weather` and `wind` of the frame uniforms (US-30), neutral zeros.
     pub weather: [f32; 4],
+    pub atmosphere: [f32; 4],
     pub wind: [f32; 4],
     /// US-35: wet ground H (0 … 1), `pad1.w`.
     pub wet: f32,
@@ -476,6 +478,11 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         others,
         precip,
         weather: [0.0; 4],
+        atmosphere: crate::illustration::atmosphere(
+            None,
+            &pyren3d_terrain::weather::RenderParams::NEUTRAL,
+            0.,
+        ),
         wet: 0.0,
         atlas: 0.0,
         wind: [0.0; 4],
@@ -805,7 +812,7 @@ impl Gpu {
             &self.queue,
             &mut encoder,
             light.direction,
-            light.casts_shadows && !illustrated,
+            light.casts_shadows && (!illustrated || self.atlas < 1.0),
             meshes,
         );
         let sun = [
@@ -866,6 +873,7 @@ impl Gpu {
             light_view_proj,
             veg: self.understory,
             weather: self.weather,
+            atmosphere: self.atmosphere,
             wind: self.wind,
             lake: self
                 .lake_origin
