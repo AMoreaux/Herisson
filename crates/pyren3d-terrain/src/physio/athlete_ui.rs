@@ -9,6 +9,13 @@ use super::{
 };
 use std::fmt::Write;
 
+/// First whole bpm of each zone, shared by the readout and profile editor.
+pub fn zone_starts(mode: super::profile::HrZones, max: f64, rest: f64, zones: Zones) -> [u16; 5] {
+    mode.starts(max).unwrap_or_else(|| {
+        std::array::from_fn(|i| (rest + (max - rest) * zones.bounds[i]).ceil() as u16)
+    })
+}
+
 pub(super) fn heart_bands(
     mode: super::profile::HrZones,
     max: f64,
@@ -16,9 +23,7 @@ pub(super) fn heart_bands(
     zones: Zones,
 ) -> [(&'static str, String); 6] {
     let labels = mode.labels();
-    let starts = mode.starts(max).unwrap_or_else(|| {
-        std::array::from_fn(|i| (rest + (max - rest) * zones.bounds[i]).ceil() as u16)
-    });
+    let starts = zone_starts(mode, max, rest, zones);
     std::array::from_fn(|i| {
         let range = match i {
             0 => format!("&lt; {}", starts[0]),

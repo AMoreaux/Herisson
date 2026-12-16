@@ -285,7 +285,7 @@ function planner(root, inventory, exit, featured) {
     tab = "",
     via = [],
     back = true,
-    custom = false,
+    custom = location.hash === "#course/custom",
     query = "",
     data,
     route,
@@ -1185,7 +1185,7 @@ function wire() {
     featured = null;
   }
   function backLabel() {
-    return location.hash.startsWith("#course/from/") ? "Exploration" : featured ? "Fiche parcours" : "Parcours";
+    return location.hash.startsWith("#course/from/") ? "Exploration" : featured ? "Fiche parcours" : "Itinéraire";
   }
   function init() {
     if (root.hidden) return;

@@ -1,11 +1,11 @@
 import { courseMap, distances } from "./course-map.js";
 import { dailyRotation, localDay, peakOf, season, timeZone } from "./daily-route.js";
-import { sportButtons } from "./sport-import.js";
+import { mountAthlete } from "./athlete.js";
 import { competition, enabled as racesEnabled, raceLinks } from "./competition.js";
 
 const tabs = [
   ["accueil", "home", "Accueil"],
-  ["courses", "route", "Parcours"],
+  ["courses", "route", "Itinéraire"],
   ["competitions", "flag-3", "Compétitions"],
   ["athlete", "run", "Athlète"],
 ];
@@ -93,11 +93,11 @@ function hero({ route: r, day, weather }, mobile) {
         <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
       </div>
       <a class="hm-share" href="#preparer/${r.id}">${icon("compass")}Voir la carte et le profil</a>
-      ${mobile ? primary("courses", "Voir les parcours") : primary("course/" + r.id, "Préparer ma course")}
+      ${mobile ? primary("courses", "Voir les itinéraires") : primary("course/" + r.id, "Préparer ma course")}
     </div>
     <div class="hm-foot">
       <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
-      <a href="#courses">${icon("route")}Tous les parcours</a>
+      <a href="#courses">${icon("route")}Tous les itinéraires</a>
     </div>
   </main>`;
 }
@@ -117,7 +117,7 @@ function elevation(canvas, points) {
     canvas.height = h * dpi;
     const ctx = canvas.getContext("2d");
     ctx.scale(dpi, dpi);
-    const compact = w < 260;
+    const compact = w < 260 || canvas.classList.contains("hm-spark");
     const x = (i) => 4 + (d[i] / d.at(-1)) * (w - 8);
     const y = (v) => (compact ? 8 : 24) + ((max - v) / (max - min)) * (h - (compact ? 24 : 54));
     ctx.strokeStyle = "#ff905a";
@@ -151,32 +151,25 @@ function elevation(canvas, points) {
   return () => observer.disconnect();
 }
 
-function courses(routes, mobile) {
-  return `<div class="hm-kicker">Maladeta et Luchonnais</div><h1>Parcours</h1>
-    <p>Quatre boucles à découvrir</p>
-    <div class="hm-list">${routes
-      .map(
-        (r) =>
-          `<a href="#preparer/${r.id}"><span><strong>${r.name}</strong><small>${distance(r.m)} · ${climb(r.up)}</small></span>
-       ${icon("chevron-right")}</a>`,
-      )
-      .join("")}</div>
-    ${mobile ? "" : primary("course", "Tous les itinéraires") + '<p>Filtre les parcours ou crée ton tracé sur mesure.</p>'}`;
-}
-
-function athlete(mobile) {
-  const profile = read(window.pyren3dProfilInfo).profile;
-  const last = read(window.pyren3dSortieInfo).bilan;
-  return `<div class="hm-kicker">Pyrénées 3D</div><h1>Mon athlète</h1>
-    ${last ? `<h2>Dernière sortie${last.interrupted ? " interrompue" : ""}</h2><p>${distance(last.distanceM)} · ${climb(last.ascentM)} · ${duration(last.totalS)}</p>${mobile ? "" : '<button class="hm-share" data-action="bilan">Consulter le bilan</button>'}` : ""}
-    <h2 class="hm-sports-title">Mes activités</h2>
-    <p>Relie tes sorties à ton double numérique. Tu choisis les valeurs à reprendre.</p>
-    ${sportButtons()}
-    <div class="hm-list">
-      <button data-action="profile">${icon("run")}${profile ? "Modifier ma fiche" : "Créer ma fiche athlète"}${icon("chevron-right")}</button>
-      ${mobile ? "" : `<button data-action="bag">${icon("backpack")}Mon sac et mon équipement${icon("chevron-right")}</button>`}
-      <button data-action="logout">${icon("login")}Me déconnecter${icon("chevron-right")}</button>
-    </div>`;
+export function courses(routes, mobile, today, hasReport) {
+  const ordered = routes.filter(r => r.id === today).concat(routes.filter(r => r.id !== today));
+  return `<main class="hm-gallery">
+    <div class="hm-gallery-title"><h1>Mes itinéraires</h1>
+      ${mobile ? "" : `<a href="#course/custom">${icon("plus")}Créer un itinéraire</a>`}
+    </div>
+    <div class="hm-cards">${ordered.map((r) =>
+      `<a href="#preparer/${r.id}" class="hm-card">
+        <img src="assets/route-${r.id}.webp" alt="" width="640" height="960">
+        ${r.id === today ? `<span class="hm-today-tag">${icon("flag-3")}Parcours du jour</span>` : ""}
+        <strong>${r.name}</strong>
+        <span>${distance(r.m)} · ${climb(r.up)}</span>
+        <canvas class="hm-spark" data-route="${r.id}" aria-label="Profil altimétrique de ${r.name}"></canvas>
+      </a>`).join("")}</div>
+    ${mobile ? "" : `<div class="hm-gallery-more">
+      <a href="#course">${icon("route")}Catalogue complet${icon("arrow-right")}</a>
+      ${hasReport ? '<button data-action="bilan">Dernier bilan</button>' : ""}
+    </div>`}
+  </main>`;
 }
 
 function competitions(r, mobile) {
@@ -192,8 +185,8 @@ function competitions(r, mobile) {
 function preparation(r, mobile, explore) {
   return `<main class="hm-brief">
     <section>
-      <a class="hm-back" href="#courses">${icon("arrow-left")}Tous les parcours</a>
-      <div class="hm-kicker">${explore ? "Explorer" : "Parcours"}</div>
+      <a class="hm-back" href="#courses">${icon("arrow-left")}Tous les itinéraires</a>
+      <div class="hm-kicker">${explore ? "Explorer" : "Itinéraire"}</div>
       <h1>${r.name}</h1><p>${r.from} · Boucle</p>${stats(r)}
       <small>Estimation sur le relief détaillé. Le dénivelé peut varier dans le simulateur.</small>
       ${
@@ -299,7 +292,7 @@ export async function mountHome(mobile, loadViewer) {
     // Never delay an explicit route, competition or simulation on weather.
     const brief = page === "preparer" || page === "explorer";
     let selection;
-    if (page === "accueil" || (brief && !featured)) {
+    if (page === "accueil" || page === "courses" || (brief && !featured)) {
       const day = localDay();
       root.className = "hm-landing";
       root.innerHTML = navigation(page) + '<main class="hm-hero"><span role="status">Sélection du parcours du jour…</span></main>';
@@ -309,21 +302,27 @@ export async function mountHome(mobile, loadViewer) {
       displayedDay = day;
     }
     route = selection?.route ?? featured ?? routes[0];
-    root.className = brief ? "hm-plan" : page === "accueil" ? "hm-landing" : "hm-secondary";
-    const contents = brief
-      ? preparation(route, mobile, page === "explorer")
-      : page === "accueil"
-        ? hero(selection, mobile)
-        : `<main class="hm-panel">${
-            page === "courses"
-              ? courses(routes, mobile)
-              : page === "competitions"
-                ? competitions(route, mobile)
-                : athlete(mobile)
-          }</main>`;
-    root.innerHTML =
-      navigation(page) +
-      contents +
+    if (page === "athlete") {
+      root.className = "hm-athlete";
+      root.scrollTop = 0;
+      destroy = mountAthlete(root, { loadViewer, notify, modal });
+      return;
+    }
+    let contents;
+    if (brief) {
+      root.className = "hm-plan";
+      contents = preparation(route, mobile, page === "explorer");
+    } else if (page === "accueil") {
+      root.className = "hm-landing";
+      contents = hero(selection, mobile);
+    } else if (page === "courses") {
+      root.className = "hm-itineraries";
+      contents = courses(routes, mobile, route.id, !!run.bilan);
+    } else {
+      root.className = "hm-secondary";
+      contents = `<main class="hm-panel">${competitions(route, mobile)}</main>`;
+    }
+    root.innerHTML = navigation(page) + contents +
       '<div role="status"></div><input class="hm-copy" aria-label="Lien du parcours" hidden readonly>';
     root.scrollTop = 0;
     const heading = root.querySelector("h1");
@@ -334,26 +333,12 @@ export async function mountHome(mobile, loadViewer) {
       const peak = peakOf(route);
       map.set(route.points, [{ x: peak[0], y: peak[1], name: peak[2] + " m", alt: peak[2] }], null, grid);
       destroy = () => map.destroy();
-    } else if (page === "accueil") {
-      const charts = [...root.querySelectorAll("canvas")].map((c) => elevation(c, route.points));
+    } else if (page === "accueil" || page === "courses") {
+      const charts = [...root.querySelectorAll("canvas")].map((c) => {
+        const loop = routes.find((r) => r.id === c.dataset.route) ?? route;
+        return elevation(c, loop.points);
+      });
       destroy = () => charts.forEach((dispose) => dispose());
-    } else if (page === "athlete") {
-      // The phone companion only needs wasm when opening an editor or sign-in.
-      if (!mobile) await loadViewer();
-      if (current !== revision) return;
-      let previous = "";
-      const update = () => {
-        if (document.querySelector(modal)) return;
-        const panel = root.querySelector(".hm-panel");
-        const html = athlete(mobile);
-        if (panel && html !== previous) {
-          previous = html;
-          panel.innerHTML = html;
-        }
-      };
-      update();
-      const timer = setInterval(update, 800);
-      destroy = () => clearInterval(timer);
     }
   }
 
@@ -386,7 +371,6 @@ export async function mountHome(mobile, loadViewer) {
     const service = button.dataset.provider;
     const hook = {
       profile: "pyren3dProfilOpen",
-      bag: "pyren3dSacOpen",
       logout: "pyren3dConfirmLogout",
     }[service ? "profile" : action];
     if (!hook) return;
@@ -415,7 +399,10 @@ export async function mountHome(mobile, loadViewer) {
         )
           return;
         openSport(service);
-      } else window[hook]();
+      } else {
+        window[hook]();
+        if (action === "profile") document.getElementById("pf-tab-physio")?.click();
+      }
     } else notify("Fiche indisponible. Vérifie que le simulateur peut démarrer sur cet appareil.");
   });
   window.addEventListener(

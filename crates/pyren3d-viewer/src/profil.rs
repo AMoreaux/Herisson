@@ -1281,6 +1281,50 @@ pub fn wire(document: &web_sys::Document) {
     }
 }
 
+// Keep the full form as the single path for validation, consent, linked
+// activities and persistence. Home only edits the scores and zone method.
+#[derive(serde::Deserialize)]
+struct Adjustment {
+    scope: u32,
+    version: u64,
+    skills: std::collections::BTreeMap<String, u8>,
+    hr_zones: Option<HrZones>,
+}
+
+fn adjust(text: String) -> bool {
+    let Ok(edit) = serde_json::from_str::<Adjustment>(&text) else {
+        return false;
+    };
+    if st(|s| {
+        s.open
+            || s.saving
+            || s.version != edit.version
+            || s.scope != edit.scope
+            || (s.uid.is_some() && matches!(s.server_state, Server::Unknown | Server::Loading))
+    }) {
+        return false;
+    }
+    let profile = active_profile();
+    let mut draft = profile
+        .as_ref()
+        .map(Draft::from_profile)
+        .unwrap_or_default();
+    for (key, score) in edit.skills {
+        if score > 100 || !draft.aptitudes.rows().iter().any(|row| row.0 == key) {
+            return false;
+        }
+        draft.aptitudes.set(&key, score);
+    }
+    if let Some(mode) = edit.hr_zones {
+        draft.hr_zones = mode;
+    }
+    open_with(draft, false, false);
+    if profile.is_some() {
+        save();
+    }
+    true
+}
+
 fn info_json() -> String {
     st(|s| {
         let role = role_of(s);
@@ -1292,6 +1336,17 @@ fn info_json() -> String {
         };
         serde_json::json!({
             "scope": s.scope,
+            "version": s.version,
+            "skills": active.as_ref().map(|p| p.aptitudes).unwrap_or_default().rows(),
+            "zone_starts": active.as_ref().map(|p| {
+                use pyren3d_terrain::physio::{athlete_ui::zone_starts, model::Zones, params::Params};
+                let params = Params::v1();
+                let zones = Zones::new(params, p.threshold_fcr(params));
+                serde_json::json!({
+                    "reserve": zone_starts(HrZones::Reserve, p.hr_max, p.hr_rest, zones),
+                    "max": HrZones::Max.starts(p.hr_max),
+                })
+            }),
             "role": role.key(),
             "dev": s.dev,
             "has_local": s.local.is_some(),
@@ -1425,6 +1480,9 @@ fn expose_hooks(window: &web_sys::Window) {
     let open_hook = Closure::<dyn FnMut()>::new(|| open(false));
     let _ = js_sys::Reflect::set(window, &"pyren3dProfilOpen".into(), open_hook.as_ref());
     open_hook.forget();
+    let adjust = Closure::<dyn FnMut(String) -> bool>::new(adjust);
+    let _ = js_sys::Reflect::set(window, &"pyren3dProfilAdjust".into(), adjust.as_ref());
+    adjust.forget();
     let set = Closure::<dyn FnMut(JsValue)>::new(debug_set);
     let _ = js_sys::Reflect::set(window, &"pyren3dProfilSet".into(), set.as_ref());
     set.forget();

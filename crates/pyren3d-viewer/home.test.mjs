@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { navigation, destination, shareURL } from "./home.js";
+import { courses, navigation, destination, shareURL } from "./home.js";
 import { distances } from "./course-map.js";
 
 const { routes, grid } = JSON.parse(readFileSync(new URL("./assets/home-routes.json", import.meta.url)));
@@ -78,4 +78,23 @@ test("one navigation entry per section, including legacy shared links", () => {
     assert.equal(header.match(/href="#athlete"/g).length, 1);
     assert.doesNotMatch(header, /#explorer|#amis/);
   }
+});
+
+test("Itinéraire keeps the URL, promotes only the daily loop and links every card to its own profile", () => {
+  assert.match(navigation("courses"), /href="#courses" aria-current="page".*Itinéraire/);
+  const ids = routes.map(r => r.id);
+  for (const id of ids) {
+    const html = courses(routes, false, id, true);
+    assert.equal(html.match(/Parcours du jour/g).length, 1);
+    assert.equal(html.match(/class="hm-card"/g).length, routes.length);
+    assert.ok(html.includes('href="#course/custom"'));
+    assert.equal(html.match(/href="#preparer\/(\w+)"/)[1], id);
+    for (const route of routes) {
+      const file = "assets/route-" + route.id + ".webp";
+      assert.ok(html.includes(file) && html.includes('data-route="' + route.id + '"'));
+      assert.equal(readFileSync(new URL(file, import.meta.url)).toString("ascii", 8, 12), "WEBP");
+    }
+    assert.deepEqual(routes.map(r => r.id), ids);
+  }
+  assert.doesNotMatch(courses(routes, true, ids[0], true), /#course\/custom|Dernier bilan/);
 });
