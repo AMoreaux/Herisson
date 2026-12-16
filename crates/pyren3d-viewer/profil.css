@@ -925,3 +925,21 @@
 .ca-list :is(select,input) { width: 100%; margin-top: 3px; box-sizing: border-box; }
 .ca-evidence { margin-top: 6px; font-size: 12px; }
 .ca-evidence summary { color: #8fe4ce; }
+.ca-current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ca-results table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ca-results :is(td,th) { text-align: right; padding: 6px 0; border-bottom: 1px solid #ffffff20; }
+.ca-results th:first-child { text-align: left; }
+.ca-results .ca-actions { flex-wrap: wrap; }
+.ca-results .ca-actions button { margin: 0; }

@@ -5,12 +5,12 @@ import { corosHistory } from "../../supabase/functions/coros/service.js";
 import { parseResponse } from "../../supabase/functions/_shared/coros/data.js";
 import { collectStrava } from "../../supabase/functions/strava/service.js";
 import { fitOuting } from "../../supabase/functions/_shared/coros/fit.js";
-import { spread, summarize } from "../../supabase/functions/_shared/coros/segments.js";
+import { balanced, spread, summarize } from "../../supabase/functions/_shared/coros/segments.js";
 
 const start = Math.floor(Date.now() / 1000) - 86400 * 60;
 const signal = new AbortController().signal;
-function activityFit() {
-  const b = Buffer.alloc(12 + 18 + 12 * 181 + 2);
+function activityFit(session = []) {
+  const b = Buffer.alloc(12 + 18 + 12 * 181 + 2 + session.length);
   b[0] = 12;
   b[1] = 16;
   b.writeUInt32LE(b.length - 14, 4);
@@ -23,6 +23,7 @@ function activityFit() {
     b.writeUInt32LE(i * 1000, j + 6);
     b.writeUInt16LE(7500 + i * 5, j + 10);
   }
+  b.set(session, b.length - 2 - session.length);
   let crc = 0;
   for (const byte of b.subarray(0, -2)) {
     crc ^= byte;
@@ -65,7 +66,9 @@ test("COROS binary resources and Strava streams produce matching private summari
     true,
     signal,
   );
-  assert.deepEqual(strava, history);
+  assert.equal(history.outings[0].discipline, "trail");
+  assert.equal(strava.outings[0].discipline, "road");
+  assert.deepEqual(strava.outings[0].segments, history.outings[0].segments);
   assert.equal(distinctOutings([...history.outings, ...strava.outings]).length, 1);
   assert.doesNotMatch(JSON.stringify(history), /labelId|900719925474099314|blob/);
   fit[40] ^= 1;
@@ -183,4 +186,85 @@ test("all nine ratings require the right evidence, including self-reports and ma
     r.tired = "high";
   });
   for (const r of Object.values(calibrate(runs, replay).ratings)) assert.equal(r.score, undefined);
+});
+
+test("extended history preserves the rare discipline, no extra reads by default", async () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ({ discipline: i < 10 ? "trail" : "road", i }));
+  const mixed = balanced(rows, 36);
+  assert.equal(new Set(mixed).size, 36);
+  assert.equal(mixed.filter((r) => r.discipline === "trail").length, 10);
+  assert.equal(mixed.at(-1).i, 59);
+  const read = async (name) => {
+    if (name === "querySportRecords")
+      return rows
+        .map(
+          ({ i, discipline }) =>
+            i +
+            1 +
+            ". Run\n Duration: 15:00 | LabelId: " +
+            (i + 1) +
+            " | SportType: " +
+            (discipline === "road" ? 100 : 102),
+        )
+        .join("\n");
+    return activityFit();
+  };
+  assert.equal((await corosHistory(read, signal)).count, 18);
+  const full = await corosHistory(read, signal, new Date(), true);
+  assert.equal(full.outings.length, 36);
+  assert.equal(full.outings.filter((r) => r.discipline === "trail").length, 10);
+});
+
+const scaled = (windows) => ({
+  rest: 50,
+  max: 190,
+  predictions: windows.map((p) => [2 * (p.factor ?? 1), null]),
+});
+function mixedRuns() {
+  return Array.from({ length: 20 }, (_, i) => {
+    const run = makeRun(i);
+    run.discipline = i % 2 ? "trail" : "road";
+    for (const p of run.segments) {
+      p.map = null;
+      p.speed = i % 2 ? 1.4 : 2.2;
+    }
+    return run;
+  });
+}
+test("fit two independent baselines before skills without learning from holdout or previous fits", () => {
+  const runs = mixedRuns();
+  const a = calibrate(runs, scaled);
+  assert.equal(a.efficiency.road.n, 8);
+  assert.equal(a.efficiency.trail.n, 8);
+  assert.ok(a.efficiency.road.factor > 1 && a.efficiency.trail.factor < 0.8);
+  assert.ok(a.validation.road.adjusted < a.validation.road.before);
+  assert.ok(a.validation.trail.after < a.validation.trail.before);
+  assert.ok(Math.abs(a.ratings.climb.score - 50) < 6);
+  assert.deepEqual(calibrate(runs, scaled), a);
+  for (const r of runs.slice(-4)) for (const p of r.segments) p.speed = 3;
+  const b = calibrate(runs, scaled);
+  assert.deepEqual(b.efficiency, a.efficiency);
+  assert.equal(b.ratings.climb.score, a.ratings.climb.score);
+  assert.ok(b.validation.trail.after > b.validation.trail.before);
+});
+test("manual corrections, map, unknown surfaces, fatigue exclusions and independent days", () => {
+  const runs = mixedRuns();
+  for (const run of runs) for (const p of run.segments) p.map = 1;
+  runs[0].surface = runs[1].surface = runs[2].surface = 1.18;
+  runs[2].tired = "high";
+  assert.deepEqual(calibrate(runs, scaled).efficiency.trail, { n: 2 });
+  runs[3].surface = 1.18;
+  assert.equal(calibrate(runs, scaled).efficiency.trail.n, 3);
+  runs[3].start = runs[0].start;
+  assert.deepEqual(calibrate(runs, scaled).efficiency.trail, { n: 2 });
+  const unknown = mixedRuns().map((r) => ({ ...r, discipline: null }));
+  assert.deepEqual(calibrate(unknown, scaled).efficiency, { road: { n: 0 }, trail: { n: 0 } });
+});
+
+test("local FIT session enums distinguish road and trail and reject rides", () => {
+  const withSport = (sport, type) => activityFit([65, 0, 0, 18, 0, 2, 5, 1, 0, 6, 1, 0, 1, sport, type]);
+  assert.equal(fitOuting(withSport(1, 3)).discipline, "trail");
+  assert.equal(fitOuting(withSport(1, 2)).discipline, "road");
+  assert.equal(fitOuting(withSport(1, 0)).discipline, undefined);
+  assert.throws(() => fitOuting(withSport(2, 7)));
 });

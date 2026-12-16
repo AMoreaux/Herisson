@@ -11,7 +11,7 @@ function crc(bytes) {
   return value;
 }
 
-function* points(bytes) {
+function* points(bytes, metadata) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   let pos = bytes[0],
     timestamp;
@@ -41,7 +41,8 @@ function* points(bytes) {
           const key = bytes[pos++],
             width = bytes[pos++],
             type = bytes[pos++] & 31;
-          if (!i && (global === 20 || key === 253)) fields.push({ key, width, offset: size, type });
+          if (!i && (global === 20 || (global === 18 && (key === 5 || key === 6)) || key === 253))
+            fields.push({ key, width, offset: size, type });
           size += width;
         }
       }
@@ -54,7 +55,7 @@ function* points(bytes) {
     const row = {};
     for (const { key, width, offset, type } of fields) {
       const at = pos + offset;
-      if (width === 1 && type === 2 && bytes[at] !== 255) row[key] = bytes[at];
+      if (width === 1 && (type === 2 || type === 0) && bytes[at] !== 255) row[key] = bytes[at];
       if (width === 2 && type === 4 && view.getUint16(at, le) !== 65535) row[key] = view.getUint16(at, le);
       if (width === 4 && type === 6 && view.getUint32(at, le) !== 0xffffffff)
         row[key] = view.getUint32(at, le);
@@ -64,6 +65,10 @@ function* points(bytes) {
     if (compressed && timestamp != null) timestamp += ((header & 31) - (timestamp & 31) + 32) % 32;
     else if (row[253] != null) timestamp = row[253];
     if (global === 18 && row[5] != null && row[5] !== 1) throw Error("Course à pied requise");
+    if (global === 18 && row[5] === 1) {
+      if (row[6] === 3) metadata.discipline = "trail";
+      else if ([2, 4].includes(row[6])) metadata.discipline = "road";
+    }
     if (global !== 20 || (!compressed && row[253] == null)) continue;
     yield {
       t: timestamp + 631065600,
@@ -79,5 +84,7 @@ function* points(bytes) {
 
 export function fitOuting(bytes) {
   if (bytes.length > 10_000_000) throw Error("Fichier trop volumineux");
-  return summarize(points(bytes));
+  const metadata = {};
+  const run = summarize(points(bytes, metadata));
+  return run && { ...run, ...metadata };
 }

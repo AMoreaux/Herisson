@@ -1,10 +1,17 @@
 # Calibration individuelle des aptitudes
 
 Dans **Fiche athlète → Aptitudes trail → Calibrer avec mes sorties**, choisis
-COROS, Strava, les deux comptes déjà reliés, ou 1 à 36 fichiers FIT locaux de
+COROS, Strava, les deux comptes déjà reliés, ou 1 à 48 fichiers FIT locaux de
 course (10 Mo maximum par fichier). Complète la physiologie de ta fiche.
 Lis les conditions de l’analyse et coche l’accord. Clique sur **Analyser**.
 **Actualiser** relit les sorties tant que cet accord reste actif.
+
+Le tableau compare l’erreur de vitesse avant et après calibration sur les
+sorties récentes réservées au contrôle. **Appliquer le rendement** conserve
+tes notes manuelles. **Appliquer rendement et aptitudes** remplace aussi les
+notes estimables. Un terrain sans estimation conserve son ancien rendement.
+**Réinitialiser le rendement** remet les deux coefficients à 100 %.
+Ces changements restent dans le brouillon jusqu’à **Enregistrer**.
 
 Chaque estimation s’ouvre sous le curseur. Elle indique la méthode, les dates
 de calcul en UTC, le nombre de sorties et la confiance. Clique sur **Appliquer**
@@ -18,8 +25,10 @@ Le calcul personnel ne participe pas à la vérification des dossards privés.
 - L’action facultative `calibrate` exige une session, une liaison valide et un
   accord explicite. L’import habituel et les courses privées gardent leur
   lecture sur 90 jours. Aucun changement de droits OAuth.
-- Historique sur 365 jours, jusqu’à 18 activités réparties dans la liste par
-  service. [COROS](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md#downloadactivityfitfiles)
+- Historique sur 365 jours, jusqu’à 36 activités par service après accord
+  explicite (18 pour les clients précédents). Chaque discipline reçoit la
+  moitié des places et cède celles qui restent libres. Les sorties de chaque
+  type sont réparties sur l’année. [COROS](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md#downloadactivityfitfiles)
   fournit des FIT avec un quota partagé de 50 téléchargements ou liens sur 24 h.
   On interroge cinq périodes de 90 jours maximum, avec au plus 40 résultats chacune.
   [Strava](https://developers.strava.com/docs/reference/#api-Streams-getActivityStreams)
@@ -54,9 +63,32 @@ Le calcul personnel ne participe pas à la vérification des dossards privés.
 
 Le moteur estime la vitesse à partir de la réserve cardiaque, avec correction
 thermique, de la physiologie du brouillon et des conditions de chaque fenêtre.
-Les neuf aptitudes sont neutralisées pour ne pas réapprendre une estimation
-précédente. Le rapport logarithmique entre vitesse observée et référence est
-agrégé par sortie. Les pertes en côte et en descente sont séparées. La tenue
+Les deux rendements et les neuf aptitudes repartent de valeurs neutres.
+Le découpage chronologique et les fenêtres admises sont fixés avant le calcul.
+
+1. Le terrain précisé manuellement prime sur la carte, puis sur le type
+   déclaré (trail COROS 102 ou Strava TrailRun, autres courses classées route
+   par approximation). Un FIT local peut indiquer rue, piste ou trail.
+   Les portions sans information ne fixent aucun rendement.
+2. Sur les 90 premières minutes utiles, chaque sortie apporte par terrain
+   la médiane des logarithmes des rapports de vitesse observée / neutre
+   dès trois fenêtres. On prend la médiane par jour, puis entre jours.
+   Pour au moins trois jours distincts, le facteur vaut
+   `exp(médiane × jours / (jours + 2))`, borné entre 0,65 et 1,20.
+   Ces limites et le rappel vers 1 sont des choix de simulation.
+3. Le moteur rejoue les fenêtres avec ces coefficients, puis calcule les
+   aptitudes sur les écarts restants. Le contrôle utilise les mêmes fenêtres
+   pour comparer profil neutre, rendement seul et rendement avec notes.
+4. En simulation, les sentiers cotés, sols accidentés et passages hors sentier
+   utilisent le rendement trail. Les liaisons lisses non cotées utilisent le
+   rendement route. Le choix reste indépendant de la pluie. Les plafonds du
+   matériel restent prioritaires. La nage est exclue. Une correction d’allure
+   explicitement choisie pour une course remplace le rendement de la fiche.
+
+Les deux facteurs sont conservés dans le profil local ou la colonne
+`profil_physio.efficiency` du compte. Ils ne changent pas la compétition privée.
+
+Les pertes en côte et en descente sont séparées. La tenue
 sur la durée compare les fenêtres après 90 min à celles des 45 premières minutes.
 Les comparaisons de chaleur, altitude, technicité et bâtons rapprochent des
 portions d’effort et de pente voisins. Il faut trois jours de référence

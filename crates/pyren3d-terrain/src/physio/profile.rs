@@ -145,6 +145,8 @@ pub struct Profile {
     pub hr_zones: HrZones,
     #[serde(default)]
     pub aptitudes: super::aptitudes::Aptitudes,
+    #[serde(default)]
+    pub efficiency: super::calibration::Efficiency,
     pub mass_kg: f64,
     /// Measured on the plain (0 m).
     pub vo2max: f64,
@@ -323,6 +325,7 @@ impl ActivitySync {
 pub struct Draft {
     pub hr_zones: HrZones,
     pub aptitudes: super::aptitudes::Aptitudes,
+    pub efficiency: super::calibration::Efficiency,
     pub mass: String,
     pub vo2max: String,
     pub hr_max: String,
@@ -434,6 +437,7 @@ impl Draft {
         Self {
             hr_zones: p.hr_zones,
             aptitudes: p.aptitudes.checked(),
+            efficiency: p.efficiency.checked(),
             mass: format_number(p.mass_kg),
             vo2max: format_number(p.vo2max),
             hr_max: format_number(p.hr_max),
@@ -774,6 +778,7 @@ impl Draft {
             (Some(mass_kg), Some(vo2max), Some(hr_max), Some(hr_rest)) => Ok(Profile {
                 hr_zones: self.hr_zones,
                 aptitudes: self.aptitudes.checked(),
+                efficiency: self.efficiency.checked(),
                 mass_kg,
                 vo2max,
                 hr_max,
@@ -808,6 +813,8 @@ pub const SWEAT_COLUMNS: [&str; 3] = ["sweat_rate_l_h", "sweat_ref_temp_c", "swe
 pub struct ProfilPhysioRow {
     #[serde(default)]
     pub aptitudes: super::aptitudes::Aptitudes,
+    #[serde(default)]
+    pub efficiency: super::calibration::Efficiency,
     pub user_id: String,
     pub mass_kg: f64,
     pub vo2max: f64,
@@ -852,6 +859,7 @@ impl ProfilPhysioRow {
     pub fn new(user_id: &str, p: &Profile, consent_at_ms: f64) -> Self {
         Self {
             aptitudes: p.aptitudes,
+            efficiency: p.efficiency.checked(),
             user_id: user_id.to_string(),
             mass_kg: p.mass_kg,
             vo2max: p.vo2max,
@@ -895,6 +903,7 @@ impl ProfilPhysioRow {
         let profile = Profile {
             hr_zones: HrZones::default(),
             aptitudes: row.aptitudes,
+            efficiency: row.efficiency.checked(),
             mass_kg: row.mass_kg,
             vo2max: row.vo2max,
             hr_max: row.hr_max,
@@ -1331,6 +1340,29 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn efficiency_survives_local_and_server_round_trips() {
+        let mut p = draft().validate(true).unwrap();
+        p.efficiency.road = 0.92;
+        p.efficiency.trail = 0.77;
+        assert_eq!(
+            Profile::from_local_json(&p.to_local_json()),
+            Some(p.clone())
+        );
+        let mut row = ProfilPhysioRow::new("u1", &p, 1_796_479_380_000.0).to_json(true);
+        assert_eq!(ProfilPhysioRow::from_json(&row).unwrap().0, p);
+        row["efficiency"] = serde_json::json!({"road": 5, "trail": 0.1});
+        assert_eq!(
+            ProfilPhysioRow::from_json(&row).unwrap().0.efficiency,
+            Default::default()
+        );
+        row.as_object_mut().unwrap().remove("efficiency");
+        assert_eq!(
+            ProfilPhysioRow::from_json(&row).unwrap().0.efficiency,
+            Default::default()
+        );
+    }
+
+    #[test]
     fn row_matches_the_migration_columns() {
         let prof = draft().validate(true).unwrap();
         let row = ProfilPhysioRow::new("u1", &prof, 1_796_479_380_000.0);
@@ -1339,7 +1371,8 @@ pub(crate) mod tests {
         let migration = concat!(
             include_str!("../../../../supabase/migrations/20261205110000_profil_physio.sql"),
             include_str!("../../../../supabase/migrations/20261211200000_hydratation.sql"),
-            include_str!("../../../../supabase/migrations/20261215190000_aptitudes_trail.sql")
+            include_str!("../../../../supabase/migrations/20261215190000_aptitudes_trail.sql"),
+            include_str!("../../../../supabase/migrations/20261216200000_efficiency.sql")
         );
         for key in value.as_object().unwrap().keys() {
             assert!(

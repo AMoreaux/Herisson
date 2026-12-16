@@ -113,16 +113,34 @@ export function* stravaPoints(streams, start) {
 // Spread the request budget over the season instead of taking only the latest week.
 export function spread(rows, limit = 18) {
   if (rows.length <= limit) return rows;
+  if (limit === 1) return [rows[0]];
   return Array.from({ length: limit }, (_, i) => rows[Math.round((i * (rows.length - 1)) / (limit - 1))]);
 }
 
-export async function collectDetails(rows, load, signal) {
+// Reserve half of the budget for each sport when possible. A sparse
+// discipline gives back unused slots. Both samples span the full history.
+export function balanced(rows, limit) {
+  const trails = rows.filter((r) => r.discipline === "trail");
+  const roads = rows.filter((r) => r.discipline !== "trail");
+  const n = Math.min(trails.length, Math.max(Math.floor(limit / 2), limit - roads.length));
+  const a = spread(trails, n), b = spread(roads, limit - n);
+  // Interleave to preserve representation if a provider times out.
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) =>
+    [a[i], b[i]].filter(Boolean),
+  ).flat();
+}
+
+export async function collectDetails(rows, load, signal, extended = false) {
   const outings = [];
   let failed = 0;
-  const sample = spread(rows);
-  for (let i = 0; i < sample.length; i += 2) {
+  const sample = balanced(rows, extended ? 36 : 18);
+  const batchSize = extended ? 3 : 2;
+  for (let i = 0; i < sample.length; i += batchSize) {
     signal.throwIfAborted();
-    const batch = await Promise.allSettled(sample.slice(i, i + 2).map(load));
+    const batch = await Promise.allSettled(sample.slice(i, i + batchSize).map(async (row) => {
+      const run = await load(row);
+      return run && { ...run, discipline: row.discipline };
+    }));
     for (const result of batch) {
       if (result.status === "rejected" && [401, 403, 429].includes(result.reason?.status))
         throw result.reason;

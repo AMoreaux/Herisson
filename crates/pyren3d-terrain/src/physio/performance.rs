@@ -176,6 +176,16 @@ impl Realiste {
         skills: Aptitudes,
     ) -> Load {
         let f = effort.vo2r;
+        // An explicitly selected legacy course pace replaces, rather than
+        // compounds, the fitted profile. A pulse-only adjustment is independent.
+        let legacy = self.personal.bounded();
+        mods.pace_factor = self
+            .profile
+            .as_ref()
+            .filter(|_| {
+                !mods.swimming && legacy.climb == 0. && legacy.descent == 0. && legacy.late == 0.
+            })
+            .map(|p| p.efficiency.factor(mods.trail.unwrap_or(at.m_tech > 1.)));
         let mut l = Load {
             moving: at.moving,
             base: f,

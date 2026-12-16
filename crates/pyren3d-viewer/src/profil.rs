@@ -1188,6 +1188,15 @@ pub fn wire(document: &web_sys::Document) {
                 refresh_live();
                 return;
             }
+            if input.id() == "pf-efficiency" {
+                if let Ok(value) = serde_json::from_str::<
+                    pyren3d_terrain::physio::calibration::Efficiency,
+                >(&input.value())
+                {
+                    st(|s| s.draft.efficiency = value.checked());
+                }
+                return;
+            }
             if let Some(key) = input.get_attribute("data-apt") {
                 if let Ok(value) = input.value().parse::<u8>() {
                     st(|s| s.draft.aptitudes.set(&key, value));
@@ -1337,6 +1346,7 @@ fn info_json() -> String {
         serde_json::json!({
             "scope": s.scope,
             "version": s.version,
+            "efficiency": active.as_ref().map(|p| p.efficiency),
             "skills": active.as_ref().map(|p| p.aptitudes).unwrap_or_default().rows(),
             "zone_starts": active.as_ref().map(|p| {
                 use pyren3d_terrain::physio::{athlete_ui::zone_starts, model::Zones, params::Params};
@@ -1467,7 +1477,7 @@ fn expose_hooks(window: &web_sys::Window) {
         else {
             return "null".into();
         };
-        if rows.len() > 20000 {
+        if rows.len() > 72 * 480 {
             return "null".into();
         }
         serde_json::json!({"rest":profile.hr_rest,"max":profile.hr_max,"predictions":reference(&profile,&rows,&scores)}).to_string()

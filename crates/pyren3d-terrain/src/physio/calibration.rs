@@ -1,6 +1,43 @@
 //! Optional, per-run residuals. Zero keeps the population model intact.
 use serde::{Deserialize, Serialize};
 
+/// Distance per stride relative to the neutral runner at the same effort.
+/// Old profiles and unobserved disciplines keep the population reference.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Efficiency {
+    pub road: f64,
+    pub trail: f64,
+}
+
+impl Default for Efficiency {
+    fn default() -> Self {
+        Self {
+            road: 1.,
+            trail: 1.,
+        }
+    }
+}
+
+impl Efficiency {
+    pub fn checked(self) -> Self {
+        let safe = |x: f64| if (0.65..=1.2).contains(&x) { x } else { 1. };
+        Self {
+            road: safe(self.road),
+            trail: safe(self.trail),
+        }
+    }
+
+    pub fn factor(self, trail: bool) -> f64 {
+        let e = self.checked();
+        if trail {
+            e.trail
+        } else {
+            e.road
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Personal {
@@ -152,6 +189,8 @@ pub struct Window {
     hr: f64,
     terrain: f64,
     #[serde(default)]
+    factor: Option<f64>,
+    #[serde(default)]
     elapsed: f64,
     weather: Option<Weather>,
 }
@@ -176,6 +215,7 @@ pub fn reference(
     use crate::weather::atmo::apparent_temperature;
     let mut neutral = profile.clone();
     neutral.aptitudes = Default::default();
+    neutral.efficiency = Default::default();
     for (key, &score) in scores {
         neutral.aptitudes.set(key, score);
     }
@@ -211,6 +251,13 @@ pub fn reference(
                 altitude_m: w.z,
                 m_tech: (w.terrain + wet).clamp(1., 1.7),
                 moving: true,
+            };
+            // The caller supplies only the factor fitted on earlier outings.
+            // Never reuse a previous calibration from the saved profile.
+            let value = w.factor.unwrap_or(1.);
+            r.profile.as_mut().unwrap().efficiency = Efficiency {
+                road: value,
+                trail: value,
             };
             let speed = r.speed(Effort { vo2r }, at);
             (speed > 0.).then_some((speed, apparent))

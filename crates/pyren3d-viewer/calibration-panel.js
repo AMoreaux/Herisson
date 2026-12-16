@@ -15,6 +15,73 @@ const date = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "UTC",
 });
 const format = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+const disciplines = { road: "Route", trail: "Trail" };
+const percent = (factor) => format(100 * factor) + " %";
+
+function efficiencyEditor(root) {
+  const field = document.getElementById("pf-efficiency");
+  const current = root.querySelector(".ca-current span");
+  const reset = root.querySelector(".ca-current button");
+  const update = (patch) => {
+    const values = { ...JSON.parse(field.value), ...patch };
+    if (patch) {
+      field.value = JSON.stringify(values);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    current.textContent = "Rendement · Route " + percent(values.road) + " · Trail " + percent(values.trail);
+    reset.hidden = values.road === 1 && values.trail === 1;
+  };
+  reset.onclick = () => update({ road: 1, trail: 1 });
+  update();
+  return update;
+}
+
+function resultPanel(report, result, update) {
+  const { ratings, train, held, validation, efficiency } = result;
+  const patch = {};
+  const scores = Object.entries(ratings).filter(([, r]) => r.score != null);
+  const rows = Object.entries(disciplines).map(([key, label]) => {
+    const { n, factor } = efficiency[key];
+    if (factor != null) patch[key] = factor;
+    const v = validation?.[key];
+    return `<tr><th scope="row">${label}</th><td>${factor == null ? "Insuffisant" : percent(factor)}</td>
+      <td>${n} j</td><td>${v ? format(v.before) + " % → " + format(v.after) + " % · " + v.count + " sortie(s)" : "Sans contrôle"}</td></tr>`;
+  });
+  const targets = Object.keys(patch).length;
+  report.innerHTML = `<p>${train} sorties analysées · ${held} réservées au contrôle</p>
+    <table><thead><tr><th>Terrain</th><th>Rendement</th><th>Jours</th><th>Erreur avant → après</th></tr></thead>
+    <tbody>${rows.join("")}</tbody></table>
+    <p class="ca-info">100 % correspond au modèle neutre à effort égal. Minimum de trois jours par terrain. Le type de course complète la carte. Tu peux le corriger ci-dessous.</p>
+    ${
+      validation
+        ? `<p>Erreur de vitesse sur ${validation.count} sortie(s) · Neutre ${format(validation.before)} % · Rendement seul ${format(validation.adjusted)} % · Avec aptitudes <b>${format(validation.after)} %</b></p>
+      <p class="ca-info">Médiane par sortie sur des portions de 3 min à FC mesurée. Les aptitudes non estimées restent à 50 pour ce test.</p>`
+        : "<p>Pas assez de sorties récentes pour mesurer la précision.</p>"
+    }
+    <div class="ca-actions"></div><p role="status"></p>`;
+  const message = report.querySelector("[role=status]");
+  if (validation && [validation, validation.road, validation.trail].some((v) => v && v.after > v.before))
+    message.textContent = "L’erreur augmente sur au moins un contrôle. Vérifie le terrain avant d’appliquer.";
+  const apply = (label, withScores) => {
+    const button = document.createElement("button");
+    button.className = "pf-secondary";
+    button.type = "button";
+    button.textContent = label;
+    button.onclick = () => {
+      if (targets) update(patch);
+      if (withScores)
+        for (const [key, r] of scores) {
+          const input = document.getElementById("pf-skill-" + key);
+          input.value = String(r.score);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      message.textContent = "Brouillon mis à jour. Clique sur Enregistrer pour conserver ces réglages.";
+    };
+    report.querySelector(".ca-actions").append(button);
+  };
+  if (targets) apply("Appliquer le rendement", false);
+  if (scores.length) apply(targets ? "Appliquer rendement et aptitudes" : "Appliquer les aptitudes", true);
+}
 
 function questionnaire(container, runs, compute) {
   container.innerHTML =
@@ -25,15 +92,22 @@ function questionnaire(container, runs, compute) {
     const row = document.createElement("div");
     const title = document.createElement("strong");
     title.textContent =
-      date.format(run.start * 1000) + " · " + run.source + " · " + run.segments.length * 3 + " min utiles";
+      date.format(run.start * 1000) +
+      " · " +
+      run.source +
+      " · " +
+      (disciplines[run.discipline] || "Type inconnu") +
+      " · " +
+      run.segments.length * 3 +
+      " min utiles";
     row.append(title);
     for (const [field, label, choices] of [
       [
         "surface",
         "Terrain",
         [
-          [1, "Roulant"],
-          [1.18, "Sentier"],
+          [1, "Route"],
+          [1.18, "Trail"],
           [1.4, "Technique"],
         ],
       ],
@@ -68,7 +142,7 @@ function questionnaire(container, runs, compute) {
       holder.textContent = label;
       const control = document.createElement(choices ? "select" : "input");
       if (choices) {
-        control.add(new Option(field === "surface" ? "Carte" : "Inconnu", ""));
+        control.add(new Option(field === "surface" ? "Auto" : "Inconnu", ""));
         for (const [value, name] of choices) control.add(new Option(name, value));
       } else {
         control.type = "number";
@@ -138,7 +212,7 @@ export function calibrationPanel(uid) {
   const controller = new AbortController();
   active = controller;
   const { signal } = controller;
-  root.innerHTML = `<details class="ca-box"><summary>Calibrer avec mes sorties <span>12 derniers mois</span></summary>
+  root.innerHTML = `<div class="ca-current"><span></span><button type="button" class="pf-link" hidden>Réinitialiser le rendement</button></div><details class="ca-box"><summary>Calibrer avec mes sorties <span>12 derniers mois</span></summary>
     <div class="ca-actions">
       <select aria-label="Source des sorties">
         ${uid ? '<option value="both">COROS + Strava</option><option value="coros">COROS</option><option value="strava">Strava</option>' : ""}
@@ -148,14 +222,15 @@ export function calibrationPanel(uid) {
       <button type="button" class="pf-primary" disabled>Analyser</button>
     </div>
     <label class="ca-consent"><input type="checkbox"> <span></span></label>
-    <p class="ca-info">La météo horaire est estimée par zone. Terrain © OpenStreetMap sur la carte des Pyrénées. Aucun tracé enregistré. Seules les notes que tu appliques puis enregistres sont conservées.</p>
+    <p class="ca-info">La météo horaire est estimée par zone. Terrain © OpenStreetMap sur la carte des Pyrénées. Aucun tracé enregistré. Seuls les rendements et les notes appliqués puis enregistrés sont conservés.</p>
     <p role="status"></p><div class="ca-results"></div><details class="ca-notes" hidden></details>
     <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo · Open-Meteo</a>
     </details>`;
+  const update = efficiencyEditor(root);
   const source = root.querySelector("select"),
     files = root.querySelector("[type=file]");
   const consent = root.querySelector("[type=checkbox]"),
-    button = root.querySelector("button");
+    button = root.querySelector(".ca-actions button");
   const notes = root.querySelector(".ca-notes"),
     status = root.querySelector("[role=status]");
   const report = root.querySelector(".ca-results");
@@ -211,7 +286,7 @@ export function calibrationPanel(uid) {
     files.hidden = source.value !== "files";
     consent.nextElementSibling.textContent =
       (files.hidden
-        ? "J’autorise la lecture de la FC et du GPS via Supabase pour 18 sorties maximum par service connecté. Les lectures FIT utilisent le quota COROS. "
+        ? "J’autorise la lecture de la FC et du GPS via Supabase pour 36 sorties maximum par service connecté. Les lectures FIT utilisent le quota COROS. "
         : "J’autorise la lecture locale de la FC et du GPS de mes fichiers FIT. ") +
       "Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.";
     clear();
@@ -242,8 +317,8 @@ export function calibrationPanel(uid) {
       warnings = [];
     try {
       if (source.value === "files") {
-        if (!files.files.length || files.files.length > 36) {
-          progress("Choisis entre 1 et 36 fichiers FIT.");
+        if (!files.files.length || files.files.length > 48) {
+          progress("Choisis entre 1 et 48 fichiers FIT.");
           return;
         }
         for (const file of files.files) {
@@ -267,7 +342,12 @@ export function calibrationPanel(uid) {
               warnings.push(label + " non connecté.");
               continue;
             }
-            const data = await accountCall(uid, { action: "calibrate", link, consent: true }, stop, service);
+            const data = await accountCall(
+              uid,
+              { action: "calibrate", link, consent: true, extended: true },
+              stop,
+              service,
+            );
             if (data.link !== link || !Array.isArray(data.outings)) throw Error();
             for (const run of data.outings) all.push({ ...run, source: label });
             if (data.failed) warnings.push(label + " · " + data.failed + " sortie(s) inexploitable(s).");
@@ -292,33 +372,13 @@ export function calibrationPanel(uid) {
           progress("Complète la physiologie et relance l’analyse.");
           return;
         }
-        const { ratings, train, held, validation: v } = calibrate(runs, replay);
+        const result = calibrate(runs, replay);
+        const { ratings } = result;
         for (const [key, r] of Object.entries(ratings)) showRating(key, r);
         for (const el of evidence) el.hidden = false;
         const proposed = Object.values(ratings).filter((r) => r.score != null).length;
         title.textContent = proposed + " / 9 aptitudes estimées";
-        report.textContent =
-          "Calcul sur " +
-          train +
-          " sorties · " +
-          held +
-          " réservées au contrôle. " +
-          (v
-            ? "Erreur médiane de vitesse sur " +
-              v.count +
-              (v.count === 1 ? " sortie" : " sorties") +
-              " · profil neutre " +
-              format(v.before) +
-              " %, estimations " +
-              format(v.after) +
-              " %. "
-            : "") +
-          (v && v.after > v.before
-            ? "Les estimations dégradent le résultat sur ce contrôle. Garde tes réglages en cas de doute. "
-            : "") +
-          (proposed
-            ? "Ouvre une estimation sous chaque aptitude pour l’appliquer."
-            : "Il faut au moins trois jours avec des observations comparables.");
+        resultPanel(report, result, update);
       };
       compute();
       questionnaire(notes, runs, compute);
