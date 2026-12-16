@@ -651,6 +651,7 @@ pub fn bilan_markup(
     axis: Axis,
 ) -> String {
     let t = &b.totals;
+    let run_id = esc(b.run_id.as_deref().unwrap_or_default());
     let name = b.name.clone().unwrap_or_else(|| "Sortie libre".to_string());
     let start = b.start_unix_s as i64;
     let c = paris_civil(start);
@@ -916,7 +917,7 @@ pub fn bilan_markup(
         Export::Gone => format!(r#"<button type="button" class="so-btn" data-so="export" disabled aria-disabled="true" title="{EXPORT_GONE}">Exporter le fantôme (GPX)</button>"#),
     };
     format!(
-        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{validation}{wildlife}<details class="db-more"><summary>Physiologie, équipement et météo</summary><p>{play}</p><div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div></details><details class="db-more"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot">{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{validation}{wildlife}<details class="db-more"><summary>Physiologie, équipement et météo</summary><p>{play}</p><div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div></details><details class="db-more"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot"><button type="button" class="so-btn" data-feedback="bilan" data-run-id="{run_id}" aria-haspopup="dialog">Donner un avis</button>{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
         wildlife = if b.wildlife.iter().all(|n| *n == 0) {
             String::new()
         } else {
@@ -1031,6 +1032,7 @@ mod tests {
 
     fn bilan() -> StoredBilan {
         StoredBilan {
+            run_id: None,
             analysis: None,
             wildlife: [0; 7],
             version: 1,
@@ -1112,6 +1114,18 @@ mod tests {
         assert_eq!(old.wildlife, [0; 7]);
         assert!(!bilan_markup(&old, &[], Export::Ready, Axis::Distance)
             .contains("Rencontres en montagne"));
+    }
+
+    #[test]
+    fn feedback_references_the_displayed_run_and_supports_old_saves() {
+        let mut b = StoredBilan::from_json(&bilan().to_json()).unwrap();
+        assert_eq!(b.run_id, None);
+        b.run_id = Some("6ccd5e2e-8a64-465e-985d-9949b9949c1b".into());
+        let loaded = StoredBilan::from_json(&b.to_json()).unwrap();
+        let html = bilan_markup(&loaded, &[], Export::Ready, Axis::Distance);
+        assert!(html.contains(
+            r#"data-feedback="bilan" data-run-id="6ccd5e2e-8a64-465e-985d-9949b9949c1b""#
+        ));
     }
 
     #[test]

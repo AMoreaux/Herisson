@@ -148,6 +148,7 @@ pub(super) struct Physio {
     /// `profil::version()` the engine was built from.
     pub(super) version: u64,
     pub(super) run: Sortie,
+    pub(super) run_id: String,
     pub(super) frame: Option<Frame>,
     grade: Option<&'static str>,
     pub(super) surface: Surface,
@@ -171,6 +172,7 @@ impl Physio {
         Self {
             version,
             run: Sortie::new(rt, None, Setup::default()),
+            run_id: crate::tracks::new_uuid(),
             frame: None,
             grade: None,
             surface: Surface::Normal,
@@ -1481,6 +1483,7 @@ impl App {
             let mut rt = physio.run.rt.clone();
             let _ = rt.finish();
             let setup = physio.run.setup.clone();
+            physio.run_id = crate::tracks::new_uuid();
             physio.run = Sortie::new(rt, None, setup);
             physio.run.rt.control = target;
             physio.frame = None;

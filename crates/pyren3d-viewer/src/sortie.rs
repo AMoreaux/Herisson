@@ -114,11 +114,20 @@ fn storage() -> Option<web_sys::Storage> {
 
 /// The last bilan (single slot).
 pub fn load_bilan() -> Option<StoredBilan> {
-    storage()?
-        .get_item(STORAGE_KEY)
-        .ok()
-        .flatten()
-        .and_then(|t| StoredBilan::from_json(&t))
+    let store = storage()?;
+    let text = store.get_item(STORAGE_KEY).ok()??;
+    let mut b = StoredBilan::from_json(&text)?;
+    // Give legacy saves a reference once, retaining unknown JSON fields.
+    if b.run_id.is_none() {
+        if let Ok(mut raw) = serde_json::from_str::<serde_json::Value>(&text) {
+            let id = crate::tracks::new_uuid();
+            raw["run_id"] = id.clone().into();
+            if store.set_item(STORAGE_KEY, &raw.to_string()).is_ok() {
+                b.run_id = Some(id);
+            }
+        }
+    }
+    Some(b)
 }
 
 pub fn save_bilan(b: &StoredBilan) {

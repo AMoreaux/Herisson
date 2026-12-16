@@ -763,6 +763,7 @@ function init() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (e.target.closest?.("#feedback")) return;
       if (e.key === "Escape" && body.classList.contains("rh-explore-open")) {
         explore(false);
         return;

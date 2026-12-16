@@ -38,6 +38,7 @@ export async function start(jsUrl, wasmUrl) {
       import(jsUrl),
       fetch(wasmUrl),
       import("./auth.js"),
+      import("./feedback.js"),
       import("./multiplayer.js"),
       import("./profil.js"),
       import("./sac.js"),

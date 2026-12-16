@@ -129,7 +129,8 @@ function frame() {
   return `<header class="rc-head">
     <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>${document.body.dataset.habillage === "cretes" ? "Atlas des crêtes" : "Nouvelle course"}</small></div></div>
     <nav aria-label="Étapes de préparation"></nav>
-    ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}
+    <div class="rc-feedback-actions"><button type="button" class="rc-world" data-feedback="preparation" aria-haspopup="dialog">Avis</button>
+    ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}</div>
   </header>
   <div class="rc-space"><aside>
     <div class="rc-form"></div>
@@ -1069,7 +1070,7 @@ function wire() {
   window.addEventListener(
     "keydown",
     (e) => {
-      if (root.hidden || !dialog.hidden) return;
+      if (root.hidden || !dialog.hidden || e.target.closest?.("#feedback")) return;
       e.stopImmediatePropagation();
       if (e.key === "Escape" && !["INPUT", "SELECT"].includes(e.target.tagName)) exit(false);
     },

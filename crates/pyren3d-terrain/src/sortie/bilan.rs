@@ -244,6 +244,9 @@ pub struct VsEstimate {
 /// The stored bilan (one `localStorage` slot).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoredBilan {
+    /// Opaque ID of this local run, shared by provisional and final saves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub analysis: Option<super::analysis::Analysis>,
     #[serde(default)]
@@ -504,6 +507,7 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         }
     });
     Some(StoredBilan {
+        run_id: None,
         analysis: Some(super::analysis::summarize(s, max)),
         wildlife: [0; 7],
         version: STORED_VERSION,
