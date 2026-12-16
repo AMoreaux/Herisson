@@ -66,6 +66,21 @@ class BenchmarkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replays.validate(data)
 
+    def test_climbs_follow_descents_and_use_the_correct_split(self):
+        course = {"samples": [[0, z] for z in [3, 1, 4, 2, 6, 6, 7]],
+                  "stops": list(enumerate("abcdefg"))}
+        # Ignore the first climb before the calibration checkpoint, and a
+        # climb following a flat. Use arrival differences, not total time.
+        self.assertEqual(replays.climb_indices(course), [4])
+        group = {"splits": [10] * 7}
+        run = {"times": [15, 25, 35, 45, 57, 67, 77]}
+        self.assertAlmostEqual(replays.climb_error([group], [run], [4]), 20.)
+        with self.assertRaises(ValueError):
+            replays.climb_error([group], [run], [])
+        data = read("races.json")
+        for key, count in (("ws", 5), ("hr", 3)):
+            self.assertEqual(len(replays.climb_indices(data["courses"][key])), count)
+
     def test_population(self):
         cohorts = self.course["cohorts"]
         self.assertEqual([x["finishers"] for x in cohorts], [328, 286, 285, 322])

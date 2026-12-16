@@ -3,7 +3,7 @@
 //! committed step, but only a committed step advances the six loads.
 use super::{
     aptitudes::Aptitudes,
-    model::{adapted_vo2max, muscle_fatigue, Conditions, Effort, Modifiers, Readout},
+    model::{adapted_vo2max, braking_dose, muscle_fatigue, Conditions, Effort, Modifiers, Readout},
     session::Realiste,
     thermique::ThermalState,
 };
@@ -227,12 +227,15 @@ impl Realiste {
             * (0.08 * (1. - b(skills.descent)) + 0.04 * (tech / 0.7) * (1. - b(skills.technique)));
         // Minetti's metabolic optimum does not include foot placement. On
         // real trails the speed peak is closer to -8% (Liège, 2026).
-        // Apply the same control loss to free speed and downhill cap.
+        // Fresh legs allow more control. The effect of braking on
+        // coordination persists even after acute leg strain has eased.
+        let wear = muscle_fatigue(p, self.state.ecc_m);
         if !mods.swimming {
             let x = ((-at.slope - 0.05) / 0.11).clamp(0., 1.);
             let steep = x * x * (3. - 2. * x);
-            let control =
-                steep * (0.31 + 0.08 * tech + 0.08 * q.legs) * (1. - 0.25 * b(skills.descent));
+            let control = steep
+                * (0.27 + 0.08 * tech + 0.08 * q.legs + 0.06 * wear)
+                * (1. - 0.25 * b(skills.descent));
             // Long-run durability continues to decline after the early
             // fatigue transients settle. Use moving time, not the wall clock.
             let late = ((self.state.moving_s - 10800.) / 36000.).clamp(0., 1.);
@@ -265,7 +268,7 @@ impl Realiste {
             l.leg_relief = 0.45;
             mods.stride_delta = 0.;
         }
-        mods.eccentric_relief = 1. - (1. - l.leg_relief) * (1. - 0.25 * b(skills.descent) * down);
+        mods.eccentric_relief = 1. - (1. - l.leg_relief) * (1. - 0.35 * b(skills.descent) * down);
         l.costs = Fatigue {
             cardio: 0.09 * q.cardio,
             legs: (0.10 + 0.07 * up + 0.05 * down) * q.legs * (1. - l.leg_relief),
@@ -295,7 +298,11 @@ impl Realiste {
         l.costs.legs +=
             q.legs * rough * (0.10 + 0.10 * down + 0.08 * q.mental) * (1. - l.leg_relief);
         mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill + 0.6 * rough * hypoxia;
-        let grade = at.slope.clamp(-0.09, 0.3);
+        // A sudden climb calls for a short surge while the runner
+        // adapts to the grade (same 60 s slope history as HR).
+        let ramp = ((at.slope - self.state.slope_mean) / 0.20).clamp(0., 1.);
+        let climb = if mods.swimming { 0. } else { 0.05 * up * ramp };
+        let grade = at.slope.clamp(-0.09, 0.3) + climb;
         let terrain = if mods.swimming {
             0.18
         } else {
@@ -303,7 +310,7 @@ impl Realiste {
         };
         let altitude = 0.45 * (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
         let pack = 0.5 * (mods.carried_kg / a.mass_kg.max(1.)).clamp(0., 0.4);
-        let fatigue = 0.08 * muscle_fatigue(p, self.state.ecc_m) + 0.45 * l.costs.sum();
+        let fatigue = 0.08 * wear + 0.45 * l.costs.sum();
         let poles = 0.45 * l.poles_cost;
         let wind = 0.45 * self.apply_wind(effort, at, mods);
         let strain = grade + terrain + altitude + pack + fatigue + poles + wind;
@@ -320,7 +327,7 @@ impl Realiste {
         l
     }
 
-    pub(super) fn accumulate(&mut self, at: Conditions, r: &Readout, dt: f64) {
+    pub(super) fn accumulate(&mut self, at: Conditions, r: &Readout, dt: f64, carried_kg: f64) {
         let l = self.last_load;
         let skills = self.skills();
         let b = Aptitudes::bias;
@@ -376,15 +383,25 @@ impl Realiste {
         let air = air * (1. + combined);
         // Fast, loaded descents add braking work even with a low oxygen cost.
         let braking = if at.moving && !self.mods.swimming {
+            let dose = braking_dose(r.speed_mps, carried_kg, self.engine.athlete.mass_kg);
             down * (r.speed_mps / 4.).clamp(0., 1.25)
-                * (0.36 + 0.12 * technical)
+                * dose
+                * (0.40 + 0.12 * technical)
                 * (1. - 0.35 * b(skills.descent))
                 * (1. - l.leg_relief)
         } else {
             0.
         };
+        // Easy movement offloads the legs. Hard uphill efforts recruit
+        // more muscle even before the aerobic reserve runs out.
+        let recruitment = if self.mods.swimming {
+            f
+        } else {
+            f * (1. + (up + down) * (f - 0.65))
+        };
         let legs = braking
-            + f * (1. + combined + 0.20 * technical * q.mental)
+            + recruitment
+                * (1. + combined + 0.20 * technical * q.mental)
                 * (0.50
                     + 0.54 * up * (1. - 0.40 * b(skills.climb))
                     + 0.40 * down * (1. - 0.40 * b(skills.descent))
@@ -405,7 +422,9 @@ impl Realiste {
             approach(x, target, dt, rise, fall / recover)
         };
         update(&mut q.cardio, (f - 0.42) * 1.85 * long * air, 1500., 240.);
-        update(&mut q.legs, legs, 3200., 1200.);
+        // Recovery depends on the work still being done. Only the acute
+        // component recedes, never the accumulated eccentric descent.
+        update(&mut q.legs, legs, 3200., 720. + 960. * f);
         update(&mut q.arms, arms, 1950., 540.);
         update(
             &mut q.mental,
@@ -680,6 +699,98 @@ mod tests {
         }
     }
 
+    fn section(r: &mut Realiste, slope: f64, distance: f64, intensity: u8, dt: f64) -> f64 {
+        r.control.set_intensity(intensity);
+        let mut step = input(slope);
+        let start = r.state.elapsed_s;
+        let mut left = distance;
+        while left > 1e-6 {
+            let v = r.speed(r.effort(false).0, step.at);
+            assert!(v > 0. && v.is_finite());
+            step.dt = dt.min(left / v);
+            step.moved_m = v * step.dt;
+            left -= step.moved_m;
+            r.step(step);
+        }
+        r.state.elapsed_s - start
+    }
+
+    #[test]
+    fn same_descent_faster_braking_carries_into_the_next_climb() {
+        let trial = |level, dt| {
+            let mut r = runner(false);
+            let descent = section(&mut r, -0.10, 10000., level, dt);
+            assert!((r.state.descent_m - 1000.).abs() < 1e-5);
+            let legs = r.fatigue.legs;
+            let eccentric = r.state.ecc_m;
+            let climb = section(&mut r, 0.15, 6000., 55, dt);
+            [descent, legs, eccentric, climb]
+        };
+        let easy = trial(48, 1.);
+        let fast = trial(75, 1.);
+        println!("descent seconds, legs, eccentric m, climb seconds: {easy:?} {fast:?}");
+        assert!(fast[0] < easy[0]);
+        assert!(fast[1] > easy[1] && fast[2] > easy[2]);
+        assert!(fast[3] > easy[3]);
+        for (a, b) in fast.into_iter().zip(trial(75, 0.25)) {
+            assert!((a / b - 1.).abs() < 0.002, "{a} vs {b}");
+        }
+    }
+
+    #[test]
+    fn braking_uses_actual_speed_pack_mass_and_ground_contact() {
+        let run = |speed, kg, swimming| {
+            let mut r = runner(false);
+            r.mods.carried_kg = kg;
+            r.mods.v_max_mps = Some(speed);
+            r.mods.swimming = swimming;
+            let mut step = input(-0.15);
+            step.dt = 1.;
+            let read = r.step(step).readout;
+            if !swimming {
+                assert_eq!(read.speed_mps, speed);
+            }
+            (read.gait, r.state.ecc_m, r.state.descent_m)
+        };
+        let slow = run(1.0, 0., false);
+        let fast = run(1.5, 0., false);
+        let heavy = run(1.5, 8., false);
+        assert_eq!(slow.0, fast.0);
+        assert!(slow.1 / slow.2 < fast.1 / fast.2);
+        assert_eq!(fast.2, heavy.2);
+        assert!(heavy.1 > fast.1);
+        let swim = run(1.5, 0., true);
+        assert_eq!((swim.1, swim.2), (0., 0.));
+    }
+
+    #[test]
+    fn climb_surge_settles_without_draining_at_rest() {
+        let mut r = runner(false);
+        r.control.set_intensity(48);
+        r.state.ecc_m = 1200.;
+        r.state.slope_mean = -0.10;
+        let step = input(0.15);
+        r.step(step);
+        let surge = r.last_load.grade;
+        for _ in 0..300 {
+            r.step(step);
+        }
+        assert!(surge > r.last_load.grade + 0.01);
+        let mut rest = input(-0.15);
+        rest.at.moving = false;
+        rest.moved_m = 0.;
+        let mut active = r.clone();
+        let initial = r.fatigue.legs;
+        let effort = r.state.ecc_m;
+        active.control.set_intensity(0);
+        for _ in 0..120 {
+            active.step(input(0.));
+            r.step(rest);
+        }
+        assert!(r.fatigue.legs < initial && r.fatigue.legs < active.fatigue.legs);
+        assert_eq!(r.state.ecc_m, effort);
+    }
+
     #[test]
     fn steep_descent_limits_aerobic_demand_but_loads_the_legs() {
         let trial = |level| {
@@ -698,6 +809,8 @@ mod tests {
                 read.hr,
                 r.state.souffle,
                 r.state.carbs_used_g,
+                r.state.ecc_m,
+                r.fatigue.legs,
             ]
         };
         for (a, b) in trial(65).into_iter().zip(trial(100)) {
