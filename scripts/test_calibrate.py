@@ -8,8 +8,8 @@ import calibrate
 
 class CalibrationTest(unittest.TestCase):
     def test_outcomes_do_not_reach_validation(self):
-        def simulate(_, profile, route, levels):
-            return {i: {"seconds": 9000 / i} for i in levels}
+        def simulate(_, profile, route, levels, personal=None):
+            return {i: {"seconds": 9000 / i, "hr": 140 + (personal or {}).get("hr", 0)} for i in levels}
 
         routes = [dict(start=n, km=5, ascent=30, density=6, altitude=200,
                        seconds=9000 / 49, elapsed=205, by_grade=[], hr=145,
@@ -23,6 +23,8 @@ class CalibrationTest(unittest.TestCase):
         for a,b in zip(first, second):
             self.assertNotIn(a['id'], a['neighbours'])
             self.assertEqual(a['personal'], b['personal'])
+            self.assertEqual(a['v3'], b['v3'])
+            self.assertTrue(0 < a['factors']['hr'] < 5)
             self.assertFalse(set(a['neighbours']) & {9, 10})
             self.assertEqual(a['intensity'], 49)
         self.assertEqual(len(calibrate.export_profile(first)['routes']), 8)

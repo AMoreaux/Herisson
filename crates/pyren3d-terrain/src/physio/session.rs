@@ -440,6 +440,7 @@ pub struct Realiste {
     /// US-28 to US-31 extension points, neutral in US-26. Each unpaused
     /// step sets `carb_intake_g_per_h` from [`Realiste::fuel`] (0 without
     /// food: the US-25 step, bit for bit).
+    pub personal: super::calibration::Personal,
     pub mods: Modifiers,
     pub control: ZoneControl,
     pub paused: bool,
@@ -466,6 +467,7 @@ impl Realiste {
             engine,
             session: Session::new(state.glycogen_g),
             state,
+            personal: Default::default(),
             mods: Modifiers::default(),
             control: ZoneControl::default(),
             paused: false,
@@ -852,6 +854,7 @@ impl Realiste {
         let eaten = self.fuel.eaten_g;
         let packed = !self.fuel.stock.is_empty();
         self.fuel.reset();
+        self.personal = Default::default();
         self.mods.carb_intake_g_per_h = 0.0;
         // US-29: the hydration of the session, then a fresh one.
         let water = self.hydration.as_ref().map(Hydration::bilan);
@@ -893,6 +896,45 @@ mod tests {
             m_tech: 1.0,
             moving,
         }
+    }
+
+    #[test]
+    fn personal_adjustments_stay_with_one_run_and_respect_limits() {
+        let runner = || {
+            let mut r = Realiste::new(Engine::new(athlete()));
+            r.control.set_intensity(60);
+            r
+        };
+        let mut r = runner();
+        let other = runner();
+        let speed = |run: &Realiste, slope| {
+            run.speed(
+                run.effort(false).0,
+                Conditions {
+                    slope,
+                    ..flat(true)
+                },
+            )
+        };
+        r.personal = super::super::calibration::Personal {
+            climb: 0.15,
+            descent: -0.2,
+            hr: 8.,
+            late: -0.1,
+        };
+        assert!(speed(&r, 0.12) > speed(&other, 0.12));
+        assert!(speed(&r, -0.12) < speed(&other, -0.12));
+        assert_eq!(speed(&r, 0.), speed(&other, 0.));
+        r.state.moving_s = 10800.;
+        assert!(speed(&r, 0.) < speed(&other, 0.));
+        r.mods.v_max_mps = Some(0.7);
+        assert!(speed(&r, 0.12) <= 0.7);
+        r.mods = Modifiers::default();
+        assert!(r.step(input(true, false, 1.)).readout.personal_hr_bpm > 0.);
+        assert_eq!(r.step(input(false, false, 1.)).readout.personal_hr_bpm, 0.);
+        r.finish();
+        assert_eq!(r.personal, Default::default());
+        assert_eq!(speed(&r, 0.12), speed(&other, 0.12));
     }
 
     fn input(moving: bool, boost: bool, dt: f64) -> StepInput {

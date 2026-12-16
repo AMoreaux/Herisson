@@ -1,4 +1,29 @@
-# Calibrer une suggestion d’intensité avec ses activités FIT
+# Personnaliser une course avec COROS ou des activités FIT
+
+Dans **Course → Départ**, les réglages proposés sont facultatifs. Coche les
+effets à inclure dans la prévision détaillée et dans cette course. La liste
+des parcours garde ses estimations de référence. Les réglages sont séparés
+du curseur d’intensité et ne modifient ni la fiche ni les autres coureurs.
+
+**COROS**. Connecte ou actualise COROS depuis ta fiche dans le même onglet.
+Sur les six sorties déjà lues (trail en priorité), chaque activité fournit au
+plus un échantillon par type de pente, plus deux pour la durée. La réponse
+privée contient seulement vitesse, pente nette et FC moyennes arrondies
+pour ces échantillons, sans date, identifiant de sortie ou GPS. Les mesures
+restent en mémoire dans cet onglet. Une nouvelle lecture incomplète,
+une déconnexion ou un changement de compte invalide les suggestions.
+
+Le moteur compare la vitesse à effort estimé par la réserve cardiaque sur les
+pentes d’au moins 5 %, et la FC à vitesse comparable sur le plat (±1 %).
+Pour les sorties d’au moins 90 min, il compare aussi les premiers et derniers
+tiers sur le plat à effort proche. Il suppose un sol régulier au niveau de la
+mer. Les tours ne donnent ni l’altitude exacte ni la technicité du terrain.
+La médiane est réduite par n/(n+5) et limitée à 10 % en montée, 16 % en
+descente, 5 % pour la durée et 8 bpm. Il faut trois activités distinctes
+exploitables par effet. Aucune valeur n’est proposée en dessous de ce seuil.
+
+**FIT**. Un fichier importé est prioritaire sur les suggestions COROS tant
+qu’il est chargé. Les anciens fichiers restent utilisables pour l’intensité.
 
 Dans **Course → Départ → Utiliser mon historique de course**, importe un profil
 JSON produit par l’outil local ci-dessous. Le fichier reste en mémoire pendant
@@ -41,10 +66,32 @@ python scripts/calibrate.py ~/activites-fit ~/athlete.json \
 ```
 
 Importe **intensite.json** dans l’écran de départ. Le fichier contient
-distance, D+, altitude moyenne et consigne par activité de calibration.
+distance, D+, altitude moyenne et consigne par activité de calibration,
+ainsi que des corrections agrégées de vitesse et de FC.
 Le fichier séparé **comparaisons.json** contient aussi des durées et des
 FC. Conserve les deux fichiers en privé. Le calcul se fait en local,
 sans connexion au compte sportif.
+
+## Réglages issus des fichiers FIT
+
+Pour chaque activité d’apprentissage, on compare le modèle au chrono ajusté
+avec la montre. On mesure la différence de FC et le rapport entre temps
+simulé et observé par pente (au moins cinq minutes observées). À partir de
+90 minutes, on compare aussi ce rapport entre les deux moitiés de distance
+sur des classes de pente représentées au moins dix minutes de chaque côté.
+Les parcours sont regroupés selon le D+ par km, inférieur à 15 m ou non.
+Par groupe et par effet, on retient la médiane de trois activités au minimum,
+atténuée par n/(n+2). Les limites sont de 20 % en montée, 32 % en descente,
+10 % pour la durée et 15 bpm. Ce sont des hypothèses de simulation.
+
+Les effets de pente sont progressifs jusqu’à 10 %. Ils agissent sur la foulée,
+la transition marche-course en montée et le freinage en descente. Les limites
+du matériel restent prioritaires. L’effet de durée augmente entre 1 h et 3 h
+en mouvement. La correction cardiaque s’atténue aux extrêmes de l’effort.
+Le champ `v3` teste tous les réglages disponibles ensemble. Compare-le à
+`personal` (intensité seule). Un gain sur une personne ne valide pas le
+modèle pour d’autres athlètes. Le test FIT ne mesure pas la qualité de la
+méthode COROS par tours.
 
 ## Interpréter le test
 

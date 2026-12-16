@@ -60,6 +60,7 @@ struct State {
     started: bool,
     dev: bool,
     /// Signed-in account (or the dev one).
+    scope: u32,
     uid: Option<String>,
     server_state: Server,
     local: Option<Profile>,
@@ -93,6 +94,7 @@ impl Default for State {
         Self {
             started: false,
             dev: false,
+            scope: 0,
             uid: None,
             server_state: Server::Unknown,
             local: None,
@@ -252,6 +254,7 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
     };
     let changed = st(|s| {
         if s.uid != uid {
+            s.scope = s.scope.wrapping_add(1);
             s.uid = uid.clone();
             s.saving = false;
             s.saved_links.clear();
@@ -1271,6 +1274,7 @@ fn info_json() -> String {
             Active::None => "none",
         };
         serde_json::json!({
+            "scope": s.scope,
             "role": role.key(),
             "dev": s.dev,
             "has_local": s.local.is_some(),

@@ -7,6 +7,14 @@ const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 let pending = null,
   preview = null,
   notice = "";
+// Ephemeral, scoped to one account in this tab, including one-off imports.
+let samples;
+const currentScope = () => JSON.parse(window.pyren3dProfilInfo?.() || "{}").scope;
+export function courseSamples() {
+  if (!samples || samples.scope !== currentScope()) samples = undefined;
+  return samples?.rows;
+}
+
 let provider = "coros";
 const brand = () => (provider === "strava" ? "Strava" : "COROS");
 const panel = () => document.getElementById("pf-" + provider);
@@ -203,6 +211,8 @@ export async function accountCall(uid, body, signal, service = "coros") {
 
 async function start(task) {
   if (pending) return;
+  const scope = currentScope();
+  if (provider === "coros" && task !== "status") samples = undefined;
   const controller = new AbortController();
   const signal = controller.signal;
   pending = controller;
@@ -262,6 +272,10 @@ async function start(task) {
     }
     signal.throwIfAborted();
     preview = activityValues(data, provider);
+    if (provider === "coros" && !data.failed && data.observations?.length >= 3 &&
+        Number.isInteger(scope) && scope === currentScope()) {
+      samples = { scope, rows: data.observations };
+    }
     notice = "";
     // Only a complete response for the explicitly selected fields may be
     // saved directly. Missing data, a changed draft or a hidden tab => review.

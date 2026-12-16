@@ -1324,3 +1324,17 @@ body:has(
   text-decoration: underline;
   padding: 0;
 }
+
+#course .rc-personal .rc-factors {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+#course .rc-factors label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+#course .rc-factors input { accent-color: #ff893e; }

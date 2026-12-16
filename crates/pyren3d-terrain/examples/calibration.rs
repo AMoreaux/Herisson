@@ -12,6 +12,8 @@ use std::io::{self, BufRead};
 #[derive(Deserialize)]
 struct Request {
     profile: Profile,
+    #[serde(default)]
+    personal: pyren3d_terrain::physio::calibration::Personal,
     // horizontal metres, smoothed altitude
     points: Vec<[f64; 2]>,
     terrain: f64,
@@ -22,6 +24,7 @@ struct Estimate {
     seconds: f64,
     hr: f64,
     by_grade: [f64; 3],
+    halves: [[f64; 3]; 2],
     reserve_pct: f64,
     low_fuel_s: f64,
 }
@@ -31,11 +34,14 @@ fn simulate(req: &Request, intensity: u8) -> Result<Estimate, &'static str> {
     let initial = athlete.glycogen0_g;
     let mut r = Realiste::new(Engine::new(athlete));
     r.profile = Some(req.profile.clone());
+    r.personal = req.personal.bounded();
     r.control.set_intensity(intensity);
     let mut d = 0.;
     let mut seconds = 0.;
     let mut beat_seconds = 0.;
     let mut low_fuel_s = 0.;
+    let mut halves = [[0.; 3]; 2];
+    let middle = req.points.last().unwrap()[0] / 2.;
     let mut by_grade = [0.; 3];
     for pair in req.points.windows(2) {
         let ([x, h], [end, top]) = (pair[0], pair[1]);
@@ -75,6 +81,7 @@ fn simulate(req: &Request, intensity: u8) -> Result<Estimate, &'static str> {
             });
             seconds += dt;
             by_grade[class] += dt;
+            halves[usize::from(d >= middle)][class] += dt;
             beat_seconds += dt * tick.readout.hr;
             if r.state.glycogen_g < 0.2 * initial {
                 low_fuel_s += dt;
@@ -85,6 +92,7 @@ fn simulate(req: &Request, intensity: u8) -> Result<Estimate, &'static str> {
         seconds,
         hr: beat_seconds / seconds,
         by_grade,
+        halves,
         reserve_pct: 100. * r.state.glycogen_g / initial,
         low_fuel_s,
     })

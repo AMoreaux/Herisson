@@ -186,10 +186,28 @@ export function intensityHint(history, route, altitude) {
   return { level: levels[2], dispersed: levels[3] - levels[1] > 12 };
 }
 
+const adjustments = {
+  climb: ["Montée", 0.2], descent: ["Descente", 0.32],
+  late: ["Après 1 h", 0.1], hr: ["FC", 15],
+};
+
+export function courseAdjustments(values) {
+  const valid = {};
+  for (const [key, [, cap]] of Object.entries(adjustments)) {
+    const n = values?.[key];
+    if (Number.isFinite(n) && Math.abs(n) <= cap && Math.abs(n) >= (key === "hr" ? 0.5 : 0.005))
+      valid[key] = n;
+  }
+  return valid;
+}
+
 function planner(root, inventory, exit) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
-  let history = null, meanAltitude = null;
+  let history = null, meanAltitude = null, fitted = null;
+  let observed = window.pyren3dCourseSamples?.();
+  const enabled = new Set();
+  const identity = (p) => JSON.stringify([p.scope, p.profile]);
   let decathlonOnly = false;
   const visibleProduct = (entry) => !decathlonOnly || entry.decathlon;
   const modes = [...document.querySelectorAll("#meteo-choices [data-meteo]")].map(
@@ -551,6 +569,9 @@ function planner(root, inventory, exit) {
           `<small>${icon("watch")}${route.source === "profile" ? `Estim. ${step ? intensity : 65} %` : "Estim. marche"}</small><strong>${duration(step ? estimate.seconds ?? route.seconds : route.seconds)}</strong>`;
       return;
     }
+    find(".rc-bounds").textContent = "Simulation de l’effort…";
+    find(".rc-projection").textContent = "Calcul en cours…";
+    find(".rc-meter").value = 0;
     road.innerHTML =
       '<div class="rc-computing">Simulation du parcours avec ton profil et ton sac…</div>';
     const batch = (first) => {
@@ -560,6 +581,7 @@ function planner(root, inventory, exit) {
             key: route.key,
             bag: inventory.bag,
             gear: inventory.gear,
+            personal: selectedAdjustments(),
             intensity,
           })
         : ask("forecast-next");
@@ -569,6 +591,29 @@ function planner(root, inventory, exit) {
     nextFrame = requestAnimationFrame(() => batch(true));
   }
 
+  function personalOptions() {
+    if (history) return courseAdjustments(fitted?.[route.up * 1000 / route.m >= 15 ? "hills" : "flat"]);
+    if (observed) return courseAdjustments(ask("calibrate", { observations: observed }));
+    return {};
+  }
+  function selectedAdjustments() {
+    if (!enabled.size || prev !== identity(profile()) ||
+        (!history && observed !== window.pyren3dCourseSamples?.())) return {};
+    return Object.fromEntries(Object.entries(personalOptions()).filter(([k]) => enabled.has(k)));
+  }
+  function personalPanel() {
+    const values = Object.entries(personalOptions());
+    if (!values.length) return !history && observed
+      ? '<p class="rc-calibration">COROS · Pas assez de tours comparables pour proposer un réglage.</p>' : "";
+    const options = values.map(([key, n]) => {
+      const delta = Math.round(n * (key === "hr" ? 1 : 100));
+      return `<label><input type="checkbox" data-adjust="${key}" ${enabled.has(key) ? "checked" : ""}>
+        ${adjustments[key][0]} <b>${delta > 0 ? "+" : ""}${delta} ${key === "hr" ? "bpm" : "%"}</b></label>`;
+    }).join("");
+    return `<div class="rc-personal rc-calibration"><b>Mes réglages · ${history ? "FIT" : "COROS"}</b>
+      <div class="rc-factors">${options}</div>
+      Vitesse et FC estimées. Coche les effets à tester pour cette course uniquement.</div>`;
+  }
   function calibration() {
     if (!history)
       return `<details class="rc-calibration"><summary>Utiliser mon historique de course</summary>
@@ -589,9 +634,12 @@ function planner(root, inventory, exit) {
     if (!file) return;
     try {
       if (file.size > 200000) throw new Error();
-      const rows = intensityHistory(JSON.parse(await file.text()));
+      const fileProfile = JSON.parse(await file.text());
+      const rows = intensityHistory(fileProfile);
       if (!input.isConnected) return;
       history = rows;
+      fitted = fileProfile.adjustments;
+      enabled.clear();
       error("");
       render();
     } catch {
@@ -629,7 +677,7 @@ function planner(root, inventory, exit) {
       <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>
       ${hasProfile ? '<span class="rc-bounds">Simulation de l’effort…</span><progress class="rc-meter" aria-label="Effort moyen simulé" max="100" value="0"></progress>' : ""}
       ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small>' : ""}
-      ${hasProfile ? calibration() : ""}
+      ${hasProfile ? calibration() + personalPanel() : ""}
       <h3>Décisions en course</h3>
       <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
       <h3>Vitesse de simulation</h3>
@@ -727,7 +775,8 @@ function planner(root, inventory, exit) {
         return slider.focus({ preventScroll: true });
       }
       case "clear-history":
-        history = null;
+        history = fitted = null;
+        enabled.clear();
         return render();
       case "exit":
         return exit(false);
@@ -809,6 +858,7 @@ function planner(root, inventory, exit) {
           gear: inventory.gear,
           version: inventory.version,
           speed,
+          personal: selectedAdjustments(),
           intensity,
           ask: askStops,
           forecastSeconds: projection?.arrived ? projection.seconds : null,
@@ -854,12 +904,7 @@ function planner(root, inventory, exit) {
     if (e.target.id === "rc-intensity") {
       intensity = e.target.valueAsNumber;
       find(".rc-effort-title output").textContent = intensity + " %";
-      if (hasProfile) {
-        find(".rc-bounds").textContent = "Simulation de l’effort…";
-        find(".rc-projection").textContent = "Calcul en cours…";
-        find(".rc-meter").value = 0;
-        forecast();
-      }
+      if (hasProfile) forecast();
       return;
     }
     if (e.target.type === "search") {
@@ -869,6 +914,11 @@ function planner(root, inventory, exit) {
   };
   root.onchange = (e) => {
     const el = e.target;
+    if (el.dataset.adjust) {
+      if (el.checked) enabled.add(el.dataset.adjust);
+      else enabled.delete(el.dataset.adjust);
+      return forecast();
+    }
     if (el.id === "rc-history") return importHistory(el);
     if (!el.dataset.field) return;
     const [field, i] = el.dataset.field.split(":");
@@ -904,25 +954,28 @@ function planner(root, inventory, exit) {
     }
     render();
   };
+  let prev = identity(profile());
   refresh(new URLSearchParams(location.search).get("depart") || "Renclusa");
   const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
   previousWeather = weatherStamp(weather());
-  let prev = JSON.stringify(profile().profile);
   const poll = setInterval(() => {
     const p = profile();
     if (p.open) return;
-    const signature = JSON.stringify(p.profile);
+    const signature = identity(p);
+    const samples = window.pyren3dCourseSamples?.();
     const w = weather();
     const weatherKey = weatherStamp(w);
     if (
-      signature !== prev ||
+      signature !== prev || samples !== observed ||
       weatherKey !== previousWeather ||
       (!loaded &&
         window.pyren3dWaterInfo &&
         JSON.parse(window.pyren3dWaterInfo() || "{}").loaded &&
         route)
     ) {
-      if (prev !== signature) history = null;
+      if (prev !== signature) history = fitted = null;
+      if (prev !== signature || samples !== observed) enabled.clear();
+      observed = samples;
       prev = signature;
       previousWeather = weatherKey;
       hasProfile = !!p.profile;
