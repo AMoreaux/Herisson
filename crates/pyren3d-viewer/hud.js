@@ -1115,7 +1115,7 @@ function skillComparison(change) {
   const tone = neutral ? "" : change > 0 ? "rh-good" : "rh-tax";
   return `<div class="rh-between rh-caption"><b>Effet des aptitudes sur la vitesse</b>
     <strong class="${tone}">${neutral ? "0 %" : signed(change, "%")}</strong></div>
-    <small>Comparaison avec 3/5 partout, à intensité et fatigue identiques.</small>`;
+    <small>Comparaison avec 50/100 partout, à intensité et fatigue identiques.</small>`;
 }
 
 function enduranceMarkup(d) {

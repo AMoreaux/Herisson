@@ -602,13 +602,11 @@
   padding: 9px 0;
   --tone: #93adc9;
 }
-.ath-rating[data-rating="4"],
-.ath-rating[data-rating="5"],
+.ath-rating[data-rating="high"],
 .ath-legend span:first-child {
   --tone: #77ddbd;
 }
-.ath-rating[data-rating="1"],
-.ath-rating[data-rating="2"],
+.ath-rating[data-rating="low"],
 .ath-legend span:last-child {
   --tone: #ffad75;
 }
@@ -619,11 +617,14 @@
   border-radius: 2px;
   overflow: hidden;
   background: #ffffff20;
-  mask-image: repeating-linear-gradient(
-    90deg,
-    black 0 calc(20% - 3px),
-    transparent calc(20% - 3px) 20%
-  );
+  position: relative;
+}
+.ath-rating > i::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  background: #101923;
 }
 .ath-rating i i {
   display: block;
@@ -632,7 +633,9 @@
 }
 .ath-rating b {
   color: var(--tone);
-  min-width: 12px;
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .ath-legend,
 .ath-intro,
@@ -662,7 +665,7 @@
 .ath-adjust {
   display: grid;
   align-items: center;
-  grid-template-columns: 1fr 30% 34px;
+  grid-template-columns: 1fr 34% 64px;
   gap: 14px;
   padding: 10px 6px;
 }
@@ -687,6 +690,7 @@
   accent-color: #ff9255;
 }
 .ath-adjust output {
+  font-variant-numeric: tabular-nums;
   text-align: right;
   color: #ffb58c;
 }

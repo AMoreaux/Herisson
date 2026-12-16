@@ -40,11 +40,11 @@ Le simulateur demande jusqu’à 40 sorties de course en extérieur ou de trail 
 | Proposition facultative | Calcul |
 | --- | --- |
 | Pic observé (informatif) | Deuxième pic le plus élevé parmi les pics par sortie, afin d’écarter un pic isolé. Peut sous-estimer la FC maximale réelle. |
-| Endurance longue durée | Médiane des trois sorties les plus longues. Les niveaux 2 à 5 commencent à 45, 90, 150 et 240 minutes. |
-| Montée | Médiane des meilleures vitesses verticales par sortie. Les niveaux 2 à 5 commencent à 400, 600, 800 et 1 050 m/h. |
+| Endurance longue durée | Médiane des trois sorties les plus longues. Les scores de 25, 50, 75 et 100 commencent à 45, 90, 150 et 240 minutes. |
+| Montée | Médiane des meilleures vitesses verticales par sortie. Les scores de 25, 50, 75 et 100 commencent à 400, 600, 800 et 1 050 m/h. |
 | Descente | Même méthode avec des seuils de 550, 850, 1 200 et 1 550 m/h. |
 
-Chaque direction exige au moins trois sorties avec un tour de 5 à 120 minutes, un dénivelé net d’au moins 60 m dans cette direction et une vitesse verticale au plus égale à 3 000 m/h. Les notes sur 5 sont des hypothèses de jeu propres à Pyrénées 3D. Le relief, les pauses, les conditions et le choix d’allure influencent les résultats. Les autres aptitudes restent manuelles.
+Chaque direction exige au moins trois sorties avec un tour de 5 à 120 minutes, un dénivelé net d’au moins 60 m dans cette direction et une vitesse verticale au plus égale à 3 000 m/h. Les estimations vont de 0 à 100 par paliers de 25. Vous pouvez les affiner au point près dans **Aptitudes trail**. Le relief, les pauses, les conditions et le choix d’allure influencent les résultats. Les autres aptitudes restent manuelles.
 
 ## Accès et conservation
 
@@ -56,7 +56,7 @@ Les deux modes utilisent les mêmes [lectures COROS](https://github.com/coroslab
 
 ## Mise en service sur un projet Supabase
 
-1. Vérifier la présence de la table `profil_physio` et de la migration `20261215190000_aptitudes_trail.sql` pour enregistrer les aptitudes sur plusieurs appareils. Appliquer `supabase/migrations/20261215210000_coros.sql`.
+1. Vérifier la présence de la table `profil_physio` et des migrations `20261215190000_aptitudes_trail.sql` et `20261216190000_aptitudes_precision.sql` pour enregistrer les aptitudes sur plusieurs appareils. Appliquer `supabase/migrations/20261215210000_coros.sql`.
 2. Créer une seule fois le [secret de fonction Supabase](https://supabase.com/docs/guides/functions/secrets) `COROS_TOKEN_KEY` avec 32 octets aléatoires encodés en base64, par exemple avec `openssl rand -base64 32`. Ne jamais exposer cette clé dans le navigateur ou dans Git. La conserver pour les prochains déploiements. Son remplacement exige de rechiffrer les liaisons existantes ou de les déconnecter.
 3. Par défaut, la fonction accepte uniquement `https://pyrenees-3d.vercel.app`. Pour un environnement de test, configurer `COROS_ORIGINS` dans le projet de test avec les origines exactes autorisées, séparées par une virgule, sans barre finale. Le serveur lit aussi `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans l’environnement de la fonction.
 4. Déployer depuis la racine avec `supabase functions deploy coros --project-ref <référence-du-projet>`, avec la [vérification JWT](https://supabase.com/docs/guides/functions/auth) activée. Déployer ensuite le site via le processus habituel. La distribution statique contient seulement le module de calcul partagé, jamais le code de la fonction serveur.

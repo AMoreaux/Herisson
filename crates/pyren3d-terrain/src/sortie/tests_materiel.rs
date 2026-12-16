@@ -754,8 +754,8 @@ fn same_vo2_different_climbing_endurance_changes_time_and_matches_forecast() {
         assert_eq!(run.rt.profile.as_ref(), Some(&profile));
         (run.clock_s, run.rt.fatigue.legs)
     };
-    let weak = race(1);
-    let strong = race(5);
-    println!("3 km +360 m, climb 1/5 {weak:?}, climb 5/5 {strong:?}");
+    let weak = race(0);
+    let strong = race(100);
+    println!("3 km +360 m, climb 0/100 {weak:?}, climb 100/100 {strong:?}");
     assert!(weak.0 > strong.0 && weak.1 > strong.1);
 }

@@ -12,6 +12,6 @@ test("eligibility explains missing data without inventing counts", () => {
   assert.match(requirement({ linked: true, count: 5, scores: { climb: 2, endurance: 5 } }), /descente/);
   assert.match(
     requirement({ linked: true, eligible: true, count: 4, scores: { climb: 2, endurance: 5, descent: 3 } }),
-    /commune/,
+    /Montée 25\/100 · Descente 50\/100 · Endurance 100\/100 · Technique commune 50\/100/,
   );
 });

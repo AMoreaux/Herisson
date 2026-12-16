@@ -115,12 +115,16 @@ pub fn card(p: &Profile) -> String {
             r#"<div class="ath-line ath-zone" data-zone="{i}"><span>{label}</span><b>{range}</b></div>"#
         );
     }
-    html.push_str(r#"</section><section><h3>Aptitudes trail <small>sur 5</small></h3>"#);
+    html.push_str(r#"</section><section><h3>Aptitudes trail <small>sur 100</small></h3>"#);
     for (_, label, hint, level) in p.aptitudes.rows() {
+        let band = match level {
+            0..=39 => "low",
+            40..=60 => "standard",
+            _ => "high",
+        };
         let _ = write!(
             html,
-            r#"<div class="ath-line ath-rating" title="{hint}" data-rating="{level}"><span>{label}</span><i><i style="width:{}%"></i></i><b>{level}</b></div>"#,
-            level * 20
+            r#"<div class="ath-line ath-rating" title="{hint}" data-rating="{band}"><span>{label}</span><i><i style="width:{level}%"></i></i><b>{level}</b></div>"#
         );
     }
     html.push_str(r#"<div class="ath-legend"><span>Point fort</span><span>Standard</span><span>À travailler</span></div></section></div></div>"#);
@@ -129,12 +133,12 @@ pub fn card(p: &Profile) -> String {
 
 pub fn controls(a: Aptitudes) -> String {
     let mut html = String::from(
-        r#"<div class="ath-intro"><span>Estime ton niveau actuel. Chaque réglage agit sur la simulation.</span><button type="button" class="pf-link" data-pf="neutral">Tout remettre à 3</button></div><div class="ath-scale"><span>1 · À travailler</span><span>3 · Standard</span><span>5 · Point fort</span></div>"#,
+        r#"<div class="ath-intro"><span>Ajuste chaque aptitude avec le curseur ou les flèches du clavier, point par point.</span><button type="button" class="pf-link" data-pf="neutral">Tout remettre à 50</button></div><div class="ath-scale"><span>0 · À travailler</span><span>50 · Standard</span><span>100 · Point fort</span></div>"#,
     );
     for (key, label, hint, level) in a.rows() {
         let _ = write!(
             html,
-            r#"<div class="ath-adjust"><div><label for="pf-skill-{key}">{label}</label><small id="pf-hint-{key}">{hint}</small></div><input type="range" min="1" max="5" step="1" value="{level}" id="pf-skill-{key}" data-apt="{key}" aria-describedby="pf-hint-{key}"><output id="pf-level-{key}" for="pf-skill-{key}">{level}/5</output></div>"#
+            r#"<div class="ath-adjust"><div><label for="pf-skill-{key}">{label}</label><small id="pf-hint-{key}">{hint}</small></div><input type="range" min="0" max="100" step="1" value="{level}" id="pf-skill-{key}" data-apt="{key}" aria-describedby="pf-hint-{key}"><output id="pf-level-{key}" for="pf-skill-{key}">{level}/100</output></div>"#
         );
     }
     html
@@ -148,12 +152,14 @@ mod tests {
         let mut p = crate::physio::profile::tests::draft()
             .validate(true)
             .unwrap();
-        p.aptitudes.poles = 5;
+        p.aptitudes.poles = 73;
         let html = card(&p);
         assert!(!html.contains("<input") && !html.contains("<button"));
         assert_eq!(html.matches("ath-line ath-zone").count(), 5);
-        assert!(html.contains("Maîtrise des bâtons") && html.contains("data-rating=\"5\""));
+        assert!(html.contains("Maîtrise des bâtons") && html.contains("width:73%"));
         let fields = controls(p.aptitudes);
+        assert!(fields.contains("73/100"));
+        assert_eq!(fields.matches(r#"min="0" max="100" step="1""#).count(), 9);
         for (key, label, hint, _) in p.aptitudes.rows() {
             assert!(html.contains(label));
             assert!(fields.contains(hint));

@@ -1,40 +1,75 @@
-//! Self-assessed trail skills. Level 3 is the reference for each ability.
+//! Self-assessed trail skills. Score 50 is the reference for each ability.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Aptitudes {
+    #[serde(with = "stored")]
     pub climb: u8,
+    #[serde(with = "stored")]
     pub descent: u8,
+    #[serde(with = "stored")]
     pub technique: u8,
+    #[serde(with = "stored")]
     pub poles: u8,
+    #[serde(with = "stored")]
     pub digestion: u8,
+    #[serde(with = "stored")]
     pub heat: u8,
+    #[serde(with = "stored")]
     pub altitude: u8,
+    #[serde(with = "stored")]
     pub endurance: u8,
+    #[serde(with = "stored")]
     pub recovery: u8,
 }
 
 impl Default for Aptitudes {
     fn default() -> Self {
         Self {
-            climb: 3,
-            descent: 3,
-            technique: 3,
-            poles: 3,
-            digestion: 3,
-            heat: 3,
-            altitude: 3,
-            endurance: 3,
-            recovery: 3,
+            climb: 50,
+            descent: 50,
+            technique: 50,
+            poles: 50,
+            digestion: 50,
+            heat: 50,
+            altitude: 50,
+            endurance: 50,
+            recovery: 50,
         }
+    }
+}
+
+// Keep the existing profile and sports provider scale on the wire. One point
+// is 0.04 there. Integer levels still serialize exactly as in old profiles.
+pub fn from_level(level: f64) -> u8 {
+    if (1.0..=5.0).contains(&level) {
+        ((level - 1.) * 25.).round() as u8
+    } else {
+        50
+    }
+}
+
+mod stored {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(score: &u8, serializer: S) -> Result<S::Ok, S::Error> {
+        if score.is_multiple_of(25) {
+            serializer.serialize_u8(1 + score / 25)
+        } else {
+            serializer.serialize_f64((25. + f64::from(*score)) / 25.)
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
+        f64::deserialize(deserializer).map(super::from_level)
     }
 }
 
 impl Aptitudes {
     /// Signed calibration in [-1,1], keeping neutral exactly zero.
     pub fn bias(level: u8) -> f64 {
-        (f64::from(level.clamp(1, 5)) - 3.) / 2.
+        (f64::from(level.min(100)) - 50.) / 50.
     }
 
     pub fn rows(self) -> [(&'static str, &'static str, &'static str, u8); 9] {
@@ -109,7 +144,7 @@ impl Aptitudes {
             "recovery" => &mut self.recovery,
             _ => return,
         };
-        *field = if (1..=5).contains(&level) { level } else { 3 };
+        *field = if level <= 100 { level } else { 50 };
     }
 
     pub fn checked(mut self) -> Self {
@@ -117,5 +152,29 @@ impl Aptitudes {
             self.set(key, value);
         }
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scores_round_trip_and_keep_the_original_calibration() {
+        for score in 0..=100 {
+            let mut a = Aptitudes::default();
+            for (key, _, _, _) in a.rows() {
+                a.set(key, score);
+            }
+            let json = serde_json::to_string(&a).unwrap();
+            assert_eq!(serde_json::from_str::<Aptitudes>(&json).unwrap(), a);
+            assert_eq!(Aptitudes::bias(score), (f64::from(score) - 50.) / 50.);
+        }
+        for level in 1..=5 {
+            let old = serde_json::json!({"endurance": level});
+            let a = serde_json::from_value::<Aptitudes>(old).unwrap();
+            assert_eq!(a.climb, 50);
+            assert_eq!(Aptitudes::bias(a.endurance), (f64::from(level) - 3.) / 2.);
+        }
     }
 }

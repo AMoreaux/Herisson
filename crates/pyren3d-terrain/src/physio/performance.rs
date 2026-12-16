@@ -579,10 +579,18 @@ mod tests {
                 assert_eq!(probe, read.speed_mps);
                 (load, probe, r.state.ecc_m, r.state.souffle)
             };
-            let weak = trial(1);
-            let neutral = trial(3);
-            let strong = trial(5);
-            let levels = [weak, trial(2), neutral, trial(4), strong];
+            let weak = trial(0);
+            let neutral = trial(50);
+            let strong = trial(100);
+            let levels = [
+                weak,
+                trial(25),
+                trial(49),
+                neutral,
+                trial(51),
+                trial(75),
+                strong,
+            ];
             println!("{key} speed m/s: {:?}", levels.map(|v| v.1));
             assert!(
                 levels.windows(2).all(|p| p[0].1 < p[1].1),
@@ -613,15 +621,15 @@ mod tests {
 
     #[test]
     fn no_free_bonuses_on_a_short_flat_cool_run_with_poles_stowed() {
-        let mut a = athlete_run("climb", 1);
+        let mut a = athlete_run("climb", 0);
         let mut b = a.clone();
         let mut step = input(0.);
         step.at.altitude_m = 0.;
         step.at.m_tech = 1.;
         for (key, _, _, _) in Aptitudes::default().rows() {
             if key != "recovery" {
-                a.profile.as_mut().unwrap().aptitudes.set(key, 1);
-                b.profile.as_mut().unwrap().aptitudes.set(key, 5);
+                a.profile.as_mut().unwrap().aptitudes.set(key, 0);
+                b.profile.as_mut().unwrap().aptitudes.set(key, 100);
             }
         }
         for _ in 0..300 {
@@ -665,7 +673,7 @@ mod tests {
     fn steep_descent_rewards_control_and_never_raises_gear_limits() {
         let step = input(-0.2);
         let mut last = 0.;
-        for level in 1..=5 {
+        for level in 0..=100 {
             let mut r = athlete_run("descent", level);
             r.control.set_intensity(100);
             let read = r.step(step).readout;
@@ -687,7 +695,7 @@ mod tests {
     #[test]
     fn live_comparison_uses_identical_fatigue_without_advancing_the_runner() {
         let step = input(0.13);
-        let mut strong = athlete_run("climb", 5);
+        let mut strong = athlete_run("climb", 100);
         for _ in 0..1800 {
             strong.step(step);
         }

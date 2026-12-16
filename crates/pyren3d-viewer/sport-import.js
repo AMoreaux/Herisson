@@ -1,4 +1,8 @@
 import { accountToken } from "./access.js";
+// Sports providers return the original five levels. Keep their verified
+// values intact for race entry and show them on the athlete card scale.
+export const skillScore = (level) => (level - 1) * 25;
+
 export function sportButtons() {
   return `<div class="sport-links" role="group" aria-label="Connecter mes activités">
     <button type="button" data-provider="strava">Strava</button>
@@ -18,7 +22,7 @@ export function requirement(data) {
   if (!data.eligible)
     return `${data.count} sortie(s) sur 90 jours. Il faut trois sorties exploitables pour chaque indicateur manquant · ${missing.join(" · ") || "volume insuffisant"}.`;
   const s = data.scores;
-  return `${data.count} sorties · Montée ${s.climb}/5 · Descente ${s.descent}/5 · Endurance ${s.endurance}/5 · Technique commune 3/5 · ${s.vo2 ? "VO₂max " + s.vo2 : "Base aérobie commune"}.`;
+  return `${data.count} sorties · Montée ${skillScore(s.climb)}/100 · Descente ${skillScore(s.descent)}/100 · Endurance ${skillScore(s.endurance)}/100 · Technique commune 50/100 · ${s.vo2 ? "VO₂max " + s.vo2 : "Base aérobie commune"}.`;
 }
 
 export function eligibilityMarkup(real) {
