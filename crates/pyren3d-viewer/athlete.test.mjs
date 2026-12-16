@@ -37,3 +37,16 @@ test("identity, portrait and 3D choices are independent and optional", () => {
   assert.equal(html.match(/>Automatique</g).length, 2);
   assert.doesNotMatch(html, /required|équipement|itinéraire|sac|sortie|#course|Camille/i);
 });
+
+test("sex is an optional radio group that restores exactly one choice", () => {
+  for (const sex of [undefined, null, "female", "male"]) {
+    const html = identityMarkup(sex);
+    const group = html.match(/<fieldset[^>]*>(.*?)<\/fieldset>/s)[1];
+    assert.match(group, /<legend>Sexe <small>facultatif<\/small><\/legend>/);
+    assert.doesNotMatch(group, /<select|required/);
+    const buttons = [...group.matchAll(/<input type="radio" name="sex" value="([^"]*)"( checked)?>/g)];
+    assert.deepEqual(buttons.map(b => b[1]), ["female", "male", ""]);
+    assert.deepEqual(buttons.filter(b => b[2]).map(b => b[1]), [sex || ""]);
+    assert.equal(group.match(/<svg [^>]+aria-hidden="true"/g).length, 3);
+  }
+});

@@ -3,18 +3,33 @@ import { sportButtons } from "./sport-import.js";
 
 const options = '<option value="female">Féminin</option><option value="male">Masculin</option>';
 
-export function identityMarkup() {
+const sexChoices = [
+  ["female", "Femme", '<circle cx="12" cy="8.5" r="6"/><path d="M12 14.5V22m-3.5-3.5h7"/>'],
+  ["male", "Homme", '<circle cx="9.5" cy="14.5" r="6.5"/><path d="M14.1 9.9 21 3m-6 0h6v6"/>'],
+  ["", "Non renseigné", '<circle cx="12" cy="12" r="9" stroke-dasharray="2.71 3.57"/><path d="M8.5 12h7"/>'],
+];
+
+export function identityMarkup(sex) {
+  const choices = sexChoices.map(([value, label, icon]) => `<label>
+    <input type="radio" name="sex" value="${value}"${value === (sex || "") ? " checked" : ""}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}
+  </label>`).join("");
   return `<div class="hm-kicker">Fiche coureur</div>
     <h1><input aria-label="Prénom ou pseudo" maxlength="24" autocomplete="off" placeholder="Mon athlète" id="runner-name"></h1>
     <input type="hidden" id="pf-avatar">
     <div class="runner-choice">
-      <label>Sexe <small>facultatif</small>
-        <select name="sex"><option value="">Non renseigné</option><option value="female">Femme</option><option value="male">Homme</option></select>
-      </label>
+      <fieldset class="runner-sex">
+        <legend>Sexe <small>facultatif</small></legend>
+        <div>${choices}</div>
+      </fieldset>
       <details>
-        <summary>Personnaliser mon avatar</summary>
-        <label>Portrait<select name="portrait"><option value="">Automatique</option>${options}</select></label>
-        <label>Personnage 3D<select name="runner"><option value="">Automatique</option>${options}</select></label>
+        <summary>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+          Personnaliser mon avatar
+          <svg aria-hidden="true"><use href="assets/navigation.svg#chevron-right"/></svg>
+        </summary>
+        <label><svg aria-hidden="true"><use href="assets/navigation.svg#user"/></svg>Portrait<select name="portrait"><option value="">Automatique</option>${options}</select></label>
+        <label><svg aria-hidden="true"><use href="assets/navigation.svg#run"/></svg>Personnage 3D<select name="runner"><option value="">Automatique</option>${options}</select></label>
         <small>Le sexe guide les choix automatiques. Ces préférences suivent ta fiche privée. Le pseudo reste sur cet appareil.</small>
       </details>
     </div>`;
@@ -31,7 +46,7 @@ function writeDraft(input, value) {
 
 function identity(root, avatar) {
   const box = root.querySelector("#runner-identity");
-  box.innerHTML = identityMarkup();
+  box.innerHTML = identityMarkup(avatar.appearance.sex);
   const alias = box.querySelector("#runner-name");
   alias.value = avatar.alias;
   const selects = [...box.querySelectorAll("select")];
@@ -39,12 +54,13 @@ function identity(root, avatar) {
   const preview = (look) => root.classList.toggle("summit", portrait(look) === "male");
   preview(avatar.appearance);
   function change() {
-    const appearance = Object.fromEntries(selects.map(s => [s.name, s.value || null]));
+    const sex = box.querySelector('input[name="sex"]:checked').value || null;
+    const appearance = { sex, ...Object.fromEntries(selects.map(s => [s.name, s.value || null])) };
     preview(appearance);
     writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim(), appearance });
   }
   alias.oninput = change;
-  for (const select of selects) select.onchange = change;
+  box.querySelector(".runner-choice").onchange = change;
 }
 
 // Keep the real editor mounted so validation, calibration, imports and consent

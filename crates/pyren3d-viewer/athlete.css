@@ -54,8 +54,41 @@
 .runner summary { cursor: pointer; color: var(--mist); font-weight: 550; }
 .runner summary:hover { color: var(--orange); }
 .runner-choice label { display: flex; align-items: center; gap: 6px; min-height: 40px; }
-.runner-choice details { margin: 4px 0 10px; font-size: 13px; }
-.runner-choice summary { padding: 4px 0; }
+.runner-sex { margin: 0; padding: 0; border: 0; min-width: 0; container-type: inline-size; }
+.runner-sex legend { padding: 0; margin-bottom: 6px; font-size: 13px; }
+.runner-sex small { margin-left: 3px; font-size: 12px; font-weight: 400; }
+.runner-sex > div { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 6px; }
+.runner-sex label {
+  position: relative;
+  justify-content: center;
+  font-size: 13px;
+  min-height: 44px;
+  border: var(--line);
+  border-radius: 9px;
+  background: #0e2338a6;
+  color: #d7e8f7;
+  cursor: pointer;
+}
+.runner-sex input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+#home .runner-sex svg { width: 20px; height: 20px; stroke-width: 1.9; }
+.runner-sex label:hover { background: #ffffff10; border-color: #ffffff60; }
+.runner-sex label:has(:checked) {
+  color: #ffb585;
+  background: #ff894d20;
+  border-color: var(--orange);
+  font-weight: 650;
+}
+.runner-sex label:has(:focus-visible) { outline: 2px solid #ffbd91; outline-offset: 2px; }
+@container (max-width: 360px) {
+  .runner-sex label { flex-direction: column; min-height: 58px; gap: 3px; font-size: 12px; }
+}
+.runner-choice details { margin: 2px 0 5px; font-size: 13px; }
+.runner-choice summary { display: flex; align-items: center; gap: 7px; min-height: 38px; list-style: none; }
+.runner-choice summary::-webkit-details-marker { display: none; }
+.runner-choice summary svg:last-child { margin-left: auto; }
+.runner-choice details[open] summary svg:last-child { transform: rotate(90deg); }
+.runner-choice details[open] { margin-bottom: 14px; }
+.runner-choice details label svg { color: var(--mist); }
 .runner select, .runner-step {
   font: inherit;
   color: white;
