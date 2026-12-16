@@ -39,7 +39,11 @@ try {
   sql(`
 create role anon; create role authenticated;
 create schema net; create schema cron;
-create function cron.schedule(text,text,text) returns int language sql as 'select 1';
+create table cron.job(jobid serial primary key, jobname text, command text);
+create table cron.job_run_details(jobid int, username text default current_user, end_time timestamptz);
+create function cron.schedule(text,text,text) returns int language sql as $$
+  insert into cron.job(jobname,command) values ($1,$3) returning jobid;
+$$;
 create table public.calls(headers jsonb);
 create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) returns bigint language sql as 'insert into public.calls values ($2); select 1::bigint';
 create schema auth;
@@ -55,6 +59,21 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
 `);
   sql(migration("20261216150000_aneto").replace(/^create extension.+$/gm, ""));
   sql(migration("20261216180000_aneto_realtime"));
+  sql(migration("20261216181000_aneto_scheduler_history"));
+  sql(`
+    insert into cron.job_run_details(jobid,end_time)
+      select jobid,now()-interval '8 days' from cron.job;
+    insert into cron.job_run_details(jobid,end_time)
+      select jobid,now() from cron.job where jobname='aneto-simulation';
+  `);
+  sql(sql("select command from cron.job where jobname='aneto-simulation-history'"));
+  assert.equal(sql("select count(*) from cron.job_run_details"), "3");
+  assert.equal(
+    sql(
+      "select count(*) from cron.job_run_details join cron.job using(jobid) where jobname='aneto-simulation' and end_time<now()-interval '7 days'",
+    ),
+    "0",
+  );
   const secret = "a".repeat(64),
     tickKey = createHmac("sha256", secret).update("schedule").digest("hex");
   sql(
