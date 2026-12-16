@@ -2,7 +2,7 @@ import { catalogue, showCatalogue, routeSelection, types, escape, icon, distance
 import { courseMap, distances } from "./course-map.js";
 import { dailyRotation, localDay, peakOf, season, timeZone } from "./daily-route.js";
 import { mountAthlete } from "./athlete.js";
-import { competition, enabled as racesEnabled, raceLinks } from "./competition.js";
+import { competition, mountCompetitions } from "./competition.js";
 
 const tabs = [
   ["accueil", "home", "Accueil"],
@@ -116,7 +116,6 @@ export function hero({ route: r, day, weather }) {
       <a class="hm-profile-link" href="#course/${r.id}" tabindex="-1" aria-label="Choisir la météo de ${r.name}">
         <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
       </a>
-      <a href="#courses">${icon("route")}Tous les itinéraires</a>
     </div>
   </main>`;
 }
@@ -189,16 +188,6 @@ export function courses(routes, mobile, today, hasReport) {
       </a>`).join("")}</div>
     <section class="hm-catalogue" aria-label="Catalogue des itinéraires">Chargement des parcours…</section>
   </main>`;
-}
-
-function competitions(r, mobile) {
-  return `<div class="hm-kicker">Entre amis</div><h1>Compétitions</h1>
-    ${racesEnabled() ? `<p>Aneto ou Paderna · 2 à 10 coureurs</p>
-      <p>Choisis des capacités identiques pour tous ou utilise les profils sportifs vérifiés.</p>${raceLinks()}` :
-      "<p>Les compétitions privées nécessitent le serveur de course. Tu peux partager un parcours pour le préparer chacun de ton côté.</p>"}
-    <h2>Sortie libre</h2>
-    ${mobile ? "" : primary("joueurs", "Courir en duo")}
-    <p>${r.name} · ${distance(r.m)}</p>${shareButton("Partager ce parcours")}`;
 }
 
 // Phones can choose conditions and hand off a course without starting WebGL.
@@ -328,6 +317,13 @@ export async function mountHome(mobile, loadViewer) {
       destroy = () => map.destroy();
       return;
     }
+    if (page === "competitions") {
+      root.className = "hm-collection";
+      root.innerHTML = navigation(page) + '<main class="hm-gallery hm-competitions"></main>';
+      root.scrollTop = 0;
+      destroy = mountCompetitions(root.querySelector("main"), routes, elevation);
+      return;
+    }
     if (page === "competition") {
       root.className = "hm-race";
       root.innerHTML = navigation(page) + '<main class="aneto"></main><div role="status"></div>';
@@ -368,6 +364,10 @@ export async function mountHome(mobile, loadViewer) {
     route = selection?.route ?? phoneRoute ?? featured ?? routes[0];
     if (page === "athlete") {
       root.className = "hm-athlete";
+      root.innerHTML = navigation(page) + `
+        <div role="status"></div>
+        <main class="runner"><p>Chargement de la fiche…</p></main>
+        <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
       root.scrollTop = 0;
       destroy = mountAthlete(root, { loadViewer, notify });
       return;
@@ -379,12 +379,9 @@ export async function mountHome(mobile, loadViewer) {
     } else if (page === "accueil") {
       root.className = "hm-landing";
       contents = hero(selection);
-    } else if (page === "courses") {
-      root.className = "hm-itineraries";
-      contents = courses(routes, mobile, todayId, !!run.bilan);
     } else {
-      root.className = "hm-secondary";
-      contents = `<main class="hm-panel">${competitions(route, mobile)}</main>`;
+      root.className = "hm-collection";
+      contents = courses(routes, mobile, todayId, !!run.bilan);
     }
     root.innerHTML = navigation(page) + contents +
       '<div role="status"></div><input class="hm-copy" aria-label="Lien du parcours" hidden readonly>';

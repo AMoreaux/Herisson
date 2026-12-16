@@ -4,8 +4,7 @@
   --ink: #edf5fc;
   --ink-dim: #bacee0;
   background: #071727;
-  padding-bottom: 0;
-  scroll-padding-bottom: 92px;
+  scroll-padding-bottom: calc(var(--nav-clearance, 0px) + 92px);
 }
 #home.hm-athlete.summit { --portrait: url("assets/athlete-sommet.webp"); }
 #home.hm-athlete::before {
@@ -16,8 +15,15 @@
     linear-gradient(90deg, #041425de, #051525ae 26%, transparent 40% 54%, #061528e0 66%, #071727),
     var(--portrait) 45% top / auto 115% no-repeat;
 }
-#home .runner-close { font-size: 15px; padding: 10px 0; }
-.runner-close svg { transform: rotate(45deg); }
+@media (min-width: 971px) {
+  #home.hm-athlete { scroll-padding-top: var(--nav-height); }
+  .hm-athlete .hm-nav {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #071727;
+  }
+}
 #home .runner-logout { color: var(--mist); margin: 0 var(--side) 28px; font-size: 13px; min-height: 42px; }
 .runner {
   padding: 8px var(--side) 12px;
@@ -53,13 +59,15 @@
 #runner-name::placeholder { color: white; opacity: 1; }
 .runner summary { cursor: pointer; color: var(--mist); font-weight: 550; }
 .runner summary:hover { color: var(--orange); }
-.runner-choice label { display: flex; align-items: center; gap: 6px; min-height: 40px; }
-.runner-sex { margin: 0; padding: 0; border: 0; min-width: 0; container-type: inline-size; }
+.runner-sex { margin: 0 0 16px; padding: 0; border: 0; min-width: 0; container-type: inline-size; }
 .runner-sex legend { padding: 0; margin-bottom: 6px; font-size: 13px; }
 .runner-sex small { margin-left: 3px; font-size: 12px; font-weight: 400; }
 .runner-sex > div { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 6px; }
 .runner-sex label {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   justify-content: center;
   font-size: 13px;
   min-height: 44px;
@@ -82,13 +90,6 @@
 @container (max-width: 360px) {
   .runner-sex label { flex-direction: column; min-height: 58px; gap: 3px; font-size: 12px; }
 }
-.runner-choice details { margin: 2px 0 5px; font-size: 13px; }
-.runner-choice summary { display: flex; align-items: center; gap: 7px; min-height: 38px; list-style: none; }
-.runner-choice summary::-webkit-details-marker { display: none; }
-.runner-choice summary svg:last-child { margin-left: auto; }
-.runner-choice details[open] summary svg:last-child { transform: rotate(90deg); }
-.runner-choice details[open] { margin-bottom: 14px; }
-.runner-choice details label svg { color: var(--mist); }
 .runner select, .runner-step {
   font: inherit;
   color: white;
@@ -97,7 +98,6 @@
   padding: 6px 10px;
   background: #10243a;
 }
-.runner-choice select { margin-left: auto; font-size: 13px; }
 .runner-metrics { position: relative; }
 .runner-metrics .pf-field {
   display: grid;
@@ -257,7 +257,7 @@
 }
 .runner .pf-foot { margin-top: 8px; border: none; }
 .runner :is(.pf-note,.pf-ctext,.pf-msg) { font-size: 13px; }
-.runner-id > .pf-note, .runner-id > .pf-consent {
+.runner-id > .pf-consent {
   margin: 0 0 12px;
   padding: 10px 0 0;
   border-top: var(--line);
@@ -269,7 +269,7 @@
 .runner .pf-actions {
   position: fixed;
   z-index: 4;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: calc(var(--nav-clearance, 0px) + 14px);
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -286,7 +286,7 @@
 }
 #home .runner .pf-primary { color: #10161f; background: var(--orange); font-weight: 650; }
 #home .runner .pf-danger { color: #ff9999; }
-#home.hm-athlete:has(.pf-actions:not([hidden])) { padding-bottom: 86px; }
+#home.hm-athlete:has(.pf-actions:not([hidden])) { padding-bottom: calc(var(--nav-clearance, 0px) + 86px); }
 #home.hm-athlete > [role=status] { z-index: 5; }
 @media (max-width: 970px) {
   #home.hm-athlete::before {
@@ -296,8 +296,7 @@
   .runner { padding-top: 166px; max-width: 680px; margin: auto; }
   .runner-top { display: block; }
   .runner #pf-skills h2 { margin: 24px 0 8px; }
-  .runner-choice select, .runner-zone-title select { min-height: 40px; }
-  .runner-choice summary { padding-block: 10px; }
+  .runner-zone-title select { min-height: 40px; }
   .runner .ath-adjust, .runner-metrics .pf-field { min-height: 46px; }
   .runner-zone-grid { display: block; }
   .runner-zone-grid aside { padding: 14px 0 0; border: none; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; }

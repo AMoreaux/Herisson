@@ -123,7 +123,7 @@ test("a private appearance patch preserves physiology and cannot recreate a revo
   resetForTests();
   profil.configure("dev");
   const { data } = JSON.parse(await profil.save(JSON.stringify(row)));
-  const appearance = { sex: "female", portrait: "male", runner: null };
+  const appearance = { sex: "female" };
   const patch = JSON.stringify({ user_id: row.user_id, consent_at: row.consent_at, appearance });
   const result = JSON.parse(await profil.save(patch, data.updated_at));
   assert.deepEqual(result.data.appearance, appearance);

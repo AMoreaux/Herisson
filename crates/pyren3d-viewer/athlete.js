@@ -1,8 +1,6 @@
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { sportButtons } from "./sport-import.js";
 
-const options = '<option value="female">Féminin</option><option value="male">Masculin</option>';
-
 const sexChoices = [
   ["female", "Femme", '<circle cx="12" cy="8.5" r="6"/><path d="M12 14.5V22m-3.5-3.5h7"/>'],
   ["male", "Homme", '<circle cx="9.5" cy="14.5" r="6.5"/><path d="M14.1 9.9 21 3m-6 0h6v6"/>'],
@@ -17,26 +15,14 @@ export function identityMarkup(sex) {
   return `<div class="hm-kicker">Fiche coureur</div>
     <h1><input aria-label="Prénom ou pseudo" maxlength="24" autocomplete="off" placeholder="Mon athlète" id="runner-name"></h1>
     <input type="hidden" id="pf-avatar">
-    <div class="runner-choice">
-      <fieldset class="runner-sex">
-        <legend>Sexe <small>facultatif</small></legend>
-        <div>${choices}</div>
-      </fieldset>
-      <details>
-        <summary>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
-          Personnaliser mon avatar
-          <svg aria-hidden="true"><use href="assets/navigation.svg#chevron-right"/></svg>
-        </summary>
-        <label><svg aria-hidden="true"><use href="assets/navigation.svg#user"/></svg>Portrait<select name="portrait"><option value="">Automatique</option>${options}</select></label>
-        <label><svg aria-hidden="true"><use href="assets/navigation.svg#run"/></svg>Personnage 3D<select name="runner"><option value="">Automatique</option>${options}</select></label>
-        <small>Le sexe guide les choix automatiques. Ces préférences suivent ta fiche privée. Le pseudo reste sur cet appareil.</small>
-      </details>
-    </div>`;
+    <fieldset class="runner-sex">
+      <legend>Sexe <small>facultatif</small></legend>
+      <div>${choices}</div>
+    </fieldset>`;
 }
 
-export function portrait({ portrait, sex }) {
-  return portrait || sex || "female";
+export function portrait({ sex }) {
+  return sex === "male" ? "male" : "female";
 }
 
 function writeDraft(input, value) {
@@ -49,30 +35,21 @@ function identity(root, avatar) {
   box.innerHTML = identityMarkup(avatar.appearance.sex);
   const alias = box.querySelector("#runner-name");
   alias.value = avatar.alias;
-  const selects = [...box.querySelectorAll("select")];
-  for (const select of selects) select.value = avatar.appearance[select.name] || "";
   const preview = (look) => root.classList.toggle("summit", portrait(look) === "male");
   preview(avatar.appearance);
   function change() {
     const sex = box.querySelector('input[name="sex"]:checked').value || null;
-    const appearance = { sex, ...Object.fromEntries(selects.map(s => [s.name, s.value || null])) };
+    const appearance = { sex };
     preview(appearance);
     writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim(), appearance });
   }
   alias.oninput = change;
-  box.querySelector(".runner-choice").onchange = change;
+  box.querySelector(".runner-sex").onchange = change;
 }
 
 // Keep the real editor mounted so validation, calibration, imports and consent
 // all work against a single draft. Only the in-game HUD uses the modal layout.
 export function mountAthlete(root, { loadViewer, notify }) {
-  root.innerHTML = `<header class="hm-nav">
-      <a class="hm-brand" href="#accueil"><img src="assets/favicon.svg" alt="">Pyrénées 3D</a>
-      <a href="#accueil" class="runner-close">Fermer <svg aria-hidden="true"><use href="assets/navigation.svg#plus"/></svg></a>
-    </header>
-    <div role="status"></div>
-    <main class="runner"><p>Chargement de la fiche…</p></main>
-    <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
   const main = root.querySelector("main");
   const host = document.getElementById("profil-dialog");
   const anchor = document.createComment("profil-dialog");
@@ -82,7 +59,7 @@ export function mountAthlete(root, { loadViewer, notify }) {
   const controller = new AbortController();
   const { signal } = controller;
   const read = () => JSON.parse(window.pyren3dProfilInfo());
-  let timer, pendingSave = false, expanded = false;
+  let timer, pendingSave = false;
   function refresh() {
     if (signal.aborted) return;
     // On desktop the terrain loads asynchronously before Rust wires the editor.
@@ -102,13 +79,12 @@ export function mountAthlete(root, { loadViewer, notify }) {
     }
     const { avatar, zones, saving, tab } = info.sheet;
     const status = host.querySelector("#pf-sync");
-    if (pendingSave && !saving && !info.message && !info.sheet.dirty && status &&
-        status.getBoundingClientRect().bottom < 0) notify(status.textContent);
+    if (pendingSave && !saving && !info.message && !info.sheet.dirty && status) {
+      const bounds = status.getBoundingClientRect();
+      if (bounds.bottom < 0 || bounds.top >= root.clientHeight) notify(status.textContent);
+    }
     pendingSave = saving && !info.confirm_revoke;
     identity(root, avatar);
-    const details = host.querySelector(".runner-choice details");
-    details.open = expanded;
-    details.ontoggle = () => { if (details.isConnected) expanded = details.open; };
     const heart = host.querySelector("#runner-heart");
     heart.innerHTML = zonesMarkup();
     const updateZones = mountZones(heart, zones, value => writeDraft(heart.querySelector("#pf-zones"), value));
