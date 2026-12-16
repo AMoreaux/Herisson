@@ -24,6 +24,7 @@ for (const file of [
   "course.js",
   "assets/trails.geojson",
   "assets/relief.webp",
+  "assets/atlas.webp",
 ]) {
   assert(statSync(join(dist, file)).size > 0, file);
 }

@@ -127,7 +127,7 @@ export function matches(routes, type, query) {
 }
 function frame() {
   return `<header class="rc-head">
-    <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>Nouvelle course</small></div></div>
+    <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>${document.body.dataset.habillage === "cretes" ? "Atlas des crêtes" : "Nouvelle course"}</small></div></div>
     <nav aria-label="Étapes de préparation"></nav>
     ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}
   </header>
@@ -188,7 +188,8 @@ function planner(root, inventory, exit) {
     askStops = false,
     hasProfile = !!profile().profile,
     previousWeather = "";
-  const map = courseMap(root, addStop);
+  const atlas = document.body.dataset.habillage === "cretes";
+  const map = courseMap(root, addStop, atlas);
   function refresh(start) {
     const result = ask("routes", { start, via: custom ? via : [], back: custom && back });
     if (result.error) {
@@ -622,11 +623,20 @@ function planner(root, inventory, exit) {
     find(".rc-summary").innerHTML =
       `${icon("bag")} Charge totale <b>${fmt(t.kg, 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
     const last = step === 5;
+    const explore = atlas && !step && document.body.dataset.mode !== "trail";
     find(".rc-actions").innerHTML =
+      (explore
+        ? button(
+            "explore",
+            icon("play") + "Courir en liberté",
+            'class="rc-primary" title="Explorer sans profil avec les flèches du clavier" ' +
+              (route ? "" : "disabled"),
+          )
+        : "") +
       (step ? button("step:" + (step - 1), icon("back"), 'aria-label="Étape précédente"') : "") +
       button(
         last ? (hasProfile ? "launch" : "profile") : "step:" + (step + 1),
-        last
+        explore ? "Préparer" + icon("next") : last
           ? hasProfile
             ? "Lancer la simulation " + icon("play")
             : "Compléter mon profil " + icon("user")
@@ -635,7 +645,7 @@ function planner(root, inventory, exit) {
                 step + 1
               ] +
               icon("next"),
-        `class="rc-primary" ${route ? "" : "disabled"}`,
+        `class="${explore ? "rc-prepare" : "rc-primary"}" ${route ? "" : "disabled"}`,
       );
   }
   function error(message) {
@@ -652,6 +662,12 @@ function planner(root, inventory, exit) {
     const { bag, catalog } = inventory;
     error("");
     switch (key) {
+      case "explore": {
+        if (!route) return;
+        const reply = ask("explore", { index: route.index, key: route.key });
+        if (reply.started) return exit(true);
+        return error(reply.error);
+      }
       case "exit":
         return exit(false);
       case "profile":
@@ -853,7 +869,7 @@ function planner(root, inventory, exit) {
   return (launched) => {
     cancelAnimationFrame(nextFrame);
     clearInterval(poll);
-    map.destroy();
+    map.destroy(launched);
     if (!launched) {
       if (mode !== original) setWeather(original);
       ask("close");

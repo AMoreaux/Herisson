@@ -419,7 +419,20 @@ function init() {
   root.id = "race-hud";
   root.lang = "fr";
   root.hidden = true;
-  root.innerHTML = markup();
+  root.innerHTML = markup() + `
+    <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
+    <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
+    <div id="rh-keys">Flèches pour avancer · Maj pour courir · R pour revenir en vol</div>`;
+  const scenery = root.querySelector("#rh-scenery");
+  function expandControls(open) {
+    if (menu) panel();
+    scenery.setAttribute("aria-expanded", String(open));
+    scenery.querySelector("span").textContent = open ? "Paysage" : "Commandes";
+  }
+  scenery.onclick = (event) => {
+    expandControls(scenery.getAttribute("aria-expanded") !== "true");
+    if (event.detail) scenery.blur();
+  };
   body.append(root);
   const dialog = by("rh-strategy"),
     rail = by("actions-rail");
@@ -890,6 +903,8 @@ function init() {
     set("rh-condition", [w?.label, document.querySelector("#meteo-pill .mp-note")?.textContent].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
+    set("rh-ridge-alt", num(s.alt) + " m");
+    set("rh-ridge-distance", dist(s.distance));
     set("rh-name", s.swimming ? "Nage libre" : "Exploration libre");
     set("rh-left", "Sans fatigue simulée");
     set("rh-up", "");
@@ -1028,6 +1043,7 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
+      if (next?.discovery) expandControls(false);
       body.classList.toggle("rh-live", !!next);
     }
     live = next;

@@ -1281,3 +1281,24 @@ body:has(
 #course .rc-heading button[data-do="profile"]:hover {
   background: #ffffff1a;
 }
+
+body[data-habillage="cretes"] #course {
+  --accent: #ff9163;
+  --ink: #132635;
+  --raised: #20394a;
+  --line: #395060;
+  --text: #fff3da;
+}
+#course .rc-actions .rc-prepare {
+  padding: 0 12px;
+  gap: 6px;
+}
+.atlas-departure {
+  position: fixed;
+  z-index: 999;
+  pointer-events: none;
+  animation: atlas-departure 600ms ease-in-out forwards;
+}
+@keyframes atlas-departure {
+  to { transform: translate(var(--dx), var(--dy)) scale(2.4); opacity: 0; }
+}

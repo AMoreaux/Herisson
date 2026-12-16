@@ -49,6 +49,9 @@ impl App {
     pub(super) fn redrape_frame(&mut self) {
         self.redrape.frame += 1;
         let changes = std::mem::take(&mut self.tile_changes);
+        if !changes.is_empty() {
+            self.guide_heights_changed();
+        }
         let mut queued = 0;
         for change in &changes {
             queued += mark_lines(self.trail_state.lines.iter_mut(), &self.layout, *change);

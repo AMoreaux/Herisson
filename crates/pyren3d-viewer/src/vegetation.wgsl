@@ -270,6 +270,17 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
     let dist = distance(in.world, frame.camera_pos.xyz);
+    if cretes() {
+        let tint = mix(vec3<f32>(0.011,0.016,0.046),vec3<f32>(0.026,0.12,0.115),daylight());
+        let shade = select(tint, vec3<f32>(0.054,0.047,0.082),kind > 0 && kind < 5);
+        let warm = mix(vec3<f32>(0.45,0.21,0.28),vec3<f32>(1.0,0.98,0.78),daylight());
+        let plane = smoothstep(0.22,0.28,ndl);
+        let painted = (shade + color*warm*(0.14+0.86*plane))*(1.0-0.68*night());
+        let mist = 1.0-exp(-dist*mix(0.00036,0.00019,daylight()));
+        let haze = mix(vec3<f32>(0.75,0.36,0.44),vec3<f32>(0.40,0.65,0.81),daylight());
+        let faded = mix(painted,haze*(1.0-0.8*night()),mist);
+        return vec4<f32>(mix(faded,ridge_sky(-view_dir),fog_amount(in.world)),1.0);
+    }
     var visibility = 1.0;
     if (dist < veg.params.y) {
         visibility = sun_visibility(in.world, n, sun);

@@ -138,9 +138,12 @@ pub struct Gpu {
     pub wind: [f32; 4],
     /// US-35: wet ground H (0 … 1), `pad1.w`.
     pub wet: f32,
+    /// Blend between the illustrated ground view and the atlas.
+    pub atlas: f32,
     lake_mask: wgpu::Texture,
     lake_origin: Option<[f64; 2]>,
     lake_visible: bool,
+    guided: bool,
     swimmer: [f32; 4],
 }
 
@@ -266,7 +269,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::R8Unorm,
+        format: wgpu::TextureFormat::Rg8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
@@ -474,10 +477,12 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         precip,
         weather: [0.0; 4],
         wet: 0.0,
+        atlas: 0.0,
         wind: [0.0; 4],
         lake_mask,
         lake_origin: None,
         lake_visible: false,
+        guided: false,
         swimmer: [0.; 4],
     })
 }
@@ -541,18 +546,24 @@ fn depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureVi
 impl Gpu {
     /// Cache a world-aligned 256 m square around the runner. Only refresh
     /// after 32 m of travel, well outside the visible wake.
-    pub fn lakes(
+    pub fn ground_mask(
         &mut self,
+        guide: &[[f64; 2]],
         areas: Option<&pyren3d_terrain::OsmAreas>,
         runner: [f64; 2],
         heading: f64,
         swimming: bool,
         speed: f64,
     ) {
-        let Some(areas) = areas else {
+        let guided = !guide.is_empty() && crate::ortho::illustrated();
+        if self.guided != guided {
+            self.guided = guided;
+            self.lake_origin = None;
+        }
+        if areas.is_none() && !guided {
             self.lake_origin = None;
             return;
-        };
+        }
         let [x, z] = runner;
         self.swimmer = [
             x as f32,
@@ -569,24 +580,38 @@ impl Gpu {
         }
         let origin = [x.round() - half, z.round() - half];
         self.lake_origin = Some(origin);
-        self.lake_visible = !areas
-            .polygons_near(
-                pyren3d_terrain::AreaKind::Water,
-                origin,
-                [origin[0] + MASK_SPAN, origin[1] + MASK_SPAN],
-                0.,
-            )
-            .is_empty();
-        if !self.lake_visible {
+        self.lake_visible = areas.is_some_and(|areas| {
+            !areas
+                .polygons_near(
+                    pyren3d_terrain::AreaKind::Water,
+                    origin,
+                    [origin[0] + MASK_SPAN, origin[1] + MASK_SPAN],
+                    0.,
+                )
+                .is_empty()
+        });
+        if !self.lake_visible && !guided {
             return;
         }
-        let mask = areas.lake_mask(origin, MASK_CELL, MASK_SIZE as usize);
+        let size = MASK_SIZE as usize;
+        let mut mask = vec![0; size * size * 2];
+        if let Some(areas) = areas.filter(|_| self.lake_visible) {
+            for (p, water) in mask
+                .chunks_exact_mut(2)
+                .zip(areas.lake_mask(origin, MASK_CELL, size))
+            {
+                p[0] = water;
+            }
+        }
+        if guided {
+            crate::illustration::paint_path(&mut mask, guide, origin, MASK_CELL, size);
+        }
         self.queue.write_texture(
             self.lake_mask.as_image_copy(),
             &mask,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(MASK_SIZE),
+                bytes_per_row: Some(MASK_SIZE * 2),
                 rows_per_image: Some(MASK_SIZE),
             },
             self.lake_mask.size(),
@@ -775,18 +800,19 @@ impl Gpu {
                 label: Some("frame"),
             });
         let light = self.lighting;
+        let illustrated = crate::ortho::illustrated();
         self.shadow.update(
             &self.queue,
             &mut encoder,
             light.direction,
-            light.casts_shadows,
+            light.casts_shadows && !illustrated,
             meshes,
         );
         let sun = [
             light.direction[0],
             light.direction[1],
             light.direction[2],
-            0.0,
+            if illustrated { 1.0 + self.atlas } else { 0.0 },
         ];
         let rgb = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         let quality = self.shadow.quality;
@@ -843,9 +869,14 @@ impl Gpu {
             wind: self.wind,
             lake: self
                 .lake_origin
-                .filter(|_| self.lake_visible)
+                .filter(|_| self.lake_visible || self.guided)
                 .map_or([0.; 4], |o| {
-                    [o[0] as f32, o[1] as f32, 1. / MASK_SPAN as f32, 1.]
+                    [
+                        o[0] as f32,
+                        o[1] as f32,
+                        1. / MASK_SPAN as f32,
+                        if self.guided { 2. } else { 1. },
+                    ]
                 }),
             swimmer: self.swimmer,
         };
@@ -893,11 +924,16 @@ impl Gpu {
                 pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
             }
+            if illustrated {
+                self.trails.draw(&mut pass);
+            }
             self.vegetation.draw(&mut pass);
             self.fauna.draw(&mut pass);
             self.runner.draw(&mut pass);
             self.others.draw(&mut pass);
-            self.trails.draw(&mut pass);
+            if !illustrated {
+                self.trails.draw(&mut pass);
+            }
             if let Some(ribbons) = &self.ribbons {
                 pass.set_pipeline(&self.track);
                 pass.set_vertex_buffer(0, ribbons.slice(..));

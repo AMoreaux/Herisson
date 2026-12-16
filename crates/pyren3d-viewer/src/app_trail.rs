@@ -528,7 +528,9 @@ impl App {
             .or_else(|| tracks.first().map(|t| t.stored.id.clone()));
         let can_replay = wanted.is_some();
         let enter_at = self.trail.enter_at.take();
-        let sub = if enter_at.is_some() {
+        let sub = if !self.discover.guide.is_empty() {
+            SubMode::FreeRun
+        } else if enter_at.is_some() {
             // US-27 « Partir en Réaliste »: the runner on its feet at the
             // route start (the form opens afterwards without a profile).
             if crate::profil::active_profile().is_some() {
@@ -601,7 +603,7 @@ impl App {
         Camera {
             position: Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32),
             heading_deg: heading as f32,
-            pitch_deg: pitch as f32,
+            pitch_deg: self.chase_pitch(pitch),
             fov_y_deg: TRAIL_FOV_DEG as f32,
         }
     }
@@ -619,6 +621,15 @@ impl App {
             .as_ref()
             .and_then(|(_, index)| index.nearest([x, y], 3_000.0))
             .map_or((x, y), |c| (c.point[0], c.point[1]))
+    }
+
+    /// Leave space for the skyline. At close zoom keep the runner in frame.
+    fn chase_pitch(&self, pitch: f64) -> f32 {
+        if crate::ortho::illustrated() {
+            pitch as f32 + (self.trail.camera.distance as f32 * 3.0 - 8.0).clamp(0.0, 11.0)
+        } else {
+            pitch as f32
+        }
     }
 
     /// Duration of the entry transition.
@@ -672,6 +683,7 @@ impl App {
 
     /// The mode left the Trail: hide everything, restore the sun.
     pub(super) fn trail_left(&mut self) {
+        self.clear_guide();
         if self.trail.sub == SubMode::Realistic {
             self.trail_realiste_end();
             self.sortie_left();
@@ -842,6 +854,7 @@ impl App {
                     return;
                 }
                 self.trail_realiste_leave();
+                self.clear_guide();
                 self.trail.sub = SubMode::Replay;
                 self.trail_timeline();
                 self.trail.playback.playing = false;
@@ -859,6 +872,9 @@ impl App {
                 if sub == SubMode::FreeRun {
                     self.trail_realiste_leave();
                     self.trail.physio = None;
+                }
+                if sub == SubMode::Realistic {
+                    self.clear_guide();
                 }
                 let keep = self.trail.sub.keyboard();
                 self.trail.sub = sub;
@@ -1920,7 +1936,7 @@ impl App {
                 Camera {
                     position: Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32),
                     heading_deg: heading as f32,
-                    pitch_deg: pitch as f32,
+                    pitch_deg: self.chase_pitch(pitch),
                     fov_y_deg: TRAIL_FOV_DEG as f32,
                 }
             };
@@ -2617,7 +2633,9 @@ impl App {
         };
         self.gpu.write_runner(&uniform);
         self.gpu.runner.visible = self.gpu.runner.loaded();
-        self.gpu.runner.shadow_on = shadow > 0.01 && light.casts_shadows;
+        self.gpu.runner.shadow_on = shadow > 0.01
+            && light.casts_shadows
+            && !(crate::ortho::illustrated() && !self.discover.guide.is_empty());
     }
 
     /// Played part of the active track at full opacity, the rest at 50 %.

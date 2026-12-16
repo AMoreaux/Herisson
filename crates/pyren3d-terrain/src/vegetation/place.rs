@@ -149,7 +149,7 @@ pub enum PhotoRule {
 pub fn photo_rule(habillage: Habillage) -> PhotoRule {
     match habillage {
         Habillage::Photo | Habillage::Mix(_) => PhotoRule::FollowPhoto,
-        Habillage::Relief => PhotoRule::Relief,
+        Habillage::Relief | Habillage::Cretes => PhotoRule::Relief,
     }
 }
 
@@ -1280,6 +1280,7 @@ mod tests {
         assert_eq!(photo_rule(Habillage::Photo), PhotoRule::FollowPhoto);
         assert_eq!(photo_rule(Habillage::Mix(40)), PhotoRule::FollowPhoto);
         assert_eq!(photo_rule(Habillage::Relief), PhotoRule::Relief);
+        assert_eq!(photo_rule(Habillage::Cretes), PhotoRule::Relief);
         assert_eq!(
             neve_probability(PhotoRule::FollowPhoto, Some(&snow), none, &t, 0.0),
             0.0

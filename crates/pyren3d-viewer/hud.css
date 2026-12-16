@@ -1194,3 +1194,73 @@ body.rh-live:has(#summit-search:focus-within) .rh-route { visibility: hidden; }
   #race-hud .rh-effort { width: 285px; }
   #race-hud .rh-stats { bottom: calc(var(--bottom) + 130px); }
 }
+
+/* Crêtes keeps the standard controls one click away in Découverte. */
+#race-hud :is(#rh-ridge, #rh-scenery, #rh-keys) {
+  display: none;
+}
+body[data-habillage="cretes"] #race-hud[data-view="discovery"] #rh-scenery {
+  display: inline-flex;
+  position: fixed;
+  z-index: 8;
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  background: #14142a99;
+  border: 1px solid #fff4;
+  border-radius: 24px;
+}
+body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden]) #rh-scenery[aria-expanded="false"]) {
+  #race-hud[data-view="discovery"] #rh-scenery {
+    top: var(--edge);
+    right: var(--edge);
+    bottom: auto;
+    left: auto;
+    transform: none;
+  }
+  #race-hud > :is(.rh-route, .rh-clock, .rh-weather, .rh-stats, .rh-tools),
+  #labels, #leaders {
+    display: none;
+  }
+  #race-hud :is(#rh-ridge, #rh-keys) {
+    display: flex;
+    align-items: center;
+    position: fixed;
+    pointer-events: none;
+    left: var(--edge);
+    z-index: 7;
+    gap: 10px;
+    text-shadow: 0 1px 5px #17162f;
+  }
+  #rh-ridge {
+    top: var(--edge);
+    font-size: 19px;
+  }
+  #rh-ridge svg {
+    filter: drop-shadow(0 1px 3px #17162f);
+  }
+  #rh-ridge-distance {
+    border-left: 1px solid #fff8;
+    padding-left: 12px;
+    font-size: 14px;
+  }
+  #rh-keys {
+    bottom: var(--bottom);
+    padding: 10px 14px;
+    font-size: 12px;
+    background: #14142a99;
+    border-radius: 20px;
+    animation: ridge-keys 9s forwards;
+  }
+}
+@keyframes ridge-keys {
+  0%, 24%, 100% { opacity: 0; }
+  33%, 90% { opacity: 1; }
+}
+@media (max-width: 1030px) {
+  #race-hud #rh-keys { bottom: 96px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #race-hud #rh-keys { animation: none; }
+}

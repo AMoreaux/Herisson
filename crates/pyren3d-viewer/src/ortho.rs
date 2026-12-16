@@ -17,7 +17,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{Document, Element, Event, HtmlElement, HtmlInputElement, KeyboardEvent};
 
-const MODES: [&str; 3] = ["photo", "mix", "relief"];
+const MODES: [&str; 4] = ["photo", "mix", "relief", "cretes"];
 
 thread_local! {
     static CURRENT: Cell<Habillage> = const { Cell::new(pyren3d_terrain::DEFAULT_HABILLAGE) };
@@ -32,12 +32,32 @@ thread_local! {
 }
 
 /// What the browser remembers, raw.
-pub fn read_stored() -> Option<String> {
+fn read_stored() -> Option<String> {
     web_sys::window()?
         .local_storage()
         .ok()??
         .get_item(HABILLAGE_STORAGE_KEY)
         .ok()?
+}
+
+/// A preview link must not overwrite the saved dressing.
+pub fn initial() -> Habillage {
+    let preview = web_sys::window()
+        .and_then(|w| w.location().search().ok())
+        .is_some_and(|s| {
+            s.trim_start_matches('?')
+                .split('&')
+                .any(|p| p == "style=cretes")
+        });
+    if preview {
+        Habillage::Cretes
+    } else {
+        initial_habillage(read_stored().as_deref())
+    }
+}
+
+pub fn illustrated() -> bool {
+    current() == Habillage::Cretes
 }
 
 fn write_stored(h: Habillage) {
@@ -71,7 +91,7 @@ fn apply(h: Habillage) {
 
 /// Hooks the segmented control, the slider, and the `window` functions.
 pub fn wire(document: &Document) {
-    let h = initial_habillage(read_stored().as_deref());
+    let h = initial();
     CURRENT.with(|c| c.set(h));
     if let Habillage::Mix(p) = h {
         MIX.with(|m| m.set(p));
@@ -173,6 +193,7 @@ fn select_mode(mode: &str) {
     let h = match mode {
         "photo" => Habillage::Photo,
         "relief" => Habillage::Relief,
+        "cretes" => Habillage::Cretes,
         "mix" => Habillage::Mix(MIX.with(Cell::get)),
         _ => return,
     };
@@ -206,6 +227,7 @@ fn label(h: Habillage) -> String {
     match h {
         Habillage::Photo => "Photo".into(),
         Habillage::Relief => "Relief".into(),
+        Habillage::Cretes => "Crêtes".into(),
         Habillage::Mix(p) => format!("Mélange · {p} %"),
     }
 }
@@ -216,6 +238,9 @@ fn paint(h: Habillage) {
     let Some(document) = web_sys::window().and_then(|w| w.document()) else {
         return;
     };
+    if let Some(body) = document.body() {
+        let _ = body.set_attribute("data-habillage", h.mode());
+    }
     if let Ok(buttons) = document.query_selector_all("#habillage-modes [data-mode]") {
         for i in 0..buttons.length() {
             let Some(el) = buttons.item(i).and_then(|n| n.dyn_into::<Element>().ok()) else {

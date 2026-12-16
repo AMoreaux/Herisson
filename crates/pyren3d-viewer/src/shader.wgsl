@@ -6,6 +6,7 @@ struct Frame {
     view_proj: mat4x4<f32>,
     inv_view_proj: mat4x4<f32>,
     camera_pos: vec4<f32>,
+    // w = 0 for standard shading, 1..2 from illustrated trail to atlas.
     sun_dir: vec4<f32>,
     params: vec4<f32>,
     // Selected summit: x east, z north, radius in metres, 1 when a summit is selected.
@@ -37,6 +38,7 @@ struct Frame {
     // x, y wind toward east and north (m/s), z fall speed (m/s),
     // w visibility extinction σ beyond the clear reference (Koschmieder, m⁻¹, US-35).
     wind: vec4<f32>,
+    // w: 0 no mask, 1 water, 2 water and the local free-run path.
     lake: vec4<f32>,
     swimmer: vec4<f32>,
 }
@@ -55,6 +57,28 @@ var shadow_sampler: sampler_comparison;
 @group(0) @binding(3)
 var lake_mask: texture_2d<f32>;
 
+fn cretes() -> bool {
+    return frame.sun_dir.w >= 1.0;
+}
+
+fn daylight() -> f32 {
+    return smoothstep(0.13, 0.63, frame.sun_dir.y);
+}
+
+fn night() -> f32 {
+    return 1.0 - smoothstep(-0.15, 0.04, frame.sun_dir.y);
+}
+
+fn ridge_sky(dir: vec3<f32>) -> vec3<f32> {
+    let day = daylight();
+    let top = mix(vec3<f32>(0.24,0.084,0.23), vec3<f32>(0.021,0.27,0.65), day);
+    let low = mix(vec3<f32>(1.0,0.31,0.12), vec3<f32>(0.88,0.84,0.65), day);
+    let t = smoothstep(0.14,0.70,dir.y);
+    let sky = mix(low, top, mix(t,smoothstep(-0.02,0.42,dir.y),day));
+    let twilight = mix(vec3<f32>(0.11,0.083,0.20), vec3<f32>(0.007,0.012,0.044), t);
+    return mix(sky, twilight, night());
+}
+
 // Sky gradient in a direction, without the sun. Below the horizon it turns
 // from the horizon colour to the preset's haze colour.
 fn sky_gradient(dir: vec3<f32>) -> vec3<f32> {
@@ -66,6 +90,7 @@ fn sky_gradient(dir: vec3<f32>) -> vec3<f32> {
 // Haze colour seen in a direction: the sky behind, warmed toward the sun
 // (design: horizon colour mixed with the sun's by pow(max(dot(view, sun), 0), 8) · 0.5).
 fn haze_color(dir: vec3<f32>) -> vec3<f32> {
+    if cretes() { return ridge_sky(dir); }
     let toward_sun = pow(max(dot(dir, normalize(frame.sun_dir.xyz)), 0.0), 8.0) * 0.5 * frame.disc.w;
     return mix(sky_gradient(dir), frame.disc.rgb, toward_sun);
 }
@@ -102,6 +127,23 @@ fn vs_sky(@builtin(vertex_index) vertex_index: u32) -> SkyOut {
 fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let world = frame.inv_view_proj * vec4<f32>(in.clip_xy, 1.0, 1.0);
     let dir = normalize(world.xyz / world.w - frame.camera_pos.xyz);
+    if cretes() {
+        let sun = normalize(frame.sun_dir.xyz);
+        // Lift the graphic disc above the local ridges while keeping its bearing.
+        let light = normalize(vec3<f32>(sun.x, max(sun.y,0.36), sun.z));
+        let d = distance(light, dir);
+        let sunlit = min(1.0,frame.disc.w*1.6) * (1.0 - night());
+        let glow = vec3<f32>(0.30,0.11,0.025) * (1.0 - smoothstep(0.04,0.54,d));
+        let disc = 1.0 - smoothstep(0.108,0.111,d);
+        let sky = mix(ridge_sky(dir) + glow * sunlit, vec3<f32>(1.0,0.74,0.39), disc * sunlit);
+        // Long, fine cloud banks fixed to the sky, independent of the camera.
+        let x = dot(dir.xz,vec2<f32>(sun.z,-sun.x));
+        let wisp = 1.0-smoothstep(0.0007,0.0026,abs(dir.y-0.296));
+        let veil = 1.0-smoothstep(0.0006,0.0019,abs(dir.y-0.275));
+        let clouds = wisp*(1.0-smoothstep(0.04,0.23,abs(x-0.14)))
+            + veil*(1.0-smoothstep(0.03,0.16,abs(x-0.24)));
+        return vec4<f32>(mix(sky,vec3<f32>(1.0,0.79,0.61),clouds*0.68*sunlit),1.0);
+    }
     var sky = sky_gradient(dir);
     let sun = normalize(frame.sun_dir.xyz);
     let alignment = max(dot(dir, sun), 0.0);
@@ -338,8 +380,78 @@ fn canopy_weight(linear: vec3<f32>) -> f32 {
         * smoothstep(CANOPY_MIN_LUMA - 8.0, CANOPY_MIN_LUMA + 8.0, luma);
 }
 
+// A few planes of colour, defined in linear RGB. Height contours are
+// filtered in screen space and disappear before they alias at distance.
+fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let atlas = smoothstep(1.0, 2.0, frame.sun_dir.w);
+    let day = daylight();
+    let sun = normalize(frame.sun_dir.xyz);
+    let facing = dot(n,sun);
+    // Shift the colour breaks with the sun. At noon a fixed low threshold
+    // flattens almost every meadow into one sunlit plane.
+    let key = facing - day * 0.56;
+    let light = 0.36*smoothstep(0.04,0.09,key) + 0.38*smoothstep(0.21,0.26,key)
+        + 0.26*smoothstep(0.35,0.41,key);
+    let rock = max(smoothstep(2340.0,2660.0,world.y), 1.0-smoothstep(0.70,0.76,n.y));
+    let snow = smoothstep(2780.0,2810.0,world.y+220.0*n.z) * smoothstep(0.69,0.77,n.y);
+    let grass = mix(vec3<f32>(0.023,0.027,0.073),vec3<f32>(0.045,0.19,0.15),day);
+    let stone = mix(vec3<f32>(0.043,0.038,0.109),vec3<f32>(0.07,0.13,0.23),day);
+    let shade = mix(grass,stone,rock);
+    let gold = mix(vec3<f32>(0.24,0.070,0.093),vec3<f32>(0.51,0.57,0.085),day);
+    let lit = mix(gold,mix(vec3<f32>(0.36,0.17,0.24),vec3<f32>(0.45,0.49,0.51),day),rock);
+    var ground = mix(shade,lit,light);
+    ground = mix(ground,mix(vec3<f32>(0.29,0.25,0.40),vec3<f32>(1.0,0.74+0.19*day,0.52+0.38*day),light),snow);
+    ground *= 1.0 - 0.24*frame.pad1.w;
+    let dist = distance(world,frame.camera_pos.xyz);
+    let haze = mix(vec3<f32>(0.75,0.36,0.44),vec3<f32>(0.40,0.65,0.81),day);
+    let mist = 1.0 - exp(-dist*mix(0.00036,0.00019,day));
+    ground = mix(ground,haze,mist);
+    ground = mix(ground,ground*vec3<f32>(0.11,0.19,0.36),night());
+
+    let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;
+    let width = max(fwidth(world.y),0.1);
+    let contour = (1.0-smoothstep(0.0,width,band))*(1.0-smoothstep(8.0,24.0,width));
+    let paper = mix(vec3<f32>(0.44,0.45,0.21),vec3<f32>(0.92,0.78,0.54),rock);
+    let slope = dot(n,normalize(vec3<f32>(-0.60,0.55,0.58)));
+    let print = mix(vec3<f32>(0.035,0.095,0.16),mix(paper,vec3<f32>(1.0,0.94,0.82),snow),
+        0.18 + 0.38*smoothstep(-0.06,0.08,slope) + 0.44*smoothstep(0.45,0.58,slope));
+    ground = mix(ground, print*(1.0-0.38*contour), atlas);
+
+    let r = distance(world.xz,frame.swimmer.xy);
+    if frame.lake.w > 0.0 && r < 93.0 {
+        let uv = (world.xz-frame.lake.xy)*frame.lake.z;
+        let mask = textureSampleLevel(lake_mask,ortho_sampler,uv,0.0).rg;
+        let path = mix(vec3<f32>(0.90,0.27,0.12),vec3<f32>(0.95,0.60,0.25),day)
+            * (0.62+0.38*smoothstep(0.0,18.0,r)) * (0.82+0.18*light);
+        ground = mix(ground,path*(1.0-night()*0.6),smoothstep(0.32,0.39,mask.g)*(1.0-smoothstep(58.0,90.0,r)));
+        if frame.lake.w > 1.5 && r < 24.0 {
+            // Small, fixed flecks along the path provide a speed cue, without
+            // additional geometry or photo textures. Fade before subpixel size.
+            let p = world.xz * vec2<f32>(2.0,3.0);
+            let seed = hash33(vec3<f32>(floor(p),1.0));
+            let offset = fract(p) - vec2<f32>(0.5) - 0.29*seed.xy;
+            let spot = abs(offset.x)+abs(offset.y)*1.6;
+            let weight = (1.0-smoothstep(0.07,0.17,spot))*(1.0-smoothstep(6.0,23.0,r));
+            ground *= 1.0 + weight*seed.z*0.34;
+            let shadow = world.xz-frame.swimmer.xy+0.26*sun.xz;
+            ground *= 0.52+0.48*smoothstep(0.05,0.40,dot(shadow,shadow));
+        }
+        let water = mix(vec3<f32>(0.20,0.10,0.26),vec3<f32>(0.012,0.37,0.43),day);
+        ground = mix(ground,water*(1.0-night()*0.8),mask.r*(1.0-smoothstep(22.0,93.0,r)));
+    }
+    return ground;
+}
+
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
+    if cretes() {
+        let color = ridge_terrain(in.world,normalize(in.normal));
+        let radius = distance(in.world.xz,frame.pad0.xy);
+        let ring = (1.0-smoothstep(0.0,18.0,abs(radius-frame.pad0.z)))*frame.pad0.w;
+        let fog = fog_amount(in.world);
+        let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
+        return vec4<f32>(mix(mix(color,sky,fog),vec3<f32>(1.0,0.32,0.09),ring),1.0);
+    }
     let photo = ortho_photo(in.world);
     // Size of one pixel on the ground, for the detail's antialiasing.
     let footprint = length(fwidth(in.world));

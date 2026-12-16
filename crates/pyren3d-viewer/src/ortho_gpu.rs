@@ -284,8 +284,7 @@ impl OrthoGpu {
         let disabled = OrthoTileUniform::disabled();
         let buffer = uniform_buffer(device, &disabled);
         let fallback = bind_group(device, &layout, &buffer, &view, &sampler);
-        let stored = ortho::read_stored();
-        let habillage = pyren3d_terrain::initial_habillage(stored.as_deref());
+        let habillage = ortho::initial();
         web_sys::console::log_1(
             &format!(
                 "Orthophotos PNOA : {layers} couches 256 px ({} Mo), habillage « {} »",
