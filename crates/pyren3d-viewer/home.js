@@ -1,9 +1,8 @@
 import { courseMap, distances } from "./course-map.js";
+import { dailyRotation, localDay, peakOf, season, timeZone } from "./daily-route.js";
 import { sportButtons } from "./sport-import.js";
-
 import { competition, enabled as racesEnabled, raceLinks } from "./competition.js";
 
-import { accountId } from "./access.js";
 const tabs = [
   ["accueil", "home", "Accueil"],
   ["courses", "flag-3", "Courses"],
@@ -20,6 +19,7 @@ const duration = (s) => {
 };
 const dateLabel = (d) =>
   d.toLocaleDateString("fr-FR", {
+    timeZone,
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -43,33 +43,8 @@ export function destination(hash, mobile, search = "") {
   return { page: legacy ? "accueil" : page || "accueil", id };
 }
 
-export function parseGoal(value, routes) {
-  let raw;
-  try {
-    raw = JSON.parse(value);
-  } catch {
-    return {};
-  }
-  if (!routes.some((r) => r.id === raw?.id)) return {};
-  const date =
-    typeof raw.date === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(raw.date) &&
-    Number.isFinite(Date.parse(raw.date)) &&
-    new Date(raw.date).toISOString().startsWith(raw.date)
-      ? raw.date
-      : "";
-  return { id: raw.id, date, bag: raw.bag === true, pace: raw.pace === true };
-}
-
 export function shareURL(location, route) {
   return location.origin + location.pathname + "#preparer/" + route.id;
-}
-
-export function countdown(date, now = new Date()) {
-  if (!date) return "";
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = (Date.parse(date) - today) / 86400000;
-  return days > 0 ? "J-" + days : days === 0 ? "Aujourd’hui" : "Date passée";
 }
 
 function navigation(page) {
@@ -85,20 +60,37 @@ function navigation(page) {
   </header>`;
 }
 
-function hero(r, goal, mobile) {
-  const date = goal.date && new Date(goal.date + "T12:00:00");
+function outlook({ code, snow, gust, precipitation }) {
+  if (code >= 95) return "Orages";
+  if (snow > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) return "Neige";
+  if (gust >= 60) return "Vent fort";
+  if (precipitation > 0 || code >= 51) return "Précipitations";
+  if (code === 45 || code === 48) return "Brume";
+  return ["Ciel dégagé", "Éclaircies", "Ciel variable", "Ciel couvert"][code] ?? "Ciel variable";
+}
+
+function forecastLine(route, weather) {
+  if (!weather) return '<div class="hm-forecast">Météo indisponible · Sélection de saison</div>';
+  const altitude = peakOf(route)[2].toLocaleString("fr-FR");
+  return `<div class="hm-forecast">
+      <span>${outlook(weather)} · ${Math.round(weather.max)} °C max. à ${altitude} m</span>
+      <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com (CC BY 4.0)</a>
+    </div>`;
+}
+
+function hero({ route: r, day, weather }, mobile) {
   return `<main class="hm-hero">
     <div class="hm-info">
-      <div class="hm-today">${dateLabel(new Date())}</div>
-      <div class="hm-kicker">${goal.id ? "Mon objectif" : "Parcours à découvrir"} ${date ? `<b>${countdown(goal.date)}</b>` : ""}</div>
+      <div class="hm-today">${dateLabel(new Date(day))}</div>
+      <div class="hm-kicker">Parcours du jour · ${season(day)}</div>
       <h1>${r.name}</h1>
-      <div class="hm-meta">${date ? dateLabel(date) : r.from} · Boucle</div>
+      <div class="hm-meta">${r.from} · Boucle</div>
       ${stats(r)}
+      ${forecastLine(r, weather)}
       <div class="hm-estimate">
         <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
         <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
       </div>
-      ${goal.id ? `<a class="hm-progress" href="#preparer/${r.id}">${icon("backpack")}${goal.bag ? "Sac prêt" : "Sac à préparer"} · ${goal.pace ? "Allure définie" : "Allure à définir"}</a>` : ""}
       ${r.id === "aneto" && racesEnabled() ? raceLinks(true) : shareButton("Partager avec mes amis")}
       ${primary("preparer/" + r.id, "Préparer ma course")}
     </div>
@@ -158,24 +150,23 @@ function elevation(canvas, points) {
   return () => observer.disconnect();
 }
 
-function courses(routes, goal, mobile) {
+function courses(routes, mobile) {
   return `<div class="hm-kicker">Maladeta et Luchonnais</div><h1>Mes courses</h1>
     ${raceLinks()}<p>Choisis une boucle pour préparer ta prochaine sortie.</p>
     <div class="hm-list">${routes
       .map(
         (r) =>
           `<a href="#preparer/${r.id}"><span><strong>${r.name}</strong><small>${distance(r.m)} · ${climb(r.up)}</small></span>
-       ${r.id === goal.id ? "<em>Objectif</em>" : ""}${icon("chevron-right")}</a>`,
+           ${icon("chevron-right")}</a>`,
       )
       .join("")}</div>
     ${mobile ? "" : primary("course", "Créer une course sur mesure")}`;
 }
 
-function athlete(r, mobile, goal) {
+function athlete(mobile) {
   const profile = read(window.pyren3dProfilInfo).profile;
   const last = read(window.pyren3dSortieInfo).bilan;
   return `<div class="hm-kicker">Pyrénées 3D</div><h1>Mon athlète</h1>
-    <a class="hm-objective" href="#preparer/${r.id}">${icon("flag-3")}${r.name}${icon("chevron-right")}</a>
     ${last ? `<h2>Dernière sortie${last.interrupted ? " interrompue" : ""}</h2><p>${distance(last.distanceM)} · ${climb(last.ascentM)} · ${duration(last.totalS)}</p>` : ""}
     <h2 class="hm-sports-title">Mes activités</h2>
     <p>Relie tes sorties à ton double numérique. Tu choisis les valeurs à reprendre.</p>
@@ -184,47 +175,29 @@ function athlete(r, mobile, goal) {
       <button data-action="profile">${icon("run")}${profile ? "Modifier ma fiche" : "Créer ma fiche athlète"}${icon("chevron-right")}</button>
       ${mobile ? "" : `<button data-action="bag">${icon("backpack")}Mon sac et mon équipement${icon("chevron-right")}</button>`}
       <button data-action="logout">${icon("login")}Me déconnecter${icon("chevron-right")}</button>
-    </div>
-    ${
-      mobile
-        ? `${stats(r)}
-      ${goal.id ? `<p>${goal.bag ? "Sac prêt" : "Sac à préparer"} · ${goal.pace ? "Allure définie" : "Allure à définir"}</p>` : ""}${shareButton("Copier le lien du parcours")}`
-        : ""
-    }`;
+    </div>`;
 }
 
 function friends(r, mobile) {
   return `<div class="hm-kicker">Courir ensemble</div><h1>Mes amis</h1>
     ${raceLinks()}<p>Partage la boucle avec tes amis. Chacun prépare son sac et sa stratégie de son côté.</p>
-    <a class="hm-objective" href="#preparer/${r.id}">${icon("route")}${r.name}${icon("chevron-right")}</a>
+    <a class="hm-route" href="#preparer/${r.id}">${icon("route")}${r.name}${icon("chevron-right")}</a>
     ${shareButton("Copier le lien du parcours")}
     ${mobile ? "" : primary("joueurs", "Voir les joueurs en ligne")}`;
 }
 
-function preparation(r, goal, mobile, explore) {
-  const selected = r.id === goal.id;
-  const check = (field, symbol, name) =>
-    `<label class="hm-check">${icon(symbol)}${name}<input type="checkbox" name="${field}" ${selected && goal[field] ? "checked" : ""}></label>`;
+function preparation(r, mobile, explore) {
   return `<main class="hm-brief">
     <section>
       <a class="hm-back" href="#courses">${icon("arrow-left")}Toutes les courses</a>
-      <div class="hm-kicker">${explore ? "Explorer" : selected ? "Mon objectif" : "Préparation"}</div>
+      <div class="hm-kicker">${explore ? "Explorer" : "Préparation"}</div>
       <h1>${r.name}</h1><p>${r.from} · Boucle</p>${stats(r)}
       <small>Estimation sur le relief détaillé. Le dénivelé peut varier dans le simulateur.</small>
       ${
         explore
           ? primary("preparer/" + r.id, "Préparer ma course")
-          : `<h2>Ma préparation</h2>
-      ${
-        selected
-          ? `<label class="hm-date">Date de départ<input name="date" aria-label="Date de départ" type="date" value="${goal.date || ""}"></label>
-      ${check("bag", "backpack", "Sac prêt")}${check("pace", "gauge", "Plan d’allure défini")}
-      <small>Liste personnelle enregistrée sur cet appareil.</small>
-      <button class="hm-clear" data-action="clear">Retirer mon objectif</button>`
-          : `<button class="hm-pick" data-action="choose">${icon("flag-3")}${goal.id ? "Remplacer mon objectif" : "Choisir comme objectif"}</button>`
-      }
-      ${r.id === "aneto" && racesEnabled() ? raceLinks(true) : shareButton("Partager le parcours")}
-      ${mobile ? "<small>Simulation 3D disponible sur ordinateur.</small>" : primary("course/" + r.id, "Configurer la simulation")}`
+          : `${r.id === "aneto" && racesEnabled() ? raceLinks(true) : shareButton("Partager le parcours")}
+             ${mobile ? "<small>Simulation 3D disponible sur ordinateur.</small>" : primary("course/" + r.id, "Configurer la simulation")}`
       }
     </section>
     <div class="hm-relief">
@@ -250,14 +223,9 @@ export async function mountHome(mobile, loadViewer) {
   const modal = "#profil-dialog:not([hidden]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])";
   document.body.classList.add("home-mode");
   const { grid, routes } = await fetch("assets/home-routes.json").then((response) => response.json());
-  const key = "pyrenees3d.objectif.v1." + accountId();
-  let goal = {};
-  try {
-    goal = parseGoal(localStorage.getItem(key), routes);
-  } catch {
-    /* private browsing */
-  }
+  const daily = dailyRotation(routes, grid);
   let destroy,
+    displayedDay,
     route,
     map,
     pending,
@@ -270,15 +238,6 @@ export async function mountHome(mobile, loadViewer) {
     pending = setTimeout(() => {
       status.textContent = "";
     }, 4500);
-  }
-  let storageAvailable = true;
-  function save(next) {
-    goal = next;
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      storageAvailable = false;
-    }
   }
   async function render() {
     const current = ++revision;
@@ -293,7 +252,7 @@ export async function mountHome(mobile, loadViewer) {
       return;
     }
     const featured = routes.find((r) => r.id === id);
-    route = featured || routes.find((r) => r.id === goal.id) || routes[0];
+    displayedDay = null;
     // The planner reads this on first import as well as on later hash changes.
     root.featured = location.hash.startsWith("#course/") ? featured : null;
     document.body.classList.toggle("home-mode", !viewer);
@@ -333,31 +292,42 @@ export async function mountHome(mobile, loadViewer) {
       });
       return;
     }
+    // Never delay an explicit route, competition or simulation on weather.
     const brief = page === "preparer" || page === "explorer";
+    let selection;
+    if (page === "accueil" || page === "amis" || (brief && !featured)) {
+      const day = localDay();
+      root.className = "hm-landing";
+      root.innerHTML = navigation(page) + '<main class="hm-hero"><span role="status">Sélection du parcours du jour…</span></main>';
+      selection = await daily(day);
+      if (current !== revision) return;
+      if (day !== localDay()) return render();
+      displayedDay = day;
+    }
+    route = selection?.route ?? featured ?? routes[0];
     root.className = brief ? "hm-plan" : page === "accueil" ? "hm-landing" : "hm-secondary";
     const contents = brief
-      ? preparation(route, goal, mobile, page === "explorer")
+      ? preparation(route, mobile, page === "explorer")
       : page === "accueil"
-        ? hero(route, goal, mobile)
+        ? hero(selection, mobile)
         : `<main class="hm-panel">${
             page === "courses"
-              ? courses(routes, goal, mobile)
+              ? courses(routes, mobile)
               : page === "amis"
                 ? friends(route, mobile)
-                : athlete(route, mobile, goal)
+                : athlete(mobile)
           }</main>`;
     root.innerHTML =
       navigation(page) +
       contents +
       '<div role="status"></div><input class="hm-copy" aria-label="Lien du parcours" hidden readonly>';
-    if (!storageAvailable) notify("Stockage indisponible. Modifications conservées pour cette visite.");
     root.scrollTop = 0;
     const heading = root.querySelector("h1");
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
     if (brief) {
       map = courseMap(root, null, { preview: true, atlas: true });
-      const peak = route.points.reduce((a, b) => (a[2] > b[2] ? a : b));
+      const peak = peakOf(route);
       map.set(route.points, [{ x: peak[0], y: peak[1], name: peak[2] + " m", alt: peak[2] }], null, grid);
       destroy = () => map.destroy();
     } else if (page === "accueil") {
@@ -371,7 +341,7 @@ export async function mountHome(mobile, loadViewer) {
       const update = () => {
         if (document.querySelector(modal)) return;
         const panel = root.querySelector(".hm-panel");
-        const html = athlete(route, mobile, goal);
+        const html = athlete(mobile);
         if (panel && html !== previous) {
           previous = html;
           panel.innerHTML = html;
@@ -383,22 +353,11 @@ export async function mountHome(mobile, loadViewer) {
     }
   }
 
-  root.addEventListener("change", (e) => {
-    const { name, checked, value } = e.target;
-    if (["date", "pace", "bag"].includes(name)) {
-      save({ ...goal, [name]: name === "date" ? value : checked });
-      if (!storageAvailable) notify("Stockage indisponible. Modifications conservées pour cette visite.");
-    }
-  });
   root.addEventListener("click", async (e) => {
     const button = e.target.closest("button");
     if (!button) return;
     if (button.dataset.map) return map.control(button.dataset.map);
     const action = button.dataset.action;
-    if (action === "choose" || action === "clear") {
-      save(action === "choose" ? { id: route.id } : {});
-      return render();
-    }
     if (action === "share") {
       const url = shareURL(location, route);
       try {
@@ -458,11 +417,18 @@ export async function mountHome(mobile, loadViewer) {
     },
     true,
   );
-  window.addEventListener("hashchange", () => {
+  function refresh() {
     render().catch((error) => {
       console.error(error);
       notify("Impossible de charger cet écran. Recharge la page pour réessayer.");
     });
-  });
+  }
+  function checkDay() {
+    if (displayedDay && !document.hidden && displayedDay !== localDay()) refresh();
+  }
+  window.addEventListener("hashchange", refresh);
+  document.addEventListener("visibilitychange", checkDay);
+  window.addEventListener("pageshow", checkDay);
+  setInterval(checkDay, 60000);
   await render();
 }

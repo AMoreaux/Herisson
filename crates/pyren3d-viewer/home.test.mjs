@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { destination, parseGoal, shareURL, countdown } from "./home.js";
+import { destination, shareURL } from "./home.js";
 import { distances } from "./course-map.js";
 
 const { routes, grid } = JSON.parse(readFileSync(new URL("./assets/home-routes.json", import.meta.url)));
@@ -57,20 +57,11 @@ test("only the chosen route is shared, with no sign-in tokens or settings", () =
   assert.equal(shareURL(loc, routes[0]), "https://example.org/app/#preparer/aneto");
 });
 
-test("restore validated objectives only, including a safe fallback for damaged storage", () => {
-  for (const raw of ["null", "{", '{"id":"unknown"}']) assert.deepEqual(parseGoal(raw, routes), {});
-  const goal = { id: "aneto", date: "2026-12-20", bag: true, pace: false };
-  assert.deepEqual(parseGoal(JSON.stringify(goal), routes), goal);
-  assert.deepEqual(parseGoal(JSON.stringify({ ...goal, date: '" autofocus', bag: "false" }), routes), {
-    ...goal,
-    date: "",
-    bag: false,
-  });
-});
-
-test("countdown uses calendar dates independent of clock changes and time of day", () => {
-  assert.equal(countdown("2026-12-20", new Date(2026, 11, 16, 23, 59)), "J-4");
-  assert.equal(countdown("2026-03-30", new Date(2026, 2, 28, 21)), "J-2");
-  assert.equal(countdown("2026-12-16", new Date(2026, 11, 16)), "Aujourd’hui");
-  assert.equal(countdown("2026-12-15", new Date(2026, 11, 16)), "Date passée");
+test("every shared loop opens its own preparation on desktop and mobile", () => {
+  for (const route of routes) {
+    const link = new URL(shareURL(new URL("https://example.org/#accueil"), route));
+    for (const mobile of [false, true]) {
+      assert.deepEqual(destination(link.hash, mobile), { page: "preparer", id: route.id });
+    }
+  }
 });

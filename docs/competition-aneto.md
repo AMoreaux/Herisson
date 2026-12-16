@@ -6,7 +6,7 @@
 2. Choisir le mode de toute la course, un pseudo et une heure locale. Prévoir quelques minutes pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
 3. Choisir le nombre de flasques, les gels, la veste et les bâtons. Régler l’effort en montée et après le sommet, la nutrition et le remplissage au km 3,5. Créer la course puis copier le lien.
 4. Ouvrir le lien avec un deuxième compte dans un autre navigateur ou une fenêtre privée. Chaque compte reçoit un seul dossard par course.
-5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec un seul inscrit, la course est annulée. La date de l’objectif solo reste indépendante de cette compétition.
+5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec un seul inscrit, la course est annulée.
 6. Modifier l’effort, boire, prendre un gel, changer de couche ou modifier la consigne au ravito. Le repère R désigne le ravitaillement virtuel. Les cercles numérotés suivent les dossards. Le classement indique l’écart en distance puis en temps à l’arrivée. Les temps de passage sont comptés depuis le départ.
 
 **Changer d’appareil.** Ouvrir le lien d’invitation et se connecter avec le même compte pour reprendre son dossard. Les anciens dossards anonymes ne sont pas attribués automatiquement.

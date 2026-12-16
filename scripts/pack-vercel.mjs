@@ -27,6 +27,7 @@ for (const file of [
   "project.js",
   "feedback.js",
   "home.js",
+  "daily-route.js",
   "competition.js",
   "race-stream.js",
   "race-live.js",
