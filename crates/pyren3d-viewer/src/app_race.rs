@@ -90,7 +90,7 @@ impl App {
         let Some(raw) = self.canvas.get_attribute("data-aneto") else {
             if self.race.take().is_some() {
                 self.canvas.remove_attribute("data-filming").ok();
-                self.gpu.ground_mask(&[], None, [0., 0.], 0., false, 0.);
+                self.gpu.ground_mask(None, None, [0., 0.], 0., false, 0.);
                 self.gpu.runner.visible = false;
                 for o in &mut self.gpu.runner.others {
                     o.visible = false;
@@ -105,6 +105,7 @@ impl App {
         scene.guide = if let Some(previous) = &mut self.race {
             std::mem::take(&mut previous.guide)
         } else {
+            self.gpu.invalidate_ground_mask();
             self.canvas
                 .get_attribute("data-route")
                 .and_then(|json| serde_json::from_str(&json).ok())
@@ -174,8 +175,10 @@ impl App {
         self.vegetation_frame(&selected, vp, frame_ms, dt);
         let scene = self.race.as_ref().expect("broadcast");
         self.race_labels(vp, scene);
+        self.gpu.trails.exploring = false;
         self.gpu.ground_mask(
-            &scene.guide,
+            crate::illustration::GroundPath::select(&scene.guide, None)
+                .filter(|_| crate::ortho::illustrated()),
             self.trail_state.areas.as_deref(),
             [target.x as f64, target.z as f64],
             heading as f64,

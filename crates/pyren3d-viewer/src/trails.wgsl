@@ -116,7 +116,10 @@ fn vs_trail_halo(in: TrailIn) -> TrailOut {
 
 @fragment
 fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
-    if (in.kind > 0.5) {
+    // Without a selected route, extend all painted ways past the local mask.
+    // Difficulty dashes are map symbols and would break the distant dirt path.
+    let network = cretes() && frame.lake.w == 3.0;
+    if in.kind > 0.5 && !network {
         let u = in.pattern.x / in.pattern.z;
         let dash = in.dash.x;
         let period = max(dash + in.dash.y, 1.0);
@@ -139,7 +142,7 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
         let dist = distance(in.world.xz,frame.swimmer.xy);
         let light = 0.44*frame.atmosphere.x + frame.sun_light.r*max(frame.sun_dir.y,0.0);
         let ink = ridge_haze(ridge_path(in.world.y,light),dist);
-        if in.kind < 0.0 {
+        if in.kind < 0.0 || network {
             let fade = smoothstep(56.0,85.0,dist);
             let visible = (1.0-fog_amount(in.world))*(1.0-smoothstep(200.0,900.0,dist));
             return vec4<f32>(ink, in.color.a*fade*visible);

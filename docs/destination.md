@@ -1,10 +1,8 @@
 # Destination au clic et panneau d'actions de sortie (US-37)
 
-Trail · Réaliste only: a click on the terrain poses a provisional pin, the
-preview card shows the route and the arrival time, « Aller ici » makes the
-runner go there by itself; a rail of buttons and an effort slider give a
-mouse to the existing gestures. No new key, no physiological constant.
-Rejeu and Course libre keep the US-22 clicks.
+The original click-to-preview workflow below is historical. Today only
+Découverte moves the runner on a click, following the trails immediately.
+Course keeps its prepared route. See [Trail](trail.md) for current controls.
 
 PO decisions: **37.1 A** (off trail = straight line draped on the DEM from
 the nearest graph points, ≤ 1 km, with slope / water / glacier / DEM

@@ -237,6 +237,27 @@ fn ready_without_moving_gives_no_bilan() {
 }
 
 #[test]
+fn manual_takeover_starts_at_normal_speed_and_pause_keeps_the_selected_speed() {
+    let mut run = Sortie::new(
+        rt(&Sac::default()),
+        Some(line(500., 0.)),
+        setup(Gestion::Auto, None),
+    );
+    run.start(true, [0., 0., 1500.]);
+    run.mult_index = 5;
+    run.set_auto(false, 1.);
+    assert!(!run.auto);
+    assert_eq!(run.mult_index, 0);
+    run.mult_index = 3;
+    run.pause();
+    run.resume(false);
+    assert_eq!(run.mult_index, 3);
+    run.step(manual([2., 0., 1500.], 2.));
+    assert_eq!(run.mode_s[0], 1);
+    assert!(!run.samples[0].auto);
+}
+
+#[test]
 fn timers_start_at_zero_and_a_60_s_pause_changes_nothing() {
     let mut s = Sortie::new(
         rt(&sac(vec![gels(4)], vec![flasks(2)], vec![])),
@@ -986,6 +1007,55 @@ fn physio_section_has_no_negative_zero() {
 }
 
 #[test]
+fn cold_decision_reports_the_actual_recovery_penalty_and_duration() {
+    let bag = sac(
+        vec![],
+        vec![],
+        vec![couche("Maillot", TypeCouche::MaillotCourt, true, false)],
+    );
+    let mut settings = setup(Gestion::Auto, None);
+    settings.weather = scenario(ScenarioId::Neige);
+    settings.zone = 1;
+    let mut s = Sortie::new(rt(&bag), Some(line(10_000., 0.)), settings);
+    s.start(true, [0., 0., 1500.]);
+    let alert = (0..900)
+        .find_map(|_| s.step(Motion::Route).alert)
+        .expect("cold pause");
+    assert_eq!(alert.kind, AlertKind::ColdNoLayer);
+    assert_eq!(s.phase, Phase::Paused);
+    let factor = s.rt.mods_now().souffle_refill_scale.unwrap();
+    let panel = super::ui::decision_markup(alert.kind, alert.t_s, Some(&s));
+    assert!(panel.contains(&format!("{:.0} % moins vite", 100. * (1. - factor))));
+    assert!(panel.contains("5\u{202f}min") && panel.contains("dès que tu n’as plus froid"));
+    assert!(panel.contains(r#"aria-describedby="so-detail so-impact""#));
+    assert!(panel.contains("Reprendre la course") && !panel.contains("alert-apply"));
+}
+
+#[test]
+fn refill_impact_counts_only_partially_empty_containers_and_does_not_change_them() {
+    let mut s = Sortie::new(
+        rt(&full_sac()),
+        Some(water_route()),
+        setup(Gestion::Ask, None),
+    );
+    for n in 1..=2 {
+        s.rt.hydration
+            .as_mut()
+            .unwrap()
+            .drink_from(n - 1, 0.1)
+            .unwrap();
+        let kind = AlertKind::AskRefill { water: 1 };
+        let panel = super::ui::decision_markup(kind, 120, Some(&s));
+        assert!(
+            panel.contains(&format!("+{}\u{202f}s au chrono", n * 20)),
+            "{panel}"
+        );
+        assert!(panel.contains("avec 1,00 L"));
+        assert_eq!(s.rt.hydration.as_ref().unwrap().units_to_fill(), n);
+    }
+}
+
+#[test]
 fn rain_offers_the_packed_shell_once_and_respects_the_decision() {
     for accept in [false, true] {
         let mut settings = setup(Gestion::Ask, None);
@@ -997,6 +1067,7 @@ fn rain_offers_the_packed_shell_once_and_respects_the_decision() {
         assert_eq!(alert.kind, AlertKind::AskShell { index: 2 });
         let panel = super::ui::decision_markup(alert.kind, alert.t_s, Some(&s));
         assert!(panel.contains("Veste") && panel.contains("Enfiler"));
+        assert!(panel.contains("+30\u{202f}s au chrono si tu acceptes"));
         assert_eq!(panel.matches("data-so=\"zone\"").count(), 5);
         let clock = s.clock_s;
         s.rt.control.set(3);
@@ -1025,6 +1096,7 @@ fn decision_shows_escaped_food_name_and_real_stock() {
     let panel = super::ui::decision_markup(AlertKind::AskEat { item: 0 }, 120, Some(&s));
     assert!(panel.contains("&lt;gel&gt;") && !panel.contains("<gel>"));
     assert!(panel.contains("200 g") && panel.contains("1,00 L"));
+    assert!(panel.contains("25,0 g de glucides à digérer"));
     assert!(panel.contains("bpm"));
     assert!(super::ui::effort_bounds(&s, 4).contains("bpm"));
 }

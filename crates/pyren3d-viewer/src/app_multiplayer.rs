@@ -263,7 +263,7 @@ impl App {
                     Some(step) => (x, y, h, PlayMode::TrailReplay, step),
                     // US-32: beyond ×1 one last packet « autoplay », then
                     // none (the emitter), Presence kept (PO 32.2).
-                    None if self.trail_autoplay_fast() => (x, y, h, PlayMode::TrailAutoplay, 0),
+                    None if self.trail_simulation_fast() => (x, y, h, PlayMode::TrailAutoplay, 0),
                     None => (x, y, h, PlayMode::TrailFree, 0),
                 }
             }

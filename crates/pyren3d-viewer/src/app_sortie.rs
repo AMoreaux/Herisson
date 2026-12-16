@@ -19,8 +19,10 @@ use pyren3d_terrain::fantome::tz::{paris_civil, paris_to_utc};
 use pyren3d_terrain::fantome::ui::{popover_markup, PopState, PopoverView};
 use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::sortie::bilan::{build, worth_keeping, BilanContext, StoredBilan};
-use pyren3d_terrain::sortie::clock::{fallback_text, multiplier_index, step_index, Accumulator};
-use pyren3d_terrain::sortie::route::{snap, GraphTech, RouteInput, RouteProfile};
+use pyren3d_terrain::sortie::clock::{
+    fallback_text, multiplier_index, step_index, Accumulator, FrameSteps,
+};
+use pyren3d_terrain::sortie::route::{snap_after_manual, GraphTech, RouteInput, RouteProfile};
 use pyren3d_terrain::sortie::sim::{
     realiste_for_with, AlertKind, EventKind, Gestion, ManualInput, Motion, Phase, Setup,
     SimWeather, Sortie,
@@ -121,6 +123,7 @@ struct GhostUi {
 
 pub(super) struct SortieState {
     acc: Accumulator,
+    /// Remembered autoplay preference. The current solo speed lives on the run.
     pub mult_index: usize,
     pub gestion: Gestion,
     pub route: Option<RouteChoice>,
@@ -229,21 +232,18 @@ impl App {
     }
 
     /// The multiplier for the runner's animation (US-22 rules: IK off from
-    /// ×4, clip cadence ×2 at most); 1 by hand.
+    /// ×4, clip cadence ×2 at most).
     pub(super) fn sortie_anim_multiplier(&self) -> f64 {
         match self.trail_run() {
-            Some(r) if r.auto && r.phase == Phase::Running => multiplier(self.sortie.mult_index),
+            Some(r) if r.phase == Phase::Running => multiplier(r.mult_index),
             _ => 1.0,
         }
     }
 
-    /// The autoplay beyond ×1: no position broadcast (PO 32.2).
-    pub(super) fn trail_autoplay_fast(&self) -> bool {
-        self.trail_run().is_some_and(|r| {
-            r.auto
-                && matches!(r.phase, Phase::Running | Phase::Paused)
-                && self.sortie.mult_index > 0
-        })
+    /// Solo simulation beyond ×1: no position broadcast (PO 32.2).
+    pub(super) fn trail_simulation_fast(&self) -> bool {
+        self.trail_run()
+            .is_some_and(|r| matches!(r.phase, Phase::Running | Phase::Paused) && r.mult_index > 0)
     }
 
     // --- the guard ---------------------------------------------------------------
@@ -267,11 +267,19 @@ impl App {
             return;
         };
         if end {
-            self.sortie.after_bilan = deferred;
-            self.trail_realiste_end();
-            if !self.sortie.bilan_open {
-                self.sortie_run_deferred();
-            }
+            self.finish_with_bilan(deferred);
+        }
+    }
+
+    /// Keep the final pose until the report closes. Opening an old report
+    /// does not queue a mode change. An explicit navigation request wins.
+    fn finish_with_bilan(&mut self, deferred: Option<Deferred>) {
+        use pyren3d_terrain::trail_mode::keys::SubMode;
+        self.sortie.after_bilan =
+            Some(deferred.unwrap_or(Deferred::Trail(TrailAction::SetSub(SubMode::FreeRun))));
+        self.trail_realiste_end();
+        if !self.sortie.bilan_open {
+            self.sortie_run_deferred();
         }
     }
 
@@ -372,24 +380,44 @@ impl App {
     }
 
     fn sortie_set_multiplier(&mut self, i: usize, fallback: bool) {
-        let from = multiplier(self.sortie.mult_index);
         let i = i.min(sp().multiplicateurs.len() - 1);
-        if i == self.sortie.mult_index {
+        let Some(run) = self.trail_run_mut() else {
+            return;
+        };
+        if !run.started() || run.mult_index == i {
             return;
         }
-        self.sortie.mult_index = i;
+        let from = multiplier(run.mult_index);
         let to = multiplier(i);
-        if let Some(run) = self.trail_run_mut() {
-            run.mult_index = i;
-            run.note(if fallback {
-                EventKind::Fallback { from, to }
-            } else {
-                EventKind::Multiplier { from, to }
-            });
+        run.mult_index = i;
+        run.note(if fallback {
+            EventKind::Fallback { from, to }
+        } else {
+            EventKind::Multiplier { from, to }
+        });
+        if run.auto {
+            self.sortie.mult_index = i;
+            if !fallback {
+                page::save_multiplier(to);
+            }
         }
-        if !fallback {
-            page::save_multiplier(to);
+    }
+
+    /// The same time budget and overload protection for both solo controls.
+    fn sortie_frame_steps(&mut self, dt: f64) -> FrameSteps {
+        let index = self.trail_run().expect("active run").mult_index;
+        let speed = multiplier(index);
+        let frame = self.sortie.acc.frame(sp(), dt, speed, false);
+        if frame.fallback && index > 0 {
+            self.sortie_set_multiplier(index - 1, true);
+            ui::show_pill(
+                &fallback_text(speed, multiplier(index - 1)),
+                4.,
+                false,
+                now_s(),
+            );
         }
+        frame
     }
 
     /// Y without the autoplay: the route (US-27 first, else the active
@@ -428,7 +456,14 @@ impl App {
             run.follow_route(Some(profile));
         }
         let route = run.route.as_ref().expect("route");
-        match snap(sp(), route, [pos[0], pos[1]], run.cursor_d) {
+        let last_auto = run
+            .samples
+            .iter()
+            .rev()
+            .find(|s| s.auto)
+            .map_or(0., |s| s.d);
+        let manual_m = run.samples.last().map_or(0., |s| s.d - last_auto);
+        match snap_after_manual(sp(), route, [pos[0], pos[1]], run.cursor_d, manual_m) {
             Ok(d) => {
                 run.cursor_d = d;
                 let q = route.at(d);
@@ -868,12 +903,7 @@ impl App {
             SortieAction::Bar(key, value) => match key.as_str() {
                 "mult" => {
                     if let Ok(i) = value.parse::<usize>() {
-                        if self.trail_run().is_some_and(|r| r.auto && r.started()) {
-                            self.sortie_set_multiplier(i, false);
-                        } else {
-                            self.sortie.mult_index = i.min(5);
-                            page::save_multiplier(multiplier(self.sortie.mult_index));
-                        }
+                        self.sortie_set_multiplier(i, false);
                     }
                 }
                 "pause" => {
@@ -1001,19 +1031,8 @@ impl App {
         let held = self.sortie.guard.is_some() || self.sortie.bilan_open;
         let mut alpha = 1.0;
         if running && !held {
-            let m = multiplier(self.sortie.mult_index);
-            let f = self.sortie.acc.frame(sp(), dt, m, false);
+            let f = self.sortie_frame_steps(dt);
             alpha = f.alpha;
-            if f.fallback && self.sortie.mult_index > 0 {
-                let from = m;
-                self.sortie_set_multiplier(self.sortie.mult_index - 1, true);
-                ui::show_pill(
-                    &fallback_text(from, multiplier(self.sortie.mult_index)),
-                    4.0,
-                    false,
-                    now,
-                );
-            }
             for _ in 0..f.steps {
                 let Some(physio) = self.trail.physio.as_mut() else {
                     break;
@@ -1036,16 +1055,13 @@ impl App {
         true
     }
 
-    /// Pills of a step: grouped automatic actions, the alert, the arrival.
+    /// Pills of a step: grouped automatic actions and alerts.
     fn sortie_step_pills(&mut self, out: &pyren3d_terrain::sortie::sim::StepOut, now: f64) {
         if let Some(a) = out.alert {
             ui::show_pill(alert_question(a.kind), 4.0, true, now);
             if a.kind == AlertKind::Sunset {
                 ui::show_pill(SUN_SET_TEXT, 4.0, true, now);
             }
-        }
-        if out.arrived && !self.dest_active() {
-            ui::show_pill(ARRIVAL_PILL, 8.0, false, now);
         }
         // US-37: the locked Relance notch ended (Souffle vide).
         if out.relance_ended {
@@ -1076,8 +1092,22 @@ impl App {
                 false,
                 now,
             );
-        } else if let Some(e) = out.actions.last() {
-            if let Some(text) = pyren3d_terrain::sortie::text::event_label(e) {
+        } else {
+            // The action bar already names the active stop and counts it down.
+            // Still report an unrelated action from the same simulation step.
+            let stopped = self.trail_run().is_some_and(|run| run.rt.standing_still());
+            let action = out.actions.iter().rfind(|event| {
+                !stopped
+                    || !matches!(
+                        event,
+                        EventKind::Gesture { .. }
+                            | EventKind::Layer { .. }
+                            | EventKind::Refill { .. }
+                            | EventKind::RefugeSupply { .. }
+                            | EventKind::RefugeWater { .. }
+                    )
+            });
+            if let Some(text) = action.and_then(pyren3d_terrain::sortie::text::event_label) {
                 ui::show_pill(&text, ACTION_PILL_S, false, now);
             }
         }
@@ -1123,26 +1153,15 @@ impl App {
         self.trail.reset_runner(x, y, heading);
     }
 
-    /// By hand: the 1 s steps of this frame, fed with what moved.
-    pub(super) fn sortie_manual_steps(&mut self, dt: f64, driving: bool, keys: RunKeys) {
-        let pos = self.trail_feet_xyz();
+    /// Advance the manual solo runner and its 1 Hz model on the same clock.
+    /// Returns ground distance and simulated time, independent of wall time.
+    pub(super) fn sortie_manual_frame(&mut self, dt: f64, keys: RunKeys) -> (f64, f64) {
+        self.sortie_auto_pause(dt);
+        if self.sortie.guard.is_some() || self.sortie.bilan_open {
+            return (0., 0.);
+        }
         let moving_keys = keys.forward || keys.back || keys.left || keys.right;
         let now = now_s();
-        let start_s = self
-            .trail_run()
-            .filter(|r| r.started())
-            .map_or(self.scene_unix_ms() / 1_000.0, |r| r.setup.start_unix_s);
-        let frozen = self.trail_run().is_some_and(|r| r.weather_frozen);
-        let weather = if frozen {
-            SimWeather::None
-        } else {
-            self.sim_weather(None, start_s)
-        };
-        let held = self.sortie.guard.is_some() || self.sortie.bilan_open;
-        self.sortie_auto_pause(dt);
-        let scene_s = self
-            .refuge_start_override()
-            .unwrap_or(self.scene_unix_ms() / 1_000.0);
         // US-36: a direction key interrupts the stop at a refuge (the
         // water poured is kept, the purchases are not made).
         if moving_keys {
@@ -1152,96 +1171,110 @@ impl App {
                 }
             }
         }
-        let Some(physio) = self.trail.physio.as_mut() else {
-            return;
+        let Some(phase) = self.trail_run().map(|run| run.phase) else {
+            return (0., 0.);
         };
-        // A direction key during a pause does not resume.
-        if physio.run.phase == Phase::Paused {
+        if phase == Phase::Paused {
             if moving_keys && !self.sortie.move_pill {
                 ui::show_pill(PAUSED_PILL, 3.0, false, now);
             }
             self.sortie.move_pill = moving_keys;
-            physio.pending_m = 0.0;
-            return;
+            self.trail_free_substep(keys, true, dt);
+            return (0., 0.);
         }
         self.sortie.move_pill = false;
-        if physio.run.phase == Phase::Ready && physio.pending_m > 0.0 {
-            // The first step starts the run.
-            physio.run.setup.start_unix_s = scene_s;
-            physio.run.start(false, pos);
+        // A first movement can start a manual run. Keep the clock stopped
+        // while waiting for input or facing impassable terrain.
+        let mut distance = 0.;
+        if phase == Phase::Ready {
+            let origin = self.trail_feet_xyz();
+            distance = self.trail_free_substep(keys, true, dt);
+            if distance <= 0. {
+                return (0., 0.);
+            }
+            let start = self
+                .refuge_start_override()
+                .unwrap_or_else(|| self.scene_unix_ms() / 1_000.);
+            let run = self.trail_run_mut().expect("manual run");
+            run.setup.start_unix_s = start;
+            run.start(false, origin);
+        } else if phase != Phase::Running {
+            return (0., 0.);
         }
-        if physio.run.phase != Phase::Running || held {
-            if physio.run.phase != Phase::Running {
-                physio.pending_m = 0.0;
-                physio.boost = false;
-            }
-            return;
+        let run = self.trail_run_mut().expect("manual run");
+        run.real_played_s += dt;
+        if !run.weather_frozen {
+            let start = run.setup.start_unix_s;
+            let weather = self.sim_weather(None, start);
+            self.trail_run_mut()
+                .expect("manual run")
+                .freeze_weather(weather);
         }
-        // US-35 (35.1 A): by hand too, the series is frozen at the start
-        // (its first frame), never replaced during the run.
-        if !physio.run.weather_frozen {
-            physio.run.freeze_weather(weather);
-        }
-        physio.run.real_played_s += dt;
-        let steps = if driving {
-            // Test hook: every simulated second of the frame.
-            let owed = self
-                .sortie
-                .acc
-                .frame(sp(), dt.min(sp().image_max_s), 1.0, false)
-                .steps;
-            owed.max((dt).floor() as u32)
-        } else {
-            self.sortie.acc.frame(sp(), dt, 1.0, false).steps
-        };
-        for _ in 0..steps {
-            let moved = std::mem::take(&mut physio.pending_m);
-            let boost = std::mem::take(&mut physio.boost);
-            let out = physio.run.step(Motion::Manual(ManualInput {
-                pos,
-                moved_m: moved,
-                slope: physio.slope,
-                difficulty: physio.difficulty,
-                surface: physio.surface,
-                boost,
-            }));
-            if let Some(mut frame) = out.frame {
-                frame.readout.speed_mps = self.trail.speed;
-                physio.frame = Some(frame);
+        let frame = self.sortie_frame_steps(dt);
+        let mut elapsed = 0.;
+        for (seconds, tick) in frame.manual_intervals() {
+            if phase != Phase::Ready {
+                // Keep terrain and junction checks at normal frame resolution.
+                let n = (seconds / sp().image_max_s).ceil().max(1.) as u32;
+                for _ in 0..n {
+                    distance += self.trail_free_substep(keys, true, seconds / f64::from(n));
+                }
             }
-            // US-35: « Orage annoncé dans 30 min » (pill by hand) and the
-            // single « Au-delà de la prévision » pill.
-            if let Some(m) = out.storm {
-                ui::show_pill(
-                    &pyren3d_terrain::sortie::text::storm_text(m),
-                    8.0,
-                    true,
-                    now,
-                );
-            }
-            if let Some(h) = out.beyond {
-                ui::show_pill(
-                    &pyren3d_terrain::sortie::meteo::beyond_text(h),
-                    6.0,
-                    false,
-                    now,
-                );
-            }
-            // US-37: the locked Relance notch ended (Souffle vide).
-            if out.relance_ended {
-                ui::show_pill(
-                    &pyren3d_terrain::destination::actions::relance_ended_text(
-                        physio.run.rt.control.target,
-                    ),
-                    3.0,
-                    false,
-                    now,
-                );
-            }
-            if physio.run.phase != Phase::Running {
+            elapsed += seconds;
+            if tick && !self.sortie_manual_tick(now) {
                 break;
             }
         }
+        (distance, elapsed)
+    }
+
+    fn sortie_manual_tick(&mut self, now: f64) -> bool {
+        let pos = self.trail_feet_xyz();
+        let physio = self.trail.physio.as_mut().expect("manual run");
+        let moved = std::mem::take(&mut physio.pending_m);
+        let boost = std::mem::take(&mut physio.boost);
+        let out = physio.run.step(Motion::Manual(ManualInput {
+            pos,
+            moved_m: moved,
+            slope: physio.slope,
+            difficulty: physio.difficulty,
+            surface: physio.surface,
+            boost,
+        }));
+        if let Some(mut frame) = out.frame {
+            frame.readout.speed_mps = self.trail.speed;
+            physio.frame = Some(frame);
+        }
+        // US-35: « Orage annoncé dans 30 min » (pill by hand) and the
+        // single « Au-delà de la prévision » pill.
+        if let Some(m) = out.storm {
+            ui::show_pill(
+                &pyren3d_terrain::sortie::text::storm_text(m),
+                8.0,
+                true,
+                now,
+            );
+        }
+        if let Some(h) = out.beyond {
+            ui::show_pill(
+                &pyren3d_terrain::sortie::meteo::beyond_text(h),
+                6.0,
+                false,
+                now,
+            );
+        }
+        // US-37: the locked Relance notch ended (Souffle vide).
+        if out.relance_ended {
+            ui::show_pill(
+                &pyren3d_terrain::destination::actions::relance_ended_text(
+                    physio.run.rt.control.target,
+                ),
+                3.0,
+                false,
+                now,
+            );
+        }
+        physio.run.phase == Phase::Running
     }
 
     pub(super) fn resume_for_list_choice(&mut self) {
@@ -1268,16 +1301,15 @@ impl App {
 
     /// Auto-pauses (US-22 rules): hidden tab (no resume, « Interrompue »
     /// written), help / search (resume 0,5 s after), the Sac
-    /// beyond ×1 in the autoplay.
+    /// beyond ×1 in solo play.
     fn sortie_auto_pause(&mut self, _dt: f64) {
         let now = now_s();
-        let Some((phase, auto)) = self.trail_run().map(|r| (r.phase, r.auto)) else {
+        let Some((phase, fast)) = self.trail_run().map(|r| (r.phase, r.mult_index > 0)) else {
             return;
         };
         if !matches!(phase, Phase::Running | Phase::Paused) {
             return;
         }
-        let fast = auto && self.sortie.mult_index > 0;
         if ui::page_hidden() || page::take_hidden() {
             if phase == Phase::Running {
                 self.trail_run_mut().expect("run").pause();
@@ -1435,6 +1467,15 @@ impl App {
     /// Late in the frame: the scene time, the bar, the overlays, the bilan,
     /// the ghost, `beforeunload`, `pyren3dSortieInfo`.
     pub(super) fn sortie_paint(&mut self) {
+        // Autoplay pauses on arrival. The final sample has now been placed.
+        if self
+            .trail_run()
+            .is_some_and(|r| r.arrived && !r.partial && r.pending.is_none())
+            && !self.sortie.bilan_open
+            && self.sortie.guard.is_none()
+        {
+            self.finish_with_bilan(None);
+        }
         self.ghost_frame();
         let realistic = self.trail_realiste_active();
         if std::mem::take(&mut self.sortie.ready_due)
@@ -1523,6 +1564,7 @@ impl App {
         page::delete_bilan();
         self.sortie.bilan = None;
         self.sortie.bilan_open = false;
+        self.sortie.after_bilan = None;
         self.sortie.played = None;
     }
 
@@ -2071,7 +2113,7 @@ impl App {
         }
         if let Some(m) = v["multiplier"].as_f64() {
             let i = multiplier_index(sp(), m);
-            if self.trail_run().is_some_and(|r| r.auto && r.started()) {
+            if self.trail_run().is_some_and(|r| r.started()) {
                 self.sortie_set_multiplier(i, false);
             } else {
                 self.sortie.mult_index = i;
@@ -2235,7 +2277,7 @@ impl App {
             "active": self.trail_realiste_active(),
             "phase": run.map(|r| r.phase.key()),
             "auto": run.map(|r| r.auto),
-            "multiplier": multiplier(self.sortie.mult_index),
+            "multiplier": multiplier(run.filter(|r| r.started()).map_or(self.sortie.mult_index, |r| r.mult_index)),
             "gestion": self.sortie.gestion.key(),
             "clockS": run.map(|r| r.clock_s),
             "samples": run.map(|r| r.samples.len()),
@@ -2255,7 +2297,7 @@ impl App {
             "guardOpen": self.sortie.guard.is_some(),
             "bilanOpen": self.sortie.bilan_open,
             "exportReady": self.sortie.played.is_some(),
-            "mpMode": if self.mode == CameraMode::Trail && self.trail_autoplay_fast() { "trail-autoplay" } else { "" },
+            "mpMode": if self.mode == CameraMode::Trail && self.trail_simulation_fast() { "trail-autoplay" } else { "" },
             "routeChoice": self.sortie.route.as_ref().map(|r| r.key.clone()),
             "lastFile": page::last_file_name(),
             "activeTrack": self.sortie_active_track(),

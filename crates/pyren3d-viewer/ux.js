@@ -341,8 +341,27 @@ function wireTour() {
   });
 }
 
+export function canEditWeather(mode, trailView) {
+  return mode === "vol" || mode === "sol" || (mode === "trail" && trailView === "discovery");
+}
+
 function wire() {
   wireTour();
+  const weather = document.getElementById("explore-weather");
+  if (weather) {
+    // Never let an exploration menu survive a transition into the planner or a run.
+    const canEdit = () => !document.body.matches(".home-mode,.course-mode") &&
+      canEditWeather(document.body.dataset.mode, document.querySelector("#race-hud:not([hidden])")?.dataset.view);
+    weather.addEventListener("beforetoggle", (event) => {
+      if (event.newState !== "open") return;
+      if (!canEdit()) return event.preventDefault();
+      if (drawerOpen()) setDrawer(false);
+    });
+    new MutationObserver(() => {
+      if (weather.matches(":popover-open") && !canEdit()) weather.hidePopover();
+    }).observe(document.body, { attributes: true, attributeFilter: ["class", "data-mode"] });
+    weather.addEventListener("keydown", (event) => event.stopPropagation());
+  }
   const d = document.getElementById("reglages-drawer");
   const t = document.getElementById("reglages-toggle");
   let stored = null;

@@ -295,13 +295,13 @@ async fn boot() -> Result<(), String> {
         overlay::wire_mode_switch(&document);
         overlay::sync_mode(CameraMode::Flight);
         app_map::wire(&document);
-        relief::wire(&document, relief_state.level);
+        relief::wire(&document, relief_state.quality, relief_state.level);
         crate::ortho::wire(&document);
         crate::lighting::wire(&document);
         tracks::wire(&document);
         trails::wire(&document);
         refuges::wire(&document);
-        crate::vegetation::wire(&document);
+        crate::vegetation::wire();
         meteo_choice = crate::weather::wire(&document);
         crate::trail_mode::wire(&document);
         crate::multiplayer::wire(&document);
@@ -637,7 +637,12 @@ fn listen(state: &Rc<RefCell<App>>) {
             match trail_key(&code, sub) {
                 Some(TrailKey::Move) => {
                     event.prevent_default();
-                    keys.borrow_mut().keys.insert(code);
+                    // Even a tap between two frames takes back control.
+                    let mut app = keys.borrow_mut();
+                    if !matches!(code.as_str(), "ShiftLeft" | "ShiftRight") {
+                        app.trail.free.target = None;
+                    }
+                    app.keys.insert(code);
                     return;
                 }
                 Some(key) => {
@@ -686,6 +691,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         }
         if key_closes_card(&code) {
             event.prevent_default();
+            keys.borrow_mut().trail.free.target = None;
             if keys.borrow().label_layout.selected().is_some() {
                 overlay::request_select(None);
             }
@@ -710,23 +716,6 @@ fn listen(state: &Rc<RefCell<App>>) {
             if pyren3d_terrain::key_toggles_trails(&code, event.repeat(), ctrl, meta, alt) {
                 event.prevent_default();
                 trails::push(TrailAction::Toggle);
-            }
-            return;
-        }
-        // V shows or hides « Végétation et rochers » (US-21), in every mode.
-        if code == "KeyV" {
-            let (ctrl, meta, alt) = (event.ctrl_key(), event.meta_key(), event.alt_key());
-            let in_text = overlay::keyboard_in_text_field(&event);
-            if pyren3d_terrain::vegetation::key_toggles_vegetation(
-                &code,
-                event.repeat(),
-                ctrl,
-                meta,
-                alt,
-                in_text,
-            ) {
-                event.prevent_default();
-                crate::vegetation::toggle_from_key();
             }
             return;
         }
@@ -811,7 +800,7 @@ fn listen(state: &Rc<RefCell<App>>) {
             return;
         }
         if !app.dragging {
-            // US-37: the cursor of the Trail · Réaliste.
+            // Only Découverte shows a terrain destination cursor.
             if app.mode == CameraMode::Trail {
                 app.dest_cursor(event.client_x() as f32, event.client_y() as f32, false);
             }
@@ -854,7 +843,9 @@ fn listen(state: &Rc<RefCell<App>>) {
     let up = Closure::wrap(Box::new(move |event: PointerEvent| {
         let mut app = pointer.borrow_mut();
         let moved = app.pointer_moved;
-        let press_max = app.press_max_px;
+        let release_distance =
+            (event.client_x() as f32 - app.press_x).hypot(event.client_y() as f32 - app.press_y);
+        let press_max = app.press_max_px.max(release_distance);
         let stopped_inertia = std::mem::take(&mut app.map.press_inertia);
         let walking = app.mode == CameraMode::Ground;
         let pressed_on_canvas = app.dragging;
@@ -872,10 +863,8 @@ fn listen(state: &Rc<RefCell<App>>) {
         if !pressed_on_canvas || event.button() != 0 {
             return;
         }
-        // Trail (US-22): a click on the active track jumps the replay there,
-        // elsewhere it recentres the camera. US-37: in the Réaliste (and its
-        // choice view) a click poses a provisional pin; a drag never does.
-        if app.mode == CameraMode::Trail && app.trail_realiste_active() {
+        // The three Trail modes share the same canvas click exclusions.
+        if app.mode == CameraMode::Trail {
             if !overlay::pointer_on_mode_ui(&event)
                 && !app_map::pointer_on_nav_ui(&event)
                 && !overlay::pointer_on_label(&event)
@@ -896,28 +885,24 @@ fn listen(state: &Rc<RefCell<App>>) {
                     meta: event.meta_key(),
                     other_buttons: event.buttons() != 0,
                     stopped_inertia,
-                    hud_hidden: app.trail_realiste_hidden(),
+                    hud_hidden: app.trail_realiste_active() && app.trail_realiste_hidden(),
                 };
-                app.dest_click(event.client_x() as f32, event.client_y() as f32, release);
+                let (x, y) = (event.client_x() as f32, event.client_y() as f32);
+                if app.trail_realiste_active() {
+                    app.course_click(release);
+                } else if app.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::Replay {
+                    if !moved {
+                        app.trail_click(x, y);
+                    }
+                } else {
+                    use pyren3d_terrain::destination::click::{classify, Gesture};
+                    let params = pyren3d_terrain::physio::params::Params::v1();
+                    if classify(&params.destination, &release) == Gesture::Click {
+                        app.trail_click(x, y);
+                    }
+                }
             }
             app.dest_cursor(event.client_x() as f32, event.client_y() as f32, false);
-            return;
-        }
-        if app.mode == CameraMode::Trail {
-            if !moved
-                && !overlay::pointer_on_mode_ui(&event)
-                && !app_map::pointer_on_nav_ui(&event)
-                && !overlay::pointer_on_label(&event)
-                && !overlay::pointer_on_card(&event)
-                && !overlay::pointer_on_search(&event)
-                && !tracks::pointer_on_track_ui(&event)
-                && !trails::pointer_on_trail_ui(&event)
-                && !refuges::pointer_on_refuge_ui(&event)
-                && !crate::trail_mode::pointer_on_trail_ui(&event)
-                && !crate::sortie::pointer_on_ui(&event)
-            {
-                app.trail_click(event.client_x() as f32, event.client_y() as f32);
-            }
             return;
         }
         // On foot a click on the terrain does not close the card (it used to
@@ -1110,8 +1095,31 @@ impl App {
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         let [east, _, north] = self.trail.feet;
+        // Keep the layer preference and snap index intact while exploring on foot.
+        self.gpu.trails.exploring = self.mode == CameraMode::Trail
+            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
+            && !self.discover.open
+            && !self.dest_choosing();
+        let path = if self.mode == CameraMode::Trail
+            && self.trail.sub.keyboard()
+            && crate::ortho::illustrated()
+            && !self.dest_active()
+            && !self.dest_choosing()
+        {
+            let network = self
+                .trail
+                .snap_index
+                .as_ref()
+                .filter(|_| self.trail_state.toggle.visible)
+                .map(|(_, index)| index);
+            crate::illustration::GroundPath::select(&self.discover.guide, network)
+        } else {
+            None
+        };
+        // The illustrated ground shader already paints the runner's shadow.
+        self.gpu.runner.shadow_on &= path.is_none();
         self.gpu.ground_mask(
-            &self.discover.guide,
+            path,
             if self.mode == CameraMode::Trail {
                 self.trail_state.areas.as_deref()
             } else {
@@ -1603,6 +1611,9 @@ impl App {
     }
 
     fn selection_ring(&self) -> [f32; 4] {
+        if let Some([east, north]) = self.trail.free.target {
+            return [east as f32, north as f32, 0.85, 1.0];
+        }
         let Some(id) = self.label_layout.selected() else {
             return [0.0, 0.0, 150.0, 0.0];
         };

@@ -866,8 +866,7 @@ impl Sortie {
             hand = !apply && matches!(alert.kind, AlertKind::GearMissing { .. });
         }
         if hand && self.auto {
-            self.auto = false;
-            self.push(EventKind::TakeBack);
+            self.set_auto(false, 1.);
         }
         self.phase = Phase::Running;
         self.rt.paused = false;
@@ -880,6 +879,9 @@ impl Sortie {
             return;
         }
         self.auto = auto;
+        if !auto {
+            self.mult_index = 0;
+        }
         self.push(if auto {
             EventKind::Autoplay { multiplier }
         } else {

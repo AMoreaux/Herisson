@@ -12,6 +12,7 @@ use pyren3d_terrain::{
 };
 use wgpu::util::DeviceExt;
 
+use crate::illustration::GroundPath;
 use crate::ortho_gpu::{self, OrthoFrame, OrthoGpu};
 use crate::others_gpu::{Impostor, ImpostorGpu};
 use crate::precip_gpu::PrecipGpu;
@@ -84,6 +85,15 @@ const MASK_SIZE: u32 = 512;
 const MASK_CELL: f64 = 0.5;
 const MASK_SPAN: f64 = MASK_SIZE as f64 * MASK_CELL;
 
+/// Values shared with frame.lake.w in the terrain and trail shaders.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MaskLayer {
+    Water = 1,
+    Route = 2,
+    Network = 3,
+    LocalWear = 4,
+}
+
 pub struct GpuMesh {
     pub vertex: wgpu::Buffer,
     pub index: wgpu::Buffer,
@@ -148,7 +158,7 @@ pub struct Gpu {
     lake_mask: wgpu::Texture,
     lake_origin: Option<[f64; 2]>,
     lake_visible: bool,
-    guided: bool,
+    mask_layer: MaskLayer,
     swimmer: [f32; 4],
 }
 
@@ -486,7 +496,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         lake_mask,
         lake_origin: None,
         lake_visible: false,
-        guided: false,
+        mask_layer: MaskLayer::Water,
         swimmer: [0.; 4],
     })
 }
@@ -570,23 +580,31 @@ fn depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureVi
 }
 
 impl Gpu {
+    pub fn invalidate_ground_mask(&mut self) {
+        self.lake_origin = None;
+    }
+
     /// Cache a world-aligned 256 m square around the runner. Only refresh
     /// after 32 m of travel, well outside the visible wake.
     pub fn ground_mask(
         &mut self,
-        guide: &[[f64; 2]],
+        path: Option<GroundPath<'_>>,
         areas: Option<&pyren3d_terrain::OsmAreas>,
         runner: [f64; 2],
         heading: f64,
         swimming: bool,
         speed: f64,
     ) {
-        let guided = !guide.is_empty() && crate::ortho::illustrated();
-        if self.guided != guided {
-            self.guided = guided;
+        let layer = match path {
+            None => MaskLayer::Water,
+            Some(GroundPath::Route(_)) => MaskLayer::Route,
+            Some(GroundPath::Network(_)) => MaskLayer::Network,
+        };
+        if self.mask_layer != layer {
+            self.mask_layer = layer;
             self.lake_origin = None;
         }
-        if areas.is_none() && !guided {
+        if areas.is_none() && path.is_none() {
             self.lake_origin = None;
             return;
         }
@@ -616,7 +634,7 @@ impl Gpu {
                 )
                 .is_empty()
         });
-        if !self.lake_visible && !guided {
+        if !self.lake_visible && path.is_none() {
             return;
         }
         let size = MASK_SIZE as usize;
@@ -629,8 +647,8 @@ impl Gpu {
                 p[0] = water;
             }
         }
-        if guided {
-            crate::illustration::paint_path(&mut mask, guide, origin, MASK_CELL, size);
+        if let Some(path) = path {
+            path.paint(&mut mask, origin, MASK_CELL, size);
         }
         self.queue.write_texture(
             self.lake_mask.as_image_copy(),
@@ -947,13 +965,18 @@ impl Gpu {
             wind: self.wind,
             lake: self
                 .lake_origin
-                .filter(|_| self.lake_visible || self.guided)
+                .filter(|_| self.lake_visible || self.mask_layer != MaskLayer::Water)
                 .map_or([0.; 4], |o| {
                     [
                         o[0] as f32,
                         o[1] as f32,
                         1. / MASK_SPAN as f32,
-                        if self.guided { 2. } else { 1. },
+                        // Same cached pixels for exploration and course guidance.
+                        if self.trails.exploring && self.mask_layer != MaskLayer::Water {
+                            MaskLayer::LocalWear as u8 as f32
+                        } else {
+                            self.mask_layer as u8 as f32
+                        },
                     ]
                 }),
             swimmer: self.swimmer,

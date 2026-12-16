@@ -58,21 +58,37 @@ Le plan alimentaire utilise la durée de référence à 65 % et le stock de gluc
 
 ## Tester une décision
 
+Pendant une pause sur alerte, la fenêtre explique ce qui vient de se passer. L’encadré **Impact** précise l’effet dans la simulation ou le coût de l’action proposée. Les durées d’arrêt tiennent compte des contenants à remplir et des achats prévus au refuge. La lecture de l’alerte ne fait pas avancer le chrono.
+
 1. Choisir la pluie, une veste imperméable dans le sac sans la porter et le mode « Me demander ». Quand il pleut, vérifier la proposition d’enfiler la veste et son coût de 30 secondes. Refuser ne doit pas déclencher une nouvelle proposition à chaque seconde de la même averse.
 2. Pendant une pause, modifier la cible. Le chrono reste arrêté. Entrée active le choix sélectionné et Espace passe la proposition. En mouvement, changer la cible sur le tableau de bord.
 3. Sur une boucle assez longue avec trois gels de 25 g, accepter une portion. Vérifier qu’il reste deux gels, soit 50 g. Les réserves de glycogène et les glucides encore en sac sont deux indicateurs distincts.
+4. Dans un scénario froid, partir avec un maillot léger et sans couche de rechange. Après cinq minutes continues dans l’état « Froid », vérifier que l’alerte indique que le souffle se recharge 30 % moins vite et que cet effet disparaît à la fin de l’épisode de froid.
 
 ## Vue immersive sur ordinateur
 
-En survol, « Outils » donne accès aux traces, aux sentiers, aux joueurs et au profil. Les préférences regroupent le carnet naturaliste et les graphismes avancés. En exploration libre, « Commandes » déplie les contrôles. L’interface de course apparaît au démarrage effectif de la sortie en mode Réaliste.
+En survol, « Outils » donne accès aux traces, aux sentiers, aux joueurs et au profil. Le carnet naturaliste reste accessible avec Maj + N. Les préférences proposent deux styles visuels (Illustré et Photo) et trois niveaux de qualité (Automatique, Économie et Haute).
+
+La météo se choisit pendant la préparation ou en exploration libre. En survol, ouvrir « Météo » à côté de « Réglages ». À pied en exploration, ouvrir « Commandes », cliquer sur la température puis sur « Modifier la météo ». En course, les conditions restent consultables. L’interface de course apparaît au démarrage effectif de la sortie en mode Réaliste.
 
 | Commande | Effet |
 | --- | --- |
-| 1 à 5 | Choisir la zone cible en course ou dans une décision. Dans la stratégie, essayer la zone sans l’appliquer. |
+| 3 et 4 | Boire une gorgée ou manger une portion du sac en course. |
+| 5, 9 et 0 | Mettre ou retirer les trois premiers vêtements du sac. Chaque vêtement supplémentaire reste accessible au clic sous l’intensité. |
+| 6, 7 et 8 | Utiliser les crampons, les bâtons ou le piolet. Seuls les objets emportés apparaissent. Une coche indique les objets portés et la progression s’affiche sur la case utilisée. |
+| J et K | Diminuer ou augmenter l’intensité d’un point. |
+| Auto | Lancer le suivi du tracé, mettre en pause ou reprendre. |
 | Tab depuis le terrain | Mettre en pause et projeter la suite du tracé. Quand une commande a le focus, Tab conserve la navigation au clavier. |
 | B | Ouvrir ou fermer les actions du sac. Le temps simulé continue. |
 | Espace | Mettre en pause, reprendre ou passer la proposition de la carte de décision. |
 | Menu « … » | Choisir la gestion des décisions, passer en manuel ou changer de caméra. |
+
+Les jauges au-dessus de « Mesures » se lisent de la même façon. Plus la barre est pleine, plus le coureur a de la marge. Ouvrir « Mesures » pour comparer son état aux stocks du sac.
+
+- **Hydratation** mesure la marge avant le seuil de déshydratation du simulateur. La barre remonte à mesure que le coureur absorbe l’eau, si l’apport dépasse les pertes.
+- **Glucides** suit le glycogène restant. Après digestion, un gel ralentit la consommation de cette réserve. Les quantités à absorber ou à digérer sont indiquées à côté des jauges.
+- **Thermique** suit le confort du coureur. Le froid, la chaleur et les vêtements mouillés peuvent réduire cette marge. Les degrés indiquent la température de l’air.
+- **Fraîcheur** correspond à 100 % moins la fatigue la plus élevée parmi le cardio, les jambes, les bras, le mental et la digestion. Le facteur dominant apparaît à côté de la jauge.
 
 Le profil affiche le dénivelé positif restant calculé sur les échantillons de la simulation. Les points d’eau et refuges sont des repères géographiques. La projection utilise la série météo chargée pour la sortie, le temps courant et le sac déjà entamé. Elle suppose une gestion automatique pour la suite, même si les décisions sont interactives. En manuel, l’état du sac reste disponible, sans heure d’arrivée projetée.
 

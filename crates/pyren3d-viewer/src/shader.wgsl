@@ -42,7 +42,7 @@ struct Frame {
     // x, y wind toward east and north (m/s), z fall speed (m/s),
     // w visibility extinction σ beyond the clear reference (Koschmieder, m⁻¹, US-35).
     wind: vec4<f32>,
-    // w: 0 no mask, 1 water, 2 water and the local free-run path.
+    // w: 0 no mask, 1 water, 2 route, 3 nearby trails, 4 local wear only.
     lake: vec4<f32>,
     swimmer: vec4<f32>,
 }
@@ -546,9 +546,16 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let uv = (world.xz-frame.lake.xy)*frame.lake.z;
         let mask = textureSampleLevel(lake_mask,ortho_sampler,uv,0.0).rg;
         let wear = mask.g + 0.12*grain + 0.08*mottle;
-        let edge = smoothstep(0.26,0.65,wear);
-        let path = ridge_path(world.y,light)*(0.72+0.25*edge+0.11*grain);
-        ground = mix(ground,path,smoothstep(0.35,0.43,wear)*(1.0-smoothstep(58.0,90.0,r)));
+        if frame.lake.w > 3.5 {
+            // Découverte: a scuff in the existing turf, fading into rock and snow.
+            let worn = smoothstep(0.32,0.96,wear)*(1.0-smoothstep(6.0,32.0,r));
+            let tint = vec3<f32>(1.32,0.94,0.78);
+            ground *= mix(vec3<f32>(1.0),tint,worn*(1.0-rock)*(1.0-snow));
+        } else {
+            let edge = smoothstep(0.26,0.65,wear);
+            let path = ridge_path(world.y,light)*(0.72+0.25*edge+0.11*grain);
+            ground = mix(ground,path,smoothstep(0.35,0.43,wear)*(1.0-smoothstep(58.0,90.0,r)));
+        }
         if frame.lake.w > 1.5 && r < 24.0 {
             // Small, fixed flecks along the path provide a speed cue, without
             // additional geometry or photo textures. Fade before subpixel size.
@@ -575,12 +582,18 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     return ground;
 }
 
+// Same relative stroke for the summit circle and the small walking target.
+fn selection_ring(point: vec2<f32>) -> f32 {
+    let radius = frame.pad0.z;
+    let edge = abs(distance(point, frame.pad0.xy) - radius);
+    return (1.0 - smoothstep(0.0, 0.12 * radius, edge)) * frame.pad0.w;
+}
+
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if cretes() {
         let color = ridge_terrain(in.world,normalize(in.normal));
-        let radius = distance(in.world.xz,frame.pad0.xy);
-        let ring = (1.0-smoothstep(0.0,18.0,abs(radius-frame.pad0.z)))*frame.pad0.w;
+        let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
         let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
         return vec4<f32>(mix(mix(color,sky,fog),vec3<f32>(1.0,0.32,0.09),ring),1.0);
@@ -727,8 +740,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         }
     }
 
-    let radial = length(vec2<f32>(in.world.x - frame.pad0.x, in.world.z - frame.pad0.y));
-    let ring = (1.0 - smoothstep(0.0, 18.0, abs(radial - frame.pad0.z))) * frame.pad0.w;
+    let ring = selection_ring(in.world.xz);
     lit = mix(lit, vec3<f32>(1.0, 0.478, 0.239), clamp(ring, 0.0, 0.85));
 
     // Haze in the colour of the sky behind the point.

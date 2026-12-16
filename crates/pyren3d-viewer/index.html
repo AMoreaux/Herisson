@@ -59,7 +59,6 @@
     <link data-trunk rel="css" href="relief.css" />
     <link data-trunk rel="css" href="ortho.css" />
     <link data-trunk rel="css" href="lighting.css" />
-    <link data-trunk rel="css" href="vegetation.css" />
     <link data-trunk rel="css" href="trail.css" />
     <link data-trunk rel="css" href="auth.css" />
     <link data-trunk rel="css" href="multiplayer.css" />
@@ -178,7 +177,7 @@
     <div id="trail-pill" hidden lang="fr" role="status" aria-live="polite"></div>
     <div id="realiste-pause" hidden lang="fr" role="status" aria-live="polite"></div>
     <div id="realiste-card" hidden lang="fr"></div>
-    <div id="dest-pins" lang="fr"></div>
+    <div id="dest-pins" lang="fr"><span id="discovery-target" aria-hidden="true" hidden></span></div>
     <div id="dest-card" hidden lang="fr"></div>
     <div id="sortie-overlay" hidden lang="fr"></div>
     <div id="sortie-bilan" hidden lang="fr"></div>
@@ -243,6 +242,7 @@
         <button type="button" id="help-close" class="help-close" data-action="close-help" aria-label="Fermer les commandes">×</button>
         <h2 id="help-title" class="help-title">Commandes</h2>
         <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
+        <button id="fauna-open" type="button" aria-haspopup="dialog">Carnet naturaliste <kbd>Maj+N</kbd></button>
         <p class="help-mode help-vol">Vue <strong>Vol</strong> · Exploration et navigation libre</p>
         <p class="help-mode help-trail">Vue <strong>Trail</strong> · Découverte ou Course</p>
         <dl class="help-list help-vol">
@@ -260,7 +260,8 @@
           <dt>R</dt><dd>Revenir en Vol</dd>
           <dt>C</dt><dd>Voir à hauteur des yeux ou suivre le coureur</dd>
           <dt>Découverte / Course</dt><dd>Explorer sans profil ou courir avec son athlète. Le rejeu reste disponible depuis les traces.</dd>
-          <dt>Glisser · bouton gauche</dt><dd>Tourner la caméra et diriger la marche. En rejeu, tourner autour du coureur.</dd>
+          <dt>Clic gauche en Découverte</dt><dd>Rejoindre le point cliqué en empruntant les sentiers. Seuls le départ et l’arrivée peuvent se faire hors sentier. Un nouveau clic change la destination. Échap ou une touche de direction interrompt le trajet.</dd>
+          <dt>Glisser · bouton gauche</dt><dd>Diriger la marche au clavier. Pendant un trajet au clic ou un rejeu, tourner la caméra autour du coureur.</dd>
           <dt>Glisser · bouton droit</dt><dd>Regarder autour de soi sans changer de direction.</dd>
           <dt>← / →</dt><dd>Tourner sur place ou en avançant. Pour les pas de côté, utilise les touches latérales de <span data-kbd="move">ZQSD (WASD)</span>.</dd>
           <dt>Molette · + / −</dt><dd>Régler la distance. Zoom maximal pour passer à hauteur des yeux.</dd>
@@ -278,10 +279,8 @@
         </dl>
         <p class="help-mode help-trail help-sub">Trail · Course</p>
         <dl class="help-list help-trail help-sortie">
-          <dt>Clic</dt><dd>Sur le terrain (5&#8239;px de déplacement au plus, bouton gauche) : épingle provisoire, itinéraire et heure d’arrivée dans la carte d’aperçu ; le coureur ne part qu’avec « Aller ici ». Au-delà de 5&#8239;px, le glisser tourne la caméra. Un sentier cliqué devient une épingle ; un joueur est seulement sélectionné.</dd>
-          <dt>Aller ici</dt><dd>Guidage en autoplay (×1 depuis le manuel ; le multiplicateur courant en autoplay) · étapes (10 au plus), « Revenir au départ », « Choisir sur la carte » (vue de haut, gestes de la carte)</dd>
-          <dt>Échap</dt><dd>Ferme la carte d’aperçu ou la vue de choix ; n’annule jamais une destination active (× de la ligne Destination)</dd>
-          <dt>Y</dt><dd>Lancer l’autoplay : la destination cliquée en priorité, sinon l’itinéraire préparé, sinon la trace active (T) · reprendre la main</dd>
+          <dt>Caméra</dt><dd>Glisser pour regarder autour du coureur. Le déplacement au clic est réservé à la Découverte.</dd>
+          <dt>Y</dt><dd>Suivre automatiquement l’itinéraire préparé ou la trace active, ou reprendre la main.</dd>
           <dt>X</dt><dd>Terminer la sortie (confirmation ; X une seconde fois termine)</dd>
           <dt>Espace</dt><dd>Pause ou reprise, en manuel comme en autoplay</dd>
           <dt>J / K</dt><dd>Ajuster l’intensité de 1 point en vue immersive. La vitesse de simulation se règle à côté du chrono.</dd>
@@ -289,9 +288,13 @@
           <dt>Effort réel</dt><dd>Part de la réserve cardiaque utilisée. La zone suit les seuils du profil et évolue progressivement avec l’effort.</dd>
           <dt>Tab</dt><dd>Depuis le terrain, ouvrir la stratégie en pause. Échap pour revenir.</dd>
           <dt>B ou O</dt><dd>Ouvrir ou fermer le sac de course.</dd>
+          <dt>Auto</dt><dd>Suivre le tracé, mettre la course en pause ou reprendre le suivi. Utilise Y pour repasser en manuel.</dd>
+          <dt>3 · 4</dt><dd>Boire une gorgée ou manger une portion.</dd>
+          <dt>5 · 9 · 0</dt><dd>Mettre ou retirer les trois premiers vêtements. Chaque vêtement a sa propre case sous l’intensité.</dd>
+          <dt>6 · 7 · 8</dt><dd>Utiliser les crampons, les bâtons ou le piolet. Une coche indique le matériel porté.</dd>
           <dt>Actions</dt><dd>Choisir sa flasque et sa portion, changer de couche ou de matériel. Les changements demandent un arrêt. Reprendre la course avant d’agir en pause manuelle.</dd>
         </dl>
-        <p class="help-mode help-trail help-mat">Matériel (US-34) : sur la neige, la glace et le sol gelé, le modèle lit la plus grande pente du terrain θ (MNT lissé sur 25&#8239;m). Glacier au-delà de 10°, neige gelée au-delà de 15°, neige au-delà de 30° : crampons requis ; au-delà de 30° (glacier, gelé) ou 40° (neige) : crampons et piolet ; sinon le pas est refusé (demi-tour possible). Les névés du modèle suivent toujours la règle Relief (altitude, pente, exposition, concavités), même quand l’habillage Photo ou Mélange dessine d’autres névés : la ligne d’état dit ce que le modèle voit (« névé (modèle) · 28° »). Chausser 2&#8239;min, déchausser 1&#8239;min, piolet et bâtons 15&#8239;s, immobiles : boutons du Sac et de la pastille, aucune touche. Seuils et durées : hypothèses designer.</p>
+        <p class="help-mode help-trail help-mat">Matériel (US-34) : sur la neige, la glace et le sol gelé, le modèle lit la plus grande pente du terrain θ (MNT lissé sur 25&#8239;m). Glacier au-delà de 10°, neige gelée au-delà de 15°, neige au-delà de 30° : crampons requis ; au-delà de 30° (glacier, gelé) ou 40° (neige) : crampons et piolet ; sinon le pas est refusé (demi-tour possible). Les névés du modèle dépendent de l’altitude, de la pente, de l’exposition et des concavités. Leur position peut différer des images aériennes. La ligne d’état indique les conditions simulées (« névé (modèle) · 28° »). Chausser 2&#8239;min, déchausser 1&#8239;min, piolet et bâtons 15&#8239;s, immobiles : touches 6 pour les crampons, 7 pour les bâtons et 8 pour le piolet. Seuils et durées : hypothèses designer.</p>
         <dl class="help-list help-all">
           <dt>1 · 2</dt><dd>Vol · Trail</dd>
           <dt>G ou R</dt><dd>Basculer entre Vol et Trail</dd>
@@ -299,10 +302,9 @@
           <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
           <dt>T</dt><dd>Mes traces</dd>
-          <dt>M</dt><dd>Basculer entre Crêtes et Photo pour comparer le relief</dd>
+          <dt>M</dt><dd>Basculer entre Illustré et Photo pour comparer le relief</dd>
           <dt>P</dt><dd>Courir ensemble · inviter ou rejoindre un joueur en ligne</dd>
           <dt>L</dt><dd>Afficher ou masquer les sentiers</dd>
-          <dt>V</dt><dd>Afficher ou masquer la végétation et les rochers</dd>
           <dt>O</dt><dd>Avant le départ, préparer les vêtements, l’alimentation et l’eau.</dd>
           <dt>Échap</dt><dd>Fermer</dd>
         </dl>
@@ -313,7 +315,7 @@
     <div id="sac-dialog" hidden lang="fr"></div>
     <div id="service-banner" hidden lang="fr" role="status"></div>
     <div id="toasts" lang="fr" aria-live="polite"></div>
-    <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Réglages et couches : habillage, végétation, météo, détail du relief"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
+    <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Style visuel et qualité graphique"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
     <aside id="reglages-drawer" lang="fr" aria-labelledby="reglages-title" hidden>
       <div class="rg-head">
         <h2 id="reglages-title" class="rg-title">Préférences</h2>
@@ -322,77 +324,56 @@
       <div class="rg-body">
         <div id="habillage" role="group" aria-labelledby="habillage-title" lang="fr">
           <div class="hb-head">
-            <span id="habillage-title" class="hb-title">Habillage</span>
-            <output id="habillage-value" class="hb-value" aria-live="polite">Crêtes</output>
+            <span id="habillage-title" class="hb-title">Style visuel</span>
           </div>
           <div id="habillage-modes" class="hb-seg" role="radiogroup" aria-labelledby="habillage-title">
-            <button type="button" class="hb-opt" role="radio" data-mode="cretes" aria-checked="true" tabindex="0" title="Paysage illustré au sol et atlas en altitude (M)">Crêtes</button>
+            <button type="button" class="hb-opt" role="radio" data-mode="cretes" aria-checked="true" tabindex="0" title="Paysage illustré au sol et atlas en altitude (M)">Illustré</button>
             <button type="button" class="hb-opt" role="radio" data-mode="photo" aria-checked="false" tabindex="-1" title="Orthophotos PNOA de l’IGN sur le relief (M)">Photo</button>
-            <button type="button" class="hb-opt" role="radio" data-mode="mix" aria-checked="false" tabindex="-1" title="Photo et ombrage du relief mélangés">Mélange</button>
-            <button type="button" class="hb-opt" role="radio" data-mode="relief" aria-checked="false" tabindex="-1" title="Ombrage stylisé du relief seul">Relief</button>
           </div>
-          <div id="habillage-mix" class="hb-mix" hidden>
-            <input id="habillage-range" class="hb-range" type="range" min="0" max="100" step="5" value="50" aria-label="Part de la photo" aria-valuetext="50 % photo" />
-            <div class="hb-ticks" aria-hidden="true"><span>Relief</span><span>Photo</span></div>
-          </div>
-          <div class="hb-meteo">
-            <div class="hb-head">
-              <span id="meteo-title" class="hb-title">Météo</span>
-              <output id="meteo-value" class="hb-value" aria-live="polite">Du jour</output>
-            </div>
-            <div id="meteo-choices" class="hb-meteo-grid" role="radiogroup" aria-labelledby="meteo-title">
-              <button type="button" class="hb-opt" role="radio" data-meteo="live" aria-checked="true" tabindex="0" title="Météo du jour à l’emplacement de la vue (Open-Meteo), évolution horaire en sortie">Du jour</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="beau-froid" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 24 janv. 2022, 13 h">Beau froid</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="chaud" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 23 août 2023, 13 h">Chaud</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="vent-fort" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 1er févr. 2022, 11 h">Vent fort</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="pluie" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 25 août 2022, 15 h">Pluie</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="neige" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 23 févr. 2023, 12 h">Neige</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="averse-orageuse" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 3 juil. 2025 (série horaire de 48 h)">Averse orageuse d’après-midi · 3 juil. 2025</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="crete-vent-neige" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 29 janv. 2025 (série horaire de 48 h)">Crête : vent et neige · 29 janv. 2025</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="eclaircie-degel" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 7 avr. 2025 (série horaire de 48 h)">Éclaircie matinale et dégel · 7 avr. 2025</button>
-              <button type="button" class="hb-opt" role="radio" data-meteo="pluie-regel" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 23 oct. 2025 (série horaire de 48 h)">Pluie puis regel · 23 oct. 2025</button>
-            </div>
-            <p id="meteo-summary" class="hb-meteo-line" hidden></p>
-            <p id="meteo-source" class="hb-meteo-note" role="status" data-warn="false">Chargement de la météo…</p>
-            <p class="hb-meteo-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></p>
-          </div>
+          <fieldset id="graphics-quality">
+            <legend>Qualité graphique</legend>
+            <label>
+              <input type="radio" name="quality" value="auto" checked>
+              <span>Automatique<small>S’adapte à ton appareil.</small></span>
+            </label>
+            <label>
+              <input type="radio" name="quality" value="eco">
+              <span>Économie<small>Allège le relief et la végétation.</small></span>
+            </label>
+            <label>
+              <input type="radio" name="quality" value="high">
+              <span>Haute<small>Affiche le maximum de détails.</small></span>
+            </label>
+          </fieldset>
         </div>
-        <details id="graphics-advanced"><summary>Graphismes avancés</summary>
-          <p>Styles Mélange et Relief, végétation et précision du terrain.</p>
-          <div class="hb-veg">
-            <div class="hb-veg-row">
-              <div class="hb-veg-text">
-                <span id="veg-title" class="hb-veg-title">Végétation et rochers</span>
-                <span class="hb-veg-sub">Arbres, blocs, éboulis, névés</span>
-              </div>
-              <kbd class="hb-key" aria-hidden="true">V</kbd>
-              <button type="button" id="veg-toggle" class="hb-switch" role="switch" aria-checked="true" aria-labelledby="veg-title" title="Afficher ou masquer la végétation et les rochers (touche V)"><span class="hb-knob"></span></button>
-            </div>
-            <span id="veg-density-title" class="hb-veg-label">Densité</span>
-            <div id="veg-density" class="hb-seg" role="radiogroup" aria-labelledby="veg-density-title">
-              <button type="button" class="hb-opt" role="radio" data-density="leger" aria-checked="false" tabindex="-1">Léger</button>
-              <button type="button" class="hb-opt" role="radio" data-density="moyen" aria-checked="false" tabindex="-1">Moyen</button>
-              <button type="button" class="hb-opt" role="radio" data-density="complet" aria-checked="true" tabindex="0">Complet</button>
-            </div>
-            <p id="veg-note" class="hb-veg-note" role="status" hidden>Simplifié automatiquement pour garder la fluidité</p>
-            <p class="hb-veg-credit">Placement : orthophotos et © contributeurs OSM</p>
-          </div>
-        <div id="relief-detail" role="group" aria-labelledby="relief-title" lang="fr">
-          <div class="rd-head">
-            <label id="relief-title" for="relief-range" class="rd-title">Détail du relief</label>
-            <output id="relief-label" class="rd-value" for="relief-range" aria-live="polite">Équilibré</output>
-          </div>
-          <input id="relief-range" class="rd-range" type="range" min="0" max="3" step="1" value="1" list="relief-steps" aria-valuetext="Équilibré" title="Détail du relief : moins de tuiles fines et un maillage plus lâche à gauche, plus de détail près de la caméra à droite" />
-          <datalist id="relief-steps"><option value="0" label="Économe"></option><option value="1" label="Équilibré"></option><option value="2" label="Détaillé"></option><option value="3" label="Maximal"></option></datalist>
-          <div class="rd-ticks" aria-hidden="true"><span>Économe</span><span>Équilibré</span><span>Détaillé</span><span>Maximal</span></div>
-          <p id="relief-note" class="rd-note"></p>
-        </div>
-        </details>
-        <button id="fauna-open" type="button" aria-haspopup="dialog">Carnet naturaliste <kbd>Maj+N</kbd></button>
-        <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
       </div>
     </aside>
-    <div id="veg-announce" role="status" aria-live="polite" lang="fr" hidden></div>
+    <button id="weather-toggle" type="button" lang="fr" popovertarget="explore-weather">
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 20a5 5 0 1 1 1-10 6 6 0 0 1 11 3 3.5 3.5 0 0 1-1 7Z"/><path d="M3 6a4 4 0 0 1 7-2M15 3l1-2M2 2l1 1"/></svg>
+      Météo
+    </button>
+    <section id="explore-weather" popover="auto" lang="fr" aria-labelledby="meteo-title">
+      <button type="button" class="rg-close" popovertarget="explore-weather" popovertargetaction="hide" aria-label="Fermer la météo">×</button>
+      <div class="hb-head">
+        <span id="meteo-title" class="hb-title">Météo</span>
+        <output id="meteo-value" class="hb-value" aria-live="polite">Du jour</output>
+      </div>
+      <div id="meteo-choices" class="hb-meteo-grid" role="radiogroup" aria-labelledby="meteo-title">
+        <button type="button" class="hb-opt" role="radio" data-meteo="live" aria-checked="true" tabindex="0" title="Météo du jour à l’emplacement de la vue (Open-Meteo), évolution horaire en sortie">Du jour</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="beau-froid" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 24 janv. 2022, 13 h">Beau froid</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="chaud" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 23 août 2023, 13 h">Chaud</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="vent-fort" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 1er févr. 2022, 11 h">Vent fort</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="pluie" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 25 août 2022, 15 h">Pluie</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="neige" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 23 févr. 2023, 12 h">Neige</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="averse-orageuse" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 3 juil. 2025 (série horaire de 48 h)">Averse orageuse d’après-midi · 3 juil. 2025</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="crete-vent-neige" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 29 janv. 2025 (série horaire de 48 h)">Crête : vent et neige · 29 janv. 2025</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="eclaircie-degel" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 7 avr. 2025 (série horaire de 48 h)">Éclaircie matinale et dégel · 7 avr. 2025</button>
+        <button type="button" class="hb-opt" role="radio" data-meteo="pluie-regel" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 23 oct. 2025 (série horaire de 48 h)">Pluie puis regel · 23 oct. 2025</button>
+      </div>
+      <p id="meteo-summary" class="hb-meteo-line" hidden></p>
+      <p id="meteo-source" class="hb-meteo-note" role="status" data-warn="false">Chargement de la météo…</p>
+      <p class="hb-meteo-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></p>
+    </section>
     <div id="load-bar" role="progressbar" aria-label="Chargement du terrain" aria-valuemin="0" aria-valuemax="100" data-visible="true" data-state="start"><span class="lb-fill"></span></div>
     <section id="welcome-card" lang="fr" role="region" aria-labelledby="welcome-title" hidden>
       <button type="button" class="wc-close" data-action="welcome-close" aria-label="Fermer la bienvenue">×</button>

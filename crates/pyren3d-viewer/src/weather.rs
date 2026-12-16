@@ -144,8 +144,6 @@ fn choice_of(key: &str) -> Option<Choice> {
     ScenarioId::from_key(key).map(Choice::Scenario)
 }
 
-const KEYS: [&str; 6] = ["live", "beau-froid", "chaud", "vent-fort", "pluie", "neige"];
-
 /// A shared preview may override the remembered choice for this visit only.
 pub fn wire(document: &Document) -> Choice {
     let choice = web_sys::window()
@@ -177,30 +175,36 @@ pub fn wire(document: &Document) -> Choice {
         });
         let _ = group.add_event_listener_with_callback("click", click.as_ref().unchecked_ref());
         click.forget();
-        let keys = Closure::<dyn FnMut(KeyboardEvent)>::new(|event: KeyboardEvent| {
-            let index = KEYS
+        let choices: Vec<_> = std::iter::once("live")
+            .chain(ScenarioId::EVERY.map(ScenarioId::key))
+            .collect();
+        let keys = Closure::<dyn FnMut(KeyboardEvent)>::new(move |event: KeyboardEvent| {
+            let index = choices
                 .iter()
                 .position(|k| *k == key_of(CURRENT.with(Cell::get)))
                 .unwrap_or(0);
             let next = match event.key().as_str() {
-                "ArrowRight" | "ArrowDown" => (index + 1) % KEYS.len(),
-                "ArrowLeft" | "ArrowUp" => (index + KEYS.len() - 1) % KEYS.len(),
+                "ArrowRight" | "ArrowDown" => (index + 1) % choices.len(),
+                "ArrowLeft" | "ArrowUp" => (index + choices.len() - 1) % choices.len(),
                 "Home" => 0,
-                "End" => KEYS.len() - 1,
+                "End" => choices.len() - 1,
                 _ => return,
             };
             // Keep the arrows from flying the camera.
             event.prevent_default();
             event.stop_propagation();
-            if let Some(c) = choice_of(KEYS[next]) {
+            if let Some(c) = choice_of(choices[next]) {
                 choose(c);
             }
             if let Some(button) = web_sys::window()
                 .and_then(|w| w.document())
                 .and_then(|d| {
-                    d.query_selector(&format!("#meteo-choices [data-meteo=\"{}\"]", KEYS[next]))
-                        .ok()
-                        .flatten()
+                    d.query_selector(&format!(
+                        "#meteo-choices [data-meteo=\"{}\"]",
+                        choices[next]
+                    ))
+                    .ok()
+                    .flatten()
                 })
                 .and_then(|el| el.dyn_into::<HtmlElement>().ok())
             {

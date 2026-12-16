@@ -390,6 +390,13 @@ body:has(
   padding: 14px;
   background: #1b2631;
 }
+.rc-route .rc-daily {
+  display: block;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
 .rc-route b {
   font-size: 15px;
   color: var(--text);
@@ -1082,7 +1089,36 @@ body:has(
   font-size: 14px;
   color: #bfccd7;
   line-height: 1.55;
-  margin: 0 0 18px;
+  margin: 0 0 12px;
+}
+.so-alert #so-impact {
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  border-left: 3px solid #ff955f;
+  border-radius: 0 9px 9px 0;
+  background: #ff955f0d;
+  line-height: 1.45;
+}
+#so-impact span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #ffab7b;
+}
+#so-impact strong {
+  display: block;
+  font-size: 15px;
+  margin: 3px 0;
+}
+#so-impact p {
+  margin: 0;
+  color: #ccd6e0;
+  font-size: 13px;
+}
+.so-alert :is(#so-detail, #so-impact) {
+  overflow-wrap: anywhere;
 }
 .so-metrics {
   padding: 13px 15px;
@@ -1153,6 +1189,20 @@ body:has(
 .so-conditions a {
   color: #acbdcd;
   font-size: 10px;
+}
+@media (max-height: 680px) {
+  .so-alert .so-alert-t,
+  .so-alert .so-effort {
+    margin-top: 10px;
+  }
+  .so-alert .so-metrics,
+  .so-alert #so-impact {
+    padding-block: 8px;
+  }
+  .so-alert .so-guard-b {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
 }
 #course .rc-events-head button[data-do="warning"] {
   display: flex;

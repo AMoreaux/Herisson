@@ -9,8 +9,7 @@
 //!
 //! US-31: « Mettre / Retirer » a layer (30 s standing), the run's layers
 //! and thermal state in the Sac, the isolation bar at the planned effort
-//! (forecast's most demanding hour), the pills « Vous avez froid » and
-//! « Changement de couche ».
+//! (forecast's most demanding hour) and the « Vous avez froid » pill.
 //!
 //! Child module of `app`. The logic is `pyren3d_terrain::physio::{sac,
 //! sac_ui}`; the page side is `crate::sac`. Nothing here is broadcast (US-24).
@@ -330,9 +329,7 @@ impl App {
         self.sac_water_pill(visible);
     }
 
-    /// US-31: « Changement de couche · 25 s » and « Vous avez froid » (before
-    /// the water pill: they outrank « Point d'eau » and « Flasques vides »,
-    /// never low reserves, the reminder, dehydration or a refill).
+    /// The action rail owns the countdown. Defer cold reminders until the change ends.
     fn sac_thermal_pill(&mut self, visible: bool) {
         let active = self.trail_realiste_active();
         let Some(t) = self
@@ -346,8 +343,8 @@ impl App {
             return;
         };
         let state = PillState {
-            change_left_s: t.changing().then_some(t.change_left_s),
-            cold_due: t.cold_message_due(),
+            change_left_s: None,
+            cold_due: !t.changing() && t.cold_message_due(),
         };
         let (pill, consumed) = thermal_pill(&state, ui::pill_text().as_deref());
         if consumed {
@@ -372,12 +369,16 @@ impl App {
             .filter(|_| visible && self.trail_realiste_active())
             .and_then(|rt| {
                 let h = rt.hydration.as_ref()?;
+                // The live HUD already shows the refill. Keep dehydration alerts available.
                 let d = h.deficit();
                 Some(WaterState {
-                    refill_left_s: h.refilling().then_some(h.refill_left_s),
+                    refill_left_s: None,
                     dehydrated: (d > p.hydratation.seuil_deshydratation).then(|| (d, h.cap(p))),
-                    near: near.as_ref().filter(|_| in_reach).map(|n| n.potable),
-                    empty: h.all_empty(),
+                    near: near
+                        .as_ref()
+                        .filter(|_| in_reach && !h.refilling())
+                        .map(|n| n.potable),
+                    empty: !h.refilling() && h.all_empty(),
                     filter: h.has_filter(),
                 })
             });

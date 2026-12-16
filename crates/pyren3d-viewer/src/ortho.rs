@@ -1,34 +1,22 @@
-//! « Habillage » (US-17): Crêtes / Photo / Mélange / Relief, the share slider,
-//! `localStorage`, the PNOA and IGN France credits, and the `window` hooks
-//! `pyren3dSetHabillage(mode, mix?)`, `pyren3dHabillage()` and
-//! `pyren3dOrthoInfo()`.
-//!
-//! Parsing, storage format and the default live in `pyren3d_terrain::ortho`.
-//! Changing the habillage only changes the photo weight in the shader; the
-//! loaded tiles stay.
+//! Landscape style, imagery credits and viewer diagnostics.
 
+use crate::graphics::style;
 use std::cell::{Cell, RefCell};
 
-use pyren3d_terrain::{
-    initial_habillage, Habillage, ATTRIBUTION_IGN_FR, ATTRIBUTION_PNOA, DEFAULT_MIX_PERCENT,
-    HABILLAGE_STORAGE_KEY,
-};
+use pyren3d_terrain::{Habillage, ATTRIBUTION_IGN_FR, ATTRIBUTION_PNOA, HABILLAGE_STORAGE_KEY};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::{Document, Element, Event, HtmlElement, HtmlInputElement, KeyboardEvent};
+use web_sys::{Document, Element, HtmlElement, KeyboardEvent};
 
-const MODES: [&str; 4] = ["cretes", "photo", "mix", "relief"];
+const MODES: [&str; 2] = ["cretes", "photo"];
 
 thread_local! {
     static CURRENT: Cell<Habillage> = const { Cell::new(pyren3d_terrain::DEFAULT_HABILLAGE) };
-    /// Last « Mélange » share, kept while Photo or Relief is selected.
-    static MIX: Cell<u8> = const { Cell::new(DEFAULT_MIX_PERCENT) };
     static REQUEST: Cell<Option<Habillage>> = const { Cell::new(None) };
     static INFO_JSON: RefCell<String> = RefCell::new(String::from("{}"));
     static CREDIT: Cell<Option<bool>> = const { Cell::new(None) };
     static FR_CREDIT: Cell<Option<bool>> = const { Cell::new(None) };
     static HALO: Cell<Option<bool>> = const { Cell::new(None) };
-    static STACK_PX: Cell<i32> = const { Cell::new(0) };
 }
 
 /// What the browser remembers, raw.
@@ -51,7 +39,8 @@ pub fn initial() -> Habillage {
                 _ => None,
             })
         })
-        .unwrap_or_else(|| initial_habillage(read_stored().as_deref()))
+        .or_else(|| read_stored().as_deref().and_then(style))
+        .unwrap_or(Habillage::Cretes)
 }
 
 pub fn compare() {
@@ -87,21 +76,15 @@ pub fn publish_info(json: String) {
 
 fn apply(h: Habillage) {
     CURRENT.with(|c| c.set(h));
-    if let Habillage::Mix(p) = h {
-        MIX.with(|m| m.set(p));
-    }
     REQUEST.with(|r| r.set(Some(h)));
     write_stored(h);
     paint(h);
 }
 
-/// Hooks the segmented control, the slider, and the `window` functions.
+/// Hooks the segmented control and the `window` functions.
 pub fn wire(document: &Document) {
     let h = initial();
     CURRENT.with(|c| c.set(h));
-    if let Habillage::Mix(p) = h {
-        MIX.with(|m| m.set(p));
-    }
     paint(h);
     if let Some(group) = document.get_element_by_id("habillage-modes") {
         let click = Closure::<dyn FnMut(web_sys::MouseEvent)>::new(|event: web_sys::MouseEvent| {
@@ -124,11 +107,7 @@ pub fn wire(document: &Document) {
         let _ = group.add_event_listener_with_callback("click", click.as_ref().unchecked_ref());
         click.forget();
         let keys = Closure::<dyn FnMut(KeyboardEvent)>::new(|event: KeyboardEvent| {
-            let advanced = web_sys::window()
-                .and_then(|w| w.document())
-                .and_then(|d| d.get_element_by_id("graphics-advanced"))
-                .is_some_and(|el| el.has_attribute("open"));
-            let modes = if advanced { &MODES[..] } else { &MODES[..2] };
+            let modes = MODES;
             let index = modes
                 .iter()
                 .position(|m| *m == current().mode())
@@ -150,45 +129,15 @@ pub fn wire(document: &Document) {
         let _ = group.add_event_listener_with_callback("keydown", keys.as_ref().unchecked_ref());
         keys.forget();
     }
-    if let Some(input) = range(document) {
-        let change = Closure::<dyn FnMut(Event)>::new(|event: Event| {
-            let Some(input) = event
-                .target()
-                .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
-            else {
-                return;
-            };
-            if let Ok(value) = input.value().parse::<f64>() {
-                apply(Habillage::Mix(value.round().clamp(0.0, 100.0) as u8));
-            }
-        });
-        let _ = input.add_event_listener_with_callback("input", change.as_ref().unchecked_ref());
-        change.forget();
-        let release = Closure::<dyn FnMut(Event)>::new(|event: Event| {
-            if let Some(html) = event
-                .target()
-                .and_then(|t| t.dyn_into::<HtmlElement>().ok())
-            {
-                let _ = html.blur();
-            }
-        });
-        let _ = input.add_event_listener_with_callback("change", release.as_ref().unchecked_ref());
-        release.forget();
-    }
     let Some(window) = web_sys::window() else {
         return;
     };
-    let set = Closure::<dyn FnMut(JsValue, JsValue) -> bool>::new(|mode: JsValue, mix: JsValue| {
-        let Some(mode) = mode.as_string() else {
+    let set = Closure::<dyn FnMut(JsValue) -> bool>::new(|mode: JsValue| {
+        let Some(h) = mode.as_string().as_deref().and_then(style) else {
             return false;
         };
-        match Habillage::from_hook(&mode, mix.as_f64()) {
-            Some(h) => {
-                apply(h);
-                true
-            }
-            None => false,
-        }
+        apply(h);
+        true
     });
     let _ = js_sys::Reflect::set(&window, &"pyren3dSetHabillage".into(), set.as_ref());
     set.forget();
@@ -201,12 +150,8 @@ pub fn wire(document: &Document) {
 }
 
 fn select_mode(mode: &str) {
-    let h = match mode {
-        "photo" => Habillage::Photo,
-        "relief" => Habillage::Relief,
-        "cretes" => Habillage::Cretes,
-        "mix" => Habillage::Mix(MIX.with(Cell::get)),
-        _ => return,
+    let Some(h) = style(mode) else {
+        return;
     };
     if h != current() {
         apply(h);
@@ -227,35 +172,12 @@ fn focus_mode(mode: &str) {
     }
 }
 
-fn range(document: &Document) -> Option<HtmlInputElement> {
-    document
-        .get_element_by_id("habillage-range")?
-        .dyn_into::<HtmlInputElement>()
-        .ok()
-}
-
-fn label(h: Habillage) -> String {
-    match h {
-        Habillage::Photo => "Photo".into(),
-        Habillage::Relief => "Relief".into(),
-        Habillage::Cretes => "Crêtes".into(),
-        Habillage::Mix(p) => format!("Mélange · {p} %"),
-    }
-}
-
-/// Mirrors the choice into the control (radio states, roving tab stop,
-/// slider and its visibility).
 fn paint(h: Habillage) {
     let Some(document) = web_sys::window().and_then(|w| w.document()) else {
         return;
     };
     if let Some(body) = document.body() {
         let _ = body.set_attribute("data-habillage", h.mode());
-    }
-    if matches!(h, Habillage::Mix(_) | Habillage::Relief) {
-        if let Some(details) = document.get_element_by_id("graphics-advanced") {
-            let _ = details.set_attribute("open", "");
-        }
     }
     if let Ok(buttons) = document.query_selector_all("#habillage-modes [data-mode]") {
         for i in 0..buttons.length() {
@@ -266,18 +188,6 @@ fn paint(h: Habillage) {
             let _ = el.set_attribute("aria-checked", if on { "true" } else { "false" });
             let _ = el.set_attribute("tabindex", if on { "0" } else { "-1" });
         }
-    }
-    if let Some(el) = document.get_element_by_id("habillage-value") {
-        el.set_text_content(Some(&label(h)));
-    }
-    if let Some(el) = document.get_element_by_id("habillage-mix") {
-        set_hidden(&el, !matches!(h, Habillage::Mix(_)));
-    }
-    if let (Some(input), Habillage::Mix(p)) = (range(&document), h) {
-        if input.value() != p.to_string() {
-            input.set_value(&p.to_string());
-        }
-        let _ = input.set_attribute("aria-valuetext", &format!("{p} % photo"));
     }
 }
 
@@ -332,30 +242,6 @@ pub fn sync_halo(on: bool) {
             let _ = el.class_list().toggle_with_force("is-ortho", on);
         }
     }
-}
-
-/// Keeps « Habillage » 8 px above « Détail du relief », whose height
-/// changes with its note.
-pub fn sync_stack() {
-    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
-        return;
-    };
-    let Some(relief) = document
-        .get_element_by_id("relief-detail")
-        .and_then(|el| el.dyn_into::<HtmlElement>().ok())
-    else {
-        return;
-    };
-    let height = relief.offset_height();
-    // Hidden (narrow screens): the panel is hidden as well.
-    if height <= 0 || STACK_PX.with(Cell::get) == height {
-        return;
-    }
-    let Some(panel) = document.get_element_by_id("habillage") else {
-        return;
-    };
-    STACK_PX.with(|c| c.set(height));
-    let _ = panel.set_attribute("style", &format!("--hb-relief-h: {height}px"));
 }
 
 fn set_hidden(el: &Element, hidden: bool) {

@@ -15,7 +15,7 @@ pub const READY_PILL: &str = "Prêt · bougez, Espace ou Y (autoplay) pour parti
 pub const NO_ROUTE_PILL: &str =
     "Choisissez un itinéraire (Découvrir) ou une trace (T) pour l’autoplay";
 pub const PAUSED_PILL: &str = "En pause · Espace pour reprendre";
-pub const ARRIVAL_PILL: &str = "Arrivée · X pour terminer, Espace pour continuer à la main";
+pub const ARRIVAL_PILL: &str = "Fin du parcours automatique";
 pub const UNAVAILABLE_PILL: &str = "Disponible en mode Course";
 pub const INTERRUPTED_PILL: &str = "Dernière sortie interrompue";
 pub const SUNSET_PILL: &str = "Lumière figée, la nuit n’est pas rendue";
@@ -96,14 +96,9 @@ pub fn bar_markup(v: &BarView<'_>) -> String {
         .enumerate()
         .map(|(i, m)| {
             format!(
-                r#"<button type="button" class="so-notch{on}" data-so="mult" data-i="{i}" aria-pressed="{p}" title="{title}">{t}</button>"#,
-                title = if v.auto {
-                    format!("Multiplicateur {}", multiplier_text(*m))
-                } else {
-                    "Autoplay seulement (6.5)".to_string()
-                },
-                on = if v.auto && i == v.mult_index { " is-on" } else { "" },
-                p = v.auto && i == v.mult_index,
+                r#"<button type="button" class="so-notch{on}" data-so="mult" data-i="{i}" aria-pressed="{p}" title="Multiplicateur {t}">{t}</button>"#,
+                on = if i == v.mult_index { " is-on" } else { "" },
+                p = i == v.mult_index,
                 t = multiplier_text(*m),
             )
         })
@@ -148,20 +143,14 @@ pub fn bar_markup(v: &BarView<'_>) -> String {
     let jk_title = if v.auto {
         "J / K : multiplicateur · Y : reprendre la main"
     } else {
-        "Autoplay seulement (6.5) · Y : autoplay"
-    };
-    let time_k = if v.auto {
-        "TEMPS"
-    } else {
-        "TEMPS · autoplay seulement"
+        "Vitesse de simulation · J / K pour ajuster l’effort"
     };
     let toggle = crate::destination::ui::toggle_markup(
         v.auto && v.phase != "prete",
         &multiplier_text(v.multipliers.get(v.mult_index).copied().unwrap_or(1.0)),
     );
     format!(
-        r#"<div class="so-bar" role="group" aria-label="Sortie" data-phase="{phase}" data-auto="{auto}"><div class="so-row">{toggle}<span class="so-badge so-sr" id="so-badge">{badge}</span><span class="so-timer"><span class="so-k">Total</span><span class="so-v" id="so-total">{total}</span></span><span class="so-timer"><span class="so-k">En mouvement</span><span class="so-v" id="so-moving">{moving}</span></span><button type="button" class="so-btn" data-so="pause" id="so-pause" title="Pause · Espace">{pause}</button><span class="so-time" id="so-time"><span class="so-k">{time_k}</span>{jk}<span class="so-notches{dim}" role="group" aria-label="Multiplicateur" title="{jk_title}">{notches}</span></span><button type="button" class="so-btn so-end" data-so="end" title="Terminer · X">Terminer</button></div><div class="so-row so-row2">{route}{progress}<span class="so-scene" id="so-scene">{scene}</span><div class="so-gestion" role="group" aria-label="Gestion en autoplay">Décisions<button type="button" data-so="gestion" data-v="auto" aria-pressed="{ga}" title="Le coureur gère son sac et s’arrête en cas d’alerte">Auto</button><button type="button" data-so="gestion" data-v="demander" aria-pressed="{gd}" title="Valider chaque action du coureur">Me demander</button></div></div>{DEST_SLOT}</div>"#,
-        dim = if v.auto { "" } else { " is-dim" },
+        r#"<div class="so-bar" role="group" aria-label="Sortie" data-phase="{phase}" data-auto="{auto}"><div class="so-row">{toggle}<span class="so-badge so-sr" id="so-badge">{badge}</span><span class="so-timer"><span class="so-k">Total</span><span class="so-v" id="so-total">{total}</span></span><span class="so-timer"><span class="so-k">En mouvement</span><span class="so-v" id="so-moving">{moving}</span></span><button type="button" class="so-btn" data-so="pause" id="so-pause" title="Pause · Espace">{pause}</button><span class="so-time" id="so-time"><span class="so-k">TEMPS</span>{jk}<span class="so-notches" role="group" aria-label="Multiplicateur" title="{jk_title}">{notches}</span></span><button type="button" class="so-btn so-end" data-so="end" title="Terminer · X">Terminer</button></div><div class="so-row so-row2">{route}{progress}<span class="so-scene" id="so-scene">{scene}</span><div class="so-gestion" role="group" aria-label="Gestion en autoplay">Décisions<button type="button" data-so="gestion" data-v="auto" aria-pressed="{ga}" title="Le coureur gère son sac et s’arrête en cas d’alerte">Auto</button><button type="button" data-so="gestion" data-v="demander" aria-pressed="{gd}" title="Valider chaque action du coureur">Me demander</button></div></div>{DEST_SLOT}</div>"#,
         phase = v.phase,
         auto = v.auto,
         badge = badge(v),
@@ -196,6 +185,8 @@ pub fn effort_bounds(s: &super::sim::Sortie, zone: u8) -> String {
     format!("{:.0}–{:.0} bpm", hr(b[z - 1]), hr(b[z]))
 }
 
+mod decision;
+
 pub fn alert_markup(kind: AlertKind, at_s: u32) -> String {
     decision_markup(kind, at_s, None)
 }
@@ -204,58 +195,13 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
     use crate::physio::realiste_ui::zone_label;
     use AlertKind::*;
     let blocked = matches!(kind, GearMissing { in_sac: false, .. });
-    let layer = |index: usize| run.and_then(|r| r.rt.thermal.as_ref()?.layers.get(index));
-    let (category, title, detail) = match kind {
-        AskEat { item } => {
-            let food = run.and_then(|r| r.rt.fuel.stock.get(item));
-            let detail = food.map(|f| format!("{} · {} g de glucides. L’absorption est progressive.",
-                f.nom, comma(f.glucides_g,1))).unwrap_or_default();
-            ("Alimentation", "Prendre une portion ?", detail)
-        }
-        AskDrink => {
-            let ml = run.map_or(0.,|r|{
-                let sip = r.rt.engine.params.hydratation.gorgee_ml;
-                let left = r.rt.hydration.as_ref().map_or(0.,|h| h.water_left_l()*1000.);
-                (((r.loss_since_drink_l()*1000.+1e-8)/sip).floor()*sip).min(left)
-            });
-            ("Hydratation","Boire maintenant ?",format!("Prendre {ml:.0} ml en fonction des pertes estimées depuis la dernière prise."))
-        }
-        AskShell { index } => {
-            let text=layer(index).map(|l|format!("Les précipitations commencent. {} protège les autres couches, mais peut te donner chaud.", l.nom)).unwrap_or_default();
-            ("Météo","Enfiler une couche imperméable ?",text)
-        }
-        AskLayer { index,worn } => {
-            let (question,state)=if worn { ("Ajouter une couche ?","Froid") } else { ("Retirer une couche ?","Chaleur") };
-            let text=layer(index).map(|l| format!("{} · 30 s à l’arrêt. {state} depuis 5 min.",l.nom)).unwrap_or_default();
-            ("Confort thermique",question,text)
-        }
-        Sunset => ("Luminosité","Fin de journée","À partir d’une heure avant le coucher du soleil, l’éclairage reste fixe dans la simulation.".into()),
-        AskRefill{..} => ("Point d’eau","Remplir les flasques ?", "Le temps de remplissage compte dans le chrono.".into()),
-        NonPotable{..} => ("Point d’eau","Potabilité non confirmée","Le modèle ne garantit pas la qualité de cette eau.".into()),
-        FlasksEmpty => ("Hydratation","Flasques vides","Aucune eau à boire avant le prochain remplissage. Tu peux réduire l’effort.".into()),
-        Dehydrated => ("Hydratation","Déficit hydrique au-delà de 2 %","Dans la simulation, l’intensité maximale diminue. Ajuste ta cible ou reprends la main.".into()),
-        LowReserves => ("Énergie","Réserves à 25 % ou moins","Le plafond d’intensité diminue. Ajuste ta cible ou reprends la main pour gérer le sac.".into()),
-        SacEmpty => ("Alimentation","Plus de vivres dans le sac","Le moteur continue à puiser dans tes réserves. Tu peux adapter ton effort.".into()),
-        NoPlan => ("Alimentation","45 min sans apport","Aucun plan actif. Reprends la main pour gérer tes portions.".into()),
-        SouffleTwice => ("Effort","Souffle épuisé deux fois","Deux épuisements en 10 min. Baisse l’intensité ou conserve ta cible.".into()),
-        ColdNoLayer => ("Température","Froid persistant","Aucune couche supplémentaire dans le sac. La récupération du souffle ralentit.".into()),
-        GearMissing{in_sac,..} => {
-            let cause = run.and_then(|r| r.gear_block.map(|b| b.detail(r.rt.gear.as_ref())))
-                .unwrap_or_else(|| alert_question(kind).into());
-            if in_sac {
-                ("Terrain","Équiper le matériel ?",format!("{cause} · Le chrono avance pendant l’arrêt."))
-            } else {
-                ("Terrain","Passage bloqué",format!("{cause}. Choisis un autre passage en manuel ou termine la sortie."))
-            }
-        }
-        GroundFreezes{in_sac} => {
-            let text = if in_sac {"Les crampons sont dans le sac. Les mettre prend 2 min."} else {"Pas de crampons dans le sac. Certains passages peuvent devenir impraticables."};
-            ("Météo","Le sol gèle",text.into())
-        }
-        Storm{in_min} => ("Météo","Orage annoncé",format!("Dans {in_min} min selon la prévision. La simulation ne modélise pas la foudre.")),
-        AskRefuge{..}|RefugeClosed{..}|RefugeUnverified{..} => ("Refuge",alert_question(kind),"Les arrêts sont inclus dans le temps de course.".into()),
-        _ => ("Parcours",alert_question(kind),"Vérifie la suite de ton parcours avant de reprendre.".into()),
-    };
+    let decision::Decision {
+        category,
+        title,
+        cause,
+        impact,
+        explanation,
+    } = decision::describe(kind, run);
     let mut stats = String::new();
     let mut intensity = String::new();
     let mut distance = String::new();
@@ -317,11 +263,13 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
         )
     };
     format!(
-        r#"<div class="so-alert" role="alertdialog" aria-modal="true" aria-labelledby="so-alert-t" aria-describedby="so-detail" data-kind="{}"><div class="so-alert-k"><b>{category}</b><span>En pause · {}{distance}</span></div><h2 class="so-alert-t" id="so-alert-t">{}</h2><p id="so-detail">{}</p>{meteo}{stats}{intensity}<div class="so-guard-b">{options}</div></div>"#,
+        r#"<div class="so-alert" role="alertdialog" aria-modal="true" aria-labelledby="so-alert-t" aria-describedby="so-detail so-impact" data-kind="{}"><div class="so-alert-k"><b>{category}</b><span>En pause · {}{distance}</span></div><h2 class="so-alert-t" id="so-alert-t">{}</h2><p id="so-detail">{}</p><div id="so-impact"><span>Impact</span><strong>{}</strong><p>{}</p></div>{meteo}{stats}{intensity}<div class="so-guard-b">{options}</div></div>"#,
         kind.key(),
         hms(at_s),
         esc(title),
-        esc(&detail)
+        esc(&cause),
+        esc(&impact),
+        esc(&explanation)
     )
 }
 
@@ -1186,13 +1134,14 @@ mod tests {
         );
         assert!(html.contains("Heure simulée 13:42"));
         assert!(html.contains("J / K : multiplicateur"));
-        assert_eq!(
-            badge(&BarView {
-                auto: false,
-                ..v.clone()
-            }),
-            "MANUEL"
-        );
+        let manual = BarView {
+            auto: false,
+            ..v.clone()
+        };
+        assert_eq!(badge(&manual), "MANUEL");
+        let manual_html = bar_markup(&manual);
+        assert!(manual_html.contains(r#"aria-pressed="true" title="Multiplicateur ×20""#));
+        assert!(!manual_html.contains("autoplay seulement"));
         assert_eq!(
             guard_text(5_560),
             "Sortie en cours — 1:32:40. Quitter termine la sortie."

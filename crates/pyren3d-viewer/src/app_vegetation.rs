@@ -9,7 +9,7 @@
 //! picking and to « Voler jusqu'ici » (both read the heightmap only).
 //!
 //! The placement rules are `pyren3d_terrain::vegetation`; the pipeline is
-//! `vegetation_gpu`; the switch and the hooks are `vegetation`.
+//! `vegetation_gpu`; the density and the hooks are `vegetation`.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -520,7 +520,6 @@ impl App {
                 self.vegetation.released = true;
             }
             self.vegetation.regulator.reset();
-            page::paint_note(false);
             self.publish_vegetation(settings, height, false);
             return;
         }
@@ -549,7 +548,6 @@ impl App {
             state.regulator.step(),
             state.regulator.p90(),
         );
-        page::paint_note(state.regulator.simplified());
         let deg = state.regulator.degradation();
         let lod = lod_distances(self.mode, state.range.range_m(), &deg);
         let lod_changed = state.lod != Some(lod);

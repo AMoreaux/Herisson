@@ -82,7 +82,16 @@ function forecastLine(route, weather) {
     </div>`;
 }
 
-function hero({ route: r, day, weather }) {
+export function courseForHash(routes, hash, todayId) {
+  const [page, id] = canonicalHash(hash).split("/");
+  if (page !== "#course" || !id || ["custom", "from"].includes(id)) return null;
+  const selection = routeSelection(id, routes);
+  if (!selection) return { invalid: true };
+  const loop = routes.find((r) => r.id === id);
+  return loop ? { ...selection, id, name: loop.name, daily: id === todayId } : selection;
+}
+
+export function hero({ route: r, day, weather }) {
   return `<main class="hm-hero">
     <div class="hm-info">
       <div class="hm-today">${dateLabel(new Date(day))}</div>
@@ -225,6 +234,8 @@ export async function mountHome(mobile, loadViewer) {
   const daily = dailyRotation(routes, grid);
   const filters = { start: "", kind: "", query: "", page: 0 };
   let catalogueScroll = 0, todayId;
+  // Resolve the link when the planner opens, independent of hashchange listener order.
+  root.courseForHash = (hash) => courseForHash(routes, hash, todayId);
   let destroy,
     displayedDay,
     route,
@@ -256,10 +267,6 @@ export async function mountHome(mobile, loadViewer) {
     }
     const featured = routes.find((r) => r.id === id);
     displayedDay = null;
-    // The planner reads this on first import as well as on later hash changes.
-    root.featured = hash.startsWith("#course/") && id && !["custom", "from"].includes(id)
-      ? routeSelection(id, routes) ?? { invalid: true }
-      : null;
     document.body.classList.toggle("home-mode", !viewer);
     viewport.toggleAttribute("data-home", !viewer);
     root.hidden = viewer;

@@ -1,4 +1,4 @@
-//! The accumulator loop (D32-4) and the autoplay multipliers.
+//! The accumulator loop (D32-4) and the solo simulation multipliers.
 //!
 //! Each frame, the simulated time due (real time of the frame, clamped to
 //! 0,1 s, × the multiplier) is consumed by whole 1 s steps, at most 3 per
@@ -16,6 +16,8 @@ use crate::physio::params::Sortie as SParams;
 /// What a frame plays.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FrameSteps {
+    /// Fraction of a simulated second already travelled before this frame.
+    start_alpha: f64,
     /// Whole 1 s steps to play now.
     pub steps: u32,
     /// Simulated seconds dropped this frame.
@@ -30,6 +32,19 @@ pub struct FrameSteps {
 pub struct Accumulator {
     owed_s: f64,
     saturated_s: f64,
+}
+
+impl FrameSteps {
+    /// Move up to each 1 Hz tick before sampling the manual runner, then
+    /// move the remainder. Dropped seconds never become extra distance.
+    pub fn manual_intervals(self) -> impl Iterator<Item = (f64, bool)> {
+        (0..=self.steps).filter_map(move |i| {
+            let tick = i < self.steps;
+            let start = if i == 0 { self.start_alpha } else { 0. };
+            let end = if tick { 1. } else { self.alpha };
+            (end > start).then_some((end - start, tick))
+        })
+    }
 }
 
 impl Accumulator {
@@ -52,6 +67,7 @@ impl Accumulator {
             0.0
         };
         let clamped = real.min(p.image_max_s);
+        let start_alpha = self.owed_s;
         self.owed_s += clamped * multiplier.max(0.0);
         let due = self.owed_s.floor();
         let max = f64::from(p.pas_max_par_image);
@@ -75,6 +91,7 @@ impl Accumulator {
             self.saturated_s = 0.0;
         }
         FrameSteps {
+            start_alpha,
             steps: steps as u32,
             dropped_s: dropped,
             fallback,
@@ -155,6 +172,39 @@ mod tests {
             steps += f.steps;
         }
         assert!((9..=10).contains(&steps), "{steps}");
+    }
+
+    #[test]
+    fn manual_motion_reaches_each_tick_at_the_same_distance_at_every_speed() {
+        for &speed in &sp().multiplicateurs {
+            let mut clock = Accumulator::default();
+            let mut distance = 0.;
+            let mut ticks = 0;
+            for _ in 0..(2000. / speed) as usize {
+                let frame = clock.frame(sp(), 0.05, speed, false);
+                for (dt, tick) in frame.manual_intervals() {
+                    distance += 3. * dt;
+                    if tick {
+                        ticks += 1;
+                        assert!((distance - 3. * f64::from(ticks)).abs() < 1e-8);
+                    }
+                }
+            }
+            assert!((distance - 300.).abs() < 1e-8);
+            assert!((99..=100).contains(&ticks));
+        }
+    }
+
+    #[test]
+    fn manual_speed_change_keeps_fraction_and_skips_dropped_time() {
+        let mut clock = Accumulator::default();
+        clock.frame(sp(), 0.05, 5., false);
+        let frame = clock.frame(sp(), 0.1, 50., false);
+        assert_eq!(frame.dropped_s, 2.);
+        assert_eq!(
+            frame.manual_intervals().collect::<Vec<_>>(),
+            [(0.75, true), (1., true), (1., true), (0.25, false)]
+        );
     }
 
     #[test]

@@ -5,6 +5,7 @@ const paths = {
   more: "M4 12h1m6 0h1m6 0h1",
   heart: "M12 21 3 12C-2 4 8 1 12 7c4-6 14-3 9 5Z",
   pulse: "M2 12h5l3-9 4 18 3-9h5",
+  thermometer: "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 10v8m6-12h2m-2 4h2",
   bolt: "M14 2 4 14h7l-1 8 10-13h-7z",
   ridge: "M1 19 9 5l5 8 3-5 6 11ZM6 10l3 2 3-2",
   arrow: "m6 9 6 6 6-6",
@@ -114,18 +115,198 @@ function graph(route, cursor, large = false) {
  <circle r="${large ? 5 : 3.5}" cx="${mark}" cy="${y(here[1])}" stroke="#fff" stroke-width="1.5" fill="#ff803b"/></svg>`;
 }
 
+const clothing = {
+  maillot_court: ["T-shirt", "tee"],
+  maillot_long: ["Maillot", "shirt"],
+  short: ["Short", "short"],
+  collant: ["Collant", "tights"],
+  pantalon: ["Pantalon", "pants"],
+  polaire: ["Polaire", "fleece"],
+  veste: ["Veste", "layer"],
+  veste_isolante: ["Doudoune", "down"],
+  autre: ["Couche", "shirt"],
+};
+const equipment = {
+  crampons: ["6", "Crampons"],
+  batons: ["7", "Bâtons"],
+  piolet: ["8", "Piolet"],
+};
+const sleeves = `<path fill="currentColor" d="m11 4 5 3 5-3 6 4 4 17-5 1-4-12 1 15H9l1-15-4 12-5-1L5 8z"/>`;
+const quickArt = {
+  water: `<path fill="currentColor" d="M16 2C13 8 6 14 6 20a10 10 0 0 0 20 0c0-6-7-12-10-18Z"/>
+    <path d="M10 19q0 5 5 6" stroke="white" stroke-width="2.4"/>`,
+  food: `<g transform="rotate(32 16 16)" fill="currentColor">
+    <path d="M9 2h14l-2 4H11zM11 8h10l2 17H9zM9 27h14v3H9z"/>
+    <path fill="#673414" d="m17 9-5 8h3l-1 6 6-9h-4z"/></g>`,
+  layer: `<path fill="currentColor" d="m11 5 2-3h6l2 3 6 3 4 16-5 2-4-12 1 15H9l1-15-4 12-5-2L5 8z"/>
+    <path stroke="#124637" stroke-width="1.8" d="m11 5 5 4 5-4M16 9v20m-6-6 3-3m9 3-3-3"/>`,
+  tee: `<path fill="currentColor" d="m11 4 5 3 5-3 6 3 4 8-6 3-2-4v15H9V14l-2 4-6-3 4-8z"/>`,
+  shirt: sleeves,
+  fleece: sleeves + `<path d="M11 3h10v5H11z" fill="currentColor"/><path stroke="#124637" stroke-width="2" d="M16 5v10m2-3h4"/>`,
+  down: sleeves + `<path stroke="#124637" stroke-width="1.6" d="M16 7v22M9 12h14M9 17h14M9 22h14M9 27h14M4 13l5 1m-6 4 5 1m15-5 5-1m-4 6 5-1"/>`,
+  short: `<path fill="currentColor" d="M8 5h16l4 21H18l-2-9-2 9H4z"/><path d="M8 9h16" stroke="#15404a" stroke-width="2"/>`,
+  tights: `<path fill="currentColor" d="M9 3h14l1 11-2 16h-5l-1-18-1 18h-5L8 14z"/>`,
+  pants: `<path fill="currentColor" d="M8 3h16l3 27h-9l-2-17-2 17H5z"/><path d="M8 7h16M8 18h5m6 0h5" stroke="#15404a" stroke-width="2"/>`,
+  batons: `<g stroke="currentColor" stroke-linecap="round"><path stroke-width="2" d="m8 4 14 26M24 4 10 30m-2-6 6 3m4 0 6-3"/><path stroke-width="4" d="m7 3 3 6m15-6-3 6"/></g>`,
+  piolet: `<path fill="currentColor" d="M4 4q12-4 24 6l-2 6-6-6-6 17-4 4 1-6 6-17Q10 5 2 7z"/><path d="m12 22 4 1" stroke="#443057" stroke-width="2"/>`,
+  crampons: `<path fill="currentColor" d="M4 5h10l2 7 6 4 6 1 2 5H3zM2 24h28l-3 6-2-4h-5l-2 4-2-4H9l-2 4-2-4H2Z"/>
+    <path stroke="#40345f" stroke-width="2" d="m10 11 5-2m-4 6 6-3m-2 6 6-4M4 19h7"/>`,
+};
+function quickBar() {
+  return `<div id="rh-quick" role="group" aria-label="Actions rapides" hidden>
+    ${press("follow", '<span></span>Auto', 'id="rh-follow" hidden')}
+    <div id="rh-slots"></div>
+  </div>`;
+}
+
+function quickButton(id, slot) {
+  const key = slot.key ? `<kbd>${slot.key}</kbd>` : "";
+  return press(
+    "quick:" + id,
+    `${key}<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[slot.art]}</svg><span></span>`,
+    `id="rh-quick-${id}" data-kind="${slot.kind}"` + (slot.key ? ` aria-keyshortcuts="${slot.key}"` : ""),
+  );
+}
+
+export function followAction(s) {
+  if (!s.free || !s.canFollow || s.finished || s.discovery) return null;
+  if (!s.auto || s.ready) return { control: "autoplay", label: "Suivre le tracé en automatique", icon: "play" };
+  return s.paused
+    ? { control: "pause", label: "Reprendre la course en automatique", icon: "play" }
+    : { control: "pause", label: "Mettre la course en pause", icon: "pause" };
+}
+
+export function quickActions(s, buttons) {
+  if (!s.free || s.finished || s.ready || !s.quick) return {};
+  const { water, food, layers = [], gear = [], busy } = s.quick;
+  const stop = buttons.find(b => b.progress != null);
+  const blocked = s.paused ? "Reprends la course pour agir" : busy || stop ? "Action en cours" : "";
+  const actions = {};
+  function add(id, item, { kind = id, key, badge, label, art = kind, reason }) {
+    const active = kind === "layer" ? stop?.key === "vetement" && item.changing : stop?.key === kind;
+    const progress = active ? stop.progress : null;
+    actions[id] = {
+      kind, key, art, progress, index: item?.index ?? 0, worn: !!item?.worn,
+      badge: progress != null ? num(progress * 100) + " %" : badge,
+      label: blocked && item ? `${item.name || badge} · ${blocked}` : reason || label,
+      enabled: !!item && !blocked && !reason,
+    };
+  }
+  if (water || s.capacity) {
+    const volume = s.water < 0.1 ? num(s.water * 1000) + " ml" : num(s.water, 2) + " L";
+    add("water", water, {
+      key: "3", badge: water ? volume : "Vide",
+      label: water ? "Boire " + num(water.sip) + " ml" : "Flasques vides",
+    });
+  }
+  if (food || s.quick.hasFood) {
+    add("food", food, {
+      key: "4", badge: food ? "×" + food.count : "Vide",
+      label: food ? `Manger · ${food.name} · ${num(food.g)} g de glucides` : "Aucune portion dans le sac",
+    });
+  }
+  function garment(item, key) {
+    const [badge, art] = clothing[item.type] || clothing.autre;
+    const label = `${item.worn ? "Retirer" : "Mettre"} · ${item.name} · arrêt ${num(s.quick.change)} s`;
+    add("layer-" + item.index, item, { kind: "layer", key, badge, label, art });
+  }
+  if (layers.length) garment(layers[0], "5");
+  for (const [kind, [key, badge]] of Object.entries(equipment)) {
+    const item = gear.find(g => g.key === kind);
+    if (!item) continue;
+    const action = buttons.find(b => b.key === kind);
+    let reason = action?.enabled ? "" : action?.state || "Indisponible";
+    if (kind === "batons" && !item.worn) {
+      if (item.hands) reason = "Passage technique · mains libres";
+      else if (gear.some(g => g.key === "piolet" && g.worn)) reason = "Range le piolet pour sortir les bâtons";
+    }
+    const label = [action?.label, item.name, action?.state].filter(Boolean).join(" · ");
+    add(kind, item, { key, badge, label, reason: reason && badge + " · " + reason });
+  }
+  layers.slice(1).forEach((item, i) => garment(item, "90"[i]));
+  return actions;
+}
+
+const loads = [
+  ["cardio", "Cardio"],
+  ["legs", "Jambes"],
+  ["arms", "Bras"],
+  ["mental", "Mental"],
+  ["gut", "Digestion"],
+  ["thermal", "Thermique"],
+];
+const pct = (n, d = 0) => num(n * 100, d) + " %";
+const fatigueSources = loads.filter(([key]) => key !== "thermal");
+
+const gauges = [
+  ["hydration", "drop", "Hydratation", "Marge avant le seuil de déshydratation du simulateur. L’eau bue agit au fil de son absorption."],
+  ["carbs", "bolt", "Glucides", "Glycogène restant. Après digestion, les glucides consommés ralentissent la baisse de la réserve."],
+  ["thermal", "thermometer", "Thermique", "La barre indique ton confort thermique. Les degrés indiquent la température de l’air. Ajuste tes couches si tu as froid ou chaud."],
+  ["freshness", "pulse", "Fraîcheur", "La fatigue la plus élevée détermine ta fraîcheur. Ralentis pour récupérer. Le confort thermique a sa propre jauge."],
+];
+
+function gaugePanel() {
+  return `<section id="rh-gauges" aria-label="État du coureur">
+    ${gauges.map(([key, symbol, label, hint]) =>
+      `<div id="rh-gauge-${key}" title="${hint}">
+        ${icon(symbol)}
+        <div class="rh-gauge-caption">${label}<small id="rh-${key}-note"></small><b id="rh-${key}-value"></b></div>
+        <div class="rh-gauge-track" role="meter" aria-label="${label}" aria-description="${hint}" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      </div>`).join("")}
+  </section>`;
+}
+
+// All four gauges show remaining capacity. Ingested amounts stay separate
+// until the simulation absorbs them. The pack itself has its own counters.
+export function gaugeReadings(s) {
+  const { fatigue, comfort } = s;
+  const [key, name] = fatigueSources.reduce((a, b) => fatigue[a[0]] >= fatigue[b[0]] ? a : b);
+  const air = s.weather?.temp;
+  return {
+    hydration: {
+      level: s.hydrationLimit > 0 ? Math.max(0, 1 - s.deficit / s.hydrationLimit) : null,
+      note: s.absorbing >= 0.001 ? num(s.absorbing * 1000) + " ml à absorber" : "",
+    },
+    carbs: {
+      level: s.energy,
+      note: s.digesting >= 0.5 ? num(s.digesting) + " g à digérer" : "",
+    },
+    thermal: {
+      level: comfort || air != null ? 1 - fatigue.thermal : null,
+      note: [comfortLabels[comfort], air != null && num(air, 1) + " °C"].filter(Boolean).join(" · "),
+    },
+    freshness: { level: 1 - fatigue[key], note: fatigue[key] >= 0.005 ? name : "" },
+  };
+}
+
+function paintGauges(readings) {
+  for (const [key, { level, note }] of Object.entries(readings)) {
+    const gauge = by("rh-gauge-" + key);
+    const track = gauge.lastElementChild;
+    const percent = level == null ? null : Math.max(0, Math.min(100, level * 100));
+    const label = percent == null ? "Indispo." : num(percent) + " %";
+    set("rh-" + key + "-value", label);
+    set("rh-" + key + "-note", note);
+    track.hidden = percent == null;
+    gauge.classList.toggle("rh-low", percent != null && percent <= 20);
+    if (percent == null) continue;
+    track.setAttribute("aria-valuenow", percent.toFixed(1));
+    track.setAttribute("aria-valuetext", [label, note].filter(Boolean).join(" · "));
+    track.firstElementChild.style.width = percent + "%";
+  }
+}
+
 const markup = () => `
   <section class="rh-route rh-glass" aria-label="Parcours">
   <nav class="rh-modes" aria-label="Mode Trail">
     ${press("libre", icon("ridge") + "Découverte", 'id="rh-libre" title="Explorer librement, sans fatigue"')}
     ${press("realiste", icon("flag") + "Course", 'id="rh-realiste" title="Courir avec son profil et gérer son effort"')}
   </nav>
-  ${press("route",icon("trail")+'<span id="rh-route-label">Parcours</span>'+icon("arrow"),'id="rh-route" aria-label="Parcours et destination" title="Parcours et destination" aria-controls="rh-route-info" aria-expanded="false"')}
+  ${press("route",icon("trail")+'<span id="rh-route-label">Parcours</span>'+icon("arrow"),'id="rh-route" aria-label="Parcours" title="Parcours" aria-controls="rh-route-info" aria-expanded="false"')}
   <div id="rh-route-info" hidden>
   <header>${icon("trail")}<strong id="rh-name"></strong></header>
-  <p id="rh-destination-note" hidden></p><div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div>
+  <div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div>
   <div id="rh-eta" class="rh-between" hidden><span>Arrivée estimée</span><b id="rh-eta-time"></b></div>
-  ${press("destination", icon("pin") + '<span id="rh-dest-label"></span>', 'id="rh-destination"')}
   ${press("prepare", icon("flag") + "Préparer une course", 'id="rh-prepare"')}
   </div></section>
   <div class="rh-clock rh-glass">
@@ -141,11 +322,13 @@ const markup = () => `
     <div id="rh-conditions" hidden>
       <span>${icon("wind")} Vent <b id="rh-wind"></b></span>
       <small id="rh-condition"></small>
+      <button type="button" class="rh-discovery" popovertarget="explore-weather">Modifier la météo</button>
       <a target="_blank" rel="noopener" href="https://open-meteo.com/">Open-Meteo · CC BY 4.0</a>
     </div>
   </section>
   <aside id="rh-near" hidden>${press("bag", icon("pin") + '<span id="rh-next"></span>' + icon("next"))}</aside>
   <div class="rh-stats rh-glass">
+    ${gaugePanel()}
     ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span>Mesures'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
     <section id="rh-stats-info" hidden aria-label="Mesures en direct">
     <div class="rh-health rh-discovery" aria-label="Mesures du parcours">
@@ -162,8 +345,9 @@ const markup = () => `
   </div>
   <div class="rh-health rh-course" aria-label="État du coureur">
   <div>${icon("heart")}<b id="rh-hr"></b><span>bpm</span><strong id="rh-zone"></strong></div>
-  <div>${icon("bolt")}<span>Énergie</span><b id="rh-energy"></b></div>
-  <div>${icon("drop")}<span>Eau</span><b id="rh-water"></b></div>
+  <div><span>Déficit hydrique</span><b id="rh-deficit"></b></div>
+  <div><span>Fatigue</span><b id="rh-fatigue"></b></div>
+  <div><span>Sac</span><b id="rh-stock-now"></b></div>
   ${press("athlete", icon("user") + " Fiche athlète " + icon("next"), 'id="rh-athlete" aria-controls="rh-runner" aria-expanded="false"')}
   </div>
   <div class="rh-course rh-travel">
@@ -171,19 +355,21 @@ const markup = () => `
     <div class="rh-between rh-compact-distance"><small>Distance</small><b id="rh-run-distance"></b></div>
     <div class="rh-between"><small>En mouvement</small><b id="rh-moving"></b></div>
     <div class="rh-between"><small title="Ralentis pour reconstituer la réserve. La récupération dépend de la fatigue et de l’intensité.">Réserve intense</small><b id="rh-breath"></b></div>
-    <small id="rh-body"></small>
     <div class="rh-between"><small>Altitude</small><b id="rh-location"></b></div>
     <small id="rh-ground"></small>
     <small id="rh-equipment"></small>
   </div>
   </section></div>
-  <section class="rh-effort rh-glass rh-course">
+  <div class="rh-controls rh-course">
+  <section class="rh-effort rh-glass">
   <div class="rh-between"><label for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace"></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité de course")}
   <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
   <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
   <span class="rh-meter" id="rh-meter" role="meter" aria-label="Effort réel" aria-valuemin="0" aria-valuemax="100"><span></span></span></button>
   <div id="rh-limit" role="status" hidden></div></section>
+  ${quickBar()}
+  </div>
   <nav class="rh-tools" aria-label="Actions Trail">
   ${press("plan", icon("pulse") + "Stratégie", 'id="rh-plan" title="Stratégie · Tab"')}
   ${press("bag", icon("bag") + "Sac", 'id="rh-bag" title="Sac · B ou O" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
@@ -192,13 +378,13 @@ const markup = () => `
   <div id="rh-options" class="rh-pop rh-glass" hidden>
   <small class="rh-course">Décisions en course</small>
   <div class="rh-course">${press("auto", "Auto")}${press("ask", "Me demander")}</div>
-  ${press("pilot", "", 'id="rh-pilot"')}
+  ${press("pilot", "Passer en manuel · Y", 'id="rh-pilot"')}
   ${press("camera", "Changer de caméra · C")}
   ${press("online", "Courir ensemble · P")}
   ${press("snap", "", 'id="rh-course-snap" class="rh-course"')}
   ${press("last", "Dernière sortie", 'id="rh-last"')}
   ${press("search", "Rechercher un lieu · /")}
-  ${press("cancel-dest", "Annuler la destination", 'id="rh-cancel-dest"')}
+
   ${press("rejeu", "Rejouer une trace", 'id="rh-replay"')}
   ${press("vol", "Retour en vol · R", 'class="rh-course"')}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
@@ -327,7 +513,7 @@ export function packRows(pack, actions) {
           forecast,
           "layer",
           l.index,
-          `${worn ? "Retirer" : "Mettre"} · ${pack.change} s`,
+          (worn ? "Retirer" : "Mettre") + (pack.busy ? "" : ` · ${pack.change} s`),
           pack.busy,
         );
       }),
@@ -419,8 +605,9 @@ function init() {
   root.innerHTML = markup() + `
     <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
+    ${press("stop-walk", icon("pin") + '<span id="rh-walk-left"></span>' + icon("close"), 'id="rh-stop-walk" class="rh-discovery" hidden title="Arrêter le déplacement · Échap" aria-keyshortcuts="Escape"')}
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
-    <div id="rh-keys">↑ Avancer · ← → Tourner · Glisser pour diriger · Maj Courir · R Survol</div>`;
+    <div id="rh-keys">Clic pour suivre les sentiers · Glisser pour regarder · Maj pour accélérer · R Survol</div>`;
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
     if (menu) panel();
@@ -458,12 +645,62 @@ function init() {
   function packActions() {
     return JSON.parse(window.pyren3dActionsInfo?.() || "{}").buttons || [];
   }
+  let slotLayout = "";
+  function paintQuick(s, buttons) {
+    const bar = by("rh-quick");
+    const follow = followAction(s);
+    const slots = Object.entries(quickActions(s, buttons));
+    bar.hidden = !follow && !slots.length;
+    if (bar.hidden) return;
+    const auto = by("rh-follow");
+    auto.hidden = !follow;
+    if (follow && auto.getAttribute("aria-label") !== follow.label) {
+      auto.setAttribute("aria-label", follow.label);
+      auto.firstElementChild.innerHTML = icon(follow.icon);
+    }
+    // Keep focus and pointer capture through the frequent state refreshes.
+    const layout = slots.map(([id, slot]) => id + slot.art).join("/");
+    if (layout !== slotLayout) {
+      by("rh-slots").innerHTML = slots.map(([id, slot]) => quickButton(id, slot)).join("");
+      slotLayout = layout;
+    }
+    for (const [id, slot] of slots) {
+      const button = by("rh-quick-" + id);
+      if (button.getAttribute("aria-label") !== slot.label) button.setAttribute("aria-label", slot.label);
+      if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
+      button.toggleAttribute("disabled", !slot.enabled);
+      if (slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
+        button.ariaPressed = String(slot.worn);
+      }
+      button.classList.toggle("rh-changing", slot.progress != null);
+      if (slot.progress != null) button.style.setProperty("--done", slot.progress * 100 + "%");
+    }
+  }
+
+  function runQuick(action) {
+    if (dialog.open || by("rh-quick").hidden || raceMenuBlocked(live.free)) return;
+    if (action === "follow") {
+      const follow = followAction(live);
+      if (follow) control(follow.control);
+      return;
+    }
+    const slot = quickActions(live, packActions())[action.slice("quick:".length)];
+    if (!slot?.enabled) return;
+    const reply = call("use", undefined, { kind: slot.kind, index: slot.index });
+    if (reply.error) {
+      panel("bag");
+      paintPack(reply.error);
+    }
+    tick();
+  }
   function paintPack(error) {
     const p = call("pack");
     if (p.error) return;
     const buttons = packActions();
     const actions = Object.fromEntries(buttons.map(b => [b.key, {
-      label:b.label, detail:b.state, enabled:b.enabled && b.progress == null,
+      label: b.label,
+      detail: b.progress == null ? b.state : "En cours",
+      enabled: b.enabled && b.progress == null,
     }]));
     set("rh-weight", num(p.kg, 2) + " kg");
     const thermal = by("rh-comfort");
@@ -476,13 +713,12 @@ function init() {
       lastMessage = error;
       until = performance.now() + 3600;
     }
-    const wait = buttons.find(b => b.progress != null)?.state;
     const message = p.paused
       ? "Reprends la course pour agir."
       : performance.now() < until
         ? lastMessage
         : p.busy
-          ? wait || "Action en cours…"
+          ? "Action en cours…"
           : "";
     const status = by("rh-pack-status");
     status.hidden = !message;
@@ -644,6 +880,7 @@ function init() {
     closeStrategy();
   };
   function activate(action) {
+    if (action === "follow" || action.startsWith("quick:")) return runQuick(action);
     if (action === "bag" && (live.discovery || live.ready)) {
       panel();
       return window.pyren3dSacOpen(by("sac-dialog").hidden);
@@ -683,12 +920,13 @@ function init() {
         control(action);
         break;
       case "pilot":
-        control(live.auto ? "manuel" : "autoplay");
+        control("manuel");
         break;
       case "auto":
       case "ask":
         control("gestion", action === "ask" ? "demander" : "auto");
         return;
+      case "stop-walk":
       case "libre":
       case "realiste":
       case "snap":
@@ -701,14 +939,8 @@ function init() {
       case "prepare":
         location.hash = "course/from/position";
         break;
-      case "destination":
-        control("choose");
-        break;
       case "profile":
         window.pyren3dProfilOpen();
-        break;
-      case "cancel-dest":
-        control("cancel");
         break;
       case "search":
         by("summit-query").focus();
@@ -776,7 +1008,7 @@ function init() {
       if (e.target.closest('input:not([type="range"]),textarea,select,[contenteditable=true]'))
         return;
       const inPanel = e.target.closest(
-        "#reglages-drawer,#traces-panel,#mp-panel,#discover-panel,#dest-card,#realiste-card,#fantome-pop",
+        "#reglages-drawer,#explore-weather,#traces-panel,#mp-panel,#discover-panel,#dest-card,#realiste-card,#fantome-pop",
       );
       // Own both shortcuts during a race, even while a decision blocks the
       // inventory. Otherwise the viewer opens preparation or changes Trail mode.
@@ -790,6 +1022,16 @@ function init() {
         return activate("bag");
       }
       if (inPanel || raceMenuBlocked(live.free)) return;
+      if (live.quick && !e.shiftKey && !["bag", "more", "athlete", "effort"].includes(menu)) {
+        const digit = /^(?:Digit|Numpad)([03-9])$/.exec(e.code)?.[1];
+        const shortcut = digit && by("rh-slots").querySelector(`[aria-keyshortcuts="${digit}"]`);
+        if (shortcut) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (!e.repeat && !shortcut.disabled) activate(shortcut.dataset.h);
+          return;
+        }
+      }
       if (!live.discovery && ["KeyJ", "KeyK"].includes(e.code)) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -855,22 +1097,18 @@ function init() {
     by("rh-prepare").hidden = !preparing;
     by("rh-plan").hidden = preparing;
     by("rh-pause").hidden = discovery;
-    by("rh-speed").hidden = preparing || !s.auto;
-    if (!s.auto && menu === "speed") panel();
+    by("rh-speed").hidden = preparing;
+    if (preparing && menu === "speed") panel();
     by("rh-timer").hidden = !!s.ready;
     set("rh-route-label", s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
-    by("rh-pilot").hidden = discovery;
-    const { course, snapped: on, snapAvailable, report, replay } = s.metrics;
+    by("rh-pilot").hidden = discovery || !s.auto || s.ready;
+    if (discovery) by("rh-quick").hidden = true;
+    const { snapped: on, snapAvailable, report, replay } = s.metrics;
     by("rh-last").hidden = !s.ready || !report;
     by("rh-replay").hidden = !preparing || !replay;
     root.querySelector('[data-h="end"]').hidden = preparing;
-    by("rh-cancel-dest").hidden = !course?.destination;
-    by("rh-destination").hidden = discovery || (s.auto && !course?.choosing);
-    set("rh-dest-label", course?.choosing ? "Retour au coureur" : "Choisir sur la carte");
-    by("rh-destination-note").hidden = !course?.destination;
-    set("rh-destination-note", [course?.destination,course?.night].filter(Boolean).join(" · "));
     for (const id of ["rh-snap", "rh-course-snap"]) {
       by(id).hidden = !snapAvailable;
       by(id).setAttribute("aria-pressed", on);
@@ -888,6 +1126,13 @@ function init() {
     set("rh-condition", [w?.label, document.querySelector("#meteo-pill .mp-note")?.textContent].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
+    const stop = by("rh-stop-walk");
+    stop.hidden = s.walkRemaining == null;
+    if (!stop.hidden) {
+      const remaining = dist(s.walkRemaining);
+      set("rh-walk-left", remaining + " · Arrêter");
+      stop.setAttribute("aria-label", "Arrêter le déplacement · " + remaining + " restants");
+    }
     set("rh-ridge-alt", num(s.alt) + " m");
     set("rh-ridge-distance", dist(s.distance));
     set("rh-name", s.swimming ? "Nage libre" : "Exploration libre");
@@ -904,7 +1149,7 @@ function init() {
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
     set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : s.metrics.paceOrSlope);
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
-    set("rh-move-help", "ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
+    set("rh-move-help", "Clic pour suivre les sentiers, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
   }
   function paint(s) {
     paintShared(s);
@@ -944,9 +1189,7 @@ function init() {
       pause.setAttribute("aria-label", label);
       pause.innerHTML = icon(s.ready || s.paused ? "play" : "pause") + (s.ready ? "Démarrer" : "");
     }
-    set("rh-mult", s.auto ? "×" + speeds[s.speed] : "Manuel");
-    by("rh-speed").disabled = !s.auto;
-    set("rh-pilot", s.auto ? "Passer en manuel" : "Suivre le tracé");
+    set("rh-mult", "×" + speeds[s.speed]);
     for (const b of by("rh-speeds").children)
       b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
     for (const b of by("rh-options").querySelectorAll(":scope > div > button"))
@@ -958,8 +1201,8 @@ function init() {
     set("rh-pulse", read("rh-hr"));
     set("rh-zone", s.actual ? "Z" + s.actual : s.zoneNames[0]);
     by("rh-zone").style.color = colors[s.actual || 0];
-    set("rh-energy", num(s.energy * 100) + " %");
-    set("rh-water", num(s.water, 2) + " L");
+    const readings = gaugeReadings(s);
+    if (!s.ready) paintGauges(readings);
     drawIntensity(s.intensity);
     const load = Math.round(s.effort * 100);
     set("rh-load", load + " %");
@@ -995,8 +1238,11 @@ function init() {
       set("rh-run-distance", dist(s.distance));
       set("rh-moving", elapsed(s.metrics.course.moving));
       set("rh-breath", num(s.breath * 100) + " %");
-      const { hydration, thermal, ground, equipment } = s.metrics.course;
-      set("rh-body", [hydration, thermal && "Thermique · " + thermal].filter(Boolean).join(" · "));
+      const { ground, equipment } = s.metrics.course;
+      const { freshness } = readings;
+      set("rh-deficit", s.hydrationLimit ? pct(s.deficit, 2) + " / " + pct(s.hydrationLimit) : "Indisponible");
+      set("rh-fatigue", [freshness.note, pct(1 - freshness.level)].filter(Boolean).join(" · "));
+      set("rh-stock-now", num(s.water, 2) + " L · " + num(s.food) + " g de glucides");
       set("rh-location", num(s.alt) + " m");
       set("rh-ground", ground.split(" · ").slice(2).join(" · "));
       set("rh-equipment", equipment || "");
@@ -1004,9 +1250,14 @@ function init() {
     const limit = s.metrics.course.limit
       .replace(/^(Z\d · [^·]+|sous Z1)\s*·?\s*/, "")
       .trim();
-    const stop = packActions().find(b => b.progress != null)?.state;
-    const warning = resourceWarning(s);
-    const note = s.ready ? "" : stop || limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm") || warning;
+    const buttons = packActions();
+    paintQuick(s, buttons);
+    // A staffed refuge has its own countdown next to the interruption controls.
+    const stop = buttons.find(b => b.progress != null);
+    const refugeTimer = stop?.key === "ravitailler" && by("rv-left");
+    const note = s.ready || refugeTimer
+      ? ""
+      : stop?.state || limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm") || resourceWarning(s);
     by("rh-limit").hidden = !note;
     set("rh-limit", note);
   }
@@ -1016,6 +1267,7 @@ function init() {
     if (active && state?.error && live) return;
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live)) {
+      by("explore-weather")?.hidePopover?.();
       if (dialog.open) closeStrategy(false, true);
       panel();
       clearEta();
@@ -1039,15 +1291,6 @@ function init() {
 }
 if (typeof document !== "undefined") init();
 
-const loads = [
-  ["cardio", "Cardio"],
-  ["legs", "Jambes"],
-  ["arms", "Bras"],
-  ["mental", "Mental"],
-  ["gut", "Digestion"],
-  ["thermal", "Thermique"],
-];
-const pct = (n, d = 0) => num(n * 100, d) + " %";
 const signed = (n, unit) => (n < 0 ? "−" : "+") + num(Math.abs(n) * 100, 1) + " " + unit;
 
 function effortHint(d) {

@@ -316,6 +316,87 @@ body.rh-live
 #rh-stats .rh-course svg { color: #ff797f; }
 #rh-stats .rh-discovery svg { color: var(--rh-orange); }
 #rh-pulse { font-size: 17px; }
+/* Keep the four reserves in view when the detailed measurements are closed. */
+#rh-gauges { display: none; }
+#race-hud[data-view="race"] .rh-stats {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: 286px;
+  max-height: calc(100dvh - var(--bottom) - var(--edge) - 60px);
+}
+#race-hud[data-view="race"] #rh-stats {
+  order: 1;
+  justify-content: space-between;
+  margin-top: 5px;
+}
+#race-hud[data-view="race"] #rh-stats-info {
+  position: static;
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 8px;
+  width: 100%;
+  min-height: 0;
+}
+#race-hud[data-view="race"] #rh-gauges {
+  display: grid;
+  padding: 7px 8px 13px;
+  gap: 11px;
+  border-bottom: 1px solid var(--rh-line);
+}
+#rh-gauge-hydration { --gauge: #6bcaff; }
+#rh-gauge-carbs { --gauge: #ffca65; }
+#rh-gauge-thermal { --gauge: #ff946e; }
+#rh-gauge-freshness { --gauge: #70deb0; }
+#rh-gauges > div {
+  display: grid;
+  grid-template-columns: 19px 1fr;
+  align-items: center;
+  gap: 4px 8px;
+}
+#race-hud #rh-gauges svg {
+  grid-row: 1 / 3;
+  color: var(--gauge);
+}
+.rh-gauge-caption {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.rh-gauge-caption b { margin-left: auto; white-space: nowrap; }
+#race-hud .rh-gauge-caption small {
+  font-size: 11px;
+  color: var(--gauge);
+  font-weight: 500;
+}
+.rh-gauge-caption small:empty { display: none; }
+.rh-gauge-track {
+  height: 6px;
+  border-radius: 4px;
+  background: #ffffff21;
+}
+.rh-gauge-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gauge);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rh-gauge-track i { transition: width 350ms linear; }
+}
+.rh-low .rh-gauge-caption b { color: #ff9688; }
+.rh-low .rh-gauge-track i { background: #ff8377; }
+@media (max-width: 979px), (max-height: 680px) {
+  #race-hud[data-view="race"] .rh-stats { width: 256px; }
+  #race-hud[data-view="race"] #rh-gauges { gap: 7px; padding: 5px 5px 10px; }
+  #rh-gauges > div { gap: 3px 4px; }
+  .rh-gauge-caption { gap: 4px; font-size: 12px; }
+  #race-hud .rh-gauge-caption small { font-size: 10px; }
+}
+
 .rh-travel { display: grid; gap: 9px; margin-top: 12px; }
 .rh-travel small:empty { display: none; }
 .rh-travel small { line-height: 1.5; }
@@ -348,11 +429,30 @@ body.rh-live
   font-size: 22px;
   letter-spacing: -0.5px;
 }
-.rh-effort {
+.rh-controls {
+  position: fixed;
+  z-index: 7;
   bottom: var(--bottom);
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: max-content;
+  max-width: max(300px, calc(100vw - 612px - 2 * var(--edge)));
+}
+/* Leave the bottom right corner free for credits and feedback. */
+@media (min-width: 1420px) {
+  .rh-controls:has(#rh-quick:not([hidden])) {
+    bottom: 12px;
+    max-width: calc(100vw - 900px);
+  }
+}
+.rh-effort {
+  position: relative;
   width: clamp(340px, 29vw, 430px);
+  max-width: 100%;
 }
 .rh-effort label,
 #rh-trial-label {
@@ -462,6 +562,141 @@ body.rh-live
   border: 1px solid #ffffff38;
   border-radius: 5px;
 }
+/* The effort panel and inventory share one centre line. */
+#rh-quick {
+  position: relative;
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 15px;
+  background: #0c1622f5;
+  border: 1px solid #ffffff36;
+  box-shadow: 0 3px 12px #07101f40;
+}
+#rh-slots { display: contents; }
+#race-hud:has(:is(#rh-options, #rh-pack, #rh-runner, #rh-explain):not([hidden])) #rh-quick {
+  display: none;
+}
+#rh-follow { --accent: #ff9a59; }
+#rh-quick-water { --accent: #62caff; }
+#rh-quick-food { --accent: #ffca64; }
+#rh-quick [data-kind="layer"] { --accent: #65e2b2; }
+#rh-quick-crampons { --accent: #c1a6ff; }
+#rh-quick-batons { --accent: #f3ba82; }
+#rh-quick-piolet { --accent: #8bc6ff; }
+#race-hud #rh-quick button {
+  position: relative;
+  flex-direction: column;
+  gap: 2px;
+  width: 61px;
+  height: 56px;
+  white-space: nowrap;
+  border-radius: 10px;
+  padding: 4px 0 2px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 32%, #111e2a), #101b28 85%);
+  border-color: color-mix(in srgb, var(--accent) 55%, #101b28);
+  box-shadow: inset 0 1px #ffffff29;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: none;
+  z-index: auto;
+}
+#race-hud #rh-quick button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+#rh-quick button[aria-pressed="true"]::before {
+  content: "✓";
+  position: absolute;
+  right: 3px;
+  top: 0;
+  color: #97f8c5;
+  font-size: 13px;
+}
+#race-hud #rh-quick button:disabled:not(.rh-changing) {
+  --accent: #93a2b3;
+  color: #b7c4d2;
+  border-color: #ffffff19;
+  background: #1b2835;
+}
+#race-hud #rh-quick button.rh-changing {
+  background: linear-gradient(to right, #275547 var(--done), #1b2835 var(--done));
+}
+#race-hud #rh-quick button:enabled:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 30%, #101b28);
+}
+#race-hud #rh-quick button:enabled:active {
+  background: color-mix(in srgb, var(--accent) 48%, #101b28);
+}
+#race-hud #rh-quick svg {
+  display: block;
+  width: 27px;
+  height: 27px;
+  color: var(--accent);
+  stroke: none;
+  filter: drop-shadow(0 2px 2px #0005);
+}
+#race-hud #rh-follow svg {
+  stroke: currentColor;
+  stroke-width: 3;
+  fill: currentColor;
+}
+#race-hud #rh-quick kbd {
+  position: absolute;
+  display: block;
+  top: 3px;
+  left: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 0;
+  padding: 0;
+  color: #e4edf5;
+}
+#rh-quick button:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 1;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 240px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 9px 12px;
+  background: #101b28f7;
+  border: 1px solid #ffffff36;
+  border-radius: 10px;
+  font-size: 13px;
+  pointer-events: none;
+}
+@media (max-width: 1510px) {
+  #rh-quick:has(#rh-slots > :nth-child(7)) { gap: 3px; padding: 4px; }
+  #race-hud #rh-quick:has(#rh-slots > :nth-child(7)) button { width: 54px; font-size: 10px; }
+}
+@media (max-width: 1200px), (max-height: 740px) {
+  #race-hud #rh-quick button { width: 54px; height: 50px; font-size: 10px; }
+  #rh-quick { gap: 3px; padding: 3px; }
+}
+@media (max-width: 979px) {
+  .rh-controls { max-width: max(294px, calc(100vw - 560px)); }
+}
+@media (min-width: 980px) {
+  #race-hud[data-view="race"] .rh-tools {
+    flex-direction: row;
+    width: 292px;
+  }
+  #race-hud[data-view="race"] .rh-tools > :is(#rh-plan, #rh-bag) { flex: auto; }
+  #race-hud[data-view="race"] #rh-options {
+    bottom: calc(var(--bottom) + 60px);
+    max-height: calc(100dvh - var(--bottom) - 145px);
+  }
+}
 #rh-more svg {
   stroke-width: 3 !important;
 }
@@ -490,7 +725,7 @@ body.rh-live
   font-size: 13px;
 }
 body.rh-live #trail-pill {
-  top: calc(2vw + 66px) !important;
+  top: calc(2vw + 66px + var(--clock-offset, 0px)) !important;
   bottom: auto !important;
   max-width: 36vw;
 }
@@ -619,7 +854,7 @@ body.rh-live #toasts {
   background: #6bc7ff;
 }
 @media (max-width: 1160px) {
-  .rh-packed .rh-effort {
+  .rh-packed .rh-controls {
     left: calc((100vw - 350px) / 2);
   }
   .rh-packed .rh-stats { visibility: hidden; }
@@ -805,7 +1040,7 @@ body.rh-live #sortie-overlay .so-alert {
 body.rh-live #sortie-overlay .so-alert-t {
   font-size: 22px;
 }
-body.rh-live:has(#sortie-overlay:not([hidden])) :is(.rh-tools, .rh-weather, #rh-near) {
+body.rh-live:has(#sortie-overlay:not([hidden])) :is(.rh-tools, .rh-weather, #rh-near, #rh-quick) {
   visibility: hidden;
 }
 body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
@@ -1097,7 +1332,6 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
 #race-hud .rh-modes button:hover:not([aria-pressed="true"]) {
   background: #ffffff17;
 }
-#race-hud #rh-destination,
 #race-hud [data-h="routes"],
 #race-hud .rh-discovery > [data-h="profile"] {
   width: 100%;
@@ -1176,10 +1410,23 @@ body.rh-live:has(#summit-search:focus-within) .rh-route { visibility: hidden; }
   #race-hud #rh-stats #rh-covered { display: none; }
 }
 @media (max-width: 860px) {
+  body.rh-live #trail-pill { --clock-offset: 60px; }
   #race-hud .rh-clock { top: calc(var(--edge) + 60px); }
   #race-hud .rh-route:has([aria-expanded=true]) ~ .rh-clock { visibility: hidden; }
   #race-hud .rh-effort { width: 285px; }
-  #race-hud .rh-stats { bottom: calc(var(--bottom) + 130px); }
+  #race-hud:not([data-view="race"]) .rh-stats { bottom: calc(var(--bottom) + 130px); }
+}
+@media (max-width: 860px) {
+  #race-hud[data-view="race"] .rh-stats { width: min(256px, 50vw - 172px); }
+  #race-hud[data-view="race"] .rh-gauge-caption { flex-wrap: wrap; }
+}
+@media (max-width: 770px) {
+  #race-hud[data-view="race"] .rh-stats {
+    width: 230px;
+    bottom: auto;
+    top: calc(var(--edge) + 130px);
+    max-height: calc(100dvh - 410px);
+  }
 }
 
 /* Crêtes keeps the standard controls one click away in Découverte. */
@@ -1251,6 +1498,47 @@ body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden])
 @media (prefers-reduced-motion: reduce) {
   #race-hud #rh-keys { animation: none; }
 }
+
+#discovery-target {
+  position: absolute;
+  pointer-events: none;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #ff803f;
+  box-shadow: 0 0 0 4px #ff803f70, 0 2px 6px #17162f99;
+}
+#discovery-target::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  width: 10px;
+  height: 10px;
+  border: solid white;
+  border-width: 0 3px 3px 0;
+  transform: translateX(-50%) rotate(45deg);
+  filter: drop-shadow(0 1px 2px #17162f);
+}
+#race-hud[data-view="discovery"] #rh-stop-walk {
+  position: fixed;
+  bottom: calc(var(--bottom) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 9px 14px;
+  background: var(--rh-bg);
+  border: 1px solid #fff4;
+  border-radius: 24px;
+}
+body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[aria-expanded="false"]) #rh-stop-walk {
+  bottom: var(--bottom);
+}
+#race-hud #rh-stop-walk svg:first-child { color: var(--rh-orange); }
+#race-hud #rh-stop-walk:hover { border-color: var(--rh-orange); }
+#race-hud #rh-stop-walk:not([hidden]) ~ #rh-keys { visibility: hidden; }
 
 #race-hud #rh-fork:not([hidden]) {
   position: fixed;

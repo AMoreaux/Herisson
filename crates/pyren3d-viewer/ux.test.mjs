@@ -1,9 +1,11 @@
 // US-33 « Passe UX globale »: the pure helpers of ux.js (collisions of the
 // HUD rects, digit hints of the mode bar). The DOM side runs in the page.
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  canEditWeather,
   tourPosition,
   TOUR_KEY,
   collisions,
@@ -14,6 +16,24 @@ import {
   WELCOME_KEY,
   WATCHED,
 } from "./ux.js";
+
+test("the exploration weather picker is unavailable in a race", () => {
+  for (const mode of ["vol", "sol"]) assert.equal(canEditWeather(mode), true);
+  assert.equal(canEditWeather("trail", "discovery"), true);
+  for (const view of [undefined, "ready", "race", "replay"]) {
+    assert.equal(canEditWeather("trail", view), false);
+  }
+  assert.equal(canEditWeather("home"), false);
+});
+
+test("preferences only offer two styles and three quality presets", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const drawer = html.match(/<aside id="reglages-drawer"[^>]*>([\s\S]*?)<\/aside>/)[1];
+  assert.deepEqual([...drawer.matchAll(/data-mode="([^"]+)"/g)].map(m => m[1]), ["cretes", "photo"]);
+  assert.deepEqual([...drawer.matchAll(/name="quality" value="([^"]+)"/g)].map(m => m[1]), ["auto", "eco", "high"]);
+  assert.deepEqual([...drawer.matchAll(/role="radio"[^>]*>([^<]+)<\/button>/g)].map(m => m[1]), ["Illustré", "Photo"]);
+  assert.doesNotMatch(drawer, /meteo|Météo|veg-toggle|Graphismes avancés/);
+});
 
 const r = (x, y, w, h, visible = true) => ({ x, y, w, h, visible });
 

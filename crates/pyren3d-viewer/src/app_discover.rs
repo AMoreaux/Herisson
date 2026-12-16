@@ -50,6 +50,11 @@ enum Start {
     Position,
 }
 
+struct RouteStart {
+    pose: (f64, f64, f64),
+    line: Vec<[f64; 2]>,
+}
+
 pub(super) struct DiscoverState {
     pub open: bool,
     pub(super) planning: bool,
@@ -102,7 +107,7 @@ pub(super) struct DiscoverState {
     /// Results and drawn routes to rebuild.
     dirty: bool,
     focus_dirty: bool,
-    /// Free run from the illustrated planner. Keep the line, not a mutable route index.
+    /// The route selected at departure, independent of subsequent catalogue updates.
     pub(super) guide: Vec<[f64; 2]>,
     pub(super) descent: Option<f32>,
     controls_dirty: bool,
@@ -235,7 +240,10 @@ impl App {
                 self.discover.focus_dirty = false;
                 self.discover_upload();
             }
-        } else if !self.discover.guide.is_empty() && self.discover.focus_dirty {
+        } else if !self.discover.guide.is_empty()
+            && (self.discover.focus_dirty
+                || self.show_guide() != (self.discover.focus_segments > 0))
+        {
             self.discover.focus_dirty = false;
             self.discover_upload();
         }
@@ -885,8 +893,19 @@ impl App {
         d.info_dirty = true;
     }
 
+    // In Photo the orange guide belongs to exploration only. A custom
+    // destination has its own ribbon and takes priority over the itinerary.
+    fn show_guide(&self) -> bool {
+        !self.discover.open
+            && !self.discover.guide.is_empty()
+            && !self.dest_active()
+            && !self.dest_choosing()
+            && (!self.trail_realiste_active() || crate::ortho::illustrated())
+    }
+
     /// Uploads the routes and the one in focus (or nothing when closed).
     fn discover_upload(&mut self) {
+        let show_guide = self.show_guide();
         let d = &mut self.discover;
         let mut focus = Vec::new();
         d.marker_start = None;
@@ -923,7 +942,7 @@ impl App {
                 }
             }
         }
-        if !d.open && !d.guide.is_empty() {
+        if show_guide {
             push_route(
                 &mut focus,
                 &d.guide,
@@ -943,10 +962,17 @@ impl App {
         self.discover.info_dirty = true;
     }
 
+    fn set_guide(&mut self, line: Vec<[f64; 2]>) {
+        self.discover.guide = line;
+        self.discover.focus_dirty = true;
+        self.gpu.invalidate_ground_mask();
+    }
+
     pub(super) fn clear_guide(&mut self) {
         self.discover.descent = None;
         if !self.discover.guide.is_empty() {
             self.discover.guide.clear();
+            self.gpu.invalidate_ground_mask();
             self.discover_upload();
         }
     }
@@ -1022,7 +1048,7 @@ impl App {
     }
 
     /// The start of route `index` and the direction of its first metres.
-    fn discover_route_start(&self, index: usize) -> Option<(f64, f64, f64)> {
+    fn discover_route_start(&self, index: usize) -> Option<RouteStart> {
         let d = &self.discover;
         let net = d.net.as_ref()?;
         let route = d.routes.get(index)?;
@@ -1034,7 +1060,10 @@ impl App {
             .copied()
             .unwrap_or([n.x, n.y + 1.0]);
         let heading = (ahead[0] - n.x).atan2(ahead[1] - n.y).to_degrees();
-        Some((n.x, n.y, heading.rem_euclid(360.0)))
+        Some(RouteStart {
+            pose: (n.x, n.y, heading.rem_euclid(360.0)),
+            line,
+        })
     }
 
     /// US-32: the shared profile of route `rank` (`(key, name, profile)`),
@@ -1069,6 +1098,7 @@ impl App {
             .shown
             .get(rank)
             .and_then(|&i| self.discover_route_start(i))
+            .map(|start| start.pose)
         else {
             return;
         };
@@ -1111,7 +1141,11 @@ impl App {
             );
             return;
         };
-        let Some((x, y, heading)) = self.discover_route_start(index) else {
+        let Some(RouteStart {
+            pose: (x, y, heading),
+            line,
+        }) = self.discover_route_start(index)
+        else {
             return;
         };
         let seconds = Some(self.discover.routes[index].time.seconds);
@@ -1130,6 +1164,8 @@ impl App {
         self.dest_reset();
         self.trail_start_realiste_at(x, y, heading);
         if self.trail_realiste_active() {
+            // Setting a guide before entering Trail would select free run.
+            self.set_guide(line);
             self.sortie.route = Some(super::app_sortie::RouteChoice {
                 key,
                 name,

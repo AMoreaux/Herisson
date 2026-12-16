@@ -393,8 +393,8 @@ impl Graph {
         self.adj.get(node).map_or(&[], Vec::as_slice)
     }
 
-    /// Nearest profile point of any edge within `radius` of `p`.
-    pub fn nearest(&self, p: [f64; 2], radius: f64) -> Option<Anchor> {
+    /// Distance to the nearest way, edge id and exact distance along its polyline.
+    fn project(&self, p: [f64; 2], radius: f64) -> Option<(f64, usize, f64)> {
         let mut best: Option<(f64, usize, f64)> = None;
         for cx in cell(p[0] - radius)..=cell(p[0] + radius) {
             for cy in cell(p[1] - radius)..=cell(p[1] + radius) {
@@ -413,7 +413,12 @@ impl Graph {
                 }
             }
         }
-        best.map(|(d, e, s)| {
+        best
+    }
+
+    /// Nearest profile point of any edge within `radius` of `p`.
+    pub fn nearest(&self, p: [f64; 2], radius: f64) -> Option<Anchor> {
+        self.project(p, radius).map(|(d, e, s)| {
             let edge = &self.edges[e];
             let k = ((s / edge.step_m).round() as usize).min(edge.pieces());
             Anchor {
@@ -422,6 +427,63 @@ impl Graph {
                 distance_m: d,
             }
         })
+    }
+
+    /// Découverte follows the actual bends, even for clicks closer together
+    /// than the 25 m elevation samples. Only the two access legs are off trail.
+    pub fn discovery_path(
+        &self,
+        from: [f64; 2],
+        to: [f64; 2],
+        radius: f64,
+    ) -> Option<Vec<[f64; 2]>> {
+        if dist(from, to) < 1e-6 {
+            return Some(vec![from]);
+        }
+        let (_, start, s) = self.project(from, radius)?;
+        let (_, end, t) = self.project(to, radius)?;
+        let a = &self.edges[start];
+        let b = &self.edges[end];
+        let mut line = vec![from];
+        if start == end {
+            let (prefix, _) = split_line(&a.line, s.max(t));
+            let (_, mut part) = split_line(&prefix, s.min(t));
+            if s > t {
+                part.reverse();
+            }
+            line.extend(part);
+        } else {
+            // Compare both exits and both entries without cutting the shared graph.
+            let mut best = f64::INFINITY;
+            let mut route = None;
+            for (exit, initial) in [(a.a, s), (a.b, a.length_m - s)] {
+                let tree = self.shortest(exit, best - initial, |_| 1.);
+                for (entry, last) in [(b.a, t), (b.b, b.length_m - t)] {
+                    let cost = initial + tree.cost[entry] + last;
+                    if cost < best {
+                        best = cost;
+                        route = Some((exit, self.path(&tree, entry)?, entry));
+                    }
+                }
+            }
+            let (exit, legs, entry) = route?;
+            let (head, tail) = split_line(&a.line, s);
+            if exit == a.a {
+                line.extend(head.into_iter().rev());
+            } else {
+                line.extend(tail);
+            }
+            line.extend(self.legs_line(&legs));
+            let (head, tail) = split_line(&b.line, t);
+            if entry == b.a {
+                line.extend(head);
+            } else {
+                line.extend(tail.into_iter().rev());
+            }
+        }
+        line.push(to);
+        line.dedup_by(|a, b| dist(*a, *b) < 1e-6);
+        Some(line)
     }
 
     /// US-37: the nearest profile point of each edge within `radius` of
@@ -721,6 +783,49 @@ pub(crate) mod tests {
             })
             .collect();
         Graph::build(&inputs, plane, |_, _| Surface::Normal, Params::v1())
+    }
+
+    #[test]
+    fn discovery_uses_junctions_and_keeps_both_off_trail_ends() {
+        let g = build_network();
+        let here = [12., 390.];
+        assert_eq!(g.discovery_path(here, here, 30.).unwrap(), [here]);
+        let route = g.discovery_path([12., 390.], [53., 506.], 30.).unwrap();
+        assert_eq!(
+            route,
+            [
+                [12., 390.],
+                [0., 390.],
+                [0., 500.],
+                [53., 500.],
+                [53., 506.]
+            ]
+        );
+        let back = g.discovery_path([53., 506.], [12., 390.], 30.).unwrap();
+        assert!(route.iter().rev().eq(&back));
+        assert!(g.discovery_path([0., 0.], [300., 200.], 30.).is_none());
+        let across = g.discovery_path([10., 0.], [590., 500.], 10.).unwrap();
+        assert!((polyline_length(&across) - 1100.).abs() < 1e-6);
+    }
+
+    #[test]
+    fn discovery_keeps_short_bends_and_rejects_disconnected_ways() {
+        let ways = [
+            WayInput {
+                way: 0,
+                points: &[[0., 0.], [40., 0.], [40., 40.]],
+                difficulty: Difficulty::T1,
+            },
+            WayInput {
+                way: 1,
+                points: &[[70., 0.], [70., 40.]],
+                difficulty: Difficulty::T1,
+            },
+        ];
+        let g = Graph::build(&ways, plane, |_, _| Surface::Normal, Params::v1());
+        let p = g.discovery_path([40., 4.], [38., 0.], 20.).unwrap();
+        assert_eq!(p, [[40., 4.], [40., 0.], [38., 0.]]);
+        assert!(g.discovery_path([40., 4.], [70., 6.], 50.).is_none());
     }
 
     #[test]

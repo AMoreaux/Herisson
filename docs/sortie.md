@@ -35,10 +35,10 @@ sunset, keep threshold 1 min / 100 m, `beforeunload` beyond 1 min moving,
 | State | Entry | What runs | Exit |
 | --- | --- | --- | --- |
 | Prête | entering the Réaliste (B, dock, « Partir en Réaliste ») | timers at 0, nothing recorded | first step, Space, Y |
-| En cours · manuel | start, resume, take-back | real time ×1, model at 1 Hz | Space, Y, X, auto-pause |
+| En cours · manuel | start, resume, take-back | ×1 to ×50, model at 1 Hz | Space, Y, X, auto-pause |
 | En cours · autoplay ×m | Y with a route or a track | m × real time, same 1 s steps | Space, direction key (×1 by hand), X, alert, arrival |
 | En pause | Space, auto-pause, alert | clock and physiology frozen (US-26 rule) | Space (mode before), X |
-| Terminée | X confirmed, or the guard | frozen | bilan screen, then Prête |
+| Terminée | full arrival or confirmed end | frozen | bilan screen, then Découverte or deferred navigation |
 
 - Entering then leaving the Réaliste without moving gives no bilan and does
   not touch the last one. Pill « Prêt · bougez, Espace ou Y (autoplay) pour
@@ -48,7 +48,7 @@ sunset, keep threshold 1 min / 100 m, `beforeunload` beyond 1 min moving,
   not resume (pill « En pause · Espace pour reprendre »).
 - Auto-pauses (US-22 rules): hidden tab (no resume; the provisional bilan is
   written as « Interrompue »); help « Commandes » or search
-  (resume 0,5 s after they close); the Sac (O) pauses the autoplay beyond ×1
+  (resume 0,5 s after they close); the Sac (O) pauses either solo mode beyond ×1
   only. T, P and Découvrir do not pause.
 - Guard (D32-10): during a run, G, R, B, the dock's ×, another dock segment
   or mode-pill segment, choosing a search result and hiding the followed
@@ -77,8 +77,15 @@ fallback, arrival…) are stamped with the step. Events are split into
 *simulation* events (identical at ×1 and ×50) and *game* events (how it was
 played: start, pause / resume, decisions, multiplier changes, fallbacks).
 
-By hand, the position integrates every frame (ZQSD stays reactive) and the
-model runs at 1 Hz through the accumulator at ×1. US-35 (PO 35.1 A): by
+Manual and automatic solo runs share the same clock. In manual mode,
+select ×1 to ×50 beside the timer, including during a pause. Starting
+manually or taking over starts at ×1. This choice is independent of the
+saved autoplay speed. J / K still change effort. Manual movement is split
+at each simulated second, with terrain checks at most 0.1 s apart.
+The model samples only distance actually covered in that second.
+Private competitions use server time and have no speed selector.
+
+US-35 (PO 35.1 A): by
 hand as in the autoplay, the weather is frozen at the run's start
 (`Sortie::freeze_weather` → `SimWeather::Series`: the cached forecast of the
 cells, 12 past + 48 hours, or a scenario's 48 h series replayed from the
@@ -115,11 +122,16 @@ fallback at ×50.
   Découvrir no longer opens (D32-6). See [`destination.md`](destination.md).
 - Raccrochage: within 30 m the runner joins the nearest metre downstream;
   beyond, « Itinéraire à 420 m · rejoignez-le », with « Placer au départ »
-  before the start. No teleport during a run. The speed is always the US-25
+  before the start. On resuming after manual input, prefer the part of
+  the route reachable over the distance just covered plus the snap radius.
+  This distinguishes the outgoing and returning legs of a loop.
+  No teleport during a run. The speed is always the US-25
   engine's, never the track's timestamps.
 - A loop ends after the whole loop (the cursor runs along the profile, not
-  by proximity). Arrival: the autoplay stops, the run pauses, « Arrivée · X
-  pour terminer, Espace pour continuer à la main ». No automatic end.
+  by proximity). At a full arrival the viewer opens the final report.
+  Closing it returns to Découverte at the finish. Closing an archived
+  report leaves the mode unchanged. An incomplete route still raises
+  its alert.
 - Multipliers ×1 … ×50, J down, K up (no wrap), clickable notches; ×10 the
   first time, then the last one is remembered (`localStorage`
   `pyren3d.sortie.multiplicateur`). By hand J / K stay the effort notches.
@@ -177,13 +189,13 @@ la sortie complète n'est gardée que jusqu'au rechargement ».
 
 ## Multiplayer (US-24, PO 32.2)
 
-`PlayMode::TrailAutoplay` (code 5) is the only addition to the packet: beyond
+`PlayMode::TrailAutoplay` (code 5) covers both solo control modes. Beyond
 ×1 the emitter sends one last position with this mode, then no position at
 all. The account stays in Presence. Others
 see the runner frozen with « Nom · Autoplay » and « Trail · Autoplay » in
 the list P. Back to ×1, take-back or end: the next tick broadcasts again; a
 gap beyond 15 m re-syncs with the existing 150 ms fade. No HR, zone, energy
-or ghost data is ever sent. A newcomer during an accelerated autoplay gets
+or ghost data is ever sent. A newcomer during an accelerated solo run gets
 no position until ×1 (strict reading of « aucun paquet de position »).
 
 ## Keys

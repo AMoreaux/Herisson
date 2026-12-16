@@ -1,18 +1,7 @@
-//! « Destination au clic et panneau d'actions » (US-37) in the frame loop:
-//! the click of the Trail · Réaliste (5 px, priority order), the
-//! provisional pin and its glass preview card (route on the US-19 graph,
-//! off-trail draped approach, « ≈ » then the simulated arrival time, time
-//! sliced like the ghost), the guidance as a US-32 autoplay (choice PO
-//! 37.2 A), waypoints, « Revenir au départ », cancelling, the « Choisir sur
-//! la carte » view (US-16 gestures), the pins (DOM, 50 % behind a ridge)
-//! and the route ribbon (the US-11 / US-19 segments, dashed 6 / 4 off
-//! trail), the effort slider and the rail of actions (they call the Sac's
-//! functions), and the hooks `pyren3dDest*` / `pyren3dActions*`.
-//!
-//! Child module of `app`. The logic is `pyren3d_terrain::destination`.
-//! Routing runs on the main thread, synchronously, on click only (no
-//! Worker: measured, see `pyren3dDestInfo().routeMs`); the simulated ETA is
-//! time-sliced (≈ 6 ms per frame). Nothing here is broadcast (US-24).
+//! Trail navigation and in-race actions. Découverte uses the trail graph
+//! directly. In Course the route comes from preparation and a terrain click
+//! can only dismiss an open card. The action rail shares the Sac controls.
+//! Legacy guidance and its hooks live here alongside the shared graph.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -21,7 +10,7 @@ use glam::{Mat4, Vec3};
 use pyren3d_terrain::destination::actions::{
     self as act, rail, relance_ended_text, Effort, GearItem, Key, Notch, RailInput, StopNow, Supply,
 };
-use pyren3d_terrain::destination::click::{classify, resolve, Effect, Gesture, Release, Under};
+use pyren3d_terrain::destination::click::{classify, Gesture, Release, Under};
 use pyren3d_terrain::destination::eta::{piece_speed, EtaRun, EtaStop};
 use pyren3d_terrain::destination::guide::{
     follow, go_multiplier, Cancel, Follow, Guide, Stop, CANCELLED_PILL, NOTHING_TO_FOLLOW,
@@ -62,8 +51,6 @@ const ROUTE_PX: f32 = 3.5;
 const ACCENT: &str = "#FF7A3D";
 /// The J / K accent on the piloted control, s.
 const JK_FLASH_S: f64 = 0.3;
-/// A water point is picked within this many CSS px of the click.
-const WATER_PICK_PX: f32 = 14.0;
 
 thread_local! {
     static ACTIONS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
@@ -163,7 +150,6 @@ pub(super) struct DestState {
     eta_ms: f64,
     cursor: &'static str,
     cursor_at: f64,
-    fiche: Option<String>,
     pub list_open: bool,
     pins: Vec<web_sys::Element>,
     last_refusal: Option<String>,
@@ -498,10 +484,8 @@ impl App {
 
     // --- the click ------------------------------------------------------------
 
-    /// A pointer released on the canvas in Trail · Réaliste (or the choice
-    /// view): `true` when US-37 handled it (Rejeu and Course libre never
-    /// reach here).
-    pub(super) fn dest_click(&mut self, x: f32, y: f32, r: Release) -> bool {
+    /// A course click can dismiss a card, never change the route.
+    pub(super) fn course_click(&mut self, r: Release) {
         let gesture = classify(&p().destination, &r);
         self.dest.last_click = Some(
             match gesture {
@@ -509,123 +493,36 @@ impl App {
                 Gesture::Drag => "glisser",
                 Gesture::Nothing => "rien",
             }
-            .to_string(),
+            .into(),
         );
         if gesture != Gesture::Click {
-            return true;
+            return;
         }
-        let panel = self.label_layout.selected().is_some()
-            || self.refuge_state.selected.is_some()
-            || self.track_is_open()
-            || self.dest_card_open();
-        let water = self.dest_pick_water(x, y);
-        let under = Under {
-            panel_open: panel,
-            water: water.is_some(),
-            track: self.pick_track(x, y).is_some(),
-            trail: self.pick_trail(x, y).is_some(),
-            terrain: self.terrain_under(f64::from(x), f64::from(y)).is_some(),
-            ..Under::default()
-        };
-        match resolve(&under) {
-            Effect::ClosePanel => {
-                crate::overlay::request_select(None);
-                self.open_refuge(None);
-                if self.track_is_open() {
-                    crate::tracks::push(crate::tracks::TrackAction::CloseCard);
-                }
-                self.dest_close_card();
-            }
-            Effect::PinWater => {
-                if let Some(i) = water {
-                    self.dest_pin_water(i, None);
-                }
-            }
-            Effect::PinTrack | Effect::PinTrail | Effect::PinTerrain => {
-                let Some(hit) = self.terrain_under(f64::from(x), f64::from(y)) else {
-                    return true;
-                };
-                let trail = self.pick_trail(x, y);
-                let kind = if under.track {
-                    "trace"
-                } else if trail.is_some() {
-                    "sentier"
-                } else {
-                    "terrain"
-                };
-                // A pin on a trail is hooked onto it (the 8 px of the pick
-                // may be metres away on the ground).
-                let q = match trail.filter(|_| kind == "sentier") {
-                    Some(i) => self.dest_on_way(i, [hit[0], hit[2]]),
-                    None => [hit[0], hit[2]],
-                };
-                self.dest_pin_at(q, kind, trail, None, None);
-            }
-            Effect::OutOfDem => {
-                ui::show_pill(
-                    pyren3d_terrain::destination::click::OUT_OF_DEM,
-                    3.0,
-                    false,
-                    now_s(),
-                );
-            }
-            _ => {}
+        if self.label_layout.selected().is_some() {
+            crate::overlay::request_select(None);
         }
-        true
+        if self.refuge_state.selected.is_some() {
+            self.open_refuge(None);
+        }
+        if self.track_is_open() {
+            crate::tracks::push(crate::tracks::TrackAction::CloseCard);
+        }
+        if self.dest_card_open() {
+            self.dest_close_card();
+        }
     }
 
-    /// The nearest point of way `i` (draped geometry) to `q`.
-    fn dest_on_way(&self, i: usize, q: [f64; 2]) -> [f64; 2] {
-        let Some(pts) = self.trail_state.world.get(i) else {
-            return q;
-        };
-        let mut best = (f64::INFINITY, q);
-        for w in pts.windows(2) {
-            let a = [f64::from(w[0][0]), f64::from(w[0][2])];
-            let b = [f64::from(w[1][0]), f64::from(w[1][2])];
-            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-            let l2 = dx * dx + dy * dy;
-            let t = if l2 > 0.0 {
-                (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let c = [a[0] + dx * t, a[1] + dy * t];
-            let d = (c[0] - q[0]).hypot(c[1] - q[1]);
-            if d < best.0 {
-                best = (d, c);
-            }
+    /// The same indexed OSM ways as the planner, independent of athlete and kit.
+    pub(super) fn discovery_path(&mut self, goal: [f64; 2]) -> Result<Vec<[f64; 2]>, &'static str> {
+        if !self.dest_ensure_graph() {
+            return Err("Sentiers indisponibles pour le moment");
         }
-        best.1
-    }
-
-    /// A water point within 500 m under the pointer.
-    fn dest_pick_water(&self, x: f32, y: f32) -> Option<usize> {
-        let feet = self.dest_feet();
-        let vis = p().hydratation.visible_m;
-        let css_w = self.canvas.client_width().max(1) as f32;
-        let css_h = self.canvas.client_height().max(1) as f32;
-        let aspect = self.gpu_aspect();
-        let ground = self.ground_at(self.camera.position.x, self.camera.position.z);
-        let (vp, _) = self.camera.matrices(aspect, ground);
-        self.water
-            .local
-            .iter()
-            .enumerate()
-            .filter(|(_, q)| (q[0] - feet[0]).hypot(q[1] - feet[1]) <= vis)
-            .filter_map(|(i, q)| {
-                let g = ground_height(&self.layout, &self.heights, q[0], q[1])?;
-                let s = project_css(
-                    vp,
-                    Vec3::new(q[0] as f32, g + MARKER_LIFT_M, q[1] as f32),
-                    css_w,
-                    css_h,
-                )?;
-                let d = (s.0 - x).hypot(s.1 - y);
-                (d <= WATER_PICK_PX).then_some((i, d))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
+        let start = [self.trail.free.x, self.trail.free.y];
+        self.dest
+            .graph
+            .as_ref()
+            .and_then(|g| g.discovery_path(start, goal, p().destination.rayon_hors_sentier_m))
+            .ok_or("Aucun sentier relié à ce point. Essaie plus près du chemin.")
     }
 
     /// The name of a terrain point: a toponym within 200 m, else « Point à
@@ -685,7 +582,7 @@ impl App {
         water: Option<usize>,
         note: Option<String>,
     ) {
-        if self.trail.physio.is_none() {
+        if self.trail_realiste_active() || self.trail.physio.is_none() {
             return;
         }
         let name = match trail.and_then(|i| self.trail_state.trails.get(i)) {
@@ -1136,7 +1033,6 @@ impl App {
             self.dest_publish();
             return;
         }
-        self.dest_fiche();
         self.dest_eta_frame();
         self.dest_progress();
         self.dest_jk();
@@ -1146,46 +1042,6 @@ impl App {
         self.dest_paint_card(view_proj, !hidden);
         ESC.with(|e| e.set(self.dest_card_open() || self.dest_choosing()));
         self.dest_publish();
-    }
-
-    /// A summit or refuge card opened in the Réaliste: its pin and route,
-    /// with « Aller ici » and the arrival time (D37-5).
-    fn dest_fiche(&mut self) {
-        let sig = if let Some(id) = self.label_layout.selected() {
-            Some(format!("sommet:{id}"))
-        } else {
-            self.refuge_state.selected.map(|i| format!("refuge:{i}"))
-        };
-        if sig == self.dest.fiche {
-            return;
-        }
-        self.dest.fiche = sig.clone();
-        let Some(sig) = sig else {
-            if self.dest.pin.as_ref().is_some_and(|p| p.source.is_some()) {
-                self.dest_close_card();
-            }
-            return;
-        };
-        let projection = self.layout.projection;
-        let (q, name, kind) = if let Some(id) = sig.strip_prefix("sommet:") {
-            let Some(peak) = self.peaks.iter().find(|p| p.id.to_string() == id) else {
-                return;
-            };
-            let (x, y) = projection.to_local(peak.lon, peak.lat);
-            ([x, y], peak.name_es.clone(), "sommet")
-        } else {
-            let i: usize = sig[7..].parse().unwrap_or(0);
-            let Some(r) = self.refuge_state.refuges.get(i) else {
-                return;
-            };
-            let (x, y) = projection.to_local(r.lon, r.lat);
-            ([x, y], r.name.clone(), "refuge")
-        };
-        self.dest_pin_at(q, kind, None, None, None);
-        if let Some(pin) = self.dest.pin.as_mut() {
-            pin.name = name;
-            pin.source = Some(sig);
-        }
     }
 
     /// The simulations, time-sliced.
@@ -1413,6 +1269,26 @@ impl App {
     /// The pins (DOM): the provisional one (outline), the active stops
     /// (filled, numbered); 50 % behind a ridge; hidden with the HUD (U).
     fn dest_paint_pins(&mut self, view_proj: Mat4, visible: bool) {
+        if let Some(marker) = element("discovery-target") {
+            let at = self.trail.free.target.and_then(|[x, y]| {
+                // Up close the ground ring takes over, behind the avatar.
+                if (x - self.trail.free.x).hypot(y - self.trail.free.y) < 8. {
+                    return None;
+                }
+                project_css(
+                    view_proj,
+                    Vec3::new(x as f32, self.trail_ground_at(x, y) as f32 + 2., y as f32),
+                    self.canvas.client_width() as f32,
+                    self.canvas.client_height() as f32,
+                )
+            });
+            if let Some((x, y)) = at {
+                let _ = marker.set_attribute("style", &format!("left:{x:.1}px;top:{y:.1}px"));
+                let _ = marker.remove_attribute("hidden");
+            } else if !marker.has_attribute("hidden") {
+                let _ = marker.set_attribute("hidden", "");
+            }
+        }
         let mut want: Vec<([f64; 2], String, &'static str)> = Vec::new();
         if visible {
             if let Some(pin) = &self.dest.pin {
@@ -2198,7 +2074,7 @@ impl App {
             }
             return;
         }
-        if self.dest.choosing.is_some() {
+        if self.trail_realiste_active() || self.dest.choosing.is_some() {
             return;
         }
         self.dest_choose_at(self.trail_feet());
@@ -2290,10 +2166,6 @@ impl App {
             }
             "back-same" => self.dest_back(false),
             "back-other" => self.dest_back(true),
-            "choose" => {
-                let on = !self.dest_choosing();
-                self.dest_choose(on);
-            }
             "ghost" => {
                 if let Some(profile) = self
                     .dest
@@ -2355,7 +2227,7 @@ impl App {
                 a.get(1).and_then(|x| x.as_f64()),
             ) {
                 let (x, y) = self.layout.projection.to_local(lon, lat);
-                self.dest_pin_at([x, y], "terrain", None, None, None);
+                self.trail_walk_to([x, y]);
             }
         }
         if let Some(a) = v["screen"].as_array() {
@@ -2363,7 +2235,11 @@ impl App {
                 a.first().and_then(|x| x.as_f64()),
                 a.get(1).and_then(|x| x.as_f64()),
             ) {
-                self.dest_click(x as f32, y as f32, Release::default());
+                if self.trail_realiste_active() {
+                    self.course_click(Release::default());
+                } else if self.mode == super::CameraMode::Trail {
+                    self.trail_click(x as f32, y as f32);
+                }
             }
         }
         if let Some(i) = v["pinWater"].as_u64() {
@@ -2519,7 +2395,7 @@ impl App {
             "run": run.map(|r| serde_json::json!({
                 "phase": r.phase.key(),
                 "auto": r.auto,
-                "multIndex": self.sortie.mult_index,
+                "multIndex": r.mult_index,
                 "clockS": r.clock_s,
                 "cursorM": r.cursor_d,
                 "routeM": r.route.as_ref().map(|p| p.total_m()),
@@ -2562,9 +2438,10 @@ impl App {
         });
     }
 
-    /// The cursor of the Trail · Réaliste (§ 1.1), at most every 100 ms.
+    /// The Trail cursor, at most every 100 ms.
     pub(super) fn dest_cursor(&mut self, x: f32, y: f32, dragging: bool) {
-        if !self.trail_realiste_active() {
+        let discovery = self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun;
+        if !discovery {
             if !self.dest.cursor.is_empty() {
                 self.dest.cursor = "";
                 let _ = self.canvas.remove_attribute("data-cursor");
@@ -2580,8 +2457,6 @@ impl App {
             Under::default()
         } else {
             Under {
-                trail: self.pick_trail(x, y).is_some(),
-                water: self.dest_pick_water(x, y).is_some(),
                 terrain: self.terrain_under(f64::from(x), f64::from(y)).is_some(),
                 ..Under::default()
             }

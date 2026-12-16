@@ -281,7 +281,8 @@ pub fn pointer_on_mode_ui(event: &web_sys::PointerEvent) -> bool {
         .is_some_and(|el| {
             ancestor_id(&el, "mode-switch")
                 || ancestor_id(&el, "ground-hud")
-                || ancestor_id(&el, "relief-detail")
+                || ancestor_id(&el, "reglages-drawer")
+                || ancestor_id(&el, "explore-weather")
         })
 }
 

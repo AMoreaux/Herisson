@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canonicalHash, courses, navigation, destination, shareURL } from "./home.js";
+import { canonicalHash, courseForHash, courses, hero, navigation, destination, shareURL } from "./home.js";
+import { localDay } from "./daily-route.js";
+import { selectedRoute, matches } from "./course.js";
 import { distances } from "./course-map.js";
 
 const { routes, grid } = JSON.parse(readFileSync(new URL("./assets/home-routes.json", import.meta.url)));
@@ -114,4 +116,42 @@ test("old preparation links skip the redundant briefing, including the empty lin
   assert.equal(canonicalHash("#course/custom"), "#course/custom");
   assert.equal(canonicalHash("#course/from/position"), "#course/from/position");
   assert.equal(shareURL(new URL("https://example.org/#accueil"), routes[0], "pluie"), "https://example.org/#course/aneto/pluie");
+});
+
+test("Préparer ma course opens the displayed daily loop at its own start", () => {
+  for (const route of routes) {
+    const today = { route, day: localDay(), weather: null };
+    const html = hero(today);
+    const hash = html.match(/href="([^"]+)">Préparer ma course/)[1];
+    const featured = courseForHash(routes, hash, today.route.id);
+    assert.equal(featured.id, route.id);
+    assert.equal(featured.daily, true);
+    assert.equal(featured.start, route.start);
+    const loop = { kind: "boucle", dest: route.dest, name: route.dest, m: route.m + 3 };
+    const options = [
+      { ...loop, kind: "aller-retour" },
+      { ...loop, custom: true },
+      { ...loop, dest: "Autre sommet" },
+      loop,
+    ];
+    assert.equal(selectedRoute({ routes: options, start: route.start }, featured), loop);
+    assert.equal(selectedRoute({ routes: options, start: "position" }, featured), undefined);
+    assert.equal(selectedRoute({ routes: options.slice(0, -1), start: route.start }, featured), undefined);
+    loop.catalogueName = featured.name;
+    assert.deepEqual(matches([loop], "", route.name), [loop]);
+    assert.deepEqual(matches([loop], "", route.dest), [loop]);
+  }
+});
+
+test("explicit planner links take precedence over the daily suggestion", () => {
+  const today = { route: routes[0], day: localDay() };
+  const other = courseForHash(routes, "#course/" + routes[1].id, today.route.id);
+  assert.equal(other.id, routes[1].id);
+  assert.equal(other.daily, false);
+  assert.deepEqual(courseForHash(routes, "#course/unknown"), { invalid: true });
+  assert.equal(courseForHash(routes, "#course/aneto/pluie").id, "aneto");
+  assert.equal(courseForHash(routes, "#preparer/aneto").id, "aneto");
+  for (const hash of ["#course", "#course/custom", "#course/from/position"]) {
+    assert.equal(courseForHash(routes, hash, today.route.id), null);
+  }
 });
