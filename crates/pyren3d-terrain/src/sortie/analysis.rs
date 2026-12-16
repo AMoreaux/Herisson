@@ -23,6 +23,7 @@ pub struct Trace {
     pub forecast_energy: Option<f64>,
     pub stops: [u32; 6],
     rows: Vec<[u8; 9]>,
+    endurance: Vec<[u8; 3]>,
     moving: u32,
     requested: u32,
     actual: f64,
@@ -59,6 +60,9 @@ impl Trace {
         }
         let q = rt.fatigue;
         let pct = |x: f64| (100. * x.clamp(0., 1.)).round() as u8;
+        let e = rt.endurance;
+        self.endurance
+            .push([pct(e.central), pct(e.peripheral), pct(e.metabolic)]);
         self.rows.push([
             request,
             pct(effort),
@@ -90,6 +94,9 @@ pub struct Analysis {
     /// Same indices as StoredBilan.series. Request, HR reserve, intense
     /// reserve, then the six fatigue levels, in percent.
     pub curves: Vec<[u8; 9]>,
+    /// Separate to preserve the nine-column format of existing saves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub endurance: Vec<[u8; 3]>,
     pub climbs: Vec<Climb>,
 }
 
@@ -156,6 +163,13 @@ pub(super) fn summarize(s: &Sortie, max: usize) -> Analysis {
             .map(|b| b.detail(s.rt.gear.as_ref())),
         curves: if t.rows.len() == s.samples.len() {
             decimate(&t.rows, max)
+        } else {
+            Vec::new()
+        },
+        endurance: if t.endurance.len() == s.samples.len()
+            && t.endurance.iter().any(|r| *r != [0; 3])
+        {
+            decimate(&t.endurance, max)
         } else {
             Vec::new()
         },

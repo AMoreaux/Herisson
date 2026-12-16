@@ -129,7 +129,49 @@ def report(data, baseline, results, stopped, previous):
     return "\n".join(lines), failures
 
 
-def replay(root, data, baseline, previous):
+def long_errors(course, groups, runs, indices):
+    """Mean absolute error by group, full race and last third by GPX distance."""
+    distances = [course["samples"][course["stops"][i][0]][0] for i in indices]
+    cut = min(range(len(distances)), key=lambda i: abs(distances[i] / distances[-1] - 2/3))
+    require(2 <= cut < len(distances)-1, "Bornes de fin de course")
+    late = []
+    selected = []
+    for group, run in zip(groups, runs, strict=True):
+        require(increasing(run["times"], len(course["stops"])), "Passages simulés")
+        times = [run["times"][i] for i in indices]
+        selected.append({"times": times})
+        late.extend(abs((times[i]-times[i-1])/group["splits"][i]-1)
+                    for i in range(cut+1, len(times)))
+    return metrics(groups, selected)[:2] + [100*mean(late)]
+
+
+def endurance_report(data, fixture, runs):
+    held = fixture["holdout"]
+    require(held["indices"] == [i for i in range(20) if i != 12], "Postes 2021")
+    require([g["n"] for g in held["groups"]] == [34, 96, 29], "Groupes 2021")
+    for group in held["groups"]:
+        require(increasing(group["elapsed"], 19) and len(group["splits"]) == 19
+                and all(math.isfinite(v) and v > 0 for v in group["splits"]), "Chronos 2021")
+    lines = ["", "## Endurance sur les efforts longs", "",
+             "Erreurs absolues moyennes en %, du moteur deaf253 au moteur actuel. "
+             "Dernier tiers à partir du poste le plus proche des deux tiers du GPX.",
+             "", "| Édition | Arrivée | Tronçons | Dernier tiers |", "|---|---:|---:|---:|"]
+    failures = []
+    for key, label in {**LABELS, "ws21": "Western States 2021 (contrôle)"}.items():
+        course = data["courses"][key[:2]]
+        groups = held["groups"] if key == "ws21" else data["editions"][key]["groups"]
+        indices = held["indices"] if key == "ws21" else range(len(course["stops"]))
+        old, new = (long_errors(course, groups, source[key], indices)
+                    for source in (fixture["previous"], runs))
+        pairs = list(zip(old, new, strict=True))
+        cells = " | ".join(f"{a:.2f} → {b:.2f}" for a, b in pairs)
+        lines.append(f"| {label} | {cells} |")
+        if any(b > a + 0.5 for a, b in pairs):
+            failures.append(f"{label} (endurance)")
+    return "\n".join(lines), failures
+
+
+def replay(root, data, baseline, previous, endurance):
     validate(data)
 
     def simulate(payload):
@@ -138,7 +180,14 @@ def replay(root, data, baseline, previous):
             cwd=root, input=json.dumps(payload), text=True))
 
     request = inputs(data)
+    weather = endurance["holdout"]["weather"]
+    require(len(weather["cells"]) == 5 and all(len(c["hours"]) == 96
+            and all(len(h) == 7 and all(map(math.isfinite, h)) for h in c["hours"])
+            for c in weather["cells"]), "Météo 2021")
+    request["days"]["ws21"] = weather
     runs = simulate(request)
     diagnostic = {"courses": {"hr": request["courses"]["hr"]}, "days": {"hr26": request["days"]["hr26"]},
                   "stops": {"hr26": [g["stops"] for g in data["editions"]["hr26"]["groups"]]}}
-    return report(data, baseline, runs, simulate(diagnostic)["hr26"], previous)
+    summary, failed = report(data, baseline, runs, simulate(diagnostic)["hr26"], previous)
+    extra, issues = endurance_report(data, endurance, runs)
+    return summary + "\n" + extra, failed + issues

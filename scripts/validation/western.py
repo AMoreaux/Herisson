@@ -131,13 +131,19 @@ def sample(year, seen):
     header = next(row for row in records if row.get("BC") == "Finish")
     if [header[c] for c in COLUMNS] != STATIONS:
         raise ValueError(f"Different station layout in {year}")
+    return aggregate(year, seen, records, COLUMNS)
+
+
+def aggregate(year, seen, records, columns):
+    # The pace groups use the third checkpoint. The late split starts
+    # at Foresthill (index 10), also present in the 2021 workbook.
     groups = [[], [], []]
     finishers = complete = 0
     for row in records:
         if not 0 < seconds(row.get("B")) < 108000:
             continue
         finishers += 1
-        times = [seconds(row.get(c)) for c in COLUMNS]
+        times = [seconds(row.get(c)) for c in columns]
         if not all(b > a for a,b in zip([0]+times, times)):
             continue
         complete += 1

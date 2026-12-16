@@ -1148,6 +1148,30 @@ fn same_runner_on_a_sustained_climb_at_three_levels() {
 }
 
 #[test]
+fn long_run_curves_keep_the_same_time_axis_and_load_older_saves() {
+    let mut runner = rt(&full_sac());
+    runner.control.set_intensity(55);
+    let mut s = Sortie::new(runner, None, setup(Gestion::Auto, Some(40.)));
+    s.start(false, [0., 0., 1500.]);
+    for t in 1..=7200 {
+        s.step(manual([f64::from(t), 0., 1500.], 1.));
+    }
+    let b = build(&s, &BilanContext::default()).unwrap();
+    let a = b.analysis.as_ref().unwrap();
+    assert_eq!(a.endurance.len(), b.series.len());
+    assert_eq!(a.endurance[0], [0; 3]);
+    assert!(a.endurance.last().unwrap().iter().any(|v| *v > 0));
+    let mut raw = serde_json::from_str::<serde_json::Value>(&b.to_json()).unwrap();
+    raw["analysis"].as_object_mut().unwrap().remove("endurance");
+    let old = StoredBilan::from_json(&raw.to_string())
+        .unwrap()
+        .analysis
+        .unwrap();
+    assert!(old.endurance.is_empty());
+    assert_eq!(old.curves, a.curves);
+}
+
+#[test]
 fn debrief_uses_every_second_and_keeps_stops_out_of_climb_speed() {
     let mut runner = rt(&full_sac());
     runner.control.set_intensity(80);
@@ -1171,6 +1195,7 @@ fn debrief_uses_every_second_and_keeps_stops_out_of_climb_speed() {
         a.stops.iter().sum::<u32>(),
         b.totals.total_s - b.totals.moving_s
     );
+    assert!(a.endurance.is_empty());
     assert_eq!(a.curves.len(), b.series.len());
     assert_eq!(a.curves.last().unwrap()[0], 50);
     assert_eq!(a.climbs.len(), 1);
