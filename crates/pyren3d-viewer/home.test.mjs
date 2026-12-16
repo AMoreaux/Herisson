@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { destination, shareURL } from "./home.js";
+import { navigation, destination, shareURL } from "./home.js";
 import { distances } from "./course-map.js";
 
 const { routes, grid } = JSON.parse(readFileSync(new URL("./assets/home-routes.json", import.meta.url)));
@@ -63,5 +63,19 @@ test("every shared loop opens its own preparation on desktop and mobile", () => 
     for (const mobile of [false, true]) {
       assert.deepEqual(destination(link.hash, mobile), { page: "preparer", id: route.id });
     }
+  }
+});
+
+test("one navigation entry per section, including legacy shared links", () => {
+  for (const mobile of [true,false]) {
+    assert.equal(destination("#amis",mobile).page, "competitions");
+    assert.equal(destination("#competition/abc",mobile).id, "abc");
+  }
+  for (const [page, tab] of [["competition","competitions"], ["preparer","courses"], ["explorer","courses"], ["athlete","athlete"]]) {
+    const header = navigation(page);
+    assert.equal(header.match(/aria-current/g).length, 1);
+    assert.ok(header.includes('href="#' + tab + '" aria-current'));
+    assert.equal(header.match(/href="#athlete"/g).length, 1);
+    assert.doesNotMatch(header, /#explorer|#amis/);
   }
 });

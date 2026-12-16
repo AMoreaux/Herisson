@@ -399,7 +399,7 @@
 
 /* Keep the social drawer clear of the discovery and profile shortcuts.
    In flight it takes the place of the expanded tools, not the search box. */
-body:has(#mp-panel:not([hidden])) :is(#discover-toggle, #traces-toggle, #trails-toggle, #profil-pill) {
+body:has(#mp-panel:not([hidden])) :is(#traces-toggle, #trails-toggle, #profil-pill) {
   visibility: hidden;
   pointer-events: none;
 }

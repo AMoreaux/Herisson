@@ -4,17 +4,19 @@ A browser view of the Pyrenees. This repository is the Maladeta massif MVP: a na
 
 The viewer keeps the canvas, the flight controls, ground walking, summit labels, the summit card, desktop search, saved tracks, account sync, and the Copernicus credit.
 
+On desktop, choose **Parcours** then **Tous les itinéraires** to [prepare a trail simulation](docs/preparation-course.md). Compare forecasts before starting and reopen the latest run report from **Athlète**.
+
 For private multiplayer races on the Aneto loop, see [Compétitions entre amis](docs/competition-aneto.md). The race server runs alongside the local viewer and uses the native Rust simulation.
 
 ## Crêtes
 
-Crêtes is the default on first visit. Press **M** to compare Crêtes and Photo from the same viewpoint. Réglages → Habillage keeps all four choices and remembers the selection. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
+Crêtes is the default on first visit. Press **M** to compare Crêtes and Photo from the same viewpoint. Open **Graphismes avancés** in preferences to reveal Mélange and Relief. The viewer remembers your choice. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
 
 On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
 
 For a fixed comparison at La Renclusa, use `?style=cretes&sun=midi&meteo=pluie#course`. Replace `pluie` with `beau-froid`, `neige` or `live`. The query does not save a weather preference.
 
-Select a route and choose **Courir en liberté** for a free run from the planner in flight mode. Use ↑ / ↓ to move and ← / → to turn, Shift to run, left-drag to steer and R to return to flight. **Commandes** restores the full HUD. **Préparer** keeps the standard simulation workflow. Reduced motion skips the animated descent.
+Select a route and choose **Explorer en 3D** for a free run from the planner in flight mode. Use ↑ / ↓ to move and ← / → to turn, Shift to run, left-drag to steer and R to return to flight. **Commandes** restores the full HUD. **Préparer** keeps the standard simulation workflow. Reduced motion skips the animated descent.
 
 Crêtes uses the existing OpenStreetMap extract for forest, scree, rock and glacier masks. On first use it rasterizes the areas into a 1024 × 1024 RGBA texture (4 MiB). Material colours and snow vary over the unchanged DEM. Moving cloud shadows use the same wind and cloud pattern as the sky. Reduced motion stops cloud drift and grass sway.
 

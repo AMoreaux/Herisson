@@ -25,11 +25,10 @@ use pyren3d_terrain::sortie::sim::{
     realiste_for_with, AlertKind, EventKind, Gestion, ManualInput, Motion, Phase, Setup,
     SimWeather, Sortie,
 };
-use pyren3d_terrain::sortie::text::{alert_question, hms};
+use pyren3d_terrain::sortie::text::alert_question;
 use pyren3d_terrain::sortie::ui::{
-    badge, bar_markup, bilan_markup, decision_markup, dock_last, esc, far_text, guard_markup,
-    scene_time_text, Axis, BarView, Export, ARRIVAL_PILL, INTERRUPTED_PILL, NO_ROUTE_PILL,
-    PAUSED_PILL, SUNSET_PILL,
+    bilan_markup, decision_markup, esc, far_text, guard_markup, Axis, Export, ARRIVAL_PILL,
+    INTERRUPTED_PILL, NO_ROUTE_PILL, PAUSED_PILL, SUNSET_PILL,
 };
 use pyren3d_terrain::trail_mode::daylight::{daylight_clamp, sun_times};
 use pyren3d_terrain::trail_mode::keys::TrailKey;
@@ -1455,14 +1454,6 @@ impl App {
             self.sortie.sun_frozen = ms < t * 1_000.0 - 1.0;
             self.trail.sun = Some(ms);
         }
-        let bar = realistic && !self.trail.hud_hidden && self.mode == CameraMode::Trail;
-        let (markup, fields, done) = if bar {
-            let (m, f, d) = self.sortie_bar();
-            (Some(m), f, d)
-        } else {
-            (None, Vec::new(), None)
-        };
-        page::paint_bar(markup.as_deref(), &fields, done);
         let overlay = if !realistic {
             None
         } else if self.sortie.guard.is_some() {
@@ -1525,89 +1516,6 @@ impl App {
         });
         page::set_unload_guard(guard);
         self.publish_sortie_info();
-    }
-
-    /// The control bar's structure and its fields.
-    fn sortie_bar(&self) -> (String, Vec<(&'static str, String)>, Option<f64>) {
-        let run = self.trail_run();
-        let phase = run.map_or("prete", |r| r.phase.key());
-        let auto = run.is_some_and(|r| r.auto);
-        let total = run.map_or(0, |r| r.clock_s);
-        let moving = run.map_or(0, |r| r.samples.iter().filter(|s| s.moving).count() as u32);
-        let route = run.and_then(|r| r.route.as_ref());
-        let progress = route.map(|p| run.map_or(0.0, |r| r.cursor_d) / p.total_m().max(1.0));
-        let water: Vec<(f64, bool)> = route
-            .map(|p| {
-                p.water
-                    .iter()
-                    .map(|w| (w.d / p.total_m().max(1.0), w.potable))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let scene = run
-            .filter(|r| r.started())
-            .map(|r| {
-                let mut t = scene_time_text(r.scene_unix_s());
-                if self.sortie.sun_frozen {
-                    t.push_str(" · ");
-                    t.push_str(SUNSET_PILL);
-                }
-                t
-            })
-            .unwrap_or_else(|| scene_time_text(self.scene_unix_ms() / 1_000.0));
-        let zone = run.map_or(2, |r| r.rt.control.target);
-        let name = route.and_then(|p| p.name.as_deref());
-        let v = BarView {
-            phase,
-            auto,
-            multipliers: &sp().multiplicateurs,
-            mult_index: self.sortie.mult_index,
-            total_s: 0,
-            moving_s: 0,
-            progress,
-            water: &water,
-            scene: String::new(),
-            gestion: self.sortie.gestion,
-            zone,
-            route_name: name,
-        };
-        // US-37: the destination line replaces the key reminder.
-        let g = &self.dest.guide;
-        let structure = bar_markup(&v).replace(
-            pyren3d_terrain::sortie::ui::DEST_SLOT,
-            &pyren3d_terrain::destination::ui::line_markup(g.active(), self.dest_choosing()),
-        );
-        let (dest_text, dest_right, dest_night) = self.dest_line_fields();
-        let fields = vec![
-            ("so-dest", dest_text),
-            ("so-dest-r", dest_right),
-            // US-33 (S-3a): « Arrivée de nuit · … » under the line.
-            ("so-night", dest_night),
-            (
-                "so-badge",
-                badge(&BarView {
-                    total_s: total,
-                    ..v.clone()
-                }),
-            ),
-            ("so-total", hms(total)),
-            ("so-moving", hms(moving)),
-            ("so-scene", scene),
-            (
-                "so-pause",
-                if phase == "pause" {
-                    "Reprendre".into()
-                } else {
-                    "Pause".into()
-                },
-            ),
-        ];
-        (structure, fields, progress)
-    }
-
-    /// The dock's « Dernière sortie » (the stored or shown bilan).
-    pub(super) fn sortie_dock_last(&self) -> Option<String> {
-        self.sortie.bilan.as_ref().map(dock_last)
     }
 
     /// Sign-out or profile removed: the bilan goes (6.3).

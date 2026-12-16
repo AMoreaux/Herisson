@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { totals, matches, steepMismatch, courseAdjustments } from "./course.js";
+import { compareForecast, completePack, filterPanel, totals, matches, steepMismatch, courseAdjustments } from "./course.js";
 import { distances } from "./course-map.js";
 
 test("steep routes check both tools and preserve unrestricted personal gear", () => {
@@ -68,4 +68,39 @@ test("old profiles are neutral and adjustments are limited to known numeric valu
   assert.deepEqual(courseAdjustments(), {});
   assert.deepEqual(courseAdjustments({ hr: 18, late: -0.02, climb: "0.1", other: 2, descent: -0.25 }),
     { late: -0.02, descent: -0.25 });
+});
+
+test("pack presets add only missing items and preserve quantities", () => {
+  const item = (id, type) => ({ id, [type]: { reference:{ id }, nom:id } });
+  const inventory = {
+    catalog:[item("salomon-soft-flask-500-42","water"),item("arcteryx-beta-sl-jacket-homme","layer"),item("maurten-gel-100","food")],
+    bag:{ contenants:[], vetements:[{nom:"Mon pull"}], articles:[{reference:{id:"maurten-gel-100"},quantite:1}] },
+  };
+  const draft = structuredClone(inventory);
+  assert.equal(completePack(draft,true).length, 2);
+  assert.equal(draft.bag.contenants[0].quantite, 2);
+  assert.equal(draft.bag.contenants[0].plein_au_depart, true);
+  assert.equal(draft.bag.articles[0].quantite, 1);
+  assert.equal(draft.bag.vetements[0].nom, "Mon pull");
+  assert.deepEqual(completePack(draft,true), []);
+  assert.equal(inventory.bag.contenants.length, 0);
+  inventory.catalog.pop();
+  inventory.bag.articles = [];
+  assert.equal(completePack(inventory,true), null);
+  assert.equal(inventory.bag.contenants.length, 0);
+});
+
+test("the route filter panel restores combined criteria after a redraw", () => {
+  const html = filterPanel({ grade:"T3", min:30, water:true, targets:["col"] },true);
+  assert.match(html,/value="T3" selected/);
+  assert.match(html,/filter:min" value="30"/);
+  assert.match(html,/filter:water" checked/);
+  assert.match(html,/target:col" checked/);
+  assert.doesNotMatch(html,/target:lac" checked/);
+});
+
+test("comparing forecasts keeps the signs of time, water and reserve differences", () => {
+  const saved = {seconds:3600, water:1, energy:70};
+  assert.equal(compareForecast(saved), "");
+  assert.match(compareForecast({seconds:3480,water:1.25,energy:64},saved), /-2 min.*[+]0,25 L.*-6 pts/);
 });

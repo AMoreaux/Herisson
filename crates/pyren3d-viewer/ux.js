@@ -1,33 +1,8 @@
-// US-33 « Passe UX globale » — page side of the HUD changes that need no
-// app state:
-//   * S-1: the « Réglages · Couches » drawer on the right edge (Habillage,
-//     Végétation et rochers, Densité, Météo, Détail du relief), toggled by
-//     its pill, closed by × or Échap (focus inside), state remembered in
-//     localStorage `pyrenees3d.reglages.ouvert` (closed by default). Its
-//     width is published as `--ux-drawer-w` on <html> (0 when closed): the
-//     right-anchored HUD (cards, weather pill, Trail dock and rail) moves
-//     by it, so nothing ever sits under the drawer.
-//   * S-3 (b): the « Bienvenue » card of the first visit (four map
-//     gestures), non-modal, shown once: `pyrenees3d.bienvenue.vue` = "1"
-//     once dismissed. It replaces the automatic opening of the Commandes.
-//   * the test hooks `pyren3dUxInfo()`, `pyren3dUxSet({drawer, welcome})`
-//     and `pyren3dWelcome(true|false)`.
-// The loading bar (S-5) and the « Profil » pill (S-2) are painted by the
-// wasm; this file only reads them back for `pyren3dUxInfo`.
-
+// Viewer preferences, course guide and layout diagnostics.
 export const DRAWER_KEY = "pyrenees3d.reglages.ouvert";
 export const WELCOME_KEY = "pyrenees3d.bienvenue.vue";
 /** Width of the open drawer plus its 12 px gap, px (see ux.css). */
 export const DRAWER_W = 284;
-
-/**
- * The rail's `left`, px: 8 px right of the dock, but left of the open
- * drawer (`drawerLeft` = its left edge minus its 12 px gap, the viewport
- * width when closed). Same formula as `dest_paint_rail` (app_destination.rs).
- */
-export function railLeft(dockRight, drawerLeft) {
-  return Math.min(dockRight + 8, Math.max(drawerLeft - 158, 0));
-}
 
 /** A card's `left`, px, kept 8 px from the left edge and the drawer. */
 export function cardLeft(left, width, drawerLeft) {
@@ -38,7 +13,7 @@ export function cardLeft(left, width, drawerLeft) {
 export const WATCHED = {
   drawer: "#reglages-drawer",
   drawerToggle: "#reglages-toggle",
-  actionRail: "#actions-rail",
+  raceTools: "#race-hud .rh-tools",
   dock: "#trail-dock",
   destCard: "#dest-card",
   refugeCard: "#refuge-card",
@@ -52,7 +27,7 @@ export const WATCHED = {
   // Beyond the list of the story: the other HUD pills they could meet.
   sunPill: "#sun-time",
   navTools: "#nav-tools",
-  discoverPill: "#discover-toggle",
+  courseButton: "#course-open",
 };
 
 /** Whether two rects `{x, y, w, h}` overlap (touching edges do not). */
@@ -136,20 +111,9 @@ function setStyle(el, prop, px) {
   if (el.style.getPropertyValue(prop) !== v) el.style.setProperty(prop, v);
 }
 
-/**
- * Places what the wasm positions from the dock and the drawer (the US-37
- * action rail, the destination card) right away: the wasm does it once per
- * frame, which can be long after the toggle on a slow GPU. Same formulas
- * as app_destination.rs, so the next frame writes the same values.
- */
+// Move the destination card immediately, even if the next frame is slow.
 function followDrawer() {
   const dl = drawerLeft();
-  const rail = document.getElementById("actions-rail");
-  const dock = document.getElementById("trail-dock");
-  if (rail && !rail.hidden && dock && !dock.hidden) {
-    const r = dock.getBoundingClientRect();
-    if (r.width > 0) setStyle(rail, "left", railLeft(r.right, dl));
-  }
   const card = document.getElementById("dest-card");
   if (card && !card.hidden) {
     const r = card.getBoundingClientRect();
@@ -232,24 +196,18 @@ function info() {
     weatherBadges: weatherBadges(),
     modeKeys: modeKeys(buttons),
     rects,
-    // A panel covering the pill that opened it is intended.
-    collisions: collisions(rects, [["decouvrirPanel", "discoverPill"]]),
+    collisions: collisions(rects),
   };
 }
 
 export const TOUR_KEY = "pyrenees3d.tour.vue";
 
 const steps = [
-  ["Explorez la 3D", "Glissez pour explorer, zoomez à la molette et tournez au clic droit. En mode Course, cliquez sur un sommet puis sur « Aller ici » pour le rejoindre.",
-    '#mode-switch [data-mode="vol"]', "#nav-tools"],
-  ["209 itinéraires", "Ouvrez Découvrir. Choisissez un refuge ou un parking, puis filtrez par durée, niveau et matériel.",
-    "#discover-toggle", "#traces-toggle"],
-  ["Profil et Sac", "Renseignez votre VO₂max et votre fréquence cardiaque dans Profil. Appuyez sur O pour ouvrir le Sac et choisir eau, vêtements, crampons et ravitaillement dans le catalogue.",
-    "#profil-pill", "#discover-toggle"],
-  ["Météo et refuges", "Dans Réglages, essayez les prévisions à 48 h ou une journée d’orage. En mode Course, faites le plein aux refuges gardés.",
-    "#reglages-toggle", "#meteo-pill"],
-  ["Simulez votre sortie", "En Trail, explorez en Découverte ou passez en Course avec votre profil. Réglez votre intensité avec J et K. B ou O ouvre le sac et X termine la sortie.",
-    '#mode-switch [data-mode="trail"]', "#trail-dock"],
+  ["Choisis un parcours", "Ouvre Parcours pour filtrer les itinéraires ou tracer le tien. Explorer permet de courir librement sans profil.", "#course-open"],
+  ["Prépare ton sac", "Choisis les conditions météo puis complète ton équipement, tes flasques et tes vivres. Ton sac sera enregistré au départ.", "#course-open"],
+  ["Teste ton effort", "À l’étape Départ, complète ta fiche athlète. Modifie l’intensité pour comparer le temps prévu, l’eau et l’énergie restantes.", "#profil-pill"],
+  ["Pilote la course", "Espace met la course en pause. Ouvre le sac avec B et projette une autre stratégie avec Tab.", "#rh-plan"],
+  ["Analyse ta sortie", "Termine avec X. Compare le résultat aux prévisions dans le bilan. Tu pourras le retrouver dans Athlète.", "#home-return"],
 ];
 
 // Keep the bubble separate from the HUD, including when a panel opens.
@@ -289,17 +247,13 @@ function wireTour() {
   function place() {
     if (index < 0) return;
     const rects = info().rects;
-    const extra = ["sortie-bar", "traces-panel", "fiche", "traces-toggle", "trails-toggle", "mp-toggle", "realiste-pause"];
+    const extra = ["race-hud", "traces-panel", "fiche", "traces-toggle", "trails-toggle", "mp-toggle", "realiste-pause"];
     const obstacles = [...Object.values(rects), ...extra.map(id => rectOf(byId(id)))];
-    const phase = document.querySelector("#sortie-bar [data-phase]")?.dataset.phase;
+    const phase = JSON.parse(window.pyren3dSortieInfo?.() || "{}").phase;
     const running = phase === "en-cours" || phase === "pause";
     const sel = !suspended && !running && steps[index].slice(2).find(s => rectOf(document.querySelector(s)).visible);
     const a = sel ? rectOf(document.querySelector(sel)) : null;
-    // The Traces fallback shares a row with Sentiers. Keep the ring on
-    // Traces while placing the bubble past the whole row.
-    const row = sel === "#traces-toggle" ? rectOf(byId("trails-toggle")) : null;
-    const placement = row?.visible ? {...a, w:Math.max(a.w, row.x + row.w - a.x)} : a;
-    const {x,y,side} = tourPosition(placement, suspended ? [] : obstacles, bubble.offsetWidth, bubble.offsetHeight, innerWidth, innerHeight);
+    const {x,y,side} = tourPosition(a, suspended ? [] : obstacles, bubble.offsetWidth, bubble.offsetHeight, innerWidth, innerHeight);
     bubble.style.left = x+"px";
     bubble.style.top = y+"px";
     bubble.dataset.side = side || "";
@@ -316,8 +270,8 @@ function wireTour() {
   function paint() {
     suspended = small();
     const [title,copy] = steps[index];
-    bubble.setAttribute("aria-label", "Visite guidée, étape "+(index+1)+" sur 5");
-    byId("tour-count").textContent = "Étape "+(index+1)+" / 5";
+    bubble.setAttribute("aria-label", "Visite guidée, étape "+(index+1)+" sur "+steps.length);
+    byId("tour-count").textContent = "Étape "+(index+1)+" / "+steps.length;
     byId("tour-title").textContent = suspended ? "Agrandissez la fenêtre pour continuer" : title;
     byId("tour-copy").textContent = suspended ? "Le guide nécessite une fenêtre d’au moins 1 024 × 640 pixels." : copy;
     prev.hidden = suspended || index === 0;
@@ -340,7 +294,7 @@ function wireTour() {
     index = n;
     if (welcomeVisible()) setWelcome(false);
     if (drawerOpen()) setDrawer(false);
-    for (const sel of ["#help-close", ".pf-close", ".sac-close", "#discover-toggle[aria-expanded=true]",
+    for (const sel of ["#help-close", ".pf-close", ".sac-close",
       "#traces-toggle[aria-expanded=true]", "#mp-toggle[aria-expanded=true]", "#dest-card [data-dest=close]",
       "#fiche-close", ".tc-close"]) {
       for (const button of document.querySelectorAll(sel)) {
@@ -377,7 +331,7 @@ function wireTour() {
   const panels = new MutationObserver(() => {
     if (index >= 0) requestAnimationFrame(place);
   });
-  for (const sel of [...Object.values(WATCHED), "#traces-panel", "#sortie-bar", "#realiste-pause"]) {
+  for (const sel of [...Object.values(WATCHED), "#traces-panel", "#realiste-pause"]) {
     const el = document.querySelector(sel);
     if (el) panels.observe(el, {attributes:true, attributeFilter:["hidden"]});
   }

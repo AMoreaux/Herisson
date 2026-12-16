@@ -869,7 +869,7 @@ pub fn bilan_markup(
                 .map(|(k, v)| format!("<li>{} · {}</li>", esc(k), esc(v)))
                 .collect();
             format!(
-                r#"<div class="so-est"><p class="so-k">Comparaison à l’estimation Découvrir</p><p>Estimé {} · réalisé en mouvement {} · écart {}{}&#8239;%</p><ul class="so-causes">{}</ul></div>"#,
+                r#"<div class="so-est"><p class="so-k">Comparaison au temps de référence du parcours</p><p>Estimé {} · réalisé en mouvement {} · écart {}{}&#8239;%</p><ul class="so-causes">{}</ul></div>"#,
                 hms(e.estimated_s.round() as u32),
                 hms(e.moving_s.round() as u32),
                 if e.gap_pct >= 0.0 { "+" } else { "−" },

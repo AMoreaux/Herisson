@@ -16,6 +16,7 @@
   border-radius: 12px;
   padding: 8px 14px;
 }
+#race-hud #rh-speed.is-jk, #rh-power.is-jk { outline: 2px solid #ff7a3d; }
 #rh-explore svg,
 #race-hud svg:not(.rh-chart) {
   width: 18px;
@@ -34,19 +35,11 @@
     #rh-explore {
       display: flex;
       top: 72px;
-      left: 162px;
+      left: 16px;
       height: 36px;
     }
     #rh-explore[aria-expanded="true"] {
       color: #ff9b64;
-    }
-    #discover-toggle {
-      top: 72px !important;
-      left: 16px;
-      height: 36px;
-      border-radius: 12px;
-      width: 137px;
-      justify-content: center;
     }
     #course-open {
       border-radius: 13px;
@@ -66,7 +59,7 @@
     }
     #mp-toggle {
       top: 72px !important;
-      left: 276px;
+      left: 130px;
       height: 36px;
       border-radius: 12px;
       background: #101b26ed;
@@ -77,14 +70,12 @@
     }
   }
 }
-/* Keep the underlying Trail controls mounted for the shared HUD. */
+/* Only the replay view uses the native dock. */
 body.rh-live
   :is(
     #trail-dock,
-    #sortie-bar,
     #mode-switch,
     #profil-pill,
-    #discover-toggle,
     #mp-toggle,
     #traces-toggle,
     #trails-toggle,
@@ -95,15 +86,11 @@ body.rh-live
   ) {
   display: none !important;
 }
-body.rh-live #actions-rail {
-  display: none !important;
-}
 #race-hud[hidden],
 #race-hud [hidden] {
   display: none !important;
 }
-#race-hud,
-#actions-rail {
+#race-hud {
   --rh-orange: #ff8a4b;
   --rh-soft: #bdcbd6;
   --rh-line: #ffffff24;

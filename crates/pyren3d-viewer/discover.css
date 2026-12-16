@@ -1,38 +1,4 @@
-/* « Découvrir » (US-27): the pill under « En ligne », the left panel
-   (MockDecouverte: frosted glass, filters, result list) and the start
-   marker and destination label on the map. Desktop only, like the other
-   left panels. */
-
-#discover-toggle {
-  position: fixed;
-  /* Under « Traces »; under « En ligne » when that pill shows. */
-  top: 110px;
-  left: 16px;
-  z-index: 5;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px;
-  background: rgba(14, 20, 30, 0.62);
-  color: #f3f5f7;
-  font: 600 12px/26px Inter, "Segoe UI", sans-serif;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  cursor: pointer;
-}
-
-#discover-toggle.is-under-online {
-  top: 146px;
-}
-
-#discover-toggle:hover {
-  background: rgba(14, 20, 30, 0.78);
-}
-
-#discover-toggle[aria-expanded="true"] {
-  border-color: rgba(255, 122, 61, 0.6);
-}
-
+/* Discovery diagnostics and route markers. */
 #discover-panel[hidden],
 #discover-markers [hidden] {
   display: none;
@@ -58,14 +24,12 @@
 }
 
 @media (max-width: 759px) {
-  #discover-toggle,
   #discover-panel,
   #discover-markers {
     display: none;
   }
 }
 
-#discover-toggle:focus-visible,
 #discover-panel button:focus-visible,
 #discover-panel select:focus-visible,
 #discover-panel input:focus-visible,

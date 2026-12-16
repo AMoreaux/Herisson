@@ -269,26 +269,18 @@ impl App {
         }
     }
 
-    /// « Partir en Réaliste », the existing ways: the route in focus in
-    /// Découvrir (US-27), else the Réaliste sub-mode of the Trail (B), else
-    /// the Trail at the centre of the view (R). Without a profile, the US-25
-    /// form opens first.
     fn sac_go(&mut self) {
         if self.trail_realiste_active() {
             return;
         }
         crate::sac::close();
-        if let Some(rank) = self.discover_focus().map(|f| f.0) {
-            self.discover_realiste_from_sac(rank);
-        } else if self.mode == CameraMode::Trail {
-            self.trail_go_realiste();
-        } else {
-            let (x, y) = self.centre_target().map(|p| (p[0], p[2])).unwrap_or((
-                f64::from(self.camera.position.x),
-                f64::from(self.camera.position.z),
-            ));
-            let heading = f64::from(self.camera.heading_deg);
-            self.trail_start_realiste_at(x, y, heading);
+        if let Some(window) = web_sys::window() {
+            let hash = if self.mode == CameraMode::Trail {
+                "course/from/position"
+            } else {
+                "course"
+            };
+            let _ = window.location().set_hash(hash);
         }
     }
 

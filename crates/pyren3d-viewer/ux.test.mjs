@@ -9,7 +9,6 @@ import {
   collisions,
   intersects,
   modeKeys,
-  railLeft,
   cardLeft,
   DRAWER_KEY,
   WELCOME_KEY,
@@ -29,14 +28,14 @@ test("rects overlap only when they share area", () => {
 test("collisions list visible overlapping pairs, sorted, minus allowed ones", () => {
   const rects = {
     drawer: r(1152, 253, 272, 555),
-    actionRail: r(1048, 412, 150, 374),
+    raceTools: r(1048, 412, 150, 374),
     dock: r(400, 590, 640, 196),
     credits: r(1068, 869, 360, 21),
     // Hidden: never counted.
     welcomeCard: r(1100, 300, 300, 300, false),
   };
-  assert.deepEqual(collisions(rects), [["actionRail", "drawer"]]);
-  assert.deepEqual(collisions(rects, [["drawer", "actionRail"]]), []);
+  assert.deepEqual(collisions(rects), [["drawer", "raceTools"]]);
+  assert.deepEqual(collisions(rects, [["drawer", "raceTools"]]), []);
   assert.deepEqual(collisions({}), []);
 });
 
@@ -54,7 +53,7 @@ test("storage keys and watched elements are the documented ones", () => {
   for (const k of [
     "drawer",
     "drawerToggle",
-    "actionRail",
+    "raceTools",
     "dock",
     "destCard",
     "refugeCard",
@@ -70,15 +69,10 @@ test("storage keys and watched elements are the documented ones", () => {
   }
 });
 
-test("the action rail sits right of the dock, left of the open drawer", () => {
-  // 1440 × 900, drawer closed: dock 400–1040 → rail at 1048.
-  assert.equal(railLeft(1040, 1440), 1048);
-  // Drawer open (left 1152 − 12 px gap): dock 258–898 → 906, clear of it.
-  assert.equal(railLeft(898, 1140), 906);
-  assert.ok(railLeft(898, 1140) + 150 <= 1140);
-  // No room right of the dock: pushed left of the drawer.
-  assert.equal(railLeft(1040, 1140), 982);
-  assert.equal(railLeft(100, 50), 0);
+test("the course controls and the replay dock are measured separately", () => {
+  assert.equal(WATCHED.raceTools, "#race-hud .rh-tools");
+  assert.equal(WATCHED.courseButton, "#course-open");
+  assert.equal(WATCHED.dock, "#trail-dock");
 });
 
 test("a card stays 8 px from the left edge and the drawer", () => {

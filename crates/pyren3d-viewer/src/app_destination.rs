@@ -41,7 +41,7 @@ use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::sortie::meteo::WxAt;
 use pyren3d_terrain::sortie::route::RouteProfile;
 use pyren3d_terrain::sortie::sim::Phase;
-use pyren3d_terrain::sortie::text::{comma, duration, event_label, km};
+use pyren3d_terrain::sortie::text::{duration, event_label, km};
 use pyren3d_terrain::{
     ground_height, hex_to_linear_rgba, occluded_by_ridge, push_trail_segments, Difficulty,
     TrailSegment, MARKER_LIFT_M,
@@ -153,7 +153,6 @@ pub(super) struct DestState {
     /// Uploaded route signature.
     segs_key: String,
     card: String,
-    rail: String,
     list: Option<String>,
     /// « Annuler » asked on the stop in progress.
     confirm: bool,
@@ -1132,8 +1131,6 @@ impl App {
                 self.gpu.set_destination_route(&[]);
             }
             paint_html("dest-card", None, &mut self.dest.card);
-            paint_html("actions-rail", None, &mut self.dest.rail);
-            set_root_px("--ux-rail-top", None);
             self.dest_paint_pins(view_proj, false);
             ESC.with(|e| e.set(false));
             self.dest_publish();
@@ -1147,7 +1144,6 @@ impl App {
         let hidden = self.trail_realiste_hidden();
         self.dest_paint_pins(view_proj, !hidden);
         self.dest_paint_card(view_proj, !hidden);
-        self.dest_paint_rail(!hidden);
         ESC.with(|e| e.set(self.dest_card_open() || self.dest_choosing()));
         self.dest_publish();
     }
@@ -1289,8 +1285,8 @@ impl App {
         if (j && !self.dest.jk_prev.0) || (k && !self.dest.jk_prev.1) {
             let auto = self.trail_run().is_some_and(|r| r.auto && r.started());
             let target = match act::jk_drives(auto) {
-                act::JkDrives::Effort => "ef-block",
-                act::JkDrives::Time => "so-time",
+                act::JkDrives::Effort => "rh-power",
+                act::JkDrives::Time => "rh-speed",
             };
             self.dest.jk_flash = Some((target, now_s() + JK_FLASH_S));
             if !auto {
@@ -1302,7 +1298,7 @@ impl App {
         }
         self.dest.jk_prev = (j, k);
         let flash = self.dest.jk_flash.filter(|(_, until)| now_s() < *until);
-        for id in ["ef-block", "so-time"] {
+        for id in ["rh-power", "rh-speed"] {
             if let Some(el) = element(id) {
                 let on = flash.is_some_and(|(t, _)| t == id);
                 let _ = el.class_list().toggle_with_force("is-jk", on);
@@ -1718,11 +1714,11 @@ impl App {
             .first_element_child()
             .map_or(rect.height(), |c| c.get_bounding_client_rect().height());
         let (w, h) = (rect.width().max(250.0), natural.max(120.0));
-        let bar_top = element("sortie-bar")
+        let bar_top = element("rh-effort")
             .map(|b| b.get_bounding_client_rect().top())
             .filter(|t| *t > 0.0)
             .unwrap_or(css_h);
-        let rail_left = element("actions-rail")
+        let rail_left = element("rh-pack")
             .filter(|r| !r.has_attribute("hidden"))
             .map(|r| r.get_bounding_client_rect().left())
             .filter(|l| *l > 0.0)
@@ -1763,7 +1759,6 @@ impl App {
             "track-card",
             "summit-search",
             "profil-pill",
-            "discover-toggle",
             "discover-panel",
         ];
         let rects: Vec<(f64, f64, f64, f64)> = obstacles
@@ -1833,70 +1828,6 @@ impl App {
     }
 
     // --- the effort slider and the rail -----------------------------------------
-
-    /// The effort block of the dock (replaces the Zone block, D37-18).
-    pub(super) fn dest_slider_markup(&self) -> Option<String> {
-        let run = self.trail_run()?;
-        let rt = &run.rt;
-        if let Some(i) = rt.control.intensity {
-            return Some(format!(
-                r#"<div class="rg-cell rg-zone ef" id="ef-block"><span class="td-k ef-head"><span id="rg-zhead"></span><span id="ef-rr"></span></span><div class="ef-row"><button type="button" class="ef-pm" data-ta="effort-down" aria-label="Réduire l’intensité">−</button><input type="range" min="0" max="100" step="1" value="{i}" data-intensity="detail" aria-label="Intensité" /><button type="button" class="ef-pm" data-ta="effort-up" aria-label="Augmenter l’intensité">+</button></div><span class="rg-sub" id="rg-zsub"></span></div>"#
-            ));
-        }
-        let auto = run.auto && run.started();
-        let bounds = |z| pyren3d_terrain::sortie::ui::effort_bounds(run, z);
-        let e = Effort {
-            target: rt.control.target,
-            relance: run.relance,
-            souffle: rt.state.souffle,
-            souffle_empty: rt.state.souffle_empty,
-        };
-        // The structure stays stable: the % goes to the field `ef-rr`, the
-        // actual zone to the classes (`trail_realiste_dock`).
-        let reason = act::relance_reason(p(), &e).map(|_| "Souffle en recharge".to_string());
-        let actual = 0;
-        let minus = run.pending.is_some_and(|a| {
-            matches!(
-                a.kind,
-                pyren3d_terrain::sortie::sim::AlertKind::SouffleTwice
-            )
-        });
-        Some(dui::slider_markup(&dui::SliderView {
-            target: rt.control.target,
-            relance: run.relance,
-            actual,
-            bounds: [bounds(1), bounds(2), bounds(3), bounds(4), bounds(5)],
-            relance_reason: reason.as_deref(),
-            jk_here: !auto,
-            minus_hint: minus,
-        }))
-    }
-
-    /// « Souffle en recharge (18 %) » next to the slider's label.
-    pub(super) fn dest_relance_text(&self) -> String {
-        self.trail_run()
-            .and_then(|r| {
-                act::relance_reason(
-                    p(),
-                    &Effort {
-                        target: r.rt.control.target,
-                        relance: r.relance,
-                        souffle: r.rt.state.souffle,
-                        souffle_empty: r.rt.state.souffle_empty,
-                    },
-                )
-            })
-            .unwrap_or_default()
-    }
-
-    /// « Effort · cible Z2 » (the field of the dock).
-    pub(super) fn dest_slider_head(&self) -> Option<String> {
-        let run = self.trail_run()?;
-        if let Some(i) = run.rt.control.intensity {
-            return Some(format!("Intensité · {i} %"));
-        }
-        Some(dui::slider_head(run.rt.control.target, run.relance))
-    }
 
     pub(super) fn dest_effort(&mut self, value: &str) {
         let Some(run) = self.trail_run_mut() else {
@@ -1973,7 +1904,6 @@ impl App {
             run.suggested_layer()
                 .and_then(|(i, on)| t.layers.get(i).map(|l| (l.nom.clone(), on)))
         });
-        // The same rule as the ▾ list's items (`dest_list_items`).
         let layer_choices = rt
             .thermal
             .as_ref()
@@ -2096,114 +2026,6 @@ impl App {
             },
             reach_m: p().hydratation.remplir_m,
         })
-    }
-
-    fn dest_list_items(&self, key: &str) -> Vec<(String, String, bool)> {
-        let Some(run) = self.trail_run() else {
-            return Vec::new();
-        };
-        match key {
-            "manger" => run
-                .rt
-                .fuel
-                .stock
-                .iter()
-                .map(|s| {
-                    (
-                        s.nom.clone(),
-                        format!("{}\u{202f}g · reste {}", comma(s.glucides_g, 0), s.left),
-                        s.left > 0,
-                    )
-                })
-                .collect(),
-            "vetement" => run
-                .rt
-                .thermal
-                .as_ref()
-                .map(|t| {
-                    t.layers
-                        .iter()
-                        .map(|l| {
-                            (
-                                l.nom.clone(),
-                                if l.worn {
-                                    "Enlever".to_string()
-                                } else {
-                                    "Mettre".to_string()
-                                },
-                                !t.changing(),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        }
-    }
-
-    fn dest_paint_rail(&mut self, visible: bool) {
-        let markup = if visible {
-            self.dest_rail_input().map(|input| {
-                let buttons = rail(&input);
-                let list_key = self.dest.list.clone();
-                let items = list_key
-                    .as_deref()
-                    .map(|k| self.dest_list_items(k))
-                    .unwrap_or_default();
-                let mut m =
-                    dui::rail_markup(&buttons, list_key.as_deref().map(|k| (k, items.as_slice())));
-                if self.dest.confirm {
-                    if let Some(s) = input.stop {
-                        let label = buttons
-                            .iter()
-                            .find(|b| b.key == s.key)
-                            .map(|b| b.label.clone())
-                            .unwrap_or_default();
-                        m.push_str(&dui::cancel_markup(&format!("Annuler · {label} ?")));
-                    } else {
-                        self.dest.confirm = false;
-                    }
-                }
-                m
-            })
-        } else {
-            None
-        };
-        paint_html("actions-rail", markup.as_deref(), &mut self.dest.rail);
-        // Right of the dock, bottoms aligned.
-        if let (Some(rail), Some(dock), Some(win)) = (
-            element("actions-rail").filter(|_| markup.is_some()),
-            element("trail-dock").filter(|d| !d.has_attribute("hidden")),
-            web_sys::window(),
-        ) {
-            let r = dock.get_bounding_client_rect();
-            let h = win
-                .inner_height()
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0);
-            let w = win
-                .inner_width()
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0);
-            // US-33 (S-1): left of the « Réglages » drawer when it is open.
-            let left = (r.right() + 8.0).min((drawer_left(w) - 158.0).max(0.0));
-            let style = format!(
-                "left:{:.0}px;bottom:{:.0}px",
-                left,
-                (h - r.bottom()).max(8.0)
-            );
-            if rail.get_attribute("style").as_deref() != Some(style.as_str()) {
-                let _ = rail.set_attribute("style", &style);
-            }
-        }
-        // US-33 (P0-3): the rail's top for the refuge card above it.
-        let top = element("actions-rail")
-            .filter(|r| markup.is_some() && !r.has_attribute("hidden"))
-            .map(|r| r.get_bounding_client_rect().top())
-            .filter(|t| *t > 0.0);
-        set_root_px("--ux-rail-top", top);
     }
 
     /// A rail button (the same functions as the Sac, D37-18).
@@ -2421,7 +2243,7 @@ impl App {
 
     // --- actions, hooks -----------------------------------------------------------
 
-    fn dest_action(&mut self, kind: &str, value: &str) {
+    pub(super) fn dest_action(&mut self, kind: &str, value: &str) {
         match kind {
             "view" | "fly" => {
                 let Some([x, y]) = self.dest.pin.as_ref().map(|pin| pin.pos) else {
@@ -2832,33 +2654,6 @@ impl App {
     }
 }
 
-/// US-33: the rail's top as `--ux-rail-top` on `<html>` (its only inline
-/// style; `None` removes it), for the refuge card in the Trail.
-fn set_root_px(name: &str, px: Option<f64>) {
-    thread_local! {
-        static LAST: std::cell::Cell<Option<Option<i64>>> = const { std::cell::Cell::new(None) };
-    }
-    let key = px.map(|v| v.round() as i64);
-    if LAST.with(std::cell::Cell::get) == Some(key) {
-        return;
-    }
-    LAST.with(|l| l.set(Some(key)));
-    let Some(root) = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.document_element())
-    else {
-        return;
-    };
-    match key {
-        Some(v) => {
-            let _ = root.set_attribute("style", &format!("{name}:{v}px"));
-        }
-        None => {
-            let _ = root.remove_attribute("style");
-        }
-    }
-}
-
 /// US-33 (S-1): the left edge of the open « Réglages » drawer, minus its
 /// 12 px gap, or `css_w` when it is closed.
 fn drawer_left(css_w: f64) -> f64 {
@@ -2876,7 +2671,7 @@ pub(super) fn pointer_on_ui(event: &web_sys::PointerEvent) -> bool {
         .target()
         .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
         .and_then(|el| {
-            el.closest("#dest-card, #actions-rail, #dest-pins")
+            el.closest("#dest-card, #race-hud, #dest-pins")
                 .ok()
                 .flatten()
         })

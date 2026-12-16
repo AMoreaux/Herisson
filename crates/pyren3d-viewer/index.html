@@ -139,8 +139,7 @@
     <button type="button" id="mp-toggle" lang="fr" aria-controls="mp-panel" aria-expanded="false" title="Joueurs en ligne (touche P)" hidden><span class="mp-pill-dot" aria-hidden="true"></span><span id="mp-toggle-text">En ligne · 0</span><kbd aria-hidden="true">P</kbd></button>
     <aside id="mp-duo" hidden lang="fr" aria-label="Courir ensemble"></aside>
     <aside id="mp-panel" hidden lang="fr" aria-label="Joueurs en ligne"></aside>
-    <button type="button" id="discover-toggle" lang="fr" aria-controls="discover-panel" aria-expanded="false" title="Itinéraires selon votre profil depuis un refuge, un parking ou votre position"><svg class="dt-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="7.4" fill="none" stroke="currentColor" stroke-width="1.6" /><polygon points="12.2,5.8 10.2,10.2 5.8,12.2 7.8,7.8" fill="currentColor" /></svg><span class="dt-text">Découvrir</span></button>
-    <button type="button" id="profil-pill" lang="fr" aria-haspopup="dialog" aria-controls="profil-dialog" title="Profil physiologique : masse, VO2max, FC (temps de Découvrir et du Réaliste)"><svg class="pp-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M2.5 14.5c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg><span id="profil-pill-text">Profil</span></button>
+    <button type="button" id="profil-pill" lang="fr" aria-haspopup="dialog" aria-controls="profil-dialog" title="Fiche athlète et estimations de course"><svg class="pp-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M2.5 14.5c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg><span id="profil-pill-text">Profil</span></button>
     <aside id="discover-panel" hidden lang="fr" aria-labelledby="dc-title"></aside>
     <div id="discover-markers" aria-hidden="true" lang="fr">
       <span id="discover-start" class="dm-start" hidden></span>
@@ -168,14 +167,12 @@
       <button type="button" class="mode-seg" data-mode="vol" data-key="1" aria-pressed="true" aria-keyshortcuts="1 G" title="Explorer le relief et voler librement (1 ou G)">Vol<kbd class="mode-key" aria-hidden="true">1</kbd></button>
       <button type="button" class="mode-seg" data-mode="trail" data-key="2" aria-pressed="false" aria-keyshortcuts="2 R G" title="Courir, marcher ou rejouer une trace (2 ou G). C pour changer de caméra.">Trail<kbd class="mode-key" aria-hidden="true">2</kbd></button>
     </div>
-    <div id="trail-dock" hidden lang="fr" role="region" aria-label="Mode Trail"></div>
+    <div id="trail-dock" hidden lang="fr" role="region" aria-label="Rejeu de trace"></div>
     <div id="trail-pill" hidden lang="fr" role="status" aria-live="polite"></div>
     <div id="realiste-pause" hidden lang="fr" role="status" aria-live="polite"></div>
     <div id="realiste-card" hidden lang="fr"></div>
-    <div id="sortie-bar" hidden lang="fr" role="region" aria-label="Sortie"></div>
     <div id="dest-pins" lang="fr"></div>
     <div id="dest-card" hidden lang="fr"></div>
-    <div id="actions-rail" hidden lang="fr" role="group" aria-label="Actions de sortie"></div>
     <div id="sortie-overlay" hidden lang="fr"></div>
     <div id="sortie-bilan" hidden lang="fr"></div>
     <div id="fantome-pop" hidden lang="fr"></div>
@@ -277,7 +274,7 @@
           <dt>Clic</dt><dd>Sur le terrain (5&#8239;px de déplacement au plus, bouton gauche) : épingle provisoire, itinéraire et heure d’arrivée dans la carte d’aperçu ; le coureur ne part qu’avec « Aller ici ». Au-delà de 5&#8239;px, le glisser tourne la caméra. Un sentier cliqué devient une épingle ; un joueur est seulement sélectionné.</dd>
           <dt>Aller ici</dt><dd>Guidage en autoplay (×1 depuis le manuel ; le multiplicateur courant en autoplay) · étapes (10 au plus), « Revenir au départ », « Choisir sur la carte » (vue de haut, gestes de la carte)</dd>
           <dt>Échap</dt><dd>Ferme la carte d’aperçu ou la vue de choix ; n’annule jamais une destination active (× de la ligne Destination)</dd>
-          <dt>Y</dt><dd>Lancer l’autoplay : la destination cliquée en priorité, sinon l’itinéraire (Découvrir), sinon la trace active (T) · reprendre la main</dd>
+          <dt>Y</dt><dd>Lancer l’autoplay : la destination cliquée en priorité, sinon l’itinéraire préparé, sinon la trace active (T) · reprendre la main</dd>
           <dt>X</dt><dd>Terminer la sortie (confirmation ; X une seconde fois termine)</dd>
           <dt>Espace</dt><dd>Pause ou reprise, en manuel comme en autoplay</dd>
           <dt>J / K</dt><dd>Ajuster l’intensité de 1 point en vue immersive. La vitesse de simulation se règle à côté du chrono.</dd>
@@ -312,11 +309,10 @@
     <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Réglages et couches : habillage, végétation, météo, détail du relief"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
     <aside id="reglages-drawer" lang="fr" aria-labelledby="reglages-title" hidden>
       <div class="rg-head">
-        <h2 id="reglages-title" class="rg-title">Réglages · Couches</h2>
+        <h2 id="reglages-title" class="rg-title">Préférences</h2>
         <button type="button" class="rg-close" data-action="close-reglages" aria-label="Fermer les réglages (Échap)">×</button>
       </div>
       <div class="rg-body">
-        <button id="fauna-open" type="button" aria-haspopup="dialog">Carnet naturaliste <kbd>Maj+N</kbd></button>
         <div id="habillage" role="group" aria-labelledby="habillage-title" lang="fr">
           <div class="hb-head">
             <span id="habillage-title" class="hb-title">Habillage</span>
@@ -331,24 +327,6 @@
           <div id="habillage-mix" class="hb-mix" hidden>
             <input id="habillage-range" class="hb-range" type="range" min="0" max="100" step="5" value="50" aria-label="Part de la photo" aria-valuetext="50 % photo" />
             <div class="hb-ticks" aria-hidden="true"><span>Relief</span><span>Photo</span></div>
-          </div>
-          <div class="hb-veg">
-            <div class="hb-veg-row">
-              <div class="hb-veg-text">
-                <span id="veg-title" class="hb-veg-title">Végétation et rochers</span>
-                <span class="hb-veg-sub">Arbres, blocs, éboulis, névés</span>
-              </div>
-              <kbd class="hb-key" aria-hidden="true">V</kbd>
-              <button type="button" id="veg-toggle" class="hb-switch" role="switch" aria-checked="true" aria-labelledby="veg-title" title="Afficher ou masquer la végétation et les rochers (touche V)"><span class="hb-knob"></span></button>
-            </div>
-            <span id="veg-density-title" class="hb-veg-label">Densité</span>
-            <div id="veg-density" class="hb-seg" role="radiogroup" aria-labelledby="veg-density-title">
-              <button type="button" class="hb-opt" role="radio" data-density="leger" aria-checked="false" tabindex="-1">Léger</button>
-              <button type="button" class="hb-opt" role="radio" data-density="moyen" aria-checked="false" tabindex="-1">Moyen</button>
-              <button type="button" class="hb-opt" role="radio" data-density="complet" aria-checked="true" tabindex="0">Complet</button>
-            </div>
-            <p id="veg-note" class="hb-veg-note" role="status" hidden>Simplifié automatiquement pour garder la fluidité</p>
-            <p class="hb-veg-credit">Placement : orthophotos et © contributeurs OSM</p>
           </div>
           <div class="hb-meteo">
             <div class="hb-head">
@@ -372,6 +350,26 @@
             <p class="hb-meteo-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></p>
           </div>
         </div>
+        <details id="graphics-advanced"><summary>Graphismes avancés</summary>
+          <p>Styles Mélange et Relief, végétation et précision du terrain.</p>
+          <div class="hb-veg">
+            <div class="hb-veg-row">
+              <div class="hb-veg-text">
+                <span id="veg-title" class="hb-veg-title">Végétation et rochers</span>
+                <span class="hb-veg-sub">Arbres, blocs, éboulis, névés</span>
+              </div>
+              <kbd class="hb-key" aria-hidden="true">V</kbd>
+              <button type="button" id="veg-toggle" class="hb-switch" role="switch" aria-checked="true" aria-labelledby="veg-title" title="Afficher ou masquer la végétation et les rochers (touche V)"><span class="hb-knob"></span></button>
+            </div>
+            <span id="veg-density-title" class="hb-veg-label">Densité</span>
+            <div id="veg-density" class="hb-seg" role="radiogroup" aria-labelledby="veg-density-title">
+              <button type="button" class="hb-opt" role="radio" data-density="leger" aria-checked="false" tabindex="-1">Léger</button>
+              <button type="button" class="hb-opt" role="radio" data-density="moyen" aria-checked="false" tabindex="-1">Moyen</button>
+              <button type="button" class="hb-opt" role="radio" data-density="complet" aria-checked="true" tabindex="0">Complet</button>
+            </div>
+            <p id="veg-note" class="hb-veg-note" role="status" hidden>Simplifié automatiquement pour garder la fluidité</p>
+            <p class="hb-veg-credit">Placement : orthophotos et © contributeurs OSM</p>
+          </div>
         <div id="relief-detail" role="group" aria-labelledby="relief-title" lang="fr">
           <div class="rd-head">
             <label id="relief-title" for="relief-range" class="rd-title">Détail du relief</label>
@@ -382,6 +380,8 @@
           <div class="rd-ticks" aria-hidden="true"><span>Économe</span><span>Équilibré</span><span>Détaillé</span><span>Maximal</span></div>
           <p id="relief-note" class="rd-note"></p>
         </div>
+        </details>
+        <button id="fauna-open" type="button" aria-haspopup="dialog">Carnet naturaliste <kbd>Maj+N</kbd></button>
         <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
       </div>
     </aside>
@@ -389,20 +389,19 @@
     <div id="load-bar" role="progressbar" aria-label="Chargement du terrain" aria-valuemin="0" aria-valuemax="100" data-visible="true" data-state="start"><span class="lb-fill"></span></div>
     <section id="welcome-card" lang="fr" role="region" aria-labelledby="welcome-title" hidden>
       <button type="button" class="wc-close" data-action="welcome-close" aria-label="Fermer la bienvenue">×</button>
-      <h2 id="welcome-title" class="wc-title">Bienvenue</h2>
-      <p class="wc-sub">Quatre gestes pour parcourir la Maladeta en 3D</p>
+      <h2 id="welcome-title" class="wc-title">Ta première sortie</h2>
+      <p class="wc-sub">Ouvre Parcours pour choisir ton départ.</p>
       <ul class="wc-list">
-        <li><span class="wc-k">Glisser</span><span class="wc-d">déplacer la carte</span></li>
-        <li><span class="wc-k">Clic droit + glisser <span class="wc-alt">(ou Maj + glisser)</span></span><span class="wc-d">tourner et incliner</span></li>
-        <li><span class="wc-k">Molette</span><span class="wc-d">zoomer vers le curseur</span></li>
-        <li><span class="wc-k">Double-clic</span><span class="wc-d">voler jusqu’au point</span></li>
+        <li><span class="wc-k">Préparer</span><span class="wc-d">Choisis ta météo, ton sac et ton effort.</span></li>
+        <li><span class="wc-k">Simuler</span><span class="wc-d">Compare tes réserves à l’arrivée.</span></li>
+        <li><span class="wc-k">Explorer</span><span class="wc-d">Cours librement sans fiche athlète.</span></li>
       </ul>
       <div class="wc-foot">
         <button type="button" class="wc-link" data-action="welcome-go">Passer</button>
-        <button type="button" class="wc-go" data-tour-start>Faire le tour (5 étapes)</button>
+        <button type="button" class="wc-go" data-tour-start>Guide de course</button>
       </div>
     </section>
-    <button id="course-open" type="button" hidden>Créer une course</button>
+    <button id="course-open" type="button" hidden>Parcours</button>
     <main id="course" hidden lang="fr" aria-label="Préparer une course"></main>
     <div id="tour-ring" hidden></div>
     <section id="tour" role="dialog" lang="fr" aria-describedby="tour-copy" hidden>
