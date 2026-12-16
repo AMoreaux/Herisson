@@ -22,7 +22,7 @@ impl App {
             return Ok(json!({
                 "discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
                 "alt":alt, "velocity":self.trail.speed,
-                "weather":weather, "scene":self.scene_unix_ms()/1000., "swimming":self.trail.free.swimming
+                "weather":weather, "scene":self.scene_unix_ms()/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             }));
         }
         if cmd == "eta-clear" {
@@ -81,7 +81,7 @@ impl App {
                 let hr = q.map_or(engine.athlete.hr_rest, |p| p.hr);
                 let actual = engine.cardiac_zone(hr);
                 Ok(json!({
-                    "ready":ready,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
+                    "ready":ready,"fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "asking":run.setup.gestion==Gestion::Ask,"speed":self.sortie.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),

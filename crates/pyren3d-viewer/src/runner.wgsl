@@ -83,6 +83,16 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     color = mix(color, vec3<f32>(luma), clamp(runner.params.z, 0.0, 1.0));
     let sun = normalize(frame.sun_dir.xyz);
     let ndl = dot(n, sun);
+    if cretes() {
+        let plane = smoothstep(0.10,0.16,ndl);
+        let edge = (1.0-smoothstep(0.04,0.29,dot(n,view_dir)))*smoothstep(0.1,0.7,ndl);
+        let shade = mix(vec3<f32>(0.21,0.16,0.24),vec3<f32>(0.52),daylight());
+        let beam = frame.sun_light.rgb * ridge_visibility(in.world,n,sun);
+        let sky = (0.27+0.36*max(n.y,0.0))*frame.atmosphere.x;
+        let ink = color * (shade+sky+0.72*beam*plane) + vec3<f32>(0.008,0.011,0.029);
+        let rim = edge*beam*0.52 + sky*0.09*smoothstep(0.66,1.0,1.0-dot(n,view_dir));
+        return vec4<f32>(ridge_tone(ink + rim),1.0);
+    }
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
     let visibility = sun_visibility(in.world, n, sun);

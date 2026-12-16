@@ -1,7 +1,9 @@
 // Render a georeferenced relief from the published Maladeta DEM, in PPM.
 // node tools/course-relief.mjs data/tiles/maladeta | magick ppm:- -quality 86 crates/pyren3d-viewer/assets/relief.webp
 import { readFileSync } from "node:fs";
+// Pass --atlas and pipe to magick ppm:- -resize 2560 -quality 85 assets/atlas.webp.
 const base = process.argv[2];
+const atlas = process.argv.includes("--atlas");
 const layout = JSON.parse(readFileSync(base + "/index.json"));
 const size = 4096;
 const z = new Float32Array(size * size);
@@ -48,6 +50,20 @@ for (let k = 0; k < z.length; k++) {
     const norm = Math.hypot(x, y, 1);
     light += ((0.62 * x + 0.52 * y + 0.58) / norm - 0.48) * 0.24;
     if (step === 1) slope = Math.hypot(x, y);
+  }
+  if (atlas) {
+    // Paper layers every 50 m, with broad ink shadows and cream highlights.
+    const band = height / 50;
+    const edge = Math.abs(band - Math.round(band)) * 50 / (0.25 + d * slope);
+    const relief = Math.min(1, Math.max(0, 0.53 + 0.32 * Math.round(light * 5)));
+    const paint = height > 2750 ? [255, 242, 208] :
+      height > 2400 || slope > 0.85 ? [242, 207, 159] :
+      height > 1900 ? [196, 187, 126] : [124, 157, 130];
+    const ink = [29, 61, 81];
+    const rim = Math.max(0, 1 - edge / 1.4) * (band < Math.round(band) ? -38 : 32);
+    for (let c = 0; c < 3; c++)
+      pixels[3 * k + c] = Math.max(0, Math.min(255, ink[c] + (paint[c]-ink[c])*relief + rim));
+    continue;
   }
   const contour = Math.abs(height - 25 * Math.round(height / 25)) / (0.1 + d * slope);
   const shade =

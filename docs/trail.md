@@ -95,8 +95,10 @@ constant, then × 2 for a runner (`TRAIL_TOBLER_FACTOR = 2`):
 
 Shift × 1.5 (`TRAIL_SHIFT_FACTOR`): 4.2 m/s on the flat, never above 5.0 m/s
 (reached only on a gentle descent), 1.26 m/s at the floor. Backward: 50 %.
-The runner turns toward the asked direction (relative to the camera) in
-0.25 s for a half turn. No jump; Space, E, Q and C do nothing.
+The body turns in 0.25 s for a half turn. Holding a diagonal or a side
+key on ZQSD / WASD keeps a straight line. Backward movement on land reverses the gait.
+The forward axis stays independent of body rotation and camera lag.
+Press **C** to toggle first person.
 
 Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
@@ -120,16 +122,24 @@ Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
 ## Snapping to the trails (US-19 ways)
 
-On by default when the Sentiers layer is shown; **I** or the dock switch
-toggles it (remembered); greyed with « Sentiers masqués (L) » when L hides
-the layer. A way within 8 m attracts the runner (95 % of the offset closed in
-0.6 s) and the movement is projected on its tangent. At a fork the branch
-closest to the asked heading wins (distance and staying on the same way
-weigh in, a segment ending in the direction of travel gives way to the next
-one, so chained OSM ways are followed). Pushing more than 35° off the
-tangent for 0.5 s detaches; no new attachment for 2 s after that. Dock:
-« Sur sentier · T2 » (dot in the US-19 sac_scale colour), « Hors sentier »,
-« Accrochage désactivé ».
+In Découverte and manual Course, **I** or the dock switch toggles trail
+guidance. It is enabled by default and remembered locally. Hiding Sentiers
+with **L** suspends it.
+
+Within 0.9 m of an OSM trail, movement follows its tangent when the requested
+heading is within 35° of either direction. The runner keeps the lateral
+offset and moves only by the distance covered at the current pace. Hold
+forward to follow bends through shared vertices. Within 4 m of a fork,
+tap left or right while holding forward to select that branch. Without
+a choice, the gentlest turn wins with a 15° preference for the same way.
+A nearby unconnected switchback cannot take over an active segment.
+
+Crossing at a steeper angle leaves the controls free from the first frame.
+Steering away releases guidance immediately and prevents reattachment for
+2 s. The separate 8 m tolerance for routing to a pin still applies.
+
+The dock shows « Sur sentier · T2 » (dot in the US-19 sac_scale colour),
+« Hors sentier », « Accrochage désactivé » or « Sentiers masqués (L) ».
 
 ## Rejeu
 
@@ -182,14 +192,21 @@ tangent for 0.5 s detaches; no new attachment for 2 s after that. Dock:
 | Behind / above the feet | 7 m / 2.2 m | 5.5 m / 2.0 m |
 | Aim | torso, 1.3 m | same |
 | Vertical field | 55° | same |
-| Damping (critical) | 0.35 s position, 0.6 s heading | same |
-| Recentring | after 3 s without mouse, never in pause | progressive (1.5 s) while running forward |
+| Damping | 0.35 s position, 0.6 s heading | 0.30 s orbit, 0.18 s heading |
+| Recentring | after 3 s without mouse, never in pause | after 2 s without dragging, while moving |
 
-Dragging (left button) orbits around the runner, yaw free, pitch −10° to
-60°; wheel, + and − set the distance from 3 to 15 m. No pointer lock. N (or
+In manual mode, left-drag steers immediately, both at rest and in motion.
+Right-drag looks around without steering. The horizontal arrows turn at
+110°/s, except when choosing a branch while moving forward at a fork.
+The lateral letter keys still strafe. The chase
+camera looks up to 4 m into a bend and adapts to speed and grade.
+Reduced motion disables these adjustments.
+
+In Rejeu and autoplay, left-drag orbits around the runner. Pitch ranges
+from −10° to 60°. The wheel, + and − set the distance from 3 to 15 m. No pointer lock. N (or
 the compass) points north, then the recentring resumes. The camera stays
 1.2 m above the DEM and rises on its arc until the torso is in sight.
-`prefers-reduced-motion` doubles the dampings and shortens the transitions to
+`prefers-reduced-motion` doubles heading damping and shortens the transitions to
 0.4 s. The position damping applies to the camera's offset from the runner,
 so even at 64× the runner stays at the chosen distance.
 

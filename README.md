@@ -4,6 +4,26 @@ A browser view of the Pyrenees. This repository is the Maladeta massif MVP: a na
 
 The viewer keeps the canvas, the flight controls, ground walking, summit labels, the summit card, desktop search, imported GPX tracks, family photos (visible to every visitor), an optional Supabase account that syncs uploads, and the Copernicus credit.
 
+## Crêtes
+
+Crêtes is the default on first visit. Press **M** to compare Crêtes and Photo from the same viewpoint. Réglages → Habillage keeps all four choices and remembers the selection. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
+
+On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
+
+For a fixed comparison at La Renclusa, use `?style=cretes&sun=midi&meteo=pluie#course`. Replace `pluie` with `beau-froid`, `neige` or `live`. The query does not save a weather preference.
+
+Select a route and choose **Courir en liberté** for a free run from the planner in flight mode. Use ↑ / ↓ to move and ← / → to turn, Shift to run, left-drag to steer and R to return to flight. **Commandes** restores the full HUD. **Préparer** keeps the standard simulation workflow. Reduced motion skips the animated descent.
+
+Crêtes uses the existing OpenStreetMap extract for forest, scree, rock and glacier masks. On first use it rasterizes the areas into a 1024 × 1024 RGBA texture (4 MiB). Material colours and snow vary over the unchanged DEM. Moving cloud shadows use the same wind and cloud pattern as the sky. Reduced motion stops cloud drift and grass sway.
+
+Crêtes places groves and fractured granite procedurally. Their locations are illustrative. The terrain heights still come from the DEM and mapped water, glaciers and trail clearances constrain placement. Each granite cluster uses 44 or 60 triangles in the existing block draws. Conifers keep their stepped crowns at medium distance, then use the existing billboards. The terrain shader paints snow directly on the ground in this style so raised snow patches cannot bury the runner.
+
+Grass in Trail is one instanced draw within 16 m. It gets shorter and sparser with altitude and exposure. It takes the remaining vegetation budget and drops out on the lowest relief setting or from vegetation degradation tier 2. Try `?style=cretes&sun=matin&meteo=vent-fort#course` for moving light. The illustrated renderer skips orthophoto requests and procedural rock bump mapping. It reuses the terrain shadow map when direct light and the quality setting allow it, except in the full atlas view. It paints the nearby path into the local lake texture and uses the existing ribbon for distant guidance. The atlas image is only requested by this planner style. To regenerate it after a DEM change, run from the root with both height sources installed:
+
+```sh
+node tools/course-relief.mjs data/tiles/maladeta --atlas | magick ppm:- -resize 2560 -quality 85 crates/pyren3d-viewer/assets/atlas.webp
+```
+
 ## Layout
 
 | Crate | Role |
@@ -107,7 +127,7 @@ The terrain is draped with the IGN Spain PNOA orthophotos, fetched **at run time
 - Zoom per terrain tile: texels no larger than the tile's mesh spacing nor a screen pixel at its distance, capped at z18 (≈ 0.44 m/px) and at a 6 × 6 grid of WMTS tiles, with hysteresis; zooms drop globally if the visible set would not fit the cache. A loaded coarser parent is drawn while the wanted zoom loads.
 - French side: the olive/khaki placeholder (large flat olive blocks, black border line) is detected per tile and becomes zero coverage, feathered over 16 px; the IGN France photo fills it (below), and the stylised relief shows only where neither service has a photo. Failures retry with back-off (2 s, 8 s, 30 s, then 15 min) and a breaker pauses fetching after 8 failures in a row.
 - Cache: one texture array, 64 MiB (32 MiB on weak GPUs or narrow screens), at most 256 tiles, LRU, never evicting a tile drawn this frame; 6 requests in flight, stale ones aborted.
-- « Habillage » panel (bottom right, above « Détail du relief », desktop only): Photo / Mélange (0–100 % slider) / Relief, **default Photo**, kept in `localStorage` (`pyren3d.habillage`). Switching only animates the mix (200 ms), no reload. Labels take a 4 px halo over the photo. Dev hooks: `window.pyren3dSetHabillage(mode, mix?)`, `window.pyren3dHabillage()`, `window.pyren3dOrthoInfo()`.
+- « Habillage » panel (bottom right, above « Détail du relief », desktop only): Crêtes / Photo / Mélange (0–100 % slider) / Relief, **default Crêtes**, kept in `localStorage` (`pyren3d.habillage`). Switching only animates the mix (200 ms), no reload. Labels take a 4 px halo over the photo. Dev hooks: `window.pyren3dSetHabillage(mode, mix?)`, `window.pyren3dHabillage()`, `window.pyren3dOrthoInfo()`.
 
 ## Orthophotos IGN France (US-17b)
 
@@ -133,8 +153,8 @@ Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks,
 Choose **Trail** with **2**, or toggle between Vol and Trail with **R** or **G**. **C** switches between the chase camera and the runner’s eye level while keeping the route and simulation. The same control is available in the race options. See [the Trail mechanics](docs/trail.md).
 
 - **Rejeu** replays a visible track at its recorded pace (Space, J / K for 0.5× to 64×, ← / → by 1 %, Home), or at Tobler × 2 when it has no timestamps (« Allure estimée »); stops over 60 s are played in 2 s from 2×; the sun follows the track's time within daylight. « Rejouer » ▶ on the track rows and card opens it.
-- **Découverte**: ZQSD / WASD or arrows relative to the camera, Shift to run; Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s), refused beyond 50° up or down, swim across mapped lakes, stop at the map edge, × 0.7 on glaciers; snapping to the OSM trails within 8 m (**I**). Au sol is unchanged.
-- Chase camera (drag to orbit, wheel or + / − for 3 to 15 m), trees fading around the runner, a shared Trail HUD, settings in `localStorage` (`pyrenees3d.trail`). Dev hooks: `window.pyren3dTrailInfo()`, `window.pyren3dTrailSet({...})`.
+- **Découverte**: ZQSD / WASD to move and strafe, ↑ / ↓ to move forward or back, ← / → to turn, Shift to run. Pace follows Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s, × 0.7 on glaciers). Swim across mapped lakes. Movement stops at the map edge and on grades steeper than 50°. **I** toggles guidance within 0.9 m of an OSM trail. Hold forward through bends and tap left or right at forks. Drag with the left button to steer off the trail or with the right to look around while moving. Au sol is unchanged.
+- Chase camera (right-drag to orbit, wheel or + / − for 3 to 15 m), trees fading around the runner, a shared Trail HUD, settings in `localStorage` (`pyrenees3d.trail`). Dev hooks: `window.pyren3dTrailInfo()`, `window.pyren3dTrailSet({...})`.
 - **Strava** can refresh selected trail skills and observed peak heart rate from recent runs. [Connection, setup and scoring](docs/strava.md).
 - **COROS** in the athlete profile supports one-off imports and an optional Supabase connection to refresh selected fields in one click. [Setup, data handling and scoring](docs/coros.md).
 - **Course** uses the athlete profile, terrain, weather and equipment to simulate performance. Set intensity from 0 to 100% with the slider or J / K. Actual effort determines the displayed zone. Open the pack with B or O in either Trail mode. Without a profile the « Mon profil » form opens (also in the account row of the Traces panel). Model, sources and every hypothesis: `crates/pyren3d-terrain/src/physio/` and `modele-physio.v1.json`; storage and consent: [`docs/supabase-auth.md`](docs/supabase-auth.md), section 9. Dev hooks: `window.pyren3dProfilInfo()`, `window.pyren3dProfilOpen()`, `window.pyren3dProfilSet({...})`, `window.pyren3dTrailSubmode(sub?)`; `?profil=dev-compte` (dev only) emulates an account with an in-memory server.

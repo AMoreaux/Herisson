@@ -20,6 +20,12 @@ impl App {
         ];
         let matrix = view_proj.to_cols_array_2d();
         let fallback = (self.elevation_min, self.elevation_min + 2_500.0);
+        // An empty plan also cancels old downloads and drains pending responses.
+        let drawn = if crate::ortho::illustrated() {
+            &[][..]
+        } else {
+            drawn
+        };
         let mut tiles = Vec::with_capacity(drawn.len());
         for &id in drawn {
             let (x0, z0) = self.layout.tile_origin(id);

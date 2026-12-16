@@ -27,6 +27,7 @@ use crate::photos;
 
 /// Flight look, degrees per pixel (unchanged from US-04, PR #13 sign).
 const LOOK_YAW_DEG_PER_PX: f32 = 0.12;
+const TRAIL_YAW_DEG_PER_PX: f32 = 0.26;
 const LOOK_PITCH_DEG_PER_PX: f32 = 0.10;
 /// Fastest pan throw, as a share of the eye–grab distance per second.
 const MAX_PAN_THROW: f64 = 4.0;
@@ -43,10 +44,13 @@ thread_local! {
 /// What the current drag does.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) enum Gesture {
+    FreeLook,
     #[default]
     None,
     /// Map, left-drag: the grabbed point follows the cursor.
-    Pan { grab: Vec3d },
+    Pan {
+        grab: Vec3d,
+    },
     /// Map, right-drag or Shift + left-drag. `fixed_px` is set when the press
     /// hit the sky and the pivot fell back to the centre of the screen, or
     /// when the cursor went above the horizon: the pivot then keeps that
@@ -282,6 +286,7 @@ impl App {
                 Some(grab) => Gesture::Pan { grab },
                 None => Gesture::Look,
             },
+            CameraMode::Trail if button == 2 => Gesture::FreeLook,
             CameraMode::Ground | CameraMode::Trail if button == 0 => Gesture::Look,
             _ => Gesture::None,
         };
@@ -299,6 +304,15 @@ impl App {
         }
         match self.map.gesture {
             Gesture::None => {}
+            Gesture::FreeLook => self.trail_orbit(
+                dx as f32 * TRAIL_YAW_DEG_PER_PX,
+                dy as f32 * LOOK_PITCH_DEG_PER_PX,
+            ),
+            Gesture::Look if self.mode == CameraMode::Trail && self.trail_manual() => self
+                .trail_look(
+                    dx as f32 * TRAIL_YAW_DEG_PER_PX,
+                    dy as f32 * LOOK_PITCH_DEG_PER_PX,
+                ),
             Gesture::Look => self.look(
                 dx as f32 * LOOK_YAW_DEG_PER_PX,
                 dy as f32 * LOOK_PITCH_DEG_PER_PX,

@@ -1,20 +1,15 @@
-//! Snapping the free runner to the OSM trails (US-19): attraction within
-//! 8 m, pulled on in 0.6 s, movement projected on the tangent, the branch
-//! closest to the asked heading at a fork, detached after pushing more than
-//! 35° off the tangent for 0.5 s, no new attachment for 2 s after that.
+//! Manual trail guidance changes the heading only, never the position or
+//! speed. Crossing a trail or steering off it always takes priority.
 
 use std::collections::HashMap;
 
+use glam::DVec2;
+
 use super::spec::*;
-use super::speed::{delta_deg, wrap_deg};
+use super::speed::{delta_deg, wrap_deg, RunKeys};
 
 /// Grid cell of the segment index, metres.
 const CELL_M: f64 = 32.0;
-/// A way further than this from the snapped runner is lost (dead end).
-const LOSE_M: f64 = SNAP_RADIUS_M;
-/// Penalty of a segment that ends in the direction of travel, degrees: the
-/// next segment (or the next way at a junction) takes over.
-const END_PENALTY_DEG: f64 = 90.0;
 /// Penalty of a candidate per metre of distance, degrees.
 const DISTANCE_PENALTY_DEG_PER_M: f64 = 4.0;
 /// Staying on the current way is worth this much, degrees.
@@ -181,20 +176,171 @@ pub enum SnapStatus {
     On(usize),
 }
 
+/// Travel direction on one actual OSM segment. A nearby switchback
+/// is never a successor unless it shares the vertex.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Leg {
+    id: usize,
+    end: DVec2,
+    dir: DVec2,
+}
+
+fn bearing(v: DVec2) -> f64 {
+    wrap_deg(v.x.atan2(v.y).to_degrees())
+}
+
+impl Leg {
+    fn new(index: &SnapIndex, id: usize, reverse: bool) -> Self {
+        let s = index.segment(id);
+        let (start, end) = if reverse { (s.b, s.a) } else { (s.a, s.b) };
+        let end = DVec2::from(end);
+        Self {
+            id,
+            end,
+            dir: (end - DVec2::from(start)).normalize(),
+        }
+    }
+
+    /// Examine just the end cell. No new graph, vector or hash set in the
+    /// steady-state path follower. A signed key chooses the outer branch.
+    fn exit(self, index: &SnapIndex, side: f64) -> (Option<Self>, bool) {
+        let mut pick = None;
+        let mut score = f64::INFINITY;
+        let mut count = 0;
+        let cell = (cell(self.end.x), cell(self.end.y));
+        for &id in index.cells.get(&cell).into_iter().flatten() {
+            let id = id as usize;
+            if id == self.id {
+                continue;
+            }
+            let s = index.segment(id);
+            let reverse = s.b == self.end.to_array();
+            if !reverse && s.a != self.end.to_array() {
+                continue;
+            }
+            let next = Self::new(index, id, reverse);
+            let angle = delta_deg(bearing(self.dir), bearing(next.dir));
+            // Never take a duplicate of the incoming edge backwards.
+            if angle.abs() > 179.9 {
+                continue;
+            }
+            count += 1;
+            let cost = if side == 0. {
+                angle.abs()
+                    - if s.way == index.segment(self.id).way {
+                        SAME_WAY_BONUS_DEG
+                    } else {
+                        0.
+                    }
+            } else {
+                -side * angle
+            };
+            if cost < score {
+                score = cost;
+                pick = Some(next);
+            }
+        }
+        (pick, count > 1)
+    }
+}
+
+/// Offset translates the reference polyline once, on entry. The player
+/// keeps their line across bends without a spring toward the centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Follow {
+    leg: Leg,
+    offset: DVec2,
+    choice: f64,
+    held: f64,
+}
+
+const FORK_RANGE_M: f64 = 4.0;
+
+impl Follow {
+    /// Include short intermediate segments when a junction is approaching.
+    fn upcoming_fork(self, index: &SnapIndex, mut metres: f64) -> bool {
+        let mut leg = self.leg;
+        for _ in 0..6 {
+            if metres > FORK_RANGE_M {
+                break;
+            }
+            let (next, fork) = leg.exit(index, 0.);
+            if fork {
+                return true;
+            }
+            let Some(next) = next else {
+                break;
+            };
+            metres += leg.end.distance(next.end);
+            leg = next;
+        }
+        false
+    }
+
+    /// Aim through a bend by up to a metre. Tight hairpins get a short
+    /// lead so the runner reaches the vertex before turning back.
+    fn advance(&mut self, index: &SnapIndex, p: DVec2) -> Option<Guide> {
+        let q = p - self.offset;
+        for _ in 0..6 {
+            let leg = self.leg;
+            let left = (leg.end - q).dot(leg.dir);
+            let (next, fork) = if left <= FORK_RANGE_M {
+                leg.exit(index, self.choice)
+            } else {
+                (None, false)
+            };
+            let mut corner = None;
+            let mut preview = 0.;
+            if let Some(next) = next {
+                let turn = delta_deg(bearing(leg.dir), bearing(next.dir));
+                let lead = (1.15 - turn.abs() / 150.)
+                    .clamp(0.18, 1.)
+                    .min(leg.end.distance(next.end) * 0.7);
+                if left <= 0.55 * lead {
+                    self.leg = next;
+                    if fork {
+                        self.choice = 0.;
+                    }
+                    continue;
+                }
+                if left < lead {
+                    corner = Some(leg.end + next.dir * (lead - left) - q);
+                }
+                preview = turn.clamp(-32., 32.) * (1. - left / FORK_RANGE_M);
+            } else if left <= 0. {
+                return None;
+            }
+            // Resolve residual corner-cutting along the new line gradually,
+            // never by adding a displacement to a step.
+            let travel = corner.unwrap_or_else(|| {
+                let cross = leg.end - q - leg.dir * left;
+                leg.dir + cross.clamp_length_max(0.45) * 0.65
+            });
+            let tangent_deg = bearing(travel);
+            let look_deg = wrap_deg(bearing(leg.dir) + preview);
+            return Some(Guide {
+                tangent_deg,
+                way: index.segment(leg.id).way,
+                look_deg,
+            });
+        }
+        None
+    }
+}
+
 /// What the snapper tells the free run this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Guide {
     /// Direction to move along, degrees.
     pub tangent_deg: f64,
-    /// Displacement toward the way this frame, metres.
-    pub pull: [f64; 2],
+    pub look_deg: f64,
     pub way: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     Free { cooldown: f64 },
-    Snapped { way: usize, pushing: f64 },
+    Snapped { way: usize },
 }
 
 /// The snapping state machine.
@@ -203,6 +349,9 @@ pub struct Snapper {
     /// The user's switch (I or the dock), remembered locally.
     pub enabled: bool,
     state: State,
+    follow: Option<Follow>,
+    /// A choice is available within a few metres, for the HUD.
+    pub fork: bool,
 }
 
 impl Default for Snapper {
@@ -216,16 +365,92 @@ impl Snapper {
         Self {
             enabled,
             state: State::Free { cooldown: 0.0 },
+            follow: None,
+            fork: false,
         }
     }
 
     pub fn toggle(&mut self) {
-        self.enabled = !self.enabled;
-        self.state = State::Free { cooldown: 0.0 };
+        *self = Self::new(!self.enabled);
     }
 
     pub fn release(&mut self) {
-        self.state = State::Free { cooldown: 0.0 };
+        *self = Self::new(self.enabled);
+    }
+
+    pub fn leave(&mut self) {
+        self.release();
+        self.state = State::Free {
+            cooldown: SNAP_RESNAP_S,
+        };
+    }
+
+    /// While moving forward the path supplies the heading, independently
+    /// of camera lag. A lateral key is a choice only near a real fork.
+    pub fn navigate(
+        &mut self,
+        index: &SnapIndex,
+        visible: bool,
+        p: [f64; 2],
+        course: f64,
+        keys: RunKeys,
+        dt: f64,
+    ) -> Option<Guide> {
+        self.fork = false;
+        if !self.enabled || !visible || index.is_empty() {
+            self.release();
+            return None;
+        }
+        let (side, ahead) = keys.axes();
+        if ahead == 0. && side == 0. {
+            // Pausing to read a junction preserves both the chosen exit
+            // and the current leg, including on tightly stacked bends.
+            if let Some(f) = &mut self.follow {
+                f.held = 0.;
+                let left = (f.leg.end - DVec2::from(p) + f.offset).dot(f.leg.dir);
+                self.fork = f.upcoming_fork(index, left);
+            } else {
+                self.update(index, visible, p, None, dt);
+            }
+            return None;
+        }
+        if ahead <= 0. {
+            if matches!(self.state, State::Snapped { .. }) {
+                self.leave();
+            }
+            return None;
+        }
+        if self.follow.is_none() {
+            let best = self.update(index, visible, p, Some(course), dt)?;
+            self.follow = Some(Follow {
+                leg: Leg::new(
+                    index,
+                    best.segment,
+                    delta_deg(best.tangent_deg, course).abs() > 90.,
+                ),
+                offset: DVec2::from(p) - DVec2::from(best.point),
+                choice: 0.,
+                held: 0.,
+            });
+        }
+        let f = self.follow.as_mut()?;
+        let pos = DVec2::from(p);
+        let left = (f.leg.end - pos + f.offset).dot(f.leg.dir);
+        self.fork = f.upcoming_fork(index, left);
+        if side != 0. && side != f.held {
+            if !self.fork {
+                self.leave();
+                return None;
+            }
+            f.choice = side;
+        }
+        f.held = side;
+        let Some(g) = f.advance(index, pos) else {
+            self.release();
+            return None;
+        };
+        self.state = State::Snapped { way: g.way };
+        Some(g)
     }
 
     pub fn status(&self, trails_visible: bool) -> SnapStatus {
@@ -235,123 +460,75 @@ impl Snapper {
             SnapStatus::Off
         } else {
             match self.state {
-                State::Snapped { way, .. } => SnapStatus::On(way),
+                State::Snapped { way } => SnapStatus::On(way),
                 State::Free { .. } => SnapStatus::Free,
             }
         }
     }
 
     /// One frame. `asked` is the direction the keys ask (`None` at rest).
-    pub fn update(
+    fn update(
         &mut self,
         index: &SnapIndex,
         trails_visible: bool,
         p: [f64; 2],
         asked: Option<f64>,
         dt: f64,
-    ) -> Option<Guide> {
+    ) -> Option<Candidate> {
         if !self.enabled || !trails_visible || index.is_empty() {
             self.state = State::Free { cooldown: 0.0 };
             return None;
         }
-        let dt = dt.max(0.0);
-        match self.state {
+        let current = match self.state {
             State::Free { cooldown } => {
-                let cooldown = (cooldown - dt).max(0.0);
+                let cooldown = (cooldown - dt.max(0.0)).max(0.0);
                 self.state = State::Free { cooldown };
                 if cooldown > 0.0 {
                     return None;
                 }
-                // Any way within 8 m attracts, whatever the asked heading
-                // (at rest too); pushing off it is what detaches.
-                let best = choose(&index.near(p, SNAP_RADIUS_M), asked, None)?;
-                self.state = State::Snapped {
-                    way: best.way,
-                    pushing: 0.0,
-                };
-                let heading = asked?;
-                Some(guide(best, p, heading, dt))
+                None
             }
-            State::Snapped { way, pushing } => {
-                let candidates = index.near(p, LOSE_M);
-                let Some(heading) = asked else {
-                    // At rest: stay snapped, no pull.
-                    return candidates.first().map(|c| Guide {
-                        tangent_deg: c.tangent_deg,
-                        pull: [0.0, 0.0],
-                        way,
-                    });
-                };
-                let Some(best) = choose(&candidates, Some(heading), Some(way)) else {
-                    self.state = State::Free { cooldown: 0.0 };
-                    return None;
-                };
-                let pushing = if off_line_deg(heading, best.tangent_deg) > SNAP_DETACH_DEG {
-                    pushing + dt
-                } else {
-                    0.0
-                };
-                if pushing >= SNAP_DETACH_S {
-                    self.state = State::Free {
-                        cooldown: SNAP_RESNAP_S,
-                    };
-                    return None;
-                }
-                self.state = State::Snapped {
-                    way: best.way,
-                    pushing,
-                };
-                if pushing > 0.0 {
-                    // Pushing off: the runner follows the keys meanwhile.
-                    return None;
-                }
-                Some(guide(best, p, heading, dt))
-            }
-        }
-    }
-}
-
-/// Best candidate for `heading`; at rest (`None`) the nearest.
-fn choose(
-    candidates: &[Candidate],
-    heading: Option<f64>,
-    current: Option<usize>,
-) -> Option<Candidate> {
-    let Some(heading) = heading else {
-        return candidates.first().copied();
-    };
-    candidates.iter().copied().min_by(|a, b| {
+            State::Snapped { way } => Some(way),
+        };
+        let candidates = index.near(p, SNAP_RADIUS_M);
+        let Some(heading) = asked else {
+            // Preserve the surface readout at rest without issuing a step.
+            self.state = candidates
+                .first()
+                .map_or(State::Free { cooldown: 0.0 }, |c| State::Snapped {
+                    way: c.way,
+                });
+            return None;
+        };
+        // Apply the same heading test on entry and while following. In
+        // particular, a crossing must not redirect even the first frame.
         let score = |c: &Candidate| {
-            let mut s =
-                off_line_deg(heading, c.tangent_deg) + c.distance * DISTANCE_PENALTY_DEG_PER_M;
-            if Some(c.way) == current {
-                s -= SAME_WAY_BONUS_DEG;
-            }
-            if c.ends_toward(heading) {
-                s += END_PENALTY_DEG;
-            }
-            s
+            let bonus = if current == Some(c.way) {
+                SAME_WAY_BONUS_DEG
+            } else {
+                0.0
+            };
+            off_line_deg(heading, c.tangent_deg) + c.distance * DISTANCE_PENALTY_DEG_PER_M - bonus
         };
-        score(a).total_cmp(&score(b))
-    })
-}
-
-fn guide(c: Candidate, p: [f64; 2], heading: f64, dt: f64) -> Guide {
-    // A dead end: no pull back onto it, the runner goes on along the
-    // tangent (and is released once more than 8 m away).
-    if c.ends_toward(heading) {
-        return Guide {
-            tangent_deg: oriented(c.tangent_deg, heading),
-            pull: [0.0, 0.0],
-            way: c.way,
+        let best = candidates
+            .iter()
+            .filter(|c| {
+                !c.ends_toward(heading) && off_line_deg(heading, c.tangent_deg) <= SNAP_DETACH_DEG
+            })
+            .min_by(|a, b| score(a).total_cmp(&score(b)));
+        let Some(best) = best else {
+            let leaving = current.is_some_and(|way| {
+                candidates
+                    .iter()
+                    .any(|c| c.way == way && off_line_deg(heading, c.tangent_deg) > SNAP_DETACH_DEG)
+            });
+            self.state = State::Free {
+                cooldown: if leaving { SNAP_RESNAP_S } else { 0.0 },
+            };
+            return None;
         };
-    }
-    // Exponential pull: 95 % of the offset closed in 0.6 s.
-    let k = 1.0 - (-3.0 * dt / SNAP_PULL_S).exp();
-    Guide {
-        tangent_deg: oriented(c.tangent_deg, heading),
-        pull: [(c.point[0] - p[0]) * k, (c.point[1] - p[1]) * k],
-        way: c.way,
+        self.state = State::Snapped { way: best.way };
+        Some(*best)
     }
 }
 
@@ -375,30 +552,42 @@ mod tests {
         let mut t = 0.0;
         while t < secs {
             let g = s.update(index, true, p, Some(asked), dt);
-            let dir = g.map_or(asked, |g| g.tangent_deg).to_radians();
-            let pull = g.map_or([0.0, 0.0], |g| g.pull);
-            p = [
-                p[0] + dir.sin() * 2.8 * dt + pull[0],
-                p[1] + dir.cos() * 2.8 * dt + pull[1],
-            ];
+            let dir = g
+                .map_or(asked, |g| oriented(g.tangent_deg, asked))
+                .to_radians();
+            p = [p[0] + dir.sin() * 2.8 * dt, p[1] + dir.cos() * 2.8 * dt];
             t += dt;
         }
         p
     }
 
     #[test]
-    fn attracts_within_eight_metres_in_point_six_seconds() {
+    fn guidance_does_not_drag_a_runner_onto_the_trail() {
         let index = fork();
-        let mut s = Snapper::new(true);
-        // 6 m east of the way, running north (slightly off).
-        let p = run(&mut s, &index, [6.0, -100.0], 10.0, 0.6);
-        assert!(p[0].abs() < 0.4, "{p:?}");
-        assert_eq!(s.status(true), SnapStatus::On(0));
-        // 12 m away: not attracted.
-        let mut far = Snapper::new(true);
-        let q = run(&mut far, &index, [12.0, -100.0], 0.0, 1.0);
-        assert!((q[0] - 12.0).abs() < 1e-9);
-        assert_eq!(far.status(true), SnapStatus::Free);
+        for x in [-6., -1., -0.75, 0.75, 1., 6.] {
+            let mut s = Snapper::default();
+            let p = run(&mut s, &index, [x, -100.], 0., 1.);
+            assert!((p[0] - x).abs() < 1e-9);
+            assert_eq!(
+                s.status(true) == SnapStatus::On(0),
+                x.abs() <= SNAP_RADIUS_M
+            );
+        }
+    }
+
+    #[test]
+    fn crossing_the_path_never_steers_or_recaptures_the_runner() {
+        let index = fork();
+        for hz in [30, 60, 120] {
+            let mut s = Snapper::default();
+            for frame in 0..hz * 2 {
+                let x = 2.8 * (f64::from(frame) / f64::from(hz) - 1.);
+                assert!(s
+                    .update(&index, true, [x, 0.], Some(90.), 1. / f64::from(hz))
+                    .is_none());
+                assert_eq!(s.status(true), SnapStatus::Free);
+            }
+        }
     }
 
     #[test]
@@ -424,56 +613,29 @@ mod tests {
     }
 
     #[test]
-    fn detaches_after_half_a_second_off_tangent_and_resnaps_after_two() {
+    fn steering_away_releases_immediately_and_allows_time_to_leave() {
         let index = fork();
-        let mut s = Snapper::new(true);
-        run(&mut s, &index, [0.0, -100.0], 0.0, 0.5);
-        assert_eq!(s.status(true), SnapStatus::On(0));
-        let dt = 0.1;
-        // Pushing east (90° off): still on after 0.4 s, off at 0.5 s.
-        for _ in 0..4 {
-            s.update(&index, true, [0.5, -98.0], Some(90.0), dt);
-        }
-        assert_eq!(s.status(true), SnapStatus::On(0));
-        s.update(&index, true, [0.5, -98.0], Some(90.0), dt);
-        s.update(&index, true, [0.5, -98.0], Some(90.0), 1e-3);
+        let mut s = Snapper::default();
+        let p = [0.3, -98.];
+        assert!(s.update(&index, true, p, Some(30.), 0.1).is_some());
+        assert!(s.update(&index, true, p, Some(45.), 0.1).is_none());
         assert_eq!(s.status(true), SnapStatus::Free);
-        // Back to north at once: no snap during 2 s.
         for _ in 0..19 {
-            assert!(s
-                .update(&index, true, [1.0, -98.0], Some(0.0), dt)
-                .is_none());
+            assert!(s.update(&index, true, p, Some(0.), 0.1).is_none());
         }
-        assert!(s
-            .update(&index, true, [1.0, -98.0], Some(0.0), 0.11)
-            .is_some());
-        // 30° off the tangent does not detach.
-        let mut k = Snapper::new(true);
-        run(&mut k, &index, [0.0, -100.0], 30.0, 3.0);
-        assert_eq!(k.status(true), SnapStatus::On(0));
+        assert!(s.update(&index, true, p, Some(0.), 0.11).is_some());
     }
 
-    /// US-22 review: a runner standing on a way, the keys asking 63° off its
-    /// tangent (the camera still turned elsewhere), was never attached: the
-    /// attachment wrongly required the asked heading within 35° of the way.
     #[test]
-    fn attaches_within_eight_metres_whatever_the_heading() {
-        let index = SnapIndex::new(&[vec![[0.0, 0.0], [49.9, 24.5], [100.0, 40.0]]]);
-        // On the vertex, asking south (the way runs at 63.8°).
-        let mut s = Snapper::new(true);
-        assert!(s
-            .update(&index, true, [0.0, 0.0], Some(180.0), 0.1)
-            .is_some());
+    fn rest_reports_the_trail_without_forcing_the_first_step() {
+        let index = fork();
+        let mut s = Snapper::default();
+        let p = [0.4, 0.];
+        assert!(s.update(&index, true, p, None, 0.1).is_none());
         assert_eq!(s.status(true), SnapStatus::On(0));
-        // At rest within 8 m: on the trail too, nothing moves.
-        let mut rest = Snapper::new(true);
-        assert!(rest.update(&index, true, [20.0, 14.0], None, 0.1).is_none());
-        assert_eq!(rest.status(true), SnapStatus::On(0));
-        // Still pushing south for 0.5 s detaches, as the spec says.
-        for _ in 0..5 {
-            s.update(&index, true, [0.0, 0.0], Some(180.0), 0.1);
-        }
-        s.update(&index, true, [0.0, 0.0], Some(180.0), 0.01);
+        assert!(s.update(&index, true, p, Some(90.), 0.1).is_none());
+        assert_eq!(s.status(true), SnapStatus::Free);
+        assert!(s.update(&index, true, [5., 0.], None, 3.).is_none());
         assert_eq!(s.status(true), SnapStatus::Free);
     }
 
@@ -498,15 +660,116 @@ mod tests {
         let index = fork();
         let mut s = Snapper::new(true);
         assert!(s
-            .update(&index, false, [1.0, 0.0], Some(0.0), 0.1)
+            .update(&index, false, [0.5, 0.0], Some(0.0), 0.1)
             .is_none());
         assert_eq!(s.status(false), SnapStatus::TrailsHidden);
         s.toggle();
         assert!(!s.enabled);
-        assert!(s.update(&index, true, [1.0, 0.0], Some(0.0), 0.1).is_none());
+        assert!(s.update(&index, true, [0.5, 0.0], Some(0.0), 0.1).is_none());
         assert_eq!(s.status(true), SnapStatus::Off);
         s.toggle();
-        assert!(s.update(&index, true, [1.0, 0.0], Some(0.0), 0.1).is_some());
+        assert!(s.update(&index, true, [0.5, 0.0], Some(0.0), 0.1).is_some());
+    }
+
+    fn forward() -> RunKeys {
+        RunKeys {
+            forward: true,
+            ..RunKeys::default()
+        }
+    }
+
+    #[test]
+    fn follow_connected_hairpins_without_jumping_to_a_neighbour() {
+        let index = SnapIndex::new(&[
+            vec![[0., 0.], [0., 10.], [2., 5.], [2., 0.]],
+            vec![[0.6, 2.], [0.6, 15.]],
+        ]);
+        for hz in [30, 60, 120] {
+            let dt = 1. / f64::from(hz);
+            let mut s = Snapper::default();
+            let mut p = DVec2::new(0.25, 1.);
+            let mut course = 0.;
+            for _ in 0..6 * hz {
+                let g = s
+                    .navigate(&index, true, p.to_array(), course, forward(), dt)
+                    .unwrap();
+                assert!(!s.fork);
+                assert_eq!(g.way, 0);
+                if p.y < 8. && course == 0. {
+                    assert!((p.x - 0.25).abs() < 1e-8);
+                }
+                course = g.tangent_deg;
+                let h = course.to_radians();
+                p += DVec2::new(h.sin(), h.cos()) * 2.8 * dt;
+            }
+            assert!((p.x - 2.25).abs() < 0.1 && (p.y - 2.5).abs() < 0.4, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn brief_fork_choice_survives_short_intermediate_leg() {
+        let index = SnapIndex::new(&[
+            vec![[0., 0.], [0., 9.], [0., 10.], [10., 10.]],
+            vec![[-10., 10.], [0., 10.]],
+        ]);
+        for hz in [30, 60, 120] {
+            for left in [true, false] {
+                let dt = 1. / f64::from(hz);
+                let mut s = Snapper::default();
+                let mut p = DVec2::new(0., 7.);
+                let mut course = 0.;
+                for i in 0..2 * hz {
+                    let keys = RunKeys {
+                        left: left && i == 0,
+                        right: !left && i == 0,
+                        ..forward()
+                    };
+                    let g = s
+                        .navigate(&index, true, p.to_array(), course, keys, dt)
+                        .unwrap();
+                    if i == 0 {
+                        assert!(s.fork);
+                        assert!(s
+                            .navigate(&index, true, p.to_array(), course, RunKeys::default(), dt)
+                            .is_none());
+                        assert!(s.fork);
+                    }
+                    course = g.tangent_deg;
+                    let h = course.to_radians();
+                    p += DVec2::new(h.sin(), h.cos()) * 3. * dt;
+                }
+                assert_eq!(s.status(true), SnapStatus::On(usize::from(left)));
+                assert!(!s.fork && p.x.abs() > 2.9 && (p.x < 0.) == left, "{p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn manual_exit_and_crossing_preserve_control() {
+        let index = fork();
+        let p = [0.75, 0.];
+        for keys in [
+            RunKeys {
+                left: true,
+                ..forward()
+            },
+            RunKeys {
+                right: true,
+                ..Default::default()
+            },
+            RunKeys {
+                back: true,
+                ..Default::default()
+            },
+        ] {
+            let mut s = Snapper::default();
+            assert!(s.navigate(&index, true, p, 90., forward(), 0.01).is_none());
+            let g = s.navigate(&index, true, p, 180., forward(), 0.01).unwrap();
+            assert_eq!(g.tangent_deg, 180.);
+            assert!(s.navigate(&index, true, p, 180., keys, 0.01).is_none());
+            assert!(s.navigate(&index, true, p, 180., forward(), 0.2).is_none());
+            assert_eq!(s.status(true), SnapStatus::Free);
+        }
     }
 
     #[test]

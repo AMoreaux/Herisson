@@ -102,6 +102,9 @@ pub(super) struct DiscoverState {
     /// Results and drawn routes to rebuild.
     dirty: bool,
     focus_dirty: bool,
+    /// Free run from the illustrated planner. Keep the line, not a mutable route index.
+    pub(super) guide: Vec<[f64; 2]>,
+    pub(super) descent: Option<f32>,
     controls_dirty: bool,
     info_dirty: bool,
     all_segments: Vec<TrailSegment>,
@@ -151,6 +154,8 @@ impl DiscoverState {
             selected: None,
             dirty: true,
             focus_dirty: true,
+            guide: Vec::new(),
+            descent: None,
             controls_dirty: true,
             info_dirty: true,
             all_segments: Vec::new(),
@@ -231,6 +236,9 @@ impl App {
                 self.discover.focus_dirty = false;
                 self.discover_upload();
             }
+        } else if !self.discover.guide.is_empty() && self.discover.focus_dirty {
+            self.discover.focus_dirty = false;
+            self.discover_upload();
         }
         self.discover_markers(view_proj);
         let trails_visible = self.trail_state.toggle.visible;
@@ -932,10 +940,38 @@ impl App {
                 }
             }
         }
+        if !d.open && !d.guide.is_empty() {
+            push_route(
+                &mut focus,
+                &d.guide,
+                &self.layout,
+                &self.heights,
+                6.0,
+                hex_to_linear_rgba("#ff945f", 1.0),
+            );
+            // Negative kind marks the extension of the painted path in the distance.
+            for segment in &mut focus {
+                segment.style[3] = -1.;
+            }
+        }
         d.focus_segments = focus.len();
         let all: &[TrailSegment] = if d.open { &d.all_segments } else { &[] };
         self.gpu.set_discover_routes(all, &focus);
         self.discover.info_dirty = true;
+    }
+
+    pub(super) fn clear_guide(&mut self) {
+        self.discover.descent = None;
+        if !self.discover.guide.is_empty() {
+            self.discover.guide.clear();
+            self.discover_upload();
+        }
+    }
+
+    pub(super) fn guide_heights_changed(&mut self) {
+        if !self.discover.guide.is_empty() {
+            self.discover.focus_dirty = true;
+        }
     }
 
     /// The start marker and the destination label, projected each frame.

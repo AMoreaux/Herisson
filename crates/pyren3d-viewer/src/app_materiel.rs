@@ -379,8 +379,7 @@ impl App {
         }
         if let Some((x, y)) = target {
             if self.trail_realiste_active() {
-                self.trail.free =
-                    pyren3d_terrain::trail_mode::speed::FreeRunner::new(x, y, self.trail.heading);
+                self.trail.reset_runner(x, y, self.trail.heading);
                 self.trail_place_free();
                 self.trail.camera.snap();
             } else {
@@ -396,6 +395,9 @@ impl App {
         {
             let heading = w.get("heading").and_then(|x| x.as_f64()).unwrap_or(0.0);
             let metres = w.get("metres").and_then(|x| x.as_f64()).unwrap_or(10.0);
+            self.trail.snapper.release();
+            self.trail.free.course_deg = heading;
+            self.trail.free.look_deg = heading;
             self.trail.camera.heading = heading;
             self.trail.camera.yaw_offset = 0.0;
             let keys = pyren3d_terrain::trail_mode::speed::RunKeys {

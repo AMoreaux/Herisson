@@ -157,6 +157,26 @@ impl App {
         if v["key"].as_str() != Some(&key) {
             return Err("Le parcours a changé. Sélectionnez-le à nouveau.");
         }
+        if action == "explore" {
+            if !crate::ortho::illustrated() || self.mode == CameraMode::Trail {
+                return Err("Revenez au survol en mode Crêtes pour explorer ce parcours.");
+            }
+            let start = self
+                .discover_route_start(index)
+                .ok_or("Départ introuvable.")?;
+            let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
+            let line = net.graph.legs_line(&route.legs);
+            if line.len() < 2 {
+                return Err("Choisissez un itinéraire plus long.");
+            }
+            self.discover.guide = line;
+            self.discover.focus_dirty = true;
+            self.trail.enter_at = Some(start);
+            self.switch_mode(CameraMode::Trail);
+            self.course_close();
+            self.start_descent();
+            return Ok(json!({"started":true}));
+        }
         if action == "line" {
             let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
             let line = net.graph.legs_line(&route.legs);
@@ -331,6 +351,9 @@ impl App {
                 .filter(|e| (0. ..=100.).contains(e));
         }
         self.course_close();
+        if crate::ortho::illustrated() {
+            self.start_descent();
+        }
         self.sortie_key(TrailKey::Autoplay);
         Ok(json!({"started":self.trail_run().is_some_and(|r|r.started())}))
     }
