@@ -265,6 +265,7 @@ function planner(root, inventory, exit, featured) {
   let history = null, meanAltitude = null, fitted = null;
   let observed = window.pyren3dCourseSamples?.();
   let timings = finishHistory(profile().scope);
+  let intent = "auto", extendedStops = false;
   const enabled = new Set();
   const identity = (p) => JSON.stringify([p.scope, p.profile]);
   let decathlonOnly = false, filters = {}, refined = false, sorted = [], packMessage = "";
@@ -614,16 +615,30 @@ function planner(root, inventory, exit, featured) {
       target.innerHTML = button("chrono-profile", "Estimer avec mes sorties");
       return;
     }
+    const race = intent === "auto" ? intensity >= 85 : intent === "race";
     const estimate = predictFinish(rows,
-      {m:route.m, up:route.up, trail:!!route.grade && route.grade !== "NC"},
-      {moving:result.moving, elapsed:result.seconds});
-    target.innerHTML = (estimate
-      ? `<details><summary>Chrono personnalisé · ${duration(estimate.elapsed)}</summary>
-        En mouvement ${duration(estimate.moving)} · Pauses ${duration(estimate.pauses)}.
-        <br>Estimation sur trois sorties ${estimate.support < 0.5 ? "peu similaires, à interpréter avec prudence" : "comparables"}.
-        Les pauses déjà simulées sont incluses. Cette estimation conserve le scénario de course et ses ressources.</details>`
-      : "Trois sorties comparables sont nécessaires. La durée simulée reste la référence. ") +
-      button("chrono-clear", "Retirer les chronos");
+      { m: route.m, up: route.up, trail: !!route.grade && route.grade !== "NC", race, breaks: extendedStops },
+      { moving: result.moving, elapsed: result.seconds });
+    const details = target.querySelector("details")?.open;
+    const label = race ? "Compétition" : "Entraînement";
+    const time = estimate ? duration(estimate.elapsed) : "Simulation seule";
+    // Round the split consistently with the displayed finish time.
+    const pauseMinutes = estimate && Math.round(estimate.elapsed / 60) - Math.round(estimate.moving / 60);
+    const summary = estimate
+      ? `En mouvement ${duration(estimate.moving)} · Pauses ${duration(pauseMinutes * 60)}.
+        <br>Sur trois sorties, ${estimate.similarIntent} avec le même objectif et ${estimate.similarStops} avec des pauses similaires.
+        ${estimate.support < 0.5 || estimate.similarIntent < 2 ? "Peu de références proches." : ""}
+        ${!estimate.similarStops && extendedStops ? "Aucune pause longue comparable, pauses habituelles conservées." : ""}
+        Les arrêts simulés sont inclus.`
+      : "Trois sorties comparables sont nécessaires. La durée simulée reste la référence.";
+    target.innerHTML = `<details${details ? " open" : ""}><summary>Chrono personnalisé · ${time} · ${label}</summary>
+      <label>Objectif <select id="rc-intent">
+        ${option("auto", "Auto selon l’intensité", intent === "auto")}
+        ${option("training", "Entraînement", intent === "training")}
+        ${option("race", "Compétition", intent === "race")}</select></label>
+      ${toggle("extendedStops", "Prévoir de longues pauses", extendedStops)}
+      ${intent === "auto" ? "Compétition à partir de 85 % d’intensité. " : ""}${summary}
+      <br>${button("chrono-clear", "Retirer les chronos")}</details>`;
   }
 
   function showPlan(result) {
@@ -936,6 +951,8 @@ function planner(root, inventory, exit, featured) {
         return;
       case "chrono-clear":
         setFinishHistory();
+        intent = "auto";
+        extendedStops = false;
         timings = undefined;
         return showChrono(projection);
       case "profile":
@@ -1097,6 +1114,13 @@ function planner(root, inventory, exit, featured) {
   };
   root.onchange = (e) => {
     const el = e.target;
+    if (el.id === "rc-intent" || el.dataset.field === "extendedStops") {
+      if (el.id === "rc-intent") intent = el.value;
+      else extendedStops = el.checked;
+      showChrono(projection);
+      find(el.id === "rc-intent" ? "#rc-intent" : '[data-field="extendedStops"]')?.focus();
+      return;
+    }
     if (el.dataset.adjust) {
       if (el.checked) enabled.add(el.dataset.adjust);
       else enabled.delete(el.dataset.adjust);

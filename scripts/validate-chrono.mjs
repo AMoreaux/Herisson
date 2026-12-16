@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fitCourse, fitOuting } from "../supabase/functions/_shared/coros/fit.js";
 import { calibrate, terrainIndex } from "../crates/pyren3d-viewer/calibration.js";
-import { predictFinish } from "../crates/pyren3d-viewer/chrono.js";
+import { finishRow, predictFinish } from "../crates/pyren3d-viewer/chrono.js";
 
 const [folder, profilePath, cut, binary = "target/release/examples/chrono"] = process.argv.slice(2);
 if (!folder || !profilePath || !Number.isInteger(Number(cut)) || Number(cut) < 5)
@@ -35,7 +35,7 @@ const locate = terrainIndex(
 );
 const observations = training
   .map(({ path, trail }) => {
-    const r = fitOuting(readFileSync(path));
+    const r = fitOuting(readFileSync(path), true);
     if (!r) return null;
     for (const p of r.segments) {
       p.map = p.fix ? locate(p.fix) : null;
@@ -57,7 +57,7 @@ const fitted = {
       .map(([k, v]) => [k, 1 + v.score / 25]),
   ),
 };
-const history = training.map(({ finish, trail }) => ({ ...finish, trail }));
+const history = observations.filter((r) => r.finish).map((r) => finishRow(r, profile));
 const comparisons = test.map(({ geometry, trail, finish }) => {
   const baseline = engine({ profile: fitted, trail, points: geometry });
   const { m, up } = finish;
