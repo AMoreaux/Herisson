@@ -226,3 +226,82 @@ testées sur ces deux protocoles et les montées de la Western States.
 Le plafond du mélange s'applique après le transit. La règle des 2 h 30
 s'applique toujours à la planification automatique. Ces scénarios servent
 uniquement à tester le simulateur.
+
+## Pluie, vent et froid en montagne
+
+Le job lance aussi `examples/mountain_weather.rs`. Les observations de
+terrain restent dans `scripts/validation/mountain_weather.py`. Les deux
+courses fournissent des ordres de grandeur. Les données publiées ne
+permettent pas d'isoler un effet causal par degré, par mm de pluie ou par
+km/h de vent. Le banc affiche les écarts absolus et relatifs, y compris
+lorsque le modèle se trompe sur leur sens.
+
+### OCC du Mont-Blanc
+
+[Étude des éditions 2017 à 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC9962197/),
+méthodes pour la météo et tableau 1 pour les temps. Les quatre effectifs
+du tableau totalisent 5 656 arrivées. Le texte en indique une de moins.
+Ces arrivées peuvent inclure plusieurs participations d'une même personne.
+
+| Année | Arrivées | Température | Humidité | Pluie du jour | Moyenne des arrivées |
+|---|---:|---:|---:|---:|---:|
+| 2017 | 1 429 | 14,2 °C | 95 % | 16,3 mm | 10 h 17 min 38 s |
+| 2018 | 1 473 | 16,3 °C | 76 % | 0 mm | 10 h 26 min 19 s |
+| 2019 | 1 414 | 18,5 °C | 78 % | 1,8 mm | 10 h 25 min 05 s |
+| 2021 | 1 340 | 17,1 °C | 71 % | 0 mm | 10 h 12 min 35 s |
+
+Les 56,3 km et 3 460 m de montée sont répartis sur quatre montées et
+quatre descentes régulières. Hypothèses communes aux quatre éditions pour
+limiter les variables libres, sentier T2 avec 25 % de rocher, météo de
+référence à 1 000 m, pluie répartie sur 24 h, vent inconnu mis à zéro,
+tenue non imperméable de 0,26 clo, VO₂max de 55, intensité de 48 %,
+aucun arrêt. Les temps simulés restent environ 18 à 20 % trop rapides.
+En 2017 le moteur donne +1,5 % par rapport aux années sèches, contre
+−0,3 % observé. Il reste à obtenir les temps des mêmes coureurs sur des
+tronçons identiques et la météo à leur passage pour distinguer l'impact
+du terrain, de la pluie et des changements de peloton.
+
+### Lysá hora en hiver
+
+[Étude de janvier 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC6527803/),
+section météo et tableau 1. Les 20 participants étudiés ont parcouru
+78,7 ± 26,8 km en 24 h. Le parcours alterne montée et descente sur une
+boucle de 11,4 km et 764 m de D+. Le banc utilise −19 °C au sommet à
+1 323 m et 88,5 % d'humidité, puis applique le gradient du moteur.
+La station rapporte un refroidissement éolien jusqu'à −28,9 °C.
+La vitesse de vent de 5 m/s est une hypothèse. La simulation suppose
+un aller-retour nord-sud sur neige, 1,3 clo imperméable, 10 min d'arrêt
+à chaque tour, une intensité de 48 % et trois VO₂max de 45, 50 et 55.
+Les profils des deux courses pèsent 76 kg et reçoivent 20 g de glucides
+toutes les 20 min. Les ravitaillements en eau ne sont pas simulés.
+
+Seuls les tours terminés comptent au classement simulé. Les trois profils
+terminent huit tours (91,2 km), avec 94,3 à 102,5 km en comptant la boucle
+inachevée. La dispersion entre coureurs ne mesure pas l'incertitude sur
+la moyenne. Les garde-fous du banc sont un écart maximal de 25 % sur les
+temps OCC, de 5 points sur les variations entre éditions et d'un écart
+type sur les distances hivernales. Ces seuils larges signalent les grosses
+régressions. Ils ne certifient pas la précision individuelle.
+
+### Contrôles de mécanismes
+
+- [Essai en soufflerie](https://pubmed.ncbi.nlm.nih.gov/38867667/).
+  À 21,5 km/h d'air relatif, les auteurs estiment +2,2 % de VO₂ de face
+  et −3,1 % de dos. Le moteur approxime la traînée dans l'axe du déplacement
+  et retire celle déjà présente sans vent. Le vent au corps vaut 67 % du
+  vent à 10 m. Le surcoût est borné entre −6 et +12 % par hypothèse.
+  Le vent relatif sert aussi au bilan thermique. La CI vérifie l'ordre des
+  distances de face, de travers et de dos à 12 °C, toutes choses égales.
+- [Essai de course à 10 °C](https://pubmed.ncbi.nlm.nih.gov/39225023/).
+  Onze hommes ont couru une heure avec ou sans 10 mm/h de pluie et 3 m/s
+  de vent. La CI compare le sens de variation de la VO₂ à allure maintenue
+  proche de 3 m/s. La direction transversale et cette allure sont supposées.
+  L'essai original fixait la charge à 70 % de la VO₂max. Il ne fournit
+  pas de coefficient de pénalité indépendant pour chaque facteur.
+- La saturation progressive d'une couche exposée suit une constante de
+  600 s divisée par le débit en mm/h borné entre 0,25 et 5. Au maximum
+  elle perd 50 % de son isolation. Le séchage a une constante de 30 min
+  à l'air et 90 min à couvert. Le déficit d'isolation et le refroidissement
+  des vêtements mouillés alimentent la fatigue thermique par leur maximum.
+  Ces paramètres restent des hypothèses. Les tests comparent à tenue égale
+  la pluie, une protection imperméable, le temps sec et le grand froid.
