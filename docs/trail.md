@@ -120,16 +120,22 @@ Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
 ## Snapping to the trails (US-19 ways)
 
-On by default when the Sentiers layer is shown; **I** or the dock switch
-toggles it (remembered); greyed with « Sentiers masqués (L) » when L hides
-the layer. A way within 8 m attracts the runner (95 % of the offset closed in
-0.6 s) and the movement is projected on its tangent. At a fork the branch
-closest to the asked heading wins (distance and staying on the same way
-weigh in, a segment ending in the direction of travel gives way to the next
-one, so chained OSM ways are followed). Pushing more than 35° off the
-tangent for 0.5 s detaches; no new attachment for 2 s after that. Dock:
-« Sur sentier · T2 » (dot in the US-19 sac_scale colour), « Hors sentier »,
-« Accrochage désactivé ».
+In Découverte and manual Course, **I** or the dock switch toggles trail
+guidance. It is enabled by default and remembered locally. Hiding Sentiers
+with **L** suspends it.
+
+Within 0.9 m of an OSM trail, movement follows its tangent when the requested
+heading is within 35° of either direction. The runner keeps the lateral
+offset and moves only by the distance covered at the current pace. At a fork
+the choice weighs heading, distance and continuity with the current way.
+Segments ending in the direction of travel yield to the next one.
+
+Crossing at a steeper angle leaves the controls free from the first frame.
+Steering away releases guidance immediately and prevents reattachment for
+2 s. The separate 8 m tolerance for routing to a pin still applies.
+
+The dock shows « Sur sentier · T2 » (dot in the US-19 sac_scale colour),
+« Hors sentier », « Accrochage désactivé » or « Sentiers masqués (L) ».
 
 ## Rejeu
 

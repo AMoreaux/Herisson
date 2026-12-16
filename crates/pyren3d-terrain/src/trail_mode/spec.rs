@@ -33,14 +33,10 @@ pub const START_SEARCH_M: f64 = 50.0;
 
 // --- Trail snapping (US-19 ways) -------------------------------------------
 
-/// A way this close attracts the runner, metres.
-pub const SNAP_RADIUS_M: f64 = 8.0;
-/// Time to be pulled onto the way, seconds.
-pub const SNAP_PULL_S: f64 = 0.6;
-/// Pushing more than this off the tangent…
+/// Half-width of the walking corridor, close to the painted path edge.
+pub const SNAP_RADIUS_M: f64 = 0.9;
+/// Steer farther off the tangent to cross or leave immediately.
 pub const SNAP_DETACH_DEG: f64 = 35.0;
-/// …for this long detaches, seconds.
-pub const SNAP_DETACH_S: f64 = 0.5;
 /// No new attachment for this long after a detach, seconds.
 pub const SNAP_RESNAP_S: f64 = 2.0;
 
@@ -183,10 +179,9 @@ mod tests {
         assert_eq!(MAX_SLOPE_DEG, 50.0);
         assert_eq!(GLACIER_FACTOR, 0.7);
         assert_eq!(BACK_FACTOR, 0.5);
-        assert_eq!((SNAP_RADIUS_M, SNAP_PULL_S), (8.0, 0.6));
         assert_eq!(
-            (SNAP_DETACH_DEG, SNAP_DETACH_S, SNAP_RESNAP_S),
-            (35.0, 0.5, 2.0)
+            (SNAP_RADIUS_M, SNAP_DETACH_DEG, SNAP_RESNAP_S),
+            (0.9, 35., 2.)
         );
         assert_eq!(MULTIPLIERS.first(), Some(&0.5));
         assert_eq!(MULTIPLIERS.last(), Some(&64.0));

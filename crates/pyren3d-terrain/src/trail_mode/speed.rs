@@ -285,8 +285,8 @@ impl FreeRunner {
 }
 
 /// One frame of the free run. `guide` replaces the asked direction when the
-/// runner is snapped to a trail (movement projected on its tangent) and adds
-/// a pull toward the way, metres this frame.
+/// runner follows a trail. Only the automated test drive supplies a nonzero
+/// position correction. Manual movement always covers the computed step.
 pub fn free_step(
     runner: &mut FreeRunner,
     keys: RunKeys,

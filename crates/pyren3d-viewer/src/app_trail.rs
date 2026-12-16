@@ -2308,7 +2308,8 @@ impl App {
             Some((_, index)) => self.trail.snapper.update(index, visible, p, asked, dt),
             None => None,
         }
-        .map(|g| (g.tangent_deg, g.pull));
+        // Manual guidance may change the heading, never add metres to a step.
+        .map(|g| (g.tangent_deg, [0.0; 2]));
         self.trail.snap_status = self.trail.snapper.status(visible);
         if realistic {
             if let Some(drive) = self.trail.drive.as_mut() {

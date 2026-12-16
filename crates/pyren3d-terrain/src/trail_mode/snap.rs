@@ -1,7 +1,5 @@
-//! Snapping the free runner to the OSM trails (US-19): attraction within
-//! 8 m, pulled on in 0.6 s, movement projected on the tangent, the branch
-//! closest to the asked heading at a fork, detached after pushing more than
-//! 35° off the tangent for 0.5 s, no new attachment for 2 s after that.
+//! Manual trail guidance changes the heading only, never the position or
+//! speed. Crossing a trail or steering off it always takes priority.
 
 use std::collections::HashMap;
 
@@ -10,11 +8,6 @@ use super::speed::{delta_deg, wrap_deg};
 
 /// Grid cell of the segment index, metres.
 const CELL_M: f64 = 32.0;
-/// A way further than this from the snapped runner is lost (dead end).
-const LOSE_M: f64 = SNAP_RADIUS_M;
-/// Penalty of a segment that ends in the direction of travel, degrees: the
-/// next segment (or the next way at a junction) takes over.
-const END_PENALTY_DEG: f64 = 90.0;
 /// Penalty of a candidate per metre of distance, degrees.
 const DISTANCE_PENALTY_DEG_PER_M: f64 = 4.0;
 /// Staying on the current way is worth this much, degrees.
@@ -186,15 +179,13 @@ pub enum SnapStatus {
 pub struct Guide {
     /// Direction to move along, degrees.
     pub tangent_deg: f64,
-    /// Displacement toward the way this frame, metres.
-    pub pull: [f64; 2],
     pub way: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     Free { cooldown: f64 },
-    Snapped { way: usize, pushing: f64 },
+    Snapped { way: usize },
 }
 
 /// The snapping state machine.
@@ -235,7 +226,7 @@ impl Snapper {
             SnapStatus::Off
         } else {
             match self.state {
-                State::Snapped { way, .. } => SnapStatus::On(way),
+                State::Snapped { way } => SnapStatus::On(way),
                 State::Free { .. } => SnapStatus::Free,
             }
         }
@@ -254,104 +245,59 @@ impl Snapper {
             self.state = State::Free { cooldown: 0.0 };
             return None;
         }
-        let dt = dt.max(0.0);
-        match self.state {
+        let current = match self.state {
             State::Free { cooldown } => {
-                let cooldown = (cooldown - dt).max(0.0);
+                let cooldown = (cooldown - dt.max(0.0)).max(0.0);
                 self.state = State::Free { cooldown };
                 if cooldown > 0.0 {
                     return None;
                 }
-                // Any way within 8 m attracts, whatever the asked heading
-                // (at rest too); pushing off it is what detaches.
-                let best = choose(&index.near(p, SNAP_RADIUS_M), asked, None)?;
-                self.state = State::Snapped {
-                    way: best.way,
-                    pushing: 0.0,
-                };
-                let heading = asked?;
-                Some(guide(best, p, heading, dt))
+                None
             }
-            State::Snapped { way, pushing } => {
-                let candidates = index.near(p, LOSE_M);
-                let Some(heading) = asked else {
-                    // At rest: stay snapped, no pull.
-                    return candidates.first().map(|c| Guide {
-                        tangent_deg: c.tangent_deg,
-                        pull: [0.0, 0.0],
-                        way,
-                    });
-                };
-                let Some(best) = choose(&candidates, Some(heading), Some(way)) else {
-                    self.state = State::Free { cooldown: 0.0 };
-                    return None;
-                };
-                let pushing = if off_line_deg(heading, best.tangent_deg) > SNAP_DETACH_DEG {
-                    pushing + dt
-                } else {
-                    0.0
-                };
-                if pushing >= SNAP_DETACH_S {
-                    self.state = State::Free {
-                        cooldown: SNAP_RESNAP_S,
-                    };
-                    return None;
-                }
-                self.state = State::Snapped {
-                    way: best.way,
-                    pushing,
-                };
-                if pushing > 0.0 {
-                    // Pushing off: the runner follows the keys meanwhile.
-                    return None;
-                }
-                Some(guide(best, p, heading, dt))
-            }
-        }
-    }
-}
-
-/// Best candidate for `heading`; at rest (`None`) the nearest.
-fn choose(
-    candidates: &[Candidate],
-    heading: Option<f64>,
-    current: Option<usize>,
-) -> Option<Candidate> {
-    let Some(heading) = heading else {
-        return candidates.first().copied();
-    };
-    candidates.iter().copied().min_by(|a, b| {
+            State::Snapped { way } => Some(way),
+        };
+        let candidates = index.near(p, SNAP_RADIUS_M);
+        let Some(heading) = asked else {
+            // Preserve the surface readout at rest without issuing a step.
+            self.state = candidates
+                .first()
+                .map_or(State::Free { cooldown: 0.0 }, |c| State::Snapped {
+                    way: c.way,
+                });
+            return None;
+        };
+        // Apply the same heading test on entry and while following. In
+        // particular, a crossing must not redirect even the first frame.
         let score = |c: &Candidate| {
-            let mut s =
-                off_line_deg(heading, c.tangent_deg) + c.distance * DISTANCE_PENALTY_DEG_PER_M;
-            if Some(c.way) == current {
-                s -= SAME_WAY_BONUS_DEG;
-            }
-            if c.ends_toward(heading) {
-                s += END_PENALTY_DEG;
-            }
-            s
+            let bonus = if current == Some(c.way) {
+                SAME_WAY_BONUS_DEG
+            } else {
+                0.0
+            };
+            off_line_deg(heading, c.tangent_deg) + c.distance * DISTANCE_PENALTY_DEG_PER_M - bonus
         };
-        score(a).total_cmp(&score(b))
-    })
-}
-
-fn guide(c: Candidate, p: [f64; 2], heading: f64, dt: f64) -> Guide {
-    // A dead end: no pull back onto it, the runner goes on along the
-    // tangent (and is released once more than 8 m away).
-    if c.ends_toward(heading) {
-        return Guide {
-            tangent_deg: oriented(c.tangent_deg, heading),
-            pull: [0.0, 0.0],
-            way: c.way,
+        let best = candidates
+            .iter()
+            .filter(|c| {
+                !c.ends_toward(heading) && off_line_deg(heading, c.tangent_deg) <= SNAP_DETACH_DEG
+            })
+            .min_by(|a, b| score(a).total_cmp(&score(b)));
+        let Some(best) = best else {
+            let leaving = current.is_some_and(|way| {
+                candidates
+                    .iter()
+                    .any(|c| c.way == way && off_line_deg(heading, c.tangent_deg) > SNAP_DETACH_DEG)
+            });
+            self.state = State::Free {
+                cooldown: if leaving { SNAP_RESNAP_S } else { 0.0 },
+            };
+            return None;
         };
-    }
-    // Exponential pull: 95 % of the offset closed in 0.6 s.
-    let k = 1.0 - (-3.0 * dt / SNAP_PULL_S).exp();
-    Guide {
-        tangent_deg: oriented(c.tangent_deg, heading),
-        pull: [(c.point[0] - p[0]) * k, (c.point[1] - p[1]) * k],
-        way: c.way,
+        self.state = State::Snapped { way: best.way };
+        Some(Guide {
+            tangent_deg: oriented(best.tangent_deg, heading),
+            way: best.way,
+        })
     }
 }
 
@@ -376,29 +322,39 @@ mod tests {
         while t < secs {
             let g = s.update(index, true, p, Some(asked), dt);
             let dir = g.map_or(asked, |g| g.tangent_deg).to_radians();
-            let pull = g.map_or([0.0, 0.0], |g| g.pull);
-            p = [
-                p[0] + dir.sin() * 2.8 * dt + pull[0],
-                p[1] + dir.cos() * 2.8 * dt + pull[1],
-            ];
+            p = [p[0] + dir.sin() * 2.8 * dt, p[1] + dir.cos() * 2.8 * dt];
             t += dt;
         }
         p
     }
 
     #[test]
-    fn attracts_within_eight_metres_in_point_six_seconds() {
+    fn guidance_does_not_drag_a_runner_onto_the_trail() {
         let index = fork();
-        let mut s = Snapper::new(true);
-        // 6 m east of the way, running north (slightly off).
-        let p = run(&mut s, &index, [6.0, -100.0], 10.0, 0.6);
-        assert!(p[0].abs() < 0.4, "{p:?}");
-        assert_eq!(s.status(true), SnapStatus::On(0));
-        // 12 m away: not attracted.
-        let mut far = Snapper::new(true);
-        let q = run(&mut far, &index, [12.0, -100.0], 0.0, 1.0);
-        assert!((q[0] - 12.0).abs() < 1e-9);
-        assert_eq!(far.status(true), SnapStatus::Free);
+        for x in [-6., -1., -0.75, 0.75, 1., 6.] {
+            let mut s = Snapper::default();
+            let p = run(&mut s, &index, [x, -100.], 0., 1.);
+            assert!((p[0] - x).abs() < 1e-9);
+            assert_eq!(
+                s.status(true) == SnapStatus::On(0),
+                x.abs() <= SNAP_RADIUS_M
+            );
+        }
+    }
+
+    #[test]
+    fn crossing_the_path_never_steers_or_recaptures_the_runner() {
+        let index = fork();
+        for hz in [30, 60, 120] {
+            let mut s = Snapper::default();
+            for frame in 0..hz * 2 {
+                let x = 2.8 * (f64::from(frame) / f64::from(hz) - 1.);
+                assert!(s
+                    .update(&index, true, [x, 0.], Some(90.), 1. / f64::from(hz))
+                    .is_none());
+                assert_eq!(s.status(true), SnapStatus::Free);
+            }
+        }
     }
 
     #[test]
@@ -424,56 +380,29 @@ mod tests {
     }
 
     #[test]
-    fn detaches_after_half_a_second_off_tangent_and_resnaps_after_two() {
+    fn steering_away_releases_immediately_and_allows_time_to_leave() {
         let index = fork();
-        let mut s = Snapper::new(true);
-        run(&mut s, &index, [0.0, -100.0], 0.0, 0.5);
-        assert_eq!(s.status(true), SnapStatus::On(0));
-        let dt = 0.1;
-        // Pushing east (90° off): still on after 0.4 s, off at 0.5 s.
-        for _ in 0..4 {
-            s.update(&index, true, [0.5, -98.0], Some(90.0), dt);
-        }
-        assert_eq!(s.status(true), SnapStatus::On(0));
-        s.update(&index, true, [0.5, -98.0], Some(90.0), dt);
-        s.update(&index, true, [0.5, -98.0], Some(90.0), 1e-3);
+        let mut s = Snapper::default();
+        let p = [0.3, -98.];
+        assert!(s.update(&index, true, p, Some(30.), 0.1).is_some());
+        assert!(s.update(&index, true, p, Some(45.), 0.1).is_none());
         assert_eq!(s.status(true), SnapStatus::Free);
-        // Back to north at once: no snap during 2 s.
         for _ in 0..19 {
-            assert!(s
-                .update(&index, true, [1.0, -98.0], Some(0.0), dt)
-                .is_none());
+            assert!(s.update(&index, true, p, Some(0.), 0.1).is_none());
         }
-        assert!(s
-            .update(&index, true, [1.0, -98.0], Some(0.0), 0.11)
-            .is_some());
-        // 30° off the tangent does not detach.
-        let mut k = Snapper::new(true);
-        run(&mut k, &index, [0.0, -100.0], 30.0, 3.0);
-        assert_eq!(k.status(true), SnapStatus::On(0));
+        assert!(s.update(&index, true, p, Some(0.), 0.11).is_some());
     }
 
-    /// US-22 review: a runner standing on a way, the keys asking 63° off its
-    /// tangent (the camera still turned elsewhere), was never attached: the
-    /// attachment wrongly required the asked heading within 35° of the way.
     #[test]
-    fn attaches_within_eight_metres_whatever_the_heading() {
-        let index = SnapIndex::new(&[vec![[0.0, 0.0], [49.9, 24.5], [100.0, 40.0]]]);
-        // On the vertex, asking south (the way runs at 63.8°).
-        let mut s = Snapper::new(true);
-        assert!(s
-            .update(&index, true, [0.0, 0.0], Some(180.0), 0.1)
-            .is_some());
+    fn rest_reports_the_trail_without_forcing_the_first_step() {
+        let index = fork();
+        let mut s = Snapper::default();
+        let p = [0.4, 0.];
+        assert!(s.update(&index, true, p, None, 0.1).is_none());
         assert_eq!(s.status(true), SnapStatus::On(0));
-        // At rest within 8 m: on the trail too, nothing moves.
-        let mut rest = Snapper::new(true);
-        assert!(rest.update(&index, true, [20.0, 14.0], None, 0.1).is_none());
-        assert_eq!(rest.status(true), SnapStatus::On(0));
-        // Still pushing south for 0.5 s detaches, as the spec says.
-        for _ in 0..5 {
-            s.update(&index, true, [0.0, 0.0], Some(180.0), 0.1);
-        }
-        s.update(&index, true, [0.0, 0.0], Some(180.0), 0.01);
+        assert!(s.update(&index, true, p, Some(90.), 0.1).is_none());
+        assert_eq!(s.status(true), SnapStatus::Free);
+        assert!(s.update(&index, true, [5., 0.], None, 3.).is_none());
         assert_eq!(s.status(true), SnapStatus::Free);
     }
 
@@ -498,15 +427,15 @@ mod tests {
         let index = fork();
         let mut s = Snapper::new(true);
         assert!(s
-            .update(&index, false, [1.0, 0.0], Some(0.0), 0.1)
+            .update(&index, false, [0.5, 0.0], Some(0.0), 0.1)
             .is_none());
         assert_eq!(s.status(false), SnapStatus::TrailsHidden);
         s.toggle();
         assert!(!s.enabled);
-        assert!(s.update(&index, true, [1.0, 0.0], Some(0.0), 0.1).is_none());
+        assert!(s.update(&index, true, [0.5, 0.0], Some(0.0), 0.1).is_none());
         assert_eq!(s.status(true), SnapStatus::Off);
         s.toggle();
-        assert!(s.update(&index, true, [1.0, 0.0], Some(0.0), 0.1).is_some());
+        assert!(s.update(&index, true, [0.5, 0.0], Some(0.0), 0.1).is_some());
     }
 
     #[test]
