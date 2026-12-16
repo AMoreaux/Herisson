@@ -19,14 +19,18 @@ test("home routes are closed loops on the relief grid with matching chart distan
   }
 });
 
-test("home separates free discovery from the selected daily route", () => {
+test("home separates discovery, route selection and daily weather", () => {
   for (const route of routes) {
     const html = hero({ route, day: "2026-12-16", weather: null });
     assert.match(html, /href="#vallee".*Rejoindre La vallée/);
-    assert.ok(html.includes('href="#course/' + route.id + '"'));
-    assert.match(html, /Préparer une sortie/);
+    assert.match(html, /class="hm-prepare" href="#course".*Préparer une sortie/);
+    assert.ok(html.includes('<h1><a href="#course/' + route.id + '"'));
+    assert.ok(html.includes('class="hm-profile-link" href="#course/' + route.id + '"'));
+    assert.match(html, /Parcours du jour .*Choisir la météo/);
     assert.doesNotMatch(html, /Voir la carte et le profil|Partager le parcours|#preparer/);
   }
+  assert.deepEqual(destination("#course", false), { page: "viewer", id: undefined });
+  assert.equal(destination("#course", true).page, "courses");
   assert.equal(destination("#vallee", false).page, "viewer");
   assert.equal(destination("#vallee", true).page, "vallee");
   assert.equal(destination("#explorer", false).page, "viewer");

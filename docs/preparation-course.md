@@ -4,7 +4,7 @@ Pour organiser une [compétition privée sur la boucle de l’Aneto](competition
 
 ## Accueil et navigation
 
-Sur l’accueil, **Rejoindre La vallée** ouvre directement le mode Découverte à La Besurta, face à l’Aneto. Tu peux te déplacer librement, sans itinéraire ni fiche athlète. Sur téléphone, ce bouton ouvre l’atlas des sentiers. **Préparer une sortie** ouvre la météo du parcours du jour.
+Sur l’accueil, **Rejoindre La vallée** ouvre directement le mode Découverte à La Besurta, face à l’Aneto. Tu peux te déplacer librement, sans itinéraire ni fiche athlète. Sur téléphone, ce bouton ouvre l’atlas des sentiers. **Préparer une sortie** ouvre le choix du tracé sur ordinateur et le catalogue sur téléphone. Clique sur le **Parcours du jour** pour passer directement à sa météo.
 
 Le **parcours du jour** change à minuit, heure de Paris. Le navigateur conserve la sélection de la journée et évite de proposer deux jours de suite la même boucle quand il connaît le choix de la veille.
 

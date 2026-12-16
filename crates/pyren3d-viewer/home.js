@@ -86,22 +86,26 @@ export function hero({ route: r, day, weather }) {
   return `<main class="hm-hero">
     <div class="hm-info">
       <div class="hm-today">${dateLabel(new Date(day))}</div>
-      <div class="hm-kicker">Parcours du jour · ${season(day)}</div>
-      <h1>${r.name}</h1>
-      <div class="hm-meta">${r.from} · Boucle</div>
-      ${stats(r)}
-      ${forecastLine(r, weather)}
-      <div class="hm-estimate">
-        <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
-        <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
+      <div class="hm-daily">
+        <div class="hm-kicker">Parcours du jour · ${season(day)}${icon("chevron-right")}</div>
+        <h1><a href="#course/${r.id}" aria-label="Parcours du jour · ${r.name} · Choisir la météo">${r.name}</a></h1>
+        <div class="hm-meta">${r.from} · Boucle</div>
+        ${stats(r)}
+        ${forecastLine(r, weather)}
+        <div class="hm-estimate">
+          <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
+          <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
+        </div>
       </div>
       <div class="hm-actions">
         <a class="hm-primary" href="#vallee">${icon("compass")}Rejoindre La vallée</a>
-        <a class="hm-prepare" href="#course/${r.id}">${icon("route")}Préparer une sortie</a>
+        <a class="hm-prepare" href="#course">${icon("route")}Préparer une sortie</a>
       </div>
     </div>
     <div class="hm-foot">
-      <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
+      <a class="hm-profile-link" href="#course/${r.id}" tabindex="-1" aria-label="Choisir la météo de ${r.name}">
+        <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
+      </a>
       <a href="#courses">${icon("route")}Tous les itinéraires</a>
     </div>
   </main>`;
