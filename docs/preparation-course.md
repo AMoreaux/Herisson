@@ -10,9 +10,11 @@ La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 
 
 Si les prévisions sont indisponibles ou incomplètes, la rotation suit la saison seule pour la journée. Cette suggestion concerne le jeu et ne permet pas d’évaluer la sécurité d’une sortie en montagne.
 
-Depuis **Parcours**, choisir une boucle pour consulter sa carte et son profil altimétrique. « Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. Le lien ouvre directement la carte du parcours partagé.
+Depuis **Itinéraire**, sélectionner une des quatre cartes illustrées pour consulter sa carte et son profil altimétrique. « Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. Le lien ouvre directement la carte du parcours partagé.
 
-**Compétitions** regroupe les courses privées et le partage de parcours. **Athlète** regroupe la fiche et les activités Strava et COROS. Sur ordinateur, on y retrouve aussi le sac et le dernier bilan disponible. Sur téléphone, les fiches donnent accès à la carte et au profil altimétrique sans télécharger le moteur 3D.
+**Compétitions** regroupe les courses privées et le partage de parcours. **Athlète** affiche les valeurs physiologiques et neuf aptitudes sur 100. Les curseurs et les zones cardiaques partagent un brouillon. « Enregistrer » applique les modifications au profil actif. « Annuler » rétablit les valeurs enregistrées. « Données importées » permet de choisir les estimations proposées par Strava et COROS. Le pseudo et le portrait sont propres au compte sur cet appareil.
+
+Sur ordinateur, le sac se prépare avec l’itinéraire. Le dernier bilan disponible reste accessible depuis **Itinéraire**. Sur téléphone, les fiches donnent accès à la carte et au profil altimétrique sans télécharger le moteur 3D.
 
 Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. Pour actualiser les quatre boucles après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer la commande suivante.
 

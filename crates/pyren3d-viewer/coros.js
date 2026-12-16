@@ -74,6 +74,23 @@ function showPreview(host) {
     '</span></div><div class="co-list"></div>' +
     '<p class="co-help">Les aptitudes sont estimées sur 100 et ajustables au point près. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes. Les champs choisis ici ne seront plus actualisés par Strava.</p>' +
     '<div class="co-bottom"><span>Vous pourrez vérifier le brouillon avant de l’enregistrer.</span><button type="button" class="pf-primary" data-pf="activity-apply"></button></div>';
+  // Keep the measurements from the current draft visible during comparison.
+  const metrics = document.createElement("dl");
+  metrics.className = "co-metrics";
+  for (const [key, title, unit] of [
+    ["vo2max", "VO₂max", "ml/kg/min"], ["hrrest", "FC au repos", "bpm"], ["hrmax", "FC max", "bpm"],
+  ]) {
+    const value = current(key);
+    if (!value) continue;
+    const metric = document.createElement("div");
+    const label = document.createElement("dt");
+    const number = document.createElement("dd");
+    label.textContent = title;
+    number.textContent = value + " " + unit;
+    metric.append(label, number);
+    metrics.append(metric);
+  }
+  if (metrics.childElementCount) host.prepend(metrics);
   host.querySelector(".co-top button").onclick = () => {
     preview = null;
     render();
@@ -128,6 +145,7 @@ function showPreview(host) {
       '<input type="checkbox"><span><strong></strong><small></small></span><span class="co-old"></span><b></b>';
     const checkbox = label.querySelector("input");
     checkbox.id = "co-" + row.key;
+    checkbox.setAttribute("aria-label", "Retenir " + row.label);
     checkbox.value = String(row.value);
     selectActivityRow(row, old, provider, fields);
     checkbox.checked = row.selected;
@@ -144,6 +162,16 @@ function showPreview(host) {
     label.querySelector(".co-old").textContent = old ? old + " " + unit : "Non saisi";
     label.querySelector("b").textContent =
       (typeof row.value === "number" ? fmt(row.value) : row.value) + " " + row.unit;
+    if (row.unit === "/100") {
+      for (const [selector, value] of [[".co-old", old], ["b", row.value]]) {
+        if (value === "") continue;
+        const bar = document.createElement("progress");
+        bar.max = 100;
+        bar.value = Number(value);
+        bar.setAttribute("aria-hidden", "true");
+        label.querySelector(selector).append(bar);
+      }
+    }
     host.querySelector(".co-list").append(label);
   }
   update();

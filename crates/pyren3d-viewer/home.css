@@ -378,7 +378,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 #home .sport-links button[data-provider=strava] { background: #ff6222; color: #190f0c; }
 #home .an-panel .sport-links button[data-provider=coros] { background: #11253b; color: white; }
 #home .sport-links button:hover { filter: brightness(1.09); }
-#home .hm-panel .sport-links button {
+#home .runner-imports .sport-links button {
   min-height: 44px;
   border-radius: 8px;
   font-size: 14px;
@@ -387,12 +387,12 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   color: #eff5fb;
   background: #d2e7ff12;
 }
-#home .hm-panel .sport-links [data-provider=strava] {
+#home .runner-imports .sport-links [data-provider=strava] {
   border-color: #ff90595c;
   background: #ff78301a;
   color: #ffab7b;
 }
-#home .hm-panel .sport-links button:hover { border-color: currentColor; }
+#home .runner-imports .sport-links button:hover { border-color: currentColor; }
 
 /* Account entry, sharing the illustrated home landscape. */
 #home.hm-access { padding-bottom: 0; }
@@ -450,4 +450,93 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   #home .entry h1 { font-size: clamp(34px, 9vw, 44px); }
   .entry-main > p { font-size: 16px; }
   #home .entry-choice button { font-size: 15px; }
+}
+
+/* The four illustrations are decorative. The graph is drawn from the DEM. */
+#home.hm-itineraries::before {
+  background: linear-gradient(transparent 25%,#091829) top / 100% 34vw no-repeat, url("assets/cretes-panorama.webp") center top / 100% auto no-repeat #091829;
+  height: 100%;
+}
+.hm-gallery {
+  max-width: 1800px;
+  margin: auto;
+  padding: clamp(24px, 7vh, 100px) var(--side) 24px;
+}
+.hm-gallery-title, .hm-gallery-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.hm-gallery-title { margin-bottom: clamp(20px, 4.5vh, 56px); }
+#home .hm-gallery h1 { font-size: clamp(28px, 3vw, 48px); margin: 0; text-shadow: 0 2px 12px #081529b0; }
+#home .hm-gallery-title a { font-size: 15px; color: #ffac76; min-height: 44px; gap: 6px; background: #071629e6; border-radius: 9px; padding: 0 15px; }
+.hm-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.25vw, 26px);
+}
+#home .hm-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 4px;
+  height: clamp(350px, min(34vw, 64vh), 650px);
+  padding: clamp(14px, 1.65vw, 30px);
+  border-radius: 16px;
+  border: 1px solid #d5eaff35;
+  background: #0a1c30;
+  font-size: clamp(13px, 1.07vw, 18px);
+}
+#home .hm-card:is(:hover, :focus-visible) { color: white; border-color: var(--orange); }
+.hm-card img, .hm-card::before { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hm-card img { object-fit: cover; z-index: -2; }
+.hm-card::before {
+  content: "";
+  background: linear-gradient(transparent 35%, #06152830 47%, #061529ed 78%, #09192d);
+  z-index: -1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hm-card img { transition: transform .42s ease; }
+  .hm-card:is(:hover,:focus-visible) img { transform: scale(1.035); }
+}
+.hm-card strong { font-size: clamp(18px, 1.57vw, 28px); font-weight: 600; line-height: 1.1; letter-spacing: -.035em; }
+.hm-today-tag {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  color: #221506;
+  background: #ff9a5d;
+  font-size: 13px;
+  font-weight: 600;
+}
+.hm-spark { width: 100%; height: clamp(48px, 7vh, 82px); margin-top: 8px; }
+.hm-gallery-more { justify-content: flex-end; gap: 24px; margin-top: 14px; color: var(--mist); font-size: 14px; }
+#home .hm-gallery-more > * { min-height: 44px; }
+@media(max-width:970px) {
+  #home.hm-itineraries::before { background-size: 100% 280px, max(100%, 840px) auto; }
+  .hm-gallery { padding-top: 22px; }
+  .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #home .hm-card { height: clamp(238px, 62vw, 440px); border-radius: 12px; }
+}
+@media(max-width:540px) {
+  #home .hm-card { padding: 12px 10px 6px; font-size: 12px; }
+  .hm-card strong { font-size: 17px; max-width: 7em; }
+  .hm-today-tag { top: 8px; left: 7px; padding: 5px 7px; font-size: 10px; }
+  .hm-spark { margin-top: 0; height: 42px; }
+  .hm-card::before { background: linear-gradient(transparent 29%, #061529e6 63%, #09192d); }
+  .hm-gallery-title { margin-bottom: 20px; }
+}
+@media(max-width:355px) {
+  #home .hm-card { padding-inline: 8px; font-size: 11px; }
+  .hm-card strong { font-size: 15px; }
 }
