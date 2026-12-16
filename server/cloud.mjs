@@ -9,7 +9,8 @@ import { qualifications } from "./qualification.mjs";
 // deployed in Vercel. All player operations still require a verified account.
 export function exchange(secret, request = fetch) {
   return async (op, payload = {}) => {
-    const response = await request(SUPABASE_URL + "/rest/v1/rpc/aneto_exchange", {
+    const method = op.startsWith("live_") ? "aneto_live" : "aneto_exchange";
+    const response = await request(SUPABASE_URL + "/rest/v1/rpc/" + method, {
       method: "POST",
       redirect: "error",
       signal: AbortSignal.timeout(10000),
@@ -31,8 +32,11 @@ export function production({ secret, vapid }, rpc = exchange(secret), options = 
     throw Error("Configuration Aneto incomplète");
   const tickKey = createHmac("sha256", secret).update("schedule").digest("hex");
   const store = races(null, options.clock, {
-    load: (id) => rpc("load", { id }),
-    save: (room, version) => rpc("save", { room, version }),
+    realtime: true,
+    load: (id, _, read) => rpc("live_load", { id, read }),
+    save: (room, version, frame) => rpc("live_save", { room, version, frame }),
+    claim: () => rpc("live_claim"),
+    publish: (frames) => rpc("live_publish", { frames }),
   });
   const gate = qualifications({
     origin: "https://pyrenees-3d.vercel.app",
@@ -64,7 +68,8 @@ export function production({ secret, vapid }, rpc = exchange(secret), options = 
         timingSafeEqual(Buffer.from(token), Buffer.from(tickKey))
       ) {
         try {
-          await push.tick();
+          if (req.headers["x-aneto-simulation"] === "1") await store.tick();
+          else await push.tick();
           res.statusCode = 204;
         } catch {
           res.statusCode = 503;
