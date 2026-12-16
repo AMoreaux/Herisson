@@ -170,13 +170,36 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     before.shared.now = now + 1000;
     rpc("live_publish", { frames: [before] });
     assert.equal(rpc("live_load", { id, read: true }).frame.shared.version, 3);
+    const code = (await call(1, { id, op: "pair" })).credential.token;
+    const onPhone = async (token, op) =>
+      fetch(url, {
+        method: "POST",
+        headers: { authorization: "Dossard " + token, "content-type": "application/json" },
+        body: JSON.stringify({ id, op }),
+      });
+    const paired = await onPhone(code, "scan");
+    assert.equal(paired.status, 200);
+    const device = (await paired.json()).credential.token;
+    assert.equal((await onPhone(code, "scan")).status, 401);
+    const view = await (await onPhone(device, "read")).json();
+    assert.equal(view.me.state.pace, 82);
+    assert.equal(view.stream, undefined);
+    assert.equal(visible(1, stream).at(-1).me.phoneUntil, start + 43200000);
+    const sent = sql("select payload from realtime.messages");
+    const journal = JSON.stringify(rpc("live_load", { id, read: true }));
+    for (const token of [code, device]) {
+      assert.ok(!sent.includes(token));
+      assert.ok(!journal.includes(token));
+    }
+    await call(1, { id, op: "unpair" });
+    assert.equal((await onPhone(device, "read")).status, 401);
     now += 43200000;
     await tick();
     assert.equal(visible(1, stream).at(-1).refresh, true);
     assert.equal(sql("select count(*) from aneto_private.live"), "0");
     assert.equal((await call(1, { op: "read", id })).phase, "finished");
     assert.equal(sql("select aneto_private.simulate(); select count(*) from public.calls"), "1");
-    console.log("PASS HTTP + actual Postgres, scheduler / RLS / stale batch / replay");
+    console.log("PASS HTTP + actual Postgres, scheduler / RLS / stale batch / mobile bib / replay");
   } finally {
     service.close();
     http.close();

@@ -1,5 +1,5 @@
 import { authenticate, LoginRequired } from "./session.mjs";
-import { RaceError } from "./races.mjs";
+import { BibDenied, RaceError } from "./races.mjs";
 
 export function api({ store, gate, push, identify = authenticate }) {
   return async function handle(req, res) {
@@ -12,7 +12,9 @@ export function api({ store, gate, push, identify = authenticate }) {
         (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)
       )
         throw new RaceError("Requête refusée.");
-      const uid = await identify(req.headers.authorization);
+      const auth = req.headers.authorization;
+      const phone = /^Dossard ([0-9a-f]{64})$/.exec(auth || "")?.[1];
+      const uid = phone ? null : await identify(auth);
       let text = "";
       req.setEncoding("utf8");
       for await (const part of req) {
@@ -20,6 +22,10 @@ export function api({ store, gate, push, identify = authenticate }) {
         if (text.length > 8192) throw new RaceError("Requête trop longue.");
       }
       const body = JSON.parse(text);
+      if (phone) {
+        res.end(JSON.stringify(await store.forPhone(body, phone)));
+        return;
+      }
       if (["alerts", "push-key"].includes(body?.op)) {
         res.end(JSON.stringify(await push.handle(body, uid)));
         return;
@@ -38,7 +44,11 @@ export function api({ store, gate, push, identify = authenticate }) {
       res.end(JSON.stringify(result));
     } catch (e) {
       res.statusCode =
-        e instanceof LoginRequired ? 401 : e instanceof RaceError || e instanceof SyntaxError ? 400 : 503;
+        e instanceof LoginRequired || e instanceof BibDenied
+          ? 401
+          : e instanceof RaceError || e instanceof SyntaxError
+            ? 400
+            : 503;
       res.end(
         JSON.stringify({
           error: e instanceof LoginRequired || e instanceof RaceError ? e.message : "Course indisponible.",

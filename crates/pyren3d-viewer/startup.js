@@ -1,3 +1,5 @@
+import { bibRoute, openBib } from "./race-phone.js";
+import { competition } from "./competition.js";
 import { requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
 import { mountHome } from "./home.js";
@@ -13,6 +15,8 @@ export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, tou
 
 export async function start(jsUrl, wasmUrl) {
   const mobile = isMobileDevice(navigator, matchMedia("(pointer: coarse) and (hover: none)").matches);
+  const bib = bibRoute(location.hash);
+  if (bib) return openBib(bib, competition);
   let viewer;
   if (!(await requireAccount())) return;
   try {

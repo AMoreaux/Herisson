@@ -20,3 +20,12 @@ command_arguments = [
   "-c",
   "tiles=\"${TRUNK_SOURCE_DIR}/../../data/tiles/maladeta\"; if [ -d \"$tiles\" ]; then rm -rf \"$TRUNK_STAGING_DIR/tiles\" && cp -a \"$tiles\" \"$TRUNK_STAGING_DIR/tiles\"; fi",
 ]
+
+# Keep personal race QR codes on-device. Solo builds do not need npm.
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = [
+  "-c",
+  'qr="$TRUNK_SOURCE_DIR/../../node_modules/qrcode-generator/dist/qrcode.mjs"; if [ -f "$qr" ]; then cp "$qr" "$TRUNK_STAGING_DIR/qrcode.js"; fi',
+]

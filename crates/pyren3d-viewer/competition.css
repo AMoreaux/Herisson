@@ -432,3 +432,111 @@
     bottom: calc(25% + 24px);
   }
 }
+
+#home .an-panel .an-phone {
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  color: #112b43;
+  border: 1px solid #bdcad4;
+  border-radius: 12px;
+  font-weight: 700;
+}
+#home .an-panel .an-phone:hover {
+  background: #e9eff3;
+}
+#home .tv-title .an-phone {
+  padding-inline: 12px;
+  font-size: 14px;
+  gap: 7px;
+}
+#home .an-pair {
+  width: min(394px, calc(100vw - 28px));
+  padding: 34px 28px 24px;
+  border: 0;
+  border-radius: 22px;
+  background: #faf9f5;
+  color: #102337;
+  font:
+    500 15px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  text-align: center;
+  box-shadow: 0 22px 80px #06132155;
+  color-scheme: light;
+}
+#home main.an-pair {
+  margin: 12vh auto 0;
+}
+#home .an-pair::backdrop {
+  background: #03111fc9;
+  backdrop-filter: blur(5px);
+}
+#home .an-pair form button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+  justify-content: center;
+  font-size: 25px;
+}
+#home .an-pair-kicker {
+  color: #98370c;
+  font-weight: 750;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+}
+#home .an-pair :is(h1, h2) {
+  margin: 10px 0;
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+#home .an-pair p {
+  margin: 12px 0;
+  color: #405469;
+}
+#home .an-pair [hidden] {
+  display: none;
+}
+#home .an-pair img:not([hidden]) {
+  display: block;
+  width: min(238px, 100%);
+  margin: 18px auto;
+  image-rendering: pixelated;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px #dae0e6;
+}
+#home .an-pair strong {
+  font-variant-numeric: tabular-nums;
+  color: #92411b;
+  font-size: 14px;
+}
+#home .an-pair [role="status"] {
+  font-size: 14px;
+}
+#home .an-pair a {
+  color: #943400;
+  font-weight: bold;
+}
+#home .an-pair .hm-primary {
+  width: 100%;
+  margin-top: 10px;
+  font-size: 15px;
+}
+@media (max-width: 970px) {
+  #home .tv-title .an-phone {
+    padding-inline: 5px;
+  }
+  .tv-title .an-phone span {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .tv-title:has(.an-phone) > b {
+    display: none;
+  }
+  .tv-title:has(.an-phone) time {
+    margin-left: auto;
+  }
+}

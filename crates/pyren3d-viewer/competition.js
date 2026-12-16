@@ -1,3 +1,4 @@
+import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
 import { createLive } from "./race-live.js";
@@ -148,7 +149,7 @@ function leaders(r) {
    )
    .join("")}`;
 }
-function content(r) {
+function content(r, phone) {
   if (!r) {
     let rematch;
     try {
@@ -161,18 +162,18 @@ function content(r) {
   const waiting = r.phase === "waiting";
   return `${r.phase === "cancelled" ? "<h2>Départ annulé</h2><p>Il fallait au moins deux inscrits au départ.</p>" : ""}
  ${waiting ? `<h2>Avant le départ</h2><div class="an-time" data-timer></div><p data-ready></p>` : ""}
- ${r.me && waiting ? alertsMarkup() : ""}
- ${waiting || r.phase === "live" ? '<button class="hm-primary" data-share>Copier le lien de la course ' + icon("share") + '</button><input data-url readonly hidden aria-label="Lien d’invitation">' : ""}
- ${r.me ? "<p>Sur ton téléphone, ouvre ce lien avec le même compte pour retrouver ton dossard.</p>" : ""}
+ ${r.me && waiting && !phone ? alertsMarkup() : ""}
+ ${waiting && !phone ? '<button class="hm-primary" data-share>Copier le lien d’invitation ' + icon("share") + '</button><input data-url readonly hidden aria-label="Lien d’invitation">' : ""}
+ ${phone ? "<p>Tu pilotes uniquement ton dossard sur cette course.</p>" : r.me && waiting ? phoneButton() : ""}
  ${waiting && r.me ? `<details class="an-edit"><summary>Modifier ma préparation · ${mass(r.me.plan)}</summary><form data-op="prepare">${planFields(r.me.plan)}<button class="hm-primary">Enregistrer mon plan</button></form></details>` : ""}
  ${waiting && !r.me && r.rows.length < 10 ? register(r) : ""}
  <div data-leaders></div>
- <a class="an-link" href="#competition">Créer une autre compétition</a>`;
+ ${phone ? "" : '<a class="an-link" href="#competition">Créer une autre compétition</a>'}`;
 }
 
-export function competition(root, { id, route, grid, mobile, loadViewer, notify }) {
+export function competition(root, { id, route, grid, mobile, loadViewer, notify, phone }) {
   root.innerHTML = `<section class="an-course">
- <a href="#courses" class="an-back">${icon("arrow-left")} Mes courses</a>
+ ${phone ? '<button class="an-back" data-phone-exit>Déconnecter ce téléphone</button>' : `<a href="#courses" class="an-back">${icon("arrow-left")} Mes courses</a>`}
  <div class="an-kicker">Compétition privée <span data-mode></span></div>
  <h1>Boucle de l’Aneto</h1>
  <div class="an-meta">10,7 km · 1 424 m D+ · Météo évolutive</div>
@@ -236,6 +237,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
             request,
             notify,
             mobile,
+            phone,
             loadViewer,
             route,
             d,
@@ -253,7 +255,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
     const key = r ? [r.phase, !!r.me, !r.me && r.rows.length === 10].join("/") : "create";
     if (force || view !== key) {
       view = key;
-      body.innerHTML = content(r);
+      body.innerHTML = content(r, phone);
       if (!r) return;
       wireAlerts(root, r, notify, abort.signal);
       if (q(".an-edit")) q(".an-edit").dataset.revision = r.me.revision;
@@ -316,8 +318,12 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
     try {
       const response = await fetch("/api/aneto", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await accountToken()) },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: phone?.authorization ?? "Bearer " + (await accountToken()),
+        },
         cache: "no-store",
+        redirect: "error",
         signal: AbortSignal.any([abort.signal, task.controller.signal, AbortSignal.timeout(12000)]),
         body: JSON.stringify({ id, op, ...fields }),
       });
@@ -327,6 +333,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
       if (stopped || pending !== task) return;
       if (!response.ok) {
         if (response.status === 401) {
+          if (phone) return phone.stop(data.error);
           stream.close();
           retry = false;
           throw new Error("Session refusée. Recharge la page pour te reconnecter.");
@@ -336,7 +343,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
       }
       network.hidden = true;
 
-      if (data.me && !r?.me) {
+      if (!phone && data.me && !r?.me) {
         try {
           remember(data);
         } catch {
@@ -418,10 +425,12 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.hasAttribute("data-share")) {
+    if (phone && b.hasAttribute("data-phone-exit")) return phone.exit();
+    if (!phone && b.hasAttribute("data-phone")) return pairingDialog(id, () => r, accept, abort.signal);
+    if (!phone && b.hasAttribute("data-share")) {
       try {
         await navigator.clipboard.writeText(url());
-        notify("Lien de la compétition copié");
+        notify("Lien d’invitation copié");
       } catch {
         const input = q("[data-url]");
         if (input) {
