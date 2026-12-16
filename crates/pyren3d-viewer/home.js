@@ -1,4 +1,5 @@
 import { courseMap, distances } from "./course-map.js";
+import { dailyRotation, localDay, peakOf, season, timeZone } from "./daily-route.js";
 import { sportButtons } from "./sport-import.js";
 import { competition, enabled as racesEnabled, raceLinks } from "./competition.js";
 
@@ -18,6 +19,7 @@ const duration = (s) => {
 };
 const dateLabel = (d) =>
   d.toLocaleDateString("fr-FR", {
+    timeZone,
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -58,14 +60,33 @@ function navigation(page) {
   </header>`;
 }
 
-function hero(r, mobile) {
+function outlook({ code, snow, gust, precipitation }) {
+  if (code >= 95) return "Orages";
+  if (snow > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) return "Neige";
+  if (gust >= 60) return "Vent fort";
+  if (precipitation > 0 || code >= 51) return "Précipitations";
+  if (code === 45 || code === 48) return "Brume";
+  return ["Ciel dégagé", "Éclaircies", "Ciel variable", "Ciel couvert"][code] ?? "Ciel variable";
+}
+
+function forecastLine(route, weather) {
+  if (!weather) return '<div class="hm-forecast">Météo indisponible · Sélection de saison</div>';
+  const altitude = peakOf(route)[2].toLocaleString("fr-FR");
+  return `<div class="hm-forecast">
+      <span>${outlook(weather)} · ${Math.round(weather.max)} °C max. à ${altitude} m</span>
+      <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com (CC BY 4.0)</a>
+    </div>`;
+}
+
+function hero({ route: r, day, weather }, mobile) {
   return `<main class="hm-hero">
     <div class="hm-info">
-      <div class="hm-today">${dateLabel(new Date())}</div>
-      <div class="hm-kicker">Parcours à découvrir</div>
+      <div class="hm-today">${dateLabel(new Date(day))}</div>
+      <div class="hm-kicker">Parcours du jour · ${season(day)}</div>
       <h1>${r.name}</h1>
       <div class="hm-meta">${r.from} · Boucle</div>
       ${stats(r)}
+      ${forecastLine(r, weather)}
       <div class="hm-estimate">
         <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
         <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
@@ -202,7 +223,9 @@ export async function mountHome(mobile, loadViewer) {
   const modal = "#profil-dialog:not([hidden]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])";
   document.body.classList.add("home-mode");
   const { grid, routes } = await fetch("assets/home-routes.json").then((response) => response.json());
+  const daily = dailyRotation(routes, grid);
   let destroy,
+    displayedDay,
     route,
     map,
     pending,
@@ -229,7 +252,7 @@ export async function mountHome(mobile, loadViewer) {
       return;
     }
     const featured = routes.find((r) => r.id === id);
-    route = featured ?? routes[0];
+    displayedDay = null;
     // The planner reads this on first import as well as on later hash changes.
     root.featured = location.hash.startsWith("#course/") ? featured : null;
     document.body.classList.toggle("home-mode", !viewer);
@@ -269,12 +292,24 @@ export async function mountHome(mobile, loadViewer) {
       });
       return;
     }
+    // Never delay an explicit route, competition or simulation on weather.
     const brief = page === "preparer" || page === "explorer";
+    let selection;
+    if (page === "accueil" || page === "amis" || (brief && !featured)) {
+      const day = localDay();
+      root.className = "hm-landing";
+      root.innerHTML = navigation(page) + '<main class="hm-hero"><span role="status">Sélection du parcours du jour…</span></main>';
+      selection = await daily(day);
+      if (current !== revision) return;
+      if (day !== localDay()) return render();
+      displayedDay = day;
+    }
+    route = selection?.route ?? featured ?? routes[0];
     root.className = brief ? "hm-plan" : page === "accueil" ? "hm-landing" : "hm-secondary";
     const contents = brief
       ? preparation(route, mobile, page === "explorer")
       : page === "accueil"
-        ? hero(route, mobile)
+        ? hero(selection, mobile)
         : `<main class="hm-panel">${
             page === "courses"
               ? courses(routes, mobile)
@@ -292,7 +327,7 @@ export async function mountHome(mobile, loadViewer) {
     heading.focus({ preventScroll: true });
     if (brief) {
       map = courseMap(root, null, { preview: true, atlas: true });
-      const peak = route.points.reduce((a, b) => (a[2] > b[2] ? a : b));
+      const peak = peakOf(route);
       map.set(route.points, [{ x: peak[0], y: peak[1], name: peak[2] + " m", alt: peak[2] }], null, grid);
       destroy = () => map.destroy();
     } else if (page === "accueil") {
@@ -382,11 +417,18 @@ export async function mountHome(mobile, loadViewer) {
     },
     true,
   );
-  window.addEventListener("hashchange", () => {
+  function refresh() {
     render().catch((error) => {
       console.error(error);
       notify("Impossible de charger cet écran. Recharge la page pour réessayer.");
     });
-  });
+  }
+  function checkDay() {
+    if (displayedDay && !document.hidden && displayedDay !== localDay()) refresh();
+  }
+  window.addEventListener("hashchange", refresh);
+  document.addEventListener("visibilitychange", checkDay);
+  window.addEventListener("pageshow", checkDay);
+  setInterval(checkDay, 60000);
   await render();
 }

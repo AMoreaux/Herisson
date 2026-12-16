@@ -18,6 +18,16 @@ the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
   credits line while weather values are in use. Also in
   `crates/pyren3d-viewer/assets/CREDITS.md`.
 
+## Daily route on the home screen
+
+The [daily route](preparation-course.md#accueil-et-navigation) uses a separate
+forecast in `daily-route.js`. A single request covers the coordinates and
+elevations of all catalogue peaks for the current Paris day. It uses no
+player location. The browser stores the selected ID, date and daily values
+in `pyrenees3d.parcours-du-jour.v1`. A timeout after two seconds, missing
+values or a date mismatch triggers seasonal selection without weather.
+The simulation retains its own current conditions and cache.
+
 ## Request, cache, throttle
 
 - Request (browser `fetch`, no key, `credentials: omit`):

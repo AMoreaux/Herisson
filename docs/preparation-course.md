@@ -4,7 +4,13 @@ Pour organiser une [compétition privée sur la boucle de l’Aneto](competition
 
 ## Accueil et navigation
 
-L’accueil propose une boucle à découvrir. Depuis **Courses**, choisir un parcours pour consulter sa carte, son dénivelé et son profil altimétrique. Sur ordinateur, « Configurer la simulation » ouvre la préparation du parcours choisi.
+Le **parcours du jour** change à minuit, heure de Paris. Le navigateur conserve la sélection de la journée et évite de proposer deux jours de suite la même boucle quand il connaît le choix de la veille.
+
+La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 m en hiver et 3 000 m au printemps et en automne. En été, toutes les altitudes sont à égalité. Les prévisions [Open-Meteo](https://open-meteo.com/) au point haut de chaque boucle modulent ce choix. La neige, le gel et le vent fort défavorisent les parcours en altitude. La pluie et la chaleur favorisent les parcours courts. Les orages réduisent la priorité du parcours concerné.
+
+Si les prévisions sont indisponibles ou incomplètes, la rotation suit la saison seule pour la journée. Cette suggestion concerne le jeu et ne permet pas d’évaluer la sécurité d’une sortie en montagne.
+
+Depuis **Courses**, choisir un parcours pour consulter sa carte, son dénivelé et son profil altimétrique. Sur ordinateur, « Configurer la simulation » ouvre la préparation du parcours choisi.
 
 « Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. Le lien ouvre directement la carte du parcours partagé. **Amis** donne également accès aux joueurs du monde ouvert sur ordinateur. **Athlète** ouvre le profil, le sac et le compte sur ordinateur. Sur téléphone, **Explorer** donne accès à la carte en relief et au profil altimétrique sans télécharger le moteur 3D.
 
