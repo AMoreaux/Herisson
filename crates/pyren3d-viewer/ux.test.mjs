@@ -59,12 +59,13 @@ test("collisions list visible overlapping pairs, sorted, minus allowed ones", ()
   assert.deepEqual(collisions({}), []);
 });
 
-test("mode keys follow the bar's labels", () => {
-  const keys = modeKeys([
-    { label: "Vol", key: "1" },
-    { label: "Trail", key: "2" },
-  ]);
-  assert.deepEqual(keys, { Vol: "1", Trail: "2" });
+test("the shared camera switch pairs Carte and Trail with their keyboard shortcuts", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const bar = html.match(/<div id="mode-switch"[^>]*>([\s\S]*?)<\/div>/)[1];
+  const buttons = [...bar.matchAll(/data-mode="(\w+)" data-key="(\d)"[^>]*>([^<]+)<kbd/g)]
+    .map(([, mode, key, label]) => ({ mode, key, label }));
+  assert.deepEqual(buttons.map(b => b.mode), ["vol", "trail"]);
+  assert.deepEqual(modeKeys(buttons), { Carte: "1", Trail: "2" });
 });
 
 test("storage keys and watched elements are the documented ones", () => {

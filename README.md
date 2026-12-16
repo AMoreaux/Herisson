@@ -155,7 +155,7 @@ Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks,
 
 ## Mode Trail (US-22)
 
-Choose **Trail** with **2**, or toggle between Vol and Trail with **R** or **G**. **C** switches between the chase camera and the runner’s eye level while keeping the route and simulation. The same control is available in the race options. See [the Trail mechanics](docs/trail.md).
+Choose **Trail** with **2**, or toggle between Carte and Trail with **R** or **G**. **C** switches between the chase camera and the runner’s eye level while keeping the route and simulation. The same control is available in the race options. See [the Trail mechanics](docs/trail.md).
 
 - **Rejeu** replays a visible track at its recorded pace (Space, J / K for 0.5× to 64×, ← / → by 1 %, Home), or at Tobler × 2 when it has no timestamps (« Allure estimée »); stops over 60 s are played in 2 s from 2×; the sun follows the track's time within daylight. « Rejouer » ▶ on the track rows and card opens it.
 - **Découverte**: ZQSD / WASD to move and strafe, ↑ / ↓ to move forward or back, ← / → to turn, Shift to run. Pace follows Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s, × 0.7 on glaciers). Swim across mapped lakes. Movement stops at the map edge and on grades steeper than 50°. **I** toggles guidance within 0.9 m of an OSM trail. Hold forward through bends and tap left or right at forks. Drag with the left button to steer off the trail or with the right to look around while moving. Au sol is unchanged.
@@ -249,7 +249,7 @@ The viewer forces the wgpu GL backend, so the page uses WebGL2 even when the bro
 
 The opening view is 42.712°N, 0.660°E, 4100 m, heading 185° (0 is north, 90 is east), pitch −10°, field of view 55°. It looks south from the north side of the Besurta toward the Aneto. Since US-16 it opens in **Map** mode (see below); `#cam=lon,lat,height,heading,pitch` still poses the camera, as a map camera (a pitch above −10° is brought to −20°).
 
-The table below is **Vol** (free flight). Keys are physical positions (`KeyboardEvent.code`), so the same keys work on AZERTY and QWERTY.
+The table below is **Carte** (free flight). Keys are physical positions (`KeyboardEvent.code`), so the same keys work on AZERTY and QWERTY.
 
 | Key | Action |
 | --- | --- |
@@ -264,7 +264,7 @@ The table below is **Vol** (free flight). Keys are physical positions (`Keyboard
 | Alt + right drag | Slide sideways and up / down |
 | Wheel | Zoom at the pointer. Hold Alt to move along the sightline. |
 | Double-click | Fly to the terrain point |
-| G or R | Switch between Vol (1) and Trail (2) |
+| G or R | Switch between Carte (1) and Trail (2) |
 | N, or the compass | Back to north |
 | T | Open or close the Mes traces panel |
 
@@ -272,7 +272,7 @@ Speed is `clamp(0.5 × height above ground, 20, 1200)` metres per second. The ca
 
 ### Wildlife and field guide
 
-In **Vol** or **Trail**, keep a nearby animal in view for three observation ticks. **Shift + N** opens the local field guide, also available in **Outils**, **Commandes** and the race menu. During a live realistic run the guide pauses the simulation, resuming only if the runner was moving through simulated time when it opened.
+In **Carte** or **Trail**, keep a nearby animal in view for three observation ticks. **Shift + N** opens the local field guide, also available in **Outils**, **Commandes** and the race menu. During a live realistic run the guide pauses the simulation, resuming only if the runner was moving through simulated time when it opened.
 
 - This is a fictional local population of one brown bear, 50 marmots, 30 Pyrenean chamois, two bearded vultures, 12 griffon vultures, two flocks of sheep (162 animals) and three cattle herds (37 animals). No live tracking. Locations and counts are gameplay choices.
 - The journal keeps counts, first and last 12 encounters per species. Repeat observations of a group require 90 seconds away. The journal, volume and bear position stay in local browser storage. The race summary includes encounter counts.
@@ -290,7 +290,7 @@ Le mode Course affiche l’allure aux 100 m. La puissance, la charge portée et 
 
 Dans le monde ouvert, cliquez sur **En ligne** ou appuyez sur **P**. En course, utilisez **… → Courir ensemble**. Un compte est nécessaire pour rejoindre le canal. Le lien `?ensemble=1` ouvre ce panneau sans transmettre d’identité, de session ni de parcours.
 
-- **Rejoindre** demande à partir à côté d’un joueur en Trail. **Inviter** propose au partenaire de vous rejoindre. Si vous êtes tous les deux en Vol, **Courir ensemble** propose un départ au centre de la vue du joueur qui accepte.
+- **Rejoindre** demande à partir à côté d’un joueur en Trail. **Inviter** propose au partenaire de vous rejoindre. Si vous êtes tous les deux en vue Carte, **Courir ensemble** propose un départ au centre de la vue du joueur qui accepte.
 - L’invitation expire après 45 secondes. Une sortie en cours ou en pause ne peut pas être déplacée. Pour accueillir un partenaire, repassez à vitesse normale. Le rejeu et l’accéléré ne sont pas disponibles en duo.
 - Chaque coureur reste maître de ses déplacements, de son effort et de sa propre simulation. Le repère indique la direction relative à la caméra, l’écart horizontal et l’allure estimée du partenaire en mouvement. Quitter le duo conserve les positions et les sorties individuelles.
 - **Rester invisible** coupe la diffusion et termine le duo. Les messages éphémères `duo` passent sur le canal partagé du monde. Les participants y voient les identifiants techniques, un identifiant aléatoire de demande et le type de réponse. Le client filtre le destinataire et ignore les invitations hors contexte. Ce canal ne constitue pas un échange confidentiel ni une preuve d’identité. Aucune mesure physiologique ni donnée de sac n’est échangée.
@@ -299,14 +299,14 @@ Pour tester localement, ouvrir `?mp=local&mp_as=Camille` et `?mp=local&mp_as=Ale
 
 ## Navigation dans le monde ouvert
 
-Le monde s’ouvre en **Vol**. Les touches physiques **1** et **2** choisissent respectivement **Vol** ou **Trail**, y compris sur un clavier AZERTY. **G** bascule entre les deux. Les anciennes vues enregistrées Carte et Au sol sont rattachées à Vol et Trail.
+Le monde s’ouvre en vue **Carte** (vol libre). Le sélecteur **Carte / Trail** reste en haut à droite dans les deux vues. Les touches physiques **1** et **2** choisissent respectivement **Carte** et **Trail**, y compris sur un clavier AZERTY. **G** ou **R** bascule entre les deux.
 
 - Lancez la visite en cinq étapes à l’accueil ou via « Revoir le guide » dans les Commandes. Utilisez les flèches gauche et droite pour naviguer, Échap pour quitter.
 - Recherchez un sommet ou un refuge avec `/`, `Ctrl + K` ou `⌘ K`. En mode Course, ouvrez le menu de l’aperçu pour cadrer le lieu ou quitter le Trail et y voler.
 - En Trail, le sélecteur en haut à gauche permet de passer de Découverte à Course. Les estimations de référence compensent la dérive cardiaque. La VO₂max du profil reste prise en compte.
 
 
-| Geste | Vol | Trail |
+| Geste | Carte | Trail |
 | --- | --- | --- |
 | Glisser | Déplacer le relief | Regarder autour du coureur |
 | Clic droit ou Maj + glisser | Tourner autour du point saisi | |

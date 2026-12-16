@@ -3,23 +3,14 @@
 
 #nav-tools {
   position: fixed;
-  top: 16px;
+  top: var(--view-switch-below);
   right: 16px;
   z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  transition: right 160ms ease;
 }
-
-/* Out of the way of a card on the right. */
-body:has(#fiche:not([hidden])) #nav-tools,
-body:has(#track-card:not([hidden])) #nav-tools,
-body:has(#trail-card:not([hidden])) #nav-tools {
-  right: 384px;
-}
-
 
 .nav-btn {
   box-sizing: border-box;

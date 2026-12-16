@@ -170,7 +170,7 @@
       <div id="refuge-card-body"></div>
     </aside>
     <div id="mode-switch" role="group" aria-label="Mode de caméra" lang="fr">
-      <button type="button" class="mode-seg" data-mode="vol" data-key="1" aria-pressed="true" aria-keyshortcuts="1 G" title="Explorer le relief et voler librement (1 ou G)">Vol<kbd class="mode-key" aria-hidden="true">1</kbd></button>
+      <button type="button" class="mode-seg" data-mode="vol" data-key="1" aria-pressed="true" aria-keyshortcuts="1 G R" title="Explorer la carte en vol libre (1)">Carte<kbd class="mode-key" aria-hidden="true">1</kbd></button>
       <button type="button" class="mode-seg" data-mode="trail" data-key="2" aria-pressed="false" aria-keyshortcuts="2 R G" title="Courir, marcher ou rejouer une trace (2 ou G). C pour changer de caméra.">Trail<kbd class="mode-key" aria-hidden="true">2</kbd></button>
     </div>
     <div id="trail-dock" hidden lang="fr" role="region" aria-label="Rejeu de trace"></div>
@@ -243,7 +243,7 @@
         <h2 id="help-title" class="help-title">Commandes</h2>
         <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
         <button id="fauna-open" type="button" aria-haspopup="dialog">Carnet naturaliste <kbd>Maj+N</kbd></button>
-        <p class="help-mode help-vol">Vue <strong>Vol</strong> · Exploration et navigation libre</p>
+        <p class="help-mode help-vol">Vue <strong>Carte</strong> · Exploration et navigation libre</p>
         <p class="help-mode help-trail">Vue <strong>Trail</strong> · Découverte ou Course</p>
         <dl class="help-list help-vol">
           <dt>Glisser</dt><dd>Déplacer la carte</dd>
@@ -257,7 +257,7 @@
           <dt>Boussole · N</dt><dd>Revenir au nord</dd>
         </dl>
         <dl class="help-list help-trail">
-          <dt>R</dt><dd>Revenir en Vol</dd>
+          <dt>R</dt><dd>Revenir à la carte</dd>
           <dt>C</dt><dd>Voir à hauteur des yeux ou suivre le coureur</dd>
           <dt>Découverte / Course</dt><dd>Explorer sans profil ou courir avec son athlète. Le rejeu reste disponible depuis les traces.</dd>
           <dt>Clic gauche en Découverte</dt><dd>Rejoindre le point cliqué en empruntant les sentiers. Seuls le départ et l’arrivée peuvent se faire hors sentier. Un nouveau clic change la destination. Échap ou une touche de direction interrompt le trajet.</dd>
@@ -296,8 +296,8 @@
         </dl>
         <p class="help-mode help-trail help-mat">Matériel (US-34) : sur la neige, la glace et le sol gelé, le modèle lit la plus grande pente du terrain θ (MNT lissé sur 25&#8239;m). Glacier au-delà de 10°, neige gelée au-delà de 15°, neige au-delà de 30° : crampons requis ; au-delà de 30° (glacier, gelé) ou 40° (neige) : crampons et piolet ; sinon le pas est refusé (demi-tour possible). Les névés du modèle dépendent de l’altitude, de la pente, de l’exposition et des concavités. Leur position peut différer des images aériennes. La ligne d’état indique les conditions simulées (« névé (modèle) · 28° »). Chausser 2&#8239;min, déchausser 1&#8239;min, piolet et bâtons 15&#8239;s, immobiles : touches 6 pour les crampons, 7 pour les bâtons et 8 pour le piolet. Seuils et durées : hypothèses designer.</p>
         <dl class="help-list help-all">
-          <dt>1 · 2</dt><dd>Vol · Trail</dd>
-          <dt>G ou R</dt><dd>Basculer entre Vol et Trail</dd>
+          <dt>1 · 2</dt><dd>Carte · Trail</dd>
+          <dt>G ou R</dt><dd>Basculer entre Carte et Trail</dd>
           <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste</dd>
           <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>

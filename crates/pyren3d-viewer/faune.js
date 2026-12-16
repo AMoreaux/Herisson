@@ -359,7 +359,7 @@ function mount() {
       <span>${v.snow ? "Neige" : v.rain > 0 ? "Pluie" : v.sun < 6 ? "Lumière rasante" : "Temps sec"}${v.temp != null ? " · " + num(v.temp) + " °C" : ""} · vent ${num(v.wind * 3.6)} km/h</span></div>`,
       )
       .join("")}`
-        : `<h4>À observer</h4><p>En Vol ou en Trail, garde l’animal en vue un instant. Le carnet note automatiquement chaque rencontre, une fois par groupe.</p>`
+        : `<h4>À observer</h4><p>En vue Carte ou Trail, garde l’animal en vue un instant. Le carnet note automatiquement chaque rencontre, une fois par groupe.</p>`
     }
     </div>`;
     el("article").scrollTop = 0;

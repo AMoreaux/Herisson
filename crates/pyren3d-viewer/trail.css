@@ -330,7 +330,7 @@
 #trail-pill {
   position: fixed;
   left: 50%;
-  top: 16px;
+  top: 72px;
   z-index: 8;
   transform: translateX(-50%);
   box-sizing: border-box;

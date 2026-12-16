@@ -103,6 +103,8 @@
 
 :root {
   --ux-drawer-w: 0px;
+  /* Clear the compass row (48 px) and up to 97 px of weather text. */
+  --map-card-top: calc(var(--view-switch-below) + 48px + 97px + 9px);
   --ux-drawer-gap: 12px;
 }
 
@@ -162,10 +164,7 @@ html[data-reglages="open"] {
   display: flex;
   flex-direction: column;
   width: 272px;
-  /* Anchored at its pill at the bottom; at the top it stops 170 px from
-     the top edge — below the météo pill's worst case (64 px of top plus
-     ~97 px of lines) — and scrolls internally beyond. */
-  max-height: calc(100vh - 170px - var(--credits-h, 36px) - 56px);
+  max-height: calc(100dvh - var(--map-card-top) - var(--credits-h, 36px) - 56px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
   background: rgba(14, 20, 30, 0.62);
@@ -217,44 +216,20 @@ html[data-reglages="open"] {
   overscroll-behavior: contain;
 }
 
-/* The right-anchored cards follow the drawer; the weather pill stays in
-   the top-right column, under the sun pill: the drawer begins below it
-   (its max-height stops 170 px from the top, over the pill's own worst
-   case of 161 px), so nothing shifts and nothing intersects. */
+/* Keep cards beside the open drawer and below the view controls. */
 #fiche,
 #track-card,
 #trail-card,
 #refuge-card {
   right: calc(16px + var(--ux-drawer-w));
+  top: var(--map-card-top);
+  max-height: calc(100dvh - var(--map-card-top) - var(--credits-h, 36px) - 56px);
 }
 
-body:has(#fiche:not([hidden])) #nav-tools,
-body:has(#track-card:not([hidden])) #nav-tools,
-body:has(#trail-card:not([hidden])) #nav-tools,
-body:has(#refuge-card:not([hidden])) #nav-tools {
-  right: calc(384px + var(--ux-drawer-w));
-}
-
-
-body:has(#fiche:not([hidden])) #sun-time,
-body:has(#track-card:not([hidden])) #sun-time,
-body:has(#trail-card:not([hidden])) #sun-time,
-body:has(#refuge-card:not([hidden])) #sun-time,
-body:has(#fiche:not([hidden])) #meteo-pill,
-body:has(#track-card:not([hidden])) #meteo-pill,
-body:has(#trail-card:not([hidden])) #meteo-pill,
-body:has(#refuge-card:not([hidden])) #meteo-pill {
-  right: calc(440px + var(--ux-drawer-w));
-}
-
-
-#refuge-card {
-  top: 16px;
-  max-height: calc(100vh - 32px - var(--credits-h, 36px) - 56px);
-}
-
-body[data-mode="trail"] #refuge-card {
-  max-height: calc(100vh - 358px);
+body[data-mode="trail"] :is(#fiche, #track-card, #trail-card, #refuge-card) {
+  /* Leave room for the second row of race controls on narrow screens. */
+  top: 128px;
+  max-height: calc(100dvh - 358px);
 }
 
 /* Track replay stays clear of the drawer. */

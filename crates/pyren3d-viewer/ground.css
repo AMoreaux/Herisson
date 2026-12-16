@@ -1,25 +1,31 @@
-/* Camera mode pill (Vol | Trail) and the ground HUD, US-05.
-   Same glass as the search field and the summit card. */
+/* Reserve the same top-right corner in both desktop views. */
+:root {
+  --view-switch-width: 180px;
+  --view-switch-side: calc(16px + var(--view-switch-width) + 12px);
+  --view-switch-below: calc(16px + 44px + 12px);
+}
 
 #mode-switch {
   position: fixed;
-  left: 50%;
-  bottom: 72px;
-  z-index: 6;
-  transform: translateX(-50%);
+  top: 16px;
+  right: 16px;
+  z-index: 8;
   display: flex;
-  gap: 0;
   box-sizing: border-box;
+  width: var(--view-switch-width);
   padding: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 18px;
-  background: rgba(14, 20, 30, 0.62);
+  border: 1px solid #ffffff35;
+  border-radius: 14px;
+  background: #101b26ed;
+  color: #bdcbd6;
   backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   pointer-events: auto;
 }
 
-/* Desktop only, like the search field. */
+body[data-hud="off"] #mode-switch {
+  display: none;
+}
+
 @media (max-width: 759px) {
   #mode-switch,
   #ground-hud {
@@ -28,26 +34,28 @@
 }
 
 .mode-seg {
-  width: 84px;
-  height: 28px;
+  flex: 1;
+  height: 34px;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--ink);
-  font: 600 13px/28px Inter, "Segoe UI", sans-serif;
+  color: inherit;
+  font: 600 13px/34px Inter, "Segoe UI", sans-serif;
   text-align: center;
   cursor: pointer;
 }
 
 .mode-seg:hover {
+  background: #ffffff17;
   color: #f3f5f7;
 }
 
 .mode-seg[aria-pressed="true"] {
-  background: #f3f5f7;
-  color: #10161f;
+  background: #ff8a4b;
+  color: #141c23;
+  font-weight: 750;
   cursor: default;
 }
 

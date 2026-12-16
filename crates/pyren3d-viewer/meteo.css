@@ -106,8 +106,8 @@ body.rh-live #explore-weather {
 
 #meteo-pill {
   position: fixed;
-  /* Under the sun pill (top 24 px, 32 px high), right-aligned with it. */
-  top: 64px;
+  /* Directly below the sun pill. */
+  top: calc(var(--view-switch-below) + 48px);
   right: 72px;
   z-index: 5;
   display: flex;
@@ -123,24 +123,10 @@ body.rh-live #explore-weather {
   -webkit-backdrop-filter: blur(14px);
   color: #f3f5f7;
   font: 500 12px/16px Inter, "Segoe UI", sans-serif;
-  transition: right 160ms ease;
 }
 
 #meteo-pill[hidden] {
   display: none;
-}
-
-/* Out of the way of a card on the right, like the sun pill. */
-body:has(#fiche:not([hidden])) #meteo-pill,
-body:has(#track-card:not([hidden])) #meteo-pill,
-body:has(#trail-card:not([hidden])) #meteo-pill {
-  right: 440px;
-}
-
-
-/* La fiche refuge vit à gauche de la pile droite (US-33, P0-3). */
-body:has(#refuge-card:not([hidden])) #meteo-pill {
-  right: 644px;
 }
 
 #meteo-pill .mp-line {
