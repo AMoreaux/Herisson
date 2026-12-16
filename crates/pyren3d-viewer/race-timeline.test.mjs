@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { courses, scheduleIssue } from "./race-catalog.js";
+import { courses, scheduleIssue, inventory, packed, suppliesOf } from "./race-catalog.js";
 import { makeTimeline } from "./race-timeline.js";
 import { nextInstruction } from "./race-live.js";
 
@@ -58,4 +58,30 @@ test("live guidance shows the next pending action, sector change or aid decision
   assert.match(tip(), /68 %.*878 m/);
   state.m = 6000;
   assert.match(tip(), /Secteur 2\/2.*Arrivée/);
+});
+
+test("the budget accounts for partial sips, refills and separate food portions", () => {
+  const bag = { ...kit, bars: 1, purees: 2, fleece: true, gloves: true, lamp: true };
+  assert.deepEqual(suppliesOf(bag), {
+    grams: 530 + 2 * 32 + 45 + 180 + 400 + 200 + 250 + 50 + 90,
+    carbs: 110,
+  });
+  const events = [1, 2, 3, 4, 3500, 3501].map((m) => ({ m, kind: "drink" }));
+  events.push({ m: 4000, kind: "bar" }, { m: 4000, kind: "puree" });
+  const result = inventory(events, bag, route);
+  assert.equal(result.issue, "");
+  const remaining = [
+    { m: 3300, kind: "drink" },
+    { m: 3500, kind: "drink" },
+  ];
+  assert.equal(inventory(remaining, bag, route, 50).issue, "");
+  assert.match(inventory(remaining, bag, route, 0).issue, /Eau/);
+  assert.match(inventory(remaining, { ...bag, refill: false }, route, 50).issue, /Eau/);
+  assert.deepEqual(result.water, [500, 300]);
+  assert.deepEqual(result.counts, { eat: 0, bar: 1, puree: 1 });
+  assert.match(inventory(events, { ...bag, refill: false }, route).issue, /Eau/);
+  for (const kind of ["bar", "puree", "fleeceOn", "glovesOff", "lampOn"]) {
+    assert.equal(packed(kit, kind), false);
+    assert.equal(packed(bag, kind), true);
+  }
 });

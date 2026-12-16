@@ -135,3 +135,112 @@ test("distance events run once, survive a restart and coexist with live decision
   assert.equal(recap.me.state.stop, 0);
   assert.deepEqual(recap.rows.find((x) => x.me).tactics.efforts, [62, 71, 56, 83]);
 });
+
+test("race stock is checked per food, layer and checkpoint by the server", async (t) => {
+  const store = races(":memory:", () => 0);
+  t.after(() => store.close());
+  const createWith = (opts, events = []) =>
+    store.request({ ...create, plan: { ...plan, ...opts, timeline: { efforts, events } } }, "a");
+  for (const kind of ["bar", "puree", "glovesOn", "lampOff", "fleeceOn"]) {
+    await assert.rejects(createWith({}, [{ kind, m: 2 }]), /sac/);
+  }
+  for (const options of [
+    { bars: -1 },
+    { purees: 1.5 },
+    { cup: "on" },
+    { lamp: 1 },
+    { rest: 60 },
+    { hybrid: 0 },
+  ])
+    await assert.rejects(createWith(options));
+  await assert.rejects(
+    createWith(
+      { bars: 1 },
+      [1, 2].map((m) => ({ m, kind: "bar" })),
+    ),
+    /barres/,
+  );
+  await assert.rejects(
+    store.request({ ...create, route: "paderna", plan: { ...plan, banana: true } }, "a"),
+    /banane/,
+  );
+  const split = await createWith({ hybrid: true, bars: 1 }, [
+    { m: 0, kind: "drink" },
+    { m: 20, kind: "bar" },
+  ]);
+  assert.equal(split.me.plan.drink, 15);
+  assert.equal(split.me.plan.fuel, 50);
+});
+
+test("wearables, food and station choices use private stock, seconds and live overrides", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const timeline = {
+    efforts,
+    events: ["lampOn", "fleeceOn", "glovesOn", "puree", "drink", "bar"].map((kind, i) => ({
+      kind,
+      m: i === 5 ? 450 : 0,
+    })),
+  };
+  const bag = {
+    ...plan,
+    jacket: false,
+    bars: 1,
+    purees: 1,
+    gloves: true,
+    fleece: true,
+    lamp: true,
+    banana: true,
+    cup: true,
+    timeline,
+  };
+  const { id } = await store.request({ ...create, plan: bag }, "a");
+  await store.request({ id, op: "join", name: "Ben", plan }, "b");
+  const read = async (sec) => {
+    now = create.start + 1000 * sec;
+    return (await store.request({ op: "read", id }, "a")).me.state;
+  };
+  const act = async (action, revision, value = 1) =>
+    (await store.request({ id, op: "act", action, revision, value }, "a")).me.state;
+  const initial = await read(90);
+  assert.deepEqual(
+    [initial.fleece, initial.gloves, initial.wearing, initial.lamp, initial.dark],
+    [true, true, false, true, true],
+  );
+  assert.deepEqual([initial.bars, initial.purees, initial.eaten, initial.water], [1, 0, 15, 850]);
+  await assert.rejects(act("puree", 0));
+  await assert.rejects(act("jacket", 0));
+  assert.equal((await act("bar", 0)).bars, 0);
+  await read(93);
+  assert.equal((await act("rest", 1)).rest, true);
+  await read(95);
+  assert.equal((await act("lamp", 2)).lamp, false);
+  const finish = await read(43200);
+  assert.equal(finish.missed, 1);
+  assert.equal(finish.eaten, 65);
+  assert.equal(finish.drunk, 350);
+  assert.equal(finish.water, 1000);
+  assert.equal(finish.stop, 180);
+  assert.equal(finish.status, "finished");
+});
+
+test("an illuminated night descent uses the normal terrain limit", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const bag = { ...plan, lamp: true, timeline: { efforts, events: [] } };
+  const { id } = await store.request({ ...create, plan: bag }, "a");
+  await store.request(
+    {
+      id,
+      op: "join",
+      name: "Ben",
+      plan: { ...bag, timeline: { efforts, events: [{ m: 0, kind: "lampOn" }] } },
+    },
+    "b",
+  );
+  now = create.start + 43200000;
+  const result = await store.request({ id, op: "read" }, "a");
+  assert.ok(result.rows.find((row) => !row.me).time < result.me.state.time);
+});

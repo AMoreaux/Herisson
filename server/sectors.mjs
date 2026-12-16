@@ -41,7 +41,10 @@ export const sectors = Object.fromEntries(
       splitCourse(
         course,
         rows.map(([h]) => h / 100),
-      ),
+      ).map((part) => ({
+        ...part,
+        difficulty: rows.slice(part.start, part.end).reduce((max, row) => Math.max(max, row[2]), 0),
+      })),
     ];
   }),
 );

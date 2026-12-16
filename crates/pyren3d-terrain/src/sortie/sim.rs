@@ -698,6 +698,9 @@ pub struct Sortie {
     pub manual_layers: bool,
     /// A competition may request a pole position, subject to technical terrain.
     pub planned_poles: Option<bool>,
+    /// Race lighting rules. Solo runs keep the ordinary terrain limits.
+    pub unlit: bool,
+    pub lamp_kg: f64,
     /// US-36: the refuges of the area, the Sac's « au refuge » articles,
     /// the proximity and the passages played.
     pub refuges: RefugeRun,
@@ -756,6 +759,8 @@ impl Sortie {
             drink_interval_s: None,
             manual_layers: false,
             planned_poles: None,
+            unlit: false,
+            lamp_kg: 0.,
             refuges: RefugeRun::default(),
             relance: false,
             last_readout: None,
@@ -1402,6 +1407,11 @@ impl Sortie {
         if let Some(i) = imp {
             self.rt.mods.v_max_mps = i.v_max;
             self.rt.mods.walk_only = i.walk_only;
+        }
+        self.rt.mods.carried_kg += self.lamp_kg;
+        if self.unlit {
+            self.rt.mods.walk_only = true;
+            self.rt.mods.v_max_mps = Some(self.rt.mods.v_max_mps.unwrap_or(1.5).min(1.5));
         }
         if let Some(h) = self.rt.hydration.as_mut() {
             h.apparent_c = weather.map(|c| c.apparent_c);
@@ -2113,6 +2123,16 @@ impl Sortie {
         let drunk = h.drink_from(index, self.params.hydratation.gorgee_ml / 1_000.)?;
         self.note_drink(drunk);
         Ok(drunk)
+    }
+
+    /// A cup at the checkpoint goes directly into the fluid balance.
+    pub fn drink_at_station(&mut self, litres: f64) {
+        if let Some(h) = self.rt.hydration.as_mut() {
+            h.drunk_l += litres;
+            h.gastric_l += litres;
+            h.gorgees += 1;
+            self.note_drink(litres);
+        }
     }
 
     fn note_drink(&mut self, drunk: f64) {

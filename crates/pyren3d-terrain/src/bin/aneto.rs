@@ -6,6 +6,7 @@ use pyren3d_terrain::{
         hydratation::Contenant,
         materiel::MaterielSac,
         model::Surface,
+        nutrition::{Form, Portion},
         profile::Profile,
         sac::{Article, CarbKind, Sac},
         thermique::{Couche, TypeCouche},
@@ -67,6 +68,14 @@ struct Effort {
 enum Kind {
     Drink,
     Eat,
+    Bar,
+    Puree,
+    FleeceOn,
+    FleeceOff,
+    GlovesOn,
+    GlovesOff,
+    LampOn,
+    LampOff,
     PolesOn,
     PolesOff,
     JacketOn,
@@ -90,6 +99,22 @@ struct Plan {
     timeline: Option<Timeline>,
     flasks: u32,
     gels: u32,
+    #[serde(default)]
+    bars: u32,
+    #[serde(default)]
+    purees: u32,
+    #[serde(default)]
+    fleece: bool,
+    #[serde(default)]
+    gloves: bool,
+    #[serde(default)]
+    lamp: bool,
+    #[serde(default)]
+    cup: bool,
+    #[serde(default)]
+    banana: bool,
+    #[serde(default)]
+    rest: bool,
     poles: bool,
     jacket: bool,
     fuel: u8,
@@ -102,13 +127,23 @@ struct Plan {
     layers: Option<bool>,
 }
 impl Plan {
+    // Indices follow the compact list in bag(), after the two base garments.
+    fn layer(&self, slot: usize) -> Option<usize> {
+        let packed = [self.jacket, self.fleece, self.gloves];
+        packed[slot].then(|| 2 + packed[..slot].iter().filter(|v| **v).count())
+    }
+    fn worn(&self, s: &Sortie, slot: usize) -> bool {
+        self.layer(slot)
+            .and_then(|i| s.rt.thermal.as_ref()?.layers.get(i))
+            .is_some_and(|l| l.worn)
+    }
     fn bag(&self) -> Sac {
         let layer = |nom: &str, type_couche, masse_g, worn: bool| Couche {
             nom: nom.into(),
             type_couche,
             masse_g,
-            impermeable: !worn,
-            coupe_vent: !worn,
+            impermeable: type_couche == TypeCouche::Veste,
+            coupe_vent: type_couche == TypeCouche::Veste,
             portee_au_depart: worn,
             clo: None,
             copie: Default::default(),
@@ -120,6 +155,22 @@ impl Plan {
         if self.jacket {
             vetements.push(layer("Veste", TypeCouche::Veste, 200., false));
         }
+        if self.fleece {
+            vetements.push(layer("Polaire", TypeCouche::Polaire, 250., false));
+        }
+        if self.gloves {
+            let mut gloves = layer("Gants", TypeCouche::Autre, 50., false);
+            gloves.clo = Some(0.05);
+            vetements.push(gloves);
+        }
+        let food = |name: &str, qty, grams, carbs| Article {
+            nom: name.into(),
+            quantite: qty,
+            masse_g_par_portion: grams,
+            glucides_g_par_portion: carbs,
+            kind: CarbKind::GlucoseFructose,
+            copie: Default::default(),
+        };
         Sac {
             contenants: vec![Contenant {
                 nom: "Flasque".into(),
@@ -130,14 +181,11 @@ impl Plan {
                 filtre: false,
                 copie: Default::default(),
             }],
-            articles: vec![Article {
-                nom: "Gel".into(),
-                glucides_g_par_portion: 25.,
-                kind: CarbKind::GlucoseFructose,
-                masse_g_par_portion: 32.,
-                quantite: self.gels,
-                copie: Default::default(),
-            }],
+            articles: vec![
+                food("Gel", self.gels, 32., 25.),
+                food("Barre", self.bars, 45., 30.),
+                food("Compote", self.purees, 90., 15.),
+            ],
             vetements,
             ..Sac::default()
         }
@@ -158,6 +206,8 @@ struct Entry {
     route: Option<String>,
     weather: Option<String>,
     aid: Option<u32>,
+    #[serde(default)]
+    dark: Vec<[u32; 2]>,
     plan: Plan,
     ability: Option<Ability>,
     #[serde(default)]
@@ -188,7 +238,11 @@ struct Runner {
     final_km: f64,
     next_effort: usize,
     next_event: usize,
-    pending_jacket: Option<bool>,
+    pending_layers: [Option<bool>; 3],
+    lamp: bool,
+    cup: bool,
+    banana: bool,
+    rest: bool,
     missed: usize,
     stop: u32,
     error: Option<&'static str>,
@@ -232,6 +286,16 @@ impl Runner {
             ..Setup::default()
         };
         let mut run = Sortie::new(rt, Some(route.clone()), setup);
+        run.lamp_kg = if plan.lamp { 0.09 } else { 0. };
+        for (item, form) in run
+            .rt
+            .fuel
+            .stock
+            .iter_mut()
+            .zip([Form::Gel, Form::Solid, Form::Puree])
+        {
+            item.portion.form = form;
+        }
         run.drink_interval_s = plan.drink.map(|n| n * 60);
         run.manual_layers = plan.layers == Some(false);
         if let Some(timeline) = &plan.timeline {
@@ -246,6 +310,9 @@ impl Runner {
         run.rt.control.set_intensity(plan.climb);
         let mut runner = Self {
             refill: plan.refill,
+            cup: plan.cup,
+            banana: plan.banana,
+            rest: plan.rest,
             entry,
             run,
             commands: vec![],
@@ -261,7 +328,8 @@ impl Runner {
             final_km: route.pts.last().unwrap().d - 1000.,
             next_effort: 0,
             next_event: 0,
-            pending_jacket: None,
+            pending_layers: [None; 3],
+            lamp: false,
             missed: 0,
             stop: 0,
             error: None,
@@ -287,28 +355,46 @@ impl Runner {
             match e.kind {
                 Kind::Drink => self.missed += usize::from(s.drink_sip().is_err()),
                 Kind::Eat => self.missed += usize::from(s.eat_by_hand(0).is_err()),
+                Kind::Bar => self.missed += usize::from(s.eat_by_hand(1).is_err()),
+                Kind::Puree => self.missed += usize::from(s.eat_by_hand(2).is_err()),
+                Kind::LampOn | Kind::LampOff => self.lamp = matches!(e.kind, Kind::LampOn),
+                Kind::FleeceOn | Kind::FleeceOff => {
+                    self.pending_layers[1] = Some(e.kind == Kind::FleeceOn)
+                }
+                Kind::GlovesOn | Kind::GlovesOff => {
+                    self.pending_layers[2] = Some(e.kind == Kind::GlovesOn)
+                }
                 Kind::PolesOn | Kind::PolesOff => s.planned_poles = Some(e.kind == Kind::PolesOn),
                 Kind::JacketOn | Kind::JacketOff => {
-                    self.pending_jacket = Some(e.kind == Kind::JacketOn)
+                    self.pending_layers[0] = Some(e.kind == Kind::JacketOn)
                 }
             }
         }
-        if !s.rt.standing_still() {
-            if let Some(wanted) = self.pending_jacket.take() {
-                let worn =
-                    s.rt.thermal
-                        .as_ref()
-                        .and_then(|t| t.layers.get(2))
-                        .is_some_and(|l| l.worn);
-                if wanted != worn {
-                    self.missed += usize::from(s.layer_by_hand(2).is_err());
+        // Several garments at one marker require successive timed changes.
+        for (slot, pending) in self.pending_layers.iter_mut().enumerate() {
+            if s.rt.standing_still() {
+                break;
+            }
+            if let Some(wanted) = pending.take() {
+                if self.entry.plan.worn(s, slot) != wanted {
+                    if let Some(i) = self.entry.plan.layer(slot) {
+                        self.missed += usize::from(s.layer_by_hand(i).is_err());
+                    }
                 }
             }
         }
     }
 
+    fn dark(&self) -> bool {
+        self.entry
+            .dark
+            .iter()
+            .any(|[a, b]| (*a..*b).contains(&self.run.clock_s))
+    }
+
     fn advance(&mut self, until: u32) {
         while self.run.clock_s < until.min(LIMIT) && !self.run.arrived && !self.run.partial {
+            self.run.unlit = self.dark() && !self.lamp;
             let s = &mut self.run;
             let previous = s.cursor_d;
             let out = s.step(Motion::Route);
@@ -333,6 +419,25 @@ impl Runner {
                 if self.refill {
                     self.stop = s.rt.refill().unwrap_or_default() as u32;
                 }
+                if self.cup {
+                    s.drink_at_station(0.2);
+                }
+                if self.banana {
+                    s.rt.fuel.ingest(
+                        20.,
+                        CarbKind::GlucoseFructose,
+                        Portion {
+                            form: Form::Solid,
+                            ..Default::default()
+                        },
+                    );
+                }
+                let extra = 10 * u32::from(self.cup)
+                    + 30 * u32::from(self.banana)
+                    + 120 * u32::from(self.rest);
+                // Use the same stationary clock as a refill so metabolism and weather continue.
+                s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(extra);
+                self.stop += extra;
             }
             if self.summit.is_none() && s.cursor_d >= self.summit_m {
                 self.summit = Some(s.clock_s);
@@ -357,16 +462,38 @@ impl Runner {
         match d.action.as_str() {
             "pace" => s.rt.control.set_intensity(d.value),
             "refill" if self.aid.is_none() => self.refill = d.value != 0,
-            "refill" => return Err("Ravitaillement déjà passé."),
+            "cup" if self.aid.is_none() => self.cup = d.value != 0,
+            "rest" if self.aid.is_none() => self.rest = d.value != 0,
+            "banana" if self.aid.is_none() && self.entry.route.as_deref() != Some("paderna") => {
+                self.banana = d.value != 0
+            }
+            "refill" | "cup" | "rest" | "banana" => return Err("Ravitaillement déjà passé."),
             "drink" => {
                 s.drink_by_hand(0.1)?;
             }
             "eat" => {
                 s.eat_by_hand(0)?;
             }
-            "jacket" if self.entry.plan.jacket => {
-                s.layer_by_hand(2)?;
-                self.pending_jacket = None;
+            "bar" => {
+                s.eat_by_hand(1)?;
+            }
+            "puree" => {
+                s.eat_by_hand(2)?;
+            }
+            "lamp" if self.entry.plan.lamp => self.lamp = !self.lamp,
+            "jacket" | "fleece" | "gloves" => {
+                let slot = match d.action.as_str() {
+                    "jacket" => 0,
+                    "fleece" => 1,
+                    _ => 2,
+                };
+                let i = self
+                    .entry
+                    .plan
+                    .layer(slot)
+                    .ok_or("Vêtement absent du sac.")?;
+                s.layer_by_hand(i)?;
+                self.pending_layers[slot] = None;
             }
             "poles" if self.entry.plan.poles => {
                 let out = s.rt.gear.as_ref().is_some_and(|g| g.equip.batons);
@@ -417,7 +544,10 @@ impl Runner {
             "drunk":(h.drunk_l*1000.).round(),"food":fuel.stock.iter().map(|a| a.left).sum::<u32>(),
             "eaten":fuel.eaten_g,"energy":(last.map_or(1.,|p|p.glycogen_frac)*100.).round(),
             "alt":altitude.round(),"speed":last.map_or(0.,|p|(p.speed_mps*36.).round()/10.),
-            "wearing":s.rt.thermal.as_ref().and_then(|t|t.layers.get(2)).is_some_and(|l|l.worn),
+            "wearing":self.entry.plan.worn(s,0), "fleece":self.entry.plan.worn(s,1), "gloves":self.entry.plan.worn(s,2),
+            "lamp":self.lamp,"dark":self.dark(),
+            "cup":self.cup, "banana":self.banana, "rest":self.rest,
+            "gels":fuel.stock[0].left, "bars":fuel.stock[1].left, "purees":fuel.stock[2].left,
             "standing":s.rt.standing_still(), "error":self.error})
     }
 }

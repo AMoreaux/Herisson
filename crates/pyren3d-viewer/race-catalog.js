@@ -6,6 +6,7 @@ export const courses = {
     m: 10702,
     up: 1424,
     aid: 3500,
+    banana: true,
     summit: 5078,
     aidAlt: 2999,
     peakAlt: 3403,
@@ -38,46 +39,82 @@ export const conditions = {
 export const courseStats = (c) =>
   (c.m / 1000).toFixed(1).replace(".", ",") + " km · " + c.up.toLocaleString("fr-FR") + " m D+";
 
+export const foods = {
+  eat: { key: "gels", label: "Gels", g: 32, carbs: 25, title: "Prendre un gel" },
+  bar: { key: "bars", label: "Barres", g: 45, carbs: 30, title: "Manger une barre" },
+  puree: { key: "purees", label: "Compotes", g: 90, carbs: 15, title: "Prendre une compote" },
+};
+export const equipment = {
+  poles: { label: "Bâtons", g: 400, on: "Sortir les bâtons", off: "Ranger les bâtons" },
+  jacket: { label: "Veste", g: 200, on: "Enfiler la veste", off: "Retirer la veste" },
+  fleece: { label: "Polaire", g: 250, on: "Enfiler la polaire", off: "Retirer la polaire" },
+  gloves: { label: "Gants", g: 50, on: "Mettre les gants", off: "Retirer les gants" },
+  lamp: { label: "Frontale", g: 90, on: "Allumer la frontale", off: "Éteindre la frontale" },
+};
 export const actions = {
   drink: "Boire une gorgée",
-  eat: "Prendre un gel",
-  polesOn: "Sortir les bâtons",
-  polesOff: "Ranger les bâtons",
-  jacketOn: "Enfiler la veste",
-  jacketOff: "Retirer la veste",
+  ...Object.fromEntries(Object.entries(foods).map(([k, f]) => [k, f.title])),
+  ...Object.fromEntries(
+    Object.entries(equipment).flatMap(([k, g]) => [
+      [k + "On", g.on],
+      [k + "Off", g.off],
+    ]),
+  ),
 };
-
-export function scheduleIssue(events, bag, course) {
-  if (!Array.isArray(events) || events.length > 64) return "Prévois au maximum 64 actions.";
-  let last = -1,
-    gels = bag.gels,
-    water = bag.flasks * 500;
-  const seen = new Set();
-  for (const event of events) {
-    const { m, kind } = event ?? {};
-    if (
-      !Number.isInteger(m) ||
-      m < last ||
-      m < 0 ||
-      m >= course.m ||
-      typeof kind !== "string" ||
-      !Object.hasOwn(actions, kind)
-    )
-      return "Action ou distance invalide.";
-    if (bag.refill && last < course.aid && m >= course.aid) water = bag.flasks * 500;
-    if (m !== last) seen.clear();
-    const item = kind.replace(/(On|Off)$/, "");
-    if (seen.has(item)) return "Une seule consigne par équipement ou aliment au même endroit.";
-    seen.add(item);
-    last = m;
-    if (item === "poles" && !bag.poles) return "Ajoute les bâtons au sac ou retire les consignes associées.";
-    if (item === "jacket" && !bag.jacket) return "Ajoute la veste au sac ou retire les consignes associées.";
-    if (kind === "eat" && --gels < 0) return "Pas assez de gels. Modifie le sac ou retire une prise.";
-    if (kind === "drink") {
-      if (water <= 0) return "Eau insuffisante. Vérifie le sac et l’arrêt au ravito.";
-      // A sip empties at most one flask, including its last partial sip.
-      water -= Math.min(150, water % 500 || 500);
-    }
+export const gearKey = (kind) => kind.replace(/(On|Off)$/, "");
+export const packed = (bag, kind) => !!bag[kind === "drink" ? "flasks" : (foods[kind]?.key ?? gearKey(kind))];
+export function suppliesOf(bag) {
+  let grams = bag.flasks * 530,
+    carbs = 0;
+  for (const { key, g, carbs: c } of Object.values(foods)) {
+    grams += (bag[key] ?? 0) * g;
+    carbs += (bag[key] ?? 0) * c;
   }
-  return "";
+  for (const [key, gear] of Object.entries(equipment)) if (bag[key]) grams += gear.g;
+  return { grams, carbs };
 }
+
+// Only explicit instructions are budgeted. No prediction of elapsed time or sweat loss.
+export function inventory(events, bag, course, initialWater) {
+  const capacity = bag.flasks * 500;
+  const counts = { eat: 0, bar: 0, puree: 0 };
+  const water = [0, 0];
+  let left = initialWater ?? capacity,
+    last = -1;
+  const seen = new Set();
+  function check() {
+    if (!Array.isArray(events) || events.length > 64) return "Prévois au maximum 64 actions.";
+    for (const event of events) {
+      const { m, kind } = event ?? {};
+      if (
+        !Number.isInteger(m) ||
+        m < last ||
+        m < 0 ||
+        m >= course.m ||
+        typeof kind !== "string" ||
+        !Object.hasOwn(actions, kind)
+      )
+        return "Action ou distance invalide.";
+      if (bag.refill && last < course.aid && m >= course.aid) left = capacity;
+      if (m !== last) seen.clear();
+      const item = gearKey(kind);
+      if (seen.has(item)) return "Une seule consigne par équipement ou aliment au même endroit.";
+      seen.add(item);
+      last = m;
+      if (equipment[item] && !bag[item])
+        return "Ajoute l’article au sac ou retire la consigne « " + actions[kind] + " ».";
+      if (foods[kind] && ++counts[kind] > (bag[foods[kind].key] ?? 0))
+        return "Pas assez de " + foods[kind].label.toLowerCase() + ". Modifie le sac ou retire une prise.";
+      if (kind === "drink") {
+        if (left <= 0) return "Eau insuffisante. Vérifie le sac et l’arrêt au ravito.";
+        const ml = Math.min(150, left % 500 || 500);
+        water[Number(m >= course.aid)] += ml;
+        left -= ml;
+      }
+    }
+    return "";
+  }
+  const issue = check();
+  return { issue, counts, water, capacity };
+}
+export const scheduleIssue = (events, bag, course) => inventory(events, bag, course).issue;

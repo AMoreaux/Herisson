@@ -1,5 +1,5 @@
 import { mountTimeline } from "./race-timeline.js";
-import { courses, conditions, courseStats } from "./race-catalog.js";
+import { courses, conditions, courseStats, equipment, foods, suppliesOf } from "./race-catalog.js";
 import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
@@ -14,6 +14,14 @@ const modes = { strategie: "Stratégie", realiste: "Réaliste" };
 const initial = {
   flasks: 2,
   gels: 6,
+  bars: 0,
+  purees: 0,
+  fleece: false,
+  lamp: false,
+  gloves: false,
+  cup: false,
+  rest: false,
+  banana: false,
   fuel: 50,
   poles: false,
   jacket: true,
@@ -38,10 +46,7 @@ const pad = (n) => String(n).padStart(2, "0");
 export const timer = (sec) =>
   [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map(pad).join(":");
 const km = (m) => (m < 1000 ? m + " m" : (m / 1000).toFixed(2).replace(".", ",") + " km");
-const mass = (p) =>
-  ((p.flasks * 530 + p.gels * 32 + Number(p.poles) * 400 + Number(p.jacket) * 200) / 1000)
-    .toFixed(2)
-    .replace(".", ",") + " kg";
+const mass = (p) => (suppliesOf(p).grams / 1000).toFixed(2).replace(".", ",") + " kg";
 const icon = (name) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${name}"/></svg>`;
 function historyList() {
   try {
@@ -78,7 +83,8 @@ export function raceLinks(compact = false) {
 export function buildPlan(data) {
   const p = {};
   for (const [k, v] of Object.entries(initial))
-    p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k));
+    p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k) ?? 0);
+  if (data.has("bars")) p.hybrid = true;
   return p;
 }
 function number(key, label, n, min, max) {
@@ -110,7 +116,7 @@ function organize(rematch) {
 }
 
 function supplies(p) {
-  return `${mass(p)} · ${p.flasks * 500} ml d’eau · ${p.gels * 25} g de glucides`;
+  return `${mass(p)} · ${p.flasks * 500} ml d’eau · ${suppliesOf(p).carbs} g de glucides`;
 }
 
 function preparation(r, rematch) {
@@ -130,25 +136,35 @@ function preparation(r, rematch) {
  ${edit ? "" : `<label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || athleteAlias(accountId()))}" required></label>`}
  ${real ? eligibilityMarkup(true) : ""}
  <h3>Équipement</h3>
- <div class="an-grid">${checkbox("poles", "Bâtons · 400 g", p.poles)}${checkbox("jacket", "Veste · 200 g", p.jacket)}</div>
+ <div class="an-grid an-kit">${Object.entries(equipment)
+   .map(([k, g]) => checkbox(k, g.label + " · " + g.g + " g", p[k]))
+   .join("")}</div>
+ <p>De 20 h à 7 h, heure des Pyrénées, ton coureur marche si sa frontale est éteinte ou absente.</p>
  <h3>Eau et alimentation</h3>
- <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${number("gels", "Gels de 25 g de glucides", p.gels, 0, 14)}</div>
+ <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${Object.values(foods)
+   .map((f) => number(f.key, f.label + " · " + f.g + " g", p[f.key], 0, 14))
+   .join("")}</div>
  <p data-supplies aria-live="polite">${supplies(p)}</p>
- <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} fournit uniquement de l’eau. Emporte tes gels pour toute la boucle.</p>
+ <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} propose de l’eau${course.banana ? " et une banane" : ""}. Tu peux aussi t’y arrêter deux minutes.</p>
  <button type="button" class="hm-primary" data-next ${real ? "disabled" : ""}>Configurer ma stratégie ${icon("arrow-right")}</button>
  </div>
  <div data-strategy hidden>
  <button type="button" class="an-link" data-prev>${icon("arrow-left")} Modifier mon sac</button>
  <p data-supplies>${supplies(p)}</p>
  <div data-timeline></div>
- ${checkbox("refill", "Plein d’eau · 20 s par flasque", p.refill)}
+ <fieldset data-station><legend>Ravito · ${km(course.aid)}</legend>
+ ${checkbox("refill", "Plein · 20 s par flasque à compléter", p.refill)}
+ ${checkbox("cup", "Boire sur place · 200 ml · 10 s", p.cup)}
+ ${course.banana ? checkbox("banana", "Manger une banane · 20 g de glucides · 30 s", p.banana) : ""}
+ ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
+ </fieldset>
  <details class="tl-auto"><summary>Consignes automatiques</summary>
- <p>Les réglages restent disponibles pour les actions sans repère. Une gorgée utilise jusqu’à 150 ml. Les bâtons se rangent sur les passages techniques.</p>
- <label>Nutrition automatique<select name="fuel">${[0, 25, 50, 60].map((g) => `<option value="${g}" ${p.fuel === g ? "selected" : ""}>${g ? g + " g de glucides / h" : "Gels à la demande"}</option>`).join("")}</select></label>
+ <p>Les prises automatiques et les repères puisent dans le même stock. Une gorgée utilise jusqu’à 150 ml. Un repère de vêtement désactive les changements automatiques.</p>
+ <label>Nutrition automatique<select name="fuel">${[0, 25, 50, 60].map((g) => `<option value="${g}" ${p.fuel === g ? "selected" : ""}>${g ? g + " g de glucides / h" : "À la demande"}</option>`).join("")}</select></label>
  <label>Boire selon les pertes<select name="drink">${[0, 10, 15, 20].map((n) => `<option value="${n}" ${n === p.drink ? "selected" : ""}>${n ? "Toutes les " + n + " minutes" : "À la demande"}</option>`).join("")}</select></label>
- ${checkbox("layers", "Adapter la veste à la météo", p.layers)}</details>
+ ${checkbox("layers", "Adapter les vêtements à la météo", p.layers)}</details>
  <p>Ces consignes restent actives si tu fermes le jeu. Tu peux les modifier jusqu’au départ.</p>
- <button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button>
+ <div class="tl-confirm"><button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
  ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo et tes temps. Résultats disponibles 30 jours.</p>"}
  </div></form>`;
 }
@@ -161,7 +177,7 @@ function stage(form, strategy) {
     if (i === Number(strategy)) el.setAttribute("aria-current", "step");
     else el.removeAttribute("aria-current");
   });
-  timelines.get(form)?.refresh();
+  timelines.get(form)?.refresh(strategy);
   form
     .querySelector(strategy ? "[data-prev]" : "[data-bag] input:not(:disabled)")
     ?.focus({ preventScroll: true });
@@ -275,7 +291,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     board.hydration([{ label: "R", pos: at(c.aid) }]);
     const checkpoints = [
       [0, "Renclusa", route.points[0][2]],
-      [c.aid, "R · Eau", c.aidAlt],
+      [c.aid, c.banana ? "R · Eau et fruit" : "R · Eau", c.aidAlt],
       [c.summit, "Sommet", c.peakAlt],
       [c.m, "Arrivée", route.points.at(-1)[2]],
     ];
@@ -321,6 +337,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
         liveSignal?.abort();
         live?.destroy();
         liveSignal = new AbortController();
+        board.section(null);
         live = createLive(
           {
             root,
@@ -346,6 +363,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     const key = r ? [r.phase, !!r.me, !r.me && r.rows.length === 10].join("/") : "create";
     if (force || view !== key) {
       view = key;
+      board.section(null);
       body.innerHTML = content(r, phone, rematch);
       q("[data-resume]").hidden = true;
       if (!r) {
@@ -353,11 +371,16 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
         return showCourse(elements.route.value, elements.weather.value);
       }
       const prep = body.querySelector(".an-prep");
-      if (prep) timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan));
+      if (prep) timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
       const entry = body.querySelector("form[data-op=join]");
       athlete = entry && bindAthlete(entry, abort.signal);
       wireAlerts(root, r, notify, abort.signal, phone);
-      if (q(".an-edit")) q(".an-edit").dataset.revision = r.me.revision;
+      if (q(".an-edit")) {
+        const edit = q(".an-edit");
+        edit.dataset.revision = r.me.revision;
+        edit.ontoggle = () =>
+          timelines.get(prep)?.focusMap(edit.open && !prep.querySelector("[data-strategy]").hidden);
+      }
       q("[data-mode]").textContent = "· " + modes[r.mode];
       q("[data-start]").textContent = "Départ · " + fmt.format(r.start);
     }
@@ -559,7 +582,8 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     if (b.hasAttribute("data-resume")) {
       b.hidden = true;
       if (q(".an-edit")) q(".an-edit").open = true;
-      q("[data-review]").focus({ preventScroll: true });
+      const back = q("[data-strategy]:not([hidden]) [data-map-review]") ?? q("[data-review]");
+      back.focus({ preventScroll: true });
       return q(".an-prep").scrollIntoView({ block: "start" });
     }
     if (b.matches("[data-next], [data-prev]")) return stage(b.form, b.hasAttribute("data-next"));
@@ -578,8 +602,12 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
         }
       }
     }
-    if (b.dataset.act)
-      request("act", { action: b.dataset.act, value: Number(b.dataset.value || 0), revision: r.me.revision });
+    if (b.dataset.raceAct)
+      request("act", {
+        action: b.dataset.raceAct,
+        value: Number(b.dataset.value || 0),
+        revision: r.me.revision,
+      });
   });
   if (!enabled()) {
     body.innerHTML =

@@ -1,5 +1,11 @@
 import { sectors } from "./sectors.mjs";
-import { courses, conditions, scheduleIssue } from "../crates/pyren3d-viewer/race-catalog.js";
+import {
+  courses,
+  conditions,
+  scheduleIssue,
+  foods,
+  equipment,
+} from "../crates/pyren3d-viewer/race-catalog.js";
 import { moments } from "./commentary.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -39,6 +45,21 @@ function flag(b) {
   check(typeof b === "boolean");
   return b;
 }
+// All entrants share the same simulated darkness, including across clock changes.
+function darkHours(start) {
+  const hour = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    hourCycle: "h23",
+    hour: "2-digit",
+  });
+  const next = 3600 - (Math.floor(start / 1000) % 3600);
+  const dark = [];
+  for (let t = 0; t < 43200; t = t ? t + 3600 : next) {
+    const h = Number(hour.formatToParts(start + t * 1000).find((part) => part.type === "hour").value);
+    if (h < 7 || h >= 20) dark.push([t, t ? t + 3600 : next]);
+  }
+  return dark;
+}
 function plan(p, route = "aneto") {
   check(p && [0, 25, 50, 60].includes(p.fuel));
   check(p.drink === undefined || [0, 10, 15, 20].includes(p.drink));
@@ -55,6 +76,10 @@ function plan(p, route = "aneto") {
     climb: 0,
     descent: 0,
   };
+  for (const k of ["bars", "purees"]) if (p[k] !== undefined) result[k] = range(p[k], 0, 14);
+  for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest", "hybrid"])
+    if (p[k] !== undefined) result[k] = flag(p[k]);
+  check(!result.banana || courses[route].banana, "Pas de banane à ce ravito.");
   if (p.timeline === undefined) {
     result.climb = range(p.climb, 30, 95);
     result.descent = range(p.descent, 30, 95);
@@ -73,9 +98,12 @@ function plan(p, route = "aneto") {
   result.climb = validated[0].pace;
   result.descent = validated.find((e) => e.m === course.summit)?.pace ?? validated.at(-1).pace;
   result.finish = 0;
-  if (events.some((e) => e.kind === "drink")) result.drink = 0;
-  if (events.some((e) => e.kind === "eat")) result.fuel = 0;
-  if (events.some((e) => e.kind.startsWith("jacket"))) result.layers = false;
+  // Legacy plans replaced an automatic policy on the first distance marker.
+  if (!result.hybrid) {
+    if (events.some((e) => e.kind === "drink")) result.drink = 0;
+    if (events.some((e) => foods[e.kind])) result.fuel = 0;
+  }
+  if (events.some((e) => /^(jacket|fleece|gloves)/.test(e.kind))) result.layers = false;
   return result;
 }
 function skillLevel(level) {
@@ -153,13 +181,13 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather }, elapsed) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather }, elapsed, dark) {
       if (!child) start();
       return new Promise((resolve, reject) => {
         pending = { resolve, reject };
         child.stdin.write(
           JSON.stringify({
-            entry: { id, plan, ability, evolving, route, weather, aid: courses[route].aid },
+            entry: { id, plan, ability, evolving, dark, route, weather, aid: courses[route].aid },
             elapsed,
             commands,
           }) + "\n",
@@ -262,8 +290,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
   // Only the child process needs global serialization. Never hold it while
   // waiting on the journal or delivering a batch to Supabase.
   let engineReady = Promise.resolve();
-  function simulate(player, elapsed) {
-    const job = engineReady.then(() => engine.simulate(player, elapsed));
+  function simulate(player, elapsed, dark) {
+    const job = engineReady.then(() => engine.simulate(player, elapsed, dark));
     engineReady = job.then(
       () => {},
       () => {},
@@ -311,6 +339,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         evolving: weather === "storm",
         id: random(),
         start: body.start,
+        dark: darkHours(body.start),
         mode: body.mode,
         players: [],
       };
@@ -396,13 +425,20 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           me.commands.length < 1500 && (!me.commands.length || me.commands.at(-1).at < elapsed),
           "Attends une seconde avant de réessayer.",
         );
-        check(["drink", "eat", "pace", "refill", "jacket", "poles"].includes(body.action));
+        const aidAction = ["refill", "cup", "banana", "rest"].includes(body.action);
+        check(
+          typeof body.action === "string" &&
+            (aidAction ||
+              ["drink", "pace"].includes(body.action) ||
+              Object.hasOwn(foods, body.action) ||
+              Object.hasOwn(equipment, body.action)),
+        );
+        check(
+          body.action !== "banana" || courses[room.route ?? "aneto"].banana,
+          "Pas de banane à ce ravito.",
+        );
         const value =
-          body.action === "pace"
-            ? range(body.value, 30, 95)
-            : body.action === "refill"
-              ? range(body.value, 0, 1)
-              : 0;
+          body.action === "pace" ? range(body.value, 30, 95) : aidAction ? range(body.value, 0, 1) : 0;
         check(!me.state, "Course terminée.");
         me.commands.push({ at: elapsed, action: body.action, value });
       }
@@ -413,7 +449,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       const alreadyFinished = room.players.every((p) => p.state);
       for (const player of room.players) {
         if (player.state) continue;
-        player.state = await simulate(player, elapsed);
+        player.state = await simulate(player, elapsed, room.dark);
         check(!player.state.error, player.state.error);
         if (player.state.status !== "running") {
           dirty = true;

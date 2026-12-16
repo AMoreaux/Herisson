@@ -7,7 +7,7 @@ export function moments(players, cheers = []) {
   for (const [i, p] of players.entries()) {
     const s = p.state;
     if (!s) continue;
-    if (s.aid) add(i + 1, s.aid, s.stop ? "refill" : "skip");
+    if (s.aid) add(i + 1, s.aid, s.stop ? (s.refill === false ? "stop" : "refill") : "skip");
     if (s.summit) add(i + 1, s.summit, "summit");
     if (s.status !== "running") add(i + 1, s.time, s.status);
     if (s.trace) ranks.push({ bib: i + 1, s });
