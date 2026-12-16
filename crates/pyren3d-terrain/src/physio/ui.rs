@@ -4,7 +4,7 @@
 
 use super::model::{vo2max_at, Engine, GaitKind, Readout, Surface};
 use super::params::Params;
-use super::profile::{Carbs, Draft, EstimateNote, Field, ThresholdKind};
+use super::profile::{Carbs, Draft, EstimateNote, Field, HrZones, ThresholdKind};
 use super::storage::Role;
 use crate::peaks::format_metres;
 
@@ -184,23 +184,33 @@ pub fn derived_markup(draft: &Draft, altitude_m: Option<f64>) -> String {
             note,
         ));
     }
-    // Zones need the two HRs; the threshold may move Z3 / Z4.
     let complete = draft.validate(true).ok();
-    if let (Some(max), Some(rest)) = (hr_max, hr_rest) {
-        if max - rest >= super::profile::HR_RESERVE_MIN {
-            let threshold = complete.as_ref().and_then(|c| c.threshold_fcr(p));
-            let zones = super::model::Zones::new(p, threshold);
-            let mut z = String::from(r#"<div class="pf-zones">"#);
-            for k in 1..=5 {
-                let lo = rest + zones.bounds[k - 1] * (max - rest);
-                let hi = rest + zones.bounds[k] * (max - rest);
-                z.push_str(&format!(
-                    r#"<span class="pf-z pf-z{k}">Z{k} · {:.0}–{:.0}</span>"#,
-                    lo, hi
+    // Absolute BPM bands can be previewed even before entering HR at rest.
+    if let Some(max) = hr_max {
+        let rest = hr_rest.unwrap_or(0.);
+        let valid = match draft.hr_zones {
+            HrZones::Reserve => hr_rest.is_some() && max - rest >= super::profile::HR_RESERVE_MIN,
+            other => other.valid_for(max),
+        };
+        if valid {
+            let zones =
+                super::model::Zones::new(p, complete.as_ref().and_then(|c| c.threshold_fcr(p)));
+            rows.push_str(r#"<div class="pf-zones">"#);
+            for (i, (name, range)) in
+                super::athlete_ui::heart_bands(draft.hr_zones, max, rest, zones)
+                    .iter()
+                    .enumerate()
+            {
+                let label = if i == 0 || name.starts_with('Z') {
+                    name.to_string()
+                } else {
+                    format!("Z{i} · {name}")
+                };
+                rows.push_str(&format!(
+                    r#"<div class="pf-z pf-z{i}"><span>{label}</span><b>{range} bpm</b></div>"#
                 ));
             }
-            z.push_str("</div>");
-            rows.push_str(&z);
+            rows.push_str("</div>");
         }
     }
     let at = altitude_m.unwrap_or(0.0);
@@ -211,15 +221,23 @@ pub fn derived_markup(draft: &Draft, altitude_m: Option<f64>) -> String {
                 super::model::Athlete {
                     mass_kg: 70.0,
                     vo2max: vo2,
-                    hr_max: 190.0,
-                    hr_rest: 50.0,
+                    hr_max: hr_max.unwrap_or(190.0),
+                    hr_rest: hr_rest.unwrap_or(50.0),
                     threshold_fcr: None,
+                    hr_zones: Default::default(),
                     glycogen0_g: draft.carbs.preset_g(p),
                 },
                 |c| c.athlete(p),
             );
             let e = Engine::new(athlete);
-            let f = e.reference_effort().vo2r;
+            let f = match draft.hr_zones.starts(athlete.hr_max) {
+                Some(starts) if draft.hr_zones.valid_for(athlete.hr_max) => {
+                    let mid = (f64::from(starts[1]) + f64::from(starts[2]) - 1.) / 2.;
+                    ((mid - athlete.hr_rest) / (athlete.hr_max - athlete.hr_rest).max(1.))
+                        .clamp(0., 1.)
+                }
+                _ => e.reference_effort().vo2r,
+            };
             let flat = e.speed_at(f, 0.0, at, 1.0);
             let up = e.speed_at(f, 0.20, at, 1.0);
             rows.push_str(&row(
@@ -315,13 +333,39 @@ pub fn form_markup(v: &FormView<'_>) -> String {
         )
     };
     left.push_str(&format!(
+        r#"<div class="pf-field"><span class="pf-label">Zones de fréquence cardiaque</span>
+        <div class="pf-seg is-small" role="radiogroup" aria-label="Calcul des zones de FC">{}{}{}</div><p class="pf-dnote">Réglage conservé sur cet appareil.</p>"#,
+        seg(d.hr_zones == HrZones::Reserve,"reserve","Réserve","hrzones"),
+        seg(d.hr_zones == HrZones::Max,"max","% FC max","hrzones"),
+        seg(matches!(d.hr_zones,HrZones::Custom(_)),"custom","Personnalisées","hrzones")
+    ));
+    let note = match d.hr_zones {
+        HrZones::Reserve => "Calcul selon la FC de repos et la FC max. Le seuil peut ajuster le début de Z4.",
+        HrZones::Max => "Pour le réglage « Zone FC max » de COROS, recopiez la FC maximale de la montre ci-dessus.",
+        HrZones::Custom(starts) => {
+            left.push_str(r#"<div class="pf-zone-fields">"#);
+            for (i,start) in starts.iter().enumerate() {
+                let z=i+1;
+                let value = if *start==0 {String::new()} else {start.to_string()};
+                left.push_str(&format!(r#"<label>Z{z}<input class="pf-input" type="number" aria-label="Début Z{z} en bpm" min="30" max="230" step="1" data-hr-zone="{i}" value="{value}"></label>"#));
+            }
+            left.push_str("</div>");
+            "Recopiez le premier bpm de chaque zone, de Z1 à Z5. Les valeurs sous Z1 forment la plage de récupération."
+        }
+    };
+    left.push_str(&format!(r#"<p class="pf-dnote">{note}</p></div>"#));
+    left.push_str(&format!(
         r#"<div class="pf-tkind pf-seg is-small" role="radiogroup" aria-label="Seuil en FC ou en allure">{}{}</div>"#,
         seg(!pace, "hr", "FC", "tkind"),
         seg(pace, "pace", "Allure", "tkind")
     ));
     left.push_str(&field_markup(
         Field::Threshold,
-        "Seuil (facultatif, cale la frontière Z3 / Z4)",
+        if d.hr_zones == HrZones::Reserve {
+            "Seuil (facultatif, cale la frontière Z3 / Z4)"
+        } else {
+            "Seuil physiologique (facultatif)"
+        },
         if pace { "min/km" } else { "bpm" },
         &d.threshold,
         e,
@@ -597,7 +641,10 @@ mod tests {
         for v in ["48,7", "45,4", "42,2", "au-delà de 2 800 m : extrapolation"] {
             assert!(html.contains(v), "{v}");
         }
-        assert!(html.contains("Z2 · 132–145"), "{html}");
+        assert!(
+            html.contains("Z2 · Endurance</span><b>132 à 145 bpm"),
+            "{html}"
+        );
         assert!(html.contains("course") && html.contains("marche"));
         assert!(html.contains("calculée"));
         assert!(html.contains("Swain et Leutholtz 1997"));

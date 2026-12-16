@@ -9,6 +9,16 @@ Dans **Nouvelle course**, ouvrez **Créer mon profil** ou la **Fiche athlète**,
 
 La FC maximale configurée et les bornes des zones ne figurent pas dans les données documentées de COROS MCP. Reportez la FC max depuis **Profil › Zone de FC** dans **Physiologie**. Le pic observé sur plusieurs sorties reste indicatif. Il ne remplace jamais la FC maximale, même pour les connexions qui le synchronisaient auparavant. Si un ancien import avait remplacé votre maximum, corrigez-le une fois.
 
+## Zones de fréquence cardiaque
+
+Dans **Fiche athlète › Physiologie**, saisissez votre FC maximale et choisissez le mode qui correspond à votre montre.
+
+- **Réserve** conserve le calcul habituel de Pyrénées 3D. Le seuil peut déplacer la limite entre Z3 et Z4.
+- **% FC max** reprend les tranches de 10 % du maximum. Avec 195 bpm, la récupération se termine à 97 bpm et Z1 à Z5 commencent à 98, 118, 138, 157 et 177 bpm.
+- **Personnalisées** permet de saisir les cinq débuts de zone en bpm si les limites de la montre diffèrent.
+
+Le mode et les bornes personnalisées sont conservés dans le navigateur, séparément pour chaque compte. Ils déterminent la zone affichée en course et le temps par zone des nouvelles sorties. L’effort reste exprimé en pourcentage de la réserve cardiaque. Changer les bornes ne modifie pas le seuil physiologique du coureur.
+
 ## Actualisation
 
 **Actualiser ma fiche** relit COROS et enregistre uniquement les changements des champs sélectionnés. Leur liste et la date de dernière lecture figurent dans l’onglet COROS. Le nouveau profil est repris par le simulateur. Aucune actualisation en arrière-plan.

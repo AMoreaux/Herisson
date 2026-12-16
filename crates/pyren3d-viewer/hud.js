@@ -26,7 +26,11 @@ const paris = new Intl.DateTimeFormat("fr-FR", {
 });
 const local = (t) => paris.format(t * 1000);
 const speeds = [1, 2, 5, 10, 20, 50];
-const names = ["Sous Z1", "Récupération", "Endurance", "Tempo", "Seuil", "VO₂max"];
+function pulseBand(s) {
+  const z = s.actual || 0;
+  const name = s.zoneNames[z];
+  return !z || name === "Z" + z ? name : "Z" + z + " · " + name;
+}
 const colors = ["#9caec0", "#89c9ff", "#70dfab", "#ffc966", "#ff9554", "#ff727e"];
 const weatherIcon = (text) =>
   /pluie|averse|bruine|orage/i.test(text)
@@ -518,14 +522,14 @@ function init() {
     const zone = s.actual || 0;
     set(
       "rh-athlete-now",
-      `${num(s.hr)} bpm · ${zone ? "Z" + zone + " · " : ""}${names[zone]} · Effort ${num(100 * s.effort)} %`,
+      `${num(s.hr)} bpm · ${pulseBand(s)} · Effort ${num(100 * s.effort)} %`,
     );
     const card = by("rh-athlete-card");
     if (card.dataset.zone !== String(zone)) {
       card.dataset.zone = zone;
       card
         .querySelectorAll(".ath-zone")
-        .forEach((row, i) => row.classList.toggle("is-current", i + 1 === zone));
+        .forEach((row) => row.classList.toggle("is-current", Number(row.dataset.zone) === zone));
     }
   }
   function panel(name = "") {
@@ -952,14 +956,14 @@ function init() {
     if (!by("rh-near").hidden) set("rh-next", near.title + " dans " + dist(near.m - s.cursor));
     set("rh-hr", s.hr ? num(s.hr) : read("rg-hr"));
     set("rh-pulse", read("rh-hr"));
-    set("rh-zone", s.actual ? "Z" + s.actual : "Sous Z1");
+    set("rh-zone", s.actual ? "Z" + s.actual : s.zoneNames[0]);
     by("rh-zone").style.color = colors[s.actual || 0];
     set("rh-energy", num(s.energy * 100) + " %");
     set("rh-water", num(s.water, 2) + " L");
     drawIntensity(s.intensity);
     const load = Math.round(s.effort * 100);
     set("rh-load", load + " %");
-    set("rh-band", s.actual ? "Z" + s.actual + " · " + names[s.actual] : "Sous Z1");
+    set("rh-band", pulseBand(s));
     const meter = by("rh-meter");
     meter.setAttribute("aria-valuenow", load);
     meter.setAttribute("aria-valuetext", load + " % · " + read("rh-band"));

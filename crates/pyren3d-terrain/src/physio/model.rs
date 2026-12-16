@@ -489,6 +489,7 @@ pub struct Athlete {
     pub hr_rest: f64,
     /// Z3 / Z4 boundary from the threshold, share of the HR reserve.
     pub threshold_fcr: Option<f64>,
+    pub hr_zones: super::profile::HrZones,
     /// Starting glycogen G₀, g.
     pub glycogen0_g: f64,
 }
@@ -666,6 +667,30 @@ impl Engine {
             zones: Zones::new(params, athlete.threshold_fcr),
             target_vo2: false,
         }
+    }
+
+    /// Classify the displayed (rounded) pulse without changing the metabolic
+    /// thresholds used for effort, fatigue or recovery.
+    pub fn cardiac_zone(&self, hr: f64) -> u8 {
+        let a = &self.athlete;
+        if let Some(starts) = a.hr_zones.starts(a.hr_max) {
+            return starts.partition_point(|&bpm| f64::from(bpm) <= hr.round()) as u8;
+        }
+        self.zones
+            .zone((hr - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.0) + 1e-9)
+    }
+
+    /// Gauge ticks use the same reserve scale as the continuous effort bar.
+    pub fn cardiac_ticks(&self) -> [f64; 6] {
+        let a = &self.athlete;
+        let mut ticks = self.zones.bounds;
+        if let Some(starts) = a.hr_zones.starts(a.hr_max) {
+            for (tick, bpm) in ticks.iter_mut().zip(starts) {
+                *tick = ((f64::from(bpm) - 0.5 - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.))
+                    .clamp(0., 1.);
+            }
+        }
+        ticks
     }
 
     /// Middle of Z2 (0,65 VO2R).
@@ -869,7 +894,6 @@ impl Engine {
         };
         let hr = (a.hr_rest + state.hr_fast_bpm + state.hr_slow_bpm + wobble)
             .clamp(a.hr_rest, a.hr_max.max(a.hr_rest));
-        let fcr = (hr - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.0);
         Readout {
             speed_mps: speed.v,
             gait: speed.gait,
@@ -885,7 +909,7 @@ impl Engine {
             hr_target,
             thermal_hr_bpm: thermal,
             drift: d,
-            zone: self.zones.zone(fcr + 1e-9),
+            zone: self.cardiac_zone(hr),
             glycogen_g: state.glycogen_g,
             glycogen_frac: g_frac,
             refuel_needed: g_frac <= p.glycogen.refuel_at,
@@ -1018,6 +1042,7 @@ pub(crate) mod tests {
             hr_max: 190.0,
             hr_rest: 50.0,
             threshold_fcr: None,
+            hr_zones: Default::default(),
             glycogen0_g: 540.0,
         }
     }
