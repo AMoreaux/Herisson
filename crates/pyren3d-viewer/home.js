@@ -508,6 +508,8 @@ export async function mountHome(mobile, loadViewer) {
     "keydown",
     (e) => {
       if (root.hidden || document.querySelector(modal)) return;
+      // The race planner handles its own keyboard controls and dialog dismissal.
+      if (e.target.closest?.("[data-timeline], dialog[open]")) return;
       e.stopImmediatePropagation();
       if (e.key === "Escape" && !e.target.matches("input,select")) location.hash = "accueil";
     },

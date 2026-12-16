@@ -169,9 +169,8 @@ function preparation(r, rematch) {
  <div data-strategy hidden>
  <button type="button" class="an-link" data-prev>${icon("arrow-left")} Modifier mon sac</button>
  <p data-supplies>${supplies(p)}</p>
- <p>Programme tes actions sur le parcours ou décide en direct. Une gorgée consomme jusqu’à 150 ml.</p>
  <div data-timeline></div>
- <fieldset data-station><legend>Ravito · ${km(course.aid)}</legend>
+ <fieldset data-station hidden><legend>Au ravito</legend>
  ${checkbox("refill", "Plein · 20 s par contenant à compléter", p.refill)}
  ${checkbox("cup", "Boire sur place · 200 ml · 10 s", p.cup)}
  ${course.banana ? checkbox("banana", "Manger une banane · 20 g de glucides · 30 s", p.banana) : ""}

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { courses, scheduleIssue, inventory, packed, suppliesOf } from "./race-catalog.js";
-import { makeTimeline, drawSector, sectorInfo } from "./race-timeline.js";
+import { actionsAt, makeTimeline, drawSector, sectorInfo } from "./race-timeline.js";
 import { nextInstruction } from "./race-live.js";
 
 const route = courses.aneto;
@@ -139,4 +139,31 @@ test("manual sectors recompute net grade and maximum difficulty within each inte
     [3, 5, 2],
   );
   assert.equal(info.at(-1).end, route.m);
+});
+
+test("the profile menu uses the gear state at the cursor and reserves future portions", () => {
+  const events = [
+    { kind: "polesOn", m: 150 },
+    { kind: "eat", m: 1000 },
+    { kind: "polesOff", m: 1200 },
+    { kind: "eat", m: 4300 },
+  ];
+  const options = (m) => Object.fromEntries(actionsAt(events, m, kit, route).map((a) => [a.kind, a]));
+  assert.ok(options(0).polesOn);
+  assert.equal(options(0).polesOff, undefined);
+  assert.ok(options(200).polesOff);
+  assert.ok(options(1250).polesOn);
+  assert.equal(options(150).polesOff, undefined);
+  assert.equal(options(1000).eat, undefined);
+  assert.equal(options(0).lampOn, undefined);
+  assert.ok(options(0).eat.issue);
+  assert.equal(options(0).drink.issue, "");
+  assert.equal(options(1000).drink.issue, "");
+});
+test("water choices in the profile menu depend on the planned aid stop", () => {
+  const events = [100, 200, 300, 400].map((m) => ({ m, kind: "drink" }));
+  const atAid = (refill) =>
+    actionsAt(events, route.aid, { ...kit, refill }, route).find((a) => a.kind === "drink");
+  assert.match(atAid(false).issue, /Eau/);
+  assert.equal(atAid(true).issue, "");
 });

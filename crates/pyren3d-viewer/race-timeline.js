@@ -109,6 +109,27 @@ const pinRow = (kind) =>
     shape(kind)
   ];
 
+// Reserve stock for all existing markers, including those after the selected point.
+export function actionsAt(events, cursor, kit, course) {
+  const options = [];
+  for (const [kind, label] of Object.entries(actions)) {
+    const key = gearKey(kind);
+    if (!packed(kit, kind) || events.some((e) => e.m === cursor && gearKey(e.kind) === key)) continue;
+    if (equipment[key]) {
+      const previous = events.findLast((e) => e.m < cursor && gearKey(e.kind) === key);
+      if (kind.endsWith("Off") !== !!previous?.kind.endsWith("On")) continue;
+    }
+    const issue = scheduleIssue([...events, { m: cursor, kind }].sort(byDistance), kit, course);
+    let detail = "";
+    if (foods[kind]) {
+      const free = quantity(kit, foods[kind]) - events.filter((e) => e.kind === kind).length;
+      detail = free > 0 ? free + " dispo." : "Tout prévu";
+    } else if (kind === "drink") detail = issue ? "Indisponible" : "≤ 150 ml";
+    options.push({ kind, label, issue, detail });
+  }
+  return options;
+}
+
 export function mountTimeline(form, race, route, saved, board) {
   const course = courses[route.id];
   let sectors, tabs, bands;
@@ -125,12 +146,13 @@ export function mountTimeline(form, race, route, saved, board) {
   const mobileReview = q("[data-review]");
   let zoom = 1;
   area.innerHTML = `
-    <div class="tl-stock" data-stock aria-live="polite"></div>
     <div class="tl-head"><b>Profil de course</b>
       <button type="button" data-zoom="-1" aria-label="Dézoomer" disabled>−</button>
       <span data-scale>×1</span><button type="button" data-zoom="1" aria-label="Zoomer">+</button>
     </div>
     <p data-cut-hint aria-live="polite"></p>
+    <div class="tl-plot">
+    <div data-tip role="tooltip" hidden><strong></strong><span></span><small></small></div>
     <div class="tl-scroll"><div class="tl-track">
     <div class="tl-profile">
       <svg viewBox="0 0 500 100" preserveAspectRatio="none" aria-hidden="true">
@@ -139,11 +161,25 @@ export function mountTimeline(form, race, route, saved, board) {
       <span data-bands></span><span data-range-preview hidden></span>
       <span class="tl-markers"><button type="button" class="tl-aid" data-ravito style="left:${pct(course.aid)}" aria-label="Configurer le ravito">R</button>
       <span data-pins></span></span><span class="tl-needle"></span>
-      <input type="range" min="0" max="${course.m - 1}" step="1" value="0" aria-label="Position sur le profil en mètres" data-cursor>
+      <span class="tl-guide" hidden></span>
+      <input type="range" min="0" max="${course.m - 1}" step="1" value="0" aria-label="Position sur le profil en mètres, Entrée pour les actions" aria-haspopup="dialog" data-cursor>
     </div>
     <div data-ranges></div></div></div>
     <input data-pan type="range" min="0" max="1000" hidden value="0" aria-label="Défiler le long du profil">
     <div class="tl-scale"><span>Départ</span><button type="button" data-ravito>R · Ravito à ${km(course.aid)}</button><span>${km(course.m)}</span></div>
+    </div>
+    <div data-moving hidden><strong></strong><button type="button" data-cancel>Annuler</button></div>
+    <dialog class="tl-menu" aria-labelledby="tl-menu-title">
+      <header><div><h3 id="tl-menu-title"></h3><small data-location></small></div>
+       <button type="button" data-close-menu aria-label="Fermer">×</button></header>
+      <div class="tl-choices">
+        <div data-planned></div>
+        <div data-stop-options></div>
+        <div data-adds></div>
+        <p data-menu-error role="alert"></p>
+      </div>
+      <footer><button type="button" data-skip>Passer sans arrêt</button><button type="button" data-close-menu>Terminé</button></footer>
+    </dialog>
     <nav class="tl-pages" aria-label="Préparer ma course">
       <button type="button" data-map-review>Parcours</button>
       <button type="button" data-tab="edit" aria-pressed="true">Stratégie</button>
@@ -167,19 +203,12 @@ export function mountTimeline(form, race, route, saved, board) {
       <button type="button" data-enter-cut>Créer</button></div></details>
       <button type="button" data-merge></button>
     </div>
-    <div class="tl-place"><label>Position en km<input data-distance type="number" step="0.001" min="0" max="${(course.m - 1) / 1000}" inputmode="decimal" value="0" required></label>
-      <span data-local></span>
-    </div>
-    <p class="tl-note">Glisse un repère pour le déplacer ou choisis un kilomètre pour ajouter une action.</p>
-    <div class="tl-actions" data-adds></div>
-    <div data-moving hidden><strong></strong><div class="tl-actions"><button type="button" data-move>Déplacer ici</button><button type="button" data-cancel>Annuler</button><button type="button" data-remove>Supprimer</button></div></div>
-    <p data-feedback aria-live="polite"></p>
+    <details class="tl-stock"><summary>Prises programmées <span data-count></span></summary><div data-stock></div></details>
     </div>
     <div class="tl-sheet">
     <h3>Feuille de route</h3>
     <div class="tl-log"></div></div>
     <p data-issue role="alert"></p>`;
-  const position = q("[data-distance]");
   const slider = q("[data-cursor]");
   const level = q("[data-intensity]");
 
@@ -192,6 +221,85 @@ export function mountTimeline(form, race, route, saved, board) {
     for (const b of area.querySelectorAll("[data-tab]"))
       b.setAttribute("aria-pressed", b.dataset.tab === name);
   };
+  const graph = q(".tl-profile"),
+    preview = q("[data-range-preview]"),
+    plot = q(".tl-plot"),
+    tip = q("[data-tip]"),
+    menu = q(".tl-menu");
+  q("[data-stop-options]").append(station);
+  const services = course.banana ? "Eau · Banane · Pause" : "Eau · Pause";
+  const heightLabel = (m) =>
+    (m === course.aid ? course.aidAlt : Math.round(altitude(m))).toLocaleString("fr-FR") + " m";
+  const nextLandmark = (m) =>
+    m < course.aid
+      ? "Ravito dans " + km(course.aid - m)
+      : m === course.aid
+        ? "Ravito"
+        : m === course.m
+          ? "Arrivée"
+          : "Arrivée dans " + km(course.m - m);
+  function hideTip() {
+    tip.hidden = true;
+    q(".tl-guide").hidden = true;
+  }
+  function showTip(m, element, y) {
+    if (menu.open) return;
+    const event = events[element?.dataset.pin];
+    const divider = element?.dataset.divider;
+    const aid = element?.hasAttribute("data-ravito");
+    const range = element?.dataset.range;
+    if (event) m = event.m;
+    if (divider) m = efforts[divider].m;
+    if (aid) m = course.aid;
+    const index = efforts.findLastIndex((e) => e.m <= m);
+    const atStation = m === course.aid;
+    const text = event
+      ? actions[event.kind]
+      : divider
+        ? "Limite S" + divider + " / S" + (+divider + 1)
+        : atStation
+          ? "Ravito"
+          : "Secteur " + (index + 1) + " · " + efforts[index].pace + " %";
+    tip.querySelector("strong").textContent = km(m) + " · " + heightLabel(m);
+    tip.querySelector("span").textContent = range || text;
+    tip.querySelector("small").textContent = divider
+      ? "Glisse pour ajuster la limite"
+      : atStation
+        ? services
+        : nextLandmark(m);
+    const rect = graph.getBoundingClientRect(),
+      bounds = plot.getBoundingClientRect();
+    const x = rect.left - bounds.left + (m / course.m) * rect.width;
+    const guide = q(".tl-guide");
+    guide.style.left = pct(m);
+    guide.hidden = false;
+    tip.hidden = false;
+    tip.style.left = Math.max(0, Math.min(x - tip.offsetWidth / 2, bounds.width - tip.offsetWidth)) + "px";
+    const above = y - bounds.top - tip.offsetHeight - 17;
+    tip.style.top = (above >= 0 ? above : y - bounds.top + 17) + "px";
+  }
+  function describePoint(target, x, y) {
+    const element = target.closest("[data-pin],[data-divider],[data-ravito],[data-range]");
+    showTip(pointAt(x), element, y);
+  }
+  plot.addEventListener("pointermove", (e) => {
+    if (drag || e.pointerType === "touch") return;
+    if (e.target.closest(".tl-profile,[data-ravito],[data-ranges]"))
+      describePoint(e.target, e.clientX, e.clientY);
+    else hideTip();
+  });
+  plot.addEventListener("pointerleave", hideTip);
+  q("[data-ranges]").addEventListener("click", (e) => openMenu(pointAt(e.clientX)));
+  plot.addEventListener("focusin", (e) => {
+    if (!e.target.matches(":focus-visible")) return;
+    const rect = e.target.getBoundingClientRect();
+    if (e.target === slider) showTip(cursor, null, rect.top + rect.height / 2);
+    else if (e.target.matches("[data-pin],[data-divider],[data-ravito]"))
+      describePoint(e.target, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  });
+  plot.addEventListener("focusout", hideTip);
+  scroll.addEventListener("scroll", hideTip);
+
   const history = [];
   function altitude(m) {
     const target = (m / course.m) * dist.at(-1);
@@ -206,7 +314,7 @@ export function mountTimeline(form, race, route, saved, board) {
     q("[data-bands]").innerHTML = sectors
       .map(
         (s, i) =>
-          `<i style="left:${pct(s.start)};width:${pct(s.end - s.start)}"></i>${i ? `<button type="button" class="tl-divider" data-divider="${i}" style="left:${pct(s.start)}" aria-label="Déplacer la limite de secteur à ${km(s.start)}" title="Déplacer la limite · ${km(s.start)}">↔</button>` : ""}`,
+          `<i style="left:${pct(s.start)};width:${pct(s.end - s.start)}"></i>${i ? `<button type="button" class="tl-divider" data-divider="${i}" style="left:${pct(s.start)}" aria-label="Déplacer la limite de secteur à ${km(s.start)}">↔</button>` : ""}`,
       )
       .join("");
     q(".tl-tabs").innerHTML = sectors
@@ -223,8 +331,8 @@ export function mountTimeline(form, race, route, saved, board) {
     q("[data-cut-hint]").textContent =
       message ||
       (matchesSuggestion(efforts, race.sectors)
-        ? "Glisse sur le profil pour remplacer le découpage suggéré."
-        : "Glisse pour créer un secteur ou déplace une limite ↔.");
+        ? "Appuie pour ajouter une action. Glisse pour tracer un secteur."
+        : "Appuie pour une action. Glisse pour tracer un secteur.");
   }
   function applyCuts(next, focus, remember = true) {
     if (remember) {
@@ -274,7 +382,7 @@ export function mountTimeline(form, race, route, saved, board) {
   function center() {
     scroll.scrollLeft = (cursor / course.m) * track.clientWidth - scroll.clientWidth / 2;
   }
-  function seek(m, typing = false) {
+  function seek(m) {
     hint();
     cursor = Math.max(0, Math.min(course.m - 1, Math.round(m)));
     selected = sectors.findIndex((s) => s.end > cursor);
@@ -283,7 +391,6 @@ export function mountTimeline(form, race, route, saved, board) {
     q("[data-merge]").hidden = sectors.length < 2;
     slider.value = cursor;
     slider.setAttribute("aria-valuetext", km(cursor));
-    if (!typing) position.value = cursor / 1000;
     q(".tl-needle").style.left = pct(cursor);
     tabs.forEach((tab, i) => {
       tab.setAttribute("aria-pressed", i === selected);
@@ -294,30 +401,78 @@ export function mountTimeline(form, race, route, saved, board) {
     const terrain = s.difficulty ? "T" + s.difficulty + " max." : "Non coté";
     q("[data-grade]").textContent =
       `${signed(s.gain)} m nets · pente ${signed(s.grade)} % · ${terrain} · ${conditions[race.weather]?.name ?? ""}`;
-    q("[data-local]").textContent =
-      Math.round(altitude(cursor)) +
-      " m · " +
-      (cursor < course.aid
-        ? "Ravito dans " + km(course.aid - cursor)
-        : cursor === course.aid
-          ? "Ravito"
-          : "Arrivée dans " + km(course.m - cursor));
     level.value = efforts[selected].pace;
     updatePace();
     if (!q("[data-strategy]").hidden) focusMap(true);
-    q("[data-feedback]").textContent = "";
-    actionChoices();
   }
-
   function actionChoices() {
-    for (const button of area.querySelectorAll("[data-add]")) {
-      const kind = button.dataset.add,
-        key = gearKey(kind);
-      if (!equipment[key]) continue;
-      const previous = events.findLast((e) => e.m <= cursor && gearKey(e.kind) === key);
-      button.hidden = kind.endsWith("Off") !== !!previous?.kind.endsWith("On");
-    }
+    const kit = bag();
+    const planned = events.filter((e) => e.m === cursor);
+    q("[data-planned]").innerHTML = planned
+      .map((e) => {
+        const i = events.indexOf(e);
+        return `<div><strong>${actions[e.kind]}</strong>
+        <button type="button" data-relocate="${i}">Déplacer</button>
+        <button type="button" data-delete="${i}" aria-label="Supprimer · ${actions[e.kind]}">Supprimer</button></div>`;
+      })
+      .join("");
+    const options = actionsAt(events, cursor, kit, course).map(
+      ({ kind, label, issue, detail }) =>
+        `<button type="button" data-add="${kind}" data-type="${shape(kind)}" ${issue ? "disabled" : ""}>${symbol(kind)}<span>${label}</span><small>${detail}</small></button>`,
+    );
+    const list = options.join("") || "<p>Toutes les actions disponibles sont déjà prévues ici.</p>";
+    q("[data-adds]").innerHTML =
+      cursor === course.aid ? `<details><summary>Ajouter une action du sac</summary>${list}</details>` : list;
   }
+  function openMenu(m, bringIntoView = false) {
+    hideTip();
+    seek(m);
+    if (bringIntoView) up();
+    if (editing) {
+      place(editing.kind, editing);
+      return;
+    }
+    const aid = cursor === course.aid;
+    const rect = graph.getBoundingClientRect();
+    const x = rect.left + (rect.width * cursor) / course.m;
+    q("#tl-menu-title").textContent = (aid ? "Ravito · " : "") + km(cursor);
+    q("[data-location]").textContent =
+      heightLabel(cursor) +
+      " · " +
+      (aid ? services : "Secteur " + (selected + 1) + " · " + nextLandmark(cursor));
+    q("[data-menu-error]").textContent = scheduleIssue(events, bag(), course);
+    station.hidden = !aid;
+    q(".tl-menu footer").hidden = !aid;
+    actionChoices();
+    menu.showModal();
+    q(".tl-choices").scrollTop = 0;
+    menu.style.setProperty("--point-x", x + "px");
+    menu.style.setProperty("--point-y", rect.bottom + 8 + "px");
+  }
+  function beginMove(index) {
+    editing = events[index];
+    menu.close();
+    seek(editing.m);
+    redraw();
+    up();
+  }
+  function cancelMove() {
+    editing = null;
+    redraw();
+    hint();
+  }
+  menu.addEventListener("click", (e) => {
+    if (e.target !== menu) return;
+    const r = menu.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) menu.close();
+  });
+  menu.addEventListener("close", hideTip);
+  area.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.open) {
+      hideTip();
+      if (editing) cancelMove();
+    }
+  });
 
   function bag() {
     if (f.kit)
@@ -349,23 +504,29 @@ export function mountTimeline(form, race, route, saved, board) {
       .filter(([k]) => kit[k])
       .map(([, g]) => g.label)
       .join(" · ");
-    q("[data-stock]").innerHTML = `<strong>Prises programmées</strong>${
+    q("[data-count]").textContent = events.filter((e) => e.kind === "drink" || foods[e.kind]).length;
+    q("[data-stock]").innerHTML = `${
       issue
         ? `<p>${issue}</p>`
         : `<div class="tl-budget">${kit.refill ? row("Eau avant", before, capacity) + row("Eau après", after, capacity) : row("Eau", before + after, capacity)}
     ${items.map(([k, food]) => row(food.label, counts[k] ?? 0, quantity(kit, food))).join("")}</div>`
     }
     ${gear ? `<small>${gear}</small>` : ""}`;
-    // The shortcut has no name. Only the station field is submitted with the plan.
-    q("[data-refill]").checked = f.refill.checked;
     const extras = [
+      f.refill.checked && "Plein d’eau",
       f.cup.checked && "Boire sur place",
       f.banana?.checked && "Banane",
       f.rest.checked && "Pause 2 min",
     ].filter(Boolean);
     const stop = q("[data-stop]");
-    stop.hidden = !extras.length;
-    stop.textContent = extras.join(" · ");
+    stop.textContent = extras.join(" · ") || "Sans arrêt";
+    q(".tl-aid").classList.toggle("tl-stopping", !!extras.length);
+    q(".tl-aid").setAttribute(
+      "aria-label",
+      "Ravito · " + km(course.aid) + " · " + services + " · " + stop.textContent,
+    );
+    if (menu.open && cursor === course.aid) q("[data-menu-error]").textContent = issue;
+
     validate();
   }
   function pins() {
@@ -382,7 +543,7 @@ export function mountTimeline(form, race, route, saved, board) {
     q("[data-pins]").innerHTML = events
       .map(
         (e, i) =>
-          `<button type="button" data-pin="${i}" data-type="${shape(e.kind)}" title="${actions[e.kind]} · ${km(e.m)}" aria-label="${actions[e.kind]} à ${km(e.m)}" style="left:clamp(12px,${pct(e.m)},100% - 12px);top:${placeRow(e)}%">${symbol(e.kind)}</button>`,
+          `<button type="button" data-pin="${i}" data-type="${shape(e.kind)}" aria-label="${actions[e.kind]} à ${km(e.m)}" style="left:clamp(12px,${pct(e.m)},100% - 12px);top:${placeRow(e)}%">${symbol(e.kind)}</button>`,
       )
       .join("");
     const rows = [];
@@ -395,7 +556,7 @@ export function mountTimeline(form, race, route, saved, board) {
         if (kind.endsWith("On")) start ??= m;
         else if (start !== null) {
           spans.push(
-            `<i style="left:${pct(start)};width:${pct(m - start)}" title="${g.label} · ${km(start)} à ${km(m)}"></i>`,
+            `<i style="left:${pct(start)};width:${pct(m - start)}" data-range="${g.label} · ${km(start)} à ${km(m)}"></i>`,
           );
           start = null;
         }
@@ -406,7 +567,6 @@ export function mountTimeline(form, race, route, saved, board) {
     q("[data-ranges]").innerHTML = rows.join("");
   }
   function redraw() {
-    const kit = bag();
     pins();
     // Stable ordering at a shared distance matches the course clock.
     const list = [
@@ -421,25 +581,15 @@ export function mountTimeline(form, race, route, saved, board) {
           if (sector !== undefined)
             return `<button type="button" data-jump="${sector}">${distance}Secteur ${sector + 1}<b data-pace-label="${sector}">${pace} %</b></button>`;
           if (aid)
-            return `<div class="tl-stop">${distance}<label class="an-check"><input type="checkbox" data-refill>Plein d’eau · 20 s par contenant</label></div>
-          <button type="button" data-ravito data-stop hidden></button>`;
+            return `<button type="button" class="tl-stop" data-ravito>${distance}<strong>Ravito <small data-stop></small></strong></button>`;
           const label = actions[kind];
-          return `<div class="tl-item"><button type="button" data-type="${shape(kind)}" data-edit="${index}" aria-label="Déplacer · ${label} à ${km(m)}">${distance}${label}</button><button type="button" data-delete="${index}" aria-label="Supprimer · ${label} à ${km(m)}">×</button></div>`;
+          return `<div class="tl-item"><button type="button" data-type="${shape(kind)}" data-edit="${index}" aria-label="Modifier · ${label} à ${km(m)}">${distance}${label}</button><button type="button" data-delete="${index}" aria-label="Supprimer · ${label} à ${km(m)}">×</button></div>`;
         })
         .join("") + `<div class="tl-end"><span>${km(course.m)}</span>Arrivée</div>`;
-    q("[data-refill]").oninput = (e) => {
-      f.refill.checked = e.target.checked;
-      summary();
-    };
-    q("[data-adds]").hidden = !!editing;
     q("[data-moving]").hidden = !editing;
-    if (editing) q("[data-moving] strong").textContent = actions[editing.kind] + " · " + km(editing.m);
-    q("[data-adds]").innerHTML =
-      Object.entries(actions)
-        .filter(([kind]) => packed(kit, kind))
-        .map(([kind, label]) => `<button type="button" data-add="${kind}">${symbol(kind)} ${label}</button>`)
-        .join("") + '<button type="button" data-ravito>Ravito ↗</button>';
-    actionChoices();
+    if (editing)
+      q("[data-moving] strong").textContent =
+        actions[editing.kind] + " · Choisis le nouvel emplacement sur le profil.";
     summary();
   }
 
@@ -450,51 +600,54 @@ export function mountTimeline(form, race, route, saved, board) {
     q(".tl-head").scrollIntoView({ block: "start" });
   }
   function place(kind, moving = editing) {
-    if (!position.reportValidity()) return;
     const candidate = events
       .filter((e) => e !== moving)
       .concat({ m: cursor, kind })
       .sort(byDistance);
     const issue = scheduleIssue(candidate, bag(), course);
     if (issue) {
-      q("[data-feedback]").textContent = issue;
+      q("[data-menu-error]").textContent = issue;
+      hint(issue);
       return;
     }
     events.splice(0, events.length, ...candidate);
     editing = null;
     redraw();
-    q("[data-feedback]").textContent = actions[kind] + " · " + km(cursor);
+    hint(actions[kind] + " · " + km(cursor));
     return true;
   }
   slider.oninput = () => {
     seek(+slider.value);
     const x = (cursor / course.m) * track.clientWidth - scroll.scrollLeft;
     if (x < 0 || x > scroll.clientWidth) center();
+    showTip(cursor, null, graph.getBoundingClientRect().top + graph.clientHeight / 2);
   };
-  position.oninput = () => {
-    if (position.value && position.validity.valid) {
-      seek(position.valueAsNumber * 1000, true);
-      center();
+  slider.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openMenu(cursor);
     }
-  };
+  });
   level.oninput = () => {
     efforts[selected].pace = +level.value;
     updatePace();
   };
-  function editMarker(index) {
-    editing = events[index];
-    seek(editing.m);
-    redraw();
-    up();
-  }
   function selectSector(index) {
     seek(sectors[index].start);
     center();
   }
-  station.oninput = summary;
-  let drag;
-  const graph = q(".tl-profile"),
-    preview = q("[data-range-preview]");
+  station.oninput = () => {
+    summary();
+    // Changing the refill can free water for an action at this same point.
+    if (menu.open && cursor === course.aid) actionChoices();
+  };
+  let drag, pendingPoint;
+  function pointAt(x) {
+    const rect = graph.getBoundingClientRect();
+    if (x - rect.left <= 4) return 0;
+    if (Math.abs(x - rect.left - (rect.width * course.aid) / course.m) <= 4) return course.aid;
+    return Math.min(course.m - 1, metre(x));
+  }
   function metre(x, snap = false) {
     const rect = graph.getBoundingClientRect();
     const m = Math.max(0, Math.min(course.m, Math.round(((x - rect.left) / rect.width) * course.m)));
@@ -514,9 +667,12 @@ export function mountTimeline(form, race, route, saved, board) {
     return m > efforts[i - 1].m && m < (efforts[i + 1]?.m ?? course.m) ? m : efforts[i].m;
   }
   graph.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !e.isPrimary || drag || e.target.closest("[data-ravito]")) return;
+    if (e.button !== 0 || !e.isPrimary || drag) return;
+    pendingPoint = undefined;
+    if (e.target.closest("[data-ravito]")) return;
     const pin = e.target.closest("[data-pin]");
     const divider = e.target.closest("[data-divider]");
+    hideTip();
     if (editing && (pin || divider)) return;
     e.preventDefault();
     const target = pin ?? divider ?? graph;
@@ -536,6 +692,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if (drag.pin || editing) {
       seek(metre(e.clientX));
       if (drag.pin) drag.pin.style.left = pct(cursor);
+      showTip(cursor, null, e.clientY);
     } else if (drag.divider !== null) {
       const m = boundaryAt(drag.divider, e.clientX);
       showRange(efforts[drag.divider - 1].m, m);
@@ -545,6 +702,7 @@ export function mountTimeline(form, race, route, saved, board) {
   function cancelDrag(e) {
     if (drag?.id !== e.pointerId) return;
     drag = null;
+    hideTip();
     preview.hidden = true;
     pins();
     hint();
@@ -555,6 +713,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if (drag?.id !== e.pointerId) return;
     const { pin, divider, from, moved, x } = drag;
     drag = null;
+    hideTip();
     preview.hidden = true;
     const dragged = moved || Math.abs(x - e.clientX) >= 5;
     if (pin) {
@@ -567,8 +726,15 @@ export function mountTimeline(form, race, route, saved, board) {
       if (dragged) moveBoundary(divider, boundaryAt(divider, e.clientX));
       else selectSector(divider);
     } else if (!dragged || editing) {
-      seek(metre(e.clientX));
+      pendingPoint = pointAt(e.clientX);
     } else createSector(from, metre(e.clientX, true));
+  });
+  // Wait for the click so a tap on WebKit cannot also activate the new dialog.
+  graph.addEventListener("click", (e) => {
+    if (pendingPoint === undefined || e.target.closest("button")) return;
+    const m = pendingPoint;
+    pendingPoint = undefined;
+    openMenu(m);
   });
   graph.addEventListener("keydown", (e) => {
     const i = Number(e.target.dataset.divider);
@@ -622,7 +788,7 @@ export function mountTimeline(form, race, route, saved, board) {
       center();
     }
     if ("mapReview" in a) mobileReview.click();
-    if (a.tab && position.reportValidity()) tab(a.tab);
+    if (a.tab) tab(a.tab);
     if ("zoom" in a) {
       zoom = Math.min(8, Math.max(1, zoom * 2 ** Number(a.zoom)));
       track.style.width = zoom * 100 + "%";
@@ -634,25 +800,30 @@ export function mountTimeline(form, race, route, saved, board) {
       center();
     }
     if ("ravito" in a) {
-      seek(course.aid);
-      center();
-      f.refill.focus({ preventScroll: true });
-      station.scrollIntoView({ block: "center" });
+      openMenu(course.aid, !b.closest(".tl-profile"));
+    }
+    if ("closeMenu" in a) menu.close();
+    if ("skip" in a) {
+      for (const field of station.querySelectorAll("input")) field.checked = false;
+      summary();
+      menu.close();
     }
     if ("sector" in a) selectSector(+a.sector);
     if ("jump" in a) {
       selectSector(+a.jump);
       up();
     }
-    if (a.add) place(a.add);
-    if ("edit" in a || "pin" in a) editMarker(+(a.edit ?? a.pin));
-    if ("move" in a) place(editing.kind);
-    if ("cancel" in a || "delete" in a || "remove" in a) {
-      if ("delete" in a) events.splice(+a.delete, 1);
-      if ("remove" in a && editing) events.splice(events.indexOf(editing), 1);
-      editing = null;
-      q("[data-feedback]").textContent = "";
-      redraw();
+    if (a.add && place(a.add)) menu.close();
+    if ("edit" in a || "pin" in a) {
+      const event = events[+(a.edit ?? a.pin)];
+      openMenu(event.m, "edit" in a);
+    }
+    if ("relocate" in a) beginMove(+a.relocate);
+    if ("cancel" in a) cancelMove();
+    if ("delete" in a) {
+      if (menu.open) menu.close();
+      events.splice(+a.delete, 1);
+      cancelMove();
     }
   });
   renderSectors();
@@ -663,6 +834,8 @@ export function mountTimeline(form, race, route, saved, board) {
     validate,
     focusMap,
     refresh(active) {
+      if (menu.open) menu.close();
+      hideTip();
       editing = null;
       seek(cursor);
       redraw();

@@ -32,8 +32,8 @@ Glisser une poignée ↔ pour ajuster une limite, ou utiliser « Saisir les limi
 Le dénivelé net d’un secteur est la différence entre ses deux altitudes. Il ne cumule pas les petites remontées.
 
 1. Sélectionner un secteur sur le profil et régler son intensité de 30 à 95 %. En course, une modification manuelle reste active jusqu’au prochain secteur.
-2. Déplacer le curseur ou saisir une distance en kilomètres, puis choisir une action. Sélectionner une prise dans la feuille de route pour la déplacer. La croix la supprime.
-3. Vérifier les stocks et choisir de refaire le plein ou de passer le ravito. Chaque prise utilise une portion de la référence choisie ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
+2. Survoler le profil pour lire la distance depuis le départ et l’altitude. Cliquer ou toucher le profil pour choisir une action du sac. Au clavier, déplacer le curseur avec les flèches et ouvrir le menu avec Entrée. Cliquer sur un repère permet de le supprimer, de le déplacer ou de programmer une autre action au même endroit.
+3. Survoler le repère R pour voir les services disponibles. Cliquer dessus pour choisir le plein, une prise sur place, une pause ou le passage sans arrêt. Chaque prise utilise une portion de la référence choisie ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
 4. Programmer les prises, les changements de vêtements et la sortie des bâtons ou décider en direct. Les prises planifiées et manuelles puisent dans le même stock. Sans consigne, le coureur garde ses réserves, ses vêtements de départ et ses bâtons rangés. Les bâtons se rangent dans les passages techniques et ressortent lorsque le terrain le permet si la consigne est toujours active.
 5. Les actions suivent la distance parcourue, même si le jeu est fermé. Le prochain repère reste visible en direct. Les réglages individuels restent privés jusqu’à l’arrivée où le bilan compare les intensités.
 
