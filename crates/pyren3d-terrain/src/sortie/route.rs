@@ -388,20 +388,44 @@ impl RouteProfile {
 
     /// The nearest metre at or after `from_d` to `p`: `(d, distance)`.
     pub fn nearest_downstream(&self, p: [f64; 2], from_d: f64) -> Option<(f64, f64)> {
-        let start = self.index_at(from_d);
-        self.pts[start.min(self.pts.len())..]
-            .iter()
+        self.nearest_between(p, from_d, self.total_m())
+    }
+
+    fn nearest_between(&self, p: [f64; 2], from_d: f64, to_d: f64) -> Option<(f64, f64)> {
+        if self.pts.is_empty() {
+            return None;
+        }
+        let start = self.at(from_d);
+        std::iter::once(&start)
+            .chain(&self.pts[self.index_at(from_d) + 1..])
+            .take_while(|q| q.d <= to_d)
             .map(|q| (q.d, dist([q.x, q.y], p)))
-            .fold(None, |best: Option<(f64, f64)>, c| match best {
-                Some(b) if b.1 <= c.1 => Some(b),
-                _ => Some(c),
-            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// The route as a polyline (local metres), for drawing.
     pub fn line(&self) -> Vec<[f64; 2]> {
         self.pts.iter().map(|q| [q.x, q.y]).collect()
     }
+}
+
+/// On a loop the return leg may be centimetres from the outward leg.
+/// Prefer the section reachable since takeover before trying a distant
+/// part of the itinerary (e.g. after manually cutting a switchback).
+pub fn snap_after_manual(
+    p: &SParams,
+    profile: &RouteProfile,
+    pos: [f64; 2],
+    from_d: f64,
+    manual_m: f64,
+) -> Result<f64, f64> {
+    let end = from_d + manual_m + p.raccrochage_m;
+    if let Some((d, off)) = profile.nearest_between(pos, from_d, end) {
+        if off <= p.raccrochage_m {
+            return Ok(d);
+        }
+    }
+    snap(p, profile, pos, from_d)
 }
 
 /// Raccrochage (D32-6): within 30 m of the route, the nearest metre
@@ -532,6 +556,21 @@ pub(crate) mod tests {
         assert_eq!((p.water[0].index, p.water[0].potable), (1, false));
         assert!((p.water[0].d - 200.0).abs() < 1e-9);
         assert_eq!((p.water[1].index, p.water[1].potable), (0, true));
+    }
+
+    #[test]
+    fn resuming_near_the_outward_leg_never_skips_to_the_finish() {
+        let parts = vec![vec![[0., 0.], [500., 0.], [500., 1.], [0., 1.], [0., 0.]]];
+        let route = profile_of(&parts, &|_, _| Some(0.), true);
+        assert_eq!(
+            snap_after_manual(sp(), &route, [1.57, 0.], 1.57, 0.),
+            Ok(1.57)
+        );
+        assert_eq!(
+            snap_after_manual(sp(), &route, [95., 1.], 1.57, 94.),
+            Ok(95.)
+        );
+        assert!(snap_after_manual(sp(), &route, [95., 1.], 800., 110.).unwrap() > 900.);
     }
 
     #[test]

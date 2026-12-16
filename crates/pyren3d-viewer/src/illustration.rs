@@ -1,5 +1,6 @@
-//! Land cover, vegetation, atmosphere and camera motion for Crêtes.
+//! Land cover, vegetation, atmosphere and camera motion for the illustrated style.
 
+use pyren3d_terrain::trail_mode::snap::SnapIndex;
 use pyren3d_terrain::vegetation::{
     mesh::{VegMesh, VegVertex},
     smoothstep, CandidateRng,
@@ -154,6 +155,37 @@ pub fn descent(t: f32, pitch: f32) -> (f32, f32) {
     (lift, pitch + (-84.0 - pitch) * lift / (lift + 18.0))
 }
 
+pub enum GroundPath<'a> {
+    Route(&'a [[f64; 2]]),
+    Network(&'a SnapIndex),
+}
+
+impl<'a> GroundPath<'a> {
+    pub fn select(guide: &'a [[f64; 2]], network: Option<&'a SnapIndex>) -> Option<Self> {
+        if guide.len() >= 2 {
+            Some(Self::Route(guide))
+        } else {
+            network.filter(|index| !index.is_empty()).map(Self::Network)
+        }
+    }
+
+    pub fn paint(&self, pixels: &mut [u8], origin: [f64; 2], cell: f64, size: usize) {
+        match self {
+            Self::Route(line) => paint_path(pixels, line, origin, cell, size),
+            Self::Network(index) => {
+                // Query the existing spatial index once per mask, not per frame.
+                // Keep ways separate so disconnected trails never acquire a shortcut.
+                let half = cell * size as f64 * 0.5;
+                let centre = [origin[0] + half, origin[1] + half];
+                for hit in index.near(centre, half.hypot(half) + 1.5) {
+                    let s = index.segment(hit.segment);
+                    paint_path(pixels, &[s.a, s.b], origin, cell, size);
+                }
+            }
+        }
+    }
+}
+
 /// Paint the guide into the green channel of the local water mask. Distances
 /// use pixel centres, so moving the cache window does not move the trail.
 pub fn paint_path(pixels: &mut [u8], line: &[[f64; 2]], origin: [f64; 2], cell: f64, size: usize) {
@@ -283,6 +315,23 @@ mod tests {
             last = lift;
         }
         assert_eq!(descent(1., 4.), (0., 4.));
+    }
+
+    #[test]
+    fn paint_the_selected_route_or_independent_local_trails() {
+        let trails = SnapIndex::new(&[vec![[0., 1.5], [8., 1.5]], vec![[0., 6.5], [8., 6.5]]]);
+        let route = [[0., 4.5], [8., 4.5]];
+        let sample = |guide: &[[f64; 2]], network: Option<&SnapIndex>| {
+            let mut mask = vec![0; 8 * 8 * 2];
+            GroundPath::select(guide, network)
+                .unwrap()
+                .paint(&mut mask, [0., 0.], 1., 8);
+            [1, 4, 6].map(|y| mask[2 * (y * 8 + 4) + 1])
+        };
+        assert_eq!(sample(&route, Some(&trails)), [0, 255, 0]);
+        assert_eq!(sample(&route, None), [0, 255, 0]);
+        assert_eq!(sample(&[], Some(&trails)), [255, 0, 255]);
+        assert!(GroundPath::select(&[], None).is_none());
     }
 
     #[test]

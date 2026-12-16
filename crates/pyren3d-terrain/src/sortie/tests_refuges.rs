@@ -628,6 +628,26 @@ fn ac3_unverified_pauses_the_autoplay_and_the_ghost_lists_it_unused() {
 }
 
 #[test]
+fn refuge_decision_counts_planned_purchases_and_water_separately() {
+    for (articles, minutes) in [(vec![], 2), (vec![sandwich(RENCLUSA)], 10)] {
+        let s = auto_run(paris(2026, 12, 12, 10, 0), Gestion::Ask, false, articles);
+        let at = s
+            .route
+            .as_ref()
+            .unwrap()
+            .refuges
+            .iter()
+            .position(|r| r.id == RENCLUSA)
+            .unwrap();
+        let panel = super::ui::decision_markup(AlertKind::AskRefuge { at }, 120, Some(&s));
+        assert!(
+            panel.contains(&format!("+{minutes}\u{202f}min\u{202f}40 au chrono")),
+            "{panel}"
+        );
+    }
+}
+
+#[test]
 fn me_demander_turns_each_opportunity_into_an_alert() {
     let mut s = auto_run(paris(2026, 12, 12, 10, 0), Gestion::Ask, false, vec![]);
     let paused = play(&mut s, 1.0, 6 * 3_600);

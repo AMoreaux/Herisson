@@ -3,7 +3,7 @@
 //!
 //! Levels 0 to 4 (GLO-30) are loaded at start and never leave. Levels 5 and 6
 //! (MDT05) are fetched one by one while the camera is near and dropped when it
-//! leaves or when the slider goes down. A fine tile is drawn only once all
+//! leaves or when the quality decreases. A fine tile is drawn only once all
 //! four siblings are loaded, so the base shows through until then.
 //!
 //! Every height tile that arrives or leaves is noted in `App::tile_changes`
@@ -13,13 +13,13 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use pyren3d_terrain::{
-    build_mesh_strided, classify_renderer, decode_u16_le, fine_credit_visible, initial_level,
-    relief_detail, select_gated, step_down, DetailMeta, FrameGovernor, GpuClass, Selection,
-    SplitPolicy, TileChange, TileId, TileIndex, ATTRIBUTION_MDT05, RELIEF_LEVELS,
+    build_mesh_strided, classify_renderer, decode_u16_le, fine_credit_visible, relief_detail,
+    select_gated, step_down, DetailMeta, FrameGovernor, GpuClass, Selection, SplitPolicy,
+    TileChange, TileId, TileIndex, ATTRIBUTION_MDT05, RELIEF_LEVELS,
 };
 
 use super::{fetch_bytes, App};
-use crate::relief;
+use crate::{graphics::Quality, relief};
 
 /// Fine tiles kept in memory. About 200 KB of GPU buffers each.
 const FINE_CACHE_MAX: usize = 420;
@@ -36,9 +36,7 @@ thread_local! {
 
 pub(super) struct ReliefState {
     pub level: u8,
-    /// The user chose this step (slider or hook). Only then is it stored, and
-    /// only an automatic step is lowered by the frame-time guard.
-    pub chosen: bool,
+    pub quality: Quality,
     governor: FrameGovernor,
     detail: Option<DetailMeta>,
     base_max: u32,
@@ -50,7 +48,6 @@ pub(super) struct ReliefState {
     failed: HashSet<TileId>,
     last_used: HashMap<TileId, u64>,
     frame_no: u64,
-    note: Option<String>,
     wanted: usize,
 }
 
@@ -58,7 +55,8 @@ impl ReliefState {
     pub fn new(index: &TileIndex) -> Self {
         let renderer = relief::probe_renderer();
         let class = classify_renderer(&renderer);
-        let (level, chosen) = initial_level(relief::read_stored().as_deref(), class);
+        let quality = relief::quality();
+        let level = quality.level(class);
         let (base_max, fine_min) = match &index.detail {
             Some(detail) => (detail.min_level - 1, detail.min_level),
             None => (index.max_level, u32::MAX),
@@ -67,13 +65,13 @@ impl ReliefState {
             &format!(
                 "Détail du relief: {} ({}), GPU « {renderer} » classé {class:?}",
                 RELIEF_LEVELS[usize::from(level)].label,
-                if chosen { "mémorisé" } else { "par défaut" }
+                quality.key()
             )
             .into(),
         );
         Self {
             level,
-            chosen,
+            quality,
             governor: FrameGovernor::new(),
             detail: index.detail.clone(),
             base_max,
@@ -85,7 +83,6 @@ impl ReliefState {
             failed: HashSet::new(),
             last_used: HashMap::new(),
             frame_no: 0,
-            note: None,
             wanted: 0,
         }
     }
@@ -117,40 +114,31 @@ impl App {
             .count()
     }
 
-    /// Slider and hook requests, the slow-GPU guard, and arrived tiles. Runs
-    /// once per frame, before the selection.
+    /// Update the graphics level before selecting the visible tiles.
     pub(super) fn relief_frame_start(&mut self, frame_ms: f64) {
         self.relief.frame_no += 1;
-        if let Some(level) = relief::take_request() {
-            self.set_relief_level(level, true);
+        if let Some(request) = relief::take_request() {
+            let level = match request {
+                relief::Request::Quality(quality) => {
+                    self.relief.quality = quality;
+                    quality.level(self.relief.class)
+                }
+                relief::Request::Detail(level) => level,
+            };
+            self.set_relief_level(level);
         }
-        if self.relief.level > 0 && self.relief.governor.push(frame_ms) {
-            if self.relief.chosen {
-                self.relief.note = Some("Images lentes : baissez le détail.".to_string());
-            } else {
-                let lower = step_down(self.relief.level);
-                web_sys::console::warn_1(
-                    &format!(
-                        "Détail du relief abaissé à « {} » : images trop lentes",
-                        RELIEF_LEVELS[usize::from(lower)].label
-                    )
-                    .into(),
-                );
-                self.set_relief_level(lower, false);
-            }
+        if self.relief.quality == Quality::Auto
+            && self.relief.level > 0
+            && self.relief.governor.push(frame_ms)
+        {
+            self.set_relief_level(step_down(self.relief.level));
         }
         self.receive_fine_tiles();
     }
 
-    /// Applies a step. A user choice is remembered; an automatic one is not.
-    pub(super) fn set_relief_level(&mut self, level: u8, by_user: bool) {
-        let level = level.min(RELIEF_LEVELS.len() as u8 - 1);
-        if by_user {
-            self.relief.chosen = true;
-            relief::write_stored(level);
-        }
-        self.relief.note = None;
+    fn set_relief_level(&mut self, level: u8) {
         self.relief.governor.reset();
+        relief::publish_level(level);
         if level == self.relief.level {
             return;
         }
@@ -345,12 +333,6 @@ impl App {
         let cap = self.relief_cap();
         let loaded = self.fine_loaded();
         let has_fine = self.relief.detail.is_some();
-        relief::sync(
-            self.relief.level,
-            !self.relief.chosen,
-            has_fine,
-            self.relief.note.as_deref(),
-        );
         let visible = has_fine && fine_credit_visible(cap, self.relief.fine_min, loaded);
         let text = self
             .relief
@@ -368,7 +350,7 @@ impl App {
                 "{{\"level\":{},\"label\":\"{}\",\"chosen\":{},\"maxLevel\":{},\"stride\":{},\"fineLoaded\":{},\"fineDrawn\":{},\"fineWanted\":{},\"pending\":{},\"failed\":{},\"renderer\":{},\"gpuClass\":\"{:?}\"}}",
                 self.relief.level,
                 relief_detail(self.relief.level).label,
-                self.relief.chosen,
+                self.relief.quality != Quality::Auto,
                 cap,
                 self.relief.stride,
                 loaded,

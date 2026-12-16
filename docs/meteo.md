@@ -13,9 +13,8 @@ the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
 - Open-Meteo, data under CC BY 4.0, free tier for non-commercial use
   (choice 6.9 A: the site has no subscription and no advertising). Limits
   read on 5 Dec. 2026: 600 calls/min, 5 000/h, 10 000/day, 300 000/month.
-- « Données météo : Open-Meteo.com (CC BY 4.0) », linked, wherever a value
-  shows: the Météo block of Habillage, under the Réaliste pill, and in the
-  credits line while weather values are in use. Also in
+- Race preparation and free exploration link to « Données météo : Open-Meteo.com (CC BY 4.0) ».
+  The attribution also appears in the viewer credits and in
   `crates/pyren3d-viewer/assets/CREDITS.md`.
 
 ## Daily route on the home screen

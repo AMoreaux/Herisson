@@ -1,6 +1,140 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
+import { gaugeReadings, quickActions, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
+
+const runner = {
+  energy: 0.7, deficit: 0.005, hydrationLimit: 0.02,
+  fatigue: { cardio: 0.2, legs: 0.4, arms: 0, mental: 0.1, gut: 0, thermal: 0.6 },
+  comfort: "froid", weather: { temp: -2.5 },
+};
+
+test("gauges separate the body, digestion and the stock in the pack", () => {
+  const before = gaugeReadings({ ...runner, water: 1, food: 25 });
+  const after = gaugeReadings({ ...runner, water: 0.85, food: 0, absorbing: 0.15, digesting: 25 });
+  assert.equal(before.hydration.level, 0.75);
+  assert.equal(before.hydration.level, after.hydration.level);
+  assert.equal(after.hydration.note, "150 ml à absorber");
+  assert.equal(after.carbs.level, 0.7);
+  assert.equal(after.carbs.note, "25 g à digérer");
+  assert.equal(gaugeReadings({ ...runner, deficit: 0 }).hydration.level, 1);
+  assert.equal(gaugeReadings({ ...runner, deficit: 0.024 }).hydration.level, 0);
+});
+
+test("thermal strain and the strongest other fatigue change independently", () => {
+  const { thermal, freshness } = gaugeReadings(runner);
+  assert.equal(thermal.note, "Froid · -2,5 °C");
+  assert.equal(thermal.level, 0.4);
+  assert.deepEqual(freshness, { level: 0.6, note: "Jambes" });
+  const recovered = gaugeReadings({
+    ...runner, comfort: "confort", fatigue: { ...runner.fatigue, legs: 0.1, thermal: 0.3 },
+  });
+  assert.equal(recovered.thermal.level, 0.7);
+  assert.deepEqual(recovered.freshness, { level: 0.8, note: "Cardio" });
+});
+
+test("missing hydration and weather data are not displayed as full reserves", () => {
+  const missing = gaugeReadings({ ...runner, hydrationLimit: null, weather: null, comfort: null });
+  assert.equal(missing.hydration.level, null);
+  assert.equal(missing.thermal.level, null);
+  assert.equal(missing.thermal.note, "");
+});
+
+test("Auto launches only with a route, pauses playback and resumes without changing decision mode", () => {
+  const race = { free: true, canFollow: true, asking: true };
+  for (const blocked of [{ free: false }, { discovery: true }, { canFollow: false }, { finished: true }])
+    assert.equal(followAction({ ...race, ...blocked }), null);
+  assert.equal(followAction({ ...race, ready: true }).control, "autoplay");
+  assert.equal(followAction(race).control, "autoplay");
+  const auto = { ...race, auto: true };
+  assert.equal(followAction(auto).icon, "pause");
+  assert.equal(followAction(auto).control, "pause");
+  const resume = followAction({ ...auto, paused: true });
+  assert.equal(resume.control, "pause");
+  assert.equal(resume.icon, "play");
+});
+
+const running = {
+  free: true, water: 0.05, capacity: 1,
+  quick: {
+    water: { index: 1, sip: 50 },
+    food: { index: 3, name: "Gel", g: 25, count: 2 },
+    layers: [{ index: 2, type: "veste", name: "Veste", worn: true }],
+    change: 30,
+    gear: [{ key: "crampons", worn: false }],
+  },
+};
+const spikes = { key: "crampons", enabled: true, label: "Crampons · chausser", state: "arrêt 2 min" };
+
+test("shortcuts target the live pack and show remaining water, portions and equipment", () => {
+  const slots = quickActions(running, [spikes]);
+  assert.equal(slots.water.index, 1);
+  assert.equal(slots.water.label, "Boire 50 ml");
+  assert.equal(slots.food.index, 3);
+  assert.equal(slots.food.badge, "×2");
+  assert.equal(slots["layer-2"].index, 2);
+  assert.match(slots["layer-2"].label, /Retirer · Veste · arrêt 30 s/);
+  assert.equal(slots.crampons.enabled, true);
+  assert.equal(slots.crampons.badge, "Crampons");
+  assert.equal(quickActions(running, [{ ...spikes, enabled: false }]).crampons.enabled, false);
+});
+
+test("missing supplies, pauses and pending decisions cannot spend inventory", () => {
+  for (const state of [{ paused: true }, { quick: { ...running.quick, busy: true } }]) {
+    const slots = quickActions({ ...running, ...state }, [spikes]);
+    assert.equal(Object.keys(slots).length, 4);
+    assert.ok(Object.values(slots).every(a => !a.enabled));
+  }
+  for (const state of [{ ready: true }, { free: false }, { finished: true }])
+    assert.deepEqual(quickActions({ ...running, ...state }, [spikes]), {});
+});
+
+test("only carried items occupy slots, with fixed keys and a click target for every layer", () => {
+  const layers = ["veste", "polaire", "short", "pantalon", "veste"].map((type, index) =>
+    ({ type, index, name: "Article " + index, worn: false }));
+  const gear = ["batons", "piolet", "crampons"].map(key => ({ key, worn: false }));
+  const buttons = gear.map(g => ({ ...g, enabled: true }));
+  const slots = quickActions({ ...running, quick: { ...running.quick, layers, gear } }, buttons);
+  assert.deepEqual(Object.values(slots).map(a => a.key), ["3", "4", "5", "6", "7", "8", "9", "0", undefined, undefined]);
+  assert.deepEqual([slots.crampons.key, slots.batons.key, slots.piolet.key], ["6", "7", "8"]);
+  for (const { index, name } of layers) {
+    const slot = slots["layer-" + index];
+    assert.equal(slot.kind, "layer");
+    assert.equal(slot.enabled, true);
+    assert.equal(slot.index, index);
+    assert.ok(slot.label.includes(name));
+  }
+  assert.notEqual(slots["layer-0"].art, slots["layer-1"].art);
+  assert.deepEqual(quickActions({ free: true, quick: {} }, buttons), {});
+  const empty = quickActions({ ...running, quick: { hasFood: true } }, buttons);
+  assert.deepEqual(Object.keys(empty), ["water", "food"]);
+  assert.ok(Object.values(empty).every(a => a.badge === "Vide" && !a.enabled));
+});
+
+test("poles need free hands and remain stowable", () => {
+  const batons = { key: "batons", enabled: true };
+  const slot = gear => quickActions({ free: true, quick: { gear } }, [batons]).batons;
+  assert.equal(slot([batons]).enabled, true);
+  assert.equal(slot([{ ...batons, hands: true }]).enabled, false);
+  assert.equal(slot([{ ...batons, hands: true, worn: true }]).enabled, true);
+  const blocked = slot([batons, { key: "piolet", worn: true }]);
+  assert.equal(blocked.enabled, false);
+  assert.match(blocked.label, /piolet/);
+});
+
+test("only the specific item being changed shows progress, even with multiple layers", () => {
+  const quick = { ...running.quick, layers: [
+    { type: "veste", index: 0, name: "Coupe-vent", worn: true },
+    { type: "polaire", index: 1, name: "Polaire", worn: true, changing: true },
+  ] };
+  for (const [key, id] of [["vetement", "layer-1"], ["crampons", "crampons"]]) {
+    const slots = quickActions({ ...running, quick }, [{ key, enabled: true, progress: 0.25, state: "Changement de couche · 15 s" }]);
+    assert.ok(Object.values(slots).every(a => !a.enabled));
+    assert.equal(slots[id].badge, "25 %");
+    assert.match(slots[id].label, /Action en cours/);
+    assert.ok(Object.values(slots).every(a => !a.label.includes("15 s")));
+    assert.equal(Object.values(slots).filter(a => a.progress != null).length, 1);
+  }
+});
 
 test("the simulation timer keeps hours past midnight", () => {
   assert.equal(elapsed(65), "00:01:05");
@@ -54,6 +188,7 @@ test("worn and packed items retain their original indices and individual water l
   const rows = packRows(pack, { crampons: { enabled: true, detail: "2 min" } });
   assert.ok(rows.indexOf("use:layer:1") < rows.indexOf("use:layer:0"));
   assert.match(rows, /Retirer · 30 s/);
+  assert.doesNotMatch(packRows({ ...pack, busy: true }, {}), /Retirer · 30 s/);
   assert.match(rows, /effort accru/);
   assert.match(rows, /Chausser/);
   assert.match(rows, /use:water:0"[^>]+disabled/);

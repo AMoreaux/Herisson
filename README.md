@@ -8,9 +8,9 @@ On desktop, choose **Parcours** then **Tous les itinéraires** to [prepare a tra
 
 For private multiplayer races on the Aneto loop, see [Compétitions entre amis](docs/competition-aneto.md). The race server runs alongside the local viewer and uses the native Rust simulation.
 
-## Crêtes
+## Illustré
 
-Crêtes is the default on first visit. Press **M** to compare Crêtes and Photo from the same viewpoint. Open **Graphismes avancés** in preferences to reveal Mélange and Relief. The viewer remembers your choice. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
+Illustré is the default on first visit. Press **M** to compare Illustré and Photo from the same viewpoint. The viewer remembers your choice. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
 
 On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
 
@@ -18,11 +18,11 @@ For a fixed comparison at La Renclusa, use `?style=cretes&sun=midi&meteo=pluie#c
 
 Select a route and choose **Explorer en 3D** for a free run from the planner in flight mode. Use ↑ / ↓ to move and ← / → to turn, Shift to run, left-drag to steer and R to return to flight. **Commandes** restores the full HUD. **Préparer** keeps the standard simulation workflow. Reduced motion skips the animated descent.
 
-Crêtes uses the existing OpenStreetMap extract for forest, scree, rock and glacier masks. On first use it rasterizes the areas into a 1024 × 1024 RGBA texture (4 MiB). Material colours and snow vary over the unchanged DEM. Moving cloud shadows use the same wind and cloud pattern as the sky. Reduced motion stops cloud drift and grass sway.
+Illustré uses the existing OpenStreetMap extract for forest, scree, rock and glacier masks. On first use it rasterizes the areas into a 1024 × 1024 RGBA texture (4 MiB). Material colours and snow vary over the unchanged DEM. Moving cloud shadows use the same wind and cloud pattern as the sky. Reduced motion stops cloud drift and grass sway.
 
-Crêtes places groves and fractured granite procedurally. Their locations are illustrative. The terrain heights still come from the DEM and mapped water, glaciers and trail clearances constrain placement. Each granite cluster uses 44 or 60 triangles in the existing block draws. Conifers keep their stepped crowns at medium distance, then use the existing billboards. The terrain shader paints snow directly on the ground in this style so raised snow patches cannot bury the runner.
+Illustré places groves and fractured granite procedurally. Their locations are illustrative. The terrain heights still come from the DEM and mapped water, glaciers and trail clearances constrain placement. Each granite cluster uses 44 or 60 triangles in the existing block draws. Conifers keep their stepped crowns at medium distance, then use the existing billboards. The terrain shader paints snow directly on the ground in this style so raised snow patches cannot bury the runner.
 
-Grass in Trail is one instanced draw within 16 m. It gets shorter and sparser with altitude and exposure. It takes the remaining vegetation budget and drops out on the lowest relief setting or from vegetation degradation tier 2. Try `?style=cretes&sun=matin&meteo=vent-fort#course` for moving light. The illustrated renderer skips orthophoto requests and procedural rock bump mapping. It reuses the terrain shadow map when direct light and the quality setting allow it, except in the full atlas view. It paints the nearby path into the local lake texture and uses the existing ribbon for distant guidance. The atlas image is only requested by this planner style. To regenerate it after a DEM change, run from the root with both height sources installed:
+Grass in Trail is one instanced draw within 16 m. It gets shorter and sparser with altitude and exposure. It takes the remaining vegetation budget and drops out on the lowest relief setting or from vegetation degradation tier 2. Try `?style=cretes&sun=matin&meteo=vent-fort#course` for moving light. The illustrated renderer skips orthophoto requests and procedural rock bump mapping. It reuses the terrain shadow map when direct light and the quality setting allow it, except in the full atlas view. Both **Explorer en 3D** and **Lancer la simulation** paint the selected route onto the ground near the runner and use the existing ribbon for distant guidance. With no route selected, visible nearby OpenStreetMap trails supply the paths. The viewer keeps the internal key `cretes` for saved preferences and shared links. The atlas image is only requested by this planner style. To regenerate it after a DEM change, run from the root with both height sources installed:
 
 ```sh
 node tools/course-relief.mjs data/tiles/maladeta --atlas | magick ppm:- -resize 2560 -quality 85 crates/pyren3d-viewer/assets/atlas.webp
@@ -100,9 +100,11 @@ cargo run -p pyren3d-dem --release -- detail --mdt05 west.tif --mdt05 east.tif
 
 **Credit.** While levels 5 and 6 can be shown, the page adds `Obra derivada de MDT05 (1.ª cobertura PNOA-LiDAR) © Instituto Geográfico Nacional / CNIG.` under the Copernicus credit.
 
-### « Détail du relief »
+### « Qualité graphique »
 
-A slider at the bottom right with four steps. It sets both how close the camera must be for a tile to split and how dense the mesh is:
+**Préférences** controls terrain and vegetation together. **Automatique** adapts to the device and frame time. **Économie** uses the lowest detail and sparse vegetation. **Haute** uses maximum detail and full vegetation density.
+
+The renderer uses four internal steps to choose when a tile splits and how dense its mesh is.
 
 | Step | Deepest level | Base split distance | Fine split distance | Mesh |
 | --- | --- | --- | --- | --- |
@@ -111,12 +113,11 @@ A slider at the bottom right with four steps. It sets both how close the camera 
 | Détaillé | 5 (9.8 m) | 4 × tile | 2 × tile | every post |
 | Maximal | 6 (4.9 m) | 4 × tile | 2.5 × tile | every post |
 
-- The choice is kept in `localStorage` (`pyren3d.reliefDetail`) and survives a reload.
-- With nothing stored, the default follows a probe of the WebGL renderer string: software rendering (SwiftShader, llvmpipe) starts on Économe; Intel, phone GPUs and unknown renderers on Équilibré; NVIDIA GeForce / RTX, AMD Radeon RX / Pro and Apple silicon on Détaillé. No default is Maximal.
-- An automatic step is not stored and is lowered one step each time frames average over 45 ms for 3 s. A step the user chose is never lowered; the widget says `Images lentes : baissez le détail.`
-- Levels 5 and 6 are fetched tile by tile only near the camera (at most 10 requests at a time), kept up to 420 tiles, and dropped when the slider goes below them. A fine tile is drawn only when its four siblings are loaded, and a missing or failed tile leaves its GLO-30 parent in place, so lowering the slider or a slow network never opens a hole. A tileset without a `detail` block shows `Pas de MNT 5 m dans ces tuiles` and the two upper steps behave like Équilibré.
+- The viewer stores the preset under `pyren3d.graphicsQuality`. Old `pyren3d.reliefDetail` values 0 and 3 select Économie and Haute. Intermediate values and new visits use Automatique.
+- Automatique starts at Économe for software rendering, Équilibré for integrated or unknown GPUs and Détaillé for discrete GPUs. When frames average over 45 ms for 3 s, it drops one step. The two fixed presets keep their terrain detail.
+- Levels 5 and 6 are fetched tile by tile only near the camera (at most 10 requests at a time), kept up to 420 tiles, and dropped when the quality drops below them. A fine tile is drawn only when its four siblings are loaded, and a missing or failed tile leaves its GLO-30 parent in place, so reducing detail or a slow network never opens a hole. A tileset without a `detail` block uses the Équilibré terrain resolution for both upper steps.
 
-Dev hooks, for screenshots: `window.pyren3dSetReliefDetail(level)` (0 to 3, remembered like a click), `window.pyren3dReliefDetail()` (the current step) and `window.pyren3dReliefInfo()` (JSON: step, deepest level, mesh stride, fine tiles loaded / drawn / wanted / pending / failed, renderer string, GPU class). In a software-rendered browser the default is Économe: call `pyren3dSetReliefDetail(3)` to see level 6.
+Dev hooks, for screenshots: `window.pyren3dSetReliefDetail(level)` (0 to 3, session only), `window.pyren3dReliefDetail()` (the current step) and `window.pyren3dReliefInfo()` (JSON: step, deepest level, mesh stride, fine tiles loaded / drawn / wanted / pending / failed, renderer string, GPU class). In a software-rendered browser the default is Économe: call `pyren3dSetReliefDetail(3)` to see level 6.
 
 ### Re-draping trails and tracks on fine tiles (US-23)
 
@@ -131,7 +132,7 @@ The terrain is draped with the IGN Spain PNOA orthophotos, fetched **at run time
 - Zoom per terrain tile: texels no larger than the tile's mesh spacing nor a screen pixel at its distance, capped at z18 (≈ 0.44 m/px) and at a 6 × 6 grid of WMTS tiles, with hysteresis; zooms drop globally if the visible set would not fit the cache. A loaded coarser parent is drawn while the wanted zoom loads.
 - French side: the olive/khaki placeholder (large flat olive blocks, black border line) is detected per tile and becomes zero coverage, feathered over 16 px; the IGN France photo fills it (below), and the stylised relief shows only where neither service has a photo. Failures retry with back-off (2 s, 8 s, 30 s, then 15 min) and a breaker pauses fetching after 8 failures in a row.
 - Cache: one texture array, 64 MiB (32 MiB on weak GPUs or narrow screens), at most 256 tiles, LRU, never evicting a tile drawn this frame; 6 requests in flight, stale ones aborted.
-- « Habillage » panel (bottom right, above « Détail du relief », desktop only): Crêtes / Photo / Mélange (0–100 % slider) / Relief, **default Crêtes**, kept in `localStorage` (`pyren3d.habillage`). Switching only animates the mix (200 ms), no reload. Labels take a 4 px halo over the photo. Dev hooks: `window.pyren3dSetHabillage(mode, mix?)`, `window.pyren3dHabillage()`, `window.pyren3dOrthoInfo()`.
+- **Style visuel** offers Illustré and Photo. The choice is stored in `pyren3d.habillage`. Obsolete values fall back to Illustré. Switching styles animates the transition over 200 ms. Use `window.pyren3dSetHabillage(mode)` with `cretes` or `photo`, `window.pyren3dHabillage()` and `window.pyren3dOrthoInfo()` for diagnostics.
 
 ## Orthophotos IGN France (US-17b)
 
@@ -147,7 +148,7 @@ North of the border PNOA has only a placeholder; there the terrain takes the IGN
 
 Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks, scree and névés near the ground, placed deterministically per 256 m tile from the orthophoto the terrain shows (classified in 2 m cells), OSM areas and an altitude / slope / aspect model. Details in [`docs/vegetation.md`](docs/vegetation.md).
 
-- Switch « Végétation et rochers » with Densité Léger / Moyen / Complet in the « Habillage » panel, on and Complet by default, stored in `localStorage` (`pyrenees3d.vegetation`, `pyrenees3d.vegetation.densite`). Key **V** (`KeyV`, every mode; not with Ctrl/Alt/Meta nor in a text field).
+- Vegetation follows **Qualité graphique**. The four internal terrain steps use 35 %, 65 %, 100 % and 100 % density respectively.
 - LOD: trees full to 80 m, simplified to 250 m, impostors to 1 500 m (3 000 m when the frame budget holds); Vol × 0.8, Carte × 0.7; dithered fades with hysteresis; nothing at all from 1 500 m above ground. At most 32 draw calls and 45 000 instances; an automatic regulator simplifies (never switches off) when frames get slow.
 - OSM water, glacier, scree, rock, forest and road outlines: `assets/osm-areas.geojson`, loaded with the trails under the same ODbL credit and kept for US-22. Built by `tools/extract_osm_areas.py` (see the doc).
 - Dev hooks: `window.pyren3dVegetationInfo()`, `window.pyren3dSetVegetation(on, densite?)`.
@@ -166,7 +167,7 @@ Choose **Trail** with **2**, or toggle between Vol and Trail with **R** or **G**
 
 ## Météo (US-30)
 
-Live weather from Open-Meteo (CC BY 4.0, free non-commercial tier), or one of five scenarios taken from real hours (« Beau froid », « Chaud », « Vent fort », « Pluie », « Neige »), chosen in the « Météo » block of Habillage (`localStorage` `pyren3d.meteo.choix.v1`; « Du jour » by default). Details in [`docs/meteo.md`](docs/meteo.md).
+Choose live weather from Open-Meteo (CC BY 4.0, free non-commercial tier) or one of nine scenarios in race preparation or free exploration. In a race you can view the conditions. The viewer remembers the choice in `pyren3d.meteo.choix.v1` and defaults to « Du jour ». Details in [`docs/meteo.md`](docs/meteo.md).
 
 - The browser asks `api.open-meteo.com` directly (no key, CORS), one request per 0.1° cell, cached 1 h in `localStorage` (`pyren3d.meteo.cache.v1`), throttled; offline: last cache with its age, else « Beau froid » and a message.
 - Scene: cloud cover dims and greys the US-18 light (the sun stays where the hour puts it), denser haze, rain or snow around the camera, wind in the trees (off at the vegetation regulator's tier 2).
@@ -271,7 +272,7 @@ Speed is `clamp(0.5 × height above ground, 20, 1200)` metres per second. The ca
 
 ### Wildlife and field guide
 
-In **Vol** or **Trail**, keep a nearby animal in view for three observation ticks. **Shift + N** opens the local field guide, also available in **Outils**, **Réglages** and the race menu. During a live realistic run the guide pauses the simulation, resuming only if the runner was moving through simulated time when it opened.
+In **Vol** or **Trail**, keep a nearby animal in view for three observation ticks. **Shift + N** opens the local field guide, also available in **Outils**, **Commandes** and the race menu. During a live realistic run the guide pauses the simulation, resuming only if the runner was moving through simulated time when it opened.
 
 - This is a fictional local population of one brown bear, 50 marmots, 30 Pyrenean chamois, two bearded vultures, 12 griffon vultures, two flocks of sheep (162 animals) and three cattle herds (37 animals). No live tracking. Locations and counts are gameplay choices.
 - The journal keeps counts, first and last 12 encounters per species. Repeat observations of a group require 90 seconds away. The journal, volume and bear position stay in local browser storage. The race summary includes encounter counts.
@@ -300,7 +301,7 @@ Pour tester localement, ouvrir `?mp=local&mp_as=Camille` et `?mp=local&mp_as=Ale
 
 Le monde s’ouvre en **Vol**. Les touches physiques **1** et **2** choisissent respectivement **Vol** ou **Trail**, y compris sur un clavier AZERTY. **G** bascule entre les deux. Les anciennes vues enregistrées Carte et Au sol sont rattachées à Vol et Trail.
 
-- Lancez la visite en cinq étapes à l’accueil ou via « Revoir le guide » dans les Commandes et les Réglages. Utilisez les flèches gauche et droite pour naviguer, Échap pour quitter.
+- Lancez la visite en cinq étapes à l’accueil ou via « Revoir le guide » dans les Commandes. Utilisez les flèches gauche et droite pour naviguer, Échap pour quitter.
 - Recherchez un sommet ou un refuge avec `/`, `Ctrl + K` ou `⌘ K`. En mode Course, ouvrez le menu de l’aperçu pour cadrer le lieu ou quitter le Trail et y voler.
 - En Trail, le sélecteur en haut à gauche permet de passer de Découverte à Course. Les estimations de référence compensent la dérive cardiaque. La VO₂max du profil reste prise en compte.
 

@@ -1,43 +1,34 @@
-//! « Détail du relief » (US-15): the slider, `localStorage`, the WebGL
-//! renderer probe, the CNIG credit, and the `window` hooks used for screenshots.
-//!
-//! What each step means, which default a GPU gets, and what is remembered is
-//! decided in `pyren3d_terrain::relief`. This file only touches the page.
-
+//! Graphics quality controls, WebGL renderer detection and terrain diagnostics.
+use crate::graphics::Quality;
 use std::cell::{Cell, RefCell};
 
-use pyren3d_terrain::{relief_detail, stored_value, RELIEF_LEVELS, RELIEF_STORAGE_KEY};
+use pyren3d_terrain::{RELIEF_LEVELS, RELIEF_STORAGE_KEY};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::{Document, Element, Event, HtmlElement, HtmlInputElement};
+use web_sys::{Document, Element, Event, HtmlInputElement};
 
-thread_local! {
-    /// A step asked for by the slider or by the `window` hook, and whether the
-    /// user made the choice (so it is remembered).
-    static REQUEST: Cell<Option<u8>> = const { Cell::new(None) };
-    static CURRENT: Cell<u8> = const { Cell::new(1) };
-    static INFO_JSON: RefCell<String> = RefCell::new(String::from("{}"));
-    static PAINTED: RefCell<String> = const { RefCell::new(String::new()) };
+pub enum Request {
+    Quality(Quality),
+    Detail(u8),
 }
 
-/// The step asked for since the last frame, if any.
-pub fn take_request() -> Option<u8> {
+const QUALITY_KEY: &str = "pyren3d.graphicsQuality";
+
+thread_local! {
+    static REQUEST: Cell<Option<Request>> = const { Cell::new(None) };
+    static CURRENT: Cell<u8> = const { Cell::new(1) };
+    static INFO_JSON: RefCell<String> = RefCell::new(String::from("{}"));
+}
+
+pub fn take_request() -> Option<Request> {
     REQUEST.with(Cell::take)
 }
 
-/// What the browser remembers, raw.
-pub fn read_stored() -> Option<String> {
-    web_sys::window()?
-        .local_storage()
-        .ok()??
-        .get_item(RELIEF_STORAGE_KEY)
-        .ok()?
-}
-
-pub fn write_stored(level: u8) {
-    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
-        let _ = storage.set_item(RELIEF_STORAGE_KEY, &stored_value(level));
-    }
+pub fn quality() -> Quality {
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    let read = |key| storage.as_ref()?.get_item(key).ok().flatten();
+    let value = read(QUALITY_KEY).or_else(|| read(RELIEF_STORAGE_KEY));
+    Quality::from_key(value.as_deref().unwrap_or_default())
 }
 
 /// The unmasked WebGL renderer string, or an empty one when the browser hides
@@ -72,10 +63,14 @@ pub fn probe_renderer() -> String {
     probe().unwrap_or_default()
 }
 
-/// Hooks the slider and `window.pyren3dSetReliefDetail(level)`.
-pub fn wire(document: &Document, level: u8) {
+pub fn wire(document: &Document, quality: Quality, level: u8) {
     publish_level(level);
-    if let Some(input) = range(document) {
+    if let Some(group) = document.get_element_by_id("graphics-quality") {
+        if let Ok(Some(el)) = group.query_selector(&format!("input[value='{}']", quality.key())) {
+            if let Some(input) = el.dyn_ref::<HtmlInputElement>() {
+                input.set_checked(true);
+            }
+        }
         let change = Closure::<dyn FnMut(Event)>::new(|event: Event| {
             let Some(input) = event
                 .target()
@@ -83,23 +78,15 @@ pub fn wire(document: &Document, level: u8) {
             else {
                 return;
             };
-            if let Ok(index) = input.value().parse::<u8>() {
-                REQUEST.with(|cell| cell.set(Some(index.min(RELIEF_LEVELS.len() as u8 - 1))));
-            }
-        });
-        let _ = input.add_event_listener_with_callback("input", change.as_ref().unchecked_ref());
-        change.forget();
-        // A mouse click should not leave focus on the slider.
-        let release = Closure::<dyn FnMut(Event)>::new(|event: Event| {
-            if let Some(html) = event
-                .target()
-                .and_then(|t| t.dyn_into::<HtmlElement>().ok())
+            let quality = Quality::from_key(&input.value());
+            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
             {
-                let _ = html.blur();
+                let _ = storage.set_item(QUALITY_KEY, quality.key());
             }
+            REQUEST.with(|cell| cell.set(Some(Request::Quality(quality))));
         });
-        let _ = input.add_event_listener_with_callback("change", release.as_ref().unchecked_ref());
-        release.forget();
+        let _ = group.add_event_listener_with_callback("change", change.as_ref().unchecked_ref());
+        change.forget();
     }
     let Some(window) = web_sys::window() else {
         return;
@@ -107,7 +94,7 @@ pub fn wire(document: &Document, level: u8) {
     let set = Closure::<dyn FnMut(f64)>::new(|value: f64| {
         if value.is_finite() {
             let index = value.round().clamp(0.0, (RELIEF_LEVELS.len() - 1) as f64) as u8;
-            REQUEST.with(|cell| cell.set(Some(index)));
+            REQUEST.with(|cell| cell.set(Some(Request::Detail(index))));
         }
     });
     let _ = js_sys::Reflect::set(&window, &"pyren3dSetReliefDetail".into(), set.as_ref());
@@ -120,66 +107,13 @@ pub fn wire(document: &Document, level: u8) {
     info.forget();
 }
 
-fn range(document: &Document) -> Option<HtmlInputElement> {
-    document
-        .get_element_by_id("relief-range")?
-        .dyn_into::<HtmlInputElement>()
-        .ok()
-}
-
 pub fn publish_level(level: u8) {
     CURRENT.with(|cell| cell.set(level));
+    crate::vegetation::follow_level(level);
 }
 
 pub fn publish_info(json: String) {
     INFO_JSON.with(|slot| *slot.borrow_mut() = json);
-}
-
-/// Mirrors the step into the slider, its label and its note, only on change.
-pub fn sync(level: u8, auto: bool, has_fine: bool, note: Option<&str>) {
-    let signature = format!("{level}|{auto}|{has_fine}|{note:?}");
-    let changed = PAINTED.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        if *slot == signature {
-            false
-        } else {
-            *slot = signature;
-            true
-        }
-    });
-    if !changed {
-        return;
-    }
-    publish_level(level);
-    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
-        return;
-    };
-    let step = relief_detail(level);
-    if let Some(input) = range(&document) {
-        if input.value() != level.to_string() {
-            input.set_value(&level.to_string());
-        }
-        let _ = input.set_attribute("aria-valuetext", step.label);
-    }
-    let text = |id: &str, value: &str| {
-        if let Some(el) = document.get_element_by_id(id) {
-            el.set_text_content(Some(value));
-        }
-    };
-    let label = if auto {
-        format!("{} · auto", step.label)
-    } else {
-        step.label.to_string()
-    };
-    text("relief-label", &label);
-    let default_note = if !has_fine {
-        "Pas de MNT 5 m dans ces tuiles"
-    } else if step.max_level > 4 {
-        "MNT 5 m de l’IGN près de la caméra"
-    } else {
-        ""
-    };
-    text("relief-note", note.unwrap_or(default_note));
 }
 
 /// Shows or hides the CNIG credit. `text` comes from `index.json`.

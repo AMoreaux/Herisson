@@ -219,14 +219,11 @@ impl App {
             let start = self
                 .discover_route_start(index)
                 .ok_or("Départ introuvable.")?;
-            let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
-            let line = net.graph.legs_line(&route.legs);
-            if line.len() < 2 {
+            if start.line.len() < 2 {
                 return Err("Choisissez un itinéraire plus long.");
             }
-            self.discover.guide = line;
-            self.discover.focus_dirty = true;
-            self.trail.enter_at = Some(start);
+            self.set_guide(start.line);
+            self.trail.enter_at = Some(start.pose);
             self.switch_mode(CameraMode::Trail);
             self.course_close();
             self.start_descent();
@@ -283,6 +280,7 @@ impl App {
             let graph = &d.net.as_ref().ok_or("Réseau indisponible.")?.graph;
             let (x, y, _) = self
                 .discover_route_start(index)
+                .map(|start| start.pose)
                 .ok_or("Départ introuvable.")?;
             let z = ground_height(&self.layout, &self.heights, x, y)
                 .map(f64::from)

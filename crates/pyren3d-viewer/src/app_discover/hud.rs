@@ -27,11 +27,11 @@ impl App {
                 "rejeu" if !self.trail_tracks().is_empty() => TrailAction::SetSub(SubMode::Replay),
                 "snap" => TrailAction::Key(TrailKey::ToggleSnap),
                 "reset" => TrailAction::ResetStats,
-                "last" => TrailAction::ShowBilan,
-                "choose" | "cancel" => {
-                    self.dest_action(name, "");
+                "stop-walk" if self.trail.sub == SubMode::FreeRun => {
+                    self.trail.free.target = None;
                     return Ok(json!({}));
                 }
+                "last" => TrailAction::ShowBilan,
                 "pause" | "end" | "autoplay" | "manuel" | "gestion" | "mult" => {
                     crate::sortie::push(crate::sortie::SortieAction::Bar(
                         name.into(),
@@ -57,6 +57,7 @@ impl App {
             return Ok(json!({
                 "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
                 "alt":alt, "velocity":self.trail.speed,
+                "walkRemaining":self.trail.walk.remaining(&self.trail.free),
                 "weather":weather, "scene":self.scene_unix_ms()/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             }));
         }
@@ -118,13 +119,19 @@ impl App {
                 Ok(json!({
                     "metrics":self.trail_metrics(),"ready":ready,"fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
-                    "asking":run.setup.gestion==Gestion::Ask,"speed":self.sortie.mult_index,
+                    "canFollow":!run.arrived && (run.auto || self.dest_active() || self.sortie.route.is_some() || self.sortie_active_track().is_some()),
+                    "quick":(free && !ready && !run.arrived).then(|| quick_items(run)),
+                    "asking":run.setup.gestion==Gestion::Ask,"speed":run.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),
                     "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":q.map_or(alt,|p|p.h),
                     "slope":q.map_or(0.,|p|p.slope),"velocity":if self.trail.free.swimming {self.trail.speed} else {q.map_or(0.,|p|p.speed_mps)},
                     "hr":hr,"actual":actual,"weather":conditions,
                     "energy":q.map_or(1.,|p|p.glycogen_frac),"breath":run.rt.state.souffle,
                     "water":water.map_or(0.,|w|w.water_left_l()),"capacity":water.map_or(0.,|w|w.capacity_l()),
+                    "hydrationLimit":water.map(|_|engine.params.hydratation.seuil_deshydratation),
+                    "absorbing":water.map(|w|w.gastric_l),
+                    "fatigue":run.rt.fatigue,
+                    "comfort":run.rt.thermal.as_ref().filter(|t|t.active() && t.last.is_some()).map(|t|t.state().key()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
                 }))
             }
@@ -257,6 +264,65 @@ pub(super) fn forecast_weather(s: &Sortie, start: u32) -> Vec<Value> {
     values
 }
 
+/// Use the same indexes as the full inventory without computing a thermal
+/// forecast for every garment on each HUD refresh.
+fn quick_items(run: &Sortie) -> Value {
+    let rt = &run.rt;
+    let params = rt.engine.params;
+    let water = rt.hydration.as_ref().and_then(|h| {
+        let (index, litres) = h
+            .stock
+            .iter()
+            .flat_map(|c| &c.units)
+            .enumerate()
+            .find(|(_, u)| **u > 1e-9)?;
+        Some(json!({"index":index, "sip":params.hydratation.gorgee_ml.min(litres * 1000.)}))
+    });
+    let stock = &rt.fuel.stock;
+    let food = stock
+        .iter()
+        .enumerate()
+        .find(|(_, f)| f.left > 0)
+        .map(|(index, f)| {
+            let count = stock.iter().map(|s| u64::from(s.left)).sum::<u64>();
+            json!({"index":index, "name":f.nom, "count":count, "g":f.glucides_g})
+        });
+    let mut layers = Vec::new();
+    if let Some(t) = &rt.thermal {
+        let changing = t.events.last().filter(|_| t.changing()).map(|e| e.index);
+        for (index, l) in t.layers.iter().enumerate() {
+            layers.push(json!({
+                "index":index, "type":l.type_couche.key(), "name":l.nom,
+                "worn":l.worn, "changing":changing == Some(index)
+            }));
+        }
+    }
+    json!({
+        "water":water, "food":food, "hasFood":!stock.is_empty(),
+        "layers":layers, "change":params.vetements.changement_s,
+        "gear":gear_items(run), "busy":rt.standing_still()
+    })
+}
+
+fn gear_items(run: &Sortie) -> Vec<Value> {
+    let rt = &run.rt;
+    let mut gear = Vec::new();
+    if let Some(g) = &rt.gear {
+        for k in Item::ALL {
+            let item = g.sac.get(k);
+            if item.emporte {
+                let on = match k {
+                    Item::Crampons => g.equip.crampons,
+                    Item::Batons => g.equip.batons,
+                    Item::Piolet => g.equip.piolet,
+                };
+                gear.push(json!({"hands":rt.hands_required,"usages":item.usages.map(|u|u.text()),"key":k.key(),"label":k.title(),"name":item.nom.as_deref().unwrap_or(k.title()),"worn":on,"g":item.masse_kg*1000.}));
+            }
+        }
+    }
+    gear
+}
+
 /// A live snapshot, not the pre-race pack. Keep the indexes of consumed
 /// portions and empty flasks so a click always targets the same item.
 fn pack(run: &Sortie) -> Value {
@@ -290,20 +356,7 @@ fn pack(run: &Sortie) -> Value {
             layers.push(json!({"index":index,"name":l.nom,"worn":l.worn,"after":after,"shell":l.impermeable,"g":l.masse_g}));
         }
     }
-    let mut gear = Vec::new();
-    if let Some(g) = &rt.gear {
-        for k in Item::ALL {
-            let item = g.sac.get(k);
-            if item.emporte {
-                let on = match k {
-                    Item::Crampons => g.equip.crampons,
-                    Item::Batons => g.equip.batons,
-                    Item::Piolet => g.equip.piolet,
-                };
-                gear.push(json!({"hands":rt.hands_required,"usages":item.usages.map(|u|u.text()),"key":k.key(),"label":k.title(),"name":item.nom.as_deref().unwrap_or(k.title()),"worn":on,"g":item.masse_kg*1000.}));
-            }
-        }
-    }
+    let gear = gear_items(run);
     let mut water = Vec::new();
     if let Some(h) = &rt.hydration {
         for c in &h.stock {

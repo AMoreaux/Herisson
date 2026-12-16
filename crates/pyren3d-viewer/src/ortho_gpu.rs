@@ -555,7 +555,6 @@ impl OrthoGpu {
             self.photo_on_screen || self.french_on_screen,
         ));
         if self.frame_no.is_multiple_of(15) {
-            ortho::sync_stack();
             self.publish(input.now_ms);
         }
     }

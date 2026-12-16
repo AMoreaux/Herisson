@@ -143,19 +143,12 @@ PYREN3D_ORTHO_SAMPLES=/path/to/dir cargo test -p pyren3d-terrain probe_samples_r
   for 15 min. Eight failures in a row pause every fetch for 60 s, so a dead
   WMTS costs a bounded number of requests and the site stays usable.
 
-## « Habillage »
+## « Style visuel »
 
-A glass panel at the bottom right, just above « Détail du relief », same
-width (236 px), desktop only (hidden under 760 px):
-
-- title « Habillage », segmented « Crêtes » / « Photo » / « Mélange » / « Relief », and for
-  « Mélange » only a 0–100 % slider (share of the photo);
-- **Crêtes by default**;
-- the choice is kept in `localStorage` under `pyren3d.habillage`
-  (`cretes`, `photo`, `relief`, or `mix:NN`);
-- changing it never reloads tiles: only the photo weight in the shader moves,
-  animated over 200 ms;
-- **M** switches between Crêtes and Photo. Arrow keys inside the control move between all four modes.
+In **Préférences**, choose **Illustré** (default) or **Photo**. Press **M** or
+use the arrow keys inside the control to switch styles. The browser keeps
+the choice in `pyren3d.habillage` as `cretes` or `photo`. Links using
+`?style=cretes` still open the illustrated view.
 
 In the shader `k = habillage × coverage × fade-in`; the lit relief is mixed
 toward the photo (with a light hillshade relative to flat ground so the shape
@@ -167,10 +160,9 @@ hover and selected labels still drop it. Leader lines get a thin dark edge.
 
 Dev hooks:
 
-- `window.pyren3dSetHabillage(mode, mix?)`: `"photo"`, `"relief"`, `"mix"`
-  (optional share 0–100) or `"mix:NN"`; returns `false` for an unknown mode;
-  remembered like a click.
-- `window.pyren3dHabillage()`: the stored value, e.g. `"photo"` or `"mix:40"`.
+- `window.pyren3dSetHabillage(mode)` accepts `"cretes"` or `"photo"` and returns
+  `false` for an unknown mode. The choice is remembered like a click.
+- `window.pyren3dHabillage()` returns the current style key.
 - `window.pyren3dOrthoInfo()`: JSON counters (`loaded`, `pending`, `failed`,
   `givenUp`, `paused`, `aborted`, `evictions`, `atlasBytes`, `capacity`,
   `wanted`, `bias`, `noDataTiles`, `photoOnScreen`, `factor`, `zooms` histogram

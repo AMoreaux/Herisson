@@ -123,12 +123,15 @@ export function totals({ bag, gear }) {
 export function matches(routes, type, query) {
   const needle = fold(query);
   return routes.filter(
-    (r) => !r.custom && (!type || r.kind === type) && fold(r.name).includes(needle),
+    (r) =>
+      !r.custom &&
+      (!type || r.kind === type) &&
+      (fold(r.name).includes(needle) || (r.catalogueName && fold(r.catalogueName).includes(needle))),
   );
 }
 function frame() {
   return `<header class="rc-head">
-    <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>${document.body.dataset.habillage === "cretes" ? "Atlas des crêtes" : "Nouvelle course"}</small></div></div>
+    <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>${document.body.dataset.habillage === "cretes" ? "Atlas illustré" : "Nouvelle course"}</small></div></div>
     <nav aria-label="Étapes de préparation"></nav>
     <div class="rc-feedback-actions"><button type="button" class="rc-world" data-feedback="preparation" aria-haspopup="dialog">Avis</button>
     ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}</div>
@@ -281,7 +284,8 @@ function planner(root, inventory, exit, featured) {
     query = "",
     data,
     route,
-    preferred = null;
+    preferred = null,
+    featuredLoop;
   let refills = [],
     loaded = false;
   let estimate = {},
@@ -301,6 +305,8 @@ function planner(root, inventory, exit, featured) {
     }
     const opening = !data && featured;
     data = result;
+    featuredLoop = featured?.name ? selectedRoute(data, featured) : undefined;
+    if (featuredLoop) featuredLoop.catalogueName = featured.name;
     filterData();
     const valid = matches(sorted, tab, query);
     // Profile and weather changes update estimates. Never silently replace a chosen course.
@@ -310,9 +316,10 @@ function planner(root, inventory, exit, featured) {
       filterData();
     }
     if (opening || (featured && !custom && !start && !preferred && !route)) {
-      route = selectedRoute(data, featured);
+      route = featuredLoop ?? selectedRoute(data, featured);
       if (route) {
-        step = 1;
+        // The home planner opens on Tracé. Explicit routes go straight to weather.
+        step = location.hash === "#course" ? 0 : 1;
         const scenario = location.hash.split("/")[2];
         if (modes.includes(scenario) && scenario !== mode) {
           mode = scenario;
@@ -353,7 +360,7 @@ function planner(root, inventory, exit, featured) {
     const stat = (i, label, value) =>
       `<div><small>${icon(i)}${label}</small><strong>${value}</strong></div>`;
     find(".rc-stats").innerHTML = route
-      ? `<div class="rc-route-name"><small>${esc(route.type)} · ${route.grade}</small><strong title="${esc(route.name)}">${esc(custom ? route.name : route.dest)}</strong></div>
+      ? `<div class="rc-route-name"><small>${esc(route.type)} · ${route.grade}</small><strong title="${esc(route.name)}">${esc(custom ? route.name : route.catalogueName ?? route.dest)}</strong></div>
      ${stat("trail", "Distance", km(route.m))}${stat("up", "Dénivelé +", fmt(route.up) + " m")}${stat("down", "Dénivelé −", fmt(route.down) + " m")}${stat("logo", "Alt. max", fmt(route.max) + " m")}${stat("watch", route.source === "profile" ? "Estim. 65 %" : "Estim. marche", duration(route.seconds))}`
       : "Sélectionnez un parcours pour afficher son profil.";
   }
@@ -368,7 +375,8 @@ function planner(root, inventory, exit, featured) {
         .map((r) =>
           button(
             "route:" + r.index,
-            `<span class="rc-line"><b>${esc(r.dest)}</b><span class="rc-grade g${r.grade}">${r.grade}</span></span>
+            `${r === featuredLoop && featured.daily ? '<span class="rc-daily">Parcours du jour</span>' : ""}
+       <span class="rc-line"><b>${esc(r.catalogueName ?? r.dest)}</b><span class="rc-grade g${r.grade}">${r.grade}</span></span>
        <small>${esc(r.type)} <i>·</i> ${km(r.m)} <i>·</i> +${fmt(r.up)} m <i>·</i> ${duration(r.seconds)}</small>`,
             `class="rc-route" aria-pressed="${r === route}"`,
           ),
@@ -848,7 +856,7 @@ function planner(root, inventory, exit, featured) {
         ? button(
             "explore",
             "Explorer en 3D",
-            'class="rc-prepare" title="Explorer sans profil avec les flèches du clavier" ' +
+            'class="rc-prepare" title="Explorer sans profil, à la souris ou au clavier" ' +
               (route ? "" : "disabled"),
           )
         : "") +
@@ -1206,6 +1214,7 @@ function wire() {
       location.replace("#" + (target || (launched ? "explorer" : returnPage())));
     }
     featured = null;
+    activeHash = null;
   }
   function backLabel() {
     return location.hash.startsWith("#course/from/") ? "Exploration" : "Itinéraires";
@@ -1237,12 +1246,10 @@ function wire() {
       if (!root.hidden) exit(false);
       return;
     }
-    if (!root.hidden) {
-      if (location.hash === activeHash) return;
-      exit(false);
-    }
+    if (location.hash === activeHash) return;
+    if (!root.hidden) exit(false);
     activeHash = location.hash;
-    featured = document.getElementById("home")?.featured;
+    featured = document.getElementById("home")?.courseForHash?.(activeHash);
     document.body.classList.add("course-mode");
     opened = performance.now();
     root.hidden = false;

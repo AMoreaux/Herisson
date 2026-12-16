@@ -60,6 +60,8 @@ Desktop only (decision 27): no touch, no mobile layout.
 | Multiplier −1 / +1 step | KeyJ / KeyK | Trail · Rejeu |
 | −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu |
 | Back to the start | Home | Trail · Rejeu |
+| Go to a point | Left-click terrain | Trail · Découverte |
+| Stop the approach | Escape, movement keys or Arrêter | Trail · Découverte |
 | Run | KeyW/A/S/D (ZQSD in AZERTY), arrows, Shift | Trail · Découverte |
 | Snapping to trails | KeyI | Trail · Découverte |
 | Intensity −1 / +1 point | KeyJ / KeyK | Trail · Course (US-26) |
@@ -121,6 +123,23 @@ Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
   without message.
 
 ## Snapping to the trails (US-19 ways)
+
+In Découverte, the map lines and highlighted itinerary disappear. Illustré
+keeps only a slight change in the colour of the grass underfoot, fading
+out by 32 m. Photo shows the underlying imagery. Explicit destination
+guidance remains available, and switching to Course restores race guidance.
+
+In Découverte, a left click follows the connected trail network to the
+clicked point. The runner joins and leaves the nearest ways at their exact
+projections. The marker stays on the destination and the distance counts
+the bends. A new click replaces the route. Steering, Escape, an impassable
+slope or a mode change cancels it. Disconnected ways never cause a shortcut.
+Shift accelerates and dragging orbits the camera.
+
+In Course, terrain clicks never pin or change a destination, including
+before starting. Closing the end-of-run report returns to Découverte at
+the final position unless an explicit navigation action was pending.
+Reopening a saved report does not change modes.
 
 In Découverte and manual Course, **I** or the dock switch toggles trail
 guidance. It is enabled by default and remembered locally. Hiding Sentiers

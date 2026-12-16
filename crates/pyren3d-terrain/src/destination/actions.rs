@@ -245,12 +245,6 @@ pub const NO_LAYER_TO_CHANGE: &str = "Aucune couche à changer";
 /// Vêtement without a suggestion: the ▾ list (Mettre / Enlever).
 pub const LAYER_CHOOSE: &str = "arrêt 30\u{202f}s · choisir dans la liste";
 
-/// « 0:18 ».
-fn mss(s: f64) -> String {
-    let s = s.max(0.0).ceil() as u32;
-    format!("{}:{:02}", s / 60, s % 60)
-}
-
 /// « 30 s », « 2 min ».
 fn dur(s: f64) -> String {
     crate::physio::materiel::duration_text(s)
@@ -384,7 +378,13 @@ pub fn rail(input: &RailInput) -> Vec<Button> {
                 } else {
                     1.0
                 });
-                b.state = format!("arrêt {} · reste {}", dur(stop.total_s), mss(stop.left_s));
+                // The live HUD uses this as the single countdown for the current stop.
+                let reason = match key {
+                    Key::Vetement => "Changement de couche",
+                    Key::Ravitailler => "Ravitaillement",
+                    _ => &b.label,
+                };
+                b.state = format!("{reason} · {}", dur(stop.left_s.ceil()));
                 b.amber = false;
                 b.pins_water = false;
             } else if key.stops() && b.state != NOT_IN_SAC {

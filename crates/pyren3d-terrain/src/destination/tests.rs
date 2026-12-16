@@ -1100,7 +1100,7 @@ fn a_layer_from_the_rail_adds_30_s_total_none_moving_greys_the_other_stops() {
     let b = rail(&input);
     let v = button(&b, Key::Vetement);
     assert!(v.progress.is_some_and(|f| (f - 0.4).abs() < 1e-9));
-    assert_eq!(v.state, "arrêt 30\u{a0}s · reste 0:18");
+    assert_eq!(v.state, "Changement de couche · 18\u{a0}s");
     assert_eq!(button(&b, Key::Batons).state, BUSY);
     assert_eq!(button(&b, Key::Ravitailler).state, BUSY);
     assert!(button(&b, Key::Boire).enabled, "Boire stays possible");
@@ -1134,6 +1134,34 @@ fn cancelling_a_stop_keeps_the_state_and_the_time_spent() {
     assert!(!run.rt.standing_still());
     assert_eq!(run.clock_s, 10);
     assert_eq!(run.cancel_stop(), None);
+}
+
+#[test]
+fn stops_name_the_action_and_round_only_the_remaining_time_up() {
+    let mut input = rail_base();
+    input.crampons.carried = true;
+    input.piolet.carried = true;
+    input.batons.on = true;
+    for (key, reason) in [
+        (Key::Vetement, "Changement de couche"),
+        (Key::Crampons, "Crampons · chausser"),
+        (Key::Piolet, "Piolet · sortir"),
+        (Key::Batons, "Bâtons · ranger"),
+        (Key::Ravitailler, "Ravitaillement"),
+    ] {
+        input.stop = Some(StopNow {
+            key,
+            total_s: 30.0,
+            left_s: 14.2,
+        });
+        let buttons = rail(&input);
+        let mut active = buttons.iter().filter(|b| b.progress.is_some());
+        assert_eq!(
+            active.next().unwrap().state,
+            format!("{reason} · 15\u{a0}s")
+        );
+        assert!(active.next().is_none());
+    }
 }
 
 #[test]

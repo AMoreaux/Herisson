@@ -151,8 +151,16 @@ impl App {
     pub(super) fn terrain_under(&self, x: f64, y: f64) -> Option<Vec3d> {
         let pose = pose_of(&self.camera);
         let r = ray_through(pose.heading_deg, pose.pitch_deg, &self.lens(), x, y);
-        intersect_terrain(pose.eye, r, self.sampler(), MAX_RAY_M)
-            .map(|hit| [hit.x, f64::from(hit.ground_m), hit.y])
+        // In Découverte, aim at the actual triangles visible at this quality
+        // level. A small elevation error can move a shallow ray far away.
+        let hit = if self.mode == CameraMode::Trail
+            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
+        {
+            intersect_terrain(pose.eye, r, |a, b| self.trail_surface(a, b), MAX_RAY_M)
+        } else {
+            intersect_terrain(pose.eye, r, self.sampler(), MAX_RAY_M)
+        }?;
+        Some([hit.x, f64::from(hit.ground_m), hit.y])
     }
 
     /// Terrain point at the centre of the screen: the map target, kept

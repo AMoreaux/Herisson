@@ -44,7 +44,7 @@ use pyren3d_terrain::trail_mode::snap::{SnapIndex, SnapStatus, Snapper};
 use pyren3d_terrain::trail_mode::spec::*;
 use pyren3d_terrain::trail_mode::speed::{
     find_start, free_step, free_step_with, wrap_deg, Blocked, FreeRunner, RunKeys, Terrain,
-    GLACIER_MESSAGE,
+    WalkPath, GLACIER_MESSAGE,
 };
 use pyren3d_terrain::{
     ground_height, hex_to_linear_rgba, AreaBounds, CameraMode, DrapedPoint, OsmAreas,
@@ -243,6 +243,7 @@ pub(super) struct TrailModeState {
     /// Last playhead of each track during the session.
     pub(super) session_t: HashMap<String, f64>,
     pub(super) free: FreeRunner,
+    pub(super) walk: WalkPath,
     stats: FreeStats,
     pub(super) physio: Option<Physio>,
     /// Last bilan of the Réaliste (memory only, PO 6.6 A).
@@ -323,6 +324,7 @@ impl TrailModeState {
             },
             session_t: HashMap::new(),
             free: FreeRunner::new(0.0, 0.0, 0.0),
+            walk: WalkPath::default(),
             stats: FreeStats::default(),
             physio: None,
             bilan: None,
@@ -434,6 +436,11 @@ impl App {
     }
 
     fn trail_ground(&self, x: f64, y: f64) -> f64 {
+        self.trail_surface(x, y)
+            .map_or(f64::from(self.elevation_min), f64::from)
+    }
+
+    pub(super) fn trail_surface(&self, x: f64, y: f64) -> Option<f32> {
         drawn_ground(
             &self.layout,
             &self.heights,
@@ -442,7 +449,6 @@ impl App {
             x,
             y,
         )
-        .map_or(f64::from(self.elevation_min), f64::from)
     }
 
     /// The tiles drawn this frame (called after the LOD selection).
@@ -708,6 +714,7 @@ impl App {
 
     /// The mode left the Trail: hide everything, restore the sun.
     pub(super) fn trail_left(&mut self) {
+        self.trail.free.target = None;
         self.clear_guide();
         if self.trail.sub == SubMode::Realistic {
             self.trail_realiste_end();
@@ -875,6 +882,7 @@ impl App {
                 }
                 self.trail_realiste_leave();
                 self.clear_guide();
+                self.trail.free.target = None;
                 self.trail.sub = SubMode::Replay;
                 self.trail_timeline();
                 self.trail.playback.playing = false;
@@ -894,6 +902,7 @@ impl App {
                     self.trail.physio = None;
                 }
                 if sub == SubMode::Realistic {
+                    self.trail.free.target = None;
                     self.clear_guide();
                 }
                 let keep = self.trail.sub.keyboard();
@@ -1097,6 +1106,7 @@ impl App {
     /// Leaving the Réaliste for another sub-mode: the session ends.
     fn trail_realiste_leave(&mut self) {
         if self.trail.sub == SubMode::Realistic {
+            self.clear_guide();
             self.trail_realiste_end();
             self.sortie_left();
             self.sortie.route = None;
@@ -1737,7 +1747,7 @@ impl App {
     }
 
     pub(super) fn trail_look(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        if self.trail_manual() {
+        if self.trail_manual() && self.trail.free.target.is_none() {
             if yaw_deg != 0. {
                 self.trail_turn(f64::from(yaw_deg));
             }
@@ -1784,16 +1794,43 @@ impl App {
         self.trail.camera.north(heading);
     }
 
-    /// A click on the terrain: in Rejeu, on the active track jumps the
-    /// playhead to the nearest point; elsewhere it recentres the camera.
+    /// Only Découverte moves to a click. Rejeu keeps its seek gesture.
     pub(super) fn trail_click(&mut self, x: f32, y: f32) {
-        if self.trail.sub == SubMode::Replay {
+        if self.trail.sub == SubMode::FreeRun {
+            let Some([east, _, north]) = self.terrain_under(f64::from(x), f64::from(y)) else {
+                ui::show_pill("Clique sur le terrain pour avancer", 2., false, now_s());
+                return;
+            };
+            self.trail_walk_to([east, north]);
+            return;
+        } else if self.trail.sub == SubMode::Replay {
             if let Some(d) = self.trail_pick_active(x, y) {
                 self.trail_seek_distance(d);
                 return;
             }
         }
         self.trail.camera.recentre();
+    }
+
+    pub(super) fn trail_walk_to(&mut self, goal: [f64; 2]) {
+        if self.mode != CameraMode::Trail || self.trail.sub != SubMode::FreeRun {
+            return;
+        }
+        let line = match self.discovery_path(goal) {
+            Ok(line) => line,
+            Err(reason) => {
+                self.trail.free.target = None;
+                ui::show_pill(reason, 3., false, now_s());
+                return;
+            }
+        };
+        self.trail.snapper.release();
+        // Start the turn from the current view, even after a camera orbit.
+        let camera = &mut self.trail.camera;
+        camera.heading = wrap_deg(camera.heading + camera.yaw_offset);
+        camera.yaw_offset = 0.;
+        camera.recentre();
+        self.trail.walk.start(&mut self.trail.free, line);
     }
 
     fn trail_pick_active(&self, x: f32, y: f32) -> Option<f64> {
@@ -2270,6 +2307,9 @@ impl App {
         );
         // A turn also takes control back from autoplay, without a side step.
         let manual_input = yaw != 0. || keys.forward || keys.back || keys.left || keys.right;
+        if manual_input {
+            self.trail.free.target = None;
+        }
         if realistic && self.sortie_autoplay_frame(dt, manual_input) {
             self.trail.snapper.release();
             return;
@@ -2289,22 +2329,22 @@ impl App {
                 };
             }
         }
-        // Simulated steps of the dev-only drive hook; 1 otherwise.
-        let substeps = match &self.trail.drive {
-            Some(d) if realistic => d.time_scale,
-            _ => 1,
-        };
-        let driving = self.trail.drive.is_some();
-        let mut step = 0.0;
-        for _ in 0..substeps {
-            step += self.trail_free_substep(keys, realistic, dt);
-            if driving && self.trail.drive.is_none() {
-                break;
+        let (step, elapsed) = if realistic {
+            // The test drive repeats complete frames, including the model.
+            let drive = self.trail.drive.as_ref().map(|d| d.time_scale);
+            let mut total = (0., 0.);
+            for _ in 0..drive.unwrap_or(1) {
+                let (distance, seconds) = self.sortie_manual_frame(dt, keys);
+                total.0 += distance;
+                total.1 += seconds;
+                if drive.is_some() && self.trail.drive.is_none() {
+                    break;
+                }
             }
-        }
-        if realistic {
-            self.sortie_manual_steps(dt * f64::from(substeps), driving, keys);
-        }
+            total
+        } else {
+            (self.trail_free_substep(keys, false, dt), dt)
+        };
         let free = self.trail.free;
         let h = self.trail.feet[1];
         let paused = self
@@ -2318,7 +2358,7 @@ impl App {
             if free.swimming || self.trail.stats.distance == 0. {
                 self.trail.stats.low = None;
             }
-            self.trail.stats.push(step, h, dt * f64::from(substeps));
+            self.trail.stats.push(step, h, elapsed);
         }
         let now = now_s();
         let blocked = free.blocked.map(Blocked::key);
@@ -2346,7 +2386,7 @@ impl App {
             self.trail.snapper.release();
         }
         let guidance = match &self.trail.snap_index {
-            _ if swimming => None,
+            _ if swimming || self.trail.free.target.is_some() => None,
             Some((_, index)) => self
                 .trail
                 .snapper
@@ -2374,6 +2414,9 @@ impl App {
         };
         let mut free = self.trail.free;
         let step = match self.trail.physio.as_mut().filter(|_| realistic) {
+            None if !realistic && free.target.is_some() => {
+                self.trail.walk.advance(&mut free, keys, dt, &world)
+            }
             None => free_step(&mut free, keys, course, guide, dt, &world),
             Some(physio) => {
                 // Réaliste: the speed of the model at the effort of the
@@ -2533,7 +2576,7 @@ impl App {
                 self.gear.frame_us = (super::now_ms() - t_gear) * 1_000.0;
                 // US-32: the position integrates every frame (ZQSD stays
                 // reactive); the model advances at 1 Hz in the run's step
-                // (`sortie_manual_steps`), fed with what moved meanwhile.
+                // (`sortie_manual_tick`), fed with what moved meanwhile.
                 let _ = tech;
                 physio.pending_m += step;
                 physio.boost |= boost && step > 0.0;
@@ -2699,9 +2742,7 @@ impl App {
         };
         self.gpu.write_runner(&uniform);
         self.gpu.runner.visible = self.gpu.runner.loaded();
-        self.gpu.runner.shadow_on = shadow > 0.01
-            && light.casts_shadows
-            && !(crate::ortho::illustrated() && !self.discover.guide.is_empty());
+        self.gpu.runner.shadow_on = shadow > 0.01 && light.casts_shadows;
     }
 
     /// Played part of the active track at full opacity, the rest at 50 %.
@@ -3063,6 +3104,7 @@ impl App {
             "ended": st.playback.ended,
             "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
             "swimming": st.sub.keyboard() && st.free.swimming,
+            "target": st.free.target,
             "speedMps": st.speed,
             "slopeDeg": st.slope,
             "courseHeading": st.free.course_deg,

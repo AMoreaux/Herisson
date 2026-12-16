@@ -290,7 +290,9 @@ impl App {
             return;
         }
         self.trail_state.hover_view = view_proj;
-        let at = trails::pointer().filter(|_| !self.dragging && self.trail_state.shown());
+        let at = trails::pointer().filter(|_| {
+            !self.dragging && self.trail.free.target.is_none() && self.trail_state.shown()
+        });
         let hover = at.and_then(|(x, y)| {
             if self.pick_track(x, y).is_some() {
                 return None;

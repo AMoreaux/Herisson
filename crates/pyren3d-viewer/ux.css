@@ -110,7 +110,7 @@ html[data-reglages="open"] {
   --ux-drawer-w: 284px;
 }
 
-#reglages-toggle {
+#reglages-toggle, :where(#weather-toggle) {
   position: fixed;
   right: 16px;
   bottom: calc(var(--credits-h, 36px) + 16px);
@@ -131,15 +131,16 @@ html[data-reglages="open"] {
   cursor: pointer;
 }
 
-#reglages-toggle:hover {
+#reglages-toggle:hover, #weather-toggle:hover {
   background: rgba(14, 20, 30, 0.78);
 }
 
-#reglages-toggle[aria-expanded="true"] {
+#reglages-toggle[aria-expanded="true"], body:has(#explore-weather:popover-open) #weather-toggle {
   border-color: rgba(255, 122, 61, 0.6);
 }
 
 #reglages-toggle:focus-visible,
+#weather-toggle:focus-visible,
 #reglages-drawer button:focus-visible,
 #reglages-drawer input:focus-visible {
   outline: 2px solid #ff7a3d;
@@ -214,29 +215,6 @@ html[data-reglages="open"] {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-}
-
-/* The former bottom-right stack, flat sections of the drawer. */
-#reglages-drawer #habillage,
-#reglages-drawer #relief-detail {
-  position: static;
-  width: auto;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-#reglages-drawer #relief-detail {
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* « Végétation affichée / masquée » (V), above the pill. */
-#veg-announce {
-  right: calc(16px + var(--ux-drawer-w));
-  bottom: calc(var(--credits-h, 36px) + 56px);
 }
 
 /* The right-anchored cards follow the drawer; the weather pill stays in
@@ -695,12 +673,3 @@ body[data-hud="off"] #profil-pill {
 }
 @keyframes tour-pulse { 50% { opacity: .65; } }
 .tour-replay { margin: 10px 0; }
-
-
-#graphics-advanced { padding: 14px 0; font-size: 13px; }
-#graphics-advanced summary { cursor: pointer; font-weight: 600; }
-#graphics-advanced p { line-height: 1.4; }
-#reglages-drawer:not(:has(#graphics-advanced[open])) #habillage-modes :is([data-mode="mix"], [data-mode="relief"]):not([aria-checked="true"]) {
-  display: none;
-}
-#habillage-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
