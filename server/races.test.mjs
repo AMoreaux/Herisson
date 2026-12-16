@@ -192,3 +192,45 @@ test("supporters can cheer without a bib but cannot drive or see live tactics", 
   assert.doesNotMatch(JSON.stringify(recap), /owner|sender|ability|bpm|reserve|vo2/);
   await assert.rejects(send("cheer", 3, { bib: 2 }));
 });
+
+test("the scheduler advances empty screens, shares a frame and resumes from SQLite", async (t) => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "aneto-tick-"));
+  const file = pathJoin(dir, "race.db");
+  let time = 0;
+  let store = races(file, () => time);
+  t.after(() => {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const { id } = await store.request({ op: "create", name: "Ana", mode: "strategie", plan, start }, "a");
+  await store.request({ op: "join", name: "Max", plan, id }, "b");
+  await store.tick();
+  store.close();
+  store = races(file, () => time);
+  time = start + 6000;
+  await Promise.all([store.tick(), store.tick()]);
+  time += 2000;
+  const read = (uid) => store.request({ op: "read", id }, uid);
+  const a = await read("a"),
+    b = await read("b");
+  assert.equal(a.now, start + 6000);
+  assert.equal(a.now, b.now);
+  assert.equal(a.serverNow, time);
+  assert.equal(a.rows.find((p) => p.me).bib, 1);
+  assert.equal(b.rows.find((p) => p.me).bib, 2);
+  assert.doesNotMatch(JSON.stringify(await read("c")), /plan|bpm|ability|water|commands/);
+  const changed = await store.request({ op: "act", revision: 0, action: "pace", value: 82, id }, "a");
+  assert.equal(changed.me.state.time, 8);
+  assert.equal((await read("a")).me.state.pace, 82);
+  assert.equal((await read("b")).me.state.pace, plan.climb);
+  time += 9000;
+  assert.equal((await read("b")).me.state.time, 17);
+  time = start + 43200000;
+  await store.tick();
+  store.close();
+  store = races(file, () => time);
+  const end = await read("b");
+  assert.equal(end.phase, "finished");
+  await store.tick();
+  assert.equal((await read("b")).version, end.version);
+});

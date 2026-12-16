@@ -119,12 +119,12 @@ function worker() {
   };
 }
 
-function standings(room, player) {
+function standings(room) {
   const order = { finished: 0, running: 1, out: 2 };
   const rows = room.players.map(({ name, state }, i) => ({
     bib: i + 1,
     name,
-    me: room.players[i] === player,
+    me: false,
     status: state?.status || "waiting",
     m: state?.m ?? 0,
     time: state?.time ?? 0,
@@ -156,8 +156,15 @@ function localJournal(path) {
     "CREATE TABLE IF NOT EXISTS races (id TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL)",
   );
   const read = db.prepare("SELECT data FROM races WHERE id=? AND expires>?");
-  const write = db.prepare("INSERT OR REPLACE INTO races VALUES (?,?,?)");
+  const write = db.prepare(`INSERT INTO races VALUES (?,?,?) ON CONFLICT(id) DO UPDATE
+    SET data=excluded.data WHERE coalesce(json_extract(races.data, '$.version'), 1)=?`);
+  const active = db.prepare(`SELECT 1 FROM races WHERE id=? AND
+    coalesce(json_extract(data,'$.version'),1)=? AND json_extract(data,'$.closed') IS NULL`);
   const clean = db.prepare("DELETE FROM races WHERE expires<=?");
+  // Rebuild the schedule from the durable journal after a local restart.
+  const due = db.prepare(`SELECT data FROM races WHERE expires > ?
+    AND json_extract(data, '$.start') <= ? AND json_extract(data, '$.closed') IS NULL`);
+  const frames = new Map();
   let nextClean = 0;
   return {
     load(id, now) {
@@ -166,10 +173,29 @@ function localJournal(path) {
         nextClean = now + 3600000;
       }
       const row = read.get(id, now);
-      return row && { room: JSON.parse(row.data) };
+      if (!row) return;
+      const room = JSON.parse(row.data);
+      return { room, version: room.version ?? 1, frame: frames.get(id) };
     },
-    save(room) {
-      write.run(room.id, room.start + 30 * 86400000, JSON.stringify(room));
+    claim(now) {
+      return due.all(now, now).map(({ data }) => {
+        const room = JSON.parse(data);
+        return { room, version: room.version ?? 1 };
+      });
+    },
+    publish(batch) {
+      for (const frame of batch) {
+        const { id, version } = frame.shared;
+        if (active.get(id, version)) frames.set(id, frame);
+      }
+    },
+    save(room, version, frame) {
+      room.version = version + 1;
+      room.closed = ["cancelled", "finished"].includes(frame.shared.phase) || undefined;
+      if (!write.run(room.id, room.start + 30 * 86400000, JSON.stringify(room), version).changes)
+        return false;
+      if (frame.shared.phase === "live") frames.set(room.id, frame);
+      else frames.delete(room.id);
       return true;
     },
     close() {
@@ -180,10 +206,31 @@ function localJournal(path) {
 
 export function races(path, clock = Date.now, journal = localJournal(path)) {
   const engine = worker();
-  async function handle(body, uid, verified, owner, retry = 0) {
+  // Only the child process needs global serialization. Never hold it while
+  // waiting on the journal or delivering a batch to Supabase.
+  let engineReady = Promise.resolve();
+  function simulate(player, elapsed) {
+    const job = engineReady.then(() => engine.simulate(player, elapsed));
+    engineReady = job.then(
+      () => {},
+      () => {},
+    );
+    return job;
+  }
+  // Separate the public leaderboard from the private bib at the last boundary.
+  function project({ shared, personal }, key) {
+    const own = personal[key];
+    return {
+      ...shared,
+      rows: shared.rows.map((row) => ({ ...row, me: row.bib === own?.bib })),
+      me: own?.me,
+      stream: journal.realtime ? "aneto:" + shared.id + (own ? ":" + key : "") : undefined,
+    };
+  }
+  async function handle(body, uid, verified, owner, retry = 0, claimed) {
     const now = clock();
     check(body && typeof body === "object");
-    check(owner || (typeof uid === "string" && uid.length > 0), "Compte requis.");
+    check(claimed || owner || (typeof uid === "string" && uid.length > 0), "Compte requis.");
     const { op } = body;
     check(["create", "join", "read", "prepare", "act", "cheer"].includes(op));
     let room,
@@ -198,9 +245,20 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       room = { evolving: true, id: random(), start: body.start, mode: body.mode, players: [] };
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
-      const row = await journal.load(body.id, now);
+      const row = claimed ?? (await journal.load(body.id, now, op === "read"));
       check(row, "Compétition inconnue ou expirée.");
-      ({ room, version } = row);
+      ({ room, version = 0 } = row);
+      const cached = row.frame?.shared;
+      if (
+        !claimed &&
+        op === "read" &&
+        cached?.phase === "live" &&
+        cached.version === version &&
+        now >= cached.now &&
+        now - cached.now < 8000
+      ) {
+        return { ...project(row.frame, owner || digest(room.id + ":" + uid)), serverNow: now };
+      }
     }
     const key = owner || digest(room.id + ":" + uid);
     const before = now < room.start;
@@ -254,11 +312,12 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       }
     }
     let phase = before ? "waiting" : room.players.length < 2 ? "cancelled" : "live";
-    // No background timers needed. Catch up to the exact server second on demand.
+    // A missed tick never loses time. Actions always use the current server second.
     if (phase === "live") {
+      const alreadyFinished = room.players.every((p) => p.state);
       for (const player of room.players) {
         if (player.state) continue;
-        player.state = await engine.simulate(player, elapsed);
+        player.state = await simulate(player, elapsed);
         check(!player.state.error, player.state.error);
         if (player.state.status !== "running") {
           dirty = true;
@@ -267,13 +326,14 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         }
       }
       if (room.players.every((p) => p.state.status !== "running")) phase = "finished";
+      if (claimed && alreadyFinished) dirty = true;
     }
-    if (phase === "cancelled" && room.players[0].ability) {
+    if (phase === "cancelled" && (claimed || room.players[0].ability)) {
       delete room.players[0].ability;
       dirty = true;
     }
     if (op === "cheer") check(phase === "live", "Course terminée.");
-    const rows = standings(room, me);
+    const rows = standings(room);
     const feed = moments(room.players, room.cheers);
     if (phase === "finished") {
       for (const row of rows) {
@@ -289,7 +349,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         };
       }
     }
-    const result = {
+    const shared = {
+      version: version + Number(dirty),
       id: room.id,
       feed,
       evolving: !!room.evolving,
@@ -298,36 +359,76 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       phase,
       now,
       rows,
-      me: me && {
-        plan: me.plan,
-        state: me.state && { ...me.state, trace: undefined },
-        revision: before ? me.revision || 0 : me.commands.length,
-      },
     };
+    const personal = Object.fromEntries(
+      room.players.map((p, i) => [
+        p.owner,
+        {
+          bib: i + 1,
+          me: {
+            plan: p.plan,
+            state: p.state && { ...p.state, trace: undefined },
+            revision: before ? p.revision || 0 : p.commands.length,
+          },
+        },
+      ]),
+    );
+    const frame = { shared, personal };
     if (dirty) {
       // Only terminal states are saved. A read cannot rewind a live runner.
       for (const p of room.players) if (p.state?.status === "running") delete p.state;
       // Two warm instances can see the same version. Re-read the winner
       // before rechecking bib capacity, consent and decision revisions.
-      if (!(await journal.save(room, version))) {
+      if (!(await journal.save(room, version, frame))) {
+        if (claimed) return; // a newer decision already published its own frame
         check(retry < 4, "Course très sollicitée. Réessaie.");
         return handle(body, uid, verified, owner, retry + 1);
       }
     }
-    return result;
+    if (claimed) return dirty ? undefined : frame;
+    return project(frame, key);
   }
-  // Serialize all read-modify-write cycles, including simultaneous last-bib joins.
-  let tail = Promise.resolve();
+  // Serialize mutations per room. Database leases and versions cover other hosts.
+  const queues = new Map();
+  let ticking;
+  function enqueue(id, fn) {
+    const job = (queues.get(id) ?? Promise.resolve()).then(fn);
+    const cleanup = () => {
+      if (queues.get(id) === tail) queues.delete(id);
+    };
+    const tail = job.then(cleanup, cleanup);
+    queues.set(id, tail);
+    return job;
+  }
+  async function advance() {
+    const batch = await journal.claim(clock());
+    const frames = [];
+    let failed = false;
+    for (const row of batch) {
+      const id = row.room.id;
+      try {
+        const frame = await enqueue(id, () => handle({ op: "read", id }, null, null, null, 0, row));
+        if (frame) frames.push(frame);
+      } catch {
+        failed = true; // let this lease expire without blocking other rooms
+      }
+    }
+    if (frames.length) await journal.publish(frames);
+    if (failed) throw Error("Simulation incomplète");
+  }
   return {
+    tick() {
+      if (journal.realtime) return advance(); // each invocation claims a distinct batch
+      ticking ??= advance().finally(() => {
+        ticking = undefined;
+      });
+      return ticking;
+    },
     request(body, uid, verified) {
-      const job = tail.then(() => handle(body, uid, verified));
-      tail = job.catch(() => {});
-      return job;
+      return enqueue(body?.id, () => handle(body, uid, verified));
     },
     readForOwner(id, owner) {
-      const job = tail.then(() => handle({ op: "read", id }, null, null, owner));
-      tail = job.catch(() => {});
-      return job;
+      return enqueue(id, () => handle({ op: "read", id }, null, null, owner));
     },
     close() {
       engine.close();

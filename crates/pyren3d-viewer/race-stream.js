@@ -1,0 +1,62 @@
+// One private subscription per screen. A spectator receives only shared
+// fields. A runner receives the same snapshot with their own bib and kit.
+export function raceStream(client, receive, refresh, status) {
+  let topic,
+    channel,
+    connected = false;
+  function close() {
+    topic = undefined;
+    connected = false;
+    const previous = channel;
+    channel = undefined;
+    if (previous) client.removeChannel(previous).catch(() => {});
+  }
+  function follow(race) {
+    const next = ["waiting", "live"].includes(race.phase) ? race.stream : undefined;
+    if (next === topic) return;
+    close();
+    if (!client || !next) return;
+    topic = next;
+    try {
+      const current = client.channel(topic, { config: { private: true } });
+      channel = current;
+      current
+        .on("broadcast", { event: "frame" }, ({ payload }) => {
+          if (channel !== current || payload?.id !== race.id) return;
+          if (payload.refresh) return refresh();
+          if (!Array.isArray(payload.rows) || !!race.me !== !!payload.me) return;
+          receive({
+            ...payload,
+            stream: next,
+            rows: payload.rows.map((row) => ({ ...row, me: row.bib === payload.bib })),
+          });
+        })
+        .subscribe((state) => {
+          if (current !== channel) return;
+          connected = state === "SUBSCRIBED";
+          status();
+          // Cover the window between the HTTP snapshot and the socket joining,
+          // including a reconnect after a sleeping phone missed the finish.
+          if (connected) refresh();
+        });
+    } catch {
+      close();
+    }
+  }
+  return { follow, close, connected: () => connected };
+}
+
+export function newer(previous, next) {
+  if (!previous) return true;
+  if (previous.id !== next.id) return false;
+  if (previous.version !== next.version) return next.version > previous.version;
+  if (next.now !== previous.now) return next.now > previous.now;
+  return !!next.me && !previous.me;
+}
+
+export function refreshDelay(r, connected, failed, age) {
+  if (failed) return 4500;
+  if (r?.phase === "waiting") return Math.max(300, Math.min(connected ? 60000 : 6000, r.start - r.now - age));
+  // Healthy streams reset the watchdog on every new frame.
+  return connected ? Math.max(2000, 10000 - age) : 6000;
+}
