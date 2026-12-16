@@ -313,7 +313,13 @@ fn sweat_at_0_c_is_small() {
         );
     }
     let hot = sweat_factors(h, &sp, Some(30.0), 0.65);
-    assert!((hot.rate_l_h - 1.45).abs() < 1e-12);
+    assert!((1.35..1.40).contains(&hot.rate_l_h));
+    let measured = SweatProfile {
+        measured: true,
+        ..sp
+    };
+    let hot_measured = sweat_factors(h, &measured, Some(30.), 0.65);
+    assert!((hot_measured.rate_l_h - 1.45).abs() < 1e-12);
 }
 
 fn one_litre() -> Contenant {

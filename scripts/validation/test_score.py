@@ -1,5 +1,6 @@
 """Integrity checks and negative controls for the GitHub gate."""
 import unittest
+import physiology
 from score import read, report, scores
 
 
@@ -8,6 +9,19 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_lab_protocols(self):
+        cohorts = read("malaga.json")
+        self.assertEqual([cohorts[k]["people"] for k in ("dev", "test")], [422, 238])
+        result = {k: v[2] for k, v in physiology.PROTOCOLS.items()}
+        result["hr"] = [b["hr"] for key in ("dev", "test") for b in cohorts[key]["bands"]]
+        self.assertFalse(physiology.evaluate(result, cohorts)[1])
+        for key in result:
+            broken = {**result, key: [0.] * len(result[key])}
+            self.assertTrue(physiology.evaluate(broken, cohorts)[1], key)
+        for bad in ([float("nan")], []):
+            with self.assertRaises(ValueError):
+                physiology.evaluate({**result, "blend": bad}, cohorts)
 
     def test_population(self):
         cohorts = self.course["cohorts"]

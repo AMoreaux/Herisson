@@ -1434,7 +1434,16 @@ mod tests {
             last = fed.state.glycogen_g;
         }
         let gain = fed.state.glycogen_g - plain.state.glycogen_g;
-        assert!(gain > 100.0, "2 h at Z2 with 125 g eaten: {gain}");
+        assert!(
+            (80.0..95.0).contains(&gain),
+            "2 h at Z2 with 125 g eaten: {gain}"
+        );
+        assert!(fed.state.dietary.available_g > 25.);
+        assert!(
+            (fed.state.dietary.available_g + fed.state.dietary.oxidized_g - fed.fuel.absorbed_g)
+                .abs()
+                < 1e-6
+        );
         assert!(
             gain <= fed.fuel.absorbed_g + 1e-6,
             "spared at most absorbed"

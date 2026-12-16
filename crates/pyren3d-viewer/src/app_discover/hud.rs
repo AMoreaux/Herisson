@@ -305,15 +305,16 @@ fn explain(run: &Sortie) -> Value {
         Limit::LowReserve => "Réserves basses",
         Limit::Dehydration => "Déficit hydrique",
     });
-    let heat = r.thermal_hr_bpm.min(a.hr_max - steady);
+    let heat = r.thermal_hr_bpm.min(a.hr_max - steady - r.exercise_hr_bpm);
     json!({
         "load":load,"fatigue":rt.fatigue,"hr":r.hr,"effort":effort(run,r.hr),
         "rest":a.hr_rest,"max":a.hr_max,"limit":limit,
         "cap":r.vo2r-load.demand().vo2r,
         "drift":(steady-r.hr_model)/reserve,
+        "exercise":r.exercise_hr_bpm/reserve,
         "heat":heat/reserve,
         "personal":r.personal_hr_bpm/reserve,
-        "transition":(r.hr_target-steady-heat-r.personal_hr_bpm)/reserve,
+        "transition":(r.hr_target-steady-r.exercise_hr_bpm-heat-r.personal_hr_bpm)/reserve,
         "lag":(r.hr-r.hr_target)/reserve,
         "speed":run.samples.last().map_or(r.speed_mps,|s|s.speed_mps)*3.6,
         "metabolic":r.vo2r,"sustainable":r.sustainable,

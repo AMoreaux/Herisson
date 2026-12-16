@@ -624,7 +624,9 @@ impl DietaryFuel {
         if dt <= 0. {
             return 0.;
         }
-        const TAU_S: f64 = 480.;
+        // Shared effective lag for uptake into working muscle. See
+        // scripts/validation for the two running tracer protocols.
+        const TAU_S: f64 = 50. * 60.;
         const MAX_SHARE: f64 = 0.70;
         // Exact solution with a constant inflow over this interval.
         let release = -(-dt / TAU_S).exp_m1();
@@ -695,6 +697,7 @@ pub struct Readout {
     /// HRrest when standing), at most HRmax.
     pub hr_target: f64,
     pub personal_hr_bpm: f64,
+    pub exercise_hr_bpm: f64,
     /// Passe réalisme: direct heat effect in the target, bpm.
     pub thermal_hr_bpm: f64,
     pub drift: f64,
@@ -984,6 +987,19 @@ impl Engine {
         };
         let d = base_drift * mods.drift_scale.unwrap_or(1.0);
         let (hr_model, hr_steady) = self.hr(f, d);
+        // Conditional treadmill response above a linear reserve model.
+        // Personal offsets were fitted against that linear model and replace
+        // this population prior. Taper at both ends, including stopped gait.
+        let exercise_hr_bpm = if at.moving
+            && mods.continuous_gait
+            && !mods.swimming
+            && mods.personal.bounded().hr == 0.
+        {
+            ((70. - a.hr_rest).clamp(0., 12.) * (f / 0.45).clamp(0., 1.) * (1. - f).clamp(0., 1.))
+                .min(a.hr_max - hr_steady)
+        } else {
+            0.
+        };
         // Passe réalisme: the target (heat, terrain) and the kinetics.
         let k = &p.fc_cinetique;
         let (thermal, hr_target, personal_hr_bpm) = if at.moving {
@@ -992,7 +1008,7 @@ impl Engine {
                 .min(p.fc_chaleur.plafond_bpm);
             let terrain = (k.terrain_bpm_par_pente * (at.slope - state.slope_mean))
                 .clamp(-k.terrain_max_bpm, k.terrain_max_bpm);
-            let base = (hr_steady + thermal + terrain).clamp(a.hr_rest, a.hr_max);
+            let base = (hr_steady + exercise_hr_bpm + thermal + terrain).clamp(a.hr_rest, a.hr_max);
             let bias = if mods.continuous_gait && !mods.swimming {
                 mods.personal.bounded().hr
                     * (f / 0.45).clamp(0., 1.)
@@ -1026,6 +1042,7 @@ impl Engine {
             hr,
             hr_target,
             personal_hr_bpm,
+            exercise_hr_bpm,
             thermal_hr_bpm: thermal,
             drift: d,
             zone: self.cardiac_zone(hr),
@@ -1338,6 +1355,27 @@ pub(crate) mod tests {
 
     /// HR at mid-Z2: 50 + 0,65 × 140 = 141 bpm (the target, then the
     /// displayed HR once settled), zone 2.
+    #[test]
+    fn population_pulse_preserves_personal_and_resting_hr() {
+        let e = Engine::new(athlete());
+        let s = e.start();
+        let mut m = Modifiers {
+            continuous_gait: true,
+            ..Default::default()
+        };
+        let check =
+            |m: &Modifiers, moving| e.instant(&s, Effort { vo2r: 0.55 }, flat(0., moving), m);
+        assert!(check(&m, true).exercise_hr_bpm > 0.);
+        assert_eq!(check(&m, false).hr_target, e.athlete.hr_rest);
+        m.swimming = true;
+        assert_eq!(check(&m, true).exercise_hr_bpm, 0.);
+        m.swimming = false;
+        m.personal.hr = 3.;
+        let r = check(&m, true);
+        assert_eq!(r.exercise_hr_bpm, 0.);
+        assert!((r.hr_target - r.hr_model - 3.).abs() < 1e-8);
+    }
+
     #[test]
     fn hr_by_reserve_equivalence() {
         let e = Engine::new(athlete());

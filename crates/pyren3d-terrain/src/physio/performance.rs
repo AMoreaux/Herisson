@@ -306,17 +306,14 @@ impl Realiste {
             .apparent_c
             .or_else(|| self.thermal.as_ref()?.weather.map(|w| w.t_c));
         let heat = super::model::thermal_hr_bpm(p, temp, false) / p.fc_chaleur.plafond_bpm.max(1.);
-        let clothing = match self.thermal.as_ref().map(|t| t.state()).unwrap_or_default() {
+        let state = self.thermal.as_ref().map(|t| t.state()).unwrap_or_default();
+        let clothing = match state {
             ThermalState::Confort => 0.,
             ThermalState::Froid => 0.65,
             ThermalState::Chaud => 0.55 + 0.45 * f,
         };
         let stress = clothing.max(heat * (0.50 + 0.50 * f));
-        let stress = if self
-            .thermal
-            .as_ref()
-            .is_some_and(|t| t.state() == ThermalState::Froid)
-        {
+        let stress = if state == ThermalState::Froid {
             stress
         } else {
             stress * (1. - 0.30 * b(skills.heat))
@@ -376,7 +373,14 @@ impl Realiste {
             180.,
             420.,
         );
-        update(&mut q.thermal, stress, 900., 540.);
+        // Hot treadmill trials show a modest initial slowdown. Heat
+        // continues to accumulate over long runs. Keep cold kinetics.
+        let onset = if heat > 0. && state != ThermalState::Froid {
+            2100.
+        } else {
+            900.
+        };
+        update(&mut q.thermal, stress, onset, 540.);
     }
 }
 
@@ -432,7 +436,11 @@ mod tests {
                     }
                     _ => panic!("missing scenario"),
                 }
-                let seconds = if key == "recovery" { 90 } else { 600 };
+                let seconds = match key {
+                    "recovery" => 90,
+                    "heat" => 900,
+                    _ => 600,
+                };
                 for _ in 0..seconds {
                     r.step(step);
                 }
