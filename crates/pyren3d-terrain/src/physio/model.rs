@@ -223,8 +223,10 @@ pub fn speed_for_power_fatigued(
 
 // A bounded hypothesis for the preferred transition, with a lower
 // speed uphill. The animation keeps its state within the same band.
-fn gait_band(p: &Params, slope: f64) -> (f64, f64) {
-    let centre = p.gait.walk_max_mps * (1. - 0.35 * (slope / 0.30).clamp(0., 1.));
+fn gait_band(p: &Params, slope: f64, mods: &Modifiers) -> (f64, f64) {
+    let uphill = mods.personal.bounded().climb * (slope / 0.1).clamp(0., 1.);
+    let centre =
+        p.gait.walk_max_mps * (1. + 0.3 * uphill) * (1. - 0.35 * (slope / 0.30).clamp(0., 1.));
     (
         centre - p.gait.hysteresis_mps,
         centre + p.gait.hysteresis_mps,
@@ -239,7 +241,7 @@ fn required_power(p: &Params, at: Conditions, mods: &Modifiers, economy: f64, sp
         return speed.v * cost(p, speed.gait, at.slope).c * cost_factor;
     }
     let v = speed.v / (1. + mods.stride_delta).max(0.5);
-    let (lo, hi) = gait_band(p, at.slope);
+    let (lo, hi) = gait_band(p, at.slope, mods);
     let walk = cost(p, GaitKind::Walk, at.slope).c;
     let run = cost(p, GaitKind::Run, at.slope).c;
     let e = if mods.walk_only || v <= lo {
@@ -266,7 +268,7 @@ fn continuous_speed(
 ) -> Speed {
     let walk = cost(p, GaitKind::Walk, at.slope);
     let e = power / (at.m_tech.max(0.5) * (1. + economy.max(0.)));
-    let (lo, hi) = gait_band(p, at.slope);
+    let (lo, hi) = gait_band(p, at.slope, mods);
     let a = lo * walk.c;
     let base = if mods.walk_only || e <= a {
         e / walk.c
@@ -540,6 +542,7 @@ pub struct Effort {
 /// mass) from [`super::session::Realiste::mods_now`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Modifiers {
+    pub personal: super::calibration::Personal,
     /// Manual lake crossing. Uses water resistance instead of a walking gait.
     pub swimming: bool,
     /// Additional fractional movement cost and eccentric load avoided.
@@ -691,6 +694,7 @@ pub struct Readout {
     /// Passe réalisme: the HR the kinetics head for (drift, heat, terrain;
     /// HRrest when standing), at most HRmax.
     pub hr_target: f64,
+    pub personal_hr_bpm: f64,
     /// Passe réalisme: direct heat effect in the target, bpm.
     pub thermal_hr_bpm: f64,
     pub drift: f64,
@@ -973,16 +977,24 @@ impl Engine {
         let (hr_model, hr_steady) = self.hr(f, d);
         // Passe réalisme: the target (heat, terrain) and the kinetics.
         let k = &p.fc_cinetique;
-        let (thermal, hr_target) = if at.moving {
+        let (thermal, hr_target, personal_hr_bpm) = if at.moving {
             let thermal = (thermal_hr_bpm(p, mods.apparent_c, mods.chaud)
                 * (1. - mods.heat_relief))
                 .min(p.fc_chaleur.plafond_bpm);
             let terrain = (k.terrain_bpm_par_pente * (at.slope - state.slope_mean))
                 .clamp(-k.terrain_max_bpm, k.terrain_max_bpm);
-            let target = (hr_steady + thermal + terrain).clamp(a.hr_rest, a.hr_max);
-            (thermal, target)
+            let base = (hr_steady + thermal + terrain).clamp(a.hr_rest, a.hr_max);
+            let bias = if mods.continuous_gait && !mods.swimming {
+                mods.personal.bounded().hr
+                    * (f / 0.45).clamp(0., 1.)
+                    * ((1. - f) / 0.22).clamp(0., 1.)
+            } else {
+                0.
+            };
+            let target = (base + bias).clamp(a.hr_rest, a.hr_max);
+            (thermal, target, target - base)
         } else {
-            (0.0, a.hr_rest)
+            (0.0, a.hr_rest, 0.)
         };
         let wobble = if at.moving {
             hr_variability(p, state.elapsed_s)
@@ -1004,6 +1016,7 @@ impl Engine {
             hr_model,
             hr,
             hr_target,
+            personal_hr_bpm,
             thermal_hr_bpm: thermal,
             drift: d,
             zone: self.cardiac_zone(hr),

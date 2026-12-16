@@ -163,6 +163,7 @@ impl Realiste {
             + 0.08 * q.gut
             + 0.12 * q.thermal)
             .clamp(0., 1.);
+        mods.personal = self.personal;
         mods.continuous_gait = true;
         mods.recovery_bonus = 0.55 * b(skills.recovery);
         if mods.recovery_bonus != 0. {
@@ -192,6 +193,13 @@ impl Realiste {
         // Braking can only lower this limit, and never changes gear rules.
         mods.braking = down
             * (0.08 * (1. - b(skills.descent)) + 0.04 * (tech / 0.7) * (1. - b(skills.technique)));
+        if !mods.swimming && mods.personal != Default::default() {
+            let (factor, descent) = mods.personal.pace(at.slope, self.state.moving_s);
+            mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
+            if descent != 0. {
+                mods.braking = (1. - (1. - mods.braking) * (1. + descent)).clamp(0., 0.8);
+            }
+        }
         if l.using_poles {
             // Swinging on the flat costs a little. Tired arms progressively
             // lose leverage. The mass is already included even when stowed.

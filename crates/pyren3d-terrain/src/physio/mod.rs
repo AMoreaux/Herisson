@@ -44,6 +44,7 @@
 
 pub mod aptitudes;
 pub mod athlete_ui;
+pub mod calibration;
 pub mod compare;
 pub mod estimate;
 pub mod hydratation;
