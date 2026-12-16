@@ -242,13 +242,16 @@ export function mountTimeline(form, race, route, saved, board) {
     autoTitle.textContent = policies.length
       ? "Auto · " + policies.join(" · ")
       : "Consignes automatiques désactivées";
-    const stops = [
-      f.refill.checked && "plein",
-      f.cup.checked && "eau",
-      f.banana?.checked && "banane",
-      f.rest.checked && "pause",
+    // The shortcut has no name. Only the station field is submitted with the plan.
+    q("[data-refill]").checked = f.refill.checked;
+    const extras = [
+      f.cup.checked && "Boire sur place",
+      f.banana?.checked && "Banane",
+      f.rest.checked && "Pause 2 min",
     ].filter(Boolean);
-    q("[data-stop]").textContent = stops.length ? stops.join(" · ") : "Sans arrêt";
+    const stop = q("[data-stop]");
+    stop.hidden = !extras.length;
+    stop.textContent = extras.join(" · ");
     validate();
   }
   function pins() {
@@ -291,27 +294,29 @@ export function mountTimeline(form, race, route, saved, board) {
   function redraw() {
     const kit = bag();
     pins();
-    const open = [...area.querySelectorAll(".tl-log details")].map((d) => d.open);
-    const list = [{ m: course.aid, aid: true }, ...events].sort(byDistance);
+    // Stable ordering at a shared distance matches the course clock.
+    const list = [
+      ...efforts.map((e, i) => ({ ...e, sector: i })),
+      { m: course.aid, aid: true },
+      ...events.map((e, index) => ({ ...e, index })),
+    ].sort(byDistance);
     q(".tl-log").innerHTML =
-      sectors
-        .map((s, i) => {
-          const group = list.filter((e) => e.m >= s.start && e.m < s.end);
-          return `<details ${(open[i] ?? i === selected) ? "open" : ""}>
-      <summary>S${i + 1} · ${km(s.start)}<small>${group.length} repère${group.length !== 1 ? "s" : ""}</small><b data-pace-label="${i}">${efforts[i].pace} %</b></summary>
-      <button type="button" data-jump="${i}">Modifier l’intensité du secteur ${i + 1} ↗</button>
-      ${group
-        .map((e) => {
-          const distance = `<span>${km(e.m)}</span>`;
-          if (e.aid)
-            return `<button type="button" data-ravito class="tl-stop">${distance} Ravito <b data-stop></b></button>`;
-          const label = actions[e.kind],
-            index = events.indexOf(e);
-          return `<div class="tl-item"><button type="button" data-type="${e.kind}" data-edit="${index}" aria-label="Déplacer · ${label} à ${km(e.m)}">${distance}${label}</button><button type="button" data-delete="${index}" aria-label="Supprimer · ${label} à ${km(e.m)}">×</button></div>`;
-        })
-        .join("")}</details>`;
+      list
+        .map(({ m, sector, pace, aid, kind, index }) => {
+          const distance = `<span>${km(m)}</span>`;
+          if (sector !== undefined)
+            return `<button type="button" data-jump="${sector}">${distance}Secteur ${sector + 1}<b data-pace-label="${sector}">${pace} %</b></button>`;
+          if (aid)
+            return `<div class="tl-stop">${distance}<label class="an-check"><input type="checkbox" data-refill>Plein d’eau · 20 s par flasque</label></div>
+          <button type="button" data-ravito data-stop hidden></button>`;
+          const label = actions[kind];
+          return `<div class="tl-item"><button type="button" data-type="${kind}" data-edit="${index}" aria-label="Déplacer · ${label} à ${km(m)}">${distance}${label}</button><button type="button" data-delete="${index}" aria-label="Supprimer · ${label} à ${km(m)}">×</button></div>`;
         })
         .join("") + `<div class="tl-end"><span>${km(course.m)}</span>Arrivée</div>`;
+    q("[data-refill]").oninput = (e) => {
+      f.refill.checked = e.target.checked;
+      summary();
+    };
     q("[data-adds]").hidden = !!editing;
     q("[data-moving]").hidden = !editing;
     if (editing) q("[data-moving] strong").textContent = actions[editing.kind] + " · " + km(editing.m);
@@ -348,7 +353,6 @@ export function mountTimeline(form, race, route, saved, board) {
     events.splice(0, events.length, ...candidate);
     editing = null;
     redraw();
-    q(".tl-log").querySelectorAll("details")[selected].open = true;
     q("[data-feedback]").textContent = actions[kind] + " · " + km(cursor);
     return true;
   }
@@ -376,7 +380,6 @@ export function mountTimeline(form, race, route, saved, board) {
   function selectSector(index) {
     seek(sectors[index].start);
     center();
-    q(".tl-log").querySelectorAll("details")[index].open = true;
   }
   station.oninput = automatic.oninput = summary;
   let drag;
@@ -412,10 +415,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if (!b) return;
     const a = b.dataset;
     if ("mapReview" in a) mobileReview.click();
-    if (a.tab && position.reportValidity()) {
-      tab(a.tab);
-      if (a.tab === "log") q(".tl-log").querySelectorAll("details")[selected].open = true;
-    }
+    if (a.tab && position.reportValidity()) tab(a.tab);
     if ("zoom" in a) {
       zoom = Math.min(8, Math.max(1, zoom * 2 ** Number(a.zoom)));
       track.style.width = zoom * 100 + "%";

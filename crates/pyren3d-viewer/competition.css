@@ -805,6 +805,14 @@
   position: relative;
   font-size: 14px;
 }
+.tl-log::before {
+  content: "";
+  position: absolute;
+  inset-block: 22px;
+  left: 5px;
+  width: 2px;
+  background: #b5c2c7;
+}
 #home .tl-log button,
 .tl-stop,
 .tl-end,
@@ -1053,10 +1061,6 @@
 .tl-pages {
   display: none;
 }
-.tl-log details {
-  border-top: 1px solid #d5dadf;
-}
-.tl-log summary,
 .tl-auto summary,
 [data-live-station] summary {
   font-weight: 700;
@@ -1068,24 +1072,18 @@
   color: #23546e;
   padding: 4px 0;
 }
-.tl-log summary small {
-  margin-left: 10px;
-  color: #46586b;
-  font-weight: 500;
-}
-.tl-log summary b {
-  float: right;
-}
-#home .tl-log [data-jump] {
-  color: #994116;
+.tl-stop .an-check {
   font-size: 13px;
 }
-#home .tl-log .tl-stop {
-  width: 100%;
+#home .tl-log [data-stop] {
+  margin-left: 100px;
   font-size: 13px;
+  color: #126699;
 }
-.tl-log .tl-stop b {
-  text-align: right;
+@media (max-width: 460px) {
+  #home .tl-log [data-stop] {
+    margin-left: 88px;
+  }
 }
 .an-panel [data-station] {
   margin-top: 16px;
@@ -1136,7 +1134,7 @@
   #home .an-prep:has([data-strategy]:not([hidden])) [data-review] {
     display: none;
   }
-  .tl-confirm {
+  [data-timeline]:not(.show-log) ~ .tl-confirm {
     position: sticky;
     bottom: -4px;
     z-index: 4;
