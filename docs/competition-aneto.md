@@ -23,15 +23,15 @@ Pour retrouver l’ensemble du compte sur un autre appareil, ouvrir le lien d’
 
 ## Planifier sa course sur le profil
 
-Le serveur propose un découpage au sommet et aux principales ruptures de pente, avec au moins 800 m entre les limites suggérées. Chaque participant peut créer ses propres secteurs, dans la limite de quatre par 10 km.
+Le serveur propose un découpage au sommet et aux principales ruptures de pente, avec au moins 800 m entre les limites suggérées. La suggestion reste limitée à quatre secteurs par 10 km. Chaque participant peut définir jusqu’à 30 secteurs sur la course, quelle que soit sa distance.
 
-Sur le profil, appuyer au début du secteur, glisser jusqu’à sa fin puis relâcher. Le premier tracé remplace le découpage suggéré. Les parties avant et après la sélection deviennent des secteurs voisins. Les tracés suivants remplacent les limites à l’intérieur de la sélection. Les actions conservent leur kilométrage.
+Sur le profil, appuyer au début du secteur, glisser jusqu’à sa fin puis relâcher. Le premier tracé remplace le découpage suggéré tant que les intensités initiales sont intactes. Les parties avant et après la sélection deviennent des secteurs voisins. Les tracés suivants remplacent les limites à l’intérieur de la sélection. Les actions conservent leur kilométrage.
 
-Glisser une poignée ↔ pour ajuster une limite, ou utiliser « Saisir les limites » pour définir un secteur au mètre près. « Annuler » rétablit le découpage précédent. « Découpage suggéré » rétablit les limites et intensités initiales.
+Au-delà de huit secteurs, seules les poignées du secteur sélectionné apparaissent sur le profil. Glisser une poignée ↔ pour ajuster une limite, ou utiliser « Saisir les limites » pour définir un secteur au mètre près. « Annuler » rétablit le découpage précédent. « Découpage suggéré » rétablit les limites et intensités initiales.
 
 Le dénivelé net d’un secteur est la différence entre ses deux altitudes. Il ne cumule pas les petites remontées.
 
-1. Sélectionner un secteur sur le profil et régler son intensité de 30 à 95 %. En course, une modification manuelle reste active jusqu’au prochain secteur.
+1. Déplier un secteur pour consulter son relief, régler son intensité de 30 à 95 %, le scinder en deux à mi-distance ou le fusionner avec son voisin. Les deux moitiés héritent de la même intensité. Les bornes et l’intensité restent visibles une fois le secteur replié. En course, une modification manuelle reste active jusqu’au prochain secteur.
 2. Survoler le profil pour lire la distance depuis le départ et l’altitude. Cliquer ou toucher le profil pour choisir une action du sac. Au clavier, déplacer le curseur avec les flèches et ouvrir le menu avec Entrée. Cliquer sur un repère permet de le supprimer, de le déplacer ou de programmer une autre action au même endroit.
 3. Survoler le repère R pour voir les services disponibles. Cliquer dessus pour choisir le plein, une prise sur place, une pause ou le passage sans arrêt. Chaque prise utilise une portion de la référence choisie ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
 4. Programmer les prises, les changements de vêtements et la sortie des bâtons ou décider en direct. Les prises planifiées et manuelles puisent dans le même stock. Sans consigne, le coureur garde ses réserves, ses vêtements de départ et ses bâtons rangés. Les bâtons se rangent dans les passages techniques et ressortent lorsque le terrain le permet si la consigne est toujours active.

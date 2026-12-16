@@ -66,7 +66,7 @@ test("a timeline respects the route, sector limit, kit, checkpoint and stock", a
     store.request({ ...create, plan: { ...plan, ...changes, timeline } }, "a");
   for (const forged of [
     [],
-    [...efforts, { m: 9600, pace: 80 }],
+    Array.from({ length: 31 }, (_, i) => ({ m: i * 300, pace: 60 })),
     [{ m: 0, pace: 96 }, ...efforts.slice(1)],
     [{ m: 1, pace: 60 }, ...efforts.slice(1)],
     [efforts[0], efforts[0]],
@@ -282,6 +282,27 @@ test("an illuminated night descent uses the normal terrain limit", async (t) => 
   now = create.start + 43200000;
   const result = await store.request({ id, op: "read" }, "a");
   assert.ok(result.rows.find((row) => !row.me).time < result.me.state.time);
+});
+
+test("thirty personal sectors persist and the worker applies the last pace", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const timeline = {
+    route: "aneto",
+    efforts: Array.from({ length: 30 }, (_, i) => ({ m: i * 300, pace: 50 + i })),
+    events,
+  };
+  const { id } = await store.request({ ...create, plan: { ...plan, timeline } }, "a");
+  await store.request({ id, op: "join", name: "Ben", plan }, "b");
+  assert.deepEqual((await store.request({ id, op: "read" }, "a")).me.plan.timeline, timeline);
+  now = create.start + 43200000;
+  const final = await store.request({ id, op: "read" }, "a");
+  assert.equal(final.me.state.pace, 79);
+  assert.deepEqual(
+    final.rows.find((row) => row.me).tactics.starts,
+    timeline.efforts.map((e) => e.m),
+  );
 });
 
 test("personal sector boundaries control intensity independently and survive the summit", async (t) => {

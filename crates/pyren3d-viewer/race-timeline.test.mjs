@@ -105,7 +105,7 @@ test("dragging either way creates a continuous sector, keeps neighbouring paces 
     four.map((e) => e.m),
     [0, 2200, 6200, 8300],
   );
-  assert.equal(drawSector(four, route, 10, 1000), null);
+  assert.equal(drawSector(four, route, 10, 1000).length, 6);
   assert.deepEqual(
     drawSector(four, route, 1000, 7000).map((e) => e.m),
     [0, 1000, 7000, 8300],
@@ -118,6 +118,16 @@ test("dragging either way creates a continuous sector, keeps neighbouring paces 
   assert.deepEqual(restored, saved.timeline);
   assert.notEqual(restored.efforts[0], four[0]);
   assert.deepEqual(makeTimeline(parts, saved, courses.paderna).events, []);
+});
+
+test("both courses accept thirty custom sectors and reject a thirty-first", () => {
+  for (const course of Object.values(courses)) {
+    let steps = [{ m: 0, pace: 64 }];
+    for (let i = 1; i < 30; i++) steps = drawSector(steps, course, i * 100, course.m);
+    assert.equal(steps.length, 30);
+    assert.equal(drawSector(steps, course, 3000, course.m), null);
+    assert.equal(drawSector(steps, course, 2700, course.m).length, 28);
+  }
 });
 
 test("manual sectors recompute net grade and maximum difficulty within each interval", () => {

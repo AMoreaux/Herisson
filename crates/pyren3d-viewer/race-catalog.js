@@ -78,12 +78,12 @@ export const courses = {
   },
 };
 // Each effort starts a contiguous sector. The finish is implicit.
-export const sectorLimit = (course) => Math.max(1, Math.floor(course.m / 2500));
+export const MAX_SECTORS = 30;
 export function validEfforts(efforts, course) {
   return (
     Array.isArray(efforts) &&
     efforts.length > 0 &&
-    efforts.length <= sectorLimit(course) &&
+    efforts.length <= MAX_SECTORS &&
     efforts.every(
       (e, i) =>
         Number.isInteger(e?.m) &&
