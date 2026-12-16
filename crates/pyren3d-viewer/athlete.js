@@ -1,213 +1,168 @@
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { sportButtons } from "./sport-import.js";
 
-const labels = {
-  climb: "Montée", descent: "Descente", technique: "Technique", poles: "Bâtons",
-  digestion: "Digestion", heat: "Chaleur", altitude: "Altitude", endurance: "Endurance",
-  recovery: "Récupération",
-};
-const format = (n) => n?.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) ?? "À saisir";
-const icon = (name) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${name}"/></svg>`;
+const options = '<option value="female">Féminin</option><option value="male">Masculin</option>';
 
-function metrics(p) {
-  const pace = Math.round(p.threshold_pace_s_per_km);
-  const threshold = pace ? Math.floor(pace / 60) + "′" + String(pace % 60).padStart(2, "0") : format(p.threshold_hr);
-  return [
-    ["Âge", format(p.age), p.age && "ans"],
-    ["Poids", format(p.mass_kg), "kg"],
-    ["VO₂max", format(p.vo2max), "ml/kg/min", p.vo2max_estimated],
-    ["FC au repos", format(p.hr_rest), "bpm"],
-    ["FC max", format(p.hr_max), "bpm", p.hr_max_estimated],
-    ["Seuil", threshold, pace ? "/km" : p.threshold_hr && "bpm"],
-  ].map(([label, value, unit, estimated]) => `<div>
-      <dt>${label}${estimated ? "<small>Estimée</small>" : ""}</dt>
-      <dd>${value} <small>${unit || ""}</small></dd>
-    </div>`).join("");
-}
+const sexChoices = [
+  ["female", "Femme", '<circle cx="12" cy="8.5" r="6"/><path d="M12 14.5V22m-3.5-3.5h7"/>'],
+  ["male", "Homme", '<circle cx="9.5" cy="14.5" r="6.5"/><path d="M14.1 9.9 21 3m-6 0h6v6"/>'],
+  ["", "Non renseigné", '<circle cx="12" cy="12" r="9" stroke-dasharray="2.71 3.57"/><path d="M8.5 12h7"/>'],
+];
 
-export function sheet({ profile, skills }) {
-  return `<section class="runner-id">
-      <div class="hm-kicker">Fiche coureur</div>
-      <h1 tabindex="-1"></h1>
-      <button class="runner-link" data-edit>Personnaliser mon avatar</button>
-      <form class="runner-alias" hidden>
-        <label>Prénom ou pseudo<input name="alias" maxlength="24" autocomplete="off"></label>
-        <button type="button" data-portrait>Changer de portrait</button>
-        <small>Sur cet appareil uniquement</small>
-        <button class="hm-primary">Valider</button>
-        <button type="button" data-dismiss>Annuler</button>
-      </form>
-      ${profile ? `<dl>${metrics(profile)}</dl>
-        <button data-action="profile">Modifier ma fiche ${icon("chevron-right")}</button>
-        <button data-view="zones">Zones cardiaques ${icon("chevron-right")}</button>`
-      : `<p>Renseigne ton profil pour personnaliser la simulation. Les aptitudes commencent à 50 sur 100.</p>`}
-      <button data-view="imports">Données importées ${icon("chevron-right")}</button>
-      <button class="runner-link" data-action="logout">Me déconnecter</button>
-    </section>
-    <section class="runner-skills">
-      <h2>Aptitudes trail <small>sur 100</small></h2>
-      ${skills.map(([key, title, , score]) => `<label class="runner-skill">
-        <span>${labels[key] || title}</span>
-        <input type="range" min="0" max="100" step="1" value="${score}" aria-label="${title}" data-skill="${key}">
-        <output>${score}</output>
-      </label>`).join("")}
-      <div class="runner-help"><strong></strong><div></div></div>
-    </section>
-    <section class="runner-imports" hidden>
-      <h2>Données importées</h2>
-      <p>Compare les estimations de tes activités avec ta fiche, puis choisis les valeurs à conserver.</p>
-      ${sportButtons()}
-      <p class="runner-pending" hidden>Enregistre ou annule les réglages en cours avant de comparer tes données.</p>
-    </section>
-    ${profile ? zonesMarkup() : ""}
-    <div class="runner-actions">
-      <button class="hm-primary" data-save>${profile ? "Enregistrer" : "Créer ma fiche"}</button>
-      <button data-cancel>Annuler</button>
+export function identityMarkup(sex) {
+  const choices = sexChoices.map(([value, label, icon]) => `<label>
+    <input type="radio" name="sex" value="${value}"${value === (sex || "") ? " checked" : ""}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}
+  </label>`).join("");
+  return `<div class="hm-kicker">Fiche coureur</div>
+    <h1><input aria-label="Prénom ou pseudo" maxlength="24" autocomplete="off" placeholder="Mon athlète" id="runner-name"></h1>
+    <input type="hidden" id="pf-avatar">
+    <div class="runner-choice">
+      <fieldset class="runner-sex">
+        <legend>Sexe <small>facultatif</small></legend>
+        <div>${choices}</div>
+      </fieldset>
+      <details>
+        <summary>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+          Personnaliser mon avatar
+          <svg aria-hidden="true"><use href="assets/navigation.svg#chevron-right"/></svg>
+        </summary>
+        <label><svg aria-hidden="true"><use href="assets/navigation.svg#user"/></svg>Portrait<select name="portrait"><option value="">Automatique</option>${options}</select></label>
+        <label><svg aria-hidden="true"><use href="assets/navigation.svg#run"/></svg>Personnage 3D<select name="runner"><option value="">Automatique</option>${options}</select></label>
+        <small>Le sexe guide les choix automatiques. Ces préférences suivent ta fiche privée. Le pseudo reste sur cet appareil.</small>
+      </details>
     </div>`;
 }
 
-function identity(root, notify) {
-  const key = "pyrenees3d.avatar.v1." + document.body.dataset.account;
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* use defaults */ }
-  const form = root.querySelector(".runner-alias");
-  const input = form.elements.alias;
-  const title = root.querySelector("h1");
-  const edit = root.querySelector("[data-edit]");
-  function reset() {
-    input.value = typeof saved?.alias === "string" ? saved.alias.slice(0, 24) : "";
-    title.textContent = input.value || "Mon athlète";
-    root.classList.toggle("summit", saved?.summit === true);
-    form.hidden = true;
-    edit.hidden = false;
-  }
-  reset();
-  edit.onclick = () => {
-    form.hidden = false;
-    edit.hidden = true;
-    input.focus();
-  };
-  form.querySelector("[data-portrait]").onclick = () => root.classList.toggle("summit");
-  form.querySelector("[data-dismiss]").onclick = reset;
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    saved = { alias: input.value.trim(), summit: root.classList.contains("summit") };
-    try { localStorage.setItem(key, JSON.stringify(saved)); }
-    catch { notify("Stockage indisponible. Portrait temporaire."); }
-    reset();
-    edit.focus();
-  };
+export function portrait({ portrait, sex }) {
+  return portrait || sex || "female";
 }
 
-export function mountAthlete(root, { loadViewer, notify, modal }) {
+function writeDraft(input, value) {
+  input.value = JSON.stringify(value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function identity(root, avatar) {
+  const box = root.querySelector("#runner-identity");
+  box.innerHTML = identityMarkup(avatar.appearance.sex);
+  const alias = box.querySelector("#runner-name");
+  alias.value = avatar.alias;
+  const selects = [...box.querySelectorAll("select")];
+  for (const select of selects) select.value = avatar.appearance[select.name] || "";
+  const preview = (look) => root.classList.toggle("summit", portrait(look) === "male");
+  preview(avatar.appearance);
+  function change() {
+    const sex = box.querySelector('input[name="sex"]:checked').value || null;
+    const appearance = { sex, ...Object.fromEntries(selects.map(s => [s.name, s.value || null])) };
+    preview(appearance);
+    writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim(), appearance });
+  }
+  alias.oninput = change;
+  box.querySelector(".runner-choice").onchange = change;
+}
+
+// Keep the real editor mounted so validation, calibration, imports and consent
+// all work against a single draft. Only the in-game HUD uses the modal layout.
+export function mountAthlete(root, { loadViewer, notify }) {
   root.innerHTML = `<header class="hm-nav">
       <a class="hm-brand" href="#accueil"><img src="assets/favicon.svg" alt="">Pyrénées 3D</a>
-      <a href="#accueil" class="runner-close">Fermer ${icon("plus")}</a>
+      <a href="#accueil" class="runner-close">Fermer <svg aria-hidden="true"><use href="assets/navigation.svg#plus"/></svg></a>
     </header>
+    <div role="status"></div>
     <main class="runner"><p>Chargement de la fiche…</p></main>
-    <div role="status"></div>`;
+    <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
   const main = root.querySelector("main");
-  let previous, timer, awaitingSave = false;
-  const waiting = setTimeout(() => {
-    if (!previous && main.isConnected) main.innerHTML =
-      '<p>La fiche tarde à se charger. Vérifie ta connexion. <button data-action="logout">Me déconnecter</button></p>';
-  }, 10000);
-  function show(info) {
-    main.innerHTML = sheet(info);
-    identity(root, notify);
-    const original = Object.fromEntries(info.skills.map(([key, , , score]) => [key, score]));
-    const skills = { ...original };
-    let zones = info.profile?.hr_zones;
-    const save = main.querySelector("[data-save]");
-    const cancel = main.querySelector("[data-cancel]");
-    function buttons() {
-      const dirty = Object.keys(skills).some(key => skills[key] !== original[key])
-        || JSON.stringify(zones) !== JSON.stringify(info.profile?.hr_zones);
-      save.disabled = !!info.profile && !dirty;
-      cancel.disabled = !dirty;
-      // The separate editor must not overwrite adjustments still pending here.
-      main.querySelectorAll("[data-provider], [data-action=profile]").forEach(b => {
-        b.disabled = dirty;
-        b.title = dirty ? "Enregistre ou annule tes réglages avant de continuer." : "";
-      });
-      main.querySelector(".runner-pending").hidden = !dirty;
-      return dirty;
+  const host = document.getElementById("profil-dialog");
+  const anchor = document.createComment("profil-dialog");
+  host.before(anchor);
+  host.setAttribute("data-inline", "");
+  main.append(host);
+  const controller = new AbortController();
+  const { signal } = controller;
+  const read = () => JSON.parse(window.pyren3dProfilInfo());
+  let timer, lastVersion, expanded = false;
+  function refresh() {
+    if (signal.aborted) return;
+    // On desktop the terrain loads asynchronously before Rust wires the editor.
+    const info = window.pyren3dProfilInfo && read();
+    if (!info?.version || (info.role !== "visitor" && ["unknown", "loading"].includes(info.server_state))) {
+      timer ??= setInterval(refresh, 300);
+      return;
     }
-    function view(name) {
-      main.dataset.view = name;
-      for (const section of ["skills", "zones", "imports"]) {
-        const node = main.querySelector(".runner-" + section);
-        if (node) node.hidden = name !== section;
-      }
-      main.querySelectorAll("[data-view]").forEach((btn) => {
-        const active = name === btn.dataset.view;
-        btn.innerHTML = active
-          ? icon("arrow-left") + "Retour aux aptitudes"
-          : (btn.dataset.view === "zones" ? "Zones cardiaques" : "Données importées") + icon("chevron-right");
-        btn.setAttribute("aria-expanded", active);
-        btn.onclick = () => view(active ? "skills" : btn.dataset.view);
-      });
-      const footer = main.querySelector(".runner-actions");
-      footer.hidden = name === "imports" && !buttons();
-      if (name === "zones") root.scrollTop = 0;
-      if (name === "imports") main.querySelector(".runner-imports").scrollIntoView({ block: "nearest" });
-    }
-    const help = main.querySelector(".runner-help");
-    function describe(key) {
-      const [, title, hint] = info.skills.find(([id]) => id === key);
-      help.firstElementChild.textContent = title + " · " + skills[key] + " / 100";
-      help.lastElementChild.textContent = hint;
-    }
-    main.querySelectorAll("[data-skill]").forEach((input) => {
-      const key = input.dataset.skill;
-      input.onfocus = () => describe(key);
-      input.oninput = () => {
-        skills[key] = input.valueAsNumber;
-        input.nextElementSibling.value = input.value;
-        describe(key);
-        buttons();
-      };
-    });
-    describe("endurance");
-    if (info.profile) mountZones(main.querySelector(".runner-zones"), info, (value) => {
-      zones = value;
-      buttons();
-    });
-    buttons();
-    view("skills");
-    cancel.onclick = () => {
-      show(info);
-      main.querySelector("h1").focus({ preventScroll: true });
-    };
-    save.onclick = () => {
-      const { scope, version } = info;
-      awaitingSave = window.pyren3dProfilAdjust(JSON.stringify({ scope, version, skills, hr_zones: zones }));
-      if (!awaitingSave) notify("La fiche a changé. Vérifie les valeurs avant de réessayer.");
-      update();
-    };
-  }
-  function update() {
-    if (!window.pyren3dProfilInfo || document.hidden || document.querySelector(modal)) return;
-    const info = JSON.parse(window.pyren3dProfilInfo());
-    if (!info.version || (info.role !== "visitor" && ["unknown", "loading"].includes(info.server_state))) return;
-    clearTimeout(waiting);
-    if (!previous || previous.scope !== info.scope || previous.version !== info.version) {
-      if (awaitingSave && previous?.scope === info.scope) notify("Fiche enregistrée");
-      previous = info;
-      show(info);
-    }
-    awaitingSave = false;
-  }
-  loadViewer().then(() => {
-    if (!main.isConnected) return;
-    update();
-    timer = setInterval(update, 800);
-  }).catch(() => {
-    clearTimeout(waiting);
-    main.innerHTML = "<p>Fiche indisponible. Recharge la page pour réessayer.</p>";
-  });
-  return () => {
     clearTimeout(waiting);
     clearInterval(timer);
+    timer = null;
+    main.querySelector(":scope > p")?.remove();
+    if (!info.sheet || !host.querySelector("#runner-identity")) {
+      if (lastVersion != null && lastVersion !== info.version) notify("Fiche mise à jour");
+      window.pyren3dProfilOpen();
+      return;
+    }
+    lastVersion = info.version;
+    const { avatar, zones, saving, tab } = info.sheet;
+    identity(root, avatar);
+    const details = host.querySelector(".runner-choice details");
+    details.open = expanded;
+    details.ontoggle = () => { if (details.isConnected) expanded = details.open; };
+    const heart = host.querySelector("#runner-heart");
+    heart.innerHTML = zonesMarkup();
+    const updateZones = mountZones(heart, zones, value => writeDraft(heart.querySelector("#pf-zones"), value));
+    const links = host.querySelector(".runner-imports");
+    links.innerHTML = sportButtons();
+    for (const button of links.querySelectorAll("[data-provider]")) {
+      const name = button.dataset.provider;
+      button.dataset.pf = "tab";
+      button.dataset.v = name;
+      button.id = "pf-tab-" + name;
+      button.setAttribute("aria-expanded", tab === name);
+      button.setAttribute("aria-controls", "pf-" + name);
+    }
+    // Registered after the editor's delegated listener, so the selected panel
+    // and the dirty flag already reflect the click.
+    host.onclick = (event) => {
+      const service = event.target.closest("[data-provider]")?.dataset.provider;
+      if (service) {
+        const panel = host.querySelector("#pf-" + service);
+        if (!panel.hidden) panel.scrollIntoView({ block: "nearest" });
+      }
+      if (event.target.closest("[data-pf=neutral]")) buttons(read().sheet);
+    };
+    const actions = host.querySelector(".pf-actions");
+    host.inert = saving;
+    function buttons(state) {
+      actions.hidden = !info.confirm_revoke && !state.saving && !state.dirty;
+    }
+    buttons(info.sheet);
+    host.oninput = (event) => {
+      // The WebAssembly listener on the host reads the changed field first.
+      const state = read().sheet;
+      if (!state) return;
+      buttons(state);
+      if (event.target.closest("#pf-form")) updateZones(state.zones);
+      if (event.target.matches(".pf-input, [data-apt], #pf-avatar, #pf-zones, #pf-consent")) {
+        links.querySelector('[aria-expanded="true"]')?.click();
+      }
+    };
+    if (info.errors.length) host.querySelector("[aria-invalid=true]")?.scrollIntoView({ block: "nearest" });
+    else if (info.message) host.querySelector(".pf-msg")?.scrollIntoView({ block: "nearest" });
+  }
+  host.addEventListener("sheet-render", () => queueMicrotask(refresh), { signal });
+  const fail = () => {
+    const text = main.querySelector(":scope > p");
+    if (text) text.textContent = "Fiche indisponible. Vérifie ta connexion puis recharge la page.";
+  };
+  const waiting = setTimeout(fail, 10000);
+  loadViewer().then(refresh).catch(fail);
+  return () => {
+    controller.abort();
+    clearTimeout(waiting);
+    clearInterval(timer);
+    host.onclick = host.oninput = null;
+    host.inert = false;
+    window.pyren3dProfilLeaveSheet?.();
+    host.removeAttribute("data-inline");
+    anchor.replaceWith(host);
   };
 }

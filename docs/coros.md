@@ -1,6 +1,6 @@
 # Ajuster son profil avec COROS
 
-Sur ordinateur ou mobile, ouvrez **Athlète → Mes activités → COROS**.
+Sur ordinateur ou mobile, ouvrez **Athlète → COROS**.
 
 Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraînements), liez le service au compte puis lancez la vérification depuis l’inscription. Les notes calculées sont confirmées ensemble pour ce dossard. La fiche athlète reste inchangée.
 
@@ -9,13 +9,13 @@ Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraîneme
 - Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
 - Pour une lecture ponctuelle, choisissez **Importer une fois**. Cette option ne conserve aucun jeton COROS.
 
-À la connexion ou lors d’un import ponctuel, toutes les valeurs disponibles sont sélectionnées par défaut, y compris les aptitudes. Une lecture complète remplit directement un brouillon vierge. Si vous avez déjà saisi des valeurs ou si la lecture est partielle, le comparatif vous permet de décocher les champs que vous souhaitez conserver avant d’appliquer l’import. Vous gardez la main sur l’enregistrement. Si des données manquent, complétez la fiche dans **Physiologie** avant de l’enregistrer.
+À la connexion ou lors d’un import ponctuel, toutes les valeurs disponibles sont sélectionnées par défaut, y compris les aptitudes. Une lecture complète remplit directement un brouillon vierge. Si vous avez déjà saisi des valeurs ou si la lecture est partielle, le comparatif vous permet de décocher les champs que vous souhaitez conserver avant d’appliquer l’import. Vous gardez la main sur l’enregistrement. Si des données manquent, complétez la fiche avant de l’enregistrer.
 
-La FC maximale configurée et les bornes des zones ne figurent pas dans les données documentées de COROS MCP. Reportez la FC max depuis **Profil › Zone de FC** dans **Physiologie**. Le pic observé sur plusieurs sorties reste indicatif. Il ne remplace jamais la FC maximale, même pour les connexions qui le synchronisaient auparavant. Si un ancien import avait remplacé votre maximum, corrigez-le une fois.
+La FC maximale configurée et les bornes des zones ne figurent pas dans les données documentées de COROS MCP. Reportez la FC max depuis **Profil › Zone de FC** dans **FC maximale**. Le pic observé sur plusieurs sorties reste indicatif. Il ne remplace jamais la FC maximale, même pour les connexions qui le synchronisaient auparavant. Si un ancien import avait remplacé votre maximum, corrigez-le une fois.
 
 ## Zones de fréquence cardiaque
 
-Dans **Fiche athlète › Physiologie**, saisissez votre FC maximale et choisissez le mode qui correspond à votre montre.
+Dans **Athlète**, saisissez votre FC maximale et choisissez le mode de votre montre à côté de la frise **Zones cardiaques**.
 
 - **Réserve** conserve le calcul habituel de Pyrénées 3D. Le seuil peut déplacer la limite entre Z3 et Z4.
 - **% FC max** reprend les tranches de 10 % du maximum. Avec 195 bpm, la récupération se termine à 97 bpm et Z1 à Z5 commencent à 98, 118, 138, 157 et 177 bpm.
@@ -25,7 +25,7 @@ Le mode et les bornes personnalisées sont conservés dans le navigateur, sépar
 
 ## Actualisation
 
-**Actualiser ma fiche** relit COROS et enregistre uniquement les changements des champs sélectionnés. Leur liste et la date de dernière lecture figurent dans l’onglet COROS. Le nouveau profil est repris par le simulateur. Aucune actualisation en arrière-plan.
+**Actualiser ma fiche** relit COROS et enregistre uniquement les changements des champs sélectionnés. Leur liste et la date de dernière lecture figurent sous le bouton COROS. Le nouveau profil est repris par le simulateur. Aucune actualisation en arrière-plan.
 
 **Choisir les champs** ouvre le comparatif pour modifier la sélection. Une correction manuelle enregistrée retire le champ de la prochaine actualisation. Un brouillon modifié ou une réponse partielle demande une vérification avant enregistrement. Si un autre appareil a modifié la fiche, rechargez la page pour reprendre la dernière version.
 

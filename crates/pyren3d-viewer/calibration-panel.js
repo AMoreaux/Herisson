@@ -1,7 +1,6 @@
 import { classifyOuting, setFinishHistory } from "./chrono.js";
 import { accountCall } from "./coros.js";
 import { calibrate, distinctOutings, enrich, skills } from "./calibration.js";
-import { fitOuting } from "../../supabase/functions/_shared/coros/fit.js";
 
 let active;
 export function clearCalibration() {
@@ -21,15 +20,13 @@ const percent = (factor) => format(100 * factor) + " %";
 
 function efficiencyEditor(root) {
   const field = document.getElementById("pf-efficiency");
-  const current = root.querySelector(".ca-current span");
-  const reset = root.querySelector(".ca-current button");
+  const reset = root.querySelector(".ca-reset");
   const update = (patch) => {
     const values = { ...JSON.parse(field.value), ...patch };
     if (patch) {
       field.value = JSON.stringify(values);
       field.dispatchEvent(new Event("input", { bubbles: true }));
     }
-    current.textContent = "Rendement · Route " + percent(values.road) + " · Trail " + percent(values.trail);
     reset.hidden = values.road === 1 && values.trail === 1;
   };
   reset.onclick = () => update({ road: 1, trail: 1 });
@@ -233,6 +230,40 @@ function showRating(key, result) {
   }
 }
 
+// This is the only input path for calibration. Resolve the saved link for
+// each selected service at analysis time, never from a previous account.
+export async function readActivities(uid, source, stop, progress, call = accountCall) {
+  const services = source === "both" ? ["coros", "strava"] : [source];
+  if (!uid || services.some((service) => !["strava", "coros"].includes(service)))
+    throw new Error("Choisis un compte Strava ou COROS relié à ta fiche.");
+  const all = [], warnings = [];
+  for (const service of services) {
+    stop.throwIfAborted();
+    const label = service === "coros" ? "COROS" : "Strava";
+    progress("Lecture des sorties · " + label);
+    try {
+      const { link } = await call(uid, { action: "status" }, stop, service);
+      if (!link) {
+        warnings.push(label + " non connecté.");
+        continue;
+      }
+      const data = await call(
+        uid,
+        { action: "calibrate", link, consent: true, extended: true, timings: true },
+        stop,
+        service,
+      );
+      if (data.link !== link || !Array.isArray(data.outings)) throw Error();
+      for (const run of data.outings) all.push({ ...run, source: label });
+      if (data.failed) warnings.push(label + " · " + data.failed + " sortie(s) inexploitable(s).");
+    } catch (e) {
+      stop.throwIfAborted();
+      warnings.push(label + " · " + (e.name === "CorosError" ? e.message : "Lecture indisponible."));
+    }
+  }
+  return { all, warnings };
+}
+
 export function calibrationPanel(uid) {
   const scope = JSON.parse(window.pyren3dProfilInfo()).scope;
   const root = document.getElementById("pf-calibration");
@@ -241,23 +272,31 @@ export function calibrationPanel(uid) {
   const controller = new AbortController();
   active = controller;
   const { signal } = controller;
-  root.innerHTML = `<div class="ca-current"><span></span><button type="button" class="pf-link" hidden>Réinitialiser le rendement</button></div><details class="ca-box"><summary>Calibrer avec mes sorties <span>12 derniers mois</span></summary>
-    <div class="ca-actions">
-      <select aria-label="Source des sorties">
-        ${uid ? '<option value="both">COROS + Strava</option><option value="coros">COROS</option><option value="strava">Strava</option>' : ""}
-        <option value="files">Fichiers FIT locaux</option>
-      </select>
-      <input type="file" accept=".fit" multiple aria-label="Fichiers FIT de course">
-      <button type="button" class="pf-primary" disabled>Analyser</button>
-    </div>
-    <label class="ca-consent"><input type="checkbox"> <span></span></label>
-    <p class="ca-info">La météo horaire est estimée par zone. Terrain © OpenStreetMap sur la carte des Pyrénées. Aucun tracé enregistré. Seuls les rendements et les notes appliqués puis enregistrés sont conservés.</p>
-    <p role="status"></p><div class="ca-results"></div><details class="ca-notes" hidden></details>
-    <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo · Open-Meteo</a>
+  root.innerHTML = `<details class="ca-box"><summary>Calibrer avec mes sorties <span>12 derniers mois</span></summary>
+    <p class="ca-info">Estime tes aptitudes à partir des activités de tes comptes Strava et COROS reliés.</p>
+    <button type="button" class="pf-link ca-reset" hidden>Réinitialiser le rendement</button>
     </details>`;
   const update = efficiencyEditor(root);
-  const source = root.querySelector("select"),
-    files = root.querySelector("[type=file]");
+  const box = root.querySelector(".ca-box");
+  if (!uid) {
+    box.querySelector(".ca-info").textContent =
+      "Connecte-toi à Pyrénées 3D, puis relie Strava ou COROS sur ta fiche pour calibrer tes aptitudes.";
+    return;
+  }
+  box.querySelector(".ca-reset").insertAdjacentHTML("beforebegin", `
+    <div class="ca-actions">
+      <select aria-label="Source des sorties">
+        <option value="both">COROS + Strava</option>
+        <option value="coros">COROS</option>
+        <option value="strava">Strava</option>
+      </select>
+      <button type="button" class="pf-primary" disabled>Analyser</button>
+    </div>
+    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture de la fréquence cardiaque et du GPS via Supabase pour 36 sorties maximum par service. Les durées, distances, dénivelés et catégories de sortie servent à estimer le chrono. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.</span></label>
+    <p class="ca-info">Les fichiers FIT téléchargés via COROS comptent dans son quota. Aucun tracé enregistré. Seuls les réglages appliqués puis enregistrés sont conservés.</p>
+    <p role="status"></p><div class="ca-results"></div><details class="ca-notes" hidden></details>
+    <p class="ca-info">Terrain © OpenStreetMap · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo estimée par Open-Meteo</a></p>`);
+  const source = root.querySelector("select");
   const consent = root.querySelector("[type=checkbox]"),
     button = root.querySelector(".ca-actions button");
   const notes = root.querySelector(".ca-notes"),
@@ -287,22 +326,22 @@ export function calibrationPanel(uid) {
     status.textContent = "";
     button.textContent = "Analyser";
     button.disabled = !consent.checked;
-    source.disabled = files.disabled = false;
+    source.disabled = false;
   };
   signal.addEventListener(
     "abort",
     () => {
       clear();
-      files.value = "";
       consent.checked = false;
     },
     { once: true },
   );
   // A changed physiological draft invalidates both the neutral baseline and
   // its holdout. Never offer stale scores or auto-commit on an account change.
-  document.getElementById("pf-form")?.addEventListener(
+  root.closest("#profil-dialog").addEventListener(
     "input",
-    () => {
+    (event) => {
+      if (!event.target.matches(".pf-input, #pf-zones, [data-hr-zone]")) return;
       if (pending || report.textContent) {
         clear();
         status.textContent = "Physiologie modifiée. Relance l’analyse pour actualiser les estimations.";
@@ -312,17 +351,10 @@ export function calibrationPanel(uid) {
   );
   source.onchange = () => {
     consent.checked = false;
-    files.hidden = source.value !== "files";
-    consent.nextElementSibling.textContent =
-      (files.hidden
-        ? "J’autorise la lecture de la FC et du GPS via Supabase pour 36 sorties maximum par service connecté. Les lectures FIT utilisent le quota COROS. "
-        : "J’autorise la lecture locale de la FC et du GPS de mes fichiers FIT. ") +
-      "Les durées, distances, dénivelés et catégories de sortie servent à estimer le chrono. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.";
     clear();
   };
   source.onchange();
   consent.onchange = clear;
-  files.onchange = clear;
   button.onclick = async () => {
     if (pending) {
       clear();
@@ -331,7 +363,7 @@ export function calibrationPanel(uid) {
     if (!consent.checked || signal.aborted) return;
     clear();
     if (!replay([], {})) {
-      status.textContent = "Complète les champs obligatoires dans Physiologie avant l’analyse.";
+      status.textContent = "Complète le poids, la VO₂max et les fréquences cardiaques sur ta fiche avant l’analyse.";
       return;
     }
     const current = new AbortController();
@@ -340,52 +372,10 @@ export function calibrationPanel(uid) {
     const progress = (text) => {
       if (!stop.aborted) status.textContent = text;
     };
-    source.disabled = files.disabled = true;
+    source.disabled = true;
     button.textContent = "Annuler";
-    const all = [],
-      warnings = [];
     try {
-      if (source.value === "files") {
-        if (!files.files.length || files.files.length > 48) {
-          progress("Choisis entre 1 et 48 fichiers FIT.");
-          return;
-        }
-        for (const file of files.files) {
-          stop.throwIfAborted();
-          try {
-            if (file.size > 10000000) throw Error();
-            const r = fitOuting(new Uint8Array(await file.arrayBuffer()), true);
-            if (!r) throw Error();
-            all.push({ ...r, source: "FIT" });
-          } catch {
-            warnings.push("Fichier FIT inexploitable.");
-          }
-        }
-      } else {
-        for (const service of source.value === "both" ? ["coros", "strava"] : [source.value]) {
-          const label = service === "coros" ? "COROS" : "Strava";
-          progress("Lecture des sorties · " + label);
-          try {
-            const { link } = await accountCall(uid, { action: "status" }, stop, service);
-            if (!link) {
-              warnings.push(label + " non connecté.");
-              continue;
-            }
-            const data = await accountCall(
-              uid,
-              { action: "calibrate", link, consent: true, extended: true, timings: true },
-              stop,
-              service,
-            );
-            if (data.link !== link || !Array.isArray(data.outings)) throw Error();
-            for (const run of data.outings) all.push({ ...run, source: label });
-            if (data.failed) warnings.push(label + " · " + data.failed + " sortie(s) inexploitable(s).");
-          } catch (e) {
-            stop.throwIfAborted();
-            warnings.push(label + " · " + (e.name === "CorosError" ? e.message : "Lecture indisponible."));
-          }
-        }
-      }
+      const { all, warnings } = await readActivities(uid, source.value, stop, progress);
       stop.throwIfAborted();
       const runs = distinctOutings(all);
       if (!runs.length) {
@@ -460,7 +450,7 @@ export function calibrationPanel(uid) {
       if (!stop.aborted) {
         pending = null;
         button.textContent = "Actualiser";
-        source.disabled = files.disabled = false;
+        source.disabled = false;
       }
     }
   };

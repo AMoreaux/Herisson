@@ -69,6 +69,8 @@ test("a cached session alone cannot open the game", async () => {
 test("the viewer has no file import, album or watch comparison entry points", () => {
   for (const path of [
     "index.html",
+    "calibration-panel.js",
+    "course.js",
     "src/tracks.rs",
     "src/sortie.rs",
     "../pyren3d-terrain/src/sortie/ui.rs",

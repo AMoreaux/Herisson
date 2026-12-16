@@ -9,6 +9,48 @@ use super::{
 };
 use std::fmt::Write;
 
+/// A private display preference. Never used by the physiology model or packets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Style {
+    Female,
+    Male,
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub sex: Option<Style>,
+    pub portrait: Option<Style>,
+    pub runner: Option<Style>,
+}
+
+impl Appearance {
+    pub fn female_runner(self) -> bool {
+        self.runner.or(self.sex) == Some(Style::Female)
+    }
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Avatar {
+    // The existing nickname remains device-only.
+    pub alias: String,
+    pub appearance: Appearance,
+}
+
+impl Avatar {
+    pub fn from_local(text: &str) -> Option<Self> {
+        let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        let mut result: Self = serde_json::from_value(value.clone()).ok()?;
+        if let Some(summit) = value.get("summit").and_then(|b| b.as_bool()) {
+            result.appearance.portrait = Some(if summit { Style::Male } else { Style::Female });
+        }
+        result.alias = result.alias.chars().take(24).collect();
+        Some(result)
+    }
+}
+
 /// First whole bpm of each zone, shared by the readout and profile editor.
 pub fn zone_starts(mode: super::profile::HrZones, max: f64, rest: f64, zones: Zones) -> [u16; 5] {
     mode.starts(max).unwrap_or_else(|| {
@@ -121,14 +163,6 @@ pub fn card(p: &Profile) -> String {
         );
     }
     html.push_str(r#"</section><section><h3>Aptitudes trail <small>sur 100</small></h3>"#);
-    if p.efficiency != Default::default() {
-        let _ = write!(
-            html,
-            r#"<p>Rendement · Route {:.1} % · Trail {:.1} %</p>"#,
-            p.efficiency.road * 100.,
-            p.efficiency.trail * 100.
-        );
-    }
     for (_, label, hint, level) in p.aptitudes.rows() {
         let band = match level {
             0..=39 => "low",
@@ -148,6 +182,12 @@ pub fn controls(a: Aptitudes) -> String {
     let mut html = String::from(
         r#"<div class="ath-intro"><span>Ajuste chaque aptitude avec le curseur ou les flèches du clavier, point par point.</span><button type="button" class="pf-link" data-pf="neutral">Aptitudes à 50</button></div><div class="ath-scale"><span>0 · À travailler</span><span>50 · Standard</span><span>100 · Point fort</span></div>"#,
     );
+    html.push_str(&sliders(a));
+    html
+}
+
+pub(super) fn sliders(a: Aptitudes) -> String {
+    let mut html = String::new();
     for (key, label, hint, level) in a.rows() {
         let _ = write!(
             html,
@@ -160,6 +200,27 @@ pub fn controls(a: Aptitudes) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explicit_choices_survive_and_do_not_infer_sex_from_previous_portraits() {
+        let avatar = Avatar::from_local(r#"{"alias":"Camille","summit":false}"#).unwrap();
+        assert_eq!(avatar.appearance.sex, None);
+        assert_eq!(avatar.appearance.portrait, Some(Style::Female));
+        assert!(!avatar.appearance.female_runner());
+        let mut look = Appearance {
+            sex: Some(Style::Female),
+            ..Default::default()
+        };
+        assert!(look.female_runner());
+        look.runner = Some(Style::Male);
+        assert!(!look.female_runner());
+        look.sex = None;
+        look.runner = Some(Style::Female);
+        assert!(look.female_runner());
+        assert!(Avatar::from_local(r#"{"appearance":{"sex":"other"}}"#).is_none());
+        let saved = serde_json::to_string(&avatar).unwrap();
+        assert_eq!(Avatar::from_local(&saved).unwrap(), avatar);
+    }
+
     #[test]
     fn athlete_card_read_only_and_all_adjustments_are_labeled() {
         let mut p = crate::physio::profile::tests::draft()

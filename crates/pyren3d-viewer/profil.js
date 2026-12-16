@@ -83,7 +83,10 @@ export const profil = {
     if (!row || !row.user_id) return refuse("no_account", "pas de compte : profil local seulement");
     if (!row.consent_at) return refuse("consent_required", "consentement requis");
     if (mode === "dev") {
-      const stored = { ...row, updated_at: new Date().toISOString() };
+      const previous = devRows.get(row.user_id);
+      if (expected && previous?.updated_at !== expected)
+        return refuse("stale_profile", "Fiche modifiée ailleurs. Rechargez la page avant de réessayer.");
+      const stored = { ...previous, ...row, updated_at: new Date().toISOString() };
       devRows.set(row.user_id, stored);
       return ok(stored);
     }

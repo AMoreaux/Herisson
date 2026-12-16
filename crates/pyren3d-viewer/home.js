@@ -217,7 +217,7 @@ export async function mountHome(mobile, loadViewer) {
   const root = document.getElementById("home");
   const back = document.getElementById("home-return");
   const viewport = document.getElementById("viewport");
-  const modal = "#profil-dialog:not([hidden]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])";
+  const modal = "#profil-dialog:not([hidden]):not([data-inline]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])";
   document.body.classList.add("home-mode");
   const { grid, routes } = await fetch("assets/home-routes.json").then((response) => response.json());
   const daily = dailyRotation(routes, grid);
@@ -305,7 +305,7 @@ export async function mountHome(mobile, loadViewer) {
     if (page === "athlete") {
       root.className = "hm-athlete";
       root.scrollTop = 0;
-      destroy = mountAthlete(root, { loadViewer, notify, modal });
+      destroy = mountAthlete(root, { loadViewer, notify });
       return;
     }
     let contents;
@@ -410,7 +410,7 @@ export async function mountHome(mobile, loadViewer) {
     (e) => {
       if (root.hidden || document.querySelector(modal)) return;
       e.stopImmediatePropagation();
-      if (e.key === "Escape" && e.target.tagName !== "INPUT") location.hash = "accueil";
+      if (e.key === "Escape" && !e.target.matches("input,select")) location.hash = "accueil";
     },
     true,
   );

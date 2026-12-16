@@ -2642,13 +2642,14 @@ impl App {
             *slot = m;
         }
         if let Some(wardrobe) = &mut st.wardrobe {
-            let look = match st.sub {
+            let mut look = match st.sub {
                 SubMode::Replay => crate::outfit::Outfit::default(),
                 SubMode::FreeRun => crate::sac::outfit(),
                 SubMode::Realistic => st.physio.as_ref().map_or_else(crate::sac::outfit, |p| {
                     crate::outfit::Outfit::current(&p.run.rt, st.swim.blend > 0.1)
                 }),
             };
+            look.female = crate::profil::female_runner();
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
             }
