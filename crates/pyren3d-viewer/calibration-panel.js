@@ -1,3 +1,4 @@
+import { setFinishHistory } from "./chrono.js";
 import { accountCall } from "./coros.js";
 import { calibrate, distinctOutings, enrich, skills } from "./calibration.js";
 import { fitOuting } from "../../supabase/functions/_shared/coros/fit.js";
@@ -206,6 +207,7 @@ function showRating(key, result) {
 }
 
 export function calibrationPanel(uid) {
+  const scope = JSON.parse(window.pyren3dProfilInfo()).scope;
   const root = document.getElementById("pf-calibration");
   if (!root || root.firstChild) return;
   clearCalibration();
@@ -288,7 +290,7 @@ export function calibrationPanel(uid) {
       (files.hidden
         ? "J’autorise la lecture de la FC et du GPS via Supabase pour 36 sorties maximum par service connecté. Les lectures FIT utilisent le quota COROS. "
         : "J’autorise la lecture locale de la FC et du GPS de mes fichiers FIT. ") +
-      "Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.";
+      "Les durées, distances et dénivelés servent aussi à l’estimation du chrono. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.";
     clear();
   };
   source.onchange();
@@ -325,7 +327,7 @@ export function calibrationPanel(uid) {
           stop.throwIfAborted();
           try {
             if (file.size > 10000000) throw Error();
-            const r = fitOuting(new Uint8Array(await file.arrayBuffer()));
+            const r = fitOuting(new Uint8Array(await file.arrayBuffer()), true);
             if (!r) throw Error();
             all.push({ ...r, source: "FIT" });
           } catch {
@@ -344,7 +346,7 @@ export function calibrationPanel(uid) {
             }
             const data = await accountCall(
               uid,
-              { action: "calibrate", link, consent: true, extended: true },
+              { action: "calibrate", link, consent: true, extended: true, timings: true },
               stop,
               service,
             );
@@ -379,6 +381,25 @@ export function calibrationPanel(uid) {
         const proposed = Object.values(ratings).filter((r) => r.score != null).length;
         title.textContent = proposed + " / 9 aptitudes estimées";
         resultPanel(report, result, update);
+        const count = runs.filter((r) => r.finish && r.tired !== "high").length;
+        if (count >= 3) {
+          const use = document.createElement("button");
+          use.type = "button";
+          use.className = "pf-secondary";
+          use.textContent = "Utiliser " + count + " chronos dans Course";
+          const hint = document.createElement("p");
+          hint.className = "ca-info";
+          hint.textContent =
+            "Dans cet onglet uniquement. Le départ compare trois parcours similaires pour estimer le temps en mouvement et les pauses.";
+          use.onclick = () => {
+            if (signal.aborted || scope !== JSON.parse(window.pyren3dProfilInfo()).scope) return;
+            setFinishHistory(scope, runs);
+            hint.textContent =
+              "Chronos activés dans Course · Départ. Tu peux les retirer depuis cet écran de départ.";
+            use.disabled = true;
+          };
+          report.append(use, hint);
+        }
       };
       compute();
       questionnaire(notes, runs, compute);

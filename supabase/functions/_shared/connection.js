@@ -155,7 +155,7 @@ async function dispatch({ uid, db }, key, origin, input, provider) {
     const expired = grant.expires <= Date.now() + 120000;
     if (expired) await renew();
     const signal = AbortSignal.timeout(65000);
-    const read = () => provider.read(grant, signal, calibrate, calibrate && input.extended === true);
+    const read = () => provider.read(grant, signal, calibrate, calibrate && input.extended === true, calibrate && input.timings === true);
     let data;
     try {
       data = await read();

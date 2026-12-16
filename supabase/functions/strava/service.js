@@ -1,5 +1,5 @@
 import { connectionHandler, Failure, valid } from "../_shared/connection.js";
-import { collectDetails, stravaPoints, summarize } from "../_shared/coros/segments.js";
+import { collectDetails, finishStats, stravaPoints, summarize } from "../_shared/coros/segments.js";
 import { suggestions } from "../_shared/coros/data.js";
 
 const base = "https://www.strava.com";
@@ -76,7 +76,7 @@ export function vertical(streams) {
   return best;
 }
 
-export async function collectStrava(get, calibrate = false, signal, extended = false) {
+export async function collectStrava(get, calibrate = false, signal, extended = false, timings = false) {
   const after = Math.floor(Date.now() / 1000) - (calibrate ? 365 : 90) * 86400;
   const limit = calibrate ? 300 : 40;
   const runs = new Map();
@@ -106,6 +106,7 @@ export async function collectStrava(get, calibrate = false, signal, extended = f
         discipline: (a.sport_type ?? a.type) === "TrailRun" ? "trail" : "road",
         start: Date.parse(a.start_date) / 1000,
         minutes: a.moving_time / 60,
+        finish: timings ? finishStats(a.distance, a.total_elevation_gain, a.moving_time, a.elapsed_time) : null,
         gain: Number.isFinite(a.total_elevation_gain) ? a.total_elevation_gain : 0,
         peak:
           a.has_heartrate &&
@@ -121,11 +122,13 @@ export async function collectStrava(get, calibrate = false, signal, extended = f
     if (list.length < 100) break;
   }
   if (calibrate) {
-    return collectDetails([...runs.values()], async ({ id, start }) => {
+    return collectDetails([...runs.values()], async ({ id, start, finish }) => {
       const streams = await get(
         "/activities/" + id + "/streams?keys=time,altitude,distance,heartrate,latlng,moving&key_by_type=true",
       );
-      return summarize(stravaPoints(streams, start));
+      const run = summarize(stravaPoints(streams, start));
+      if (run && finish) run.finish = finish;
+      return run;
     }, signal, extended);
   }
   const records = [...runs.values()].sort((a, b) => b.gain - a.gain);
@@ -171,7 +174,7 @@ export function handler(config) {
       );
       if (!res.ok) throw new Failure("revoke_failed");
     },
-    read(grant, signal, calibrate, extended) {
+    read(grant, signal, calibrate, extended, timings) {
       return collectStrava(async (path) => {
         const res = await fetch(base + "/api/v3" + path, {
           headers: { Authorization: "Bearer " + grant.access },
@@ -182,7 +185,7 @@ export function handler(config) {
         if (res.status === 403) throw new Failure("scope", 403);
         if (!res.ok) throw new Failure("unavailable", res.status);
         return res.json();
-      }, calibrate, signal, extended);
+      }, calibrate, signal, extended, timings);
     },
   });
 }

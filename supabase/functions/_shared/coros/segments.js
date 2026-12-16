@@ -3,7 +3,26 @@
 const valid = (x, min, max) => Number.isFinite(x) && x >= min && x <= max;
 const round = (x, factor) => Math.round(x * factor) / factor;
 
-export function summarize(points) {
+// Full-session totals, independent of which HR windows are usable.
+export function finishStats(m, up, moving, elapsed) {
+  if (
+    !valid(m, 1000, 350000) ||
+    !valid(up, 0, 30000) ||
+    !valid(elapsed, 60, 172800) ||
+    !valid(moving, 60, elapsed + 5) ||
+    m / moving > 11 ||
+    up > m
+  )
+    return null;
+  return {
+    m: Math.round(m),
+    up: Math.round(up),
+    moving: Math.round(Math.min(moving, elapsed)),
+    elapsed: Math.round(elapsed),
+  };
+}
+
+export function summarize(points, finish = false) {
   const segments = [];
   let first,
     previous,
@@ -14,6 +33,8 @@ export function summarize(points) {
     lastHr,
     lastFix;
   for (const p of points) {
+    // Drain long files to read the final session record, without adding windows.
+    if (segments.length >= 480) continue;
     if (
       !valid(p.t, 946684800, Date.now() / 1000 + 300) ||
       !valid(p.d, 0, 500000) ||
@@ -84,7 +105,7 @@ export function summarize(points) {
     first = p;
     count = hr = 0;
     high = fix = lastHr = lastFix = null;
-    if (segments.length >= 480) break;
+    if (segments.length >= 480 && !finish) break;
   }
   if (segments.length < 3) return null;
   return { start: segments[0].t, segments };
@@ -123,11 +144,10 @@ export function balanced(rows, limit) {
   const trails = rows.filter((r) => r.discipline === "trail");
   const roads = rows.filter((r) => r.discipline !== "trail");
   const n = Math.min(trails.length, Math.max(Math.floor(limit / 2), limit - roads.length));
-  const a = spread(trails, n), b = spread(roads, limit - n);
+  const a = spread(trails, n),
+    b = spread(roads, limit - n);
   // Interleave to preserve representation if a provider times out.
-  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) =>
-    [a[i], b[i]].filter(Boolean),
-  ).flat();
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]].filter(Boolean)).flat();
 }
 
 export async function collectDetails(rows, load, signal, extended = false) {
@@ -137,10 +157,12 @@ export async function collectDetails(rows, load, signal, extended = false) {
   const batchSize = extended ? 3 : 2;
   for (let i = 0; i < sample.length; i += batchSize) {
     signal.throwIfAborted();
-    const batch = await Promise.allSettled(sample.slice(i, i + batchSize).map(async (row) => {
-      const run = await load(row);
-      return run && { ...run, discipline: row.discipline };
-    }));
+    const batch = await Promise.allSettled(
+      sample.slice(i, i + batchSize).map(async (row) => {
+        const run = await load(row);
+        return run && { ...run, discipline: row.discipline };
+      }),
+    );
     for (const result of batch) {
       if (result.status === "rejected" && [401, 403, 429].includes(result.reason?.status))
         throw result.reason;

@@ -457,7 +457,7 @@ impl App {
         let mean = sum / n.max(1) as f64;
         let a = &s.rt.engine.athlete;
         let mean_hr = a.hr_rest + mean * (a.hr_max - a.hr_rest);
-        let reply = json!({"weather":weather,"events":events,"seconds":s.clock_s,"arrived":s.arrived && !s.partial,
+        let reply = json!({"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
             "distance":s.cursor_d, "plan":s.setup.plan_g_h,
             "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
             "energy":q.map_or(100.,|q|q.glycogen_frac*100.),
