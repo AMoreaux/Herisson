@@ -193,6 +193,25 @@ impl Realiste {
         // Braking can only lower this limit, and never changes gear rules.
         mods.braking = down
             * (0.08 * (1. - b(skills.descent)) + 0.04 * (tech / 0.7) * (1. - b(skills.technique)));
+        // Minetti's metabolic optimum does not include foot placement. On
+        // real trails the speed peak is closer to -8% (Liège, 2026).
+        // Apply the same control loss to free speed and downhill cap.
+        if !mods.swimming {
+            let x = ((-at.slope - 0.05) / 0.11).clamp(0., 1.);
+            let steep = x * x * (3. - 2. * x);
+            let control =
+                steep * (0.31 + 0.08 * tech + 0.08 * q.legs) * (1. - 0.25 * b(skills.descent));
+            // Long-run durability continues to decline after the early
+            // fatigue transients settle. Use moving time, not the wall clock.
+            let late = ((self.state.moving_s - 10800.) / 36000.).clamp(0., 1.);
+            let durability =
+                late * (0.07 + 0.06 * q.legs + 0.04 * q.mental) * (1. - 0.35 * b(skills.endurance));
+            let factor = (1. - control) * (1. - durability);
+            if factor < 1. {
+                mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
+                mods.braking = 1. - (1. - mods.braking) * (1. - control) * (1. - durability * down);
+            }
+        }
         if !mods.swimming && mods.personal != Default::default() {
             let (factor, descent) = mods.personal.pace(at.slope, self.state.moving_s);
             mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
@@ -494,6 +513,23 @@ mod tests {
                 last = v;
             }
         }
+    }
+
+    #[test]
+    fn downhill_control_and_durability_depend_on_movement() {
+        let mut r = runner(false);
+        r.control.set_intensity(55);
+        let speed = |run: &Realiste, slope| run.speed(run.effort(false).0, input(slope).at);
+        let early = speed(&r, -0.08);
+        assert!(early > speed(&r, 0.) && early > speed(&r, -0.20));
+        r.state.elapsed_s = 16. * 3600.;
+        assert_eq!(speed(&r, -0.08), early);
+        r.state.moving_s = r.state.elapsed_s;
+        assert!(speed(&r, -0.08) < early);
+        r.state.drift_load_s = r.state.elapsed_s;
+        let late = r.step(input(0.)).readout;
+        assert!((0.05..=0.12 + 1e-10).contains(&late.drift));
+        assert!(late.hr_target < r.engine.athlete.hr_max);
     }
 
     #[test]
