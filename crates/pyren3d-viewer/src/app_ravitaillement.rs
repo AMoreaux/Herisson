@@ -332,11 +332,7 @@ impl App {
             {
                 let (x, y) = (s.xy[0] + d, s.xy[1]);
                 if self.trail_realiste_active() {
-                    self.trail.free = pyren3d_terrain::trail_mode::speed::FreeRunner::new(
-                        x,
-                        y,
-                        self.trail.heading,
-                    );
+                    self.trail.reset_runner(x, y, self.trail.heading);
                     self.trail_place_free();
                     self.trail.camera.snap();
                 } else {

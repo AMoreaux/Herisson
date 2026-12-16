@@ -33,7 +33,7 @@ use pyren3d_terrain::sortie::ui::{
 };
 use pyren3d_terrain::trail_mode::daylight::{daylight_clamp, sun_times};
 use pyren3d_terrain::trail_mode::keys::TrailKey;
-use pyren3d_terrain::trail_mode::speed::{FreeRunner, RunKeys};
+use pyren3d_terrain::trail_mode::speed::RunKeys;
 use pyren3d_terrain::weather::series::{LocalGeo, WeatherSeries};
 use pyren3d_terrain::weather::{Choice, ScenarioId};
 use pyren3d_terrain::{ground_height, CameraMode};
@@ -451,7 +451,7 @@ impl App {
                         run.resume(false);
                     }
                 }
-                self.trail.free = FreeRunner::new(q.x, q.y, heading);
+                self.trail.reset_runner(q.x, q.y, heading);
                 self.trail.heading = heading;
                 self.sortie.acc.reset();
                 self.sortie.far = None;
@@ -503,7 +503,7 @@ impl App {
                 run.resume(false);
             }
         }
-        self.trail.free = FreeRunner::new(pos[0], pos[1], heading);
+        self.trail.reset_runner(pos[0], pos[1], heading);
         self.trail.heading = heading;
         self.sortie.acc.reset();
         self.sortie.far = None;
@@ -543,7 +543,7 @@ impl App {
         };
         let q = profile.pts[0];
         let heading = profile.heading_at(0.0);
-        self.trail.free = FreeRunner::new(q.x, q.y, heading);
+        self.trail.reset_runner(q.x, q.y, heading);
         self.trail.camera.heading = heading;
         self.trail.camera.snap();
         self.sortie.far = None;
@@ -561,7 +561,7 @@ impl App {
         self.sortie.acc.reset();
         self.sortie.hold_weather = false;
         let [x, _, z] = self.trail.feet;
-        self.trail.free = FreeRunner::new(x, z, self.trail.heading);
+        self.trail.reset_runner(x, z, self.trail.heading);
     }
 
     // --- the route profile ----------------------------------------------------
@@ -1131,7 +1131,7 @@ impl App {
         self.trail.heading = heading;
         self.trail.speed = speed;
         self.trail.slope = slope;
-        self.trail.free = FreeRunner::new(x, y, heading);
+        self.trail.reset_runner(x, y, heading);
     }
 
     /// By hand: the 1 s steps of this frame, fed with what moved.

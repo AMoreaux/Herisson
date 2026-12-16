@@ -1264,3 +1264,25 @@ body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden])
 @media (prefers-reduced-motion: reduce) {
   #race-hud #rh-keys { animation: none; }
 }
+
+#race-hud #rh-fork:not([hidden]) {
+  position: fixed;
+  bottom: max(96px, calc(var(--bottom) + 60px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  pointer-events: none;
+  padding: 10px 16px;
+  font-size: 13px;
+  text-align: center;
+  background: #14142adc;
+  border-radius: 20px;
+  z-index: 8;
+}
+#race-hud #rh-fork:not([hidden]) + #rh-keys {
+  visibility: hidden;
+}
+body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[aria-expanded="false"]) #rh-fork {
+  bottom: max(45px, var(--bottom));
+}

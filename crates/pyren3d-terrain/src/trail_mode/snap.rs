@@ -3,8 +3,10 @@
 
 use std::collections::HashMap;
 
+use glam::DVec2;
+
 use super::spec::*;
-use super::speed::{delta_deg, wrap_deg};
+use super::speed::{delta_deg, wrap_deg, RunKeys};
 
 /// Grid cell of the segment index, metres.
 const CELL_M: f64 = 32.0;
@@ -174,11 +176,164 @@ pub enum SnapStatus {
     On(usize),
 }
 
+/// Travel direction on one actual OSM segment. A nearby switchback
+/// is never a successor unless it shares the vertex.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Leg {
+    id: usize,
+    end: DVec2,
+    dir: DVec2,
+}
+
+fn bearing(v: DVec2) -> f64 {
+    wrap_deg(v.x.atan2(v.y).to_degrees())
+}
+
+impl Leg {
+    fn new(index: &SnapIndex, id: usize, reverse: bool) -> Self {
+        let s = index.segment(id);
+        let (start, end) = if reverse { (s.b, s.a) } else { (s.a, s.b) };
+        let end = DVec2::from(end);
+        Self {
+            id,
+            end,
+            dir: (end - DVec2::from(start)).normalize(),
+        }
+    }
+
+    /// Examine just the end cell. No new graph, vector or hash set in the
+    /// steady-state path follower. A signed key chooses the outer branch.
+    fn exit(self, index: &SnapIndex, side: f64) -> (Option<Self>, bool) {
+        let mut pick = None;
+        let mut score = f64::INFINITY;
+        let mut count = 0;
+        let cell = (cell(self.end.x), cell(self.end.y));
+        for &id in index.cells.get(&cell).into_iter().flatten() {
+            let id = id as usize;
+            if id == self.id {
+                continue;
+            }
+            let s = index.segment(id);
+            let reverse = s.b == self.end.to_array();
+            if !reverse && s.a != self.end.to_array() {
+                continue;
+            }
+            let next = Self::new(index, id, reverse);
+            let angle = delta_deg(bearing(self.dir), bearing(next.dir));
+            // Never take a duplicate of the incoming edge backwards.
+            if angle.abs() > 179.9 {
+                continue;
+            }
+            count += 1;
+            let cost = if side == 0. {
+                angle.abs()
+                    - if s.way == index.segment(self.id).way {
+                        SAME_WAY_BONUS_DEG
+                    } else {
+                        0.
+                    }
+            } else {
+                -side * angle
+            };
+            if cost < score {
+                score = cost;
+                pick = Some(next);
+            }
+        }
+        (pick, count > 1)
+    }
+}
+
+/// Offset translates the reference polyline once, on entry. The player
+/// keeps their line across bends without a spring toward the centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Follow {
+    leg: Leg,
+    offset: DVec2,
+    choice: f64,
+    held: f64,
+}
+
+const FORK_RANGE_M: f64 = 4.0;
+
+impl Follow {
+    /// Include short intermediate segments when a junction is approaching.
+    fn upcoming_fork(self, index: &SnapIndex, mut metres: f64) -> bool {
+        let mut leg = self.leg;
+        for _ in 0..6 {
+            if metres > FORK_RANGE_M {
+                break;
+            }
+            let (next, fork) = leg.exit(index, 0.);
+            if fork {
+                return true;
+            }
+            let Some(next) = next else {
+                break;
+            };
+            metres += leg.end.distance(next.end);
+            leg = next;
+        }
+        false
+    }
+
+    /// Aim through a bend by up to a metre. Tight hairpins get a short
+    /// lead so the runner reaches the vertex before turning back.
+    fn advance(&mut self, index: &SnapIndex, p: DVec2) -> Option<Guide> {
+        let q = p - self.offset;
+        for _ in 0..6 {
+            let leg = self.leg;
+            let left = (leg.end - q).dot(leg.dir);
+            let (next, fork) = if left <= FORK_RANGE_M {
+                leg.exit(index, self.choice)
+            } else {
+                (None, false)
+            };
+            let mut corner = None;
+            let mut preview = 0.;
+            if let Some(next) = next {
+                let turn = delta_deg(bearing(leg.dir), bearing(next.dir));
+                let lead = (1.15 - turn.abs() / 150.)
+                    .clamp(0.18, 1.)
+                    .min(leg.end.distance(next.end) * 0.7);
+                if left <= 0.55 * lead {
+                    self.leg = next;
+                    if fork {
+                        self.choice = 0.;
+                    }
+                    continue;
+                }
+                if left < lead {
+                    corner = Some(leg.end + next.dir * (lead - left) - q);
+                }
+                preview = turn.clamp(-32., 32.) * (1. - left / FORK_RANGE_M);
+            } else if left <= 0. {
+                return None;
+            }
+            // Resolve residual corner-cutting along the new line gradually,
+            // never by adding a displacement to a step.
+            let travel = corner.unwrap_or_else(|| {
+                let cross = leg.end - q - leg.dir * left;
+                leg.dir + cross.clamp_length_max(0.45) * 0.65
+            });
+            let tangent_deg = bearing(travel);
+            let look_deg = wrap_deg(bearing(leg.dir) + preview);
+            return Some(Guide {
+                tangent_deg,
+                way: index.segment(leg.id).way,
+                look_deg,
+            });
+        }
+        None
+    }
+}
+
 /// What the snapper tells the free run this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Guide {
     /// Direction to move along, degrees.
     pub tangent_deg: f64,
+    pub look_deg: f64,
     pub way: usize,
 }
 
@@ -194,6 +349,9 @@ pub struct Snapper {
     /// The user's switch (I or the dock), remembered locally.
     pub enabled: bool,
     state: State,
+    follow: Option<Follow>,
+    /// A choice is available within a few metres, for the HUD.
+    pub fork: bool,
 }
 
 impl Default for Snapper {
@@ -207,16 +365,92 @@ impl Snapper {
         Self {
             enabled,
             state: State::Free { cooldown: 0.0 },
+            follow: None,
+            fork: false,
         }
     }
 
     pub fn toggle(&mut self) {
-        self.enabled = !self.enabled;
-        self.state = State::Free { cooldown: 0.0 };
+        *self = Self::new(!self.enabled);
     }
 
     pub fn release(&mut self) {
-        self.state = State::Free { cooldown: 0.0 };
+        *self = Self::new(self.enabled);
+    }
+
+    pub fn leave(&mut self) {
+        self.release();
+        self.state = State::Free {
+            cooldown: SNAP_RESNAP_S,
+        };
+    }
+
+    /// While moving forward the path supplies the heading, independently
+    /// of camera lag. A lateral key is a choice only near a real fork.
+    pub fn navigate(
+        &mut self,
+        index: &SnapIndex,
+        visible: bool,
+        p: [f64; 2],
+        course: f64,
+        keys: RunKeys,
+        dt: f64,
+    ) -> Option<Guide> {
+        self.fork = false;
+        if !self.enabled || !visible || index.is_empty() {
+            self.release();
+            return None;
+        }
+        let (side, ahead) = keys.axes();
+        if ahead == 0. && side == 0. {
+            // Pausing to read a junction preserves both the chosen exit
+            // and the current leg, including on tightly stacked bends.
+            if let Some(f) = &mut self.follow {
+                f.held = 0.;
+                let left = (f.leg.end - DVec2::from(p) + f.offset).dot(f.leg.dir);
+                self.fork = f.upcoming_fork(index, left);
+            } else {
+                self.update(index, visible, p, None, dt);
+            }
+            return None;
+        }
+        if ahead <= 0. {
+            if matches!(self.state, State::Snapped { .. }) {
+                self.leave();
+            }
+            return None;
+        }
+        if self.follow.is_none() {
+            let best = self.update(index, visible, p, Some(course), dt)?;
+            self.follow = Some(Follow {
+                leg: Leg::new(
+                    index,
+                    best.segment,
+                    delta_deg(best.tangent_deg, course).abs() > 90.,
+                ),
+                offset: DVec2::from(p) - DVec2::from(best.point),
+                choice: 0.,
+                held: 0.,
+            });
+        }
+        let f = self.follow.as_mut()?;
+        let pos = DVec2::from(p);
+        let left = (f.leg.end - pos + f.offset).dot(f.leg.dir);
+        self.fork = f.upcoming_fork(index, left);
+        if side != 0. && side != f.held {
+            if !self.fork {
+                self.leave();
+                return None;
+            }
+            f.choice = side;
+        }
+        f.held = side;
+        let Some(g) = f.advance(index, pos) else {
+            self.release();
+            return None;
+        };
+        self.state = State::Snapped { way: g.way };
+        Some(g)
     }
 
     pub fn status(&self, trails_visible: bool) -> SnapStatus {
@@ -233,14 +467,14 @@ impl Snapper {
     }
 
     /// One frame. `asked` is the direction the keys ask (`None` at rest).
-    pub fn update(
+    fn update(
         &mut self,
         index: &SnapIndex,
         trails_visible: bool,
         p: [f64; 2],
         asked: Option<f64>,
         dt: f64,
-    ) -> Option<Guide> {
+    ) -> Option<Candidate> {
         if !self.enabled || !trails_visible || index.is_empty() {
             self.state = State::Free { cooldown: 0.0 };
             return None;
@@ -294,10 +528,7 @@ impl Snapper {
             return None;
         };
         self.state = State::Snapped { way: best.way };
-        Some(Guide {
-            tangent_deg: oriented(best.tangent_deg, heading),
-            way: best.way,
-        })
+        Some(*best)
     }
 }
 
@@ -321,7 +552,9 @@ mod tests {
         let mut t = 0.0;
         while t < secs {
             let g = s.update(index, true, p, Some(asked), dt);
-            let dir = g.map_or(asked, |g| g.tangent_deg).to_radians();
+            let dir = g
+                .map_or(asked, |g| oriented(g.tangent_deg, asked))
+                .to_radians();
             p = [p[0] + dir.sin() * 2.8 * dt, p[1] + dir.cos() * 2.8 * dt];
             t += dt;
         }
@@ -436,6 +669,107 @@ mod tests {
         assert_eq!(s.status(true), SnapStatus::Off);
         s.toggle();
         assert!(s.update(&index, true, [0.5, 0.0], Some(0.0), 0.1).is_some());
+    }
+
+    fn forward() -> RunKeys {
+        RunKeys {
+            forward: true,
+            ..RunKeys::default()
+        }
+    }
+
+    #[test]
+    fn follow_connected_hairpins_without_jumping_to_a_neighbour() {
+        let index = SnapIndex::new(&[
+            vec![[0., 0.], [0., 10.], [2., 5.], [2., 0.]],
+            vec![[0.6, 2.], [0.6, 15.]],
+        ]);
+        for hz in [30, 60, 120] {
+            let dt = 1. / f64::from(hz);
+            let mut s = Snapper::default();
+            let mut p = DVec2::new(0.25, 1.);
+            let mut course = 0.;
+            for _ in 0..6 * hz {
+                let g = s
+                    .navigate(&index, true, p.to_array(), course, forward(), dt)
+                    .unwrap();
+                assert!(!s.fork);
+                assert_eq!(g.way, 0);
+                if p.y < 8. && course == 0. {
+                    assert!((p.x - 0.25).abs() < 1e-8);
+                }
+                course = g.tangent_deg;
+                let h = course.to_radians();
+                p += DVec2::new(h.sin(), h.cos()) * 2.8 * dt;
+            }
+            assert!((p.x - 2.25).abs() < 0.1 && (p.y - 2.5).abs() < 0.4, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn brief_fork_choice_survives_short_intermediate_leg() {
+        let index = SnapIndex::new(&[
+            vec![[0., 0.], [0., 9.], [0., 10.], [10., 10.]],
+            vec![[-10., 10.], [0., 10.]],
+        ]);
+        for hz in [30, 60, 120] {
+            for left in [true, false] {
+                let dt = 1. / f64::from(hz);
+                let mut s = Snapper::default();
+                let mut p = DVec2::new(0., 7.);
+                let mut course = 0.;
+                for i in 0..2 * hz {
+                    let keys = RunKeys {
+                        left: left && i == 0,
+                        right: !left && i == 0,
+                        ..forward()
+                    };
+                    let g = s
+                        .navigate(&index, true, p.to_array(), course, keys, dt)
+                        .unwrap();
+                    if i == 0 {
+                        assert!(s.fork);
+                        assert!(s
+                            .navigate(&index, true, p.to_array(), course, RunKeys::default(), dt)
+                            .is_none());
+                        assert!(s.fork);
+                    }
+                    course = g.tangent_deg;
+                    let h = course.to_radians();
+                    p += DVec2::new(h.sin(), h.cos()) * 3. * dt;
+                }
+                assert_eq!(s.status(true), SnapStatus::On(usize::from(left)));
+                assert!(!s.fork && p.x.abs() > 2.9 && (p.x < 0.) == left, "{p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn manual_exit_and_crossing_preserve_control() {
+        let index = fork();
+        let p = [0.75, 0.];
+        for keys in [
+            RunKeys {
+                left: true,
+                ..forward()
+            },
+            RunKeys {
+                right: true,
+                ..Default::default()
+            },
+            RunKeys {
+                back: true,
+                ..Default::default()
+            },
+        ] {
+            let mut s = Snapper::default();
+            assert!(s.navigate(&index, true, p, 90., forward(), 0.01).is_none());
+            let g = s.navigate(&index, true, p, 180., forward(), 0.01).unwrap();
+            assert_eq!(g.tangent_deg, 180.);
+            assert!(s.navigate(&index, true, p, 180., keys, 0.01).is_none());
+            assert!(s.navigate(&index, true, p, 180., forward(), 0.2).is_none());
+            assert_eq!(s.status(true), SnapStatus::Free);
+        }
     }
 
     #[test]

@@ -422,6 +422,7 @@ function init() {
   root.innerHTML = markup() + `
     <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
+    <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
     <div id="rh-keys">Flèches pour avancer · Maj pour courir · R pour revenir en vol</div>`;
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
@@ -862,6 +863,7 @@ function init() {
     etaTimer = setTimeout(() => slice("eta"), 320);
   }
   function paintShared(s) {
+    by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;
     set("rh-timer", elapsed(Math.floor(s.time)));

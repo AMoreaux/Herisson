@@ -213,13 +213,19 @@ impl ChaseCamera {
             Recentre::Replay if self.idle_s >= RECENTER_REPLAY_IDLE_S => {
                 self.yaw_offset *= (-dt * 3.0 / (RECENTER_FREE_S * slow)).exp();
             }
-            Recentre::FreeRun => {
+            Recentre::Manual { dragging: true, .. } => self.idle_s = 0.,
+            Recentre::Manual { speed, .. } if speed > 0. && self.idle_s >= 2. => {
                 self.yaw_offset *= (-dt * 3.0 / (RECENTER_FREE_S * slow)).exp();
             }
             _ => {}
         }
         if !self.initialised {
             self.heading = runner_heading;
+        } else if matches!(recentre, Recentre::Manual { .. }) {
+            // Shortest arc, without angular momentum after a change of mind.
+            let k = 1. - (-dt / (0.18 * slow)).exp();
+            self.heading = wrap_deg(self.heading + delta_deg(self.heading, runner_heading) * k);
+            self.heading_velocity = 0.;
         } else {
             self.heading = smooth_damp_deg(
                 self.heading,
@@ -229,23 +235,52 @@ impl ChaseCamera {
                 dt,
             );
         }
-        // The position is damped in the runner's frame (the offset from the
-        // feet), so a fast replay does not leave the runner behind.
-        let target = self.target_eye(feet, self.heading, sample);
-        if !self.initialised {
-            self.eye = target;
-            self.offset = [0, 1, 2].map(|i| target[i] - feet[i]);
+        if let Recentre::Manual {
+            speed, grade_deg, ..
+        } = recentre
+        {
+            // Smooth the orbit in polar coordinates. Interpolating the eye
+            // in a hairpin would cut across the runner and collapse the zoom.
+            let aim = [feet[0], feet[1] + AIM_HEIGHT_M, feet[2]];
+            let h = self.heading + self.yaw_offset;
+            let mut radius = self.distance;
+            let mut pitch = self.pitch;
+            if !reduced_motion {
+                radius = clamp_distance(radius + 0.8 * (speed / 5.).clamp(0., 1.));
+                pitch = clamp_pitch(pitch - 0.32 * grade_deg.clamp(-20., 20.));
+            }
+            if self.initialised {
+                let [x, y, z] = self.offset;
+                let rise = y - AIM_HEIGHT_M;
+                let back = x.hypot(z);
+                let k = 1. - (-dt / 0.30).exp();
+                radius = radius * k + back.hypot(rise) * (1. - k);
+                pitch = pitch * k + rise.atan2(back).to_degrees() * (1. - k);
+            }
+            let pitch = clear_pitch(aim, h, pitch, radius, sample);
+            self.eye = orbit_eye(aim, h, pitch, radius);
+            self.offset = [0, 1, 2].map(|i| self.eye[i] - feet[i]);
+            self.velocity = [0.; 3];
             self.initialised = true;
         } else {
-            for axis in 0..3 {
-                self.offset[axis] = smooth_damp(
-                    self.offset[axis],
-                    target[axis] - feet[axis],
-                    &mut self.velocity[axis],
-                    DAMP_POSITION_S * slow,
-                    dt,
-                );
-                self.eye[axis] = feet[axis] + self.offset[axis];
+            // The position is damped in the runner's frame (the offset from the
+            // feet), so a fast replay does not leave the runner behind.
+            let target = self.target_eye(feet, self.heading, sample);
+            if !self.initialised {
+                self.eye = target;
+                self.offset = [0, 1, 2].map(|i| target[i] - feet[i]);
+                self.initialised = true;
+            } else {
+                for axis in 0..3 {
+                    self.offset[axis] = smooth_damp(
+                        self.offset[axis],
+                        target[axis] - feet[axis],
+                        &mut self.velocity[axis],
+                        DAMP_POSITION_S * slow,
+                        dt,
+                    );
+                    self.eye[axis] = feet[axis] + self.offset[axis];
+                }
             }
         }
         if let Some(g) = sample(self.eye[0], self.eye[2]) {
@@ -259,16 +294,22 @@ impl ChaseCamera {
     /// Jumps to the target (after a seek): no damping lag.
     pub fn snap(&mut self) {
         self.initialised = false;
+        self.heading_velocity = 0.;
+        self.velocity = [0.; 3];
     }
 }
 
 /// Which recentring rule applies this frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Recentre {
     /// Rejeu playing: after 3 s without mouse action.
     Replay,
-    /// Course libre moving forward: progressively, over 1.5 s.
-    FreeRun,
+    /// Manual steering, with a pause after looking around.
+    Manual {
+        speed: f64,
+        grade_deg: f64,
+        dragging: bool,
+    },
     /// Paused, standing, or going backward: never.
     None,
 }
@@ -276,6 +317,32 @@ pub enum Recentre {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_orbit_keeps_distance_in_a_hairpin_and_waits_after_drag() {
+        let mut c = ChaseCamera::new(false, Some(5.));
+        let feet = [0., 1000., 0.];
+        let mode = Recentre::Manual {
+            speed: 5.,
+            grade_deg: -10.,
+            dragging: false,
+        };
+        c.orbit(50., 0.);
+        c.update(feet, 0., mode, false, 0., &flat);
+        for i in 0..300 {
+            let ([x, y, z], _, pitch) = c.update(feet, 179., mode, false, 1. / 60., &flat);
+            assert!((x.hypot(z).hypot(y - 1000. - AIM_HEIGHT_M) - 5.8).abs() < 1e-6);
+            assert!(pitch < -c.pitch - 3.);
+            if i < 115 {
+                assert_eq!(c.yaw_offset, 50.);
+            }
+        }
+        assert!(c.yaw_offset.abs() < 1.);
+        assert_eq!(c.distance, 5.);
+        c.snap();
+        let (_, _, pitch) = c.update(feet, 0., mode, true, 0., &flat);
+        assert!((pitch + c.pitch).abs() < 1e-6);
+    }
 
     fn flat(_x: f64, _y: f64) -> Option<f32> {
         Some(1_000.0)
@@ -421,7 +488,11 @@ mod tests {
             c.update(
                 [0.0, 1_000.0, 0.0],
                 0.0,
-                Recentre::FreeRun,
+                Recentre::Manual {
+                    speed: 3.,
+                    grade_deg: 0.,
+                    dragging: false,
+                },
                 false,
                 1.0 / 60.0,
                 &flat,

@@ -43,10 +43,13 @@ thread_local! {
 /// What the current drag does.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) enum Gesture {
+    Steer,
     #[default]
     None,
     /// Map, left-drag: the grabbed point follows the cursor.
-    Pan { grab: Vec3d },
+    Pan {
+        grab: Vec3d,
+    },
     /// Map, right-drag or Shift + left-drag. `fixed_px` is set when the press
     /// hit the sky and the pivot fell back to the centre of the screen, or
     /// when the cursor went above the horizon: the pivot then keeps that
@@ -282,6 +285,7 @@ impl App {
                 Some(grab) => Gesture::Pan { grab },
                 None => Gesture::Look,
             },
+            CameraMode::Trail if button == 2 => Gesture::Steer,
             CameraMode::Ground | CameraMode::Trail if button == 0 => Gesture::Look,
             _ => Gesture::None,
         };
@@ -299,6 +303,10 @@ impl App {
         }
         match self.map.gesture {
             Gesture::None => {}
+            Gesture::Steer => self.trail_steer(
+                dx as f32 * LOOK_YAW_DEG_PER_PX,
+                dy as f32 * LOOK_PITCH_DEG_PER_PX,
+            ),
             Gesture::Look => self.look(
                 dx as f32 * LOOK_YAW_DEG_PER_PX,
                 dy as f32 * LOOK_PITCH_DEG_PER_PX,

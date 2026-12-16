@@ -208,15 +208,13 @@ impl RunKeys {
         (axis(self.right, self.left), axis(self.forward, self.back))
     }
 
-    /// Direction asked, degrees, relative to the camera heading; `None` at rest.
-    pub fn direction(self, camera_heading_deg: f64) -> Option<f64> {
+    /// Direction asked, degrees, relative to the forward axis; `None` at rest.
+    pub fn direction(self, course_deg: f64) -> Option<f64> {
         let (side, ahead) = self.axes();
         if side == 0.0 && ahead == 0.0 {
             return None;
         }
-        Some(wrap_deg(
-            camera_heading_deg + side.atan2(ahead).to_degrees(),
-        ))
+        Some(wrap_deg(course_deg + side.atan2(ahead).to_degrees()))
     }
 
     /// Going backward (toward the camera): half speed.
@@ -253,6 +251,11 @@ pub fn turn_toward(heading: f64, target: f64, dt: f64) -> f64 {
 pub struct FreeRunner {
     pub x: f64,
     pub y: f64,
+    /// Forward axis for manual input, independent of body and camera lag.
+    pub course_deg: f64,
+    /// Course with a short preview of the next bend.
+    pub look_deg: f64,
+    pub reversing: bool,
     /// Body heading, degrees.
     pub heading: f64,
     /// Speed of the last frame, m/s (0 when refused).
@@ -270,6 +273,9 @@ impl FreeRunner {
             x,
             y,
             heading: wrap_deg(heading),
+            course_deg: wrap_deg(heading),
+            look_deg: wrap_deg(heading),
+            reversing: false,
             speed: 0.0,
             slope: SlopeSmoother::default(),
             blocked: None,
@@ -290,7 +296,7 @@ impl FreeRunner {
 pub fn free_step(
     runner: &mut FreeRunner,
     keys: RunKeys,
-    camera_heading_deg: f64,
+    course_deg: f64,
     guide: Option<(f64, [f64; 2])>,
     dt: f64,
     terrain: &impl Terrain,
@@ -299,7 +305,7 @@ pub fn free_step(
     free_step_with(
         runner,
         keys,
-        camera_heading_deg,
+        course_deg,
         guide,
         dt,
         terrain,
@@ -320,7 +326,7 @@ pub fn free_step(
 pub fn free_step_with(
     runner: &mut FreeRunner,
     keys: RunKeys,
-    camera_heading_deg: f64,
+    course_deg: f64,
     guide: Option<(f64, [f64; 2])>,
     dt: f64,
     terrain: &impl Terrain,
@@ -334,7 +340,8 @@ pub fn free_step_with(
     } else {
         guide
     };
-    let Some(asked) = keys.direction(camera_heading_deg) else {
+    runner.reversing = false;
+    let Some(asked) = keys.direction(course_deg) else {
         runner.speed = 0.0;
         runner.blocked = None;
         return 0.0;
@@ -343,7 +350,14 @@ pub fn free_step_with(
         return 0.0;
     }
     let dir = guide.map_or(asked, |(tangent, _)| tangent);
-    runner.heading = turn_toward(runner.heading, dir, dt);
+    let back = keys.backward() && guide.is_none();
+    runner.reversing = back && !runner.swimming;
+    let facing = if runner.reversing {
+        wrap_deg(dir + 180.)
+    } else {
+        dir
+    };
+    runner.heading = turn_toward(runner.heading, facing, dt);
     let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
     let raw = if runner.swimming {
         0.0
@@ -351,7 +365,6 @@ pub fn free_step_with(
         slope_along(runner.x, runner.y, dir, &sample).unwrap_or(0.0)
     };
     let s = runner.slope.push(raw, dt);
-    let back = keys.backward() && guide.is_none();
     let v = speed(s, keys.run, runner.on_glacier, back);
     let h = dir.to_radians();
     let step = v * dt;
@@ -365,6 +378,9 @@ pub fn free_step_with(
                 runner.slope.reset();
                 runner.swimming = water;
                 runner.on_glacier = !water && terrain.in_glacier(tx, ty);
+            }
+            if guide.is_some() {
+                runner.course_deg = dir;
             }
             runner.x = tx;
             runner.y = ty;
@@ -403,6 +419,41 @@ pub(crate) mod tests {
         }
         fn in_glacier(&self, _x: f64, y: f64) -> bool {
             y < -100.0
+        }
+    }
+
+    #[test]
+    fn held_keys_do_not_rotate_the_input_axis() {
+        for hz in [30, 60, 120] {
+            for (codes, angle) in [
+                (vec!["ArrowLeft"], -90.),
+                (vec!["ArrowRight"], 90.),
+                (vec!["ArrowUp", "ArrowRight"], 45.),
+                (vec!["ArrowDown"], 180.),
+                (vec!["ArrowDown", "ArrowLeft"], -135.),
+            ] {
+                let mut runner = FreeRunner::new(0., 0., 12.);
+                let keys = RunKeys::from_codes(codes);
+                let mut travelled = 0.;
+                for _ in 0..2 * hz {
+                    let course = runner.course_deg;
+                    travelled += free_step(
+                        &mut runner,
+                        keys,
+                        course,
+                        None,
+                        1. / f64::from(hz),
+                        &Plane { deg: 0. },
+                    );
+                }
+                let dir = (12_f64 + angle).to_radians();
+                assert!((runner.x - travelled * dir.sin()).abs() < 1e-8);
+                assert!((runner.y - travelled * dir.cos()).abs() < 1e-8);
+                assert_eq!(runner.reversing, keys.backward());
+                if keys.back && !keys.left {
+                    assert_eq!(runner.heading, 12.);
+                }
+            }
         }
     }
 

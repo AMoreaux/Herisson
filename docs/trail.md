@@ -95,8 +95,10 @@ constant, then × 2 for a runner (`TRAIL_TOBLER_FACTOR = 2`):
 
 Shift × 1.5 (`TRAIL_SHIFT_FACTOR`): 4.2 m/s on the flat, never above 5.0 m/s
 (reached only on a gentle descent), 1.26 m/s at the floor. Backward: 50 %.
-The runner turns toward the asked direction (relative to the camera) in
-0.25 s for a half turn. No jump; Space, E, Q and C do nothing.
+The body turns in 0.25 s for a half turn. Holding a diagonal or a side
+key keeps a straight line. Backward movement on land reverses the gait.
+The forward axis stays independent of body rotation and camera lag.
+Press **C** to toggle first person.
 
 Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
@@ -126,9 +128,11 @@ with **L** suspends it.
 
 Within 0.9 m of an OSM trail, movement follows its tangent when the requested
 heading is within 35° of either direction. The runner keeps the lateral
-offset and moves only by the distance covered at the current pace. At a fork
-the choice weighs heading, distance and continuity with the current way.
-Segments ending in the direction of travel yield to the next one.
+offset and moves only by the distance covered at the current pace. Hold
+forward to follow bends through shared vertices. Within 4 m of a fork,
+tap left or right while holding forward to select that branch. Without
+a choice, the gentlest turn wins with a 15° preference for the same way.
+A nearby unconnected switchback cannot take over an active segment.
 
 Crossing at a steeper angle leaves the controls free from the first frame.
 Steering away releases guidance immediately and prevents reattachment for
@@ -188,14 +192,19 @@ The dock shows « Sur sentier · T2 » (dot in the US-19 sac_scale colour),
 | Behind / above the feet | 7 m / 2.2 m | 5.5 m / 2.0 m |
 | Aim | torso, 1.3 m | same |
 | Vertical field | 55° | same |
-| Damping (critical) | 0.35 s position, 0.6 s heading | same |
-| Recentring | after 3 s without mouse, never in pause | progressive (1.5 s) while running forward |
+| Damping | 0.35 s position, 0.6 s heading | 0.30 s orbit, 0.18 s heading |
+| Recentring | after 3 s without mouse, never in pause | after 2 s without dragging, while moving |
 
-Dragging (left button) orbits around the runner, yaw free, pitch −10° to
-60°; wheel, + and − set the distance from 3 to 15 m. No pointer lock. N (or
+In manual mode, right-drag steers immediately. Left-drag looks around
+while moving and sets the course at rest or in first person. The chase
+camera looks up to 4 m into a bend and adapts to speed and grade.
+Reduced motion disables these adjustments.
+
+In Rejeu and autoplay, left-drag orbits around the runner. Pitch ranges
+from −10° to 60°. The wheel, + and − set the distance from 3 to 15 m. No pointer lock. N (or
 the compass) points north, then the recentring resumes. The camera stays
 1.2 m above the DEM and rises on its arc until the torso is in sight.
-`prefers-reduced-motion` doubles the dampings and shortens the transitions to
+`prefers-reduced-motion` doubles heading damping and shortens the transitions to
 0.4 s. The position damping applies to the camera's offset from the runner,
 so even at 64× the runner stays at the chosen distance.
 
