@@ -3,7 +3,7 @@
    card (same glass and width as the trail card), the search glyphs and the
    refuges.info credit line. */
 
-/* Under the summit labels and the photo pins (z-index 3), over the leaders. */
+/* Under the summit labels (z-index 3), over the leaders. */
 #refuge-markers {
   position: fixed;
   inset: 0;

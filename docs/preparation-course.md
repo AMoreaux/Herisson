@@ -1,6 +1,22 @@
 # Préparer une course
 
-Sur ordinateur, ouvrir « Créer une course » ou ajouter `#course` à l’adresse de l’application.
+Pour organiser une [compétition privée sur la boucle de l’Aneto](competition-aneto.md), utiliser le serveur de jeu. Le guide ci-dessous couvre la préparation en solo.
+
+## Accueil et navigation
+
+L’accueil propose une boucle tant qu’aucun objectif n’est enregistré. Dans **Courses**, choisir un parcours puis « Choisir comme objectif ». La date facultative, le sac prêt et le plan d’allure défini sont des repères personnels conservés dans le navigateur, sur cet appareil (`pyrenees3d.objectif.v1`). Ils restent indépendants du contenu du sac et de l’allure du simulateur. Changer d’objectif remplace ces repères. Une date ne lance aucune course.
+
+« Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. À l’ouverture du lien, le destinataire conserve son objectif. **Amis** donne également accès aux joueurs du monde ouvert sur ordinateur. **Athlète** ouvre le profil, le sac et le compte sur ordinateur. Sur téléphone, **Explorer** donne accès à la carte en relief et au profil altimétrique sans télécharger le moteur 3D.
+
+Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. Pour actualiser les quatre boucles après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer la commande suivante.
+
+```sh
+cargo run -p pyren3d-terrain --example home_routes > crates/pyren3d-viewer/assets/home-routes.json
+```
+
+## Configurer une simulation
+
+Sur ordinateur, « Préparer ma course » puis « Configurer la simulation » sélectionne la boucle dans le configurateur. « Ma préparation » revient à sa carte. Pour partir d’un autre itinéraire, ouvrir « Créer une course » dans **Explorer** ou ajouter `#course` à l’adresse de l’application.
 « Monde ouvert » rend la main au rendu 3D. Le brouillon du sac est local à l’écran et disparaît à la fermeture.
 Le profil enregistré dans sa propre fenêtre reste disponible.
 

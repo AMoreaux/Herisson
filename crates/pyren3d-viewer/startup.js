@@ -1,3 +1,7 @@
+import { requireAccount } from "./access.js";
+export { accountReturn } from "./access.js";
+import { mountHome } from "./home.js";
+
 // Device signals stay stable across window resizing and landscape rotation.
 export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, touchOnly) {
   if (userAgentData?.mobile || userAgentData?.platform === "Android") return true;
@@ -7,50 +11,48 @@ export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, tou
   return touchOnly && maxTouchPoints > 0 && !/Windows|CrOS/i.test(userAgent);
 }
 
-function showMobileScreen() {
-  document.body.replaceChildren(document.getElementById("mobile-screen").content);
-  // Never copy login fragments, query parameters or local debug flags.
-  const link = document.getElementById("site-link");
-  link.value = location.origin + location.pathname;
-  const status = document.getElementById("copy-status");
-  document.getElementById("copy-link").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(link.value);
-      link.hidden = true;
-      status.textContent = "Lien copié";
-    } catch {
-      status.textContent = "Sélectionnez le lien pour le copier.";
-      link.hidden = false;
-      link.focus();
-      link.select();
-    }
-  });
-}
-
 export async function start(jsUrl, wasmUrl) {
   const mobile = isMobileDevice(navigator, matchMedia("(pointer: coarse) and (hover: none)").matches);
-  if (mobile) showMobileScreen();
-  document.body.hidden = false;
-  if (mobile) return;
+  let viewer;
+  if (!(await requireAccount())) return;
+  try {
+    const load = () => (viewer ??= loadViewer(jsUrl, wasmUrl, mobile));
 
+    await mountHome(mobile, load);
+  } catch (error) {
+    document.body.classList.remove("home-mode");
+    document.getElementById("home").hidden = true;
+    document.getElementById("fatal").hidden = false;
+    document.querySelector("#fatal p").textContent =
+      "Chargement impossible. Recharge la page pour réessayer.";
+    throw error;
+  }
+}
+
+async function loadViewer(jsUrl, wasmUrl, mobile) {
   try {
     const [bindings, response] = await Promise.all([
       import(jsUrl),
       fetch(wasmUrl),
       import("./auth.js"),
       import("./feedback.js"),
-      import("./multiplayer.js"),
       import("./profil.js"),
-      import("./sac.js"),
-      import("./ux.js"),
-      import("./course.js"),
-      import("./hud.js"),
-      import("./bilan.js"),
-      import("./faune.js"),
+      ...(mobile
+        ? []
+        : [
+            import("./multiplayer.js"),
+            import("./sac.js"),
+            import("./ux.js"),
+            import("./course.js"),
+            import("./hud.js"),
+            import("./bilan.js"),
+            import("./faune.js"),
+          ]),
     ]);
+    if (mobile) document.body.setAttribute("data-athlete-only", "");
     const wasm = await bindings.default({ module_or_path: response });
     window.wasmBindings = bindings;
-    dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
+    if (!mobile) dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
   } catch (error) {
     const fatal = document.getElementById("fatal");
     fatal.querySelector("p").textContent = "Chargement impossible. Rechargez la page pour réessayer.";

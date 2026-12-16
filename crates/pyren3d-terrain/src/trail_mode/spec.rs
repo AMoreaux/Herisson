@@ -78,8 +78,6 @@ pub const TRACK_SLOPE_PROBE_M: f64 = 10.0;
 pub const FAST_TRACK_KMH: f64 = 25.0;
 /// Auto-pause resumes this long after the cause closes, seconds.
 pub const RESUME_DELAY_S: f64 = 0.5;
-/// Photo pill when the runner passes this close to a photo, metres.
-pub const PHOTO_NEAR_M: f64 = 30.0;
 
 // --- Runner animation -------------------------------------------------------
 
@@ -159,7 +157,6 @@ pub const VEG_CYLINDER_INNER_M: f64 = 0.6;
 /// Toast durations, seconds.
 pub const TOAST_NO_TRACK_S: f64 = 6.0;
 pub const TOAST_STOP_S: f64 = 3.0;
-pub const TOAST_PHOTO_S: f64 = 4.0;
 pub const TOAST_UNAVAILABLE_S: f64 = 2.0;
 pub const TOAST_DEFAULT_S: f64 = 4.0;
 

@@ -386,24 +386,33 @@ fn storage() -> Option<web_sys::Storage> {
 }
 
 fn read_local() -> Option<Sac> {
-    let text = storage()?.get_item(LOCAL_KEY).ok().flatten()?;
+    let text = storage()?
+        .get_item(&crate::store::account_key(LOCAL_KEY))
+        .ok()
+        .flatten()?;
     Sac::from_local_json(&text)
 }
 
 fn write_local(sac: &Sac) {
     if let Some(s) = storage() {
-        let _ = s.set_item(LOCAL_KEY, &sac.to_local_json());
+        let _ = s.set_item(&crate::store::account_key(LOCAL_KEY), &sac.to_local_json());
     }
 }
 
 fn read_local_materiel() -> Option<MaterielSac> {
-    let text = storage()?.get_item(mat::LOCAL_KEY).ok().flatten()?;
+    let text = storage()?
+        .get_item(&crate::store::account_key(mat::LOCAL_KEY))
+        .ok()
+        .flatten()?;
     MaterielSac::from_local_json(&text)
 }
 
 fn write_local_materiel(m: &MaterielSac) {
     if let Some(s) = storage() {
-        let _ = s.set_item(mat::LOCAL_KEY, &m.to_local_json());
+        let _ = s.set_item(
+            &crate::store::account_key(mat::LOCAL_KEY),
+            &m.to_local_json(),
+        );
     }
 }
 
@@ -413,13 +422,19 @@ pub fn materiel() -> MaterielSac {
 }
 
 fn read_local_au_refuge() -> Option<AuRefugeSac> {
-    let text = storage()?.get_item(rv::LOCAL_KEY).ok().flatten()?;
+    let text = storage()?
+        .get_item(&crate::store::account_key(rv::LOCAL_KEY))
+        .ok()
+        .flatten()?;
     AuRefugeSac::from_local_json(&text)
 }
 
 fn write_local_au_refuge(a: &AuRefugeSac) {
     if let Some(s) = storage() {
-        let _ = s.set_item(rv::LOCAL_KEY, &a.to_local_json());
+        let _ = s.set_item(
+            &crate::store::account_key(rv::LOCAL_KEY),
+            &a.to_local_json(),
+        );
     }
 }
 

@@ -32,7 +32,6 @@ use web_sys::{HtmlCanvasElement, KeyboardEvent, PointerEvent, WheelEvent};
 use crate::account;
 use crate::gpu::{self, Gpu, GpuMesh};
 use crate::overlay;
-use crate::photos::{self, PhotoAction};
 use crate::project::project_css;
 use crate::refuges::{self, RefugeAction};
 use crate::relief;
@@ -55,8 +54,8 @@ mod app_map;
 mod app_multiplayer;
 #[path = "app_ortho.rs"]
 mod app_ortho;
-#[path = "app_photos.rs"]
-mod app_photos;
+#[path = "app_race.rs"]
+mod app_race;
 #[path = "app_redrape.rs"]
 mod app_redrape;
 #[path = "app_refuges.rs"]
@@ -100,7 +99,6 @@ mod app_ux;
 use app_discover::DiscoverState;
 use app_map::MapState;
 use app_multiplayer::MpState;
-use app_photos::PhotoState;
 use app_redrape::RedrapeCounters;
 use app_refuges::RefugeState;
 use app_relief::ReliefState;
@@ -135,6 +133,7 @@ struct Camera {
 }
 
 struct App {
+    race: Option<app_race::Broadcast>,
     canvas: HtmlCanvasElement,
     gpu: Gpu,
     layout: QuadtreeLayout,
@@ -169,8 +168,6 @@ struct App {
     refused_deg: Option<f32>,
     /// Imported tracks, the open one, and the Traces panel (US-11).
     track_state: TrackState,
-    /// Personal photos, their pins and the placement mode (US-10).
-    photo_state: PhotoState,
     /// « Détail du relief » and the fine MDT05 tiles (US-15).
     relief: ReliefState,
     /// Height tiles loaded or dropped since the last re-drape pass (US-23).
@@ -320,11 +317,12 @@ async fn boot() -> Result<(), String> {
             tracks::toast_error(
                 "Stockage local",
                 "indisponible",
-                Some(&format!("Le navigateur n’ouvre pas IndexedDB ({err}) : les traces et les photos importées seront perdues à la fermeture de l’onglet.")),
+                Some(&format!("Le navigateur n’ouvre pas IndexedDB ({err}) : les modifications locales seront perdues à la fermeture de l’onglet.")),
             );
         }
     }
     let app = App {
+        race: None,
         fauna: app_fauna::Fauna::new(&layout.projection),
         canvas,
         gpu,
@@ -357,7 +355,6 @@ async fn boot() -> Result<(), String> {
         walker: None,
         refused_deg: None,
         track_state: TrackState::new(),
-        photo_state: PhotoState::new(),
         relief: relief_state,
         tile_changes: Vec::new(),
         redrape: RedrapeCounters::default(),
@@ -383,7 +380,6 @@ async fn boot() -> Result<(), String> {
     // `ux.js` (four gestures, non-modal) instead of opening the Commandes;
     // they stay one « ? » away.
     app_tracks::load_stored();
-    app_photos::load_stored();
     // The trails extract comes once the terrain is up (US-19).
     trails::load();
     // And the refuges (US-20).
@@ -631,16 +627,14 @@ fn listen(state: &Rc<RefCell<App>>) {
             return;
         }
         // In the Trail: B, Space, J, K, ←, →, Home, I, + and −, and the
-        // keys neutralised there. A photo card keeps ← → for browsing.
+        // keys neutralised there.
         let trail_sub = {
             let app = keys.borrow();
             (app.mode == CameraMode::Trail).then_some(app.trail.sub)
         };
         if let Some(sub) = trail_sub.filter(|_| plain) {
-            let browsing =
-                photos::card_open() && matches!(code.as_str(), "ArrowLeft" | "ArrowRight");
             use pyren3d_terrain::trail_mode::keys::{trail_key, TrailKey};
-            match trail_key(&code, sub).filter(|_| !browsing) {
+            match trail_key(&code, sub) {
                 Some(TrailKey::Move) => {
                     event.prevent_default();
                     keys.borrow_mut().keys.insert(code);
@@ -692,33 +686,14 @@ fn listen(state: &Rc<RefCell<App>>) {
         }
         if key_closes_card(&code) {
             event.prevent_default();
-            // In placement mode Escape only leaves it.
-            if photos::placing() {
-                photos::push(PhotoAction::CancelPlacement);
-                return;
-            }
             if keys.borrow().label_layout.selected().is_some() {
                 overlay::request_select(None);
             }
             tracks::push(TrackAction::Escape);
-            photos::push(PhotoAction::Escape);
             trails::push(TrailAction::CloseCard);
             refuges::push(RefugeAction::CloseCard);
             crate::multiplayer::push(crate::multiplayer::MpAction::ClosePanel);
             crate::discover::push(crate::discover::DiscoverAction::Close);
-            return;
-        }
-        // With a photo open, left and right browse the photos instead of
-        // strafing (up and down still fly).
-        if photos::card_open() && matches!(code.as_str(), "ArrowLeft" | "ArrowRight") {
-            event.prevent_default();
-            if !event.repeat() {
-                photos::push(if code == "ArrowLeft" {
-                    PhotoAction::Prev
-                } else {
-                    PhotoAction::Next
-                });
-            }
             return;
         }
         // T opens or closes the Traces panel (physical key, AZERTY too).
@@ -828,7 +803,7 @@ fn listen(state: &Rc<RefCell<App>>) {
     let pointer = state.clone();
     let move_cb = Closure::wrap(Box::new(move |event: PointerEvent| {
         let mut app = pointer.borrow_mut();
-        photos::set_pointer(Some((event.client_x() as f32, event.client_y() as f32)));
+        app_map::set_pointer(Some((event.client_x() as f32, event.client_y() as f32)));
         if overlay::pointer_locked_to(&app.canvas) {
             let dx = event.movement_x() as f32;
             let dy = event.movement_y() as f32;
@@ -870,7 +845,7 @@ fn listen(state: &Rc<RefCell<App>>) {
     move_cb.forget();
 
     let leave = Closure::wrap(Box::new(move |_event: PointerEvent| {
-        photos::set_pointer(None);
+        app_map::set_pointer(None);
     }) as Box<dyn FnMut(_)>);
     let _ = canvas.add_event_listener_with_callback("pointerleave", leave.as_ref().unchecked_ref());
     leave.forget();
@@ -897,21 +872,6 @@ fn listen(state: &Rc<RefCell<App>>) {
         if !pressed_on_canvas || event.button() != 0 {
             return;
         }
-        // Placement mode: a click on the terrain places, nothing else.
-        if app.is_placing() {
-            if !moved
-                && !overlay::pointer_on_mode_ui(&event)
-                && !app_map::pointer_on_nav_ui(&event)
-                && !overlay::pointer_on_label(&event)
-                && !overlay::pointer_on_card(&event)
-                && !overlay::pointer_on_search(&event)
-                && !tracks::pointer_on_track_ui(&event)
-                && !photos::pointer_on_photo_ui(&event)
-            {
-                app.placement_click(event.client_x() as f32, event.client_y() as f32);
-            }
-            return;
-        }
         // Trail (US-22): a click on the active track jumps the replay there,
         // elsewhere it recentres the camera. US-37: in the Réaliste (and its
         // choice view) a click poses a provisional pin; a drag never does.
@@ -922,7 +882,6 @@ fn listen(state: &Rc<RefCell<App>>) {
                 && !overlay::pointer_on_card(&event)
                 && !overlay::pointer_on_search(&event)
                 && !tracks::pointer_on_track_ui(&event)
-                && !photos::pointer_on_photo_ui(&event)
                 && !trails::pointer_on_trail_ui(&event)
                 && !refuges::pointer_on_refuge_ui(&event)
                 && !crate::trail_mode::pointer_on_trail_ui(&event)
@@ -952,7 +911,6 @@ fn listen(state: &Rc<RefCell<App>>) {
                 && !overlay::pointer_on_card(&event)
                 && !overlay::pointer_on_search(&event)
                 && !tracks::pointer_on_track_ui(&event)
-                && !photos::pointer_on_photo_ui(&event)
                 && !trails::pointer_on_trail_ui(&event)
                 && !refuges::pointer_on_refuge_ui(&event)
                 && !crate::trail_mode::pointer_on_trail_ui(&event)
@@ -972,11 +930,10 @@ fn listen(state: &Rc<RefCell<App>>) {
             && !overlay::pointer_on_card(&event)
             && !overlay::pointer_on_search(&event)
             && !tracks::pointer_on_track_ui(&event)
-            && !photos::pointer_on_photo_ui(&event)
             && !trails::pointer_on_trail_ui(&event)
             && !refuges::pointer_on_refuge_ui(&event)
         {
-            // Summit labels and photo pins are DOM and were handled above;
+            // Summit labels are DOM and were handled above;
             // then a track within 8 px, then a trail (US-19); otherwise the
             // click closes the cards.
             let (x, y) = (event.client_x() as f32, event.client_y() as f32);
@@ -989,7 +946,6 @@ fn listen(state: &Rc<RefCell<App>>) {
                         if app.track_is_open() {
                             tracks::push(TrackAction::CloseCard);
                         }
-                        photos::push(PhotoAction::Close);
                         trails::push(TrailAction::CloseCard);
                         refuges::push(RefugeAction::CloseCard);
                     }
@@ -1046,6 +1002,9 @@ impl App {
         self.relief_frame_start(frame_ms);
         self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
         self.resize_if_needed();
+        if self.presented && self.broadcast_frame(dt, frame_ms) {
+            return;
+        }
         // US-32: during a run, leaving asks first (after the bilan).
         if let Some(command) = self.pending_mode.take() {
             let target = apply_mode_command(self.mode, command);
@@ -1102,19 +1061,15 @@ impl App {
         self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {
             if id.is_some() {
-                // A summit card replaces the track, photo and trail cards.
+                // A summit card replaces the track and trail cards.
                 self.open_track(None);
-                self.open_photo(None);
                 self.open_trail(None);
                 self.open_refuge(None);
             }
-            // The card body is rebuilt: its photo thumbnails with it.
-            self.photo_state.summit_sig = None;
             self.label_layout.select(id);
             overlay::publish(&self.peaks, id);
             overlay::sync_card(&self.peaks, id);
         }
-        self.photos_frame(inv_view_proj);
         self.redrape_frame();
         self.tracks_frame();
         self.account_frame();
@@ -1133,7 +1088,6 @@ impl App {
         self.ravit_frame(view_proj);
         self.multiplayer_frame(view_proj);
         self.discover_frame(view_proj);
-        self.place_photo_pins(view_proj);
         let ring = self.selection_ring();
         self.ortho_frame(&selected, view_proj, dt);
         self.lighting_frame(frame_ms);
@@ -1145,7 +1099,7 @@ impl App {
         self.ux_frame();
         // The full-screen planner still needs the terrain data, profile
         // and weather. Skip the hidden 3D draw once the world is ready.
-        if self.presented && self.discover.planning {
+        if self.presented && (self.discover.planning || self.canvas.has_attribute("data-home")) {
             return;
         }
         if crate::ortho::illustrated() {
@@ -1369,7 +1323,7 @@ impl App {
         overlay::sync_mode(mode);
     }
 
-    /// A flight to a point (summit, track, photo) starts in the air: on foot,
+    /// A flight to a point (summit, track) starts in the air: on foot,
     /// switch to the map first.
     fn leave_ground(&mut self) {
         // A search result leaves the Trail for the previous mode first.
@@ -1640,7 +1594,7 @@ impl App {
             ));
         }
         // Keep clear of every open panel, card, banner and control.
-        self.label_layout.set_blocked(&photos::blocked_rects());
+        self.label_layout.set_blocked(&app_map::blocked_rects());
         let placed = self
             .label_layout
             .place(&inputs, (css_w, css_h), now_ms() as f32, hover);

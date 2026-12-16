@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isMobileDevice } from "./startup.js";
+import { accountReturn, isMobileDevice } from "./startup.js";
 
-test("phones stay blocked in landscape and with a mouse connected", () => {
+test("phones keep the lightweight experience in landscape and with a mouse connected", () => {
   for (const userAgent of ["iPhone", "Android 15", "Firefox Mobile"]) {
     assert.equal(isMobileDevice({ userAgent }, false), true);
   }
@@ -21,4 +21,13 @@ test("computers stay available in small windows and with touchscreens", () => {
   }
   assert.equal(isMobileDevice({ userAgent: "Windows NT 10.0", maxTouchPoints: 10 }, true), false);
   assert.equal(isMobileDevice({ userAgent: "Linux", maxTouchPoints: 10 }, false), false);
+});
+
+test("mobile sign-in returns load the account without intercepting race invitations", () => {
+  assert.equal(accountReturn("?token_hash=example&type=magiclink", ""), true);
+  assert.equal(accountReturn("", "#access_token=test&refresh_token=sample"), true);
+  assert.equal(accountReturn("?error_code=otp_expired", ""), true);
+  assert.equal(accountReturn("", "#error=invalid"), true);
+  assert.equal(accountReturn("", "#competition/abcdef"), false);
+  assert.equal(accountReturn("?next=token_hash", "#athlete"), false);
 });

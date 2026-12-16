@@ -142,7 +142,7 @@ loads unchanged and writes the same JSON. The engine reads the copy only.
 * A retired entry stays in the Sac with « retiré du catalogue ».
 
 Storage is the existing one: `localStorage` `pyren3d.sac.v1` /
-`pyren3d.materiel.v1` for a visitor, the `public.sac` row for an account.
+`pyren3d.materiel.v1` for the local copy, the `public.sac` row for sync.
 Migration `supabase/migrations/20261212150000_catalogue.sql` widens only the
 size bound of the `materiel` column (1 KiB → 4 KiB: three copies with name,
 usages and reference can exceed 1 KiB in `jsonb`), same keys, same RLS, no

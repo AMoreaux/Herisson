@@ -20,9 +20,6 @@ body:has(#trail-card:not([hidden])) #nav-tools {
   right: 384px;
 }
 
-body:has(#photo-card:not([hidden])) #nav-tools {
-  right: 412px;
-}
 
 .nav-btn {
   box-sizing: border-box;

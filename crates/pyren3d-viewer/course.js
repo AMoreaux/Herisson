@@ -202,7 +202,7 @@ export function courseAdjustments(values) {
   return valid;
 }
 
-function planner(root, inventory, exit) {
+function planner(root, inventory, exit, featured) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
   let history = null, meanAltitude = null, fitted = null;
@@ -237,7 +237,7 @@ function planner(root, inventory, exit) {
     hasProfile = !!profile().profile,
     previousWeather = "";
   const atlas = document.body.dataset.habillage === "cretes";
-  const map = courseMap(root, addStop, atlas);
+  const map = courseMap(root, addStop, { atlas });
   function refresh(start) {
     const result = ask("routes", { start, via: custom ? via : [], back: custom && back });
     if (result.error) {
@@ -249,6 +249,8 @@ function planner(root, inventory, exit) {
     route = custom
       ? data.routes.find((r) => r.custom)
       : valid.find((r) => r.key === preferred) ||
+        (!preferred && featured && featured.start === data.start &&
+          valid.find((r) => r.kind === "boucle" && r.dest === featured.dest)) ||
         valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
         valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
         valid[0];
@@ -972,7 +974,7 @@ function planner(root, inventory, exit) {
     render();
   };
   let prev = identity(profile());
-  refresh(new URLSearchParams(location.search).get("depart") || "Renclusa");
+  refresh(featured?.start || new URLSearchParams(location.search).get("depart") || "Renclusa");
   const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
   previousWeather = weatherStamp(weather());
   const poll = setInterval(() => {
@@ -1020,7 +1022,7 @@ function wire() {
   open.onclick = () => {
     location.hash = "course";
   };
-  let stop, timer, opened;
+  let stop, timer, opened, featured;
   function exit(launched) {
     clearTimeout(timer);
     if (stop) stop(launched);
@@ -1029,9 +1031,10 @@ function wire() {
     root.replaceChildren();
     root.hidden = true;
     document.body.classList.remove("course-mode");
-    if (location.hash === "#course")
-      history.replaceState(null, "", location.pathname + location.search);
-    if (!launched) open.focus();
+    if (location.hash === "#course" || location.hash.startsWith("#course/")) {
+      location.replace(!launched && featured ? "#preparer/" + featured.id : "#explorer");
+    }
+    featured = null;
   }
   function init() {
     if (root.hidden) return;
@@ -1052,18 +1055,21 @@ function wire() {
     }
     window.pyren3dWelcome?.(false);
     root.innerHTML = frame();
-    stop = planner(root, inv, exit);
+    if (featured) root.querySelector(".rc-world").innerHTML = icon("back") + "Ma préparation";
+    stop = planner(root, inv, exit, featured);
   }
   function sync() {
-    if (location.hash !== "#course") {
+    if (location.hash !== "#course" && !location.hash.startsWith("#course/")) {
       if (!root.hidden) exit(false);
       return;
     }
     if (!root.hidden) return;
+    featured = document.getElementById("home")?.featured;
     document.body.classList.add("course-mode");
     opened = performance.now();
     root.hidden = false;
     root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
+    if (featured) root.querySelector("button").textContent = "Ma préparation";
     root.querySelector("button").onclick = () => exit(false);
     init();
   }

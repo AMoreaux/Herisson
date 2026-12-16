@@ -64,7 +64,7 @@ async function joined(role, session) {
 
 const account = {
   access_token: "jwt",
-  user: { id: "sub-1", email: "antoine@exemple.fr", user_metadata: { first_name: "Antoine" } },
+  user: { id: "sub-1", email_confirmed_at: "2026-01-01", email: "antoine@exemple.fr", user_metadata: { first_name: "Antoine" } },
 };
 
 test("the channel is private, monde-maladeta, with the session's JWT", async () => {
@@ -100,21 +100,18 @@ test("an account tracks; packets and presence go through as text", async () => {
   await multiplayer.disconnect(null);
 });
 
-test("a visitor never calls track (anon key, no presence key)", async () => {
-  const { calls } = await joined("visitor", null);
-  const [, , options] = calls.find((c) => c[0] === "channel");
-  assert.equal(options.config.private, true);
-  assert.deepEqual(options.config.presence, {});
-  assert.deepEqual(calls.find((c) => c[0] === "setAuth"), ["setAuth", null]);
-  assert.equal(multiplayer.track('{"v":1,"prenom":"Visiteur","t0":1}'), false);
-  assert.equal(multiplayer.untrack(), false);
-  // An « account » role without a session is a visitor too.
-  await multiplayer.disconnect(null);
-  const again = await joined("account", null);
-  assert.equal(multiplayer.track('{"v":1,"prenom":"X","t0":1}'), false);
-  await multiplayer.disconnect('{"v":1,"id":"v","x":[2,3]}');
-  assert.equal(again.calls.filter((c) => c[0] === "track" || c[0] === "untrack").length, 0);
-  assert.equal(calls.filter((c) => c[0] === "track").length, 0);
+test("only confirmed accounts can open a multiplayer channel", async () => {
+  for (const [session, role] of [
+    [null, "account"],
+    [account, "visitor"],
+    [{ ...account, user: { ...account.user, email_confirmed_at: null } }, "account"],
+    [{ ...account, user: { ...account.user, is_anonymous: true } }, "account"],
+  ]) {
+    const fake = fakeClient(session);
+    useClientForTests(fake.client);
+    assert.equal(await multiplayer.join(JSON.stringify({ transport: "supabase", role })), false);
+    assert.equal(fake.calls.some(c => c[0] === "channel"), false);
+  }
 });
 
 test("invisible: nothing is tracked or sent, reception stays", async () => {
@@ -148,7 +145,7 @@ test("pagehide sends the leave packet, untracks and closes", async () => {
 });
 
 test("a rate error (tenant_events) is reported", async () => {
-  const fake = fakeClient(null);
+  const fake = fakeClient(account);
   fake.client.channel = (name, options) => {
     fake.calls.push(["channel", name, options]);
     const ch = {
@@ -163,7 +160,7 @@ test("a rate error (tenant_events) is reported", async () => {
   useClientForTests(fake.client);
   const events = [];
   multiplayer.onEvent((json) => events.push(JSON.parse(json)));
-  await multiplayer.join(JSON.stringify({ transport: "supabase", role: "visitor" }));
+  await multiplayer.join(JSON.stringify({ transport: "supabase", role: "account" }));
   assert.ok(events.some((e) => e.type === "rate"));
   assert.ok(events.some((e) => e.type === "status" && e.status === "CHANNEL_ERROR"));
   await multiplayer.disconnect(null);
@@ -211,8 +208,10 @@ test("dev local transport (?mp=local) emulates presence and broadcast between ta
   await onPageHide();
   assert.ok(seen.some((m) => m.kind === "untrack"));
   assert.ok(seen.some((m) => m.kind === "p" && m.payload.includes('"x"')));
+  await multiplayer.join(JSON.stringify({ transport: "local", role: "account" }));
+  assert.ok(events.some(e => e.sub === "local-coureur"));
   // A visitor on the local transport cannot track.
-  await multiplayer.join(JSON.stringify({ transport: "local", role: "visitor" }));
+  assert.equal(await multiplayer.join(JSON.stringify({ transport: "local", role: "visitor" })), false);
   assert.equal(multiplayer.track('{"v":1,"prenom":"X","t0":1}'), false);
   await multiplayer.disconnect(null);
 });

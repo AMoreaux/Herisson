@@ -8,7 +8,7 @@ no profile, by the generic Tobler estimate, clearly marked.
 
 Desktop only, like the other left panels. No history, no favourites
 (6.6 A). Nothing is stored or sent: the estimate runs in the page, so a
-visitor's profile never leaves the device, and nothing reaches the
+local profile never leaves the device, and nothing reaches the
 multiplayer channel (US-24).
 
 ## Code map
@@ -109,7 +109,7 @@ route that has some).
 
 ## Time
 
-- **With a profile** (visitor's local one or the account's, US-25): the
+- **With a profile** (local or synced, US-25): the
   existing `physio::estimate` over the route's 25 m segments, at the middle
   of Z2, moving time only, with « Ravitaillement nécessaire » when the
   glycogen reaches the threshold. Row footnote: « selon votre profil · zone 2

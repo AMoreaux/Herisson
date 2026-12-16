@@ -23,7 +23,6 @@ use wasm_bindgen::JsCast;
 use web_sys::{Document, Element, HtmlElement, MouseEvent, PointerEvent, WheelEvent};
 
 use super::{App, Camera, FlightKind, SummitFlight};
-use crate::photos;
 
 /// Flight look, degrees per pixel (unchanged from US-04, PR #13 sign).
 const LOOK_YAW_DEG_PER_PX: f32 = 0.12;
@@ -38,6 +37,8 @@ const MAX_ORBIT_THROW_DEG_S: f64 = 360.0;
 const MAP_ENTRY_PITCH_DEG: f32 = -20.0;
 
 thread_local! {
+    static POINTER: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
+
     static COMPASS_REQUEST: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -252,7 +253,7 @@ impl App {
     /// the centre of the screen.
     pub(super) fn key_zoom(&mut self, amount: f64) {
         self.stop_motion();
-        let focus = photos::pointer()
+        let focus = pointer()
             .and_then(|(x, y)| self.terrain_under(f64::from(x), f64::from(y)))
             .or_else(|| self.centre_target());
         if let Some(focus) = focus {
@@ -480,7 +481,7 @@ impl App {
             );
             return;
         }
-        if self.is_placing() || matches!(self.mode, CameraMode::Ground | CameraMode::Trail) {
+        if matches!(self.mode, CameraMode::Ground | CameraMode::Trail) {
             return;
         }
         let Some(point) = self.terrain_under(x, y) else {
@@ -858,4 +859,45 @@ pub(super) fn pointer_on_nav_ui(event: &PointerEvent) -> bool {
         .target()
         .and_then(|target| target.dyn_into::<Element>().ok())
         .is_some_and(|el| el.closest("#nav-tools, #help").ok().flatten().is_some())
+}
+
+pub(super) fn set_pointer(at: Option<(f32, f32)>) {
+    POINTER.with(|cell| cell.set(at));
+}
+
+pub(super) fn pointer() -> Option<(f32, f32)> {
+    POINTER.with(Cell::get)
+}
+/// Rectangles `(x, y, w, h)` of every open panel and control, CSS pixels,
+/// for the summit label layout. Hidden elements have no box and are skipped.
+pub(super) fn blocked_rects() -> Vec<[f32; 4]> {
+    const IDS: [&str; 13] = [
+        "traces-panel",
+        "traces-toggle",
+        "trails-toggle",
+        "track-card",
+        "trail-card",
+        "refuge-card",
+        "fiche",
+        "summit-search",
+        "mode-switch",
+        "ground-hud",
+        "nav-tools",
+        "mp-toggle",
+        "mp-panel",
+    ];
+    IDS.iter()
+        .filter_map(|id| element(id))
+        .filter(|el| !el.has_attribute("hidden"))
+        .map(|el| {
+            let rect = el.get_bounding_client_rect();
+            [
+                rect.left() as f32,
+                rect.top() as f32,
+                rect.width() as f32,
+                rect.height() as f32,
+            ]
+        })
+        .filter(|rect| rect[2] > 1.0 && rect[3] > 1.0)
+        .collect()
 }

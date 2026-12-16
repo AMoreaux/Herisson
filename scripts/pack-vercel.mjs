@@ -1,7 +1,8 @@
-// Build Output API v3. Only the tested static tree crosses into the deploy job.
+// Build Output API v3. The native worker and its server modules stay outside static/.
 import assert from "node:assert/strict";
 import {
   cpSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -21,6 +22,27 @@ assert(html.includes(wasm[0]), "HTML does not reference the current WASM");
 for (const file of [
   wasm[0],
   "startup.js",
+  "access.js",
+  "auth.js",
+  "project.js",
+  "feedback.js",
+  "home.js",
+  "competition.js",
+  "race-live.js",
+  "broadcast.js",
+  "race-alerts.js",
+  "race-worker.js",
+  "race.webmanifest",
+  "sport-import.js",
+  "coros.js",
+  "coros-client.js",
+  "coros-return.html",
+  "strava-return.html",
+  "supabase/functions/_shared/coros/data.js",
+  "assets/home-routes.json",
+  "assets/home-mobile.webp",
+  "assets/home-desktop.webp",
+  "assets/navigation.svg",
   "course.js",
   "assets/trails.geojson",
   "assets/relief.webp",
@@ -61,8 +83,7 @@ assert(count >= 4501, "Reduced terrain coverage");
 const config = JSON.parse(readFileSync("vercel.json", "utf8"));
 // Convert the current named path patterns to Build Output regular expressions.
 const routes = config.headers.map(({ source, headers }) => {
-  const pattern =
-    source === "/tiles/index.json" ? "/tiles/index\\.json" : source.replace(/:\w+\(/g, "(");
+  const pattern = source === "/tiles/index.json" ? "/tiles/index\\.json" : source.replace(/:\w+\(/g, "(");
   assert(!pattern.includes(":"), "Unsupported Vercel route: " + source);
   const src = "^" + pattern + "$";
   new RegExp(src);
@@ -78,5 +99,44 @@ cpSync(dist, join(output, "static"), {
   recursive: true,
   filter: (file) => !file.split("/").pop().startsWith("."),
 });
+if (process.env.ANETO_CLOUD === "1") {
+  const fn = join(output, "functions/api/aneto.func");
+  const binary = "target/aarch64-unknown-linux-musl/release/aneto";
+  const elf = readFileSync(binary);
+  assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker");
+  for (const name of ["api", "alerts", "cloud", "commentary", "qualification", "races", "session"]) {
+    cpSync("server/" + name + ".mjs", join(fn, "server/" + name + ".mjs"));
+  }
+  const settings = "crates/pyren3d-viewer/project.js";
+  cpSync(settings, join(fn, settings));
+  cpSync("package.json", join(fn, "package.json"));
+  // Only dependencies in the locked production graph. Never include a local .env.
+  const packages = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
+  for (const [path, meta] of Object.entries(packages)) {
+    if (path.startsWith("node_modules/") && !meta.dev)
+      cpSync(path, join(fn, path), {
+        recursive: true,
+        filter: (file) => !file.split("/").pop().startsWith(".") && !file.endsWith("/node_modules"),
+      });
+  }
+  cpSync(binary, join(fn, "target/release/aneto"));
+  chmodSync(join(fn, "target/release/aneto"), 0o755);
+  writeFileSync(
+    join(fn, ".vc-config.json"),
+    JSON.stringify({
+      handler: "server/cloud.mjs",
+      runtime: "nodejs24.x",
+      architecture: "arm64",
+      launcherType: "Nodejs",
+      shouldAddHelpers: false,
+      maxDuration: 120,
+    }),
+  );
+  assert(html.includes("<head>"));
+  writeFileSync(
+    join(output, "static/index.html"),
+    html.replace("<head>", '<head><meta name="aneto-server" content="1">'),
+  );
+}
 writeFileSync(join(output, "config.json"), JSON.stringify({ version: 3, routes }));
 console.log("Verified " + wasm[0] + " and " + count + " terrain tiles");

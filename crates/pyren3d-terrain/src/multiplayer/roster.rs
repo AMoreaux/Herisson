@@ -1,6 +1,6 @@
 //! The players: accounts known by Presence (keyed by `sub`, name from the
 //! Presence payload), visitors known only by their packets (always
-//! « Visiteur », whatever a packet might carry), their states and
+//! « Coureur », whatever a packet might carry), their states and
 //! timeouts, their colours and the order of the list.
 
 use super::interp::{Interpolator, Shown};
@@ -8,7 +8,7 @@ use super::packet::{self, Body, PresenceMeta, Refused};
 use super::spec::*;
 use super::{assign_colour, PlayMode, Role};
 
-pub const VISITOR: &str = "Visiteur";
+pub const UNNAMED_PLAYER: &str = "Coureur";
 
 /// One other player.
 #[derive(Clone, Debug)]
@@ -60,11 +60,11 @@ pub struct Me {
 }
 
 impl Me {
-    /// « Antoine (moi) » or « Visiteur (moi) ».
+    /// « Antoine (moi) » or « Coureur (moi) ».
     pub fn label(&self) -> String {
         let name = match (self.role, &self.prenom) {
             (Role::Account, Some(p)) => p.as_str(),
-            _ => VISITOR,
+            _ => UNNAMED_PLAYER,
         };
         format!("{name} (moi)")
     }
@@ -217,7 +217,7 @@ impl Roster {
                 if ok {
                     p.paused_since = None;
                     p.leaving_since = None;
-                    // Out of Presence but still sending: a « Visiteur ».
+                    // Out of Presence but still sending: a « Coureur ».
                     if p.left_presence {
                         p.left_presence = false;
                         p.presence = None;
@@ -315,11 +315,11 @@ impl Roster {
 }
 
 impl Player {
-    /// « Julien » from Presence, otherwise « Visiteur ». Never from a packet.
+    /// « Julien » from Presence, otherwise « Coureur ». Never from a packet.
     pub fn label(&self) -> &str {
         self.presence
             .as_ref()
-            .map_or(VISITOR, |m| m.prenom.as_str())
+            .map_or(UNNAMED_PLAYER, |m| m.prenom.as_str())
     }
 
     pub fn is_account(&self) -> bool {
@@ -442,11 +442,11 @@ mod tests {
         assert_eq!(r.me.as_ref().unwrap().label(), "Antoine (moi)");
         let mut v = Roster::new();
         v.set_me("v", Role::Visitor, Some("Ignored".into()));
-        assert_eq!(v.me.unwrap().label(), "Visiteur (moi)");
+        assert_eq!(v.me.unwrap().label(), "Coureur (moi)");
     }
 
     #[test]
-    fn accounts_are_named_by_presence_visitors_are_visiteur() {
+    fn packets_without_presence_cannot_choose_a_display_name() {
         let mut r = roster();
         let joined = r.presence_sync(&[("julien".into(), meta("Julien"))], 0.0);
         assert_eq!(joined, vec!["julien".to_string()]);
@@ -460,8 +460,8 @@ mod tests {
             Received::New("v2".into())
         );
         assert_eq!(r.get("julien").unwrap().label(), "Julien");
-        assert_eq!(r.get("v1").unwrap().label(), "Visiteur");
-        assert_eq!(r.get("v2").unwrap().label(), "Visiteur");
+        assert_eq!(r.get("v1").unwrap().label(), "Coureur");
+        assert_eq!(r.get("v2").unwrap().label(), "Coureur");
         // A packet claiming a name is refused outright.
         let forged = r#"{"v":1,"id":"v3","prenom":"Julien","p":[1,0,0,0,0,2,0]}"#;
         assert!(matches!(r.packet(forged, 20.0), Received::Refused(_)));
@@ -647,7 +647,7 @@ mod tests {
         r.presence_sync(&[], 100.0);
         r.packet(&pos("a", 2, 200.0, 0.0), 300.0);
         let a = r.get("a").unwrap();
-        assert_eq!(a.label(), "Visiteur");
+        assert_eq!(a.label(), "Coureur");
         assert!(!a.is_account());
     }
 

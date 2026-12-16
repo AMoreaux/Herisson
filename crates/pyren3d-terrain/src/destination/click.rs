@@ -57,7 +57,6 @@ pub struct Under {
     pub player: bool,
     pub summit: bool,
     pub refuge: bool,
-    pub photo: bool,
     /// A US-29 water point within 500 m of the runner.
     pub water: bool,
     /// An active destination or waypoint pin.
@@ -82,7 +81,6 @@ pub enum Effect {
     /// 4 – 6: the card, with « Aller ici ».
     SummitCard,
     RefugeCard,
-    PhotoCard,
     /// 7: provisional pin on the water point.
     PinWater,
     /// 8: the destination card (cancel, remove the waypoint).
@@ -117,8 +115,6 @@ pub fn resolve(u: &Under) -> Effect {
         Effect::SummitCard
     } else if u.refuge {
         Effect::RefugeCard
-    } else if u.photo {
-        Effect::PhotoCard
     } else if u.water {
         Effect::PinWater
     } else if u.pin {
@@ -144,7 +140,7 @@ pub fn cursor(u: &Under, dragging: bool) -> &'static str {
     if u.hud {
         return "";
     }
-    if u.player || u.summit || u.refuge || u.photo || u.water || u.pin || u.trail || u.track {
+    if u.player || u.summit || u.refuge || u.water || u.pin || u.trail || u.track {
         return "pointer";
     }
     if u.terrain {

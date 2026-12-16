@@ -518,7 +518,6 @@ impl App {
         let panel = self.label_layout.selected().is_some()
             || self.refuge_state.selected.is_some()
             || self.track_is_open()
-            || crate::photos::card_open()
             || self.dest_card_open();
         let water = self.dest_pick_water(x, y);
         let under = Under {
@@ -536,7 +535,6 @@ impl App {
                 if self.track_is_open() {
                     crate::tracks::push(crate::tracks::TrackAction::CloseCard);
                 }
-                crate::photos::push(crate::photos::PhotoAction::Close);
                 self.dest_close_card();
             }
             Effect::PinWater => {
@@ -1761,7 +1759,6 @@ impl App {
             "meteo-pill",
             "refuge-card",
             "fiche",
-            "photo-card",
             "trail-card",
             "track-card",
             "summit-search",

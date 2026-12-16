@@ -1,0 +1,201 @@
+//! A remote race is read-only for the renderer. The camera, bodies and light
+//! borrow the normal terrain pipeline without moving or broadcasting a solo run.
+use super::{App, Camera};
+use glam::Vec3;
+use pyren3d_terrain::weather::{
+    conditions_at, Conditions, MeteoParams, ScenarioId, Source, WeatherSeries,
+};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub(super) struct Rider {
+    pub bib: usize,
+    pub x: f32,
+    pub z: f32,
+    pub heading: f32,
+    pub speed: f32,
+    pub jacket: bool,
+    pub poles: bool,
+    pub flasks: usize,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Broadcast {
+    pub riders: Vec<Rider>,
+    pub drone: bool,
+    pub ceremony: bool,
+    #[serde(skip)]
+    guide: Vec<[f64; 2]>,
+    pub at: f64,
+    pub elapsed: f64,
+    pub evolving: bool,
+}
+
+impl Broadcast {
+    pub fn weather(&self, elevation: f64) -> Conditions {
+        let p = MeteoParams::v1();
+        let id = if self.evolving {
+            ScenarioId::AverseOrageuse
+        } else {
+            ScenarioId::BeauFroid
+        };
+        let values = if self.evolving {
+            thread_local! { static SERIES: WeatherSeries = WeatherSeries::scenario(ScenarioId::AverseOrageuse, -40500); }
+            SERIES.with(|series| series.sample(&p.evolution, self.elapsed, None).values())
+        } else {
+            id.scenario().values
+        };
+        conditions_at(p, &values, Source::Scenario(id), elevation)
+    }
+}
+
+impl App {
+    fn race_labels(&self, vp: glam::Mat4, scene: &Broadcast) {
+        use std::fmt::Write;
+        let Some(labels) = self
+            .canvas
+            .owner_document()
+            .and_then(|doc| doc.get_element_by_id("aneto-labels"))
+        else {
+            return;
+        };
+        let w = self.canvas.client_width() as f32;
+        let h = self.canvas.client_height() as f32;
+        let mut visible: Vec<(f32, f32)> = Vec::new();
+        let mut style = String::new();
+        for r in &scene.riders {
+            let head = Vec3::new(r.x, self.ground_at(r.x, r.z) + 1.98, r.z);
+            if self.camera.position.distance(head) > 95. {
+                continue;
+            }
+            let Some((x, y)) = crate::project::project_css(vp, head, w, h) else {
+                continue;
+            };
+            if x < 46.
+                || x > w - 46.
+                || y < 90.
+                || y > h - 125.
+                || visible
+                    .iter()
+                    .any(|(a, b)| (x - a).abs() < 102. && (y - b).abs() < 29.)
+            {
+                continue;
+            }
+            visible.push((x, y));
+            let _ = write!(style, "--bib-{}:translate({x:.0}px,{y:.0}px);", r.bib);
+        }
+        labels.set_attribute("style", &style).ok();
+    }
+    pub(super) fn broadcast_frame(&mut self, dt: f32, frame_ms: f64) -> bool {
+        let Some(raw) = self.canvas.get_attribute("data-aneto") else {
+            if self.race.take().is_some() {
+                self.canvas.remove_attribute("data-filming").ok();
+                self.gpu.ground_mask(&[], None, [0., 0.], 0., false, 0.);
+                self.gpu.runner.visible = false;
+                for o in &mut self.gpu.runner.others {
+                    o.visible = false;
+                }
+            }
+            return false;
+        };
+        let Ok(mut scene) = serde_json::from_str::<Broadcast>(&raw) else {
+            return false;
+        };
+        // The route is constant across frames. Decode it once per camera session.
+        scene.guide = if let Some(previous) = &mut self.race {
+            std::mem::take(&mut previous.guide)
+        } else {
+            self.canvas
+                .get_attribute("data-route")
+                .and_then(|json| serde_json::from_str(&json).ok())
+                .unwrap_or_default()
+        };
+        let Some(focus) = scene.riders.first() else {
+            return false;
+        };
+        let previous = self.camera;
+        let target = Vec3::new(focus.x, self.ground_at(focus.x, focus.z) + 1.15, focus.z);
+        let heading = focus.heading
+            + if scene.ceremony {
+                180.
+            } else if scene.drone {
+                34.
+            } else {
+                0.
+            };
+        let direction = crate::project::camera_forward(heading, 0.);
+        let range = if scene.ceremony {
+            4.5
+        } else if scene.drone {
+            36.
+        } else {
+            5.4
+        };
+        let lift = if scene.ceremony {
+            0.6
+        } else if scene.drone {
+            22.
+        } else {
+            1.65
+        };
+        let mut eye = target - direction * range + Vec3::Y * lift;
+        // Keep the eye above intervening rock on a steep descent.
+        for i in 1..=8 {
+            let t = i as f32 / 8.;
+            let pt = target.lerp(eye, t);
+            let above = self.ground_at(pt.x, pt.z) + 0.65;
+            eye.y = eye.y.max(target.y + (above - target.y) / t);
+        }
+        self.camera = Camera {
+            position: eye,
+            heading_deg: heading,
+            pitch_deg: ((target.y - eye.y) / range).atan().to_degrees()
+                + if scene.ceremony {
+                    -6.
+                } else if scene.drone {
+                    0.
+                } else {
+                    -1.
+                },
+            fov_y_deg: if scene.drone { 51. } else { 56. },
+        };
+        self.race = Some(scene);
+        let ground = self.ground_at(eye.x, eye.z);
+        let (vp, inv) = self.camera.matrices(self.gpu_aspect(), ground);
+        let selected = self.select_for_draw();
+        self.trail_note_drawn(&selected);
+        self.gpu.atlas = 0.;
+        self.ortho_frame(&selected, vp, dt);
+        self.lighting_frame(frame_ms);
+        self.weather_frame();
+        if let Some(areas) = self.trail_state.areas.as_deref() {
+            self.gpu.ensure_land_cover(&self.layout, areas);
+        }
+        self.vegetation_frame(&selected, vp, frame_ms, dt);
+        let scene = self.race.as_ref().expect("broadcast");
+        self.race_labels(vp, scene);
+        self.gpu.ground_mask(
+            &scene.guide,
+            self.trail_state.areas.as_deref(),
+            [target.x as f64, target.z as f64],
+            heading as f64,
+            false,
+            0.,
+        );
+        self.mp_bodies(f64::from(dt) * 1000., super::now_ms());
+        let meshes: Vec<_> = selected
+            .iter()
+            .filter_map(|id| self.meshes.get(id).map(|m| (*id, m)))
+            .collect();
+        if self
+            .gpu
+            .render(vp, inv, eye, &meshes, [0.; 4], super::device_pixel_ratio())
+            && self.gpu.runner.loaded()
+            && !self.canvas.has_attribute("data-filming")
+        {
+            self.canvas.set_attribute("data-filming", "").ok();
+        }
+        self.camera = previous;
+        true
+    }
+}

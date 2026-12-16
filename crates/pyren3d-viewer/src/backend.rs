@@ -9,7 +9,6 @@
 use pyren3d_terrain::AuthFailure;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
-use web_sys::Blob;
 
 use crate::store::{SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL};
 
@@ -31,18 +30,10 @@ extern "C" {
     async fn js_ping(url: &str, key: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = select, catch)]
     async fn js_select(table: &str) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = selectOne, catch)]
-    async fn js_select_one(table: &str, id: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = upsert, catch)]
     async fn js_upsert(table: &str, row: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = remove, catch)]
     async fn js_remove(table: &str, id: &str) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = upload, catch)]
-    async fn js_upload(path: &str, blob: &Blob, content_type: &str) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = download, catch)]
-    async fn js_download(path: &str) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = removeObjects, catch)]
-    async fn js_remove_objects(paths: &js_sys::Array) -> Result<JsValue, JsValue>;
 }
 
 pub type BackendResult<T> = Result<T, AuthFailure>;
@@ -131,10 +122,6 @@ pub async fn select(table: &str) -> BackendResult<Vec<Value>> {
     parsed(js_select(table).await).map(|data| data.as_array().cloned().unwrap_or_default())
 }
 
-pub async fn select_one(table: &str, id: &str) -> BackendResult<Option<Value>> {
-    parsed(js_select_one(table, id).await).map(|data| (!data.is_null()).then_some(data))
-}
-
 /// Inserts or updates by `id`; answers with the row as stored.
 pub async fn upsert(table: &str, row: &Value) -> BackendResult<Value> {
     parsed(js_upsert(table, &row.to_string()).await)
@@ -142,30 +129,4 @@ pub async fn upsert(table: &str, row: &Value) -> BackendResult<Value> {
 
 pub async fn remove(table: &str, id: &str) -> BackendResult<()> {
     parsed(js_remove(table, id).await).map(|_| ())
-}
-
-pub async fn upload(path: &str, blob: &Blob, content_type: &str) -> BackendResult<()> {
-    js_upload(path, blob, content_type)
-        .await
-        .map(|_| ())
-        .map_err(thrown)
-}
-
-pub async fn download(path: &str) -> BackendResult<Blob> {
-    js_download(path)
-        .await
-        .map_err(thrown)?
-        .dyn_into::<Blob>()
-        .map_err(|_| AuthFailure {
-            message: "fichier illisible".into(),
-            ..Default::default()
-        })
-}
-
-pub async fn remove_objects(paths: &[String]) -> BackendResult<()> {
-    let array = js_sys::Array::new();
-    for path in paths {
-        array.push(&JsValue::from_str(path));
-    }
-    parsed(js_remove_objects(&array).await).map(|_| ())
 }

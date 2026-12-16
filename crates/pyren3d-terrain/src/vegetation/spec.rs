@@ -140,7 +140,6 @@ pub const TRAIL_VOID_RAMP_M: (f32, f32) = (2.0, 6.0);
 pub const ROAD_VOID_RAMP_M: (f32, f32) = (5.0, 9.0);
 pub const REFUGE_VOID_RAMP_M: (f32, f32) = (25.0, 40.0);
 pub const LAKE_VOID_RAMP_M: (f32, f32) = (4.0, 10.0);
-pub const PHOTO_VOID_RAMP_M: (f32, f32) = (6.0, 12.0);
 pub const GPX_VOID_RAMP_M: (f32, f32) = (1.5, 4.0);
 
 // ---------------------------------------------------------------------------

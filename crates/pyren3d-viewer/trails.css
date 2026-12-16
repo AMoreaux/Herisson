@@ -1,11 +1,11 @@
 /* OpenStreetMap trails (US-19): the « Sentiers » layer button, right of
-   « Traces · Photos »; the trail card (same glass and width as the track
+   « Traces »; the trail card (same glass and width as the track
    card); the hover tooltip; the credit line. */
 
 #trails-toggle {
   position: fixed;
   top: 72px;
-  /* 8 px right of « Traces · Photos » (16 px + its 120 px). */
+  /* 8 px right of « Traces » (16 px + its 120 px). */
   left: 144px;
   z-index: 5;
   height: 30px;
@@ -20,7 +20,7 @@
   cursor: pointer;
 }
 
-/* While the Traces · Photos panel is open (its pill hidden), right of it. */
+/* While the Traces panel is open (its pill hidden), right of it. */
 #traces-toggle[hidden] ~ #trails-toggle {
   left: 314px;
 }
@@ -52,7 +52,7 @@
   outline-offset: 2px;
 }
 
-/* Desktop only, like « Traces · Photos ». */
+/* Desktop only, like « Traces ». */
 @media (max-width: 759px) {
   #trails-toggle {
     display: none;

@@ -35,10 +35,6 @@ mod others_gpu;
 #[cfg(target_arch = "wasm32")]
 mod overlay;
 #[cfg(target_arch = "wasm32")]
-mod photo_store;
-#[cfg(target_arch = "wasm32")]
-mod photos;
-#[cfg(target_arch = "wasm32")]
 mod precip_gpu;
 #[cfg(target_arch = "wasm32")]
 mod profil;
@@ -79,7 +75,18 @@ mod weather;
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
-    wasm_bindgen_futures::spawn_local(app::run());
+    // Mobile reuses the same session, profile consent and provider dialogs.
+    // It never starts the GPU, terrain or track downloads.
+    if let Some(document) = web_sys::window().and_then(|w| w.document()).filter(|d| {
+        d.body()
+            .is_some_and(|body| body.has_attribute("data-athlete-only"))
+    }) {
+        account::wire(&document);
+        profil::wire(&document);
+        wasm_bindgen_futures::spawn_local(account::boot_athlete());
+    } else {
+        wasm_bindgen_futures::spawn_local(app::run());
+    }
 }
 
 /// JSON for the selected summit, or `{"id":null}`. The same payload is the

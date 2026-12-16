@@ -29,7 +29,6 @@ pub enum SortieAction {
     ShowBilan,
     CloseBilan,
     DeleteBilan,
-    CompareWatch(String),
     Export,
     Axis(String),
     /// The ghost: open from `discover:<rank>` or `sac`.
@@ -70,7 +69,7 @@ pub fn take_hidden() -> bool {
 fn write_provisional() {
     if let Some(json) = PROVISIONAL.with(|p| p.borrow().clone()) {
         if let Some(s) = storage() {
-            let _ = s.set_item(STORAGE_KEY, &json);
+            let _ = s.set_item(&crate::store::account_key(STORAGE_KEY), &json);
         }
     }
 }
@@ -115,14 +114,15 @@ fn storage() -> Option<web_sys::Storage> {
 /// The last bilan (single slot).
 pub fn load_bilan() -> Option<StoredBilan> {
     let store = storage()?;
-    let text = store.get_item(STORAGE_KEY).ok()??;
+    let key = crate::store::account_key(STORAGE_KEY);
+    let text = store.get_item(&key).ok()??;
     let mut b = StoredBilan::from_json(&text)?;
     // Give legacy saves a reference once, retaining unknown JSON fields.
     if b.run_id.is_none() {
         if let Ok(mut raw) = serde_json::from_str::<serde_json::Value>(&text) {
             let id = crate::tracks::new_uuid();
             raw["run_id"] = id.clone().into();
-            if store.set_item(STORAGE_KEY, &raw.to_string()).is_ok() {
+            if store.set_item(&key, &raw.to_string()).is_ok() {
                 b.run_id = Some(id);
             }
         }
@@ -132,14 +132,14 @@ pub fn load_bilan() -> Option<StoredBilan> {
 
 pub fn save_bilan(b: &StoredBilan) {
     if let Some(s) = storage() {
-        let _ = s.set_item(STORAGE_KEY, &b.to_json());
+        let _ = s.set_item(&crate::store::account_key(STORAGE_KEY), &b.to_json());
     }
 }
 
 /// « Supprimer ce bilan », sign-out, profile deleted (6.3).
 pub fn delete_bilan() {
     if let Some(s) = storage() {
-        let _ = s.remove_item(STORAGE_KEY);
+        let _ = s.remove_item(&crate::store::account_key(STORAGE_KEY));
     }
 }
 
@@ -297,15 +297,6 @@ pub fn paint_overlay(markup: Option<&str>) {
 pub fn paint_bilan(markup: Option<&str>) {
     if paint(2, "sortie-bilan", markup) {
         focus_in("sortie-bilan", ".so-primary");
-    }
-}
-
-pub fn paint_comparison(report: Result<String, &'static str>) {
-    if let Some(el) = element("db-comparison") {
-        match report {
-            Ok(html) => el.set_inner_html(&html),
-            Err(message) => el.set_text_content(Some(message)),
-        }
     }
 }
 
@@ -472,42 +463,6 @@ pub fn ghost_button(event: &Event) -> bool {
 
 /// Hooks the elements and the `window` functions.
 pub fn wire(document: &web_sys::Document) {
-    if let Some(panel) = document.get_element_by_id("sortie-bilan") {
-        listen(&panel, "change", |event: Event| {
-            let Some(input) = event
-                .target()
-                .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
-                .filter(|e| e.id() == "db-watch")
-            else {
-                return;
-            };
-            let Some(file) = input.files().and_then(|files| files.item(0)) else {
-                return;
-            };
-            let Some(output) = element("db-comparison") else {
-                return;
-            };
-            if pyren3d_terrain::check_size(file.size() as u64).is_err() {
-                output.set_text_content(Some("Choisissez un GPX de 20 Mo maximum."));
-                return;
-            }
-            output.set_text_content(Some("Comparaison en cours…"));
-            input.set_disabled(true);
-            wasm_bindgen_futures::spawn_local(async move {
-                let read = wasm_bindgen_futures::JsFuture::from(file.text()).await;
-                input.set_disabled(false);
-                input.set_value("");
-                if !input.is_connected() || !bilan_open() {
-                    return;
-                }
-                if let Some(text) = read.ok().and_then(|value| value.as_string()) {
-                    push(SortieAction::CompareWatch(text));
-                } else {
-                    output.set_text_content(Some("Impossible de lire ce fichier."));
-                }
-            });
-        });
-    }
     for id in ["sortie-bar", "sortie-overlay", "sortie-bilan"] {
         let Some(el) = document.get_element_by_id(id) else {
             continue;

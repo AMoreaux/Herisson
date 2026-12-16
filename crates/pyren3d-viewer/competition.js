@@ -1,0 +1,426 @@
+import { createLive } from "./race-live.js";
+import { alertsMarkup, wireAlerts } from "./race-alerts.js";
+import { accountId, accountToken } from "./access.js";
+import { eligibilityMarkup, verifySport, lockEntry } from "./sport-import.js";
+import { courseMap, distances } from "./course-map.js";
+
+const modes = { strategie: "Stratégie", realiste: "Réaliste" };
+const initial = {
+  flasks: 2,
+  gels: 6,
+  fuel: 50,
+  poles: false,
+  jacket: true,
+  refill: true,
+  drink: 15,
+  layers: true,
+  finish: 0,
+  climb: 62,
+  descent: 68,
+};
+const recordsKey = () => "aneto.races.v1." + accountId();
+const fmt = new Intl.DateTimeFormat("fr-FR", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const idOK = (s) => typeof s === "string" && /^[a-f0-9]{32}$/.test(s);
+const escape = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const pad = (n) => String(n).padStart(2, "0");
+export const timer = (sec) =>
+  [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map(pad).join(":");
+const km = (m) => (m < 1000 ? m + " m" : (m / 1000).toFixed(2).replace(".", ",") + " km");
+const mass = (p) =>
+  ((p.flasks * 530 + p.gels * 32 + Number(p.poles) * 400 + Number(p.jacket) * 200) / 1000)
+    .toFixed(2)
+    .replace(".", ",") + " kg";
+const icon = (name) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${name}"/></svg>`;
+function historyList() {
+  try {
+    return JSON.parse(localStorage.getItem(recordsKey()) || "[]").filter(
+      (x) =>
+        idOK(x?.id) &&
+        Object.hasOwn(modes, x.mode) &&
+        Number.isSafeInteger(x.start) &&
+        x.start > Date.now() - 30 * 86400000,
+    );
+  } catch {
+    return [];
+  }
+}
+function remember(r) {
+  const row = { id: r.id, start: r.start, mode: r.mode };
+  localStorage.setItem(
+    recordsKey(),
+    JSON.stringify([row, ...historyList().filter((x) => x.id !== r.id)].slice(0, 20)),
+  );
+}
+export const enabled = () => !!document.querySelector('meta[name="aneto-server"]');
+export function raceLinks(compact = false) {
+  if (!enabled()) return "";
+  const all = historyList();
+  const last = all[0];
+  const link = last ? "competition/" + last.id : "competition";
+  if (compact)
+    return `<a class="hm-share" href="#${link}">${icon("flag-3")}${last ? "Ma compétition · " + fmt.format(last.start) : "Courir entre amis"}</a>`;
+  return `<div class="an-links"><a href="#competition">${icon("flag-3")}Créer une compétition privée ${icon("chevron-right")}</a>
+ ${all.map((r) => `<a href="#competition/${r.id}">Aneto · ${modes[r.mode]} · ${fmt.format(r.start)}</a>`).join("")}</div>`;
+}
+
+export function buildPlan(data) {
+  const p = {};
+  for (const [k, v] of Object.entries(initial))
+    p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k));
+  return p;
+}
+function number(key, label, n, min, max) {
+  return `<label>${label}<input type="number" inputmode="numeric" name="${key}" value="${n}" min="${min}" max="${max}" required></label>`;
+}
+function checkbox(key, label, on) {
+  return `<label class="an-check"><input name="${key}" type="checkbox" ${on ? "checked" : ""}>${label}</label>`;
+}
+function planFields(p) {
+  const effort = (key, label) =>
+    `<label class="an-effort">${label}<output data-for="${key}">${p[key]} %</output><input type="range" min="30" max="95" name="${key}" value="${p[key]}"></label>`;
+  return `<h3>Mon sac <output data-mass>${mass(p)}</output></h3>
+ <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${number("gels", "Gels de 25 g de glucides", p.gels, 0, 14)}
+ ${checkbox("poles", "Bâtons · 400 g", p.poles)}${checkbox("jacket", "Veste · 200 g", p.jacket)}</div>
+ <h3>Plan de course</h3>
+ ${effort("climb", "Effort en montée")}${effort("descent", "Effort après le sommet")}
+ <label>Nutrition automatique<select name="fuel">${[0, 25, 50, 60].map((g) => `<option value="${g}" ${p.fuel === g ? "selected" : ""}>${g ? g + " g de glucides / h" : "Gels à la demande"}</option>`).join("")}</select></label>
+ ${checkbox("refill", "Faire le plein au km 3,5", p.refill)}
+ <label>Boire selon les pertes<select name="drink">${[0, 10, 15, 20].map((n) => `<option value="${n}" ${n === (p.drink ?? 15) ? "selected" : ""}>${n ? "Toutes les " + n + " minutes" : "À la demande"}</option>`).join("")}</select></label>
+ ${checkbox("layers", "Adapter la veste à la météo", p.layers ?? true)}
+ <label>Dernier kilomètre<select name="finish">${[0, 50, 68, 75, 85, 95].map((n) => `<option value="${n}" ${n === p.finish ? "selected" : ""}>${n ? "Effort à " + n + " %" : "Conserver l’effort en cours"}</option>`).join("")}</select></label>
+ <p>Tes consignes restent actives même si tu fermes le jeu. Compte 20 s par flasque à remplir.</p>`;
+}
+function dateInput() {
+  const d = new Date(Date.now() + 11 * 60000);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+function register(r, rematch) {
+  const real = (r || rematch)?.mode === "realiste";
+  const plan = { ...initial };
+  for (const [k, value] of Object.entries(initial)) {
+    const saved = rematch?.plan?.[k];
+    if (typeof saved === typeof value && (typeof value === "boolean" || Number.isInteger(saved)))
+      plan[k] = saved;
+  }
+  return `<form data-op="${r ? "join" : "create"}">
+ <h2>${r ? "Prendre un dossard" : "Créer une compétition"}</h2>
+ ${
+   r
+     ? ""
+     : `<div class="an-modes">
+ <label><input type="radio" name="mode" value="strategie" ${rematch?.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
+ <label><input type="radio" name="mode" value="realiste" ${rematch?.mode === "realiste" ? "checked" : ""}><b>Réaliste</b><span>Profil sportif vérifié</span></label></div>`
+ }
+ <div class="an-grid"><label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || "")}" required></label>
+ ${r ? "" : `<label>Départ · heure locale<input type="datetime-local" name="start" value="${dateInput()}" required></label>`}</div>
+ ${r && !real ? "" : eligibilityMarkup(real)}
+ ${planFields(plan)}
+ <button class="hm-primary" ${real ? "disabled" : ""}>${r ? "Rejoindre la course" : "Créer et inviter mes amis"} ${icon("arrow-right")}</button>
+ <p>Le pseudo et les temps de passage sont visibles par les personnes qui ont le lien. Résultats disponibles 30 jours.</p></form>`;
+}
+
+const ordinal = (n) => n + (n === 1 ? "<sup>er</sup>" : "<sup>e</sup>");
+export function gap(row, leader) {
+  if (row.status === "finished" && leader.status === "finished") {
+    const diff = row.time - leader.time;
+    return diff ? "+" + timer(diff) : "";
+  }
+  if (row.status === "running" && leader.m > row.m) return "à " + km(leader.m - row.m);
+  return "";
+}
+function leaders(r) {
+  const waiting = r.phase === "waiting" || r.phase === "cancelled";
+  return `<h3>${waiting ? "Dossards" : r.phase === "live" ? "Classement en direct" : "Classement final"} <output>${r.rows.length} / 10</output></h3>
+ ${r.rows
+   .map(
+     (p) => `<div class="an-row ${p.me ? "an-self" : ""}">
+ <b>${p.rank ? ordinal(p.rank) : "#" + p.bib}</b><span>${escape(p.name)}${p.me ? " · toi" : ""}
+ ${waiting ? "" : `<small>Dossard ${p.bib} · ${p.aid ? "Ravito " + timer(p.aid) : "Montée"}${p.summit ? " · Sommet " + timer(p.summit) : ""}</small>`}</span>
+ <strong>${waiting ? "Inscrit" : p.status === "out" ? "Hors délai" : p.status === "finished" ? timer(p.time) : km(p.m)}<small>${gap(p, r.rows[0])}</small></strong></div>`,
+   )
+   .join("")}`;
+}
+function content(r) {
+  if (!r) {
+    let rematch;
+    try {
+      const k = "aneto.rematch." + accountId();
+      rematch = JSON.parse(sessionStorage.getItem(k));
+      sessionStorage.removeItem(k);
+    } catch {}
+    return register(null, rematch);
+  }
+  const waiting = r.phase === "waiting";
+  return `${r.phase === "cancelled" ? "<h2>Départ annulé</h2><p>Il fallait au moins deux inscrits au départ.</p>" : ""}
+ ${waiting ? `<h2>Avant le départ</h2><div class="an-time" data-timer></div><p data-ready></p>` : ""}
+ ${r.me && waiting ? alertsMarkup() : ""}
+ ${waiting || r.phase === "live" ? '<button class="hm-primary" data-share>Copier le lien de la course ' + icon("share") + '</button><input data-url readonly hidden aria-label="Lien d’invitation">' : ""}
+ ${r.me ? "<p>Sur ton téléphone, ouvre ce lien avec le même compte pour retrouver ton dossard.</p>" : ""}
+ ${waiting && r.me ? `<details class="an-edit"><summary>Modifier ma préparation · ${mass(r.me.plan)}</summary><form data-op="prepare">${planFields(r.me.plan)}<button class="hm-primary">Enregistrer mon plan</button></form></details>` : ""}
+ ${waiting && !r.me && r.rows.length < 10 ? register(r) : ""}
+ <div data-leaders></div>
+ <a class="an-link" href="#competition">Créer une autre compétition</a>`;
+}
+
+export function competition(root, { id, route, grid, mobile, loadViewer, notify }) {
+  root.innerHTML = `<section class="an-course">
+ <a href="#courses" class="an-back">${icon("arrow-left")} Mes courses</a>
+ <div class="an-kicker">Compétition privée <span data-mode></span></div>
+ <h1>Boucle de l’Aneto</h1>
+ <div class="an-meta">10,7 km · 1 424 m D+ · Météo évolutive</div>
+ <div class="an-meta" data-start>2 à 10 joueurs · Temps réel</div>
+ <div class="hm-relief">
+ <canvas class="race-map" aria-label="Parcours et dossards"></canvas>
+ <div class="race-scale"></div><canvas class="race-chart" aria-label="Profil de l’Aneto"></canvas>
+ <small>© IGN / CNIG · Copernicus · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></small>
+ </div>
+ <p>R · Ravito virtuel au km 3,5 · Sommet au km 5,1 · Limite de 12 h</p>
+ </section>
+ <section class="an-panel"><p data-network role="alert" hidden></p><div data-body>Connexion à la course…</div></section>`;
+  const q = (selector) => root.querySelector(selector);
+  const body = q("[data-body]");
+  const board = courseMap(root, null, { preview: true, atlas: true });
+  const peak = route.points.reduce((a, b) => (a[2] > b[2] ? a : b));
+  board.set(
+    route.points,
+    [{ x: peak[0], y: peak[1], alt: peak[2], kind: "sommet", name: "Aneto" }],
+    null,
+    grid,
+  );
+  const d = distances(route.points);
+  board.hydration([{ label: "R", pos: route.points[d.findIndex((x) => x >= 3500)] }]);
+  let r,
+    timerHandle,
+    lastSync = 0,
+    stopped = false,
+    view = "",
+    pending = false;
+  const abort = new AbortController();
+  const network = q("[data-network]");
+  const url = () => location.origin + location.pathname + "#competition/" + id;
+  function updateTime() {
+    const label = q("[data-timer]");
+    if (label && r)
+      label.textContent = timer(
+        Math.max(0, Math.ceil((r.start - r.now - performance.now() + lastSync) / 1000)),
+      );
+  }
+  let live, liveSignal;
+  function paint(force = false) {
+    if (r && ["live", "finished"].includes(r.phase)) {
+      if (view !== r.phase) {
+        liveSignal?.abort();
+        live?.destroy();
+        liveSignal = new AbortController();
+        live = createLive(
+          {
+            root,
+            clock: timer,
+            request,
+            notify,
+            mobile,
+            loadViewer,
+            route,
+            d,
+            board,
+            signal: liveSignal.signal,
+          },
+          r,
+        );
+        view = r.phase;
+      }
+      live.update(r);
+      return;
+    }
+    const key = r ? [r.phase, !!r.me, !r.me && r.rows.length === 10].join("/") : "create";
+    if (force || view !== key) {
+      view = key;
+      body.innerHTML = content(r);
+      if (!r) return;
+      wireAlerts(root, r, notify, abort.signal);
+      if (q(".an-edit")) q(".an-edit").dataset.revision = r.me.revision;
+      q("[data-mode]").textContent = "· " + modes[r.mode];
+      q("[data-start]").textContent = "Départ · " + fmt.format(r.start);
+    }
+    if (!r) return;
+    const edit = q(".an-edit");
+    if (edit && Number(edit.dataset.revision) !== r.me.revision) {
+      if (!edit.open) return paint(true);
+      edit.querySelector("summary").textContent = "Plan modifié ailleurs · ferme puis rouvre pour actualiser";
+    }
+    updateTime();
+    if (q("[data-ready]"))
+      q("[data-ready]").textContent =
+        r.rows.length < 2
+          ? "Invite au moins un ami avant le départ. Sans deuxième joueur, la course sera annulée."
+          : r.rows.length + " inscrits · Le départ sera donné automatiquement.";
+    q("[data-leaders]").innerHTML = leaders(r);
+  }
+  async function request(op, fields = {}) {
+    if (stopped) return;
+    if (pending) {
+      if (op !== "read") notify("Actualisation en cours. Réessaie dans un instant.");
+      return;
+    }
+    clearTimeout(timerHandle);
+    pending = true;
+    let retry = true;
+    const writing = op !== "read";
+    if (writing) body.setAttribute("aria-busy", "true");
+    try {
+      const response = await fetch("/api/aneto", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await accountToken()) },
+        cache: "no-store",
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(12000)]),
+        body: JSON.stringify({ id, op, ...fields }),
+      });
+      if (!response.headers.get("content-type")?.includes("application/json"))
+        throw new Error("Serveur de compétition indisponible sur cette adresse.");
+      const data = await response.json();
+      if (stopped) return;
+      if (!response.ok) {
+        if (response.status === 401) {
+          retry = false;
+          throw new Error("Session refusée. Recharge la page pour te reconnecter.");
+        }
+        if (!writing && response.status === 400) retry = false;
+        throw new Error(data.error);
+      }
+      network.hidden = true;
+      lastSync = performance.now();
+      if (data.me && !r?.me) {
+        try {
+          remember(data);
+        } catch {
+          /* The account still owns the bib. */
+        }
+      }
+      if (op === "create") {
+        location.hash = "competition/" + data.id;
+        return;
+      }
+      r = data;
+      paint(op === "prepare");
+      if (["join", "prepare"].includes(op)) root.parentElement.scrollTop = 0;
+      if (op === "cheer") notify("Encouragement envoyé");
+      if (op === "prepare") notify("Plan enregistré");
+      if (op === "act") notify("Consigne appliquée");
+    } catch (error) {
+      if (stopped) return;
+      const message =
+        error instanceof TypeError || error.name === "TimeoutError"
+          ? "Connexion interrompue."
+          : error.message;
+      if (writing) {
+        const form = body.querySelector("form");
+        if (fields.ticket && form) lockEntry(form, message);
+        notify(message);
+      } else {
+        network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");
+        network.hidden = false;
+        if (!r) body.innerHTML = '<a class="an-link" href="#courses">Retour aux courses</a>';
+      }
+    } finally {
+      pending = false;
+      body.removeAttribute("aria-busy");
+      if (!stopped && id && retry && !["cancelled", "finished"].includes(r?.phase)) {
+        const delay = !network.hidden
+          ? 4500
+          : r?.phase === "waiting"
+            ? Math.min(3500, Math.max(300, r.start - r.now))
+            : 1500;
+        timerHandle = setTimeout(() => request("read"), delay);
+      }
+    }
+  }
+  root.addEventListener("input", (e) => {
+    const form = e.target.form;
+    if (!form) return;
+    if (e.target.name === "mode") {
+      const f = q("[data-ability]");
+      f.hidden = f.disabled = e.target.value !== "realiste";
+      delete f.dataset.pending;
+      lockEntry(form);
+    }
+    if (e.target.name === "consent") {
+      form.querySelector(".hm-primary").disabled = !e.target.checked || !form.querySelector("[data-ticket]");
+    }
+    if (form.querySelector("[data-mass]")) {
+      const p = buildPlan(new FormData(form));
+      form.querySelector("[data-mass]").textContent = mass(p);
+      for (const out of form.querySelectorAll("output[data-for]"))
+        out.textContent = p[out.dataset.for] + " %";
+    }
+  });
+  root.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const data = new FormData(form),
+      op = form.dataset.op;
+    const plan = buildPlan(data);
+    if (op === "prepare")
+      return request(op, { revision: Number(form.closest("details").dataset.revision), plan });
+    const mode = r?.mode || data.get("mode");
+    request(op, {
+      plan,
+      mode,
+      name: data.get("name"),
+      start: op === "create" ? new Date(data.get("start")).getTime() : undefined,
+      ticket: mode === "realiste" ? form.querySelector("[data-ability]").dataset.ticket : undefined,
+      consent: mode === "realiste" && data.has("consent"),
+    });
+  });
+  root.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.hasAttribute("data-share")) {
+      try {
+        await navigator.clipboard.writeText(url());
+        notify("Lien de la compétition copié");
+      } catch {
+        const input = q("[data-url]");
+        if (input) {
+          input.hidden = false;
+          input.value = url();
+          input.select();
+        }
+      }
+    }
+    if (b.dataset.act)
+      request("act", { action: b.dataset.act, value: Number(b.dataset.value || 0), revision: r.me.revision });
+    if (b.dataset.check) await verifySport(b, abort.signal);
+  });
+  if (!enabled()) {
+    body.innerHTML =
+      '<h2>Compétitions privées</h2><p>Cette adresse propose le simulateur solo. Pour courir entre amis, ouvre le lien fourni par le serveur de compétition.</p><a class="an-link" href="#preparer/aneto">Préparer la boucle en solo</a>';
+  } else if (!id) paint();
+  else if (!idOK(id))
+    body.innerHTML = '<h2>Lien de course invalide</h2><a href="#competition">Créer une compétition</a>';
+  else {
+    request("read");
+  }
+  const clock = setInterval(updateTime, 500);
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (enabled() && !document.hidden && idOK(id)) request("read");
+    },
+    { signal: abort.signal },
+  );
+  return () => {
+    stopped = true;
+    liveSignal?.abort();
+    live?.destroy();
+    clearTimeout(timerHandle);
+    clearInterval(clock);
+    abort.abort();
+    board.destroy();
+  };
+}

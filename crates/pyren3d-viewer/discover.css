@@ -5,7 +5,7 @@
 
 #discover-toggle {
   position: fixed;
-  /* Under « Traces · Photos »; under « En ligne » when that pill shows. */
+  /* Under « Traces »; under « En ligne » when that pill shows. */
   top: 110px;
   left: 16px;
   z-index: 5;

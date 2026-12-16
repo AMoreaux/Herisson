@@ -9,9 +9,7 @@
 
 use std::cell::RefCell;
 
-use pyren3d_terrain::multiplayer::ui::{
-    FIRST_RUN_KEY, INVISIBLE_KEY, VISITOR_ID_KEY, VISITOR_JOINED_KEY,
-};
+use pyren3d_terrain::multiplayer::ui::{FIRST_RUN_KEY, INVISIBLE_KEY};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Event, KeyboardEvent, MouseEvent};
@@ -21,8 +19,6 @@ use web_sys::{Element, Event, KeyboardEvent, MouseEvent};
 pub enum MpAction {
     TogglePanel,
     ClosePanel,
-    /// « Rejoindre » (visitor).
-    Join,
     ToggleInvisible,
     RequestDuo(String),
     AcceptDuo,
@@ -76,10 +72,6 @@ fn local() -> Option<web_sys::Storage> {
     window()?.local_storage().ok()?
 }
 
-fn session() -> Option<web_sys::Storage> {
-    window()?.session_storage().ok()?
-}
-
 // --- settings ----------------------------------------------------------
 
 /// « Rester invisible », read before any connection (default visible).
@@ -109,38 +101,6 @@ pub fn first_run_seen() -> bool {
 pub fn mark_first_run_seen() {
     if let Some(s) = local() {
         let _ = s.set_item(FIRST_RUN_KEY, "1");
-    }
-}
-
-/// This tab's visitor id (`sessionStorage`), drawn once per tab.
-pub fn visitor_id() -> String {
-    if let Some(id) = session()
-        .and_then(|s| s.get_item(VISITOR_ID_KEY).ok().flatten())
-        .filter(|id| pyren3d_terrain::multiplayer::packet::valid_id(id))
-    {
-        return id;
-    }
-    let mut bytes = [0u8; 16];
-    for b in &mut bytes {
-        *b = (js_sys::Math::random() * 256.0).floor() as u8;
-    }
-    let id = pyren3d_terrain::multiplayer::uuid_v4(bytes);
-    if let Some(s) = session() {
-        let _ = s.set_item(VISITOR_ID_KEY, &id);
-    }
-    id
-}
-
-/// The visitor pressed « Rejoindre » in this tab.
-pub fn visitor_joined() -> bool {
-    session()
-        .and_then(|s| s.get_item(VISITOR_JOINED_KEY).ok().flatten())
-        .is_some()
-}
-
-pub fn set_visitor_joined() {
-    if let Some(s) = session() {
-        let _ = s.set_item(VISITOR_JOINED_KEY, "1");
     }
 }
 
@@ -530,7 +490,6 @@ pub fn wire(document: &web_sys::Document) {
                             push(MpAction::Fly(id))
                         }
                     }
-                    Some("join") => push(MpAction::Join),
                     Some("invisible") => push(MpAction::ToggleInvisible),
                     _ => {}
                 }

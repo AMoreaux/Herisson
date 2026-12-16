@@ -242,7 +242,7 @@ export const TOUR_KEY = "pyrenees3d.tour.vue";
 const steps = [
   ["Explorez la 3D", "Glissez pour explorer, zoomez à la molette et tournez au clic droit. En mode Course, cliquez sur un sommet puis sur « Aller ici » pour le rejoindre.",
     '#mode-switch [data-mode="vol"]', "#nav-tools"],
-  ["209 itinéraires", "Ouvrez Découvrir. Choisissez un refuge ou un parking, puis filtrez par durée, niveau et matériel. Importez vos GPX dans Traces · Photos.",
+  ["209 itinéraires", "Ouvrez Découvrir. Choisissez un refuge ou un parking, puis filtrez par durée, niveau et matériel.",
     "#discover-toggle", "#traces-toggle"],
   ["Profil et Sac", "Renseignez votre VO₂max et votre fréquence cardiaque dans Profil. Appuyez sur O pour ouvrir le Sac et choisir eau, vêtements, crampons et ravitaillement dans le catalogue.",
     "#profil-pill", "#discover-toggle"],

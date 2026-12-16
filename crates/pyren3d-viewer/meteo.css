@@ -111,9 +111,6 @@ body:has(#trail-card:not([hidden])) #meteo-pill {
   right: 440px;
 }
 
-body:has(#photo-card:not([hidden])) #meteo-pill {
-  right: 468px;
-}
 
 /* La fiche refuge vit à gauche de la pile droite (US-33, P0-3). */
 body:has(#refuge-card:not([hidden])) #meteo-pill {

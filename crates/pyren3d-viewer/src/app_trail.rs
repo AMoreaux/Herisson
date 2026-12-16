@@ -8,7 +8,7 @@
 //! the page side is `crate::trail_mode`, the GPU side `crate::runner_gpu`.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::physio::compare::{compare, Comparison, RefTrack};
@@ -36,9 +36,8 @@ use pyren3d_terrain::trail_mode::daylight::daylight_clamp;
 use pyren3d_terrain::trail_mode::glb::parse_glb;
 use pyren3d_terrain::trail_mode::hud::{
     arrival_message, format_alt, format_chrono, format_km, format_multiplier, format_pace,
-    format_progress, format_slope, format_speed_kmh, format_time, gap_message, photo_message,
-    stop_message, TrailPrefs, ESTIMATED_LABEL, NO_TRACK_MESSAGE, OUTSIDE_MESSAGE, RUNNER_CREDIT,
-    SUN_MESSAGE,
+    format_progress, format_slope, format_speed_kmh, format_time, gap_message, stop_message,
+    TrailPrefs, ESTIMATED_LABEL, NO_TRACK_MESSAGE, OUTSIDE_MESSAGE, RUNNER_CREDIT, SUN_MESSAGE,
 };
 use pyren3d_terrain::trail_mode::keys::{Steering, SubMode, TrailKey, UNAVAILABLE_MESSAGE};
 use pyren3d_terrain::trail_mode::replay::{
@@ -238,7 +237,7 @@ pub(super) struct TrailModeState {
     pub sub: SubMode,
     pub(super) previous: CameraMode,
     pub(super) rig: Option<Rig>,
-    wardrobe: Option<crate::outfit::Wardrobe>,
+    pub(super) wardrobe: Option<crate::outfit::Wardrobe>,
     pub(super) asset_requested: bool,
     pub(super) asset_error: Option<String>,
     /// Active track of the Rejeu.
@@ -289,7 +288,6 @@ pub(super) struct TrailModeState {
     pub(super) held_until: f64,
     /// « Rejouer »: play once the entry transition is over.
     pub(super) autoplay: bool,
-    pub(super) photos_seen: HashSet<String>,
     pub(super) split_d: f64,
     pub(super) profile_d: f64,
     pub(super) dock_estimated: bool,
@@ -360,7 +358,6 @@ impl TrailModeState {
             held: Vec::new(),
             held_until: 0.0,
             autoplay: false,
-            photos_seen: HashSet::new(),
             split_d: f64::NAN,
             profile_d: f64::NAN,
             dock_estimated: false,
@@ -527,7 +524,6 @@ impl App {
         self.trail.fade = 0.0;
         self.trail.swim = Swim::default();
         self.trail.sun_announced = false;
-        self.trail.photos_seen.clear();
         self.trail.stats = FreeStats::default();
         let tracks = self.trail_tracks();
         let wanted = self
@@ -920,7 +916,6 @@ impl App {
         self.trail.track_id = Some(id);
         self.trail.timeline = None;
         self.trail.sun_announced = false;
-        self.trail.photos_seen.clear();
         self.trail.playback.t = 0.0;
         self.trail.playback.playing = false;
         self.trail.playback.ended = false;
@@ -2100,7 +2095,7 @@ impl App {
         self.trail.snap_index = Some((count, SnapIndex::new(&ways)));
     }
 
-    /// Auto-pauses: photo card, help or search (resume 0.5 s after they
+    /// Auto-pauses: help or search (resume 0.5 s after they
     /// close if it was playing); hidden tab (no resume).
     fn trail_auto_pause(&mut self, now: f64) {
         let st = &mut self.trail;
@@ -2112,7 +2107,7 @@ impl App {
             st.resume_at = None;
             return;
         }
-        let cause = crate::photos::card_open() || super::app_map::help_open() || ui::search_open();
+        let cause = super::app_map::help_open() || ui::search_open();
         if cause {
             if st.playback.playing {
                 st.playback.playing = false;
@@ -2219,34 +2214,6 @@ impl App {
             self.trail.sun_announced = true;
             if ui::pill_text().is_none() {
                 ui::show_pill(SUN_MESSAGE, TOAST_STOP_S, false, now);
-            }
-        }
-        // Photos passed within 30 m: a pill, once per photo.
-        if self.trail.playback.playing {
-            let [x, _, z] = self.trail.feet;
-            let projection = &self.layout.projection;
-            let mut shown = None;
-            for photo in &self.photo_state.photos {
-                let (Some(lon), Some(lat)) = (photo.stored.lon, photo.stored.lat) else {
-                    continue;
-                };
-                let (px, pz) = projection.to_local(lon, lat);
-                if (px - x).hypot(pz - z) <= PHOTO_NEAR_M
-                    && !self.trail.photos_seen.contains(&photo.stored.id)
-                {
-                    shown = Some((photo.stored.id.clone(), photo.stored.taken_at.clone()));
-                    break;
-                }
-            }
-            if let Some((id, taken)) = shown {
-                self.trail.photos_seen.insert(id);
-                let hm = taken.as_deref().and_then(|t| {
-                    let h = t.get(11..13)?.parse().ok()?;
-                    let m = t.get(14..16)?.parse().ok()?;
-                    Some((h, m))
-                });
-                let text = hm.map_or("Photo".to_string(), |(h, m)| photo_message(h, m));
-                ui::show_pill(&text, TOAST_PHOTO_S, false, now);
             }
         }
         // The panel's profile cursor follows the runner.
@@ -2840,27 +2807,6 @@ impl App {
                 marks.push_str(&format!(
                     r##"<rect class="td-stop" x="{x:.1}" y="22" width="2" height="18" fill="#8592A3"/>"##
                 ));
-            }
-            let projection = &self.layout.projection;
-            for photo in &self.photo_state.photos {
-                let (Some(lon), Some(lat)) = (photo.stored.lon, photo.stored.lat) else {
-                    continue;
-                };
-                let (px, pz) = projection.to_local(lon, lat);
-                let near = track
-                    .draped
-                    .parts
-                    .iter()
-                    .flatten()
-                    .filter(|p| (p.x - px).hypot(p.y - pz) <= PHOTO_NEAR_M)
-                    .map(|p| p.d)
-                    .next();
-                if let Some(d) = near {
-                    marks.push_str(&format!(
-                        r##"<rect class="td-photo" x="{:.1}" y="0" width="2" height="10" fill="#5FD4E6"/>"##,
-                        d / dmax * 400.0
-                    ));
-                }
             }
             let color = esc(&track.stored.color);
             structure = format!(

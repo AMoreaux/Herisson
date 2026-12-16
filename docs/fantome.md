@@ -2,7 +2,7 @@
 
 A ghost is the run the engine predicts for a preparation (profile, Sac,
 weather, target zone, start time). It is loaded on a GPS watch as a virtual
-partner, shared, or re-imported as a track to follow. It is never treated as
+partner or shared as a file. It is never treated as
 a real run. Nothing is stored in the account (6.6): the export is a
 downloaded file.
 
@@ -17,7 +17,6 @@ Two sources, one format: the instant simulation before leaving
 | Time-sliceable run, trkpts, summary (four figures, slope classes, alerts, vigilance) | `crates/pyren3d-terrain/src/fantome/generate.rs` |
 | GPX 1.1 writer (dedicated, not the `gpx` crate) | `fantome/gpx_out.rs` |
 | Europe/Paris civil time without a tz database (EU rule) | `fantome/tz.rs` |
-| Re-import detection M1–M4 | `fantome/detect.rs`, `gpx.rs` (`parse_gpx_with_marks`) |
 | Ghost tracks: badge, duplicates by class, fingerprint, sync exclusion | `fantome/tracks.rs` |
 | Popover markup, entry points (Découvrir card, Sac) | `fantome/ui.rs` |
 | Frame loop (popover state, debounce, time slicing, download) | `crates/pyren3d-viewer/src/app_sortie.rs` |
@@ -170,7 +169,7 @@ installed and the XSDs (`gpx.xsd`, `TrackPointExtensionv1.xsd`) cannot be
 downloaded offline, so the automatic test is structural
 (`well_formed_gpx_1_1_in_xsd_order`): roxmltree parse, GPX 1.1 namespace and
 version, the XSD order of `metadata`, `trk` and `trkpt` children, `hr` in the
-Garmin namespace, 1 ≤ hr ≤ 255, and a re-parse by the US-11 importer.
+Garmin namespace, 1 ≤ hr ≤ 255, and a round-trip test with the GPX parser.
 
 Escaping: names and texts escape `&`, `<`, `>`; attribute values all five
 (`&`, `<`, `>`, `"`, `'`). Text keeps `'` and `"` literal so the sample's
@@ -203,47 +202,12 @@ download. Measured by `sizes_of_long_ghosts`:
 | 24 h, HR on (one-line points) | 86 401 | 18 232 520 bytes (17,4 Mo) |
 
 So a 24 h ghost stays under `MAX_GPX_POINTS` (100 000) and `MAX_GPX_BYTES`
-(20 MB): it re-imports in US-11; every size is far below COROS's 100 MB.
+(20 MB). Every size is far below COROS's 100 MB.
 The page's « de l'ordre de 1,5 Mo » for 4 h with HR does not hold for the
 sample layout (≈ 247 bytes per point with HR); the brief's « 4 h with HR
 < 2 MB » target is therefore not met (3,4 Mo). When the indented layout could
 exceed 20 MB, each `<trkpt>` is written on one line (same elements, same
 order).
-
-## Re-import: detection and labelling (D32-24, D32-25)
-
-A track is a ghost when one marker is present, compared after NFC
-normalisation, case and accents ignored: M1 `creator` starts with
-« Pyrénées 3D » and contains « fantôme »; M2 `<trk><type>` is
-`virtual_trail`; M3 `<metadata><name>` or `<trk><name>` starts with
-« [Fantôme Pyrénées 3D] »; M4 the text contains
-`urn:pyrenees3d:gpx:fantome:1` (string search on the original text: the
-`gpx` reader exposes no extensions). M1, M4 and M3 on the metadata apply to
-every `<trk>`; M2 and M3 on a `<trk>` only to it. Each marker alone is
-tested, with accents stripped and case changed.
-
-- `StoredTrack::ghost` (serde default false) and `fingerprint`.
-- Badge « Fantôme » (neutral pill, dashed border) after the name in the
-  Traces list (tooltip « Fantôme · nom · 7,4 km · D+ 390 m »), in the card
-  where it replaces the altitude-source pill, with « Durée simulée »; in the
-  Trail dock (Rejeu track menu and a badge). **Not done:** the dashed ribbon
-  12 / 6 (occlusion 2 / 6) and the dashed D / A rings — the track ribbon
-  shader has no dash support (only the trails pipeline has); adding it is a
-  renderer refactor. The 3D hover tooltip on tracks does not exist yet
-  (README: « come later »).
-- Excluded from « Comparer à cette trace » (candidates and the comparison
-  itself) and from any calibration.
-- Duplicates: the same file (fingerprint) is refused with « Cette trace est
-  déjà dans la liste »; « départ à moins de 2 min, distance à 5 % près »
-  only within a class (a note « Doublon probable de « … » »). This rule did
-  not exist in the app before US-32; it is added minimally for these
-  criteria.
-- Local only: a ghost is imported `Local` even when signed in, is never
-  pushed to `tracks`, and is excluded from the « Synchroniser (N) » offer and
-  from every sync plan. `gpxtpx:hr` is never read or shown.
-- A re-imported ghost can be the autoplay's track (its geometry only) and
-  plays in the US-22 Rejeu (timed track: its pace is the planned one, the
-  sun at its start).
 
 ## Determinism (criteria 4, 5, 6)
 

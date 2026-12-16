@@ -30,7 +30,7 @@ manual or « Prête » runs at ×1, during an autoplay it keeps ×m).
 
 - **Click** (D37-1/2): ≤ `destination.seuil_clic_px` (5) between press and
   release, left button only; Maj allowed. HUD, open card (first click only
-  closes it), player (selection), summit / refuge / photo (their card, with
+  closes it), player (selection), summit / refuge (their card, with
   « Aller ici » and the time), water point within 500 m, active pin (its
   card: « Annuler la destination », « Retirer cette étape »), track, trail
   (the pin is hooked onto the way), terrain, sky (« Hors de la zone

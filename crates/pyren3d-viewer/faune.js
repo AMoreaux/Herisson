@@ -293,27 +293,6 @@ const date = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 const num = (n) => Math.round(Number(n)).toLocaleString("fr-FR");
-// One small souvenir per species. Only the terrain canvas is sampled, after
-// the renderer has finished this frame. Keep the notes if readback is blocked.
-function photograph(r) {
-  try {
-    const src = document.getElementById("viewport");
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 180;
-    const context = canvas.getContext("2d");
-    const width = Math.min(src.width, (src.height * 16) / 9, Math.max(300, src.width * 0.28));
-    const height = (width * 9) / 16;
-    const x = Math.min(src.width - width, Math.max(0, src.width * r.frame[0] - width / 2));
-    const y = Math.min(src.height - height, Math.max(0, src.height * r.frame[1] - height / 2));
-    context.drawImage(src, x, y, width, height, 0, 0, 320, 180);
-    if (!context.getImageData(160, 90, 1, 1).data[3]) return;
-    store("pyren3d.faune.photo." + r.kind, canvas.toDataURL("image/jpeg", 0.82));
-  } catch {
-    /* Optional souvenir. */
-  }
-}
-
 function mount() {
   const book = loadBook(read(keys.book, "[]"));
   let selection = book.findIndex(Boolean);
@@ -383,13 +362,6 @@ function mount() {
         : `<h4>À observer</h4><p>En Vol ou en Trail, garde l’animal en vue un instant. Le carnet note automatiquement chaque rencontre, une fois par groupe.</p>`
     }
     </div>`;
-    const photo = read("pyren3d.faune.photo." + i, "");
-    if (r && photo.startsWith("data:image/jpeg;base64,")) {
-      const img = new Image();
-      img.src = photo;
-      img.alt = "Dernière rencontre dans la simulation";
-      el(".fn-log").prepend(img);
-    }
     el("article").scrollTop = 0;
   }
   window.openNaturalist = () => {
@@ -446,7 +418,6 @@ function mount() {
     if (records.length) {
       for (const r of records) {
         note(book, r);
-        queueMicrotask(() => photograph(r));
       }
       durable = store(keys.book, JSON.stringify(book));
       if (panel.open) paint();

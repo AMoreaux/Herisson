@@ -847,3 +847,27 @@
 .co-bottom .pf-primary {
   order: 2;
 }
+
+@media (max-width: 680px) {
+  #profil-dialog .pf-card {
+    padding: 16px;
+    max-height: calc(100dvh - 24px);
+    max-width: calc(100vw - 20px);
+  }
+  #profil-dialog .pf-body { grid-template-columns: 1fr; gap: 16px; }
+  .pf-tabs { gap: 15px; overflow-x: auto; }
+  .pf-tabs button { white-space: nowrap; }
+  .pf-close { flex-shrink: 0; }
+  .co-mark { width: 46px; height: 46px; border-radius: 12px; }
+  .co-mark svg { width: 34px; height: 34px; }
+  .co-cards { grid-template-columns: 1fr; gap: 8px; }
+  .co-cards div { padding: 12px; }
+  .co-intro, .co-top, .co-bottom { flex-wrap: wrap; gap: 10px; }
+  .co-intro > div:nth-child(2) { flex: 1; min-width: 175px; }
+  .co-bottom button { min-height: 44px; }
+  .co-bottom .pf-primary { flex: 1 1 100%; }
+  .co-head, .co-row { grid-template-columns: 17px minmax(0,1fr) 65px 66px; padding: 10px 0; gap: 5px; }
+  .co-row { font-size: 12px; overflow-wrap: anywhere; }
+  :is(#pf-coros,#pf-strava) .co-row strong { font-size: 13px; }
+  .pf-foot { flex-wrap: wrap; gap: 8px; }
+}

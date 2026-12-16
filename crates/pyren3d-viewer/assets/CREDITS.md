@@ -22,3 +22,9 @@ Enregistrements de Wikimedia Commons, convertis en MP3 mono avec filtre passe-ha
 * [2006, Murmeldjur BHW 2006](https://commons.wikimedia.org/wiki/File:2006,_Murmeldjur_BHW_2006.ogg), Holger.Ellgaard, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Extrait des 2,45 premières secondes dans `faune/marmotte.mp3`.
 * [Mudchute cow 1](https://commons.wikimedia.org/wiki/File:Mudchute_cow_1.ogg), Secretlondon, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), `faune/vache.mp3`.
 * [Sheep bleat](https://commons.wikimedia.org/wiki/File:Sheep_bleat.ogg), Eviatar Bach, [CC0](https://creativecommons.org/publicdomain/zero/1.0/), `faune/mouton.mp3`.
+
+## Accueil
+
+- `home-desktop.webp` et `home-mobile.webp` sont des illustrations générées pour Pyrénées 3D.
+- `navigation.svg` reprend des icônes Tabler 3.35.0 © Paweł Kuna ([licence MIT](Tabler-LICENSE.txt)).
+- `home-routes.json` est calculé avec les sentiers OpenStreetMap et le relief IGN / CNIG et Copernicus crédités ci-dessus.
