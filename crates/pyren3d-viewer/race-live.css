@@ -55,6 +55,42 @@
   cursor: pointer;
   font-weight: 650;
 }
+.an-alert summary span {
+  float: right;
+  font-size: 13px;
+  color: #295874;
+}
+.tv-rail .an-alert summary span {
+  color: var(--orange);
+}
+#home .an-alert button {
+  width: 100%;
+  margin: 4px 0;
+}
+#home .an-alert [data-test-alert] {
+  background: transparent;
+  color: inherit;
+  border: 1px solid #8196b590;
+}
+#home .an-alert p {
+  line-height: 1.45;
+  margin: 10px 0;
+}
+#home .an-alert [data-alert-status] {
+  position: static;
+  background: none;
+  color: inherit;
+  padding: 0;
+  transform: none;
+  font-weight: 650;
+}
+#home .an-alert p:empty {
+  display: none;
+}
+#home .an-decision {
+  outline: 3px solid #ff9046;
+  outline-offset: 3px;
+}
 .an-alert select {
   display: block;
   width: 100%;

@@ -5,6 +5,13 @@ import { RaceError } from "./races.mjs";
 
 export function validSubscription(sub) {
   try {
+    if (
+      typeof sub?.endpoint !== "string" ||
+      sub.endpoint.length > 1500 ||
+      typeof sub.keys?.auth !== "string" ||
+      typeof sub.keys?.p256dh !== "string"
+    )
+      return false;
     const url = new URL(sub.endpoint);
     if (
       url.protocol !== "https:" ||
@@ -28,6 +35,7 @@ export function validSubscription(sub) {
   }
 }
 export function alertsDue(r, level) {
+  if (!["key", "all"].includes(level)) return [];
   const me = r.rows.find((x) => x.me),
     s = r.me?.state;
   if (!me) return [];
@@ -44,8 +52,10 @@ export function alertsDue(r, level) {
     ];
   const events = [];
   if (s.time < 90) events.push(["go", "Le départ est donné !"]);
-  if (!s.aid && s.m > 0 && s.speed > 0 && (3500 - s.m) / (s.speed / 3.6) <= 300)
+  if (!s.aid && s.m < 3500 && s.m > 0 && s.speed > 0 && (3500 - s.m) / (s.speed / 3.6) <= 300)
     events.push(["aid", "Ravito à moins de 5 minutes à cette allure. Vérifie ta consigne."]);
+  if (s.summit && s.time - s.summit < 120)
+    events.push(["summit", "Sommet atteint. Vérifie ton effort en descente."]);
   if (s.m >= 9702) events.push(["last", "Dernier kilomètre ! Vérifie ton effort."]);
   if (level === "all") {
     if (s.weather?.rain) events.push(["rain", "L’averse arrive. Vérifie ta veste."]);
@@ -106,6 +116,18 @@ function localAlerts(path) {
 
 export function alerts(path, store, send = webpush.sendNotification, backend = localAlerts(path)) {
   const { keys } = backend;
+  async function deliver(subscription, id, key, text, mobile) {
+    // Never put credentials or a user-controlled URL in the push payload.
+    await send(subscription, JSON.stringify({ id, text, key, mobile }), {
+      TTL: key === "test" ? 30 : 90,
+      timeout: 6000,
+      urgency: "high",
+      vapidDetails: {
+        ...keys,
+        subject: process.env.WEB_PUSH_CONTACT || "https://pyrenees-3d.vercel.app",
+      },
+    });
+  }
   let busy = false;
   async function tick() {
     if (busy) return;
@@ -118,17 +140,14 @@ export function alerts(path, store, send = webpush.sendNotification, backend = l
           const sent = JSON.parse(entry.sent);
           const due = alertsDue(r, entry.level).filter(([key]) => !sent.includes(key));
           if (due.length) {
-            await send(JSON.parse(entry.data), JSON.stringify({ id, text: due[0][1] }), {
-              TTL: 90,
-              timeout: 6000,
-              vapidDetails: {
-                ...keys,
-                subject: process.env.WEB_PUSH_CONTACT || "https://pyrenees-3d.vercel.app",
-              },
-            });
+            await deliver(JSON.parse(entry.data), id, ...due[0], owner.startsWith("phone:"));
             await backend.sent(id, owner, endpoint, [...sent, due[0][0]]);
           }
-          if (["finished", "cancelled"].includes(r.phase) || r.me?.state?.status === "finished" || !r.me)
+          if (
+            ["finished", "cancelled"].includes(r.phase) ||
+            (r.me?.state && r.me.state.status !== "running") ||
+            !r.me
+          )
             await backend.remove(id, owner, endpoint);
         } catch (e) {
           if ([404, 410].includes(e.statusCode) || e instanceof RaceError)
@@ -143,23 +162,54 @@ export function alerts(path, store, send = webpush.sendNotification, backend = l
   timer?.unref();
   return {
     tick,
-    async handle({ op, id, level, subscription }, uid) {
-      if (op === "push-key") return { publicKey: keys.publicKey };
-      if (!validSubscription(subscription) || !["off", "all", "key"].includes(level))
-        throw new RaceError("Abonnement invalide.");
+    async handle({ op, id, level, subscription }, uid, phone) {
       if (typeof id !== "string" || !/^[a-f0-9]{32}$/.test(id)) throw new RaceError("Compétition invalide.");
-      const owner = createHash("sha256")
-        .update(id + ":" + uid)
-        .digest("hex");
-      const { endpoint, keys: publicKeys } = subscription;
-      if (level === "off") {
+      const test = op === "test-alert";
+      if (
+        (test || op === "alerts") &&
+        (!validSubscription(subscription) || (!test && !["off", "all", "key"].includes(level)))
+      )
+        throw new RaceError("Abonnement invalide.");
+      const r = test
+        ? await store.reserveAlertTest(id, uid, phone)
+        : phone
+          ? await store.forPhone({ op: "read", id }, phone)
+          : await store.request({ op: "read", id }, uid);
+      if (!r.me) throw new RaceError("Dossard actif requis.");
+      if (op === "push-key") return { publicKey: keys.publicKey };
+      if (op === "remember-phone" && phone) return { until: r.me.phoneUntil };
+      const owner = phone
+        ? "phone:" + createHash("sha256").update(phone).digest("hex")
+        : createHash("sha256")
+            .update(id + ":" + uid)
+            .digest("hex");
+      const {
+        endpoint,
+        keys: { auth, p256dh },
+      } = subscription;
+      const publicKeys = { auth, p256dh };
+      if (!test && level === "off") {
         await backend.remove(id, owner, endpoint);
         return {};
       }
-      const r = await store.request({ op: "read", id }, uid);
-      if (!r.me || !["waiting", "live"].includes(r.phase)) throw new RaceError("Dossard actif requis.");
-      await backend.follow({ id, owner, endpoint, keys: publicKeys, level, start: r.start });
-      return {};
+      if (!["waiting", "live"].includes(r.phase) || (r.me.state && r.me.state.status !== "running"))
+        throw new RaceError("Dossard actif requis.");
+      if (test) {
+        try {
+          await deliver(
+            { endpoint, keys: publicKeys },
+            id,
+            "test",
+            "Test réussi. Touche cette alerte pour retrouver ton dossard.",
+            !!phone,
+          );
+        } catch {
+          throw new RaceError("Envoi refusé. Vérifie les autorisations et réessaie.");
+        }
+      } else {
+        await backend.follow({ id, owner, endpoint, keys: publicKeys, level, start: r.start });
+      }
+      return phone ? { until: r.me.phoneUntil } : {};
     },
     close() {
       clearInterval(timer);

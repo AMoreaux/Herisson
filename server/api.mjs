@@ -13,8 +13,9 @@ export function api({ store, gate, push, identify = authenticate }) {
       )
         throw new RaceError("Requête refusée.");
       const auth = req.headers.authorization;
-      const phone = /^Dossard ([0-9a-f]{64})$/.exec(auth || "")?.[1];
-      const uid = phone ? null : await identify(auth);
+      let phone = /^Dossard ([0-9a-f]{64})$/.exec(auth || "")?.[1];
+      const resume = auth === "Dossard appareil";
+      const uid = phone || resume ? null : await identify(auth);
       let text = "";
       req.setEncoding("utf8");
       for await (const part of req) {
@@ -22,12 +23,41 @@ export function api({ store, gate, push, identify = authenticate }) {
         if (text.length > 8192) throw new RaceError("Requête trop longue.");
       }
       const body = JSON.parse(text);
-      if (phone) {
-        res.end(JSON.stringify(await store.forPhone(body, phone)));
+      const id = body?.id;
+      const cookie = "__Secure-aneto-" + id;
+      const remember = (until) => {
+        const age = Math.max(0, Math.min(86400, Math.floor((until - Date.now()) / 1000)));
+        res.setHeader(
+          "Set-Cookie",
+          cookie +
+            "=" +
+            (age ? phone : "") +
+            "; Max-Age=" +
+            age +
+            "; Path=/api/aneto; Secure; HttpOnly; SameSite=Strict",
+        );
+      };
+      if (resume) {
+        if (!/^[a-f0-9]{32}$/.test(id) || body.op === "scan") throw new BibDenied();
+        phone = (req.headers.cookie || "")
+          .split(/;\s*/)
+          .find((c) => c.startsWith(cookie + "="))
+          ?.slice(cookie.length + 1);
+        if (!/^[a-f0-9]{64}$/.test(phone)) throw new BibDenied();
+      }
+      if (
+        push &&
+        (["alerts", "push-key", "test-alert"].includes(body?.op) || (phone && body?.op === "remember-phone"))
+      ) {
+        const result = await push.handle(body, uid, phone);
+        if (phone && result.until) remember(result.until);
+        res.end(JSON.stringify(result));
         return;
       }
-      if (["alerts", "push-key"].includes(body?.op)) {
-        res.end(JSON.stringify(await push.handle(body, uid)));
+      if (phone) {
+        const result = await store.forPhone(body, phone);
+        if (body.op === "unpair") remember(0);
+        res.end(JSON.stringify(result));
         return;
       }
       if (body?.op === "qualify") {

@@ -1,4 +1,4 @@
-import { bibRoute, openBib } from "./race-phone.js";
+import { bibRoute, openBib, offerMobilePairing } from "./race-phone.js";
 import { competition } from "./competition.js";
 import { requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
@@ -15,10 +15,18 @@ export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, tou
 
 export async function start(jsUrl, wasmUrl) {
   const mobile = isMobileDevice(navigator, matchMedia("(pointer: coarse) and (hover: none)").matches);
+  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  if (location.hash === "#courses" && installed) {
+    const last = document.cookie.match(/(?:^|; )anetoLast=([a-f0-9]{32})(?:;|$)/);
+    if (last) return openBib({ id: last[1] }, competition);
+  }
   const bib = bibRoute(location.hash);
   if (bib) return openBib(bib, competition);
   let viewer;
-  if (!(await requireAccount())) return;
+  if (!(await requireAccount())) {
+    if (installed && mobile) offerMobilePairing(document.getElementById("home"));
+    return;
+  }
   try {
     const load = () => (viewer ??= loadViewer(jsUrl, wasmUrl, mobile));
 
