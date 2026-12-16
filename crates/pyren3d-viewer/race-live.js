@@ -1,3 +1,4 @@
+import { phoneButton } from "./race-phone.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId } from "./access.js";
@@ -112,7 +113,7 @@ export function comparison(rows) {
   const climb = mine.summit - closest.summit;
   return { name: closest.name, climb, descent: mine.time - closest.time - climb };
 }
-function finish(r, clock) {
+function finish(r, clock, phone) {
   const mine = r.rows.find((x) => x.me),
     winners = r.rows.filter((p) => p.status === "finished" && p.rank <= 3);
   const sectors = sectorLeaders(r.rows);
@@ -122,7 +123,7 @@ function finish(r, clock) {
     ? sectors.filter((x) => x.names.includes(mine.name)).map((x) => x.label.toLowerCase())
     : [];
   let record = "";
-  if (mine?.status === "finished") {
+  if (mine?.status === "finished" && !phone) {
     try {
       const key = "aneto.pb." + accountId() + "." + r.mode;
       const best = Number(localStorage.getItem(key));
@@ -139,11 +140,11 @@ function finish(r, clock) {
    .join("")}
  <h3>Stratégies</h3>
  ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${p.tactics.climb} % ↗ ${p.tactics.descent} % ↘${p.tactics.finish ? " · final " + p.tactics.finish + " %" : ""} · ${p.tactics.stop ? "arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
- <a class="rematch" href="#competition" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`;
+ ${phone ? "" : `<a class="rematch" href="#competition" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
 }
 
 export function createLive(opts, r) {
-  const { root, clock, request, notify, signal, mobile } = opts;
+  const { root, clock, request, notify, signal, mobile, phone } = opts;
   const done = r.phase === "finished",
     q = (s) => root.querySelector(s);
   const map = q(".hm-relief");
@@ -164,9 +165,9 @@ export function createLive(opts, r) {
   ];
   const duration = Math.max(...r.rows.map((p) => p.time));
   const replay = done && r.rows.every((p) => p.trace?.length);
-  root.innerHTML = `<header class="tv-title"><a href="#courses" aria-label="Mes courses">${icon("arrow-left")}</a>
+  root.innerHTML = `<header class="tv-title">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
  <div><h1>Boucle de l’Aneto</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
- <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time><button data-share aria-label="Copier le lien">${icon("share")}</button><input data-url hidden readonly></header>
+ <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
  <section class="tv-stage">
  <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
  <div class="tv-cameras" ${mobile ? "hidden" : ""}>${cameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
@@ -175,10 +176,10 @@ export function createLive(opts, r) {
  </section>
  <aside class="tv-rail">
  <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>
- <div class="tv-run">${done ? finish(r, clock) : r.me ? controls() : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
+ <div class="tv-run">${done ? finish(r, clock, phone) : r.me ? controls() : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
  <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div></div>
  <section class="tv-news"><h3>Fil de course</h3><div data-news></div></section>
- ${r.me && !done ? alertsMarkup() : ""}
+ ${r.me && !done && !phone ? alertsMarkup() : ""}
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
   q(".tv-stage").prepend(map);
   root.append(network);

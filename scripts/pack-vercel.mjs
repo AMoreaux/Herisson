@@ -30,6 +30,7 @@ for (const file of [
   "daily-route.js",
   "competition.js",
   "race-stream.js",
+  "race-phone.js",
   "race-live.js",
   "broadcast.js",
   "race-alerts.js",
@@ -102,6 +103,7 @@ cpSync(dist, join(output, "static"), {
   filter: (file) => !file.split("/").pop().startsWith("."),
 });
 if (process.env.ANETO_CLOUD === "1") {
+  assert(existsSync(join(dist, "qrcode.js")), "Run npm ci before building the race service");
   const fn = join(output, "functions/api/aneto.func");
   const binary = "target/aarch64-unknown-linux-musl/release/aneto";
   const elf = readFileSync(binary);

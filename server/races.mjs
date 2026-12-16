@@ -8,6 +8,20 @@ import { fileURLToPath } from "node:url";
 const random = (bytes = 16) => randomBytes(bytes).toString("hex");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 export class RaceError extends Error {}
+export class BibDenied extends RaceError {
+  constructor() {
+    super("Accès au dossard expiré ou révoqué. Scanne un nouveau QR code.");
+  }
+}
+
+// A QR code and the resulting device credential are never interchangeable.
+// Only their digests live in the private, versioned race journal.
+function mobileOwner(room, token, scan, now) {
+  const hash = digest(token);
+  const player = room.players.find((p) => p.phone?.hash === hash);
+  if (!player || player.phone.pending !== scan || player.phone.until <= now) throw new BibDenied();
+  return player.owner;
+}
 function check(ok, message = "Données de course invalides.") {
   if (!ok) throw new RaceError(message);
 }
@@ -223,21 +237,31 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     return job;
   }
   // Separate the public leaderboard from the private bib at the last boundary.
-  function project({ shared, personal }, key) {
+  function project({ shared, personal }, key, phone) {
     const own = personal[key];
     return {
       ...shared,
       rows: shared.rows.map((row) => ({ ...row, me: row.bib === own?.bib })),
       me: own?.me,
-      stream: journal.realtime ? "aneto:" + shared.id + (own ? ":" + key : "") : undefined,
+      stream: !phone && journal.realtime ? "aneto:" + shared.id + (own ? ":" + key : "") : undefined,
     };
   }
-  async function handle(body, uid, verified, owner, retry = 0, claimed) {
+  async function handle(body, uid, verified, owner, retry = 0, claimed, phone) {
     const now = clock();
     check(body && typeof body === "object");
-    check(claimed || owner || (typeof uid === "string" && uid.length > 0), "Compte requis.");
     const { op } = body;
-    check(["create", "join", "read", "prepare", "act", "cheer"].includes(op));
+    if (phone !== undefined) {
+      if (
+        typeof phone !== "string" ||
+        !/^[a-f0-9]{64}$/.test(phone) ||
+        !["scan", "read", "prepare", "act", "cheer", "unpair"].includes(op)
+      )
+        throw new BibDenied();
+    } else {
+      check(claimed || owner || (typeof uid === "string" && uid.length > 0), "Compte requis.");
+      check(["create", "join", "read", "prepare", "act", "cheer", "pair", "unpair"].includes(op));
+    }
+    let credential;
     let room,
       version = 0;
     let dirty = op !== "read";
@@ -253,6 +277,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
       check(row, "Compétition inconnue ou expirée.");
       ({ room, version = 0 } = row);
+      if (phone) owner = mobileOwner(room, phone, op === "scan", now);
       const cached = row.frame?.shared;
       if (
         !claimed &&
@@ -262,7 +287,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         now >= cached.now &&
         now - cached.now < 8000
       ) {
-        return { ...project(row.frame, owner || digest(room.id + ":" + uid)), serverNow: now };
+        return { ...project(row.frame, owner || digest(room.id + ":" + uid), phone), serverNow: now };
       }
     }
     const key = owner || digest(room.id + ":" + uid);
@@ -287,7 +312,20 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       room.cheers.push({ bib, at: elapsed, sender: key, from: me?.name ?? "Un supporter" });
     } else if (op !== "read") {
       check(me, "Dossard personnel requis.");
-      if (op === "prepare") {
+      if (op === "pair" || op === "scan") {
+        check(
+          !me.phone || me.phone.pending || me.phone.until <= now,
+          "Un téléphone est déjà associé. Déconnecte-le d’abord.",
+        );
+        const pending = op === "pair";
+        const until = Math.min(now + (pending ? 120000 : 86400000), room.start + 43200000);
+        check(until > now, "Course terminée.");
+        const token = random(32);
+        me.phone = { hash: digest(token), pending, until };
+        credential = { token, until };
+      } else if (op === "unpair") {
+        delete me.phone;
+      } else if (op === "prepare") {
         check(before, "Départ donné, la préparation est figée.");
         check(
           body.revision === (me.revision || 0),
@@ -338,6 +376,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       dirty = true;
     }
     if (op === "cheer") check(phase === "live", "Course terminée.");
+    if (credential)
+      check(phase === "waiting" || (phase === "live" && me.state.status === "running"), "Course terminée.");
     const rows = standings(room);
     const feed = moments(room.players, room.cheers);
     if (phase === "finished") {
@@ -372,6 +412,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           bib: i + 1,
           me: {
             plan: p.plan,
+            phoneUntil: p.phone && !p.phone.pending && p.phone.until > now ? p.phone.until : undefined,
             state: p.state && { ...p.state, trace: undefined },
             revision: before ? p.revision || 0 : p.commands.length,
           },
@@ -387,11 +428,14 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       if (!(await journal.save(room, version, frame))) {
         if (claimed) return; // a newer decision already published its own frame
         check(retry < 4, "Course très sollicitée. Réessaie.");
-        return handle(body, uid, verified, owner, retry + 1);
+        return handle(body, uid, verified, owner, retry + 1, claimed, phone);
       }
     }
     if (claimed) return dirty ? undefined : frame;
-    return project(frame, key);
+    const result = project(frame, key, phone);
+    // Never put either bearer secret in the frame sent to other screens.
+    if (credential) result.credential = credential;
+    return result;
   }
   // Serialize mutations per room. Database leases and versions cover other hosts.
   const queues = new Map();
@@ -431,6 +475,9 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     },
     request(body, uid, verified) {
       return enqueue(body?.id, () => handle(body, uid, verified));
+    },
+    forPhone(body, token) {
+      return enqueue(body?.id, () => handle(body, null, null, null, 0, null, token));
     },
     readForOwner(id, owner) {
       return enqueue(id, () => handle({ op: "read", id }, null, null, owner));

@@ -9,7 +9,13 @@
 5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec un seul inscrit, la course est annulée.
 6. Modifier l’effort, boire, prendre un gel, changer de couche ou modifier la consigne au ravito. Le repère R désigne le ravitaillement virtuel. Les cercles numérotés suivent les dossards. Le classement indique l’écart en distance puis en temps à l’arrivée. Les temps de passage sont comptés depuis le départ.
 
-**Changer d’appareil.** Ouvrir le lien d’invitation et se connecter avec le même compte pour reprendre son dossard. Les anciens dossards anonymes ne sont pas attribués automatiquement.
+**Inviter un ami.** « Copier le lien d’invitation » partage la compétition. Chaque ami se connecte avec son propre compte.
+
+**Piloter son dossard sur téléphone.** Sur l’ordinateur, ouvrir « Mon dossard sur mobile » avant le départ ou pendant la course. Scanner le QR code avec l’appareil photo du téléphone. Le code est personnel, valable deux minutes et utilisable une seule fois. La génération se fait dans le navigateur. Le téléphone rejoint directement la course sans e-mail. Il peut modifier la préparation avant le départ, donner ses consignes et encourager un autre dossard. Les autres courses, le compte, les connexions sportives et les alertes restent réservés aux sessions complètes.
+
+L’accès est conservé dans l’onglet du téléphone et expire au bout de 24 heures au maximum, au plus tard douze heures après le départ. Pour changer de téléphone ou rouvrir un onglet fermé, choisir « Déconnecter le téléphone » sur l’ordinateur puis générer un nouveau code. On peut également se déconnecter depuis le téléphone. La course continue. Le serveur vérifie la validité de l’accès avant chaque lecture et chaque décision. Le téléphone interroge le serveur toutes les six secondes et envoie les décisions immédiatement.
+
+Pour retrouver l’ensemble du compte sur un autre appareil, ouvrir le lien d’invitation et se connecter avec le même compte.
 
 **Stratégie.** Le serveur attribue le même potentiel à tout le monde et ignore les paramètres personnels. Chaque joueur choisit sa préparation.
 
