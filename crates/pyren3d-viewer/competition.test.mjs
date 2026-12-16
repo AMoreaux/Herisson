@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPlan, timer, gap } from "./competition.js";
+import { buildPlan, timer, gap, validStart } from "./competition.js";
 import { destination } from "./home.js";
 
 test("an invitation opens the lightweight race on desktop and phone", () => {
@@ -56,4 +56,13 @@ test("compare metres on course and real seconds after finishing", () => {
   const first = { status: "finished", time: 7600 };
   assert.equal(gap(first, first), "");
   assert.equal(gap({ ...first, time: 7673 }, first), "+00:01:13");
+});
+
+test("the departure uses exact timestamps at both limits, including after a long preparation", () => {
+  const now = 123456789;
+  const last = now + 30 * 86400000;
+  assert.ok(validStart(now + 15000, now));
+  assert.ok(validStart(last, now));
+  for (const bad of [NaN, null, now + 14999, last + 1]) assert.equal(validStart(bad, now), false);
+  assert.equal(validStart(now + 600000, now + 590000), false);
 });

@@ -8,6 +8,11 @@ import { fileURLToPath } from "node:url";
 const random = (bytes = 16) => randomBytes(bytes).toString("hex");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 export class RaceError extends Error {}
+export class InvalidStart extends RaceError {}
+function validateStart(start, now) {
+  if (!Number.isSafeInteger(start) || start < now + 15000 || start > now + 30 * 86400000)
+    throw new InvalidStart("Choisis un départ entre 15 secondes et 30 jours à partir de maintenant.");
+}
 export class BibDenied extends RaceError {
   constructor() {
     super("Accès au dossard expiré ou révoqué. Scanne un nouveau QR code.");
@@ -57,7 +62,7 @@ function skillLevel(level) {
 function ability(body, verified) {
   check(
     verified && body.consent === true,
-    "Mode Réaliste verrouillé. Vérifie tes sorties et confirme ton accord.",
+    "Mode Réaliste verrouillé. Relie tes activités dans Athlète et confirme ton accord.",
   );
   // A common aerobic baseline when the provider does not measure VO₂max.
   // The three observed ratings still drive the physiology model.
@@ -266,10 +271,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     let dirty = op !== "read" || testAlert;
     if (op === "create") {
       check(["strategie", "realiste"].includes(body.mode));
-      check(
-        Number.isSafeInteger(body.start) && body.start >= now + 15000 && body.start <= now + 30 * 86400000,
-        "Choisis un départ dans 15 secondes à 30 jours.",
-      );
+      validateStart(body.start, now);
       room = { evolving: true, id: random(), start: body.start, mode: body.mode, players: [] };
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
@@ -479,6 +481,9 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         ticking = undefined;
       });
       return ticking;
+    },
+    checkStart(start) {
+      validateStart(start, clock());
     },
     request(body, uid, verified) {
       return enqueue(body?.id, () => handle(body, uid, verified));

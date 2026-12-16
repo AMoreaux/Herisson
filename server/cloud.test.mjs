@@ -92,6 +92,19 @@ test("separate instances share tickets and reject stale decisions and anonymous 
     consent: true,
     ticket,
   };
+  // A bad start must leave the single-use grant usable on another instance.
+  for (const start of [14999, 30 * 86400000 + 1, null]) {
+    const response = await fetch("http://127.0.0.1:" + servers[0].address().port, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "one" },
+      body: JSON.stringify({ ...create, start }),
+    });
+    assert.equal(response.status, 400);
+    const error = await response.json();
+    assert.equal(error.field, "start");
+    assert.equal(error.ticketUnused, true);
+    assert.ok(tickets.has(ticket));
+  }
   const { id } = await call(1, "one", create);
   await assert.rejects(call(0, "one", create), /expirée/);
   await assert.rejects(call(1, null, { op: "read", id }), /Compte/);
