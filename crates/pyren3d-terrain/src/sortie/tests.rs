@@ -957,7 +957,7 @@ fn digestion_loaded_is_a_light_event() {
     let f = &s.rt.fuel;
     assert!((f.eaten_g - (f.absorbed_g + f.pending_g())).abs() < 1e-6);
     assert!(
-        f.absorbed_g > 45.0 && f.absorbed_g < 60.0,
+        f.absorbed_g > 75.0 && f.absorbed_g < a.plafond_multi_g_h,
         "{}",
         f.absorbed_g
     );

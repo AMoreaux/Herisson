@@ -129,3 +129,100 @@ Pour auditer la référence, lancer le pilote actuel avec la bibliothèque
 terrain du commit `c229008` et les mêmes entrées. Le fichier `reference.json`
 contient uniquement ses sorties simulées. Ne pas le régénérer avec le modèle
 courant pour faire passer une régression.
+
+## Physiologie sur tapis
+
+Le même job lance `examples/physiology.rs` hors ligne. Les moyennes publiées
+restent côté Python. Les limites de `scripts/validation/physiology.py` sont
+des garde-fous de régression choisis sur les essais de développement.
+Une moyenne hors limite ou une condition isolée au-delà de 2,5 fois la
+limite fait échouer le contrôle. Le calcul vérifie aussi l'ordre des deux
+protocoles de glucose. Les études de groupe ont servi au réglage, donc les
+écarts ne constituent pas une estimation indépendante de précision en trail.
+
+### Fréquence cardiaque
+
+Mongin D., García Romero J. et Alvero Cruz J. R. (2021),
+[Treadmill Maximal Exercise Tests, université de Málaga, v1.0.0](https://doi.org/10.13026/de8x-qg95),
+PhysioNet. Les moyennes transformées de `malaga.json` sont diffusées sous
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+Aucun fichier individuel ni identifiant ne fait partie du dépôt.
+
+Pour reproduire les agrégats, télécharger `subject-info.csv` et
+`test_measure.csv` depuis [PhysioNet](https://physionet.org/content/treadmill-exercise-cardioresp/1.0.0/)
+dans un dossier extérieur au dépôt. Dans un environnement Python avec
+NumPy et pandas, depuis la racine du dépôt, exécuter
+
+```sh
+python3 -B scripts/validation/malaga.py /chemin/vers/les/csv > /tmp/malaga.json
+diff -u scripts/validation/malaga.json /tmp/malaga.json
+```
+
+Le script vérifie les empreintes des CSV. Il filtre les adultes et les
+tests progressifs suffisamment longs, interpole à la seconde jusqu'au
+premier maximum de vitesse et calcule les pics glissants sur 30 s pour
+la VO₂ et 10 s pour la FC. Après 2 min, les fenêtres de 30 s à au moins
+7 km/h sont réparties en cinq tranches de 40 à 90 % de réserve de VO₂.
+Les pics sont observés sur le test entier. La FC de repos supposée vaut
+55 bpm et la VO₂ de repos 3,5 mL/kg/min. Les mesures d'une même personne
+sont regroupées avant le calcul des moyennes.
+
+- Le hachage de l'identifiant sépare 422 adultes pour le réglage de 238
+  adultes pour le test, toutes leurs séances restant dans le même lot.
+- Le script local calcule une erreur absolue par personne et par tranche,
+  puis moyenne les tranches de chaque personne et enfin les personnes.
+  Sur le lot test, l'erreur passe de 8,37 à 7,31 bpm. La référence est la
+  relation linéaire entre réserves cardiaque et d'oxygène.
+- La CI compare uniquement cinq moyennes par lot. Sur le lot test, son
+  erreur passe de 5,22 à 1,30 bpm. Les écarts individuels se compensent
+  dans cette mesure. Le test porte sur la cible cardiaque à effort connu.
+  La dérive dans la durée reste contrôlée séparément par FitRec.
+- La correction de population est maximale à 45 % de réserve, s'annule
+  aux extrémités et laisse la priorité au biais cardiaque personnel non nul.
+  Sa dépendance à la FC de repos reste une hypothèse. Les limites des
+  zones importées et les valeurs de FC maximale sont conservées.
+
+### Pertes sudorales et chaleur
+
+- [Essai à 31 °C, tableau 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC5079215/).
+  Onze coureurs, 60 min à 70 % de VO₂max, humidités relatives de 23 à 71 %.
+  On multiplie chaque débit en g/min par 30 min puis on additionne les
+  deux périodes, avec 1 kg ≈ 1 L. Le profil de 72 kg a une VO₂max de 61
+  et la ventilation est estimée à 3,5 m/s. La correction atténue la hausse
+  de sudation par forte température ressentie sur les profils sans mesure.
+- [Autre protocole à 30 °C](https://pmc.ncbi.nlm.nih.gov/articles/PMC10405772/).
+  Neuf hommes, 53 % d'humidité, ventilation de 12 km/h. Sur 45 min on
+  utilise 3,581 L/min de VO₂ pour 80 kg et un pic de 60 mL/kg/min.
+  Les 15 dernières minutes sont estimées à 80 % du pic. Le modèle reste
+  trop haut à 1,53 L contre 1,30 ± 0,17 L. Les deux essais évaluent la
+  perte de sueur. Ils ne valident ni la soif, ni l'absorption d'eau, ni
+  les besoins en électrolytes.
+- [Comparaison à 13 et 32 °C](https://pmc.ncbi.nlm.nih.gov/articles/PMC5605161/).
+  Les vitesses aux deux seuils lactiques de 17 coureurs passent de 12,3 à
+  11,7 et de 14,4 à 13,7 km/h. Le moteur compare 50 et 60 % d'humidité à
+  intensités fixes de 70 et 80 %, avec un vent supposé de 1 m/s et une
+  moyenne sur la dernière minute de 15 min à plat. Cette approximation
+  contrôle l'ordre de grandeur du ralentissement initial. La constante
+  d'accumulation thermique passe de 15 à 35 min en chaleur. Il reste à
+  mesurer les effets prolongés, le froid, la pluie et le vent en extérieur.
+
+### Glucides
+
+Les publications mesurent l'oxydation exogène par traceur. On compare donc
+les grammes effectivement utilisés par minute. La masse ingérée, le transit
+gastrique, l'absorption et l'oxydation restent distincts.
+
+- [Glucose seul](https://pubmed.ncbi.nlm.nih.gov/32168107/). Douze hommes,
+  100 min à 70 % du pic, 20 g toutes les 20 min ou 5 g toutes les 5 min.
+  Le modèle surestime encore les deux valeurs (0,48 et 0,42 g/min contre
+  0,38 et 0,31) et reproduit le sens de l'écart.
+- [Glucose et fructose](https://pubmed.ncbi.nlm.nih.gov/20543747/). À environ
+  60 % de VO₂max, le mélange 2 pour 1 fournit 90 g/h pendant 120 min.
+  Les prises simulées de 22,5 g toutes les 15 min sont une hypothèse.
+  L'oxydation sur la deuxième heure atteint 1,16 g/min contre 1,14 mesuré.
+
+La constante de temps commune de 50 min est un compromis parmi les durées
+testées sur ces deux protocoles et les montées de la Western States.
+Le plafond du mélange s'applique après le transit. La règle des 2 h 30
+s'applique toujours à la planification automatique. Ces scénarios servent
+uniquement à tester le simulateur.

@@ -6,6 +6,8 @@ from pathlib import Path
 from statistics import mean, median
 import subprocess
 
+import physiology
+
 HERE = Path(__file__).resolve().parent
 TITLES = ["Durée par profil type", "Arrivée après pointage au km 39", "Montées", "Descentes", "Après Foresthill", "Dérive FC"]
 GOALS = [10, 10, 12, 15, None, None]
@@ -108,6 +110,9 @@ def main():
                                    "--example", "validation"], cwd=HERE.parents[1],
                                   input=inputs, text=True)
     text, failures = report(json.loads(raw), course, read("fitrec.json"), read("reference.json"))
+    extra, issues = physiology.replay(HERE.parents[1], read("malaga.json"))
+    text += "\n" + extra
+    failures.extend(issues)
     print(text)
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:

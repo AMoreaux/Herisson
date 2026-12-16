@@ -170,10 +170,11 @@ pub struct Souffle {
 pub struct Alimentation {
     /// A portion becomes available this long after it is eaten, s.
     pub delai_absorption_s: f64,
-    /// Availability cap, g/h (glucose, or any portion before the threshold).
+    /// Availability cap, g/h (glucose only).
     pub plafond_glucose_g_h: f64,
-    /// Cap with glucose + fructose once the session lasted `seuil_multi_h`.
+    /// Cap with glucose + fructose.
     pub plafond_multi_g_h: f64,
+    /// Threshold for planning intake only.
     pub seuil_multi_h: f64,
     /// Published landmark shown in the Sac, g/h `[min, max]`.
     pub repere_g_h: [f64; 2],
