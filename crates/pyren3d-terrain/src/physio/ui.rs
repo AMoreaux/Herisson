@@ -488,7 +488,14 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
     }
     let measurements = std::mem::take(&mut left);
     let storage = storage_markup(v);
-    let foot = foot_markup(v, if inline { "" } else { &storage });
+    // Keep the initial consent next to the fields and the storage status by the account actions.
+    let (consent, footer_note) = match v.role {
+        Role::Account {
+            consent_at_ms: None,
+        } if inline => (storage.as_str(), ""),
+        _ => ("", storage.as_str()),
+    };
+    let foot = foot_markup(v, footer_note);
     if inline {
         let sweat = sweat_fields(d, e, true);
         let derived = sheet_estimates(d, v.altitude_m);
@@ -498,7 +505,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
           <div class="runner-top">
             <section class="runner-id">
               <div id="runner-identity"></div>
-              {storage}
+              {consent}
               <form id="pf-form" class="runner-metrics" novalidate>{measurements}</form>
               <div class="runner-imports"></div>
             </section>
@@ -1047,7 +1054,10 @@ mod tests {
         assert!(
             html.contains("Synchronisé avec ton compte") && html.contains("data-pf=\"revoke\"")
         );
-        assert!(!sheet_markup(&view(&d, yes)).contains("pf-consent"));
+        let sheet = sheet_markup(&view(&d, yes));
+        assert!(!sheet.contains("pf-consent"));
+        assert_eq!(sheet.matches("pf-sync").count(), 1);
+        assert!(sheet.find("<footer").unwrap() < sheet.find("pf-sync").unwrap());
         let mut v = view(&d, yes);
         v.confirm_revoke = true;
         assert!(form_markup(&v).contains("revoke-confirm"));
