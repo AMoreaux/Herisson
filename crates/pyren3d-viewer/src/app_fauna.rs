@@ -313,8 +313,15 @@ impl App {
             if save {
                 f.saved_at = now;
             }
+            let water = self.waterways.sounds(eye, height).map(|pos| {
+                pos.map(|p| {
+                    let rel = p - eye;
+                    [rel.dot(right), rel.dot(up), -rel.dot(forward)]
+                })
+            });
             publish(
                 &serde_json::json!({
+                    "water":water,
                     "sources":sources, "records":records,
                     "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
                     "active":playing

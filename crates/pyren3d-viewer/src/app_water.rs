@@ -6,7 +6,7 @@
 //! Child module of `app`. Parsing and distances are
 //! `pyren3d_terrain::physio::points_eau`; the DOM is `crate::water`.
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3, Vec3Swizzles};
 use pyren3d_terrain::physio::hydratation_ui::NearPoint;
 use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::physio::points_eau::{nearest, within, WaterPoint};
@@ -34,6 +34,40 @@ pub(super) struct WaterState {
 }
 
 impl App {
+    pub(super) fn flow_frame(&mut self) {
+        if let Some(extract) = crate::trails::take_flow() {
+            self.waterways = extract.project(&self.layout.projection);
+            let origin = Vec2::new(self.layout.origin_x as f32, self.layout.origin_y as f32);
+            let span = self.layout.root_size_m as f32;
+            self.gpu.flow.set_atlas(
+                &self.gpu.queue,
+                origin,
+                span,
+                &self.waterways.atlas(origin, span),
+            );
+        }
+        let eye = self.camera.position;
+        // Don't rebuild the close-up texture while flying over the massif.
+        if eye.y - self.ground_at(eye.x, eye.z) < 260. {
+            if let Some((origin, map)) =
+                self.waterways.refresh(eye.xz(), &self.trail_state.channels)
+            {
+                self.gpu.flow.set_local(&self.gpu.queue, origin, &map);
+            }
+        }
+        let drops = self.waterways.drops(eye, |p| {
+            super::app_trail::drawn_ground(
+                &self.layout,
+                &self.heights,
+                &self.trail.drawn,
+                self.relief.stride(),
+                p.x as f64,
+                p.y as f64,
+            )
+        });
+        self.gpu.flow.set_drops(&self.gpu.queue, &drops);
+    }
+
     /// Once per frame, after the Trail moved the runner.
     pub(super) fn water_frame(&mut self, view_proj: Mat4) {
         if !self.water.started {

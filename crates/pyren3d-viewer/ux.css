@@ -209,6 +209,17 @@ html[data-reglages="open"] {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.water-volume {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 14px;
+  border-top: 1px solid #ffffff20;
+  font: 600 14px Inter, sans-serif;
+}
+.water-volume input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #ff894d; }
+.water-volume output { color: #ffab7b; font-variant-numeric: tabular-nums; }
+
 .rg-body {
   flex: 1 1 auto;
   min-height: 0;

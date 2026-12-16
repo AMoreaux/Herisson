@@ -280,6 +280,18 @@ In **Carte** or **Trail**, keep a nearby animal in view for three observation ti
 
 Snow in the shader is decorative and on by default. It is not a glacier map.
 
+## Rivières et cascades
+
+En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. La touche **M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
+
+Les largeurs manquantes sont estimées par type de cours d’eau. Les chutes suivent la pente du relief disponible à proximité de chaque repère. Le débit est illustratif, y compris pour les torrents intermittents. Les tracés ajoutés ne déclenchent ni nage, ni ravitaillement, ni pénalité de traversée.
+
+Pour régénérer `waterways.json` avec les [mêmes tuiles XML OpenStreetMap que la végétation](docs/vegetation.md#how-to-regenerate-osm-areasgeojson), lancer depuis la racine du dépôt
+
+```sh
+python3 tools/extract_waterways.py osmmap/ > crates/pyren3d-viewer/assets/waterways.json
+```
+
 ## Nager en Trail
 
 [Essayer la nage aux Boums du Port](https://pyrenees-3d.vercel.app/?sun=13#nage) ou avancer depuis une berge en Découverte ou en Course manuelle. La brasse démarre dans les surfaces d’eau cartographiées. Les flèches ou ZQSD donnent la direction, Maj accélère. Relâcher les touches pour nager sur place. L’accrochage aux sentiers reprend en sortant de l’eau.

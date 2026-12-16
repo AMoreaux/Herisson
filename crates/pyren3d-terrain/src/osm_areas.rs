@@ -54,6 +54,8 @@ impl AreaKind {
 /// One polygon (a multipolygon gives one per outer ring), lon/lat degrees.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AreaPolygon {
+    /// A mapped channel can also have explicit banks. Keep its original water flag.
+    pub flowing: bool,
     pub osm_id: u64,
     pub kind: AreaKind,
     pub name: Option<String>,
@@ -90,6 +92,7 @@ struct RawFeature {
 
 #[derive(Default, Deserialize)]
 struct RawProperties {
+    water: Option<String>,
     #[serde(default)]
     osm_id: u64,
     #[serde(default)]
@@ -170,6 +173,7 @@ pub fn parse_osm_areas(text: &str) -> Result<OsmAreasExtract, String> {
         };
         for rings in polygons {
             out.polygons.push(AreaPolygon {
+                flowing: matches!(props.water.as_deref(), Some("river" | "sink")),
                 osm_id: props.osm_id,
                 kind,
                 name: props.name.clone().filter(|n| !n.trim().is_empty()),

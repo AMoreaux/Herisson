@@ -1,0 +1,453 @@
+//! Visual and acoustic watercourses. Deliberately separate from swim polygons,
+//! navigability, and the water points used for refilling flasks.
+use crate::LocalProjection;
+use glam::{Vec2, Vec3, Vec3Swizzles};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct Extract {
+    lines: Vec<Line>,
+    falls: Vec<Fall>,
+}
+#[derive(Deserialize)]
+struct Line {
+    width: f32,
+    points: Vec<[f64; 2]>,
+}
+#[derive(Deserialize)]
+struct Fall {
+    point: [f64; 2],
+}
+
+#[derive(Clone, Copy)]
+struct Segment {
+    a: Vec2,
+    b: Vec2,
+    radius: f32,
+}
+impl Segment {
+    fn nearest(self, p: Vec2) -> Vec2 {
+        let d = self.b - self.a;
+        if d == Vec2::ZERO {
+            return self.a;
+        }
+        self.a + d * ((p - self.a).dot(d) / d.length_squared()).clamp(0., 1.)
+    }
+}
+
+struct DropSite {
+    point: Vec2,
+    samples: [Vec2; 21],
+    width: f32,
+}
+
+pub const SIDE: usize = 1024;
+pub const CELL: f32 = 0.5;
+pub const SPAN: f32 = SIDE as f32 * CELL;
+pub const ATLAS: usize = 2048;
+
+#[derive(Default)]
+pub struct Waterways {
+    segments: Vec<Segment>,
+    sites: Vec<DropSite>,
+    nearby: Vec<usize>,
+    origin: Option<Vec2>,
+}
+
+fn follow(start: Vec2, points: impl Iterator<Item = Vec2>, mut metres: f32) -> Vec2 {
+    let mut p = start;
+    for q in points {
+        let len = p.distance(q);
+        if len > metres {
+            return p.lerp(q, metres / len);
+        }
+        p = q;
+        metres -= len;
+    }
+    p
+}
+
+impl Extract {
+    pub fn project(self, projection: &LocalProjection) -> Waterways {
+        let local = |[lon, lat]: [f64; 2]| {
+            let (x, z) = projection.to_local(lon, lat);
+            Vec2::new(x as f32, z as f32)
+        };
+        let mut network = Waterways::default();
+        for line in self.lines {
+            let points: Vec<_> = line.points.iter().copied().map(local).collect();
+            for pair in points.windows(2) {
+                if pair[0] != pair[1] {
+                    network.segments.push(Segment {
+                        a: pair[0],
+                        b: pair[1],
+                        radius: line.width.clamp(0.5, 25.) * 0.5,
+                    });
+                }
+            }
+            for fall in &self.falls {
+                let Some(i) = line.points.iter().position(|p| *p == fall.point) else {
+                    continue;
+                };
+                let point = points[i];
+                if network.sites.iter().any(|f| f.point == point) {
+                    continue;
+                }
+                let samples = std::array::from_fn(|j| {
+                    let dist = j.abs_diff(10) as f32 * 2.;
+                    if j < 10 {
+                        follow(point, points[..i].iter().rev().copied(), dist)
+                    } else {
+                        follow(point, points[i + 1..].iter().copied(), dist)
+                    }
+                });
+                network.sites.push(DropSite {
+                    point,
+                    samples,
+                    width: line.width.clamp(2., 8.),
+                });
+            }
+        }
+        network
+    }
+}
+
+fn raster(
+    seg: Segment,
+    origin: Vec2,
+    cell: f32,
+    side: usize,
+    mut write: impl FnMut(usize, u8, f32),
+) {
+    let margin = seg.radius + cell;
+    let low = ((seg.a.min(seg.b) - origin - margin) / cell).max(Vec2::ZERO);
+    let hi = ((seg.a.max(seg.b) - origin + margin) / cell)
+        .ceil()
+        .min(Vec2::splat(side as f32));
+    for y in low.y as usize..hi.y as usize {
+        for x in low.x as usize..hi.x as usize {
+            let p = origin + (Vec2::new(x as f32, y as f32) + 0.5) * cell;
+            let d = p.distance(seg.nearest(p));
+            let weight =
+                ((seg.radius - d) / cell + 0.65).clamp(0., 1.) * (2. * seg.radius / cell).min(1.);
+            if weight > 0. {
+                write(y * side + x, (255. * weight) as u8, d);
+            }
+        }
+    }
+}
+
+impl Waterways {
+    /// One low-resolution view of the full massif, with subpixel streams attenuated.
+    pub fn atlas(&self, origin: Vec2, span: f32) -> Vec<u8> {
+        let mut pixels = vec![0u8; ATLAS * ATLAS];
+        for &s in &self.segments {
+            raster(s, origin, span / ATLAS as f32, ATLAS, |i, c, _| {
+                pixels[i] = pixels[i].max(c)
+            });
+        }
+        pixels
+    }
+
+    pub fn invalidate(&mut self) {
+        self.origin = None;
+    }
+
+    /// Cache half-metre coverage, downstream direction and whitewater on a
+    /// fixed grid. Leave at least 192 m around the camera before recentering.
+    pub fn refresh(
+        &mut self,
+        eye: Vec2,
+        channels: &crate::OsmAreas,
+    ) -> Option<(Vec2, Vec<[u8; 4]>)> {
+        if self.segments.is_empty()
+            || self
+                .origin
+                .is_some_and(|o| (eye - o - SPAN * 0.5).abs().max_element() < 64.)
+        {
+            return None;
+        }
+        let origin = eye.round() - SPAN * 0.5;
+        self.origin = Some(origin);
+        self.nearby.clear();
+        let mut pixels = vec![[0u8, 128, 128, 0]; SIDE * SIDE];
+        for (index, &s) in self.segments.iter().enumerate() {
+            if (s.a.max(s.b) + s.radius + 1. + CELL).cmplt(origin).any()
+                || (s.a.min(s.b) - s.radius - 1. - CELL)
+                    .cmpgt(origin + SPAN)
+                    .any()
+            {
+                continue;
+            }
+            self.nearby.push(index);
+            let dir = (s.b - s.a).normalize() * 127. + 128.;
+            // R stores a soft bank as well as open water (0.5 at the shore).
+            raster(
+                Segment {
+                    radius: s.radius + 1.,
+                    ..s
+                },
+                origin,
+                CELL,
+                SIDE,
+                |i, _, d| {
+                    let c = ((s.radius - d) * 120. + 128.).clamp(0., 255.) as u8;
+                    if c > pixels[i][0] {
+                        pixels[i] = [c, dir.x.round() as u8, dir.y.round() as u8, 0];
+                    }
+                },
+            );
+        }
+        // Where both banks are mapped, extend the current to the polygon
+        // edge. Do this only in the few tiles that actually contain one.
+        let min = origin.as_dvec2().to_array();
+        let max = (origin + SPAN).as_dvec2().to_array();
+        if !channels
+            .polygons_near(crate::AreaKind::Water, min, max, 0.)
+            .is_empty()
+        {
+            let wet = channels.lake_mask(min, CELL as f64, SIDE);
+            for (i, &w) in wet.iter().enumerate() {
+                if w == 0 || pixels[i][0] == 255 {
+                    continue;
+                }
+                let p = origin + (Vec2::new((i % SIDE) as f32, (i / SIDE) as f32) + 0.5) * CELL;
+                let mut best = 35. * 35.;
+                for &j in &self.nearby {
+                    let s = self.segments[j];
+                    let d = s.nearest(p).distance_squared(p);
+                    if d < best {
+                        best = d;
+                        let dir = (s.b - s.a).normalize() * 127. + 128.;
+                        // Preserve the main channel and feather its margins.
+                        // A broad outline can include steep, exposed banks.
+                        let bank = ((d.sqrt() - s.radius).max(0.) * 0.18).min(1.);
+                        pixels[i] = [
+                            (239. - 78. * bank) as u8,
+                            dir.x.round() as u8,
+                            dir.y.round() as u8,
+                            0,
+                        ];
+                    }
+                }
+            }
+        }
+        for f in &self.sites {
+            if (eye - f.point).abs().max_element() > SPAN {
+                continue;
+            }
+            for (j, pair) in f.samples.windows(2).enumerate() {
+                let radius = f.width * 1.6;
+                let splash = Segment {
+                    a: pair[0],
+                    b: pair[1],
+                    radius,
+                };
+                let weight = 1. - ((j as f32 - 9.5).abs() / 10.).powi(3);
+                raster(splash, origin, CELL, SIDE, |i, _, d| {
+                    let power = weight * (1. - (d / radius).powi(2)).max(0.);
+                    pixels[i][3] = pixels[i][3].max((255. * power) as u8);
+                });
+            }
+        }
+        Some((origin, pixels))
+    }
+
+    /// Stable stones along banks, more and larger around the mapped falls.
+    /// Returned positions are decorative, never collision or routing data.
+    pub fn rocks(&self, eye: Vec2) -> Vec<(Vec2, f32, f32)> {
+        let mut out = Vec::new();
+        for &idx in &self.nearby {
+            let s = self.segments[idx];
+            if s.nearest(eye).distance_squared(eye) > 125. * 125. {
+                continue;
+            }
+            let delta = s.b - s.a;
+            let across = delta.normalize().perp();
+            let count = (delta.length() / 1.6).ceil() as u32;
+            for k in 0..count {
+                let mut rng = crate::vegetation::CandidateRng::new(0x711e, idx as u32, k);
+                let centre = s.a.lerp(s.b, (k as f32 + rng.next_f32()) / count as f32);
+                if centre.distance_squared(eye) > 125. * 125. {
+                    continue;
+                }
+                let fall = self
+                    .sites
+                    .iter()
+                    .any(|f| f.point.distance_squared(centre) < 23. * 23.);
+                for side in [-1., 1.] {
+                    if !fall && rng.next_f32() > 0.24 {
+                        continue;
+                    }
+                    let size = if fall {
+                        0.5 + 2.45 * rng.next_f32()
+                    } else {
+                        0.22 + 0.9 * rng.next_f32()
+                    };
+                    let spread = if fall { 1.8 } else { 1.0 };
+                    let p = centre
+                        + across * side * (s.radius + size * (rng.next_f32() * spread - 0.12));
+                    out.push((p, size, rng.next_f32()));
+                    if fall && rng.next_f32() < 0.5 {
+                        out.push((
+                            p + across * side * 1.6,
+                            1. + 3. * rng.next_f32(),
+                            rng.next_f32(),
+                        ));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Fit a falling sheet to the steepest downstream reach near the marker.
+    /// No invented vertical cliff if the loaded DEM is too coarse.
+    pub fn drops(&self, eye: Vec3, height: impl Fn(Vec2) -> Option<f32>) -> Vec<[f32; 8]> {
+        let mut drops = Vec::new();
+        for f in &self.sites {
+            if eye.xz().distance(f.point) > 700. {
+                continue;
+            }
+            let levels = f.samples.map(&height);
+            let mut best = 0.;
+            let mut sheet = None;
+            for i in 0..16 {
+                let (Some(a), Some(b)) = (levels[i], levels[i + 5]) else {
+                    continue;
+                };
+                let start = f.samples[i];
+                let end = f.samples[i + 5];
+                if a - b < 1. || start.distance(end) < 4. {
+                    continue;
+                }
+                let score = (a - b) / (1. + 0.035 * start.lerp(end, 0.5).distance(f.point));
+                if score > best {
+                    best = score;
+                    sheet = Some([
+                        start.x,
+                        a,
+                        start.y,
+                        f.width,
+                        end.x,
+                        b,
+                        end.y,
+                        eye.xz().distance(f.point),
+                    ]);
+                }
+            }
+            if let Some(s) = sheet {
+                drops.push(s);
+            }
+        }
+        drops
+    }
+
+    /// Closest point on a channel, and closest mapped waterfall. The camera
+    /// basis is applied by the same listener as the animal sounds.
+    pub fn sounds(&self, eye: Vec3, height: impl Fn(Vec2) -> Option<f32>) -> [Option<Vec3>; 2] {
+        let closest = |p: Vec2, dist: f32| {
+            if eye.xz().distance_squared(p) > dist * dist {
+                return None;
+            }
+            let pos = Vec3::new(p.x, height(p)?, p.y);
+            (eye.distance_squared(pos) < dist * dist).then_some(pos)
+        };
+        let order = |a: &Vec3, b: &Vec3| {
+            eye.distance_squared(*a)
+                .total_cmp(&eye.distance_squared(*b))
+        };
+        let stream = self
+            .nearby
+            .iter()
+            .filter_map(|&i| closest(self.segments[i].nearest(eye.xz()), 70.))
+            .min_by(order);
+        let fall = self
+            .sites
+            .iter()
+            .filter_map(|f| closest(f.point, 155.))
+            .min_by(order);
+        [stream, fall]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn water() -> Waterways {
+        let extract: Extract = serde_json::from_str(
+            r#"{
+            "lines":[{"width":3,"points":[[-0.001,0],[0,0],[0,0],[0.001,0]]}],
+            "falls":[{"point":[0,0]}]
+        }"#,
+        )
+        .unwrap();
+        extract.project(&LocalProjection::local_equirectangular(0., 0.))
+    }
+
+    #[test]
+    fn current_follows_osm_and_stays_fixed_when_the_cache_shifts() {
+        let mut network = water();
+        let areas = crate::OsmAreas::default();
+        let (_, map) = network.refresh(Vec2::ZERO, &areas).unwrap();
+        let centre = SIDE / 2 * SIDE + SIDE / 2;
+        let pixel = map[centre];
+        assert_eq!(pixel[..3], [255, 255, 128]);
+        assert!(pixel[3] > 200);
+        assert_eq!(map[centre + SIDE * 16][0], 0);
+        assert!(network.refresh(Vec2::splat(35.), &areas).is_none());
+        let (_, shifted) = network.refresh(Vec2::X * 80., &areas).unwrap();
+        assert_eq!(pixel, shifted[centre - 160]);
+        assert!(!network.rocks(Vec2::ZERO).is_empty());
+    }
+
+    #[test]
+    fn mapped_banks_extend_flow_without_changing_lake_or_swimming_rules() {
+        let p = LocalProjection::local_equirectangular(0., 0.);
+        let mut areas=crate::parse_osm_areas(r#"{"features":[
+            {"properties":{"kind":"water","water":"sink"},"geometry":{"type":"Polygon","coordinates":[[[-0.001,0],[0.001,0],[0.001,0.0001],[-0.001,0.0001],[-0.001,0]]]}},
+            {"properties":{"kind":"water","water":"lake"},"geometry":{"type":"Polygon","coordinates":[[[-0.001,0],[0.001,0],[0.001,-0.0001],[-0.001,-0.0001],[-0.001,0]]]}}
+        ]}"#).unwrap();
+        let gameplay = areas.project(&p);
+        areas.polygons.retain(|a| a.flowing);
+        let mut network = water();
+        network.refresh(Vec2::ZERO, &crate::OsmAreas::default());
+        network.invalidate();
+        let (_, map) = network.refresh(Vec2::ZERO, &areas.project(&p)).unwrap();
+        let centre = SIDE / 2 * SIDE + SIDE / 2;
+        assert!(map[centre + SIDE * 10][0] > 128);
+        assert_eq!(map[centre - SIDE * 10][0], 0);
+        assert!(gameplay.in_water(0., 5.) && gameplay.in_water(0., -5.));
+    }
+
+    #[test]
+    fn waterfall_uses_loaded_downstream_drop_only() {
+        let w = water();
+        for height in [None, Some(12.)] {
+            assert!(w.drops(Vec3::ZERO, |_| height).is_empty());
+        }
+        assert!(w.drops(Vec3::ZERO, |p| Some(p.x)).is_empty());
+        let d = w.drops(Vec3::ZERO, |p| Some(50. - p.x * 0.5));
+        assert_eq!(d.len(), 1);
+        assert!((d[0][1] - d[0][5] - 5.).abs() < 0.01);
+        assert!(d[0][0] < d[0][4]);
+        assert!(w.drops(Vec3::X * 800., |p| Some(-p.x)).is_empty());
+    }
+
+    #[test]
+    fn sounds_use_the_nearest_bank_position_and_vertical_distance() {
+        let mut w = water();
+        w.refresh(Vec2::ZERO, &crate::OsmAreas::default());
+        let eye = Vec3::new(14., 5., 12.);
+        let [stream, fall] = w.sounds(eye, |_| Some(0.));
+        assert!(stream.unwrap().distance(Vec3::X * 14.) < 0.01);
+        assert_eq!(fall, Some(Vec3::ZERO));
+        assert_eq!(w.sounds(eye, |_| None), [None, None]);
+        assert_eq!(w.sounds(eye + Vec3::Y * 180., |_| Some(0.)), [None, None]);
+        assert_eq!(
+            w.sounds(eye + Vec3::Y * 80., |_| Some(0.)),
+            [None, Some(Vec3::ZERO)]
+        );
+    }
+}

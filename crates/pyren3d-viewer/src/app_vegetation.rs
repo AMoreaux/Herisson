@@ -1127,6 +1127,42 @@ impl App {
                 }
             }
         }
+        // Reuse the three rock meshes and their LOD and instance budget.
+        if vis[1] > 0. && total < MAX_INSTANCES {
+            let stride = self.relief.stride();
+            for (p, size, seed) in self.waterways.rocks(glam::Vec2::new(cam.x, cam.z)) {
+                if total >= MAX_INSTANCES {
+                    break;
+                }
+                let (x, z) = (p.x as f64, p.y as f64);
+                if self
+                    .trail
+                    .snap_index
+                    .as_ref()
+                    .is_some_and(|(_, idx)| idx.nearest([x, z], 1. + 0.5 * size as f64).is_some())
+                {
+                    continue;
+                }
+                let Some(y) = super::app_trail::drawn_ground(
+                    &self.layout,
+                    &self.heights,
+                    &self.trail.drawn,
+                    stride,
+                    x,
+                    z,
+                ) else {
+                    continue;
+                };
+                let variant = (seed * 3.) as usize % 3;
+                lists[27 + variant].push(VegInstance {
+                    pos: [p.x, y, p.y],
+                    a: [size, seed * 25., seed, 0.],
+                    b: [0., 0., seed, (MODEL_BLOCK + variant as u8) as f32],
+                    tint: [113, 118, 123, 255],
+                });
+                total += 1;
+            }
+        }
         // Fill only the remaining instance budget, after all existing layers.
         if self.tufts_enabled(height) && total < MAX_INSTANCES {
             self.add_tufts(&mut lists[TUFT_SLOT], density, MAX_INSTANCES - total);

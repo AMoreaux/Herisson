@@ -1,3 +1,5 @@
+import { waterAmbience } from "./water-audio.js";
+
 // The journal lives on this device. No wildlife coordinates go to multiplayer.
 export const species = [
   [
@@ -47,6 +49,7 @@ const keys = {
   book: "pyren3d.carnet.v1",
   world: "pyren3d.habitat.v1",
   sound: "pyren3d.faune.volume",
+  water: "pyren3d.water.volume",
 };
 function read(key, fallback) {
   try {
@@ -110,16 +113,31 @@ export function positionVoice(voice, s, now) {
   }
 }
 function ambience() {
-  let ctx, master;
+  let ctx, master, water;
   const muted = read(keys.sound, "0.55");
   let volume = Number.isFinite(+muted) ? Math.max(0, Math.min(1, +muted)) : 0.55;
+  const slider = document.getElementById("water-volume");
+  const saved = Number(read(keys.water, volume === 0 ? "0" : "0.45"));
+  let waterVolume = Number.isFinite(saved) ? Math.min(1, Math.max(0, saved)) : 0.45;
+  slider.value = Math.round(waterVolume * 100);
+  const label = slider.parentElement.querySelector("output");
+  const paint = () => { label.value = waterVolume ? slider.value + " %" : "Coupé"; };
+  paint();
+  slider.oninput = () => {
+    waterVolume = slider.valueAsNumber / 100;
+    store(keys.water, String(waterVolume));
+    paint();
+    unlock();
+    if (!waterVolume) water?.([], 0);
+  };
   const samples = new Map(),
     voices = new Set(),
     cooldowns = new Map();
   function unlock() {
-    if (!volume || !window.AudioContext) return;
+    if ((!volume && !waterVolume) || !window.AudioContext) return;
     if (!ctx) {
       ctx = new AudioContext();
+      water = waterAmbience(ctx);
       master = ctx.createGain();
       master.gain.value = volume;
       master.connect(ctx.destination);
@@ -211,11 +229,12 @@ function ambience() {
       pan.disconnect();
     };
   }
-  function update(sources, active) {
+  function update(sources, active, flow) {
     if (!ctx) return;
+    const scene = active && !document.hidden && !document.body.matches(".course-mode,.home-mode");
+    water(flow, scene && ctx.state === "running" ? waterVolume : 0);
     const t = ctx.currentTime;
-    const audible =
-      active && volume > 0 && !document.hidden && !document.body.classList.contains("course-mode");
+    const audible = scene && volume > 0;
     for (const v of voices) {
       const s = audible && sources.find((p) => p[0] === v.id);
       if (s) positionVoice(v, s, t);
@@ -407,7 +426,7 @@ function mount() {
   window.pyrenFieldGuideOpen = () => panel.open;
   window.pyrenHabitat = () => read(keys.world, "[]");
   window.pyrenWildlife = (data) => {
-    const { sources, records, active, save } = JSON.parse(data);
+    const { sources, records, active, save, water } = JSON.parse(data);
     if (save) durable = store(keys.world, JSON.stringify(save));
     if (records.length) {
       for (const r of records) {
@@ -416,7 +435,7 @@ function mount() {
       durable = store(keys.book, JSON.stringify(book));
       if (panel.open) paint();
     }
-    audio.update(sources, active);
+    audio.update(sources, active, water);
   };
 }
 if (typeof window !== "undefined") mount();

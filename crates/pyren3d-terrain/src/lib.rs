@@ -46,6 +46,7 @@ pub mod trail_mode;
 mod trails;
 pub mod ux;
 pub mod vegetation;
+pub mod waterways;
 pub mod weather;
 
 pub use account::{

@@ -79,6 +79,8 @@ struct FrameUniforms {
     wind: [f32; 4],
     lake: [f32; 4],
     swimmer: [f32; 4],
+    rivers: [f32; 4],
+    currents: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -109,7 +111,7 @@ pub struct GpuMesh {
 
 pub struct Gpu {
     device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub(crate) queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     view_format: wgpu::TextureFormat,
@@ -145,6 +147,7 @@ pub struct Gpu {
     pub others: ImpostorGpu,
     /// Rain or snow around the camera (US-30).
     pub precip: PrecipGpu,
+    pub flow: crate::waterways_gpu::FlowGpu,
     /// `weather` and `wind` of the frame uniforms (US-30), neutral zeros.
     pub weather: [f32; 4],
     pub atmosphere: [f32; 4],
@@ -255,6 +258,11 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             },
             sampled_map(3),
             sampled_map(4),
+            sampled_map(5),
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ..sampled_map(6)
+            },
         ],
     });
     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -280,7 +288,17 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    let bind_group = frame_bind_group(&device, &bind_layout, &uniform, &shadow, &lake_mask, None);
+    let flow =
+        crate::waterways_gpu::FlowGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let bind_group = frame_bind_group(
+        &device,
+        &bind_layout,
+        &uniform,
+        &shadow,
+        &lake_mask,
+        None,
+        &flow,
+    );
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("frame"),
         bind_group_layouts: &[Some(&bind_layout)],
@@ -482,6 +500,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         fauna,
         others,
         precip,
+        flow,
         weather: [0.0; 4],
         atmosphere: crate::illustration::atmosphere(
             None,
@@ -521,6 +540,7 @@ fn frame_bind_group(
     shadow: &ShadowMap,
     lake_mask: &wgpu::Texture,
     land_cover: Option<&wgpu::Texture>,
+    flow: &crate::waterways_gpu::FlowGpu,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("frame"),
@@ -542,6 +562,18 @@ fn frame_bind_group(
                 binding: 3,
                 resource: wgpu::BindingResource::TextureView(
                     &lake_mask.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(
+                    &flow.atlas.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(
+                    &flow.local.create_view(&Default::default()),
                 ),
             },
             wgpu::BindGroupEntry {
@@ -768,6 +800,7 @@ impl Gpu {
             &self.shadow,
             &self.lake_mask,
             self.land_cover.as_ref(),
+            &self.flow,
         );
     }
 
@@ -980,6 +1013,8 @@ impl Gpu {
                     ]
                 }),
             swimmer: self.swimmer,
+            rivers: self.flow.region,
+            currents: self.flow.detail,
         };
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));
@@ -1041,6 +1076,7 @@ impl Gpu {
                 pass.draw(0..self.ribbon_count, 0..1);
             }
             // Transparent, last: rain or snow (US-30).
+            self.flow.draw(&mut pass);
             self.precip.draw(&mut pass);
         }
         self.queue.submit(std::iter::once(encoder.finish()));
