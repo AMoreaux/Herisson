@@ -13,8 +13,11 @@ export function qualify(data, provider) {
   const rows = Array.isArray(data.rows) ? data.rows : [];
   const scores = {};
   for (const key of skills) {
-    const value = rows.find((row) => row?.key === key)?.value;
-    if (Number.isInteger(value) && value >= 1 && value <= 5) scores[key] = value;
+    const { score, value } = rows.find((row) => row?.key === key) ?? {};
+    // Tickets and existing races use the same 1..5 scale as stored profiles.
+    if (Number.isInteger(score) && score >= 0 && score <= 100) scores[key] = (score + 25) / 25;
+    else if (score === undefined && Number.isInteger(value) && value >= 1 && value <= 5)
+      scores[key] = value;
   }
   const vo2 = rows.find((row) => row?.key === "vo2max")?.value;
   if (provider === "coros" && Number.isFinite(vo2) && vo2 >= 20 && vo2 <= 90) scores.vo2 = Math.round(vo2);

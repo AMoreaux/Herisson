@@ -129,6 +129,9 @@ test("COROS imports eight values and keeps observed peaks out of the profile", a
   assert.equal(result.peak, 177);
   assert.equal(result.rows.length, 8);
   assert.equal(get(result.rows, "hrmax"), undefined);
+  assert.equal(get(result.rows, "climb"), 73);
+  assert.equal(get(result.rows, "descent"), 65);
+  assert.equal(get(result.rows, "endurance"), 38);
   assert.equal(get(activityValues({ rows }, "strava").rows, "hrmax"), 177);
   for (const row of result.rows) {
     for (const old of ["", "3"]) {
@@ -169,4 +172,35 @@ test("one rounded observation per grade, no location or identifier", () => {
     descent: { grade: -0.11, speed: 2.5, hr: 151 },
   });
   assert.deepEqual(observation(lapData), {});
+});
+
+test("every trail score is reachable without a cliff at the former thresholds", () => {
+  const seen = { climb: new Set(), descent: new Set(), endurance: new Set() };
+  for (let n = 10; n <= 2000; n++) {
+    const rows = suggestions({
+      runs: [{ minutes: 10 }, { minutes: n }, { minutes: 2880 }],
+      laps: [{ climb: 10, descent: 10 }, { climb: n, descent: n }, { climb: 3000, descent: 3000 }],
+    });
+    for (const { key, score } of rows) seen[key].add(score);
+  }
+  for (const values of Object.values(seen))
+    assert.deepEqual([...values], Array.from({ length: 101 }, (_, i) => i));
+  const climb = (n) => suggestions({ laps: Array(3).fill({ climb: n }) })[0].score;
+  assert.deepEqual([799, 800, 810, 820].map(climb), [62, 63, 64, 65]);
+});
+
+test("old imports, valid zero and incomplete or invalid evidence stay distinct", () => {
+  const rows = [
+    { key: "climb", value: 1, score: 0 },
+    { key: "descent", value: 4 },
+    { key: "endurance", value: 4, score: 101 },
+  ];
+  for (const service of ["coros", "strava"]) {
+    const result = activityValues({ rows }, service);
+    assert.deepEqual(result.rows.map((r) => [r.value, r.unit]), [[0, "/100"], [75, "/100"]]);
+  }
+  assert.deepEqual(suggestions({
+    runs: [{ minutes: 45 }, { minutes: 120 }, { minutes: NaN }],
+    laps: [{ climb: 700 }, { climb: 900 }, { climb: Infinity }],
+  }), []);
 });

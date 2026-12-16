@@ -36,6 +36,11 @@ function plan(p) {
     descent: range(p.descent, 30, 95),
   };
 }
+function skillLevel(level) {
+  // Accept only whole points on the athlete scale, including legacy levels.
+  check(Number.isFinite(level) && level >= 1 && level <= 5 && Math.round(level * 25) / 25 === level);
+  return level;
+}
 function ability(body, verified) {
   check(
     verified && body.consent === true,
@@ -45,10 +50,10 @@ function ability(body, verified) {
   // The three observed ratings still drive the physiology model.
   return {
     vo2: verified.vo2 == null ? 50 : range(verified.vo2, 20, 90),
-    climb: range(verified.climb, 1, 5),
-    descent: range(verified.descent, 1, 5),
+    climb: skillLevel(verified.climb),
+    descent: skillLevel(verified.descent),
     technique: 3,
-    endurance: range(verified.endurance, 1, 5),
+    endurance: skillLevel(verified.endurance),
   };
 }
 function register(room, body, key, verified) {

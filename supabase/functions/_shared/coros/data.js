@@ -95,7 +95,16 @@ const median = (values) => {
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : (sorted[mid] + sorted[mid - 1]) / 2;
 };
-const level = (n, cuts) => 1 + cuts.filter((c) => n >= c).length;
+// Old thresholds are halfway between neighbouring ratings (12.5, 37.5,
+// 62.5 and 87.5). Extend the first/last segment to the ends of the scale.
+// Keep the original value/unit for clients still open during deployment.
+function skill(key, label, measurement, cuts, why) {
+  const passed = cuts.filter((cut) => measurement >= cut).length;
+  const left = Math.max(0, Math.min(passed - 1, cuts.length - 2));
+  const fraction = (measurement - cuts[left]) / (cuts[left + 1] - cuts[left]);
+  const score = Math.max(0, Math.min(100, Math.round(12.5 + 25 * (left + fraction))));
+  return { key, label, value: 1 + passed, unit: "/5", score, why, estimate: true };
+}
 const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
 export function records(text) {
@@ -216,31 +225,34 @@ export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
     );
   const longest = runs
     .map((r) => r.minutes)
+    .filter((minutes) => between(minutes, 10, 2880))
     .sort((a, b) => b - a)
     .slice(0, 3);
   if (longest.length === 3)
-    add(
-      "endurance",
-      "Endurance longue durée",
-      level(longest[1], [45, 90, 150, 240]),
-      "/5",
-      "Deux sorties d’au moins " + Math.floor(longest[1]) + " min",
-      true,
+    rows.push(
+      skill(
+        "endurance",
+        "Endurance longue durée",
+        longest[1],
+        [45, 90, 150, 240],
+        fmt(longest[1]) + " min · médiane des trois sorties les plus longues",
+      ),
     );
   for (const [key, label, cuts] of [
     ["climb", "Endurance en montée", [400, 600, 800, 1050]],
     ["descent", "Endurance en descente", [550, 850, 1200, 1550]],
   ]) {
-    const speeds = laps.map((l) => l[key]).filter((n) => n > 0);
+    const speeds = laps.map((l) => l[key]).filter((n) => between(n, 1, 3000));
     if (speeds.length < 3) continue;
     const speed = median(speeds);
-    add(
-      key,
-      label,
-      level(speed, cuts),
-      "/5",
-      fmt(speed) + " m/h · médiane des meilleurs tours de " + speeds.length + " sorties",
-      true,
+    rows.push(
+      skill(
+        key,
+        label,
+        speed,
+        cuts,
+        fmt(speed) + " m/h · médiane des meilleurs tours de " + speeds.length + " sorties",
+      ),
     );
   }
   return rows;
