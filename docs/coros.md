@@ -58,7 +58,9 @@ Le navigateur utilise [COROS MCP](https://github.com/coroslab/COROS-MCP), OAuth 
 
 L’import ponctuel lit directement COROS. Pour la connexion mémorisée, le navigateur demande aussi `offline_access` et transmet le code à la fonction Supabase `coros`. La fonction vérifie la session auprès de Supabase Auth et choisit le compte d’après cette session. Elle échange le code, chiffre les jetons en AES-256-GCM avec l’identifiant du compte et de la liaison comme données associées, puis renouvelle les jetons à la demande. Les navigateurs n’ont aucun accès direct à la table `coros_connections`. Un verrou temporaire protège les renouvellements simultanés.
 
-Les deux modes utilisent les mêmes [lectures COROS](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md) et les mêmes calculs. La fonction renvoie les valeurs proposées, sans les activités brutes ni les jetons. Les valeurs choisies suivent les [règles de stockage de la fiche](supabase-auth.md). La colonne `profil_physio.coros_sync` contient uniquement l’identifiant de liaison et les noms de champs. Aucun tracé GPS n’est importé.
+Les deux modes utilisent les mêmes [lectures COROS](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md) et les mêmes calculs. La fonction renvoie les valeurs proposées, sans les activités brutes ni les jetons. Les valeurs choisies suivent les [règles de stockage de la fiche](supabase-auth.md). La colonne `profil_physio.coros_sync` contient uniquement l’identifiant de liaison et les noms de champs. Cet import standard ne lit aucun tracé GPS.
+
+La [calibration individuelle](calibration.md) facultative demande un accord distinct pour lire les FIT avec FC et GPS, rapprocher les portions des sentiers et demander la météo par zone arrondie. Elle peut utiliser un an d’historique.
 
 ## Mise en service sur un projet Supabase
 

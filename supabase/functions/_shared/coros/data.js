@@ -11,11 +11,13 @@ const readTools = new Set([
   "queryRestingHeartRate",
   "querySportRecords",
   "queryActivityLapData",
+  "downloadActivityFitFiles",
 ]);
 
 export class CorosError extends Error {
   constructor(message, status) {
     super(message);
+    this.name = "CorosError";
     this.status = status;
   }
 }
@@ -33,7 +35,7 @@ export async function request(url, signal, options) {
   return res;
 }
 
-export function parseResponse(raw, id) {
+export function parseResponse(raw, id, fit = false) {
   const messages = raw.trim().startsWith("{")
     ? [raw]
     : raw.split(/\r?\n\r?\n/).map((group) =>
@@ -48,6 +50,14 @@ export function parseResponse(raw, id) {
     const rpc = JSON.parse(msg);
     if (rpc.id !== id) continue;
     if (rpc.error || !rpc.result || rpc.result.isError) break;
+    if (fit) {
+      const blob = rpc.result.content?.find((c) => c.type === "resource" && c.resource?.blob)?.resource.blob;
+      if (typeof blob !== "string" || blob.length > 14_000_000) break;
+      const rawBytes = atob(blob);
+      const bytes = new Uint8Array(rawBytes.length);
+      for (let i=0; i<bytes.length; i++) bytes[i] = rawBytes.charCodeAt(i);
+      return bytes;
+    }
     let value =
       rpc.result.content
         ?.filter((c) => c.type === "text")
@@ -85,7 +95,7 @@ export function reader(issuer, token, signal) {
         params: { name, arguments: args },
       }),
     });
-    return parseResponse(await response.text(), id);
+    return parseResponse(await response.text(), id, name === "downloadActivityFitFiles");
   };
 }
 
@@ -258,7 +268,7 @@ export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
   return rows;
 }
 
-function dateKey(date) {
+export function dateKey(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
     .map((x) => String(x).padStart(2, "0"))
     .join("");

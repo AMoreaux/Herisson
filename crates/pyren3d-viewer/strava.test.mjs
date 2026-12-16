@@ -188,6 +188,8 @@ test("Strava protects grants, rotates on expiry, retains them on quota errors an
   assert.equal((await call({ action: "read", link })).error, "rate_limit");
   assert.equal(grants[1].refresh_token, "private-refresh1");
   limited = false;
+  assert.equal((await call({action:"calibrate",link})).error, "invalid_request");
+  assert.deepEqual((await call({action:"calibrate",link,consent:true})).outings, []);
   assert.equal((await call({ action: "read", link })).count, 0);
   assert.equal(grants.length, 2);
   assert.equal((await call({ action: "disconnect", link: "other" })).error, "busy");

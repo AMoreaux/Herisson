@@ -133,7 +133,7 @@ pub fn card(p: &Profile) -> String {
 
 pub fn controls(a: Aptitudes) -> String {
     let mut html = String::from(
-        r#"<div class="ath-intro"><span>Ajuste chaque aptitude avec le curseur ou les flèches du clavier, point par point.</span><button type="button" class="pf-link" data-pf="neutral">Tout remettre à 50</button></div><div class="ath-scale"><span>0 · À travailler</span><span>50 · Standard</span><span>100 · Point fort</span></div>"#,
+        r#"<div id="pf-calibration"></div><div class="ath-intro"><span>Ajuste chaque aptitude avec le curseur ou les flèches du clavier, point par point.</span><button type="button" class="pf-link" data-pf="neutral">Tout remettre à 50</button></div><div class="ath-scale"><span>0 · À travailler</span><span>50 · Standard</span><span>100 · Point fort</span></div>"#,
     );
     for (key, label, hint, level) in a.rows() {
         let _ = write!(

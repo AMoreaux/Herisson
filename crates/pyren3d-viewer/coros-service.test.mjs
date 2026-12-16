@@ -188,3 +188,13 @@ test("one-click refresh cannot overwrite a newer profile or recreate a deleted o
     ["updated_at", "stamp"],
   ]);
 });
+
+test("detailed history requires a distinct consent and the current link", async t => {
+  const { call }=setup(t);
+  const { link }=await call(linkRequest);
+  assert.equal((await call({action:"calibrate",link})).error,"invalid_request");
+  assert.equal((await call({action:"calibrate",link,consent:"true"})).error,"invalid_request");
+  assert.equal((await call({action:"calibrate",link:"other",consent:true})).error,"reconnect");
+  assert.deepEqual((await call({action:"calibrate",link,consent:true})).outings,[]);
+  assert.equal((await call({action:"read",link})).outings,undefined);
+});

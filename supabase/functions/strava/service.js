@@ -1,4 +1,5 @@
 import { connectionHandler, Failure, valid } from "../_shared/connection.js";
+import { collectDetails, stravaPoints, summarize } from "../_shared/coros/segments.js";
 import { suggestions } from "../_shared/coros/data.js";
 
 const base = "https://www.strava.com";
@@ -75,11 +76,12 @@ export function vertical(streams) {
   return best;
 }
 
-export async function collectStrava(get) {
-  const after = Math.floor(Date.now() / 1000) - 90 * 86400;
+export async function collectStrava(get, calibrate = false, signal) {
+  const after = Math.floor(Date.now() / 1000) - (calibrate ? 365 : 90) * 86400;
+  const limit = calibrate ? 300 : 40;
   const runs = new Map();
   let failed = false;
-  for (let page = 1; page <= 3 && runs.size < 40; page++) {
+  for (let page = 1; page <= 3 && runs.size < limit; page++) {
     const list = await get("/athlete/activities?after=" + after + "&per_page=100&page=" + page);
     if (!Array.isArray(list)) throw new Failure("unavailable");
     for (const a of list) {
@@ -101,6 +103,7 @@ export async function collectStrava(get) {
       const hr = a.max_heartrate;
       runs.set(a.id, {
         id: a.id,
+        start: Date.parse(a.start_date) / 1000,
         minutes: a.moving_time / 60,
         gain: Number.isFinite(a.total_elevation_gain) ? a.total_elevation_gain : 0,
         peak:
@@ -112,9 +115,17 @@ export async function collectStrava(get) {
             ? Math.round(hr)
             : 0,
       });
-      if (runs.size >= 40) break;
+      if (runs.size >= limit) break;
     }
     if (list.length < 100) break;
+  }
+  if (calibrate) {
+    return collectDetails([...runs.values()], async ({ id, start }) => {
+      const streams = await get(
+        "/activities/" + id + "/streams?keys=time,altitude,distance,heartrate,latlng,moving&key_by_type=true",
+      );
+      return summarize(stravaPoints(streams, start));
+    }, signal);
   }
   const records = [...runs.values()].sort((a, b) => b.gain - a.gain);
   for (const run of records.slice(0, 6)) {
@@ -159,7 +170,7 @@ export function handler(config) {
       );
       if (!res.ok) throw new Failure("revoke_failed");
     },
-    read(grant, signal) {
+    read(grant, signal, calibrate) {
       return collectStrava(async (path) => {
         const res = await fetch(base + "/api/v3" + path, {
           headers: { Authorization: "Bearer " + grant.access },
@@ -170,7 +181,7 @@ export function handler(config) {
         if (res.status === 403) throw new Failure("scope", 403);
         if (!res.ok) throw new Failure("unavailable", res.status);
         return res.json();
-      });
+      }, calibrate, signal);
     },
   });
 }

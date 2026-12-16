@@ -875,3 +875,53 @@
   :is(#pf-coros,#pf-strava) .co-row strong { font-size: 13px; }
   .pf-foot { flex-wrap: wrap; gap: 8px; }
 }
+
+.ca-box {
+  padding: 12px 15px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #203143;
+  color: #d3e2ef;
+  line-height: 1.45;
+}
+.ca-box summary, .ca-evidence summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: #ffb58c;
+}
+.ca-box > summary span { float: right; color: #b7c8da; font-size: 12px; }
+.ca-actions, .ca-consent {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.ca-consent { align-items: start; }
+.ca-consent input { accent-color: #ff8850; }
+.ca-actions button { margin-left: auto; }
+.ca-box :is(input, select) { min-width: 0; font: inherit; }
+.ca-box select, .ca-box input[type=number] {
+  background: #132234;
+  color: #fff;
+  padding: 7px;
+  border: 1px solid #536781;
+  border-radius: 6px;
+}
+.ca-box :is(.ca-info, a), .ca-evidence p { color: #b6ccdf; font-size: 12px; }
+.ca-box [role=status] { color: #8fe4ce; }
+.ca-box [role=status]:empty { display: none; }
+.ca-notes { margin: 10px 0; }
+.ca-list { max-height: 235px; overflow-y: auto; }
+.ca-list > div {
+  padding: 9px 0;
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  border-top: 1px solid #ffffff20;
+  gap: 8px;
+  font-size: 12px;
+}
+.ca-list strong { grid-column: 1 / -1; }
+.ca-list :is(select,input) { width: 100%; margin-top: 3px; box-sizing: border-box; }
+.ca-evidence { margin-top: 6px; font-size: 12px; }
+.ca-evidence summary { color: #8fe4ce; }

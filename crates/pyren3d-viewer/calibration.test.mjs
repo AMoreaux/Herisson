@@ -1,0 +1,186 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { calibrate, distinctOutings, terrainIndex, weatherFor } from "./calibration.js";
+import { corosHistory } from "../../supabase/functions/coros/service.js";
+import { parseResponse } from "../../supabase/functions/_shared/coros/data.js";
+import { collectStrava } from "../../supabase/functions/strava/service.js";
+import { fitOuting } from "../../supabase/functions/_shared/coros/fit.js";
+import { spread, summarize } from "../../supabase/functions/_shared/coros/segments.js";
+
+const start = Math.floor(Date.now() / 1000) - 86400 * 60;
+const signal = new AbortController().signal;
+function activityFit() {
+  const b = Buffer.alloc(12 + 18 + 12 * 181 + 2);
+  b[0] = 12;
+  b[1] = 16;
+  b.writeUInt32LE(b.length - 14, 4);
+  b.write(".FIT", 8);
+  b.set([64, 0, 0, 20, 0, 4, 253, 4, 134, 3, 1, 2, 5, 4, 134, 2, 2, 132], 12);
+  for (let i = 0; i <= 180; i++) {
+    const j = 30 + i * 12;
+    b.writeUInt32LE(start - 631065600 + i * 5, j + 1);
+    b[j + 5] = 151;
+    b.writeUInt32LE(i * 1000, j + 6);
+    b.writeUInt16LE(7500 + i * 5, j + 10);
+  }
+  let crc = 0;
+  for (const byte of b.subarray(0, -2)) {
+    crc ^= byte;
+    for (let i = 8; i; i--) crc = crc & 1 ? (crc >> 1) ^ 0xa001 : crc >> 1;
+  }
+  b.writeUInt16LE(crc, b.length - 2);
+  return b;
+}
+
+test("COROS binary resources and Strava streams produce matching private summaries", async () => {
+  const fit = activityFit();
+  const result = {
+    content: [
+      { type: "text", text: "files" },
+      { type: "resource", resource: { blob: fit.toString("base64") } },
+    ],
+  };
+  const history = await corosHistory(async (name, args) => {
+    if (name === "querySportRecords")
+      return "1. Trail\n Duration: 15:00 | LabelId: 900719925474099314 | SportType: 102";
+    assert.equal(name, "downloadActivityFitFiles");
+    assert.equal(args.labelId, "900719925474099314");
+    return parseResponse(JSON.stringify({ id: 1, result }), 1, true);
+  }, signal);
+  assert.equal(history.count, 1);
+  assert.equal(history.outings[0].segments.length, 5);
+  const data = (f) => ({ data: Array.from({ length: 181 }, (_, i) => f(i)) });
+  const strava = await collectStrava(
+    async (path) => {
+      if (path.startsWith("/athlete/"))
+        return [{ id: 1, type: "Run", moving_time: 900, start_date: new Date(start * 1000).toISOString() }];
+      assert.match(path, /distance,heartrate,latlng/);
+      return {
+        time: data((i) => 5 * i),
+        distance: data((i) => 10 * i),
+        altitude: data((i) => 1000 + i),
+        heartrate: data(() => 151),
+      };
+    },
+    true,
+    signal,
+  );
+  assert.deepEqual(strava, history);
+  assert.equal(distinctOutings([...history.outings, ...strava.outings]).length, 1);
+  assert.doesNotMatch(JSON.stringify(history), /labelId|900719925474099314|blob/);
+  fit[40] ^= 1;
+  assert.throws(() => fitOuting(fit));
+  assert.throws(() => fitOuting(fit.subarray(0, 40)));
+});
+
+test("sampling spans a year with bounded reads, gaps and missing HR are not efforts", () => {
+  const sample = spread(Array.from({ length: 300 }, (_, i) => i));
+  assert.deepEqual([sample.length, sample[0], sample.at(-1)], [18, 0, 299]);
+  const points = Array.from({ length: 600 }, (_, i) => ({ t: start + i, d: i * 2, z: 500, hr: 155 }));
+  assert.equal(summarize(points).segments.length, 3);
+  assert.equal(summarize(points.filter((_, i) => i % 100 > 25)), null);
+  assert.equal(summarize(points.map((p) => ({ ...p, hr: null }))), null);
+  assert.equal(summarize(points.map((p) => ({ ...p, moving: false }))), null);
+});
+
+test("maps by segment, leaves unknown terrain unknown and sends only a rounded cell to weather", async () => {
+  const locate = terrainIndex({
+    features: [
+      {
+        properties: { sac_scale: "alpine_hiking" },
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [0.51, 42.6],
+            [0.52, 42.6],
+          ],
+        },
+      },
+    ],
+  });
+  assert.equal(locate([42.60001, 0.516]), 1.5);
+  assert.equal(locate([42.602, 0.516]), null);
+  const run = { segments: [{ t: start, fix: [42.61234, 0.54321], hr: 170, z: 1500, heading: Math.PI }] };
+  await weatherFor(run, signal, async (url, options) => {
+    assert.doesNotMatch(url, /61234|54321|hr=/);
+    assert.equal(options.credentials, "omit");
+    assert.equal(new URL(url).searchParams.get("latitude"), "42.6");
+    return Response.json({
+      elevation: 500,
+      hourly: {
+        time: [Math.floor((start + 90) / 3600) * 3600],
+        temperature_2m: [25],
+        relative_humidity_2m: [70],
+        wind_speed_10m: [2],
+        wind_direction_10m: [180],
+        precipitation: [0],
+        shortwave_radiation: [500],
+      },
+    });
+  });
+  assert.equal(run.segments[0].weather.temp, 18.5);
+  assert.equal(run.segments[0].weather.alignment, 1);
+  const missing = { segments: [{ t: start, z: 1000 }] };
+  await weatherFor(missing, signal, () => assert.fail("no location"));
+  assert.equal(missing.segments[0].weather, undefined);
+});
+
+const replay = (windows, scores) => ({
+  rest: 50,
+  max: 190,
+  predictions: windows.map((p) => [p.grade > 0 && scores.climb ? 2.1 : 2, p.weather?.temp ?? null]),
+});
+const makeRun = (i) => ({
+  start: start + i * 86400,
+  segments: Array.from({ length: 40 }, (_, j) => ({
+    t: start + i * 86400 + j * 180,
+    speed: 2.2,
+    hr: 155,
+    z: 600,
+    grade: j % 4 === 0 ? -0.12 : 0.12,
+    map: 1,
+    weather: { temp: 15 },
+  })),
+});
+
+test("independent days drive confidence and held-out performances cannot change the fitted scores", () => {
+  const runs = Array.from({ length: 15 }, (_, i) => makeRun(i));
+  const result = calibrate(runs, replay);
+  assert.deepEqual([result.train, result.held], [12, 3]);
+  assert.ok(result.validation.after < result.validation.before);
+  assert.equal(result.ratings.climb.confidence, "Élevée");
+  assert.equal(result.ratings.heat.score, undefined);
+  assert.equal(result.ratings.technique.score, undefined);
+  assert.equal(result.ratings.altitude.score, undefined);
+  assert.equal(result.ratings.digestion.score, undefined);
+  for (const r of runs.slice(-3)) for (const p of r.segments) p.speed = 1.6;
+  const changed = calibrate(runs, replay);
+  assert.equal(changed.ratings.climb.score, result.ratings.climb.score);
+  assert.notEqual(changed.ratings.climb.confidence, "Élevée");
+  assert.ok(changed.validation.after > changed.validation.before);
+  assert.equal(calibrate([makeRun(1), makeRun(1), makeRun(2)], replay).ratings.climb.score, undefined);
+});
+
+test("all nine ratings require the right evidence, including self-reports and matched controls", () => {
+  const runs = Array.from({ length: 30 }, (_, i) => {
+    const r = makeRun(i);
+    r.poles = i % 2 ? "yes" : "no";
+    r.carbs = 65;
+    r.gut = "ok";
+    for (const [j, p] of r.segments.entries()) {
+      if (j === 0) Object.assign(p, { peak: 161, drop: 26 });
+      if (j >= 4 && j < 8) p.map = 1.4;
+      if (j >= 8 && j < 12) p.weather.temp = 29;
+      if (j >= 12 && j < 16) p.z = 2000;
+    }
+    return r;
+  });
+  for (const [key, r] of Object.entries(calibrate(runs, replay).ratings))
+    assert.ok(Number.isInteger(r.score) && r.score >= 0 && r.score <= 100, key);
+  runs.forEach((r) => {
+    r.poles = "yes";
+    r.gut = "";
+    r.tired = "high";
+  });
+  for (const r of Object.values(calibrate(runs, replay).ratings)) assert.equal(r.score, undefined);
+});

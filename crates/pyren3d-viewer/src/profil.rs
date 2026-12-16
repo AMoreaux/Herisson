@@ -35,6 +35,8 @@ const DEV_UID: &str = "dev-compte";
 
 #[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(js_name = pyren3dCalibrationPanel)]
+    fn calibration_panel(uid: &str);
     #[wasm_bindgen(js_name = pyren3dActivityPanel)]
     fn activity_panel(reset: bool, uid: &str, sync: &str, provider: &str);
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = configure, catch)]
@@ -515,6 +517,15 @@ fn apply_tab() {
                 if name == selected { "true" } else { "false" },
             );
         }
+    }
+    if selected == "skills" {
+        let uid = st(|s| {
+            s.uid
+                .clone()
+                .filter(|_| !s.dev && s.server_state == Server::Loaded)
+                .unwrap_or_default()
+        });
+        calibration_panel(&uid);
     }
     if matches!(selected, "coros" | "strava") {
         let (uid, sync) = st(|s| {
@@ -1390,6 +1401,24 @@ fn debug_set(options: JsValue) {
 }
 
 fn expose_hooks(window: &web_sys::Window) {
+    let replay = Closure::<dyn FnMut(String) -> String>::new(|raw: String| {
+        use pyren3d_terrain::physio::calibration::{reference, Window};
+        let profile = st(|s| s.open.then(|| s.draft.validate(true).ok()).flatten());
+        let Some(profile) = profile else {
+            return "null".into();
+        };
+        let Ok((rows, scores)) =
+            serde_json::from_str::<(Vec<Window>, std::collections::BTreeMap<String, u8>)>(&raw)
+        else {
+            return "null".into();
+        };
+        if rows.len() > 20000 {
+            return "null".into();
+        }
+        serde_json::json!({"rest":profile.hr_rest,"max":profile.hr_max,"predictions":reference(&profile,&rows,&scores)}).to_string()
+    });
+    let _ = js_sys::Reflect::set(window, &"pyren3dReplay".into(), replay.as_ref());
+    replay.forget();
     let info = Closure::<dyn FnMut() -> String>::new(info_json);
     let _ = js_sys::Reflect::set(window, &"pyren3dProfilInfo".into(), info.as_ref());
     info.forget();

@@ -143,9 +143,109 @@ pub fn from_laps(profile: &Profile, observations: &[Observation]) -> Personal {
     }
 }
 
+/// A steady, three-minute observation. No date, location or activity ID needed
+/// by the simulation. Effort is inferred from HR reserve, not measured power.
+#[derive(Deserialize)]
+pub struct Window {
+    grade: f64,
+    z: f64,
+    hr: f64,
+    terrain: f64,
+    #[serde(default)]
+    elapsed: f64,
+    weather: Option<Weather>,
+}
+
+#[derive(Deserialize)]
+struct Weather {
+    temp: f64,
+    rh: f64,
+    wind: f64,
+    rain: f64,
+    sun: f64,
+    alignment: Option<f64>,
+}
+
+/// Predict reference speed at the measured effort, keeping the athlete's
+/// physiology but neutralising all skills so repeated imports never compound.
+pub fn reference(
+    profile: &Profile,
+    windows: &[Window],
+    scores: &std::collections::BTreeMap<String, u8>,
+) -> Vec<Option<(f64, Option<f64>)>> {
+    use crate::weather::atmo::apparent_temperature;
+    let mut neutral = profile.clone();
+    neutral.aptitudes = Default::default();
+    for (key, &score) in scores {
+        neutral.aptitudes.set(key, score);
+    }
+    let mut r = Realiste::new(Engine::new(neutral.athlete(Params::v1())));
+    r.control.set_intensity(65);
+    r.profile = Some(neutral);
+    windows
+        .iter()
+        .map(|w| {
+            if w.grade.abs() > 0.4 || !(-500.0..=7000.).contains(&w.z) {
+                return None;
+            }
+            let apparent = w.weather.as_ref().map(|m| {
+                // Small radiation adjustment in exposed terrain, a game assumption.
+                apparent_temperature(m.temp, m.rh, m.wind) + (m.sun / 250.).clamp(0., 4.)
+            });
+            let a = &r.engine.athlete;
+            let excess = super::model::thermal_hr_bpm(r.engine.params, apparent, false);
+            let vo2r = (w.hr - excess - a.hr_rest) / (a.hr_max - a.hr_rest);
+            if !(0.35..=0.95).contains(&vo2r) {
+                return None;
+            }
+            r.state.moving_s = w.elapsed.clamp(0., 172800.);
+            r.mods.apparent_c = apparent;
+            r.mods.wind_mps = w.weather.as_ref().map(|m| m.wind);
+            r.mods.wind_alignment = w.weather.as_ref().and_then(|m| m.alignment);
+            let wet = w
+                .weather
+                .as_ref()
+                .map_or(0., |m| m.rain.clamp(0., 3.) * 0.02);
+            let at = Conditions {
+                slope: w.grade,
+                altitude_m: w.z,
+                m_tech: (w.terrain + wet).clamp(1., 1.7),
+                moving: true,
+            };
+            let speed = r.speed(Effort { vo2r }, at);
+            (speed > 0.).then_some((speed, apparent))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn replay_uses_the_draft_physiology_and_weather_but_never_learns_from_its_own_scores() {
+        let mut p = super::super::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        let data: Vec<Window> = serde_json::from_value(serde_json::json!([
+            {"grade":0.12,"hr":150,"z":500,"terrain":1},
+            {"grade":0.12,"hr":150,"z":2500,"terrain":1.25},
+            {"grade":0.12,"hr":150,"z":500,"terrain":1,
+              "weather":{"temp":34,"rh":60,"wind":4,"rain":1,"sun":500,"alignment":1}},
+            {"grade":0.12,"hr":45,"z":500,"terrain":1}
+        ]))
+        .unwrap();
+        let baseline = reference(&p, &data, &Default::default());
+        assert!(baseline[0].unwrap().0 > baseline[1].unwrap().0);
+        assert!(baseline[0].unwrap().0 > baseline[2].unwrap().0);
+        assert!(baseline[3].is_none());
+        let custom = reference(&p, &data, &[("climb".into(), 80)].into());
+        assert!(custom[0].unwrap().0 > baseline[0].unwrap().0);
+        p.aptitudes.climb = 95;
+        assert_eq!(baseline, reference(&p, &data, &Default::default()));
+        p.vo2max += 5.;
+        assert!(reference(&p, &data, &Default::default())[0].unwrap().0 > baseline[0].unwrap().0);
+    }
+
     #[test]
     fn small_samples_abstain_and_outliers_are_bounded() {
         let p: Profile =
