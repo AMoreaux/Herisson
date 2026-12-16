@@ -116,7 +116,6 @@ export function hero({ route: r, day, weather }) {
       <a class="hm-profile-link" href="#course/${r.id}" tabindex="-1" aria-label="Choisir la météo de ${r.name}">
         <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
       </a>
-      <a href="#courses">${icon("route")}Tous les itinéraires</a>
     </div>
   </main>`;
 }

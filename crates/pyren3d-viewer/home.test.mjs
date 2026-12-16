@@ -29,7 +29,7 @@ test("home separates discovery, route selection and daily weather", () => {
     assert.ok(html.includes('<h1><a href="#course/' + route.id + '"'));
     assert.ok(html.includes('class="hm-profile-link" href="#course/' + route.id + '"'));
     assert.match(html, /Parcours du jour .*Choisir la météo/);
-    assert.doesNotMatch(html, /Voir la carte et le profil|Partager le parcours|#preparer/);
+    assert.doesNotMatch(html, /Voir la carte et le profil|Partager le parcours|Tous les itinéraires|#preparer/);
   }
   assert.deepEqual(destination("#course", false), { page: "viewer", id: undefined });
   assert.equal(destination("#course", true).page, "courses");

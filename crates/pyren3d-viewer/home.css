@@ -178,8 +178,6 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 }
 #home .hm-prepare { color: white; background: #0c1e32d9; border: 1px solid #c9e6f977; }
 #home .hm-prepare:hover { background: #142f48; border-color: var(--orange); }
-.hm-foot { justify-content: space-between; align-items: flex-end; gap: 24px; font-size: 16px; }
-.hm-foot a:not(.hm-profile-link) { margin-bottom: 1em; font-weight: 500; }
 .hm-elevation { width: 54vw; height: clamp(95px, 14vh, 190px); }
 .hm-estimate { display: none; }
 #home > [role=status]:not(:empty), #home .hm-copy {
