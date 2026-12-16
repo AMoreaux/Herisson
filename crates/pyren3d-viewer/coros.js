@@ -100,7 +100,7 @@ function showPreview(host) {
     hint.className = "co-help";
     hint.textContent =
       (preview.peak ? "Pic observé sur plusieurs sorties · " + fmt(preview.peak) + " bpm. " : "") +
-      "COROS ne transmet pas votre FC max configurée. Vérifiez-la dans Physiologie.";
+      "COROS ne transmet pas votre FC max configurée. Vérifiez le champ FC maximale de votre fiche.";
     host.querySelector(".co-head").before(hint);
     if (!rows.length) {
       host.querySelector(".co-head").remove();
@@ -191,7 +191,7 @@ function introduction(host) {
   }
   host.innerHTML =
     '<div class="co-intro"><div class="co-mark"><svg viewBox="0 0 56 56" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="11" y="11" width="34" height="34" rx="12"/><path d="M18 11 20 3h16l2 8M18 45l2 8h16l2-8M17 29h6l4-9 5 15 3-6h4M49 22v7"/></svg></div>' +
-    "<div><h3>Utiliser mes données COROS</h3><p>Les mesures disponibles sont sélectionnées par défaut. Renseignez la FC max de votre montre dans Physiologie.</p></div></div>" +
+    "<div><h3>Utiliser mes données COROS</h3><p>Les mesures disponibles sont sélectionnées par défaut. Renseignez la FC maximale de votre montre sur la fiche.</p></div></div>" +
     '<div class="co-cards"><div><strong>Physiologie</strong><p>Poids, âge, VO₂max, allure au seuil et FC de repos sur 14 jours.</p></div>' +
     "<div><strong>Expérience en trail</strong><p>Jusqu’à 40 courses sur 90 jours et les tours de 6 sorties pour estimer l’endurance, la montée et la descente.</p></div></div>" +
     '<p class="co-help">Lecture à la demande. Les activités et le jeton restent en mémoire le temps de l’import. Seules les valeurs choisies peuvent être enregistrées avec la fiche, selon votre accord.</p>' +
@@ -424,7 +424,7 @@ function render() {
     }
     help.textContent = fields.length
       ? "Actualiser enregistre directement ces valeurs. Une correction manuelle retire le champ de la liste." +
-        (provider === "coros" ? " La FC max se règle dans Physiologie." : "")
+        (provider === "coros" ? " La FC maximale se règle sur la fiche." : "")
       : "Vérifiez les valeurs avant de les appliquer. Enregistrez votre fiche pour mémoriser votre sélection.";
     if (!pending) {
       secondary(host.querySelector(".co-intro"), "Déconnecter", () => {

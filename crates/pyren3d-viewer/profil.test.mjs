@@ -117,3 +117,19 @@ test("dev store (?profil=dev-compte) keeps rows in memory, never the client", as
   assert.deepEqual(fake.calls, []);
   resetForTests();
 });
+
+test("a private appearance patch preserves physiology and cannot recreate a revoked profile", async () => {
+  resetForTests();
+  profil.configure("dev");
+  const { data } = JSON.parse(await profil.save(JSON.stringify(row)));
+  const appearance = { sex: "female", portrait: "male", runner: null };
+  const patch = JSON.stringify({ user_id: row.user_id, consent_at: row.consent_at, appearance });
+  const result = JSON.parse(await profil.save(patch, data.updated_at));
+  assert.deepEqual(result.data.appearance, appearance);
+  assert.equal(result.data.mass_kg, row.mass_kg);
+  assert.equal(result.data.source, row.source);
+  await profil.remove(row.user_id);
+  assert.equal(JSON.parse(await profil.save(patch, result.data.updated_at)).code, "stale_profile");
+  assert.equal(JSON.parse(await profil.load(row.user_id)).data, null);
+  resetForTests();
+});

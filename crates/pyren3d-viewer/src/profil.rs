@@ -16,13 +16,16 @@
 
 use std::cell::RefCell;
 
+use pyren3d_terrain::physio::athlete_ui::Avatar;
 use pyren3d_terrain::physio::profile::Carbs;
 use pyren3d_terrain::physio::profile::{
     ActivitySync, Draft, Field, HrZones, ProfilPhysioRow, Profile, ThresholdKind, LOCAL_KEY,
     MIGRATION_LATER_KEY,
 };
 use pyren3d_terrain::physio::storage::{self, Active, Role, SavePlan, SignIn};
-use pyren3d_terrain::physio::ui::{derived_markup, form_markup, FormView};
+use pyren3d_terrain::physio::ui::{
+    derived_markup, form_markup, sheet_markup, sheet_zones, FormView,
+};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Event, HtmlElement, HtmlInputElement, KeyboardEvent, MouseEvent};
@@ -69,6 +72,8 @@ struct State {
     server: Option<(Profile, f64)>,
     open: bool,
     draft: Draft,
+    avatar: Avatar,
+    editing_avatar: Avatar,
     import_from: Option<&'static str>,
     saved_links: std::collections::BTreeMap<&'static str, ActivitySync>,
     link_choices: std::collections::BTreeMap<&'static str, (ActivitySync, Draft)>,
@@ -103,6 +108,8 @@ impl Default for State {
             server: None,
             open: false,
             draft: Draft::default(),
+            avatar: Avatar::default(),
+            editing_avatar: Avatar::default(),
             import_from: None,
             saved_links: Default::default(),
             link_choices: Default::default(),
@@ -161,6 +168,48 @@ fn element(id: &str) -> Option<Element> {
 
 fn storage() -> Option<web_sys::Storage> {
     window().and_then(|w| w.local_storage().ok().flatten())
+}
+
+const AVATAR_KEY: &str = "pyrenees3d.avatar.v1";
+
+fn local_avatar() -> Avatar {
+    storage()
+        .and_then(|store| {
+            store
+                .get_item(&crate::store::account_key(AVATAR_KEY))
+                .ok()
+                .flatten()
+        })
+        .and_then(|text| Avatar::from_local(&text))
+        .unwrap_or_default()
+}
+
+fn remember_avatar(avatar: Avatar) {
+    if let Some(store) = storage() {
+        let _ = store.set_item(
+            &crate::store::account_key(AVATAR_KEY),
+            &serde_json::json!(avatar).to_string(),
+        );
+    }
+    st(|s| s.avatar = avatar);
+}
+
+pub fn female_runner() -> bool {
+    st(|s| s.avatar.appearance.female_runner())
+}
+
+fn inline() -> bool {
+    element("profil-dialog").is_some_and(|host| host.has_attribute("data-inline"))
+}
+
+fn profile_changed(s: &State) -> bool {
+    let baseline = active_of(s)
+        .as_ref()
+        .map(Draft::from_profile)
+        .unwrap_or_default();
+    let mut draft = s.draft.clone();
+    draft.estimate_note = None;
+    draft != baseline || s.consent_checked || !s.link_choices.is_empty()
 }
 
 fn read_local() -> Option<Profile> {
@@ -279,7 +328,7 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
     });
     if changed && is_open() {
         activity_panel(true, "", "", "");
-        if st(|s| s.import_from.is_some()) {
+        if inline() || st(|s| s.import_from.is_some()) {
             close();
         } else {
             paint();
@@ -307,6 +356,7 @@ fn start() {
     st(|s| {
         s.dev = dev;
         s.local = local;
+        s.avatar = local_avatar();
         s.version += 1;
     });
 }
@@ -385,6 +435,13 @@ async fn load_server(uid: String) {
                 (s.local.is_some(), later_uids().contains(&uid))
             });
             let has_server = st(|s| s.server.is_some());
+            if has_server && value["appearance"].is_object() {
+                if let Ok(appearance) = serde_json::from_value(value["appearance"].clone()) {
+                    let mut avatar = local_avatar();
+                    avatar.appearance = appearance;
+                    remember_avatar(avatar);
+                }
+            }
             match storage::on_sign_in(has_server, has_local, later) {
                 SignIn::OfferMigration => {
                     let local = st(|s| s.local.clone());
@@ -437,6 +494,7 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
             "physio"
         };
         s.draft = draft;
+        s.editing_avatar = s.avatar.clone();
         s.import_from = None;
         s.link_choices.clear();
         s.errors.clear();
@@ -448,6 +506,9 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
         s.for_realistic = for_realistic;
     });
     paint();
+    if inline() {
+        return;
+    }
     let initial = if st(|s| s.tab == "overview") {
         "pf-tab-overview"
     } else {
@@ -497,6 +558,7 @@ fn view_message(s: &State) -> Option<String> {
 
 fn apply_tab() {
     let selected = st(|s| s.tab);
+    let sheet = inline();
     for (name, id) in [
         ("overview", "pf-overview"),
         ("physio", "pf-form"),
@@ -505,7 +567,7 @@ fn apply_tab() {
         ("strava", "pf-strava"),
     ] {
         if let Some(page) = element(id) {
-            if selected == name {
+            if selected == name || (sheet && matches!(name, "physio" | "skills")) {
                 let _ = page.remove_attribute("hidden");
             } else {
                 let _ = page.set_attribute("hidden", "");
@@ -513,12 +575,16 @@ fn apply_tab() {
         }
         if let Some(button) = element(&format!("pf-tab-{name}")) {
             let _ = button.set_attribute(
-                "aria-pressed",
+                if sheet {
+                    "aria-expanded"
+                } else {
+                    "aria-pressed"
+                },
                 if name == selected { "true" } else { "false" },
             );
         }
     }
-    if selected == "skills" {
+    if selected == "skills" || sheet {
         let uid = st(|s| {
             s.uid
                 .clone()
@@ -537,6 +603,8 @@ fn apply_tab() {
             let sync = s.saved_links.get(selected).filter(|_| {
                 !s.updated_at.is_empty()
                     && s.import_from.is_none()
+                    && s.avatar == s.editing_avatar
+                    && !s.consent_checked
                     && s.server
                         .as_ref()
                         .is_some_and(|(p, _)| Draft::from_profile(p) == s.draft)
@@ -551,6 +619,7 @@ fn paint() {
     let Some(host) = element("profil-dialog") else {
         return;
     };
+    let render = if inline() { sheet_markup } else { form_markup };
     let html = st(|s| {
         if !s.open {
             return None;
@@ -558,7 +627,7 @@ fn paint() {
         let message = view_message(s);
         let waiting =
             s.uid.is_some() && matches!(s.server_state, Server::Unknown | Server::Loading);
-        Some(form_markup(&FormView {
+        Some(render(&FormView {
             draft: &s.draft,
             errors: &s.errors,
             role: role_of(s),
@@ -572,13 +641,28 @@ fn paint() {
     });
     match html {
         Some(html) => {
+            let expanded = host
+                .query_selector(".runner-extra[open]")
+                .ok()
+                .flatten()
+                .is_some();
             host.set_inner_html(&html);
+            if expanded {
+                if let Ok(Some(extra)) = host.query_selector(".runner-extra") {
+                    let _ = extra.set_attribute("open", "");
+                }
+            }
             apply_tab();
             let _ = host.remove_attribute("hidden");
         }
         None => {
             let _ = host.set_attribute("hidden", "");
             host.set_inner_html("");
+        }
+    }
+    if inline() {
+        if let Ok(event) = Event::new("sheet-render") {
+            let _ = host.dispatch_event(&event);
         }
     }
 }
@@ -665,7 +749,20 @@ fn save() {
 }
 
 fn save_profile(automatic: bool) {
+    if st(|s| s.saving || !s.open) {
+        return;
+    }
     read_fields();
+    let avatar = st(|s| s.editing_avatar.clone());
+    let appearance_changed = st(|s| s.avatar.appearance != avatar.appearance);
+    // A nickname, or a local look, never requires filling out or uploading health fields.
+    let avatar_only = inline() && st(|s| !profile_changed(s));
+    if avatar_only && (!appearance_changed || st(|s| s.server.is_none() || s.updated_at.is_empty()))
+    {
+        remember_avatar(avatar);
+        close();
+        return;
+    }
     let checked = st(|s| {
         (
             s.draft.validate(true),
@@ -689,6 +786,7 @@ fn save_profile(automatic: bool) {
     };
     match storage::plan_save(role, consent, js_sys::Date::now()) {
         SavePlan::Local => {
+            remember_avatar(avatar);
             write_local(&profile);
             st(|s| {
                 s.local = Some(profile);
@@ -728,7 +826,7 @@ fn save_profile(automatic: bool) {
                     }
                     sync.insert(provider, selection);
                 }
-                let expected = if automatic || !s.link_choices.is_empty() {
+                let expected = if automatic || appearance_changed || !s.link_choices.is_empty() {
                     s.updated_at.clone()
                 } else {
                     String::new()
@@ -739,17 +837,33 @@ fn save_profile(automatic: bool) {
                 // Older account tables may lack either extension. Drop each
                 // unsupported group at most once, never retry unrelated failures.
                 use pyren3d_terrain::physio::{profile::SWEAT_COLUMNS, sac::missing_column};
-                let mut payload = row.to_json(true);
-                for (provider, selection) in &sync {
-                    payload[format!("{provider}_sync")] = serde_json::json!(selection);
+                // Only patch appearance on an existing, versioned row. Avoid
+                // rewriting measurements, source or import links for a visual edit.
+                let mut payload = if avatar_only {
+                    serde_json::json!({"user_id": uid, "consent_at": row.to_json(true)["consent_at"]})
+                } else {
+                    let mut full = row.to_json(true);
+                    for (provider, selection) in &sync {
+                        full[format!("{provider}_sync")] = serde_json::json!(selection);
+                    }
+                    full
+                };
+                if appearance_changed || (consent && avatar.appearance != Default::default()) {
+                    payload["appearance"] = serde_json::json!(avatar.appearance);
                 }
+
                 let mut sweat_kept_local = false;
                 let mut skills_local = false;
                 let reply: BackendResult<serde_json::Value> = loop {
                     let result = parsed(js_save(&payload.to_string(), &expected).await);
                     let Err(f) = &result else { break result };
                     let missing = |key: &str| missing_column(f.code.as_deref(), &f.message, key);
-                    if !skills_local && missing("aptitudes") {
+                    if payload.get("appearance").is_some() && missing("appearance") {
+                        if avatar_only {
+                            break Ok(serde_json::json!({"updated_at": expected}));
+                        }
+                        payload.as_object_mut().unwrap().remove("appearance");
+                    } else if !skills_local && missing("aptitudes") {
                         skills_local = true;
                         payload.as_object_mut().unwrap().remove("aptitudes");
                     } else if !sweat_kept_local && SWEAT_COLUMNS.iter().any(|key| missing(key)) {
@@ -763,6 +877,17 @@ fn save_profile(automatic: bool) {
                 };
                 if st(|s| s.uid.as_deref() != Some(uid.as_str())) {
                     return;
+                }
+                if avatar_only {
+                    if let Ok(saved) = &reply {
+                        remember_avatar(avatar);
+                        st(|s| {
+                            s.updated_at = saved["updated_at"].as_str().unwrap_or_default().into();
+                            s.saving = false;
+                        });
+                        close();
+                        return;
+                    }
                 }
                 let mut cached = false;
                 let mut zones_saved = profile.hr_zones == HrZones::Reserve;
@@ -793,6 +918,7 @@ fn save_profile(automatic: bool) {
                 }
                 match reply {
                     Ok(saved) => {
+                        remember_avatar(avatar);
                         st(|s| {
                             s.updated_at = saved["updated_at"].as_str().unwrap_or_default().into();
                             s.saved_links = sync;
@@ -902,6 +1028,8 @@ fn apply_activity(link: Option<String>, automatic: bool) {
     if automatic
         && !st(|s| {
             s.import_from.is_none()
+                && s.avatar == s.editing_avatar
+                && !s.consent_checked
                 && !s.updated_at.is_empty()
                 && s.server_state == Server::Loaded
                 && s.saved_links
@@ -1006,7 +1134,14 @@ fn action(name: &str, value: Option<String>) {
                 _ => "physio",
             };
             read_fields();
-            st(|s| s.tab = tab);
+            let toggle = inline() && matches!(tab, "coros" | "strava");
+            st(|s| {
+                s.tab = if toggle && s.tab == tab {
+                    "physio"
+                } else {
+                    tab
+                }
+            });
             if tab == "overview" {
                 if let Some(page) = element("pf-overview") {
                     let result = st(|s| s.draft.validate(true));
@@ -1157,7 +1292,7 @@ pub fn wire(document: &web_sys::Document) {
                 return;
             };
             event.stop_propagation();
-            if target.id() == "profil-dialog" {
+            if target.id() == "profil-dialog" && !inline() {
                 close();
                 return;
             }
@@ -1186,6 +1321,19 @@ pub fn wire(document: &web_sys::Document) {
                     }
                 });
                 refresh_live();
+                return;
+            }
+            if input.id() == "pf-avatar" {
+                if let Some(avatar) = Avatar::from_local(&input.value()) {
+                    st(|s| s.editing_avatar = avatar);
+                }
+                return;
+            }
+            if input.id() == "pf-zones" {
+                if let Ok(zones) = serde_json::from_str::<HrZones>(&input.value()) {
+                    st(|s| s.draft.hr_zones = zones);
+                    refresh_live();
+                }
                 return;
             }
             if input.id() == "pf-efficiency" {
@@ -1254,7 +1402,7 @@ pub fn wire(document: &web_sys::Document) {
     // still reaches the fields (default actions).
     if let Some(window) = window() {
         let handler = Closure::<dyn FnMut(KeyboardEvent)>::new(|event: KeyboardEvent| {
-            if !is_open() {
+            if !is_open() || inline() {
                 return;
             }
             event.stop_immediate_propagation();
@@ -1290,51 +1438,8 @@ pub fn wire(document: &web_sys::Document) {
     }
 }
 
-// Keep the full form as the single path for validation, consent, linked
-// activities and persistence. Home only edits the scores and zone method.
-#[derive(serde::Deserialize)]
-struct Adjustment {
-    scope: u32,
-    version: u64,
-    skills: std::collections::BTreeMap<String, u8>,
-    hr_zones: Option<HrZones>,
-}
-
-fn adjust(text: String) -> bool {
-    let Ok(edit) = serde_json::from_str::<Adjustment>(&text) else {
-        return false;
-    };
-    if st(|s| {
-        s.open
-            || s.saving
-            || s.version != edit.version
-            || s.scope != edit.scope
-            || (s.uid.is_some() && matches!(s.server_state, Server::Unknown | Server::Loading))
-    }) {
-        return false;
-    }
-    let profile = active_profile();
-    let mut draft = profile
-        .as_ref()
-        .map(Draft::from_profile)
-        .unwrap_or_default();
-    for (key, score) in edit.skills {
-        if score > 100 || !draft.aptitudes.rows().iter().any(|row| row.0 == key) {
-            return false;
-        }
-        draft.aptitudes.set(&key, score);
-    }
-    if let Some(mode) = edit.hr_zones {
-        draft.hr_zones = mode;
-    }
-    open_with(draft, false, false);
-    if profile.is_some() {
-        save();
-    }
-    true
-}
-
 fn info_json() -> String {
+    let sheet = inline();
     st(|s| {
         let role = role_of(s);
         let active = active_of(s);
@@ -1346,6 +1451,13 @@ fn info_json() -> String {
         serde_json::json!({
             "scope": s.scope,
             "version": s.version,
+            "sheet": (sheet && s.open).then(|| serde_json::json!({
+                "avatar": s.editing_avatar,
+                "dirty": profile_changed(s) || s.avatar != s.editing_avatar,
+                "saving": s.saving,
+                "zones": sheet_zones(&s.draft),
+                "tab": s.tab,
+            })),
             "efficiency": active.as_ref().map(|p| p.efficiency),
             "skills": active.as_ref().map(|p| p.aptitudes).unwrap_or_default().rows(),
             "zone_starts": active.as_ref().map(|p| {
@@ -1487,12 +1599,26 @@ fn expose_hooks(window: &web_sys::Window) {
     let info = Closure::<dyn FnMut() -> String>::new(info_json);
     let _ = js_sys::Reflect::set(window, &"pyren3dProfilInfo".into(), info.as_ref());
     info.forget();
-    let open_hook = Closure::<dyn FnMut()>::new(|| open(false));
+    let open_hook = Closure::<dyn FnMut()>::new(|| {
+        if inline() && is_open() {
+            paint();
+        } else {
+            open(false);
+        }
+    });
     let _ = js_sys::Reflect::set(window, &"pyren3dProfilOpen".into(), open_hook.as_ref());
     open_hook.forget();
-    let adjust = Closure::<dyn FnMut(String) -> bool>::new(adjust);
-    let _ = js_sys::Reflect::set(window, &"pyren3dProfilAdjust".into(), adjust.as_ref());
-    adjust.forget();
+    let close_hook = Closure::<dyn FnMut()>::new(|| {
+        if inline() && is_open() {
+            close();
+        }
+    });
+    let _ = js_sys::Reflect::set(
+        window,
+        &"pyren3dProfilLeaveSheet".into(),
+        close_hook.as_ref(),
+    );
+    close_hook.forget();
     let set = Closure::<dyn FnMut(JsValue)>::new(debug_set);
     let _ = js_sys::Reflect::set(window, &"pyren3dProfilSet".into(), set.as_ref());
     set.forget();

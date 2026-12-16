@@ -146,6 +146,34 @@ fn field_markup(
     )
 }
 
+pub fn sheet_zones(draft: &Draft) -> Option<serde_json::Value> {
+    use super::profile::{parse_number, HR_MAX, HR_RESERVE_MIN, HR_REST};
+    let max = parse_number(&draft.hr_max).ok()??;
+    if !(HR_MAX.0..=HR_MAX.1).contains(&max) {
+        return None;
+    }
+    let rest = parse_number(&draft.hr_rest)
+        .ok()
+        .flatten()
+        .filter(|r| (HR_REST.0..=HR_REST.1).contains(r) && max - r >= HR_RESERVE_MIN);
+    let params = Params::v1();
+    let zones = super::model::Zones::new(
+        params,
+        draft
+            .validate(true)
+            .ok()
+            .and_then(|p| p.threshold_fcr(params)),
+    );
+    Some(serde_json::json!({
+        "max": max,
+        "mode": draft.hr_zones,
+        "starts": {
+            "max": HrZones::Max.starts(max),
+            "reserve": rest.map(|r| super::athlete_ui::zone_starts(HrZones::Reserve, max, r, zones)),
+        }
+    }))
+}
+
 /// The right column « Ce que le modèle en déduit », from whatever part of
 /// the draft is valid.
 pub fn derived_markup(draft: &Draft, altitude_m: Option<f64>) -> String {
@@ -267,13 +295,22 @@ pub fn derived_markup(draft: &Draft, altitude_m: Option<f64>) -> String {
 
 /// The whole dialog.
 pub fn form_markup(v: &FormView<'_>) -> String {
+    editor_markup(v, false)
+}
+
+/// The home sheet and the in-game dialog share field ids, errors and consent.
+pub fn sheet_markup(v: &FormView<'_>) -> String {
+    editor_markup(v, true)
+}
+
+fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
     let p = Params::v1();
     let d = v.draft;
     let e = v.errors;
     let mut left = String::new();
     left.push_str(&field_markup(
         Field::Mass,
-        "Masse corporelle",
+        if inline { "Poids" } else { "Masse corporelle" },
         "kg",
         &d.mass,
         e,
@@ -284,8 +321,16 @@ pub fn form_markup(v: &FormView<'_>) -> String {
     ));
     left.push_str(&field_markup(
         Field::Vo2max,
-        "VO2max (mesuré en plaine)",
-        "ml·kg⁻¹·min⁻¹",
+        if inline {
+            "VO₂max"
+        } else {
+            "VO2max (mesuré en plaine)"
+        },
+        if inline {
+            "ml/kg/min"
+        } else {
+            "ml·kg⁻¹·min⁻¹"
+        },
         &d.vo2max,
         e,
         Some(d.vo2max_estimated),
@@ -306,7 +351,11 @@ pub fn form_markup(v: &FormView<'_>) -> String {
     ));
     left.push_str(&field_markup(
         Field::HrRest,
-        "FC de repos (au réveil)",
+        if inline {
+            "FC au repos"
+        } else {
+            "FC de repos (au réveil)"
+        },
         "bpm",
         &d.hr_rest,
         e,
@@ -317,7 +366,11 @@ pub fn form_markup(v: &FormView<'_>) -> String {
     ));
     left.push_str(&field_markup(
         Field::Age,
-        "Âge (facultatif, pour estimer la FC max)",
+        if inline {
+            "Âge"
+        } else {
+            "Âge (facultatif, pour estimer la FC max)"
+        },
         "ans",
         &d.age,
         e,
@@ -332,14 +385,15 @@ pub fn form_markup(v: &FormView<'_>) -> String {
             r#"<button type="button" class="pf-opt" role="radio" data-pf="{key}" data-v="{val}" aria-checked="{on}">{label}</button>"#
         )
     };
-    left.push_str(&format!(
+    if !inline {
+        left.push_str(&format!(
         r#"<div class="pf-field"><span class="pf-label">Zones de fréquence cardiaque</span>
         <div class="pf-seg is-small" role="radiogroup" aria-label="Calcul des zones de FC">{}{}{}</div><p class="pf-dnote">Réglage conservé sur cet appareil.</p>"#,
         seg(d.hr_zones == HrZones::Reserve,"reserve","Réserve","hrzones"),
         seg(d.hr_zones == HrZones::Max,"max","% FC max","hrzones"),
         seg(matches!(d.hr_zones,HrZones::Custom(_)),"custom","Personnalisées","hrzones")
     ));
-    let note = match d.hr_zones {
+        let note = match d.hr_zones {
         HrZones::Reserve => "Calcul selon la FC de repos et la FC max. Le seuil peut ajuster le début de Z4.",
         HrZones::Max => "Pour le réglage « Zone FC max » de COROS, recopiez la FC maximale de la montre ci-dessus.",
         HrZones::Custom(starts) => {
@@ -353,7 +407,11 @@ pub fn form_markup(v: &FormView<'_>) -> String {
             "Recopiez le premier bpm de chaque zone, de Z1 à Z5. Les valeurs sous Z1 forment la plage de récupération."
         }
     };
-    left.push_str(&format!(r#"<p class="pf-dnote">{note}</p></div>"#));
+        left.push_str(&format!(r#"<p class="pf-dnote">{note}</p></div>"#));
+    }
+    if inline {
+        left.push_str(r#"<div class="runner-threshold">"#);
+    }
     left.push_str(&format!(
         r#"<div class="pf-tkind pf-seg is-small" role="radiogroup" aria-label="Seuil en FC ou en allure">{}{}</div>"#,
         seg(!pace, "hr", "FC", "tkind"),
@@ -361,7 +419,9 @@ pub fn form_markup(v: &FormView<'_>) -> String {
     ));
     left.push_str(&field_markup(
         Field::Threshold,
-        if d.hr_zones == HrZones::Reserve {
+        if inline {
+            "Seuil"
+        } else if d.hr_zones == HrZones::Reserve {
             "Seuil (facultatif, cale la frontière Z3 / Z4)"
         } else {
             "Seuil physiologique (facultatif)"
@@ -374,6 +434,10 @@ pub fn form_markup(v: &FormView<'_>) -> String {
         if pace { "4:30" } else { "" },
         None,
     ));
+    if inline {
+        left.push_str("</div>");
+    }
+    let measurements = std::mem::take(&mut left);
     let carbs: String = Carbs::ALL
         .iter()
         .map(|c| seg(*c == d.carbs, c.key(), c.label(), "carbs"))
@@ -402,17 +466,42 @@ pub fn form_markup(v: &FormView<'_>) -> String {
     }
     left.push_str(&sweat_markup(d, e));
     let foot = foot_markup(v);
-    let overview = d.validate(true).map_or_else(
-        |_| String::from("<p>Complète le profil physiologique pour afficher ta fiche.</p>"),
-        |p| super::athlete_ui::card(&p),
-    );
     let saved = serde_json::json!(d.efficiency.checked());
     let sliders = format!(
         r#"<input type="hidden" id="pf-efficiency" value='{saved}'><div id="pf-calibration"></div>{}"#,
         super::athlete_ui::controls(d.aptitudes)
     );
+    if inline {
+        let derived = derived_markup(d, v.altitude_m);
+        return format!(
+            r#"
+          <div class="runner-top">
+            <section class="runner-id">
+              <div id="runner-identity"></div>
+              <form id="pf-form" class="runner-metrics" novalidate>{measurements}</form>
+              <div class="runner-imports"></div>
+            </section>
+            <section id="pf-skills">
+              <h2>Aptitudes trail <small>sur 100</small></h2>
+              {sliders}
+              <div class="runner-help"></div>
+            </section>
+          </div>
+          <div id="runner-heart"></div>
+          <section id="pf-strava" aria-label="Importer depuis Strava" hidden></section>
+          <section id="pf-coros" aria-label="Importer depuis COROS" hidden></section>
+          <details class="runner-extra"><summary>Nutrition, sudation et estimations</summary>
+            <div class="runner-columns"><div>{left}</div><aside id="pf-derived">{derived}</aside></div>
+          </details>
+          {foot}"#
+        );
+    }
+    let overview = d.validate(true).map_or_else(
+        |_| String::from("<p>Complète le profil physiologique pour afficher ta fiche.</p>"),
+        |p| super::athlete_ui::card(&p),
+    );
     format!(
-        r#"<div class="pf-card" role="dialog" aria-modal="true" aria-labelledby="pf-title"><header class="pf-head"><div><h2 id="pf-title" class="pf-title">Fiche athlète</h2><p class="pf-sub">Profil physiologique · Saisie manuelle ou import COROS et Strava</p></div><button type="button" class="pf-close" data-pf="close" aria-label="Fermer le profil">×</button></header>{mig}<nav class="pf-tabs" aria-label="Fiche athlète"><button type="button" data-pf="tab" data-v="overview" id="pf-tab-overview">Vue d’ensemble</button><button type="button" data-pf="tab" data-v="physio" id="pf-tab-physio">Physiologie</button><button type="button" data-pf="tab" data-v="skills" id="pf-tab-skills">Aptitudes trail</button><button type="button" data-pf="tab" data-v="coros" id="pf-tab-coros">COROS</button><button type="button" data-pf="tab" data-v="strava" id="pf-tab-strava">Strava</button></nav><section id="pf-strava" class="pf-sheet" aria-label="Importer depuis Strava" hidden></section><section id="pf-coros" class="pf-sheet" aria-label="Importer depuis COROS" hidden></section><section id="pf-overview" class="pf-sheet">{overview}</section><section id="pf-skills" class="pf-sheet">{sliders}</section><form class="pf-body" id="pf-form" novalidate><div class="pf-left">{left}</div><aside class="pf-right" aria-live="polite"><h3 class="pf-rt">Ce que le modèle en déduit</h3><div id="pf-derived">{derived}</div></aside></form>{foot}</div>"#,
+        r#"<div class="pf-card" role="dialog" aria-modal="true" aria-labelledby="pf-title"><header class="pf-head"><div><h2 id="pf-title" class="pf-title">Fiche athlète</h2><p class="pf-sub">Profil physiologique · Saisie manuelle ou import COROS et Strava</p></div><button type="button" class="pf-close" data-pf="close" aria-label="Fermer le profil">×</button></header>{mig}<nav class="pf-tabs" aria-label="Fiche athlète"><button type="button" data-pf="tab" data-v="overview" id="pf-tab-overview">Vue d’ensemble</button><button type="button" data-pf="tab" data-v="physio" id="pf-tab-physio">Physiologie</button><button type="button" data-pf="tab" data-v="skills" id="pf-tab-skills">Aptitudes trail</button><button type="button" data-pf="tab" data-v="coros" id="pf-tab-coros">COROS</button><button type="button" data-pf="tab" data-v="strava" id="pf-tab-strava">Strava</button></nav><section id="pf-strava" class="pf-sheet" aria-label="Importer depuis Strava" hidden></section><section id="pf-coros" class="pf-sheet" aria-label="Importer depuis COROS" hidden></section><section id="pf-overview" class="pf-sheet">{overview}</section><section id="pf-skills" class="pf-sheet">{sliders}</section><form class="pf-body" id="pf-form" novalidate><div class="pf-left">{measurements}{left}</div><aside class="pf-right" aria-live="polite"><h3 class="pf-rt">Ce que le modèle en déduit</h3><div id="pf-derived">{derived}</div></aside></form>{foot}</div>"#,
         mig = if v.migration {
             r#"<p class="pf-mig">Un profil coureur est enregistré sur cet appareil. Voulez-vous le garder aussi dans votre compte ?</p>"#
         } else {
@@ -608,6 +697,61 @@ mod tests {
             saving: false,
             altitude_m: Some(2_450.0),
         }
+    }
+
+    #[test]
+    fn inline_sheet_uses_one_editor_with_consent_and_no_navigation() {
+        let d = draft();
+        let html = sheet_markup(&view(
+            &d,
+            Role::Account {
+                consent_at_ms: None,
+            },
+        ));
+        for id in [
+            "pf-form",
+            "pf-consent",
+            "pf-calibration",
+            "runner-identity",
+            "runner-heart",
+            "pf-coros",
+            "pf-strava",
+            "pf-mass",
+            "pf-hrmax",
+            "pf-threshold",
+            "pf-skill-climb",
+        ] {
+            assert_eq!(html.matches(&format!(r#"id="{id}""#)).count(), 1);
+        }
+        assert_eq!(html.matches("data-apt=").count(), 9);
+        for absent in [
+            "pf-tabs",
+            "aria-modal",
+            "pf-overview",
+            "pf-zone-fields",
+            "itinéraire",
+            "équipement",
+        ] {
+            assert!(!html.contains(absent));
+        }
+    }
+
+    #[test]
+    fn sheet_bands_follow_the_unsaved_draft_without_inventing_a_heart_rate() {
+        let mut d = Draft::default();
+        assert_eq!(sheet_zones(&d), None);
+        d.hr_max = "188".into();
+        let zones = sheet_zones(&d).unwrap();
+        assert!(zones["starts"]["reserve"].is_null());
+        assert_eq!(zones["starts"]["max"][0], 94);
+        d = draft();
+        let before = sheet_zones(&d).unwrap();
+        d.hr_rest = "65".into();
+        let after = sheet_zones(&d).unwrap();
+        assert_ne!(before["starts"]["reserve"], after["starts"]["reserve"]);
+        assert_eq!(before["starts"]["max"], after["starts"]["max"]);
+        d.hr_zones = HrZones::Custom([90, 110, 130, 150, 170]);
+        assert_eq!(sheet_zones(&d).unwrap()["mode"]["custom"][2], 130);
     }
 
     #[test]

@@ -10,13 +10,14 @@ export function moveStart(starts, i, value, max) {
 }
 
 export function zonesMarkup() {
-  return `<section class="runner-zones" hidden>
-    <div class="runner-zone-title"><h2>Zones cardiaques</h2>
+  return `<section class="runner-zones">
+    <input type="hidden" id="pf-zones"><div class="runner-zone-title"><h2>Zones cardiaques</h2>
       <select aria-label="Calcul des zones">
         <option value="reserve">Réserve</option><option value="max">% FC max</option>
         <option value="custom">Personnalisées</option>
       </select>
     </div>
+    <p class="zone-note"></p>
     <div class="runner-zone-grid">
       <div>
         <div class="runner-band"></div>
@@ -24,7 +25,6 @@ export function zonesMarkup() {
       </div>
       <aside>
         <h3></h3>
-        <label for="zone-bound">Début de zone</label>
         <div class="runner-step">
           <button data-step="-1" aria-label="Diminuer d’un bpm">−</button>
           <input type="number" id="zone-bound" aria-label="Début de zone en bpm" required>
@@ -36,25 +36,33 @@ export function zonesMarkup() {
   </section>`;
 }
 
-export function mountZones(host, info, onChange) {
-  const max = Math.round(info.profile.hr_max);
-  const preset = info.profile.hr_zones;
+export function mountZones(host, initial, onChange) {
+  let index = 2, max, custom, presets;
   const select = host.querySelector("select");
-  select.value = typeof preset === "string" ? preset : "custom";
-  let custom = preset.custom;
-  let index = 2;
-  const starts = () => select.value === "custom" ? custom : info.zone_starts[select.value];
+  const grid = host.querySelector(".runner-zone-grid");
+  const note = host.querySelector(".zone-note");
+  const starts = () => select.value === "custom" ? custom : presets?.[select.value];
   const band = host.querySelector(".runner-band");
   const rows = host.querySelector(".runner-rows");
   const input = host.querySelector("#zone-bound");
-  starts().forEach((_, i) => {
+  for (let i = 0; i < 5; i++) {
     const name = "Z" + (i + 1);
     band.insertAdjacentHTML("beforeend", `<span>${name}</span>`);
     rows.insertAdjacentHTML("beforeend", `<button data-index="${i}">${name}<span></span></button>`);
-  });
+  }
   // Keep the focused range alive while dragging. The band and table follow it.
   function display() {
     const bounds = starts();
+    const ready = bounds && bounds[0] >= 30 && bounds[4] <= max
+      && bounds.every((b, i) => !i || bounds[i - 1] < b);
+    grid.hidden = !ready;
+    note.hidden = !!ready;
+    if (!ready) {
+      note.textContent = !bounds
+        ? "Renseigne ta FC maximale et ta FC au repos pour calculer tes zones."
+        : "Ces limites dépassent la FC maximale. Choisis un mode de calcul pour les ajuster.";
+      return;
+    }
     const ranges = zoneRows(bounds, max);
     ranges.forEach(([low, high], i) => {
       const row = rows.children[i];
@@ -70,8 +78,8 @@ export function mountZones(host, info, onChange) {
     input.max = index === 4 ? max : bounds[index + 1] - 1;
     host.querySelector("[data-step='-1']").disabled = input.value === input.min;
     host.querySelector("[data-step='1']").disabled = input.value === input.max;
-    host.querySelector("h3").textContent = "Zone " + (index + 1);
-    host.querySelector("p").textContent = index
+    host.querySelector("h3").textContent = "Début de Z" + (index + 1);
+    host.querySelector("aside p").textContent = index
       ? `La zone ${index} se termine à ${bounds[index] - 1} bpm.`
       : `Sous la zone 1, jusqu’à ${bounds[0] - 1} bpm.`;
     band.querySelectorAll("input").forEach((slider, i) => {
@@ -97,7 +105,7 @@ export function mountZones(host, info, onChange) {
     band.append(slider);
   }
   select.onchange = () => {
-    if (select.value === "custom") custom ??= info.zone_starts.max;
+    if (select.value === "custom" && (!custom || custom[4] > max)) custom = presets.max;
     display();
     onChange(select.value === "custom" ? { custom } : select.value);
   };
@@ -109,5 +117,15 @@ export function mountZones(host, info, onChange) {
   host.querySelectorAll("[data-step]").forEach((btn) => {
     btn.onclick = () => change(index, starts()[index] + Number(btn.dataset.step));
   });
-  display();
+  function update(data) {
+    max = Math.round(data?.max);
+    presets = data?.starts;
+    const mode = data?.mode ?? "reserve";
+    select.disabled = !data;
+    select.value = typeof mode === "string" ? mode : "custom";
+    custom = mode.custom;
+    display();
+  }
+  update(initial);
+  return update;
 }

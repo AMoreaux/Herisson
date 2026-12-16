@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { moveStart, zoneRows } from "./heart-zones.js";
-import { sheet } from "./athlete.js";
+import { identityMarkup, portrait } from "./athlete.js";
 
 const starts = [94, 113, 140, 150, 169];
 
@@ -21,21 +21,19 @@ test("heart zone edits never cross other handles or the maximum", () => {
   }
 });
 
-const skills = [["climb", "Endurance en montée", "En côte", 78]];
-test("the athlete sheet separates physiology from itinerary and gear", () => {
-  const profile = { age: 31, mass_kg: 62.5, vo2max: 54, vo2max_estimated: true,
-    hr_max: 188, hr_rest: 48, threshold_pace_s_per_km: 245 };
-  const html = sheet({ profile, skills });
-  for (const label of ["Estimée", "62,5", "4′05", "Zones cardiaques", "Données importées", 'value="78"']) {
-    assert.ok(html.includes(label));
-  }
-  assert.doesNotMatch(html, /équipement|itinéraire|sac|sortie|#course|Camille/i);
+test("the optional declaration never overrides a chosen portrait", () => {
+  assert.equal(portrait({}), "female");
+  assert.equal(portrait({ sex: "male" }), "male");
+  assert.equal(portrait({ sex: "female", runner: "male" }), "female");
+  assert.equal(portrait({ sex: "male", portrait: "female" }), "female");
+  assert.equal(portrait({ portrait: "male", runner: "female" }), "male");
 });
 
-test("no profile means no invented measurements, while imports and creation remain available", () => {
-  const html = sheet({ profile: null, skills });
-  assert.match(html, /Créer ma fiche/);
-  assert.match(html, /data-provider="coros"/);
-  assert.match(html, /data-provider="strava"/);
-  assert.doesNotMatch(html, /VO₂max|FC max|Zones cardiaques|undefined/);
+test("identity, portrait and 3D choices are independent and optional", () => {
+  const html = identityMarkup();
+  for (const label of ["Sexe", "facultatif", "Non renseigné", "Femme", "Homme", "Portrait", "Personnage 3D"]) {
+    assert.ok(html.includes(label));
+  }
+  assert.equal(html.match(/>Automatique</g).length, 2);
+  assert.doesNotMatch(html, /required|équipement|itinéraire|sac|sortie|#course|Camille/i);
 });

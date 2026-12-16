@@ -34,6 +34,7 @@ impl Place {
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Outfit {
+    pub female: bool,
     top: Option<TypeCouche>,
     bottom: Option<TypeCouche>,
     waterproof: bool,
@@ -148,6 +149,7 @@ const RIGHT: usize = JOINTS - 1;
 pub struct Wardrobe {
     original: GlbMesh,
     back: u8,
+    head: u8,
     feet: [u8; 2],
     hands: [usize; 2],
     names: Vec<String>,
@@ -163,6 +165,7 @@ impl Wardrobe {
         Some(Self {
             original: original.clone(),
             back: joint("spine_03")? as u8,
+            head: joint("Head")? as u8,
             feet: [joint("foot_l")? as u8, joint("foot_r")? as u8],
             hands: [joint("hand_l")?, joint("hand_r")?],
             names: rig.names.clone(),
@@ -202,6 +205,37 @@ impl Wardrobe {
         }
         self.last = look;
         let mut mesh = self.original.clone();
+        if look.female {
+            // Shape the bind pose once, under the clothing. The smooth falloff
+            // leaves palms, feet, the face and the original skin weights intact.
+            for [x, y, _] in &mut mesh.positions {
+                let falloff = |center: f32, radius: f32| {
+                    let t = (1. - (*y - center).abs() / radius).max(0.);
+                    t * t * (3. - 2. * t)
+                };
+                let torso = (1. - (x.abs() - 0.18).max(0.) / 0.17).max(0.);
+                *x *= 1.
+                    + torso
+                        * (0.055 * falloff(0.94, 0.18)
+                            - 0.09 * falloff(1.18, 0.21)
+                            - 0.08 * falloff(1.43, 0.17));
+            }
+            // A tied bun behind the cap, rigidly attached to the head joint.
+            let mut hair = Kit {
+                mesh: &mut mesh,
+                joint: self.head,
+            };
+            hair.pad(
+                Vec3::new(0., 1.708, -0.104),
+                Vec3::new(0.065, 0.047, 0.042),
+                INK,
+            );
+            hair.pad(
+                Vec3::new(0., 1.729, -0.154),
+                Vec3::new(0.057, 0.059, 0.052),
+                [0.049, 0.022, 0.012, 0.],
+            );
+        }
         self.clothes(&mut mesh, look);
         let mut kit = Kit {
             mesh: &mut mesh,
@@ -556,6 +590,35 @@ mod tests {
         assert_eq!(lighter.top, Some(TypeCouche::Polaire));
         assert!(!lighter.waterproof);
         assert_eq!(lighter.bottom, Some(TypeCouche::Collant));
+    }
+
+    #[test]
+    fn local_appearance_uses_the_same_rig_and_rebuilds_only_on_change() {
+        let glb = parse_glb(include_bytes!("../assets/runner.glb")).unwrap();
+        let rig = Rig::from_glb(&glb).unwrap();
+        let base = &glb.meshes[0];
+        let mut wardrobe = Wardrobe::new(&rig, base).unwrap();
+        let mut joints = [Mat4::IDENTITY.to_cols_array(); JOINTS];
+        let look = Outfit {
+            female: true,
+            ..Default::default()
+        };
+        let mesh = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
+        let n = base.positions.len();
+        assert_ne!(base.positions, mesh.positions[..n]);
+        assert_eq!(base.weights, mesh.weights[..n]);
+        assert_eq!(base.joints, mesh.joints[..n]);
+        assert!(mesh.positions.len() > n);
+        assert!(mesh.joints[n..].iter().all(|j| j[0] == wardrobe.head));
+        assert!(mesh
+            .indices
+            .iter()
+            .all(|&index| (index as usize) < mesh.positions.len()));
+        assert!(wardrobe.update(look, &mut joints, |_, _| 0.).is_none());
+        let reset = wardrobe
+            .update(Outfit::default(), &mut joints, |_, _| 0.)
+            .unwrap();
+        assert_eq!(reset.positions, base.positions);
     }
 
     #[test]
