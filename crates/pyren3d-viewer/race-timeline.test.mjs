@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { courses, scheduleIssue, inventory, packed, suppliesOf } from "./race-catalog.js";
-import { makeTimeline } from "./race-timeline.js";
+import { makeTimeline, drawSector, sectorInfo } from "./race-timeline.js";
 import { nextInstruction } from "./race-live.js";
 
 const route = courses.aneto;
@@ -84,4 +84,59 @@ test("the budget accounts for partial sips, refills and separate food portions",
     assert.equal(packed(kit, kind), false);
     assert.equal(packed(bag, kind), true);
   }
+});
+
+test("dragging either way creates a continuous sector, keeps neighbouring paces and respects the cap", () => {
+  const suggested = [
+    { m: 0, pace: 62 },
+    { m: 1700, pace: 65 },
+    { m: 5078, pace: 70 },
+    { m: 7850, pace: 73 },
+  ];
+  const drawn = drawSector(suggested, route, 6200, 2200, true);
+  assert.deepEqual(drawn, [
+    { m: 0, pace: 62 },
+    { m: 2200, pace: 65 },
+    { m: 6200, pace: 70 },
+  ]);
+  assert.deepEqual(drawn, drawSector(suggested, route, 2200, 6200, true));
+  const four = drawSector(drawn, route, 8300, route.m);
+  assert.deepEqual(
+    four.map((e) => e.m),
+    [0, 2200, 6200, 8300],
+  );
+  assert.equal(drawSector(four, route, 10, 1000), null);
+  assert.deepEqual(
+    drawSector(four, route, 1000, 7000).map((e) => e.m),
+    [0, 1000, 7000, 8300],
+  );
+  assert.deepEqual(drawSector(four, route, 0, route.m), [{ m: 0, pace: 62 }]);
+  assert.equal(drawSector(drawn, route, 10, 10), null);
+  assert.equal(drawSector(drawn, route, 12, route.m + 1), null);
+  const saved = { ...kit, timeline: { route: "aneto", efforts: four, events: [{ m: 2800, kind: "drink" }] } };
+  const restored = makeTimeline(parts, saved, route);
+  assert.deepEqual(restored, saved.timeline);
+  assert.notEqual(restored.efforts[0], four[0]);
+  assert.deepEqual(makeTimeline(parts, saved, courses.paderna).events, []);
+});
+
+test("manual sectors recompute net grade and maximum difficulty within each interval", () => {
+  const info = sectorInfo(
+    [{ m: 0 }, { m: 2500 }, { m: 5000 }],
+    route,
+    [],
+    [
+      [0, 2],
+      [1500, 3],
+      [2500, 5],
+      [4800, 2],
+    ],
+    (m) => m / 10,
+  );
+  assert.deepEqual(info[0], { start: 0, end: 2500, gain: 250, grade: 10, difficulty: 3 });
+  assert.deepEqual(
+    info.map((s) => s.difficulty),
+    [3, 5, 2],
+  );
+  assert.equal(info.at(-1).end, route.m);
 });

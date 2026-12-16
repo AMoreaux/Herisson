@@ -1,6 +1,8 @@
 import {
   actions,
   courses,
+  sectorLimit,
+  validEfforts,
   conditions,
   scheduleIssue,
   foods,
@@ -19,27 +21,62 @@ const km = (m) => (m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 3 
 const signed = (n) => (n > 0 ? "+" : "") + n;
 const byDistance = (a, b) => a.m - b.m;
 
+const matchesSuggestion = (efforts, parts) =>
+  efforts?.length === parts.length && parts.every((s, i) => s.start === efforts[i]?.m);
 export function makeTimeline(sectors, plan, course) {
   const saved = plan?.timeline;
   const validPace = (n) => Number.isInteger(n) && n >= 30 && n <= 95;
+  const route = Object.keys(courses).find((id) => courses[id] === course);
   const sameRoute =
     (!plan?.kit || !kitIssue(plan.kit)) &&
-    saved?.efforts?.length === sectors.length &&
-    sectors.every(({ start }, i) => saved.efforts[i]?.m === start && validPace(saved.efforts[i].pace)) &&
+    validEfforts(saved?.efforts, course) &&
+    (saved.route === undefined ? matchesSuggestion(saved.efforts, sectors) : saved.route === route) &&
     !scheduleIssue(saved.events, plan, course);
-  const efforts = sectors.map(({ start, grade }, i) => ({
-    m: start,
-    pace: sameRoute
-      ? saved.efforts[i].pace
-      : !saved && validPace(plan?.climb) && validPace(plan.descent)
-        ? start < course.summit
-          ? plan.climb
-          : plan.descent
-        : grade > 5
-          ? 62
-          : 68,
-  }));
-  return { efforts, events: sameRoute ? saved.events.map(({ m, kind }) => ({ m, kind })) : [] };
+  const efforts = sameRoute
+    ? saved.efforts.map(({ m, pace }) => ({ m, pace }))
+    : sectors.map(({ start, grade }) => ({
+        m: start,
+        pace:
+          !saved && validPace(plan?.climb) && validPace(plan.descent)
+            ? start < course.summit
+              ? plan.climb
+              : plan.descent
+            : grade > 5
+              ? 62
+              : 68,
+      }));
+  return { route, efforts, events: sameRoute ? saved.events.map(({ m, kind }) => ({ m, kind })) : [] };
+}
+
+// A drag replaces the selected interval. Keep the efforts on either side,
+// including the original pace at the end if the drag cuts across a boundary.
+export function drawSector(efforts, course, from, to, replaceSuggested = false) {
+  const start = Math.min(from, to),
+    end = Math.max(from, to);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start === end || end > course.m)
+    return null;
+  const cuts = new Set([0, start, end]);
+  if (!replaceSuggested) for (const { m } of efforts) if (m < start || m > end) cuts.add(m);
+  cuts.delete(course.m);
+  const next = [...cuts]
+    .sort((a, b) => a - b)
+    .map((m) => ({ m, pace: efforts.findLast((e) => e.m <= m).pace }));
+  return validEfforts(next, course) ? next : null;
+}
+
+export function sectorInfo(efforts, course, defaults, changes, altitude) {
+  return efforts.map(({ m: start }, i) => {
+    const end = efforts[i + 1]?.m ?? course.m;
+    const original = defaults.find((s) => s.start === start && s.end === end);
+    if (original) return original;
+    const gain = Math.round(altitude(end) - altitude(start));
+    const difficulty = changes.reduce(
+      (max, [m, grade], index) =>
+        m < end && (changes[index + 1]?.[0] ?? course.m) > start ? Math.max(max, grade) : max,
+      0,
+    );
+    return { start, end, gain, grade: Math.round((100 * gain) / (end - start)), difficulty };
+  });
 }
 
 function profile(points) {
@@ -74,8 +111,8 @@ const pinRow = (kind) =>
 
 export function mountTimeline(form, race, route, saved, board) {
   const course = courses[route.id];
-  const sectors = race.sectors;
-  const plan = makeTimeline(sectors, saved, course);
+  let sectors, tabs, bands;
+  const plan = makeTimeline(race.sectors, saved, course);
   const { efforts, events } = plan;
   const area = form.querySelector("[data-timeline]");
   const q = (key) => form.querySelector(key);
@@ -93,14 +130,15 @@ export function mountTimeline(form, race, route, saved, board) {
       <button type="button" data-zoom="-1" aria-label="Dézoomer" disabled>−</button>
       <span data-scale>×1</span><button type="button" data-zoom="1" aria-label="Zoomer">+</button>
     </div>
+    <p data-cut-hint aria-live="polite"></p>
     <div class="tl-scroll"><div class="tl-track">
     <div class="tl-profile">
       <svg viewBox="0 0 500 100" preserveAspectRatio="none" aria-hidden="true">
         <polygon points="0,100 ${profile(route.points)} 500,100"/>
       </svg>
-      ${sectors.map((s) => `<i style="left:${pct(s.start)};width:${pct(s.end - s.start)}"></i>`).join("")}
-      <button type="button" class="tl-aid" data-ravito style="left:${pct(course.aid)}" aria-label="Configurer le ravito">R</button>
-      <span data-pins></span><span class="tl-needle"></span>
+      <span data-bands></span><span data-range-preview hidden></span>
+      <span class="tl-markers"><button type="button" class="tl-aid" data-ravito style="left:${pct(course.aid)}" aria-label="Configurer le ravito">R</button>
+      <span data-pins></span></span><span class="tl-needle"></span>
       <input type="range" min="0" max="${course.m - 1}" step="1" value="0" aria-label="Position sur le profil en mètres" data-cursor>
     </div>
     <div data-ranges></div></div></div>
@@ -112,12 +150,22 @@ export function mountTimeline(form, race, route, saved, board) {
       <button type="button" data-tab="log" aria-pressed="false">Feuille de route</button>
     </nav>
     <div class="tl-editor">
-    <div class="tl-tabs" role="group" aria-label="Secteurs">
-    ${sectors.map((s, i) => `<button type="button" data-sector="${i}">S${i + 1}<strong></strong></button>`).join("")}
+    <div class="tl-cut-tools">
+      <b data-sector-count></b>
+      <button type="button" data-undo-cut title="Annuler la dernière modification des secteurs">Annuler</button>
+      <button type="button" data-default-cuts>Découpage suggéré</button>
     </div>
+    <div class="tl-tabs" role="group" aria-label="Secteurs"></div>
     <div class="tl-focus">
       <b data-bounds></b><small data-grade></small>
       <label class="an-effort">Intensité du secteur <output data-effort></output><input type="range" min="30" max="95" data-intensity></label>
+    </div>
+    <div class="tl-cut-options">
+      <details><summary>Saisir les limites</summary>
+      <div class="tl-coordinates"><label>Début (km)<input data-from inputmode="decimal" placeholder="0"></label>
+      <label>Fin (km)<input data-to inputmode="decimal" placeholder="${(course.m / 1000).toLocaleString("fr-FR")}"></label>
+      <button type="button" data-enter-cut>Créer</button></div></details>
+      <button type="button" data-merge></button>
     </div>
     <div class="tl-place"><label>Position en km<input data-distance type="number" step="0.001" min="0" max="${(course.m - 1) / 1000}" inputmode="decimal" value="0" required></label>
       <span data-local></span>
@@ -134,8 +182,7 @@ export function mountTimeline(form, race, route, saved, board) {
   const position = q("[data-distance]");
   const slider = q("[data-cursor]");
   const level = q("[data-intensity]");
-  const tabs = [...area.querySelectorAll("[data-sector]")];
-  const bands = [...area.querySelectorAll(".tl-profile i")];
+
   const submit = q("[data-strategy] .hm-primary");
   const scroll = q(".tl-scroll"),
     track = q(".tl-track");
@@ -145,6 +192,68 @@ export function mountTimeline(form, race, route, saved, board) {
     for (const b of area.querySelectorAll("[data-tab]"))
       b.setAttribute("aria-pressed", b.dataset.tab === name);
   };
+  const history = [];
+  function altitude(m) {
+    const target = (m / course.m) * dist.at(-1);
+    const i = dist.findIndex((d) => d >= target);
+    if (i <= 0) return route.points.at(i)[2];
+    const a = route.points[i - 1][2],
+      b = route.points[i][2];
+    return a + ((b - a) * (target - dist[i - 1])) / (dist[i] - dist[i - 1]);
+  }
+  function renderSectors() {
+    sectors = sectorInfo(efforts, course, race.sectors, race.difficultyChanges ?? [], altitude);
+    q("[data-bands]").innerHTML = sectors
+      .map(
+        (s, i) =>
+          `<i style="left:${pct(s.start)};width:${pct(s.end - s.start)}"></i>${i ? `<button type="button" class="tl-divider" data-divider="${i}" style="left:${pct(s.start)}" aria-label="Déplacer la limite de secteur à ${km(s.start)}" title="Déplacer la limite · ${km(s.start)}">↔</button>` : ""}`,
+      )
+      .join("");
+    q(".tl-tabs").innerHTML = sectors
+      .map((s, i) => `<button type="button" data-sector="${i}">S${i + 1}<strong></strong></button>`)
+      .join("");
+    tabs = [...area.querySelectorAll("[data-sector]")];
+    bands = [...area.querySelectorAll("[data-bands] i")];
+    q("[data-undo-cut]").disabled = !history.length;
+    q("[data-default-cuts]").disabled = matchesSuggestion(efforts, race.sectors);
+    q("[data-sector-count]").textContent = sectors.length + " / " + sectorLimit(course) + " secteurs";
+    hint();
+  }
+  function hint(message) {
+    q("[data-cut-hint]").textContent =
+      message ||
+      (matchesSuggestion(efforts, race.sectors)
+        ? "Glisse sur le profil pour remplacer le découpage suggéré."
+        : "Glisse pour créer un secteur ou déplace une limite ↔.");
+  }
+  function applyCuts(next, focus, remember = true) {
+    if (remember) {
+      history.push({ steps: efforts.map((e) => ({ ...e })), cursor });
+      if (history.length > 40) history.shift();
+    }
+    efforts.splice(0, efforts.length, ...next);
+    renderSectors();
+    tab("edit");
+    seek(focus);
+    redraw();
+  }
+  function createSector(from, to) {
+    const start = Math.min(from, to),
+      end = Math.max(from, to);
+    if (start === end) return hint("Choisis deux distances différentes.");
+    const next = drawSector(efforts, course, start, end, matchesSuggestion(efforts, race.sectors));
+    if (!next)
+      return hint(`Maximum ${sectorLimit(course)} secteurs. Fusionne deux secteurs ou déplace une limite.`);
+    applyCuts(next, start);
+    hint(`Secteur ${selected + 1} · ${km(start)} à ${km(end)} · ${km(end - start)}`);
+  }
+  function moveBoundary(i, m) {
+    const next = efforts.map((e, j) => (i === j ? { ...e, m } : e));
+    if (!validEfforts(next, course)) return hint("La limite doit rester entre les deux secteurs voisins.");
+    if (efforts[i].m !== m) applyCuts(next, m);
+    else hint();
+  }
+
   function focusMap(active) {
     board.section(active ? { ...sectors[selected], cursor, length: course.m } : null);
   }
@@ -166,9 +275,12 @@ export function mountTimeline(form, race, route, saved, board) {
     scroll.scrollLeft = (cursor / course.m) * track.clientWidth - scroll.clientWidth / 2;
   }
   function seek(m, typing = false) {
+    hint();
     cursor = Math.max(0, Math.min(course.m - 1, Math.round(m)));
     selected = sectors.findIndex((s) => s.end > cursor);
     const s = sectors[selected];
+    q("[data-merge]").textContent = selected ? "Fusionner avec S" + selected : "Fusionner avec S2";
+    q("[data-merge]").hidden = sectors.length < 2;
     slider.value = cursor;
     slider.setAttribute("aria-valuetext", km(cursor));
     if (!typing) position.value = cursor / 1000;
@@ -182,9 +294,8 @@ export function mountTimeline(form, race, route, saved, board) {
     const terrain = s.difficulty ? "T" + s.difficulty + " max." : "Non coté";
     q("[data-grade]").textContent =
       `${signed(s.gain)} m nets · pente ${signed(s.grade)} % · ${terrain} · ${conditions[race.weather]?.name ?? ""}`;
-    const point = route.points[dist.findIndex((d) => d >= (cursor / course.m) * dist.at(-1))];
     q("[data-local]").textContent =
-      Math.round(point[2]) +
+      Math.round(altitude(cursor)) +
       " m · " +
       (cursor < course.aid
         ? "Ravito dans " + km(course.aid - cursor)
@@ -382,37 +493,134 @@ export function mountTimeline(form, race, route, saved, board) {
   }
   station.oninput = summary;
   let drag;
-  const graph = q(".tl-profile");
+  const graph = q(".tl-profile"),
+    preview = q("[data-range-preview]");
+  function metre(x, snap = false) {
+    const rect = graph.getBoundingClientRect();
+    const m = Math.max(0, Math.min(course.m, Math.round(((x - rect.left) / rect.width) * course.m)));
+    if (!snap) return m;
+    const anchors = [...efforts.map((e) => e.m), course.m, course.summit, course.aid];
+    const nearest = anchors.reduce((best, n) => (Math.abs(n - m) < Math.abs(best - m) ? n : best));
+    return Math.abs(nearest - m) <= (8 * course.m) / rect.width ? nearest : m;
+  }
+  function showRange(start, end) {
+    preview.hidden = false;
+    preview.style.left = pct(Math.min(start, end));
+    preview.style.width = pct(Math.abs(end - start));
+    hint(`${km(Math.min(start, end))} à ${km(Math.max(start, end))} · ${km(Math.abs(end - start))}`);
+  }
+  function boundaryAt(i, x) {
+    const m = metre(x);
+    return m > efforts[i - 1].m && m < (efforts[i + 1]?.m ?? course.m) ? m : efforts[i].m;
+  }
   graph.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !e.isPrimary || drag || e.target.closest("[data-ravito]")) return;
     const pin = e.target.closest("[data-pin]");
-    if (!pin || e.button !== 0 || !e.isPrimary || editing) return;
-    pin.setPointerCapture(e.pointerId);
-    drag = { pin, index: +pin.dataset.pin, x: e.clientX, moved: false };
+    const divider = e.target.closest("[data-divider]");
+    if (editing && (pin || divider)) return;
+    e.preventDefault();
+    const target = pin ?? divider ?? graph;
+    target.setPointerCapture(e.pointerId);
+    drag = {
+      id: e.pointerId,
+      x: e.clientX,
+      from: metre(e.clientX, true),
+      pin,
+      divider: divider ? +divider.dataset.divider : null,
+    };
   });
   graph.addEventListener("pointermove", (e) => {
-    if (!drag || !drag.pin.hasPointerCapture(e.pointerId)) return;
-    if (Math.abs(e.clientX - drag.x) < 4 && !drag.moved) return;
+    if (drag?.id !== e.pointerId) return;
+    if (Math.abs(e.clientX - drag.x) < 5 && !drag.moved) return;
     drag.moved = true;
-    const rect = graph.getBoundingClientRect();
-    seek(((e.clientX - rect.left) / rect.width) * course.m);
-    drag.pin.style.left = pct(cursor);
+    if (drag.pin || editing) {
+      seek(metre(e.clientX));
+      if (drag.pin) drag.pin.style.left = pct(cursor);
+    } else if (drag.divider !== null) {
+      const m = boundaryAt(drag.divider, e.clientX);
+      showRange(efforts[drag.divider - 1].m, m);
+      hint("Limite · " + km(m));
+    } else showRange(drag.from, metre(e.clientX, true));
   });
-  graph.addEventListener("pointercancel", () => {
+  function cancelDrag(e) {
+    if (drag?.id !== e.pointerId) return;
     drag = null;
+    preview.hidden = true;
     pins();
-  });
+    hint();
+  }
+  graph.addEventListener("pointercancel", cancelDrag);
+  graph.addEventListener("lostpointercapture", cancelDrag);
   graph.addEventListener("pointerup", (e) => {
-    if (!e.isPrimary) return;
-    if (drag?.moved) {
-      const marker = events[drag.index];
-      if (!place(marker.kind, marker)) pins();
-    }
+    if (drag?.id !== e.pointerId) return;
+    const { pin, divider, from, moved, x } = drag;
     drag = null;
+    preview.hidden = true;
+    const dragged = moved || Math.abs(x - e.clientX) >= 5;
+    if (pin) {
+      if (dragged) {
+        seek(metre(e.clientX));
+        const marker = events[+pin.dataset.pin];
+        if (!place(marker.kind, marker)) pins();
+      }
+    } else if (divider !== null) {
+      if (dragged) moveBoundary(divider, boundaryAt(divider, e.clientX));
+      else selectSector(divider);
+    } else if (!dragged || editing) {
+      seek(metre(e.clientX));
+    } else createSector(from, metre(e.clientX, true));
+  });
+  graph.addEventListener("keydown", (e) => {
+    const i = Number(e.target.dataset.divider);
+    if (!i) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      selectSector(i);
+      return;
+    }
+    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    moveBoundary(i, efforts[i].m + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 50));
+    q(`[data-divider="${i}"]`).focus({ preventScroll: true });
+  });
+  q(".tl-coordinates").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      q("[data-enter-cut]").click();
+    }
   });
   area.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     const a = b.dataset;
+    if ("undoCut" in a && history.length) {
+      const last = history.pop();
+      applyCuts(last.steps, last.cursor, false);
+      center();
+    }
+    if ("defaultCuts" in a) {
+      applyCuts(makeTimeline(race.sectors, null, course).efforts, cursor);
+      center();
+    }
+    if ("merge" in a && efforts.length > 1) {
+      const remove = Math.max(selected, 1);
+      applyCuts(
+        efforts.filter((_, i) => i !== remove),
+        cursor,
+      );
+    }
+    if ("enterCut" in a) {
+      const read = (selector) => {
+        const text = q(selector).value.trim().replace(",", ".");
+        return /^\d+(\.\d{1,3})?$/.test(text) ? Math.round(Number(text) * 1000) : NaN;
+      };
+      const from = read("[data-from]"),
+        to = read("[data-to]");
+      if (!(from >= 0 && to >= 0 && Math.max(from, to) <= course.m))
+        return hint("Indique deux distances entre 0 et " + km(course.m) + ".");
+      createSector(from, to);
+      center();
+    }
     if ("mapReview" in a) mobileReview.click();
     if (a.tab && position.reportValidity()) tab(a.tab);
     if ("zoom" in a) {
@@ -447,6 +655,7 @@ export function mountTimeline(form, race, route, saved, board) {
       redraw();
     }
   });
+  renderSectors();
   seek(0);
   redraw();
   return {

@@ -23,7 +23,13 @@ Pour retrouver l’ensemble du compte sur un autre appareil, ouvrir le lien d’
 
 ## Planifier sa course sur le profil
 
-Le serveur place les limites de secteur sur le sommet et les principales ruptures de pente du profil, en laissant au moins 800 m entre les repères. Il attribue au plus quatre secteurs par 10 km. Le dénivelé net d’un secteur est la différence entre ses deux altitudes. Il ne cumule pas les petites remontées.
+Le serveur propose un découpage au sommet et aux principales ruptures de pente, avec au moins 800 m entre les limites suggérées. Chaque participant peut créer ses propres secteurs, dans la limite de quatre par 10 km.
+
+Sur le profil, appuyer au début du secteur, glisser jusqu’à sa fin puis relâcher. Le premier tracé remplace le découpage suggéré. Les parties avant et après la sélection deviennent des secteurs voisins. Les tracés suivants remplacent les limites à l’intérieur de la sélection. Les actions conservent leur kilométrage.
+
+Glisser une poignée ↔ pour ajuster une limite, ou utiliser « Saisir les limites » pour définir un secteur au mètre près. « Annuler » rétablit le découpage précédent. « Découpage suggéré » rétablit les limites et intensités initiales.
+
+Le dénivelé net d’un secteur est la différence entre ses deux altitudes. Il ne cumule pas les petites remontées.
 
 1. Sélectionner un secteur sur le profil et régler son intensité de 30 à 95 %. En course, une modification manuelle reste active jusqu’au prochain secteur.
 2. Déplacer le curseur ou saisir une distance en kilomètres, puis choisir une action. Sélectionner une prise dans la feuille de route pour la déplacer. La croix la supprime.

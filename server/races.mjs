@@ -1,6 +1,7 @@
-import { sectors } from "./sectors.mjs";
+import { sectors, difficultyChanges } from "./sectors.mjs";
 import {
   courses,
+  validEfforts,
   conditions,
   scheduleIssue,
   kitFields,
@@ -93,16 +94,17 @@ function plan(p, route = "aneto") {
   }
   const { efforts, events } = p.timeline ?? {};
   const course = courses[route];
-  check(Array.isArray(efforts) && efforts.length === sectors[route].length, "Secteurs invalides.");
+  check(
+    p.timeline?.route === undefined || p.timeline.route === route,
+    "Parcours différent de la compétition.",
+  );
+  check(validEfforts(efforts, course), "Secteurs invalides.");
   const issue = scheduleIssue(events, result, course);
   check(!issue, issue);
-  const validated = sectors[route].map(({ start }, i) => {
-    check(efforts[i]?.m === start, "Début de secteur invalide.");
-    return { m: start, pace: range(efforts[i].pace, 30, 95) };
-  });
-  result.timeline = { efforts: validated, events: events.map(({ m, kind }) => ({ m, kind })) };
+  const validated = efforts.map(({ m, pace }) => ({ m, pace }));
+  result.timeline = { route, efforts: validated, events: events.map(({ m, kind }) => ({ m, kind })) };
   result.climb = validated[0].pace;
-  result.descent = validated.find((e) => e.m === course.summit)?.pace ?? validated.at(-1).pace;
+  result.descent = validated.findLast((e) => e.m <= course.summit).pace;
   result.finish = 0;
   return result;
 }
@@ -498,6 +500,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         row.trace = state?.trace;
         row.tactics = {
           efforts: plan.timeline?.efforts.map((e) => e.pace),
+          starts: plan.timeline?.efforts.map((e) => e.m),
           climb: plan.climb,
           descent: plan.descent,
           finish: plan.finish || 0,
@@ -514,6 +517,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       evolving: !!room.evolving,
       route: room.route ?? "aneto",
       sectors: sectors[room.route ?? "aneto"],
+      difficultyChanges: difficultyChanges[room.route ?? "aneto"],
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
       start: room.start,

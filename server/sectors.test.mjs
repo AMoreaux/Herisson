@@ -59,7 +59,7 @@ const create = {
   plan,
 };
 
-test("a timeline is bound to the official sectors, kit, checkpoint and stock", async (t) => {
+test("a timeline respects the route, sector limit, kit, checkpoint and stock", async (t) => {
   const store = races(":memory:", () => 0);
   t.after(() => store.close());
   const attempt = (timeline, changes = {}) =>
@@ -69,8 +69,14 @@ test("a timeline is bound to the official sectors, kit, checkpoint and stock", a
     [...efforts, { m: 9600, pace: 80 }],
     [{ m: 0, pace: 96 }, ...efforts.slice(1)],
     [{ m: 1, pace: 60 }, ...efforts.slice(1)],
+    [efforts[0], efforts[0]],
+    [efforts[0], efforts[2], efforts[1]],
+    [efforts[0], { m: 22.3, pace: 60 }],
+    [efforts[0], { m: courses.aneto.m, pace: 60 }],
   ])
     await assert.rejects(attempt({ efforts: forged, events }));
+  await assert.rejects(attempt(null), /Secteurs/);
+  await assert.rejects(attempt({ ...plan.timeline, route: "paderna" }));
   for (const invalid of [
     [{ m: 10, kind: "unknown" }],
     [{ m: 10702, kind: "eat" }],
@@ -138,7 +144,7 @@ test("distance events run once, survive a restart and coexist with live decision
     rmSync(dir, { recursive: true, force: true });
   });
   const { id, me } = await store.request(create, "a");
-  assert.deepEqual(me.plan.timeline, plan.timeline);
+  assert.deepEqual(me.plan.timeline, { ...plan.timeline, route: "aneto" });
   await store.request({ id, op: "join", name: "Ben", plan: { ...plan, refill: false } }, "b");
   async function at(sec) {
     now = create.start + sec * 1000;
@@ -276,4 +282,43 @@ test("an illuminated night descent uses the normal terrain limit", async (t) => 
   now = create.start + 43200000;
   const result = await store.request({ id, op: "read" }, "a");
   assert.ok(result.rows.find((row) => !row.me).time < result.me.state.time);
+});
+
+test("personal sector boundaries control intensity independently and survive the summit", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const timeline = {
+    route: "aneto",
+    efforts: [
+      { m: 0, pace: 60 },
+      { m: 100, pace: 78 },
+      { m: 10000, pace: 53 },
+    ],
+    events: [{ m: 50, kind: "drink" }],
+  };
+  const { id } = await store.request({ ...create, plan: { ...plan, timeline } }, "a");
+  await store.request({ id, op: "join", name: "Ben", plan }, "b");
+  const read = async (sec, user = "a") => {
+    now = create.start + 1000 * sec;
+    return store.request({ id, op: "read" }, user);
+  };
+  const saved = await read(-1);
+  assert.deepEqual(saved.me.plan.timeline, timeline);
+  assert.deepEqual(saved.sectors, sectors.aneto);
+  assert.ok(saved.difficultyChanges.length);
+  assert.equal((await read(0)).me.state.pace, 60);
+  const after = (await read(400)).me.state;
+  assert.ok(after.m >= 100 && after.m < 1700);
+  assert.equal(after.pace, 78);
+  assert.equal(after.drunk, 150);
+  assert.equal((await read(400, "b")).me.state.pace, 62);
+  let descent = after;
+  for (let t = 700; t < 43200 && descent.m <= courses.aneto.summit; t += 300)
+    descent = (await read(t)).me.state;
+  assert.ok(descent.m > courses.aneto.summit && descent.m < 10000);
+  assert.equal(descent.pace, 78);
+  const final = await read(43200);
+  assert.equal(final.me.state.pace, 53);
+  assert.deepEqual(final.rows.find((row) => row.me).tactics.starts, [0, 100, 10000]);
 });

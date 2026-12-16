@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import { courses } from "../crates/pyren3d-viewer/race-catalog.js";
+import { courses, sectorLimit } from "../crates/pyren3d-viewer/race-catalog.js";
 
 // Split the frozen elevation profile at the largest changes in grade. Pin the
 // summit and ignore small undulations or short fragments near another split.
-export function splitCourse({ m, summit }, elevation) {
-  const max = Math.max(1, Math.floor(m / 2500));
+export function splitCourse(course, elevation) {
+  const { m, summit } = course;
+  const max = sectorLimit(course);
   const boundaries = [0, m];
   if (max > 1 && summit >= 800 && m - summit >= 800) boundaries.splice(1, 0, summit);
   while (boundaries.length <= max) {
@@ -33,9 +34,14 @@ export function splitCourse({ m, summit }, elevation) {
   });
 }
 
+// Only grade transitions are needed to describe a runner's custom interval.
+export const difficultyChanges = {};
 export const sectors = Object.fromEntries(
   Object.entries(courses).map(([id, course]) => {
     const rows = JSON.parse(readFileSync(new URL(id + ".json", import.meta.url)));
+    difficultyChanges[id] = rows.flatMap((row, m) =>
+      m < course.m && row[2] !== rows[m - 1]?.[2] ? [[m, row[2]]] : [],
+    );
     return [
       id,
       splitCourse(

@@ -212,7 +212,15 @@ export function comparison(rows) {
 }
 function strategyLabel(tactics) {
   if (tactics.efforts)
-    return tactics.efforts.map((pace, i) => "S" + (i + 1) + " · " + pace + " %").join("  /  ");
+    return tactics.efforts
+      .map(
+        (pace, i) =>
+          (tactics.starts ? (tactics.starts[i] / 1000).toLocaleString("fr-FR") + " km" : "S" + (i + 1)) +
+          " · " +
+          pace +
+          " %",
+      )
+      .join("  /  ");
   return `${tactics.climb} % ↗ ${tactics.descent} % ↘${tactics.finish ? " · final " + tactics.finish + " %" : ""}`;
 }
 function finish(r, clock, phone) {

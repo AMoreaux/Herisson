@@ -77,6 +77,24 @@ export const courses = {
     peakAlt: 2627,
   },
 };
+// Each effort starts a contiguous sector. The finish is implicit.
+export const sectorLimit = (course) => Math.max(1, Math.floor(course.m / 2500));
+export function validEfforts(efforts, course) {
+  return (
+    Array.isArray(efforts) &&
+    efforts.length > 0 &&
+    efforts.length <= sectorLimit(course) &&
+    efforts.every(
+      (e, i) =>
+        Number.isInteger(e?.m) &&
+        (i === 0 ? e.m === 0 : e.m > efforts[i - 1].m) &&
+        e.m < course.m &&
+        Number.isInteger(e.pace) &&
+        e.pace >= 30 &&
+        e.pace <= 95,
+    )
+  );
+}
 export const conditions = {
   storm: {
     name: "Averse orageuse",

@@ -653,6 +653,9 @@
   font-variant-numeric: tabular-nums;
 }
 .tl-profile {
+  touch-action: pan-y;
+  user-select: none;
+  cursor: crosshair;
   position: relative;
   height: 128px;
   overflow: hidden;
@@ -717,7 +720,92 @@
   width: calc(100% + 16px);
   max-width: none;
   left: -8px;
-  cursor: crosshair;
+  pointer-events: none;
+}
+
+.an-panel [data-cut-hint] {
+  margin: 4px 0 9px;
+  color: #344f68;
+  font-size: 13px;
+}
+.tl-profile .tl-markers {
+  position: absolute;
+  inset: 30px 0 0;
+}
+.tl-profile:has([data-range-preview]:not([hidden])) :is([data-bands], .tl-needle) {
+  opacity: 0.18;
+}
+.tl-profile [data-range-preview] {
+  position: absolute;
+  inset-block: 0;
+  background: #ff91494d;
+  border-inline: 2px solid #ffac74;
+  box-shadow: 0 0 0 10000px #04162773;
+  pointer-events: none;
+  z-index: 3;
+}
+#home .tl-profile .tl-divider {
+  top: 15px;
+  width: 29px;
+  height: 27px;
+  background: #fff3e9;
+  color: #9c3d13;
+  font-size: 17px;
+  font-weight: 750;
+  border-radius: 7px;
+  cursor: ew-resize;
+}
+.tl-cut-tools,
+.tl-cut-options,
+.tl-coordinates {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.tl-cut-tools b {
+  margin-right: auto;
+}
+#home .tl-cut-tools button,
+#home .tl-cut-options button,
+.tl-cut-options summary {
+  color: #105577;
+  font-weight: 650;
+  min-height: 38px;
+}
+#home .tl-cut-tools button:enabled:hover,
+#home .tl-cut-options button:hover,
+.tl-cut-options summary:hover {
+  text-decoration: underline;
+}
+.tl-cut-options {
+  justify-content: space-between;
+  margin: -8px 0 8px;
+  gap: 4px;
+}
+.tl-cut-options details {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.tl-cut-options details[open] {
+  width: 100%;
+}
+.tl-coordinates {
+  flex-wrap: nowrap;
+}
+.tl-coordinates label {
+  flex: 1;
+}
+#home .tl-cut-options [data-enter-cut] {
+  align-self: end;
+  margin-bottom: 6px;
+  min-height: 43px;
+  background: #142b43;
+  color: white;
+  padding: 0 14px;
+  border-radius: 8px;
 }
 .tl-profile:focus-within {
   outline: 2px solid #c75017;
@@ -977,7 +1065,7 @@
   width: 100%;
 }
 .tl-track .tl-profile {
-  height: 170px;
+  height: 188px;
 }
 #home .tl-profile button {
   position: absolute;
@@ -1159,7 +1247,7 @@
     margin-bottom: 5px;
   }
   .tl-track .tl-profile {
-    height: 152px;
+    height: 170px;
   }
   #home .tl-actions button {
     gap: 4px;
