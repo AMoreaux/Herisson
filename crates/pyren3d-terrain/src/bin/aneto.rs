@@ -2,6 +2,7 @@
 //! decisions. A cache miss (including a restart) replays the same one-second steps.
 use pyren3d_terrain::{
     physio::{
+        aptitudes::from_level,
         hydratation::Contenant,
         materiel::MaterielSac,
         model::Surface,
@@ -164,10 +165,10 @@ impl Runner {
         .unwrap();
         if let Some(a) = &entry.ability {
             profile.vo2max = a.vo2;
-            profile.aptitudes.climb = a.climb;
-            profile.aptitudes.descent = a.descent;
-            profile.aptitudes.technique = a.technique;
-            profile.aptitudes.endurance = a.endurance;
+            profile.aptitudes.climb = from_level(a.climb.into());
+            profile.aptitudes.descent = from_level(a.descent.into());
+            profile.aptitudes.technique = from_level(a.technique.into());
+            profile.aptitudes.endurance = from_level(a.endurance.into());
         }
         let plan = &entry.plan;
         let mut gear = MaterielSac::default();

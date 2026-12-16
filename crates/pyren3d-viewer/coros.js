@@ -1,5 +1,6 @@
 import { connect, connectStrava } from "./coros-client.js";
 import { collect, CorosError } from "../../supabase/functions/_shared/coros/data.js";
+import { skillScore } from "./sport-import.js";
 import { currentClient } from "./auth.js";
 const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
@@ -65,7 +66,7 @@ function showPreview(host) {
     '<div class="co-head"><span>Donnée</span><span>Ma fiche</span><span>' +
     brand() +
     '</span></div><div class="co-list"></div>' +
-    '<p class="co-help">Les notes sur 5 sont des estimations du simulateur. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes. Les champs choisis ici ne seront plus actualisés par Strava.</p>' +
+    '<p class="co-help">Les aptitudes sont estimées par paliers de 25 points et ajustables au point près. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes. Les champs choisis ici ne seront plus actualisés par Strava.</p>' +
     '<div class="co-bottom"><span>Vous pourrez vérifier le brouillon avant de l’enregistrer.</span><button type="button" class="pf-primary" data-pf="activity-apply"></button></div>';
   host.querySelector(".co-top button").onclick = () => {
     preview = null;
@@ -133,10 +134,12 @@ function showPreview(host) {
     const oldHR = row.key === "threshold" && old && !old.includes(":");
     if (row.key === "threshold" && !oldHR)
       label.querySelector("small").textContent = "Allure estimée par COROS";
-    const unit = oldHR ? "bpm" : row.unit;
+    const skill = row.unit === "/5";
+    const unit = oldHR ? "bpm" : skill ? "/100" : row.unit;
     label.querySelector(".co-old").textContent = old ? old + " " + unit : "Non saisi";
-    label.querySelector("b").textContent =
-      (typeof row.value === "number" ? fmt(row.value) : row.value) + " " + row.unit;
+    label.querySelector("b").textContent = skill
+      ? skillScore(row.value) + " /100"
+      : (typeof row.value === "number" ? fmt(row.value) : row.value) + " " + row.unit;
     host.querySelector(".co-list").append(label);
   }
   update();

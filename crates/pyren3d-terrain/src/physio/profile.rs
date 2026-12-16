@@ -940,7 +940,7 @@ pub(crate) mod tests {
         let before = Draft::default();
         let mut after = before.clone();
         after.mass = "79".into();
-        after.aptitudes.climb = 5;
+        after.aptitudes.climb = 51;
         after.threshold_kind = ThresholdKind::Pace;
         assert_eq!(sync.unchanged(&before, &after).fields, ["age", "hrmax"]);
     }
@@ -1004,14 +1004,16 @@ pub(crate) mod tests {
     #[test]
     fn skills_round_trip_and_old_profiles_are_neutral() {
         let mut p = draft().validate(true).unwrap();
-        p.aptitudes.climb = 5;
-        p.aptitudes.heat = 1;
+        p.aptitudes.climb = 73;
+        p.aptitudes.heat = 0;
         assert_eq!(
             Profile::from_local_json(&p.to_local_json()),
             Some(p.clone())
         );
         let mut row = ProfilPhysioRow::new("runner", &p, 1_796_479_380_000.).to_json(true);
         assert_eq!(ProfilPhysioRow::from_json(&row).unwrap().0, p);
+        assert_eq!(row["aptitudes"]["climb"], serde_json::json!(3.92));
+        assert_eq!(row["aptitudes"]["heat"], serde_json::json!(1));
         row.as_object_mut().unwrap().remove("aptitudes");
         assert_eq!(
             ProfilPhysioRow::from_json(&row).unwrap().0.aptitudes,
@@ -1031,7 +1033,7 @@ pub(crate) mod tests {
             .aptitudes;
         assert_eq!(
             (restored.heat, restored.poles, restored.recovery),
-            (3, 3, 4)
+            (50, 50, 75)
         );
     }
 

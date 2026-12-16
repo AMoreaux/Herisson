@@ -1111,7 +1111,7 @@ fn mid_run_forecast_keeps_history_and_leaves_the_live_pack_untouched() {
 
 /// An uninterrupted climb, separate from the gear-capped glacier scenario.
 #[test]
-fn same_runner_on_a_sustained_climb_at_three_levels() {
+fn same_runner_on_a_sustained_climb_at_adjacent_scores() {
     let course = profile_of(
         &[vec![[0., 0.], [12000., 0.]]],
         &|x: f64, _| Some(900. + 0.12 * x),
@@ -1134,11 +1134,19 @@ fn same_runner_on_a_sustained_climb_at_three_levels() {
         assert!(run.samples.iter().all(|s| s.moving || s.d >= 11999.));
         (run.clock_s, run.rt.fatigue.legs)
     };
-    let weak = race(1);
-    let neutral = race(3);
-    let strong = race(5);
-    println!("12 km +1440 m at 65%: 1/5 {weak:?}, 3/5 {neutral:?}, 5/5 {strong:?}");
-    let times = [weak, race(2), neutral, race(4), strong];
+    let weak = race(0);
+    let neutral = race(50);
+    let strong = race(100);
+    println!("12 km +1440 m at 65%: 0/100 {weak:?}, 50/100 {neutral:?}, 100/100 {strong:?}");
+    let times = [
+        weak,
+        race(25),
+        race(49),
+        neutral,
+        race(51),
+        race(75),
+        strong,
+    ];
     println!("climb times and leg loads: {times:?}");
     assert!(times.windows(2).all(|t| t[0].0 > t[1].0 && t[0].1 > t[1].1));
     // Keep an appreciable difference without turning this into a shortcut.

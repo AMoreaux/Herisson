@@ -6,7 +6,7 @@ Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraîneme
 
 ## Import dans la fiche athlète
 
-Comparez les propositions à vos réglages. Elles sont facultatives et décochées au premier import. Appliquez votre sélection au brouillon, complétez les données de physiologie manquantes et enregistrez avec votre accord. Les notes sur 5 proviennent du simulateur. Elles dépendent du relief, des pauses et des conditions rencontrées.
+Comparez les propositions à vos réglages. Elles sont facultatives et décochées au premier import. Appliquez votre sélection au brouillon, complétez les données de physiologie manquantes et enregistrez avec votre accord. Le simulateur estime les aptitudes sur 100 par paliers de 25. Vous pouvez les affiner au point près dans **Aptitudes trail**. Elles dépendent du relief, des pauses et des conditions rencontrées.
 
 **Actualiser ma fiche** reprend les champs choisis sur demande. Une réponse partielle ou un brouillon modifié impose une vérification. La dernière source sélectionnée pour un champ remplace l’autre, même si les deux valeurs sont égales. Par exemple, gardez la VO₂max de COROS et utilisez Strava pour la montée. Une modification manuelle enregistrée retire le champ de l’actualisation.
 

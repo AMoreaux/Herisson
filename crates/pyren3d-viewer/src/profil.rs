@@ -938,7 +938,10 @@ fn apply_activity(link: Option<String>, automatic: bool) {
                 .and_then(|v| v.parse::<u8>().ok())
                 .filter(|n| (1..=5).contains(n))
             {
-                s.draft.aptitudes.set(key, level);
+                s.draft.aptitudes.set(
+                    key,
+                    pyren3d_terrain::physio::aptitudes::from_level(level.into()),
+                );
                 fields.push(key.to_string());
             }
         }
@@ -1021,14 +1024,14 @@ fn action(name: &str, value: Option<String>) {
         "activity-sync" => apply_activity(value, true),
         "neutral" => {
             st(|s| s.draft.aptitudes = Default::default());
-            for (key, _, _, _) in st(|s| s.draft.aptitudes.rows()) {
+            for (key, _, _, score) in st(|s| s.draft.aptitudes.rows()) {
                 if let Some(input) = element(&format!("pf-skill-{key}"))
                     .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
                 {
-                    input.set_value("3");
+                    input.set_value(&score.to_string());
                 }
                 if let Some(out) = element(&format!("pf-level-{key}")) {
-                    out.set_text_content(Some("3/5"));
+                    out.set_text_content(Some(&format!("{score}/100")));
                 }
             }
         }
@@ -1181,7 +1184,7 @@ pub fn wire(document: &web_sys::Document) {
                 if let Ok(value) = input.value().parse::<u8>() {
                     st(|s| s.draft.aptitudes.set(&key, value));
                     if let Some(out) = element(&format!("pf-level-{key}")) {
-                        out.set_text_content(Some(&format!("{value}/5")));
+                        out.set_text_content(Some(&format!("{value}/100")));
                     }
                 }
                 return;

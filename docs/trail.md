@@ -384,15 +384,19 @@ is in `app_trail.rs`.
   metabolic cost, VO₂max and fatigue. Braking on descents can reduce the
   terrain ceiling. Equipment limits and walking caps still apply last.
   The 12 km climb at 12% and 65% intensity targets a 12–20% time reduction
-  between climbing levels 1 and 5, a game balance choice.
+  between climbing scores 0 and 100, a game balance choice.
 - **Effet des aptitudes sur la vitesse** compares the current step with a
-  second calculation at level 3 for all nine skills. Both use the same
+  second calculation at score 50 for all nine skills. Both use the same
   starting fatigue, reserves, intensity, terrain, weather and equipment.
   This isolates instantaneous impact. The comparison never advances time
   and excludes cumulative differences from earlier in the run.
 - **Profile storage** includes `aptitudes` in the local profile and the
   consented account row. Migration `20261215190000_aptitudes_trail.sql`
-  adds the optional extension with neutral defaults. If the account table
+  adds the optional extension with neutral defaults.
+  Apply `20261216190000_aptitudes_precision.sql` before publishing the
+  0 to 100 sliders. Stored levels 1 to 5 map to scores 0, 25, 50, 75 and
+  100. Intermediate scores use increments of 0.04 in storage. Each point
+  changes the signed ability coefficient by 0.02. If the account table
   lacks that column, a per-account browser copy preserves the settings
   until the next successful save with the migration installed.
 - **Effort réel** opens the breakdown of the latest simulated second. The
