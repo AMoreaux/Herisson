@@ -20,7 +20,7 @@ pub struct Totals {
     pub distance_m: f64,
     pub ascent_m: f64,
     pub descent_m: f64,
-    /// Mean HR over the moving seconds (drift included).
+    /// Mean HR over all recorded seconds (drift included).
     pub hr_avg: Option<f64>,
     pub hr_max: Option<f64>,
     /// Total time per zone: `[sous Z1, Z1 … Z5]`.
@@ -48,12 +48,12 @@ pub fn totals(samples: &[Sample], ascent_m: f64, descent_m: f64) -> Totals {
         t.zone_s[usize::from(s.zone.min(5))] += 1;
         if s.moving {
             t.moving_s += 1;
-            hr_sum += s.hr;
         }
+        hr_sum += s.hr;
         t.hr_max = Some(t.hr_max.map_or(s.hr, |m: f64| m.max(s.hr)));
     }
     t.distance_m = samples.last().map_or(0.0, |s| s.d);
-    t.hr_avg = (t.moving_s > 0).then(|| hr_sum / f64::from(t.moving_s));
+    t.hr_avg = (t.total_s > 0).then(|| hr_sum / f64::from(t.total_s));
     t.pace_s_per_km = (t.distance_m >= 10.0 && t.moving_s > 0)
         .then(|| f64::from(t.moving_s) / t.distance_m * 1_000.0);
     t
@@ -244,6 +244,8 @@ pub struct VsEstimate {
 /// The stored bilan (one `localStorage` slot).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoredBilan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub analysis: Option<super::analysis::Analysis>,
     #[serde(default)]
     pub wildlife: [u32; 7],
     pub version: u32,
@@ -502,6 +504,7 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         }
     });
     Some(StoredBilan {
+        analysis: Some(super::analysis::summarize(s, max)),
         wildlife: [0; 7],
         version: STORED_VERSION,
         interrupted: ctx.interrupted,

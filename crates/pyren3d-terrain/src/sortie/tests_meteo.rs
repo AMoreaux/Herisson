@@ -447,6 +447,7 @@ fn gpx_meteo_sentence_and_p3d_elements() {
             modified_unix_s: None,
         },
         weather,
+        initial_intensity: None,
         zone: 2,
         alerts: vec![],
         model_rev: "7f3c2a1".into(),

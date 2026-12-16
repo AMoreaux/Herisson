@@ -660,6 +660,7 @@ pub struct Sortie {
     /// Position before the first step (the ghost's first point).
     pub origin: Option<Sample>,
     pub samples: Vec<Sample>,
+    pub trace: super::analysis::Trace,
     pub events: Vec<Event>,
     /// The alert the pause waits on.
     pub pending: Option<Alert>,
@@ -730,6 +731,7 @@ impl Sortie {
             clock_s: 0,
             origin: None,
             samples: Vec::new(),
+            trace: Default::default(),
             events: Vec::new(),
             pending: None,
             alerts: Vec::new(),
@@ -797,6 +799,7 @@ impl Sortie {
             return;
         }
         let hr = self.rt.engine.athlete.hr_rest;
+        self.trace.initial = self.rt.control.intensity;
         self.phase = Phase::Running;
         self.auto = autoplay;
         self.rt.paused = false;
@@ -1072,6 +1075,20 @@ impl Sortie {
                 worn,
                 auto,
             });
+        }
+    }
+
+    /// Advance the bag policies when a catalogue estimate crosses a
+    /// simulated time interval in one step. No UI, stops or scene updates.
+    pub(crate) fn forecast_supplies(&mut self) {
+        let every = sp(self.params).boire_toutes_s.max(1.) as u32;
+        let now = self.rt.state.elapsed_s as u32;
+        if now / every > self.clock_s / every {
+            self.drink_policy(true);
+        }
+        self.clock_s = now;
+        if let Some(Ok(i)) = self.eat_due() {
+            self.eat(i, true);
         }
     }
 
@@ -1369,6 +1386,10 @@ impl Sortie {
         } else {
             speed >= s.seuil_mouvement_mps
         }) && !self.rt.standing_still();
+        if !moving {
+            self.trace
+                .stop(&self.rt, refused.is_some() || self.gear_block.is_some());
+        }
         let frame = self.rt.step(StepInput {
             at: AtConditions {
                 slope,
@@ -1382,6 +1403,7 @@ impl Sortie {
             dt,
         });
         self.clock_s += 1;
+        self.trace.record(&self.rt, frame.readout.hr, moving);
         self.last_readout = Some(frame.readout);
         let plan = self.plan_target_g_h();
         self.physio.track(&self.rt, &frame.readout, plan);
@@ -1403,7 +1425,8 @@ impl Sortie {
             d,
             hr: frame.readout.hr,
             zone: frame.readout.zone,
-            glycogen_frac: frame.readout.glycogen_frac,
+            glycogen_frac: (self.rt.state.glycogen_g / self.rt.engine.athlete.glycogen0_g.max(1.))
+                .clamp(0., 1.),
             speed_mps: speed,
             slope,
             moving,

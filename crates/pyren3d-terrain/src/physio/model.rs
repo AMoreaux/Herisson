@@ -542,6 +542,8 @@ pub struct Modifiers {
     /// by [`super::session::Realiste::mods_now`]; HR and the intensity cap
     /// are untouched (page US-31).
     pub souffle_refill_scale: Option<f64>,
+    /// Combined strain, normalized to 0..1.
+    pub strain: f64,
     /// US-34: speed cap of the gear matrix, m/s (`None`: the US-25 descent
     /// cap). Replaces the descent cap when set.
     pub v_max_mps: Option<f64>,
@@ -581,6 +583,8 @@ pub struct PhysioState {
     /// Exercise time (drift).
     pub moving_s: f64,
     pub glycogen_g: f64,
+    /// Total metabolic carbohydrate demand, before dietary sparing.
+    pub carbs_used_g: f64,
     /// Souffle, 0 … 1.
     pub souffle: f64,
     /// Emptied: intensity at the threshold until `release_at`.
@@ -634,6 +638,7 @@ pub struct Readout {
     pub glycogen_frac: f64,
     pub refuel_needed: bool,
     pub souffle: f64,
+    pub sustainable: f64,
     pub limit: Option<Limit>,
     pub m_tech: f64,
     /// Whole-body metabolic power, W.
@@ -651,8 +656,6 @@ pub struct Engine {
     pub params: &'static Params,
     pub athlete: Athlete,
     pub zones: Zones,
-    /// Target oxygen reserve directly instead of compensating HR drift.
-    pub target_vo2: bool,
 }
 
 impl Engine {
@@ -665,7 +668,6 @@ impl Engine {
             params,
             athlete,
             zones: Zones::new(params, athlete.threshold_fcr),
-            target_vo2: false,
         }
     }
 
@@ -705,6 +707,7 @@ impl Engine {
             elapsed_s: 0.0,
             moving_s: 0.0,
             glycogen_g: self.athlete.glycogen0_g,
+            carbs_used_g: 0.,
             souffle: 1.0,
             souffle_empty: false,
             gait: None,
@@ -782,6 +785,24 @@ impl Engine {
         usable / self.glycogen_rate(f, h).max(1e-9)
     }
 
+    /// Sustainable fraction of oxygen reserve, a simulation proxy for
+    /// critical power. This is independent of the displayed HR zones.
+    fn sustainable(&self, state: &PhysioState, mods: &Modifiers, altitude_loss: f64) -> f64 {
+        let base = self
+            .athlete
+            .threshold_fcr
+            .unwrap_or(self.params.souffle.drain_above_vo2r)
+            .clamp(0.72, 0.88);
+        let drift_load = drift(self.params, state.drift_load_s) * mods.drift_scale.unwrap_or(1.);
+        let fuel = state.glycogen_g / self.athlete.glycogen0_g.max(1.);
+        (base
+            - 0.17 * mods.strain
+            - 0.14 * altitude_loss.clamp(0., 0.4)
+            - 0.55 * drift_load.min(0.16)
+            - 0.18 * (0.4 - fuel).max(0.))
+        .clamp(0.54, 0.88)
+    }
+
     /// The instant for `state` (pure: nothing advances).
     pub fn instant(
         &self,
@@ -798,6 +819,7 @@ impl Engine {
         } else {
             0.0
         };
+        let threshold = self.sustainable(state, mods, 1. - alt / a.vo2max.max(1.));
         let mut limit = None;
         let f = if at.moving {
             let mut f = effort.vo2r.clamp(0.0, 1.0);
@@ -813,7 +835,6 @@ impl Engine {
                     limit = Some(Limit::Dehydration);
                 }
             }
-            let threshold = self.zones.bounds[3];
             if state.souffle_empty && f > threshold {
                 f = threshold;
                 limit = Some(Limit::Souffle);
@@ -914,6 +935,7 @@ impl Engine {
             glycogen_frac: g_frac,
             refuel_needed: g_frac <= p.glycogen.refuel_at,
             souffle: state.souffle,
+            sustainable: threshold,
             limit,
             m_tech: at.m_tech,
             power_w: e * a.mass_kg,
@@ -994,19 +1016,24 @@ impl Engine {
         let used = r.power_w * f_cho(p, r.vo2 / r.vo2max_alt.max(1e-9))
             / (p.glycogen.carb_energy_kj_per_g * 1_000.0)
             * dt;
+        state.carbs_used_g += used;
         let spared = mods.carb_intake_g_per_h.max(0.0) * dt / 3_600.0;
         state.glycogen_g = (state.glycogen_g - (used - spared).max(0.0)).max(0.0);
-        // Souffle.
+        // W′-like balance in equivalent full-power seconds. Above the
+        // sustainable fraction, integrate only excess demand. At the cap
+        // there is no free recharge while the slider stays pinned.
         let s = &p.souffle;
-        if r.vo2r > s.drain_above_vo2r {
-            let excess = (r.vo2r - s.drain_above_vo2r) / (1.0 - s.drain_above_vo2r);
-            state.souffle -= excess * dt / souffle_duration_s(p, at.altitude_m);
+        let intensity = if at.moving { r.vo2r } else { 0. };
+        let margin = r.sustainable - intensity;
+        if margin < 0. {
+            let capacity = (1. - s.drain_above_vo2r) * souffle_duration_s(p, at.altitude_m);
+            state.souffle += margin * dt / capacity.max(1.);
         } else {
-            match mods.souffle_refill_scale {
-                None => state.souffle += dt / s.refill_s,
-                // US-31 « Vous avez froid »: recharging slower.
-                Some(k) => state.souffle += dt / s.refill_s * k.max(0.0),
-            }
+            let recovery = mods.souffle_refill_scale.unwrap_or(1.).max(0.)
+                * (1. - 0.65 * mods.strain)
+                * margin
+                / r.sustainable;
+            state.souffle += (1. - state.souffle) * -(-dt * recovery / s.refill_s).exp_m1();
         }
         state.souffle = state.souffle.clamp(0.0, 1.0);
         if state.souffle <= 0.0 {
@@ -1277,14 +1304,25 @@ pub(crate) mod tests {
         assert!((t - 360.0).abs() <= 1.0, "emptied after {t} s");
         let r = e.instant(&s, full, flat(0.0, true), &m);
         assert_eq!(r.limit, Some(Limit::Souffle));
-        assert!((r.vo2r - 0.8).abs() < 1e-12);
-        // Refills (below 85 %): free again at 30 %, after 54 s.
-        let mut t = 0.0_f64;
-        while s.souffle_empty {
-            e.step(&mut s, full, flat(0.0, true), &m, 0.5);
-            t += 0.5;
-        }
-        assert!((t - 54.0).abs() <= 1.0, "released after {t} s");
+        assert_eq!(r.vo2r, r.sustainable);
+        let recover = |demand, moving, strain| {
+            let mut state = s;
+            for _ in 0..120 {
+                e.step(
+                    &mut state,
+                    Effort { vo2r: demand },
+                    flat(0., moving),
+                    &Modifiers { strain, ..m },
+                    1.,
+                );
+            }
+            state.souffle
+        };
+        assert_eq!(recover(1., true, 0.), 0.);
+        let easy = recover(0.32, true, 0.);
+        assert!(recover(0., false, 0.) > easy && easy > 0.30);
+        assert!(easy > recover(0.65, true, 0.));
+        assert!(easy > recover(0.32, true, 0.7));
         // Zone 2 never drains it.
         let mut s = e.start();
         for _ in 0..1_000 {

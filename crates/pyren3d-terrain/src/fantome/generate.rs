@@ -16,6 +16,11 @@ use crate::sortie::route::{Partial, RouteProfile};
 use crate::sortie::sim::{Alert, AlertKind, EventKind, Gestion, Motion, Phase, Setup, Sortie};
 use crate::sortie::text::{alert_label, duration, hm, km};
 
+/// Preserve existing preset identifiers while driving continuous effort.
+pub fn preset(zone: u8) -> u8 {
+    45 + 10 * zone.clamp(1, 5)
+}
+
 /// A ghost being computed.
 #[derive(Clone, Debug)]
 pub struct GhostRun {
@@ -40,7 +45,9 @@ impl GhostRun {
         sortie.setup.ghost = true;
         sortie.setup.gestion = Gestion::Auto;
         sortie.setup.zone = zone.clamp(1, 5);
-        sortie.rt.control.set(sortie.setup.zone);
+        if sortie.rt.control.intensity.is_none() {
+            sortie.rt.control.set(sortie.setup.zone);
+        }
         sortie.resume(false);
         Some(Self {
             sortie,
@@ -144,6 +151,7 @@ pub struct Summary {
     pub steps: u32,
     pub totals: Totals,
     pub classes: [SlopeClass; 3],
+    pub initial_intensity: Option<u8>,
     pub target_zone: u8,
     /// Listed alerts (one per pause of the autoplay ×1), labels.
     pub alerts: Vec<(AlertKind, String)>,
@@ -475,6 +483,7 @@ pub fn summary(run: &GhostRun) -> Summary {
         steps: s.clock_s,
         totals: t,
         classes,
+        initial_intensity: s.trace.initial,
         target_zone: s.setup.zone,
         alerts,
         vigilance: [reserves, water, thermal, sun],

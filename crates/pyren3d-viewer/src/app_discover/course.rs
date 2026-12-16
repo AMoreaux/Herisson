@@ -183,7 +183,7 @@ impl App {
         }
         if action == "estimate" {
             use pyren3d_terrain::{
-                discover::routes::{apply_packed_carbs, estimate_all_with},
+                discover::routes::race_times,
                 physio::{
                     hydratation::SweatProfile,
                     hydratation_ui::sweat_line,
@@ -192,7 +192,7 @@ impl App {
                 },
                 weather::MeteoParams,
             };
-            let (bag, _) = read_pack(v)?;
+            let (bag, gear) = read_pack(v)?;
             let graph = &d.net.as_ref().ok_or("Réseau indisponible.")?.graph;
             let (x, y, _) = self
                 .discover_route_start(index)
@@ -232,14 +232,18 @@ impl App {
             // Re-evaluate the selected route only, with the draft instead of the saved pack.
             let mut selected = route.clone();
             if let Some(pr) = profile {
-                let engine = Engine::new(pr.athlete(p));
-                let weather = current.as_ref().map(|(values, _)| values);
-                let one = std::slice::from_mut(&mut selected);
-                estimate_all_with(graph, one, Some(&engine), weather);
-                apply_packed_carbs(graph, one, &engine, weather, bag.carbs_g());
+                race_times(
+                    graph,
+                    std::slice::from_mut(&mut selected),
+                    &pr,
+                    &bag,
+                    &gear,
+                    current,
+                    intensity(v, 65),
+                );
             }
             return Ok(json!({
-                "alt":z,"temp":departure.as_ref().map(|c|c.t_c),
+                "seconds":selected.time.seconds,"alt":z,"temp":departure.as_ref().map(|c|c.t_c),
                 "label":departure.as_ref().map(|c|c.label()),
                 "top":peak.map(|c|c.t_c),"sweat":sweat,"isolation":isolation,
                 "refuel":selected.time.refuel_needed,"refuelAt":selected.time.refuel_at_m,
@@ -304,6 +308,13 @@ impl App {
         };
         if let Some(run) = self.trail_run_mut() {
             run.rt.control.set_intensity(intensity(v, 65));
+            run.trace.forecast_s = v["forecastSeconds"]
+                .as_u64()
+                .filter(|s| (1..=86400).contains(s))
+                .map(|s| s as u32);
+            run.trace.forecast_energy = v["forecastEnergy"]
+                .as_f64()
+                .filter(|e| (0. ..=100.).contains(e));
         }
         self.course_close();
         self.sortie_key(TrailKey::Autoplay);

@@ -225,15 +225,11 @@ impl ZoneControl {
 /// Intensity (share of VO2R) putting the target HR at the middle of
 /// `zone` with `drift_s` s on the drift clock (the intensity-weighted
 /// exercise time, [`PhysioState::drift_load_s`]; closed-form law, module
-/// doc), the direct heat effect of `mods` taken off. With VO2 control,
-/// the target stays at the zone midpoint as the heart rate drifts.
+/// doc), the direct heat effect of `mods` taken off.
 pub fn effort_for_zone(engine: &Engine, zone: u8, drift_s: f64, mods: &Modifiers) -> Effort {
     let a = &engine.athlete;
     let hrr = (a.hr_max - a.hr_rest).max(1.0);
     let vo2r = engine.zones.middle(usize::from(zone));
-    if engine.target_vo2 {
-        return Effort { vo2r };
-    }
     let target_hr = a.hr_rest + vo2r * hrr;
     let d = drift(engine.params, drift_s) * mods.drift_scale.unwrap_or(1.0);
     let heat = thermal_hr_bpm(engine.params, mods.apparent_c, mods.chaud);
@@ -1151,7 +1147,7 @@ mod tests {
         let f = r.step(input(true, true, 0.1));
         assert!(!f.boost_active);
         assert_eq!(f.zone, 4);
-        assert!(f.readout.vo2r <= r.engine.zones.bounds[3] + 1e-12);
+        assert!(f.readout.vo2r <= f.readout.sustainable + 1e-12);
         // Without relance at Z3, nothing drains, it refills.
         let mut r = Realiste::new(Engine::new(athlete()));
         r.control.set(3);
@@ -1719,7 +1715,7 @@ mod tests {
         }
         z2_run(&mut cold, 30, false);
         z2_run(&mut ok, 30, false);
-        let refill = |r: &Realiste| r.state.souffle - 0.2;
+        let refill = |r: &Realiste| ((1. - r.state.souffle) / 0.8).ln();
         assert!((refill(&cold) / refill(&ok) - 0.7).abs() < 1e-9);
         // HR and cap: the same instant in both.
         let at = flat(true);

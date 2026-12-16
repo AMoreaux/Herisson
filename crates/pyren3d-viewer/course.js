@@ -227,7 +227,7 @@ function planner(root, inventory, exit) {
       `<div><small>${icon(i)}${label}</small><strong>${value}</strong></div>`;
     find(".rc-stats").innerHTML = route
       ? `<div class="rc-route-name"><small>${esc(route.type)} · ${route.grade}</small><strong title="${esc(route.name)}">${esc(custom ? route.name : route.dest)}</strong></div>
-     ${stat("trail", "Distance", km(route.m))}${stat("up", "Dénivelé +", fmt(route.up) + " m")}${stat("down", "Dénivelé −", fmt(route.down) + " m")}${stat("logo", "Alt. max", fmt(route.max) + " m")}${stat("watch", route.source === "profile" ? "Estim. Z2" : "Estim. marche", duration(route.seconds))}`
+     ${stat("trail", "Distance", km(route.m))}${stat("up", "Dénivelé +", fmt(route.up) + " m")}${stat("down", "Dénivelé −", fmt(route.down) + " m")}${stat("logo", "Alt. max", fmt(route.max) + " m")}${stat("watch", route.source === "profile" ? "Estim. 65 %" : "Estim. marche", duration(route.seconds))}`
       : "Sélectionnez un parcours pour afficher son profil.";
   }
   function results() {
@@ -399,12 +399,12 @@ function planner(root, inventory, exit) {
   function fuelAlert() {
     if (!estimate.refuel) return "";
     return estimate.refuelAt
-      ? `Réserves basses vers le km ${fmt(estimate.refuelAt / 1000, 1)} en Z2 selon le modèle.`
-      : "Ravitaillement nécessaire selon le modèle en Z2.";
+      ? `Réserves basses vers le km ${fmt(estimate.refuelAt / 1000, 1)} selon le modèle.`
+      : "Ravitaillement nécessaire selon le modèle.";
   }
   function foodPanel(t) {
     return `<div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
-      <p>${fmt((t.carbs * 3600) / Math.max(1, route.seconds))} g/h en répartissant les vivres sur la durée estimée de ${duration(route.seconds)}.</p>
+      <p>${fmt((t.carbs * 3600) / Math.max(1, estimate.seconds ?? route.seconds))} g/h en répartissant les vivres sur la durée estimée de ${duration(estimate.seconds ?? route.seconds)}.</p>
       ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
       <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
   }
@@ -486,7 +486,7 @@ function planner(root, inventory, exit) {
       `Effort moyen ${fmt(mean * 100)} % · ${zone ? "Z" + zone : "Sous Z1"}`;
     find(".rc-meter").value = mean * 100;
     find(".rc-plan").textContent = plan
-      ? `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence Z2.`
+      ? `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence à 65 %.`
       : "Aucune prise alimentaire automatique prévue.";
     const warnings = events.filter((e) => e.kind === "warning").length;
     road.innerHTML = `<div class="rc-events-head"><b>Déroulé simulé</b> ${warnings ? button("warning", count(warnings, "alerte") + " " + icon("next"), 'title="Voir la prochaine alerte"') : ""}
@@ -516,7 +516,7 @@ function planner(root, inventory, exit) {
     if (!active) {
       if (route)
         find(".rc-stats > div:last-child").innerHTML =
-          `<small>${icon("watch")}${route.source === "profile" ? "Estim. Z2" : "Estim. marche"}</small><strong>${duration(route.seconds)}</strong>`;
+          `<small>${icon("watch")}${route.source === "profile" ? `Estim. ${step ? intensity : 65} %` : "Estim. marche"}</small><strong>${duration(step ? estimate.seconds ?? route.seconds : route.seconds)}</strong>`;
       return;
     }
     road.innerHTML =
@@ -588,6 +588,7 @@ function planner(root, inventory, exit) {
     const t = totals(inventory);
     if (step && route)
       estimate = ask("estimate", {
+        intensity,
         index: route.index,
         key: route.key,
         bag: inventory.bag,
@@ -733,6 +734,8 @@ function planner(root, inventory, exit) {
           speed,
           intensity,
           ask: askStops,
+          forecastSeconds: projection?.arrived ? projection.seconds : null,
+          forecastEnergy: projection?.arrived ? projection.energy : null,
         });
         if (reply.started) return exit(true);
         error(reply.error || "La simulation n’a pas pu démarrer.");

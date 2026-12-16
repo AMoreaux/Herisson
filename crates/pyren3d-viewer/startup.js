@@ -44,6 +44,7 @@ export async function start(jsUrl, wasmUrl) {
       import("./ux.js"),
       import("./course.js"),
       import("./hud.js"),
+      import("./bilan.js"),
       import("./faune.js"),
     ]);
     const wasm = await bindings.default({ module_or_path: response });

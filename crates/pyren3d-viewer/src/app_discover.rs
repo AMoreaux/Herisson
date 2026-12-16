@@ -67,10 +67,15 @@ pub(super) struct DiscoverState {
     wanted: Option<String>,
     start_node: Option<usize>,
     routes: Vec<Route>,
-    /// Start, profile version, whether a profile was there, the weather's
-    /// grip signature (US-30; 0 when dry) and the Sac's carbohydrates
-    /// (US-28, bits of the grams), and the water extract's version (US-29).
-    routes_key: Option<(Start, u64, bool, u64, u64, u64)>,
+    /// Recompute when the start, profile, weather, whole kit or water data changes.
+    routes_key: Option<(
+        Start,
+        u64,
+        bool,
+        Option<pyren3d_terrain::weather::openmeteo::CellValues>,
+        u64,
+        u64,
+    )>,
     /// US-29: water points within 15 m of each route (`water[i]` for
     /// `routes[i]`); the times and badges never depend on them (v1).
     water: Vec<RouteWater>,
@@ -552,15 +557,13 @@ impl App {
             pyren3d_terrain::weather::MeteoParams::v1(),
             weather.as_ref(),
         );
-        // US-28: the Sac's packed carbohydrates move the « Ravitaillement
-        // nécessaire » badge (times unchanged; an empty Sac changes nothing).
-        let carbs_g = crate::sac::current().carbs_g();
+        let conditions = self.weather.resolved.map(|r| (r.values, r.source));
         let key = (
             self.discover.start.clone(),
             crate::profil::version(),
             profile.is_some(),
-            grip_sig ^ weather.map_or(0, |v| v.t_c.to_bits().rotate_left(7)),
-            carbs_g.to_bits(),
+            weather,
+            crate::sac::version(),
             self.water.version,
         );
         if self.discover.routes_key.as_ref() == Some(&key) {
@@ -578,7 +581,9 @@ impl App {
             Start::Position => net.anchor_point(position),
         };
         // The visitor's profile stays in the page: the estimate runs here.
-        let engine = profile.map(|p| Engine::new(p.athlete(Params::v1())));
+        let engine = profile
+            .as_ref()
+            .map(|p| Engine::new(p.athlete(Params::v1())));
         d.source = if engine.is_some() {
             TimeSource::Profile
         } else {
@@ -605,13 +610,15 @@ impl App {
                     );
                     routes.push(custom);
                 }
-                if let Some(engine) = engine.as_ref() {
-                    pyren3d_terrain::discover::routes::apply_packed_carbs(
+                if let Some(profile) = profile.as_ref() {
+                    pyren3d_terrain::discover::routes::race_times(
                         &net.graph,
                         &mut routes,
-                        engine,
-                        w,
-                        carbs_g,
+                        profile,
+                        &crate::sac::current(),
+                        &crate::sac::materiel(),
+                        conditions,
+                        65,
                     );
                 }
                 routes
