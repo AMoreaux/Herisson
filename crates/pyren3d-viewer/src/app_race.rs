@@ -172,6 +172,7 @@ impl App {
         if let Some(areas) = self.trail_state.areas.as_deref() {
             self.gpu.ensure_land_cover(&self.layout, areas);
         }
+        self.flow_frame();
         self.vegetation_frame(&selected, vp, frame_ms, dt);
         let scene = self.race.as_ref().expect("broadcast");
         self.race_labels(vp, scene);

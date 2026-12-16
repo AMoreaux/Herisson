@@ -184,6 +184,7 @@ struct App {
     refuge_state: RefugeState,
     /// Trees, blocks, scree and névés (US-21).
     fauna: app_fauna::Fauna,
+    waterways: pyren3d_terrain::waterways::Waterways,
     vegetation: VegetationState,
     /// The Trail mode: runner, replay, free run, chase camera (US-22).
     trail: TrailModeState,
@@ -323,6 +324,7 @@ async fn boot() -> Result<(), String> {
     }
     let app = App {
         race: None,
+        waterways: Default::default(),
         fauna: app_fauna::Fauna::new(&layout.projection),
         canvas,
         gpu,
@@ -1092,6 +1094,7 @@ impl App {
                 self.gpu.ensure_land_cover(&self.layout, areas);
             }
         }
+        self.flow_frame();
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         let [east, _, north] = self.trail.feet;

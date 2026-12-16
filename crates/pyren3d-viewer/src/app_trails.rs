@@ -45,6 +45,7 @@ pub(super) struct TrailState {
     /// with the trails (US-21, decision 29). Shared: US-21 reads them for
     /// its exclusions and névés, US-22 for the shore and the glaciers.
     pub areas: Option<Rc<OsmAreas>>,
+    pub channels: OsmAreas,
 }
 
 impl TrailState {
@@ -64,6 +65,7 @@ impl TrailState {
             hover_view: Mat4::IDENTITY,
             ui_dirty: true,
             areas: None,
+            channels: OsmAreas::default(),
         }
     }
 
@@ -83,8 +85,14 @@ impl App {
             }
             self.trail_state.ui_dirty = true;
         }
-        if let Some(Ok(extract)) = trails::take_areas() {
+        if let Some(Ok(mut extract)) = trails::take_areas() {
             self.trail_state.areas = Some(Rc::new(extract.project(&self.layout.projection)));
+            // Keep gameplay on the complete extract. Only the renderer needs a
+            // second mask for water=river and water=sink (e.g. Aiguallut).
+            extract.polygons.retain(|p| p.flowing);
+            extract.roads.clear();
+            self.trail_state.channels = extract.project(&self.layout.projection);
+            self.waterways.invalidate();
         }
         for action in trails::take_actions() {
             self.apply_trail_action(action);

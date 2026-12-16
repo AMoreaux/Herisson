@@ -45,6 +45,8 @@ struct Frame {
     // w: 0 no mask, 1 water, 2 route, 3 nearby trails, 4 local wear only.
     lake: vec4<f32>,
     swimmer: vec4<f32>,
+    rivers: vec4<f32>,
+    currents: vec4<f32>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -62,6 +64,8 @@ var shadow_sampler: sampler_comparison;
 var lake_mask: texture_2d<f32>;
 @group(0) @binding(4)
 var land_cover: texture_2d<f32>;
+@group(0) @binding(5) var river_atlas: texture_2d<f32>;
+@group(0) @binding(6) var current_map: texture_2d<f32>;
 
 fn cretes() -> bool {
     return frame.sun_dir.w >= 1.0;
@@ -582,6 +586,63 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     return ground;
 }
 
+// Advect two overlapping samples, resetting each one only while invisible.
+// This keeps streaks moving downstream even around bends without stretching.
+fn flow_noise(p: vec2<f32>, dir: vec2<f32>, t: f32) -> f32 {
+    let a = fract(t);
+    let b = fract(t+0.5);
+    return mix(ridge_noise(p-dir*a),ridge_noise(p-dir*b),abs(2.*a-1.));
+}
+
+fn flowing_water(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>) -> vec3<f32> {
+    if frame.rivers.w==0. {return base;}
+    let p=world.xz;
+    let uv=(p-frame.rivers.xy)*frame.rivers.z;
+    let far=textureSampleLevel(river_atlas,ortho_sampler,uv,0.).r;
+    let dist=distance(world,frame.camera_pos.xyz);
+    let near=(1.-smoothstep(120.,188.,dist))*frame.currents.w;
+    var current=vec4<f32>(0.);
+    if near>0. {
+        current=textureSampleLevel(current_map,ortho_sampler,(p-frame.currents.xy)*frame.currents.z,0.);
+    }
+    let coverage=mix(far,max(current.r,current.a),near);
+    if coverage<0.008 {return base;}
+    let slope=1.-abs(n.y);
+    let rapids=max(0.68*current.a,smoothstep(0.012,0.19,slope));
+    let dir=normalize(current.gb*255.-vec2<f32>(127.99));
+    let time=frame.cover.w*0.85;
+    let speed=0.76+0.68*rapids;
+    let grain=ridge_noise(p*1.8);
+    let bank=ridge_noise(p*0.49)+0.4*grain;
+    var ripples=0.;
+    var foam=0.;
+    if current.r>0. {
+        ripples=flow_noise(p*1.55,dir*2.7*speed,time);
+        let chop=flow_noise(p*4.6,dir*5.2*speed,time*1.7);
+        let shoal=1.-smoothstep(0.48,1.,current.r);
+        foam=smoothstep(0.54,1.,0.32+0.35*ripples+0.27*chop+0.39*rapids+0.14*shoal);
+    }
+    let from_eye=normalize(world-frame.camera_pos.xyz);
+    let reflection=reflect(from_eye,normalize(n+vec3<f32>(ripples*0.08,0.,grain*0.06)));
+    let fresnel=0.07+0.32*pow(1.-clamp(abs(dot(n,from_eye)),0.,1.),3.);
+    let shallows=0.18+0.34*(1.-coverage)+0.24*rapids+0.15*ripples+0.12*grain;
+    let bed=mix(vec3<f32>(0.008,0.105,0.145),vec3<f32>(0.06,0.54,0.52),shallows);
+    let water=mix(bed,vec3<f32>(0.88,0.98,1.),foam);
+    let photo=water*(frame.ambient.rgb+0.55*frame.sun_light.rgb);
+    let surface=mix(select(photo,ridge_tone(water),cretes()),haze_color(reflection),fresnel);
+    let wet=smoothstep(0.02,0.38,coverage+0.13*bank);
+    // On wide OSM outlines, reduce the current on steep banks. Do not
+    // suppress the core of a stream, even on a very steep downstream face.
+    let margin=1.-smoothstep(0.85,1.,current.r);
+    let cross_grade=abs(dot(n.xz,vec2<f32>(dir.y,-dir.x)));
+    let bank_rock=margin*max(smoothstep(0.12,0.52,cross_grade),smoothstep(0.07,0.22,slope));
+    let mineral=vec3<f32>(0.14,0.16,0.17)*(1.+0.42*grain+0.27*bank);
+    let stones=select(mineral*(frame.ambient.rgb+0.45*frame.sun_light.rgb),ridge_tone(mineral),cretes());
+    let shore=mix(base,stones,near*wet*max(bank_rock,0.62+0.36*current.a));
+    let edge=smoothstep(0.37,0.62,current.r+0.23*bank+0.13*current.a-0.64*bank_rock);
+    return mix(shore,surface,mix(far,edge,near));
+}
+
 // Same relative stroke for the summit circle and the small walking target.
 fn selection_ring(point: vec2<f32>) -> f32 {
     let radius = frame.pad0.z;
@@ -592,7 +653,8 @@ fn selection_ring(point: vec2<f32>) -> f32 {
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if cretes() {
-        let color = ridge_terrain(in.world,normalize(in.normal));
+        let normal=normalize(in.normal);
+        let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal);
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
         let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
@@ -740,6 +802,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         }
     }
 
+    lit = flowing_water(lit,in.world,normalize(in.normal));
     let ring = selection_ring(in.world.xz);
     lit = mix(lit, vec3<f32>(1.0, 0.478, 0.239), clamp(ring, 0.0, 0.85));
 

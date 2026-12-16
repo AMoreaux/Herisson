@@ -63,6 +63,8 @@ for (const file of [
   "chrono.js",
   "course.js",
   "assets/trails.geojson",
+  "assets/waterways.json",
+  "water-audio.js",
   "assets/relief.webp",
   "assets/atlas.webp",
 ]) {

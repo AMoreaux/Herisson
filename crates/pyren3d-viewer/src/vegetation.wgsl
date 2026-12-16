@@ -99,7 +99,12 @@ fn vs_veg(in: VegIn) -> VegOut {
     fade_out = fade_out * smoothstep(VEG_NEAR_FROM, VEG_NEAR_TO, d);
     // Thinning by height above ground (whole instances, stable).
     let thin = in.inst_b.z >= veg.params.x;
-    if (thin || fade_in <= 0.0 || fade_out <= 0.0) {
+    var in_stream = false;
+    if frame.currents.w>0. && d<185. && (kind==0 || kind==1 || kind==5 || kind==6) {
+        let uv=(base.xz-frame.currents.xy)*frame.currents.z;
+        in_stream=textureLoad(current_map,vec2<i32>(uv*vec2<f32>(textureDimensions(current_map))),0).r>0.36;
+    }
+    if (thin || in_stream || fade_in <= 0.0 || fade_out <= 0.0) {
         out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         out.fade = vec2<f32>(0.0);
         return out;

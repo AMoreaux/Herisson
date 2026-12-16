@@ -33,6 +33,8 @@ thread_local! {
     static CARD_HTML: RefCell<Option<String>> = const { RefCell::new(None) };
     static INFO_JSON: RefCell<String> = RefCell::new(String::from("{\"loaded\":false}"));
     /// OSM water, glacier, scree, rock, forest and roads (US-21, decision 29).
+    static FLOW: RefCell<Option<pyren3d_terrain::waterways::Extract>> = const { RefCell::new(None) };
+    static FLOW_CREDIT: Cell<bool> = const { Cell::new(false) };
     static AREAS: RefCell<Option<Result<OsmAreasExtract, String>>> = const { RefCell::new(None) };
     /// The OSM credit shows for the trails or for the vegetation layer.
     static TRAILS_CREDIT: Cell<bool> = const { Cell::new(false) };
@@ -145,6 +147,16 @@ pub fn wire(document: &web_sys::Document) {
 /// the same batch, under the same credit (decision 29); a failure there
 /// leaves the trails alone.
 pub fn load() {
+    // Independent of the trail fetch so a missing extract never delays navigation.
+    wasm_bindgen_futures::spawn_local(async {
+        let water = fetch_text("assets/waterways.json")
+            .await
+            .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()));
+        match water {
+            Ok(extract) => FLOW.with(|slot| *slot.borrow_mut() = Some(extract)),
+            Err(e) => web_sys::console::warn_1(&format!("cours d’eau indisponibles : {e}").into()),
+        }
+    });
     wasm_bindgen_futures::spawn_local(async {
         let (trails, areas) =
             futures_util::future::join(fetch_text(TRAILS_URL), fetch_text(OSM_AREAS_URL)).await;
@@ -163,6 +175,15 @@ pub fn load() {
         }
         AREAS.with(|slot| *slot.borrow_mut() = Some(areas));
     });
+}
+
+pub fn take_flow() -> Option<pyren3d_terrain::waterways::Extract> {
+    let extract = FLOW.with(|slot| slot.borrow_mut().take());
+    if extract.is_some() {
+        FLOW_CREDIT.with(|c| c.set(true));
+        paint_osm_credit();
+    }
+    extract
 }
 
 pub(crate) async fn fetch_text(url: &str) -> Result<String, String> {
@@ -271,7 +292,9 @@ pub fn set_vegetation_credit(on: bool) {
 }
 
 fn paint_osm_credit() {
-    let credit = TRAILS_CREDIT.with(Cell::get) || VEGETATION_CREDIT.with(Cell::get);
+    let credit = FLOW_CREDIT.with(Cell::get)
+        || TRAILS_CREDIT.with(Cell::get)
+        || VEGETATION_CREDIT.with(Cell::get);
     if let Some(line) = element("credit-osm") {
         set_hidden(&line, !credit);
     }

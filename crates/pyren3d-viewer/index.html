@@ -79,6 +79,7 @@
     <link data-trunk rel="copy-file" href="hud.js" />
     <link data-trunk rel="copy-file" href="bilan.js" />
     <link data-trunk rel="copy-file" href="faune.js" />
+    <link data-trunk rel="copy-file" href="water-audio.js" />
     <link data-trunk rel="css" href="faune.css" />
     <link rel="stylesheet" href="hud.css" />
     <link data-trunk rel="css" href="home.css" />
@@ -315,7 +316,7 @@
     <div id="sac-dialog" hidden lang="fr"></div>
     <div id="service-banner" hidden lang="fr" role="status"></div>
     <div id="toasts" lang="fr" aria-live="polite"></div>
-    <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Style visuel et qualité graphique"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
+    <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Style visuel, qualité graphique et son de l’eau"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
     <aside id="reglages-drawer" lang="fr" aria-labelledby="reglages-title" hidden>
       <div class="rg-head">
         <h2 id="reglages-title" class="rg-title">Préférences</h2>
@@ -346,6 +347,10 @@
             </label>
           </fieldset>
         </div>
+        <label class="water-volume" for="water-volume">Son des cours d’eau
+          <output for="water-volume"></output>
+          <input id="water-volume" type="range" min="0" max="100" step="1" value="45">
+        </label>
       </div>
     </aside>
     <button id="weather-toggle" type="button" lang="fr" popovertarget="explore-weather">
