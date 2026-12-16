@@ -7,8 +7,7 @@ body.course-mode #profil-dialog {
 #course-open:not([hidden]) {
   position: fixed;
   top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: calc(50% + 6px);
   z-index: 20;
   display: flex;
   align-items: center;

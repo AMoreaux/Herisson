@@ -311,7 +311,6 @@ const markup = () => `
   </div></section>
   <div class="rh-clock rh-glass">
   ${press("pause", icon("pause"), 'id="rh-pause" aria-label="Pause" title="Pause · Espace"')}
-  ${press("vol", icon("back") + "Vol", 'class="rh-discovery" title="Retour en vol · R"')}
   <time id="rh-timer"></time>
   ${press("speed", '<b id="rh-mult"></b>' + icon("arrow"), 'id="rh-speed" aria-controls="rh-speeds" aria-expanded="false" aria-label="Vitesse de simulation"')}
   ${press("end", icon("stop"), 'title="Terminer la sortie · X" aria-label="Terminer la sortie"')}
@@ -386,7 +385,6 @@ const markup = () => `
   ${press("search", "Rechercher un lieu · /")}
 
   ${press("rejeu", "Rejouer une trace", 'id="rh-replay"')}
-  ${press("vol", "Retour en vol · R", 'class="rh-course"')}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
   </div>
   <aside class="rh-glass" id="rh-runner" hidden aria-label="Fiche athlète">
@@ -607,7 +605,7 @@ function init() {
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     ${press("stop-walk", icon("pin") + '<span id="rh-walk-left"></span>' + icon("close"), 'id="rh-stop-walk" class="rh-discovery" hidden title="Arrêter le déplacement · Échap" aria-keyshortcuts="Escape"')}
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
-    <div id="rh-keys">Clic pour suivre les sentiers · Glisser pour regarder · Maj pour accélérer · R Survol</div>`;
+    <div id="rh-keys">Clic pour suivre les sentiers · Glisser pour regarder · Maj pour accélérer · R Carte</div>`;
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
     if (menu) panel();
@@ -932,7 +930,6 @@ function init() {
       case "snap":
       case "reset":
       case "rejeu":
-      case "vol":
       case "last":
         control(action);
         break;

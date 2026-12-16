@@ -506,6 +506,8 @@ body.rh-live #mp-panel {
 body.rh-live #mp-duo:not([hidden]) { top: 96px; }
 body.rh-live:has(#mp-duo:not([hidden])) #trail-pill { top: 165px !important; }
 @media (max-width: 1200px) {
+  body.rh-live #mp-duo:not([hidden]) { top: 128px; }
+  body.rh-live:has(#mp-duo:not([hidden])) #trail-pill { top: 197px !important; }
   body:has(#mp-panel:not([hidden])) #mp-duo:not([hidden]) { left: 390px; transform: none; }
 }
 body:has(#mp-panel:not([hidden])) #welcome-card { visibility: hidden; }

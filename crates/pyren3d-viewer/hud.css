@@ -74,7 +74,6 @@
 body.rh-live
   :is(
     #trail-dock,
-    #mode-switch,
     #profil-pill,
     #mp-toggle,
     #traces-toggle,
@@ -216,8 +215,8 @@ body.rh-live
 #race-hud .rh-clock {
   left: 50%;
   transform: translateX(-50%);
-  top: var(--edge);
-  padding: 7px;
+  top: 16px;
+  padding: 3px 6px;
   gap: 4px;
 }
 #race-hud .rh-clock button {
@@ -301,7 +300,7 @@ body.rh-live
 #rh-route-info .rh-between { margin-top: 6px; }
 #race-hud #rh-prepare { margin-top: 9px; width: 100%; font-size: 13px; }
 #rh-route > svg:first-child { color: var(--rh-orange); }
-.rh-weather { top: var(--edge); right: var(--edge); }
+.rh-weather { top: 16px; right: var(--view-switch-side); }
 .rh-weather #rh-conditions { top: calc(100% + 8px); right: 0; display: block; width: 232px; }
 #rh-temp { font-size: 15px; }
 #rh-hour, #rh-covered { border-left: 1px solid #ffffff36; padding-left: 9px; }
@@ -719,7 +718,7 @@ body.rh-live
 #race-hud #rh-near button {
   top: calc(var(--edge) + 60px);
   left: var(--edge);
-  max-width: 300px;
+  max-width: min(300px, 50vw - 160px);
   padding: 10px 12px;
   color: #a8ddff;
   font-size: 13px;
@@ -1066,9 +1065,6 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   #rh-options {
     bottom: 210px;
   }
-  #race-hud .rh-clock {
-    top: 12px;
-  }
   #rh-hour { display: none; }
 }
 @media (max-height: 760px) {
@@ -1409,9 +1405,13 @@ body.rh-live:has(#summit-search:focus-within) .rh-route { visibility: hidden; }
   #race-hud .rh-modes button { padding-inline: 7px; }
   #race-hud #rh-stats #rh-covered { display: none; }
 }
+@media (max-width: 1200px) {
+  #race-hud .rh-clock {
+    top: var(--view-switch-below);
+  }
+  body.rh-live #trail-pill { --clock-offset: 50px; }
+}
 @media (max-width: 860px) {
-  body.rh-live #trail-pill { --clock-offset: 60px; }
-  #race-hud .rh-clock { top: calc(var(--edge) + 60px); }
   #race-hud .rh-route:has([aria-expanded=true]) ~ .rh-clock { visibility: hidden; }
   #race-hud .rh-effort { width: 285px; }
   #race-hud:not([data-view="race"]) .rh-stats { bottom: calc(var(--bottom) + 130px); }
@@ -1447,8 +1447,8 @@ body[data-habillage="cretes"] #race-hud[data-view="discovery"] #rh-scenery {
 }
 body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden]) #rh-scenery[aria-expanded="false"]) {
   #race-hud[data-view="discovery"] #rh-scenery {
-    top: var(--edge);
-    right: var(--edge);
+    top: 18px;
+    right: var(--view-switch-side);
     bottom: auto;
     left: auto;
     transform: none;

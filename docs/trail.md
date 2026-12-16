@@ -35,7 +35,10 @@ Desktop only (decision 27): no touch, no mobile layout.
 
 ## Entering, leaving, switching
 
-- Press 1 for Vol or 2 for Trail. R and G toggle the view.
+- On desktop, the same Carte / Trail switch stays at the top right in
+  both views, including Découverte with its controls collapsed. Press 1
+  for Carte (free flight) or 2 for Trail. R and G toggle the view.
+  Leaving a running course still requires confirmation.
 - « Rejouer » ▶ on every row of the Traces panel and in the track card opens
   the Rejeu of that track, shows it if it was hidden and starts playing at
   the end of the transition, from the profile cursor if it was being hovered.

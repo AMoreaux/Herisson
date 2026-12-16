@@ -3,21 +3,12 @@
 
 #sun-time {
   position: fixed;
-  /* Centred on the 48 px compass (top 16 px), 8 px left of #nav-tools. */
-  top: 24px;
+  /* Centre the 32 px pill on the 48 px compass. */
+  top: calc(var(--view-switch-below) + 8px);
   right: 72px;
   z-index: 5;
   font-family: Inter, "Segoe UI", sans-serif;
-  transition: right 160ms ease;
 }
-
-/* Out of the way of a card on the right, with #nav-tools. */
-body:has(#fiche:not([hidden])) #sun-time,
-body:has(#track-card:not([hidden])) #sun-time,
-body:has(#trail-card:not([hidden])) #sun-time {
-  right: 440px;
-}
-
 
 #sun-pill {
   box-sizing: border-box;
@@ -50,8 +41,6 @@ body:has(#trail-card:not([hidden])) #sun-time {
 
 #sun-popover {
   position: absolute;
-  /* 72 px from the top: 8 px below the compass (bottom 64 px), and its right
-     edge 8 px left of the compass column, so the two never touch. */
   top: 48px;
   right: 0;
   box-sizing: border-box;

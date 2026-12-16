@@ -9,7 +9,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 #home-return {
   position: fixed;
   top: 16px;
-  right: calc(50% + 118px);
+  right: calc(50% + 6px);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -292,7 +292,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   #home .hm-brief .hm-share { margin: 6px 0; }
 }
 @media (min-width: 760px) and (max-width: 1180px) {
-  body:has(#home-return:not([hidden])) #summit-search { width: calc(50% - 255px); }
+  body:has(#home-return:not([hidden])) #summit-search { width: min(340px, 50% - 148px); }
 }
 @media (max-width: 970px) {
   #home {
