@@ -21,8 +21,8 @@ export function identityMarkup(sex) {
     </fieldset>`;
 }
 
-export function portrait({ portrait, sex }) {
-  return portrait || sex || "female";
+export function portrait({ sex }) {
+  return sex === "male" ? "male" : "female";
 }
 
 function writeDraft(input, value) {
@@ -39,7 +39,7 @@ function identity(root, avatar) {
   preview(avatar.appearance);
   function change() {
     const sex = box.querySelector('input[name="sex"]:checked').value || null;
-    const appearance = { ...avatar.appearance, sex };
+    const appearance = { sex };
     preview(appearance);
     writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim(), appearance });
   }

@@ -21,12 +21,12 @@ test("heart zone edits never cross other handles or the maximum", () => {
   }
 });
 
-test("the optional declaration never overrides a chosen portrait", () => {
+test("only the optional declaration sets the portrait, even for legacy profiles", () => {
   assert.equal(portrait({}), "female");
   assert.equal(portrait({ sex: "male" }), "male");
   assert.equal(portrait({ sex: "female", runner: "male" }), "female");
-  assert.equal(portrait({ sex: "male", portrait: "female" }), "female");
-  assert.equal(portrait({ portrait: "male", runner: "female" }), "male");
+  assert.equal(portrait({ sex: "male", portrait: "female" }), "male");
+  assert.equal(portrait({ portrait: "male", runner: "female" }), "female");
 });
 
 test("the athlete sheet keeps the alias and optional sex without avatar controls", () => {
