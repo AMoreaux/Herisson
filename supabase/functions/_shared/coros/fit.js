@@ -46,7 +46,10 @@ function* points(bytes, metadata, timed = false) {
           const key = bytes[pos++],
             width = bytes[pos++],
             type = bytes[pos++] & 31;
-          if (!i && (global === 20 || (global === 18 && [5, 6, 7, 9, 22, 23].includes(key)) || key === 253))
+          if (
+            !i &&
+            (global === 20 || (global === 18 && [5, 6, 7, 8, 9, 22, 23].includes(key)) || key === 253)
+          )
             fields.push({ key, width, offset: size, type });
           size += width;
         }
@@ -98,7 +101,13 @@ function* points(bytes, metadata, timed = false) {
   if (pos !== end) throw Error("FIT invalide");
   if (timed && sessions === 1) {
     const stats = finishStats(session[9] / 100, session[22], moving, session[7] / 1000);
-    if (stats) metadata.finish = stats;
+    if (stats) {
+      // Timer-off intervals can be smaller than total stationary time.
+      const off = (session[7] - session[8]) / 1000;
+      if (session[8] > 0 && off >= 600 && off <= stats.elapsed - stats.moving + 5)
+        stats.timerOff = Math.round(off);
+      metadata.finish = stats;
+    }
   }
 }
 

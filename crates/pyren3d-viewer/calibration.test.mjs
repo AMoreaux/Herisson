@@ -301,6 +301,7 @@ test("Strava totals require the timing option and include stopped time", async (
             id: 1,
             type: "Run",
             moving_time: 900,
+            workout_type: 1,
             elapsed_time: 980,
             distance: 1800,
             total_elevation_gain: 180,
@@ -313,11 +314,58 @@ test("Strava totals require the timing option and include stopped time", async (
           altitude: data((i) => 1000 + i),
           heartrate: data(() => 151),
         };
-  assert.equal((await collectStrava(get, true, signal, true)).outings[0].finish, undefined);
+  const untimed = (await collectStrava(get, true, signal, true)).outings[0];
+  assert.equal(untimed.finish, undefined);
+  assert.equal(untimed.kind, undefined);
+  assert.equal((await collectStrava(get, true, signal, true, true)).outings[0].kind, "race");
+  for (const [workout_type, expected] of [
+    [2, "training"],
+    [3, "training"],
+    [0, undefined],
+    [11, undefined],
+  ]) {
+    const read = async (path) =>
+      path.startsWith("/athlete/") ? [{ ...(await get(path))[0], workout_type }] : get(path);
+    assert.equal((await collectStrava(read, true, signal, true, true)).outings[0].kind, expected);
+  }
   assert.deepEqual((await collectStrava(get, true, signal, true, true)).outings[0].finish, {
     m: 1800,
     up: 180,
     moving: 900,
     elapsed: 980,
   });
+});
+
+test("deduplication keeps the watch times and Strava tag in either order", () => {
+  const coros = {
+    source: "COROS",
+    start,
+    segments: [{ t: start }],
+    finish: { m: 10000, moving: 3500, elapsed: 5100 },
+  };
+  const strava = { ...coros, kind: "race", source: "Strava", finish: { ...coros.finish, moving: 5100 } };
+  for (const order of [
+    [coros, strava],
+    [strava, coros],
+  ]) {
+    const dist = distinctOutings(order);
+    assert.equal(dist.length, 1);
+    assert.equal(dist[0].kind, "race");
+    assert.equal(dist[0].finish.moving, 3500);
+  }
+  assert.equal(
+    distinctOutings([coros, { ...strava, finish: { ...strava.finish, m: 2000 } }])[0].kind,
+    undefined,
+  );
+  assert.equal(coros.kind, undefined);
+});
+
+test("COROS retains a long timer interruption only with explicit timing consent", () => {
+  const fields = Buffer.alloc(37);
+  fields.set([65, 0, 0, 18, 0, 6, 5, 1, 0, 6, 1, 0, 7, 4, 134, 8, 4, 134, 9, 4, 134, 22, 2, 132, 1, 1, 3]);
+  fields.writeUInt32LE(1500000, 27);
+  fields.writeUInt32LE(900000, 31);
+  const fit = activityFit(Buffer.concat([fields.subarray(0, 35), Buffer.from([32, 191, 2, 0, 180, 0])]));
+  assert.equal(fitOuting(fit).finish, undefined);
+  assert.equal(fitOuting(fit, true).finish.timerOff, 600);
 });
