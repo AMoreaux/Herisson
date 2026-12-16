@@ -241,23 +241,21 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   min-height: 0;
 }
 .hm-brief section {
-  background: #fbf9f6;
-  color: #101622;
+  background: #091829;
+  color: white;
   padding: clamp(20px, 2.1vw, 36px);
   overflow: auto;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
 }
-#home .hm-back { color: #485b71; margin-bottom: 5vh; }
-.hm-brief .hm-kicker { color: #a63d0a; }
+#home .hm-back { color: var(--mist); margin-bottom: 5vh; }
 #home .hm-brief h1 { font-size: var(--panel-title); margin: 12px 0; }
-.hm-brief p { margin: 0 0 10px; color: #476078; }
+.hm-brief p { margin: 0 0 10px; color: var(--mist); }
 .hm-brief .hm-stats { font-size: 17px; gap: .7em; }
-.hm-brief section small { display: block; color: #47596b; margin-block: 12px; }
-#home .hm-brief button:hover, #home .hm-back:hover { color: #a63d0a; }
+.hm-brief section small { display: block; color: var(--mist); margin-block: 12px; }
 #home .hm-brief .hm-primary { font-size: 17px; margin-top: auto; width: 100%; padding: 17px 10px; }
-#home .hm-brief .hm-share { font-size: 16px; }
+#home .hm-brief .hm-share { font-size: 15px; color: #ffac76; }
 .hm-relief { position: relative; overflow: hidden; background: #283747; }
 .hm-relief .race-map { width: 100%; height: 100%; touch-action: none; }
 .hm-relief .race-chart { position: absolute; bottom: 26px; left: 3%; height: 17%; width: 94%; background: #06121eef; border-radius: 12px; }
@@ -454,22 +452,25 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 
 /* The four illustrations are decorative. The graph is drawn from the DEM. */
 #home.hm-itineraries::before {
+  position: absolute;
   background: linear-gradient(transparent 25%,#091829) top / 100% 34vw no-repeat, url("assets/cretes-panorama.webp") center top / 100% auto no-repeat #091829;
-  height: 100%;
+  height: max(100%, 34vw);
 }
+#home.hm-itineraries { background: #091829; }
 .hm-gallery {
   max-width: 1800px;
   margin: auto;
-  padding: clamp(24px, 7vh, 100px) var(--side) 24px;
+  padding: clamp(18px, 3.2vh, 48px) var(--side) 24px;
 }
-.hm-gallery-title, .hm-gallery-more {
+.hm-gallery-title {
   display: flex;
+  margin-bottom: clamp(16px, 2.6vh, 32px);
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
 }
-.hm-gallery-title { margin-bottom: clamp(20px, 4.5vh, 56px); }
+#home .hm-gallery-title button { color: var(--mist); font-size: 14px; min-height: 44px; margin-left: auto; }
 #home .hm-gallery h1 { font-size: clamp(28px, 3vw, 48px); margin: 0; text-shadow: 0 2px 12px #081529b0; }
 #home .hm-gallery-title a { font-size: 15px; color: #ffac76; min-height: 44px; gap: 6px; background: #071629e6; border-radius: 9px; padding: 0 15px; }
 .hm-cards {
@@ -485,8 +486,8 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   align-items: stretch;
   justify-content: flex-end;
   gap: 4px;
-  height: clamp(350px, min(34vw, 64vh), 650px);
-  padding: clamp(14px, 1.65vw, 30px);
+  height: clamp(262px, min(24vw, 39vh), 420px);
+  padding: clamp(14px, 1.35vw, 24px);
   border-radius: 16px;
   border: 1px solid #d5eaff35;
   background: #0a1c30;
@@ -494,7 +495,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 }
 #home .hm-card:is(:hover, :focus-visible) { color: white; border-color: var(--orange); }
 .hm-card img, .hm-card::before { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hm-card img { object-fit: cover; z-index: -2; }
+.hm-card img { object-fit: cover; object-position: center 26%; z-index: -2; }
 .hm-card::before {
   content: "";
   background: linear-gradient(transparent 35%, #06152830 47%, #061529ed 78%, #09192d);
@@ -504,7 +505,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   .hm-card img { transition: transform .42s ease; }
   .hm-card:is(:hover,:focus-visible) img { transform: scale(1.035); }
 }
-.hm-card strong { font-size: clamp(18px, 1.57vw, 28px); font-weight: 600; line-height: 1.1; letter-spacing: -.035em; }
+.hm-card strong { font-size: clamp(18px, 1.48vw, 24px); font-weight: 600; line-height: 1.1; letter-spacing: -.035em; }
 .hm-today-tag {
   position: absolute;
   top: 16px;
@@ -519,14 +520,12 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   font-size: 13px;
   font-weight: 600;
 }
-.hm-spark { width: 100%; height: clamp(48px, 7vh, 82px); margin-top: 8px; }
-.hm-gallery-more { justify-content: flex-end; gap: 24px; margin-top: 14px; color: var(--mist); font-size: 14px; }
-#home .hm-gallery-more > * { min-height: 44px; }
+.hm-spark { width: 100%; height: clamp(42px, 6vh, 62px); margin-top: 8px; }
 @media(max-width:970px) {
   #home.hm-itineraries::before { background-size: 100% 280px, max(100%, 840px) auto; }
   .hm-gallery { padding-top: 22px; }
   .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #home .hm-card { height: clamp(238px, 62vw, 440px); border-radius: 12px; }
+  #home .hm-card { height: clamp(193px, 50vw, 290px); border-radius: 12px; }
 }
 @media(max-width:540px) {
   #home .hm-card { padding: 12px 10px 6px; font-size: 12px; }
@@ -539,4 +538,53 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 @media(max-width:355px) {
   #home .hm-card { padding-inline: 8px; font-size: 11px; }
   .hm-card strong { font-size: 15px; }
+}
+
+.hm-catalogue { margin-top: 16px; padding-top: 14px; font-size: 14px; }
+.hm-filters { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+#home .hm-filters h2 { font-size: 21px; font-weight: 600; margin: 0 auto 0 0; letter-spacing: -.025em; }
+.hm-filters h2 span { color: var(--mist); margin-left: 6px; font-size: 14px; font-weight: 500; }
+.hm-filters :is(input, select), .hm-weather {
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  font: inherit;
+  color: inherit;
+  border: 1px solid #c9e6f942;
+  background: #10243a;
+  border-radius: 9px;
+  color-scheme: dark;
+}
+.hm-filters input { width: clamp(180px, 19vw, 335px); }
+.hm-filters input::placeholder { color: #b6cadd; }
+.hm-filters select { max-width: 235px; }
+.hm-weather { display: block; color: white; margin-top: 6px; width: 100%; }
+.hm-brief label { width: 100%; margin-top: 18px; }
+.hm-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 3vw; }
+#home .hm-results a {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto auto;
+  border-top: 1px solid #c9e6f929;
+  padding: 14px 0;
+  line-height: 1.45;
+}
+.hm-results strong { font-size: 16px; font-weight: 600; }
+.hm-results small { display: block; color: #b5cde3; font-size: 13px; font-weight: 400; }
+.hm-results .hm-measures { text-align: right; font-variant-numeric: tabular-nums; }
+.hm-results .hm-place { display: grid; place-items: center; width: 32px; height: 36px; color: #ffa56e; }
+.hm-pages { display: flex; justify-content: center; align-items: center; margin: 18px 0; gap: 24px; }
+#home .hm-pages button { justify-content: center; width: 44px; height: 44px; border: 1px solid #c9e6f942; border-radius: 50%; }
+#home .hm-pages button:disabled { opacity: .4; cursor: default; }
+@media (max-width: 970px) {
+  .hm-results { grid-template-columns: minmax(0, 1fr); }
+  .hm-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hm-filters :is(input, select) { width: 100%; max-width: none; }
+  .hm-catalogue { margin-top: 6px; }
+}
+@media (max-width: 540px) {
+  #home .hm-results a { grid-template-columns: minmax(0, 1fr) auto auto; gap: 7px; }
+  .hm-results .hm-place { display: none; }
+  .hm-results small { font-size: 12px; }
+  #home .hm-filters h2 { font-size: 18px; }
+  .hm-filters input, .hm-filters select { padding: 0 7px; font-size: 13px; }
 }

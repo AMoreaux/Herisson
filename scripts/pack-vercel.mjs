@@ -27,6 +27,8 @@ for (const file of [
   "project.js",
   "feedback.js",
   "home.js",
+  "itineraries.js",
+  "assets/itineraries.json",
   "athlete.js",
   "heart-zones.js",
   "assets/athlete-cretes.webp",

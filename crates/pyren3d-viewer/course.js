@@ -241,6 +241,13 @@ export function reserveControl(athlete, reserve) {
     <h3>Vivres dans le sac</h3>`;
 }
 
+// A catalogue link selects one path, independently of filter and estimate order.
+export function selectedRoute(data, selection) {
+  if (!selection || data.start !== selection.start) return;
+  return data.routes.find((r) => !r.custom && r.kind === selection.kind &&
+    (selection.destId ? r.destId === selection.destId : r.dest === selection.dest));
+}
+
 function planner(root, inventory, exit, featured) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
@@ -292,6 +299,7 @@ function planner(root, inventory, exit, featured) {
       error(result.error);
       return;
     }
+    const opening = !data && featured;
     data = result;
     filterData();
     const valid = matches(sorted, tab, query);
@@ -301,14 +309,26 @@ function planner(root, inventory, exit, featured) {
       filters = {};
       filterData();
     }
-    route = custom
-      ? data.routes.find((r) => r.custom)
-      : retained || valid.find((r) => r.key === preferred) ||
-        (!preferred && featured && featured.start === data.start &&
-          valid.find((r) => r.kind === "boucle" && r.dest === featured.dest)) ||
-        valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
-        valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
-        valid[0];
+    if (opening || (featured && !custom && !start && !preferred && !route)) {
+      route = selectedRoute(data, featured);
+      if (route) {
+        step = 1;
+        const scenario = location.hash.split("/")[2];
+        if (modes.includes(scenario) && scenario !== mode) {
+          mode = scenario;
+          setWeather(mode);
+        }
+      } else {
+        error("Ce parcours n’est plus disponible. Choisis un autre tracé.");
+      }
+    } else {
+      route = custom
+        ? data.routes.find((r) => r.custom)
+        : retained || valid.find((r) => r.key === preferred) ||
+          valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
+          valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
+          valid[0];
+    }
     if (!custom) preferred = route?.key;
     preview();
     render();
@@ -1169,10 +1189,10 @@ function wire() {
   open.onclick = () => {
     location.hash = "course/from/";
   };
-  let stop, timer, opened, featured;
+  let stop, timer, opened, featured, activeHash;
   function returnPage() {
     if (location.hash.startsWith("#course/from/")) return "explorer";
-    return featured ? "preparer/" + featured.id : "courses";
+    return "courses";
   }
   function exit(launched, target) {
     clearTimeout(timer);
@@ -1182,13 +1202,13 @@ function wire() {
     root.replaceChildren();
     root.hidden = true;
     document.body.classList.remove("course-mode");
-    if (location.hash === "#course" || location.hash.startsWith("#course/")) {
+    if (location.hash === activeHash) {
       location.replace("#" + (target || (launched ? "explorer" : returnPage())));
     }
     featured = null;
   }
   function backLabel() {
-    return location.hash.startsWith("#course/from/") ? "Exploration" : featured ? "Fiche parcours" : "Itinéraire";
+    return location.hash.startsWith("#course/from/") ? "Exploration" : "Itinéraires";
   }
   function init() {
     if (root.hidden) return;
@@ -1217,7 +1237,11 @@ function wire() {
       if (!root.hidden) exit(false);
       return;
     }
-    if (!root.hidden) return;
+    if (!root.hidden) {
+      if (location.hash === activeHash) return;
+      exit(false);
+    }
+    activeHash = location.hash;
     featured = document.getElementById("home")?.featured;
     document.body.classList.add("course-mode");
     opened = performance.now();

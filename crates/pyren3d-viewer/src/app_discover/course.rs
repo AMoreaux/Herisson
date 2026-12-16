@@ -504,6 +504,7 @@ impl App {
             let gear=d.gear.get(index);
             let refs=d.refuges.get(index);
             json!({"index":index,"key":route_key(r),"name":r.name,"dest":r.dest_name,"custom":r.id==usize::MAX,
+            "destId":net.places[net.destinations[r.dest].place].id,
             "kind":r.kind.key(),"type":r.kind.label(),"target":r.dest_kind.key(),
             "m":r.distance_m.round(),"up":r.ascent_m.round(),"down":r.descent_m.round(),"max":r.max_altitude_m.round(),
             "seconds":r.time.seconds.round(),"source":r.time.source.key(),"grade":r.difficulty.grade().unwrap_or("NC"),

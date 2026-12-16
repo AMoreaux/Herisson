@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { courses, navigation, destination, shareURL } from "./home.js";
+import { canonicalHash, courses, navigation, destination, shareURL } from "./home.js";
 import { distances } from "./course-map.js";
 
 const { routes, grid } = JSON.parse(readFileSync(new URL("./assets/home-routes.json", import.meta.url)));
@@ -31,7 +31,7 @@ test("mobile never needs the desktop viewer, including shared and legacy links",
   ]) {
     assert.notEqual(destination(hash, true).page, "viewer");
   }
-  assert.deepEqual(destination("#course/paderna", true), { page: "preparer", id: "paderna" });
+  assert.deepEqual(destination("#course/paderna", true), { page: "weather", id: "paderna" });
   assert.equal(destination("#explorer", true).page, "explorer");
 });
 
@@ -54,14 +54,14 @@ test("preserves viewer entry points and authentication returns on desktop", () =
 
 test("only the chosen route is shared, with no sign-in tokens or settings", () => {
   const loc = new URL("https://example.org/app/?token_hash=test#access_token=secret");
-  assert.equal(shareURL(loc, routes[0]), "https://example.org/app/#preparer/aneto");
+  assert.equal(shareURL(loc, routes[0]), "https://example.org/app/#course/aneto");
 });
 
 test("every shared loop opens its own preparation on desktop and mobile", () => {
   for (const route of routes) {
     const link = new URL(shareURL(new URL("https://example.org/#accueil"), route));
     for (const mobile of [false, true]) {
-      assert.deepEqual(destination(link.hash, mobile), { page: "preparer", id: route.id });
+      assert.deepEqual(destination(link.hash, mobile), { page: mobile ? "weather" : "viewer", id: route.id });
     }
   }
 });
@@ -71,7 +71,7 @@ test("one navigation entry per section, including legacy shared links", () => {
     assert.equal(destination("#amis",mobile).page, "competitions");
     assert.equal(destination("#competition/abc",mobile).id, "abc");
   }
-  for (const [page, tab] of [["competition","competitions"], ["preparer","courses"], ["explorer","courses"], ["athlete","athlete"]]) {
+  for (const [page, tab] of [["competition","competitions"], ["weather","courses"], ["explorer","courses"], ["athlete","athlete"]]) {
     const header = navigation(page);
     assert.equal(header.match(/aria-current/g).length, 1);
     assert.ok(header.includes('href="#' + tab + '" aria-current'));
@@ -80,7 +80,7 @@ test("one navigation entry per section, including legacy shared links", () => {
   }
 });
 
-test("Itinéraire keeps the URL, promotes only the daily loop and links every card to its own profile", () => {
+test("Itinéraire keeps the URL, promotes only the daily loop and links every card to weather", () => {
   assert.match(navigation("courses"), /href="#courses" aria-current="page".*Itinéraire/);
   const ids = routes.map(r => r.id);
   for (const id of ids) {
@@ -88,8 +88,11 @@ test("Itinéraire keeps the URL, promotes only the daily loop and links every ca
     assert.equal(html.match(/Parcours du jour/g).length, 1);
     assert.equal(html.match(/class="hm-card"/g).length, routes.length);
     assert.ok(html.includes('href="#course/custom"'));
-    assert.equal(html.match(/href="#preparer\/(\w+)"/)[1], id);
+    assert.equal(html.match(/href="#course\/(\w+)" class="hm-card"/)[1], id);
+    assert.match(html, /class="hm-catalogue"/);
+    assert.doesNotMatch(html, /#preparer|Catalogue complet/);
     for (const route of routes) {
+      assert.ok(html.includes('href="#course/' + route.id + '"'));
       const file = "assets/route-" + route.id + ".webp";
       assert.ok(html.includes(file) && html.includes('data-route="' + route.id + '"'));
       assert.equal(readFileSync(new URL(file, import.meta.url)).toString("ascii", 8, 12), "WEBP");
@@ -97,4 +100,18 @@ test("Itinéraire keeps the URL, promotes only the daily loop and links every ca
     assert.deepEqual(routes.map(r => r.id), ids);
   }
   assert.doesNotMatch(courses(routes, true, ids[0], true), /#course\/custom|Dernier bilan/);
+});
+
+test("old preparation links skip the redundant briefing, including the empty link", () => {
+  assert.equal(canonicalHash("#preparer"), "#courses");
+  assert.equal(canonicalHash("#preparer/"), "#courses");
+  for (const mobile of [false, true]) {
+    assert.equal(destination("#preparer", mobile).page, "courses");
+    for (const r of routes) {
+      assert.deepEqual(destination("#preparer/" + r.id, mobile), destination("#course/" + r.id, mobile));
+    }
+  }
+  assert.equal(canonicalHash("#course/custom"), "#course/custom");
+  assert.equal(canonicalHash("#course/from/position"), "#course/from/position");
+  assert.equal(shareURL(new URL("https://example.org/#accueil"), routes[0], "pluie"), "https://example.org/#course/aneto/pluie");
 });
