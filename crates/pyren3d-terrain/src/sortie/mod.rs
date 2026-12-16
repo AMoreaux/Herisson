@@ -34,3 +34,4 @@ mod tests_meteo;
 mod tests_refuges;
 pub mod text;
 pub mod ui;
+pub mod validation;

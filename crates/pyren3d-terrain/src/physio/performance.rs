@@ -85,16 +85,14 @@ impl Realiste {
         let up = (at.slope / 0.20).clamp(0., 1.);
         let down = (-at.slope / 0.18).clamp(0., 1.);
         let technical = ((at.m_tech - 1.) / 0.7).clamp(0., 1.);
-        let elevation = (at.altitude_m / 3000.).clamp(0., 1.);
         let slope = (0.145 * up * b(skills.climb) + 0.13 * down * b(skills.descent))
             * (0.78 + 0.55 * q.legs);
         let poles = if using_poles {
-            0.05 * (up + down) * (1. - 0.8 * q.arms) * b(skills.poles)
+            0.012 * (up + down) * (1. - 0.8 * q.arms) * b(skills.poles)
         } else {
             0.
         };
         let terrain = 0.07 * technical * b(skills.technique);
-        let altitude = 0.05 * elevation * b(skills.altitude);
         let endurance = 0.11 * self.duration_load() * b(skills.endurance);
         let gut = 0.15 * q.gut * (1. - 0.75 * b(skills.digestion));
         let heat = if self
@@ -113,7 +111,7 @@ impl Realiste {
         let recovery = 0.105 * (1. - self.state.souffle) * (1. - 0.75 * b(skills.recovery));
         // Saturate smoothly so stacking specialities cannot erase the
         // physical costs of a steep, hot, technical high-altitude course.
-        let sum = slope + poles + terrain + altitude + endurance - gut - heat - recovery;
+        let sum = slope + poles + terrain + endurance - gut - heat - recovery;
         const MAX: f64 = 0.24;
         MAX * (sum / MAX).tanh()
     }
@@ -198,7 +196,10 @@ impl Realiste {
             // Swinging on the flat costs a little. Tired arms progressively
             // lose leverage. The mass is already included even when stowed.
             let leverage = (1. - 0.8 * q.arms) * (1. + 0.30 * b(skills.poles));
-            l.poles_cost = 0.015 - leverage * (0.095 * up + down * (0.025 + 0.05 * tech));
+            // Poles mainly unload legs. Small economy gain on steep climbs.
+            let steep = (at.slope / 0.48).clamp(0., 1.);
+            l.poles_cost =
+                0.012 * (1. - up) * (1. - down) - leverage * (0.024 * steep + down * 0.008 * tech);
             l.leg_relief = leverage * (0.26 * up + down * (0.20 + 0.18 * tech));
         }
         if mods.swimming {
@@ -302,15 +303,24 @@ impl Realiste {
         let depleted = (0.45 - reserve).max(0.);
         let combined = 0.25 * q.thermal + 0.12 * q.gut + 0.3 * depleted;
         let recover = recover / (1. + combined + 0.25 * q.cardio);
-        let air = air * (1. + combined + 0.5 * (1. - r.vo2max_ratio).clamp(0., 0.35));
-        let legs = f
-            * (1. + combined + 0.20 * technical * q.mental)
-            * (0.50
-                + 0.54 * up * (1. - 0.40 * b(skills.climb))
-                + 0.75 * down * (1. - 0.40 * b(skills.descent))
-                + 0.25 * technical)
-            * (1. - l.leg_relief)
-            * long;
+        let air = air * (1. + combined);
+        // Fast, loaded descents add braking work even with a low oxygen cost.
+        let braking = if at.moving && !self.mods.swimming {
+            down * (r.speed_mps / 4.).clamp(0., 1.25)
+                * (0.36 + 0.12 * technical)
+                * (1. - 0.35 * b(skills.descent))
+                * (1. - l.leg_relief)
+        } else {
+            0.
+        };
+        let legs = braking
+            + f * (1. + combined + 0.20 * technical * q.mental)
+                * (0.50
+                    + 0.54 * up * (1. - 0.40 * b(skills.climb))
+                    + 0.40 * down * (1. - 0.40 * b(skills.descent))
+                    + 0.25 * technical)
+                * (1. - l.leg_relief)
+                * long;
         let arms = if self.mods.swimming {
             1.15 * f
         } else if l.using_poles {
@@ -422,7 +432,12 @@ mod tests {
                 levels.windows(2).all(|p| p[0].1 < p[1].1),
                 "{key}: {levels:?}"
             );
-            assert!(strong.1 > 1.05 * weak.1, "{key}: {levels:?}");
+            if key == "poles" {
+                assert!((1.01..1.04).contains(&(strong.1 / weak.1)));
+                assert!(strong.0 < weak.0 * 0.7);
+            } else {
+                assert!(strong.1 > 1.05 * weak.1, "{key}: {levels:?}");
+            }
             assert!(
                 weak.0 > neutral.0 && neutral.0 > strong.0,
                 "{key} load: {weak:?} {neutral:?} {strong:?}"
@@ -538,6 +553,31 @@ mod tests {
             boost: false,
             pos: [0.; 3],
             moved_m: 2.,
+        }
+    }
+
+    #[test]
+    fn steep_descent_limits_aerobic_demand_but_loads_the_legs() {
+        let trial = |level| {
+            let mut r = runner(false);
+            r.control.set_intensity(level);
+            let mut step = input(-0.2);
+            step.at.m_tech = 1.3;
+            for _ in 0..300 {
+                r.step(step);
+            }
+            let read = r.step(step).readout;
+            assert!(read.descent_capped && r.fatigue.legs > 0.05);
+            [
+                read.speed_mps,
+                read.vo2r,
+                read.hr,
+                r.state.souffle,
+                r.state.carbs_used_g,
+            ]
+        };
+        for (a, b) in trial(65).into_iter().zip(trial(100)) {
+            assert!((a - b).abs() < 1e-7, "{a} != {b}");
         }
     }
 

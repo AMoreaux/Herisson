@@ -18,14 +18,9 @@
 //! * 90 g/h (`plafond_multi_g_h`) in total once the session lasted 2,5 h
 //!   (`seuil_multi_h`), the extra 30 g/h only from glucose + fructose.
 //!
-//! The rate absorbed this frame is [`super::model::Modifiers::carb_intake_g_per_h`],
-//! spared 1 for 1 by the US-25 step, **at most up to the carbohydrate use of
-//! the moment** (`(used − spared).max(0)` in `Engine::advance`): the
-//! glycogen never rises and never exceeds G₀, standing still included.
-//! Documented limit: a single reservoir, 1 for 1, whereas exogenous intake
-//! mostly spares liver glycogen in reality. Without intake the step is the
-//! US-25 one, bit for bit; a deficit empties the stock faster (the only
-//! « bonk » mechanism here).
+//! Absorption feeds the engine's post-absorption pool. Only the share
+//! oxidized on this step offsets carbohydrate demand. Glycogen never rises.
+//! The simulation does not distinguish muscle from liver glycogen.
 //!
 //! Conservation: `eaten = absorbed + pending` (grams in the pool).
 //!

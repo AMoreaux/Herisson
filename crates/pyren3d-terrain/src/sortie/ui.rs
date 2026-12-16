@@ -531,7 +531,7 @@ fn debrief(b: &StoredBilan) -> String {
         ));
     }
     highlights.push(format!(
-        "<span class='{}'>{energy:.0} % de glycogène restant</span>",
+        "<span class='{}'>{energy:.0} % de glycogène restant (estimé)</span>",
         if energy > 25. { "db-ok" } else { "db-stop" }
     ));
     let advice = if a.blocked.is_some() {
@@ -626,10 +626,14 @@ fn strategy(b: &StoredBilan) -> String {
     if climbs.is_empty() {
         climbs.push_str("<li>Aucune montée de 30 m ou plus</li>");
     }
+    let detail = a
+        .dietary_used_g
+        .map(|g| format!(" dont {g:.0} g issus des apports"))
+        .unwrap_or_default();
     format!(
         r#"<section class="db-plan"><table><thead><tr><th>Stratégie</th><th>Prévu</th><th>Réalisé</th></tr></thead><tbody>{rows}</tbody></table>
         <p>Intensité et effort moyens en mouvement · Effort mesuré en % de réserve cardiaque</p>
-        <div class="db-carbs">Glucides <b>{:.0} g ingérés</b> <b>{:.0} g absorbés</b> <b>{:.0} g consommés</b></div>
+        <div class="db-carbs">Glucides <b>{:.0} g ingérés</b> <b>{:.0} g absorbés</b> <b>{:.0} g consommés</b>{detail}</div>
         </section><details class="db-more"><summary>Arrêts et montées · {} d’arrêt</summary>
         <div class="so-cols"><div>Temps par cause, hors pauses du jeu<ul>{stops}</ul></div>
         <div>Vitesse ascensionnelle en mouvement<ul>{climbs}</ul></div></div></details>"#,
@@ -899,12 +903,20 @@ pub fn bilan_markup(
     } else {
         String::new()
     };
+    let validation = if export == Export::Ready {
+        r#"<details class="db-more"><summary>Comparer à une activité réelle</summary><div class="db-plan">
+        <p>Choisissez un GPX horodaté de COROS ou Strava sur ce parcours, dans le même sens. Le fichier reste sur cet appareil.</p>
+        <label class="so-btn db-import">Choisir un fichier GPX<input id="db-watch" type="file" accept=".gpx,application/gpx+xml"></label>
+        <div id="db-comparison" role="status"></div></div></details>"#
+    } else {
+        ""
+    };
     let export_btn = match export {
         Export::Ready => r#"<button type="button" class="so-btn" data-so="export">Exporter le fantôme (GPX)</button>"#.to_string(),
         Export::Gone => format!(r#"<button type="button" class="so-btn" data-so="export" disabled aria-disabled="true" title="{EXPORT_GONE}">Exporter le fantôme (GPX)</button>"#),
     };
     format!(
-        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{wildlife}<details class="db-more"><summary>Physiologie, équipement et météo</summary><p>{play}</p><div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div></details><details class="db-more"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot">{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{validation}{wildlife}<details class="db-more"><summary>Physiologie, équipement et météo</summary><p>{play}</p><div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div></details><details class="db-more"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot">{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
         wildlife = if b.wildlife.iter().all(|n| *n == 0) {
             String::new()
         } else {

@@ -139,16 +139,20 @@ pub fn name_from_file(file_name: &str) -> String {
 
 /// Parses a GPX document. See the module documentation for the rules.
 pub fn parse_gpx(text: &str) -> Result<GpxFile, GpxError> {
-    parse(text, false).map(|(file, _)| file)
+    parse(text, false, None).map(|(file, _)| file)
 }
 
 /// [`parse_gpx`] plus the ghost markers (US-32) of each kept track, in the
 /// order of [`GpxFile::tracks`]. See [`crate::fantome::detect`].
 pub fn parse_gpx_with_marks(text: &str) -> Result<(GpxFile, Vec<Marks>), GpxError> {
-    parse(text, true)
+    parse(text, true, None)
 }
 
-fn parse(text: &str, with_marks: bool) -> Result<(GpxFile, Vec<Marks>), GpxError> {
+pub(crate) fn parse(
+    text: &str,
+    with_marks: bool,
+    mut heart: Option<&mut Vec<Option<f64>>>,
+) -> Result<(GpxFile, Vec<Marks>), GpxError> {
     let original = text;
     check_size(text.len() as u64)?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -190,7 +194,7 @@ fn parse(text: &str, with_marks: bool) -> Result<(GpxFile, Vec<Marks>), GpxError
     for trk in children(root, "trk") {
         let mut segments = Vec::new();
         for seg in children(trk, "trkseg") {
-            let points = read_points(seg, "trkpt", &mut skipped, &mut count)?;
+            let points = read_points(seg, "trkpt", &mut skipped, &mut count, heart.as_deref_mut())?;
             if !points.is_empty() {
                 segments.push(points);
             }
@@ -208,7 +212,7 @@ fn parse(text: &str, with_marks: bool) -> Result<(GpxFile, Vec<Marks>), GpxError
     }
     if tracks.is_empty() {
         for rte in children(root, "rte") {
-            let points = read_points(rte, "rtept", &mut skipped, &mut count)?;
+            let points = read_points(rte, "rtept", &mut skipped, &mut count, None)?;
             if !points.is_empty() {
                 tracks.push(GpxTrack {
                     name: child_text(rte, "name"),
@@ -262,6 +266,7 @@ fn read_points(
     local: &'static str,
     skipped: &mut usize,
     count: &mut usize,
+    mut heart: Option<&mut Vec<Option<f64>>>,
 ) -> Result<Vec<GpxPoint>, GpxError> {
     let mut points = Vec::new();
     for pt in children(parent, local) {
@@ -284,6 +289,17 @@ fn read_points(
             .and_then(parse_number)
             .filter(|ele| (-500.0..=9_000.0).contains(ele));
         let time_s = child_text(pt, "time").as_deref().and_then(parse_iso8601);
+        // Only the local comparison opts in. Ordinary imports never store heart data.
+        if let Some(values) = heart.as_deref_mut() {
+            values.push(
+                children(pt, "extensions")
+                    .flat_map(|node| node.descendants())
+                    .find(|node| node.has_tag_name("hr"))
+                    .and_then(|node| node.text())
+                    .and_then(parse_number)
+                    .filter(|value| (25.0..=240.0).contains(value)),
+            );
+        }
         points.push(GpxPoint {
             lon,
             lat,
