@@ -108,19 +108,23 @@ impl Realiste {
         let terrain = 0.07 * technical * b(skills.technique);
         let endurance = 0.11 * self.duration_load() * b(skills.endurance);
         let gut = 0.15 * q.gut * (1. - 0.75 * b(skills.digestion));
-        let heat = if self
+        // A separate metabolic cost already grows with thermal fatigue.
+        // Taper the additional stride penalty at the comfort boundary
+        // and saturate it during prolonged climbs in the heat.
+        let hot = self
             .thermal
             .as_ref()
-            .is_some_and(|t| t.state() == ThermalState::Chaud)
-            || self
-                .mods
-                .apparent_c
-                .is_some_and(|t| t > self.engine.params.fc_chaleur.seuil_ressenti_c)
-        {
-            0.10 * q.thermal * (1. - 0.75 * b(skills.heat))
+            .is_some_and(|t| t.state() == ThermalState::Chaud);
+        let penalty = if hot {
+            // Overdressing can trap heat even on a cold day.
+            0.10 * q.thermal
         } else {
-            0.
+            let exposure = self.mods.apparent_c.map_or(0., |t| {
+                ((t - self.engine.params.fc_chaleur.seuil_ressenti_c) / 5.).clamp(0., 1.)
+            });
+            exposure * 0.04 * (q.thermal / 0.4).tanh()
         };
+        let heat = penalty * (1. - 0.75 * b(skills.heat));
         let recovery = 0.105 * (1. - self.state.souffle) * (1. - 0.75 * b(skills.recovery));
         // Saturate smoothly so stacking specialities cannot erase the
         // physical costs of a steep, hot, technical high-altitude course.
@@ -445,6 +449,22 @@ mod tests {
         r.state = r.engine.start();
         r.profile = Some(p);
         r
+    }
+
+    #[test]
+    fn accumulated_heat_does_not_cause_a_step_at_the_comfort_boundary() {
+        let mut r = runner(false);
+        r.fatigue.thermal = 0.8;
+        let edge = r.engine.params.fc_chaleur.seuil_ressenti_c;
+        let mut stride = |temp| {
+            r.mods.apparent_c = Some(temp);
+            r.stride_delta(input(0.).at, false, Aptitudes::default())
+        };
+        let neutral = stride(edge);
+        let warm = stride(edge + 0.01);
+        let hot = stride(edge + 8.);
+        assert!(neutral > warm && neutral - warm < 0.001);
+        assert!(warm > hot && neutral - hot < 0.041);
     }
 
     #[test]
