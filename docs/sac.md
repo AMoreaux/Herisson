@@ -39,11 +39,11 @@ of the existing JSON: old Sacs load unchanged); typed lines carry the cyan
 | `delai_absorption_s` | 900 s | Hypothesis |
 | `rappel_s` | 2 700 s | Hypothesis |
 
-- Eating a portion puts its grams in a gut pool; each portion is available
-  15 min later; available grams leave the pool at most at the caps (60 g/h
-  in total for glucose and for every portion before 2,5 h; 90 g/h in total
-  after, the extra 30 g/h only from glucose + fructose). `eaten = absorbed +
-  pending`.
+- Eating a portion adds grams to the digestive pool. Effective transit
+  depends on food form, intensity, heat and symptoms. The absorption caps
+  are 60 g/h for glucose and 90 g/h total with mixed sources. The 2.5 h
+  threshold applies to planning. See [adaptive nutrition](ravitaillement-adaptatif.md).
+  The balance is `eaten = absorbed + pending + expelled`.
 - The absorbed rate is `Modifiers::carb_intake_g_per_h`; the US-25 step
   spares it 1 for 1 and at most up to the carbohydrate use of the moment
   (`(used − spared).max(0)`): the glycogen never rises, never exceeds G₀,

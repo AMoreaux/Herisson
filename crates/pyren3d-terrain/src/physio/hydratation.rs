@@ -24,14 +24,10 @@
 //! Planned evolution: the required sweat rate of the PHS model (ISO 7933)
 //! within its domain.
 //!
-//! **Balance.** 1 L = 1 kg. `déficit = max(0, perdu − bu) / masse`: drinking
-//! more than the loss creates no surplus (hyponatraemia and electrolytes are
-//! out of scope, said in the help). Passe réalisme: a gorgée first fills a
-//! gastric reservoir ([`Hydration::gastric_l`]) emptied at most at
-//! `vidange_gastrique_max_l_h` (0,9 L/h); the deficit and the replaced share
-//! count what was absorbed ([`Hydration::absorbed_l`]), « bu » what was
-//! drunk. Paused time is never counted (the Réaliste does not tick while
-//! paused).
+//! **Balance.** Signed litres absorbed minus sweat and excess clearance.
+//! A sip enters the stomach before absorption. Performance still uses a
+//! non-negative deficit. See [`super::nutrition`] for the surplus, gut,
+//! mineral balances and automatic intake. Pauses freeze both clocks.
 //!
 //! **Drift (Hamilton et al. 1991).** `d_ref` is interpolated linearly
 //! between +5 % / 100 min (full replacement, `bu ≥ perdu`) and +10 % (nothing
@@ -54,7 +50,7 @@
 //!
 //! Extension points (not implemented here):
 //! * US-32 « Sortie, autoplay » (implemented in `crate::sortie::sim`): the « Boire » (every 15 min, at most the
-//!   loss since the last gorgée) and « Remplir » (potable, 15 m) automatic
+//!   thirst and gastric budget) and « Remplir » (potable, 15 m) automatic
 //!   policies call [`Hydration::drink`] and [`Hydration::refill`]; the
 //!   bilan's « temps au-delà de −2 % » is [`Hydration::beyond_s`].
 //!
@@ -542,6 +538,10 @@ pub struct Hydration {
     pub gastric_l: f64,
     /// Passe réalisme: drunk and absorbed (counts in the balance), L.
     pub absorbed_l: f64,
+    pub urine_l: f64,
+    pub expelled_l: f64,
+    /// Smoothed heat production during sustained effort, normalized.
+    sustained: f64,
     pub max_deficit: f64,
     pub beyond_s: f64,
     pub refills: u32,
@@ -572,6 +572,9 @@ impl Hydration {
             drunk_l: 0.0,
             gastric_l: 0.0,
             absorbed_l: 0.0,
+            urine_l: 0.,
+            expelled_l: 0.,
+            sustained: 0.,
             max_deficit: 0.0,
             beyond_s: 0.0,
             refills: 0,
@@ -667,18 +670,26 @@ impl Hydration {
 
     /// The balance counts the water absorbed (passe réalisme), not the
     /// water still in the stomach.
+    pub fn balance_l(&self) -> f64 {
+        self.absorbed_l - self.lost_l - self.urine_l
+    }
+
     pub fn deficit(&self) -> f64 {
-        deficit_share(self.lost_l, self.absorbed_l, self.mass_kg)
+        (-self.balance_l()).max(0.) / self.mass_kg.max(1.)
     }
 
     pub fn replacement(&self) -> f64 {
-        replacement_fraction(self.lost_l, self.absorbed_l)
+        replacement_fraction(self.lost_l + self.urine_l, self.absorbed_l)
     }
 
     /// The deficit if the stomach were emptied now (what drinking already
     /// covers), share of body mass.
     pub fn deficit_after_stomach(&self) -> f64 {
-        deficit_share(self.lost_l, self.absorbed_l + self.gastric_l, self.mass_kg)
+        deficit_share(
+            self.lost_l + self.urine_l,
+            self.absorbed_l + self.gastric_l,
+            self.mass_kg,
+        )
     }
 
     pub fn fluid_factor(&self, h: &HParams) -> f64 {
@@ -696,18 +707,38 @@ impl Hydration {
 
     /// One unpaused tick of `dt` s at intensity `vo2r`. No allocation.
     pub fn tick(&mut self, h: &HParams, vo2r: f64, dt: f64) {
+        self.tick_transit(h, vo2r, dt, 1.);
+    }
+
+    pub(super) fn tick_transit(&mut self, h: &HParams, vo2r: f64, dt: f64, transit: f64) {
         if !(dt > 0.0 && dt.is_finite()) {
             return;
         }
         self.factors = sweat_factors_with(h, &self.sweat, self.apparent_c, vo2r, self.g_v_clothing);
+        // For unmeasured profiles, cool air alone tends to underestimate
+        // sweat on long runs. Blend towards a moderate temperature factor
+        // as metabolic work is sustained. Leave measured rates untouched.
+        if !self.sweat.measured {
+            let work = ((vo2r - 0.3) / 0.25).clamp(0., 1.);
+            self.sustained += (work - self.sustained) * (1. - (-dt / 1200.).exp());
+            let f = &mut self.factors;
+            let lift = 0.6 * self.sustained * (0.7 - f.g_t).max(0.);
+            f.g_t += lift;
+            f.rate_l_h += self.sweat.rate_l_h * lift * f.g_i * f.g_v;
+        }
         self.lost_l += self.factors.rate_l_h * dt / 3_600.0;
         // Passe réalisme: the stomach empties at most at 0,9 L/h (linear,
         // exact whatever dt).
         let pass = self
             .gastric_l
-            .min(h.vidange_gastrique_max_l_h.max(0.0) * dt / 3_600.0);
+            .min(h.vidange_gastrique_max_l_h.max(0.0) * transit * dt / 3_600.0);
         self.gastric_l -= pass;
         self.absorbed_l += pass;
+        // Only model clearance of excess fluid. Never manufacture a deficit
+        // or assume immediate excretion of all overdrinking.
+        let surplus = self.balance_l().max(0.);
+        let clearance = (0.55 - 0.4 * vo2r.clamp(0., 1.)) * dt / 3600.;
+        self.urine_l += (surplus * (1. - (-dt / 3600.).exp())).min(clearance);
         if self.gastric_l < 1e-12 {
             self.gastric_l = 0.0;
         }

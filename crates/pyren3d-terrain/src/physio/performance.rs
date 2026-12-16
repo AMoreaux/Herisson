@@ -192,6 +192,7 @@ impl Realiste {
             ..Load::default()
         };
         if self.control.intensity.is_none() {
+            mods.cost_delta += self.nutrition.penalty();
             // Fixed-zone ghosts keep the same effort, with speed adjusted for drag.
             self.apply_wind(effort, at, mods);
             return l;
@@ -291,7 +292,7 @@ impl Realiste {
                 0.012
             }) * q.arms,
             mental: (0.055 + 0.10 * tech) * q.mental,
-            gut: 0.12 * q.gut,
+            gut: 0.12 * q.gut + self.nutrition.penalty(),
             thermal: 0.13 * q.thermal,
         };
         let terrain_skill = if mods.swimming {
@@ -396,7 +397,7 @@ impl Realiste {
         let q = &mut self.fatigue;
         let technical = tech * (1. - 0.35 * b(skills.technique));
         let depleted = (0.45 - reserve).max(0.);
-        let combined = 0.25 * q.thermal + 0.12 * q.gut + 0.3 * depleted;
+        let combined = 0.25 * q.thermal + 0.12 * q.gut + 0.3 * depleted + self.nutrition.penalty();
         let recover = recover / (1. + combined + 0.25 * q.cardio);
         let air = air * (1. + combined);
         // Fast, loaded descents add braking work even with a low oxygen cost.

@@ -51,7 +51,7 @@ never deleted), free `x_…` fields.
 
 | Block | Fields | Read by |
 | --- | --- | --- |
-| `alimentation` | `forme`, `glucides_g` per portion, `type_glucides` (`glucose_seul`, `glucose_fructose`, `non_precise`), `ratio_glucose_fructose`, `dilution_ml`, `sodium_mg`, `cafeine_mg` | US-28 article: carbohydrates, mass; `glucose_fructose` → glucose + fructose, `glucose_seul` and `non_precise` → glucose only (60 g/h cap, D38-11). Ratio, sodium, caffeine and dilution are shown only. |
+| `alimentation` | `forme`, `glucides_g` per portion, `type_glucides` (`glucose_seul`, `glucose_fructose`, `non_precise`), `ratio_glucose_fructose`, `dilution_ml`, `sodium_mg`, `cafeine_mg` | US-28 article: carbohydrates, mass; `glucose_fructose` → glucose + fructose, `glucose_seul` and `non_precise` → glucose only (60 g/h cap, D38-11). Known sodium and form are used for matching unmodified copies. Ratio, caffeine and dilution are shown only. |
 | `hydratation` | `type` (`flasque`, `poche`, `bouteille`, `flasque_filtrante`, `filtre`), `volume_ml`, `filtration` | US-29 container: capacity `volume_ml / 1000`, empty mass `masse_g`, `filtre` for a filtering flask or a filter. |
 | `vetement` | `couche`, `zone`, `type_iso9920`, `clo` (`null` = clo of the type) with `clo_origine` when numeric, `impermeable`, `coupe_vent` | US-31 layer: ISO 9920 type, mass, waterproof; windproof stored and shown; clo of the type (D38-10). |
 | `alpinisme` | `type` (`crampons`, `piolet`, `batons`), `usages` ⊂ `neve` / `glacier` / `pente_raide`, `materiau`, `longueur_cm`, `fixation` | US-34 row of its type: carried, mass, name, usages. |

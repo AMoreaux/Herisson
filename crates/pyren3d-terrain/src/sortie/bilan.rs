@@ -164,6 +164,8 @@ pub struct Thermal {
 /// the end. Tracked by the run at each step ([`Sortie::physio`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PhysioBilan {
+    #[serde(default)]
+    pub nutrition: crate::physio::nutrition::Nutrition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fatigue: Option<crate::physio::performance::Fatigue>,
     /// Direct heat effect on the HR at its highest, bpm.
@@ -201,6 +203,7 @@ impl PhysioBilan {
         plan_g_h: Option<f64>,
     ) {
         let p = rt.engine.params;
+        self.nutrition = rt.nutrition;
         self.thermal_hr_max_bpm = self.thermal_hr_max_bpm.max(r.thermal_hr_bpm);
         self.drift_end = r.drift;
         if let Some(h) = rt.hydration.as_ref() {

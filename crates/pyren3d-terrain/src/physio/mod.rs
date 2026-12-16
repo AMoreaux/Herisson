@@ -53,6 +53,7 @@ pub mod hydratation_ui;
 pub mod materiel;
 pub mod materiel_ui;
 pub mod model;
+pub mod nutrition;
 pub mod params;
 pub mod performance;
 pub mod points_eau;

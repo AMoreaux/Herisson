@@ -20,7 +20,9 @@
 //! oxidized on this step offsets carbohydrate demand. Glycogen never rises.
 //! The simulation does not distinguish muscle from liver glycogen.
 //!
-//! Conservation: `eaten = absorbed + pending` (grams in the pool).
+//! Conservation: `eaten = absorbed + pending + expelled` (grams).
+//! The curve uses effective transit time, adjusted for product form,
+//! effort, heat and digestive load by [`super::nutrition`].
 //!
 //! US-29 « Hydratation »: the water containers join the Sac
 //! ([`Sac::contenants`], [`super::hydratation::Contenant`]); water (1 kg/L)
@@ -616,8 +618,10 @@ pub fn estimate_intake_g_per_h(a: &Alimentation, carbs_g: f64, duration_s: f64) 
 /// One portion in the gut.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pending {
-    /// Session time when it was eaten, s.
-    eaten_at_s: f64,
+    /// Effective transit time, distinct from the race clock.
+    progress_s: f64,
+    portion: super::nutrition::Portion,
+    original_g: f64,
     /// Its carbohydrates, g.
     g: f64,
     /// Passed so far (available to absorb, or absorbed), g.
@@ -638,6 +642,7 @@ impl Pending {
 /// preparation).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StockItem {
+    pub portion: super::nutrition::Portion,
     pub nom: String,
     pub glucides_g: f64,
     pub kind: CarbKind,
@@ -650,6 +655,8 @@ pub struct StockItem {
 /// the session (pauses excluded).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fuel {
+    pub minerals_absorbed: super::nutrition::Minerals,
+    pub expelled_g: f64,
     pub stock: Vec<StockItem>,
     pool: Vec<Pending>,
     /// Session time, pauses excluded, s.
@@ -672,6 +679,8 @@ pub struct Fuel {
 impl Default for Fuel {
     fn default() -> Self {
         Self {
+            minerals_absorbed: Default::default(),
+            expelled_g: 0.,
             stock: Vec::new(),
             pool: Vec::new(),
             clock_s: 0.0,
@@ -695,6 +704,7 @@ impl Fuel {
             .articles
             .iter()
             .map(|a| StockItem {
+                portion: super::nutrition::Portion::of(a),
                 nom: a.nom.clone(),
                 glucides_g: a.glucides_g_par_portion,
                 kind: a.kind,
@@ -767,12 +777,32 @@ impl Fuel {
     /// Eats one portion of `g` grams now.
     /// (`_a`: the absorption curve is read at each tick, passe réalisme.)
     pub fn eat_grams(&mut self, _a: &Alimentation, g: f64, kind: CarbKind) {
+        self.ingest(g, kind, Default::default());
+    }
+
+    /// Remove only material still in the stomach. Already passed grams,
+    /// including material queued at the absorption cap, stay available.
+    pub(super) fn expel_unpassed(&mut self, share: f64) -> f64 {
+        let mut expelled = 0.;
+        for p in &mut self.pool {
+            let removed = (p.g - p.passed_g).max(0.) * share.clamp(0., 1.);
+            p.g -= removed;
+            p.left_g -= removed;
+            expelled += removed;
+        }
+        self.expelled_g += expelled;
+        expelled
+    }
+
+    pub fn ingest(&mut self, g: f64, kind: CarbKind, portion: super::nutrition::Portion) {
         self.portions += 1;
         if !(g > 0.0 && g.is_finite()) {
             return;
         }
         self.pool.push(Pending {
-            eaten_at_s: self.clock_s,
+            progress_s: 0.,
+            original_g: g,
+            portion,
             g,
             passed_g: 0.0,
             left_g: g,
@@ -785,14 +815,14 @@ impl Fuel {
     }
 
     /// « Manger » on stock item `i`: one portion. `Err` when none is left.
-    pub fn eat(&mut self, a: &Alimentation, i: usize) -> Result<f64, &'static str> {
+    pub fn eat(&mut self, _a: &Alimentation, i: usize) -> Result<f64, &'static str> {
         let item = self.stock.get_mut(i).ok_or("Article inconnu.")?;
         if item.left == 0 {
             return Err("Plus de portion de cet article.");
         }
         item.left -= 1;
-        let (g, kind) = (item.glucides_g, item.kind);
-        self.eat_grams(a, g, kind);
+        let (g, kind, portion) = (item.glucides_g, item.kind, item.portion);
+        self.ingest(g, kind, portion);
         Ok(g)
     }
 
@@ -808,6 +838,10 @@ impl Fuel {
     /// One unpaused frame of `dt` s: the absorbed rate, g/h (0 exactly when
     /// the pool is empty). No allocation.
     pub fn tick(&mut self, a: &Alimentation, dt: f64) -> f64 {
+        self.tick_transit(a, dt, 1.)
+    }
+
+    pub(super) fn tick_transit(&mut self, a: &Alimentation, dt: f64, transit: f64) -> f64 {
         if !(dt > 0.0 && dt.is_finite()) {
             return 0.0;
         }
@@ -832,8 +866,9 @@ impl Fuel {
         // Passe réalisme: what each portion has passed by the end of the
         // step (closed form).
         for p in &mut self.pool {
-            let share = passed_share(a, p.g, t1 - p.eaten_at_s);
-            p.passed_g = p.passed_g.max(p.g * share).min(p.g);
+            p.progress_s += dt * transit * p.portion.form.transit();
+            let share = passed_share(a, p.original_g, p.progress_s);
+            p.passed_g = p.passed_g.max(p.original_g * share).min(p.g);
         }
         let any_multi = self.pool.iter().any(|p| p.multi && p.ready_g() > 0.0);
         let cap = if any_multi {
@@ -860,6 +895,8 @@ impl Fuel {
                 take = take.min(glucose);
                 glucose -= take;
             }
+            self.minerals_absorbed
+                .credit(p.portion.minerals, take / p.original_g);
             p.left_g -= take;
             total -= take;
             absorbed += take;

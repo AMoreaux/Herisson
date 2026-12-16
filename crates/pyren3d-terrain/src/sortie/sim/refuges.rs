@@ -330,6 +330,7 @@ impl Sortie {
             for art in &stop.articles {
                 g += art.carbs_g();
                 self.rt.fuel.stock.push(StockItem {
+                    portion: Default::default(),
                     nom: art.nom.clone(),
                     glucides_g: art.glucides_g_par_portion,
                     kind: art.kind,

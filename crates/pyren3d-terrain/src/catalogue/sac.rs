@@ -1,10 +1,11 @@
 //! An entry copied into the Sac (D38-2) and the drawer's counters (D38-6).
 //!
-//! Mapping (the engine reads the copy only, US-28 / 29 / 31 / 34):
+//! Mapping (US-28 / 29 / 31 / 34):
 //! * `alimentation` → [`Article`]: name, carbohydrates per portion, mass;
 //!   type `glucose_fructose` → glucose + fructose, `glucose_seul` and
 //!   `non_precise` → glucose only (D38-11, the 60 g/h cap); the ratio,
-//!   sodium, caffeine and the dilution of a drink are shown only (D38-17:
+//!   caffeine and dilution are shown only. The engine can also recover
+//!   sodium and form from an unmodified, matching revision (D38-17:
 //!   the carbohydrates are taken at the intake, the water of the dilution
 //!   is the containers' — a simplification, nothing more is modelled);
 //! * `hydratation` → [`Contenant`]: capacity `volume_ml / 1000`, empty mass
