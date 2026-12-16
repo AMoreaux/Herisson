@@ -16,6 +16,8 @@ Depuis **Itinéraire**, sélectionner une des quatre cartes illustrées pour con
 
 **Athlète** réunit les mesures, les neuf aptitudes sur 100 et la frise des zones cardiaques. Modifie les valeurs sur place ou utilise les boutons Strava et COROS pour comparer les estimations de tes activités. Les modifications partagent un seul brouillon. « Enregistrer » et « Annuler » apparaissent dès qu’une valeur change et disparaissent si tu rétablis les valeurs de départ.
 
+Sous la frise, **Nutrition, sudation et estimations** affiche tes réglages de départ, ta VO₂max en altitude et tes allures en zone 2. Modifie ta réserve de glucides pour voir évoluer ton autonomie estimée avant le ravitaillement.
+
 Le champ « Sexe » est facultatif. Il guide le portrait et le personnage 3D local, sans effet sur la simulation. Dans « Personnaliser mon avatar », chaque choix manuel est indépendant. « Automatique » rétablit le lien avec le champ. « Non renseigné » garde les apparences par défaut pour les choix automatiques. Le pseudo reste sur cet appareil.
 
 La migration `20261216210000_athlete_appearance.sql` ajoute les préférences d’apparence au profil privé. Sans consentement à la sauvegarde du profil ou sur une installation sans cette colonne, le choix reste local. Ces préférences ne sont pas diffusées aux autres joueurs.

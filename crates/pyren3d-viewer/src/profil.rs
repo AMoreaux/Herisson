@@ -587,7 +587,7 @@ fn apply_tab() {
             );
         }
     }
-    if selected == "skills" || sheet {
+    if !sheet && selected == "skills" {
         let uid = st(|s| {
             s.uid
                 .clone()
@@ -644,17 +644,7 @@ fn paint() {
     });
     match html {
         Some(html) => {
-            let expanded = host
-                .query_selector(".runner-extra[open]")
-                .ok()
-                .flatten()
-                .is_some();
             host.set_inner_html(&html);
-            if expanded {
-                if let Ok(Some(extra)) = host.query_selector(".runner-extra") {
-                    let _ = extra.set_attribute("open", "");
-                }
-            }
             apply_tab();
             let _ = host.remove_attribute("hidden");
         }

@@ -543,10 +543,6 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         left.push_str(&sweat_markup(d, e));
     }
     let foot = foot_markup(v);
-    let saved = serde_json::json!(d.efficiency.checked());
-    let calibration = format!(
-        r#"<input type="hidden" id="pf-efficiency" value='{saved}'><div id="pf-calibration"></div>"#
-    );
     if inline {
         let derived = sheet_estimates(d, v.altitude_m);
         let sliders = super::athlete_ui::sliders(d.aptitudes);
@@ -567,16 +563,20 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
           <div id="runner-heart"></div>
           <section id="pf-strava" aria-label="Importer depuis Strava" hidden></section>
           <section id="pf-coros" aria-label="Importer depuis COROS" hidden></section>
-          {calibration}
-          <details class="runner-extra"><summary>Nutrition, sudation et estimations</summary>
+          <section class="runner-extra" aria-labelledby="runner-extra-title">
+            <h2 id="runner-extra-title">Nutrition, sudation et estimations</h2>
             <div class="runner-extra-grid">
               <div class="runner-columns runner-metrics">{left}</div>
               <div class="runner-columns" id="pf-derived" aria-live="polite">{derived}</div>
             </div>
-          </details>
+          </section>
           {foot}"#
         );
     }
+    let saved = serde_json::json!(d.efficiency.checked());
+    let calibration = format!(
+        r#"<input type="hidden" id="pf-efficiency" value='{saved}'><div id="pf-calibration"></div>"#
+    );
     let sliders = super::athlete_ui::controls(d.aptitudes);
     let overview = d.validate(true).map_or_else(
         |_| String::from("<p>Complète le profil physiologique pour afficher ta fiche.</p>"),
@@ -813,8 +813,7 @@ mod tests {
         for id in [
             "pf-form",
             "pf-consent",
-            "pf-calibration",
-            "pf-efficiency",
+            "runner-extra-title",
             "pf-derived",
             "runner-identity",
             "runner-heart",
@@ -833,7 +832,13 @@ mod tests {
             assert!(html.contains(&format!(r#"<small id="pf-hint-{key}">{hint}</small>"#)));
             assert!(html.contains(&format!(r#"aria-describedby="pf-hint-{key}""#)));
         }
+        assert!(
+            html.contains(r#"<h2 id="runner-extra-title">Nutrition, sudation et estimations</h2>"#)
+        );
         for absent in [
+            "pf-calibration",
+            "pf-efficiency",
+            r#"<details class="runner-extra""#,
             "pf-tabs",
             "aria-modal",
             "pf-overview",
@@ -859,6 +864,8 @@ mod tests {
         ] {
             assert!(html.contains(label), "{label}");
         }
+        assert!(!html.contains("pf-calibration"));
+        assert!(html.contains(r#"<section class="runner-extra""#));
         let base = sheet_estimates(&d, Some(1850.0));
         assert!(!base.contains("pf-zones"));
         assert!(base.contains("Avant le ravitaillement") && base.contains("Position actuelle"));

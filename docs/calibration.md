@@ -1,6 +1,7 @@
 # Calibration individuelle des aptitudes
 
 Depuis **Athlète**, relie Strava ou COROS à ton compte et complète ta fiche.
+Pour l’analyse détaillée, ouvre le profil en jeu puis **Aptitudes trail**.
 Dans **Calibrer avec mes sorties**, choisis Strava, COROS ou les deux.
 Les activités proviennent uniquement des services reliés.
 Lis les conditions de l’analyse et coche l’accord. Clique sur **Analyser**.

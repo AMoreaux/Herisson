@@ -141,11 +141,10 @@ export function mountAthlete(root, { loadViewer, notify }) {
       if (!state) return;
       buttons(state);
       if (event.target.closest("#pf-form")) updateZones(state.zones);
-      if (event.target.matches(".pf-input, [data-apt], #pf-avatar, #pf-zones, #pf-consent, #pf-efficiency")) {
+      if (event.target.matches(".pf-input, [data-apt], #pf-avatar, #pf-zones, #pf-consent")) {
         links.querySelector('[aria-expanded="true"]')?.click();
       }
     };
-    if (host.querySelector(".runner-extra [aria-invalid=true]")) host.querySelector(".runner-extra").open = true;
     if (info.errors.length) host.querySelector("[aria-invalid=true]")?.scrollIntoView({ block: "nearest" });
     else if (info.message) host.querySelector(".pf-msg")?.scrollIntoView({ block: "nearest" });
   }
