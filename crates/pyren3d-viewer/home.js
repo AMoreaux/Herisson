@@ -321,7 +321,7 @@ export async function mountHome(mobile, loadViewer) {
       root.className = "hm-collection";
       root.innerHTML = navigation(page) + '<main class="hm-gallery hm-competitions"></main>';
       root.scrollTop = 0;
-      destroy = mountCompetitions(root.querySelector("main"));
+      destroy = mountCompetitions(root.querySelector("main"), routes.find((r) => r.id === "aneto"), elevation);
       return;
     }
     if (page === "competition") {

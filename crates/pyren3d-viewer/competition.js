@@ -6,6 +6,7 @@ import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
 import { eligibilityMarkup, bindAthlete, athleteAlias } from "./sport-import.js";
 import { courseMap, distances } from "./course-map.js";
+import { distance, climb } from "./itineraries.js";
 
 const modes = { strategie: "Stratégie", realiste: "Réaliste" };
 const initial = {
@@ -62,18 +63,86 @@ function remember(r) {
   );
 }
 const enabled = () => !!document.querySelector('meta[name="aneto-server"]');
-export function upcomingCards(races, now) {
+
+async function raceRequest(payload, signal, authorization) {
+  const response = await fetch("/api/aneto", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: authorization ?? "Bearer " + (await accountToken()),
+    },
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    body: JSON.stringify(payload),
+  });
+  if (!response.headers.get("content-type")?.includes("application/json"))
+    throw new Error("Serveur de compétition indisponible sur cette adresse.");
+  return { response, data: await response.json() };
+}
+
+export function upcomingCards(races, now, route) {
   const upcoming = races.filter((r) => r.start > now).sort((a, b) => a.start - b.start);
   const html = upcoming.map((r) => `<a class="hm-card" href="#competition/${r.id}" data-mode="${r.mode}">
     <img src="assets/route-aneto.webp" alt="" width="640" height="960">
     <time datetime="${new Date(r.start).toISOString()}">${icon("calendar-event")}${fmt.format(r.start)}</time>
-    <strong>Boucle de l’Aneto</strong>
-    <span>${modes[r.mode]} ${icon("arrow-right")}</span>
+    <strong>${escape(route.name)} ${icon("arrow-right")}</strong>
+    <span class="an-stats">${icon("route")}${distance(route.m)} ${icon("mountain")}${climb(route.up)}</span>
+    <canvas class="hm-spark" aria-label="Profil altimétrique de ${escape(route.name)}"></canvas>
+    <span class="an-registration">${modes[r.mode]} ${icon("users")}<span data-entrants="${r.id}">Inscrits…</span></span>
   </a>`).join("");
   return { html: html || `<p>${icon("flag-3")}Aucune compétition à venir.</p>`, next: upcoming[0]?.start };
 }
 
-export function mountCompetitions(root) {
+export async function updateEntrants(label, signal, request = raceRequest) {
+  const id = label.dataset.entrants;
+  let text = "Inscrits indisponibles";
+  try {
+    const { response, data } = await request({ op: "read", id }, signal);
+    if (response.ok && data.id === id && Array.isArray(data.rows)) {
+      const n = data.rows.length;
+      text = `${n} inscrit${n > 1 ? "s" : ""} sur 10`;
+    }
+  } catch {
+    // A missing count must not hide the race or suggest that nobody signed up.
+  }
+  if (!signal.aborted) label.textContent = text;
+}
+
+function watchEntrants(cards) {
+  const visible = new Set();
+  const pending = new Set();
+  const controller = new AbortController();
+  const { signal } = controller;
+  async function update(label) {
+    if (document.hidden || pending.has(label)) return;
+    pending.add(label);
+    await updateEntrants(label, signal);
+    pending.delete(label);
+  }
+  const observer = new IntersectionObserver((entries) => {
+    if (signal.aborted) return;
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) {
+        visible.add(target);
+        update(target);
+      } else visible.delete(target);
+    }
+  });
+  for (const label of cards.querySelectorAll("[data-entrants]")) observer.observe(label);
+  function refresh() {
+    visible.forEach(update);
+  }
+  const timer = setInterval(refresh, 30000);
+  document.addEventListener("visibilitychange", refresh, { signal });
+  return () => {
+    controller.abort();
+    observer.disconnect();
+    clearInterval(timer);
+  };
+}
+
+export function mountCompetitions(root, route, elevation) {
   const available = enabled();
   const create = icon("plus") + "Créer une compétition";
   root.innerHTML = `<div class="hm-gallery-title">
@@ -86,13 +155,22 @@ export function mountCompetitions(root) {
     cards.innerHTML = "<p>Serveur de compétition indisponible.</p>";
     return;
   }
-  let timer;
+  let dispose;
   function refresh() {
-    clearTimeout(timer);
-    const { html, next } = upcomingCards(historyList(), Date.now());
+    dispose?.();
+    dispose = undefined;
+    const { html, next } = upcomingCards(historyList(), Date.now(), route);
     cards.innerHTML = html;
+    if (!next) return;
+    const charts = Array.from(cards.querySelectorAll("canvas"), (canvas) => elevation(canvas, route.points));
+    const stopCounts = watchEntrants(cards);
     // The 30-day registration window exceeds the browser's maximum timeout.
-    if (next) timer = setTimeout(refresh, Math.min(next - Date.now(), 2147483647));
+    const timer = setTimeout(refresh, Math.min(next - Date.now(), 2147483647));
+    dispose = () => {
+      clearTimeout(timer);
+      stopCounts();
+      charts.forEach((stop) => stop());
+    };
   }
   function onStorage(event) {
     if (event.key === recordsKey() || event.key === null) refresh();
@@ -100,7 +178,7 @@ export function mountCompetitions(root) {
   refresh();
   window.addEventListener("storage", onStorage);
   return () => {
-    clearTimeout(timer);
+    dispose?.();
     window.removeEventListener("storage", onStorage);
   };
 }
@@ -222,8 +300,8 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
   root.innerHTML = `<section class="an-course">
  ${phone ? '<button class="an-back" data-phone-exit>Déconnecter ce téléphone</button>' : `<a href="#competitions" class="an-back">${icon("arrow-left")} Compétitions</a>`}
  <div class="an-kicker">Compétition privée <span data-mode></span></div>
- <h1>Boucle de l’Aneto</h1>
- <div class="an-meta">10,7 km · 1 424 m D+ · Météo évolutive</div>
+ <h1>${escape(route.name)}</h1>
+ <div class="an-meta">${distance(route.m)} · ${climb(route.up)} · Météo évolutive</div>
  <div class="an-meta" data-start>2 à 10 joueurs · Temps réel</div>
  <div class="hm-relief">
  <canvas class="race-map" aria-label="Parcours et dossards"></canvas>
@@ -368,20 +446,11 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
     if (entry) entry.inert = true;
     if (writing) body.setAttribute("aria-busy", "true");
     try {
-      const response = await fetch("/api/aneto", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: phone?.authorization ?? "Bearer " + (await accountToken()),
-        },
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.any([abort.signal, task.controller.signal, AbortSignal.timeout(12000)]),
-        body: JSON.stringify({ id, op, ...fields }),
-      });
-      if (!response.headers.get("content-type")?.includes("application/json"))
-        throw new Error("Serveur de compétition indisponible sur cette adresse.");
-      const data = await response.json();
+      const { response, data } = await raceRequest(
+        { id, op, ...fields },
+        AbortSignal.any([abort.signal, task.controller.signal]),
+        phone?.authorization,
+      );
       if (stopped || pending !== task) return;
       if (!response.ok) {
         if (entry && op === "create" && data.field === "start") {
