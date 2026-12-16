@@ -947,6 +947,15 @@ impl App {
                 self.sortie.played = None;
                 self.sortie_run_deferred();
             }
+            SortieAction::CompareWatch(text) => {
+                if let Some(played) = &self.sortie.played {
+                    page::paint_comparison(pyren3d_terrain::sortie::validation::report(
+                        &played.run,
+                        &self.layout.projection,
+                        &text,
+                    ));
+                }
+            }
             SortieAction::Export => self.ghost_open("bilan"),
             SortieAction::Axis(v) => {
                 self.sortie.axis = if v == "temps" {

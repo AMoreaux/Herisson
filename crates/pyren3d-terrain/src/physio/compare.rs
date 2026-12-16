@@ -20,7 +20,7 @@
 //! kept (continuity). Each distinct place near the run's start is tried as
 //! the start; the best coverage wins, forward direction first on a tie.
 //!
-//! **Statistics** over the common section: time gap (run moving time −
+//! **Statistics** over the common section: time gap (run elapsed time −
 //! track elapsed time), D+ of each (US-11 rule, 5 m hysteresis), average
 //! pace of each, and profiles of altitude and pace against the distance
 //! along the run. A track without timestamps gives the altitude only.
@@ -275,6 +275,20 @@ fn align(run: &[Crumb], track: &RefTrack, start_d: f64) -> Match {
         covered += len * f64::from(k) / 2.0;
     }
     let coverage = if total > 0.0 { covered / total } else { 0.0 };
+    // A sub-metre offset from GPX rounding can skip a whole stationary
+    // period at the start or end. Keep the endpoint timestamp in that case.
+    for i in [0, last] {
+        if let Some((_, d)) = &mut proj[i] {
+            let near = |k: usize| (run[i].x - track.x[k]).hypot(run[i].y - track.y[k]) < 1.;
+            if *d < 1. || (*d < START_END_TOL_M && near(0)) {
+                *d = 0.;
+            } else if track.length() - *d < 1.
+                || (track.length() - *d < START_END_TOL_M && near(track.x.len() - 1))
+            {
+                *d = track.length();
+            }
+        }
+    }
     let start = proj.first().copied().flatten().map_or(start_d, |p| p.1);
     let end = proj.last().copied().flatten().map_or(start, |p| p.1);
     Match {
@@ -334,6 +348,76 @@ pub struct ProfilePoint {
     pub track_pace: Option<f64>,
 }
 
+/// Times for non-overlapping sections of the same terrain type.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Split {
+    pub metres: f64,
+    pub simulated_s: f64,
+    pub recorded_s: f64,
+}
+
+impl Split {
+    pub fn bias_label(self) -> Option<String> {
+        self.bias_pct().map(|pct| {
+            if pct.abs() < 0.05 {
+                "0,0 %".to_string()
+            } else {
+                format!("{pct:+.1} %").replace('.', ",")
+            }
+        })
+    }
+
+    pub fn bias_pct(self) -> Option<f64> {
+        (self.recorded_s > 0.).then(|| 100. * (self.simulated_s / self.recorded_s - 1.))
+    }
+}
+
+// Use the simulated ground profile for grade. A shortcut or a gap in
+// alignment must not be attributed to an athlete's ability.
+fn splits(run: &[Crumb], track: &RefTrack, m: &Match) -> [Split; 3] {
+    let mut groups = [Split::default(); 3];
+    if m.reversed || !track.timed() {
+        return groups;
+    }
+    let mut start = None;
+    for (point, projection) in run.iter().zip(&m.proj) {
+        let Some((_, d)) = projection.filter(|(error, _)| *error <= CORRIDOR_M) else {
+            start = None;
+            continue;
+        };
+        let Some(t) = track.time_at(d) else {
+            start = None;
+            continue;
+        };
+        let (a, da, ta): (&Crumb, f64, f64) = *start.get_or_insert((point, d, t));
+        let metres = point.d - a.d;
+        if d < da {
+            start = None;
+            continue;
+        }
+        if metres < 100. {
+            continue;
+        }
+        start = Some((point, d, t));
+        if !(0.8..=1.2).contains(&((d - da) / metres)) || t <= ta || point.t <= a.t {
+            continue;
+        }
+        let grade = (point.h - a.h) / metres;
+        let index = if grade >= 0.05 {
+            0
+        } else if grade <= -0.05 {
+            2
+        } else {
+            1
+        };
+        let g = &mut groups[index];
+        g.metres += metres;
+        g.simulated_s += point.t - a.t;
+        g.recorded_s += t - ta;
+    }
+    groups
+}
+
 /// The comparison view's numbers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Comparison {
@@ -342,7 +426,7 @@ pub struct Comparison {
     /// Length of the run and of the track over the common section, m.
     pub run_m: f64,
     pub track_m: f64,
-    /// Run: moving time; track: elapsed time from its timestamps, s.
+    /// Elapsed time on both sides, s.
     pub run_time_s: f64,
     pub track_time_s: Option<f64>,
     /// Run − track, s (positive: the run was slower).
@@ -353,6 +437,7 @@ pub struct Comparison {
     pub track_pace_s_per_km: Option<f64>,
     pub timed: bool,
     pub profile: Vec<ProfilePoint>,
+    pub splits: [Split; 3],
 }
 
 /// Matches then compares; `None` when the run does not match the track.
@@ -438,6 +523,7 @@ pub fn comparison(run: &[Crumb], track: &RefTrack, m: &Match) -> Comparison {
         track_pace_s_per_km: track_time_s.and_then(|t| pace(t, track_m)),
         timed: track.timed(),
         profile,
+        splits: splits(run, track, m),
     }
 }
 
@@ -471,6 +557,41 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn rounded_watch_coordinates_preserve_a_standing_start() {
+        let track = RefTrack::from_points(
+            &[[0., 0., 0.], [0., 0., 0.], [400., 0., 0.]],
+            Some(&[0., 15., 215.]),
+        );
+        let c = compare(&run(0.03, 400.03, 0., 2.), &track).unwrap();
+        assert_eq!(c.track_time_s, Some(215.));
+        assert_eq!(c.gap_s, Some(-15.));
+    }
+
+    #[test]
+    fn slope_bias_counts_real_stops_and_skips_unmatched_terrain() {
+        let track = track(true);
+        let mut r = run(0., 400., 0., 2.5);
+        for c in &mut r {
+            if c.d >= 150. {
+                c.t += 20.;
+            }
+            c.h = 1000. + c.d.min(100.) * 0.10 - (c.d - 300.).max(0.) * 0.10;
+        }
+        let mut m = match_track(&r, &track).unwrap();
+        let [up, flat, down] = comparison(&r, &track, &m).splits;
+        assert!((up.bias_pct().unwrap() + 20.).abs() < 1e-6);
+        assert!(flat.bias_pct().unwrap().abs() < 1e-6);
+        assert_eq!(down.metres, 100.);
+        m.proj[5] = None;
+        assert_eq!(comparison(&r, &track, &m).splits[0].metres, 0.);
+        assert!(compare(&run(400., 0., 0., 2.), &track)
+            .unwrap()
+            .splits
+            .iter()
+            .all(|s| s.bias_pct().is_none()));
     }
 
     #[test]

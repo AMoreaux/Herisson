@@ -83,6 +83,8 @@ pub struct Analysis {
     pub plan_g_h: Option<f64>,
     pub absorbed_g: f64,
     pub used_g: f64,
+    #[serde(default)]
+    pub dietary_used_g: Option<f64>,
     pub stops: [u32; 6],
     pub blocked: Option<String>,
     /// Same indices as StoredBilan.series. Request, HR reserve, intense
@@ -143,7 +145,9 @@ pub(super) fn summarize(s: &Sortie, max: usize) -> Analysis {
         mean: (n > 0.).then(|| [f64::from(t.requested) / n, t.actual / n]),
         plan_g_h: s.setup.plan_g_h,
         absorbed_g: s.rt.fuel.absorbed_g,
-        used_g: s.rt.state.carbs_used_g,
+        used_g: (s.rt.engine.athlete.glycogen0_g - s.rt.state.glycogen_g).max(0.)
+            + s.rt.state.dietary.oxidized_g,
+        dietary_used_g: Some(s.rt.state.dietary.oxidized_g),
         stops: t.stops,
         blocked: s
             .gear_stop

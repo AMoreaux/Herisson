@@ -1358,6 +1358,14 @@ impl Sortie {
                 let v = self.rt.speed(effort, probe).max(0.0);
                 let total = route.total_m();
                 let mut d1 = (self.cursor_d + v * dt).min(total);
+                // Land on the upcoming route stop before resolving its actions.
+                if let Some(stop) = route.refuges.get(self.refuges.done) {
+                    if stop.d > self.cursor_d
+                        && (self.water_low() || !self.refuges.articles.is_empty())
+                    {
+                        d1 = d1.min(stop.d);
+                    }
+                }
                 // US-34: each metre entered this second, in order; the
                 // first one refused stops the runner at the metre before.
                 if let (Some(here_imp), Some(g)) = (imp, self.rt.gear.as_ref()) {

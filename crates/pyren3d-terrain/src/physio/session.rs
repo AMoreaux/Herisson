@@ -247,7 +247,7 @@ pub struct Crumb {
     pub h: f64,
     /// Horizontal distance since the start of the session, m.
     pub d: f64,
-    /// Moving time since the start of the session, s.
+    /// Elapsed simulation time, including in-world stops, excluding game pauses.
     pub t: f64,
 }
 
@@ -325,7 +325,7 @@ impl Session {
             y,
             h,
             d: self.distance_m,
-            t: self.moving_s,
+            t: self.total_s,
         };
         self.last = Some(crumb);
         let due = self
@@ -700,8 +700,7 @@ impl Realiste {
                 boost_active: false,
             };
         }
-        // US-28: what the gut absorbs this frame, spared 1 for 1 (capped at
-        // the use of the moment by the engine, so the glycogen never rises).
+        // Gut absorption feeds the separate oxidation pool.
         self.mods.carb_intake_g_per_h = self.fuel.tick(&self.engine.params.alimentation, input.dt);
         let mut at = input.at;
         if self.standing_still() {

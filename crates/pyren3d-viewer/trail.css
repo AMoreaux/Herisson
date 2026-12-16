@@ -644,7 +644,9 @@ body[data-mode="trail"] #viewport {
 }
 
 .rc-card {
-  width: 460px;
+  width: min(520px, 94vw);
+  max-height: 84vh;
+  overflow: auto;
 }
 
 .rb-head {

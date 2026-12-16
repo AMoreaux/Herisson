@@ -232,7 +232,7 @@ impl Sortie {
     }
 
     /// Water left under 75 % of the capacity (D36-7).
-    fn water_low(&self) -> bool {
+    pub(super) fn water_low(&self) -> bool {
         let seuil = self.params.refuges.seuil_eau_autoplay;
         self.rt.hydration.as_ref().is_some_and(|h| {
             h.has_containers()
