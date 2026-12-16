@@ -52,3 +52,14 @@ test("profile cursor follows ground distance on irregular samples and on the way
     [0, 5, 7, 9, 14],
   );
 });
+
+test("local intensity profile uses five nearest routes and rejects unrelated terrain", async () => {
+  const { intensityHistory, intensityHint } = await import("./course.js");
+  const routes = [35, 67, 45, 59, 71].map((level) => [12, 640, 1300, level]);
+  const rows = intensityHistory({format:"pyrenees-intensity-1", routes:[...routes, [2,0,10,25]]});
+  assert.deepEqual(intensityHint(rows,{m:12000,up:640},1300), {level:59,dispersed:true});
+  assert.equal(intensityHint(rows,{m:3000,up:0},30), null);
+  for (const bad of [null, [], [12,640,1300,200], [12,640,null,41], [12,640,1300,"45"]])
+    assert.throws(() => intensityHistory({format:"pyrenees-intensity-1",routes:[...routes,bad]}));
+  assert.throws(() => intensityHistory({routes}));
+});
