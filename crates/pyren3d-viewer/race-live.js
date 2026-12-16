@@ -1,3 +1,4 @@
+import { courses, courseStats } from "./race-catalog.js";
 import { phoneButton } from "./race-phone.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
@@ -70,6 +71,7 @@ function vitals(q, r, clock) {
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
   if (!active) return;
   const p = r.me.plan;
+  const course = courses[r.route ?? "aneto"];
   q("[data-pace]").textContent = s.pace + " %";
   for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
     b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
@@ -84,13 +86,14 @@ function vitals(q, r, clock) {
   fill.disabled = !!s.aid;
   fill.textContent = s.aid ? "Ravito passé" : s.refill ? "Éviter l’arrêt" : "Faire le plein";
   fill.dataset.value = Number(!s.refill);
-  q("[data-plan]").textContent = !s.aid
-    ? "Ravito dans " + fmt(3500 - s.m) + " · " + (s.refill ? "plein prévu" : "passage sans arrêt")
-    : !s.summit
-      ? "Au sommet, effort à " + p.descent + " %."
-      : p.finish && s.m < 9702
-        ? "Dernier kilomètre à " + p.finish + " %."
-        : "Arrivée dans " + fmt(10702 - s.m) + ".";
+  q("[data-plan]").textContent =
+    !s.aid && (s.summit || course.aid < course.summit)
+      ? "Ravito dans " + fmt(course.aid - s.m) + " · " + (s.refill ? "plein prévu" : "passage sans arrêt")
+      : !s.summit
+        ? "Au sommet, effort à " + p.descent + " %."
+        : p.finish && s.m < course.m - 1000
+          ? "Dernier kilomètre à " + p.finish + " %."
+          : "Arrivée dans " + fmt(course.m - s.m) + ".";
 }
 export function sectorLeaders(rows) {
   return [
@@ -125,7 +128,7 @@ function finish(r, clock, phone) {
   let record = "";
   if (mine?.status === "finished" && !phone) {
     try {
-      const key = "aneto.pb." + accountId() + "." + r.mode;
+      const key = (r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode;
       const best = Number(localStorage.getItem(key));
       if (!best || mine.time < best) localStorage.setItem(key, mine.time);
       record = `<p>${!best || mine.time <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil"} · ${clock(Math.min(mine.time, best || mine.time))}</p>`;
@@ -166,7 +169,7 @@ export function createLive(opts, r) {
   const duration = Math.max(...r.rows.map((p) => p.time));
   const replay = done && r.rows.every((p) => p.trace?.length);
   root.innerHTML = `<header class="tv-title">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
- <div><h1>Boucle de l’Aneto</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
+ <div><h1>${courses[r.route ?? "aneto"].name}</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
  <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
  <section class="tv-stage">
  <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
@@ -222,7 +225,13 @@ export function createLive(opts, r) {
         try {
           sessionStorage.setItem(
             "aneto.rematch." + accountId(),
-            JSON.stringify({ name: r.rows.find((x) => x.me)?.name, mode: r.mode, plan: r.me?.plan }),
+            JSON.stringify({
+              name: r.rows.find((x) => x.me)?.name,
+              mode: r.mode,
+              route: r.route,
+              weather: r.weather,
+              plan: r.me?.plan,
+            }),
           );
         } catch {}
       }
@@ -241,7 +250,7 @@ export function createLive(opts, r) {
       const w = s?.weather;
       q("[data-weather]").textContent = w
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
-        : "10,7 km · 1 424 m D+";
+        : courseStats(courses[r.route ?? "aneto"]);
       if (!done) vitals(q, r, clock);
       const board = q("[data-standings]");
       const focused = board.contains(document.activeElement) ? document.activeElement.dataset : null;

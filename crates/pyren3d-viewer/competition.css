@@ -343,7 +343,7 @@
     padding: 20px;
   }
   .an-course .hm-relief {
-    height: 260px;
+    height: clamp(310px, 42svh, 380px);
     min-height: 0;
     margin-top: 14px;
   }
@@ -424,9 +424,6 @@
     background:
       linear-gradient(180deg, #061324a8, #071629 420px),
       url("assets/home-mobile.webp") center top / cover no-repeat;
-  }
-  .an-course .hm-relief {
-    height: 308px;
   }
   .an-course .race-scale {
     bottom: calc(25% + 24px);
@@ -538,5 +535,114 @@
   }
   .tv-title:has(.an-phone) time {
     margin-left: auto;
+  }
+}
+
+.an-points {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 18px 0 0;
+  color: var(--mist);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.an-points li {
+  border-top: 1px solid #ffffff54;
+  position: relative;
+  padding: 12px 0 0;
+}
+.an-points li::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffa36f;
+}
+.an-points b,
+.an-points small {
+  display: block;
+}
+.an-points b {
+  color: white;
+  margin-bottom: 4px;
+}
+.an-points small {
+  margin-top: 3px;
+}
+.an-panel [data-op="create"] > label {
+  margin-top: 16px;
+}
+.an-count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.an-count strong {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.an-prep {
+  scroll-margin-block-start: 18px;
+}
+.an-steps {
+  display: flex;
+  gap: 6px;
+  margin: 16px 0;
+}
+.an-steps span {
+  flex: 1;
+  border-bottom: 3px solid #d5dadf;
+  padding: 6px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #536171;
+}
+.an-steps [aria-current] {
+  border-color: #db5b20;
+  color: #993912;
+}
+.an-panel [data-supplies] {
+  border-radius: 10px;
+  padding: 12px;
+  background: #e6eef1;
+  color: #14283c;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 970px) {
+  .an-points {
+    font-size: 12px;
+  }
+  .an-course [data-sky] {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .an-panel .an-grid:has(input[type="number"]) {
+    align-items: end;
+  }
+}
+#home .an-panel .hm-primary:hover {
+  color: #10161f;
+}
+#home .aneto .an-review {
+  display: none;
+}
+@media (max-width: 970px) {
+  #home .aneto .an-review:not([hidden]) {
+    display: inline-flex;
+    min-height: 44px;
+    color: #963802;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  #home .an-course button.an-review {
+    color: #ffb78d;
+  }
+  .an-course .hm-relief {
+    scroll-margin-top: 16px;
   }
 }

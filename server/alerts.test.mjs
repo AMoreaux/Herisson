@@ -89,3 +89,15 @@ test("silent never sends, and the summit is only announced during the transition
     ["last"],
   );
 });
+
+test("Paderna sends aid and final kilometre alerts at its own checkpoints", () => {
+  const r = { ...race(), route: "paderna" };
+  const keys = (m) => {
+    r.me.state.m = m;
+    return alertsDue(r, "key").map(([key]) => key);
+  };
+  assert.deepEqual(keys(3200), []);
+  assert.deepEqual(keys(6200), ["aid"]);
+  assert.deepEqual(keys(9702), []);
+  assert.deepEqual(keys(10611), ["last"]);
+});

@@ -1,12 +1,12 @@
-# La boucle de l’Aneto entre amis
+# Compétitions privées dans la Maladeta
 
 ## Essayer la course à deux
 
-1. Ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition) sur le serveur de jeu. Le même écran est disponible depuis **Compétitions** et la fiche de la boucle de l’Aneto.
-2. Choisir le mode de toute la course, un pseudo et une heure locale. Prévoir quelques minutes pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
-3. Choisir le nombre de flasques, les gels, la veste et les bâtons. Régler l’effort en montée et après le sommet, la nutrition et le remplissage au km 3,5. Créer la course puis copier le lien.
-4. Ouvrir le lien avec un deuxième compte dans un autre navigateur ou une fenêtre privée. Chaque compte reçoit un seul dossard par course.
-5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec un seul inscrit, la course est annulée.
+1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Sélectionner la boucle de l’Aneto ou le Pico de Paderna, le départ en heure locale, la météo simulée et le mode de jeu. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
+2. Créer la compétition et copier le lien privé. La course existe sans dossard. L’organisateur peut rester spectateur.
+3. Chaque participant ouvre la même page, consulte le tracé, les altitudes, le point d’eau et la météo. Il choisit un pseudo et compose son sac avec les flasques, les gels, la veste et les bâtons.
+4. Dans **Ma stratégie**, régler l’effort par secteur, la nutrition, l’hydratation et le remplissage. **Rejoindre la course** attribue un dossard. La préparation reste modifiable avant le départ.
+5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec moins de deux inscrits, la course est annulée.
 6. Modifier l’effort, boire, prendre un gel, changer de couche ou modifier la consigne au ravito. Le repère R désigne le ravitaillement virtuel. Les cercles numérotés suivent les dossards. Le classement indique l’écart en distance puis en temps à l’arrivée. Les temps de passage sont comptés depuis le départ.
 
 **Inviter un ami.** « Copier le lien d’invitation » partage la compétition. Chaque ami se connecte avec son propre compte.
@@ -19,7 +19,7 @@ Pour retrouver l’ensemble du compte sur un autre appareil, ouvrir le lien d’
 
 **Stratégie.** Le serveur attribue le même potentiel à tout le monde et ignore les paramètres personnels. Chaque joueur choisit sa préparation.
 
-**Réaliste.** Le serveur vérifie les sorties récentes de chaque participant avant de créer ou de rejoindre la course. Une fiche saisie à la main ne débloque pas de dossard. Les notes retenues sont figées à l’inscription puis retirées du dossier de course au calcul de l’arrivée ou de l’annulation. Le serveur conserve la course au maximum 30 jours après le départ et nettoie les enregistrements expirés lors des requêtes.
+**Réaliste.** Le serveur vérifie les sorties récentes de chaque participant au moment de prendre un dossard. Une fiche saisie à la main ne débloque pas de dossard. Les notes retenues sont figées à l’inscription puis retirées du dossier de course au calcul de l’arrivée ou de l’annulation. Le serveur conserve la course au maximum 30 jours après le départ et nettoie les enregistrements expirés lors des requêtes.
 
 ## Reprendre ses entraînements
 
@@ -79,7 +79,7 @@ Le navigateur anime les déplacements entre deux états pendant dix secondes au 
 
 Le serveur conserve les inscriptions, les préparations et les décisions horodatées dans `data/aneto.sqlite` (variable `RACE_DB`). Utiliser une seule instance par base. Le serveur local avance chaque course toutes les six secondes, même si les joueurs ferment le jeu. Les écrans locaux lisent cet état par HTTP sans se connecter aux canaux de production. Les décisions et le rattrapage après interruption utilisent la seconde du serveur. La simulation ne nécessite aucun onglet ouvert. Les résultats sont conservés une fois calculés. Éviter de changer la version du moteur en pleine course.
 
-Les nouvelles compétitions utilisent la boucle de 10 702 m, un scénario météo évolutif identique pour tous avec une averse simulée, un plein optionnel au km 3,5 et une limite de 12 h. Les anciennes courses conservent leur météo fixe. Le jeu suit le temps du serveur. Seul le rejeu peut être accéléré.
+Le serveur applique le même scénario à tous les participants (averse évolutive, beau froid ou chaleur sèche). La boucle de l’Aneto mesure 10 702 m avec un point d’eau au km 3,5 avant le sommet. Celle de Paderna mesure 11 611 m avec un point d’eau au km 6,5 après le sommet. Les profils figés sont produits avec `cargo run --release --example home_routes -- --race=aneto` ou `--race=paderna` à partir des tuiles du jeu. Les courses existantes conservent leur itinéraire et leur météo. La limite est de 12 h. Le jeu suit le temps du serveur. Seul le rejeu peut être accéléré.
 
 ```sh
 cargo build --release --bin aneto

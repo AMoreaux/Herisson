@@ -161,7 +161,8 @@ fn main() {
             .expect(dest);
         let line = net.graph.legs_line(&r.legs);
         // Freeze the competition on one shared DEM, independent of viewer LOD.
-        if id == "aneto" && std::env::args().any(|a| a == "--race") {
+        if std::env::args().any(|a| a == format!("--race={id}") || (a == "--race" && id == "aneto"))
+        {
             use pyren3d_terrain::sortie::route::{GraphTech, RouteInput, RouteProfile};
             let tech = GraphTech::of(&net.graph, &r.legs);
             let course = RouteProfile::build(

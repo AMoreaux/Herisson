@@ -1,3 +1,4 @@
+import { courses, conditions } from "../crates/pyren3d-viewer/race-catalog.js";
 import { moments } from "./commentary.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -84,6 +85,8 @@ function register(room, body, key, verified) {
   check(!room.players.some((p) => p.name.toLowerCase() === name.toLowerCase()), "Ce pseudo est déjà pris.");
   const player = {
     evolving: room.evolving,
+    route: room.route,
+    weather: room.weather,
     id: random(),
     owner: key,
     name,
@@ -127,12 +130,16 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving }, elapsed) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather }, elapsed) {
       if (!child) start();
       return new Promise((resolve, reject) => {
         pending = { resolve, reject };
         child.stdin.write(
-          JSON.stringify({ entry: { id, plan, ability, evolving }, elapsed, commands }) + "\n",
+          JSON.stringify({
+            entry: { id, plan, ability, evolving, route, weather, aid: courses[route].aid },
+            elapsed,
+            commands,
+          }) + "\n",
         );
       });
     },
@@ -272,7 +279,18 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     if (op === "create") {
       check(["strategie", "realiste"].includes(body.mode));
       validateStart(body.start, now);
-      room = { evolving: true, id: random(), start: body.start, mode: body.mode, players: [] };
+      const { route = "aneto", weather = "storm" } = body;
+      check(typeof route === "string" && Object.hasOwn(courses, route), "Itinéraire inconnu.");
+      check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
+      room = {
+        route,
+        weather,
+        evolving: weather === "storm",
+        id: random(),
+        start: body.start,
+        mode: body.mode,
+        players: [],
+      };
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
@@ -303,7 +321,10 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       check(!me.nextAlertTest || now >= me.nextAlertTest, "Attends 30 s avant un autre test.");
       me.nextAlertTest = now + 30000;
     }
-    if (op === "create" || op === "join") {
+    // Older clients still submit a complete entry on creation.
+    if (op === "create" && body.plan === undefined && body.name === undefined) {
+      check(body.route && body.weather, "Choisis un itinéraire et une météo.");
+    } else if (op === "create" || op === "join") {
       check(before, "Les inscriptions sont closes.");
       check(!me, "Tu as déjà un dossard.");
       me = register(room, body, key, verified);
@@ -380,8 +401,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       if (room.players.every((p) => p.state.status !== "running")) phase = "finished";
       if (claimed && alreadyFinished) dirty = true;
     }
-    if (phase === "cancelled" && (claimed || room.players[0].ability)) {
-      delete room.players[0].ability;
+    if (phase === "cancelled" && (claimed || room.players[0]?.ability)) {
+      for (const player of room.players) delete player.ability;
       dirty = true;
     }
     if (op === "cheer") check(phase === "live", "Course terminée.");
@@ -408,6 +429,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       id: room.id,
       feed,
       evolving: !!room.evolving,
+      route: room.route ?? "aneto",
+      weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
       start: room.start,
       phase,

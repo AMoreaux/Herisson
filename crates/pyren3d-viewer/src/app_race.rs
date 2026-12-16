@@ -29,6 +29,7 @@ pub(super) struct Broadcast {
     pub at: f64,
     pub elapsed: f64,
     pub evolving: bool,
+    pub weather: Option<String>,
 }
 
 impl Broadcast {
@@ -36,6 +37,8 @@ impl Broadcast {
         let p = MeteoParams::v1();
         let id = if self.evolving {
             ScenarioId::AverseOrageuse
+        } else if self.weather.as_deref() == Some("heat") {
+            ScenarioId::Chaud
         } else {
             ScenarioId::BeauFroid
         };

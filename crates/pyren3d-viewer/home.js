@@ -193,7 +193,7 @@ export function courses(routes, mobile, today, hasReport) {
 
 function competitions(r, mobile) {
   return `<div class="hm-kicker">Entre amis</div><h1>Compétitions</h1>
-    ${racesEnabled() ? `<p>Boucle de l’Aneto · 2 à 10 coureurs</p>
+    ${racesEnabled() ? `<p>Aneto ou Paderna · 2 à 10 coureurs</p>
       <p>Choisis des capacités identiques pour tous ou utilise les profils sportifs vérifiés.</p>${raceLinks()}` :
       "<p>Les compétitions privées nécessitent le serveur de course. Tu peux partager un parcours pour le préparer chacun de ton côté.</p>"}
     <h2>Sortie libre</h2>
@@ -334,7 +334,7 @@ export async function mountHome(mobile, loadViewer) {
       root.scrollTop = 0;
       destroy = competition(root.querySelector(".aneto"), {
         id,
-        route: routes.find((r) => r.id === "aneto"),
+        routes,
         grid,
         mobile,
         loadViewer,

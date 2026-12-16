@@ -115,9 +115,10 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
     cy = (b + t) / 2;
     // The home preview overlays its profile on the map. Keep the loop above it.
     const inset = preview ? chart.clientHeight + 26 : 0;
+    const padding = preview && canvas.clientHeight < 400 ? 72 : 120;
     s = Math.min(
       (canvas.clientWidth - (preview ? 110 : 180)) / Math.max(900, r - l),
-      (canvas.clientHeight - 120 - inset) / Math.max(900, t - b),
+      Math.max(1, canvas.clientHeight - padding - inset) / Math.max(900, t - b),
     );
     if (inset && s > 0) cy -= inset / (2 * s);
     draw();

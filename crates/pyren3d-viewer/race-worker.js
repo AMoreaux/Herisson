@@ -6,7 +6,7 @@ self.addEventListener("push", (event) => {
   const { id, text, key, mobile } = event.data.json();
   if (!/^[a-f0-9]{32}$/.test(id) || typeof text !== "string") return;
   event.waitUntil(
-    self.registration.showNotification("Aneto · Pyrénées 3D", {
+    self.registration.showNotification("Compétition · Pyrénées 3D", {
       body: text,
       icon: "/assets/favicon.svg",
       tag: "aneto-" + id + (key === "test" ? "-test" : ""),

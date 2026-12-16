@@ -1,3 +1,4 @@
+import { courses, conditions, courseStats } from "./race-catalog.js";
 import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
@@ -54,7 +55,7 @@ function historyList() {
   }
 }
 function remember(r) {
-  const row = { id: r.id, start: r.start, mode: r.mode };
+  const row = { route: r.route, id: r.id, start: r.start, mode: r.mode };
   localStorage.setItem(
     recordsKey(),
     JSON.stringify([row, ...historyList().filter((x) => x.id !== r.id)].slice(0, 20)),
@@ -69,7 +70,7 @@ export function raceLinks(compact = false) {
   if (compact)
     return `<a class="hm-share" href="#${link}">${icon("flag-3")}${last ? "Ma compétition · " + fmt.format(last.start) : "Courir entre amis"}</a>`;
   return `<div class="an-links"><a href="#competition">${icon("flag-3")}Créer une compétition privée ${icon("chevron-right")}</a>
- ${all.map((r) => `<a href="#competition/${r.id}">Aneto · ${modes[r.mode]} · ${fmt.format(r.start)}</a>`).join("")}</div>`;
+ ${all.map((r) => `<a href="#competition/${r.id}">${(courses[r.route] ?? courses.aneto).name} · ${modes[r.mode]} · ${fmt.format(r.start)}</a>`).join("")}</div>`;
 }
 
 export function buildPlan(data) {
@@ -84,20 +85,97 @@ function number(key, label, n, min, max) {
 function checkbox(key, label, on) {
   return `<label class="an-check"><input name="${key}" type="checkbox" ${on ? "checked" : ""}>${label}</label>`;
 }
-function planFields(p) {
+function organize(rematch) {
+  const options = (choices, saved) =>
+    Object.entries(choices)
+      .map(
+        ([id, c]) =>
+          `<option value="${id}" ${saved === id ? "selected" : ""}>${c.name}${c.m ? " · " + courseStats(c) : ""}</option>`,
+      )
+      .join("");
+  return `<form data-op="create">
+ <h2>Créer une compétition</h2>
+ <label>Itinéraire<select name="route">${options(courses, rematch?.route)}</select></label>
+ <label>Départ · heure locale<input type="datetime-local" name="start" value="${dateInput()}" aria-describedby="start-error" required><span data-start-error id="start-error" role="alert"></span></label>
+ <label>Météo simulée<select name="weather">${options(conditions, rematch?.weather)}</select></label>
+ <p data-forecast aria-live="polite"></p>
+ <h3>Mode de jeu</h3>
+ <div class="an-modes">
+ <label><input type="radio" name="mode" value="strategie" ${rematch?.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
+ <label><input type="radio" name="mode" value="realiste" ${rematch?.mode === "realiste" ? "checked" : ""}><b>Réaliste</b><span>Profil sportif vérifié à l’inscription</span></label></div>
+ <p>Tu obtiendras un lien privé. Chacun prépare son sac et sa stratégie avant de prendre un dossard, toi aussi.</p>
+ <button class="hm-primary">Créer la compétition ${icon("arrow-right")}</button></form>`;
+}
+
+function supplies(p) {
+  return `${mass(p)} · ${p.flasks * 500} ml d’eau · ${p.gels * 25} g de glucides`;
+}
+
+function preparation(r, rematch) {
+  const edit = !!r.me;
+  const real = !edit && r.mode === "realiste";
+  const course = courses[r.route ?? "aneto"];
+  const p = { ...initial };
+  const saved = r.me?.plan ?? rematch?.plan;
+  for (const [k, value] of Object.entries(initial)) {
+    if (typeof saved?.[k] === typeof value && (typeof value === "boolean" || Number.isInteger(saved[k])))
+      p[k] = saved[k];
+  }
   const effort = (key, label) =>
     `<label class="an-effort">${label}<output data-for="${key}">${p[key]} %</output><input type="range" min="30" max="95" name="${key}" value="${p[key]}"></label>`;
-  return `<h3>Mon sac <output data-mass>${mass(p)}</output></h3>
- <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${number("gels", "Gels de 25 g de glucides", p.gels, 0, 14)}
- ${checkbox("poles", "Bâtons · 400 g", p.poles)}${checkbox("jacket", "Veste · 200 g", p.jacket)}</div>
- <h3>Plan de course</h3>
- ${effort("climb", "Effort en montée")}${effort("descent", "Effort après le sommet")}
- <label>Nutrition automatique<select name="fuel">${[0, 25, 50, 60].map((g) => `<option value="${g}" ${p.fuel === g ? "selected" : ""}>${g ? g + " g de glucides / h" : "Gels à la demande"}</option>`).join("")}</select></label>
- ${checkbox("refill", "Faire le plein au km 3,5", p.refill)}
- <label>Boire selon les pertes<select name="drink">${[0, 10, 15, 20].map((n) => `<option value="${n}" ${n === (p.drink ?? 15) ? "selected" : ""}>${n ? "Toutes les " + n + " minutes" : "À la demande"}</option>`).join("")}</select></label>
- ${checkbox("layers", "Adapter la veste à la météo", p.layers ?? true)}
+  return `<form data-op="${edit ? "prepare" : "join"}" class="an-prep">
+ <div class="an-steps"><span aria-current="step">1 · Mon sac</span><span>2 · Ma stratégie</span></div>
+ <button type="button" class="an-review" data-review>${icon("map")} Revoir le tracé et la météo</button>
+ <div data-bag>
+ ${edit ? "" : `<label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || athleteAlias(accountId()))}" required></label>`}
+ ${real ? eligibilityMarkup(true) : ""}
+ <h3>Équipement</h3>
+ <div class="an-grid">${checkbox("poles", "Bâtons · 400 g", p.poles)}${checkbox("jacket", "Veste · 200 g", p.jacket)}</div>
+ <h3>Eau et alimentation</h3>
+ <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${number("gels", "Gels de 25 g de glucides", p.gels, 0, 14)}</div>
+ <p data-supplies aria-live="polite">${supplies(p)}</p>
+ <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} fournit uniquement de l’eau. Emporte tes gels pour toute la boucle.</p>
+ <button type="button" class="hm-primary" data-next ${real ? "disabled" : ""}>Configurer ma stratégie ${icon("arrow-right")}</button>
+ </div>
+ <div data-strategy hidden>
+ <button type="button" class="an-link" data-prev>${icon("arrow-left")} Modifier mon sac</button>
+ <p data-supplies>${supplies(p)}</p>
+ <h3>Effort par secteur</h3>
+ ${effort("climb", "Jusqu’au sommet · " + km(course.summit))}${effort("descent", "Après le sommet")}
  <label>Dernier kilomètre<select name="finish">${[0, 50, 68, 75, 85, 95].map((n) => `<option value="${n}" ${n === p.finish ? "selected" : ""}>${n ? "Effort à " + n + " %" : "Conserver l’effort en cours"}</option>`).join("")}</select></label>
- <p>Tes consignes restent actives même si tu fermes le jeu. Compte 20 s par flasque à remplir.</p>`;
+ <h3>Ravitaillement et météo</h3>
+ <label>Nutrition automatique<select name="fuel">${[0, 25, 50, 60].map((g) => `<option value="${g}" ${p.fuel === g ? "selected" : ""}>${g ? g + " g de glucides / h" : "Gels à la demande"}</option>`).join("")}</select></label>
+ <label>Boire selon les pertes<select name="drink">${[0, 10, 15, 20].map((n) => `<option value="${n}" ${n === p.drink ? "selected" : ""}>${n ? "Toutes les " + n + " minutes" : "À la demande"}</option>`).join("")}</select></label>
+ ${checkbox("refill", "Faire le plein à " + km(course.aid) + " · 20 s par flasque", p.refill)}
+ ${checkbox("layers", "Adapter la veste à la météo", p.layers)}
+ <p>Ces consignes restent actives si tu fermes le jeu. Tu peux les modifier jusqu’au départ.</p>
+ <button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button>
+ ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo et tes temps. Résultats disponibles 30 jours.</p>"}
+ </div></form>`;
+}
+
+function stage(form, strategy) {
+  if (strategy && (form.querySelector("[data-next]").disabled || !form.reportValidity())) return;
+  form.querySelector("[data-bag]").hidden = strategy;
+  form.querySelector("[data-strategy]").hidden = !strategy;
+  form.querySelectorAll(".an-steps span").forEach((el, i) => {
+    if (i === Number(strategy)) el.setAttribute("aria-current", "step");
+    else el.removeAttribute("aria-current");
+  });
+  const plan = buildPlan(new FormData(form));
+  form.elements.layers.disabled = !plan.jacket;
+  form.elements.layers.parentElement.hidden = !plan.jacket;
+  if (!plan.gels && !form.elements.fuel.disabled) {
+    form.elements.fuel.dataset.saved = form.elements.fuel.value;
+    form.elements.fuel.value = "0";
+  } else if (plan.gels && form.elements.fuel.disabled) {
+    form.elements.fuel.value = form.elements.fuel.dataset.saved;
+  }
+  form.elements.fuel.disabled = !plan.gels;
+  form
+    .querySelector(strategy ? "[data-prev]" : "[data-bag] input:not(:disabled)")
+    ?.focus({ preventScroll: true });
+  form.scrollIntoView({ block: "start" });
 }
 export function validStart(start, now = Date.now()) {
   return Number.isSafeInteger(start) && start >= now + 15000 && start <= now + 30 * 86400000;
@@ -117,31 +195,6 @@ function dateInput() {
   const d = new Date(Date.now() + 11 * 60000);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
-function register(r, rematch) {
-  const real = (r || rematch)?.mode === "realiste";
-  const plan = { ...initial };
-  for (const [k, value] of Object.entries(initial)) {
-    const saved = rematch?.plan?.[k];
-    if (typeof saved === typeof value && (typeof value === "boolean" || Number.isInteger(saved)))
-      plan[k] = saved;
-  }
-  return `<form data-op="${r ? "join" : "create"}">
- <h2>${r ? "Prendre un dossard" : "Créer une compétition"}</h2>
- ${
-   r
-     ? ""
-     : `<div class="an-modes">
- <label><input type="radio" name="mode" value="strategie" ${rematch?.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
- <label><input type="radio" name="mode" value="realiste" ${rematch?.mode === "realiste" ? "checked" : ""}><b>Réaliste</b><span>Profil sportif vérifié</span></label></div>`
- }
- <div class="an-grid"><label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || athleteAlias(accountId()))}" required></label>
- ${r ? "" : `<label>Départ · heure locale<input type="datetime-local" name="start" value="${dateInput()}" aria-describedby="start-error" required><span data-start-error id="start-error" role="alert"></span></label>`}</div>
- ${r && !real ? "" : eligibilityMarkup(real)}
- ${planFields(plan)}
- <button class="hm-primary" ${real ? "disabled" : ""}>${r ? "Rejoindre la course" : "Créer et inviter mes amis"} ${icon("arrow-right")}</button>
- <p>Le pseudo et les temps de passage sont visibles par les personnes qui ont le lien. Résultats disponibles 30 jours.</p></form>`;
-}
-
 const ordinal = (n) => n + (n === 1 ? "<sup>er</sup>" : "<sup>e</sup>");
 export function gap(row, leader) {
   if (row.status === "finished" && leader.status === "finished") {
@@ -163,55 +216,88 @@ function leaders(r) {
    )
    .join("")}`;
 }
-function content(r, phone) {
-  if (!r) {
-    let rematch;
-    try {
-      const k = "aneto.rematch." + accountId();
-      rematch = JSON.parse(sessionStorage.getItem(k));
-      sessionStorage.removeItem(k);
-    } catch {}
-    return register(null, rematch);
-  }
+function content(r, phone, rematch) {
+  if (!r) return organize(rematch);
   const waiting = r.phase === "waiting";
   return `${r.phase === "cancelled" ? "<h2>Départ annulé</h2><p>Il fallait au moins deux inscrits au départ.</p>" : ""}
- ${waiting ? `<h2>Avant le départ</h2><div class="an-time" data-timer></div><p data-ready></p>` : ""}
- ${r.me && waiting ? alertsMarkup() : ""}
- ${waiting && !phone ? '<button class="hm-primary" data-share>Copier le lien d’invitation ' + icon("share") + '</button><input data-url readonly hidden aria-label="Lien d’invitation">' : ""}
+ ${waiting ? `<h2>${r.me ? "Avant le départ" : r.rows.length < 10 ? "Rejoindre la compétition" : "Course complète"}</h2><div class="an-count">Départ dans <strong data-timer></strong></div><p data-ready></p>` : ""}
+ ${waiting && !phone ? '<button class="an-link" data-share>' + icon("share") + ' Copier le lien d’invitation</button><input data-url readonly hidden aria-label="Lien d’invitation">' : ""}
  ${phone ? "<p>Tu pilotes uniquement ton dossard sur cette course.</p>" : r.me && waiting ? phoneButton() : ""}
- ${waiting && r.me ? `<details class="an-edit"><summary>Modifier ma préparation · ${mass(r.me.plan)}</summary><form data-op="prepare">${planFields(r.me.plan)}<button class="hm-primary">Enregistrer mon plan</button></form></details>` : ""}
- ${waiting && !r.me && r.rows.length < 10 ? register(r) : ""}
+ ${waiting && r.me ? `<details class="an-edit"><summary>Modifier ma préparation · ${mass(r.me.plan)}</summary>${preparation(r)}</details>` : ""}
+ ${r.me && waiting ? alertsMarkup() : ""}
+ ${waiting && !r.me && r.rows.length < 10 ? preparation(r, rematch) : ""}
  <div data-leaders></div>
  ${phone ? "" : '<a class="an-link" href="#competition">Créer une autre compétition</a>'}`;
 }
 
-export function competition(root, { id, route, grid, mobile, loadViewer, notify, phone }) {
+function takeRematch(id) {
+  try {
+    const key = "aneto.rematch." + accountId();
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    if (saved && saved.id === id) {
+      sessionStorage.removeItem(key);
+      return saved;
+    }
+  } catch {}
+}
+
+export function competition(root, { id, routes, grid, mobile, loadViewer, notify, phone }) {
   root.innerHTML = `<section class="an-course">
  ${phone ? '<button class="an-back" data-phone-exit>Déconnecter ce téléphone</button>' : `<a href="#competitions" class="an-back">${icon("arrow-left")} Compétitions</a>`}
  <div class="an-kicker">Compétition privée <span data-mode></span></div>
- <h1>Boucle de l’Aneto</h1>
- <div class="an-meta">10,7 km · 1 424 m D+ · Météo évolutive</div>
+ <h1></h1>
+ <div class="an-meta" data-stats></div>
  <div class="an-meta" data-start>2 à 10 joueurs · Temps réel</div>
  <div class="hm-relief">
  <canvas class="race-map" aria-label="Parcours et dossards"></canvas>
- <div class="race-scale"></div><canvas class="race-chart" aria-label="Profil de l’Aneto"></canvas>
+ <div class="race-scale"></div><canvas class="race-chart" aria-label="Profil de la course"></canvas>
  <small>© IGN / CNIG · Copernicus · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></small>
  </div>
- <p>R · Ravito virtuel au km 3,5 · Sommet au km 5,1 · Limite de 12 h</p>
+ <ol class="an-points" data-points aria-label="Points de passage"></ol>
+ <p data-sky></p>
+ <button type="button" class="an-review" data-resume hidden>Reprendre ma préparation ${icon("arrow-right")}</button>
  </section>
  <section class="an-panel"><p data-network role="alert" hidden></p><div data-body>Connexion à la course…</div></section>`;
   const q = (selector) => root.querySelector(selector);
   const body = q("[data-body]");
   const board = courseMap(root, null, { preview: true, atlas: true });
-  const peak = route.points.reduce((a, b) => (a[2] > b[2] ? a : b));
-  board.set(
-    route.points,
-    [{ x: peak[0], y: peak[1], alt: peak[2], kind: "sommet", name: "Aneto" }],
-    null,
-    grid,
-  );
-  const d = distances(route.points);
-  board.hydration([{ label: "R", pos: route.points[d.findIndex((x) => x >= 3500)] }]);
+  let route, d;
+  function showCourse(routeId, weather) {
+    const c = courses[routeId];
+    const sky = conditions[weather];
+    if (q("[data-forecast]")) q("[data-forecast]").textContent = sky.detail;
+    q("[data-sky]").hidden = !id;
+    q("[data-sky]").textContent = sky.name + " · " + sky.detail;
+    if (route?.id === routeId) return;
+    route = routes.find((row) => row.id === routeId);
+    q(".an-course h1").textContent = c.name;
+    q("[data-stats]").textContent = courseStats(c) + " · Limite de 12 h";
+    q(".race-chart").setAttribute("aria-label", "Profil · " + c.name);
+    d = distances(route.points);
+    const at = (m) => route.points[d.findIndex((x) => x >= (m / c.m) * d.at(-1))];
+    const peak = route.points.reduce((a, b) => (a[2] > b[2] ? a : b));
+    board.set(
+      route.points,
+      [{ x: peak[0], y: peak[1], alt: peak[2], kind: "sommet", name: route.dest }],
+      null,
+      grid,
+    );
+    board.hydration([{ label: "R", pos: at(c.aid) }]);
+    const checkpoints = [
+      [0, "Renclusa", route.points[0][2]],
+      [c.aid, "R · Eau", c.aidAlt],
+      [c.summit, "Sommet", c.peakAlt],
+      [c.m, "Arrivée", route.points.at(-1)[2]],
+    ];
+    q("[data-points]").innerHTML = checkpoints
+      .sort(([a], [b]) => a - b)
+      .map(
+        ([m, label, alt]) =>
+          `<li><b>${label}</b>${km(m)}<small>${alt.toLocaleString("fr-FR")} m</small></li>`,
+      )
+      .join("");
+  }
+  const rematch = takeRematch(id || undefined);
   let r,
     timerHandle,
     lastSync = 0,
@@ -238,6 +324,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
   }
   let live, liveSignal, athlete;
   function paint(force = false) {
+    if (r && !route) showCourse(r.route ?? "aneto", r.weather ?? (r.evolving ? "storm" : "cold"));
     if (r && ["live", "finished"].includes(r.phase)) {
       const liveKey = r.phase + "/" + !!r.me;
       if (view !== liveKey) {
@@ -269,10 +356,14 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
     const key = r ? [r.phase, !!r.me, !r.me && r.rows.length === 10].join("/") : "create";
     if (force || view !== key) {
       view = key;
-      body.innerHTML = content(r, phone);
-      const entry = body.querySelector("form[data-op=create],form[data-op=join]");
+      body.innerHTML = content(r, phone, rematch);
+      q("[data-resume]").hidden = true;
+      if (!r) {
+        const { elements } = body.querySelector("form");
+        return showCourse(elements.route.value, elements.weather.value);
+      }
+      const entry = body.querySelector("form[data-op=join]");
       athlete = entry && bindAthlete(entry, abort.signal);
-      if (!r) return;
       wireAlerts(root, r, notify, abort.signal, phone);
       if (q(".an-edit")) q(".an-edit").dataset.revision = r.me.revision;
       q("[data-mode]").textContent = "· " + modes[r.mode];
@@ -288,7 +379,8 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
     if (q("[data-ready]"))
       q("[data-ready]").textContent =
         r.rows.length < 2
-          ? "Invite au moins un ami avant le départ. Sans deuxième joueur, la course sera annulée."
+          ? (r.rows.length ? "Un dossard pris" : "Inscriptions ouvertes") +
+            " · Deux dossards minimum pour le départ."
           : r.rows.length + " inscrits · Le départ sera donné automatiquement.";
     q("[data-leaders]").innerHTML = leaders(r);
   }
@@ -352,7 +444,6 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
       if (stopped || pending !== task) return;
       if (!response.ok) {
         if (entry && op === "create" && data.field === "start") {
-          if (!data.ticketUnused) profile?.consumed();
           entry.inert = false;
           startError(entry, data.error);
           return;
@@ -368,7 +459,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
       }
       network.hidden = true;
 
-      if (!phone && data.me && !r?.me) {
+      if (!phone && (op === "create" || (data.me && !r?.me))) {
         try {
           remember(data);
         } catch {
@@ -376,6 +467,14 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
         }
       }
       if (op === "create") {
+        if (rematch) {
+          try {
+            sessionStorage.setItem(
+              "aneto.rematch." + accountId(),
+              JSON.stringify({ ...rematch, id: data.id }),
+            );
+          } catch {}
+        }
         location.hash = "competition/" + data.id;
         return;
       }
@@ -391,6 +490,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
           ? "Connexion interrompue."
           : error.message;
       if (writing) {
+        if (op === "join") stage(entry, false);
         if (fields.ticket) profile?.consumed();
         notify(message);
       } else {
@@ -414,9 +514,11 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
     const form = e.target.form;
     if (!form) return;
     if (e.target.name === "start") startError(form);
-    if (form.querySelector("[data-mass]")) {
+    if (form.dataset.op === "create")
+      return showCourse(form.elements.route.value, form.elements.weather.value);
+    if (form.classList.contains("an-prep")) {
       const p = buildPlan(new FormData(form));
-      form.querySelector("[data-mass]").textContent = mass(p);
+      for (const el of form.querySelectorAll("[data-supplies]")) el.textContent = supplies(p);
       for (const out of form.querySelectorAll("output[data-for]"))
         out.textContent = p[out.dataset.for] + " %";
     }
@@ -425,33 +527,50 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
     e.preventDefault();
     const form = e.target;
     const op = form.dataset.op;
+    if (form.querySelector("[data-strategy][hidden]")) return stage(form, true);
     if (op === "prepare")
       return request(op, {
         revision: Number(form.closest("details").dataset.revision),
         plan: buildPlan(new FormData(form)),
       });
-    const mode = r?.mode || form.elements.mode.value;
-    const time = () => new Date(form.elements.start.value).getTime();
-    const problem = () =>
-      startError(form, "Choisis un départ entre 15 secondes et 30 jours à partir de maintenant.");
-    if (op === "create" && !validStart(time())) return problem();
-    const ticket = mode === "realiste" ? await athlete?.ticket() : undefined;
-    if (mode === "realiste" && (!ticket || !form.isConnected)) return;
-    const start = op === "create" ? time() : undefined;
-    if (op === "create" && !validStart(start)) return problem();
+    if (op === "create") {
+      const start = new Date(form.elements.start.value).getTime();
+      if (!validStart(start))
+        return startError(form, "Choisis un départ entre 15 secondes et 30 jours à partir de maintenant.");
+      return request(op, {
+        start,
+        mode: form.elements.mode.value,
+        route: form.elements.route.value,
+        weather: form.elements.weather.value,
+      });
+    }
+    const real = r.mode === "realiste";
+    const ticket = real ? await athlete?.ticket() : undefined;
+    if (!form.isConnected) return;
+    if (real && !ticket) return stage(form, false);
     const data = new FormData(form);
     request(op, {
       plan: buildPlan(data),
-      mode,
       name: data.get("name"),
-      start,
       ticket,
-      consent: mode === "realiste" && data.has("consent"),
+      consent: real && data.has("consent"),
     });
   });
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.hasAttribute("data-review")) {
+      q("[data-resume]").hidden = false;
+      q("[data-resume]").focus({ preventScroll: true });
+      return q(".hm-relief").scrollIntoView({ block: "start" });
+    }
+    if (b.hasAttribute("data-resume")) {
+      b.hidden = true;
+      if (q(".an-edit")) q(".an-edit").open = true;
+      q("[data-review]").focus({ preventScroll: true });
+      return q(".an-prep").scrollIntoView({ block: "start" });
+    }
+    if (b.matches("[data-next], [data-prev]")) return stage(b.form, b.hasAttribute("data-next"));
     if (phone && b.hasAttribute("data-phone-exit")) return phone.exit();
     if (!phone && b.hasAttribute("data-phone")) return pairingDialog(id, () => r, accept, abort.signal);
     if (!phone && b.hasAttribute("data-share")) {

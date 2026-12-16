@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { courses } from "../crates/pyren3d-viewer/race-catalog.js";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";
 import { races } from "./races.mjs";
@@ -244,4 +245,78 @@ test("the scheduler advances empty screens, shares a frame and resumes from SQLi
   assert.equal(end.phase, "finished");
   await store.tick();
   assert.equal((await read("b")).version, end.version);
+});
+
+test("organizing fixes the common course and weather but reserves no bib, including in real mode", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const config = { op: "create", start, route: "paderna", weather: "heat", mode: "realiste" };
+  await assert.rejects(store.request({ ...config, route: "__proto__" }, "host"), /Itinéraire/);
+  await assert.rejects(store.request({ ...config, weather: "unknown" }, "host"), /Météo/);
+  const event = await store.request(config, "host");
+  assert.deepEqual(event.rows, []);
+  assert.equal(event.me, undefined);
+  const id = event.id;
+  const join = {
+    id,
+    op: "join",
+    plan,
+    consent: true,
+    name: "Ana",
+    route: "aneto",
+    weather: "cold",
+    mode: "strategie",
+  };
+  await assert.rejects(store.request(join, "host"), /verrouillé/);
+  const guest = await store.request(join, "guest", ability);
+  assert.equal(guest.rows[0].bib, 1);
+  assert.equal(guest.mode, "realiste");
+  assert.equal(guest.route, "paderna");
+  assert.equal(guest.weather, "heat");
+  const host = await store.request({ ...join, name: "Lou" }, "host", ability);
+  assert.equal(host.rows.find((p) => p.me).bib, 2);
+  assert.equal(host.me.plan.gels, 6);
+  now = start + 10000;
+  const read = () => store.request({ id, op: "read" }, "host");
+  const live = await read();
+  assert.ok(live.me.state.weather.temp > 15);
+  now += 43200000;
+  const done = await read();
+  assert.equal(done.phase, "finished");
+  const { m, aid, summit, time } = done.me.state;
+  assert.equal(m, 11611);
+  assert.ok(summit > 0 && summit < aid && aid < time);
+  assert.equal(done.rows[0].time, done.rows[1].time);
+});
+
+test("zero bibs cancel cleanly on a scheduled tick and on direct read", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const { id } = await store.request(
+    { op: "create", mode: "strategie", route: "aneto", weather: "cold", start },
+    "host",
+  );
+  now = start;
+  await store.tick();
+  const result = await store.request({ id, op: "read" }, "host");
+  assert.equal(result.phase, "cancelled");
+  assert.deepEqual(result.rows, []);
+  await assert.rejects(store.request({ id, op: "join", name: "Ana", plan }, "host"), /closes/);
+});
+
+test("the pre-race briefing agrees with the frozen metre profiles and map", () => {
+  const { routes } = JSON.parse(
+    readFileSync(new URL("../crates/pyren3d-viewer/assets/home-routes.json", import.meta.url)),
+  );
+  for (const [id, course] of Object.entries(courses)) {
+    const { name, m, up } = routes.find((r) => r.id === id);
+    const rows = JSON.parse(readFileSync(new URL(id + ".json", import.meta.url)));
+    assert.deepEqual({ name, m, up }, { name: course.name, m: course.m, up: course.up });
+    assert.equal(rows.length - 2, course.m);
+    assert.equal(Math.max(...rows.map(([h]) => h)), rows[course.summit][0]);
+    assert.equal(Math.round(rows[course.summit][0] / 100), course.peakAlt);
+    assert.equal(Math.round(rows[course.aid][0] / 100), course.aidAlt);
+  }
 });

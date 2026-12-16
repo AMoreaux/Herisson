@@ -21,18 +21,14 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{self, BufRead};
 
-const AID: f64 = 3500.;
-const SUMMIT: f64 = 5078.;
 const LIMIT: u32 = 12 * 3600;
 
-fn course() -> RouteProfile {
-    let rows: Vec<[i32; 3]> =
-        serde_json::from_str(include_str!("../../../../server/aneto.json")).unwrap();
-    // The final sample is the fractional metre after 10 702 m. Use a linear
-    // distance axis here. Only the map client needs the projected coordinates.
+fn course(name: &str, data: &str) -> RouteProfile {
+    let mut rows: Vec<[i32; 3]> = serde_json::from_str(data).unwrap();
+    // Drop the final fractional metre. Only the map needs projected coordinates.
+    rows.pop();
     let pts = rows
         .into_iter()
-        .take(10703)
         .enumerate()
         .map(|(i, [h, s, grade])| {
             let d = i as f64;
@@ -49,7 +45,7 @@ fn course() -> RouteProfile {
         })
         .collect();
     RouteProfile {
-        name: Some("Aneto".into()),
+        name: Some(name.into()),
         pts,
         water: vec![],
         refuges: vec![],
@@ -129,6 +125,9 @@ struct Ability {
 #[derive(Deserialize, PartialEq, Clone)]
 struct Entry {
     id: String,
+    route: Option<String>,
+    weather: Option<String>,
+    aid: Option<u32>,
     plan: Plan,
     ability: Option<Ability>,
     #[serde(default)]
@@ -155,6 +154,8 @@ struct Runner {
     refill: bool,
     aid: Option<u32>,
     summit: Option<u32>,
+    summit_m: f64,
+    final_km: f64,
     stop: u32,
     error: Option<&'static str>,
 }
@@ -175,7 +176,10 @@ impl Runner {
         let mut gear = MaterielSac::default();
         gear.batons.emporte = plan.poles;
         let rt = realiste_for_with(&profile, &plan.bag(), &gear);
-        let id = ScenarioId::BeauFroid;
+        let id = match entry.weather.as_deref() {
+            Some("heat") => ScenarioId::Chaud,
+            _ => ScenarioId::BeauFroid,
+        };
         let setup = Setup {
             // Equal weather for the entire field. Replay the archived shower
             // from 11:15 local scenario time, independently of race start time.
@@ -206,6 +210,13 @@ impl Runner {
             trace: vec![0],
             aid: None,
             summit: None,
+            summit_m: route
+                .pts
+                .iter()
+                .max_by(|a, b| a.h.total_cmp(&b.h))
+                .unwrap()
+                .d,
+            final_km: route.pts.last().unwrap().d - 1000.,
             stop: 0,
             error: None,
         }
@@ -229,17 +240,23 @@ impl Runner {
                 s.partial = true;
                 break;
             }
-            if self.aid.is_none() && s.cursor_d >= AID && !s.rt.standing_still() {
+            if self.aid.is_none()
+                && s.cursor_d >= self.entry.aid.unwrap_or(3500) as f64
+                && !s.rt.standing_still()
+            {
                 self.aid = Some(s.clock_s);
                 if self.refill {
                     self.stop = s.rt.refill().unwrap_or_default() as u32;
                 }
             }
-            if self.summit.is_none() && s.cursor_d >= SUMMIT {
+            if self.summit.is_none() && s.cursor_d >= self.summit_m {
                 self.summit = Some(s.clock_s);
                 s.rt.control.set_intensity(self.entry.plan.descent);
             }
-            if previous < 9702. && s.cursor_d >= 9702. && self.entry.plan.finish != 0 {
+            if previous < self.final_km
+                && s.cursor_d >= self.final_km
+                && self.entry.plan.finish != 0
+            {
                 s.rt.control.set_intensity(self.entry.plan.finish);
             }
         }
@@ -286,7 +303,15 @@ impl Runner {
         };
         // Public replay samples contain distance only. Never copy vitals.
         let trace = &self.trace;
-        let weather = s.meteo.conditions.map(|w| json!({"temp":w.t_c.round(),"wind":(w.wind_mps*3.6).round(),"rain":w.precipitating}));
+        let altitude = last.map_or(2138., |p| p.h);
+        // The event log tracks time series only. A fixed scenario still
+        // changes temperature with altitude and must reach the race display.
+        let conditions = if self.entry.evolving {
+            s.meteo.conditions
+        } else {
+            s.setup.weather.at(s.clock_s as f64, altitude)
+        };
+        let weather = conditions.map(|w| json!({"temp":w.t_c.round(),"wind":(w.wind_mps*3.6).round(),"rain":w.precipitating}));
         json!({"trace":trace,"weather":weather,
             "bpm":last.map_or(0.,|p|p.hr.round()),"zone":last.map_or(0,|p|p.zone),
             "reserve":(100.*s.rt.state.souffle).round(),
@@ -297,7 +322,7 @@ impl Runner {
             "pace":s.rt.control.intensity,"water":(h.water_left_l()*1000.).round(),
             "drunk":(h.drunk_l*1000.).round(),"food":fuel.stock.iter().map(|a| a.left).sum::<u32>(),
             "eaten":fuel.eaten_g,"energy":(last.map_or(1.,|p|p.glycogen_frac)*100.).round(),
-            "alt":last.map_or(2138.,|p|p.h.round()),"speed":last.map_or(0.,|p|(p.speed_mps*36.).round()/10.),
+            "alt":altitude.round(),"speed":last.map_or(0.,|p|(p.speed_mps*36.).round()/10.),
             "wearing":s.rt.thermal.as_ref().and_then(|t|t.layers.get(2)).is_some_and(|l|l.worn),
             "standing":s.rt.standing_still(), "error":self.error})
     }
@@ -335,11 +360,19 @@ impl Cache {
     }
 }
 fn main() {
-    let route = course();
+    let aneto = course("Aneto", include_str!("../../../../server/aneto.json"));
+    let paderna = course("Paderna", include_str!("../../../../server/paderna.json"));
     let mut cache = Cache::default();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
-        match serde_json::from_str(&line) {
-            Ok(req) => println!("{}", cache.answer(&route, req)),
+        match serde_json::from_str::<Request>(&line) {
+            Ok(req) => {
+                let route = if req.entry.route.as_deref() == Some("paderna") {
+                    &paderna
+                } else {
+                    &aneto
+                };
+                println!("{}", cache.answer(route, req));
+            }
             Err(_) => println!("null"),
         }
     }
