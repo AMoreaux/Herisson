@@ -137,3 +137,5 @@ python -B scripts/test_calibrate.py
 cargo test -p pyren3d-terrain --example calibration
 node --test crates/pyren3d-viewer/course.test.mjs
 ```
+
+Le [banc de validation public](validation-trail.md) évalue le moteur commun séparément de ces réglages personnels. Après une évolution du moteur, recrée le fichier FIT de réglages pour éviter de réappliquer des écarts déjà corrigés.

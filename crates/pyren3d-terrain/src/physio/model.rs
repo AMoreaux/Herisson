@@ -973,7 +973,16 @@ impl Engine {
         };
         let vo2 = vo2_target(p, f, alt);
         let e = power_w_per_kg(p, vo2);
-        let d = drift(p, state.drift_load_s) * mods.drift_scale.unwrap_or(1.0);
+        // A linear extrapolation over an ultra would drive even a walk to
+        // HRmax. Keep short-run kinetics, smoothly saturate the base drift
+        // before applying separate fluid and weather effects.
+        let raw = drift(p, state.drift_load_s);
+        let base_drift = if mods.continuous_gait && raw > 0.05 {
+            0.05 + 0.07 * ((raw - 0.05) / 0.07).tanh()
+        } else {
+            raw
+        };
+        let d = base_drift * mods.drift_scale.unwrap_or(1.0);
         let (hr_model, hr_steady) = self.hr(f, d);
         // Passe réalisme: the target (heat, terrain) and the kinetics.
         let k = &p.fc_cinetique;
