@@ -374,18 +374,10 @@ fn priority_order_and_cursors() {
     assert_eq!(
         resolve(&Under {
             refuge: true,
-            photo: true,
-            ..t
-        }),
-        Effect::RefugeCard
-    );
-    assert_eq!(
-        resolve(&Under {
-            photo: true,
             water: true,
             ..t
         }),
-        Effect::PhotoCard
+        Effect::RefugeCard
     );
     assert_eq!(
         resolve(&Under {

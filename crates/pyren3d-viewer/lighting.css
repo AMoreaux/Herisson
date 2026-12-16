@@ -18,9 +18,6 @@ body:has(#trail-card:not([hidden])) #sun-time {
   right: 440px;
 }
 
-body:has(#photo-card:not([hidden])) #sun-time {
-  right: 468px;
-}
 
 #sun-pill {
   box-sizing: border-box;

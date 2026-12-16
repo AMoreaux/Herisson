@@ -141,7 +141,7 @@ impl App {
     pub(super) fn open_refuge(&mut self, index: Option<usize>) {
         if index.is_some() {
             crate::overlay::request_select(None);
-            self.open_photo(None);
+
             self.open_track(None);
             self.open_trail(None);
         }

@@ -1,0 +1,265 @@
+import { broadcast } from "./broadcast.js";
+import { alertsMarkup, wireAlerts } from "./race-alerts.js";
+import { accountId } from "./access.js";
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const fmt = (m) => (m >= 1000 ? (m / 1000).toFixed(2).replace(".", ",") + " km" : Math.round(m) + " m");
+const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
+const tag = (n) => (n === 1 ? "1er" : n ? n + "e" : "HT");
+export function describe(e, rows) {
+  const name = (id) => rows.find((p) => p.bib === id)?.name ?? "Un coureur";
+  const action = {
+    refill: "fait le plein au ravito",
+    skip: "passe le ravito sans arrêt",
+    summit: "atteint le sommet",
+    pass: "dépasse " + name(e.other),
+    finished: "franchit la ligne",
+    out: "termine hors délai",
+  };
+  return e.kind === "cheer" ? e.from + " encourage " + name(e.bib) : name(e.bib) + " " + action[e.kind];
+}
+function standings(rows, clock, done) {
+  return rows
+    .map(
+      (p) => `<div class="tv-row ${p.me ? "my-row" : ""}">
+  <b>${tag(p.rank)}</b><button data-follow="${p.bib}" title="Suivre ce dossard"><strong>${esc(p.name)}${p.me ? " · toi" : ""}</strong>
+  <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? "Hors délai" : p.summit ? "Descente" : "Montée"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
+  <span>${p.status === "finished" ? clock(p.time) : fmt(p.m)}<small>${p.rank === 1 ? "En tête" : p.status === "finished" ? "+" + clock(p.time - rows[0].time) : "−" + fmt(rows[0].m - p.m)}</small></span>
+  ${!done && !p.me && p.status === "running" ? `<button data-cheer="${p.bib}" aria-label="Encourager ${esc(p.name)}">♡</button>` : ""}</div>`,
+    )
+    .join("");
+}
+function duel(r, bib, clock) {
+  const a = r.rows.find((x) => x.me) || r.rows[0],
+    b = r.rows.find((x) => x.bib === bib && x !== a) || r.rows.find((x) => x !== a);
+  const text = (x, y) =>
+    x == null || y == null
+      ? "En attente"
+      : x === y
+        ? "À égalité"
+        : clock(Math.abs(x - y)) + (x < y ? " devant" : " derrière");
+  return `<strong>${esc(a.name)} face à ${esc(b.name)}</strong>
+ <p>${a.m === b.m ? "Même distance" : fmt(Math.abs(a.m - b.m)) + (a.m > b.m ? " devant" : " derrière")}</p>
+ <p>Ravito · ${text(a.aid, b.aid)}<br>Sommet · ${text(a.summit, b.summit)}<br>Arrivée · ${text(a.status === "finished" ? a.time : null, b.status === "finished" ? b.time : null)}</p>`;
+}
+function controls() {
+  return `<section class="tv-stats" data-vitals></section>
+ <div data-drive>
+ <div class="tv-effort"><button data-adjust="-5" aria-label="Réduire l’effort">−</button>
+ <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
+ <div class="tv-presets"><button data-pace-set="50">Économiser</button><button data-pace-set="68">Relancer</button><button data-pace-set="85">Attaquer</button></div>
+ <div class="tv-actions">
+ <button data-act="drink">Boire</button><button data-act="eat">Prendre un gel</button>
+ <button data-act="jacket">Veste</button><button data-act="refill">Ravito</button></div>
+ <p data-plan></p></div>`;
+}
+function vitals(q, r, clock) {
+  const mine = r.rows.find((x) => x.me),
+    s = r.me?.state;
+  if (!s) return;
+  const active = s.status === "running";
+  q("[data-drive]").hidden = !active;
+  const diff = r.rows[0].m - s.m;
+  const metric = (label, value, f) =>
+    `<div>${label}<b>${value}</b><i style="--v:${Math.max(0, Math.min(f, 100))}%"></i></div>`;
+  q("[data-vitals]").innerHTML =
+    `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : "Hors délai"}</span></div>
+ <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
+ <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", s.water / (r.me.plan.flasks * 5))}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
+ <div class="tv-heart">${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} gel${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.summit ? "Descente" : "Montée"}</div>
+ ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
+  if (!active) return;
+  const p = r.me.plan;
+  q("[data-pace]").textContent = s.pace + " %";
+  for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
+    b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
+  q('[data-adjust="-5"]').disabled = s.pace <= 30;
+  q('[data-adjust="5"]').disabled = s.pace >= 95;
+  q("[data-act=drink]").disabled = s.water <= 0;
+  q("[data-act=eat]").disabled = s.food <= 0;
+  const jacket = q("[data-act=jacket]");
+  jacket.disabled = s.standing || !p.jacket;
+  jacket.textContent = p.jacket ? (s.wearing ? "Retirer la veste" : "Enfiler la veste") : "Sans veste";
+  const fill = q("[data-act=refill]");
+  fill.disabled = !!s.aid;
+  fill.textContent = s.aid ? "Ravito passé" : s.refill ? "Éviter l’arrêt" : "Faire le plein";
+  fill.dataset.value = Number(!s.refill);
+  q("[data-plan]").textContent = !s.aid
+    ? "Ravito dans " + fmt(3500 - s.m) + " · " + (s.refill ? "plein prévu" : "passage sans arrêt")
+    : !s.summit
+      ? "Au sommet, effort à " + p.descent + " %."
+      : p.finish && s.m < 9702
+        ? "Dernier kilomètre à " + p.finish + " %."
+        : "Arrivée dans " + fmt(10702 - s.m) + ".";
+}
+export function sectorLeaders(rows) {
+  return [
+    ["Ravito", (p) => p.aid],
+    ["Ascension", (p) => p.summit],
+    ["Descente", (p) => (p.status === "finished" && p.summit ? p.time - p.summit : null)],
+  ].map(([label, time]) => {
+    const valid = rows.filter((p) => time(p) != null);
+    const best = Math.min(...valid.map(time));
+    return { label, best, names: valid.filter((p) => time(p) === best).map((p) => p.name) };
+  });
+}
+export function comparison(rows) {
+  const mine = rows.find((p) => p.me);
+  if (mine?.status !== "finished" || !mine.summit) return;
+  const closest = rows
+    .filter((p) => !p.me && p.status === "finished" && p.summit)
+    .sort((a, b) => Math.abs(a.time - mine.time) - Math.abs(b.time - mine.time))[0];
+  if (!closest) return;
+  const climb = mine.summit - closest.summit;
+  return { name: closest.name, climb, descent: mine.time - closest.time - climb };
+}
+function finish(r, clock) {
+  const mine = r.rows.find((x) => x.me),
+    winners = r.rows.filter((p) => p.status === "finished" && p.rank <= 3);
+  const sectors = sectorLeaders(r.rows);
+  const rival = comparison(r.rows);
+  const delta = (s) => (s === 0 ? "à égalité" : (s < 0 ? "gain de " : "perte de ") + clock(Math.abs(s)));
+  const awards = mine
+    ? sectors.filter((x) => x.names.includes(mine.name)).map((x) => x.label.toLowerCase())
+    : [];
+  let record = "";
+  if (mine?.status === "finished") {
+    try {
+      const key = "aneto.pb." + accountId() + "." + r.mode;
+      const best = Number(localStorage.getItem(key));
+      if (!best || mine.time < best) localStorage.setItem(key, mine.time);
+      record = `<p>${!best || mine.time <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil"} · ${clock(Math.min(mine.time, best || mine.time))}</p>`;
+    } catch {}
+  }
+  return `<h2>${winners.length ? "Podium" : "Hors délai"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
+ ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
+ ${rival ? `<h3>Ton duel avec ${esc(rival.name)}</h3><p>Montée · ${delta(rival.climb)}<br>Descente · ${delta(rival.descent)}</p>` : ""}
+ <h3>Meilleurs secteurs</h3>${sectors
+   .filter((x) => x.names.length)
+   .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
+   .join("")}
+ <h3>Stratégies</h3>
+ ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${p.tactics.climb} % ↗ ${p.tactics.descent} % ↘${p.tactics.finish ? " · final " + p.tactics.finish + " %" : ""} · ${p.tactics.stop ? "arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
+ <a class="rematch" href="#competition" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`;
+}
+
+export function createLive(opts, r) {
+  const { root, clock, request, notify, signal, mobile } = opts;
+  const done = r.phase === "finished",
+    q = (s) => root.querySelector(s);
+  const map = q(".hm-relief");
+  const network = q("[data-network]");
+  root.classList.add("is-live");
+  root.parentElement.scrollTop = 0;
+  root.dataset.screen = "run";
+  const tabs = [
+    ["run", "gauge", done ? "Bilan" : "Course"],
+    ["map", "map", "Carte"],
+    ["rank", "users", "Classement"],
+  ];
+  const cameras = [
+    ["auto", "Auto"],
+    ["chase", "Immersion"],
+    ["drone", "Drone"],
+    ["map", "Tactique"],
+  ];
+  const duration = Math.max(...r.rows.map((p) => p.time));
+  const replay = done && r.rows.every((p) => p.trace?.length);
+  root.innerHTML = `<header class="tv-title"><a href="#courses" aria-label="Mes courses">${icon("arrow-left")}</a>
+ <div><h1>Boucle de l’Aneto</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
+ <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time><button data-share aria-label="Copier le lien">${icon("share")}</button><input data-url hidden readonly></header>
+ <section class="tv-stage">
+ <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
+ <div class="tv-cameras" ${mobile ? "hidden" : ""}>${cameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
+ <div class="tv-float"><strong data-following></strong><span data-weather></span></div>
+ ${replay ? `<div class="tv-replay"><button data-replay>Rejouer</button><input type="range" min="0" max="${duration}" value="0" data-scrub aria-label="Rejeu de la course"><time data-replay-time>00:00:00</time><select aria-label="Vitesse de rejeu" data-multiplier><option value="10">×10</option><option value="60" selected>×60</option><option value="180">×180</option></select></div>` : ""}
+ </section>
+ <aside class="tv-rail">
+ <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>
+ <div class="tv-run">${done ? finish(r, clock) : r.me ? controls() : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
+ <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div></div>
+ <section class="tv-news"><h3>Fil de course</h3><div data-news></div></section>
+ ${r.me && !done ? alertsMarkup() : ""}
+ </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
+  q(".tv-stage").prepend(map);
+  root.append(network);
+  const scene = broadcast(opts);
+  let other;
+  const pane = (key) => {
+    root.dataset.screen = key;
+    root
+      .querySelectorAll("[data-pane]")
+      .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === key)));
+    q(".tv-rail").scrollTop = 0;
+  };
+  pane("run");
+  wireAlerts(root, r, notify, signal);
+  root.addEventListener(
+    "input",
+    (e) => {
+      if (e.target.hasAttribute("data-scrub")) scene.seek(+e.target.value);
+    },
+    { signal },
+  );
+  root.addEventListener(
+    "click",
+    (e) => {
+      const b = e.target.closest("button,a");
+      if (!b) return;
+      if (b.dataset.pane) pane(b.dataset.pane);
+      if (b.dataset.follow) {
+        other = +b.dataset.follow;
+        q(".tv-duel").innerHTML = duel(r, other, clock);
+        if (mobile || matchMedia("(max-width:970px)").matches) pane("map");
+      }
+      if (b.dataset.cheer) request("cheer", { bib: +b.dataset.cheer });
+      if (b.dataset.adjust || b.dataset.paceSet) {
+        const value =
+          Number(b.dataset.paceSet) || Math.max(30, Math.min(95, r.me.state.pace + Number(b.dataset.adjust)));
+        request("act", { action: "pace", revision: r.me.revision, value });
+      }
+      if (b.hasAttribute("data-rematch")) {
+        try {
+          sessionStorage.setItem(
+            "aneto.rematch." + accountId(),
+            JSON.stringify({ name: r.rows.find((x) => x.me)?.name, mode: r.mode, plan: r.me?.plan }),
+          );
+        } catch {}
+      }
+      scene.action(b);
+    },
+    { signal },
+  );
+  return {
+    update(next) {
+      r = next;
+      scene.update(r);
+      const s = r.me?.state;
+      q("[data-elapsed]").textContent = clock(
+        s?.time ?? (done ? duration : Math.floor((r.now - r.start) / 1000)),
+      );
+      const w = s?.weather;
+      q("[data-weather]").textContent = w
+        ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
+        : "10,7 km · 1 424 m D+";
+      if (!done) vitals(q, r, clock);
+      const board = q("[data-standings]");
+      const focused = board.contains(document.activeElement) ? document.activeElement.dataset : null;
+      const html = standings(r.rows, clock, done);
+      if (board.innerHTML !== html) {
+        board.innerHTML = html;
+        if (focused)
+          for (const key of ["follow", "cheer"]) {
+            if (focused[key])
+              board.querySelector(`[data-${key}="${Number(focused[key])}"]`)?.focus({ preventScroll: true });
+          }
+      }
+      q(".tv-duel").innerHTML = duel(r, other, clock);
+      q("[data-news]").innerHTML =
+        r.feed
+          .slice(0, 12)
+          .map((e) => `<p><time>${clock(e.at)}</time> ${esc(describe(e, r.rows))}</p>`)
+          .join("") + "<p><time>00:00:00</time> Départ de la Renclusa</p>";
+    },
+    destroy: scene.destroy,
+  };
+}

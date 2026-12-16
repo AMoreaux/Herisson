@@ -15,6 +15,17 @@ export function courseSamples() {
   return samples?.rows;
 }
 
+export function openSport(service) {
+  if (!["strava", "coros"].includes(service)) return;
+  window.pyren3dProfilOpen();
+  const tab = document.getElementById("pf-tab-" + service);
+  tab.click();
+  tab.focus();
+}
+function closeSport() {
+  document.querySelector("#profil-dialog .pf-close")?.click();
+}
+
 let provider = "coros";
 const brand = () => (provider === "strava" ? "Strava" : "COROS");
 const panel = () => document.getElementById("pf-" + provider);
@@ -211,6 +222,11 @@ export async function accountCall(uid, body, signal, service = "coros") {
 
 async function start(task) {
   if (pending) return;
+  if (globalThis.isSecureContext === false) {
+    notice = "Ouvrez Pyrénées 3D en HTTPS ou sur localhost pour utiliser " + brand() + ".";
+    render();
+    return;
+  }
   const scope = currentScope();
   if (provider === "coros" && task !== "status") samples = undefined;
   const controller = new AbortController();
@@ -272,8 +288,13 @@ async function start(task) {
     }
     signal.throwIfAborted();
     preview = activityValues(data, provider);
-    if (provider === "coros" && !data.failed && data.observations?.length >= 3 &&
-        Number.isInteger(scope) && scope === currentScope()) {
+    if (
+      provider === "coros" &&
+      !data.failed &&
+      data.observations?.length >= 3 &&
+      Number.isInteger(scope) &&
+      scope === currentScope()
+    ) {
       samples = { scope, rows: data.observations };
     }
     notice = "";
@@ -389,8 +410,20 @@ function render() {
     host.classList.remove("co-linked");
     if (provider === "strava") {
       if (!owner) {
-        button.remove();
-        notice = "Connectez-vous à Pyrénées 3D pour associer votre compte Strava.";
+        const signedIn = JSON.parse(window.pyren3dAuthState?.() || "{}").auth === "signed_in";
+        button.className = "pf-primary";
+        if (signedIn) {
+          button.remove();
+          notice =
+            "En attente de la fiche en ligne. Si le service reste indisponible, réessayez plus tard.";
+        } else {
+          button.textContent = "Me connecter à Pyrénées 3D";
+          button.onclick = () => {
+            closeSport();
+            window.pyren3dOpenAuth();
+          };
+          notice = "Connectez-vous à Pyrénées 3D, puis rouvrez Strava pour autoriser la lecture.";
+        }
       } else if (connection?.client) {
         main("Connecter Strava", "link");
       } else {
@@ -430,7 +463,9 @@ export function activityPanel(reset, uid = "", sync = "null", service = "coros")
     preference = null;
     owner = uid;
     panel()?.replaceChildren();
-    if (reset) return;
+    if (reset) {
+      return;
+    }
     provider = service;
   }
   preference = JSON.parse(sync);

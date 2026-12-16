@@ -1,6 +1,10 @@
 # Relier Strava à la fiche athlète
 
-Depuis **Nouvelle course**, ouvrez la fiche athlète avec votre compte Pyrénées 3D. Dans **Strava**, cliquez sur **Connecter Strava** et autorisez la lecture des activités dans la fenêtre Strava. Le compte Pyrénées 3D et le compte Strava restent distincts.
+Sur ordinateur ou mobile, ouvrez **Athlète → Mes activités → Strava**. Connectez-vous avec votre compte Pyrénées 3D. Cliquez sur **Connecter Strava** et autorisez la lecture des activités dans la fenêtre Strava. Les deux comptes restent distincts.
+
+Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraînements), liez le service au compte puis lancez la vérification depuis l’inscription. Les notes calculées sont confirmées ensemble pour ce dossard. La fiche athlète reste inchangée.
+
+## Import dans la fiche athlète
 
 Comparez les propositions à vos réglages. Elles sont facultatives et décochées au premier import. Appliquez votre sélection au brouillon, complétez les données de physiologie manquantes et enregistrez avec votre accord. Les notes sur 5 proviennent du simulateur. Elles dépendent du relief, des pauses et des conditions rencontrées.
 

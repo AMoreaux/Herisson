@@ -2,7 +2,9 @@
 
 A browser view of the Pyrenees. This repository is the Maladeta massif MVP: a native tool that turns one Copernicus DEM tile (and, near the camera, the IGN MDT05) into a static heightmap quadtree, and a WebGL2 viewer that renders it.
 
-The viewer keeps the canvas, the flight controls, ground walking, summit labels, the summit card, desktop search, imported GPX tracks, family photos (visible to every visitor), an optional Supabase account that syncs uploads, and the Copernicus credit.
+The viewer keeps the canvas, the flight controls, ground walking, summit labels, the summit card, desktop search, saved tracks, account sync, and the Copernicus credit.
+
+For private multiplayer races on the Aneto loop, see [Compétitions entre amis](docs/competition-aneto.md). The race server runs alongside the local viewer and uses the native Rust simulation.
 
 ## Crêtes
 
@@ -173,7 +175,7 @@ Live weather from Open-Meteo (CC BY 4.0, free non-commercial tier), or one of fi
 
 **O** (`KeyO`, every mode; ignored in a field and with Ctrl, Alt or Meta) opens or closes the Sac: forecast banner at the reference altitude with the Open-Meteo credit, then Vêtements (US-31) / Alimentation / Eau (US-29), « Masse du sac », « Apport prévu » against the published landmark (30–60 g/h, up to 90 g/h with glucose + fructose beyond 2 h 30) and « Partir en Réaliste ». Details in [`docs/sac.md`](docs/sac.md).
 
-- Articles typed by the user from the packaging (name, carbohydrates per portion, glucose or glucose + fructose, mass, quantity), or copied from the US-38 catalogue; no default value. Visitor: `localStorage` `pyren3d.sac.v1`, never sent; account: also the `public.sac` row (owner-only RLS, `supabase/migrations/20261211170000_sac.sql`); the local copy keeps working when the table or the network is missing.
+- Articles typed by the user from the packaging (name, carbohydrates per portion, glucose or glucose + fructose, mass, quantity), or copied from the US-38 catalogue; no default value. The bag has a local copy and a `public.sac` row (owner-only RLS, `supabase/migrations/20261211170000_sac.sql`); the local copy keeps working when the table or the network is missing.
 - Réaliste: « Manger » takes one portion of the run's stock; after 15 min it is absorbed at most at 60 g/h (90 g/h for glucose + fructose after 2,5 h) and spares the glycogen 1 for 1, never above the use of the moment; hatched zone in Énergie for the grams being absorbed; reminder after 45 min without carbohydrates (can be turned off); « Réserves basses (25 %) · Sac : O »; « Glucides pris » in the bilan. Découvrir's « Ravitaillement nécessaire » counts the packed carbohydrates (times unchanged).
 - Dev hooks: `window.pyren3dSacInfo()`, `window.pyren3dSacOpen(bool)`, `window.pyren3dSacSet({ articles, rappel, duree_h, clear })`, `window.pyren3dSacEat(index)`, `window.pyren3dRealisteSet({ advance_s, moving })`; `?sac=dev-compte` / `?sac=dev-sans-table` (dev only) emulate an account with an in-memory or a missing table.
 
@@ -199,7 +201,7 @@ No new key: the Vêtements column of the Sac (**O**) lists the layers typed by t
 
 ## Sortie, autoplay, bilan et fantôme GPX (US-32)
 
-In Trail · Réaliste a run has a lifecycle (Prête / En cours manuel ou autoplay ×m / En pause / Terminée) and a single 1 s physiological step shared by hand, the autoplay and the ghost, so ×1 and ×50 give the same figures. **Y** launches the autoplay along the US-27 route of « Partir en Réaliste » or the active track (×1 ×2 ×5 ×10 ×20 ×50 with **J / K**, a direction key takes the hand back), **X** ends (confirmation, X twice), **Espace** pauses. Automatic policies (Sac plan, drinks ≤ loss every 15 min, refills at potable points, layers after 5 min) with pauses on alert, or « Me demander ». End-of-run bilan screen (six figures, zones, altitude / HR / energy chart, nutrition, water, thermal, events, Découvrir estimate, « Comparer à cette trace »), one `localStorage` slot (≤ 500 points), nothing in the account. « Générer un fantôme (GPX) » (Découvrir card, Sac) and « Exporter le fantôme (GPX) » (bilan) write a marked GPX 1.1 (one point per simulated second, optional `gpxtpx:hr`), re-imported as a local « Fantôme » track. Beyond ×1 the multiplayer freezes the runner (« Trail · Autoplay »). Details in [`docs/sortie.md`](docs/sortie.md) and [`docs/fantome.md`](docs/fantome.md).
+In Trail · Réaliste a run has a lifecycle (Prête / En cours manuel ou autoplay ×m / En pause / Terminée) and a single 1 s physiological step shared by hand, the autoplay and the ghost, so ×1 and ×50 give the same figures. **Y** launches the autoplay along the US-27 route of « Partir en Réaliste » or the active track (×1 ×2 ×5 ×10 ×20 ×50 with **J / K**, a direction key takes the hand back), **X** ends (confirmation, X twice), **Espace** pauses. Automatic policies (Sac plan, drinks ≤ loss every 15 min, refills at potable points, layers after 5 min) with pauses on alert, or « Me demander ». End-of-run bilan screen (six figures, zones, altitude / HR / energy chart, nutrition, water, thermal, events, Découvrir estimate, « Comparer à cette trace »), one `localStorage` slot (≤ 500 points), nothing in the account. « Générer un fantôme (GPX) » (Découvrir card, Sac) and « Exporter le fantôme (GPX) » (bilan) write a marked GPX 1.1 (one point per simulated second, optional `gpxtpx:hr`) for a GPS watch. Beyond ×1 the multiplayer freezes the runner (« Trail · Autoplay »). Details in [`docs/sortie.md`](docs/sortie.md) and [`docs/fantome.md`](docs/fantome.md).
 
 ## Matériel d'alpinisme (US-34)
 
@@ -261,8 +263,7 @@ The table below is **Vol** (free flight). Keys are physical positions (`Keyboard
 | Double-click | Fly to the terrain point |
 | G or R | Switch between Vol (1) and Trail (2) |
 | N, or the compass | Back to north |
-| T | Open or close the Traces · Photos panel |
-| Left / right (photo open) | Previous / next photo instead of strafing |
+| T | Open or close the Mes traces panel |
 
 Speed is `clamp(0.5 × height above ground, 20, 1200)` metres per second. The camera stays at least 25 m above the loaded terrain and at most 7000 m above the local origin. Which tiles are drawn depends on distance to each tile, including height above a reference elevation, so a high viewpoint stays on a coarse level. Every tile is still downloaded up front; the selection only changes the draw set.
 
@@ -271,7 +272,7 @@ Speed is `clamp(0.5 × height above ground, 20, 1200)` metres per second. The ca
 In **Vol** or **Trail**, keep a nearby animal in view for three observation ticks. **Shift + N** opens the local field guide, also available in **Outils**, **Réglages** and the race menu. During a live realistic run the guide pauses the simulation, resuming only if the runner was moving through simulated time when it opened.
 
 - This is a fictional local population of one brown bear, 50 marmots, 30 Pyrenean chamois, two bearded vultures, 12 griffon vultures, two flocks of sheep (162 animals) and three cattle herds (37 animals). No live tracking. Locations and counts are gameplay choices.
-- The journal keeps counts, first and last 12 encounters per species and a small image from the latest encounter when supported. Repeat observations of a group require 90 seconds away. The journal, volume and bear position stay in local browser storage. The race summary includes encounter counts.
+- The journal keeps counts, first and last 12 encounters per species. Repeat observations of a group require 90 seconds away. The journal, volume and bear position stay in local browser storage. The race summary includes encounter counts.
 - Atmospheric conditions, daylight, nearby motion and wind influence the simulation. Occlusion checks use terrain and approximate tree volumes. Animal poses and movement are procedural. The sounds combine [credited recordings](crates/pyren3d-viewer/assets/CREDITS.md) with synthesised bells and movement. A click or keypress enables browser audio.
 
 Snow in the shader is decorative and on by default. It is not a glacier map.
@@ -284,7 +285,7 @@ Le mode Course affiche l’allure aux 100 m. La puissance, la charge portée et 
 
 ## Courir ensemble
 
-Dans le monde ouvert, cliquez sur **En ligne** ou appuyez sur **P**. En course, utilisez **… → Courir ensemble**. Un visiteur rejoint le canal uniquement après avoir confirmé sa participation. Le lien `?ensemble=1` ouvre ce panneau sans transmettre d’identité, de session ni de parcours.
+Dans le monde ouvert, cliquez sur **En ligne** ou appuyez sur **P**. En course, utilisez **… → Courir ensemble**. Un compte est nécessaire pour rejoindre le canal. Le lien `?ensemble=1` ouvre ce panneau sans transmettre d’identité, de session ni de parcours.
 
 - **Rejoindre** demande à partir à côté d’un joueur en Trail. **Inviter** propose au partenaire de vous rejoindre. Si vous êtes tous les deux en Vol, **Courir ensemble** propose un départ au centre de la vue du joueur qui accepte.
 - L’invitation expire après 45 secondes. Une sortie en cours ou en pause ne peut pas être déplacée. Pour accueillir un partenaire, repassez à vitesse normale. Le rejeu et l’accéléré ne sont pas disponibles en duo.
@@ -320,81 +321,13 @@ Le monde s’ouvre en **Vol**. Les touches physiques **1** et **2** choisissent 
 - **Commandes** : le bouton « ? » sous la boussole, ou la touche `?`, ouvre l’aide, en français, avec les gestes du mode actif. Elle s’affiche seule à la première visite (`localStorage` `pyrenees3d.commandes.vuee`) et se ferme avec ×, Échap ou un clic à côté.
 Les calculs de navigation sont dans `pyren3d-terrain/src/map_camera.rs`. Les fichiers `app_map.rs` et `app_trail.rs` appliquent les gestes à chaque vue.
 
-## Account and sync (US-13)
+## Account and sync
 
-One user, magic-link login, no passwords, sign-ups closed. Uploaded family photos are visible to every visitor, signed in or not. Tracks stay private to their owner. Without an account, local imports stay in IndexedDB with a dotted « Local » badge; with one, Supabase is the source of truth for that owner's writes and IndexedDB is the offline cache.
+Pyrénées 3D requires a confirmed Supabase email account. Choose **Créer mon compte** to register or **Me connecter** to request a single-use link. Open the link to enter the game. Strava and COROS supply training data after sign-in. Follow the [Supabase setup](docs/supabase-auth.md) before enabling registrations.
 
-### How it is built
+The app verifies the session before loading the home screen or 3D viewer. Sign-out returns to the sign-in screen. Saved tracks use account-specific IndexedDB storage and sync with `public.tracks` under owner-only policies. Existing unscoped browser data stays separate.
 
-| Piece | Role |
-| --- | --- |
-| `crates/pyren3d-viewer/auth.js` | The JavaScript bridge. Loads supabase-js **2.120.0** (official client, pinned, from `https://esm.sh/@supabase/supabase-js@2.120.0`) on first use, keeps the session in `localStorage` (supabase-js default, refreshed automatically), and exposes `window.pyren3dBackend` (OTP request, `verifyOtp` / `setSession`, `signOut`, PostgREST select / upsert / delete, Storage upload / download / remove). Every call returns JSON and never throws. No bundler: Trunk copies the file. |
-| `src/backend.rs` | The wasm-bindgen side of that object. The project URL and the publishable key are in `src/store.rs` and passed to `init`. |
-| `src/store.rs`, `src/photo_store.rs` | `TrackStore` / `PhotoStore`: IndexedDB (cache), memory (fallback) and now `SupabaseTrackStore` / `SupabasePhotoStore` (live tables, public `photos` bucket for reads). |
-| `src/sync.rs` | Pull after sign-in, push, retry, sign-out cleanup. Talks to the page through two event queues. |
-| `src/account.rs`, `src/app_account.rs` | State, sign-in window, account row, sync offer, service banner, saved view, debug hooks. |
-| `pyren3d-terrain` `account.rs`, `account_ui.rs` | The pure logic and the markup, unit-tested natively. |
-
-Only the publishable key (`sb_publishable_…`) is in the repo. The legacy JWT anon key, a `service_role` key or any secret key must never be added. This story creates no other table, function or scheduled job.
-
-supabase-js is loaded on every visit so the family album can be fetched without a session. If it cannot be loaded (offline, blocked) the viewer still shows the relief, the summits and the local copy; « L’espace en ligne ne répond pas » appears when a session was stored, and the « Service en pause » card when a login is attempted.
-
-### Login
-
-1. « Se connecter » (account row of the Traces · Photos panel, or « Se connecter pour synchroniser » in its foot when there are local imports) opens a 400 px glass window over the dimmed view. Escape, ×, a click on the dimmed view or « Continuer sans me connecter » close it.
-2. A malformed address shows « Saisissez une adresse e-mail complète » under the field, with no network call. Otherwise the button reads « Envoi… » and is disabled, and the app calls `signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: <origin>/ } })`.
-3. The camera, mode, panel, tab and open card (summit, track or photo) are saved to `localStorage` (`pyren3d.authView`, **not** `sessionStorage`: the link usually opens in another tab) with a one-hour lifetime, like the link.
-4. « Vérifiez vos e-mails », with « Renvoyer (0:42) » (60 s countdown) and « Changer d’adresse ». **An address with no account, or one the built-in SMTP refuses, gets the very same screen**: the app never says which addresses have access.
-5. Too many requests: « Un nouveau lien pourra être demandé dans 42 s » (from Supabase's own message) or, past the hourly quota of the built-in SMTP, « Trop de liens demandés. Réessayez dans une heure. »
-6. The link comes back with `?token_hash=…&type=email`. The page verifies it with `verifyOtp`, removes the parameters from the address bar (a `#cam=` hash is kept), restores the saved view once and deletes it, and shows « Connecté · vue restaurée ». A fragment left by the default template (`#access_token=…&refresh_token=…`) is accepted with `setSession`. An expired, already used or altered link shows « Lien expiré ou déjà utilisé » / « Lien invalide » with « Recevoir un nouveau lien » (the address is pre-filled). If another tab of the app is waiting on « Vérifiez vos e-mails », supabase-js tells it too, and it signs in.
-
-### Sync model
-
-Every track and photo carries a status: `local`, `pending_sync`, `synced`, `sync_error`.
-
-| Event | Status |
-| --- | --- |
-| Import signed out, or offline | `local`, badge « Local » (dotted outline) |
-| Import signed in and online | `pending_sync`, uploaded right after it is cached, then `synced` (no badge) |
-| Upload fails | `sync_error`, badge « Échec de synchro » and « Réessayer » on the row, and in the panel |
-| Back online (`online` event), sign-in or reload while signed in | pull, then every `pending_sync` **and** `sync_error` record is uploaded again |
-| Edit a `local` record | stays `local` |
-| Edit any other record | `pending_sync`, then uploaded |
-| Sign out | `synced` copies deleted from IndexedDB, everything else becomes `local` |
-
-- **After sign-in** the user's rows are pulled into IndexedDB as `synced`, so another computer's data appears (photo thumbnails are downloaded; an original is downloaded when its card opens, then cached). Then, if there are local imports, the panel shows « N imports locaux sur cet ordinateur » with « Plus tard » and « Synchroniser (N) ». « Plus tard » keeps the badges and hides the offer for 24 hours (`pyren3d.syncLater`); it returns on a later load.
-- **Retry on reconnect.** When the browser fires `online` and a session is there, the page goes through the same path as a sign-in (loading supabase-js first if the page started offline): pull, then upload every `pending_sync` and `sync_error` record, the ones the server has as well as the ones it does not (a photo with no row yet is sent with its files). `local` imports are still only counted for the offer, never sent silently. « Réessayer » stays for a manual retry. Two pulls never overlap: one asked while another runs is played once after it.
-- **The decisions are pure and tested.** `pyren3d-terrain/src/sync_plan.rs` (`plan_pull`, `plan_upload`) turns the browser records `(id, updated_at, status)` and the server rows `(id, updated_at)` into steps: take the server copy (as `synced`), mark synced, push (and whether the row exists), delete the local copy, keep. `src/sync.rs` only carries these steps out. Its unit tests run the same plan against an in-memory fake browser store and a fake server with an offline switch and per-record failures (local imports wait for the offer, pending and failed records are pushed on reconnect, remote-only rows arrive as synced, last write wins both ways, server deletions, a failed push retried on the next reconnect, sign-out).
-- **Tracks** are upserted into `public.tracks` with `StoredTrack::to_supabase_row`. Each point keeps its GPX time: `StoredTrack::part_times` (same shape as `parts`, seconds since 1970-01-01 UTC, `None` without `<time>`; `serde(default)`, so older IndexedDB records load with an empty list and `STORED_TRACK_VERSION` is unchanged) goes to the `point_times jsonb` column added by `supabase/migrations/20261201020000_track_point_times.sql` (an array parallel to `geometry.coordinates`, `null` when the track has no times). That migration is applied by hand; until then PostgREST answers `PGRST204` for the unknown column and the client sends the same upsert again without `point_times` (`is_missing_point_times_column`, unit-tested), so sync keeps working. **Photos**: the original goes to `photos/<uid>/<photo-id>.<ext>`, the thumbnail to `photos/<uid>/<photo-id>_thumb.jpg` (the paths the write policies and check constraints expect), then the row is upserted into `public.photos`. A path outside `<uid>/` is refused before any write. Reads use a public SELECT policy (and a public bucket) so every visitor can list the rows and download the files.
-- **Conflicts: last write wins on `updated_at`.** Pulling compares the browser copy with the server row: the larger `updated_at` wins; equal means the same version. A newer browser copy is kept and uploaded. A synced record gone from the server (deleted on another computer) leaves the browser; a record that is not `synced` is never removed by a pull. After a push the browser copy adopts the `updated_at` the server stamped (a trigger sets it on every write), so both sides compare equal. An edit made offline carries the browser's clock; with one user on two computers that is accepted. A photo's shooting time comes back from `timestamptz` in UTC on a computer that pulls it. The « Ignorer / Remplacer / Garder les deux » chooser is for the first import of a same file in US-14 and is not built here.
-- **Changing or deleting a synced record needs the account.** Signed out, the UI refuses with « Connectez-vous pour modifier un élément déjà synchronisé ». Local records can always be edited and deleted offline. Deleting a record that may exist on the server needs a connection: the server copy is deleted first (row, then files), and a failure leaves the record in place. A delete made offline is therefore refused rather than queued.
-- **Sign-out** (menu ⋯ of the account row) asks for a confirmation that says what stays: synced copies leave this browser, never-synced local imports stay. A failing network never keeps you signed in. Waiting for imports in flight, or « Annuler les imports et se déconnecter », is not built: an upload in flight at that moment ends harmlessly (its record is already `local` again, and the next sync upserts the same id).
-- No Supabase Realtime. The service banner « L’espace en ligne ne répond pas… » appears (with « Réessayer ») whenever a request fails at the network level while signed in; the local copy stays usable.
-
-### Supabase dashboard settings (to be set by hand, not by the code)
-
-The exact settings (URL configuration and redirect URLs, Email provider with sign-ups closed, creating the user, the « Magic Link » template with `token_hash`, built-in SMTP limits, applying `20261201020000_track_point_times.sql`) are in **[docs/supabase-auth.md](docs/supabase-auth.md)**. The `tracks` migration and its owner-only RLS stay as they are. Photos were opened to family-wide reads by `supabase/migrations/20261204162000_photos_public_read.sql` (bucket `photos` is public; `SELECT` is allowed for `anon` and `authenticated`; writes stay owner-only).
-
-### Screenshots: dev hooks
-
-Always defined, inert until called; they touch neither the network nor `localStorage`, and never create a session or a JWT.
-
-- `window.pyren3dOpenAuth()` opens the sign-in window.
-- `window.pyren3dAuthState()` returns JSON: `auth` (`signed_out`, `signed_in`, `checking`), `debug`, `email`, `dialog`, `serviceDown`, `online`, `backendReady`, `syncing`, `lastSyncAgoS`, `localImports`, `viewSaved`.
-- `window.pyren3dDebugAuth({...})` fakes a signed-in account **for screenshots**. Options: `email`; `sync`: `synced`, `local`, `pending`, `error` or `mixed` (the badges of every row); `agoS` (« Synchronisé il y a … », default 60 s); `offer: {photos, tracks}` (the « N imports locaux » offer); `serviceDown: true` (the banner); `dialog`: `form`, `sent` (42 s left), `expired`, `invalid`, `rate`, `hour`, `pause`, `failed` or `confirm`. `pyren3dDebugAuth(null)` clears everything. A fake account never pushes anything (`can_sync_now` is false) and « Se déconnecter » just clears it. `?debug=1` only logs a reminder in the console.
-- `window.pyren3dImportGpxText(name, text)` (US-11) adds a track to have rows to look at.
-
-```js
-pyren3dOpenAuth()                                   // « Se connecter »
-pyren3dDebugAuth({ dialog: 'sent' })                // « Vérifiez vos e-mails »
-pyren3dDebugAuth({ email: 'antoine.moreaux@exemple.fr', sync: 'mixed', offer: { photos: 2, tracks: 1 } })
-pyren3dDebugAuth({ email: 'antoine.moreaux@exemple.fr', serviceDown: true })
-pyren3dDebugAuth(null)
-```
-
-### Deferred
-
-Google Photos and the duplicate chooser (US-14), COROS GPS track import (US-12b), queuing deletions made offline, waiting for in-flight uploads at sign-out, a tombstone-free multi-device delete while a copy is edited offline, name / avatar beyond initials (the account has only an e-mail), mobile (the panel is desktop only, like the rest of the Traces UI).
+The [Aneto race server](docs/competition-aneto.md) checks the player's session on API requests. Open the same invitation with the same account on another device to take over the same runner.
 
 ## Deploy to Vercel
 
@@ -435,89 +368,14 @@ PYREN3D_DEM=/path/to/Copernicus_DSM_COG_10_N42_00_E000_00_DEM.tif cargo test -p 
 
 Summit labels are drawn over this terrain. The official Spanish name comes first, with the UIAA altitude, and the local Aragonese or Catalan name underneath. The catalogue and the name overrides are in `data/ALTITUDES.md`. The marker sits on the heightfield (the highest sample within 45 m of the OSM point, plus 4 m), not at the official altitude. A ridge between the camera and that anchor ghosts a tier-A label and hides a tier-C one. Clicking a marker or its label dispatches `pyren3d-peak-selected` on `window`, updates `selectedPeak()`, and opens the summit card. The selected label turns orange (`#FF7A3D`, ink `#1A1206`) and the terrain draws an orange ring at the summit.
 
-The card is the glass panel on the right. The title is the official Spanish name, with the local name underneath when it differs. The large figure is the UIAA altitude. The OSM `ele` sits under it. When the two altitudes differ, the row shows the gap in metres (`écart`). When they are equal, it reads `concordante avec UIAA`. Each figure names its source (the December 1995 UIAA bulletin, or the OpenStreetMap `ele` tag), and the OSM node links to openstreetmap.org. Escape (`KeyboardEvent.code`), the close button, or a click on empty terrain closes the card and leaves the camera where it is. Clicking another summit switches the card. Flight keys keep working while it is open. Personal photos within 500 m of the summit are listed in the card's photos slot (see « Personal photos »).
+The card is the glass panel on the right. The title is the official Spanish name, with the local name underneath when it differs. The large figure is the UIAA altitude. The OSM `ele` sits under it. When the two altitudes differ, the row shows the gap in metres (`écart`). When they are equal, it reads `concordante avec UIAA`. Each figure names its source (the December 1995 UIAA bulletin, or the OpenStreetMap `ele` tag), and the OSM node links to openstreetmap.org. Escape (`KeyboardEvent.code`), the close button, or a click on empty terrain closes the card and leaves the camera where it is. Clicking another summit switches the card. Flight keys keep working while it is open.
 
 A glass search field at the top left (hidden on narrow viewports) matches `data/peaks.geojson` on the Spanish name and the local name, ignoring case and accents. A short list opens under the field; each row's second line ends with the horizontal distance and 8-point direction from the camera eye (`Tuca d'el Mich · 8,2 km S`, metres to the nearest 10 m under 1 km), kept current while the list is open. A query with no match shows « Aucun sommet ne correspond à « … ». Le catalogue compte 15 sommets. Essayez : Aneto, Maladeta, Mulleres. » and the view does not move. Choosing a match flies the camera to that summit and selects it, which opens the card. Escape clears the query, or leaves the field when it is already empty. Keys typed in the field do not fly the camera; `KeyboardEvent.code` flight keys are unchanged outside it.
 
-## GPX tracks (US-11)
+## Saved tracks and GPX export
 
-Drop one or more `.gpx` files anywhere on the view. While a file is dragged over the window the view darkens and a dashed frame recalls the limits: 20 Mo per file and the box 0,50–0,73° E, 42,57–42,75° N. The « + Importer un GPX » button in the Traces panel opens a file picker (several files at once). `T` (physical key) opens or closes the panel, and does nothing while focus is in a text field. Every file gets a notification at the bottom left: green for an import (it fades after 6 s), red for a refusal (it stays until closed). One dropped file opens its track card; several open the panel. Either way the camera flies to frame the new tracks, pitch −35° with a 15 % margin, from the side it is on.
-
-Reading. `pyren3d-terrain/src/gpx.rs` parses with `roxmltree` (no DTD). Elements are matched by local name, so GPX 1.0 and 1.1 read the same. Each `<trk>` is one track and its `<trkseg>` stay separate (no line between them). When a file has no track point, each `<rte>` becomes a track. `<wpt>` is ignored. A point needs readable `lat` and `lon` in range; points without them are skipped and counted in the notification. `<ele>` and `<time>` are optional. The name is `<trk><name>`, then `<metadata><name>` for a single-track file, then the file name.
-
-Limits and messages, all in French:
-
-| Case | Result |
-| --- | --- |
-| Over 20 Mo (`File.size`) | Refused before the file is read |
-| Over 100 000 points | Refused while parsing: « … plus de 100 000 points. Simplifiez la trace (par ex. avec GPSBabel ou votre appli) puis réimportez-la. » |
-| Empty, not XML, or root other than `<gpx>` | « x.gpx n’est pas un fichier GPX lisible. » (or « est vide ») |
-| No usable point | « x.gpx ne contient aucun point de trace. » |
-| Entirely outside the box | « x.gpx est hors de la zone Maladeta (0,50–0,73° E, 42,57–42,75° N). » |
-| Partly outside | Clipped to the box at the crossing points; the card shows « Débordante, rognée · 3,1 km hors emprise » and the row says « rognée ». Statistics cover the part inside |
-| Not `.gpx` | Goes to the photo import (see below): JPEG, PNG and WebP are photos, anything else is refused with a message |
-
-Geometry (`pyren3d-terrain/src/track.rs`, unit-tested). Points are projected with the tileset's local projection, clipped to the box (Liang–Barsky, a track that leaves and comes back becomes two parts), then simplified with Douglas–Peucker at 5 m in horizontal local metres. The simplified line is what is stored. To drape, each part is densified so no gap exceeds 20 m and every point takes the heightmap height under it (the same lenient bilinear sample as ground mode). The GPX `<ele>` is not used: the ribbon must sit on the relief that is drawn.
-
-Statistics come from those draped heights, source « MNT Copernicus GLO-30 », and the card says so. Distance is horizontal, summed in local metres (true to about 0.2 % over the box). Heights get a 5-point median, then D+ and D− are accumulated with a 5 m hysteresis: a climb or a descent counts once the height has moved more than 5 m from the last extreme (`ELEVATION_THRESHOLD_M`). Minimum and maximum are on the smoothed series. The point count in the card is after simplification (the GPX count is in its tooltip). The duration shows only when the GPX is time-stamped.
-
-Rendering. Each track is a ribbon of constant pixel width, widened in screen space by `vs_track` in `shader.wgsl`, drawn after the terrain with depth test and no depth write. It is lifted 0.6 m and pulled toward the camera along the view ray (2 m plus 0.4 % of the distance), which does not move it on screen but keeps it above coarse tiles; a ridge in front still hides it. The parts hidden by relief are not drawn (the dashed hidden-part pass of the design is deferred). Colours follow import order: magenta `#F0509B`, violet `#9B7BFF`, sulphur `#F2D649`, lichen `#B6E04A`. At rest 3 px with a 1 px dark edge. The open track keeps its own colour but stands out: 6 px, a brighter tint, a white outline under it, a dark edge, and a 16 px halo at 35 % that pulses slowly in `fs_track` (period 1.6 s, driven by `frame.params.x`); the others fade to 30 %. The open track shows a « D » start and an « A » end (« D/A » for a loop under 50 m), dimmed when a ridge hides them.
-
-Selection. A click on the terrain within 8 px of a visible track, measured against its projected draped points, opens the card; summit labels keep priority. A click on a row of the panel does the same. Escape, the close button, or a click on empty terrain closes it. The track card and the summit card share the right edge and replace each other. Hidden tracks are neither drawn nor clickable, and hiding the open track closes its card.
-
-Track card: colour bar, name, file name and segment count, badges « Local », « Altitudes : MNT » and the clipping flag, then distance, D+, D−, minimum and maximum altitude and point count, the altitude source, and the elevation profile (SVG, area at 22 % in the track colour). Hovering the profile shows « 6,0 km · 3 050 m · pente 21 % » and puts a white marker on the 3D track. « Cadrer la trace » flies to it, « Masquer » hides it, « Supprimer » asks for confirmation.
-
-Traces · Photos panel (left edge, under the search; Traces tab, Photos tab below): eye to show or hide, colour, name, distance and D+, « Local » badge, and a ⋯ menu with Cadrer, Renommer (in place: Enter keeps, Escape cancels) and Supprimer (« Supprimer définitivement « … » ? Elle n’existe que dans ce navigateur. »). « Tout masquer » / « Tout afficher » and « + Importer un GPX » are at the top. Photos have their own tab (see « Personal photos »). The footer shows the browser storage used, for example « 3 traces locales · 0,9 Mo dans ce navigateur ».
-
-### Storage
-
-Tracks persist in IndexedDB: database `pyren3d` (version 2 since US-10; version 1 had only `tracks`), object store `tracks`, key the track UUID, value the `StoredTrack` JSON (`pyren3d-terrain/src/track_store.rs`). A record holds the clipped and simplified line in WGS 84 (6 decimals), name, original file name, colour, visibility, statistics, flags and a `sync` status: `local`, `pending_sync`, `synced` or `sync_error`. Every track is `local` today and carries the « Local » badge. The original GPX text is not kept in the browser. On page load the records are read back and re-draped on the heightmap. If the browser refuses IndexedDB (some private windows), a red notification says imports will not survive the tab.
-
-The viewer only talks to the `TrackStore` trait in `crates/pyren3d-viewer/src/store.rs`. `IndexedDbStore` is the implementation in use, `MemoryStore` the fallback.
-
-With the account (US-13, see [Account and sync](#account-and-sync-us-13)) Supabase is the source of truth for tracks once signed in; IndexedDB stays the offline cache and keeps local imports until they are synced:
-
-- `SupabaseTrackStore` in `store.rs`: the live Supabase adapter behind `TrackStore` (PostgREST `public.tracks`). It carries the project URL (`https://qhqeihwpukhviwmrvhll.supabase.co`) and the publishable key, both public by design (RLS does the protecting; no `service_role` key ever goes in the front end), and returns an error from every method without any network call. Its comments list the PostgREST calls US-13 will make.
-- `supabase/migrations/20261201000000_tracks.sql`: the `public.tracks` table (UUID key, `owner` defaulting to `auth.uid()` and cascading from `auth.users`, `source` in `gpx` / `strava`, GeoJSON `MultiLineString` geometry in `jsonb` so PostGIS is not needed, statistics, bounding box, original file name, `created_at` / `updated_at` with a trigger), row level security enabled, and select / insert / update / delete policies restricted to `owner = auth.uid()` for the `authenticated` role. It can be applied as is with `supabase db push` or the SQL editor.
-- `StoredTrack::to_supabase_row()`: the row that table expects. A unit test checks its keys against the migration's columns.
-
-### Dev hooks and samples
-
-Two functions on `window` serve screenshots and manual tests:
-
-- `window.pyren3dImportGpxText(name, text)` runs the drop path on a string (size check, parsing, clipping, draping, storage, notification, framing).
-- `window.pyren3dTracks()` returns the loaded tracks as JSON (id, name, visibility, selection, statistics, point counts).
-- `window.pyren3dImportPhotoUrl(url)` fetches a URL as a Blob and runs the same import path as a drop (size check, type sniffing, EXIF, thumbnail, placement, storage, notification). It returns a Promise that resolves once the photo is queued. The name is the last path segment of the URL.
-- `window.pyren3dPhotos()` returns the loaded photos as JSON (id, file, size, date taken, lon/lat/altitude, `placed`, `placementSource`, `nearSummitOsmId`, `sync`, `selected`, `hasThumb`).
-
-`docs/samples/` holds four small generated files: `aneto-normale.gpx` (a rough Besurta → Aneto line, not a surveyed route), `debordante.gpx` (leaves the box to the north and comes back), `luchon.gpx` (entirely outside) and `itineraire-rte.gpx` (a `<rte>` only). A unit test imports them.
-
-## Personal photos (US-10)
-
-**Import.** Drop JPEG, PNG or WebP files on the same drop zone as the GPX files (« Déposez vos traces GPX ou vos photos »: the file type decides), or use « + Ajouter des photos » in the Photos tab of the Traces · Photos panel. Limits: 25 Mo per photo and 200 photos stored; every refusal gets a French notification that names the file (too large, HEIC with the advice to export to JPEG, any other type, unreadable image, limit reached). The bytes are sniffed, not only the name, so a renamed file is judged on what it is. Photos are processed one after the other to bound memory. `T` and the pill « Traces · Photos » open the panel; the Photos tab shows a cyan pastille with the number of unplaced photos.
-
-**EXIF** (`pyren3d-terrain/src/exif.rs`, hand-rolled, no dependency, unit-tested for little and big endian, missing GPS, garbage and every truncation): the JPEG APP1 segment, the PNG `eXIf` chunk and the WebP `EXIF` chunk are read for GPS latitude and longitude (with their N/S/E/W references), GPS altitude (and its above/below flag), and the date (`DateTimeOriginal`, else `DateTime`; `OffsetTimeOriginal` when present). Unreadable or out-of-range values give no position, never a panic. A photo whose GPS is inside the Maladeta box is placed there (source « GPS EXIF »); GPS outside the box, or none, puts it in the « Non placées » list of the Photos tab, with a « Placer » button. The EXIF altitude is shown but the pin sits on the terrain: ground + 2 m.
-
-**Placement.** « Placer » (unplaced) or « Déplacer » (placed), in the panel row, its ⋯ menu or the card, enters the placement mode: a banner « Placement · cliquez sur le relief pour poser la photo » at the top, a crosshair cursor, and a dashed ghost pin under the pointer with the heightmap altitude and the coordinates. A click (not a drag) on the terrain sets the position (source « Placée à la main »); Échap or « Annuler » leaves the mode. The pure part is `pyren3d-terrain/src/placement.rs`: `screen_ray` (inverse view-projection), `intersect_terrain` (ray marching on the heightmap, bisection refinement, the same bilinear `ground_height` as ground mode) and `place_from_ray`, which refuses a hit outside the box (« Hors de la zone Maladeta … ») instead of clamping it, so a pin never lands where the user did not click. The viewer entry point is `App::place_poi(id, kind)` with a `PoiKind` (`Photo`, `GooglePhoto`); **US-14 (Google Photos) reuses it**: those photos arrive unplaced and go through the same mode, banner and ghost, with only their record added in `apply_placement`.
-
-**Pins.** Cyan `#5FD4E6` rounded squares with a camera pictogram, a dark halo and a stem, anchored at ground + 2 m (round orange summits, square cyan photos). They are HTML elements positioned by projection, below the summit labels, hidden when a ridge is in front (the same `occluded_by_ridge` test as the labels, at most 40 re-tests per frame), merged within 24 px into one pin with a count (a click opens the nearest photo of the cluster). A click on a pin opens the photo; the selected pin has a ring. Priority: summit label, then photo pin, then track.
-
-**Photo card** (right edge, 384 px glass, replaces the summit and track cards): the image (the original, the thumbnail while it loads), file name, « Local » badge, position and source (« GPS EXIF · 42,6325° N 0,6575° E » or « Placée à la main · … »), altitude (EXIF, or « MNT » when taken from the heightmap), date taken, « Proche de : <sommet> à 92 m » when a catalogue summit is within 500 m (a click opens the summit card), file size, ‹ › and ← → to browse the placed photos (by date taken, then name; with a photo open, ← → browse instead of strafing), « Déplacer » / « Placer », « Supprimer » with a confirmation (« Elle n’existe que dans ce navigateur. »). The summit card gets « Photos à moins de 500 m (n) » with thumbnails that open the photo.
-
-**Thumbnails** are made in the browser (`createImageBitmap` with EXIF orientation, canvas, ~320 px on the long edge, JPEG 0.8) and stored next to the original.
-
-**Storage.** IndexedDB database `pyren3d`, now version 2: object stores `photos` (the `StoredPhoto` JSON), `photo_thumbs` and `photo_files` (Blobs), keyed by the UUID and written in one transaction. The upgrade creates only the missing stores (`stores_to_create`, unit-tested for 1 → 2, fresh and repeated upgrades), so existing tracks survive. If another tab keeps the old version open the upgrade would wait for it: the page then falls back to memory storage with a notification instead of hanging. Imported signed out or offline, a photo is `local` with the « Local » badge; reloads read them back. `PhotoStore` (`photo_store.rs`) mirrors `TrackStore`: `IndexedDbPhotoStore`, `MemoryPhotoStore`, and the live `SupabasePhotoStore` (same public URL and publishable key constants; `public.photos` and the public `photos` bucket, wired by US-13, with family-wide reads added later).
-
-`supabase/migrations/20261201010000_photos.sql` (to apply after the tracks migration; re-runnable): `public.photos` (owner defaulting to `auth.uid()`, `storage_path` / `thumb_path` constrained to start with `<owner>/`, `placement_source` in `exif` / `manual` / `google_photos`, `source` in `upload` / `google_photos`, `updated_at` trigger), RLS with owner-only insert / update / delete for `authenticated`. `20261204162000_photos_public_read.sql` then makes `SELECT` public (`anon` and `authenticated`) and turns the `photos` bucket public (25 MiB, JPEG / PNG / WebP); write policies on `storage.objects` stay limited to the folder `<uid>/`. `StoredPhoto::to_supabase_row(owner)` is the row; a unit test checks its keys against the migration. `taken_at` is sent with the recorded offset, or as UTC when the camera wrote none.
-
-**Summit labels** now keep clear of every open panel: the left Traces · Photos panel or its pill, the search field, the right card (summit, track or photo), the placement banner, the mode pill and the ground HUD. Their rectangles are measured in the page each frame (`blocked_rects`); a label whose text box would touch one moves or becomes a dot, and a summit whose anchor is under one is not drawn (`LabelLayout::set_blocked`, unit-tested).
-
-### Deferred
-
-- **Linking a photo to a track by time (« Pendant : <trace> »).** Tracks now keep the time of each point (`StoredTrack::part_times`, US-13); the link itself is not built yet. Photos keep `taken_at` and its offset for it.
-- From the designer's photo screens, not in the story scope: the viewing cone, « Aligner la vue » with the photo / relief fade, drag handles for direction, « Placer les n à la suite » and the suggestion to reuse a nearby photo's position.
-- Sync (US-13) and Google Photos (US-14).
+Use **T** to manage saved tracks in **Mes traces**. The simulation and the run report can still [export a ghost GPX](docs/fantome.md) for a watch. The viewer no longer accepts GPX files.
 
 ## Not in this pass
 
-The heading tape and minimap of the designed HUD, and touch controls come later. For GPX tracks: parsing in a Web Worker, the dashed pass for hidden parts, direction chevrons, hover widening and the hover tooltip on the 3D track (with the matching profile cursor), duplicate detection, changing a track's colour, summits marked on the profile (the Supabase sync is US-13, see above).
+The heading tape and minimap of the designed HUD, and touch controls come later. Planned improvements for saved tracks include the dashed pass for hidden parts, direction chevrons, hover widening and the hover tooltip on the 3D track (with the matching profile cursor), duplicate detection, changing a track's colour, summits marked on the profile.

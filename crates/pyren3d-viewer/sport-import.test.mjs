@@ -1,0 +1,17 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { eligibilityMarkup, requirement } from "./sport-import.js";
+test("no numeric athletic fields or one-off import in a race entry", () => {
+  const html = eligibilityMarkup(true);
+  assert.doesNotMatch(html, /type="number"|data-provider|data-import/);
+  assert.match(html, /name="consent" required disabled/);
+  assert.match(eligibilityMarkup(false), /hidden disabled/);
+});
+test("eligibility explains missing data without inventing counts", () => {
+  assert.match(requirement({ linked: false }), /Athlète/);
+  assert.match(requirement({ linked: true, count: 5, scores: { climb: 2, endurance: 5 } }), /descente/);
+  assert.match(
+    requirement({ linked: true, eligible: true, count: 4, scores: { climb: 2, endurance: 5, descent: 3 } }),
+    /commune/,
+  );
+});

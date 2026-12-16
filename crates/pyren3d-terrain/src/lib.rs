@@ -10,7 +10,6 @@ pub mod catalogue;
 pub mod destination;
 pub mod discover;
 mod encoding;
-mod exif;
 pub mod fantome;
 pub mod fauna;
 mod fine;
@@ -26,8 +25,6 @@ mod ortho;
 mod ortho_fr;
 mod osm_areas;
 mod peaks;
-mod photo_store;
-mod photo_ui;
 pub mod physio;
 mod placement;
 mod projection;
@@ -52,12 +49,11 @@ pub mod vegetation;
 pub mod weather;
 
 pub use account::{
-    can_modify, can_modify_photo, classify_otp_failure, last_write_wins, parse_timestamp_ms,
-    path_in_owner_folder, plan_sign_out, pull_decision, read_link_return, redirect_url,
-    removed_on_server, resend_label, restore_view, safe_storage_path, should_offer_sync,
-    validate_email, AuthFailure, LinkReturn, OtpOutcome, OtpRequest, PullAction, SavedCard,
-    SavedView, SignOutPlan, Winner, AUTH_EMAIL_KEY, LAST_SYNC_KEY, RESEND_SECONDS, SYNC_LATER_KEY,
-    SYNC_LATER_MS, VIEW_KEY, VIEW_TTL_MS,
+    can_modify, classify_otp_failure, last_write_wins, parse_timestamp_ms, plan_sign_out,
+    pull_decision, read_link_return, redirect_url, removed_on_server, resend_label, restore_view,
+    should_offer_sync, validate_email, AuthFailure, LinkReturn, OtpOutcome, OtpRequest, PullAction,
+    SavedCard, SavedView, SignOutPlan, Winner, AUTH_EMAIL_KEY, LAST_SYNC_KEY, RESEND_SECONDS,
+    SYNC_LATER_KEY, SYNC_LATER_MS, VIEW_KEY, VIEW_TTL_MS,
 };
 pub use account_ui::{
     account_row_markup, ago, dialog_markup, foot_markup, import_counts, initials,
@@ -69,7 +65,6 @@ pub use card::{
     OSM_NODE_SOURCE, PANEL_MARGIN_PX, PANEL_WIDTH_PX, UIAA_SOURCE,
 };
 pub use encoding::{decode_u16_le, encode_u16_le, meters_to_u16, u16_to_meters, NODATA_U16};
-pub use exif::{parse_exif_date, read_exif, sniff_image, ExifInfo, ImageKind};
 pub use fine::{
     blend_toward_parent, encode_fine_tile, feather_weight, inside_distance_m, level_ranges,
     tiles_in, DEFAULT_FEATHER_M, FINE_MAX_LEVEL, FINE_MIN_LEVEL,
@@ -136,22 +131,7 @@ pub use osm_areas::{
 pub use peaks::{
     format_metres, peaks_from_geojson, peaks_from_overpass, peaks_to_geojson, tier_of, Peak, Tier,
 };
-pub use photo_store::{
-    check_image_kind, check_photo_size, initial_placement, nearest_summit, photos_near, route_file,
-    stores_to_create, FileRoute, InitialPlacement, PhotoError, PhotoSource, PlacementSource,
-    StoredPhoto, SupabasePhotoRow, DB_VERSION, MAX_PHOTOS, MAX_PHOTO_BYTES, NEAR_SUMMIT_M,
-    STORED_PHOTO_VERSION, STORE_PHOTOS, STORE_PHOTO_FILES, STORE_PHOTO_THUMBS, STORE_TRACKS,
-};
-pub use photo_ui::{
-    cluster_pins, count_text, format_coordinates, format_taken, photo_card_markup, photo_meta,
-    photos_panel_markup, summit_photos_markup, tabs_markup, NearSummit, PanelTab, PanelTabs,
-    PhotoCardView, PhotoRow, PinCluster, PinInput, CLUSTER_RADIUS_PX, PHOTO_CARD_WIDTH_PX,
-    PIN_ICON,
-};
-pub use placement::{
-    intersect_terrain, place_from_ray, preview_lines, screen_ray, unproject, PlaceError,
-    PlacedPoint, PlacementRequest, PoiKind, TerrainHit, BANNER_HINT, MAX_RAY_M, PIN_LIFT_M,
-};
+pub use placement::{intersect_terrain, screen_ray, unproject, TerrainHit, MAX_RAY_M};
 pub use projection::LocalProjection;
 pub use quadtree::{LayoutError, QuadtreeLayout, TileId, DEFAULT_SEGMENTS, TARGET_SPACING_M};
 pub use raster::{DemRaster, RasterError};
@@ -201,9 +181,9 @@ pub use track_store::{
     SupabaseTrackRow, SyncStatus, TrackSource, POINT_TIMES_COLUMN, STORED_TRACK_VERSION,
 };
 pub use track_ui::{
-    cursor_label, format_duration, format_km, import_summary, panel_markup, profile_svg,
-    row_summary, toast_markup, track_card_markup, ProfileScale, RowMode, TrackCardView, TrackRow,
-    DEM_SOURCE, PROFILE_H, PROFILE_W,
+    cursor_label, format_duration, format_km, panel_markup, profile_svg, row_summary, toast_markup,
+    track_card_markup, ProfileScale, RowMode, TrackCardView, TrackRow, DEM_SOURCE, PROFILE_H,
+    PROFILE_W,
 };
 pub use trails::{
     drape_trail, drape_trail_with_levels, key_toggles_trails, parse_trails, push_trail_segments,

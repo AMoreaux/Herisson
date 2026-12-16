@@ -1060,6 +1060,7 @@ dependencies = [
  "glam",
  "js-sys",
  "pyren3d-terrain",
+ "serde",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",

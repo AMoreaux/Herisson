@@ -97,7 +97,7 @@ estimated time)` from 15 min on; the times are those of the plain estimate
 
 ## Storage
 
-- Visitor: `localStorage` `pyren3d.sac.v1`, never sent.
+- Local copy in account-scoped browser storage.
 - Account: `public.sac`, one row per user (`user_id` primary key, default
   `auth.uid()`, cascade; `articles jsonb` array ≤ 30 items ≤ 16 KB;
   `rappel_actif`; `duree_prevue_h` 0,25–48 h; `updated_at` by trigger), RLS

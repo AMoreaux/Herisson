@@ -56,7 +56,6 @@
     <link data-trunk rel="css" href="tracks.css" />
     <link data-trunk rel="css" href="trails.css" />
     <link data-trunk rel="css" href="refuges.css" />
-    <link data-trunk rel="css" href="photos.css" />
     <link data-trunk rel="css" href="relief.css" />
     <link data-trunk rel="css" href="ortho.css" />
     <link data-trunk rel="css" href="lighting.css" />
@@ -82,7 +81,19 @@
     <link data-trunk rel="copy-file" href="faune.js" />
     <link data-trunk rel="css" href="faune.css" />
     <link rel="stylesheet" href="hud.css" />
-    <link data-trunk rel="css" href="mobile.css" />
+    <link data-trunk rel="css" href="home.css" />
+    <link data-trunk rel="copy-file" href="home.js" />
+    <link data-trunk rel="copy-file" href="access.js" />
+    <link data-trunk rel="copy-file" href="project.js" />
+    <link data-trunk rel="copy-file" href="competition.js" />
+    <link data-trunk rel="css" href="competition.css" />
+    <link data-trunk rel="css" href="race-live.css" />
+    <link data-trunk rel="copy-file" href="race-live.js" />
+    <link data-trunk rel="copy-file" href="broadcast.js" />
+    <link data-trunk rel="copy-file" href="race-alerts.js" />
+    <link data-trunk rel="copy-file" href="race-worker.js" />
+    <link data-trunk rel="copy-file" href="race.webmanifest" />
+    <link rel="manifest" href="/race.webmanifest" />
     <link data-trunk rel="copy-file" href="startup.js" />
     <link data-trunk rel="copy-file" href="feedback.js" />
     <link data-trunk rel="css" href="feedback.css" />
@@ -90,6 +101,7 @@
     <link data-trunk rel="copy-file" href="multiplayer.js" />
     <link data-trunk rel="copy-file" href="profil.js" />
     <link data-trunk rel="copy-dir" href="../../supabase/functions/_shared/coros" data-target-path="supabase/functions/_shared/coros" />
+    <link data-trunk rel="copy-file" href="sport-import.js" />
     <link data-trunk rel="copy-file" href="coros.js" />
     <link data-trunk rel="copy-file" href="coros-client.js" />
     <link data-trunk rel="copy-file" href="coros-return.html" />
@@ -100,27 +112,12 @@
     <link data-trunk rel="copy-dir" href="donnees" />
   </head>
   <body hidden>
-    <template id="mobile-screen">
-      <main class="mobile">
-        <div class="mobile-content">
-          <div class="mobile-brand">Pyrénées <span>3D</span></div>
-          <h1>Rendez-vous sur ordinateur</h1>
-          <p>Pour explorer le massif de la Maladeta en 3D, ouvrez ce lien sur un ordinateur avec un clavier et une souris.</p>
-          <button type="button" id="copy-link">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="8" y="8" width="13" height="13" rx="3" />
-              <path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2" />
-            </svg>
-            Copier le lien
-          </button>
-          <div role="status" id="copy-status"></div>
-          <input id="site-link" type="url" aria-label="Lien à copier" readonly hidden />
-        </div>
-      </main>
-    </template>
+    <div id="home" hidden></div>
+    <a id="home-return" href="#accueil" aria-label="Retour à l’accueil" title="Retour à l’accueil" hidden>
+      <img src="assets/favicon.svg" alt="" width="32" height="32">Accueil
+    </a>
     <canvas id="viewport"></canvas>
     <svg id="leaders" xmlns="http://www.w3.org/2000/svg"></svg>
-    <div id="photo-pins"></div>
     <div id="labels"></div>
     <div id="refuge-markers" lang="fr"></div>
     <div id="water-markers" lang="fr" aria-hidden="true"></div>
@@ -134,7 +131,7 @@
       <span id="track-end" class="tm tm-end" hidden><span>A</span></span>
       <span id="track-cursor" class="tm tm-cursor" hidden></span>
     </div>
-    <button type="button" id="traces-toggle" lang="fr" aria-controls="traces-panel" aria-expanded="false" title="Traces et photos (touche T)">Traces · Photos</button>
+    <button type="button" id="traces-toggle" lang="fr" aria-controls="traces-panel" aria-expanded="false" title="Mes traces (touche T)">Traces</button>
     <button type="button" id="trails-toggle" lang="fr" aria-pressed="true" title="Afficher ou masquer les sentiers (touche L)">Sentiers</button>
     <button type="button" id="mp-toggle" lang="fr" aria-controls="mp-panel" aria-expanded="false" title="Joueurs en ligne (touche P)" hidden><span class="mp-pill-dot" aria-hidden="true"></span><span id="mp-toggle-text">En ligne · 0</span><kbd aria-hidden="true">P</kbd></button>
     <aside id="mp-duo" hidden lang="fr" aria-label="Courir ensemble"></aside>
@@ -147,9 +144,7 @@
       <span id="discover-dest" class="dm-dest" hidden><span class="dm-flag"></span><span id="discover-dest-label" class="dm-label"></span></span>
     </div>
     <div id="trail-tip" role="tooltip" lang="fr" hidden><p class="tt-title"></p><p class="tt-grade" hidden></p></div>
-    <aside id="traces-panel" hidden lang="fr" aria-label="Traces et photos"></aside>
-    <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden />
-    <input type="file" id="gpx-input" accept=".gpx,application/gpx+xml" multiple hidden />
+    <aside id="traces-panel" hidden lang="fr" aria-label="Mes traces"></aside>
     <aside id="fiche" hidden lang="fr">
       <button type="button" id="fiche-close" aria-label="Fermer la fiche">×</button>
       <div id="fiche-body"></div>
@@ -166,21 +161,6 @@
       <button type="button" class="tc-close" data-action="close" aria-label="Fermer la fiche du refuge">×</button>
       <div id="refuge-card-body"></div>
     </aside>
-    <aside id="photo-card" hidden lang="fr" aria-labelledby="photo-card-title">
-      <button type="button" class="tc-close" data-action="close" aria-label="Fermer la photo">×</button>
-      <div id="photo-card-body"></div>
-    </aside>
-    <div id="placement-banner" hidden lang="fr" role="status">
-      <div class="pb-text">
-        <p id="placement-title" class="pb-title"></p>
-        <p class="pb-hint"><span id="placement-hint"></span></p>
-      </div>
-      <button type="button" class="pb-cancel" data-action="cancel">Annuler</button>
-    </div>
-    <div id="photo-ghost" hidden aria-hidden="true">
-      <div class="pp is-ghost"></div>
-      <div class="pg-read"><span id="photo-ghost-alt"></span><span id="photo-ghost-coords"></span></div>
-    </div>
     <div id="mode-switch" role="group" aria-label="Mode de caméra" lang="fr">
       <button type="button" class="mode-seg" data-mode="vol" data-key="1" aria-pressed="true" aria-keyshortcuts="1 G" title="Explorer le relief et voler librement (1 ou G)">Vol<kbd class="mode-key" aria-hidden="true">1</kbd></button>
       <button type="button" class="mode-seg" data-mode="trail" data-key="2" aria-pressed="false" aria-keyshortcuts="2 R G" title="Courir, marcher ou rejouer une trace (2 ou G). C pour changer de caméra.">Trail<kbd class="mode-key" aria-hidden="true">2</kbd></button>
@@ -311,7 +291,7 @@
           <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste</dd>
           <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
-          <dt>T</dt><dd>Traces et photos</dd>
+          <dt>T</dt><dd>Mes traces</dd>
           <dt>M</dt><dd>Basculer entre Crêtes et Photo pour comparer le relief</dd>
           <dt>P</dt><dd>Courir ensemble · inviter ou rejoindre un joueur en ligne</dd>
           <dt>L</dt><dd>Afficher ou masquer les sentiers</dd>
@@ -326,20 +306,6 @@
     <div id="sac-dialog" hidden lang="fr"></div>
     <div id="service-banner" hidden lang="fr" role="status"></div>
     <div id="toasts" lang="fr" aria-live="polite"></div>
-    <div id="drop-zone" hidden lang="fr">
-      <div class="dz-frame">
-        <svg class="dz-icon" viewBox="0 0 68 68" aria-hidden="true">
-          <circle cx="34" cy="34" r="33" fill="rgba(14,20,30,0.78)" stroke="rgba(255,255,255,0.14)" />
-          <polyline points="14,48 24,32 32,40 42,20 54,30" fill="none" stroke="#F0509B" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
-          <circle cx="14" cy="48" r="3.5" fill="#F0509B" />
-        </svg>
-        <p class="dz-title">Déposez vos traces GPX ou vos photos</p>
-        <p class="dz-sub">Traces drapées sur le relief · photos placées par leur GPS EXIF</p>
-        <p class="dz-sub">Gardées en local dans ce navigateur (pas encore de compte)</p>
-        <p class="dz-limits">GPX : 20 Mo max · Photos JPEG, PNG, WebP : 25 Mo max, 200 au plus · emprise 0,50–0,73° E, 42,57–42,75° N</p>
-        <span id="drop-count" class="dz-count" hidden></span>
-      </div>
-    </div>
     <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Réglages et couches : habillage, végétation, météo, détail du relief"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
     <aside id="reglages-drawer" lang="fr" aria-labelledby="reglages-title" hidden>
       <div class="rg-head">

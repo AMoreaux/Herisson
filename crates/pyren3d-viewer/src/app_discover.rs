@@ -203,7 +203,7 @@ impl App {
         for action in page::take_actions() {
             self.discover_action(action);
         }
-        // Exclusive with « Traces · Photos » and « En ligne »: opening one
+        // Exclusive with « Traces » and « En ligne »: opening one
         // of them closes « Découvrir ».
         let traces = self.track_state.panel_open;
         let online = self.mp_panel_open();
@@ -258,7 +258,7 @@ impl App {
         }
         self.discover.open = open;
         if open {
-            // Exclusive: « Traces · Photos » and « En ligne » close.
+            // Exclusive: « Traces » and « En ligne » close.
             crate::tracks::push(crate::tracks::TrackAction::ClosePanel);
             crate::multiplayer::push(crate::multiplayer::MpAction::ClosePanel);
             page::load();
@@ -1141,7 +1141,7 @@ impl App {
         self.label_layout.select(None);
         crate::overlay::request_select(None);
         self.open_refuge(None);
-        self.open_photo(None);
+
         self.open_trail(None);
         self.open_track(None);
         self.dest_reset();

@@ -450,19 +450,16 @@ pub enum ExclusionKind {
     /// US-20 refuge.
     Refuge,
     Lake,
-    /// Photo point.
-    Photo,
     /// GPX track, while it is loaded.
     Gpx,
 }
 
 impl ExclusionKind {
-    pub const ALL: [ExclusionKind; 6] = [
+    pub const ALL: [ExclusionKind; 5] = [
         ExclusionKind::Trail,
         ExclusionKind::Road,
         ExclusionKind::Refuge,
         ExclusionKind::Lake,
-        ExclusionKind::Photo,
         ExclusionKind::Gpx,
     ];
 
@@ -473,7 +470,6 @@ impl ExclusionKind {
             ExclusionKind::Road => ROAD_VOID_RAMP_M,
             ExclusionKind::Refuge => REFUGE_VOID_RAMP_M,
             ExclusionKind::Lake => LAKE_VOID_RAMP_M,
-            ExclusionKind::Photo => PHOTO_VOID_RAMP_M,
             ExclusionKind::Gpx => GPX_VOID_RAMP_M,
         }
     }
@@ -1549,7 +1545,6 @@ mod tests {
         assert_eq!(ExclusionKind::Road.void_ramp(), (5.0, 9.0));
         assert_eq!(ExclusionKind::Refuge.void_ramp(), (25.0, 40.0));
         assert_eq!(ExclusionKind::Lake.void_ramp(), (4.0, 10.0));
-        assert_eq!(ExclusionKind::Photo.void_ramp(), (6.0, 12.0));
         assert_eq!(ExclusionKind::Gpx.void_ramp(), (1.5, 4.0));
         assert!(is_path_like("path") && is_path_like("steps"));
         assert!(!is_path_like("track") && !is_path_like("service"));
@@ -1562,7 +1557,6 @@ mod tests {
         field.add_polyline(ExclusionKind::Trail, &[[-10.0, 100.0], [300.0, 100.0]]);
         field.add_point(ExclusionKind::Refuge, [50.0, 200.0]);
         field.add_polyline(ExclusionKind::Gpx, &[[200.0, -5.0], [200.0, 260.0]]);
-        field.add_point(ExclusionKind::Photo, [150.0, 30.0]);
         field.add_polyline(ExclusionKind::Road, &[[0.0, 20.0], [256.0, 20.0]]);
         let lake = crate::osm_areas::LocalPolygon {
             osm_id: 1,
@@ -1591,7 +1585,6 @@ mod tests {
             assert!((p.y - 100.0).abs() >= 2.0, "trail void {p:?}");
             assert!((p.x - 50.0).hypot(p.y - 200.0) >= 25.0, "refuge void");
             assert!((p.x - 200.0).abs() >= 1.5, "GPX void");
-            assert!((p.x - 150.0).hypot(p.y - 30.0) >= 6.0, "photo void");
             assert!((p.y - 20.0).abs() >= 5.0, "road void {p:?}");
             assert!(!lake.contains(p.x, p.y) && lake.edge_distance(p.x, p.y) >= 4.0);
         }

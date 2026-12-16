@@ -45,6 +45,21 @@ pub struct Outfit {
 }
 
 impl Outfit {
+    pub fn race(worn: bool, poles: bool, flasks: usize) -> Self {
+        Self {
+            top: Some(if worn {
+                TypeCouche::Veste
+            } else {
+                TypeCouche::MaillotLong
+            }),
+            bottom: Some(TypeCouche::Short),
+            waterproof: worn,
+            pack: true,
+            flasks,
+            poles: Place::of(poles, poles),
+            ..Self::default()
+        }
+    }
     fn kit(sac: &MaterielSac, e: Equip, swimming: bool) -> Self {
         Self {
             poles: Place::of(sac.batons.emporte, e.batons && !e.piolet && !swimming),
@@ -473,6 +488,18 @@ impl Kit<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn race_kit_matches_the_current_decisions() {
+        let start = Outfit::race(false, true, 2);
+        assert!(start.pack && !start.waterproof);
+        assert_eq!(start.flasks, 2);
+        assert_eq!(start.poles, Place::On);
+        let rain = Outfit::race(true, false, 1);
+        assert_eq!(rain.top, Some(TypeCouche::Veste));
+        assert!(rain.waterproof);
+        assert_eq!(rain.poles, Place::Absent);
+    }
     use pyren3d_terrain::{
         physio::{materiel::Gesture, params::Params, profile::Profile},
         sortie::sim::realiste_for_with,

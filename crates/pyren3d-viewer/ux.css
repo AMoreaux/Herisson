@@ -246,7 +246,6 @@ html[data-reglages="open"] {
 #fiche,
 #track-card,
 #trail-card,
-#photo-card,
 #refuge-card {
   right: calc(16px + var(--ux-drawer-w));
 }
@@ -258,9 +257,6 @@ body:has(#refuge-card:not([hidden])) #nav-tools {
   right: calc(384px + var(--ux-drawer-w));
 }
 
-body:has(#photo-card:not([hidden])) #nav-tools {
-  right: calc(412px + var(--ux-drawer-w));
-}
 
 body:has(#fiche:not([hidden])) #sun-time,
 body:has(#track-card:not([hidden])) #sun-time,
@@ -273,10 +269,6 @@ body:has(#refuge-card:not([hidden])) #meteo-pill {
   right: calc(440px + var(--ux-drawer-w));
 }
 
-body:has(#photo-card:not([hidden])) #sun-time,
-body:has(#photo-card:not([hidden])) #meteo-pill {
-  right: calc(468px + var(--ux-drawer-w));
-}
 
 /* P0-3 — the refuge card at the right edge again (the stack is gone), in
    the Trail above the action rail and the dock. */

@@ -417,7 +417,6 @@ pub fn pointer_on_card(event: &web_sys::PointerEvent) -> bool {
 }
 
 /// Mirrors the selected summit into the glass panel. `None` closes it.
-/// The photos slot in the markup stays empty until a later story fills it.
 pub fn sync_card(peaks: &[Peak], id: Option<u64>) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;

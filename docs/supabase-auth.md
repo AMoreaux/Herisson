@@ -21,35 +21,31 @@ Pour associer Strava au même compte, suivre la [procédure Strava](strava.md).
   - `https://pyrenees-3d.vercel.app/**`
   - `http://localhost:8080/**` (`trunk serve`)
   - `http://127.0.0.1:8080/**`
-  - si le tableau de bord accepte le joker de port : `http://localhost:*` et
-    `http://127.0.0.1:*`
+  - `http://127.0.0.1:4823/` (serveur de course local)
 
 L’application envoie `emailRedirectTo = <origine de la page>/` (par exemple
 `https://pyrenees-3d.vercel.app/` ou `http://localhost:8080/`). Une adresse
 absente de cette liste fait revenir le lien sur la Site URL.
 
-## 2. Authentication → Sign In / Providers → Email
+## 2. Avant d’ouvrir les inscriptions
 
-- **Email** : activé (connexion par lien magique / OTP).
-- **Allow new users to sign up** : **désactivé**. L’application demande le
-  lien avec `shouldCreateUser: false` : aucun compte n’est créé à la volée, et
-  l’écran « Vérifiez vos e-mails » est le même qu’une adresse ait un compte ou
-  non.
+Appliquer les migrations dans l’ordre jusqu’à `20261216110000_members_only.sql` incluse.
+Contrôler les droits de stockage et les canaux privés décrits plus bas.
+Configurer le SMTP et les deux modèles de message avant de permettre les inscriptions.
 
-## 3. Authentication → Users : créer l’utilisateur
+## 3. Authentication → Sign In / Providers
 
-Les inscriptions étant fermées, le compte doit exister avant la première
-connexion : **Add user → Create new user**, avec l’adresse du propriétaire,
-cocher **Auto Confirm User** (e-mail confirmé). Le mot de passe demandé par le
-formulaire n’est jamais utilisé par l’application (connexion par lien
-uniquement).
+Activer Email et la confirmation de l’adresse. Désactiver les connexions anonymes.
+À l’ouverture des inscriptions, activer **Allow new users to sign up**. L’action
+**Créer mon compte** autorise la création (`shouldCreateUser: true`). L’action
+**Me connecter** demande un lien pour un compte existant. Dans les deux cas,
+`access.js` vérifie la session et l’adresse confirmée avant de montrer le jeu.
 
-## 4. Authentication → Email Templates → Magic Link
+## 4. Authentication → Email Templates → Confirm signup et Magic Link
 
-L’application lit au retour `?token_hash=…&type=…` dans l’adresse
-(`read_link_return`, `crates/pyren3d-terrain/src/account.rs` : `type` doit
-valoir `email`, `magiclink` ou `signup`) et appelle `verifyOtp`, puis retire
-ces paramètres de la barre d’adresse. Modèle conseillé :
+Configurer les deux modèles avec le même lien. Adapter le libellé selon le message.
+À l’ouverture du lien, `access.js` appelle `verifyOtp` et retire les paramètres
+de l’adresse. Exemple de modèle de connexion
 
 ```html
 <h2>Votre lien de connexion Pyrénées 3D</h2>
@@ -63,14 +59,11 @@ par `/`). Un lien laissé au modèle par défaut (fragment
 modèle ci-dessus résiste mieux aux scanners de messagerie qui ouvrent les
 liens : rien n’est consommé tant que la page n’a pas appelé `verifyOtp`.
 
-## 5. SMTP intégré : limites
+## 5. Envoi des e-mails
 
-Le SMTP fourni par Supabase n’envoie qu’environ **2 e-mails par heure**, et
-**uniquement aux adresses membres de l’organisation Supabase**. L’adresse du
-propriétaire doit donc être membre de l’organisation. Au-delà (autre adresse,
-plus d’envois), configurer un SMTP personnalisé (Authentication → Emails →
-SMTP Settings, par exemple Resend). L’application affiche « Trop de liens
-demandés. Réessayez dans une heure. » quand le quota est atteint.
+Configurer un SMTP personnalisé dans Authentication → Emails → SMTP Settings pour
+envoyer les liens aux joueurs. Vérifier les quotas, la durée de validité annoncée
+et le retour vers chaque origine autorisée avec une adresse de test.
 
 ## 6. Migration à appliquer : heures des points des traces
 
@@ -89,80 +82,19 @@ synchronisation fonctionne donc avant comme après la migration ; les heures
 des points ne sont simplement pas conservées côté serveur tant qu’elle n’est
 pas appliquée (elles restent dans la copie IndexedDB).
 
-## 7. Ce qui reste tel quel
+## 7. Droits sur les données
 
-- La migration `20261201000000_tracks.sql` et ses politiques RLS
-  (`owner = auth.uid()` pour le rôle `authenticated`) restent inchangées :
-  les traces restent privées.
-- Les photos sont un album de famille. `20261201010000_photos.sql` crée la
-  table et le bucket ; `20261204162000_photos_public_read.sql` ouvre la
-  lecture : `SELECT` pour `anon` et `authenticated` sur `public.photos` et
-  `storage.objects`, bucket `photos` public. Les écritures (upload, mise à
-  jour, suppression) restent limitées au propriétaire connecté, dans le
-  dossier `<uid>/…`. L’application charge l’album au démarrage, même sans
-  session, via le client supabase-js et la clé publishable (téléchargement
-  Storage ou URL publique `/storage/v1/object/public/photos/…`).
-- Aucune autre table, fonction ni tâche planifiée n’est à créer pour cette
-  story. Realtime n’est utilisé que par le multijoueur (US-24, section 8).
+La table `public.tracks` reste réservée au propriétaire de chaque trace.
+La migration `20261216110000_members_only.sql` rend le bucket `photos` privé,
+révoque les droits sur l’ancien album et retire ses politiques de stockage.
+Elle conserve les fichiers et les lignes existants. Vérifier que les anciennes URL
+publiques ne donnent plus accès aux objets.
 
-## 8. Multijoueur (US-24) : Realtime, canal privé `monde-maladeta`
+## 8. Realtime
 
-Le multijoueur n’écrit rien en base : un seul canal Realtime privé,
-`monde-maladeta`. Presence porte la connexion et le prénom des comptes
-(`{ v: 1, prenom, t0 }`, clé = `sub` du JWT) ; Broadcast, événement `p`, porte
-les positions (paquet compact, sans nom, sans couleur, sans hauteur). Le client
-réutilise le client supabase-js de `auth.js` : le socket porte le JWT de la
-session (rôle `authenticated`), ou, pour un visiteur, la **clé publishable,
-qui correspond au rôle `anon`**.
-
-Prénom affiché pour un compte : `user_metadata.first_name` (ou `prenom`,
-`given_name`), sinon le premier mot de `name` / `full_name`, sinon la première
-partie de l’adresse e-mail avant `@` (coupée à `.`, `_`, `-`, `+` ou un
-chiffre), avec une majuscule : `antoine.moreaux@…` donne « Antoine ».
-Renseigner `first_name` dans les métadonnées de l’utilisateur (Authentication →
-Users) pour un autre prénom. Un visiteur s’affiche toujours « Visiteur ».
-
-À faire une fois, par le propriétaire :
-
-1. **Appliquer la migration**
-   `supabase/migrations/20261205100000_realtime_multiplayer.sql`, dans
-   **SQL Editor** (coller le fichier, Run) ou avec `supabase db push`. Elle ne
-   crée que quatre politiques RLS sur `realtime.messages`, limitées au sujet
-   `monde-maladeta` (`realtime.topic()`) :
-   - `authenticated` : recevoir (`select`) et émettre (`insert`) Broadcast et
-     Presence ;
-   - `anon` : recevoir Broadcast et Presence, émettre **Broadcast seulement**
-     (un visiteur ne peut pas écrire dans Presence, donc pas de prénom).
-
-   RLS est déjà active sur `realtime.messages` : la migration ne l’active pas
-   (cette commande échouerait, `42501 must be owner`). Elle peut être rejouée
-   (`drop policy if exists` avant chaque `create policy`).
-2. **Realtime → Settings : désactiver « Allow public access »**, pour que seuls
-   les canaux privés soient acceptés et que les politiques ci-dessus
-   s’appliquent à tout le monde.
-
-Les politiques sont évaluées **à la connexion au canal et au renouvellement du
-JWT**, pas à chaque message : après un changement de politique, recharger les
-onglets ouverts. Tant que la migration n’est pas appliquée (ou si l’accès
-public reste activé avec un canal privé refusé), le panneau « En ligne »
-affiche « Canal indisponible » et le reste de l’application fonctionne.
-
-Plan Free (décision PO) : le client régule lui-même son débit
-(`f × n × (n + 1) ≤ 80` événements/s, 5 Hz jusqu’à 3 joueurs, 1 Hz à 7 et 8,
-8 émetteurs au plus, repli d’un cran pendant 60 s après une déconnexion
-`tenant_events`). Les positions ne partent que pendant le
-mouvement : après 1 s d’immobilité, une dernière position, puis plus rien
-(aucun battement de position). Un compte immobile reste présent par un
-battement Presence (`track` du même `{ v: 1, prenom, t0 }`) toutes les 20 s,
-2 au plus par 30 s ; un visiteur, qui ne peut pas écrire dans Presence, envoie
-un petit paquet de présence sans position toutes les 20 s, et n’est affiché
-« Signal perdu » qu’après 45 s sans aucun paquet (retiré à 60 s). Suivre le quota mensuel (2 millions de messages) dans
-Usage.
-
-**Développement uniquement** : `?mp=local` dans l’adresse remplace Supabase
-par un `BroadcastChannel` entre les onglets du même navigateur (Presence et
-Broadcast émulés ; `&mp_as=Julien` simule un compte, sinon un visiteur). Ce
-mode n’est jamais actif sans ce paramètre et ne contacte pas Supabase.
+Désactiver **Allow public access** dans Realtime. La migration retire les deux
+politiques anonymes du canal `monde-maladeta`. Tester avec deux comptes confirmés
+et vérifier qu’une connexion sans session est refusée.
 
 ## 9. Profil coureur (US-25) : table `profil_physio`, consentement santé
 
@@ -171,10 +103,8 @@ glucides) sert au sous-mode Trail **Réaliste** et, plus tard, aux temps
 estimés. La FC et le VO2max peuvent être des **données de santé** (RGPD,
 art. 9) : rien n’est envoyé sans consentement explicite.
 
-- **Visiteur** : profil gardé dans ce navigateur (`localStorage`, clé
-  `pyren3d.profil.v1`), jamais envoyé.
-- **Compte sans consentement** : même chose, aucun appel réseau avec le
-  profil. Le pied du formulaire « Mon profil » montre le texte de
+- **Compte sans consentement**. Le profil reste dans le stockage local du compte.
+  Le pied du formulaire « Mon profil » montre le texte de
   consentement et une case **non cochée** « J’accepte d’enregistrer ces
   données de santé dans mon compte ».
 - **Compte avec consentement** : une ligne dans `public.profil_physio`

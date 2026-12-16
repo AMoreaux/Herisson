@@ -1,9 +1,13 @@
 # Ajuster son profil avec COROS
 
-Dans **Nouvelle course**, ouvrez **Créer mon profil** ou la **Fiche athlète**, puis **COROS**.
+Sur ordinateur ou mobile, ouvrez **Athlète → Mes activités → COROS**.
+
+Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraînements), liez le service au compte puis lancez la vérification depuis l’inscription. Les notes calculées sont confirmées ensemble pour ce dossard. La fiche athlète reste inchangée.
+
+## Import dans la fiche athlète
 
 - Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
-- Pour une lecture ponctuelle, choisissez **Importer une fois**. En mode visiteur, utilisez **Connecter COROS**. Cette option ne conserve aucun jeton COROS.
+- Pour une lecture ponctuelle, choisissez **Importer une fois**. Cette option ne conserve aucun jeton COROS.
 
 À la connexion ou lors d’un import ponctuel, toutes les valeurs disponibles sont sélectionnées par défaut, y compris les aptitudes. Une lecture complète remplit directement un brouillon vierge. Si vous avez déjà saisi des valeurs ou si la lecture est partielle, le comparatif vous permet de décocher les champs que vous souhaitez conserver avant d’appliquer l’import. Vous gardez la main sur l’enregistrement. Si des données manquent, complétez la fiche dans **Physiologie** avant de l’enregistrer.
 

@@ -6,7 +6,7 @@ const screens = { monde: "Monde ouvert", preparation: "Préparation", course: "C
 
 // Only attach a matching save. A short outing, another tab, or a full disk
 // can leave the previous run in the only storage slot.
-export function savedRun(screen, expected, read = () => localStorage.getItem(STORAGE_KEY)) {
+export function savedRun(screen, expected, read = () => localStorage.getItem(STORAGE_KEY + "." + document.body.dataset.account)) {
   try {
     const saved = JSON.parse(read());
     if (!UUID.test(saved?.run_id)) return null;
@@ -50,7 +50,7 @@ function init() {
       <div class="fb-label"><label for="fb-message"></label><output for="fb-message"></output></div>
       <textarea id="fb-message" name="message" rows="5" required maxlength="2000"></textarea>
       <label class="fb-run" hidden><input type="checkbox" name="attach"><span></span></label>
-      <p class="fb-hint">L’équipe reçoit ton message, l’écran concerné et, si tu es connecté, l’identifiant de ton compte. Aucune trace GPS ni donnée physiologique n’est jointe.</p>
+      <p class="fb-hint">L’équipe reçoit ton message, l’écran concerné et l’identifiant de ton compte. Aucune trace GPS ni donnée physiologique n’est jointe.</p>
       <p role="alert"></p>
       <div class="fb-buttons"><button type="button" class="fb-cancel">Annuler</button><button type="submit">Envoyer</button></div>
     </form>

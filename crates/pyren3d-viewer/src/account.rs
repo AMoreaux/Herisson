@@ -16,8 +16,7 @@ use pyren3d_terrain::{
     account_row_markup, ago, classify_otp_failure, dialog_markup, read_link_return, restore_view,
     service_banner_markup, should_offer_sync, sync_error_markup, sync_offer_markup, validate_email,
     AccountLine, AccountPanel, AuthFailure, DialogView, LinkReturn, OtpOutcome, OtpRequest,
-    SavedView, StoredPhoto, SyncStatus, AUTH_EMAIL_KEY, LAST_SYNC_KEY, RESEND_SECONDS,
-    SYNC_LATER_KEY, VIEW_KEY,
+    SavedView, SyncStatus, AUTH_EMAIL_KEY, LAST_SYNC_KEY, RESEND_SECONDS, SYNC_LATER_KEY, VIEW_KEY,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -60,13 +59,13 @@ struct Debug {
     email: String,
     sync: Option<String>,
     ago_s: f64,
-    /// Forced sync offer: `(photos, tracks)`.
-    offer: Option<(usize, usize)>,
+    offer: Option<usize>,
 }
 
 #[derive(Default)]
 struct State {
     auth: Option<Auth>,
+    athlete_only: bool,
     dialog: Option<Dialog>,
     service_down: bool,
     menu_open: bool,
@@ -151,42 +150,15 @@ pub fn can_sync_now() -> bool {
         && online()
 }
 
-/// Imports start `Local` unless the account can take them right away.
-pub fn status_for_new_import() -> SyncStatus {
-    SyncStatus::for_new_import(can_sync_now())
-}
-
 /// A record already on the server needs the account to be changed.
 pub fn can_modify(sync: SyncStatus) -> bool {
     pyren3d_terrain::can_modify(sync, signed_in())
-}
-
-/// Family photos are visible to everyone; only the owner may change one
-/// that already lives on the server.
-pub fn can_modify_photo(photo: &StoredPhoto) -> bool {
-    pyren3d_terrain::can_modify_photo(
-        photo.sync,
-        signed_in(),
-        photo.owner.as_deref(),
-        owner().as_deref(),
-    )
 }
 
 /// A record that may exist on the server is deleted there first, which
 /// needs a connection; a local import never does.
 pub fn can_delete(sync: SyncStatus) -> bool {
     sync == SyncStatus::Local || can_sync_now()
-}
-
-/// Like [`can_delete`], and also requires ownership of a family photo.
-pub fn can_delete_photo(photo: &StoredPhoto) -> bool {
-    can_modify_photo(photo) && can_delete(photo.sync)
-}
-
-/// The backend is loaded and the browser is online: family photos can be
-/// fetched without a session.
-pub fn can_fetch_shared() -> bool {
-    st(|s| s.backend_ready) && online()
 }
 
 /// The notification for a refused change or deletion.
@@ -264,10 +236,10 @@ pub fn report_failure(failure: &AuthFailure) {
 /// The account block at the top of the panel, and the foot's counts.
 /// `local_*` are the imports without an account, `failed` the uploads that
 /// failed; the app counts them from its own lists.
-pub fn panel(local_photos: usize, local_tracks: usize, failed: usize) -> AccountPanel {
+pub fn panel(local_tracks: usize, failed: usize) -> AccountPanel {
     let at = now();
-    let local_total = local_photos + local_tracks;
-    st(|s| s.local_imports = local_total);
+
+    st(|s| s.local_imports = local_tracks);
     let (line, forced_offer) = st(|s| {
         let line = match (&s.auth, &s.debug) {
             (_, Some(debug)) => AccountLine::SignedIn {
@@ -303,22 +275,22 @@ pub fn panel(local_photos: usize, local_tracks: usize, failed: usize) -> Account
     if signed {
         let progress = st(|s| s.syncing);
         let dismissed = storage_get(SYNC_LATER_KEY).and_then(|v| v.parse::<f64>().ok());
-        if let Some((photos, tracks)) = forced_offer {
-            html.push_str(&sync_offer_markup(photos, tracks, None));
+        if let Some(tracks) = forced_offer {
+            html.push_str(&sync_offer_markup(tracks, None));
         } else if progress.is_some() {
-            html.push_str(&sync_offer_markup(local_photos, local_tracks, progress));
-            if local_total == 0 {
-                html.push_str(&sync_offer_markup(1, 0, progress));
+            html.push_str(&sync_offer_markup(local_tracks, progress));
+            if local_tracks == 0 {
+                html.push_str(&sync_offer_markup(1, progress));
             }
-        } else if should_offer_sync(local_total, dismissed, at) {
-            html.push_str(&sync_offer_markup(local_photos, local_tracks, None));
+        } else if should_offer_sync(local_tracks, dismissed, at) {
+            html.push_str(&sync_offer_markup(local_tracks, None));
         }
         html.push_str(&sync_error_markup(failed));
     }
     AccountPanel {
         top_html: format!(r#"<div class="ac">{html}</div>"#),
         signed_in: signed,
-        local_total,
+        local_total: local_tracks,
     }
 }
 
@@ -348,13 +320,10 @@ pub fn panel_click(action: &str, button: &Element) -> bool {
         "acct-retry-all" => start_sync(true),
         "sync-retry" => {
             let id = button
-                .closest("[data-track], [data-photo]")
+                .closest("[data-track]")
                 .ok()
                 .flatten()
-                .and_then(|row| {
-                    row.get_attribute("data-track")
-                        .or_else(|| row.get_attribute("data-photo"))
-                });
+                .and_then(|row| row.get_attribute("data-track"));
             if let Some(id) = id {
                 wasm_bindgen_futures::spawn_local(async move { sync::retry(&id).await });
             }
@@ -790,7 +759,7 @@ fn stored_session() -> Option<SessionInfo> {
     let length = storage.length().ok()?;
     for i in 0..length {
         let key = storage.key(i).ok().flatten()?;
-        if key.starts_with("sb-") && key.ends_with("-auth-token") {
+        if key == "sb-qhqeihwpukhviwmrvhll-auth-token" {
             let value: serde_json::Value =
                 serde_json::from_str(&storage.get_item(&key).ok().flatten()?).ok()?;
             let user = value.get("user")?;
@@ -806,7 +775,9 @@ fn stored_session() -> Option<SessionInfo> {
 async fn signed_in_now(session: SessionInfo, from_link: bool) {
     st(|s| {
         s.auth = Some(Auth::SignedIn(session));
-        s.dialog = None;
+        if !matches!(s.dialog, Some(Dialog::ConfirmSignOut)) {
+            s.dialog = None;
+        }
         s.dirty = true;
     });
     paint_dialog();
@@ -821,7 +792,7 @@ async fn signed_in_now(session: SessionInfo, from_link: bool) {
 
 /// Pull, then the pending uploads; the account row and the offer follow.
 async fn resume() {
-    if !signed_in() || st(|s| s.debug.is_some()) {
+    if !signed_in() || st(|s| s.debug.is_some() || s.athlete_only) {
         return;
     }
     if let Some(at) = storage_get(LAST_SYNC_KEY).and_then(|v| v.parse::<f64>().ok()) {
@@ -842,13 +813,6 @@ async fn reconnect() {
         return;
     }
     if !signed_in() {
-        if !st(|s| s.backend_ready) {
-            if let Err(failure) = ensure_backend().await {
-                web_sys::console::warn_1(&format!("photos famille : {}", failure.message).into());
-                return;
-            }
-        }
-        let _ = sync::pull_shared_photos().await;
         return;
     }
     if st(|s| s.backend_ready) {
@@ -880,9 +844,6 @@ async fn signed_out_elsewhere() {
     // US-32: the last bilan goes with the session (6.3).
     crate::sortie::forget_bilan();
     sync::after_sign_out().await;
-    if can_fetch_shared() {
-        let _ = sync::pull_shared_photos().await;
-    }
     paint_banner();
 }
 
@@ -903,9 +864,15 @@ fn sign_out() {
         toast_ok(
             "Déconnecté",
             "traces synchronisées retirées",
-            Some("Les photos de la famille restent visibles. Vos imports locaux jamais synchronisés restent sur cet ordinateur."),
+            Some("Vos imports locaux jamais synchronisés restent sur cet ordinateur."),
         );
     });
+}
+
+pub async fn boot_athlete() {
+    st(|s| s.athlete_only = true);
+    boot().await;
+    crate::profil::frame(None, serde_json::Value::Null, "");
 }
 
 /// Page load: finish a returning link, restore the session, pull.
@@ -928,9 +895,10 @@ pub async fn boot() {
     if let Some(at) = storage_get(LAST_SYNC_KEY).and_then(|v| v.parse::<f64>().ok()) {
         st(|s| s.last_sync_ms = Some(at));
     }
-    // supabase-js is loaded on every visit so family photos can be fetched
-    // without a session. A blocked CDN leaves the relief usable; only the
-    // online album is missing.
+    // Publish the stored owner before the phone can open a provider dialog.
+    if st(|s| s.athlete_only) {
+        crate::profil::frame(None, serde_json::Value::Null, "");
+    }
     if let Err(failure) = ensure_backend().await {
         if link != LinkReturn::None {
             open_dialog(Dialog::Pause);
@@ -948,11 +916,9 @@ pub async fn boot() {
                     s.auth = Some(Auth::SignedOut);
                     s.dirty = true;
                 });
-                let _ = sync::pull_shared_photos().await;
             }
             Err(failure) => {
                 report_failure(&failure);
-                let _ = sync::pull_shared_photos().await;
             }
         },
         LinkReturn::Expired => {
@@ -1075,6 +1041,9 @@ pub fn wire(document: &web_sys::Document) {
         listen(window.as_ref(), "offline", |_: Event| mark_dirty());
         let tick = Closure::<dyn FnMut()>::new(|| {
             tick_countdown();
+            if st(|s| s.athlete_only) {
+                crate::profil::frame(None, serde_json::Value::Null, "");
+            }
             // « Synchronisé il y a … » ages.
             if signed_in() {
                 let at = now();
@@ -1103,6 +1072,9 @@ fn expose_hooks(window: &web_sys::Window) {
     let open = Closure::<dyn FnMut()>::new(open_signin);
     let _ = js_sys::Reflect::set(window, &"pyren3dOpenAuth".into(), open.as_ref());
     open.forget();
+    let logout = Closure::<dyn FnMut()>::new(|| open_dialog(Dialog::ConfirmSignOut));
+    let _ = js_sys::Reflect::set(window, &"pyren3dConfirmLogout".into(), logout.as_ref());
+    logout.forget();
     let state = Closure::<dyn FnMut() -> String>::new(state_json);
     let _ = js_sys::Reflect::set(window, &"pyren3dAuthState".into(), state.as_ref());
     state.forget();
@@ -1164,7 +1136,7 @@ fn state_json() -> String {
 /// `pyren3dDebugAuth(null)` clears the fake. Otherwise an object:
 /// `email` (default `antoine.moreaux@exemple.fr`), `sync` (`synced`, `local`,
 /// `pending`, `error`, `mixed`: the badges of every row), `agoS` (« il y a »,
-/// default 60), `offer` (`{photos, tracks}`: shows the sync offer),
+/// default 60), `offer` (`{tracks}`: shows the sync offer),
 /// `serviceDown` (the banner), `dialog` (`form`, `sent`, `expired`,
 /// `invalid`, `rate`, `hour`, `pause`, `failed`, `confirm`).
 fn debug_auth(options: JsValue) {
@@ -1194,12 +1166,9 @@ fn debug_auth(options: JsValue) {
             email: get("email").unwrap_or_else(|| "antoine.moreaux@exemple.fr".into()),
             sync: get("sync"),
             ago_s: value.get("agoS").and_then(|v| v.as_f64()).unwrap_or(60.0),
-            offer: value.get("offer").map(|o| {
-                (
-                    o.get("photos").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
-                    o.get("tracks").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
-                )
-            }),
+            offer: value
+                .get("offer")
+                .map(|o| o.get("tracks").and_then(|v| v.as_u64()).unwrap_or(0) as usize),
         });
         s.service_down = value
             .get("serviceDown")

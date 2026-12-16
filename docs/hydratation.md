@@ -130,7 +130,7 @@ remplissages : 1 ». A bilan without it (unit tests of US-26) is unchanged.
 
 ## Persistence
 
-- Visitor: the containers in the Sac's `localStorage` copy
+- Local copy: the containers in the Sac's `localStorage` copy
   (`pyren3d.sac.v1`, an added `contenants` key; older copies load with
   none); the profile's sweat fields in `pyren3d.profil.v1`.
 - Account: `public.sac.contenants` (jsonb array ≤ 10, checked) and

@@ -162,13 +162,19 @@ fn storage() -> Option<web_sys::Storage> {
 }
 
 fn read_local() -> Option<Profile> {
-    let text = storage()?.get_item(LOCAL_KEY).ok().flatten()?;
+    let text = storage()?
+        .get_item(&crate::store::account_key(LOCAL_KEY))
+        .ok()
+        .flatten()?;
     Profile::from_local_json(&text)
 }
 
 fn write_local(profile: &Profile) {
     if let Some(s) = storage() {
-        let _ = s.set_item(LOCAL_KEY, &profile.to_local_json());
+        let _ = s.set_item(
+            &crate::store::account_key(LOCAL_KEY),
+            &profile.to_local_json(),
+        );
     }
 }
 

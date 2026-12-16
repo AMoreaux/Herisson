@@ -6,12 +6,12 @@
 //! `pyren3d_terrain::account`; the page side is `crate::account`.
 
 use glam::Vec3;
-use pyren3d_terrain::{CameraMode, ModeCommand, PanelTab, SavedCard, SavedView};
+use pyren3d_terrain::{CameraMode, ModeCommand, SavedCard, SavedView};
 
 use super::{App, Camera};
 use crate::{account, overlay};
 
-/// How long a restored card waits for its track or photo to be loaded.
+/// How long a restored card waits for its track to be loaded.
 const CARD_WAIT_MS: f64 = 10_000.0;
 
 pub(super) struct PendingRestore {
@@ -41,13 +41,6 @@ impl App {
                     }
                     found
                 }
-                "photo" => {
-                    let found = self.photo_state.photos.iter().any(|p| p.stored.id == id);
-                    if found {
-                        self.open_photo(Some(id.clone()));
-                    }
-                    found
-                }
                 _ => true,
             };
             if done || super::now_ms() > until_ms {
@@ -64,14 +57,9 @@ impl App {
                 kind: "summit".into(),
                 id: id.to_string(),
             })
-        } else if let Some(id) = &self.track_state.selected {
-            Some(SavedCard {
-                kind: "track".into(),
-                id: id.clone(),
-            })
         } else {
-            self.photo_state.selected.as_ref().map(|id| SavedCard {
-                kind: "photo".into(),
+            self.track_state.selected.as_ref().map(|id| SavedCard {
+                kind: "track".into(),
                 id: id.clone(),
             })
         };
@@ -85,10 +73,7 @@ impl App {
             ground: self.mode == CameraMode::Ground,
             mode: Some(self.mode.as_str().into()),
             panel_open: self.track_state.panel_open,
-            panel_tab: match self.photo_state.tab {
-                PanelTab::Tracks => "tracks".into(),
-                PanelTab::Photos => "photos".into(),
-            },
+            panel_tab: "tracks".into(),
             card,
         }
     }
@@ -110,13 +95,7 @@ impl App {
             self.camera.pitch_deg = super::app_map::map_entry_pitch(self.camera.pitch_deg);
         }
         self.track_state.panel_open = view.panel_open;
-        self.photo_state.tab = if view.panel_tab == "photos" {
-            PanelTab::Photos
-        } else {
-            PanelTab::Tracks
-        };
         self.track_state.ui_dirty = true;
-        self.photo_state.dirty = true;
         if let Some(card) = &view.card {
             match card.kind.as_str() {
                 "summit" => {
@@ -124,7 +103,7 @@ impl App {
                         overlay::request_select(Some(id));
                     }
                 }
-                "track" | "photo" => {
+                "track" => {
                     self.restore = Some(PendingRestore {
                         card: card.clone(),
                         until_ms: super::now_ms() + CARD_WAIT_MS,

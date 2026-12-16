@@ -39,7 +39,7 @@ the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
 - Reference point: the runner in the Trail, the walker on foot, else the
   ground at the centre of the view (looked up every 0.5 s).
 - Cache: `localStorage` `pyren3d.meteo.cache.v1`, one entry per cell (12 at
-  most), valid 1 h, the same for visitors and accounts. Nothing goes through
+  most), valid 1 h. Nothing goes through
   Supabase; nothing is broadcast to other players (US-24).
 - Throttle: a cell is fetched only after the reference point has stayed in it
   1.5 s, and only when its cache is missing or older than 1 h; one request at

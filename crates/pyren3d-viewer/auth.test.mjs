@@ -35,12 +35,12 @@ test("requestOtp passes the options through unchanged", async () => {
   });
   const options = {
     email: "a@exemple.fr",
-    options: { shouldCreateUser: false, emailRedirectTo: "http://localhost:8080/" },
+    options: { shouldCreateUser: true, emailRedirectTo: "http://localhost:8080/" },
   };
   const reply = JSON.parse(await backend.requestOtp(JSON.stringify(options)));
   assert.equal(reply.ok, true);
   assert.deepEqual(seen, options);
-  assert.equal(seen.options.shouldCreateUser, false);
+  assert.equal(seen.options.shouldCreateUser, true);
 });
 
 test("a refused request comes back as a failure object, never a throw", async () => {

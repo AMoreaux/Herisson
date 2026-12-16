@@ -1,0 +1,341 @@
+//! Deterministic race worker. Only the server supplies elapsed time and ordered
+//! decisions. A cache miss (including a restart) replays the same one-second steps.
+use pyren3d_terrain::{
+    physio::{
+        hydratation::Contenant,
+        materiel::MaterielSac,
+        model::Surface,
+        profile::Profile,
+        sac::{Article, CarbKind, Sac},
+        thermique::{Couche, TypeCouche},
+    },
+    sortie::{
+        route::{ProfilePoint, RouteProfile},
+        sim::{realiste_for_with, Motion, Setup, SimWeather, Sortie},
+    },
+    weather::{ScenarioId, Source, WeatherSeries},
+    Difficulty,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::io::{self, BufRead};
+
+const AID: f64 = 3500.;
+const SUMMIT: f64 = 5078.;
+const LIMIT: u32 = 12 * 3600;
+
+fn course() -> RouteProfile {
+    let rows: Vec<[i32; 3]> =
+        serde_json::from_str(include_str!("../../../../server/aneto.json")).unwrap();
+    // The final sample is the fractional metre after 10 702 m. Use a linear
+    // distance axis here. Only the map client needs the projected coordinates.
+    let pts = rows
+        .into_iter()
+        .take(10703)
+        .enumerate()
+        .map(|(i, [h, s, grade])| {
+            let d = i as f64;
+            ProfilePoint {
+                x: d,
+                y: 0.,
+                d,
+                h: h as f64 / 100.,
+                slope: s as f64 / 1000.,
+                difficulty: Some(Difficulty::ALL[grade as usize]),
+                surface: Surface::Normal,
+                ground: Default::default(),
+            }
+        })
+        .collect();
+    RouteProfile {
+        name: Some("Aneto".into()),
+        pts,
+        water: vec![],
+        refuges: vec![],
+        links: vec![],
+        partial: None,
+        is_loop: true,
+        off_trail_m_tech: None,
+    }
+}
+
+#[derive(Deserialize, PartialEq, Clone)]
+struct Plan {
+    flasks: u32,
+    gels: u32,
+    poles: bool,
+    jacket: bool,
+    fuel: u8,
+    climb: u8,
+    descent: u8,
+    refill: bool,
+    #[serde(default)]
+    finish: u8,
+    drink: Option<u32>,
+    layers: Option<bool>,
+}
+impl Plan {
+    fn bag(&self) -> Sac {
+        let layer = |nom: &str, type_couche, masse_g, worn: bool| Couche {
+            nom: nom.into(),
+            type_couche,
+            masse_g,
+            impermeable: !worn,
+            coupe_vent: !worn,
+            portee_au_depart: worn,
+            clo: None,
+            copie: Default::default(),
+        };
+        let mut vetements = vec![
+            layer("Maillot", TypeCouche::MaillotLong, 150., true),
+            layer("Short", TypeCouche::Short, 100., true),
+        ];
+        if self.jacket {
+            vetements.push(layer("Veste", TypeCouche::Veste, 200., false));
+        }
+        Sac {
+            contenants: vec![Contenant {
+                nom: "Flasque".into(),
+                contenance_l: 0.5,
+                quantite: self.flasks,
+                masse_vide_g: Some(30.),
+                plein_au_depart: true,
+                filtre: false,
+                copie: Default::default(),
+            }],
+            articles: vec![Article {
+                nom: "Gel".into(),
+                glucides_g_par_portion: 25.,
+                kind: CarbKind::GlucoseFructose,
+                masse_g_par_portion: 32.,
+                quantite: self.gels,
+                copie: Default::default(),
+            }],
+            vetements,
+            ..Sac::default()
+        }
+    }
+}
+
+#[derive(Deserialize, PartialEq, Clone)]
+struct Ability {
+    vo2: f64,
+    climb: u8,
+    descent: u8,
+    technique: u8,
+    endurance: u8,
+}
+#[derive(Deserialize, PartialEq, Clone)]
+struct Entry {
+    id: String,
+    plan: Plan,
+    ability: Option<Ability>,
+    #[serde(default)]
+    evolving: bool,
+}
+#[derive(Deserialize, PartialEq, Clone)]
+struct Decision {
+    at: u32,
+    action: String,
+    value: u8,
+}
+#[derive(Deserialize)]
+struct Request {
+    entry: Entry,
+    elapsed: u32,
+    commands: Vec<Decision>,
+}
+
+struct Runner {
+    entry: Entry,
+    run: Sortie,
+    commands: Vec<Decision>,
+    refill: bool,
+    aid: Option<u32>,
+    summit: Option<u32>,
+    stop: u32,
+    error: Option<&'static str>,
+}
+impl Runner {
+    fn new(route: &RouteProfile, entry: Entry) -> Self {
+        let mut profile: Profile = serde_json::from_value(json!({
+            "mass_kg":70., "vo2max":50., "hr_max":190., "hr_rest":50.
+        }))
+        .unwrap();
+        if let Some(a) = &entry.ability {
+            profile.vo2max = a.vo2;
+            profile.aptitudes.climb = a.climb;
+            profile.aptitudes.descent = a.descent;
+            profile.aptitudes.technique = a.technique;
+            profile.aptitudes.endurance = a.endurance;
+        }
+        let plan = &entry.plan;
+        let mut gear = MaterielSac::default();
+        gear.batons.emporte = plan.poles;
+        let rt = realiste_for_with(&profile, &plan.bag(), &gear);
+        let id = ScenarioId::BeauFroid;
+        let setup = Setup {
+            // Equal weather for the entire field. Replay the archived shower
+            // from 11:15 local scenario time, independently of race start time.
+            weather: if entry.evolving {
+                SimWeather::Series(
+                    WeatherSeries::scenario(ScenarioId::AverseOrageuse, -40500).into(),
+                )
+            } else {
+                SimWeather::Fixed {
+                    values: id.scenario().values,
+                    source: Source::Scenario(id),
+                }
+            },
+            plan_g_h: Some(plan.fuel.into()),
+            ghost: true,
+            ..Setup::default()
+        };
+        let mut run = Sortie::new(rt, Some(route.clone()), setup);
+        run.drink_interval_s = plan.drink.map(|n| n * 60);
+        run.manual_layers = plan.layers == Some(false);
+        run.start(true, [0., 0., route.pts[0].h]);
+        run.rt.control.set_intensity(plan.climb);
+        Self {
+            refill: plan.refill,
+            entry,
+            run,
+            commands: vec![],
+            aid: None,
+            summit: None,
+            stop: 0,
+            error: None,
+        }
+    }
+
+    fn advance(&mut self, until: u32) {
+        let s = &mut self.run;
+        while s.clock_s < until.min(LIMIT) && !s.arrived && !s.partial {
+            let previous = s.cursor_d;
+            let out = s.step(Motion::Route);
+            if out.stopped || out.frame.is_none() {
+                s.partial = true;
+                break;
+            }
+            if self.aid.is_none() && s.cursor_d >= AID && !s.rt.standing_still() {
+                self.aid = Some(s.clock_s);
+                if self.refill {
+                    self.stop = s.rt.refill().unwrap_or_default() as u32;
+                }
+            }
+            if self.summit.is_none() && s.cursor_d >= SUMMIT {
+                self.summit = Some(s.clock_s);
+                s.rt.control.set_intensity(self.entry.plan.descent);
+            }
+            if previous < 9702. && s.cursor_d >= 9702. && self.entry.plan.finish != 0 {
+                s.rt.control.set_intensity(self.entry.plan.finish);
+            }
+        }
+    }
+    fn decide(&mut self, d: &Decision) -> Result<(), &'static str> {
+        let s = &mut self.run;
+        if s.arrived || s.partial || s.clock_s >= LIMIT {
+            return Err("Course terminée.");
+        }
+        match d.action.as_str() {
+            "pace" => s.rt.control.set_intensity(d.value),
+            "refill" if self.aid.is_none() => self.refill = d.value != 0,
+            "refill" => return Err("Ravitaillement déjà passé."),
+            "drink" => {
+                s.drink_by_hand(0.1)?;
+            }
+            "eat" => {
+                s.eat_by_hand(0)?;
+            }
+            "jacket" if self.entry.plan.jacket => {
+                s.layer_by_hand(2)?;
+            }
+            _ => return Err("Action indisponible."),
+        }
+        Ok(())
+    }
+    fn query(&mut self, req: Request) -> Value {
+        for d in req.commands.into_iter().skip(self.commands.len()) {
+            self.advance(d.at);
+            self.error = self.decide(&d).err();
+            self.commands.push(d);
+        }
+        self.advance(req.elapsed);
+        let s = &self.run;
+        let h = s.rt.hydration.as_ref().unwrap();
+        let fuel = &s.rt.fuel;
+        let last = s.samples.last();
+        let status = if s.arrived {
+            "finished"
+        } else if s.partial || s.clock_s >= LIMIT {
+            "out"
+        } else {
+            "running"
+        };
+        // Public replay samples contain distance only. Never copy vitals.
+        let mut trace = vec![0];
+        trace.extend(
+            s.samples
+                .iter()
+                .skip(14)
+                .step_by(15)
+                .map(|p| p.d.floor() as u32),
+        );
+        let weather = s.meteo.conditions.map(|w| json!({"temp":w.t_c.round(),"wind":(w.wind_mps*3.6).round(),"rain":w.precipitating}));
+        json!({"trace":trace,"weather":weather,
+            "bpm":last.map_or(0.,|p|p.hr.round()),"zone":last.map_or(0,|p|p.zone),
+            "reserve":(100.*s.rt.state.souffle).round(),
+            "deficit":(h.deficit()*1000.).round()/10.,
+            "poles":s.rt.gear.as_ref().is_some_and(|g|g.equip.batons),
+            "status":status,"time":s.clock_s,"m":s.cursor_d.floor() as u32,
+            "summit":self.summit,"aid":self.aid,"stop":self.stop,"refill":self.refill,
+            "pace":s.rt.control.intensity,"water":(h.water_left_l()*1000.).round(),
+            "drunk":(h.drunk_l*1000.).round(),"food":fuel.stock.iter().map(|a| a.left).sum::<u32>(),
+            "eaten":fuel.eaten_g,"energy":(last.map_or(1.,|p|p.glycogen_frac)*100.).round(),
+            "alt":last.map_or(2138.,|p|p.h.round()),"speed":last.map_or(0.,|p|(p.speed_mps*36.).round()/10.),
+            "wearing":s.rt.thermal.as_ref().and_then(|t|t.layers.get(2)).is_some_and(|l|l.worn),
+            "standing":s.rt.standing_still(), "error":self.error})
+    }
+}
+
+#[derive(Default)]
+struct Cache(Vec<Runner>);
+impl Cache {
+    fn answer(&mut self, route: &RouteProfile, req: Request) -> Value {
+        // Never reuse speculative state from a rejected command or failed write.
+        let cached = self
+            .0
+            .iter()
+            .position(|r| r.entry.id == req.entry.id)
+            .map(|i| self.0.remove(i))
+            .filter(|r| {
+                r.entry == req.entry
+                    && r.run.clock_s <= req.elapsed
+                    && req.commands.starts_with(&r.commands)
+                    && req
+                        .commands
+                        .get(r.commands.len())
+                        .is_none_or(|d| d.at >= r.run.clock_s)
+            });
+        let mut runner = cached.unwrap_or_else(|| Runner::new(route, req.entry.clone()));
+        let result = runner.query(req);
+        if result["status"] != "running" || runner.error.is_some() {
+            return result;
+        }
+        if self.0.len() >= 20 {
+            self.0.remove(0);
+        }
+        self.0.push(runner);
+        result
+    }
+}
+fn main() {
+    let route = course();
+    let mut cache = Cache::default();
+    for line in io::stdin().lock().lines().map_while(Result::ok) {
+        match serde_json::from_str(&line) {
+            Ok(req) => println!("{}", cache.answer(&route, req)),
+            Err(_) => println!("null"),
+        }
+    }
+}

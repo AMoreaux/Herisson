@@ -200,7 +200,7 @@ const markup = () => `
   ${press("snap", "", 'id="rh-course-snap" class="rh-course"')}
   ${press("last", "Dernière sortie", 'id="rh-last"')}
   ${press("search", "Rechercher un lieu · /")}
-  ${press("traces", "Traces et photos")}
+  ${press("traces", "Mes traces")}
   ${press("cancel-dest", "Annuler la destination", 'id="rh-cancel-dest"')}
   ${press("rejeu", "Rejouer une trace", 'id="rh-replay"')}
   ${press("vol", "Retour en vol · R", 'class="rh-course"')}

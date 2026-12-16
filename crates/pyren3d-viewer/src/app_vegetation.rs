@@ -4,7 +4,7 @@
 //! regulator and the tree range, and `pyren3dVegetationInfo`.
 //!
 //! Child module of `app`: it reads the camera, the heights, the drawn tiles,
-//! the trails, refuges, photos and tracks (exclusions) and the OSM areas
+//! the trails, refuges and tracks (exclusions) and the OSM areas
 //! loaded with the trails. It never moves the camera and is invisible to
 //! picking and to « Voler jusqu'ici » (both read the heightmap only).
 //!
@@ -650,15 +650,8 @@ impl App {
     }
 
     /// Exclusions in force: trails (also hidden), roads, refuges, lakes,
-    /// photo points, loaded GPX tracks. A change regenerates the tiles.
+    /// loaded GPX tracks. A change regenerates the tiles.
     fn exclusion_signature(&self) -> u64 {
-        let photos: Vec<(i32, i32)> = self
-            .photo_state
-            .photos
-            .iter()
-            .filter_map(|p| p.world)
-            .map(|w| (w[0] as i32, w[2] as i32))
-            .collect();
         let tracks: Vec<&str> = self
             .track_state
             .tracks
@@ -669,7 +662,6 @@ impl App {
             self.trail_state.world.len(),
             self.trail_state.areas.is_some(),
             self.refuge_state.refuges.len(),
-            photos,
             tracks,
         ))
     }
@@ -1027,11 +1019,6 @@ impl App {
         for refuge in &self.refuge_state.refuges {
             let (x, y) = self.layout.projection.to_local(refuge.lon, refuge.lat);
             field.add_point(ExclusionKind::Refuge, [x, y]);
-        }
-        for photo in &self.photo_state.photos {
-            if let Some(w) = photo.world {
-                field.add_point(ExclusionKind::Photo, [f64::from(w[0]), f64::from(w[2])]);
-            }
         }
         for track in &self.track_state.tracks {
             for part in &track.world {

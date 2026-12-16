@@ -18,9 +18,6 @@ pub const INVISIBLE_SUB: &str = "Ni présence ni position diffusées";
 pub const INVISIBLE_KEY: &str = "pyrenees3d.multijoueur.invisible";
 /// `localStorage`: the first-run pill was shown.
 pub const FIRST_RUN_KEY: &str = "pyrenees3d.multijoueur.info";
-/// `sessionStorage`: this tab's visitor id, and whether it joined.
-pub const VISITOR_ID_KEY: &str = "pyrenees3d.multijoueur.visiteur";
-pub const VISITOR_JOINED_KEY: &str = "pyrenees3d.multijoueur.rejoint";
 
 /// « 0,5 », « 4 », « 1,5 »: French decimal comma, no trailing zero.
 pub fn number_fr(value: f64) -> String {
@@ -161,8 +158,6 @@ pub struct RowView {
 pub struct PanelView {
     /// Rows, this tab first.
     pub rows: Vec<RowView>,
-    /// A visitor who has not joined: the explanation and « Rejoindre ».
-    pub join_offer: bool,
     pub invisible: bool,
     pub net: NetLine,
     /// A local replay is broadcast.
@@ -190,22 +185,13 @@ pub fn panel_markup(view: &PanelView) -> String {
     html.push_str("<div class=\"mp-head\"><span class=\"mp-title\">Courir ensemble</span>");
     html.push_str(&format!(
         "<span class=\"mp-count\">{}</span>",
-        if view.join_offer {
-            String::new()
-        } else {
-            players_text(view.rows.len())
-        }
+        players_text(view.rows.len())
     ));
     html.push_str("<kbd class=\"mp-key\" aria-hidden=\"true\">P</kbd>");
     html.push_str("<button type=\"button\" class=\"mp-close\" data-mp=\"close\" aria-label=\"Fermer la liste des joueurs\">×</button></div>");
-    if view.join_offer {
-        html.push_str("<div class=\"mp-join\"><p>Rejoignez le monde en tant que visiteur pour inviter un joueur. Les autres verront votre position en direct.</p>");
-        html.push_str("<button type=\"button\" class=\"mp-join-btn\" data-mp=\"join\">Rejoindre en visiteur</button></div>");
-    }
     html.push_str("<ul class=\"mp-rows\" role=\"list\" aria-label=\"Joueurs\">");
-    if !view.join_offer && !view.rows.iter().any(|r| !r.me) && matches!(view.net, NetLine::Live(_))
-    {
-        html.push_str(r#"<li class="mp-empty"><strong>Aucun autre joueur en ligne</strong><span>Partagez le lien du monde avec un ami. Il pourra rejoindre la liste en visiteur.</span><button type="button" class="mp-copy" data-mp="copy">Copier le lien du monde</button></li>"#);
+    if !view.rows.iter().any(|r| !r.me) && matches!(view.net, NetLine::Live(_)) {
+        html.push_str(r#"<li class="mp-empty"><strong>Aucun autre joueur en ligne</strong><span>Partagez le lien du monde avec un ami. Il pourra vous rejoindre avec son compte.</span><button type="button" class="mp-copy" data-mp="copy">Copier le lien du monde</button></li>"#);
     }
     for row in &view.rows {
         let mut class = String::from("mp-row");
@@ -337,7 +323,6 @@ mod tests {
                     action: None,
                 },
             ],
-            join_offer: false,
             invisible: true,
             net: NetLine::Live(5.0),
             replay_note: true,
@@ -360,11 +345,6 @@ mod tests {
         assert!(invite.contains("Double-clic : rejoindre en vol"));
         assert!(invite.contains(r#"data-mp="duo" data-peer="x""#));
         assert!(invite.contains("Rejoindre · &lt;b&gt;Julien&lt;/b&gt;"));
-        let offer = panel_markup(&PanelView {
-            join_offer: true,
-            ..view
-        });
-        assert!(offer.contains("data-mp=\"join\""));
     }
 
     #[test]

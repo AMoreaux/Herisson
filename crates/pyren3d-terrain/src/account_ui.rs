@@ -1,5 +1,5 @@
 //! Markup and wording of the account UI (US-13): the account row and the
-//! sync offer at the top of the Traces · Photos panel, the sign-in window
+//! sync offer at the top of the Traces panel, the sign-in window
 //! and its states, and the banner shown when the online space does not
 //! answer. Like `track_ui`, the viewer mirrors these strings into the page
 //! and routes clicks by `data-action`.
@@ -26,7 +26,7 @@ pub struct AccountPanel {
     /// Account row, sync offer, failure line.
     pub top_html: String,
     pub signed_in: bool,
-    /// Imports without an account, tracks and photos together.
+    /// Imports without an account, tracks only.
     pub local_total: usize,
 }
 
@@ -117,30 +117,17 @@ pub fn account_row_markup(line: &AccountLine) -> String {
     }
 }
 
-/// `2 photos et 1 trace`.
-pub fn import_counts(photos: usize, tracks: usize) -> String {
-    let photos_text = match photos {
-        0 => None,
-        1 => Some("1 photo".to_string()),
-        n => Some(format!("{n} photos")),
-    };
-    let tracks_text = match tracks {
-        0 => None,
-        1 => Some("1 trace".to_string()),
-        n => Some(format!("{n} traces")),
-    };
-    match (photos_text, tracks_text) {
-        (Some(p), Some(t)) => format!("{p} et {t}"),
-        (Some(p), None) => p,
-        (None, Some(t)) => t,
-        (None, None) => String::new(),
+pub fn import_counts(tracks: usize) -> String {
+    if tracks == 1 {
+        "1 trace".into()
+    } else {
+        format!("{tracks} traces")
     }
 }
-
 /// « N imports locaux sur cet ordinateur », with « Plus tard » and
 /// « Synchroniser (N) ». While it runs: a progress line.
-pub fn sync_offer_markup(photos: usize, tracks: usize, progress: Option<(usize, usize)>) -> String {
-    let n = photos + tracks;
+pub fn sync_offer_markup(tracks: usize, progress: Option<(usize, usize)>) -> String {
+    let n = tracks;
     if n == 0 {
         return String::new();
     }
@@ -156,8 +143,8 @@ pub fn sync_offer_markup(photos: usize, tracks: usize, progress: Option<(usize, 
     };
     let verb = if n == 1 { "importée" } else { "importées" };
     format!(
-        r#"<div class="ac-offer" role="region" aria-label="Synchronisation"><p class="ac-offer-title">{title}</p><p class="ac-offer-text">{} {verb} sans compte. Les ajouter à votre espace en ligne ?</p><div class="ac-offer-actions"><button type="button" class="tp-ghost" data-action="acct-later">Plus tard</button><button type="button" class="ac-primary" data-action="acct-sync">Synchroniser ({n})</button></div></div>"#,
-        esc(&import_counts(photos, tracks)),
+        r#"<div class="ac-offer" role="region" aria-label="Synchronisation"><p class="ac-offer-title">{title}</p><p class="ac-offer-text">{} {verb} localement. Les ajouter à votre espace en ligne ?</p><div class="ac-offer-actions"><button type="button" class="tp-ghost" data-action="acct-later">Plus tard</button><button type="button" class="ac-primary" data-action="acct-sync">Synchroniser ({n})</button></div></div>"#,
+        esc(&import_counts(tracks)),
     )
 }
 
@@ -178,7 +165,7 @@ pub fn sync_error_markup(failed: usize) -> String {
 
 /// Banner shown while the online space does not answer.
 pub fn service_banner_markup() -> String {
-    r#"<p class="sb-text">L’espace en ligne ne répond pas. Le relief et les sommets restent disponibles, ainsi que la copie locale de vos photos et traces.</p><button type="button" class="sb-retry" data-action="acct-retry-service">Réessayer</button>"#
+    r#"<p class="sb-text">L’espace en ligne ne répond pas. Le relief et les sommets restent disponibles, ainsi que la copie locale de vos traces.</p><button type="button" class="sb-retry" data-action="acct-retry-service">Réessayer</button>"#
         .to_string()
 }
 
@@ -251,7 +238,7 @@ pub fn dialog_markup(view: &DialogView) -> String {
                 ("Recevoir le lien", "")
             };
             let body = format!(
-                r#"<p class="ad-why">Connectez-vous pour retrouver vos photos et vos traces sur tous vos ordinateurs. Le relief et les sommets restent accessibles sans compte.</p><form class="ad-form" novalidate><label class="ad-label" for="ad-email">Adresse e-mail</label><input id="ad-email" class="ad-input" type="email" name="email" autocomplete="email" inputmode="email" spellcheck="false" autocapitalize="off" value="{}" aria-invalid="{invalid}" aria-describedby="ad-error" />{err}<button type="submit" id="ad-send" class="ad-primary"{disabled}>{label}</button></form><ul class="ad-notes"><li>Lien à usage unique, valable 1 heure.</li><li>Pas de mot de passe.</li><li>Espace personnel : les inscriptions sont fermées.</li></ul><button type="button" class="ad-link" data-action="auth-close">Continuer sans me connecter</button>"#,
+                r#"<p class="ad-why">Connectez-vous pour relier Strava ou COROS à votre fiche athlète et retrouver vos données sur vos appareils. </p><form class="ad-form" novalidate><label class="ad-label" for="ad-email">Adresse e-mail</label><input id="ad-email" class="ad-input" type="email" name="email" autocomplete="email" inputmode="email" spellcheck="false" autocapitalize="off" value="{}" aria-invalid="{invalid}" aria-describedby="ad-error" />{err}<button type="submit" id="ad-send" class="ad-primary"{disabled}>{label}</button></form><ul class="ad-notes"><li>Lien à usage unique, valable 1 heure.</li><li>Pas de mot de passe.</li><li>Ce lien permet aussi de créer votre compte.</li></ul><button type="button" class="ad-link" data-action="auth-close">Retour à la connexion</button>"#,
                 esc(email)
             );
             card("Se connecter", "", &body)
@@ -268,12 +255,12 @@ pub fn dialog_markup(view: &DialogView) -> String {
         DialogView::Expired => card(
             "Lien expiré ou déjà utilisé",
             ICON_WARN,
-            r#"<p class="ad-text">Ce lien de connexion n’est plus valable. Demandez-en un nouveau : il arrive en général en moins d’une minute.</p><div class="ad-actions"><button type="button" class="ad-primary" data-action="auth-new">Recevoir un nouveau lien</button><button type="button" class="ad-link" data-action="auth-close">Continuer sans me connecter</button></div>"#,
+            r#"<p class="ad-text">Ce lien de connexion n’est plus valable. Demandez-en un nouveau : il arrive en général en moins d’une minute.</p><div class="ad-actions"><button type="button" class="ad-primary" data-action="auth-new">Recevoir un nouveau lien</button><button type="button" class="ad-link" data-action="auth-close">Retour à la connexion</button></div>"#,
         ),
         DialogView::Invalid => card(
             "Lien invalide",
             ICON_WARN,
-            r#"<p class="ad-text">Ce lien de connexion est incomplet. Copiez-le en entier ou demandez-en un nouveau.</p><div class="ad-actions"><button type="button" class="ad-primary" data-action="auth-new">Recevoir un nouveau lien</button><button type="button" class="ad-link" data-action="auth-close">Continuer sans me connecter</button></div>"#,
+            r#"<p class="ad-text">Ce lien de connexion est incomplet. Copiez-le en entier ou demandez-en un nouveau.</p><div class="ad-actions"><button type="button" class="ad-primary" data-action="auth-new">Recevoir un nouveau lien</button><button type="button" class="ad-link" data-action="auth-close">Retour à la connexion</button></div>"#,
         ),
         DialogView::RateLimited { wait_s } => {
             let (text, button) = match wait_s {
@@ -296,19 +283,19 @@ pub fn dialog_markup(view: &DialogView) -> String {
                 ),
             };
             let body = format!(
-                r#"<p class="ad-text" id="ad-wait-text">{text}</p><div class="ad-actions">{button}<button type="button" class="ad-link" data-action="auth-close">Continuer sans me connecter</button></div>"#
+                r#"<p class="ad-text" id="ad-wait-text">{text}</p><div class="ad-actions">{button}<button type="button" class="ad-link" data-action="auth-close">Retour à la connexion</button></div>"#
             );
             card("Trop de demandes", ICON_CLOCK, &body)
         }
         DialogView::Pause => card(
             "Service en pause",
             ICON_PAUSE,
-            r#"<p class="ad-text">L’espace en ligne ne répond pas. Le relief et les sommets restent disponibles, ainsi que la copie locale de vos photos et traces.</p><div class="ad-actions"><button type="button" class="ad-primary" data-action="auth-new">Réessayer</button><button type="button" class="ad-link" data-action="auth-close">Continuer sans me connecter</button></div>"#,
+            r#"<p class="ad-text">L’espace en ligne ne répond pas. Le relief et les sommets restent disponibles, ainsi que la copie locale de vos traces.</p><div class="ad-actions"><button type="button" class="ad-primary" data-action="auth-new">Réessayer</button><button type="button" class="ad-link" data-action="auth-close">Retour à la connexion</button></div>"#,
         ),
         DialogView::Failed => card(
             "Envoi impossible",
             ICON_WARN,
-            r#"<p class="ad-text">Le lien n’a pas pu être envoyé pour le moment. Réessayez dans quelques minutes.</p><div class="ad-actions"><button type="button" class="ad-primary" data-action="auth-new">Réessayer</button><button type="button" class="ad-link" data-action="auth-close">Continuer sans me connecter</button></div>"#,
+            r#"<p class="ad-text">Le lien n’a pas pu être envoyé pour le moment. Réessayez dans quelques minutes.</p><div class="ad-actions"><button type="button" class="ad-primary" data-action="auth-new">Réessayer</button><button type="button" class="ad-link" data-action="auth-close">Retour à la connexion</button></div>"#,
         ),
         DialogView::ConfirmSignOut { local_imports } => {
             let tail = match local_imports {
@@ -319,7 +306,7 @@ pub fn dialog_markup(view: &DialogView) -> String {
                 ),
             };
             let body = format!(
-                r#"<p class="ad-text">Les copies de vos données synchronisées sont effacées de ce navigateur ; elles restent dans votre espace en ligne.{tail}</p><div class="ad-actions is-row"><button type="button" class="ad-secondary" data-action="auth-signout-cancel">Annuler</button><button type="button" class="ad-danger" data-action="auth-signout-confirm">Se déconnecter</button></div>"#
+                r#"<p class="ad-text">Vous devrez vous reconnecter pour retrouver vos données synchronisées.{tail}</p><div class="ad-actions is-row"><button type="button" class="ad-secondary" data-action="auth-signout-cancel">Annuler</button><button type="button" class="ad-danger" data-action="auth-signout-confirm">Se déconnecter</button></div>"#
             );
             card("Se déconnecter ?", ICON_OUT, &body)
         }
@@ -380,8 +367,8 @@ mod tests {
             "Recevoir le lien",
             "Lien à usage unique, valable 1 heure.",
             "Pas de mot de passe.",
-            "les inscriptions sont fermées",
-            "Continuer sans me connecter",
+            "créer votre compte",
+            "Retour à la connexion",
         ] {
             assert!(html.contains(text), "{text}");
         }
@@ -439,12 +426,12 @@ mod tests {
         assert!(html.contains(">AM<") && html.contains("Synchronisé il y a 1"));
         assert!(html.contains("acct-signout"));
         assert!(html.contains(r#"data-action="acct-profil">Mon profil<"#));
-        let offer = sync_offer_markup(2, 1, None);
+        let offer = sync_offer_markup(3, None);
         assert!(offer.contains("3 imports locaux sur cet ordinateur"));
-        assert!(offer.contains("2 photos et 1 trace importées sans compte"));
+        assert!(offer.contains("3 traces importées localement"));
         assert!(offer.contains("Plus tard") && offer.contains("Synchroniser (3)"));
-        assert!(sync_offer_markup(0, 0, None).is_empty());
-        assert!(sync_offer_markup(2, 1, Some((1, 3))).contains("1 / 3"));
+        assert!(sync_offer_markup(0, None).is_empty());
+        assert!(sync_offer_markup(3, Some((1, 3))).contains("1 / 3"));
         assert!(service_banner_markup().contains("L’espace en ligne ne répond pas."));
     }
 

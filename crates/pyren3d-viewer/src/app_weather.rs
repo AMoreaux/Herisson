@@ -207,7 +207,7 @@ impl App {
         w.meteo.offline = w.forced_offline || !page::browser_online();
         // US-32: no call during the autoplay (the forecast was read once at
         // its start); US-35 (35.1 A): nor during a run by hand.
-        if !self.sortie.hold_weather && !running {
+        if self.race.is_none() && !self.sortie.hold_weather && !running {
             if let Some(c) = w.meteo.poll(now, cell) {
                 page::start_fetch(c);
             }
@@ -225,7 +225,12 @@ impl App {
             .and_then(|r| r.meteo.conditions);
         let w = &mut self.weather;
         w.from_run = run_c.is_some();
-        w.conditions = run_c.or_else(|| w.at(w.point[2]));
+        w.conditions = self
+            .race
+            .as_ref()
+            .map(|r| r.weather(w.point[2]))
+            .or(run_c)
+            .or_else(|| w.at(w.point[2]));
         let render = render_params(w.conditions.as_ref());
         // Lightning: live storm codes only (D35-8), never with reduced
         // motion.

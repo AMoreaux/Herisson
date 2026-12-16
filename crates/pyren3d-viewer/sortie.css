@@ -676,9 +676,4 @@ kbd {
 .db-more summary { cursor:pointer; font-weight:600; color:#dae5f0; }
 .db-more[open] summary { margin-bottom:9px; color:#ffb385; }
 .db-more .so-cols ul {list-style:none;padding:0; margin:6px 0;}
-.db-more .so-cols li {display:flex;justify-content:space-between;padding:3px 0; color:#cbd8e6;}
-
-.db-import { position:relative; display:inline-block; overflow:hidden; }
-.db-import:focus-within { outline:2px solid #ff843f; }
-#db-watch { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
-#db-comparison:not(:empty) { margin-top:12px; }
+.db-more .so-cols li {display:flex;justify-content:space-between;padding:3px 0; color:#cbd8e6;}\n

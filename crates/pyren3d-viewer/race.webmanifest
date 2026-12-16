@@ -1,0 +1,17 @@
+{
+  "name": "Pyrénées 3D · Courses",
+  "short_name": "Pyrénées 3D",
+  "id": "/",
+  "start_url": "/#courses",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0d1d30",
+  "background_color": "#0d1d30",
+  "icons": [
+    {
+      "src": "/assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

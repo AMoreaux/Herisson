@@ -22,7 +22,7 @@ export function distances(points) {
   });
 }
 
-export function courseMap(root, onAdd, atlas = false) {
+export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) {
   const canvas = root.querySelector(".race-map");
   const chart = root.querySelector(".race-chart");
   const scaleBar = root.querySelector(".race-scale");
@@ -113,10 +113,13 @@ export function courseMap(root, onAdd, atlas = false) {
         : [-4300, 4300, -3500, 3500];
     cx = (l + r) / 2;
     cy = (b + t) / 2;
+    // The home preview overlays its profile on the map. Keep the loop above it.
+    const inset = preview ? chart.clientHeight + 26 : 0;
     s = Math.min(
-      (canvas.clientWidth - 180) / Math.max(900, r - l),
-      (canvas.clientHeight - 120) / Math.max(900, t - b),
+      (canvas.clientWidth - (preview ? 110 : 180)) / Math.max(900, r - l),
+      (canvas.clientHeight - 120 - inset) / Math.max(900, t - b),
     );
+    if (inset && s > 0) cy -= inset / (2 * s);
     draw();
   }
   function zoom(f, x = 0, y = 0) {
@@ -233,9 +236,9 @@ export function courseMap(root, onAdd, atlas = false) {
       if (path.length && Math.hypot(x - path.at(-1)[0], y - path.at(-1)[1]) > 25)
         disc(...path.at(-1), 8, orange);
     }
-    water.forEach(({ pos }, i) => {
+    water.forEach(({ pos, label }, i) => {
       const [x, y] = project(pos);
-      disc(x, y, 11, "#135e96", String(i + 1));
+      disc(x, y, 11, "#135e96", label || String(i + 1));
     });
     marks = [];
     for (const p of places) {
@@ -287,6 +290,9 @@ export function courseMap(root, onAdd, atlas = false) {
     if (selected >= 0 && path[events[selected]?.index]) {
       const e = events[selected];
       disc(...path[e.index], 14, "#192534", String(selected + 1));
+    }
+    for (const e of events) {
+      if (e.bib && path[e.index]) disc(...path[e.index], e.me ? 14 : 10, e.color, String(e.bib));
     }
     if (hover >= 0 && path[hover]) disc(...path[hover], 7, "#192534");
   }
@@ -400,7 +406,7 @@ export function courseMap(root, onAdd, atlas = false) {
   };
   canvas.onpointerup = (e) => {
     const target = mark(e);
-    if (target && drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) onAdd(target.id);
+    if (onAdd && target && drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) onAdd(target.id);
     drag = null;
   };
   canvas.onlostpointercapture = () => {
@@ -431,7 +437,7 @@ export function courseMap(root, onAdd, atlas = false) {
       origin = start;
       if (!half) {
         half = grid.size / 2;
-        loadTrails(grid);
+        if (!preview) loadTrails(grid);
         if (atlas) loadLakes(grid);
       }
       line = points;
@@ -444,6 +450,7 @@ export function courseMap(root, onAdd, atlas = false) {
     },
     destroy(launched) {
       closed = true;
+      img.onload = null;
       resize.disconnect();
       cancelAnimationFrame(frame);
       if (!atlas || !launched || !line.length || matchMedia("(prefers-reduced-motion: reduce)").matches)

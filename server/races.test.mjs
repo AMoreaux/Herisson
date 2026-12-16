@@ -1,0 +1,194 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as pathJoin } from "node:path";
+import { races } from "./races.mjs";
+
+const plan = {
+  flasks: 2,
+  gels: 6,
+  climb: 62,
+  descent: 68,
+  poles: false,
+  jacket: true,
+  fuel: 50,
+  refill: true,
+};
+const ability = { vo2: 63, climb: 4, descent: 4, technique: 3, endurance: 5, consent: true };
+const start = 200000;
+async function race(t, mode = "strategie", path = ":memory:") {
+  let now = 0;
+  let store = races(path, () => now);
+  t.after(() => store.close());
+  const result = await store.request(
+    {
+      op: "create",
+      name: "Ana",
+      mode,
+      plan,
+      consent: true,
+      start,
+    },
+    "account-1",
+    ability,
+  );
+  const send = (op, i, extras = {}, verified) =>
+    store.request({ id: result.id, op, ...extras }, "account-" + (i ?? 999), verified);
+  const join = (i) => send("join", i, { name: "Trailer " + i, plan, consent: true }, { ...ability, vo2: 42 });
+  return {
+    send,
+    join,
+    at: (s) => {
+      now = start + 1000 * s;
+    },
+    restart() {
+      store.close();
+      store = races(path, () => now);
+    },
+  };
+}
+
+test("official clock, private bib, unique nicknames and exactly ten places under concurrent joins", async (t) => {
+  const { send, join, at } = await race(t);
+  await assert.rejects(send("join", 11, { name: "Ana", plan }), /pris/);
+  await assert.rejects(send("join", 11, { name: "<script>", plan }));
+  await assert.rejects(send("act", 1, { revision: 0, action: "drink" }), /inactive/);
+  const a = await Promise.allSettled(Array.from({ length: 12 }, (_, i) => join(i + 2)));
+  assert.equal(a.filter((x) => x.status === "fulfilled").length, 9);
+  await assert.rejects(send("prepare", 1, { revision: 0, plan: { ...plan, gels: -1 } }));
+  await send("prepare", 1, { revision: 0, plan: { ...plan, gels: 9 } });
+  await assert.rejects(send("prepare", 1, { revision: 0, plan }), /autre appareil/);
+  at(0);
+  await assert.rejects(join(32), /closes/);
+  await assert.rejects(send("prepare", 1, { revision: 1, plan }), /figée/);
+  const state = await send("read", 1);
+  assert.equal(state.rows.length, 10);
+  assert.equal(state.me.state.food, 9);
+  assert.equal(state.me.state.time, 0);
+  assert.equal(state.phase, "live");
+  at(60);
+  const publicView = await send("read", undefined, { elapsed: 100000, time: 100000 });
+  assert.equal(publicView.rows[0].time, 60);
+  assert.doesNotMatch(JSON.stringify(publicView), /water|ability|ticket|owner|plan|consent|keys|vo2/);
+  await assert.rejects(send("act", 42, { action: "drink", revision: 0 }), /Dossard/);
+});
+test("one runner cancels and credentials in the body never grant control", async (t) => {
+  const { at, send } = await race(t);
+  assert.equal((await send("read", 2, { uid: "account-1", ticket: "account-1" })).me, undefined);
+  await assert.rejects(send("claim", 2, { code: "account-1" }));
+  at(180);
+  assert.equal((await send("read", 2)).phase, "cancelled");
+  await assert.rejects(send("act", 1, { action: "drink", revision: 0 }));
+});
+test("strategy is equal even for different profiles, tie preserved after finish", async (t) => {
+  const { join, send, at } = await race(t);
+  await join(2);
+  at(300);
+  const { rows } = await send("read", 1);
+  assert.equal(rows[0].m, rows[1].m);
+  assert.ok(rows[0].m > 0);
+  at(43200);
+  const last = await send("read", 2);
+  assert.equal(last.phase, "finished");
+  assert.equal(last.me.state.m, 10702);
+  assert.ok(last.me.state.aid < last.me.state.summit);
+  assert.ok(last.me.state.stop > 0);
+  assert.equal(last.me.state.pace, plan.descent);
+  assert.equal(last.rows[0].time, last.rows[1].time);
+  assert.equal(last.rows[1].rank, 1);
+  await assert.rejects(send("act", 2, { revision: 0, action: "drink" }), /terminée/);
+  at(50000);
+  assert.deepEqual((await send("read", 2)).rows, last.rows);
+});
+test("realistic profiles are opt-in, private and affect the finish", async (t) => {
+  const { join, send, at } = await race(t, "realiste");
+  await assert.rejects(send("join", 3, { name: "No", plan, ability: { ...ability, consent: false } }));
+  await assert.rejects(
+    send("join", 3, { name: "Fake", plan, consent: true, ability, verified: ability }),
+    /verrouillé/,
+  );
+  await assert.rejects(send("join", 3, { name: "Fake", plan, consent: false }, ability), /verrouillé/);
+  const other = await join(2);
+  assert.doesNotMatch(JSON.stringify(other), /vo2|ability/);
+  at(43200);
+  const { rows } = await send("read", 1);
+  assert.equal(rows[0].name, "Ana");
+  assert.ok(rows[0].time < rows[1].time);
+  assert.equal(rows[1].status, "finished");
+});
+test("decisions are timestamped, bounded, and replayed after restarts even with no clients", async (t) => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "race-"));
+  const { send, join, at, restart } = await race(t, "strategie", pathJoin(dir, "db"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  await join(2);
+  at(90);
+  const act = (action, revision, value) => send("act", 1, { action, revision, value });
+  await assert.rejects(act("pace", 0, 200));
+  const paced = await act("pace", 0, 76);
+  assert.equal(paced.me.state.pace, 76);
+  await assert.rejects(act("eat", 0));
+  at(91);
+  assert.equal((await act("eat", 1)).me.state.food, 5);
+  at(92);
+  assert.ok((await act("drink", 2)).me.state.water < 1000);
+  at(93);
+  await act("refill", 3, 0);
+  at(94);
+  await act("jacket", 4);
+  at(1200);
+  const view = await send("read", 1);
+  assert.notEqual(view.rows[0].m, view.rows[1].m);
+  restart();
+  assert.deepEqual(await send("read", 1), view);
+  at(7500);
+  await assert.rejects(act("refill", 5, 1), /déjà passé/);
+  assert.equal((await send("read", 1)).me.revision, 5);
+  restart();
+  at(43200);
+  const final = await send("read", 1);
+  assert.equal(final.me.state.stop, 0);
+  assert.equal(final.me.state.status, "finished");
+  assert.notEqual(final.rows[0].time, final.rows[1].time);
+  restart();
+  assert.deepEqual(await send("read", 1), final);
+});
+test("two devices share one runner, keep private choices and handle conflicting edits", async (t) => {
+  const { send, join, at } = await race(t);
+  await send("prepare", 1, { plan: { ...plan, gels: 0, poles: true, jacket: false }, revision: 0 });
+  assert.equal((await send("read", 1)).me.plan.gels, 0);
+  await join(2);
+  at(70);
+  await assert.rejects(send("act", 1, { action: "eat", revision: 0 }));
+  await assert.rejects(send("act", 1, { action: "jacket", revision: 0 }));
+  await send("act", 1, { action: "pace", value: 73, revision: 0 });
+  at(75);
+  const a = await send("read", 1);
+  assert.equal(a.me.state.pace, 73);
+  assert.equal((await send("read", 2)).me.state.pace, plan.climb);
+  assert.deepEqual(await send("read", 1), a);
+  await assert.rejects(send("act", 1, { action: "drink", revision: 0 }), /Décision/);
+  at(30 * 86400);
+  await assert.rejects(send("read", 2), /expirée/);
+});
+test("supporters can cheer without a bib but cannot drive or see live tactics", async (t) => {
+  const { at, join, send } = await race(t);
+  await join(2);
+  await assert.rejects(send("cheer", 3, { bib: 1 }));
+  at(580);
+  await assert.rejects(send("cheer", 1, { bib: 1 }));
+  const publicView = await send("cheer", 3, { bib: 1 });
+  assert.equal(publicView.feed[0].from, "Un supporter");
+  assert.equal(publicView.rows[0].cheers, 1);
+  assert.doesNotMatch(JSON.stringify(publicView), /sender|owner|tactics|trace|bpm|reserve/);
+  await assert.rejects(send("cheer", 3, { bib: 2 }), /30 s/);
+  at(4620);
+  const view = await send("read", 1);
+  assert.ok(view.me.state.weather.rain);
+  assert.ok(view.me.state.bpm > 0);
+  at(44000);
+  const recap = await send("read", 3);
+  assert.ok(recap.rows.every((p) => p.trace.length > 100 && p.trace[0] === 0 && p.tactics.climb === 62));
+  assert.doesNotMatch(JSON.stringify(recap), /owner|sender|ability|bpm|reserve|vo2/);
+  await assert.rejects(send("cheer", 3, { bib: 2 }));
+});

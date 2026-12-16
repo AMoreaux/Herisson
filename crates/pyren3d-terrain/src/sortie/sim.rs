@@ -693,6 +693,9 @@ pub struct Sortie {
     /// US-35 (35.1 A): the weather was frozen for this run (by hand, at
     /// its first frame; in the autoplay, at its start): never replaced.
     pub weather_frozen: bool,
+    /// Optional race instructions. None keeps the solo policy, zero disables automatic drinking.
+    pub drink_interval_s: Option<u32>,
+    pub manual_layers: bool,
     /// US-36: the refuges of the area, the Sac's « au refuge » articles,
     /// the proximity and the passages played.
     pub refuges: RefugeRun,
@@ -748,6 +751,8 @@ impl Sortie {
             freezes: Vec::new(),
             meteo: RunMeteo::default(),
             weather_frozen: false,
+            drink_interval_s: None,
+            manual_layers: false,
             refuges: RefugeRun::default(),
             relance: false,
             last_readout: None,
@@ -1936,9 +1941,12 @@ impl Sortie {
             }
         }
         // Drink every 15 min.
-        let every = s.boire_toutes_s.max(1.0) as u32;
+        let every = self
+            .drink_interval_s
+            .unwrap_or(s.boire_toutes_s.max(1.0) as u32)
+            .max(1);
         let since = self.clock_s.wrapping_sub(self.watch.drink_offset_s);
-        if since.is_multiple_of(every) {
+        if self.drink_interval_s != Some(0) && since.is_multiple_of(every) {
             let loss = self
                 .rt
                 .hydration
@@ -1963,7 +1971,7 @@ impl Sortie {
             }
         }
         // Layers after 5 min in the same state.
-        if let Some((index, worn)) = self.layer_due(raining) {
+        if let Some((index, worn)) = self.layer_due(raining).filter(|_| !self.manual_layers) {
             if ask {
                 if self.clock_s >= self.watch.ask_layer_after {
                     self.watch.ask_layer_after = self.clock_s + s.couches_maintien_s as u32;
@@ -2043,7 +2051,10 @@ impl Sortie {
 
     fn note_drink(&mut self, drunk: f64) {
         self.watch.drink_mark_l = (self.watch.drink_mark_l + drunk).max(0.0);
-        let every = sp(self.params).boire_toutes_s.max(1.0) as u32;
+        let every = self
+            .drink_interval_s
+            .unwrap_or(sp(self.params).boire_toutes_s.max(1.0) as u32)
+            .max(1);
         self.watch.drink_offset_s = self.clock_s % every;
         self.push(EventKind::Drink {
             l: drunk,

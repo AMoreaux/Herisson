@@ -58,7 +58,7 @@ Desktop only (decision 27): no touch, no mobile layout.
 | Pack | KeyB / KeyO | Trail · Découverte or Course |
 | Play / pause | Space | Trail · Rejeu |
 | Multiplier −1 / +1 step | KeyJ / KeyK | Trail · Rejeu |
-| −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu (a photo card keeps ← → for browsing) |
+| −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu |
 | Back to the start | Home | Trail · Rejeu |
 | Run | KeyW/A/S/D (ZQSD in AZERTY), arrows, Shift | Trail · Découverte |
 | Snapping to trails | KeyI | Trail · Découverte |
@@ -173,11 +173,9 @@ The dock shows « Sur sentier · T2 » (dot in the US-19 sac_scale colour),
   (« 9′45″/km »), signed slope.
 - **Rendering.** The active track's part already run keeps the US-11
   opacity, the rest is drawn at 50 %. The tee-shirt takes the track colour.
-- **Auto-pauses.** Photo card, Commandes help or search open: pause, resumed
+- **Auto-pauses.** Commandes help or search open: pause, resumed
   0.5 s after they close if it was playing. Hidden tab or minimised window:
   pause without resume. The Traces panel (T) does not pause.
-- **Photos.** Photos within 30 m of the track get a cyan mark on the dock's
-  profile; passing within 30 m shows « Photo · 10 h 42 » for 4 s.
 - **Sun (decision 25).** With timestamps, the US-18 sun is set to the
   track's date and time (in 5-minute steps of track time, so the shadow map
   is not redrawn every frame), clamped between one hour after sunrise and
@@ -267,8 +265,7 @@ above the mode pill, the bottom status line hidden in the Trail.
 - Rejeu: colour dot and track menu (a `<select>` of the visible tracks),
   state (« En pause », « Lecture », « Arrivée »), « Allure estimée » when
   relevant, Rejeu | Course libre, ×; ▶ / ❚❚, elapsed time, playhead on the
-  profile silhouette (played part at 80 %, rest at 30 %, grey stops, cyan
-  photos), total duration, ‹ multiplier ›; distance, altitude, D+, pace,
+  profile silhouette (played part at 80 %, rest at 30 %, grey stops), total duration, ‹ multiplier ›; distance, altitude, D+, pace,
   slope.
 - Course libre: snapping state and switch, « Maj : courir (× 1,5) », the same
   control and ×; altitude of the last kilometre; speed (« Tobler × 2 »),
@@ -440,20 +437,6 @@ is in `app_trail.rs`.
   track (continuity along it when it passes twice); the view shows altitude
   and pace profiles against distance, elapsed time on both sides, D+ and
   average pace. Time gaps require timestamps and the same direction.
-- **Comparer à une activité réelle** reads a single continuous timed GPX
-  directly in the last run report while the full recording is in memory.
-  This comparison stays in the browser. It never writes the file or
-  changes an athlete profile. A personal best and a training run can differ
-  even over the same terrain. Only compare similar efforts and conditions.
-  The total covers the aligned interval. A positive gap means the simulation
-  took longer. Terrain averages aggregate non-overlapping windows of at
-  least 100 m, classified by simulated grade at ±5%. Gaps in alignment
-  and differences above 20% in segment length exclude a window. The
-  remainder of a climb may therefore be absent from these rows.
-  GPX heart rate uses time-weighted samples from the hr extension.
-  Intervals above 15 seconds are omitted. At least 80% of the aligned
-  time must be covered to show a heart rate difference.
-  These cutoffs are quality filters for the game.
 - **Multiplayer**: unchanged by hand; the Réaliste broadcasts like the
   Course libre (paused: speed 0). No HR, zone, energy, effort or pause state
   is sent. US-32: beyond ×1 the autoplay sends one packet of mode

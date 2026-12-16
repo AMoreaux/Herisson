@@ -217,13 +217,4 @@ body.rh-explore-open:not(.rh-live, .course-mode, [data-hud="off"]):has(
 #fauna a {
   color: #ffb387;
   text-underline-offset: 3px;
-}
-
-#fauna .fn-log img {
-  grid-column: 2;
-  grid-row: 1/4;
-  align-self: center;
-  justify-self: end;
-  width: 128px;
-  border-radius: 7px;
-}
+}\n

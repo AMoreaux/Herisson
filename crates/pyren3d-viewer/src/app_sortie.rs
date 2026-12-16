@@ -947,15 +947,6 @@ impl App {
                 self.sortie.played = None;
                 self.sortie_run_deferred();
             }
-            SortieAction::CompareWatch(text) => {
-                if let Some(played) = &self.sortie.played {
-                    page::paint_comparison(pyren3d_terrain::sortie::validation::report(
-                        &played.run,
-                        &self.layout.projection,
-                        &text,
-                    ));
-                }
-            }
             SortieAction::Export => self.ghost_open("bilan"),
             SortieAction::Axis(v) => {
                 self.sortie.axis = if v == "temps" {
@@ -1260,7 +1251,6 @@ impl App {
         if self.dest.list_open
             && self.sortie.auto_paused
             && !ui::page_hidden()
-            && !crate::photos::card_open()
             && !super::app_map::help_open()
             && !ui::search_open()
             && !crate::sac::is_open()
@@ -1278,7 +1268,7 @@ impl App {
     }
 
     /// Auto-pauses (US-22 rules): hidden tab (no resume, « Interrompue »
-    /// written), help / search / photo card (resume 0,5 s after), the Sac
+    /// written), help / search (resume 0,5 s after), the Sac
     /// beyond ×1 in the autoplay.
     fn sortie_auto_pause(&mut self, _dt: f64) {
         let now = now_s();
@@ -1302,8 +1292,7 @@ impl App {
             return;
         }
         self.sortie.hidden_seen = false;
-        let cause = crate::photos::card_open()
-            || super::app_map::help_open()
+        let cause = super::app_map::help_open()
             || ui::search_open()
             || (fast && crate::sac::is_open())
             // US-37: the choice view; a ▾ list of the rail beyond ×1.

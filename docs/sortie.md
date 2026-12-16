@@ -47,7 +47,7 @@ sunset, keep threshold 1 min / 100 m, `beforeunload` beyond 1 min moving,
 - Space pauses / resumes in both modes; a direction key during a pause does
   not resume (pill « En pause · Espace pour reprendre »).
 - Auto-pauses (US-22 rules): hidden tab (no resume; the provisional bilan is
-  written as « Interrompue »); help « Commandes », search or photo card
+  written as « Interrompue »); help « Commandes » or search
   (resume 0,5 s after they close); the Sac (O) pauses the autoplay beyond ×1
   only. T, P and Découvrir do not pause.
 - Guard (D32-10): during a run, G, R, B, the dock's ×, another dock segment
@@ -179,7 +179,7 @@ la sortie complète n'est gardée que jusqu'au rechargement ».
 
 `PlayMode::TrailAutoplay` (code 5) is the only addition to the packet: beyond
 ×1 the emitter sends one last position with this mode, then no position at
-all (a visitor keeps its `alive` packet; an account its Presence). Others
+all. The account stays in Presence. Others
 see the runner frozen with « Nom · Autoplay » and « Trail · Autoplay » in
 the list P. Back to ×1, take-back or end: the next tick broadcasts again; a
 gap beyond 15 m re-syncs with the existing 150 ms fade. No HR, zone, energy
@@ -216,7 +216,6 @@ than Trail · Réaliste: pill « Disponible en Trail Réaliste ». The help
   `ghost: { source: "discover:<rank>" | "sac" | "bilan", weather, start,
   zone, hr }`, `ghostRunAll`, `ghostDownload: { dry }`, `closeGhost`.
 - `pyren3dFantomeFile()` → `{ name, text }` of the last GPX prepared.
-- `pyren3dImportGpxText(name, text)` (US-11) imports a GPX text.
 - `pyren3dRealisteSet({ advance_s })` now goes through the run's step.
 
 ## Deviations and limits

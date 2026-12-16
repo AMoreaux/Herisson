@@ -5,11 +5,7 @@
 // is sent and when, names, states; pyren3d-terrain `multiplayer/`).
 //
 // One private channel, `monde-maladeta` (`config: { private: true }`), on
-// the supabase-js client of auth.js (no second auth client): the socket
-// carries the current session's JWT, so a signed-in tab joins as
-// `authenticated` and a visitor as `anon` (the publishable key). Accounts
-// track `{ v: 1, prenom, t0 }` in Presence under their `sub`; visitors
-// never call `track`. Positions go through Broadcast, event `p`.
+// the signed-in supabase-js client of auth.js.
 //
 // Events sent to the wasm (`onEvent(callback)`, JSON text):
 //   {type:"identity", sub, email, meta}  the session the channel uses
@@ -20,8 +16,8 @@
 //
 // DEV ONLY: with `?mp=local` in the address the wasm asks for the `local`
 // transport, a BroadcastChannel between the tabs of this browser that
-// emulates Presence and Broadcast (`&mp_as=<prénom>` emulates an account,
-// otherwise a visitor). It never talks to Supabase and is off by default.
+// emulates Presence and Broadcast (`&mp_as=<prénom>` sets the name).
+// It never talks to Supabase and is off by default.
 
 import { currentClient } from "./auth.js";
 
@@ -67,23 +63,23 @@ function identityOf(session) {
 }
 
 /** Supabase Realtime: the private channel. */
-async function supabaseTransport(config) {
+async function supabaseTransport() {
   const client = await waitClient();
   const { data } = await client.auth.getSession();
   const session = data && data.session;
   const identity = identityOf(session);
+  if (!identity.sub || !session?.user?.email_confirmed_at || session.user.is_anonymous || !session.access_token) {
+    throw new Error("Compte requis");
+  }
   emit(identity);
-  const account = config.role === "account" && identity.sub;
-  // The socket uses the session's JWT (authenticated), else the
-  // publishable key (anon); RLS on realtime.messages decides.
   if (client.realtime && typeof client.realtime.setAuth === "function") {
-    await client.realtime.setAuth(session ? session.access_token : null);
+    await client.realtime.setAuth(session.access_token);
   }
   const options = {
     config: {
       private: true,
       broadcast: { self: false, ack: false },
-      presence: account ? { key: identity.sub } : {},
+      presence: { key: identity.sub },
     },
   };
   const channel = client.channel(CHANNEL, options);
@@ -107,7 +103,7 @@ async function supabaseTransport(config) {
   });
   return {
     kind: "supabase",
-    canTrack: Boolean(account),
+    canTrack: true,
     async send(json, event = EVENT) {
       const reply = await channel.send({ type: "broadcast", event, payload: JSON.parse(json) });
       if (reply && reply !== "ok" && RATE.test(String(reply))) emit({ type: "rate", message: String(reply) });
@@ -128,9 +124,9 @@ async function supabaseTransport(config) {
 /** DEV ONLY (`?mp=local`): Presence and Broadcast between tabs. */
 function localTransport(config) {
   const bus = channelFactory(DEV_CHANNEL);
-  const account = config.role === "account" && config.as;
-  const sub = account ? `local-${config.as.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : null;
-  emit({ type: "identity", sub, email: "", meta: account ? { first_name: config.as } : {} });
+  const account = config.as || "Coureur";
+  const sub = `local-${account.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  emit({ type: "identity", sub, email: "", meta: { first_name: account } });
   const presence = new Map(); // key -> { meta, seen }
   let mine = null;
   let beat = null;
@@ -168,7 +164,7 @@ function localTransport(config) {
   }, 0);
   return {
     kind: "local",
-    canTrack: Boolean(account),
+    canTrack: true,
     async send(json, event = EVENT) {
       bus.postMessage({ kind: event, payload: json });
       return "ok";
@@ -197,12 +193,13 @@ export const multiplayer = {
     listener = callback;
   },
 
-  /** `{transport:"supabase"|"local", role:"account"|"visitor", as}`. */
+  /** `{transport:"supabase"|"local", role:"account", as}`. */
   async join(configJson) {
     try {
       if (transport) await multiplayer.disconnect(null);
       const config = JSON.parse(configJson);
-      transport = config.transport === "local" ? localTransport(config) : await supabaseTransport(config);
+      if (config.role !== "account") throw new Error("Compte requis");
+      transport = config.transport === "local" ? localTransport(config) : await supabaseTransport();
       return true;
     } catch (error) {
       transport = null;

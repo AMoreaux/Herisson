@@ -1,15 +1,5 @@
 // Thin bridge between the wasm viewer and Supabase (US-13).
 //
-// supabase-js (official client, pinned) is loaded on first use from a pinned
-// ESM URL, so a blocked CDN only makes the online space "unreachable": the
-// relief, the summits and the local copy keep working. Only the publishable
-// key goes through here (the wasm passes it in `init`); never a secret key.
-//
-// Every function returns a JSON string, `{"ok":true,"data":…}` or
-// `{"ok":false,"status":…,"code":…,"message":…,"network":…}`, and never
-// throws, except `download` and `upload`, which move Blobs and reject with
-// the same JSON in the message. Rust owns the logic (pyren3d-terrain
-// `account.rs`); this file owns the client, the session and the transport.
 
 export const SUPABASE_JS_URL = "https://esm.sh/@supabase/supabase-js@2.120.0";
 
@@ -157,6 +147,8 @@ export const backend = {
     } catch (error) {
       forgetStoredSession();
       return ok(true);
+    } finally {
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("pyren3d-signout"));
     }
   },
 
@@ -170,7 +162,7 @@ export const backend = {
     }
   },
 
-  /** All rows of a table, newest first. Photos are readable by everyone; tracks stay owner-only. */
+  /** All rows of a table, newest first. Only tracks owned by this account are visible. */
   async select(table) {
     try {
       const { data, error, status } = await client
@@ -178,16 +170,6 @@ export const backend = {
         .select("*")
         .order("created_at", { ascending: false })
         .limit(1000);
-      return error ? fail(error, status) : ok(data);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  /** One row by `id`, or null. */
-  async selectOne(table, id) {
-    try {
-      const { data, error, status } = await client.from(table).select("*").eq("id", id).maybeSingle();
       return error ? fail(error, status) : ok(data);
     } catch (error) {
       return fail(error);
@@ -212,30 +194,6 @@ export const backend = {
     try {
       const { error, status } = await client.from(table).delete().eq("id", id);
       return error ? fail(error, status) : ok(true);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  /** Puts a Blob in the `photos` bucket, under `<uid>/…` (owner-only write). */
-  async upload(path, blob, contentType) {
-    const { error } = await client.storage
-      .from("photos")
-      .upload(path, blob, { contentType, upsert: true });
-    if (error) throw new Error(fail(error));
-  },
-
-  /** The Blob at `path` in the public `photos` bucket. */
-  async download(path) {
-    const { data, error } = await client.storage.from("photos").download(path);
-    if (error || !data) throw new Error(fail(error || new Error("empty")));
-    return data;
-  },
-
-  async removeObjects(paths) {
-    try {
-      const { error } = await client.storage.from("photos").remove(paths);
-      return error ? fail(error) : ok(true);
     } catch (error) {
       return fail(error);
     }

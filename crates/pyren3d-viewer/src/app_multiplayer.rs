@@ -278,7 +278,7 @@ impl App {
     }
 
     fn mp_desired(&self) -> Option<Request> {
-        if !page::available() {
+        if self.canvas.has_attribute("data-home") || !page::available() {
             return None;
         }
         let local = self.mp.dev_local.clone();
@@ -286,7 +286,7 @@ impl App {
             Some(name) => name.is_some(),
             None => crate::account::signed_in(),
         };
-        let role = connection(self.mp.touch, signed_in, page::visitor_joined())?;
+        let role = connection(self.mp.touch, signed_in)?;
         Some(Request { role, local })
     }
 
@@ -387,7 +387,7 @@ impl App {
                 now_ms: now,
                 period_ms: 1_000.0 / mp.hz,
                 hidden,
-                role: mp.roster.me.as_ref().map_or(Role::Visitor, |m| m.role),
+                role: Role::Account,
             };
             let id = mp.me_id().unwrap_or_default();
             if let Some(packet) = mp.emitter.decide(&id, &sample, &ctx) {
@@ -415,15 +415,15 @@ impl App {
         let mp = &mut self.mp;
         match value.get("type").and_then(|t| t.as_str()).unwrap_or("") {
             "identity" => {
-                let requested = mp.request.as_ref().map_or(Role::Visitor, |r| r.role);
+                let requested = mp.request.as_ref().map(|r| r.role);
                 match value.get("sub").and_then(|s| s.as_str()) {
-                    Some(sub) if requested == Role::Account && packet::valid_id(sub) => {
+                    Some(sub) if requested == Some(Role::Account) && packet::valid_id(sub) => {
                         let email = value.get("email").and_then(|e| e.as_str()).unwrap_or("");
                         let meta = value.get("meta").cloned().unwrap_or_default();
                         let prenom = first_name(&meta, email).or_else(|| Some("Compte".into()));
                         mp.roster.set_me(sub, Role::Account, prenom);
                     }
-                    _ => mp.roster.set_me(&page::visitor_id(), Role::Visitor, None),
+                    _ => return,
                 }
                 mp.identity_known = true;
             }
@@ -529,7 +529,6 @@ impl App {
             match action {
                 MpAction::TogglePanel => self.mp_open(!self.mp.open),
                 MpAction::ClosePanel => self.mp_open(false),
-                MpAction::Join => page::set_visitor_joined(),
                 MpAction::ToggleInvisible => {
                     let on = !self.mp.invisible;
                     self.mp_set_invisible(on, now);
@@ -551,7 +550,7 @@ impl App {
 
     fn mp_open(&mut self, open: bool) {
         if open {
-            // Opening « En ligne » closes « Traces · Photos ».
+            // Opening « En ligne » closes « Traces ».
             crate::tracks::push(crate::tracks::TrackAction::ClosePanel);
         }
         self.mp.open = open;
@@ -566,9 +565,6 @@ impl App {
         }
         if let Some(on) = v.get("invisible").and_then(|o| o.as_bool()) {
             self.mp_set_invisible(on, now);
-        }
-        if v.get("join").and_then(|o| o.as_bool()) == Some(true) {
-            page::set_visitor_joined();
         }
         if let Some(id) = v.get("select") {
             self.mp.selected = id.as_str().map(str::to_string);
@@ -715,7 +711,7 @@ impl App {
         self.mp_actions(now);
         self.mp_tick(now);
         crate::trail_mode::tick_pill(now / 1_000.0);
-        // « Traces · Photos » opened: « En ligne » closes.
+        // « Traces » opened: « En ligne » closes.
         let traces = self.track_state.panel_open;
         if traces && !self.mp.traces_open && self.mp.open {
             self.mp.open = false;
@@ -731,7 +727,7 @@ impl App {
         self.mp_paint(now);
     }
 
-    fn mp_bodies(&mut self, dt_ms: f64, now: f64) {
+    pub(super) fn mp_bodies(&mut self, dt_ms: f64, now: f64) {
         let eye = v3(self.camera.position);
         let offline = self.mp.roster.offline_since.is_some();
         struct Candidate {
@@ -746,34 +742,82 @@ impl App {
         }
         let mut candidates = Vec::new();
         let mut inputs = Vec::new();
-        for p in &self.mp.roster.players {
-            let Some(s) = p.shown().filter(|_| p.has_position()) else {
-                continue;
-            };
-            let feet = [s.x, self.mp_ground(s.x, s.y), s.y];
-            let previous = self.mp.bodies.get(&p.id).map_or(BodyLod::None, |b| b.lod);
-            inputs.push(BodyInput {
-                distance: distance(eye, feet),
-                on_ground: s.mode.on_ground(),
-                fast: s.speed > FAST_REPLAY_MPS,
-                previous,
-            });
-            candidates.push(Candidate {
-                id: p.id.clone(),
-                feet,
-                swimming: self.mp_swimming(s.mode, s.x, s.y),
-                heading: s.heading_deg,
-                speed: if s.frozen || p.paused_since.is_some() {
-                    0.0
-                } else {
-                    s.speed
-                },
-                alpha: p.fade(now) * s.alpha,
-                colour: p.colour,
-                desat: p.desaturated(now, offline),
-            });
+        if let Some(race) = &self.race {
+            for rider in &race.riders {
+                let x = f64::from(rider.x);
+                let z = f64::from(rider.z);
+                let feet = [
+                    x,
+                    f64::from(
+                        super::app_trail::drawn_ground(
+                            &self.layout,
+                            &self.heights,
+                            &self.trail.drawn,
+                            self.relief.stride(),
+                            x,
+                            z,
+                        )
+                        .unwrap_or_else(|| self.ground_at(rider.x, rider.z)),
+                    ),
+                    z,
+                ];
+                let id = format!("race-{}", rider.bib);
+                let previous = self.mp.bodies.get(&id).map_or(BodyLod::None, |b| b.lod);
+                inputs.push(BodyInput {
+                    distance: distance(eye, feet),
+                    on_ground: true,
+                    fast: false,
+                    previous,
+                });
+                candidates.push(Candidate {
+                    id,
+                    feet,
+                    swimming: false,
+                    heading: rider.heading.into(),
+                    speed: rider.speed.into(),
+                    alpha: 1.,
+                    colour: rider.bib % PALETTE.len(),
+                    desat: false,
+                });
+            }
+        } else {
+            for p in &self.mp.roster.players {
+                let Some(s) = p.shown().filter(|_| p.has_position()) else {
+                    continue;
+                };
+                let feet = [s.x, self.mp_ground(s.x, s.y), s.y];
+                let previous = self.mp.bodies.get(&p.id).map_or(BodyLod::None, |b| b.lod);
+                inputs.push(BodyInput {
+                    distance: distance(eye, feet),
+                    on_ground: s.mode.on_ground(),
+                    fast: s.speed > FAST_REPLAY_MPS,
+                    previous,
+                });
+                candidates.push(Candidate {
+                    id: p.id.clone(),
+                    feet,
+                    swimming: self.mp_swimming(s.mode, s.x, s.y),
+                    heading: s.heading_deg,
+                    speed: if s.frozen || p.paused_since.is_some() {
+                        0.0
+                    } else {
+                        s.speed
+                    },
+                    alpha: p.fade(now) * s.alpha,
+                    colour: p.colour,
+                    desat: p.desaturated(now, offline),
+                });
+            }
         }
-        let mut lods = select_bodies(&inputs);
+        // The followed runner has a dedicated mesh. Keep both multiplayer
+        // slots available for nearby competitors, including the full podium.
+        let mut lods = if self.race.is_some() && !inputs.is_empty() {
+            let mut others = select_bodies(&inputs[1..]);
+            others.insert(0, BodyLod::Mesh0);
+            others
+        } else {
+            select_bodies(&inputs)
+        };
         let wants_mesh = lods
             .iter()
             .any(|l| matches!(l, BodyLod::Mesh0 | BodyLod::Mesh1));
@@ -795,7 +839,7 @@ impl App {
         let sun_up = ((light.elevation_deg - 2.0) / 6.0).clamp(0.0, 1.0);
         let dt = dt_ms / 1_000.0;
         let mut uniforms: Vec<(usize, RunnerUniform, bool, bool)> = Vec::new();
-        for (c, lod) in candidates.iter().zip(&lods) {
+        for (index, (c, lod)) in candidates.iter().zip(&lods).enumerate() {
             let anim = self.mp.bodies.entry(c.id.clone()).or_default();
             anim.lod = *lod;
             let fade = anim.fade.update(*lod, dt_ms);
@@ -850,15 +894,42 @@ impl App {
                     let shadow_on = *lod == BodyLod::Mesh0 && light.casts_shadows && !c.swimming;
                     let shadow = SHADOW_OPACITY * sun_up * alpha;
                     let n = Vec3::Y;
+                    let focus = self
+                        .race
+                        .as_ref()
+                        .filter(|_| index == 0)
+                        .map(|r| &r.riders[0]);
+                    if let Some(rider) = focus {
+                        if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
+                            let look = crate::outfit::Outfit::race(
+                                rider.jacket,
+                                rider.poles,
+                                rider.flasks,
+                            );
+                            if let Some(mesh) = wardrobe.update(look, &mut joints, |_, _| 0.) {
+                                self.gpu.dress_runner(&mesh);
+                            }
+                        }
+                    }
                     let uniform = RunnerUniform {
                         model: model.to_cols_array(),
-                        tee: colour,
+                        tee: if focus.is_some() {
+                            [1., 0.19, 0.025, 1.]
+                        } else {
+                            colour
+                        },
                         params: [alpha, shadow, desat, 0.0],
                         plane: [n.x, n.y, n.z, n.dot(feet)],
                         joints,
                     };
                     let anim = self.mp.bodies.get_mut(&c.id).expect("body");
                     anim.phases = phases;
+                    if focus.is_some() {
+                        self.gpu.write_runner(&uniform);
+                        self.gpu.runner.visible = true;
+                        self.gpu.runner.shadow_on = shadow_on;
+                        continue;
+                    }
                     uniforms.push((slot, uniform, *lod == BodyLod::Mesh0, shadow_on));
                     slot += 1;
                 }
@@ -1128,7 +1199,6 @@ impl App {
         let replaying = self.mode == CameraMode::Trail && local.mode == PlayMode::TrailReplay;
         let view = PanelView {
             rows,
-            join_offer: mp.request.is_none() && !mp.touch,
             invisible: mp.invisible,
             net,
             replay_note: replaying && mp.broadcasting(),

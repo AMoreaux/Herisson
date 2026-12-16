@@ -42,7 +42,11 @@ impl App {
         let minute = (now / 60_000.0).floor() as i64;
         let lat = self.layout.projection.center_lat_deg;
         let lon = self.layout.projection.center_lon_deg;
-        let trail_sun = self.trail.sun;
+        let trail_sun = self
+            .race
+            .as_ref()
+            .map(|race| (race.at / 60000.).floor() * 60000.)
+            .or(self.trail.sun);
         let (changed, mode, slow) = STATE.with(|state| {
             let mut state = state.borrow_mut();
             state.frame_no += 1;

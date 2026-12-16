@@ -107,7 +107,7 @@ impl PlayMode {
 pub enum Role {
     /// Signed in: name in Presence, joins automatically.
     Account,
-    /// Anonymous: no Presence, joins after « Rejoindre », always « Visiteur ».
+    /// Legacy packet tests only. Never selected by `connection`.
     Visitor,
 }
 
@@ -125,8 +125,7 @@ impl Role {
 /// word of `name` or `full_name`; else the first part of the e-mail's local
 /// part (before `.`, `_`, `-`, `+` or a digit), capitalised. Trimmed, control
 /// characters removed, at most [`spec::NAME_MAX_CHARS`] characters. `None`
-/// when nothing usable is left (the account then shows « Visiteur »… never:
-/// the caller falls back to « Compte »).
+/// when nothing usable is left. The caller falls back to « Compte ».
 pub fn first_name(meta: &Value, email: &str) -> Option<String> {
     for key in ["first_name", "prenom", "given_name"] {
         if let Some(name) = meta.get(key).and_then(Value::as_str).and_then(clean_name) {
@@ -171,21 +170,9 @@ pub fn clean_name(raw: &str) -> Option<String> {
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
-/// Whether this tab connects to the channel, and as whom: never on a
-/// touch-only device (decision 35); an account joins automatically; a
-/// visitor only after « Rejoindre » in this tab. « Rester invisible » does
-/// not prevent joining (it still receives); it prevents sending.
-pub fn connection(touch_only: bool, signed_in: bool, visitor_joined: bool) -> Option<Role> {
-    if touch_only {
-        return None;
-    }
-    if signed_in {
-        Some(Role::Account)
-    } else if visitor_joined {
-        Some(Role::Visitor)
-    } else {
-        None
-    }
+/// Only accounts join the desktop channel.
+pub fn connection(touch_only: bool, signed_in: bool) -> Option<Role> {
+    (signed_in && !touch_only).then_some(Role::Account)
 }
 
 /// FNV-1a, 32 bits.
@@ -319,10 +306,9 @@ mod tests {
 
     #[test]
     fn who_connects() {
-        assert_eq!(connection(true, true, true), None);
-        assert_eq!(connection(false, true, false), Some(Role::Account));
-        assert_eq!(connection(false, false, false), None);
-        assert_eq!(connection(false, false, true), Some(Role::Visitor));
+        assert_eq!(connection(true, true), None);
+        assert_eq!(connection(false, true), Some(Role::Account));
+        assert_eq!(connection(false, false), None);
     }
 
     #[test]
