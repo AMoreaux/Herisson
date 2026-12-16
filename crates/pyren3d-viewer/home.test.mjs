@@ -21,6 +21,23 @@ test("home routes are closed loops on the relief grid with matching chart distan
   }
 });
 
+test("home separates discovery, route selection and daily weather", () => {
+  for (const route of routes) {
+    const html = hero({ route, day: "2026-12-16", weather: null });
+    assert.match(html, /href="#vallee".*Rejoindre La vallée/);
+    assert.match(html, /class="hm-prepare" href="#course".*Préparer une sortie/);
+    assert.ok(html.includes('<h1><a href="#course/' + route.id + '"'));
+    assert.ok(html.includes('class="hm-profile-link" href="#course/' + route.id + '"'));
+    assert.match(html, /Parcours du jour .*Choisir la météo/);
+    assert.doesNotMatch(html, /Voir la carte et le profil|Partager le parcours|#preparer/);
+  }
+  assert.deepEqual(destination("#course", false), { page: "viewer", id: undefined });
+  assert.equal(destination("#course", true).page, "courses");
+  assert.equal(destination("#vallee", false).page, "viewer");
+  assert.equal(destination("#vallee", true).page, "vallee");
+  assert.equal(destination("#explorer", false).page, "viewer");
+});
+
 test("mobile never needs the desktop viewer, including shared and legacy links", () => {
   for (const hash of [
     "",
@@ -118,11 +135,11 @@ test("old preparation links skip the redundant briefing, including the empty lin
   assert.equal(shareURL(new URL("https://example.org/#accueil"), routes[0], "pluie"), "https://example.org/#course/aneto/pluie");
 });
 
-test("Préparer ma course opens the displayed daily loop at its own start", () => {
+test("Préparer une sortie preselects the displayed daily loop at its own start", () => {
   for (const route of routes) {
     const today = { route, day: localDay(), weather: null };
     const html = hero(today);
-    const hash = html.match(/href="([^"]+)">Préparer ma course/)[1];
+    const hash = html.match(/class="hm-prepare" href="([^"]+)"/)[1];
     const featured = courseForHash(routes, hash, today.route.id);
     assert.equal(featured.id, route.id);
     assert.equal(featured.daily, true);
@@ -151,7 +168,8 @@ test("explicit planner links take precedence over the daily suggestion", () => {
   assert.deepEqual(courseForHash(routes, "#course/unknown"), { invalid: true });
   assert.equal(courseForHash(routes, "#course/aneto/pluie").id, "aneto");
   assert.equal(courseForHash(routes, "#preparer/aneto").id, "aneto");
-  for (const hash of ["#course", "#course/custom", "#course/from/position"]) {
+  assert.equal(courseForHash(routes, "#course"), null);
+  for (const hash of ["#course/custom", "#course/from/position"]) {
     assert.equal(courseForHash(routes, hash, today.route.id), null);
   }
 });

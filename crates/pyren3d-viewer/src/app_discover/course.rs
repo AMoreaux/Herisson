@@ -119,6 +119,11 @@ impl App {
                 "Terminez la sortie en cours et fermez son bilan pour en préparer une autre.",
             );
         }
+        if action == "join-valley" {
+            self.discover_set_open(false);
+            self.join_valley();
+            return Ok(json!({"joined":true}));
+        }
         if action == "open" {
             self.discover_set_open(false);
             self.discover.planning = true;

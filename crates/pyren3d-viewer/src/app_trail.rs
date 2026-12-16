@@ -294,6 +294,8 @@ pub(super) struct TrailModeState {
     /// « Partir en Réaliste » (US-27): where the runner enters, `(east,
     /// north, heading)`, read by the next `trail_enter` only.
     pub(super) enter_at: Option<(f64, f64, f64)>,
+    /// Home requests discovery even when the last activity was a race.
+    enter_valley: bool,
 }
 
 impl TrailModeState {
@@ -362,6 +364,7 @@ impl TrailModeState {
             drawn: Vec::new(),
             prefs,
             enter_at: None,
+            enter_valley: false,
         }
     }
 
@@ -512,6 +515,25 @@ impl App {
 
     // --- entering and leaving ------------------------------------------
 
+    pub(super) fn join_valley(&mut self) {
+        self.clear_guide();
+        self.trail.autoplay = false;
+        if self.mode == CameraMode::Trail {
+            self.trail_set_sub(SubMode::FreeRun);
+            return;
+        }
+
+        // Land on the valley floor at La Besurta, facing Aneto.
+        let projection = self.layout.projection;
+        let (x, y) = projection.to_local(super::DEFAULT_LANDING_LON, super::DEFAULT_LANDING_LAT);
+        let (east, north) =
+            projection.to_local(super::DEFAULT_FACING_LON, super::DEFAULT_FACING_LAT);
+        let heading = (east - x).atan2(north - y).to_degrees();
+        self.trail.enter_at = Some((x, y, heading));
+        self.trail.enter_valley = true;
+        self.switch_mode(CameraMode::Trail);
+    }
+
     /// Camera of the transition into the Trail; sets the runner up.
     pub(super) fn trail_enter(&mut self, from: CameraMode) -> Camera {
         if from != CameraMode::Trail {
@@ -536,7 +558,8 @@ impl App {
             .or_else(|| tracks.first().map(|t| t.stored.id.clone()));
         let can_replay = wanted.is_some();
         let enter_at = self.trail.enter_at.take();
-        let sub = if !self.discover.guide.is_empty() {
+        let sub = if std::mem::take(&mut self.trail.enter_valley) || !self.discover.guide.is_empty()
+        {
             SubMode::FreeRun
         } else if enter_at.is_some() {
             // US-27 « Partir en Réaliste »: the runner on its feet at the

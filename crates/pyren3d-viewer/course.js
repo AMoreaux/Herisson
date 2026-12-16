@@ -318,7 +318,8 @@ function planner(root, inventory, exit, featured) {
     if (opening || (featured && !custom && !start && !preferred && !route)) {
       route = featuredLoop ?? selectedRoute(data, featured);
       if (route) {
-        step = 1;
+        // The home planner opens on Tracé. Explicit routes go straight to weather.
+        step = location.hash === "#course" ? 0 : 1;
         const scenario = location.hash.split("/")[2];
         if (modes.includes(scenario) && scenario !== mode) {
           mode = scenario;
