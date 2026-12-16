@@ -472,7 +472,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
   });
   if (!enabled()) {
     body.innerHTML =
-      '<h2>Compétitions privées</h2><p>Cette adresse propose le simulateur solo. Pour courir entre amis, ouvre le lien fourni par le serveur de compétition.</p><a class="an-link" href="#preparer/aneto">Préparer la boucle en solo</a>';
+      '<h2>Compétitions privées</h2><p>Cette adresse propose le simulateur solo. Pour courir entre amis, ouvre le lien fourni par le serveur de compétition.</p><a class="an-link" href="#course/aneto">Préparer la boucle en solo</a>';
   } else if (!id) paint();
   else if (!idOK(id))
     body.innerHTML = '<h2>Lien de course invalide</h2><a href="#competition">Créer une compétition</a>';

@@ -7,6 +7,7 @@ use pyren3d_terrain::{
     physio::{
         calibration::{from_laps, Personal},
         materiel::{parse_mass_kg, Item, MaterielSac},
+        profile::{Carbs, Profile},
         sac::Sac,
     },
     sortie::{clock::multiplier_index, sim::Gestion},
@@ -26,6 +27,16 @@ fn personal(v: &Value) -> Personal {
         .unwrap_or_default()
         .bounded()
 }
+// A race can override the stored starting reserve, never the saved profile or pack.
+fn course_profile(request: &Value) -> Option<Profile> {
+    let mut profile = crate::profil::active_profile()?;
+    if let Some(reserve) = request["reserve"].as_str().and_then(Carbs::parse) {
+        profile.carbs = reserve;
+        profile.carb_stock_g = None;
+    }
+    Some(profile)
+}
+
 fn intensity(v: &Value, fallback: u8) -> u8 {
     v["intensity"]
         .as_u64()
@@ -272,7 +283,7 @@ impl App {
                 .map(f64::from)
                 .ok_or("Le relief est encore en chargement.")?;
             let p = Params::v1();
-            let profile = crate::profil::active_profile();
+            let profile = course_profile(v);
             let current = self.weather.resolved.map(|r| (r.values, r.source));
             let departure = self.weather.at(z);
             let peak = self.weather.at(route.max_altitude_m);
@@ -323,7 +334,7 @@ impl App {
         }
         if action == "forecast" {
             let duration = route.time.seconds / 3600.;
-            let profile = crate::profil::active_profile().ok_or("Complétez votre profil.")?;
+            let profile = course_profile(v).ok_or("Complétez votre profil.")?;
             let (bag, gear) = read_pack(v)?;
             let (_, _, path) = self
                 .discover_profile_at(index)
@@ -356,9 +367,8 @@ impl App {
         if action != "launch" {
             return Err("Action inconnue.");
         }
-        if crate::profil::active_profile().is_none() {
-            return Err("Complétez votre profil pour simuler cette course.");
-        }
+        let profile =
+            course_profile(v).ok_or("Complétez votre profil pour simuler cette course.")?;
         if v["version"].as_u64() != Some(crate::sac::version()) {
             return Err("Votre sac a changé. Rechargez-le avant de partir.");
         }
@@ -379,6 +389,12 @@ impl App {
             Gestion::Auto
         };
         if let Some(run) = self.trail_run_mut() {
+            // discover_resume starts from the saved profile. Recreate the runner
+            // before the first tick so the engine, session and report agree.
+            if v["reserve"].is_string() {
+                run.rt =
+                    realiste_for_with(&profile, &crate::sac::current(), &crate::sac::materiel());
+            }
             run.rt.personal = personal(v);
             run.rt.control.set_intensity(intensity(v, 65));
             run.trace.forecast_s = v["forecastSeconds"]
@@ -488,6 +504,7 @@ impl App {
             let gear=d.gear.get(index);
             let refs=d.refuges.get(index);
             json!({"index":index,"key":route_key(r),"name":r.name,"dest":r.dest_name,"custom":r.id==usize::MAX,
+            "destId":net.places[net.destinations[r.dest].place].id,
             "kind":r.kind.key(),"type":r.kind.label(),"target":r.dest_kind.key(),
             "m":r.distance_m.round(),"up":r.ascent_m.round(),"down":r.descent_m.round(),"max":r.max_altitude_m.round(),
             "seconds":r.time.seconds.round(),"source":r.time.source.key(),"grade":r.difficulty.grade().unwrap_or("NC"),

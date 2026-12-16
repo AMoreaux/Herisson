@@ -32,6 +32,13 @@ const fail = (error, status) => JSON.stringify(normalizeError(error, status));
 const refuse = (code, message) =>
   JSON.stringify({ ok: false, status: null, code, message, network: false });
 
+// A successful HTTP response alone does not confirm a private profile.
+function confirmed(row, uid) {
+  return row?.user_id === uid &&
+    ["mass_kg", "vo2max", "hr_max", "hr_rest"].every(key => Number.isFinite(row[key])) &&
+    Number.isFinite(Date.parse(row.consent_at)) && Number.isFinite(Date.parse(row.updated_at));
+}
+
 /** For the unit tests: a fake supabase-js client. */
 export function useClientForTests(fake) {
   clientSource = () => fake;
@@ -66,7 +73,10 @@ export const profil = {
         .select("*")
         .eq("user_id", uid)
         .maybeSingle();
-      return error ? fail(error, status) : ok(data);
+      if (error) return fail(error, status);
+      if (data !== null && !confirmed(data, uid))
+        return refuse("invalid_profile", "Impossible de vérifier la fiche du compte.");
+      return ok(data);
     } catch (error) {
       return fail(error);
     }
@@ -99,7 +109,10 @@ export const profil = {
         : await table.upsert(row, { onConflict: "user_id" }).select().single();
       if (expected && !error && !data)
         return refuse("stale_profile", "Fiche modifiée ailleurs. Rechargez la page avant de réessayer.");
-      return error ? fail(error, status) : ok(data);
+      if (error) return fail(error, status);
+      if (!confirmed(data, row.user_id) || Date.parse(data.consent_at) !== Date.parse(row.consent_at))
+        return refuse("unconfirmed_save", "La base n’a pas confirmé la sauvegarde.");
+      return ok(data);
     } catch (error) {
       return fail(error);
     }

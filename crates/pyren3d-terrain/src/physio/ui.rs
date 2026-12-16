@@ -80,6 +80,8 @@ pub struct FormView<'a> {
     pub errors: &'a [(Field, &'static str)],
     pub role: Role,
     pub consent_checked: bool,
+    pub account_ready: bool,
+    pub sync_status: &'a str,
     pub confirm_revoke: bool,
     /// Opened at sign-in to offer storing the local profile in the account.
     pub migration: bool,
@@ -316,12 +318,10 @@ fn estimates(draft: &Draft, altitude_m: Option<f64>, inline: bool) -> String {
                 &format_pace_min_km(up.v),
                 up.gait.label(),
             ));
-            let reserve = complete
-                .as_ref()
-                .map_or(dash.to_string(), |_| format_duration_hm(e.reserve_s(f, at)));
-            if inline {
-                rows.push_str(&row("Avant le ravitaillement", &reserve, ""));
-            } else {
+            if !inline {
+                let reserve = complete
+                    .as_ref()
+                    .map_or(dash.to_string(), |_| format_duration_hm(e.reserve_s(f, at)));
                 rows.push_str(&row("Réserve en zone 2", &reserve, "calculée"));
             }
         }
@@ -335,9 +335,6 @@ fn estimates(draft: &Draft, altitude_m: Option<f64>, inline: bool) -> String {
         }
     }
     if inline {
-        if vo2.is_some() && complete.is_none() {
-            rows.push_str("<p>Complète ta fiche pour estimer ton autonomie.</p>");
-        }
         rows.push_str("</section>");
         return rows;
     }
@@ -490,60 +487,10 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         left.push_str("</div>");
     }
     let measurements = std::mem::take(&mut left);
-    let carbs: String = Carbs::ALL
-        .iter()
-        .map(|c| seg(*c == d.carbs, c.key(), c.label(), "carbs"))
-        .collect();
-    let stock = super::profile::parse_number(&d.stock)
-        .ok()
-        .flatten()
-        .filter(|_| d.advanced)
-        .unwrap_or_else(|| d.carbs.preset_g(p));
+    let storage = storage_markup(v);
+    let foot = foot_markup(v, if inline { "" } else { &storage });
     if inline {
-        let action = if d.advanced {
-            "Revenir au préréglage"
-        } else {
-            "Personnaliser"
-        };
-        left.push_str(&format!(
-            r#"<section><h3>Nutrition</h3><p>Ta réserve de glucides au départ détermine ton autonomie en course.</p>
-            <div class="pf-seg" role="radiogroup" aria-label="Réserve de glucides au départ">{carbs}</div>
-            <div class="runner-stock"><span>Glycogène</span><strong id="pf-stock-value">{stock:.0} g</strong></div>
-            <button type="button" class="pf-link" data-pf="advanced" aria-expanded="{adv}">{action}</button>"#,
-            adv = d.advanced,
-        ));
-    } else {
-        left.push_str(&format!(
-            r#"<div class="pf-field"><span class="pf-label" id="pf-carbs-title">Disponibilité en glucides au départ</span><div class="pf-seg" role="radiogroup" aria-labelledby="pf-carbs-title">{carbs}</div><p class="pf-stock">Stock de départ : <span id="pf-stock-value">{stock:.0} g</span> · <button type="button" class="pf-link" data-pf="advanced" aria-expanded="{adv}">Avancé ›</button> <span class="pf-badge is-hyp">Hypothèse</span></p></div>"#,
-            adv = d.advanced,
-        ));
-    }
-    if d.advanced {
-        left.push_str(&field_markup(
-            Field::Stock,
-            if inline {
-                "Stock personnalisé"
-            } else {
-                "Stock de glycogène au départ"
-            },
-            "g",
-            &d.stock,
-            e,
-            None,
-            None,
-            &format!("{:.0}", d.carbs.preset_g(p)),
-            None,
-        ));
-    }
-    if inline {
-        left.push_str(r#"</section><section><h3>Sudation</h3><p>Le jeu ajuste tes pertes en eau selon la chaleur et ton effort.</p>"#);
-        left.push_str(&sweat_fields(d, e, true));
-        left.push_str("</section>");
-    } else {
-        left.push_str(&sweat_markup(d, e));
-    }
-    let foot = foot_markup(v);
-    if inline {
+        let sweat = sweat_fields(d, e, true);
         let derived = sheet_estimates(d, v.altitude_m);
         let sliders = super::athlete_ui::sliders(d.aptitudes);
         return format!(
@@ -551,6 +498,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
           <div class="runner-top">
             <section class="runner-id">
               <div id="runner-identity"></div>
+              {storage}
               <form id="pf-form" class="runner-metrics" novalidate>{measurements}</form>
               <div class="runner-imports"></div>
             </section>
@@ -564,15 +512,46 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
           <section id="pf-strava" aria-label="Importer depuis Strava" hidden></section>
           <section id="pf-coros" aria-label="Importer depuis COROS" hidden></section>
           <section class="runner-extra" aria-labelledby="runner-extra-title">
-            <h2 id="runner-extra-title">Nutrition, sudation et estimations</h2>
+            <h2 id="runner-extra-title">Sudation et estimations</h2>
             <div class="runner-extra-grid">
-              <div class="runner-columns runner-metrics">{left}</div>
+              <div class="runner-columns runner-metrics">
+                <section><h3>Transpiration</h3>
+                <p>Le jeu estime tes pertes en eau selon la chaleur et ton effort. Sans mesure, laisse le taux sur Auto.</p>
+                {sweat}</section>
+              </div>
               <div class="runner-columns" id="pf-derived" aria-live="polite">{derived}</div>
             </div>
           </section>
           {foot}"#
         );
     }
+    let carbs: String = Carbs::ALL
+        .iter()
+        .map(|c| seg(*c == d.carbs, c.key(), c.label(), "carbs"))
+        .collect();
+    let stock = super::profile::parse_number(&d.stock)
+        .ok()
+        .flatten()
+        .filter(|_| d.advanced)
+        .unwrap_or_else(|| d.carbs.preset_g(p));
+    left.push_str(&format!(
+            r#"<div class="pf-field"><span class="pf-label" id="pf-carbs-title">Disponibilité en glucides au départ</span><div class="pf-seg" role="radiogroup" aria-labelledby="pf-carbs-title">{carbs}</div><p class="pf-stock">Stock de départ : <span id="pf-stock-value">{stock:.0} g</span> · <button type="button" class="pf-link" data-pf="advanced" aria-expanded="{adv}">Avancé ›</button> <span class="pf-badge is-hyp">Hypothèse</span></p></div>"#,
+            adv = d.advanced,
+        ));
+    if d.advanced {
+        left.push_str(&field_markup(
+            Field::Stock,
+            "Stock de glycogène au départ",
+            "g",
+            &d.stock,
+            e,
+            None,
+            None,
+            &format!("{:.0}", d.carbs.preset_g(p)),
+            None,
+        ));
+    }
+    left.push_str(&sweat_markup(d, e));
     let saved = serde_json::json!(d.efficiency.checked());
     let calibration = format!(
         r#"<input type="hidden" id="pf-efficiency" value='{saved}'><div id="pf-calibration"></div>"#
@@ -604,7 +583,7 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
     html.push_str(&field_markup(
         Field::SweatRate,
         if inline {
-            "Taux de sudation"
+            "Taux mesuré"
         } else {
             "Taux de sueur (facultatif)"
         },
@@ -613,22 +592,22 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
         e,
         None,
         None,
-        if inline { "1,0" } else { "1,0 · à mesurer" },
+        if inline { "Auto" } else { "1,0 · à mesurer" },
         None,
     ));
-    let rate_set = super::profile::parse_number(&d.sweat_rate)
-        .ok()
-        .flatten()
-        .is_some();
-    let status = if rate_set {
-        "Mesuré : sueur = taux × facteurs (température, intensité), égaux à 1 dans ces conditions."
-    } else {
-        "Vide : 1,0\u{202f}L/h · à mesurer (milieu de la plage publiée 0,5–2,0\u{202f}L/h)."
-    };
+    if inline {
+        let hidden = if d.sweat_rate.trim().is_empty() {
+            " hidden"
+        } else {
+            ""
+        };
+        html.push_str(&format!(r#"<div id="pf-sweat-conditions"{hidden}>
+            <p>Reprends la température et la zone cardiaque moyenne de la sortie où tu as mesuré ce taux. Elles servent de référence pour les autres sorties.</p>"#));
+    }
     html.push_str(&field_markup(
         Field::SweatTemp,
         if inline {
-            "Température ressentie"
+            "Température ressentie lors du test"
         } else {
             "Mesuré à (température ressentie)"
         },
@@ -640,6 +619,39 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
         "20",
         None,
     ));
+    if inline {
+        let reference = d
+            .sweat_zone
+            .unwrap_or(Params::v1().hydratation.zone_reference_defaut);
+        let options: String = ["Très facile", "Facile", "Modéré", "Intense", "Maximal"]
+            .iter()
+            .enumerate()
+            .map(|(i, label)| {
+                let z = i + 1;
+                let selected = if z == usize::from(reference) {
+                    " selected"
+                } else {
+                    ""
+                };
+                format!(r#"<option value="{z}"{selected}>Z{z} · {label}</option>"#)
+            })
+            .collect();
+        html.push_str(&format!(
+            r#"<label class="runner-szone">Effort pendant le test<select id="pf-szone">{options}</select></label>
+            </div>
+            <details><summary>Comment mesurer mon taux ?</summary><p>Pèse-toi avant et après une heure d’effort. Ajoute les litres bus aux kilos perdus. Par exemple, 0,5 kg perdu et 0,3 L bu donnent 0,8 L/h.</p></details>"#
+        ));
+        return html;
+    }
+    let rate_set = super::profile::parse_number(&d.sweat_rate)
+        .ok()
+        .flatten()
+        .is_some();
+    let status = if rate_set {
+        "Mesuré : sueur = taux × facteurs (température, intensité), égaux à 1 dans ces conditions."
+    } else {
+        "Vide : 1,0\u{202f}L/h · à mesurer (milieu de la plage publiée 0,5–2,0\u{202f}L/h)."
+    };
     let zones: String = (1..=5u8)
         .map(|z| {
             format!(
@@ -648,14 +660,6 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
             )
         })
         .collect();
-    if inline {
-        html.push_str(&format!(
-            r#"<div class="runner-szone"><span id="pf-szone-title">Zone de mesure</span><div class="pf-seg" role="radiogroup" aria-labelledby="pf-szone-title">{zones}</div></div>
-            <p>Par défaut, le jeu utilise 1,0 L/h à 20 °C en Z2. Indique les conditions de mesure avec ton taux.</p>
-            <details><summary>Comment mesurer mon taux ?</summary><p>Sur une heure d’effort, soustrais ton poids final de ton poids de départ en kg, puis ajoute le volume bu en litres.</p></details>"#
-        ));
-        return html;
-    }
     html.push_str(&format!(
         r#"<div class="pf-field"><span class="pf-label" id="pf-szone-title">Intensité de la mesure (zone de FC, Z2 par défaut)</span><div class="pf-seg is-small" role="radiogroup" aria-labelledby="pf-szone-title">{zones}</div><p class="pf-stock" id="pf-sweat-status">{status} <span class="pf-badge is-hyp">Hypothèse</span></p><p class="pf-dnote">{aide}</p></div>"#,
         aide = esc(super::hydratation_ui::AIDE_PESEE),
@@ -663,12 +667,36 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
     html
 }
 
-fn foot_markup(v: &FormView<'_>) -> String {
+fn storage_markup(v: &FormView<'_>) -> String {
+    if v.confirm_revoke {
+        return String::new();
+    }
+    match v.role {
+        Role::Visitor => String::from(r#"<p class="pf-note">Sur cet appareil uniquement</p>"#),
+        Role::Account { .. } if !v.account_ready => String::new(),
+        Role::Account {
+            consent_at_ms: None,
+        } => format!(
+            r#"<div class="pf-consent">
+            <label class="pf-check"><input type="checkbox" id="pf-consent" aria-describedby="pf-privacy"{checked}/>J’accepte d’enregistrer mes données de santé dans mon compte</label>
+            <p class="pf-ctext" id="pf-privacy">Ta fréquence cardiaque, ta VO₂max et tes aptitudes restent privées. Sans accord, ta fiche reste sur cet appareil. Tu peux retirer ton accord à tout moment.</p></div>"#,
+            checked = if v.consent_checked { " checked" } else { "" },
+        ),
+        Role::Account {
+            consent_at_ms: Some(_),
+        } => format!(
+            r#"<p class="pf-note" id="pf-sync" role="status">{}</p>"#,
+            esc(v.sync_status)
+        ),
+    }
+}
+
+fn foot_markup(v: &FormView<'_>, storage: &str) -> String {
     let msg = v.message.map_or(String::new(), |m| {
         format!(r#"<p class="pf-msg" role="alert">{}</p>"#, esc(m))
     });
     let save = format!(
-        r#"<button type="button" class="pf-primary" data-pf="save"{}>{}</button>"#,
+        r#"<button type="button" class="pf-primary" id="pf-save" data-pf="save"{}>{}</button>"#,
         if v.saving { " disabled" } else { "" },
         if v.saving {
             "Enregistrement…"
@@ -680,29 +708,23 @@ fn foot_markup(v: &FormView<'_>) -> String {
         r#"<button type="button" class="pf-secondary" data-pf="close">{}</button>"#,
         if v.migration { "Plus tard" } else { "Annuler" }
     );
-    match v.role {
-        Role::Visitor => format!(
-            r#"<footer class="pf-foot"><p class="pf-note">Profil gardé dans ce navigateur, jamais envoyé.</p>{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#
-        ),
-        Role::Account {
-            consent_at_ms: None,
-        } => format!(
-            r#"<footer class="pf-foot"><div class="pf-consent"><p class="pf-ctext">La FC et le VO2max sont des données de santé. Le profil inclut les aptitudes trail. Avec votre accord, ce profil est enregistré dans votre compte, visible par vous seul ; vous pouvez retirer cet accord à tout moment, il est alors supprimé du compte. Sans accord, il reste seulement sur cet appareil.</p><label class="pf-check"><input type="checkbox" id="pf-consent"{c}/> J’accepte d’enregistrer ces données de santé dans mon compte</label></div>{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#,
-            c = if v.consent_checked { " checked" } else { "" },
-        ),
-        Role::Account {
-            consent_at_ms: Some(at),
-        } if v.confirm_revoke => format!(
-            r#"<footer class="pf-foot"><p class="pf-note">Retirer votre accord déconnecte COROS et Strava et supprime ce profil de votre compte (enregistré depuis le {}). Une copie reste sur cet appareil.</p>{msg}<div class="pf-actions"><button type="button" class="pf-secondary" data-pf="revoke-cancel">Annuler</button><button type="button" class="pf-danger" data-pf="revoke-confirm">Retirer et supprimer</button></div></footer>"#,
-            format_date_fr(at)
-        ),
-        Role::Account {
-            consent_at_ms: Some(at),
-        } => format!(
-            r#"<footer class="pf-foot"><p class="pf-note">Enregistré dans votre compte depuis le {} · visible par vous seul. <button type="button" class="pf-link" data-pf="revoke">Retirer mon accord</button></p>{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#,
-            format_date_fr(at)
-        ),
-    }
+    let revoke = if let Role::Account {
+        consent_at_ms: Some(at),
+    } = v.role
+    {
+        if v.confirm_revoke {
+            return format!(
+                r#"<footer class="pf-foot"><p class="pf-note">Retirer ton accord déconnecte COROS et Strava et supprime la fiche enregistrée dans ton compte depuis le {}. Une copie reste sur cet appareil.</p>{msg}<div class="pf-actions"><button type="button" class="pf-secondary" data-pf="revoke-cancel">Annuler</button><button type="button" class="pf-danger" data-pf="revoke-confirm">Retirer et supprimer</button></div></footer>"#,
+                format_date_fr(at)
+            );
+        }
+        r#"<button type="button" class="pf-link" data-pf="revoke">Retirer mon accord</button>"#
+    } else {
+        ""
+    };
+    format!(
+        r#"<footer class="pf-foot">{storage}{revoke}{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#
+    )
 }
 
 /// « Pente hors domaine du modèle ».
@@ -793,6 +815,8 @@ mod tests {
             errors: &[],
             role,
             consent_checked: false,
+            account_ready: true,
+            sync_status: "Synchronisé avec ton compte",
             confirm_revoke: false,
             migration: false,
             message: None,
@@ -832,9 +856,7 @@ mod tests {
             assert!(html.contains(&format!(r#"<small id="pf-hint-{key}">{hint}</small>"#)));
             assert!(html.contains(&format!(r#"aria-describedby="pf-hint-{key}""#)));
         }
-        assert!(
-            html.contains(r#"<h2 id="runner-extra-title">Nutrition, sudation et estimations</h2>"#)
-        );
+        assert!(html.contains(r#"<h2 id="runner-extra-title">Sudation et estimations</h2>"#));
         for absent in [
             "pf-calibration",
             "pf-efficiency",
@@ -851,16 +873,14 @@ mod tests {
     }
 
     #[test]
-    fn sheet_estimates_follow_carbs_without_repeating_the_heart_bands() {
+    fn sheet_keeps_departure_reserves_out_of_the_profile() {
         let mut d = draft();
         let html = sheet_markup(&view(&d, Role::Visitor));
         for label in [
-            "Nutrition",
             "Sudation",
             "Effort en zone 2",
             "VO₂max en altitude",
             "pf-sweat-temp",
-            "pf-stock-value",
         ] {
             assert!(html.contains(label), "{label}");
         }
@@ -868,12 +888,29 @@ mod tests {
         assert!(html.contains(r#"<section class="runner-extra""#));
         let base = sheet_estimates(&d, Some(1850.0));
         assert!(!base.contains("pf-zones"));
-        assert!(base.contains("Avant le ravitaillement") && base.contains("Position actuelle"));
+        assert!(!base.contains("Avant le ravitaillement") && base.contains("Position actuelle"));
         d.carbs = Carbs::Low;
-        assert_ne!(base, sheet_estimates(&d, Some(1850.0)));
+        assert_eq!(base, sheet_estimates(&d, Some(1850.0)));
         d.advanced = true;
         d.stock = "650".into();
-        assert!(sheet_markup(&view(&d, Role::Visitor)).contains("Stock personnalisé"));
+        let html = sheet_markup(&view(&d, Role::Visitor));
+        for removed in ["Nutrition", "pf-stock", r#"data-pf="carbs""#, "Glycogène"] {
+            assert!(!html.contains(removed));
+        }
+    }
+
+    #[test]
+    fn sweat_reference_requires_a_measurement_and_describes_effort() {
+        let mut d = draft();
+        let html = sheet_markup(&view(&d, Role::Visitor));
+        assert!(html.contains(r#"placeholder="Auto""#));
+        assert!(html.contains(r#"id="pf-sweat-conditions" hidden"#));
+        assert!(html.contains(r#"<option value="2" selected>Z2 · Facile"#));
+        d.sweat_rate = "0,8".into();
+        d.sweat_zone = Some(3);
+        let html = sheet_markup(&view(&d, Role::Visitor));
+        assert!(html.contains(r#"id="pf-sweat-conditions">"#));
+        assert!(html.contains(r#"<option value="3" selected>Z3 · Modéré"#));
     }
 
     #[test]
@@ -916,7 +953,7 @@ mod tests {
         assert!(html.contains(r#"data-v="normal" aria-checked="true""#));
         assert!(html.contains("Stock de départ : <span id=\"pf-stock-value\">540\u{202f}g</span>"));
         assert!(html.contains("Hypothèse"));
-        assert!(html.contains("jamais envoyé"));
+        assert!(html.contains("Sur cet appareil uniquement"));
         assert!(!html.contains("pf-consent"));
         assert!(html.contains(r#"value="""#));
     }
@@ -989,20 +1026,33 @@ mod tests {
             consent_at_ms: None,
         };
         let html = form_markup(&view(&d, no));
-        assert!(html.contains("J’accepte d’enregistrer ces données de santé dans mon compte"));
+        assert!(html.contains("J’accepte d’enregistrer mes données de santé dans mon compte"));
         assert!(
-            html.contains(r#"id="pf-consent"/>"#),
+            html.contains(r#"id="pf-consent" aria-describedby="pf-privacy"/>"#),
             "unchecked by default"
         );
-        assert!(html.contains("données de santé") && html.contains("visible par vous seul"));
+        assert!(html.contains("restent privées") && html.contains("Sans accord"));
+        let sheet = sheet_markup(&view(&d, no));
+        assert!(sheet.find("pf-consent").unwrap() < sheet.find("pf-mass").unwrap());
+        for role in [Role::Visitor, no] {
+            assert!(!sheet_markup(&view(&d, role)).contains("Synchronisé"));
+        }
+        let mut offline = view(&d, no);
+        offline.account_ready = false;
+        assert!(!sheet_markup(&offline).contains("pf-consent"));
         let yes = Role::Account {
             consent_at_ms: Some(1_796_479_380_000.0),
         };
         let html = form_markup(&view(&d, yes));
-        assert!(html.contains("depuis le 5\u{a0}déc. 2026") && html.contains("data-pf=\"revoke\""));
+        assert!(
+            html.contains("Synchronisé avec ton compte") && html.contains("data-pf=\"revoke\"")
+        );
+        assert!(!sheet_markup(&view(&d, yes)).contains("pf-consent"));
         let mut v = view(&d, yes);
         v.confirm_revoke = true;
         assert!(form_markup(&v).contains("revoke-confirm"));
+        assert!(!sheet_markup(&v).contains("Synchronisé"));
+        assert!(form_markup(&v).contains("depuis le 5\u{a0}déc. 2026"));
         let mut v = view(&d, no);
         v.migration = true;
         let html = form_markup(&v);

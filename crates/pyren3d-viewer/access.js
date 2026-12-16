@@ -148,7 +148,7 @@ function showForm(root, message) {
       // Only a game route may be restored, never a URL or an OAuth fragment.
       try {
         if (
-          /^#(competition(\/[a-f0-9]{32})?|athlete|courses|amis|explorer|preparer\/[a-z0-9-]+)$/.test(
+          /^#(competition(\/[a-f0-9]{32})?|athlete|courses|amis|explorer|preparer\/[a-z0-9-]+|course\/[a-z0-9-]+(\/[a-z-]+)?)$/.test(
             location.hash,
           )
         )

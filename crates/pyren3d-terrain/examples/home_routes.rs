@@ -82,6 +82,46 @@ fn main() {
         Params::v1(),
     );
 
+    if std::env::args().any(|a| a == "--catalogue") {
+        let mut groups = vec![];
+        for &i in &net.starts {
+            let start = &net.places[i];
+            let routes = generate(
+                &net.graph,
+                net.node_of(i).unwrap(),
+                &net.destinations,
+                &Limits::default(),
+            );
+            if routes.is_empty() {
+                continue;
+            }
+            // One line per route, without geometry or profile-dependent estimates.
+            let entries: Vec<_> = routes
+                .iter()
+                .map(|r| {
+                    let dest = &net.places[net.destinations[r.dest].place];
+                    json!([
+                        dest.id,
+                        r.dest_name,
+                        r.kind.key(),
+                        r.distance_m.round() as u32,
+                        r.ascent_m.round() as u32,
+                        r.difficulty.grade().unwrap_or("NC")
+                    ])
+                    .to_string()
+                })
+                .collect();
+            groups.push(format!(
+                "[{},{},[\n{}]]",
+                json!(start.id),
+                json!(start.name),
+                entries.join(",\n")
+            ));
+        }
+        println!("[\n{}\n]", groups.join(",\n"));
+        return;
+    }
+
     let mut routes = vec![];
     for (id, name, start, dest) in [
         (

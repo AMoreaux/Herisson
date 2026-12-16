@@ -10,35 +10,38 @@ La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 
 
 Si les prévisions sont indisponibles ou incomplètes, la rotation suit la saison seule pour la journée. Cette suggestion concerne le jeu et ne permet pas d’évaluer la sécurité d’une sortie en montagne.
 
-Depuis **Itinéraire**, sélectionner une des quatre cartes illustrées pour consulter sa carte et son profil altimétrique. « Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. Le lien ouvre directement la carte du parcours partagé.
+Dans **Itinéraire**, les quatre cartes illustrées et le catalogue donnent directement accès aux **Conditions météo** du parcours choisi. Cherche un lieu, puis filtre par départ ou par type de trajet. La liste présente 24 résultats par page et conserve les filtres au retour de la préparation. Les anciens liens comme `#preparer/aneto` ouvrent maintenant `#course/aneto`.
 
 **Compétitions** regroupe les courses privées et le partage de parcours.
 
 **Athlète** réunit les mesures, les neuf aptitudes sur 100 et la frise des zones cardiaques. Modifie les valeurs sur place ou utilise les boutons Strava et COROS pour comparer les estimations de tes activités. Les modifications partagent un seul brouillon. « Enregistrer » et « Annuler » apparaissent dès qu’une valeur change et disparaissent si tu rétablis les valeurs de départ.
 
-Sous la frise, **Nutrition, sudation et estimations** affiche tes réglages de départ, ta VO₂max en altitude et tes allures en zone 2. Modifie ta réserve de glucides pour voir évoluer ton autonomie estimée avant le ravitaillement.
+Sous la frise, **Sudation et estimations** affiche ta VO₂max en altitude et tes allures en zone 2. Laisse le taux de transpiration sur **Auto** si tu ne l’as jamais mesuré. Si tu saisis ton taux en litres par heure, précise la température ressentie et l’intensité de l’effort lors de cette mesure. Le jeu adapte ensuite les pertes en eau aux conditions de chaque sortie. Efface le taux pour revenir au calcul automatique.
+
+À l’étape **Alimentation**, choisis ta réserve de glucides au départ. Le choix s’applique à la prévision et à la simulation de cette course. À la prochaine préparation, tu retrouves la valeur initiale de ton profil. Les vivres dans le sac se règlent séparément.
 
 Le champ « Sexe » est facultatif. Il guide le portrait et le personnage 3D local, sans effet sur la simulation. Dans « Personnaliser mon avatar », chaque choix manuel est indépendant. « Automatique » rétablit le lien avec le champ. « Non renseigné » garde les apparences par défaut pour les choix automatiques. Le pseudo reste sur cet appareil.
 
 La migration `20261216210000_athlete_appearance.sql` ajoute les préférences d’apparence au profil privé. Sans consentement à la sauvegarde du profil ou sur une installation sans cette colonne, le choix reste local. Ces préférences ne sont pas diffusées aux autres joueurs.
 
-Sur ordinateur, le sac se prépare avec l’itinéraire. Le dernier bilan disponible reste accessible depuis **Itinéraire**. Sur téléphone, les fiches donnent accès à la carte et au profil altimétrique sans télécharger le moteur 3D.
+Sur ordinateur, le sac se prépare avec l’itinéraire. Le dernier bilan disponible reste accessible depuis **Itinéraire**. Sur téléphone, choisis la météo puis copie le lien pour reprendre la préparation sur ordinateur. Les quatre boucles illustrées conservent leur carte et leur profil sans charger la 3D.
 
-Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. Pour actualiser les quatre boucles après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer la commande suivante.
+Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. Pour actualiser les quatre boucles et le catalogue après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer les deux commandes suivantes.
 
 ```sh
 cargo run -p pyren3d-terrain --example home_routes > crates/pyren3d-viewer/assets/home-routes.json
+cargo run -p pyren3d-terrain --example home_routes -- --catalogue > crates/pyren3d-viewer/assets/itineraries.json
 ```
 
 ## Configurer une simulation
 
-Sur ordinateur, « Préparer ma course » ouvre le configurateur sur la boucle sélectionnée. Pour choisir un autre départ ou créer un tracé, ouvrir **Parcours** puis « Tous les itinéraires » (`#course`). « Filtres et tri » affine les résultats par durée, dénivelé, altitude, difficulté, matériel, type de destination ou accès à l’eau.
+Sur ordinateur, « Préparer ma course » ouvre la météo du parcours du jour. Pour modifier le parcours, sélectionne **Tracé**. « Créer un itinéraire » ouvre directement le tracé sur mesure. « Filtres et tri » affine les résultats par durée, dénivelé, altitude, difficulté, matériel, type de destination ou accès à l’eau.
 
 « Explorer en 3D » permet de courir librement depuis le départ du tracé sans fiche athlète. « Préparer » mène au choix de la météo, du matériel, de l’eau, de l’alimentation et de l’intensité. Les kits complètent le brouillon sans modifier les quantités déjà saisies. « Personnaliser dans le catalogue » donne accès aux articles individuels. Seul le lancement enregistre le sac.
 
 ## Parcours de vérification
 
-1. Choisir le refuge de la Renclusa, rechercher « Paderna » et filtrer les boucles. Survoler le profil pour repérer les montées sur la carte.
+1. Dans **Itinéraire**, choisir le refuge de la Renclusa, rechercher « Paderna » et filtrer les boucles. Ouvrir Pico de Paderna et vérifier que la météo et le bon parcours apparaissent ensemble. Survoler le profil pour repérer les montées sur la carte.
 2. Essayer « Sur mesure » avec le Collado de la Renclusa puis l’Ibón de Villamuerta. Inverser les étapes et désactiver le retour. Le chemin suit les sentiers. Un tronçon sans liaison, une étape consécutive identique ou un total supérieur à 40 km empêche le départ. La limite est de huit étapes.
 3. Choisir la pluie, une veste portée, des bâtons, deux flasques pleines de 500 ml et trois Maurten Gel 100. Vérifier 1 L et 75 g de glucides. Les points d’eau sont numérotés sur la carte à l’étape Hydratation. Leur position est donnée au premier passage.
 4. Compléter la fiche athlète. L’estimation de marche est remplacée par une estimation personnalisée à 65 % d’intensité. Les alertes restent indicatives.

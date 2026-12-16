@@ -230,6 +230,24 @@ export function compareForecast(current, saved) {
   ].join(" · ");
 }
 
+export function reserveControl(athlete, reserve) {
+  if (!athlete) return "";
+  const choices = [["low", "Faible"], ["normal", "Normale"], ["high", "Élevée"]];
+  if (athlete.carb_stock_g != null) choices.push(["", fmt(athlete.carb_stock_g) + " g"]);
+  const selected = reserve ?? (athlete.carb_stock_g != null ? "" : athlete.carbs ?? "normal");
+  return `<h3>Réserve de glucides au départ</h3>
+    <div class="rc-tabs" role="group" aria-label="Réserve de glucides au départ">${choices.map(([key, label]) => choice("reserve:" + key, label, selected === key)).join("")}</div>
+    <p>Cette réserve détermine quand tu devras te ravitailler. Ton choix vaut pour cette course uniquement.</p>
+    <h3>Vivres dans le sac</h3>`;
+}
+
+// A catalogue link selects one path, independently of filter and estimate order.
+export function selectedRoute(data, selection) {
+  if (!selection || data.start !== selection.start) return;
+  return data.routes.find((r) => !r.custom && r.kind === selection.kind &&
+    (selection.destId ? r.destId === selection.destId : r.dest === selection.dest));
+}
+
 function planner(root, inventory, exit, featured) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
@@ -269,6 +287,7 @@ function planner(root, inventory, exit, featured) {
   let estimate = {},
     speed = 10,
     intensity = 65,
+    reserve,
     askStops = false,
     hasProfile = !!profile().profile,
     previousWeather = "";
@@ -280,6 +299,7 @@ function planner(root, inventory, exit, featured) {
       error(result.error);
       return;
     }
+    const opening = !data && featured;
     data = result;
     filterData();
     const valid = matches(sorted, tab, query);
@@ -289,14 +309,26 @@ function planner(root, inventory, exit, featured) {
       filters = {};
       filterData();
     }
-    route = custom
-      ? data.routes.find((r) => r.custom)
-      : retained || valid.find((r) => r.key === preferred) ||
-        (!preferred && featured && featured.start === data.start &&
-          valid.find((r) => r.kind === "boucle" && r.dest === featured.dest)) ||
-        valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
-        valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
-        valid[0];
+    if (opening || (featured && !custom && !start && !preferred && !route)) {
+      route = selectedRoute(data, featured);
+      if (route) {
+        step = 1;
+        const scenario = location.hash.split("/")[2];
+        if (modes.includes(scenario) && scenario !== mode) {
+          mode = scenario;
+          setWeather(mode);
+        }
+      } else {
+        error("Ce parcours n’est plus disponible. Choisis un autre tracé.");
+      }
+    } else {
+      route = custom
+        ? data.routes.find((r) => r.custom)
+        : retained || valid.find((r) => r.key === preferred) ||
+          valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
+          valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
+          valid[0];
+    }
     if (!custom) preferred = route?.key;
     preview();
     render();
@@ -507,7 +539,8 @@ function planner(root, inventory, exit, featured) {
       : "Ravitaillement nécessaire selon le modèle.";
   }
   function foodPanel(t) {
-    return `<div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
+    return `${reserveControl(profile().profile, reserve)}
+      <div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
       <p>${fmt((t.carbs * 3600) / Math.max(1, estimate.seconds ?? route.seconds))} g/h en répartissant les vivres sur la durée estimée de ${duration(estimate.seconds ?? route.seconds)}.</p>
       ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
       <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
@@ -690,6 +723,7 @@ function planner(root, inventory, exit, featured) {
             bag: inventory.bag,
             gear: inventory.gear,
             personal: selectedAdjustments(),
+            reserve,
             intensity,
           })
         : ask("forecast-next");
@@ -773,6 +807,7 @@ function planner(root, inventory, exit, featured) {
     const t = totals(inventory);
     if (step && route)
       estimate = ask("estimate", {
+        reserve,
         intensity,
         index: route.index,
         key: route.key,
@@ -876,6 +911,10 @@ function planner(root, inventory, exit, featured) {
         return showChrono(projection);
       case "profile":
         return window.pyren3dProfilOpen();
+      case "reserve":
+        reserve = val || undefined;
+        render();
+        return find('[data-do="reserve:' + val + '"]')?.focus({ preventScroll: true });
       case "kit": {
         const added = completePack(inventory, val === "mountain");
         if (!added) return error("Vérifie la capacité du sac et les articles disponibles.");
@@ -974,6 +1013,7 @@ function planner(root, inventory, exit, featured) {
           version: inventory.version,
           speed,
           personal: selectedAdjustments(),
+          reserve,
           intensity,
           ask: askStops,
           forecastSeconds: projection?.arrived ? projection.seconds : null,
@@ -1115,7 +1155,10 @@ function planner(root, inventory, exit, featured) {
         window.pyren3dWaterInfo &&
         JSON.parse(window.pyren3dWaterInfo() || "{}").loaded)
     ) {
-      if (prev !== signature) baseline = undefined;
+      if (prev !== signature) {
+        baseline = undefined;
+        reserve = undefined;
+      }
       if (prev !== signature || samples !== observed) enabled.clear();
       timings = latest;
       observed = samples;
@@ -1146,10 +1189,10 @@ function wire() {
   open.onclick = () => {
     location.hash = "course/from/";
   };
-  let stop, timer, opened, featured;
+  let stop, timer, opened, featured, activeHash;
   function returnPage() {
     if (location.hash.startsWith("#course/from/")) return "explorer";
-    return featured ? "preparer/" + featured.id : "courses";
+    return "courses";
   }
   function exit(launched, target) {
     clearTimeout(timer);
@@ -1159,13 +1202,13 @@ function wire() {
     root.replaceChildren();
     root.hidden = true;
     document.body.classList.remove("course-mode");
-    if (location.hash === "#course" || location.hash.startsWith("#course/")) {
+    if (location.hash === activeHash) {
       location.replace("#" + (target || (launched ? "explorer" : returnPage())));
     }
     featured = null;
   }
   function backLabel() {
-    return location.hash.startsWith("#course/from/") ? "Exploration" : featured ? "Fiche parcours" : "Itinéraire";
+    return location.hash.startsWith("#course/from/") ? "Exploration" : "Itinéraires";
   }
   function init() {
     if (root.hidden) return;
@@ -1194,7 +1237,11 @@ function wire() {
       if (!root.hidden) exit(false);
       return;
     }
-    if (!root.hidden) return;
+    if (!root.hidden) {
+      if (location.hash === activeHash) return;
+      exit(false);
+    }
+    activeHash = location.hash;
     featured = document.getElementById("home")?.featured;
     document.body.classList.add("course-mode");
     opened = performance.now();

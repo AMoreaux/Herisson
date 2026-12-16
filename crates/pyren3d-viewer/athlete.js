@@ -82,7 +82,7 @@ export function mountAthlete(root, { loadViewer, notify }) {
   const controller = new AbortController();
   const { signal } = controller;
   const read = () => JSON.parse(window.pyren3dProfilInfo());
-  let timer, lastVersion, expanded = false;
+  let timer, pendingSave = false, expanded = false;
   function refresh() {
     if (signal.aborted) return;
     // On desktop the terrain loads asynchronously before Rust wires the editor.
@@ -95,13 +95,16 @@ export function mountAthlete(root, { loadViewer, notify }) {
     clearInterval(timer);
     timer = null;
     main.querySelector(":scope > p")?.remove();
+    root.querySelector(".runner-logout").hidden = info.role === "visitor";
     if (!info.sheet || !host.querySelector("#runner-identity")) {
-      if (lastVersion != null && lastVersion !== info.version) notify("Fiche mise à jour");
       window.pyren3dProfilOpen();
       return;
     }
-    lastVersion = info.version;
     const { avatar, zones, saving, tab } = info.sheet;
+    const status = host.querySelector("#pf-sync");
+    if (pendingSave && !saving && !info.message && !info.sheet.dirty && status &&
+        status.getBoundingClientRect().bottom < 0) notify(status.textContent);
+    pendingSave = saving && !info.confirm_revoke;
     identity(root, avatar);
     const details = host.querySelector(".runner-choice details");
     details.open = expanded;
@@ -140,6 +143,7 @@ export function mountAthlete(root, { loadViewer, notify }) {
       const state = read().sheet;
       if (!state) return;
       buttons(state);
+      if (state.dirty && root.querySelector(":scope > [role=status]")?.textContent) notify("");
       if (event.target.closest("#pf-form")) updateZones(state.zones);
       if (event.target.matches(".pf-input, [data-apt], #pf-avatar, #pf-zones, #pf-consent")) {
         links.querySelector('[aria-expanded="true"]')?.click();

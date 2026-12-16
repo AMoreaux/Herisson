@@ -1,3 +1,4 @@
+import { catalogue, showCatalogue, routeSelection, types, escape, icon, distance, climb } from "./itineraries.js";
 import { courseMap, distances } from "./course-map.js";
 import { dailyRotation, localDay, peakOf, season, timeZone } from "./daily-route.js";
 import { mountAthlete } from "./athlete.js";
@@ -9,9 +10,6 @@ const tabs = [
   ["competitions", "flag-3", "Compétitions"],
   ["athlete", "run", "Athlète"],
 ];
-const icon = (name) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${name}"/></svg>`;
-const distance = (m) => (m / 1000).toFixed(1).replace(".", ",") + " km";
-const climb = (m) => Math.round(m).toLocaleString("fr-FR") + " m D+";
 const duration = (s) => {
   const minutes = Math.round(s / 60);
   return Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0");
@@ -31,25 +29,30 @@ const shareButton = (label) =>
   `<button class="hm-share" data-action="share">${icon("share")}${label}</button>`;
 const read = (hook) => JSON.parse(hook?.() || "{}");
 
+export function canonicalHash(hash) {
+  if (hash === "#preparer" || hash === "#preparer/") return "#courses";
+  return hash.replace(/^#preparer\//, "#course/");
+}
+
 export function destination(hash, mobile, search = "") {
-  const [page, id] = hash.slice(1).split("/");
+  const [page, id] = canonicalHash(hash).slice(1).split("/");
   if (page === "amis") return { page: "competitions", id };
   if (page === "explorer" && mobile) return { page, id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
   const legacy = page
-    ? !tabs.some(([k]) => page === k) && page !== "preparer" && page !== "competition"
+    ? !tabs.some(([k]) => page === k) && page !== "competition"
     : Boolean(search);
-  if (mobile && page === "course") return { page: "preparer", id };
+  if (mobile && page === "course") return { page: id ? "weather" : "courses", id };
   if (!mobile && legacy) return { page: "viewer", id };
   return { page: legacy ? "accueil" : page || "accueil", id };
 }
 
-export function shareURL(location, route) {
-  return location.origin + location.pathname + "#preparer/" + route.id;
+export function shareURL(location, route, scenario) {
+  return location.origin + location.pathname + "#course/" + route.id + (scenario ? "/" + scenario : "");
 }
 
 export function navigation(page) {
-  const active = { preparer: "courses", explorer: "courses", competition: "competitions" }[page] || page;
+  const active = { weather: "courses", explorer: "courses", competition: "competitions" }[page] || page;
   return `<header class="hm-nav">
     <a class="hm-brand" href="#accueil"><img src="assets/favicon.svg" alt="">Pyrénées 3D</a>
     <nav aria-label="Navigation principale">${tabs
@@ -79,7 +82,7 @@ function forecastLine(route, weather) {
     </div>`;
 }
 
-function hero({ route: r, day, weather }, mobile) {
+function hero({ route: r, day, weather }) {
   return `<main class="hm-hero">
     <div class="hm-info">
       <div class="hm-today">${dateLabel(new Date(day))}</div>
@@ -92,8 +95,8 @@ function hero({ route: r, day, weather }, mobile) {
         <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
         <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
       </div>
-      <a class="hm-share" href="#preparer/${r.id}">${icon("compass")}Voir la carte et le profil</a>
-      ${mobile ? primary("courses", "Voir les itinéraires") : primary("course/" + r.id, "Préparer ma course")}
+      ${shareButton("Partager le parcours")}
+      ${primary("course/" + r.id, "Préparer ma course")}
     </div>
     <div class="hm-foot">
       <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
@@ -151,24 +154,24 @@ function elevation(canvas, points) {
   return () => observer.disconnect();
 }
 
+const dailyBadge = `<span class="hm-today-tag">${icon("flag-3")}Parcours du jour</span>`;
+
 export function courses(routes, mobile, today, hasReport) {
   const ordered = routes.filter(r => r.id === today).concat(routes.filter(r => r.id !== today));
   return `<main class="hm-gallery">
     <div class="hm-gallery-title"><h1>Mes itinéraires</h1>
+      ${!mobile && hasReport ? '<button data-action="bilan">Dernier bilan</button>' : ""}
       ${mobile ? "" : `<a href="#course/custom">${icon("plus")}Créer un itinéraire</a>`}
     </div>
     <div class="hm-cards">${ordered.map((r) =>
-      `<a href="#preparer/${r.id}" class="hm-card">
+      `<a href="#course/${r.id}" class="hm-card">
         <img src="assets/route-${r.id}.webp" alt="" width="640" height="960">
-        ${r.id === today ? `<span class="hm-today-tag">${icon("flag-3")}Parcours du jour</span>` : ""}
+        ${r.id === today ? dailyBadge : ""}
         <strong>${r.name}</strong>
         <span>${distance(r.m)} · ${climb(r.up)}</span>
         <canvas class="hm-spark" data-route="${r.id}" aria-label="Profil altimétrique de ${r.name}"></canvas>
       </a>`).join("")}</div>
-    ${mobile ? "" : `<div class="hm-gallery-more">
-      <a href="#course">${icon("route")}Catalogue complet${icon("arrow-right")}</a>
-      ${hasReport ? '<button data-action="bilan">Dernier bilan</button>' : ""}
-    </div>`}
+    <section class="hm-catalogue" aria-label="Catalogue des itinéraires">Chargement des parcours…</section>
   </main>`;
 }
 
@@ -182,22 +185,21 @@ function competitions(r, mobile) {
     <p>${r.name} · ${distance(r.m)}</p>${shareButton("Partager ce parcours")}`;
 }
 
-function preparation(r, mobile, explore) {
+// Phones can choose conditions and hand off a course without starting WebGL.
+function phoneWeather(r, explore) {
+  const options = [...document.querySelectorAll("#meteo-choices [data-meteo]")].map((b) =>
+    `<option value="${b.dataset.meteo}">${escape(b.textContent)}</option>`).join("");
   return `<main class="hm-brief">
     <section>
       <a class="hm-back" href="#courses">${icon("arrow-left")}Tous les itinéraires</a>
-      <div class="hm-kicker">${explore ? "Explorer" : "Itinéraire"}</div>
-      <h1>${r.name}</h1><p>${r.from} · Boucle</p>${stats(r)}
-      <small>Estimation sur le relief détaillé. Le dénivelé peut varier dans le simulateur.</small>
-      ${
-        explore
-          ? primary("preparer/" + r.id, "Préparer ma course")
-          : `${shareButton("Partager le parcours")}
-             ${r.id === "aneto" && racesEnabled() ? raceLinks(true) : ""}
-             ${mobile ? "<small>Simulation 3D disponible sur ordinateur.</small>" : primary("course/" + r.id, "Préparer ma course")}`
-      }
+      <div class="hm-kicker">${explore ? "Explorer" : "Conditions météo"}</div>
+      <h1>${escape(r.name ?? r.dest)}</h1><p>${escape(r.from)} · ${types[r.kind ?? "boucle"]}</p>${stats(r)}
+      ${explore ? primary("course/" + r.id, "Préparer ma course") : `
+        <label>Météo au départ<select class="hm-weather">${options}</select></label>
+        <small>Ouvre ce lien sur ordinateur pour continuer ta préparation et lancer la simulation 3D.</small>
+        ${shareButton("Copier le lien de la course")}`}
     </section>
-    <div class="hm-relief">
+    ${r.points ? `<div class="hm-relief">
       <canvas class="race-map" aria-label="Carte du parcours"></canvas>
       <div class="hm-zoom">${[
         ["in", "plus", "Zoom avant"],
@@ -209,7 +211,7 @@ function preparation(r, mobile, explore) {
       <div class="race-scale"></div>
       <canvas class="race-chart" aria-label="Altitude selon la distance"></canvas>
       <small>© IGN / CNIG · Copernicus · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></small>
-    </div>
+    </div>` : ""}
   </main>`;
 }
 
@@ -221,6 +223,8 @@ export async function mountHome(mobile, loadViewer) {
   document.body.classList.add("home-mode");
   const { grid, routes } = await fetch("assets/home-routes.json").then((response) => response.json());
   const daily = dailyRotation(routes, grid);
+  const filters = { start: "", kind: "", query: "", page: 0 };
+  let catalogueScroll = 0, todayId;
   let destroy,
     displayedDay,
     route,
@@ -240,6 +244,8 @@ export async function mountHome(mobile, loadViewer) {
     const current = ++revision;
     destroy?.();
     destroy = map = null;
+    const hash = canonicalHash(location.hash);
+    if (hash !== location.hash) history.replaceState(null, "", hash);
     const { page, id } = destination(location.hash, mobile, location.search);
     const viewer = page === "viewer";
     const run = read(window.pyren3dSortieInfo);
@@ -251,7 +257,9 @@ export async function mountHome(mobile, loadViewer) {
     const featured = routes.find((r) => r.id === id);
     displayedDay = null;
     // The planner reads this on first import as well as on later hash changes.
-    root.featured = location.hash.startsWith("#course/") ? featured : null;
+    root.featured = hash.startsWith("#course/") && id && !["custom", "from"].includes(id)
+      ? routeSelection(id, routes) ?? { invalid: true }
+      : null;
     document.body.classList.toggle("home-mode", !viewer);
     viewport.toggleAttribute("data-home", !viewer);
     root.hidden = viewer;
@@ -290,9 +298,19 @@ export async function mountHome(mobile, loadViewer) {
       return;
     }
     // Never delay an explicit route, competition or simulation on weather.
-    const brief = page === "preparer" || page === "explorer";
+    const brief = page === "weather" || page === "explorer";
+    let phoneRoute;
+    if (page === "weather" && !featured) {
+      try {
+        phoneRoute = (await catalogue()).find((r) => r.id === id);
+      } catch {
+        // The catalogue can be retried from the gallery even on a direct link.
+      }
+      if (current !== revision) return;
+      if (!phoneRoute) return location.replace("#courses");
+    }
     let selection;
-    if (page === "accueil" || page === "courses" || (brief && !featured)) {
+    if (page === "accueil" || (page === "explorer" && !featured)) {
       const day = localDay();
       root.className = "hm-landing";
       root.innerHTML = navigation(page) + '<main class="hm-hero"><span role="status">Sélection du parcours du jour…</span></main>';
@@ -300,8 +318,9 @@ export async function mountHome(mobile, loadViewer) {
       if (current !== revision) return;
       if (day !== localDay()) return render();
       displayedDay = day;
+      todayId = selection.route.id;
     }
-    route = selection?.route ?? featured ?? routes[0];
+    route = selection?.route ?? phoneRoute ?? featured ?? routes[0];
     if (page === "athlete") {
       root.className = "hm-athlete";
       root.scrollTop = 0;
@@ -311,13 +330,13 @@ export async function mountHome(mobile, loadViewer) {
     let contents;
     if (brief) {
       root.className = "hm-plan";
-      contents = preparation(route, mobile, page === "explorer");
+      contents = phoneWeather(route, page === "explorer");
     } else if (page === "accueil") {
       root.className = "hm-landing";
-      contents = hero(selection, mobile);
+      contents = hero(selection);
     } else if (page === "courses") {
       root.className = "hm-itineraries";
-      contents = courses(routes, mobile, route.id, !!run.bilan);
+      contents = courses(routes, mobile, todayId, !!run.bilan);
     } else {
       root.className = "hm-secondary";
       contents = `<main class="hm-panel">${competitions(route, mobile)}</main>`;
@@ -328,7 +347,13 @@ export async function mountHome(mobile, loadViewer) {
     const heading = root.querySelector("h1");
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-    if (brief) {
+    const conditions = root.querySelector(".hm-weather");
+    const scenario = hash.split("/")[2];
+    if (conditions) {
+      if ([...conditions.options].some((o) => o.value === scenario)) conditions.value = scenario;
+      conditions.onchange = () => history.replaceState(null, "", "#course/" + id + "/" + conditions.value);
+    }
+    if (brief && route.points) {
       map = courseMap(root, null, { preview: true, atlas: true });
       const peak = peakOf(route);
       map.set(route.points, [{ x: peak[0], y: peak[1], name: peak[2] + " m", alt: peak[2] }], null, grid);
@@ -338,7 +363,35 @@ export async function mountHome(mobile, loadViewer) {
         const loop = routes.find((r) => r.id === c.dataset.route) ?? route;
         return elevation(c, loop.points);
       });
-      destroy = () => charts.forEach((dispose) => dispose());
+      destroy = () => {
+        if (page === "courses") catalogueScroll = root.scrollTop;
+        charts.forEach((dispose) => dispose());
+      };
+      if (page === "courses") {
+        const panel = root.querySelector(".hm-catalogue");
+        const day = localDay();
+        // Keep the catalogue interactive even if the daily forecast is slow.
+        daily(day).then(({ route: today }) => {
+          if (current !== revision) return;
+          if (day !== localDay()) return refresh();
+          displayedDay = day;
+          if (todayId === today.id) return;
+          todayId = today.id;
+          root.querySelector(".hm-today-tag")?.remove();
+          const card = root.querySelector(`[data-route="${today.id}"]`).closest("a");
+          card.parentElement.prepend(card);
+          card.insertAdjacentHTML("afterbegin", dailyBadge);
+        });
+        try {
+          const entries = await catalogue();
+          if (current !== revision) return;
+          showCatalogue(panel, entries, filters);
+          root.scrollTop = catalogueScroll;
+        } catch (error) {
+          console.error(error);
+          panel.innerHTML = 'Catalogue indisponible. <button data-action="retry">Réessayer</button>';
+        }
+      }
     }
   }
 
@@ -347,6 +400,7 @@ export async function mountHome(mobile, loadViewer) {
     if (!button) return;
     if (button.dataset.map) return map.control(button.dataset.map);
     const action = button.dataset.action;
+    if (action === "retry") return refresh();
     if (action === "bilan") {
       const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "hud-report" })));
       if (result.error) return notify(result.error);
@@ -354,7 +408,7 @@ export async function mountHome(mobile, loadViewer) {
       return;
     }
     if (action === "share") {
-      const url = shareURL(location, route);
+      const url = shareURL(location, route, root.querySelector(".hm-weather")?.value);
       try {
         await navigator.clipboard.writeText(url);
         notify("Lien du parcours copié");
