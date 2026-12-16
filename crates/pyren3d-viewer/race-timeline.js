@@ -140,9 +140,6 @@ export function mountTimeline(form, race, route, saved, board) {
   const scroll = q(".tl-scroll"),
     track = q(".tl-track");
   const dist = distances(route.points);
-  const automatic = q(".tl-auto");
-  const autoTitle = automatic.querySelector("summary");
-  area.before(automatic);
   const tab = (name) => {
     area.classList.toggle("show-log", name === "log");
     for (const b of area.querySelectorAll("[data-tab]"))
@@ -241,20 +238,13 @@ export function mountTimeline(form, race, route, saved, board) {
       .filter(([k]) => kit[k])
       .map(([, g]) => g.label)
       .join(" · ");
-    q("[data-stock]").innerHTML = `<strong>Prises programmées · hors automatismes</strong>${
+    q("[data-stock]").innerHTML = `<strong>Prises programmées</strong>${
       issue
         ? `<p>${issue}</p>`
         : `<div class="tl-budget">${kit.refill ? row("Eau avant", before, capacity) + row("Eau après", after, capacity) : row("Eau", before + after, capacity)}
     ${items.map(([k, food]) => row(food.label, counts[k] ?? 0, quantity(kit, food))).join("")}</div>`
     }
     ${gear ? `<small>${gear}</small>` : ""}`;
-    const policies = [];
-    if (+f.drink.value) policies.push("eau / " + f.drink.value + " min");
-    if (!f.fuel.disabled && +f.fuel.value) policies.push(f.fuel.value + " g/h");
-    if (!f.layers.disabled && f.layers.checked) policies.push("vêtements");
-    autoTitle.textContent = policies.length
-      ? "Auto · " + policies.join(" · ")
-      : "Consignes automatiques désactivées";
     // The shortcut has no name. Only the station field is submitted with the plan.
     q("[data-refill]").checked = f.refill.checked;
     const extras = [
@@ -288,7 +278,7 @@ export function mountTimeline(form, race, route, saved, board) {
     for (const [key, g] of Object.entries(equipment)) {
       const marks = events.filter((e) => gearKey(e.kind) === key);
       if (!marks.length) continue;
-      let start = key === "poles" && marks[0].kind.endsWith("Off") ? 0 : null;
+      let start = null;
       const spans = [];
       for (const { m, kind } of [...marks, { m: course.m, kind: key + "Off" }]) {
         if (kind.endsWith("On")) start ??= m;
@@ -339,11 +329,6 @@ export function mountTimeline(form, race, route, saved, board) {
         .map(([kind, label]) => `<button type="button" data-add="${kind}">${symbol(kind)} ${label}</button>`)
         .join("") + '<button type="button" data-ravito>Ravito ↗</button>';
     actionChoices();
-    f.fuel.disabled = !Object.values(foods).some((food) => quantity(kit, food));
-    f.layers.disabled =
-      !(kit.insulated || kit.jacket || kit.fleece || kit.gloves) ||
-      events.some((e) => /^(jacket|fleece|gloves|insulated)/.test(e.kind));
-    for (const field of [f.fuel, f.layers]) field.closest("label").hidden = field.disabled;
     summary();
   }
 
@@ -395,7 +380,7 @@ export function mountTimeline(form, race, route, saved, board) {
     seek(sectors[index].start);
     center();
   }
-  station.oninput = automatic.oninput = summary;
+  station.oninput = summary;
   let drag;
   const graph = q(".tl-profile");
   graph.addEventListener("pointerdown", (e) => {

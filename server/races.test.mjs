@@ -103,7 +103,7 @@ test("strategy is equal even for different profiles, tie preserved after finish"
   assert.equal(last.phase, "finished");
   assert.equal(last.me.state.m, 10702);
   assert.ok(last.me.state.aid < last.me.state.summit);
-  assert.ok(last.me.state.stop > 0);
+  assert.equal(last.me.state.stop, 0); // Full flasks need no refill.
   assert.equal(last.me.state.pace, plan.descent);
   assert.equal(last.rows[0].time, last.rows[1].time);
   assert.equal(last.rows[1].rank, 1);
@@ -392,7 +392,7 @@ test("private stock by reference survives timed instructions, live decisions and
   const save = (events) =>
     send("prepare", 1, {
       revision: 0,
-      plan: { ...plan, kit, drink: 0, fuel: 0, gloves: true, timeline: { efforts, events } },
+      plan: { ...plan, kit, gloves: true, timeline: { efforts, events } },
     });
   const gel = { m: 0, kind: "food-maurten-gel-160" };
   for (const kind of ["eat", "food-clif-bar-chocolate-chip", "portion", gel.kind])

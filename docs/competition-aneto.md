@@ -5,7 +5,7 @@
 1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Sélectionner la boucle de l’Aneto ou le Pico de Paderna, le départ en heure locale, la météo simulée et le mode de jeu. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
 2. Créer la compétition et copier le lien privé. La course existe sans dossard. L’organisateur peut rester spectateur.
 3. Chaque participant ouvre la même page, consulte le tracé, les altitudes, le point d’eau et la météo. Il choisit un pseudo et compose son sac avec les flasques, les gels, la veste et les bâtons.
-4. Dans **Ma stratégie**, régler l’effort par secteur, la nutrition, l’hydratation et le remplissage. **Rejoindre la course** attribue un dossard. La préparation reste modifiable avant le départ.
+4. Dans **Ma stratégie**, régler l’effort par secteur et placer les actions sur la feuille de route. **Rejoindre la course** attribue un dossard. La préparation reste modifiable avant le départ.
 5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec moins de deux inscrits, la course est annulée.
 6. Modifier l’effort, boire, prendre un gel, changer de couche ou modifier la consigne au ravito. Le repère R désigne le ravitaillement virtuel. Les cercles numérotés suivent les dossards. Le classement indique l’écart en distance puis en temps à l’arrivée. Les temps de passage sont comptés depuis le départ.
 
@@ -27,8 +27,8 @@ Le serveur place les limites de secteur sur le sommet et les principales rupture
 
 1. Sélectionner un secteur sur le profil et régler son intensité de 30 à 95 %. En course, une modification manuelle reste active jusqu’au prochain secteur.
 2. Déplacer le curseur ou saisir une distance en kilomètres, puis choisir une action. Sélectionner une prise dans la feuille de route pour la déplacer. La croix la supprime.
-3. Vérifier les stocks et choisir de refaire le plein ou de passer le ravito. Chaque prise utilise un gel ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
-4. Si une consigne concerne l’eau, les gels ou la veste, elle remplace l’automatisme associé sur toute la boucle. Les autres automatismes restent réglables. Les bâtons se rangent dans les passages techniques et ressortent lorsque le terrain le permet si la consigne est toujours active.
+3. Vérifier les stocks et choisir de refaire le plein ou de passer le ravito. Chaque prise utilise une portion de la référence choisie ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
+4. Programmer les prises, les changements de vêtements et la sortie des bâtons ou décider en direct. Les prises planifiées et manuelles puisent dans le même stock. Sans consigne, le coureur garde ses réserves, ses vêtements de départ et ses bâtons rangés. Les bâtons se rangent dans les passages techniques et ressortent lorsque le terrain le permet si la consigne est toujours active.
 5. Les actions suivent la distance parcourue, même si le jeu est fermé. Le prochain repère reste visible en direct. Les réglages individuels restent privés jusqu’à l’arrivée où le bilan compare les intensités.
 
 ## Reprendre ses entraînements

@@ -132,14 +132,11 @@ struct Plan {
     rest: bool,
     poles: bool,
     jacket: bool,
-    fuel: u8,
     climb: u8,
     descent: u8,
     refill: bool,
     #[serde(default)]
     finish: u8,
-    drink: Option<u32>,
-    layers: Option<bool>,
 }
 fn catalogue() -> &'static Catalogue {
     static CATALOGUE: std::sync::OnceLock<Catalogue> = std::sync::OnceLock::new();
@@ -340,7 +337,7 @@ impl Runner {
                     source: Source::Scenario(id),
                 }
             },
-            plan_g_h: Some(plan.fuel.into()),
+            plan_g_h: None,
             ghost: true,
             ..Setup::default()
         };
@@ -357,16 +354,11 @@ impl Runner {
                 item.portion.form = form;
             }
         }
-        run.drink_interval_s = plan.drink.map(|n| n * 60);
-        run.manual_layers = plan.layers == Some(false);
-        if let Some(timeline) = &plan.timeline {
-            // If the first instruction is to put poles away, start with them out.
-            run.planned_poles = timeline
-                .events
-                .iter()
-                .find(|e| matches!(e.kind, Kind::PolesOn | Kind::PolesOff))
-                .map(|e| e.kind == Kind::PolesOff);
-        }
+        // Race decisions come only from distance markers and live commands.
+        // None would enable the solo simulator's drink and pole policies.
+        run.drink_interval_s = Some(0);
+        run.manual_layers = true;
+        run.planned_poles = Some(false);
         run.start(true, [0., 0., route.pts[0].h]);
         run.rt.control.set_intensity(plan.climb);
         let mut runner = Self {
@@ -534,7 +526,7 @@ impl Runner {
             }
             "refill" | "cup" | "rest" | "banana" => return Err("Ravitaillement déjà passé."),
             "drink" => {
-                s.drink_by_hand(0.1)?;
+                s.drink_sip()?;
             }
             "portion" => {
                 s.eat_by_hand(d.value as usize)?;
@@ -686,7 +678,7 @@ fn every_catalogue_choice_reaches_the_race_engine() {
     for a in &cat.articles {
         let layer = a.vetement.as_ref().map(|v| v.couche.as_str());
         let plan:Plan=serde_json::from_value(json!({
-            "kit":[{"id":a.id,"qty":1}], "flasks":1,"gels":0, "fuel":0, "climb":60, "descent":60,
+            "kit":[{"id":a.id,"qty":1}], "flasks":1,"gels":0, "climb":60, "descent":60,
             "refill":false,"poles":false, "jacket":layer==Some("externe"),"fleece":layer==Some("intermediaire"),
             "insulated":layer==Some("isolante")
         })).unwrap();

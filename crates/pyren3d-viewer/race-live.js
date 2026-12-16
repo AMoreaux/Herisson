@@ -61,7 +61,7 @@ function controls() {
  <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
  <div class="tv-presets"><button data-pace-set="50">Économiser</button><button data-pace-set="68">Relancer</button><button data-pace-set="85">Attaquer</button></div>
  <div class="tv-actions">
- <button data-race-act="drink">Boire</button>
+ <button data-race-act="drink">Boire une gorgée</button>
  ${[...Object.keys(foods), ...Object.keys(equipment)].map((k) => `<button data-race-act="${k}" hidden></button>`).join("")}</div>
  <p data-shortage aria-live="polite" hidden></p>
  <details data-live-station><summary>Ravito</summary><div class="tv-actions">

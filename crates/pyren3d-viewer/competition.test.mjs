@@ -11,7 +11,7 @@ test("an invitation opens the lightweight race on desktop and phone", () => {
   }
 });
 
-test("race plans exclude client-supplied athletic attributes", () => {
+test("race plans exclude client-supplied athletic attributes and automatic policies", () => {
   const values = new Map(
     Object.entries({
       name: "Aran",
@@ -45,9 +45,6 @@ test("race plans exclude client-supplied athletic attributes", () => {
     lamp: false,
     fleece: false,
     gloves: false,
-    fuel: 25,
-    drink: 15,
-    layers: true,
     finish: 0,
     poles: true,
     jacket: false,

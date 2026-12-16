@@ -41,7 +41,6 @@ export function kitFields(kit) {
     fleece: slots.has("intermediaire"),
     insulated: slots.has("isolante"),
     poles: slots.has("batons"),
-    hybrid: true,
   };
 }
 function volumes(bag) {

@@ -34,12 +34,9 @@ const initial = {
   cup: false,
   rest: false,
   banana: false,
-  fuel: 50,
   poles: false,
   jacket: true,
-  refill: true,
-  drink: 15,
-  layers: true,
+  refill: false,
   finish: 0,
   climb: 62,
   descent: 68,
@@ -97,7 +94,6 @@ export function buildPlan(data) {
   for (const [k, v] of Object.entries(initial))
     p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k) ?? 0);
   if (data.has("kit")) Object.assign(p, kitFields(JSON.parse(data.get("kit"))));
-  if (data.has("bars")) p.hybrid = true;
   return p;
 }
 function number(key, label, n, min, max) {
@@ -173,6 +169,7 @@ function preparation(r, rematch) {
  <div data-strategy hidden>
  <button type="button" class="an-link" data-prev>${icon("arrow-left")} Modifier mon sac</button>
  <p data-supplies>${supplies(p)}</p>
+ <p>Programme tes actions sur le parcours ou décide en direct. Une gorgée consomme jusqu’à 150 ml.</p>
  <div data-timeline></div>
  <fieldset data-station><legend>Ravito · ${km(course.aid)}</legend>
  ${checkbox("refill", "Plein · 20 s par contenant à compléter", p.refill)}
@@ -180,12 +177,6 @@ function preparation(r, rematch) {
  ${course.banana ? checkbox("banana", "Manger une banane · 20 g de glucides · 30 s", p.banana) : ""}
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
- <details class="tl-auto"><summary>Consignes automatiques</summary>
- <p>Les prises automatiques et les repères puisent dans le même stock. Une gorgée utilise jusqu’à 150 ml. Un repère de vêtement désactive les changements automatiques.</p>
- <label>Nutrition automatique<select name="fuel">${[0, 25, 50, 60].map((g) => `<option value="${g}" ${p.fuel === g ? "selected" : ""}>${g ? g + " g de glucides / h" : "À la demande"}</option>`).join("")}</select></label>
- <label>Boire selon les pertes<select name="drink">${[0, 10, 15, 20].map((n) => `<option value="${n}" ${n === p.drink ? "selected" : ""}>${n ? "Toutes les " + n + " minutes" : "À la demande"}</option>`).join("")}</select></label>
- ${checkbox("layers", "Adapter les vêtements à la météo", p.layers)}</details>
- <p>Ces consignes restent actives si tu fermes le jeu. Tu peux les modifier jusqu’au départ.</p>
  <div class="tl-confirm"><button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
  ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo et tes temps. Résultats disponibles 30 jours.</p>"}
  </div></form>`;

@@ -1061,16 +1061,10 @@
 .tl-pages {
   display: none;
 }
-.tl-auto summary,
 [data-live-station] summary {
   font-weight: 700;
   padding: 14px 0;
   cursor: pointer;
-}
-.tl-auto summary {
-  font-size: 13px;
-  color: #23546e;
-  padding: 4px 0;
 }
 .tl-stop .an-check {
   font-size: 13px;

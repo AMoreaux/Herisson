@@ -87,6 +87,47 @@ test("a timeline is bound to the official sectors, kit, checkpoint and stock", a
   await attempt({ efforts, events: drinks }, { flasks: 1, refill: true });
 });
 
+test("an empty strategy preserves stock and gear until a live decision, even in rain", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  // An old client may still send time-based policies. These cannot re-enable them.
+  const bag = {
+    ...plan,
+    hybrid: true,
+    layers: true,
+    fleece: true,
+    gloves: true,
+    refill: false,
+    timeline: { efforts, events: [] },
+  };
+  const { id } = await store.request({ ...create, plan: bag }, "a");
+  await store.request({ id, op: "join", name: "Ben", plan: bag }, "b");
+  const read = async (sec, uid = "a") => {
+    now = create.start + 1000 * sec;
+    return (await store.request({ op: "read", id }, uid)).me.state;
+  };
+  const untouched = (s) => {
+    assert.deepEqual([s.drunk, s.eaten, s.water, s.food], [0, 0, 1000, 6]);
+    assert.deepEqual([s.wearing, s.fleece, s.gloves, s.poles], [false, false, false, false]);
+  };
+  const storm = await read(2100);
+  assert.ok(storm.weather.rain);
+  untouched(storm);
+  const act = async (action, revision) =>
+    (await store.request({ op: "act", id, action, revision }, "a")).me.state;
+  assert.equal((await act("drink", 0)).water, 850);
+  await read(2101);
+  assert.equal((await act("eat", 1)).food, 5);
+  await read(2102);
+  await act("jacket", 2);
+  assert.equal((await read(2180)).wearing, true);
+  const finish = await read(43200);
+  assert.deepEqual([finish.drunk, finish.eaten, finish.stop], [150, 25, 0]);
+  assert.equal(finish.wearing, true);
+  untouched(await read(43200, "b"));
+});
+
 test("distance events run once, survive a restart and coexist with live decisions", async (t) => {
   let now = 0;
   const dir = mkdtempSync(join(tmpdir(), "timeline-"));
@@ -97,7 +138,7 @@ test("distance events run once, survive a restart and coexist with live decision
     rmSync(dir, { recursive: true, force: true });
   });
   const { id, me } = await store.request(create, "a");
-  assert.deepEqual([me.plan.drink, me.plan.fuel, me.plan.layers], [0, 0, false]);
+  assert.deepEqual(me.plan.timeline, plan.timeline);
   await store.request({ id, op: "join", name: "Ben", plan: { ...plan, refill: false } }, "b");
   async function at(sec) {
     now = create.start + sec * 1000;
@@ -144,14 +185,7 @@ test("race stock is checked per food, layer and checkpoint by the server", async
   for (const kind of ["bar", "puree", "glovesOn", "lampOff", "fleeceOn"]) {
     await assert.rejects(createWith({}, [{ kind, m: 2 }]), /sac/);
   }
-  for (const options of [
-    { bars: -1 },
-    { purees: 1.5 },
-    { cup: "on" },
-    { lamp: 1 },
-    { rest: 60 },
-    { hybrid: 0 },
-  ])
+  for (const options of [{ bars: -1 }, { purees: 1.5 }, { cup: "on" }, { lamp: 1 }, { rest: 60 }])
     await assert.rejects(createWith(options));
   await assert.rejects(
     createWith(
@@ -168,8 +202,7 @@ test("race stock is checked per food, layer and checkpoint by the server", async
     { m: 0, kind: "drink" },
     { m: 20, kind: "bar" },
   ]);
-  assert.equal(split.me.plan.drink, 15);
-  assert.equal(split.me.plan.fuel, 50);
+  for (const key of ["drink", "fuel", "layers", "hybrid"]) assert.ok(!(key in split.me.plan));
 });
 
 test("wearables, food and station choices use private stock, seconds and live overrides", async (t) => {

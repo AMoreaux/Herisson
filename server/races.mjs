@@ -65,8 +65,7 @@ function darkHours(start) {
   return dark;
 }
 function plan(p, route = "aneto") {
-  check(p && [0, 25, 50, 60].includes(p.fuel));
-  check(p.drink === undefined || [0, 10, 15, 20].includes(p.drink));
+  check(p && typeof p === "object");
   if (p.kit !== undefined) {
     const issue = kitIssue(p.kit);
     check(!issue, issue);
@@ -74,12 +73,9 @@ function plan(p, route = "aneto") {
   }
   const result = {
     ...(p.kit ? { kit: p.kit, insulated: p.insulated } : {}),
-    drink: p.drink ?? 15,
-    layers: flag(p.layers ?? true),
     finish: p.finish == null || p.finish === 0 ? 0 : range(p.finish, 30, 95),
     flasks: range(p.flasks, 1, 4),
     gels: range(p.gels, 0, 14),
-    fuel: p.fuel,
     poles: flag(p.poles),
     jacket: flag(p.jacket),
     refill: flag(p.refill),
@@ -87,7 +83,7 @@ function plan(p, route = "aneto") {
     descent: 0,
   };
   for (const k of ["bars", "purees"]) if (p[k] !== undefined) result[k] = range(p[k], 0, 14);
-  for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest", "hybrid"])
+  for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest"])
     if (p[k] !== undefined) result[k] = flag(p[k]);
   check(!result.banana || courses[route].banana, "Pas de banane à ce ravito.");
   if (p.timeline === undefined) {
@@ -108,12 +104,6 @@ function plan(p, route = "aneto") {
   result.climb = validated[0].pace;
   result.descent = validated.find((e) => e.m === course.summit)?.pace ?? validated.at(-1).pace;
   result.finish = 0;
-  // Legacy plans replaced an automatic policy on the first distance marker.
-  if (!result.hybrid) {
-    if (events.some((e) => e.kind === "drink")) result.drink = 0;
-    if (events.some((e) => foods[e.kind])) result.fuel = 0;
-  }
-  if (events.some((e) => /^(jacket|fleece|gloves|insulated)/.test(e.kind))) result.layers = false;
   return result;
 }
 function skillLevel(level) {
