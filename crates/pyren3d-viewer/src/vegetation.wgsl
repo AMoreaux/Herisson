@@ -12,7 +12,7 @@
 // hillshade on the elements.
 
 struct VegDraw {
-    // x kind (0 tree, 1 snag, 2 block, 3 clast, 4 névé, 5 impostor),
+    // x kind (0 tree, 1 snag, 2 block, 3 clast, 4 névé, 5 impostor, 6 tuft),
     // y band, z threshold count, w crown sway gain (0 off, 1 calm, more
     // in the wind, US-30).
     info: vec4<f32>,
@@ -163,6 +163,13 @@ fn vs_veg(in: VegIn) -> VegOut {
             off = off + vec3<f32>(dir.x, 0.0, dir.y) * bend;
         }
         n = vec3<f32>(c * n.x - s * n.z, n.y, s * n.x + c * n.z);
+        if kind == 6 && veg.info.w > 0.5 {
+            // Fixed roots. Neighbouring tufts move together as gusts pass.
+            let wind = frame.wind.xy;
+            let phase = frame.params.x*2.6-dot(base.xz,vec2<f32>(0.6,0.44));
+            let sway = vec2<f32>(0.13,0.04)*sin(phase)+0.025*wind*(1.0+0.35*sin(phase));
+            off += vec3<f32>(sway.x,0.0,sway.y)*size*max(in.position.y,0.0);
+        }
         if (kind >= 2) {
             // Stones and slabs follow the slope.
             off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
@@ -179,6 +186,9 @@ fn vs_veg(in: VegIn) -> VegOut {
     out.normal = n;
     out.fade = vec2<f32>(select(1.0, fade_in, band > 0), fade_out);
     out.local = vec4<f32>(in.position.x, in.position.y, model, in.part);
+    if kind == 6 {
+        out.local = vec4<f32>(base.xz,in.position.y,size);
+    }
     return out;
 }
 
@@ -271,12 +281,45 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
     let dist = distance(in.world, frame.camera_pos.xyz);
     if cretes() {
-        let tint = mix(vec3<f32>(0.011,0.016,0.046),vec3<f32>(0.026,0.12,0.115),daylight());
-        let shade = select(tint, vec3<f32>(0.054,0.047,0.082),kind > 0 && kind < 5);
-        let warm = mix(vec3<f32>(0.45,0.21,0.28),vec3<f32>(1.0,0.98,0.78),daylight());
-        let plane = smoothstep(0.22,0.28,ndl);
-        let beam = frame.sun_light.r * sun_visibility(in.world,n,sun);
-        let painted = (shade + color*warm*(0.14+0.86*plane*beam))*(1.0-0.24*frame.pad1.w);
+        let day = daylight();
+        let beam = frame.sun_light.r * ridge_visibility(in.world,n,sun);
+        let plane = 0.6*smoothstep(0.06,0.25,ndl)+0.4*max(ndl,0.0);
+        let warm = mix(vec3<f32>(0.6,0.34,0.3),vec3<f32>(1.0,0.97,0.83),day);
+        var painted = color*(0.48+1.05*plane*beam)*warm;
+        if kind == 6 {
+            let foot = in.local.xy;
+            // Keep the entire clump out of lakes, the guide, snow and scree.
+            if frame.lake.w > 0.0 {
+                let uv = (foot-frame.lake.xy)*frame.lake.z;
+                let mask = textureLoad(lake_mask,vec2<i32>(uv*vec2<f32>(textureDimensions(lake_mask))),0).rg;
+                if mask.r > 0.0 || mask.g > 0.18 { discard; }
+            }
+            if frame.cover.z > 0.0 {
+                let uv = (foot-frame.cover.xy)*frame.cover.z;
+                let land = textureLoad(land_cover,vec2<i32>(uv*vec2<f32>(textureDimensions(land_cover))),0);
+                if any(land.gba>vec3<f32>(0.5)) { discard; }
+            }
+            if in.world.y > frame.atmosphere.z-30.0 { discard; }
+            let top = smoothstep(0.0,0.75,in.local.z);
+            let tint = mix(vec3<f32>(0.18,0.32,0.067),vec3<f32>(0.53,0.57,0.14),smoothstep(0.17,0.34,in.local.w));
+            painted = mix(vec3<f32>(0.041,0.095,0.05),tint,0.27+0.73*top)*warm*(0.43+0.74*beam);
+        } else if kind == 0 || kind == 5 {
+            // Alternating whorls on the simpler pine meshes give way to the
+            // silhouette at distance. Keep trunks and hardwoods distinct.
+            let whorl = fract(in.local.y*5.0+in.local.z*0.16+0.42*in.local.x);
+            let pine = in.local.z < 6.0 && (kind == 5 || in.local.w > 0.5);
+            let tiers = select(1.0,0.88+0.24*smoothstep(0.2,0.7,whorl),pine);
+            let tips = smoothstep(0.12,0.91,in.local.y);
+            let green = mix(vec3<f32>(0.013,0.034,0.048),vec3<f32>(0.024,0.121,0.098),tips);
+            let variation = fract(in.local.z*0.618);
+            let needles = mix(vec3<f32>(0.80,0.84,1.0),vec3<f32>(1.32,1.12,0.65),variation);
+            let tint = mix(vec3<f32>(0.33,0.39,0.57),vec3<f32>(1.0),day);
+            painted = green*tint*needles + color*warm*(0.32+plane*beam*1.72);
+            painted *= mix(1.0,tiers,1.0-smoothstep(80.0,250.0,dist));
+        } else if kind == 4 {
+            painted = mix(vec3<f32>(0.25,0.30,0.43),warm,0.2+0.8*plane*beam);
+        }
+        painted *= 1.0-0.24*frame.pad1.w;
         let frost = smoothstep(-55.0,65.0,in.world.y-frame.atmosphere.z)*smoothstep(0.35,0.92,n.y);
         let faded = ridge_haze(ridge_tone(mix(painted,vec3<f32>(0.39,0.46,0.56),frost)),dist);
         return vec4<f32>(mix(faded,ridge_sky(-view_dir),fog_amount(in.world)),1.0);

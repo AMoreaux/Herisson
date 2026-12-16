@@ -72,6 +72,7 @@ struct FrameUniforms {
     /// (0 none, 1 rain, 2 snow), z particle count, w particle fade.
     weather: [f32; 4],
     atmosphere: [f32; 4],
+    cover: [f32; 4],
     /// x, y wind toward east and north (m/s), z fall speed (m/s), w the
     /// visibility's extinction σ (Koschmieder, m⁻¹, US-35).
     wind: [f32; 4],
@@ -142,6 +143,8 @@ pub struct Gpu {
     pub wet: f32,
     /// Blend between the illustrated ground view and the atlas.
     pub atlas: f32,
+    land_cover: Option<wgpu::Texture>,
+    pub cover: [f32; 4],
     lake_mask: wgpu::Texture,
     lake_origin: Option<[f64; 2]>,
     lake_visible: bool,
@@ -240,16 +243,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                 count: None,
             },
-            wgpu::BindGroupLayoutEntry {
-                binding: 3,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
+            sampled_map(3),
+            sampled_map(4),
         ],
     });
     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -275,7 +270,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    let bind_group = frame_bind_group(&device, &bind_layout, &uniform, &shadow, &lake_mask);
+    let bind_group = frame_bind_group(&device, &bind_layout, &uniform, &shadow, &lake_mask, None);
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("frame"),
         bind_group_layouts: &[Some(&bind_layout)],
@@ -485,6 +480,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         ),
         wet: 0.0,
         atlas: 0.0,
+        land_cover: None,
+        cover: [0.; 4],
         wind: [0.0; 4],
         lake_mask,
         lake_origin: None,
@@ -494,12 +491,26 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     })
 }
 
+fn sampled_map(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
 fn frame_bind_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     uniform: &wgpu::Buffer,
     shadow: &ShadowMap,
     lake_mask: &wgpu::Texture,
+    land_cover: Option<&wgpu::Texture>,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("frame"),
@@ -521,6 +532,14 @@ fn frame_bind_group(
                 binding: 3,
                 resource: wgpu::BindingResource::TextureView(
                     &lake_mask.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(
+                    &land_cover
+                        .unwrap_or(lake_mask)
+                        .create_view(&Default::default()),
                 ),
             },
         ],
@@ -675,12 +694,62 @@ impl Gpu {
             return;
         }
         self.shadow.set_quality(&self.device, quality);
+        self.rebind_frame();
+    }
+
+    /// The OSM extract and projection stay fixed for the viewer's lifetime.
+    /// Upload once on demand, independent of the terrain LOD and camera.
+    pub fn ensure_land_cover(
+        &mut self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+        areas: &pyren3d_terrain::OsmAreas,
+    ) {
+        if self.land_cover.is_some() {
+            return;
+        }
+        const SIDE: usize = 1024;
+        let origin = [layout.origin_x, layout.origin_y];
+        let grid = areas.rasterize(origin, layout.root_size_m / SIDE as f64, SIDE, SIDE);
+        let pixels: Vec<_> = grid
+            .bits
+            .into_iter()
+            .map(crate::illustration::land_cover)
+            .collect();
+        self.land_cover = Some(self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("illustrated-land-cover"),
+                size: wgpu::Extent3d {
+                    width: SIDE as u32,
+                    height: SIDE as u32,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            bytemuck::cast_slice(&pixels),
+        ));
+        self.cover[..3].copy_from_slice(&[
+            origin[0] as f32,
+            origin[1] as f32,
+            layout.root_size_m.recip() as f32,
+        ]);
+        self.rebind_frame();
+    }
+
+    fn rebind_frame(&mut self) {
         self.bind_group = frame_bind_group(
             &self.device,
             &self.bind_layout,
             &self.uniform,
             &self.shadow,
             &self.lake_mask,
+            self.land_cover.as_ref(),
         );
     }
 
@@ -874,6 +943,7 @@ impl Gpu {
             veg: self.understory,
             weather: self.weather,
             atmosphere: self.atmosphere,
+            cover: self.cover,
             wind: self.wind,
             lake: self
                 .lake_origin

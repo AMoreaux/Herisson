@@ -1140,6 +1140,11 @@ impl App {
         if self.presented && self.discover.planning {
             return;
         }
+        if crate::ortho::illustrated() {
+            if let Some(areas) = self.trail_state.areas.as_deref() {
+                self.gpu.ensure_land_cover(&self.layout, areas);
+            }
+        }
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         let [east, _, north] = self.trail.feet;

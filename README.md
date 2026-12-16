@@ -12,7 +12,9 @@ For a fixed comparison at La Renclusa, use `?style=cretes&sun=midi&meteo=pluie#c
 
 Select a route and choose **Courir en liberté** for a free run from the planner in flight mode. Use the arrow keys to move, Shift to run, drag to orbit, R to return to flight. **Commandes** restores the full HUD. **Préparer** keeps the standard simulation workflow. Reduced motion skips the animated descent.
 
-The illustrated renderer skips orthophoto requests and rock noise. It reuses the terrain shadow map when direct light and the quality setting allow it, except in the full atlas view. It paints the nearby path into the local lake texture and uses the existing ribbon for distant guidance. The atlas image is only requested by this planner style. To regenerate it after a DEM change, run from the root with both height sources installed:
+Crêtes uses the existing OpenStreetMap extract for forest, scree, rock and glacier masks. On first use it rasterizes the areas into a 1024 × 1024 RGBA texture (4 MiB). Material colours and snow vary over the unchanged DEM. Moving cloud shadows use the same wind and cloud pattern as the sky. Reduced motion stops cloud drift and grass sway.
+
+Grass in Trail is one instanced draw within 16 m. It takes the remaining vegetation budget and drops out on the lowest relief setting or from vegetation degradation tier 2. Try `?style=cretes&sun=matin&meteo=vent-fort#course` for moving light. The illustrated renderer skips orthophoto requests and procedural rock bump mapping. It reuses the terrain shadow map when direct light and the quality setting allow it, except in the full atlas view. It paints the nearby path into the local lake texture and uses the existing ribbon for distant guidance. The atlas image is only requested by this planner style. To regenerate it after a DEM change, run from the root with both height sources installed:
 
 ```sh
 node tools/course-relief.mjs data/tiles/maladeta --atlas | magick ppm:- -resize 2560 -quality 85 crates/pyren3d-viewer/assets/atlas.webp
