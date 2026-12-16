@@ -178,8 +178,8 @@ export function createLive(opts, r) {
  <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>
  <div class="tv-run">${done ? finish(r, clock, phone) : r.me ? controls() : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
  <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div></div>
+ ${r.me && !done ? alertsMarkup() : ""}
  <section class="tv-news"><h3>Fil de course</h3><div data-news></div></section>
- ${r.me && !done && !phone ? alertsMarkup() : ""}
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
   q(".tv-stage").prepend(map);
   root.append(network);
@@ -193,7 +193,7 @@ export function createLive(opts, r) {
     q(".tv-rail").scrollTop = 0;
   };
   pane("run");
-  wireAlerts(root, r, notify, signal);
+  wireAlerts(root, r, notify, signal, phone);
   root.addEventListener(
     "input",
     (e) => {

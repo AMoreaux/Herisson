@@ -16,8 +16,7 @@ export class BibDenied extends RaceError {
 
 // A QR code and the resulting device credential are never interchangeable.
 // Only their digests live in the private, versioned race journal.
-function mobileOwner(room, token, scan, now) {
-  const hash = digest(token);
+function mobileOwner(room, hash, scan, now) {
   const player = room.players.find((p) => p.phone?.hash === hash);
   if (!player || player.phone.pending !== scan || player.phone.until <= now) throw new BibDenied();
   return player.owner;
@@ -246,7 +245,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       stream: !phone && journal.realtime ? "aneto:" + shared.id + (own ? ":" + key : "") : undefined,
     };
   }
-  async function handle(body, uid, verified, owner, retry = 0, claimed, phone) {
+  async function handle(body, uid, verified, owner, retry = 0, claimed, phone, testAlert = false) {
     const now = clock();
     check(body && typeof body === "object");
     const { op } = body;
@@ -264,7 +263,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     let credential;
     let room,
       version = 0;
-    let dirty = op !== "read";
+    let dirty = op !== "read" || testAlert;
     if (op === "create") {
       check(["strategie", "realiste"].includes(body.mode));
       check(
@@ -277,11 +276,14 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
       check(row, "Compétition inconnue ou expirée.");
       ({ room, version = 0 } = row);
-      if (phone) owner = mobileOwner(room, phone, op === "scan", now);
+      if (phone) owner = mobileOwner(room, digest(phone), op === "scan", now);
+      // A scheduled notification belongs to a specific pairing. Never let a
+      // replacement phone inherit the old endpoint, even with a cached frame.
+      if (owner?.startsWith("phone:")) owner = mobileOwner(room, owner.slice(6), false, now);
       const cached = row.frame?.shared;
       if (
         !claimed &&
-        op === "read" &&
+        !dirty &&
         cached?.phase === "live" &&
         cached.version === version &&
         now >= cached.now &&
@@ -294,6 +296,11 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     const before = now < room.start;
     const elapsed = Math.max(0, Math.floor((now - room.start) / 1000));
     let me = room.players.find((p) => p.owner === key);
+    if (testAlert) {
+      check(me, "Dossard actif requis.");
+      check(!me.nextAlertTest || now >= me.nextAlertTest, "Attends 30 s avant un autre test.");
+      me.nextAlertTest = now + 30000;
+    }
     if (op === "create" || op === "join") {
       check(before, "Les inscriptions sont closes.");
       check(!me, "Tu as déjà un dossard.");
@@ -428,7 +435,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       if (!(await journal.save(room, version, frame))) {
         if (claimed) return; // a newer decision already published its own frame
         check(retry < 4, "Course très sollicitée. Réessaie.");
-        return handle(body, uid, verified, owner, retry + 1, claimed, phone);
+        return handle(body, uid, verified, owner, retry + 1, claimed, phone, testAlert);
       }
     }
     if (claimed) return dirty ? undefined : frame;
@@ -478,6 +485,10 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     },
     forPhone(body, token) {
       return enqueue(body?.id, () => handle(body, null, null, null, 0, null, token));
+    },
+    reserveAlertTest(id, uid, phone) {
+      // Use the journal's version check to limit tests across server instances.
+      return enqueue(id, () => handle({ op: "read", id }, uid, null, null, 0, null, phone, true));
     },
     readForOwner(id, owner) {
       return enqueue(id, () => handle({ op: "read", id }, null, null, owner));

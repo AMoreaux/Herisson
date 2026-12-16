@@ -87,14 +87,16 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
       sql(`
     set role anon;
     set request.headers='{"x-aneto-secret":"${secret}"}';
-    select public.aneto_live(${literal(op)},${literal(JSON.stringify(p))}::jsonb);
+    select public.${op.startsWith("live_") ? "aneto_live" : "aneto_exchange"}(${literal(op)},${literal(JSON.stringify(p))}::jsonb);
   `) || "null",
     );
   assert.throws(() => sql("set role anon;select public.aneto_live('live_claim','{}')"), /Access denied/);
   const start = Date.now() - 400000;
   let now = start - 20000;
+  const notifications = [];
   const service = production({ secret, vapid: { privateKey: "unused", publicKey: "unused" } }, rpc, {
     clock: () => now,
+    send: async (_, data) => notifications.push(JSON.parse(data)),
     identify: async (a) => a,
   });
   const http = createServer(service.handle).listen(0, "127.0.0.1");
@@ -171,11 +173,11 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     rpc("live_publish", { frames: [before] });
     assert.equal(rpc("live_load", { id, read: true }).frame.shared.version, 3);
     const code = (await call(1, { id, op: "pair" })).credential.token;
-    const onPhone = async (token, op) =>
+    const onPhone = async (token, op, fields = {}) =>
       fetch(url, {
         method: "POST",
         headers: { authorization: "Dossard " + token, "content-type": "application/json" },
-        body: JSON.stringify({ id, op }),
+        body: JSON.stringify({ id, op, ...fields }),
       });
     const paired = await onPhone(code, "scan");
     assert.equal(paired.status, 200);
@@ -185,14 +187,62 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     assert.equal(view.me.state.pace, 82);
     assert.equal(view.stream, undefined);
     assert.equal(visible(1, stream).at(-1).me.phoneUntil, start + 43200000);
+    const subscription = {
+      endpoint: "https://fcm.googleapis.com/fcm/send/testing",
+      keys: { auth: "a".repeat(22), p256dh: "b".repeat(87) },
+    };
+    const subscribe = (level) => onPhone(device, "alerts", { level, subscription });
+    const dispatch = async () => {
+      const result = await fetch(url, { method: "POST", headers: { "x-aneto-tick": tickKey } });
+      assert.equal(result.status, 204);
+    };
+    assert.equal((await onPhone(code, "push-key")).status, 401);
+    assert.equal((await onPhone(device, "push-key")).status, 200);
+    assert.equal((await onPhone(device, "alerts", { level: "invalid", subscription })).status, 400);
+    const test = await onPhone(device, "test-alert", { subscription });
+    assert.equal(test.status, 200);
+    const cookie = test.headers.get("set-cookie");
+    assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/);
+    const resume = (room) =>
+      fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Dossard appareil",
+          cookie: cookie.split(";")[0],
+        },
+        body: JSON.stringify({ id: room, op: "read" }),
+      });
+    assert.equal((await resume(id)).status, 200);
+    assert.equal((await resume("e".repeat(32))).status, 401);
+    assert.equal((await onPhone(device, "test-alert", { subscription })).status, 400);
+    assert.equal(sql("select count(*) from aneto_private.follows"), "0");
+    assert.equal((await subscribe("key")).status, 200);
+    await dispatch();
+    assert.deepEqual(
+      notifications.map((n) => n.key),
+      ["test", "go"],
+    );
+    assert.ok(notifications.every((n) => n.id === id && n.mobile));
+    assert.equal((await subscribe("off")).status, 200);
+    assert.equal(sql("select count(*) from aneto_private.follows"), "0");
+    assert.equal((await subscribe("all")).status, 200);
     const sent = sql("select payload from realtime.messages");
+    const privateData =
+      sql("select row_to_json(f) from aneto_private.follows f") + JSON.stringify(notifications);
     const journal = JSON.stringify(rpc("live_load", { id, read: true }));
     for (const token of [code, device]) {
       assert.ok(!sent.includes(token));
+      assert.ok(!privateData.includes(token));
       assert.ok(!journal.includes(token));
     }
     await call(1, { id, op: "unpair" });
     assert.equal((await onPhone(device, "read")).status, 401);
+    assert.equal((await resume(id)).status, 401);
+    assert.equal((await subscribe("all")).status, 401);
+    await dispatch();
+    assert.equal(notifications.length, 2);
+    assert.equal(sql("select count(*) from aneto_private.follows"), "0");
     now += 43200000;
     await tick();
     assert.equal(visible(1, stream).at(-1).refresh, true);

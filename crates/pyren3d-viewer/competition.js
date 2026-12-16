@@ -162,7 +162,7 @@ function content(r, phone) {
   const waiting = r.phase === "waiting";
   return `${r.phase === "cancelled" ? "<h2>Départ annulé</h2><p>Il fallait au moins deux inscrits au départ.</p>" : ""}
  ${waiting ? `<h2>Avant le départ</h2><div class="an-time" data-timer></div><p data-ready></p>` : ""}
- ${r.me && waiting && !phone ? alertsMarkup() : ""}
+ ${r.me && waiting ? alertsMarkup() : ""}
  ${waiting && !phone ? '<button class="hm-primary" data-share>Copier le lien d’invitation ' + icon("share") + '</button><input data-url readonly hidden aria-label="Lien d’invitation">' : ""}
  ${phone ? "<p>Tu pilotes uniquement ton dossard sur cette course.</p>" : r.me && waiting ? phoneButton() : ""}
  ${waiting && r.me ? `<details class="an-edit"><summary>Modifier ma préparation · ${mass(r.me.plan)}</summary><form data-op="prepare">${planFields(r.me.plan)}<button class="hm-primary">Enregistrer mon plan</button></form></details>` : ""}
@@ -257,7 +257,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
       view = key;
       body.innerHTML = content(r, phone);
       if (!r) return;
-      wireAlerts(root, r, notify, abort.signal);
+      wireAlerts(root, r, notify, abort.signal, phone);
       if (q(".an-edit")) q(".an-edit").dataset.revision = r.me.revision;
       q("[data-mode]").textContent = "· " + modes[r.mode];
       q("[data-start]").textContent = "Départ · " + fmt.format(r.start);

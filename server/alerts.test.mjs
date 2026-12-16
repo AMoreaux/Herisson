@@ -41,7 +41,8 @@ test("private alerts are opt-in, deduplicated and stop after disabling", async (
   await service.tick();
   assert.equal(sent.length, 1);
   assert.match(sent[0].text, /Ravito/);
-  assert.deepEqual(Object.keys(sent[0]), ["id", "text"]);
+  assert.deepEqual(Object.keys(sent[0]), ["id", "text", "key", "mobile"]);
+  assert.equal(sent[0].mobile, false);
   await handle("off");
   r.me.state.status = "finished";
   await service.tick();
@@ -69,5 +70,22 @@ test("fatigue, weather and overtakes require detailed alerts", () => {
   assert.deepEqual(
     alertsDue(r, "all").map(([k]) => k),
     ["aid", "rain", "tired", "pass11"],
+  );
+});
+
+test("silent never sends, and the summit is only announced during the transition", () => {
+  const r = race();
+  assert.deepEqual(alertsDue(r, "off"), []);
+  Object.assign(r.me.state, { m: 5100, summit: 3550 });
+  assert.deepEqual(
+    alertsDue(r, "key").map(([k]) => k),
+    ["summit"],
+  );
+  r.me.state.time += 120;
+  assert.deepEqual(alertsDue(r, "key"), []);
+  r.me.state.m = 9800;
+  assert.deepEqual(
+    alertsDue(r, "key").map(([k]) => k),
+    ["last"],
   );
 });

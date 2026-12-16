@@ -18,7 +18,7 @@ async function exchange(id, op, authorization, signal) {
     method: "POST",
     cache: "no-store",
     redirect: "error",
-    credentials: "omit",
+    credentials: authorization === "Dossard appareil" ? "same-origin" : "omit",
     headers: { "Content-Type": "application/json", Authorization: authorization },
     body: JSON.stringify({ id, op }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
@@ -63,7 +63,7 @@ export function pairingDialog(id, read, accept, signal) {
         connected = true;
         hint.textContent = "Téléphone associé. Tu peux piloter ton dossard depuis les deux écrans.";
         status.textContent =
-          "Accès limité à cette course, pendant 24 h maximum. Garde l’onglet ouvert sur ton téléphone.";
+          "Accès limité à cette course, pendant 24 h maximum. Active les alertes sur ton téléphone pour rouvrir le dossard.";
         action.textContent = "Déconnecter le téléphone";
         action.hidden = false;
       }
@@ -133,7 +133,7 @@ export function pairingDialog(id, read, accept, signal) {
 }
 
 // A dedicated entrance with no Supabase session and no navigation to account
-// screens. The replacement token stays in this tab, never in the address bar.
+// screens. Only opting in to mobile alerts or installation enables cookie resume.
 export async function openBib({ id, code }, competition) {
   const root = document.getElementById("home");
   const key = "aneto.phone." + id;
@@ -151,6 +151,9 @@ export async function openBib({ id, code }, competition) {
     dispose?.();
     try {
       sessionStorage.removeItem(key);
+      localStorage.removeItem("aneto.alerts.phone." + id);
+      if (document.cookie.split("; ").includes("anetoLast=" + id))
+        document.cookie = "anetoLast=; Max-Age=0; Secure; SameSite=Strict; Path=/";
     } catch {}
     abort.abort();
     message(reason);
@@ -167,13 +170,15 @@ export async function openBib({ id, code }, competition) {
       credential = result.credential;
       try {
         sessionStorage.setItem(key, JSON.stringify(credential));
+        localStorage.removeItem("aneto.alerts.phone." + id);
       } catch {}
     } else {
-      credential = JSON.parse(sessionStorage.getItem(key));
+      try {
+        credential = JSON.parse(sessionStorage.getItem(key));
+      } catch {}
     }
-    if (!credential?.token) return stop("Scanne un nouveau QR code depuis ton ordinateur.");
     const { routes, grid } = await fetch("assets/home-routes.json").then((res) => res.json());
-    const authorization = "Dossard " + credential.token;
+    const authorization = credential?.token ? "Dossard " + credential.token : "Dossard appareil";
     root.innerHTML = '<main class="aneto"></main><div role="status"></div>';
     let toast;
     const notify = (text) => {
@@ -207,4 +212,31 @@ export async function openBib({ id, code }, competition) {
   } catch (error) {
     message(error.message || "Impossible d’ouvrir le dossard. Scanne un nouveau QR code.");
   }
+}
+
+// Installed iOS apps can have a separate cookie jar. A fresh, unredeemed
+// QR link also works on older iPhones and on an already installed app.
+export function offerMobilePairing(root) {
+  const panel = document.createElement("details");
+  panel.className = "an-alert";
+  panel.innerHTML = `<summary>Ouvrir mon dossard sans e-mail</summary>
+    <p>Sur ton ordinateur, déconnecte l’ancien téléphone si nécessaire. Avec l’appareil photo, copie le lien du nouveau QR sans l’ouvrir, puis colle-le ici.</p>
+    <input type="password" aria-label="Lien du QR personnel" autocomplete="off" placeholder="Lien du QR personnel">
+    <button type="button">Ouvrir mon dossard</button><p role="alert"></p>`;
+  root.querySelector(".entry-main")?.append(panel);
+  panel.querySelector("button").onclick = () => {
+    const input = panel.querySelector("input");
+    const link = input.value.trim();
+    input.value = "";
+    try {
+      const url = new URL(link);
+      const bib = bibRoute(url.hash);
+      if (url.origin === location.origin && url.pathname === "/" && bib?.code) {
+        history.replaceState(null, "", "/" + url.hash);
+        location.reload();
+        return;
+      }
+    } catch {}
+    panel.querySelector("p[role=alert]").textContent = "Utilise un QR personnel de Pyrénées 3D.";
+  };
 }
