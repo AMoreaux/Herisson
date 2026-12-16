@@ -758,7 +758,12 @@ impl Draft {
                 None
             }
         };
-        let sweat_temp = match parse_number(&self.sweat_temp) {
+        // Without a rate there are no reference conditions to validate or save.
+        let sweat_temp = match parse_number(if self.sweat_rate.trim().is_empty() {
+            ""
+        } else {
+            &self.sweat_temp
+        }) {
             Ok(None) => None,
             Ok(Some(t)) if in_range(t, SWEAT_TEMP_C) => Some(t),
             _ => {
@@ -1307,6 +1312,7 @@ pub(crate) mod tests {
         assert_eq!(d.validate(true).unwrap().sweat_ref_temp_c, Some(-5.0));
         // No rate: the conditions are not kept.
         d.set(Field::SweatRate, "");
+        d.set(Field::SweatTemp, "99");
         let p = d.validate(true).unwrap();
         assert_eq!((p.sweat_ref_temp_c, p.sweat_ref_zone), (None, None));
     }

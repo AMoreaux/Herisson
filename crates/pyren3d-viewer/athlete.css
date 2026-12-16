@@ -211,10 +211,11 @@
 .runner-step span { margin: 0 auto 0 4px; flex: 1; color: var(--mist); font-size: 12px; }
 .runner :is(#pf-coros,#pf-strava,.runner-extra) { padding: 18px 0; border-bottom: var(--line); }
 .runner-skill-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.runner-extra-grid { margin-top: 20px; }
-.runner-extra-grid, .runner-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 3vw; }
+.runner-extra-grid, .runner-columns { display: grid; gap: 20px 3vw; }
+.runner-extra-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr); margin-top: 20px; }
+.runner-columns:not(.runner-metrics) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .runner-columns h3 { font-size: 16px; }
-.runner-columns section > p, .runner-columns details {
+.runner-columns :is(section, #pf-sweat-conditions) > p, .runner-columns details {
   margin: 6px 0 12px;
   color: var(--mist);
   font-size: 12px;
@@ -222,7 +223,7 @@
 }
 .runner-columns details p { margin: 6px 0 0; }
 .runner-columns section > :last-child { margin-bottom: 0; }
-.runner-columns :is(.pf-field,.pf-d,.runner-stock,.runner-szone) {
+.runner-columns :is(.pf-field,.pf-d,.runner-szone) {
   display: flex;
   align-items: center;
   gap: 4px 8px;
@@ -240,19 +241,18 @@
 .runner-columns .pf-input { font-size: 16px; }
 .runner-columns #pf-sweat { width: 64px; }
 .runner-columns .pf-input::placeholder { color: var(--mist); font-weight: 400; }
-.runner-columns .pf-seg { display: flex; margin-bottom: 12px; }
-#home .runner-columns .pf-opt { flex: 1; justify-content: center; min-height: 32px; }
-.runner-szone .pf-seg { margin: 0; }
+.runner-columns details summary { cursor: pointer; color: #ffba90; }
+.runner-szone select { max-width: 100%; }
 .runner-columns .pf-dk { flex: 1; order: -2; }
-.runner-columns .pf-dv, .runner-stock strong { font-size: 15px; font-weight: 600; }
+.runner-columns .pf-dv { font-size: 15px; font-weight: 600; }
 .runner-columns .pf-dn { font-size: 12px; order: -1; }
 .runner-columns section > h3 + p { min-height: 2.9em; }
-#home .runner-columns .pf-link { min-height: 32px; }
-@media (max-width: 1280px) {
+@media (max-width: 960px) {
   .runner-extra-grid { grid-template-columns: minmax(0, 1fr); }
+  .runner-metrics section > h3 + p { min-height: auto; }
 }
 @media (max-width: 630px) {
-  .runner-columns { grid-template-columns: minmax(0, 1fr); }
+  .runner-columns:not(.runner-metrics) { grid-template-columns: minmax(0, 1fr); }
   .runner-columns section > h3 + p { min-height: auto; }
 }
 .runner .pf-foot { margin-top: 8px; border: none; }

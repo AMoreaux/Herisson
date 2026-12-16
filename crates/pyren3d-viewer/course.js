@@ -230,6 +230,17 @@ export function compareForecast(current, saved) {
   ].join(" · ");
 }
 
+export function reserveControl(athlete, reserve) {
+  if (!athlete) return "";
+  const choices = [["low", "Faible"], ["normal", "Normale"], ["high", "Élevée"]];
+  if (athlete.carb_stock_g != null) choices.push(["", fmt(athlete.carb_stock_g) + " g"]);
+  const selected = reserve ?? (athlete.carb_stock_g != null ? "" : athlete.carbs ?? "normal");
+  return `<h3>Réserve de glucides au départ</h3>
+    <div class="rc-tabs" role="group" aria-label="Réserve de glucides au départ">${choices.map(([key, label]) => choice("reserve:" + key, label, selected === key)).join("")}</div>
+    <p>Cette réserve détermine quand tu devras te ravitailler. Ton choix vaut pour cette course uniquement.</p>
+    <h3>Vivres dans le sac</h3>`;
+}
+
 function planner(root, inventory, exit, featured) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
@@ -269,6 +280,7 @@ function planner(root, inventory, exit, featured) {
   let estimate = {},
     speed = 10,
     intensity = 65,
+    reserve,
     askStops = false,
     hasProfile = !!profile().profile,
     previousWeather = "";
@@ -507,7 +519,8 @@ function planner(root, inventory, exit, featured) {
       : "Ravitaillement nécessaire selon le modèle.";
   }
   function foodPanel(t) {
-    return `<div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
+    return `${reserveControl(profile().profile, reserve)}
+      <div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
       <p>${fmt((t.carbs * 3600) / Math.max(1, estimate.seconds ?? route.seconds))} g/h en répartissant les vivres sur la durée estimée de ${duration(estimate.seconds ?? route.seconds)}.</p>
       ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
       <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
@@ -690,6 +703,7 @@ function planner(root, inventory, exit, featured) {
             bag: inventory.bag,
             gear: inventory.gear,
             personal: selectedAdjustments(),
+            reserve,
             intensity,
           })
         : ask("forecast-next");
@@ -773,6 +787,7 @@ function planner(root, inventory, exit, featured) {
     const t = totals(inventory);
     if (step && route)
       estimate = ask("estimate", {
+        reserve,
         intensity,
         index: route.index,
         key: route.key,
@@ -876,6 +891,10 @@ function planner(root, inventory, exit, featured) {
         return showChrono(projection);
       case "profile":
         return window.pyren3dProfilOpen();
+      case "reserve":
+        reserve = val || undefined;
+        render();
+        return find('[data-do="reserve:' + val + '"]')?.focus({ preventScroll: true });
       case "kit": {
         const added = completePack(inventory, val === "mountain");
         if (!added) return error("Vérifie la capacité du sac et les articles disponibles.");
@@ -974,6 +993,7 @@ function planner(root, inventory, exit, featured) {
           version: inventory.version,
           speed,
           personal: selectedAdjustments(),
+          reserve,
           intensity,
           ask: askStops,
           forecastSeconds: projection?.arrived ? projection.seconds : null,
@@ -1115,7 +1135,10 @@ function planner(root, inventory, exit, featured) {
         window.pyren3dWaterInfo &&
         JSON.parse(window.pyren3dWaterInfo() || "{}").loaded)
     ) {
-      if (prev !== signature) baseline = undefined;
+      if (prev !== signature) {
+        baseline = undefined;
+        reserve = undefined;
+      }
       if (prev !== signature || samples !== observed) enabled.clear();
       timings = latest;
       observed = samples;

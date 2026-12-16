@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compareForecast, completePack, filterPanel, totals, matches, steepMismatch, courseAdjustments } from "./course.js";
+import { reserveControl, compareForecast, completePack, filterPanel, totals, matches, steepMismatch, courseAdjustments } from "./course.js";
 import { distances } from "./course-map.js";
 
 test("steep routes check both tools and preserve unrestricted personal gear", () => {
@@ -92,4 +92,17 @@ test("comparing forecasts keeps the signs of time, water and reserve differences
   const saved = {seconds:3600, water:1, energy:70};
   assert.equal(compareForecast(saved), "");
   assert.match(compareForecast({seconds:3480,water:1.25,energy:64},saved), /-2 min.*[+]0,25 L.*-6 pts/);
+});
+
+test("starting reserves are selected for one race and leave the profile unchanged", () => {
+  const athlete = { carbs: "low", carb_stock_g: 610 };
+  const selected = (runner, choice) =>
+    reserveControl(runner, choice).match(/data-do="reserve:([a-z]*)" aria-pressed="true"/)?.[1];
+  assert.equal(reserveControl(null), "");
+  assert.equal(selected({}), "normal");
+  assert.equal(selected({ carbs: "low" }), "low");
+  assert.equal(selected(athlete), "");
+  assert.equal(selected(athlete, "high"), "high");
+  assert.equal(selected(athlete), "");
+  assert.deepEqual(athlete, { carbs: "low", carb_stock_g: 610 });
 });

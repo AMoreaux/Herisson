@@ -212,6 +212,10 @@ fn profile_changed(s: &State) -> bool {
     if draft.stock.trim().is_empty() {
         draft.advanced = false;
     }
+    if draft.sweat_rate.trim().is_empty() {
+        draft.sweat_temp.clear();
+        draft.sweat_zone = None;
+    }
     draft != baseline || s.consent_checked || !s.link_choices.is_empty()
 }
 
@@ -709,6 +713,13 @@ fn refresh_live() {
             } else {
                 let _ = el.set_attribute("hidden", "");
             }
+        }
+    }
+    if let Some(el) = element("pf-sweat-conditions") {
+        if st(|s| s.draft.sweat_rate.trim().is_empty()) {
+            let _ = el.set_attribute("hidden", "");
+        } else {
+            let _ = el.remove_attribute("hidden");
         }
     }
     if let Some(el) = element("pf-stock-value") {
@@ -1313,6 +1324,27 @@ pub fn wire(document: &web_sys::Document) {
             action(&name, button.get_attribute("data-v"));
         });
         listen(&host, "input", |event: Event| {
+            if let Some(select) = event
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::HtmlSelectElement>().ok())
+                .filter(|s| s.id() == "pf-szone")
+            {
+                let zone = select
+                    .value()
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|z| (1..=5).contains(z));
+                st(|s| {
+                    let default = pyren3d_terrain::physio::params::Params::v1()
+                        .hydratation
+                        .zone_reference_defaut;
+                    s.draft.sweat_zone = zone.filter(|&z| {
+                        z != default || active_of(s).is_some_and(|p| p.sweat_ref_zone == Some(z))
+                    });
+                    s.message = None;
+                });
+                return;
+            }
             let Some(input) = event
                 .target()
                 .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())

@@ -316,12 +316,10 @@ fn estimates(draft: &Draft, altitude_m: Option<f64>, inline: bool) -> String {
                 &format_pace_min_km(up.v),
                 up.gait.label(),
             ));
-            let reserve = complete
-                .as_ref()
-                .map_or(dash.to_string(), |_| format_duration_hm(e.reserve_s(f, at)));
-            if inline {
-                rows.push_str(&row("Avant le ravitaillement", &reserve, ""));
-            } else {
+            if !inline {
+                let reserve = complete
+                    .as_ref()
+                    .map_or(dash.to_string(), |_| format_duration_hm(e.reserve_s(f, at)));
                 rows.push_str(&row("Réserve en zone 2", &reserve, "calculée"));
             }
         }
@@ -335,9 +333,6 @@ fn estimates(draft: &Draft, altitude_m: Option<f64>, inline: bool) -> String {
         }
     }
     if inline {
-        if vo2.is_some() && complete.is_none() {
-            rows.push_str("<p>Complète ta fiche pour estimer ton autonomie.</p>");
-        }
         rows.push_str("</section>");
         return rows;
     }
@@ -490,60 +485,9 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         left.push_str("</div>");
     }
     let measurements = std::mem::take(&mut left);
-    let carbs: String = Carbs::ALL
-        .iter()
-        .map(|c| seg(*c == d.carbs, c.key(), c.label(), "carbs"))
-        .collect();
-    let stock = super::profile::parse_number(&d.stock)
-        .ok()
-        .flatten()
-        .filter(|_| d.advanced)
-        .unwrap_or_else(|| d.carbs.preset_g(p));
-    if inline {
-        let action = if d.advanced {
-            "Revenir au préréglage"
-        } else {
-            "Personnaliser"
-        };
-        left.push_str(&format!(
-            r#"<section><h3>Nutrition</h3><p>Ta réserve de glucides au départ détermine ton autonomie en course.</p>
-            <div class="pf-seg" role="radiogroup" aria-label="Réserve de glucides au départ">{carbs}</div>
-            <div class="runner-stock"><span>Glycogène</span><strong id="pf-stock-value">{stock:.0} g</strong></div>
-            <button type="button" class="pf-link" data-pf="advanced" aria-expanded="{adv}">{action}</button>"#,
-            adv = d.advanced,
-        ));
-    } else {
-        left.push_str(&format!(
-            r#"<div class="pf-field"><span class="pf-label" id="pf-carbs-title">Disponibilité en glucides au départ</span><div class="pf-seg" role="radiogroup" aria-labelledby="pf-carbs-title">{carbs}</div><p class="pf-stock">Stock de départ : <span id="pf-stock-value">{stock:.0} g</span> · <button type="button" class="pf-link" data-pf="advanced" aria-expanded="{adv}">Avancé ›</button> <span class="pf-badge is-hyp">Hypothèse</span></p></div>"#,
-            adv = d.advanced,
-        ));
-    }
-    if d.advanced {
-        left.push_str(&field_markup(
-            Field::Stock,
-            if inline {
-                "Stock personnalisé"
-            } else {
-                "Stock de glycogène au départ"
-            },
-            "g",
-            &d.stock,
-            e,
-            None,
-            None,
-            &format!("{:.0}", d.carbs.preset_g(p)),
-            None,
-        ));
-    }
-    if inline {
-        left.push_str(r#"</section><section><h3>Sudation</h3><p>Le jeu ajuste tes pertes en eau selon la chaleur et ton effort.</p>"#);
-        left.push_str(&sweat_fields(d, e, true));
-        left.push_str("</section>");
-    } else {
-        left.push_str(&sweat_markup(d, e));
-    }
     let foot = foot_markup(v);
     if inline {
+        let sweat = sweat_fields(d, e, true);
         let derived = sheet_estimates(d, v.altitude_m);
         let sliders = super::athlete_ui::sliders(d.aptitudes);
         return format!(
@@ -564,15 +508,46 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
           <section id="pf-strava" aria-label="Importer depuis Strava" hidden></section>
           <section id="pf-coros" aria-label="Importer depuis COROS" hidden></section>
           <section class="runner-extra" aria-labelledby="runner-extra-title">
-            <h2 id="runner-extra-title">Nutrition, sudation et estimations</h2>
+            <h2 id="runner-extra-title">Sudation et estimations</h2>
             <div class="runner-extra-grid">
-              <div class="runner-columns runner-metrics">{left}</div>
+              <div class="runner-columns runner-metrics">
+                <section><h3>Transpiration</h3>
+                <p>Le jeu estime tes pertes en eau selon la chaleur et ton effort. Sans mesure, laisse le taux sur Auto.</p>
+                {sweat}</section>
+              </div>
               <div class="runner-columns" id="pf-derived" aria-live="polite">{derived}</div>
             </div>
           </section>
           {foot}"#
         );
     }
+    let carbs: String = Carbs::ALL
+        .iter()
+        .map(|c| seg(*c == d.carbs, c.key(), c.label(), "carbs"))
+        .collect();
+    let stock = super::profile::parse_number(&d.stock)
+        .ok()
+        .flatten()
+        .filter(|_| d.advanced)
+        .unwrap_or_else(|| d.carbs.preset_g(p));
+    left.push_str(&format!(
+            r#"<div class="pf-field"><span class="pf-label" id="pf-carbs-title">Disponibilité en glucides au départ</span><div class="pf-seg" role="radiogroup" aria-labelledby="pf-carbs-title">{carbs}</div><p class="pf-stock">Stock de départ : <span id="pf-stock-value">{stock:.0} g</span> · <button type="button" class="pf-link" data-pf="advanced" aria-expanded="{adv}">Avancé ›</button> <span class="pf-badge is-hyp">Hypothèse</span></p></div>"#,
+            adv = d.advanced,
+        ));
+    if d.advanced {
+        left.push_str(&field_markup(
+            Field::Stock,
+            "Stock de glycogène au départ",
+            "g",
+            &d.stock,
+            e,
+            None,
+            None,
+            &format!("{:.0}", d.carbs.preset_g(p)),
+            None,
+        ));
+    }
+    left.push_str(&sweat_markup(d, e));
     let saved = serde_json::json!(d.efficiency.checked());
     let calibration = format!(
         r#"<input type="hidden" id="pf-efficiency" value='{saved}'><div id="pf-calibration"></div>"#
@@ -604,7 +579,7 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
     html.push_str(&field_markup(
         Field::SweatRate,
         if inline {
-            "Taux de sudation"
+            "Taux mesuré"
         } else {
             "Taux de sueur (facultatif)"
         },
@@ -613,22 +588,22 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
         e,
         None,
         None,
-        if inline { "1,0" } else { "1,0 · à mesurer" },
+        if inline { "Auto" } else { "1,0 · à mesurer" },
         None,
     ));
-    let rate_set = super::profile::parse_number(&d.sweat_rate)
-        .ok()
-        .flatten()
-        .is_some();
-    let status = if rate_set {
-        "Mesuré : sueur = taux × facteurs (température, intensité), égaux à 1 dans ces conditions."
-    } else {
-        "Vide : 1,0\u{202f}L/h · à mesurer (milieu de la plage publiée 0,5–2,0\u{202f}L/h)."
-    };
+    if inline {
+        let hidden = if d.sweat_rate.trim().is_empty() {
+            " hidden"
+        } else {
+            ""
+        };
+        html.push_str(&format!(r#"<div id="pf-sweat-conditions"{hidden}>
+            <p>Reprends la température et la zone cardiaque moyenne de la sortie où tu as mesuré ce taux. Elles servent de référence pour les autres sorties.</p>"#));
+    }
     html.push_str(&field_markup(
         Field::SweatTemp,
         if inline {
-            "Température ressentie"
+            "Température ressentie lors du test"
         } else {
             "Mesuré à (température ressentie)"
         },
@@ -640,6 +615,39 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
         "20",
         None,
     ));
+    if inline {
+        let reference = d
+            .sweat_zone
+            .unwrap_or(Params::v1().hydratation.zone_reference_defaut);
+        let options: String = ["Très facile", "Facile", "Modéré", "Intense", "Maximal"]
+            .iter()
+            .enumerate()
+            .map(|(i, label)| {
+                let z = i + 1;
+                let selected = if z == usize::from(reference) {
+                    " selected"
+                } else {
+                    ""
+                };
+                format!(r#"<option value="{z}"{selected}>Z{z} · {label}</option>"#)
+            })
+            .collect();
+        html.push_str(&format!(
+            r#"<label class="runner-szone">Effort pendant le test<select id="pf-szone">{options}</select></label>
+            </div>
+            <details><summary>Comment mesurer mon taux ?</summary><p>Pèse-toi avant et après une heure d’effort. Ajoute les litres bus aux kilos perdus. Par exemple, 0,5 kg perdu et 0,3 L bu donnent 0,8 L/h.</p></details>"#
+        ));
+        return html;
+    }
+    let rate_set = super::profile::parse_number(&d.sweat_rate)
+        .ok()
+        .flatten()
+        .is_some();
+    let status = if rate_set {
+        "Mesuré : sueur = taux × facteurs (température, intensité), égaux à 1 dans ces conditions."
+    } else {
+        "Vide : 1,0\u{202f}L/h · à mesurer (milieu de la plage publiée 0,5–2,0\u{202f}L/h)."
+    };
     let zones: String = (1..=5u8)
         .map(|z| {
             format!(
@@ -648,14 +656,6 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
             )
         })
         .collect();
-    if inline {
-        html.push_str(&format!(
-            r#"<div class="runner-szone"><span id="pf-szone-title">Zone de mesure</span><div class="pf-seg" role="radiogroup" aria-labelledby="pf-szone-title">{zones}</div></div>
-            <p>Par défaut, le jeu utilise 1,0 L/h à 20 °C en Z2. Indique les conditions de mesure avec ton taux.</p>
-            <details><summary>Comment mesurer mon taux ?</summary><p>Sur une heure d’effort, soustrais ton poids final de ton poids de départ en kg, puis ajoute le volume bu en litres.</p></details>"#
-        ));
-        return html;
-    }
     html.push_str(&format!(
         r#"<div class="pf-field"><span class="pf-label" id="pf-szone-title">Intensité de la mesure (zone de FC, Z2 par défaut)</span><div class="pf-seg is-small" role="radiogroup" aria-labelledby="pf-szone-title">{zones}</div><p class="pf-stock" id="pf-sweat-status">{status} <span class="pf-badge is-hyp">Hypothèse</span></p><p class="pf-dnote">{aide}</p></div>"#,
         aide = esc(super::hydratation_ui::AIDE_PESEE),
@@ -832,9 +832,7 @@ mod tests {
             assert!(html.contains(&format!(r#"<small id="pf-hint-{key}">{hint}</small>"#)));
             assert!(html.contains(&format!(r#"aria-describedby="pf-hint-{key}""#)));
         }
-        assert!(
-            html.contains(r#"<h2 id="runner-extra-title">Nutrition, sudation et estimations</h2>"#)
-        );
+        assert!(html.contains(r#"<h2 id="runner-extra-title">Sudation et estimations</h2>"#));
         for absent in [
             "pf-calibration",
             "pf-efficiency",
@@ -851,16 +849,14 @@ mod tests {
     }
 
     #[test]
-    fn sheet_estimates_follow_carbs_without_repeating_the_heart_bands() {
+    fn sheet_keeps_departure_reserves_out_of_the_profile() {
         let mut d = draft();
         let html = sheet_markup(&view(&d, Role::Visitor));
         for label in [
-            "Nutrition",
             "Sudation",
             "Effort en zone 2",
             "VO₂max en altitude",
             "pf-sweat-temp",
-            "pf-stock-value",
         ] {
             assert!(html.contains(label), "{label}");
         }
@@ -868,12 +864,29 @@ mod tests {
         assert!(html.contains(r#"<section class="runner-extra""#));
         let base = sheet_estimates(&d, Some(1850.0));
         assert!(!base.contains("pf-zones"));
-        assert!(base.contains("Avant le ravitaillement") && base.contains("Position actuelle"));
+        assert!(!base.contains("Avant le ravitaillement") && base.contains("Position actuelle"));
         d.carbs = Carbs::Low;
-        assert_ne!(base, sheet_estimates(&d, Some(1850.0)));
+        assert_eq!(base, sheet_estimates(&d, Some(1850.0)));
         d.advanced = true;
         d.stock = "650".into();
-        assert!(sheet_markup(&view(&d, Role::Visitor)).contains("Stock personnalisé"));
+        let html = sheet_markup(&view(&d, Role::Visitor));
+        for removed in ["Nutrition", "pf-stock", r#"data-pf="carbs""#, "Glycogène"] {
+            assert!(!html.contains(removed));
+        }
+    }
+
+    #[test]
+    fn sweat_reference_requires_a_measurement_and_describes_effort() {
+        let mut d = draft();
+        let html = sheet_markup(&view(&d, Role::Visitor));
+        assert!(html.contains(r#"placeholder="Auto""#));
+        assert!(html.contains(r#"id="pf-sweat-conditions" hidden"#));
+        assert!(html.contains(r#"<option value="2" selected>Z2 · Facile"#));
+        d.sweat_rate = "0,8".into();
+        d.sweat_zone = Some(3);
+        let html = sheet_markup(&view(&d, Role::Visitor));
+        assert!(html.contains(r#"id="pf-sweat-conditions">"#));
+        assert!(html.contains(r#"<option value="3" selected>Z3 · Modéré"#));
     }
 
     #[test]
