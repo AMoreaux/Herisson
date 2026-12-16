@@ -936,12 +936,9 @@ fn apply_activity(link: Option<String>, automatic: bool) {
         for key in ["climb", "descent", "endurance"] {
             if let Some(level) = selected(key)
                 .and_then(|v| v.parse::<u8>().ok())
-                .filter(|n| (1..=5).contains(n))
+                .filter(|&n| n <= 100)
             {
-                s.draft.aptitudes.set(
-                    key,
-                    pyren3d_terrain::physio::aptitudes::from_level(level.into()),
-                );
+                s.draft.aptitudes.set(key, level);
                 fields.push(key.to_string());
             }
         }

@@ -1,7 +1,6 @@
 import { accountToken } from "./access.js";
-// Sports providers return the original five levels. Keep their verified
-// values intact for race entry and show them on the athlete card scale.
-export const skillScore = (level) => (level - 1) * 25;
+// Verified race levels and older imports use the profile storage scale.
+export const skillScore = (level) => Math.round((level - 1) * 25);
 
 export function sportButtons() {
   return `<div class="sport-links" role="group" aria-label="Connecter mes activités">

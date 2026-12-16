@@ -51,12 +51,18 @@ export function selectActivityRow(row, old, service, fields) {
 // The second highest lap peak is not the athlete's configured maximum.
 // This also protects existing links that previously synced that estimate.
 export function activityValues(data, service) {
-  if (service !== "coros") return data;
-  return {
-    ...data,
-    peak: data.rows.find((row) => row.key === "hrmax")?.value,
-    rows: data.rows.filter((row) => row.key !== "hrmax"),
-  };
+  const rows = data.rows.flatMap((row) => {
+    if (service === "coros" && row.key === "hrmax") return [];
+    if (!["climb", "descent", "endurance"].includes(row.key)) return [row];
+    const legacy = row.score === undefined;
+    if (legacy && (!Number.isInteger(row.value) || row.value < 1 || row.value > 5)) return [];
+    const value = legacy ? skillScore(row.value) : row.score;
+    if (!Number.isInteger(value) || value < 0 || value > 100) return [];
+    return [{ ...row, value, unit: "/100" }];
+  });
+  const result = { ...data, rows };
+  if (service === "coros") result.peak = data.rows.find((row) => row.key === "hrmax")?.value;
+  return result;
 }
 
 function showPreview(host) {
@@ -66,7 +72,7 @@ function showPreview(host) {
     '<div class="co-head"><span>Donnée</span><span>Ma fiche</span><span>' +
     brand() +
     '</span></div><div class="co-list"></div>' +
-    '<p class="co-help">Les aptitudes sont estimées par paliers de 25 points et ajustables au point près. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes. Les champs choisis ici ne seront plus actualisés par Strava.</p>' +
+    '<p class="co-help">Les aptitudes sont estimées sur 100 et ajustables au point près. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes. Les champs choisis ici ne seront plus actualisés par Strava.</p>' +
     '<div class="co-bottom"><span>Vous pourrez vérifier le brouillon avant de l’enregistrer.</span><button type="button" class="pf-primary" data-pf="activity-apply"></button></div>';
   host.querySelector(".co-top button").onclick = () => {
     preview = null;
@@ -88,7 +94,7 @@ function showPreview(host) {
   }
   if (provider === "strava")
     host.querySelector(".co-help").textContent =
-      "Powered by Strava · Estimations sur des séquences de 5, 10 ou 15 min et au moins 60 m de dénivelé net. Un champ choisi ici ne sera plus actualisé par COROS.";
+      "Powered by Strava · Montée et descente estimées sur 100 à partir de séquences de 5, 10 ou 15 min et au moins 60 m de dénivelé net. Un champ choisi ici ne sera plus actualisé par COROS.";
   if (!rows.length && provider === "strava") {
     host.querySelector(".co-head").remove();
     host.querySelector(".co-help").textContent =
@@ -134,12 +140,10 @@ function showPreview(host) {
     const oldHR = row.key === "threshold" && old && !old.includes(":");
     if (row.key === "threshold" && !oldHR)
       label.querySelector("small").textContent = "Allure estimée par COROS";
-    const skill = row.unit === "/5";
-    const unit = oldHR ? "bpm" : skill ? "/100" : row.unit;
+    const unit = oldHR ? "bpm" : row.unit;
     label.querySelector(".co-old").textContent = old ? old + " " + unit : "Non saisi";
-    label.querySelector("b").textContent = skill
-      ? skillScore(row.value) + " /100"
-      : (typeof row.value === "number" ? fmt(row.value) : row.value) + " " + row.unit;
+    label.querySelector("b").textContent =
+      (typeof row.value === "number" ? fmt(row.value) : row.value) + " " + row.unit;
     host.querySelector(".co-list").append(label);
   }
   update();

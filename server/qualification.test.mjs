@@ -78,3 +78,16 @@ test("missing link, provider failures and forged data all fail closed", async (t
   const race = await store.request(body, "a", qualify({ count: 4, rows }, "strava").scores);
   assert.doesNotMatch(JSON.stringify(race), /ticket|vo2|ability/);
 });
+
+test("fine scores survive qualification, invalid scores cannot fall back to a coarser level", () => {
+  const qualifyScore = (score) => qualify({
+    count: 3,
+    rows: rows.map((r) => r.key === "climb" ? { ...r, score } : r),
+  }, "strava");
+  for (let score = 0; score <= 100; score++) {
+    const { eligible, scores } = qualifyScore(score);
+    assert.equal(eligible, true);
+    assert.equal(Math.round((scores.climb - 1) * 25), score);
+  }
+  for (const bad of [null, 50.1, 101, -1, "60"]) assert.equal(qualifyScore(bad).eligible, false);
+});

@@ -121,10 +121,10 @@ impl Plan {
 #[derive(Deserialize, PartialEq, Clone)]
 struct Ability {
     vo2: f64,
-    climb: u8,
-    descent: u8,
-    technique: u8,
-    endurance: u8,
+    climb: f64,
+    descent: f64,
+    technique: f64,
+    endurance: f64,
 }
 #[derive(Deserialize, PartialEq, Clone)]
 struct Entry {
@@ -166,10 +166,10 @@ impl Runner {
         .unwrap();
         if let Some(a) = &entry.ability {
             profile.vo2max = a.vo2;
-            profile.aptitudes.climb = from_level(a.climb.into());
-            profile.aptitudes.descent = from_level(a.descent.into());
-            profile.aptitudes.technique = from_level(a.technique.into());
-            profile.aptitudes.endurance = from_level(a.endurance.into());
+            profile.aptitudes.climb = from_level(a.climb);
+            profile.aptitudes.descent = from_level(a.descent);
+            profile.aptitudes.technique = from_level(a.technique);
+            profile.aptitudes.endurance = from_level(a.endurance);
         }
         let plan = &entry.plan;
         let mut gear = MaterielSac::default();

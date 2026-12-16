@@ -19,7 +19,7 @@
 
 Depuis **Athlète → Mes activités**, lier [Strava](strava.md) ou [COROS](coros.md). Un import ponctuel COROS ne crée pas de liaison durable. Dans **Réaliste**, choisir **Vérifier Strava** ou **Vérifier COROS**. La lecture se fait uniquement sur demande. Le service choisi doit fournir au moins trois courses exploitables sur 90 jours et permettre d’estimer séparément la montée, la descente et l’endurance. Trois sorties sur le plat peuvent donc être insuffisantes.
 
-La technique reste commune à 50/100. La VO₂max est celle de COROS lorsqu’elle est fournie, ou une base commune de 50. Vérifier les notes et accepter leur utilisation pour cette course. Le serveur crée une autorisation à usage unique, liée au compte et à la connexion sportive. Elle expire après 15 minutes. Un redémarrage du serveur local annule les vérifications en attente. L’inscription vérifie de nouveau la liaison. Les notes proviennent des fonctions sportives, jamais du formulaire. La fiche athlète reste intacte.
+La montée, la descente et l’endurance suivent le [même calcul au point près](coros.md#calcul-des-aptitudes-sur-100) que la fiche athlète. La technique reste commune à 50/100. La VO₂max est celle de COROS lorsqu’elle est fournie, ou une base commune de 50. Vérifier les notes et accepter leur utilisation pour cette course. Le serveur crée une autorisation à usage unique, liée au compte et à la connexion sportive. Elle expire après 15 minutes. Un redémarrage du serveur local annule les vérifications en attente. L’inscription vérifie de nouveau la liaison. Les notes proviennent des fonctions sportives, jamais du formulaire. La fiche athlète reste intacte.
 
 ## Suivre la course
 

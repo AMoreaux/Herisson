@@ -117,6 +117,17 @@ test("realistic profiles are opt-in, private and affect the finish", async (t) =
   assert.ok(rows[0].time < rows[1].time);
   assert.equal(rows[1].status, "finished");
 });
+test("verified ratings one point apart affect the race with identical tactics", async (t) => {
+  const { send, at } = await race(t, "realiste");
+  const join = (i, climb) =>
+    send("join", i, { name: "Runner " + i, plan, consent: true }, { ...ability, climb });
+  await assert.rejects(join(2, 4.01), /invalides/);
+  await join(2, 4.04);
+  at(43200);
+  const { rows } = await send("read", 1);
+  assert.equal(rows[0].name, "Runner 2");
+  assert.ok(rows[0].time < rows[1].time);
+});
 test("decisions are timestamped, bounded, and replayed after restarts even with no clients", async (t) => {
   const dir = mkdtempSync(pathJoin(tmpdir(), "race-"));
   const { send, join, at, restart } = await race(t, "strategie", pathJoin(dir, "db"));

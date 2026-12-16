@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { activityValues } from "./coros.js";
 import { stravaAuthorization } from "./coros-client.js";
 import { collectStrava, handler, vertical } from "../../supabase/functions/strava/service.js";
 
@@ -71,6 +72,12 @@ test("only qualifying runs contribute once, with a robust HR peak and no raw dat
     endurance: 3,
     climb: 4,
     descent: 4,
+  });
+  assert.deepEqual(Object.fromEntries(activityValues(result, "strava").rows.map((r) => [r.key, r.value])), {
+    hrmax: 182,
+    endurance: 50,
+    climb: 67,
+    descent: 63,
   });
   assert.ok(result.rows.every((r) => r.estimate));
   assert.doesNotMatch(JSON.stringify(result), /private-name|start_date|latitude|polyline/);
