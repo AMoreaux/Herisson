@@ -699,7 +699,7 @@
   border: 7px solid transparent;
   border-top: 10px solid #ff9957;
 }
-.tl-log [data-edit] span::before {
+.tl-log .tl-item span::before {
   background: #e65918;
 }
 .tl-log [data-type="drink"] span::before {
@@ -861,6 +861,9 @@
 }
 .tl-log {
   position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: 14px;
 }
 .tl-log::before {
@@ -871,22 +874,15 @@
   width: 2px;
   background: #b5c2c7;
 }
-#home .tl-log button,
-.tl-stop,
-.tl-end,
-.tl-item {
+.tl-log li {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
   text-align: left;
 }
-#home .tl-log button:hover {
-  color: #993912;
-}
-#home .tl-log button[data-jump],
+.tl-sector,
 .tl-end {
-  width: 100%;
   font-weight: 700;
 }
 .tl-log b {
@@ -912,16 +908,6 @@
 
 .tl-stop span::before {
   background: #126699;
-}
-#home .tl-item [data-delete] {
-  margin-left: auto;
-  min-width: 42px;
-  justify-content: center;
-  font-size: 22px;
-}
-#home .tl-item [data-edit] {
-  text-decoration: underline dotted;
-  text-underline-offset: 4px;
 }
 @media (max-width: 460px) {
   .tl-profile {
@@ -1353,10 +1339,6 @@
   #home .tl-menu [data-add] {
     min-height: 50px;
   }
-}
-#home .tl-log .tl-stop {
-  width: 100%;
-  text-align: left;
 }
 .tl-stop small {
   font-weight: 550;

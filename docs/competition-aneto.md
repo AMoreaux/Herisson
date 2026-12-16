@@ -5,7 +5,7 @@
 1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Sélectionner la boucle de l’Aneto ou le Pico de Paderna, le départ en heure locale, la météo simulée et le mode de jeu. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
 2. Créer la compétition et copier le lien privé. La course existe sans dossard. L’organisateur peut rester spectateur.
 3. Chaque participant ouvre la même page, consulte le tracé, les altitudes, le point d’eau et la météo. Il choisit un pseudo et compose son sac avec les flasques, les gels, la veste et les bâtons.
-4. Dans **Ma stratégie**, régler l’effort par secteur et placer les actions sur la feuille de route. **Rejoindre la course** attribue un dossard. La préparation reste modifiable avant le départ.
+4. Dans **Ma stratégie**, régler l’effort par secteur et placer les actions sur le profil de course. La **Feuille de route** récapitule les secteurs, les actions et le ravito en lecture seule. **Rejoindre la course** attribue un dossard. La préparation reste modifiable avant le départ.
 5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec moins de deux inscrits, la course est annulée.
 6. Modifier l’effort, boire, prendre un gel, changer de couche ou modifier la consigne au ravito. Le repère R désigne le ravitaillement virtuel. Les cercles numérotés suivent les dossards. Le classement indique l’écart en distance puis en temps à l’arrivée. Les temps de passage sont comptés depuis le départ.
 

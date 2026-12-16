@@ -207,7 +207,7 @@ export function mountTimeline(form, race, route, saved, board) {
     </div>
     <div class="tl-sheet">
     <h3>Feuille de route</h3>
-    <div class="tl-log"></div></div>
+    <ol class="tl-log" aria-label="Feuille de route"></ol></div>
     <p data-issue role="alert"></p>`;
   const slider = q("[data-cursor]");
   const level = q("[data-intensity]");
@@ -572,20 +572,19 @@ export function mountTimeline(form, race, route, saved, board) {
     const list = [
       ...efforts.map((e, i) => ({ ...e, sector: i })),
       { m: course.aid, aid: true },
-      ...events.map((e, index) => ({ ...e, index })),
+      ...events,
     ].sort(byDistance);
     q(".tl-log").innerHTML =
       list
-        .map(({ m, sector, pace, aid, kind, index }) => {
+        .map(({ m, sector, pace, aid, kind }) => {
           const distance = `<span>${km(m)}</span>`;
           if (sector !== undefined)
-            return `<button type="button" data-jump="${sector}">${distance}Secteur ${sector + 1}<b data-pace-label="${sector}">${pace} %</b></button>`;
+            return `<li class="tl-sector">${distance}Secteur ${sector + 1}<b data-pace-label="${sector}">${pace} %</b></li>`;
           if (aid)
-            return `<button type="button" class="tl-stop" data-ravito>${distance}<strong>Ravito <small data-stop></small></strong></button>`;
-          const label = actions[kind];
-          return `<div class="tl-item"><button type="button" data-type="${shape(kind)}" data-edit="${index}" aria-label="Modifier · ${label} à ${km(m)}">${distance}${label}</button><button type="button" data-delete="${index}" aria-label="Supprimer · ${label} à ${km(m)}">×</button></div>`;
+            return `<li class="tl-stop">${distance}<strong>Ravito <small data-stop></small></strong></li>`;
+          return `<li class="tl-item" data-type="${shape(kind)}">${distance}${actions[kind]}</li>`;
         })
-        .join("") + `<div class="tl-end"><span>${km(course.m)}</span>Arrivée</div>`;
+        .join("") + `<li class="tl-end"><span>${km(course.m)}</span>Arrivée</li>`;
     q("[data-moving]").hidden = !editing;
     if (editing)
       q("[data-moving] strong").textContent =
@@ -809,15 +808,8 @@ export function mountTimeline(form, race, route, saved, board) {
       menu.close();
     }
     if ("sector" in a) selectSector(+a.sector);
-    if ("jump" in a) {
-      selectSector(+a.jump);
-      up();
-    }
     if (a.add && place(a.add)) menu.close();
-    if ("edit" in a || "pin" in a) {
-      const event = events[+(a.edit ?? a.pin)];
-      openMenu(event.m, "edit" in a);
-    }
+    if ("pin" in a) openMenu(events[+a.pin].m);
     if ("relocate" in a) beginMove(+a.relocate);
     if ("cancel" in a) cancelMove();
     if ("delete" in a) {
