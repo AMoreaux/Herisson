@@ -1059,7 +1059,7 @@ function effortHint(d) {
   if (d.swimming) return d.speed > 0 ? "Brasse · la résistance de l’eau et la fatigue des bras limitent ton allure." : "Nage sur place · avance pour repartir.";
   if (!l.moving) return "À l’arrêt, le cœur revient progressivement au repos.";
   if (d.limit) return d.limit + " · le moteur limite ta puissance.";
-  if (d.capped) return "Vitesse plafonnée. Accélérer coûte de l’énergie sans gagner de vitesse.";
+  if (d.capped) return "Allure limitée par le terrain ou le matériel. En descente, les jambes travaillent encore pour freiner.";
   if (d.hands) return "Passage technique, les mains doivent rester libres.";
   if (l.poles_cost > 0.005) return "Les bâtons coûtent de l’énergie ici. Tu peux les ranger.";
   const [main] = loads.reduce((a, b) => (l.costs[a[0]] >= l.costs[b[0]] ? a : b));
@@ -1109,7 +1109,7 @@ export function effortMarkup(d) {
     ["Poids porté", l.pack],
     ["Bâtons", l.poles],
     ["Fatigue cumulée", l.fatigue],
-    [d.limit || "Plafond d’effort", d.cap],
+    [d.limit || (d.capped ? "Limite du terrain" : "Plafond d’effort"), d.cap],
     ["Dérive cardiaque", d.drift],
     ["Chaleur", d.heat],
     [d.swimming ? "Variation d’effort" : "Changement de pente", d.transition],
@@ -1130,6 +1130,7 @@ export function effortMarkup(d) {
         : "Bâtons rangés · poids toujours porté";
   return `<div class="rh-between rh-vitals"><strong>${pct(d.effort)}</strong><span>${num(d.hr)} bpm<small>Repos ${num(d.rest)} · Max ${num(d.max)}</small></span><b>${num(d.speed, 1)} km/h</b></div>
     <p class="rh-tip">${esc(hint)}</p>
+    ${l.moving && Number.isFinite(d.metabolic) ? `<small>VO₂ de réserve utilisée ${pct(d.metabolic)} · Seuil estimé ${pct(d.sustainable)}</small>` : ""}
     ${l.moving ? skillComparison(l.skill_speed_delta) : ""}
     ${
       l.moving

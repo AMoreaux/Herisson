@@ -290,6 +290,37 @@ visible.
   place the free runner, and `keys: ["KeyW", "ShiftLeft"], seconds: 5` to hold
   keys for a while (a headless test can make the runner run on a trail).
 
+## Simulation assumptions and validation
+
+- [Minetti et al.](https://runscribe.com/wp-content/uploads/power/Minetti2002.pdf#page=2)
+  report net locomotion cost per metre. Subtract resting oxygen consumption
+  before computing speed and project distance onto the horizontal map.
+  Keep total metabolic power for heat and fuel. Invert the net equation
+  for the threshold pace in the athlete profile, including a synced pace.
+- [Uphill gait transitions](https://pubmed.ncbi.nlm.nih.gov/33408254/)
+  motivate a lower preferred transition speed uphill. The linear ramp to
+  1.3 m/s at 30% grade is a gameplay assumption. The
+  [pole walking experiment](https://nicolagiovanelli.com/wp-content/uploads/2022/01/52f25-giovanelli-et-al-ejap-2019.pdf)
+  informs the small economy adjustment on steep ascents. Pole unloading,
+  braking stress and the effect of arm fatigue need field validation.
+- When terrain limits speed, invert the gait curve for that speed before
+  computing HR, fuel and high-intensity reserve. Braking still loads the
+  legs. Use the athlete's vertical skills from their profile, including
+  estimates accepted from COROS or Strava. The
+  [altitude study](https://pubmed.ncbi.nlm.nih.gov/16311764/) informs the
+  VO₂max adjustment. Do not apply a time-to-exhaustion result as a second
+  scaling of high-intensity reserve.
+- [Carbohydrate ingestion during exercise](https://pubmed.ncbi.nlm.nih.gov/11641353/)
+  does not establish gram-for-gram muscle glycogen sparing. The simulated
+  post-absorption pool uses a 480 s time constant and a 70% limit on
+  dietary contribution. Both are provisional. The model still combines
+  muscle and liver stores, and does not model storage of excess intake.
+- Regression tests check model consistency. To measure prediction error,
+  freeze the athlete profile before the target run and reserve entire
+  activities for evaluation. Report signed and absolute timing errors,
+  altitude, surface, weather and initial load. A synthetic GPX round trip
+  only validates alignment and arithmetic.
+
 ## Réaliste: mode jeu réaliste (US-26)
 
 The pure part is `crates/pyren3d-terrain/src/physio/session.rs` (effort,
@@ -332,7 +363,7 @@ is in `app_trail.rs`.
   transition to avoid a speed drop when the running cost is higher.
 - **Speed calibration.** After the walk/run interpolation, skills change
   distance per stride at equal power. Grade, leg load, technical footing,
-  use of poles, elevation and elapsed moving time weight the contributions.
+  use of poles and elapsed moving time weight the contributions.
   A heavy stomach, heat strain and depleted breath impose penalties that
   better skills can mitigate. The combined stride change saturates at ±24%.
   The limit applies to this term alone. The engine still models altered
@@ -383,17 +414,29 @@ is in `app_trail.rs`.
   Memory only, last bilan only (PO 6.6 A). A session with less than 1 s of
   movement and 1 m gives no bilan. The next session starts rested.
 - **Breadcrumb**: a point every 10 m (position, ground height, distance,
-  moving time), at most 16 384 points (beyond, every other point is dropped
+  elapsed time including simulated stops), at most 16 384 points (beyond, every other point is dropped
   and the step doubles).
 - **Comparer à cette trace**: offered for every visible track whose
   polyline the run's first and last points are within 50 m of, with at
   least 80 % of the run's length within a 25 m corridor, and a common
   section of at least 50 m (either direction). Crumbs are projected on the
   track (continuity along it when it passes twice); the view shows altitude
-  and pace profiles against the distance along the run, the time gap (run
-  moving time − track elapsed time), D+ and average pace of each. Without
-  timestamps: altitude only, « Trace sans horodatage ». No score, ranking or
-  calibration.
+  and pace profiles against distance, elapsed time on both sides, D+ and
+  average pace. Time gaps require timestamps and the same direction.
+- **Comparer à une activité réelle** reads a single continuous timed GPX
+  directly in the last run report while the full recording is in memory.
+  This comparison stays in the browser. It never writes the file or
+  changes an athlete profile. A personal best and a training run can differ
+  even over the same terrain. Only compare similar efforts and conditions.
+  The total covers the aligned interval. A positive gap means the simulation
+  took longer. Terrain averages aggregate non-overlapping windows of at
+  least 100 m, classified by simulated grade at ±5%. Gaps in alignment
+  and differences above 20% in segment length exclude a window. The
+  remainder of a climb may therefore be absent from these rows.
+  GPX heart rate uses time-weighted samples from the hr extension.
+  Intervals above 15 seconds are omitted. At least 80% of the aligned
+  time must be covered to show a heart rate difference.
+  These cutoffs are quality filters for the game.
 - **Multiplayer**: unchanged by hand; the Réaliste broadcasts like the
   Course libre (paused: speed 0). No HR, zone, energy, effort or pause state
   is sent. US-32: beyond ×1 the autoplay sends one packet of mode
