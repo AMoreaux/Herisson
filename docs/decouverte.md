@@ -1,5 +1,7 @@
 # Découverte (US-27)
 
+> Les itinéraires et les filtres sont désormais dans [Parcours, puis Tous les itinéraires](preparation-course.md). Les descriptions de l’ancien panneau ci-dessous documentent son fonctionnement historique et les outils de diagnostic.
+
 « Que puis-je faire en 3 h depuis ce refuge ? » Routes on the US-19 trail
 graph from a refuge, a car park or the current position, filtered strictly
 and sorted by one criterion (choice 6.7 A, no composite score), timed by the

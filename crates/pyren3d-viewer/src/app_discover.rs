@@ -214,7 +214,6 @@ impl App {
         }
         self.discover.traces_open = traces;
         self.discover.online_open = online;
-        page::paint_pill_slot();
         // US-34: « Matériel manquant dans le Sac » follows the Sac.
         let sac_version = crate::sac::version();
         if self.discover.gear_sac != sac_version {
@@ -287,14 +286,12 @@ impl App {
             d.info_dirty = true;
         }
         match action {
-            DiscoverAction::Toggle => {
-                let open = !self.discover.open;
-                self.discover_set_open(open);
-            }
             DiscoverAction::Open(start) => {
-                self.discover_set_open(true);
-                if let Some(s) = start {
-                    self.discover_set_start(&s);
+                if let Some(window) = web_sys::window() {
+                    let encoded = js_sys::encode_uri_component(&start.unwrap_or_default());
+                    let _ = window
+                        .location()
+                        .set_hash(&format!("course/from/{encoded}"));
                 }
             }
             DiscoverAction::Close => self.discover_set_open(false),
@@ -815,21 +812,7 @@ impl App {
     fn discover_results(&mut self) {
         self.discover_refuges_update();
         let d = &mut self.discover;
-        let needs: Vec<_> = d.gear.iter().map(|n| n.max()).collect();
-        // US-36: « Point d'eau sur le parcours » also counts the refuges
-        // open at the estimated passage.
-        let water: Vec<RouteWater> = d
-            .water
-            .iter()
-            .enumerate()
-            .map(|(i, w)| RouteWater {
-                points: w.points + d.refuges.get(i).map_or(0, |r| r.open.len() as u32),
-                ..*w
-            })
-            .collect();
-        d.shown = pyren3d_terrain::discover::routes::select_with_gear(
-            &d.routes, &water, &needs, &d.filters, d.sort,
-        );
+        d.shown = d.filtered(&d.filters, d.sort);
         page::sync_gear(d.filters.materiel.key());
         let state = if d.net.is_none() {
             ListState::Loading
@@ -1195,11 +1178,6 @@ impl App {
         self.discover_route(rank).map(|r| (rank, r.name.clone()))
     }
 
-    /// The Sac's « Partir en Réaliste » on the route in focus.
-    pub(super) fn discover_realiste_from_sac(&mut self, rank: usize) {
-        self.discover_realiste(rank);
-    }
-
     /// `pyren3dDecouvrirOpen` / `pyren3dDecouvrirSet`.
     fn discover_debug(&mut self, json: &str) {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
@@ -1392,6 +1370,28 @@ impl App {
 }
 
 impl DiscoverState {
+    fn filtered(&self, filters: &Filters, sort: SortKey) -> Vec<usize> {
+        let needs: Vec<_> = self.gear.iter().map(|n| n.max()).collect();
+        // US-36: « Point d'eau sur le parcours » also counts the refuges
+        // open at the estimated passage.
+        let water: Vec<RouteWater> = self
+            .water
+            .iter()
+            .enumerate()
+            .map(|(i, w)| RouteWater {
+                points: w.points + self.refuges.get(i).map_or(0, |r| r.open.len() as u32),
+                ..*w
+            })
+            .collect();
+        pyren3d_terrain::discover::routes::select_with_gear(
+            &self.routes,
+            &water,
+            &needs,
+            filters,
+            sort,
+        )
+    }
+
     fn filters_changed(&mut self) {
         self.dirty = true;
         self.controls_dirty = true;

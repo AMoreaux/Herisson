@@ -202,14 +202,76 @@ export function courseAdjustments(values) {
   return valid;
 }
 
+// Presets only add absent items to the draft. Never replace custom gear or portions.
+export function completePack(inventory, mountain) {
+  const { bag, catalog } = inventory;
+  const items = [
+    ["contenants", "water", "salomon-soft-flask-500-42", { quantite: 2, plein_au_depart: true }, 10],
+    ["articles", "food", "maurten-gel-100", { quantite: mountain ? 6 : 3 }, 30],
+    ["vetements", "layer", mountain ? "arcteryx-beta-sl-jacket-homme" : "patagonia-houdini-homme", { portee_au_depart: false }, 12],
+  ];
+  const additions = [];
+  for (const [field, type, id, settings, limit] of items) {
+    if (bag[field].some((item) => item.reference?.id === id)) continue;
+    const product = catalog.find((e) => e.id === id)?.[type];
+    if (!product || bag[field].length >= limit) return null;
+    additions.push([field, { ...product, ...settings }]);
+  }
+  for (const [field, item] of additions) bag[field].push(item);
+  return additions.map(([, item]) => item.nom);
+}
+
+const targets = { sommet: "Sommets", lac: "Lacs", col: "Cols", refuge: "Refuges" };
+export function filterPanel(f, open) {
+  const select = (field, label, options) =>
+    `<label>${label}<select data-field="filter:${field}">${Object.entries(options)
+      .map(([value, name]) => option(value, name, value === (f[field] || ""))).join("")}</select></label>`;
+  const number = (field, label) =>
+    `<label>${label}<input type="number" min="0" placeholder="Libre" data-field="filter:${field}" value="${f[field] ?? ""}"></label>`;
+  const active = Object.keys(f).length;
+  return `<details class="rc-refine" ${open ? "open" : ""}>
+    <summary>Filtres et tri${active ? " · " + active : ""}</summary>
+    <div class="rc-grid">
+      ${number("min","Durée min. (min)")}${number("max","Durée max. (min)")}
+      ${number("up","D+ max. (m)")}${number("alt","Altitude max. (m)")}
+      ${select("grade","Difficulté max.",{"":"Toutes", ...Object.fromEntries([1,2,3,4,5,6].map(n => ["T"+n,"T"+n]))})}
+      ${select("gear","Matériel accepté",{"":"Tous",aucun:"Aucun",crampons:"Crampons","crampons-piolet":"Crampons et piolet"})}
+      ${Object.entries(targets).map(([key,label]) => toggle("target:"+key,label,!f.targets || f.targets.includes(key))).join("")}
+    </div>
+    ${toggle("filter:water", "Point d’eau ou refuge ouvert", f.water)}
+    ${select("sort","Trier par",{"":"Durée",distance:"Distance",dplus:"Dénivelé",altitude:"Altitude décroissante",technicite:"Difficulté"})}
+    ${button("resetFilters", "Réinitialiser les filtres")}
+  </details>`;
+}
+
+export function compareForecast(current, saved) {
+  if (!saved) return "";
+  const change = (a, b, unit, decimals = 0) => {
+    const delta = Number((a - b).toFixed(decimals));
+    return (delta > 0 ? "+" : "") + fmt(delta, decimals) + " " + unit;
+  };
+  return [
+    change(current.seconds / 60, saved.seconds / 60, "min"),
+    change(current.water, saved.water, "L", 2),
+    change(current.energy, saved.energy, "pts de réserve"),
+  ].join(" · ");
+}
+
 function planner(root, inventory, exit, featured) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
+  let baseline;
   let history = null, meanAltitude = null, fitted = null;
   let observed = window.pyren3dCourseSamples?.();
   const enabled = new Set();
   const identity = (p) => JSON.stringify([p.scope, p.profile]);
-  let decathlonOnly = false;
+  let decathlonOnly = false, filters = {}, refined = false, sorted = [], packMessage = "";
+  const fullCatalog = new Set();
+  function filterData() {
+    const result = ask("filter", { filters });
+    sorted = result.indices?.map((i) => data.routes[i]) || [];
+    if (result.error) error(result.error);
+  }
   const visibleProduct = (entry) => !decathlonOnly || entry.decathlon;
   const modes = [...document.querySelectorAll("#meteo-choices [data-meteo]")].map(
     (b) => b.dataset.meteo,
@@ -245,10 +307,17 @@ function planner(root, inventory, exit, featured) {
       return;
     }
     data = result;
-    const valid = matches(data.routes, tab, query);
+    filterData();
+    const valid = matches(sorted, tab, query);
+    // Profile and weather changes update estimates. Never silently replace a chosen course.
+    const retained = !custom && !start && data.routes.find((r) => !r.custom && r.key === preferred);
+    if (retained && !valid.includes(retained)) {
+      filters = {};
+      filterData();
+    }
     route = custom
       ? data.routes.find((r) => r.custom)
-      : valid.find((r) => r.key === preferred) ||
+      : retained || valid.find((r) => r.key === preferred) ||
         (!preferred && featured && featured.start === data.start &&
           valid.find((r) => r.kind === "boucle" && r.dest === featured.dest)) ||
         valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
@@ -259,9 +328,10 @@ function planner(root, inventory, exit, featured) {
     render();
   }
   function preview() {
+    if (baseline?.key !== route?.key) baseline = undefined;
     const line = route ? ask("line", { index: route.index, key: route.key }) : {};
     const points = line.points || [];
-    loaded = !!line.waterLoaded;
+    loaded = !!data.waterLoaded;
     const dist = distances(points);
     const length = dist.at(-1);
     meanAltitude = length > 0 ? points.reduce((sum, p, i) =>
@@ -285,10 +355,12 @@ function planner(root, inventory, exit, featured) {
       : "Sélectionnez un parcours pour afficher son profil.";
   }
   function results() {
-    const routes = matches(data.routes, tab, query);
+    const routes = matches(sorted, tab, query);
     const index = routes.indexOf(route);
-    if (index > 0) routes.unshift(...routes.splice(index, 1));
-    return `<div class="rc-count">${routes.length} parcours</div>${
+    if (index > 0 && !filters.sort) routes.unshift(...routes.splice(index, 1));
+    return `<div class="rc-count">${routes.length} parcours${
+      hasProfile && route ? button("ghost", "Fantôme GPX", 'title="Générer le fantôme du parcours sélectionné avec le sac enregistré"') : ""
+    }</div>${
       routes
         .map((r) =>
           button(
@@ -317,7 +389,7 @@ function planner(root, inventory, exit, featured) {
      ]
        .map(([k, v]) => choice("filter:" + k, v, k === tab))
        .join("")}</div>
-     <div class="rc-results">${results()}</div>`
+     ${filterPanel(filters, refined)}<div class="rc-results">${results()}</div>`
       );
     return (
       tabs +
@@ -374,11 +446,16 @@ function planner(root, inventory, exit, featured) {
           b.effective < b.minimum,
         )
       : "";
-    return `${message}<h3>Matériel technique</h3>${Object.entries(equipment)
+    return `<div class="rc-kits">
+      <h3>Compléter mon sac</h3>
+      <p>Chaque kit inclut deux flasques de 500 ml.</p>
+      ${button("kit:light", "Coupe-vent et 3 gels")}${button("kit:mountain", "Veste de pluie et 6 gels")}
+      <p role="status">${esc(packMessage || "Les articles déjà présents restent inchangés. Vérifie les besoins du parcours.")}</p>
+    </div>${message}<h3>Matériel technique</h3>${Object.entries(equipment)
       .map(([k, name]) => {
         const g = gear[k],
           required = route?.needs?.includes(k);
-        const opts = inventory.catalog.filter((e) => e.gear?.[0] === k && visibleProduct(e));
+        const opts = inventory.catalog.filter((e) => e.gear?.[0] === k && (!fullCatalog.has("layer") || visibleProduct(e)));
         return `<label class="rc-control">${name} ${required ? "<em>Signalé sur ce tracé</em>" : ""}<select data-field="gear:${k}">
        ${option("", "Ne pas emporter", !g.emporte)}
        ${g.emporte && !opts.some((e) => e.id === g.reference?.id) ? option("original", gearLabel(g, name), true) : ""}
@@ -393,12 +470,14 @@ function planner(root, inventory, exit, featured) {
     const list = inventory.bag[field];
 
     // Keep each product in place as quantities change.
-    const all = inventory.catalog.filter((e) => e[key] && visibleProduct(e));
+    const all = fullCatalog.has(key) ? inventory.catalog.filter((e) => e[key] && visibleProduct(e)) : [];
+
     const rows = [
       ...list.filter((v) => !all.some((e) => v.reference?.id === e.id)),
       ...all.map((e) => list.find((v) => v.reference?.id === e.id) || e[key]),
     ];
-    return rows
+    const browse = button("browse:" + key, fullCatalog.has(key) ? "Voir uniquement mon sac" : "Personnaliser dans le catalogue", 'class="rc-browse" aria-expanded="' + fullCatalog.has(key) + '"');
+    return browse + rows
       .map((v) => {
         const i = list.indexOf(v),
           added = i !== -1;
@@ -542,6 +621,7 @@ function planner(root, inventory, exit, featured) {
     find(".rc-plan").textContent = plan
       ? `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence à 65 %.`
       : "Aucune prise alimentaire automatique prévue.";
+    updateComparison();
     const warnings = events.filter((e) => e.kind === "warning").length;
     road.innerHTML = `<div class="rc-events-head"><b>Déroulé simulé</b> ${warnings ? button("warning", count(warnings, "alerte") + " " + icon("next"), 'title="Voir la prochaine alerte"') : ""}
       <small>Projection en mode automatique</small>
@@ -560,6 +640,19 @@ function planner(root, inventory, exit, featured) {
     if (events.length) focusEvent(0);
   }
 
+  function updateComparison() {
+    const target = find(".rc-compare");
+    if (!target) return;
+    if (!projection?.arrived) {
+      target.replaceChildren();
+      return;
+    }
+    target.innerHTML = baseline
+      ? `<span>Écart avec l’essai à ${baseline.intensity} %</span>
+         <strong>${compareForecast(projection, baseline)}</strong>
+         ${button("clearBaseline", "Retirer la référence")}`
+      : button("baseline", "Garder cette prévision pour comparer");
+  }
   function forecast() {
     cancelAnimationFrame(nextFrame);
     const active = step === 5 && hasProfile;
@@ -567,6 +660,7 @@ function planner(root, inventory, exit, featured) {
     road.hidden = !active;
     map.events([], -1);
     projection = null;
+    updateComparison();
     if (!active) {
       if (route)
         find(".rc-stats > div:last-child").innerHTML =
@@ -680,7 +774,7 @@ function planner(root, inventory, exit, featured) {
       <input id="rc-intensity" type="range" min="0" max="100" step="1" value="${intensity}">
       <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>
       ${hasProfile ? '<span class="rc-bounds">Simulation de l’effort…</span><progress class="rc-meter" aria-label="Effort moyen simulé" max="100" value="0"></progress>' : ""}
-      ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small>' : ""}
+      ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small><div class="rc-compare" aria-live="polite"></div>' : ""}
       ${hasProfile ? calibration() + personalPanel() : ""}
       <h3>Décisions en course</h3>
       <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
@@ -722,7 +816,7 @@ function planner(root, inventory, exit, featured) {
       .join("");
     fields.innerHTML =
       `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
-      (step >= 2 && step <= 4
+      (fullCatalog.has([null, null, "layer", "water", "food"][step])
         ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
         : "") +
       [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
@@ -738,13 +832,13 @@ function planner(root, inventory, exit, featured) {
     find(".rc-summary").innerHTML =
       `${icon("bag")} Charge totale <b>${fmt(t.kg, 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
     const last = step === 5;
-    const explore = atlas && !step && document.body.dataset.mode !== "trail";
+    const explore = !step && document.body.dataset.mode !== "trail";
     find(".rc-actions").innerHTML =
       (explore
         ? button(
             "explore",
-            icon("play") + "Courir en liberté",
-            'class="rc-primary" title="Explorer sans profil avec les flèches du clavier" ' +
+            "Explorer en 3D",
+            'class="rc-prepare" title="Explorer sans profil avec les flèches du clavier" ' +
               (route ? "" : "disabled"),
           )
         : "") +
@@ -760,7 +854,7 @@ function planner(root, inventory, exit, featured) {
                 step + 1
               ] +
               icon("next"),
-        `class="${explore ? "rc-prepare" : "rc-primary"}" ${route ? "" : "disabled"}`,
+        `class="rc-primary" ${route ? "" : "disabled"}`,
       );
   }
   function error(message) {
@@ -777,6 +871,15 @@ function planner(root, inventory, exit, featured) {
     const { bag, catalog } = inventory;
     error("");
     switch (key) {
+      case "baseline":
+        if (projection?.arrived) {
+          const { seconds, water, energy } = projection;
+          baseline = { key: route.key, intensity, seconds, water, energy };
+        }
+        return updateComparison();
+      case "clearBaseline":
+        baseline = undefined;
+        return updateComparison();
       case "browse-history":
         return find("#rc-history").click();
       case "apply-history": {
@@ -801,6 +904,27 @@ function planner(root, inventory, exit, featured) {
         return exit(false);
       case "profile":
         return window.pyren3dProfilOpen();
+      case "kit": {
+        const added = completePack(inventory, val === "mountain");
+        if (!added) return error("Vérifie la capacité du sac et les articles disponibles.");
+        packMessage = added.length ? "Ajout au brouillon · " + added.join(", ") : "Ces articles figurent déjà dans ton sac.";
+        return render();
+      }
+      case "browse":
+        if (fullCatalog.has(val)) fullCatalog.delete(val);
+        else fullCatalog.add(val);
+        render();
+        return find(`[data-do="browse:${val}"]`).focus({preventScroll:true});
+      case "ghost": {
+        const reply = ask("ghost", { index: route.index, key: route.key });
+        if (reply.opened) return exit(false, "explorer");
+        return error(reply.error);
+      }
+      case "resetFilters":
+        filters = {};
+        tab = query = "";
+        filterData();
+        return filterRoutes();
       case "catalog":
         decathlonOnly = val === "decathlon";
         render(true);
@@ -912,13 +1036,17 @@ function planner(root, inventory, exit, featured) {
     }
   };
   function filterRoutes() {
-    const choices = matches(data.routes, tab, query);
+    const choices = matches(sorted, tab, query);
     if (!choices.includes(route)) {
       route = choices.find((r) => r.key === preferred) || choices[0];
+      if (route) preferred = route.key;
       preview();
     }
     render();
   }
+  fields.addEventListener("toggle", (event) => {
+    if (event.target.matches(".rc-refine") && fields.contains(event.target)) refined = event.target.open;
+  }, true);
   root.oninput = (e) => {
     if (e.target.id === "rc-intensity") {
       intensity = e.target.valueAsNumber;
@@ -943,6 +1071,20 @@ function planner(root, inventory, exit, featured) {
     const [field, i] = el.dataset.field.split(":");
     const { bag, gear, catalog } = inventory;
     switch (field) {
+      case "target":
+      case "filter":
+        if (field === "target") {
+          const selected = [...fields.querySelectorAll('[data-field^="target:"]:checked')].map((e) => e.dataset.field.slice(7));
+          if (selected.length === Object.keys(targets).length) delete filters.targets;
+          else filters.targets = selected;
+        } else {
+          const value = el.type === "checkbox" ? el.checked : el.type === "number" && el.value ? Math.max(0,el.valueAsNumber) : el.value;
+          if (value === "" || value === false) delete filters[i];
+          else filters[i] = value;
+        }
+        refined = true;
+        filterData();
+        return filterRoutes();
       case "start":
         via = [];
         preferred = null;
@@ -974,7 +1116,10 @@ function planner(root, inventory, exit, featured) {
     render();
   };
   let prev = identity(profile());
-  refresh(featured?.start || new URLSearchParams(location.search).get("depart") || "Renclusa");
+  const from = location.hash.startsWith("#course/from/") ? location.hash.slice(13) : "";
+  let start;
+  try { start = decodeURIComponent(from); } catch { /* malformed link */ }
+  refresh(featured?.start || start || new URLSearchParams(location.search).get("depart") || "Renclusa");
   const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
   previousWeather = weatherStamp(weather());
   const poll = setInterval(() => {
@@ -989,10 +1134,9 @@ function planner(root, inventory, exit, featured) {
       weatherKey !== previousWeather ||
       (!loaded &&
         window.pyren3dWaterInfo &&
-        JSON.parse(window.pyren3dWaterInfo() || "{}").loaded &&
-        route)
+        JSON.parse(window.pyren3dWaterInfo() || "{}").loaded)
     ) {
-      if (prev !== signature) history = fitted = null;
+      if (prev !== signature) { history = fitted = null; baseline = undefined; }
       if (prev !== signature || samples !== observed) enabled.clear();
       observed = samples;
       prev = signature;
@@ -1017,13 +1161,17 @@ function wire() {
   const root = document.getElementById("course");
   const open = document.getElementById("course-open");
   const dialog = document.getElementById("profil-dialog");
-  open.innerHTML = icon("trail") + "Créer une course";
+  open.innerHTML = icon("trail") + "Parcours";
   open.hidden = false;
   open.onclick = () => {
-    location.hash = "course";
+    location.hash = "course/from/";
   };
   let stop, timer, opened, featured;
-  function exit(launched) {
+  function returnPage() {
+    if (location.hash.startsWith("#course/from/")) return "explorer";
+    return featured ? "preparer/" + featured.id : "courses";
+  }
+  function exit(launched, target) {
     clearTimeout(timer);
     if (stop) stop(launched);
     else if (window.pyren3dCourse) ask("close");
@@ -1032,9 +1180,12 @@ function wire() {
     root.hidden = true;
     document.body.classList.remove("course-mode");
     if (location.hash === "#course" || location.hash.startsWith("#course/")) {
-      location.replace(!launched && featured ? "#preparer/" + featured.id : "#explorer");
+      location.replace("#" + (target || (launched ? "explorer" : returnPage())));
     }
     featured = null;
+  }
+  function backLabel() {
+    return location.hash.startsWith("#course/from/") ? "Exploration" : featured ? "Fiche parcours" : "Parcours";
   }
   function init() {
     if (root.hidden) return;
@@ -1055,7 +1206,7 @@ function wire() {
     }
     window.pyren3dWelcome?.(false);
     root.innerHTML = frame();
-    if (featured) root.querySelector('[data-do="exit"]').innerHTML = icon("back") + "Ma préparation";
+    root.querySelector('[data-do="exit"]').innerHTML = icon("back") + backLabel();
     stop = planner(root, inv, exit, featured);
   }
   function sync() {
@@ -1069,7 +1220,7 @@ function wire() {
     opened = performance.now();
     root.hidden = false;
     root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
-    if (featured) root.querySelector("button").textContent = "Ma préparation";
+    root.querySelector("button").textContent = backLabel();
     root.querySelector("button").onclick = () => exit(false);
     init();
   }

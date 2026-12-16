@@ -2,7 +2,7 @@
 
 ## Essayer la course à deux
 
-1. Ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition) sur le serveur de jeu. Le même écran est disponible depuis **Courses** et **Amis**.
+1. Ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition) sur le serveur de jeu. Le même écran est disponible depuis **Compétitions** et la fiche de la boucle de l’Aneto.
 2. Choisir le mode de toute la course, un pseudo et une heure locale. Prévoir quelques minutes pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
 3. Choisir le nombre de flasques, les gels, la veste et les bâtons. Régler l’effort en montée et après le sommet, la nutrition et le remplissage au km 3,5. Créer la course puis copier le lien.
 4. Ouvrir le lien avec un deuxième compte dans un autre navigateur ou une fenêtre privée. Chaque compte reçoit un seul dossard par course.

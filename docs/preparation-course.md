@@ -10,9 +10,9 @@ La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 
 
 Si les prévisions sont indisponibles ou incomplètes, la rotation suit la saison seule pour la journée. Cette suggestion concerne le jeu et ne permet pas d’évaluer la sécurité d’une sortie en montagne.
 
-Depuis **Courses**, choisir un parcours pour consulter sa carte, son dénivelé et son profil altimétrique. Sur ordinateur, « Configurer la simulation » ouvre la préparation du parcours choisi.
+Depuis **Parcours**, choisir une boucle pour consulter sa carte et son profil altimétrique. « Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. Le lien ouvre directement la carte du parcours partagé.
 
-« Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. Le lien ouvre directement la carte du parcours partagé. **Amis** donne également accès aux joueurs du monde ouvert sur ordinateur. **Athlète** ouvre le profil, le sac et le compte sur ordinateur. Sur téléphone, **Explorer** donne accès à la carte en relief et au profil altimétrique sans télécharger le moteur 3D.
+**Compétitions** regroupe les courses privées et le partage de parcours. **Athlète** regroupe la fiche et les activités Strava et COROS. Sur ordinateur, on y retrouve aussi le sac et le dernier bilan disponible. Sur téléphone, les fiches donnent accès à la carte et au profil altimétrique sans télécharger le moteur 3D.
 
 Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. Pour actualiser les quatre boucles après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer la commande suivante.
 
@@ -22,26 +22,26 @@ cargo run -p pyren3d-terrain --example home_routes > crates/pyren3d-viewer/asset
 
 ## Configurer une simulation
 
-Sur ordinateur, « Préparer ma course » puis « Configurer la simulation » sélectionne la boucle dans le configurateur. « Ma préparation » revient à sa carte. Pour partir d’un autre itinéraire, ouvrir « Créer une course » dans **Explorer** ou ajouter `#course` à l’adresse de l’application.
-« Monde ouvert » rend la main au rendu 3D. Le brouillon du sac est local à l’écran et disparaît à la fermeture.
-Le profil enregistré dans sa propre fenêtre reste disponible.
+Sur ordinateur, « Préparer ma course » ouvre le configurateur sur la boucle sélectionnée. Pour choisir un autre départ ou créer un tracé, ouvrir **Parcours** puis « Tous les itinéraires » (`#course`). « Filtres et tri » affine les résultats par durée, dénivelé, altitude, difficulté, matériel, type de destination ou accès à l’eau.
+
+« Explorer en 3D » permet de courir librement depuis le départ du tracé sans fiche athlète. « Préparer » mène au choix de la météo, du matériel, de l’eau, de l’alimentation et de l’intensité. Les kits complètent le brouillon sans modifier les quantités déjà saisies. « Personnaliser dans le catalogue » donne accès aux articles individuels. Seul le lancement enregistre le sac.
 
 ## Parcours de vérification
 
 1. Choisir le refuge de la Renclusa, rechercher « Paderna » et filtrer les boucles. Survoler le profil pour repérer les montées sur la carte.
 2. Essayer « Sur mesure » avec le Collado de la Renclusa puis l’Ibón de Villamuerta. Inverser les étapes et désactiver le retour. Le chemin suit les sentiers. Un tronçon sans liaison, une étape consécutive identique ou un total supérieur à 40 km empêche le départ. La limite est de huit étapes.
 3. Choisir la pluie, une veste portée, des bâtons, deux flasques pleines de 500 ml et trois Maurten Gel 100. Vérifier 1 L et 75 g de glucides. Les points d’eau sont numérotés sur la carte à l’étape Hydratation. Leur position est donnée au premier passage.
-4. Compléter le profil dans la fenêtre habituelle. La durée de marche de Tobler est remplacée par une estimation personnalisée à effort constant en Z2. Les alertes sont indicatives. La zone choisie à la dernière étape pilote la simulation dès le départ.
-5. Sélectionner Z3 et ×5. Lancer la simulation. Vérifier le tracé, la météo, la zone, la vitesse et les réserves dans le mode Réaliste. Le sac est enregistré avec les règles de synchronisation habituelles du compte.
-6. Refaire une préparation et sortir par « Monde ouvert » avant le lancement. Le sac précédent et le mode météo initial doivent être conservés.
+4. Compléter la fiche athlète. L’estimation de marche est remplacée par une estimation personnalisée à 65 % d’intensité. Les alertes restent indicatives.
+5. Sélectionner une intensité et un multiplicateur de vitesse. Lancer la simulation. Vérifier le tracé, la météo, l’effort et les réserves. Le sac suit les règles de synchronisation habituelles du compte.
+6. Terminer la sortie et consulter le bilan. Vérifier qu’il se rouvre dans **Athlète**. Refaire une préparation et revenir à la fiche avant le départ. Le sac enregistré et le mode météo initial doivent être conservés.
 
 ## Comparer deux stratégies
 
-À l’étape Départ, passer de Z2 à Z3 avec le même sac. Vérifier la plage de fréquence cardiaque ou de réserve de VO₂, la durée simulée, l’eau restante et les réserves de glycogène. La zone est une consigne. Le terrain et les limites physiologiques peuvent réduire l’effort tenu. Le multiplicateur ×1 à ×50 règle seulement la vitesse de lecture.
+À l’étape Départ, cliquer sur « Garder cette prévision pour comparer » après une projection qui atteint l’arrivée. Modifier l’intensité ou le sac. Observer les écarts de temps, d’eau et de réserve par rapport à la référence. Un changement de tracé ou de profil efface la référence. Le terrain et les limites physiologiques peuvent réduire l’effort tenu. Le multiplicateur règle seulement la vitesse de lecture.
 
 Le déroulé simule le parcours en gestion automatique avec le profil actif, le contenu du sac et la météo du scénario. Sélectionner une prise ou une alerte pour la situer sur la carte et sur le profil. Le bouton des alertes passe à la suivante. Selon la cause, un raccourci rouvre l’étape à modifier. En cas d’interruption, les chiffres correspondent au point d’arrêt.
 
-Le plan alimentaire utilise la durée de référence en Z2 et le stock de glucides. La projection utilise la zone choisie et les règles de la sortie pour convertir le plan en portions. En mode « Me demander », les décisions peuvent modifier les temps, les stocks et les événements qui suivent.
+Le plan alimentaire utilise la durée de référence à 65 % et le stock de glucides. La projection utilise l’intensité choisie et les règles de la sortie pour convertir le plan en portions. En mode « Me demander », les décisions peuvent modifier les temps, les stocks et les événements qui suivent.
 
 ## Tester une décision
 
@@ -51,7 +51,7 @@ Le plan alimentaire utilise la durée de référence en Z2 et le stock de glucid
 
 ## Vue immersive sur ordinateur
 
-En exploration, « Outils » donne accès aux traces, aux sentiers, aux joueurs et au profil. Le guide de prise en main conserve ses boutons visibles. L’interface de course apparaît au démarrage effectif de la sortie en mode Réaliste.
+En survol, « Outils » donne accès aux traces, aux sentiers, aux joueurs et au profil. Les préférences regroupent le carnet naturaliste et les graphismes avancés. En exploration libre, « Commandes » déplie les contrôles. L’interface de course apparaît au démarrage effectif de la sortie en mode Réaliste.
 
 | Commande | Effet |
 | --- | --- |
@@ -59,7 +59,7 @@ En exploration, « Outils » donne accès aux traces, aux sentiers, aux joueurs 
 | Tab depuis le terrain | Mettre en pause et projeter la suite du tracé. Quand une commande a le focus, Tab conserve la navigation au clavier. |
 | B | Ouvrir ou fermer les actions du sac. Le temps simulé continue. |
 | Espace | Mettre en pause, reprendre ou passer la proposition de la carte de décision. |
-| Menu « … » | Choisir la gestion des décisions, passer en manuel ou retrouver l’interface détaillée. |
+| Menu « … » | Choisir la gestion des décisions, passer en manuel ou changer de caméra. |
 
 Le profil affiche le dénivelé positif restant calculé sur les échantillons de la simulation. Les points d’eau et refuges sont des repères géographiques. La projection utilise la série météo chargée pour la sortie, le temps courant et le sac déjà entamé. Elle suppose une gestion automatique pour la suite, même si les décisions sont interactives. En manuel, l’état du sac reste disponible, sans heure d’arrivée projetée.
 

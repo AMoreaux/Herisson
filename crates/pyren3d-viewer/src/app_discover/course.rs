@@ -132,11 +132,40 @@ impl App {
         if action == "bag" {
             return inventory();
         }
+        if action == "filter" {
+            let f = &v["filters"];
+            let filters = Filters {
+                duration_min_s: f["min"].as_f64().map(|m| m * 60.),
+                duration_max_s: f["max"].as_f64().map(|m| m * 60.),
+                ascent_max_m: f["up"].as_f64(),
+                altitude_max_m: f["alt"].as_f64(),
+                technicity_max: dui::GRADES
+                    .into_iter()
+                    .find(|g| g.grade() == f["grade"].as_str()),
+                water_point: f["water"] == true,
+                materiel: f["gear"]
+                    .as_str()
+                    .and_then(pyren3d_terrain::physio::materiel::GearFilter::from_key)
+                    .unwrap_or_default(),
+                destinations: DESTINATION_KINDS.map(|kind| {
+                    !f["targets"].is_array()
+                        || f["targets"]
+                            .as_array()
+                            .is_some_and(|targets| targets.iter().any(|k| k == kind.key()))
+                }),
+                ..Filters::default()
+            };
+            let sort = f["sort"]
+                .as_str()
+                .and_then(SortKey::from_key)
+                .unwrap_or(SortKey::Time);
+            return Ok(json!({"indices":self.discover.filtered(&filters, sort)}));
+        }
         if action == "routes" {
             if let Some(key) = v["start"].as_str() {
                 self.discover_set_start(key);
             }
-            if !matches!(self.discover.start, Start::Place(_)) {
+            if self.discover.start == Start::None {
                 self.discover.start = self.discover_default_start();
             }
             let via: Vec<usize> = serde_json::from_value(v["via"].clone()).unwrap_or_default();
@@ -157,9 +186,19 @@ impl App {
         if v["key"].as_str() != Some(&key) {
             return Err("Le parcours a changé. Sélectionnez-le à nouveau.");
         }
+        if action == "ghost" {
+            if crate::profil::active_profile().is_none() {
+                return Err("Complète ton profil pour générer un fantôme.");
+            }
+            let (_, _, profile) = self
+                .discover_profile_at(index)
+                .ok_or("Relief indisponible.")?;
+            self.sortie_ghost_destination(profile);
+            return Ok(json!({"opened":true}));
+        }
         if action == "explore" {
-            if !crate::ortho::illustrated() || self.mode == CameraMode::Trail {
-                return Err("Revenez au survol en mode Crêtes pour explorer ce parcours.");
+            if self.mode == CameraMode::Trail {
+                return Err("Revenez au survol pour explorer ce parcours.");
             }
             let start = self
                 .discover_route_start(index)
@@ -430,7 +469,7 @@ impl App {
     fn course_routes(&self) -> Reply {
         let d = &self.discover;
         let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
-        let starts = net
+        let mut starts = net
             .starts
             .iter()
             .map(|&i| {
@@ -439,6 +478,8 @@ impl App {
                 json!({"id":p.id,"name":p.name,"type":p.kind.key(),"x":n.x,"y":n.y})
             })
             .collect::<Vec<_>>();
+        let [x, y] = self.discover_position();
+        starts.push(json!({"id":dui::POSITION_START,"name":"Position actuelle","x":x,"y":y}));
         let places=net.destinations.iter().enumerate().map(|(id,p)|{
             let n=net.graph.nodes[p.node];
             json!({"id":id,"name":p.name,"kind":p.kind.key(),"x":n.x.round(),"y":n.y.round(),"alt":p.altitude_m})
@@ -457,12 +498,15 @@ impl App {
         }).collect::<Vec<_>>();
         let start = match d.start {
             Start::Place(i) => net.places[i].id.as_str(),
+            Start::Position => dui::POSITION_START,
             _ => "",
         };
         let p = self.layout.projection;
         let grid = json!({"size":self.layout.root_size_m,
             "lon":p.center_lon_deg,"lat":p.center_lat_deg,
             "east":p.meters_per_deg_lon,"north":p.meters_per_deg_lat});
-        Ok(json!({"start":start,"starts":starts,"places":places,"routes":routes,"grid":grid}))
+        Ok(
+            json!({"start":start,"starts":starts,"places":places,"routes":routes,"grid":grid,"waterLoaded":self.water.loaded}),
+        )
     }
 }
