@@ -157,6 +157,14 @@ impl Realiste {
             return l;
         }
         let b = Aptitudes::bias;
+        let q = self.fatigue;
+        mods.strain = (0.36 * q.cardio
+            + 0.25 * q.legs
+            + 0.08 * q.arms
+            + 0.11 * q.mental
+            + 0.08 * q.gut
+            + 0.12 * q.thermal)
+            .clamp(0., 1.);
         mods.continuous_gait = true;
         mods.recovery_bonus = 0.55 * b(skills.recovery);
         if mods.recovery_bonus != 0. {
@@ -175,7 +183,6 @@ impl Realiste {
         let tech = (at.m_tech - 1.).clamp(0., 0.7);
         let up = (at.slope / 0.20).clamp(0., 1.);
         let down = (-at.slope / 0.18).clamp(0., 1.);
-        let q = self.fatigue;
         l.using_poles = !mods.swimming
             && !self.hands_required
             && self
@@ -218,7 +225,16 @@ impl Realiste {
         } else {
             0.18 * tech * b(skills.technique)
         };
-        mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill;
+        let hypoxia = (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
+        let rough = if mods.swimming {
+            0.
+        } else {
+            tech * (1. - 0.35 * b(skills.technique))
+        };
+        l.costs.cardio += q.cardio * (0.24 * hypoxia + 0.06 * q.thermal);
+        l.costs.legs +=
+            q.legs * rough * (0.10 + 0.10 * down + 0.08 * q.mental) * (1. - l.leg_relief);
+        mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill + 0.6 * rough * hypoxia;
         let grade = at.slope.clamp(-0.09, 0.3);
         let terrain = if mods.swimming {
             0.18
@@ -283,7 +299,12 @@ impl Realiste {
         let reserve = self.state.glycogen_g / self.engine.athlete.glycogen0_g.max(1.);
         let q = &mut self.fatigue;
         let technical = tech * (1. - 0.35 * b(skills.technique));
+        let depleted = (0.45 - reserve).max(0.);
+        let combined = 0.25 * q.thermal + 0.12 * q.gut + 0.3 * depleted;
+        let recover = recover / (1. + combined + 0.25 * q.cardio);
+        let air = air * (1. + combined + 0.5 * (1. - r.vo2max_ratio).clamp(0., 0.35));
         let legs = f
+            * (1. + combined + 0.20 * technical * q.mental)
             * (0.50
                 + 0.54 * up * (1. - 0.40 * b(skills.climb))
                 + 0.75 * down * (1. - 0.40 * b(skills.descent))

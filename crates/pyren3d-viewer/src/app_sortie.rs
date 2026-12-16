@@ -1868,7 +1868,8 @@ impl App {
         };
         // US-34: the Sac's gear too (a copy: the ghost changes nothing).
         let mut rt = realiste_for_with(&profile, &sac, &crate::sac::materiel());
-        rt.control.set(g.zone);
+        rt.control
+            .set_intensity(pyren3d_terrain::fantome::generate::preset(g.zone));
         let start = g.start_unix_s as f64;
         let setup = Setup {
             start_unix_s: start,
@@ -2002,6 +2003,7 @@ impl App {
                 .then_some(played_start),
             profile: origin,
             weather,
+            initial_intensity: run.sortie.trace.initial,
             zone: g.zone,
             alerts: s.unresolved,
             model_rev: Params::revision().to_string(),

@@ -1898,12 +1898,7 @@ impl App {
         if let Some(i) = run.rt.control.intensity {
             return Some(format!("Intensité · {i} %"));
         }
-        let label = dui::slider_head(run.rt.control.target, run.relance);
-        Some(if run.rt.engine.target_vo2 {
-            label.replace("Effort", "VO₂R")
-        } else {
-            label
-        })
+        Some(dui::slider_head(run.rt.control.target, run.relance))
     }
 
     pub(super) fn dest_effort(&mut self, value: &str) {

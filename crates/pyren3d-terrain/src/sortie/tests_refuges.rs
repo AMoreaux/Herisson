@@ -810,6 +810,7 @@ fn ac9_gpx_has_the_stop_as_immobile_timestamped_points_and_no_profile_data() {
             modified_unix_s: None,
         },
         weather: GhostWeather::Scenario("Beau froid".into()),
+        initial_intensity: None,
         zone: 2,
         alerts: vec![],
         model_rev: Params::revision().to_string(),

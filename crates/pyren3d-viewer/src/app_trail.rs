@@ -3145,11 +3145,7 @@ impl App {
         attrs.push(("rg-hr".into(), "style", format!("color:{}", g.hr_color)));
         let slider = self.dest_slider_markup().is_some();
         let relance = self.trail_run().is_some_and(|r| r.relance);
-        let actual = if rt.engine.target_vo2 {
-            rt.engine.zones.zone(rt.state.vo2r)
-        } else {
-            g.actual
-        };
+        let actual = g.actual;
         for z in 1..=5u8 {
             let mut class = String::from(if slider { "ef-n" } else { "rg-zb" });
             if z == g.target && !(slider && relance) {

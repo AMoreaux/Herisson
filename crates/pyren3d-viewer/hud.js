@@ -171,7 +171,7 @@ const markup = () => `
     <div class="rh-data"><span id="rh-pace"></span><span id="rh-grade"></span><span id="rh-speed-val"></span></div>
     <div class="rh-between rh-compact-distance"><small>Distance</small><b id="rh-run-distance"></b></div>
     <div class="rh-between"><small>En mouvement</small><b id="rh-moving"></b></div>
-    <div class="rh-between"><small>Souffle</small><b id="rh-breath"></b></div>
+    <div class="rh-between"><small title="Ralentis pour reconstituer la réserve. La récupération dépend de la fatigue et de l’intensité.">Réserve intense</small><b id="rh-breath"></b></div>
     <small id="rh-body"></small>
     <div class="rh-between"><small>Altitude</small><b id="rh-location"></b></div>
     <small id="rh-ground"></small>
@@ -400,7 +400,7 @@ export function raceMenuBlocked(free, lookup = by) {
 
 // Keep the full resource readings in Mesures until there is a reason to act.
 export function resourceWarning(s) {
-  if (s.breath <= 0.3) return "Souffle · " + num(s.breath * 100) + " %";
+  if (s.breath <= 0.3) return "Réserve intense · " + num(s.breath * 100) + " %";
   if (s.energy <= 0.25) return "Énergie · " + num(s.energy * 100) + " %";
   if (s.capacity > 0 && s.water <= 0.15 * s.capacity) return s.water > 0 ? "Eau · " + num(s.water, 2) + " L" : "Plus d’eau";
   return "";

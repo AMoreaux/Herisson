@@ -237,6 +237,82 @@ pub fn tobler_seconds(segments: &[Segment]) -> f64 {
         .sum()
 }
 
+/// Fast moving-time preview. Reuse race physiology, equipment mass,
+/// digestion, weather and fatigue on graph pieces. Only the full forecast
+/// simulates stops, terrain refusals and evolving weather second by second.
+pub fn race_times(
+    graph: &Graph,
+    routes: &mut [Route],
+    profile: &crate::physio::profile::Profile,
+    bag: &crate::physio::sac::Sac,
+    gear: &crate::physio::materiel::MaterielSac,
+    weather: Option<(CellValues, crate::weather::Source)>,
+    intensity: u8,
+) {
+    use crate::physio::{model::Conditions, session::StepInput, thermique::ThermalWeather};
+    use crate::sortie::sim::{realiste_for_with, Setup, Sortie};
+    let mut runner = realiste_for_with(profile, bag, gear);
+    runner.control.set_intensity(intensity);
+    for route in routes {
+        let pieces = route_segments_with(graph, &route.legs, weather.as_ref().map(|(v, _)| v));
+        let hours = route.time.seconds / 3600.;
+        let setup = Setup {
+            plan_g_h: crate::physio::sac::autoplay_plan_g_h(
+                &runner.engine.params.alimentation,
+                bag.carbs_g(),
+                Some(hours),
+                bag.has_multi(),
+            ),
+            ..Setup::default()
+        };
+        let mut sim = Sortie::new(runner.clone(), None, setup);
+        let mut time = RouteTime {
+            source: TimeSource::Profile,
+            ..RouteTime::default()
+        };
+        let mut distance = 0.;
+        for seg in pieces {
+            let at = Conditions {
+                slope: seg.slope,
+                altitude_m: seg.altitude_m,
+                m_tech: seg.m_tech,
+                moving: true,
+            };
+            let c = weather.map(|(v, source)| {
+                crate::weather::conditions_at(MeteoParams::v1(), &v, source, seg.altitude_m)
+            });
+            let rt = &mut sim.rt;
+            rt.mods = crate::weather::physio_modifiers(Modifiers::default(), c.as_ref());
+            if let Some(h) = rt.hydration.as_mut() {
+                h.apparent_c = c.map(|w| w.apparent_c);
+            }
+            if let Some(t) = rt.thermal.as_mut() {
+                t.weather = c.as_ref().map(ThermalWeather::of);
+            }
+            let dt = seg.length_m / rt.speed(rt.effort(false).0, at).max(0.05);
+            distance += seg.length_m;
+            let r = rt
+                .step(StepInput {
+                    at,
+                    boost: false,
+                    pos: [distance, 0., seg.altitude_m],
+                    moved_m: seg.length_m,
+                    dt,
+                })
+                .readout;
+            time.seconds += dt;
+            time.altitude_extrapolated |= r.altitude_extrapolated;
+            time.out_of_domain |= r.slope_out_of_domain;
+            if r.refuel_needed && !time.refuel_needed {
+                time.refuel_needed = true;
+                time.refuel_at_m = Some(distance);
+            }
+            sim.forecast_supplies();
+        }
+        route.time = time;
+    }
+}
+
 /// The time of a route: the profile's engine (US-25 `estimate`, middle of
 /// Z2, moving time) or, without a profile, Tobler.
 pub fn route_time(engine: Option<&Engine>, segments: &[Segment]) -> RouteTime {
@@ -1308,14 +1384,52 @@ mod tests {
     }
 
     #[test]
-    fn long_routes_match_z2_in_both_control_modes() {
+    fn preview_responds_to_profile_load_and_intensity() {
+        let (g, legs) = synthetic_route();
+        let preview = |vo2, kg, intensity| {
+            let mut r = route(
+                RouteKind::OutAndBack,
+                "Test",
+                7200.,
+                10000.,
+                400.,
+                2000.,
+                Difficulty::T3,
+            );
+            r.legs = legs.clone();
+            let mut p = crate::physio::profile::tests::draft()
+                .validate(true)
+                .unwrap();
+            p.vo2max = vo2;
+            let mut gear = crate::physio::materiel::MaterielSac::default();
+            gear.crampons.emporte = kg > 0.;
+            gear.crampons.masse_kg = kg;
+            race_times(
+                &g,
+                std::slice::from_mut(&mut r),
+                &p,
+                &Default::default(),
+                &gear,
+                None,
+                intensity,
+            );
+            r.time.seconds
+        };
+        let t = preview(55., 0., 65);
+        assert!(t > preview(60., 0., 65));
+        assert!(t < preview(55., 1., 65));
+        assert!(t < preview(55., 0., 50));
+    }
+
+    #[test]
+    fn long_routes_match_z2_across_profiles() {
         let mut engine = Engine::new(athlete());
         let (g, legs) = synthetic_route();
         let segments = route_segments(&g, &legs);
         let four: Vec<Segment> = (0..4).flat_map(|_| segments.iter().copied()).collect();
         let mut times = Vec::new();
-        for vo2 in [false, true] {
-            engine.target_vo2 = vo2;
+        for vo2 in [42., 50.] {
+            engine.athlete.vo2max = vo2;
             let est = route_time(Some(&engine), &four).seconds;
             let run = realiste_run_s(engine, &four);
             let gap = (run - est) / est;

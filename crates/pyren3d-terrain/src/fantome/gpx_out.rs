@@ -167,7 +167,8 @@ pub struct GhostMeta {
     pub played_start_unix_s: Option<i64>,
     pub profile: ProfileOrigin,
     pub weather: GhostWeather,
-    /// Target effort zone, 1..=5.
+    pub initial_intensity: Option<u8>,
+    /// Target effort zone, 1..=5, for legacy simulations.
     pub zone: u8,
     /// Unresolved alerts, short labels in order.
     pub alerts: Vec<String>,
@@ -298,11 +299,15 @@ pub fn description_with(meta: &GhostMeta, gear: Option<&GhostGear>) -> String {
             }
         }
     }
-    let _ = write!(
-        out,
-        "Zone d'effort cible\u{a0}: {} (FC). ",
-        zone_label(meta.zone)
-    );
+    if let Some(pct) = meta.initial_intensity {
+        let _ = write!(out, "Intensité au départ {pct} %. ");
+    } else {
+        let _ = write!(
+            out,
+            "Zone d'effort cible\u{a0}: {} (FC). ",
+            zone_label(meta.zone)
+        );
+    }
     if let Some(g) = gear {
         out.push_str(&gear_sentence(g));
         out.push(' ');
@@ -341,8 +346,8 @@ pub fn short_description(meta: &GhostMeta) -> String {
         }
     };
     format!(
-        "Trace simulée par Pyrénées 3D, pas une sortie réelle. Zone cible {}, {weather}, modèle physio v1 (rév. {}).",
-        zone_label(meta.zone),
+        "Trace simulée par Pyrénées 3D, pas une sortie réelle. {}, {weather}, modèle physio v1 (rév. {}).",
+        meta.initial_intensity.map_or_else(||format!("Zone cible {}",zone_label(meta.zone)),|pct|format!("Intensité au départ {pct} %")),
         meta.model_rev
     )
 }
@@ -477,6 +482,15 @@ pub fn write_gpx_with(meta: &GhostMeta, gear: Option<&GhostGear>, points: &[Ghos
         "p3d:modele",
         &format!("physio-v1 {}", meta.model_rev),
     );
+    if let Some(pct) = meta.initial_intensity {
+        push_element(
+            &mut out,
+            "        ",
+            "p3d:intensiteDepart",
+            &pct.to_string(),
+        );
+    }
+    // Preserve the preset identifier for existing GPX consumers.
     push_element(&mut out, "        ", "p3d:zone", &zone_label(meta.zone));
     push_element(&mut out, "        ", "p3d:meteo", &meteo_key(&meta.weather));
     // US-35: the issue instant of the forecast (UTC), the determinism input.
@@ -589,6 +603,7 @@ mod tests {
                 modified_unix_s: Some(paris_to_utc(2026, 12, 9, 20, 15)),
             },
             weather: GhostWeather::DuJour,
+            initial_intensity: None,
             zone: 2,
             alerts: vec!["source sans tag de potabilité, non utilisée".to_string()],
             model_rev: "7f3c2a1".to_string(),
@@ -743,6 +758,15 @@ mod tests {
         assert!(out.contains("<p3d:meteo>scenario:beau-froid</p3d:meteo>"));
         m.weather = GhostWeather::Aucune;
         assert!(write_gpx(&m, &sample_points()).contains("<p3d:meteo>aucune</p3d:meteo>"));
+    }
+
+    #[test]
+    fn continuous_ghost_reports_actual_initial_slider() {
+        let mut meta = sample_meta();
+        meta.initial_intensity = Some(73);
+        let text = write_gpx(&meta, &sample_points());
+        assert!(text.contains("Intensité au départ 73 %"));
+        assert!(!text.contains("cible") && text.contains("<p3d:intensiteDepart>73<"));
     }
 
     #[test]

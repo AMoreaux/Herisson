@@ -124,7 +124,7 @@ test("Trail only surfaces urgent reserves and clears them after recovery", () =>
   const fine = { energy: 0.85, breath: 0.8, capacity: 2, water: 1.1 };
   assert.equal(resourceWarning(fine), "");
   assert.equal(resourceWarning({ ...fine, capacity: 0, water: 0 }), "");
-  assert.match(resourceWarning({ ...fine, breath: 0.3 }), /Souffle/);
+  assert.match(resourceWarning({ ...fine, breath: 0.3 }), /Réserve intense/);
   assert.match(resourceWarning({ ...fine, energy: 0.25 }), /Énergie/);
   assert.match(resourceWarning({ ...fine, water: 0.3 }), /Eau/);
   assert.equal(resourceWarning({ ...fine, water: 0 }), "Plus d’eau");
