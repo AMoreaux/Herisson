@@ -885,6 +885,9 @@ fn apply_activity(link: Option<String>, automatic: bool) {
             ("hrmax", Field::HrMax),
             ("threshold", Field::Threshold),
         ] {
+            if provider == "coros" && field == Field::HrMax {
+                continue;
+            }
             if let Some(value) = selected(key) {
                 s.draft.set(field, &value);
                 match field {
@@ -929,7 +932,9 @@ fn apply_activity(link: Option<String>, automatic: bool) {
             } else {
                 "physio"
             };
-            s.message = Some(if s.errors.is_empty() {
+            s.message = Some(if provider == "coros" && s.draft.hr_max.is_empty() {
+                "Saisissez la FC max indiquée dans COROS, sous Profil puis Zone de FC."
+            } else if s.errors.is_empty() {
                 "Import appliqué au brouillon. Vérifiez les valeurs puis enregistrez la fiche."
             } else {
                 "Import appliqué au brouillon. Complétez les champs indiqués avant d’enregistrer."

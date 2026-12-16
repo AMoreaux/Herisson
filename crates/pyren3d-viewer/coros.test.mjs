@@ -9,7 +9,7 @@ import {
   parseResponse,
 } from "../../supabase/functions/_shared/coros/data.js";
 import { register } from "./coros-client.js";
-import { selectActivityRow } from "./coros.js";
+import { activityValues, selectActivityRow } from "./coros.js";
 
 const sport = (id, type = 102, duration = "2:35:10") =>
   "1. Trail Run\n   Duration: " +
@@ -114,7 +114,7 @@ test("refuse unexpected issuers and writes before transmitting any credentials",
   assert.equal(mock.mock.callCount(), 1);
 });
 
-test("COROS selects all nine supported values, including estimates and populated fields", async () => {
+test("COROS imports eight values and keeps observed peaks out of the profile", async () => {
   const sample = lapSummary(lapData);
   const rows = suggestions({
     user: "Weight: 68.5 kg\nBirthday: 1996-02-01 (Age: 30)",
@@ -124,7 +124,12 @@ test("COROS selects all nine supported values, including estimates and populated
     runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
   });
   assert.equal(rows.length, 9);
-  for (const row of rows) {
+  const result = activityValues({ rows }, "coros");
+  assert.equal(result.peak, 177);
+  assert.equal(result.rows.length, 8);
+  assert.equal(get(result.rows, "hrmax"), undefined);
+  assert.equal(get(activityValues({ rows }, "strava").rows, "hrmax"), 177);
+  for (const row of result.rows) {
     for (const old of ["", "3"]) {
       const field = { ...row };
       selectActivityRow(field, old, "coros", null);
