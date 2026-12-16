@@ -4,7 +4,7 @@ import { raceStream, newer, refreshDelay } from "./race-stream.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
-import { eligibilityMarkup, verifySport, lockEntry } from "./sport-import.js";
+import { eligibilityMarkup, bindAthlete, athleteAlias } from "./sport-import.js";
 import { courseMap, distances } from "./course-map.js";
 
 const modes = { strategie: "Stratégie", realiste: "Réaliste" };
@@ -99,6 +99,20 @@ function planFields(p) {
  <label>Dernier kilomètre<select name="finish">${[0, 50, 68, 75, 85, 95].map((n) => `<option value="${n}" ${n === p.finish ? "selected" : ""}>${n ? "Effort à " + n + " %" : "Conserver l’effort en cours"}</option>`).join("")}</select></label>
  <p>Tes consignes restent actives même si tu fermes le jeu. Compte 20 s par flasque à remplir.</p>`;
 }
+export function validStart(start, now = Date.now()) {
+  return Number.isSafeInteger(start) && start >= now + 15000 && start <= now + 30 * 86400000;
+}
+
+function startError(form, text = "") {
+  const input = form.elements.start;
+  form.querySelector("[data-start-error]").textContent = text;
+  if (text) {
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+    input.scrollIntoView({ block: "center" });
+  } else input.removeAttribute("aria-invalid");
+}
+
 function dateInput() {
   const d = new Date(Date.now() + 11 * 60000);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -120,8 +134,8 @@ function register(r, rematch) {
  <label><input type="radio" name="mode" value="strategie" ${rematch?.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
  <label><input type="radio" name="mode" value="realiste" ${rematch?.mode === "realiste" ? "checked" : ""}><b>Réaliste</b><span>Profil sportif vérifié</span></label></div>`
  }
- <div class="an-grid"><label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || "")}" required></label>
- ${r ? "" : `<label>Départ · heure locale<input type="datetime-local" name="start" value="${dateInput()}" required></label>`}</div>
+ <div class="an-grid"><label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || athleteAlias(accountId()))}" required></label>
+ ${r ? "" : `<label>Départ · heure locale<input type="datetime-local" name="start" value="${dateInput()}" aria-describedby="start-error" required><span data-start-error id="start-error" role="alert"></span></label>`}</div>
  ${r && !real ? "" : eligibilityMarkup(real)}
  ${planFields(plan)}
  <button class="hm-primary" ${real ? "disabled" : ""}>${r ? "Rejoindre la course" : "Créer et inviter mes amis"} ${icon("arrow-right")}</button>
@@ -222,7 +236,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
         Math.max(0, Math.ceil((r.start - r.now - performance.now() + lastSync) / 1000)),
       );
   }
-  let live, liveSignal;
+  let live, liveSignal, athlete;
   function paint(force = false) {
     if (r && ["live", "finished"].includes(r.phase)) {
       const liveKey = r.phase + "/" + !!r.me;
@@ -256,6 +270,8 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
     if (force || view !== key) {
       view = key;
       body.innerHTML = content(r, phone);
+      const entry = body.querySelector("form[data-op=create],form[data-op=join]");
+      athlete = entry && bindAthlete(entry, abort.signal);
       if (!r) return;
       wireAlerts(root, r, notify, abort.signal, phone);
       if (q(".an-edit")) q(".an-edit").dataset.revision = r.me.revision;
@@ -314,6 +330,9 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
     pending = task;
     let retry = true;
     const writing = op !== "read";
+    const entry = ["create", "join"].includes(op) && body.querySelector("form");
+    const profile = athlete;
+    if (entry) entry.inert = true;
     if (writing) body.setAttribute("aria-busy", "true");
     try {
       const response = await fetch("/api/aneto", {
@@ -332,6 +351,12 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
       const data = await response.json();
       if (stopped || pending !== task) return;
       if (!response.ok) {
+        if (entry && op === "create" && data.field === "start") {
+          if (!data.ticketUnused) profile?.consumed();
+          entry.inert = false;
+          startError(entry, data.error);
+          return;
+        }
         if (response.status === 401) {
           if (phone) return phone.stop(data.error);
           stream.close();
@@ -366,8 +391,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
           ? "Connexion interrompue."
           : error.message;
       if (writing) {
-        const form = body.querySelector("form");
-        if (fields.ticket && form) lockEntry(form, message);
+        if (fields.ticket) profile?.consumed();
         notify(message);
       } else {
         network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");
@@ -375,6 +399,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
         if (!r) body.innerHTML = '<a class="an-link" href="#competitions">Retour aux compétitions</a>';
       }
     } finally {
+      if (entry) entry.inert = false;
       if (pending === task) {
         pending = undefined;
         body.removeAttribute("aria-busy");
@@ -388,15 +413,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
   root.addEventListener("input", (e) => {
     const form = e.target.form;
     if (!form) return;
-    if (e.target.name === "mode") {
-      const f = q("[data-ability]");
-      f.hidden = f.disabled = e.target.value !== "realiste";
-      delete f.dataset.pending;
-      lockEntry(form);
-    }
-    if (e.target.name === "consent") {
-      form.querySelector(".hm-primary").disabled = !e.target.checked || !form.querySelector("[data-ticket]");
-    }
+    if (e.target.name === "start") startError(form);
     if (form.querySelector("[data-mass]")) {
       const p = buildPlan(new FormData(form));
       form.querySelector("[data-mass]").textContent = mass(p);
@@ -404,21 +421,31 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
         out.textContent = p[out.dataset.for] + " %";
     }
   });
-  root.addEventListener("submit", (e) => {
+  root.addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;
-    const data = new FormData(form),
-      op = form.dataset.op;
-    const plan = buildPlan(data);
+    const op = form.dataset.op;
     if (op === "prepare")
-      return request(op, { revision: Number(form.closest("details").dataset.revision), plan });
-    const mode = r?.mode || data.get("mode");
+      return request(op, {
+        revision: Number(form.closest("details").dataset.revision),
+        plan: buildPlan(new FormData(form)),
+      });
+    const mode = r?.mode || form.elements.mode.value;
+    const time = () => new Date(form.elements.start.value).getTime();
+    const problem = () =>
+      startError(form, "Choisis un départ entre 15 secondes et 30 jours à partir de maintenant.");
+    if (op === "create" && !validStart(time())) return problem();
+    const ticket = mode === "realiste" ? await athlete?.ticket() : undefined;
+    if (mode === "realiste" && (!ticket || !form.isConnected)) return;
+    const start = op === "create" ? time() : undefined;
+    if (op === "create" && !validStart(start)) return problem();
+    const data = new FormData(form);
     request(op, {
-      plan,
+      plan: buildPlan(data),
       mode,
       name: data.get("name"),
-      start: op === "create" ? new Date(data.get("start")).getTime() : undefined,
-      ticket: mode === "realiste" ? form.querySelector("[data-ability]").dataset.ticket : undefined,
+      start,
+      ticket,
       consent: mode === "realiste" && data.has("consent"),
     });
   });
@@ -442,7 +469,6 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify,
     }
     if (b.dataset.act)
       request("act", { action: b.dataset.act, value: Number(b.dataset.value || 0), revision: r.me.revision });
-    if (b.dataset.check) await verifySport(b, abort.signal);
   });
   if (!enabled()) {
     body.innerHTML =

@@ -1,10 +1,11 @@
 import { authenticate, LoginRequired } from "./session.mjs";
-import { BibDenied, RaceError } from "./races.mjs";
+import { BibDenied, InvalidStart, RaceError } from "./races.mjs";
 
 export function api({ store, gate, push, identify = authenticate }) {
   return async function handle(req, res) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
+    let verified;
     try {
       if (
         req.method !== "POST" ||
@@ -65,8 +66,10 @@ export function api({ store, gate, push, identify = authenticate }) {
         res.end(JSON.stringify(await gate.check(uid, req.headers.authorization, body.provider)));
         return;
       }
-      // Never block the simulation queue on a training provider.
-      const verified =
+      // Reject a bad time before consuming the single-use grant. The store
+      // checks again after the network round trip in case the start passed.
+      if (body?.op === "create") store.checkStart(body.start);
+      verified =
         ["create", "join"].includes(body?.op) && body.ticket && body.consent === true
           ? await gate.verify(uid, req.headers.authorization, body.ticket)
           : undefined;
@@ -81,6 +84,7 @@ export function api({ store, gate, push, identify = authenticate }) {
             : 503;
       res.end(
         JSON.stringify({
+          ...(e instanceof InvalidStart && { field: "start", ticketUnused: !verified }),
           error: e instanceof LoginRequired || e instanceof RaceError ? e.message : "Course indisponible.",
         }),
       );
