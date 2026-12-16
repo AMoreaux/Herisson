@@ -8,6 +8,7 @@ import subprocess
 
 import mountain_weather
 import physiology
+import replays
 
 HERE = Path(__file__).resolve().parent
 TITLES = ["Durée par profil type", "Arrivée après pointage au km 39", "Montées", "Descentes", "Après Foresthill", "Dérive FC"]
@@ -116,6 +117,9 @@ def main():
     failures.extend(issues)
     weather, issues = mountain_weather.replay(HERE.parents[1])
     text += "\n" + weather
+    failures.extend(issues)
+    runs, issues = replays.replay(HERE.parents[1], read("races.json"), read("races_before.json"))
+    text += "\n" + runs
     failures.extend(issues)
     print(text)
     if os.getenv("GITHUB_STEP_SUMMARY"):

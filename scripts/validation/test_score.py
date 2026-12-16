@@ -2,6 +2,7 @@
 import unittest
 import mountain_weather
 import physiology
+import replays
 from score import read, report, scores
 
 
@@ -37,6 +38,33 @@ class BenchmarkTests(unittest.TestCase):
             self.assertTrue(mountain_weather.validate({**field, key: bad})[1], key)
         with self.assertRaises(ValueError):
             mountain_weather.validate({**field, "wind": [0., 1., float("nan")]})
+
+    def test_full_replay_inputs_exclude_future_times(self):
+        data = read("races.json")
+        replays.validate(data)
+        inputs = replays.inputs(data)
+        groups = data["editions"]["hr26"]["groups"]
+        runs = read("races_before.json")["hr26"]
+        old = replays.metrics(groups, runs)
+        groups[0]["elapsed"][-1] += 3600
+        groups[0]["stops"][2] += 1800
+        self.assertEqual(inputs, replays.inputs(data))
+        self.assertNotEqual(old[0], replays.metrics(groups, runs)[0])
+        self.assertEqual(old[3], replays.metrics(groups, runs)[3])
+        data["editions"]["ws26"]["weather"]["cells"][0]["hours"].pop()
+        with self.assertRaises(ValueError):
+            replays.validate(data)
+
+    def test_replay_rejects_missing_passages_and_wrong_order(self):
+        data = read("races.json")
+        runs = read("races_before.json")["ws24"]
+        runs[0]["times"].pop()
+        with self.assertRaises(ValueError):
+            replays.metrics(data["editions"]["ws24"]["groups"], runs)
+        stations = data["courses"]["hr"]["stops"]
+        stations[1], stations[2] = stations[2], stations[1]
+        with self.assertRaises(ValueError):
+            replays.validate(data)
 
     def test_population(self):
         cohorts = self.course["cohorts"]

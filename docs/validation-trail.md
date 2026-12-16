@@ -305,3 +305,120 @@ régressions. Ils ne certifient pas la précision individuelle.
   des vêtements mouillés alimentent la fatigue thermique par leur maximum.
   Ces paramètres restent des hypothèses. Les tests comparent à tenue égale
   la pluie, une protection imperméable, le temps sec et le grand froid.
+
+## Rejeux GPX avec météo horaire
+
+Ce banc complète les contrôles simplifiés. La Western States 2024 sert au
+réglage, 2025 et 2026 au contrôle temporel, et la Hardrock 2026 à un contrôle
+sur un autre parcours. Le banc précédent utilisait déjà les agrégats de la
+Western States. Seule la Hardrock est une nouvelle course pour le moteur.
+
+| Édition | Départ UTC | Points GPX | Postes, arrivée comprise | Dossiers retenus |
+|---|---|---:|---:|---:|
+| Western States 2024 | 29 juin à 12 h | 15 315 | 20 | 249 |
+| Western States 2025 | 28 juin à 12 h | 15 315 | 20 | 228 |
+| Western States 2026 | 27 juin à 12 h | 15 315 | 20 | 268 |
+| Hardrock 2026 | 10 juillet à 12 h | 5 347 | 14 | 115 |
+
+### Géométrie
+
+- Le [GPX Western States 2024](https://www.wser.org/wp-content/uploads/gpx/WSER2024.gpx)
+  sert aussi pour les deux éditions suivantes. L'[historique des variantes](https://www.wser.org/course-variations-1974-present/)
+  indique le même parcours général de 2017 à 2026. Aucune garantie point par
+  point pour 2025 et 2026. Le nouveau parcours de 2027 est exclu.
+- Pour la [Hardrock](https://www.hardrock100.com/hardrock-course.php), on
+  utilise le [GPX de juillet 2026](https://www.hardrock100.com/files/course/HR100-Course-Clockwise.gpx)
+  au sens des aiguilles d'une montre, déviation de Sydney Basin incluse.
+  Le [tableau des postes](https://www.hardrock100.com/files/course/HR100-2026-Course-Aid-Stations.pdf)
+  donne les coordonnées. L'arrivée de la boucle est forcée au dernier sommet
+  du tracé. Tous les postes des deux épreuves sont à moins de 60 m d'un
+  point du GPX et leur ordre est vérifié.
+- Les empreintes SHA-256 des GPX sont épinglées dans `race_data.py`. Chaque
+  point est conservé dans l'ordre sous forme de distance cumulée horizontale
+  au centimètre, altitude au décimètre, azimut au dixième de degré et numéro
+  de maille. Les segments de longueur nulle ne consomment aucun temps.
+  Longueurs calculées de 160,26 km et 158,89 km, sans étirement à la distance
+  annoncée par les organisateurs.
+- Les GPX ne contiennent pas d'altitudes. Interpolation bilinéaire des
+  [Terrain Tiles de Mapzen et contributeurs](https://registry.opendata.aws/terrain-tiles/)
+  au zoom 13, moyenne mobile sur 100 m puis pente centrée sur 50 m.
+  Les D+ reconstruits atteignent environ 6 118 et 10 033 m. La résolution
+  du relief, le lissage et les lacets très serrés restent sources d'écart.
+
+### Météo, départ et pointages
+
+[ERA5 via Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api)
+([attribution CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)),
+données Copernicus modifiées. Les quatre jours UTC incluent les douze
+heures avant le départ. On conserve 96 heures par maille, sur cinq mailles
+pour la Western States et quatre pour la Hardrock. Les sept champs sont
+température, humidité relative, précipitations, vitesse et provenance du vent,
+neige et nébulosité. Le moteur interpole dans le temps sur la maille ERA5 la
+plus proche, à 0,25°, applique son gradient d'altitude et projette le vent
+selon l'azimut du segment. À chaque changement de maille le sol est réinitialisé
+avec l'historique local. Un trou ou un dépassement de l'archive invalide le
+rejeu. La réanalyse ne restitue pas tous les microclimats de vallée et de crête.
+
+La Western States réutilise les médianes de [ses pointages](https://www.wser.org/splits/)
+déjà vérifiées dans `western.json`, selon le filtrage décrit plus haut.
+Les [passages de la Hardrock](https://www.opensplittime.org/events/hardrock-100-2026/spread)
+donnent entrées et sorties à la minute et arrivée à la seconde. Sur 116
+arrivées, une est incomplète. Les trois groupes sont définis à Telluride
+(avant 8 h, de 8 h à moins de 9 h 30 et à partir de 9 h 30). On calcule
+séparément les médianes des temps cumulés, des pauses et des tronçons sans
+arrêt. La somme des médianes peut différer de la médiane des sommes.
+Aucun nom ni numéro de dossard dans les données de CI. Les 860 dossiers
+ne représentent pas nécessairement 860 personnes distinctes.
+
+### Lecture des erreurs
+
+`examples/race_replay.rs` utilise les mêmes profils types que le premier
+banc Western States, une tenue de 0,26 clo et 400 g, une technicité de 1,15
+avec supplément d'adhérence dégradée selon l'humidité du sol. Le modèle
+applique les effets thermiques, le coût du vent, la fatigue et les apports.
+Pas de déficit hydrique imposé. L'intensité, la tenue et la nourriture sont
+des hypothèses communes aux courses. Chaque pas dure une seconde au maximum
+et se termine au plus tard au prochain sommet du GPX.
+
+1. Le rejeu principal ignore les chronos et les arrêts. Les trois profils
+   passent sur chaque tracé. L'association aux groupes utilise le troisième
+   poste. Les temps d'arrivée bruts sont comparés aux temps écoulés officiels,
+   arrêts compris. Les erreurs des tronçons commencent après le troisième poste.
+2. Le recalage multiplie les temps par le ratio observé/simulé au troisième
+   poste. Aucun poste ultérieur ne modifie ce ratio. C'est une correction
+   des chronos a posteriori, la météo du rejeu reste à l'heure simulée.
+3. Un second rejeu Hardrock impose les arrêts médians pour étudier leur
+   effet, récupération et décalage de météo compris. Il est exclu du score
+   prédictif. L'erreur brute d'arrivée augmente de 4,15 à 7,20 %. Une partie
+   de l'accord initial vient donc d'erreurs qui se compensent.
+
+La CI montre les erreurs absolues relatives moyennes, en donnant le même
+poids à chaque groupe puis à chaque tronçon. `races_before.json` contient
+les sorties du moteur de `63188de` sur les mêmes entrées. Une dégradation
+supérieure à 0,5 point sur une métrique d'une édition déclenche une alerte
+bloquante. Ce seuil est une tolérance de développement.
+
+Sur la Western States 2024, le moteur surestimait notamment la durée de
+la montée vers Michigan Bluff par temps chaud. La pénalité supplémentaire
+sur la foulée devient progressive sur les cinq premiers degrés au-dessus
+du seuil et sature à 4 % pour une aptitude moyenne. Le surcoût métabolique
+et la pénalité liée à des vêtements trop chauds restent distincts.
+L'erreur brute sur les tronçons diminue surtout en 2025, de 16,76 à 16,27 %.
+L'arrivée recalée se dégrade sur cette édition, de 2,16 à 2,29 %. Il reste
+trop peu de pluie rencontrée pour ajuster un coefficient d'adhérence.
+
+### Reproduction
+
+Le contrôle GitHub est entièrement hors ligne après installation des outils.
+Pour régénérer les données à partir des sources, avec Python, NumPy et Pillow,
+depuis la racine du dépôt, choisir un cache en dehors du dépôt.
+
+```sh
+python3 -B scripts/validation/race_data.py /chemin/vers/cache-externe
+python3 -B scripts/validation/test_score.py
+python3 -B scripts/validation/score.py
+```
+
+Le cache inclut la page de résultats publique de la Hardrock. Les archives
+météo peuvent être révisées et les organisateurs peuvent remplacer le GPX.
+En cas de changement d'empreinte, utiliser l'archive de l'édition concernée.
