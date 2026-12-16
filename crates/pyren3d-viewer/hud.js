@@ -57,7 +57,7 @@ const set = (id, value) => {
 };
 const call = (cmd, intensity, extra) =>
   JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "hud-" + cmd, intensity, ...extra })));
-const native = (selector) => document.querySelector(selector)?.click();
+const control = (name, value) => call("control", undefined, { name, value });
 
 export function upcoming(route, cursor) {
   if (!route) return [];
@@ -123,9 +123,8 @@ const markup = () => `
   ${press("route",icon("trail")+'<span id="rh-route-label">Parcours</span>'+icon("arrow"),'id="rh-route" aria-label="Parcours et destination" title="Parcours et destination" aria-controls="rh-route-info" aria-expanded="false"')}
   <div id="rh-route-info" hidden>
   <header>${icon("trail")}<strong id="rh-name"></strong></header>
-  <div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div>
+  <p id="rh-destination-note" hidden></p><div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div>
   <div id="rh-eta" class="rh-between" hidden><span>Arrivée estimée</span><b id="rh-eta-time"></b></div>
-  ${press("routes", icon("trail") + "Itinéraires à proximité", 'class="rh-discovery"')}
   ${press("destination", icon("pin") + '<span id="rh-dest-label"></span>', 'id="rh-destination"')}
   ${press("prepare", icon("flag") + "Préparer une course", 'id="rh-prepare"')}
   </div></section>
@@ -196,11 +195,9 @@ const markup = () => `
   ${press("pilot", "", 'id="rh-pilot"')}
   ${press("camera", "Changer de caméra · C")}
   ${press("online", "Courir ensemble · P")}
-  ${press("faune", "Carnet naturaliste · Maj+N")}
   ${press("snap", "", 'id="rh-course-snap" class="rh-course"')}
   ${press("last", "Dernière sortie", 'id="rh-last"')}
   ${press("search", "Rechercher un lieu · /")}
-  ${press("traces", "Mes traces")}
   ${press("cancel-dest", "Annuler la destination", 'id="rh-cancel-dest"')}
   ${press("rejeu", "Rejouer une trace", 'id="rh-replay"')}
   ${press("vol", "Retour en vol · R", 'class="rh-course"')}
@@ -435,8 +432,7 @@ function init() {
     if (event.detail) scenery.blur();
   };
   body.append(root);
-  const dialog = by("rh-strategy"),
-    rail = by("actions-rail");
+  const dialog = by("rh-strategy");
   const tools = document.createElement("button");
   tools.id = "rh-explore";
   tools.innerHTML = icon("layers") + "Outils";
@@ -459,17 +455,16 @@ function init() {
   let rows = "",
     lastMessage = "",
     until = 0;
+  function packActions() {
+    return JSON.parse(window.pyren3dActionsInfo?.() || "{}").buttons || [];
+  }
   function paintPack(error) {
     const p = call("pack");
     if (p.error) return;
-    const actions = {};
-    for (const el of rail.querySelectorAll(".ar-btn")) {
-      actions[el.dataset.act] = {
-        label: el.querySelector(".ar-l").textContent,
-        detail: el.querySelector(".ar-s").textContent,
-        enabled: !el.classList.contains("is-off") && !el.closest(".is-busy"),
-      };
-    }
+    const buttons = packActions();
+    const actions = Object.fromEntries(buttons.map(b => [b.key, {
+      label:b.label, detail:b.state, enabled:b.enabled && b.progress == null,
+    }]));
     set("rh-weight", num(p.kg, 2) + " kg");
     const thermal = by("rh-comfort");
     thermal.dataset.state = p.comfort || "";
@@ -481,7 +476,7 @@ function init() {
       lastMessage = error;
       until = performance.now() + 3600;
     }
-    const wait = rail.querySelector(".is-busy .ar-s")?.textContent;
+    const wait = buttons.find(b => b.progress != null)?.state;
     const message = p.paused
       ? "Reprends la course pour agir."
       : performance.now() < until
@@ -662,7 +657,7 @@ function init() {
     }
     if (Object.hasOwn(drawers, action) || ["speed", "more", "bag", "effort", "athlete"].includes(action))
       return panel(menu === action ? "" : action);
-    if (/^s\d$/.test(action)) native(`#sortie-bar [data-so=mult][data-i="${action[1]}"]`);
+    if (/^s\d$/.test(action)) control("mult", action[1]);
     switch (action) {
       case "camera":
         panel("");
@@ -670,9 +665,6 @@ function init() {
       case "online":
         panel("");
         return by("mp-toggle")?.click();
-      case "faune":
-        panel("");
-        return window.openNaturalist();
       case "cancel-action":
         if (read("rh-undo") !== "Confirmer") return set("rh-undo", "Confirmer");
         call("use", undefined, { kind: "cancel-stop" });
@@ -688,48 +680,38 @@ function init() {
         return closeStrategy();
       case "pause":
       case "end":
-        native(`#sortie-bar [data-so="${action}"]`);
+        control(action);
         break;
       case "pilot":
-        native(`#sortie-bar [data-so="${live.auto ? "manuel" : "autoplay"}"]`);
+        control(live.auto ? "manuel" : "autoplay");
         break;
       case "auto":
       case "ask":
-        native(`#sortie-bar [data-so=gestion][data-v="${action === "ask" ? "demander" : "auto"}"]`);
+        control("gestion", action === "ask" ? "demander" : "auto");
         return;
       case "libre":
       case "realiste":
       case "snap":
       case "reset":
       case "rejeu":
-        native(`#trail-dock [data-ta="${action}"]`);
-        break;
       case "vol":
-        native('#trail-dock [data-ta="close"]');
+      case "last":
+        control(action);
         break;
       case "prepare":
-        native("#course-open");
-        break;
-      case "routes":
-        native("#discover-toggle");
+        location.hash = "course/from/position";
         break;
       case "destination":
-        native('#sortie-bar [data-dest="choose"]');
-        break;
-      case "last":
-        native('#trail-dock [data-ta="bilan"]');
+        control("choose");
         break;
       case "profile":
-        native("#profil-pill");
+        window.pyren3dProfilOpen();
         break;
       case "cancel-dest":
-        native('#sortie-bar [data-dest="cancel"]');
+        control("cancel");
         break;
       case "search":
         by("summit-query").focus();
-        break;
-      case "traces":
-        native("#traces-toggle");
         break;
       case "help":
         by("help-open").click();
@@ -750,9 +732,9 @@ function init() {
   document.addEventListener(
     "pointerdown",
     (e) => {
-      if (menu && !root.contains(e.target) && !rail.contains(e.target)) panel();
+      if (menu && !root.contains(e.target)) panel();
       if (
-        ![tools, by("fn-tools"), by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
+        ![tools, by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
           (el) => el?.contains(e.target),
         )
       )
@@ -880,17 +862,17 @@ function init() {
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
     by("rh-pilot").hidden = discovery;
-    by("rh-last").hidden = !s.ready || !document.querySelector("#trail-dock .so-last");
-    by("rh-replay").hidden = !preparing || !document.querySelector('#trail-dock [data-ta="rejeu"]:enabled');
+    const { course, snapped: on, snapAvailable, report, replay } = s.metrics;
+    by("rh-last").hidden = !s.ready || !report;
+    by("rh-replay").hidden = !preparing || !replay;
     root.querySelector('[data-h="end"]').hidden = preparing;
-    const dest = document.querySelector('#sortie-bar [data-dest="choose"]');
-    by("rh-cancel-dest").hidden = discovery || !document.querySelector('#sortie-bar [data-dest="cancel"]');
-    by("rh-destination").hidden = discovery || !dest || (s.auto && dest.getAttribute("aria-pressed") !== "true");
-    set("rh-dest-label", dest?.textContent || "");
-    const snap = document.querySelector('#trail-dock [data-ta="snap"]');
-    const on = snap?.getAttribute("aria-checked") === "true";
+    by("rh-cancel-dest").hidden = !course?.destination;
+    by("rh-destination").hidden = discovery || (s.auto && !course?.choosing);
+    set("rh-dest-label", course?.choosing ? "Retour au coureur" : "Choisir sur la carte");
+    by("rh-destination-note").hidden = !course?.destination;
+    set("rh-destination-note", [course?.destination,course?.night].filter(Boolean).join(" · "));
     for (const id of ["rh-snap", "rh-course-snap"]) {
-      by(id).hidden = !snap || snap.hidden || snap.disabled;
+      by(id).hidden = !snapAvailable;
       by(id).setAttribute("aria-pressed", on);
     }
     set("rh-course-snap", on ? "Désactiver l’accrochage · I" : "Suivre les sentiers · I");
@@ -914,13 +896,13 @@ function init() {
     set("rh-alt", num(s.alt) + " m");
     set("rh-climb", num(s.ascent) + " m");
     set("rh-distance", dist(s.distance));
-    set("rh-terrain", document.querySelector("#trail-dock .td-snap span:nth-child(2)")?.textContent || "Terrain libre");
-    const points = by("td-km")?.getAttribute("points") || "";
+    set("rh-terrain", s.metrics.terrain || "Terrain libre");
+    const points = s.metrics.history || "";
     const history = by("rh-history");
     history.style.display = points.trim().includes(" ") ? "block" : "none";
     history.firstElementChild.setAttribute("points", points);
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
-    set("rh-slope", s.swimming ? (s.velocity ? read("td-c1") + " /100 m" : "Sur place") : read("td-c1"));
+    set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : s.metrics.paceOrSlope);
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
     set("rh-move-help", "ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
   }
@@ -972,7 +954,7 @@ function init() {
     const near = s.auto && upcoming(route, s.cursor)[0];
     by("rh-near").hidden = !near || near.m - s.cursor > 175 || !!menu;
     if (!by("rh-near").hidden) set("rh-next", near.title + " dans " + dist(near.m - s.cursor));
-    set("rh-hr", s.hr ? num(s.hr) : read("rg-hr"));
+    set("rh-hr", num(s.hr));
     set("rh-pulse", read("rh-hr"));
     set("rh-zone", s.actual ? "Z" + s.actual : s.zoneNames[0]);
     by("rh-zone").style.color = colors[s.actual || 0];
@@ -1005,36 +987,33 @@ function init() {
     if (menu === "athlete") paintAthlete(s);
     const pace = s.swimming && s.velocity > 0 ? Math.round(100 / s.velocity) : 0;
     const swimPace = pace ? Math.floor(pace / 60) + "′" + pad(pace % 60) + "″ /100 m" : "Sur place";
-    set("rh-pace", s.ready ? "Au départ" : s.swimming ? swimPace : s.velocity > 0 ? read("rg-pace") + " /km" : "À l’arrêt");
+    set("rh-pace", s.ready ? "Au départ" : s.swimming ? swimPace : s.velocity > 0 ? s.metrics.course.pace + " /km" : "À l’arrêt");
     set("rh-grade", s.swimming ? "Nage" : (s.slope > 0 ? "+" : "") + num(s.slope * 100) + " %");
     set("rh-speed-val", num(s.velocity * 3.6, 1) + " km/h");
     set("rh-current-pace", s.ready ? "" : read("rh-pace"));
     if (menu === "stats") {
       set("rh-run-distance", dist(s.distance));
-      set("rh-moving", read("so-moving") || "00:00:00");
+      set("rh-moving", elapsed(s.metrics.course.moving));
       set("rh-breath", num(s.breath * 100) + " %");
-      set("rh-body", [read("rg-hydra"), read("rg-thermo") && "Thermique · " + read("rg-thermo")].filter(Boolean).join(" · "));
+      const { hydration, thermal, ground, equipment } = s.metrics.course;
+      set("rh-body", [hydration, thermal && "Thermique · " + thermal].filter(Boolean).join(" · "));
       set("rh-location", num(s.alt) + " m");
-      // The native line repeats altitude, slope, elapsed time and distance.
-      const fields = read("td-line").split(" · ");
-      set("rh-ground", fields.length > 5 ? [...fields.slice(2, -3), fields.at(-1)].join(" · ") : read("td-line"));
-      set("rh-equipment", [read("td-mat-a"),read("td-mat-t"),read("td-mat-b")].filter(Boolean).join(" "));
+      set("rh-ground", ground.split(" · ").slice(2).join(" · "));
+      set("rh-equipment", equipment || "");
     }
-    const limit = read("rg-zsub")
+    const limit = s.metrics.course.limit
       .replace(/^(Z\d · [^·]+|sous Z1)\s*·?\s*/, "")
       .trim();
-    const stop = rail.querySelector(".is-busy .ar-s")?.textContent;
+    const stop = packActions().find(b => b.progress != null)?.state;
     const warning = resourceWarning(s);
     const note = s.ready ? "" : stop || limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm") || warning;
     by("rh-limit").hidden = !note;
     set("rh-limit", note);
   }
   function tick() {
-    const active = !dock.hidden && window.pyren3dCourse && !body.classList.contains("course-mode");
+    const active = body.hasAttribute("data-trail-live") && window.pyren3dCourse && !body.classList.contains("course-mode");
     const state = active ? call("now") : null;
-    // A busy bridge must not briefly replace the active UI with the native controls.
-    if (active && state?.error && live && !dock.querySelector('[data-ta="rejeu"][aria-checked="true"]')
-        && !by("sortie-bar").hidden) return;
+    if (active && state?.error && live) return;
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live)) {
       if (dialog.open) closeStrategy(false, true);
@@ -1055,9 +1034,7 @@ function init() {
     if (dialog.open && !live.free) closeStrategy(false, true);
     if (!dialog.open) paint(live);
   }
-  const dock = by("trail-dock");
-  // Switch as soon as the engine mounts the Trail controls, before the next paint.
-  new MutationObserver(tick).observe(dock, { attributes: true, attributeFilter: ["hidden"], childList: true });
+  new MutationObserver(tick).observe(body, { attributes: true, attributeFilter: ["data-trail-live"] });
   setInterval(tick, 160);
 }
 if (typeof document !== "undefined") init();

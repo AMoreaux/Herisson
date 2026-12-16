@@ -1,8 +1,4 @@
-/* US-32 « Sortie, autoplay, bilan, fantôme »: the control bar above the
-   Trail dock, the guard dialog and the pause on alert, the end-of-run bilan
-   screen, the ghost popover (568 × 492). Dark glass, accent #FF7A3D. */
-
-#sortie-bar,
+/* Run dialogs, report and ghost preview. */
 #sortie-overlay,
 #sortie-bilan,
 #fantome-pop {
@@ -12,21 +8,12 @@
   font: 13px/1.35 Inter, "Segoe UI", sans-serif;
 }
 
-#sortie-bar[hidden],
 #sortie-overlay[hidden],
 #sortie-bilan[hidden],
 #fantome-pop[hidden] {
   display: none;
 }
 
-#sortie-bar {
-  left: 50%;
-  bottom: 330px;
-  z-index: 6;
-  transform: translateX(-50%);
-}
-
-.so-bar,
 .so-guard,
 .so-alert,
 .so-bilan,
@@ -39,68 +26,11 @@
   -webkit-backdrop-filter: blur(16px);
 }
 
-.so-bar {
-  width: 640px;
-  padding: 8px 12px 6px;
-}
-
-.so-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.so-row2 {
-  flex-wrap: wrap;
-  margin-top: 6px;
-  font-size: 12px;
-}
-
-.so-row2 .so-progress {
-  flex-basis: 100%;
-  order: -1;
-  margin-bottom: 4px;
-}
-
-.so-badge {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #ff7a3d;
-  color: #10161f;
-  font-weight: 700;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-.so-bar[data-auto="false"] .so-badge {
-  background: rgba(255, 255, 255, 0.16);
-  color: #f3f5f7;
-}
-
-.so-timer {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.1;
-}
-
 .so-k {
   color: #9aa6b5;
   font-size: 11px;
 }
 
-.so-v {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.so-notches {
-  display: flex;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.so-notch,
 .so-btn,
 .so-axis button,
 .fg-more {
@@ -113,23 +43,12 @@
   cursor: pointer;
 }
 
-.so-notch {
-  padding: 2px 6px;
-  font-size: 11px;
-}
-
-.so-notch.is-on,
 .so-axis button[aria-pressed="true"] {
   border-color: #ff7a3d;
   background: rgba(255, 122, 61, 0.22);
 }
 
-.so-bar[data-auto="false"] .so-notch {
-  opacity: 0.55;
-}
-
-.so-btn:hover,
-.so-notch:hover {
+.so-btn:hover {
   background: rgba(255, 255, 255, 0.14);
 }
 
@@ -149,51 +68,6 @@
   background: #ff8f5c;
 }
 
-.so-progress {
-  position: relative;
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.so-done {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 3px;
-  background: #ff7a3d;
-}
-
-.so-water {
-  position: absolute;
-  top: -3px;
-  width: 6px;
-  height: 12px;
-  margin-left: -3px;
-  border-radius: 3px;
-  background: #4aa8ff;
-}
-
-.so-water.is-unsure {
-  background: transparent;
-  border: 1px dashed #4aa8ff;
-}
-
-.so-route {
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #c9d2de;
-}
-
-.so-scene {
-  color: #c9d2de;
-  white-space: nowrap;
-}
-
-.so-zone select,
-.so-gestion select,
 .fg-field select,
 .fg-field input {
   margin-left: 4px;
@@ -203,12 +77,6 @@
   background: rgba(20, 28, 40, 0.9);
   color: #f3f5f7;
   font: inherit;
-}
-
-.so-keys {
-  margin: 4px 0 0;
-  color: #9aa6b5;
-  font-size: 11px;
 }
 
 kbd {
@@ -632,12 +500,6 @@ kbd {
 .sac-go-box .sac-ghost {
   height: 30px;
   margin-right: 8px;
-}
-
-@media (max-width: 759px) {
-  #sortie-bar {
-    display: none;
-  }
 }
 
 /* US-34: the ghost's « Ajouter au Sac : crampons, piolet ». */

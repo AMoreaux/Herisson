@@ -172,7 +172,7 @@ function content(r) {
 
 export function competition(root, { id, route, grid, mobile, loadViewer, notify }) {
   root.innerHTML = `<section class="an-course">
- <a href="#courses" class="an-back">${icon("arrow-left")} Mes courses</a>
+ <a href="#competitions" class="an-back">${icon("arrow-left")} Compétitions</a>
  <div class="an-kicker">Compétition privée <span data-mode></span></div>
  <h1>Boucle de l’Aneto</h1>
  <div class="an-meta">10,7 km · 1 424 m D+ · Météo évolutive</div>
@@ -365,7 +365,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
       } else {
         network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");
         network.hidden = false;
-        if (!r) body.innerHTML = '<a class="an-link" href="#courses">Retour aux courses</a>';
+        if (!r) body.innerHTML = '<a class="an-link" href="#competitions">Retour aux compétitions</a>';
       }
     } finally {
       if (pending === task) {

@@ -12,17 +12,13 @@ use std::collections::{HashMap, VecDeque};
 
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::physio::compare::{compare, Comparison, RefTrack};
-use pyren3d_terrain::physio::hydratation::Hydration;
-use pyren3d_terrain::physio::hydratation_ui::{hud_hydration, hud_water};
+use pyren3d_terrain::physio::hydratation_ui::hud_hydration;
 use pyren3d_terrain::physio::materiel::{step_allowed, Impact};
 use pyren3d_terrain::physio::model::{m_tech, Conditions, Surface};
 use pyren3d_terrain::physio::params::Params;
-use pyren3d_terrain::physio::realiste_ui::{
-    compare_markup, gauges, pause_markup, secondary_line, ZONE_COLORS,
-};
-use pyren3d_terrain::physio::sac_ui::{absorption_text, hatch};
+use pyren3d_terrain::physio::realiste_ui::{compare_markup, gauges, pause_markup};
 use pyren3d_terrain::physio::session::{Bilan, Frame, Realiste};
-use pyren3d_terrain::physio::thermique::{Thermal, ThermalWeather};
+use pyren3d_terrain::physio::thermique::ThermalWeather;
 use pyren3d_terrain::physio::thermique_ui::hud_thermal;
 use pyren3d_terrain::sortie::sim::{
     realiste_for_with, GearBlock, ManualInput, Motion, Setup, Sortie,
@@ -35,9 +31,9 @@ use pyren3d_terrain::trail_mode::camera::{ChaseCamera, Recentre};
 use pyren3d_terrain::trail_mode::daylight::daylight_clamp;
 use pyren3d_terrain::trail_mode::glb::parse_glb;
 use pyren3d_terrain::trail_mode::hud::{
-    arrival_message, format_alt, format_chrono, format_km, format_multiplier, format_pace,
-    format_progress, format_slope, format_speed_kmh, format_time, gap_message, stop_message,
-    TrailPrefs, ESTIMATED_LABEL, NO_TRACK_MESSAGE, OUTSIDE_MESSAGE, RUNNER_CREDIT, SUN_MESSAGE,
+    arrival_message, format_alt, format_multiplier, format_pace, format_progress, format_slope,
+    format_time, gap_message, stop_message, TrailPrefs, ESTIMATED_LABEL, NO_TRACK_MESSAGE,
+    OUTSIDE_MESSAGE, RUNNER_CREDIT, SUN_MESSAGE,
 };
 use pyren3d_terrain::trail_mode::keys::{Steering, SubMode, TrailKey, UNAVAILABLE_MESSAGE};
 use pyren3d_terrain::trail_mode::replay::{
@@ -454,7 +450,7 @@ impl App {
     }
 
     /// Visible tracks, the selected one first, then the most recent.
-    fn trail_tracks(&self) -> Vec<&super::app_tracks::LoadedTrack> {
+    pub(super) fn trail_tracks(&self) -> Vec<&super::app_tracks::LoadedTrack> {
         let selected = self.track_state.selected.as_deref();
         let mut list: Vec<_> = self
             .track_state
@@ -699,6 +695,7 @@ impl App {
         }
         self.trail.drive = None;
         ui::set_active(false);
+        ui::set_live_hud(false);
         ui::paint_dock(None);
         ui::hide_pill();
         self.trail.sun = None;
@@ -831,12 +828,6 @@ impl App {
         }
         let f = self.trail.physio.as_ref()?.frame?;
         Some((f.readout.glycogen_frac, f.readout.refuel_needed))
-    }
-
-    /// US-28: the Sac's « Partir en Réaliste » in the Trail: the Réaliste
-    /// sub-mode, as B does (the profile form without a profile).
-    pub(super) fn trail_go_realiste(&mut self) {
-        self.trail_set_sub(SubMode::Realistic);
     }
 
     /// The mode the Trail returns to.
@@ -2722,6 +2713,14 @@ impl App {
     fn trail_paint_dock(&mut self) {
         let st = &self.trail;
         let replay = st.sub == SubMode::Replay;
+        ui::set_live_hud(!replay && !(st.sub == SubMode::Realistic && st.hud_hidden));
+        if !replay {
+            if ui::replay_visible() {
+                ui::paint_dock(None);
+                self.trail.dock_estimated = false;
+            }
+            return;
+        }
         let has_track = !self.trail_tracks().is_empty();
         let seg = |active: bool, key: &str, label: &str, disabled: bool| {
             format!(
@@ -2752,184 +2751,151 @@ impl App {
         };
         let mut fields = Vec::new();
         let mut attrs = Vec::new();
-        let mut dock_estimated = false;
-        let structure;
-        if replay {
-            let Some(track) = self.trail_track() else {
-                ui::paint_dock(None);
-                return;
-            };
-            let Some((_, _, tl)) = &self.trail.timeline else {
-                return;
-            };
-            let st = &self.trail;
-            let estimated = !tl.timed;
-            let options: String = self
-                .trail_tracks()
-                .iter()
-                .map(|t| {
-                    format!(
-                        r#"<option value="{id}"{sel}>{name}</option>"#,
-                        id = esc(&t.stored.id),
-                        sel = if t.stored.id == track.stored.id {
-                            " selected"
-                        } else {
-                            ""
-                        },
-                        // US-32: « Fantôme · » before a re-imported ghost.
-                        name = if t.stored.ghost {
-                            format!("Fantôme · {}", esc(&t.stored.name))
-                        } else {
-                            esc(&t.stored.name)
-                        }
-                    )
-                })
-                .collect();
-            let duration = tl.duration().max(1e-6);
-            let dmax = tl.distance_m.max(1.0);
-            let profile = &track.draped.profile;
-            let (lo, hi) = profile
-                .iter()
-                .fold((f32::MAX, f32::MIN), |(l, h), s| (l.min(s.h), h.max(s.h)));
-            let span = (hi - lo).max(1.0);
-            let mut path = String::from("M0,40");
-            for s in profile {
-                path.push_str(&format!(
-                    " L{:.1},{:.1}",
-                    s.d / dmax * 400.0,
-                    40.0 - f64::from((s.h - lo) / span) * 34.0
-                ));
-            }
-            path.push_str(" L400,40 Z");
-            let mut marks = String::new();
-            for stop in &tl.stops {
-                let x = tl.locate(stop.t0).1 / dmax * 400.0;
-                marks.push_str(&format!(
+        let Some(track) = self.trail_track() else {
+            ui::paint_dock(None);
+            return;
+        };
+        let Some((_, _, tl)) = &self.trail.timeline else {
+            return;
+        };
+        let st = &self.trail;
+        let estimated = !tl.timed;
+        let options: String = self
+            .trail_tracks()
+            .iter()
+            .map(|t| {
+                format!(
+                    r#"<option value="{id}"{sel}>{name}</option>"#,
+                    id = esc(&t.stored.id),
+                    sel = if t.stored.id == track.stored.id {
+                        " selected"
+                    } else {
+                        ""
+                    },
+                    // US-32: « Fantôme · » before a re-imported ghost.
+                    name = if t.stored.ghost {
+                        format!("Fantôme · {}", esc(&t.stored.name))
+                    } else {
+                        esc(&t.stored.name)
+                    }
+                )
+            })
+            .collect();
+        let duration = tl.duration().max(1e-6);
+        let dmax = tl.distance_m.max(1.0);
+        let profile = &track.draped.profile;
+        let (lo, hi) = profile
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(l, h), s| (l.min(s.h), h.max(s.h)));
+        let span = (hi - lo).max(1.0);
+        let mut path = String::from("M0,40");
+        for s in profile {
+            path.push_str(&format!(
+                " L{:.1},{:.1}",
+                s.d / dmax * 400.0,
+                40.0 - f64::from((s.h - lo) / span) * 34.0
+            ));
+        }
+        path.push_str(" L400,40 Z");
+        let mut marks = String::new();
+        for stop in &tl.stops {
+            let x = tl.locate(stop.t0).1 / dmax * 400.0;
+            marks.push_str(&format!(
                     r##"<rect class="td-stop" x="{x:.1}" y="22" width="2" height="18" fill="#8592A3"/>"##
                 ));
-            }
-            let color = esc(&track.stored.color);
-            structure = format!(
-                r##"<div class="td-head"><span class="td-swatch" style="background:{color}"></span><select id="td-track" class="td-track" aria-label="Trace rejouée">{options}</select>{ghost}<span class="td-state" id="td-state"></span>{est}{switch}</div><div class="td-play"><button type="button" class="td-btn" data-ta="play" id="td-play" aria-label="Lecture ou pause (Espace)"></button><span class="td-time" id="td-time"></span><div id="td-scrub" class="td-scrub" role="slider" aria-label="Tête de lecture (← →, Début)" tabindex="-1"><svg viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="td-clip"><rect id="td-clip-rect" x="0" y="0" width="0" height="40"/></clipPath></defs><path d="{path}" fill="{color}" fill-opacity="0.3"/><path d="{path}" fill="{color}" fill-opacity="0.8" clip-path="url(#td-clip)"/>{marks}</svg><span class="td-head-mark" id="td-playhead"></span></div><span class="td-total" id="td-total"></span><div class="td-mult"><button type="button" data-ta="slower" aria-label="Plus lent (J)">‹</button><span id="td-mult"></span><button type="button" data-ta="faster" aria-label="Plus rapide (K)">›</button></div></div><div class="td-stats td-stats-5">{c0}{c1}{c2}{c3}{c4}</div>{credit}"##,
-                ghost = if track.stored.ghost {
-                    r#"<span class="tp-badge is-ghost" title="Trace simulée (fantôme)">Fantôme</span>"#
-                } else {
-                    ""
-                },
-                est = if estimated {
-                    format!(r#"<span class="td-est">{ESTIMATED_LABEL}</span>"#)
-                } else {
-                    String::new()
-                },
-                c0 = cell(0, "Distance", ""),
-                c1 = cell(1, "Altitude", ""),
-                c2 = cell(2, "D+", ""),
-                c3 = cell(3, "Allure", ""),
-                c4 = cell(4, "Pente", ""),
-            );
-            let t = st.playback.t;
-            let (_, d) = tl.locate(t);
-            let f = (t / duration).clamp(0.0, 1.0);
-            let state = if st.playback.ended {
-                "Arrivée"
-            } else if st.playback.playing {
-                "Lecture"
+        }
+        let color = esc(&track.stored.color);
+        let structure = format!(
+            r##"<div class="td-head"><span class="td-swatch" style="background:{color}"></span><select id="td-track" class="td-track" aria-label="Trace rejouée">{options}</select>{ghost}<span class="td-state" id="td-state"></span>{est}{switch}</div><div class="td-play"><button type="button" class="td-btn" data-ta="play" id="td-play" aria-label="Lecture ou pause (Espace)"></button><span class="td-time" id="td-time"></span><div id="td-scrub" class="td-scrub" role="slider" aria-label="Tête de lecture (← →, Début)" tabindex="-1"><svg viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="td-clip"><rect id="td-clip-rect" x="0" y="0" width="0" height="40"/></clipPath></defs><path d="{path}" fill="{color}" fill-opacity="0.3"/><path d="{path}" fill="{color}" fill-opacity="0.8" clip-path="url(#td-clip)"/>{marks}</svg><span class="td-head-mark" id="td-playhead"></span></div><span class="td-total" id="td-total"></span><div class="td-mult"><button type="button" data-ta="slower" aria-label="Plus lent (J)">‹</button><span id="td-mult"></span><button type="button" data-ta="faster" aria-label="Plus rapide (K)">›</button></div></div><div class="td-stats td-stats-5">{c0}{c1}{c2}{c3}{c4}</div>{credit}"##,
+            ghost = if track.stored.ghost {
+                r#"<span class="tp-badge is-ghost" title="Trace simulée (fantôme)">Fantôme</span>"#
             } else {
-                "En pause"
-            };
-            fields.push(("td-state".into(), state.to_string()));
-            let play = if st.playback.ended {
-                "↺ Rejouer"
-            } else if st.playback.playing {
-                "❚❚"
+                ""
+            },
+            est = if estimated {
+                format!(r#"<span class="td-est">{ESTIMATED_LABEL}</span>"#)
             } else {
-                "▶"
-            };
-            fields.push(("td-play".into(), play.to_string()));
-            fields.push(("td-time".into(), format_time(t, estimated)));
-            fields.push(("td-total".into(), format_time(duration, estimated)));
-            fields.push((
-                "td-mult".into(),
-                format_multiplier(st.playback.multiplier()),
-            ));
-            fields.push(("td-c0".into(), format_progress(d, tl.distance_m)));
-            fields.push(("td-c1".into(), format_alt(st.feet[1])));
-            fields.push(("td-c2".into(), format_alt(tl.ascent_at(d))));
-            fields.push(("td-c3".into(), format_pace(tl.pace_s_per_km(t))));
-            fields.push(("td-c4".into(), format_slope(st.slope)));
-            attrs.push(("td-clip-rect".into(), "width", format!("{:.1}", f * 400.0)));
-            attrs.push((
-                "td-playhead".into(),
-                "style",
-                format!("left:{:.2}%", f * 100.0),
-            ));
-            attrs.push((
-                "td-scrub".into(),
-                "aria-valuenow",
-                format!("{:.0}", f * 100.0),
-            ));
-            dock_estimated = estimated;
-        } else if st.sub == SubMode::Realistic && st.physio.is_some() {
-            if st.hud_hidden {
-                // U: everything hidden (the pause card stays).
-                ui::paint_dock(None);
-                return;
-            }
-            structure = self.trail_realiste_dock(&switch, &credit, &mut fields, &mut attrs);
+                String::new()
+            },
+            c0 = cell(0, "Distance", ""),
+            c1 = cell(1, "Altitude", ""),
+            c2 = cell(2, "D+", ""),
+            c3 = cell(3, "Allure", ""),
+            c4 = cell(4, "Pente", ""),
+        );
+        let t = st.playback.t;
+        let (_, d) = tl.locate(t);
+        let f = (t / duration).clamp(0.0, 1.0);
+        let state = if st.playback.ended {
+            "Arrivée"
+        } else if st.playback.playing {
+            "Lecture"
         } else {
-            let realistic = false;
-            let visible = self.trail_state.toggle.visible;
-            let (label, dot) = match st.snap_status {
-                _ if st.free.swimming => ("Nage libre".to_string(), "#58d4eb".to_string()),
+            "En pause"
+        };
+        fields.push(("td-state".into(), state.to_string()));
+        let play = if st.playback.ended {
+            "↺ Rejouer"
+        } else if st.playback.playing {
+            "❚❚"
+        } else {
+            "▶"
+        };
+        fields.push(("td-play".into(), play.to_string()));
+        fields.push(("td-time".into(), format_time(t, estimated)));
+        fields.push(("td-total".into(), format_time(duration, estimated)));
+        fields.push((
+            "td-mult".into(),
+            format_multiplier(st.playback.multiplier()),
+        ));
+        fields.push(("td-c0".into(), format_progress(d, tl.distance_m)));
+        fields.push(("td-c1".into(), format_alt(st.feet[1])));
+        fields.push(("td-c2".into(), format_alt(tl.ascent_at(d))));
+        fields.push(("td-c3".into(), format_pace(tl.pace_s_per_km(t))));
+        fields.push(("td-c4".into(), format_slope(st.slope)));
+        attrs.push(("td-clip-rect".into(), "width", format!("{:.1}", f * 400.0)));
+        attrs.push((
+            "td-playhead".into(),
+            "style",
+            format!("left:{:.2}%", f * 100.0),
+        ));
+        attrs.push((
+            "td-scrub".into(),
+            "aria-valuenow",
+            format!("{:.0}", f * 100.0),
+        ));
+        ui::paint_dock(Some(&DockView {
+            structure,
+            fields,
+            attrs,
+        }));
+        self.trail.dock_estimated = estimated;
+    }
+
+    /// The live HUD reads a snapshot directly, without mounting the replay UI.
+    pub(super) fn trail_metrics(&self) -> serde_json::Value {
+        let st = &self.trail;
+        let snap = self.trail_state.toggle.visible && !st.free.swimming;
+        let mut metrics = serde_json::json!({
+            "snapAvailable":snap, "snapped":snap && st.snapper.enabled,
+            "replay":!self.trail_tracks().is_empty(), "report":self.sortie.bilan.is_some()
+        });
+        if st.sub == SubMode::FreeRun {
+            let terrain = match st.snap_status {
+                _ if st.free.swimming => "Nage libre".into(),
                 SnapStatus::On(way) => {
-                    let trail = self.trail_state.trails.get(way);
-                    let grade = trail.and_then(|t| t.difficulty.grade()).unwrap_or("—");
-                    let color = trail.map_or("#B7C0CC", |t| t.difficulty.color());
-                    (format!("Sur sentier · {grade}"), color.to_string())
+                    let grade = self
+                        .trail_state
+                        .trails
+                        .get(way)
+                        .and_then(|t| t.difficulty.grade())
+                        .unwrap_or("NC");
+                    format!("Sur sentier · {grade}")
                 }
-                SnapStatus::Free => ("Hors sentier".to_string(), "#8592A3".to_string()),
-                SnapStatus::Off => ("Accrochage désactivé".to_string(), "#8592A3".to_string()),
-                SnapStatus::TrailsHidden => {
-                    ("Sentiers masqués (L)".to_string(), "#8592A3".to_string())
-                }
+                SnapStatus::Free => "Hors sentier".into(),
+                SnapStatus::Off => "Accrochage désactivé".into(),
+                SnapStatus::TrailsHidden => "Sentiers masqués (L)".into(),
             };
-            let on = st.snapper.enabled && visible && !st.free.swimming;
-            structure = format!(
-                r##"<div class="td-head"><div class="td-snap"><span class="td-dot" style="background:{dot}"></span><span>{label}</span><button type="button" class="td-switch" role="switch" data-ta="snap" aria-checked="{on}" aria-label="Accrochage aux sentiers (I)" title="Accrochage aux sentiers (I)"{dis}><span class="td-knob"></span></button></div><span class="td-hint">{hint}</span>{switch}</div><div class="td-free"><div class="td-lastkm"><span class="td-k">Altitude · dernier km</span><svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><polyline id="td-km" points="" fill="none" stroke="#F3F5F7" stroke-opacity="0.7" stroke-width="2"/></svg></div><div class="td-stats td-stats-6">{c0}{c1}{c2}{c3}{c4}{c5}</div>{line}<button type="button" class="td-reset" data-ta="reset" aria-label="Remettre à zéro" title="Remettre à zéro">↺</button></div>{credit}"##,
-                dis = if st.free.swimming {
-                    " disabled hidden"
-                } else if visible {
-                    ""
-                } else {
-                    " disabled"
-                },
-                hint = if st.free.swimming {
-                    "Maj pour accélérer"
-                } else {
-                    "Maj : courir (× 1,5)"
-                },
-                line = "",
-                c0 = cell(
-                    0,
-                    if st.free.swimming { "Nage" } else { "Vitesse" },
-                    if st.free.swimming {
-                        "Brasse"
-                    } else {
-                        "Tobler × 2"
-                    }
-                ),
-                c1 = if st.free.swimming {
-                    cell(1, "Allure", "min/100 m")
-                } else {
-                    cell(1, "Pente", "")
-                },
-                c2 = cell(2, "Altitude", ""),
-                c3 = cell(3, "Distance", ""),
-                c4 = cell(4, "D+", ""),
-                c5 = cell(5, "Temps", ""),
-            );
-            let blocked = st.free.blocked.is_some();
-            fields.push(("td-c0".into(), format_speed_kmh(st.speed)));
             let pace_or_slope = if !st.free.swimming {
                 format_slope(st.slope)
             } else if st.speed > 0.0 {
@@ -2938,21 +2904,6 @@ impl App {
             } else {
                 "Sur place".into()
             };
-            fields.push(("td-c1".into(), pace_or_slope));
-            fields.push(("td-c2".into(), format_alt(st.feet[1])));
-            fields.push(("td-c3".into(), format_km(st.stats.distance)));
-            fields.push(("td-c4".into(), format_alt(st.stats.ascent)));
-            fields.push(("td-c5".into(), format_chrono(st.stats.time)));
-            attrs.push((
-                "td-c1".into(),
-                "class",
-                if blocked && !realistic {
-                    "td-v is-alert"
-                } else {
-                    "td-v"
-                }
-                .to_string(),
-            ));
             let hist = &st.stats.history;
             let points = match (hist.front(), hist.back()) {
                 (Some(&(d0, _)), Some(&(d1, _))) if hist.len() > 1 => {
@@ -2974,112 +2925,13 @@ impl App {
                 }
                 _ => String::new(),
             };
-            attrs.push(("td-km".into(), "points", points));
+            metrics["terrain"] = terrain.into();
+            metrics["history"] = points.into();
+            metrics["paceOrSlope"] = pace_or_slope.into();
+            return metrics;
         }
-        ui::paint_dock(Some(&DockView {
-            structure,
-            fields,
-            attrs,
-        }));
-        self.trail.dock_estimated = dock_estimated;
-    }
-
-    /// The Réaliste dock (MockJauges): sub-modes and snapping, then FC,
-    /// zone (target, asked, actual), énergie, allure, souffle (only when not
-    /// full), the secondary line, « Dernière sortie » and « Terminer ».
-    fn trail_realiste_dock(
-        &self,
-        switch: &str,
-        credit: &str,
-        fields: &mut Vec<(String, String)>,
-        attrs: &mut Vec<(String, &'static str, String)>,
-    ) -> String {
-        let st = &self.trail;
-        let visible = self.trail_state.toggle.visible;
-        let (label, dot) = match st.snap_status {
-            _ if st.free.swimming => ("Nage libre".to_string(), "#58d4eb".to_string()),
-            SnapStatus::On(way) => {
-                let trail = self.trail_state.trails.get(way);
-                let grade = trail.and_then(|t| t.difficulty.grade()).unwrap_or("—");
-                let color = trail.map_or("#B7C0CC", |t| t.difficulty.color());
-                (format!("Sur sentier · {grade}"), color.to_string())
-            }
-            SnapStatus::Free => ("Hors sentier".to_string(), "#8592A3".to_string()),
-            SnapStatus::Off => ("Accrochage désactivé".to_string(), "#8592A3".to_string()),
-            SnapStatus::TrailsHidden => ("Sentiers masqués (L)".to_string(), "#8592A3".to_string()),
-        };
-        let on = st.snapper.enabled && visible && !st.free.swimming;
-        // US-37: the effort slider replaces the Zone block (D37-18).
-        let bars: String = self.dest_slider_markup().unwrap_or_else(|| {
-            let bars: String = ZONE_COLORS
-            .iter()
-            .enumerate()
-            .map(|(i, c)| {
-                format!(
-                    r#"<span class="rg-zb" id="rg-z{}" style="background:{c}"></span>"#,
-                    i + 1
-                )
-            })
-            .collect();
-            format!(
-                r#"<div class="rg-cell rg-zone"><span class="td-k" id="rg-zhead"></span><div class="rg-zbars">{bars}</div><span class="rg-sub" id="rg-zsub"></span></div>"#
-            )
-        });
-        // US-32: « Dernière sortie » (durée, distance, D+), reopenable after
-        // a reload.
-        let last = self.sortie_dock_last().unwrap_or_default();
-        // US-28: the hatched zone of Énergie (carbohydrates being absorbed).
-        // US-29: « Eau 0,6 L » (with containers) and « Hydratation −0,8 % »
-        // next to Souffle.
-        let has_water = st
-            .physio
-            .as_ref()
-            .and_then(|p| p.run.rt.hydration.as_ref())
-            .is_some_and(Hydration::has_containers);
-        let water_cell = if has_water {
-            r#"<div class="rg-cell rg-water"><span class="td-k">Eau</span><span class="rg-val" id="rg-water"></span><span class="rg-sub" id="rg-hydra"></span></div>"#
-        } else {
-            r#"<div class="rg-cell rg-water"><span class="td-k">Eau</span><span class="rg-sub" id="rg-hydra"></span></div>"#
-        };
-        // US-31: « Thermique : confort / froid / chaud » next to Eau (with
-        // clothing layers only).
-        let has_layers = st
-            .physio
-            .as_ref()
-            .and_then(|p| p.run.rt.thermal.as_ref())
-            .is_some_and(Thermal::has_layers);
-        let water_cell = if has_layers {
-            format!(
-                r#"{water_cell}<div class="rg-cell rg-thermo"><span class="td-k">Thermique</span><span class="rg-sub" id="rg-thermo"></span></div>"#
-            )
-        } else {
-            water_cell.to_string()
-        };
-        let structure = format!(
-            r##"<div class="td-head"><div class="td-snap"><span class="td-dot" style="background:{dot}"></span><span>{label}</span><button type="button" class="td-switch" role="switch" data-ta="snap" aria-checked="{on}" aria-label="Accrochage aux sentiers (I)" title="Accrochage aux sentiers (I)"{dis}><span class="td-knob"></span></button></div><span class="td-hint">Pause : Espace</span>{switch}</div><div class="rg-row"><div class="rg-cell rg-fc"><span class="td-k">FC</span><span class="rg-big" id="rg-hr"></span><span class="rg-unit">bpm</span></div>{bars}<div class="rg-cell rg-energy"><span class="td-k">Énergie</span><span class="rg-bar"><span id="rg-en"></span><span class="rg-hatch" id="rg-enh"></span></span><span class="rg-val"><span id="rg-entext"></span> <span class="rg-sub" id="rg-ennote"></span></span></div><div class="rg-cell rg-pace"><span class="td-k" id="rg-phead"></span><span><span class="rg-big" id="rg-pace"></span><span class="rg-unit">min/km</span></span></div><div class="rg-cell rg-souffle" id="rg-souffle"><span class="td-k">Souffle</span><span class="rg-bar rg-thin"><span id="rg-so"></span></span></div>{water_cell}</div><p class="td-line" id="td-line"></p>{mat}<div class="rg-actions"><span class="td-hint">{jk}</span>{last}<button type="button" class="rg-btn" data-ta="end">Terminer la sortie</button></div>{credit}"##,
-            // US-32: in the autoplay J / K are the multiplier.
-            jk = if self.trail_run().is_some_and(|r| r.auto && r.started()) {
-                "J / K : multiplicateur · Y : reprendre la main · U : masquer"
-            } else {
-                "J / K : intensité · Maj : relance · U : masquer"
-            },
-            dis = if st.free.swimming {
-                " disabled hidden"
-            } else if visible {
-                ""
-            } else {
-                " disabled"
-            },
-            // US-34: class, θ and the gear (« glacier · 31° · crampons aux
-            // pieds · piolet au sac »).
-            mat = if st.physio.as_ref().is_some_and(|p| p.run.rt.gear.is_some()) {
-                r#"<p class="td-line td-mat" id="td-mat"><span id="td-mat-a"></span><span id="td-mat-t"></span><span id="td-mat-b"></span></p>"#
-            } else {
-                ""
-            },
-        );
         let Some(p) = st.physio.as_ref() else {
-            return structure;
+            return metrics;
         };
         let rt = &p.run.rt;
         let frame = p.frame.unwrap_or_else(|| {
@@ -3104,134 +2956,34 @@ impl App {
             frame.boost_active,
             rt.paused,
         );
-        fields.push(("rg-hr".into(), g.hr));
-        fields.push((
-            "rg-zhead".into(),
-            self.dest_slider_head().unwrap_or(g.zone_head),
-        ));
-        fields.push(("ef-rr".into(), self.dest_relance_text()));
-        fields.push(("rg-zsub".into(), g.zone_sub));
-        fields.push(("rg-entext".into(), g.energy_text));
-        // US-28: « + 25 g en absorption » after the low-reserve note.
-        let pending = rt.fuel.pending_g();
-        let absorbing = absorption_text(pending);
-        let note = [g.energy_note.as_str(), absorbing.as_str()]
-            .into_iter()
-            .filter(|t| !t.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
-        fields.push(("rg-ennote".into(), note));
-        let (left, width) = hatch(g.energy, pending, rt.engine.athlete.glycogen0_g);
-        attrs.push((
-            "rg-enh".into(),
-            "style",
-            format!("left:{left:.1}%;width:{width:.1}%"),
-        ));
-        if let Some(h) = rt.hydration.as_ref() {
-            if h.has_containers() {
-                fields.push(("rg-water".into(), hud_water(h.water_left_l())));
-            }
-            fields.push(("rg-hydra".into(), hud_hydration(h.deficit())));
-        }
-        if let Some(t) = rt.thermal.as_ref().filter(|t| t.has_layers()) {
-            let text = if t.active() {
-                hud_thermal(t.state(), t.change_left_s)
-            } else {
-                hud_thermal(t.state(), t.change_left_s).replacen("confort", "—", 1)
-            };
-            fields.push(("rg-thermo".into(), text));
-            attrs.push(("rg-thermo".into(), "data-state", t.state().key().into()));
-        }
-        fields.push(("rg-phead".into(), g.pace_head));
-        fields.push(("rg-pace".into(), g.pace));
-        // US-34: the HUD status line; θ and the speed in accent when the
-        // step is refused.
-        if let Some(gear) = rt.gear.as_ref() {
+        let equipment = rt.gear.as_ref().map(|gear| {
             let imp = p.gear_here.or(p.run.gear_impact).unwrap_or_default();
             let (a, t, b) = pyren3d_terrain::physio::materiel::status_parts(&imp, gear);
-            fields.push(("td-mat-a".into(), a));
-            fields.push(("td-mat-t".into(), t));
-            fields.push(("td-mat-b".into(), b));
-            let blocked = p.run.gear_block.is_some();
-            attrs.push((
-                "td-mat-t".into(),
-                "class",
-                if blocked {
-                    "is-blocked".into()
-                } else {
-                    String::new()
-                },
-            ));
-            attrs.push((
-                "rg-pace".into(),
-                "class",
-                if blocked {
-                    "rg-big is-blocked".into()
-                } else {
-                    "rg-big".into()
-                },
-            ));
-        }
-        let slope = st.slope.to_radians().tan();
-        fields.push((
-            "td-line".into(),
-            secondary_line(
-                &r,
-                st.feet[1],
-                slope,
-                p.grade,
-                p.surface,
-                rt.session.total_s,
-                rt.session.distance_m,
-                rt.session.ascent_m,
-            ),
-        ));
-        attrs.push(("rg-hr".into(), "style", format!("color:{}", g.hr_color)));
-        let slider = self.dest_slider_markup().is_some();
-        let relance = self.trail_run().is_some_and(|r| r.relance);
-        let actual = g.actual;
-        for z in 1..=5u8 {
-            let mut class = String::from(if slider { "ef-n" } else { "rg-zb" });
-            if z == g.target && !(slider && relance) {
-                class.push_str(" is-target");
-            }
-            if z == g.asked && g.boost {
-                class.push_str(" is-asked");
-            }
-            if z == actual {
-                class.push_str(" is-actual");
-            }
-            attrs.push((format!("rg-z{z}"), "class", class));
-        }
-        attrs.push((
-            "rg-en".into(),
-            "style",
-            format!(
-                "width:{:.1}%;background:{}",
-                g.energy * 100.0,
-                if r.refuel_needed {
-                    "#FF7A3D"
-                } else {
-                    "#5FC28A"
-                }
-            ),
-        ));
-        attrs.push((
-            "rg-souffle".into(),
-            "class",
-            if g.souffle.is_some() {
-                "rg-cell rg-souffle"
+            [a, t, b].join(" ")
+        });
+        let thermal = rt.thermal.as_ref().filter(|t| t.has_layers()).map(|t| {
+            let text = hud_thermal(t.state(), t.change_left_s);
+            if t.active() {
+                text
             } else {
-                "rg-cell rg-souffle is-full"
+                text.replacen("confort", "indisponible", 1)
             }
-            .to_string(),
-        ));
-        attrs.push((
-            "rg-so".into(),
-            "style",
-            format!("width:{:.1}%", g.souffle.unwrap_or(1.0) * 100.0),
-        ));
-        structure
+        });
+        let ground = pyren3d_terrain::physio::ui::readout_line(
+            &r,
+            st.feet[1],
+            st.slope.to_radians().tan(),
+            p.grade,
+            p.surface,
+        );
+        let (destination, _, night) = self.dest_line_fields();
+        metrics["course"] = serde_json::json!({
+            "pace":g.pace,"limit":g.zone_sub,"equipment":equipment,"thermal":thermal,
+            "hydration":rt.hydration.as_ref().map(|h| hud_hydration(h.deficit())),
+            "ground":ground,"moving":p.run.samples.iter().filter(|s| s.moving).count(),
+            "choosing":self.dest_choosing(),"destination":self.dest_active().then_some(destination),"night":night
+        });
+        metrics
     }
 
     fn publish_trail_info(&self) {

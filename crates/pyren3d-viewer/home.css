@@ -4,7 +4,8 @@ body.home-mode > :not(#home, #profil-dialog, #sac-dialog, #auth-dialog) {
 }
 body.home-mode :is(#profil-dialog, #sac-dialog, #auth-dialog) { z-index: 2100; }
 #home[hidden], #home-return[hidden], #home [hidden],
-body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidden]), #profil-dialog:not([hidden]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])) #home-return { display: none; }
+body[data-trail-live] #home-return,
+body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidden]), #profil-dialog:not([hidden]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])) #home-return { display: none; }
 #home-return {
   position: fixed;
   top: 16px;
@@ -102,15 +103,6 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
 }
 #home .hm-nav nav a { height: 76%; gap: .55em; border-bottom: 2px solid transparent; }
 #home .hm-nav nav [aria-current] { border-color: var(--orange); color: white; font-weight: 600; }
-#home .hm-user {
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  font-size: 14px;
-  border: 1px solid #ffffff52;
-  border-radius: 50%;
-  background: #11233d40;
-}
 .hm-hero {
   min-height: calc(100dvh - var(--nav-height));
   display: flex;
@@ -241,7 +233,6 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
 #home.hm-plan .hm-brand { padding: 0 16px 48px; font-size: 18px; gap: 7px; }
 #home.hm-plan nav a { font-size: 14px; height: 50px; padding-left: 22px; border: 0; border-left: 2px solid transparent; }
 #home.hm-plan nav [aria-current] { border-color: var(--orange); background: #ff894d25; }
-.hm-plan .hm-user { margin: auto 0 0 22px; }
 .hm-brief {
   font-size: 15px;
   display: grid;
@@ -309,7 +300,6 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
     background: transparent;
   }
   #home .hm-nav .hm-brand { padding: 0; font-size: 18px; }
-  #home .hm-user { margin: 0; }
   #home .hm-nav nav {
     position: fixed;
     left: 0;
@@ -326,7 +316,7 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
   }
   #home .hm-nav nav a {
     flex: 1; flex-direction: column; justify-content: center;
-    height: 100%; gap: 3px; border: 0; font-size: 12px; padding: 0;
+    height: 100%; gap: 3px; border: 0; font-size: clamp(10px, 2.85vw, 12px); padding: 0;
   }
   #home .hm-nav nav svg { height: 22px; width: 22px; }
   #home .hm-nav nav [aria-current] { background: none; color: var(--orange); }

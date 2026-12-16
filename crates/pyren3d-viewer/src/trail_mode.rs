@@ -258,6 +258,22 @@ pub struct DockView {
     pub attrs: Vec<(String, &'static str, String)>,
 }
 
+pub fn set_live_hud(visible: bool) {
+    if let Some(body) = document().and_then(|d| d.body()) {
+        if visible != body.has_attribute("data-trail-live") {
+            if visible {
+                let _ = body.set_attribute("data-trail-live", "");
+            } else {
+                let _ = body.remove_attribute("data-trail-live");
+            }
+        }
+    }
+}
+
+pub fn replay_visible() -> bool {
+    element("trail-dock").is_some_and(|dock| !dock.has_attribute("hidden"))
+}
+
 pub fn paint_dock(view: Option<&DockView>) {
     let Some(dock) = element("trail-dock") else {
         return;

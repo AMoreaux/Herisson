@@ -5,10 +5,9 @@ import { competition, enabled as racesEnabled, raceLinks } from "./competition.j
 
 const tabs = [
   ["accueil", "home", "Accueil"],
-  ["courses", "flag-3", "Courses"],
-  ["explorer", "compass", "Explorer"],
+  ["courses", "route", "Parcours"],
+  ["competitions", "flag-3", "Compétitions"],
   ["athlete", "run", "Athlète"],
-  ["amis", "users", "Amis"],
 ];
 const icon = (name) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${name}"/></svg>`;
 const distance = (m) => (m / 1000).toFixed(1).replace(".", ",") + " km";
@@ -34,12 +33,14 @@ const read = (hook) => JSON.parse(hook?.() || "{}");
 
 export function destination(hash, mobile, search = "") {
   const [page, id] = hash.slice(1).split("/");
+  if (page === "amis") return { page: "competitions", id };
+  if (page === "explorer" && mobile) return { page, id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
   const legacy = page
     ? !tabs.some(([k]) => page === k) && page !== "preparer" && page !== "competition"
     : Boolean(search);
   if (mobile && page === "course") return { page: "preparer", id };
-  if (!mobile && (legacy || page === "explorer")) return { page: "viewer", id };
+  if (!mobile && legacy) return { page: "viewer", id };
   return { page: legacy ? "accueil" : page || "accueil", id };
 }
 
@@ -47,16 +48,16 @@ export function shareURL(location, route) {
   return location.origin + location.pathname + "#preparer/" + route.id;
 }
 
-function navigation(page) {
+export function navigation(page) {
+  const active = { preparer: "courses", explorer: "courses", competition: "competitions" }[page] || page;
   return `<header class="hm-nav">
     <a class="hm-brand" href="#accueil"><img src="assets/favicon.svg" alt="">Pyrénées 3D</a>
     <nav aria-label="Navigation principale">${tabs
       .map(
         ([id, symbol, label]) =>
-          `<a href="#${id}" ${(["preparer", "competition"].includes(page) ? "courses" : page) === id ? 'aria-current="page"' : ""}>${icon(symbol)}${label}</a>`,
+          `<a href="#${id}" ${active === id ? 'aria-current="page"' : ""}>${icon(symbol)}${label}</a>`,
       )
       .join("")}</nav>
-    <a class="hm-user" href="#athlete" aria-label="Ma fiche athlète" title="Ma fiche athlète">${icon("user")}</a>
   </header>`;
 }
 
@@ -91,12 +92,12 @@ function hero({ route: r, day, weather }, mobile) {
         <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
         <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
       </div>
-      ${r.id === "aneto" && racesEnabled() ? raceLinks(true) : shareButton("Partager avec mes amis")}
-      ${primary("preparer/" + r.id, "Préparer ma course")}
+      <a class="hm-share" href="#preparer/${r.id}">${icon("compass")}Voir la carte et le profil</a>
+      ${mobile ? primary("courses", "Voir les parcours") : primary("course/" + r.id, "Préparer ma course")}
     </div>
     <div class="hm-foot">
       <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
-      <a href="#explorer">${icon("compass")}${mobile ? "Explorer la carte" : "Explorer en 3D"}</a>
+      <a href="#courses">${icon("route")}Tous les parcours</a>
     </div>
   </main>`;
 }
@@ -151,23 +152,23 @@ function elevation(canvas, points) {
 }
 
 function courses(routes, mobile) {
-  return `<div class="hm-kicker">Maladeta et Luchonnais</div><h1>Mes courses</h1>
-    ${raceLinks()}<p>Choisis une boucle pour préparer ta prochaine sortie.</p>
+  return `<div class="hm-kicker">Maladeta et Luchonnais</div><h1>Parcours</h1>
+    <p>Quatre boucles à découvrir</p>
     <div class="hm-list">${routes
       .map(
         (r) =>
           `<a href="#preparer/${r.id}"><span><strong>${r.name}</strong><small>${distance(r.m)} · ${climb(r.up)}</small></span>
-           ${icon("chevron-right")}</a>`,
+       ${icon("chevron-right")}</a>`,
       )
       .join("")}</div>
-    ${mobile ? "" : primary("course", "Créer une course sur mesure")}`;
+    ${mobile ? "" : primary("course", "Tous les itinéraires") + '<p>Filtre les parcours ou crée ton tracé sur mesure.</p>'}`;
 }
 
 function athlete(mobile) {
   const profile = read(window.pyren3dProfilInfo).profile;
   const last = read(window.pyren3dSortieInfo).bilan;
   return `<div class="hm-kicker">Pyrénées 3D</div><h1>Mon athlète</h1>
-    ${last ? `<h2>Dernière sortie${last.interrupted ? " interrompue" : ""}</h2><p>${distance(last.distanceM)} · ${climb(last.ascentM)} · ${duration(last.totalS)}</p>` : ""}
+    ${last ? `<h2>Dernière sortie${last.interrupted ? " interrompue" : ""}</h2><p>${distance(last.distanceM)} · ${climb(last.ascentM)} · ${duration(last.totalS)}</p>${mobile ? "" : '<button class="hm-share" data-action="bilan">Consulter le bilan</button>'}` : ""}
     <h2 class="hm-sports-title">Mes activités</h2>
     <p>Relie tes sorties à ton double numérique. Tu choisis les valeurs à reprendre.</p>
     ${sportButtons()}
@@ -178,26 +179,29 @@ function athlete(mobile) {
     </div>`;
 }
 
-function friends(r, mobile) {
-  return `<div class="hm-kicker">Courir ensemble</div><h1>Mes amis</h1>
-    ${raceLinks()}<p>Partage la boucle avec tes amis. Chacun prépare son sac et sa stratégie de son côté.</p>
-    <a class="hm-route" href="#preparer/${r.id}">${icon("route")}${r.name}${icon("chevron-right")}</a>
-    ${shareButton("Copier le lien du parcours")}
-    ${mobile ? "" : primary("joueurs", "Voir les joueurs en ligne")}`;
+function competitions(r, mobile) {
+  return `<div class="hm-kicker">Entre amis</div><h1>Compétitions</h1>
+    ${racesEnabled() ? `<p>Boucle de l’Aneto · 2 à 10 coureurs</p>
+      <p>Choisis des capacités identiques pour tous ou utilise les profils sportifs vérifiés.</p>${raceLinks()}` :
+      "<p>Les compétitions privées nécessitent le serveur de course. Tu peux partager un parcours pour le préparer chacun de ton côté.</p>"}
+    <h2>Sortie libre</h2>
+    ${mobile ? "" : primary("joueurs", "Courir en duo")}
+    <p>${r.name} · ${distance(r.m)}</p>${shareButton("Partager ce parcours")}`;
 }
 
 function preparation(r, mobile, explore) {
   return `<main class="hm-brief">
     <section>
-      <a class="hm-back" href="#courses">${icon("arrow-left")}Toutes les courses</a>
-      <div class="hm-kicker">${explore ? "Explorer" : "Préparation"}</div>
+      <a class="hm-back" href="#courses">${icon("arrow-left")}Tous les parcours</a>
+      <div class="hm-kicker">${explore ? "Explorer" : "Parcours"}</div>
       <h1>${r.name}</h1><p>${r.from} · Boucle</p>${stats(r)}
       <small>Estimation sur le relief détaillé. Le dénivelé peut varier dans le simulateur.</small>
       ${
         explore
           ? primary("preparer/" + r.id, "Préparer ma course")
-          : `${r.id === "aneto" && racesEnabled() ? raceLinks(true) : shareButton("Partager le parcours")}
-             ${mobile ? "<small>Simulation 3D disponible sur ordinateur.</small>" : primary("course/" + r.id, "Configurer la simulation")}`
+          : `${shareButton("Partager le parcours")}
+             ${r.id === "aneto" && racesEnabled() ? raceLinks(true) : ""}
+             ${mobile ? "<small>Simulation 3D disponible sur ordinateur.</small>" : primary("course/" + r.id, "Préparer ma course")}`
       }
     </section>
     <div class="hm-relief">
@@ -295,7 +299,7 @@ export async function mountHome(mobile, loadViewer) {
     // Never delay an explicit route, competition or simulation on weather.
     const brief = page === "preparer" || page === "explorer";
     let selection;
-    if (page === "accueil" || page === "amis" || (brief && !featured)) {
+    if (page === "accueil" || (brief && !featured)) {
       const day = localDay();
       root.className = "hm-landing";
       root.innerHTML = navigation(page) + '<main class="hm-hero"><span role="status">Sélection du parcours du jour…</span></main>';
@@ -313,8 +317,8 @@ export async function mountHome(mobile, loadViewer) {
         : `<main class="hm-panel">${
             page === "courses"
               ? courses(routes, mobile)
-              : page === "amis"
-                ? friends(route, mobile)
+              : page === "competitions"
+                ? competitions(route, mobile)
                 : athlete(mobile)
           }</main>`;
     root.innerHTML =
@@ -358,6 +362,12 @@ export async function mountHome(mobile, loadViewer) {
     if (!button) return;
     if (button.dataset.map) return map.control(button.dataset.map);
     const action = button.dataset.action;
+    if (action === "bilan") {
+      const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "hud-report" })));
+      if (result.error) return notify(result.error);
+      location.hash = "explorer";
+      return;
+    }
     if (action === "share") {
       const url = shareURL(location, route);
       try {

@@ -98,7 +98,7 @@
    S-1 — « Réglages · Couches »: one drawer on the right edge, above its
    pill, the pill above the attributions. Its width (plus a 12 px gap) is
    --ux-drawer-w on <html> while open, 0 closed: the right-anchored HUD
-   (cards, weather pill, sun pill, compass, Trail dock and action rail)
+   (cards, weather pill, sun pill, compass, replay dock)
    moves by it, so nothing sits under the drawer. */
 
 :root {
@@ -270,23 +270,17 @@ body:has(#refuge-card:not([hidden])) #meteo-pill {
 }
 
 
-/* P0-3 — the refuge card at the right edge again (the stack is gone), in
-   the Trail above the action rail and the dock. */
 #refuge-card {
   top: 16px;
   max-height: calc(100vh - 32px - var(--credits-h, 36px) - 56px);
 }
 
-/* In the Trail, the card ends 12 px above the action rail (its top is
-   published by app_destination.rs as --ux-rail-top) or the dock. */
 body[data-mode="trail"] #refuge-card {
-  max-height: calc(var(--ux-rail-top, calc(100vh - 330px)) - 16px - 12px);
+  max-height: calc(100vh - 358px);
 }
 
-/* The Trail's bottom block (dock, run bar) centred in the room left by the
-   drawer; the action rail follows the dock (app_destination.rs). */
-#trail-dock,
-#sortie-bar {
+/* Track replay stays clear of the drawer. */
+#trail-dock {
   left: calc((100vw - var(--ux-drawer-w)) / 2);
 }
 
@@ -377,10 +371,6 @@ body[data-mode="trail"] #refuge-card {
   cursor: pointer;
 }
 
-#discover-toggle.is-under-online ~ #profil-pill {
-  top: 146px;
-}
-
 body:has(#discover-panel:not([hidden])) #profil-pill,
 body:has(#traces-panel:not([hidden])) #profil-pill,
 body:has(#mp-panel:not([hidden])) #profil-pill {
@@ -412,41 +402,6 @@ body[data-hud="off"] #profil-pill {
   #reglages-toggle {
     display: none;
   }
-}
-
-/* ------------------------------------------------------------------------
-   S-5 (a) — « Découvrir », the call to action of the top-left HUD. */
-
-#discover-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 15px 0 11px;
-  border-color: rgba(255, 122, 61, 0.9);
-  border-radius: 16px;
-  background: #ff7a3d;
-  color: #0e141e;
-  font: 700 13px/1 Inter, "Segoe UI", sans-serif;
-  box-shadow: 0 2px 10px rgba(255, 122, 61, 0.28);
-}
-
-#discover-toggle:hover {
-  background: #ff8c55;
-}
-
-#discover-toggle[aria-expanded="true"] {
-  border-color: #f3f5f7;
-  background: #ff8c55;
-}
-
-#discover-toggle:focus-visible {
-  outline-color: #f3f5f7;
-}
-
-.dt-icon {
-  display: block;
-  flex: none;
 }
 
 /* ------------------------------------------------------------------------
@@ -740,4 +695,12 @@ body[data-hud="off"] #profil-pill {
 }
 @keyframes tour-pulse { 50% { opacity: .65; } }
 .tour-replay { margin: 10px 0; }
-@media (max-width: 759px) { #discover-toggle { display: none; } }
+
+
+#graphics-advanced { padding: 14px 0; font-size: 13px; }
+#graphics-advanced summary { cursor: pointer; font-weight: 600; }
+#graphics-advanced p { line-height: 1.4; }
+#reglages-drawer:not(:has(#graphics-advanced[open])) #habillage-modes :is([data-mode="mix"], [data-mode="relief"]):not([aria-checked="true"]) {
+  display: none;
+}
+#habillage-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -124,23 +124,28 @@ pub fn wire(document: &Document) {
         let _ = group.add_event_listener_with_callback("click", click.as_ref().unchecked_ref());
         click.forget();
         let keys = Closure::<dyn FnMut(KeyboardEvent)>::new(|event: KeyboardEvent| {
-            let index = MODES
+            let advanced = web_sys::window()
+                .and_then(|w| w.document())
+                .and_then(|d| d.get_element_by_id("graphics-advanced"))
+                .is_some_and(|el| el.has_attribute("open"));
+            let modes = if advanced { &MODES[..] } else { &MODES[..2] };
+            let index = modes
                 .iter()
                 .position(|m| *m == current().mode())
                 .unwrap_or(0);
             let next = match event.key().as_str() {
-                "ArrowRight" | "ArrowDown" => (index + 1) % MODES.len(),
-                "ArrowLeft" | "ArrowUp" => (index + MODES.len() - 1) % MODES.len(),
+                "ArrowRight" | "ArrowDown" => (index + 1) % modes.len(),
+                "ArrowLeft" | "ArrowUp" => (index + modes.len() - 1) % modes.len(),
                 "Home" => 0,
-                "End" => MODES.len() - 1,
+                "End" => modes.len() - 1,
                 " " | "Enter" => index,
                 _ => return,
             };
             // Keep the arrows from flying the camera.
             event.prevent_default();
             event.stop_propagation();
-            select_mode(MODES[next]);
-            focus_mode(MODES[next]);
+            select_mode(modes[next]);
+            focus_mode(modes[next]);
         });
         let _ = group.add_event_listener_with_callback("keydown", keys.as_ref().unchecked_ref());
         keys.forget();
@@ -246,6 +251,11 @@ fn paint(h: Habillage) {
     };
     if let Some(body) = document.body() {
         let _ = body.set_attribute("data-habillage", h.mode());
+    }
+    if matches!(h, Habillage::Mix(_) | Habillage::Relief) {
+        if let Some(details) = document.get_element_by_id("graphics-advanced") {
+            let _ = details.set_attribute("open", "");
+        }
     }
     if let Ok(buttons) = document.query_selector_all("#habillage-modes [data-mode]") {
         for i in 0..buttons.length() {

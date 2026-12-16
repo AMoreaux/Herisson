@@ -186,7 +186,7 @@ pub fn wire_search(document: &Document, peaks: &[Peak]) {
                 .and_then(|el| el.closest("[data-refuge]").ok().flatten())
                 .and_then(|el| el.get_attribute("data-refuge"));
             if let Some(start) = discover {
-                // US-27: the list closes, « Découvrir » opens from there.
+                // US-27: the list closes, the planner opens from there.
                 clear_or_blur_search();
                 crate::discover::push(crate::discover::DiscoverAction::Open(Some(start)));
             } else if let Some(id) = refuge {
@@ -698,7 +698,7 @@ fn hits_html(hits: &[PlaceHit<'_>], highlight: usize) -> String {
                 let row = refuge_hit_markup(refuge, index == highlight, &place);
                 // US-27: « Découvrir » from this refuge, next to its row.
                 let discover = format!(
-                    r#"<button type="button" class="hit-discover" data-discover="refuge:{id}" title="Itinéraires depuis ce refuge">Découvrir</button></li>"#,
+                    r#"<button type="button" class="hit-discover" data-discover="refuge:{id}" title="Itinéraires depuis ce refuge">Parcours</button></li>"#,
                     id = esc(&refuge.id)
                 );
                 match row.strip_suffix("</li>") {

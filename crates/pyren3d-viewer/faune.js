@@ -377,12 +377,6 @@ function mount() {
     panel.showModal();
   };
   document.getElementById("fauna-open").onclick = window.openNaturalist;
-  const tools = document.createElement("button");
-  tools.id = "fn-tools";
-  tools.textContent = "Carnet";
-  tools.title = "Carnet naturaliste (Maj + N)";
-  tools.onclick = window.openNaturalist;
-  document.body.append(tools);
   window.addEventListener(
     "keydown",
     (e) => {

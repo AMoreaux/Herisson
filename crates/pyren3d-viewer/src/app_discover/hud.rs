@@ -9,6 +9,41 @@ pub(super) fn effort(s: &Sortie, hr: f64) -> f64 {
 
 impl App {
     pub(super) fn hud(&mut self, cmd: &str, v: &Value) -> Reply {
+        if cmd == "report" {
+            if self.trail_run().is_some_and(|r| r.started()) || self.sortie.bilan.is_none() {
+                return Err("Bilan indisponible.");
+            }
+            crate::sortie::push(crate::sortie::SortieAction::ShowBilan);
+            return Ok(json!({}));
+        }
+        if cmd == "control" && self.mode == CameraMode::Trail {
+            use crate::trail_mode::TrailAction;
+            use pyren3d_terrain::trail_mode::keys::SubMode;
+            let name = v["name"].as_str().unwrap_or_default();
+            let action = match name {
+                "vol" => TrailAction::Exit,
+                "libre" => TrailAction::SetSub(SubMode::FreeRun),
+                "realiste" => TrailAction::SetSub(SubMode::Realistic),
+                "rejeu" if !self.trail_tracks().is_empty() => TrailAction::SetSub(SubMode::Replay),
+                "snap" => TrailAction::Key(TrailKey::ToggleSnap),
+                "reset" => TrailAction::ResetStats,
+                "last" => TrailAction::ShowBilan,
+                "choose" | "cancel" => {
+                    self.dest_action(name, "");
+                    return Ok(json!({}));
+                }
+                "pause" | "end" | "autoplay" | "manuel" | "gestion" | "mult" => {
+                    crate::sortie::push(crate::sortie::SortieAction::Bar(
+                        name.into(),
+                        v["value"].as_str().unwrap_or_default().into(),
+                    ));
+                    return Ok(json!({}));
+                }
+                _ => return Err("Commande indisponible."),
+            };
+            crate::trail_mode::push(action);
+            return Ok(json!({}));
+        }
         if cmd == "now"
             && self.mode == CameraMode::Trail
             && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
@@ -20,7 +55,7 @@ impl App {
                 .at(alt)
                 .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
             return Ok(json!({
-                "discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
+                "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
                 "alt":alt, "velocity":self.trail.speed,
                 "weather":weather, "scene":self.scene_unix_ms()/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             }));
@@ -81,7 +116,7 @@ impl App {
                 let hr = q.map_or(engine.athlete.hr_rest, |p| p.hr);
                 let actual = engine.cardiac_zone(hr);
                 Ok(json!({
-                    "ready":ready,"fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
+                    "metrics":self.trail_metrics(),"ready":ready,"fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "asking":run.setup.gestion==Gestion::Ask,"speed":self.sortie.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),
