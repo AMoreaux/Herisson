@@ -22,7 +22,7 @@ Sous la frise, **Sudation et estimations** affiche ta VO₂max en altitude et te
 
 À l’étape **Alimentation**, choisis ta réserve de glucides au départ. Le choix s’applique à la prévision et à la simulation de cette course. À la prochaine préparation, tu retrouves la valeur initiale de ton profil. Les vivres dans le sac se règlent séparément.
 
-Le champ « Sexe » est facultatif. Il guide le portrait et le personnage 3D local, sans effet sur la simulation. Dans « Personnaliser mon avatar », chaque choix manuel est indépendant. « Automatique » rétablit le lien avec le champ. « Non renseigné » garde les apparences par défaut pour les choix automatiques. Le pseudo reste sur cet appareil.
+Le portrait et le personnage 3D sont déterminés automatiquement par le champ facultatif « Sexe », sans effet sur la simulation. « Non renseigné » conserve les apparences par défaut. Le jeu ignore les anciens réglages manuels. Le pseudo reste sur cet appareil.
 
 La migration `20261216210000_athlete_appearance.sql` ajoute les préférences d’apparence au profil privé. Sans consentement à la sauvegarde du profil ou sur une installation sans cette colonne, le choix reste local. Ces préférences ne sont pas diffusées aux autres joueurs.
 

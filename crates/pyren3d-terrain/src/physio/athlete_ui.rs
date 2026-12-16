@@ -9,7 +9,7 @@ use super::{
 };
 use std::fmt::Write;
 
-/// A private display preference. Never used by the physiology model or packets.
+/// Optional declaration for local rendering only. Never used by the physiology model or packets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Style {
@@ -21,13 +21,11 @@ pub enum Style {
 #[serde(default)]
 pub struct Appearance {
     pub sex: Option<Style>,
-    pub portrait: Option<Style>,
-    pub runner: Option<Style>,
 }
 
 impl Appearance {
     pub fn female_runner(self) -> bool {
-        self.runner.or(self.sex) == Some(Style::Female)
+        self.sex == Some(Style::Female)
     }
 }
 
@@ -41,11 +39,7 @@ pub struct Avatar {
 
 impl Avatar {
     pub fn from_local(text: &str) -> Option<Self> {
-        let value: serde_json::Value = serde_json::from_str(text).ok()?;
-        let mut result: Self = serde_json::from_value(value.clone()).ok()?;
-        if let Some(summit) = value.get("summit").and_then(|b| b.as_bool()) {
-            result.appearance.portrait = Some(if summit { Style::Male } else { Style::Female });
-        }
+        let mut result: Self = serde_json::from_str(text).ok()?;
         result.alias = result.alias.chars().take(24).collect();
         Some(result)
     }
@@ -201,24 +195,23 @@ pub(super) fn sliders(a: Aptitudes) -> String {
 mod tests {
     use super::*;
     #[test]
-    fn explicit_choices_survive_and_do_not_infer_sex_from_previous_portraits() {
-        let avatar = Avatar::from_local(r#"{"alias":"Camille","summit":false}"#).unwrap();
+    fn legacy_avatar_choices_are_ignored_and_never_saved_again() {
+        let avatar = Avatar::from_local(r#"{"alias":"Camille","summit":true}"#).unwrap();
+        assert_eq!(avatar.alias, "Camille");
         assert_eq!(avatar.appearance.sex, None);
-        assert_eq!(avatar.appearance.portrait, Some(Style::Female));
         assert!(!avatar.appearance.female_runner());
-        let mut look = Appearance {
-            sex: Some(Style::Female),
-            ..Default::default()
-        };
-        assert!(look.female_runner());
-        look.runner = Some(Style::Male);
-        assert!(!look.female_runner());
-        look.sex = None;
-        look.runner = Some(Style::Female);
-        assert!(look.female_runner());
+        let local = Avatar::from_local(
+            r#"{"appearance":{"sex":"female","runner":"male","portrait":"male"}}"#,
+        )
+        .unwrap();
+        assert!(local.appearance.female_runner());
+        let saved = serde_json::to_value(&local).unwrap();
+        assert_eq!(saved["appearance"], serde_json::json!({"sex":"female"}));
+        let account: Appearance =
+            serde_json::from_str(r#"{"sex":"male","runner":"female","portrait":"female"}"#)
+                .unwrap();
+        assert!(!account.female_runner());
         assert!(Avatar::from_local(r#"{"appearance":{"sex":"other"}}"#).is_none());
-        let saved = serde_json::to_string(&avatar).unwrap();
-        assert_eq!(Avatar::from_local(&saved).unwrap(), avatar);
     }
 
     #[test]

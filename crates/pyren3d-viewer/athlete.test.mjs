@@ -21,20 +21,20 @@ test("heart zone edits never cross other handles or the maximum", () => {
   }
 });
 
-test("the optional declaration never overrides a chosen portrait", () => {
+test("only the optional declaration sets the portrait, even for legacy profiles", () => {
   assert.equal(portrait({}), "female");
   assert.equal(portrait({ sex: "male" }), "male");
   assert.equal(portrait({ sex: "female", runner: "male" }), "female");
-  assert.equal(portrait({ sex: "male", portrait: "female" }), "female");
-  assert.equal(portrait({ portrait: "male", runner: "female" }), "male");
+  assert.equal(portrait({ sex: "male", portrait: "female" }), "male");
+  assert.equal(portrait({ portrait: "male", runner: "female" }), "female");
 });
 
-test("identity, portrait and 3D choices are independent and optional", () => {
+test("the athlete sheet keeps the alias and optional sex without avatar controls", () => {
   const html = identityMarkup();
-  for (const label of ["Sexe", "facultatif", "Non renseigné", "Femme", "Homme", "Portrait", "Personnage 3D"]) {
+  for (const label of ["Sexe", "facultatif", "Non renseigné", "Femme", "Homme", "Prénom ou pseudo"]) {
     assert.ok(html.includes(label));
   }
-  assert.equal(html.match(/>Automatique</g).length, 2);
+  assert.doesNotMatch(html, /Personnaliser mon avatar|Portrait|Personnage 3D|<details|<select/);
   assert.doesNotMatch(html, /required|équipement|itinéraire|sac|sortie|#course|Camille/i);
 });
 
