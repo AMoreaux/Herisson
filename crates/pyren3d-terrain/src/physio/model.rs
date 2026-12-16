@@ -570,6 +570,9 @@ pub struct Modifiers {
     pub ambient_c: Option<f64>,
     /// US-30: wind, m/s (none for now; no aerodynamic effect in v1).
     pub wind_mps: Option<f64>,
+    /// Cosine between travel heading and meteorological wind origin.
+    /// None when stopped, indoors or when the bearing is unknown.
+    pub wind_alignment: Option<f64>,
     /// US-29 / US-30: multiplies the drift term (none = × 1).
     pub drift_scale: Option<f64>,
     /// US-31: multiplies the Souffle's recharge rate (none = × 1). Set to

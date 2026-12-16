@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import mean, median
 import subprocess
 
+import mountain_weather
 import physiology
 
 HERE = Path(__file__).resolve().parent
@@ -112,6 +113,9 @@ def main():
     text, failures = report(json.loads(raw), course, read("fitrec.json"), read("reference.json"))
     extra, issues = physiology.replay(HERE.parents[1], read("malaga.json"))
     text += "\n" + extra
+    failures.extend(issues)
+    weather, issues = mountain_weather.replay(HERE.parents[1])
+    text += "\n" + weather
     failures.extend(issues)
     print(text)
     if os.getenv("GITHUB_STEP_SUMMARY"):

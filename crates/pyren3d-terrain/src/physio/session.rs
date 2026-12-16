@@ -741,7 +741,13 @@ impl Realiste {
         let vp = &self.engine.params.vetements;
         let mut g_v = 1.0;
         if let Some(t) = self.thermal.as_mut() {
-            t.tick(vp, readout.power_w, readout.speed_mps, input.dt);
+            t.tick_directional(
+                vp,
+                readout.power_w,
+                readout.speed_mps,
+                input.dt,
+                mods.wind_alignment,
+            );
             g_v = t.g_v(vp);
         }
         // US-29: sweat at the intensity of the step (pauses excluded).

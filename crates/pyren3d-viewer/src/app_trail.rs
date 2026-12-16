@@ -2427,6 +2427,9 @@ impl App {
                     pyren3d_terrain::physio::model::Modifiers::default(),
                     weather.as_ref(),
                 );
+                physio.run.rt.mods.wind_alignment = weather
+                    .filter(|_| !swimming)
+                    .and_then(|c| asked.map(|dir| c.wind_alignment(guide.map_or(dir, |g| g.0))));
                 // US-29: the apparent temperature at the runner drives g_T.
                 if let Some(h) = physio.run.rt.hydration.as_mut() {
                     h.apparent_c = weather.map(|c| c.apparent_c);

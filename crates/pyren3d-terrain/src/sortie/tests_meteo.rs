@@ -143,6 +143,60 @@ fn meteo_events(s: &Sortie) -> Vec<(u32, MeteoEvent)> {
 /// same samples, aggregates and events, soil humidity and gear gestures
 /// included.
 #[test]
+fn wind_follows_the_route_and_actual_manual_displacement() {
+    let run = |direction, manual: bool, fixed_zone: bool| {
+        let id = ScenarioId::Chaud;
+        let mut v = id.scenario().values;
+        v.t_c = 12.;
+        v.wind_kmh = 32.;
+        v.wind_dir_deg = direction;
+        let mut r = rt(&gear(&[]));
+        if !fixed_zone {
+            r.control.set_intensity(60);
+        }
+        let mut s = Sortie::new(
+            r,
+            Some(rock(1000., 500.)),
+            setup(
+                SimWeather::Fixed {
+                    values: v,
+                    source: crate::weather::Source::Scenario(id),
+                },
+                10,
+            ),
+        );
+        s.start(!manual, [0., 0., 1000.]);
+        let motion = if manual {
+            Motion::Manual(ManualInput {
+                pos: [1., 0., 1000.],
+                moved_m: 1.,
+                slope: 0.,
+                difficulty: Some(Difficulty::T3),
+                surface: Surface::Rock,
+                boost: false,
+            })
+        } else {
+            Motion::Route
+        };
+        s.step(motion);
+        (
+            s.rt.mods.wind_alignment.unwrap(),
+            s.samples[0].speed_mps,
+            s.rt.last_load.wind,
+        )
+    };
+    for manual in [false, true] {
+        let head = run(90., manual, false);
+        let tail = run(270., manual, false);
+        assert!(head.0 > 0.99 && tail.0 < -0.99);
+        assert!(head.2 > 0. && tail.2 < 0.);
+    }
+    for fixed in [false, true] {
+        assert!(run(90., false, fixed).1 < run(270., false, fixed).1);
+    }
+}
+
+#[test]
 fn ac6_determinism_x1_x50_and_ghost_with_the_evolving_weather() {
     let kit = gear(&[Item::Crampons, Item::Batons]);
     let route = || rock(2_600.0, 30_000.0);
