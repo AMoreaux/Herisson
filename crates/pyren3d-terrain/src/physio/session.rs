@@ -430,6 +430,8 @@ pub struct Frame {
 /// the session since it started.
 #[derive(Clone, Debug)]
 pub struct Realiste {
+    pub nutrition: super::nutrition::Nutrition,
+    pub strategy: super::nutrition::Strategy,
     /// Immutable snapshot for the simulation and its read-only athlete panel.
     pub profile: Option<super::profile::Profile>,
     pub fatigue: super::performance::Fatigue,
@@ -466,6 +468,8 @@ impl Realiste {
         let state = engine.start();
         Self {
             engine,
+            nutrition: Default::default(),
+            strategy: Default::default(),
             session: Session::new(state.glycogen_g),
             state,
             personal: Default::default(),
@@ -705,7 +709,23 @@ impl Realiste {
             };
         }
         // Gut absorption feeds the separate oxidation pool.
-        self.mods.carb_intake_g_per_h = self.fuel.tick(&self.engine.params.alimentation, input.dt);
+        let heat = ((self
+            .mods
+            .apparent_c
+            .or_else(|| self.hydration.as_ref().and_then(|h| h.apparent_c))
+            .unwrap_or(20.)
+            - 25.)
+            / 15.)
+            .clamp(0., 1.);
+        let demand = if input.at.moving && !self.standing_still() {
+            effort.vo2r
+        } else {
+            0.
+        };
+        let transit = self.nutrition.transit(demand, heat);
+        self.mods.carb_intake_g_per_h =
+            self.fuel
+                .tick_transit(&self.engine.params.alimentation, input.dt, transit);
         let mut at = input.at;
         if self.standing_still() {
             at.moving = false;
@@ -758,8 +778,22 @@ impl Realiste {
         let hp = &self.engine.params.hydratation;
         if let Some(h) = self.hydration.as_mut() {
             h.g_v_clothing = g_v;
-            h.tick(hp, readout.vo2r, input.dt);
+            h.tick_transit(hp, readout.vo2r, input.dt, transit);
         }
+        let tolerance = self.profile.as_ref().map_or(0., |p| {
+            super::aptitudes::Aptitudes::bias(p.aptitudes.digestion)
+        });
+        self.nutrition.tick(
+            &mut self.fuel,
+            self.hydration.as_mut(),
+            &self.strategy,
+            super::nutrition::Stress {
+                intensity: readout.vo2r,
+                heat,
+                tolerance,
+            },
+            input.dt,
+        );
         if self.control.intensity.is_some() {
             let net_g = (self.state.carbs_used_g - used_before)
                 - (self.state.dietary.oxidized_g - oxidized_before);
@@ -797,6 +831,7 @@ impl Realiste {
         let mods = self.mods_now();
         let h = self.hydration.as_ref();
         let mut out = serde_json::json!({
+            "nutrition": self.nutrition,
             "hrBpm": r.hr,
             "hrTargetBpm": r.hr_target,
             "hrModelBpm": r.hr_model,
@@ -827,7 +862,7 @@ impl Realiste {
             "waterDrunkL": h.map(|h| h.drunk_l),
             "waterAbsorbedL": h.map(|h| h.absorbed_l),
             "sweatLostL": h.map(|h| h.lost_l),
-            "waterDeficitL": h.map(|h| (h.lost_l - h.absorbed_l).max(0.0)),
+            "waterDeficitL": h.map(|h| (-h.balance_l()).max(0.0)),
             "waterDeficitPct": h.map(|h| h.deficit() * 100.0),
             "sweatLH": h.map(|h| h.factors.rate_l_h),
             "gT": h.map(|h| h.factors.g_t),
@@ -867,6 +902,7 @@ impl Realiste {
         let eaten = self.fuel.eaten_g;
         let packed = !self.fuel.stock.is_empty();
         self.fuel.reset();
+        self.nutrition = Default::default();
         self.personal = Default::default();
         self.mods.carb_intake_g_per_h = 0.0;
         // US-29: the hydration of the session, then a fresh one.

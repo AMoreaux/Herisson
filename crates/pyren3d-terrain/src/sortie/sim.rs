@@ -1086,9 +1086,11 @@ impl Sortie {
     /// Advance the bag policies when a catalogue estimate crosses a
     /// simulated time interval in one step. No UI, stops or scene updates.
     pub(crate) fn forecast_supplies(&mut self) {
-        let every = sp(self.params).boire_toutes_s.max(1.) as u32;
+        let every = self
+            .drink_interval_s
+            .unwrap_or(sp(self.params).boire_toutes_s.max(1.) as u32);
         let now = self.rt.state.elapsed_s as u32;
-        if now / every > self.clock_s / every {
+        if every > 0 && now / every > self.clock_s / every {
             self.drink_policy(true);
         }
         self.clock_s = now;
@@ -1097,13 +1099,13 @@ impl Sortie {
         }
     }
 
-    /// Drinks at most the loss since the last drink, by whole gorgées.
+    /// Drink whole sips within the current thirst and transit budget.
     fn drink_policy(&mut self, auto: bool) {
         let gorgee = self.params.hydratation.gorgee_ml / 1_000.0;
         let Some(h) = self.rt.hydration.as_ref() else {
             return;
         };
-        let mut budget = h.lost_l - self.watch.drink_mark_l;
+        let mut budget = self.rt.nutrition.drink_budget(h);
         let mut drunk = 0.0;
         while budget + 1e-12 >= gorgee {
             match self.rt.drink() {
@@ -1166,17 +1168,49 @@ impl Sortie {
         } else {
             early * t_h
         };
-        let next = self
-            .rt
-            .fuel
+        let fuel = &self.rt.fuel;
+        let status = &self.rt.nutrition;
+        if !fuel.stock.iter().any(|s| s.left > 0 && s.glucides_g > 0.) {
+            return Some(Err(()));
+        }
+        let spacing = f64::from(self.rt.strategy.food_interval_s.max(60));
+        if status.hold_food() || fuel.since_intake_s < spacing {
+            return None;
+        }
+        let effort = self.last_readout.as_ref().map_or(0., |r| r.vo2r);
+        let approaching = self.auto
+            && self.route.as_ref().is_some_and(|route| {
+                route.at(self.cursor_d).slope < 0.1 && route.at(self.cursor_d + 150.).slope >= 0.15
+            });
+        // Advance the next portion by at most two minutes before a climb.
+        // Never skip the minimum spacing or catch up several portions at once.
+        let margin = if approaching { early / 30. } else { 0. };
+        let due = due_g + margin - fuel.eaten_g;
+        let loaded = status.gut_load >= 0.22 || effort > 0.85;
+        let target = (plan.min(a.plafond_multi_g_h) * spacing / 3600.).max(15.);
+        let choice = fuel
             .stock
             .iter()
             .enumerate()
-            .find(|(_, s)| s.left > 0);
-        match next {
-            Some((i, s)) => (self.rt.fuel.eaten_g + s.glucides_g <= due_g + 1e-9).then_some(Ok(i)),
-            None => Some(Err(())),
-        }
+            .filter(|(_, s)| s.left > 0 && s.glucides_g > 0. && s.glucides_g <= due + 1e-9)
+            .filter(|(_, s)| !loaded || s.glucides_g <= target || due >= s.glucides_g + early / 12.)
+            .map(|(i, s)| {
+                let heavy = if loaded {
+                    20. * (1. - s.portion.form.transit())
+                } else {
+                    0.
+                };
+                // Only choose among foods already due. Salt is not an
+                // antidote to overdrinking and never triggers extra intake.
+                let salt = if status.sodium_balance_mg < -500. && status.dilution_risk < 0.1 {
+                    (s.portion.minerals.sodium_mg / 100.).clamp(0., 3.)
+                } else {
+                    0.
+                };
+                (i, (s.glucides_g - target).abs() + heavy - salt)
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        choice.map(|(i, _)| Ok(i))
     }
 
     /// The layer the policy would change now: `(index, worn after)`.
@@ -1946,7 +1980,7 @@ impl Sortie {
                 }
             }
         }
-        // Drink every 15 min.
+        // Review thirst at each interval, including in Ask mode.
         let every = self
             .drink_interval_s
             .unwrap_or(s.boire_toutes_s.max(1.0) as u32)
@@ -1957,7 +1991,7 @@ impl Sortie {
                 .rt
                 .hydration
                 .as_ref()
-                .map_or(0.0, |h| h.lost_l - self.watch.drink_mark_l);
+                .map_or(0., |h| self.rt.nutrition.drink_budget(h));
             let can = self
                 .rt
                 .hydration

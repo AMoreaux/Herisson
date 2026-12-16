@@ -1,0 +1,125 @@
+# Ravitaillement en simulation
+
+Le moteur estime les effets de l’eau et de l’alimentation sur le coureur virtuel.
+Les coefficients de réponse, seuils et délais sont des hypothèses de jeu.
+Aucune valeur ne constitue un conseil de ravitaillement ou une mesure clinique.
+
+## Données pour Map et Menu
+
+Après le premier pas, lire `nutrition` dans le JSON de `pyren3dPhysioInfo()`.
+Le bilan conserve le dernier état dans `PhysioBilan.nutrition`. Les anciens bilans
+sans ce champ se désérialisent avec des valeurs par défaut. Ne pas interpréter ces
+zéros comme des mesures historiques. Les pauses figent les compteurs.
+
+| Champs JSON | Sens |
+| --- | --- |
+| `balanceL`, `surplusMaxL`, `urineL` | Litres absorbés moins sueur et élimination, maximum positif, élimination du seul excédent |
+| `thirst`, `dilutionRisk`, `dilutionMax` | Soif, indice de dilution par excès d’eau, maximum. Échelles de 0 à 1 sans interprétation probabiliste |
+| `sodiumBalanceMg`, `potassiumBalanceMg` | Bilan partiel de chaque ion, apports connus absorbés moins pertes sudorales |
+| `sodiumAbsorbedMg`, `potassiumAbsorbedMg`, `sodiumSweatMg`, `potassiumSweatMg` | Cumuls en mg, aucune concentration sanguine |
+| `gutLoad`, `gutState` | Charge de 0 à 1 et état `comfortable`, `bloating`, `nausea`, `vomiting` ou `recovering` |
+| `bloatingS`, `nauseaS`, `vomitingCount`, `recoveryS` | Durées cumulées, nombre d’épisodes et récupération restante. Utiliser le compteur pour les événements en accéléré |
+| `expelledWaterL`, `expelledCarbsG`, `limitedS` | Eau et glucides expulsés, secondes de contrainte supplémentaire supérieure à 1 %. Cette durée ne mesure pas un retard à l’arrivée |
+
+## Hypothèses et sources
+
+- Une gorgée retire immédiatement l’eau du sac. Le transit plafonne à 0,9 L/h et
+  ralentit à forte intensité, dans la chaleur ou en cas de troubles digestifs.
+  L’excédent absorbé s’élimine progressivement, avec un plafond qui décroît de
+  0,55 à 0,15 L/h selon l’effort. Le modèle ignore la diurèse basale.
+  La dilution dépend d’un excédent persistant et peut être amplifiée par le
+  déficit de sodium. Le sel ne neutralise jamais l’excès d’eau.
+  Voir le [consensus sur l’hyponatrémie d’effort](https://bjsm.bmj.com/content/49/22/1432).
+- Sans mesure personnelle, un effort soutenu atténue l’effet du froid sur la
+  sueur. La charge passe de 0 à 1 entre 30 et 55 % de VO₂R, avec une constante
+  de temps de 20 min. Elle comble au plus 60 % de l’écart entre le facteur
+  thermique et 0,70 quand il est inférieur à cette valeur. Les mesures
+  individuelles et la chaleur conservent leurs courbes. Une [série de terrain,
+  tableau 3](https://www.mdpi.com/2072-6643/13/6/1807) montre des moyennes
+  individuelles de 0,48 à 0,87 L/h sous 10 °C WBGT. Les disciplines sont
+  mixtes et le WBGT diffère de la température ressentie du jeu.
+- `Realiste.strategy` fixe pour la sortie les concentrations en mg/L.
+  La sueur utilise par défaut 920 mg/L de sodium et 156 mg/L de potassium.
+  Ces valeurs de scénario varient en réalité selon les individus et le contexte
+  ([sodium](https://pmc.ncbi.nlm.nih.gov/articles/PMC5371639/),
+  [potassium](https://pmc.ncbi.nlm.nih.gov/articles/PMC7892530/)).
+  Les flasques contiennent par défaut de l’eau seule. Seules les portions
+  identifiées, inchangées et de même révision que le catalogue fournissent
+  leur sodium déclaré, au prorata des glucides absorbés. Quatre références
+  renseignent le sodium, aucune le potassium. Les apports inconnus ne reçoivent
+  aucun crédit. Les poudres ne créent pas d’eau. Les pertes urinaires d’ions
+  ne sont pas estimées.
+- La forme module le transit des glucides. Les multiplicateurs sont 1,15 pour
+  la boisson, 1 pour un gel ou une forme inconnue, 0,9 pour une purée et 0,75
+  pour un solide. La charge dépend des glucides en attente, du volume gastrique,
+  de l’intensité, de la chaleur, du déficit hydrique et de l’aptitude digestive.
+  Après 120 s de surcharge sévère, un épisode peut expulser la moitié du contenu
+  gastrique encore disponible. Rien de déjà passé ou absorbé ne disparaît.
+  La récupération dure 10 min. Les symptômes aigus et la dilution augmentent
+  le coût de déplacement et freinent la récupération. Les [observations sur
+  161 km](https://pubmed.ncbi.nlm.nih.gov/23006626/) et la [revue sur
+  l’entraînement digestif](https://pubmed.ncbi.nlm.nih.gov/37061651/) motivent
+  ces interactions sans établir les coefficients ni la fréquence des épisodes.
+
+## Décisions
+
+Le mode automatique, les propositions à confirmer et les prévisions partagent
+le même calcul de budget. Par défaut, le moteur réévalue la soif toutes les
+15 minutes. Il déduit l’eau déjà dans l’estomac, tolère un décalage quand
+la soif est basse et limite la quantité selon la place et les symptômes.
+Il suspend la boisson automatique en cas de dilution marquée ou pendant les
+deux premières minutes de récupération. Les actions manuelles restent possibles.
+
+Le plan en g/h respecte le stock, les plafonds existants et l’intervalle minimum
+de `strategy.food_interval_s` (10 minutes par défaut). Le moteur peut avancer
+une prise de deux minutes avant une montée, préfère les portions légères en
+effort intense et suspend les prises en cas de surcharge. Le sodium peut
+départager des portions déjà dues. Il ne déclenche aucune prise supplémentaire.
+
+## Reproduction et limites
+
+Lancer depuis la racine du dépôt.
+
+```sh
+cargo test -p pyren3d-terrain --lib nutrition::tests -- --nocapture
+```
+
+GitHub exécute ces tests via `cargo test --workspace`. Les scénarios utilisent
+des données publiées retranscrites dans les tests. La durée est imposée, les
+prises sont régulièrement espacées, l’effort est approximé, les parcours ne
+sont pas rejoués en GPS. Les scénarios avec stratégie libre disposent d’un
+stock virtuel suffisant. Les seuils de régression portent sur des écarts moyens.
+
+### Texel, 120 km
+
+[Cinq dossiers complets, tableau 1, figure 1 et tableau 4](https://www.frontiersin.org/journals/nutrition/articles/10.3389/fnut.2018.00032/full).
+Parcours mixte plage et route, 7 °C, 67 % d’humidité, vent de 5 m/s.
+La vitesse moyenne donne une intensité sur terrain plat avec VO₂max supposée
+de 60. Ce petit échantillon a servi au réglage, sans validation indépendante.
+
+| Comparaison | Résultat |
+| --- | --- |
+| Sueur cumulée, prises observées, erreur absolue moyenne | 3,64 L avant puis 1,93 L après correction du froid. Écart individuel maximal proche de 5 L |
+| Eau nette avec contenu gastrique comparée à la variation de masse | Écart moyen de 2,10 kg en assimilant 1 L à 1 kg |
+| Volume bu automatiquement, profil par défaut | Écart moyen de 102 ml/h |
+| Volume bu avec débit de référence tiré de la sueur publiée | À pertes simulées identiques, écart de 156 ml/h avec l’ancienne règle, 127 ml/h avec la nouvelle |
+| Prises regroupées à moins d’une minute, scénario individualisé | 267 contre 188 observées, avec un plan hypothétique de 45 g/h par portions de 25 g |
+| Nausées pendant la course, prises observées | 0 sur 5 simulée, 1 sur 5 signalée |
+
+La sueur publiée est elle-même estimée par bilan de masse. La comparaison
+conditionnelle réutilise donc indirectement les apports et ne constitue pas
+une prévision à l’aveugle. Le poids dépend aussi des aliments, des urines et
+du métabolisme. La fréquence des prises et les symptômes restent mal reproduits.
+
+### Olympus, 44 km en montagne
+
+[Tableaux 2 et 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC7230381/).
+Deux moyennes de groupes, 57 et 5 participants, avec durée, masse de départ,
+eau, glucides et sodium publiés. Hypothèses de 11 prises, 15 °C ressentis et
+50 % d’intensité. L’eau nette rapportée à la masse vaut −3,32 % et −3,79 %
+contre des variations de poids de −2,4 % et −3,0 %. L’indice de dilution reste
+nul dans les deux groupes, y compris celui avec hyponatrémie mesurée.
+Il ne peut donc pas servir à détecter une hyponatrémie, notamment avec perte
+de poids, situation aussi décrite [sur 161 km](https://pubmed.ncbi.nlm.nih.gov/23135369/).
+Les données ne valident ni la balance ionique individuelle ni une probabilité
+de vomissement ni le coût chronométrique des symptômes.

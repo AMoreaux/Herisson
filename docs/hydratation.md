@@ -44,13 +44,14 @@ while paused):
 
 - `perdu += sueur × dt`; `bu` grows by one **gorgée of 150 ml** per click on
   « Boire » (`gorgee_ml`, game hypothesis), taken from the first non-empty
-  container, counted at once (no gastric-emptying delay).
-- `déficit = max(0, perdu − bu) / masse` (1 L = 1 kg): drinking more than
-  the loss creates no surplus. Electrolytes and hyponatraemia are out of
-  scope (said in the help).
+  container. Only water absorbed after gastric transit enters the balance.
+- The signed balance is absorbed water minus sweat and excess clearance.
+  The deficit is the negative part divided by body mass. See
+  [adaptive nutrition](ravitaillement-adaptatif.md) for sustained effort
+  in cool weather, electrolyte accounting, gut distress and fluid surplus.
 - **Drift (Hamilton et al. 1991)**: `d_ref` interpolated linearly between
   +5 % / 100 min (full replacement) and +10 % (nothing drunk) by the
-  replaced share `bu / perdu` (0–1; nothing lost yet = full replacement).
+  replaced share `absorbed / (sweat + clearance)` (0–1; nothing lost yet = full replacement).
   The factor `d_ref / 5 % ∈ [1, 2]` multiplies the US-25 drift **and** the
   US-30 heat factor (`hydratation::combined_drift_scale`, applied in
   `Realiste::mods_now`). As the whole drift term is scaled, drinking later
