@@ -2,9 +2,87 @@
 
 use pyren3d_terrain::vegetation::{
     mesh::{VegMesh, VegVertex},
-    CandidateRng,
+    smoothstep, CandidateRng,
 };
 use pyren3d_terrain::weather::{atmo::freezing_altitude, Conditions, MeteoParams, RenderParams};
+
+/// Fractured granite in a single instanced mesh. Each shard has its own
+/// buried foot and a sloping cap. Split vertices keep the planes distinct.
+pub fn outcrop_mesh(variant: u8) -> VegMesh {
+    use glam::Vec3;
+    let mut mesh = VegMesh::default();
+    let mut rng = CandidateRng::new(0xc4e7_e503, variant.into(), 0);
+    let mut face = |a: Vec3, b: Vec3, c: Vec3| {
+        let normal = (b - a).cross(c - a).normalize().to_array();
+        for p in [a, b, c] {
+            mesh.indices.push(mesh.vertices.len() as u16);
+            mesh.vertices.push(VegVertex {
+                position: p.to_array(),
+                normal,
+                part: 0.,
+            });
+        }
+    };
+    let mut shard = |x: f32, z: f32, radius: f32, height: f32| {
+        let turn = rng.next_f32() * std::f32::consts::TAU;
+        let lean = rng.next_f32() * 0.32 - 0.16;
+        let mut foot = [Vec3::ZERO; 6];
+        let mut rim = foot;
+        let mut shoulder = foot;
+        let bevel = radius > 0.3;
+        for i in 0..6 {
+            let (s, c) = (turn + i as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+            let r = radius * (0.88 + 0.24 * rng.next_f32());
+            foot[i] = Vec3::new(x + c * r, -0.46 * radius, z + s * r * 0.81);
+            // The large slab fractures along a second, uneven ring.
+            // Smaller fragments keep just the cap and sides.
+            let k = if bevel { 0.28 } else { 0.45 } + 0.30 * rng.next_f32();
+            shoulder[i] = Vec3::new(
+                x + c * r * 0.9,
+                height * (0.32 + 0.27 * rng.next_f32() + 0.15 * c),
+                z + s * r * 0.73,
+            );
+            rim[i] = Vec3::new(
+                x + (c * k + lean) * r,
+                height * (0.81 + c * 0.19 + s * lean),
+                z + s * r * k * 0.81,
+            );
+        }
+        for i in 0..6 {
+            let j = (i + 1) % 6;
+            let side = if bevel { &shoulder } else { &rim };
+            face(foot[i], side[i], foot[j]);
+            face(foot[j], side[i], side[j]);
+            if bevel {
+                face(side[i], rim[i], side[j]);
+                face(side[j], rim[i], rim[j]);
+            }
+        }
+        for i in 1..5 {
+            face(rim[0], rim[i + 1], rim[i]);
+        }
+    };
+    let v = f32::from(variant);
+    shard(0., 0., 0.48, 0.28 + 0.125 * v);
+    shard(0.39, 0.15 - 0.17 * v, 0.215, 0.15 + 0.035 * v);
+    if variant != 1 {
+        shard(-0.31, 0.29, 0.145, 0.11);
+    }
+    mesh
+}
+
+/// Shorter, thinner turf on exposed slopes, fading out above the pastures.
+/// The same cells survive density changes and shifts in the camera.
+pub fn grass_growth(y: f32, dx: f32, dz: f32, rank: f32) -> f32 {
+    let slope = dx * dx + dz * dz;
+    let exposed = y - 120. * dz;
+    let shelter = 1. - smoothstep(0.18, 0.53, slope);
+    let cover = shelter * (1. - smoothstep(2150., 2510., exposed));
+    if rank >= cover {
+        return 0.;
+    }
+    (1. - 0.58 * smoothstep(1840., 2500., exposed)) * (0.65 + 0.35 * shelter)
+}
 
 /// Six tapered blades per clump. The buried base keeps small slope changes
 /// from revealing gaps, and the tips bend independently of the roots.
@@ -31,7 +109,7 @@ pub fn tuft_mesh() -> VegMesh {
 
 /// A stable, jittered metre grid. No per-frame randomness when the camera
 /// crosses a bin boundary. Thin tufts rather than changing the survivors.
-pub fn tuft_at(x: i32, z: i32, density: f32) -> Option<[f32; 4]> {
+pub fn tuft_at(x: i32, z: i32, density: f32) -> Option<[f32; 5]> {
     let mut rng = CandidateRng::new(0xc4e7_e501, x as u32, z as u32);
     if rng.next_f32() >= density * 0.72 {
         return None;
@@ -41,6 +119,7 @@ pub fn tuft_at(x: i32, z: i32, density: f32) -> Option<[f32; 4]> {
         z as f32 + rng.next_f32(),
         0.14 + 0.19 * rng.next_f32(),
         std::f32::consts::TAU * rng.next_f32(),
+        rng.next_f32(),
     ])
 }
 
@@ -108,6 +187,33 @@ pub fn paint_path(pixels: &mut [u8], line: &[[f64; 2]], origin: [f64; 2], cell: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn granite_has_flat_faces_and_buried_roots() {
+        for variant in 0..3 {
+            let m = outcrop_mesh(variant);
+            assert_eq!(m, outcrop_mesh(variant));
+            assert!(matches!(m.triangles(), 44 | 60));
+            assert!(m.vertices.iter().any(|v| v.position[1] < 0.));
+            assert!(m.vertices.iter().any(|v| v.position[1] > 0.2));
+            for tri in m.vertices.chunks_exact(3) {
+                let n = glam::Vec3::from(tri[0].normal);
+                assert!(n.is_normalized());
+                assert!(tri.iter().all(|v| v.normal == tri[0].normal));
+            }
+        }
+    }
+
+    #[test]
+    fn alpine_grass_thins_gradually_and_prefers_sheltered_slopes() {
+        let meadow = grass_growth(1800., 0., 0., 0.5);
+        let alpine = grass_growth(2300., 0., 0., 0.5);
+        assert!(meadow > alpine && alpine > 0.);
+        assert_eq!(grass_growth(2300., 0., 0., 0.9), 0.);
+        assert_eq!(grass_growth(2520., 0., 0., 0.), 0.);
+        assert_eq!(grass_growth(1800., 0.8, 0., 0.), 0.);
+        assert!(grass_growth(2300., 0., 0.4, 0.5) > grass_growth(2300., 0., -0.4, 0.5));
+    }
 
     #[test]
     fn grass_is_bounded_and_stable_across_density_changes() {

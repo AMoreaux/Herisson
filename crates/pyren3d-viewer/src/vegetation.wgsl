@@ -109,6 +109,10 @@ fn vs_veg(in: VegIn) -> VegOut {
     let tint = srgb_to_linear(in.inst_tint.rgb);
     var world: vec3<f32>;
     var n = in.normal;
+    // A broad, often leaning hook pine near the tree line, a narrow fir
+    // lower down. Carry crown width across both meshes and the billboard.
+    let conifer = cretes() && (kind == 0 || kind == 5) && model < 6.0;
+    let spread = select(1.0,0.72+0.65*in.inst_a.z,conifer);
     if (kind == 5) {
         // Impostor: a quad turned toward the camera around the vertical.
         let to_cam = normalize(vec2<f32>(frame.camera_pos.x - base.x, frame.camera_pos.z - base.z) + vec2<f32>(1.0e-4, 0.0));
@@ -121,6 +125,9 @@ fn vs_veg(in: VegIn) -> VegOut {
             width = 0.72;
         } else {
             width = 0.48;
+        }
+        if conifer {
+            width = select(0.55,0.39,model >= 3.0)*spread;
         }
         world = base + right * in.position.x * size * width + vec3<f32>(0.0, in.position.y * size, 0.0);
         n = vec3<f32>(to_cam.x, 0.0, to_cam.y);
@@ -142,6 +149,13 @@ fn vs_veg(in: VegIn) -> VegOut {
             }
             p = vec3<f32>(p.x * size, y, p.z * size);
         } else {
+            if conifer {
+                p.x *= spread;
+                p.z *= spread;
+                if model < 3.0 {
+                    p.x += (in.inst_b.z-0.5)*0.20*p.y*p.y;
+                }
+            }
             p = p * size;
             // Gentle sway of the crowns, off with prefers-reduced-motion,
             // wider in the wind (US-30: gain `veg.info.w`, 1 when calm).
@@ -173,6 +187,12 @@ fn vs_veg(in: VegIn) -> VegOut {
         if (kind >= 2) {
             // Stones and slabs follow the slope.
             off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
+            if kind == 2 && cretes() {
+                // Inverse transpose of the height stretch and slope shear.
+                n.y /= 0.8 + 0.4*in.inst_a.z;
+                n.x -= n.y*in.inst_b.x;
+                n.z -= n.y*in.inst_b.y;
+            }
         }
         world = base + off;
         if (kind == 0 && in.part < 0.5) {
@@ -186,6 +206,13 @@ fn vs_veg(in: VegIn) -> VegOut {
     out.normal = n;
     out.fade = vec2<f32>(select(1.0, fade_in, band > 0), fade_out);
     out.local = vec4<f32>(in.position.x, in.position.y, model, in.part);
+    if cretes() && (kind == 0 || kind == 5) {
+        // Vary foliage by stand and by individual even on distant quads.
+        let foliage = kind == 5 || in.part > 0.5;
+        let tint_key = 0.72*in.inst_a.z + 0.28*in.inst_b.z;
+        let leaf = mix(vec3<f32>(0.62,0.86,1.12),vec3<f32>(1.73,1.25,0.71),tint_key);
+        out.color *= select(vec3<f32>(1.0),leaf,foliage);
+    }
     if kind == 6 {
         out.local = vec4<f32>(base.xz,in.position.y,size);
     }
@@ -231,9 +258,9 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         var nx = 0.0;
         var trunk = false;
         if (species < 1.5) {
-            let start = 0.14;
+            let start = select(0.14, 0.14+0.055*in.local.z, cretes() && species < 0.5);
             let half = 0.5 * clamp((1.0 - y) / (1.0 - start), 0.0, 1.0);
-            let ragged = 0.06 * sin(y * 47.0 + in.local.z) * (1.0 - y);
+            let ragged = select(0.06,0.10,cretes()) * sin(y * 47.0 + in.local.z) * (1.0 - y);
             inside = y > start && abs(x) < half + ragged;
             nx = x / max(half, 0.02);
         } else {
@@ -303,6 +330,14 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let top = smoothstep(0.0,0.75,in.local.z);
             let tint = mix(vec3<f32>(0.18,0.32,0.067),vec3<f32>(0.53,0.57,0.14),smoothstep(0.17,0.34,in.local.w));
             painted = mix(vec3<f32>(0.041,0.095,0.05),tint,0.27+0.73*top)*warm*(0.43+0.74*beam);
+        } else if kind == 2 || kind == 3 {
+            // Blue-grey cut faces, warmer cap, darker contact with the soil.
+            let cap = smoothstep(0.30,0.88,n.y);
+            let toe = smoothstep(-0.02,0.25,in.local.y);
+            let mineral = mix(vec3<f32>(0.097,0.112,0.163),vec3<f32>(0.32,0.31,0.29),cap);
+            let sunlit = mix(vec3<f32>(0.29,0.25,0.25),vec3<f32>(0.63,0.55,0.44),cap);
+            let bounce = 0.89 + 0.18 * dot(n,vec3<f32>(-0.60,0.64,0.48));
+            painted = mix(mineral*bounce,sunlit*warm,plane*beam)*(0.42+0.58*toe);
         } else if kind == 0 || kind == 5 {
             // Alternating whorls on the simpler pine meshes give way to the
             // silhouette at distance. Keep trunks and hardwoods distinct.
@@ -312,9 +347,11 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let tips = smoothstep(0.12,0.91,in.local.y);
             let green = mix(vec3<f32>(0.013,0.034,0.048),vec3<f32>(0.024,0.121,0.098),tips);
             let variation = fract(in.local.z*0.618);
-            let needles = mix(vec3<f32>(0.80,0.84,1.0),vec3<f32>(1.32,1.12,0.65),variation);
+            let edge = smoothstep(1770.0,2260.0,in.world.y);
+            let needles = mix(vec3<f32>(0.64,0.81,1.0),vec3<f32>(1.37,1.22,0.62),variation);
+            let foliage = mix(needles,vec3<f32>(1.55,1.18,0.76),0.50*edge);
             let tint = mix(vec3<f32>(0.33,0.39,0.57),vec3<f32>(1.0),day);
-            painted = green*tint*needles + color*warm*(0.32+plane*beam*1.72);
+            painted = green*tint*foliage + color*warm*(0.32+plane*beam*1.72);
             painted *= mix(1.0,tiers,1.0-smoothstep(80.0,250.0,dist));
         } else if kind == 4 {
             painted = mix(vec3<f32>(0.25,0.30,0.43),warm,0.2+0.8*plane*beam);

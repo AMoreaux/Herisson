@@ -348,9 +348,12 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>) -> f32 {
     let depth = ndc.z - bias_m * frame.shadow.w;
     let step = frame.shadow.z;
     var sum = 0.0;
-    // The painted silhouette only needs the four filtered comparisons.
-    // Keep the wider nine-tap kernel for photographic shading.
-    if (frame.pad1.z > 0.5 && !cretes()) {
+    // The linear comparison sampler already blends four depth texels.
+    // Keep the wider filters for photographic shading.
+    if cretes() {
+        return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, depth);
+    }
+    if (frame.pad1.z > 0.5) {
         for (var y = -1; y <= 1; y = y + 1) {
             for (var x = -1; x <= 1; x = x + 1) {
                 let o = vec2<f32>(f32(x), f32(y)) * step;
@@ -492,7 +495,11 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let fan = smoothstep(0.67,0.8,n.y)*(1.0-smoothstep(0.87,0.96,n.y));
     let scree = max(mapped.g,fan*smoothstep(0.16,0.55,alpine+0.56*fleck));
     let rock = max(max(alpine,cliff),max(mapped.b,0.85*scree));
-    let forest = mapped.r*(1.0-rock)*smoothstep(0.62,0.89,n.y);
+    // Exposure and local irregularities break up the tree line. Reuse
+    // the existing metre-scale fields instead of another noise lookup.
+    let elevation = world.y + 120.0*n.z + 88.0*fleck;
+    let timber = 1.0-smoothstep(1960.0,2240.0,elevation);
+    let forest = mapped.r*timber*(1.0-rock)*smoothstep(0.62,0.89,n.y);
     let fresh = smoothstep(-55.0,65.0,world.y-frame.atmosphere.z+40.0*n.z+22.0*fleck);
     let snowline = world.y+215.0*n.z+115.0*fleck;
     let snow = max(mapped.a,max(fresh,smoothstep(2780.0,2890.0,snowline))*smoothstep(0.57,0.79,n.y));
@@ -507,7 +514,9 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     // Ochre dry grass, cooler turf and dark woods; striations follow the
     // bedding plane, fading out before they become thinner than a pixel.
     let dry = smoothstep(-0.26,0.27,0.78*field+0.17*mottle-0.28*n.z-0.16*frame.pad1.w);
-    let meadow = mix(vec3<f32>(0.58,0.85,0.93),vec3<f32>(1.33,1.04,0.73),dry);
+    let turf = mix(vec3<f32>(0.58,0.85,0.93),vec3<f32>(1.33,1.04,0.73),dry);
+    let heath = smoothstep(1880.0,2440.0,elevation+110.0*field);
+    let meadow = turf * mix(vec3<f32>(0.77,0.98,0.92),vec3<f32>(1.32,0.91,0.79),heath);
     let layer = smoothstep(-0.27,0.24,sin(strata*0.53+field*3.5+mottle*1.3));
     let bed = (layer-0.5)*(1.0-smoothstep(1.0,5.0,pixel));
     let granite = 0.98+0.17*mottle+0.16*field+0.21*bed*cliff;

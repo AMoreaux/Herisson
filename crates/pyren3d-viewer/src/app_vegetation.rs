@@ -36,8 +36,9 @@ use pyren3d_terrain::{
 use super::{now_ms, App};
 use crate::vegetation as page;
 use crate::vegetation_gpu::{
-    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_IMPOSTOR, MESH_NEVE,
-    MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
+    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CONIFER,
+    MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TREE_FULL,
+    MESH_TREE_SIMPLE, MESH_TUFT,
 };
 
 /// Lists are rebuilt when the camera moved this far or turned this much.
@@ -417,8 +418,11 @@ fn slot_of(model: u8, band: u8) -> Option<usize> {
 }
 
 /// Mesh, kind and band of a slot.
-fn slot_info(slot: usize) -> (usize, DrawKind, u8) {
+fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
     match slot {
+        0..=5 if illustrated => (MESH_CONIFER + slot, DrawKind::Tree, 0),
+        12..=17 if illustrated => (MESH_CONIFER + 6 + slot - 12, DrawKind::Tree, 1),
+        27..=29 if illustrated => (MESH_OUTCROP + slot - 27, DrawKind::Block, 0),
         0..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
         12..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
         24 => (MESH_IMPOSTOR, DrawKind::Impostor, 2),
@@ -558,6 +562,7 @@ impl App {
         let mut force = Vec::new();
         if state.rule != Some(rule) {
             state.rule = Some(rule);
+            state.planned_at = None;
             force.extend(state.records.keys().copied());
             state.job = None;
         }
@@ -715,7 +720,9 @@ impl App {
                 add(JobKind::Clasts, scree_r, &mut wanted);
             }
         }
-        if vis(HeightGroup::Neves) {
+        // Crêtes already paints the snow line, glaciers and fresh snow
+        // directly on the DEM. Raised slabs can hide the runner and rocks.
+        if state.rule != Some(PhotoRule::Cretes) && vis(HeightGroup::Neves) {
             add(JobKind::Neves, neves_r, &mut wanted);
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -1166,7 +1173,7 @@ impl App {
     /// for movement until the next rebin. Sample the *drawn* DEM triangles.
     fn add_tufts(&self, out: &mut Vec<VegInstance>, density: f32, budget: usize) {
         let cam = self.camera.position;
-        if cam.y > 2490. {
+        if cam.y > 2650. {
             return;
         }
         let drawn = self.drawn_set();
@@ -1185,7 +1192,8 @@ impl App {
         let (cx, cz) = (cam.x.floor() as i32, cam.z.floor() as i32);
         for z in cz - edge..=cz + edge {
             for x in cx - edge..=cx + edge {
-                let Some([x, z, size, yaw]) = crate::illustration::tuft_at(x, z, density) else {
+                let Some([x, z, size, yaw, rank]) = crate::illustration::tuft_at(x, z, density)
+                else {
                     continue;
                 };
                 if (x - cam.x).powi(2) + (z - cam.z).powi(2) > (edge * edge) as f32 {
@@ -1194,20 +1202,20 @@ impl App {
                 let Some(y) = height(x, z) else {
                     continue;
                 };
-                if y > 2430. {
+                if y > 2600. {
                     continue;
                 }
                 let (Some(hx), Some(hz)) = (height(x + 1., z), height(x, z + 1.)) else {
                     continue;
                 };
                 let (dx, dz) = (hx - y, hz - y);
-                if dx * dx + dz * dz > 0.53 {
-                    // Exclude slopes steeper than about 36 degrees.
+                let growth = crate::illustration::grass_growth(y, dx, dz, rank);
+                if growth <= 0. {
                     continue;
                 }
                 out.push(VegInstance {
                     pos: [x, y, z],
-                    a: [size, yaw, 0., 0.],
+                    a: [size * growth, yaw, 0., 0.],
                     b: [dx, dz, 0., 0.],
                     tint: [171, 183, 83, 255],
                 });
@@ -1234,9 +1242,10 @@ impl App {
         } else {
             self.weather_sway(self.vegetation.regulator.step())
         };
+        let illustrated = crate::ortho::illustrated();
         let mut draws = Vec::with_capacity(SLOTS);
         for (slot, s) in self.vegetation.slots.iter().enumerate() {
-            let (mesh, kind, band) = slot_info(slot);
+            let (mesh, kind, band) = slot_info(slot, illustrated);
             let (thresholds, count, group, shadow, flatten) = match kind {
                 DrawKind::Tree | DrawKind::Impostor => {
                     (lod.trees, 3.0, HeightGroup::Trees, lod.tree_shadow, 0.0)
@@ -1344,7 +1353,7 @@ impl App {
             "density": settings.density.key(),
             "densityFactor": settings.density.factor(),
             "habillage": crate::ortho::current().stored_value(),
-            "rule": match state.rule { Some(PhotoRule::Relief) => "relief", _ => "photo" },
+            "rule": match state.rule { Some(PhotoRule::Relief) => "relief", Some(PhotoRule::Cretes) => "cretes", _ => "photo" },
             "mode": self.mode.as_str(),
             "heightAboveGroundM": height,
             "visible": visible && active,
@@ -1421,6 +1430,17 @@ fn snap_record(
         let (x, z) = (f64::from(inst.pos[0]), f64::from(inst.pos[2]));
         if let Some(h) = drawn_height(layout, heights, drawn, stride, x, z) {
             inst.pos[1] = h;
+            // The coarse placement gradient can leave a satellite stone
+            // hanging above the finer DEM. Tilt the entire cluster to the
+            // drawn triangles at its footprint, only when tiles change.
+            if rec.rule == PhotoRule::Cretes && kind_of_model(inst.b[3] as u8) == VegKind::Block {
+                let r = f64::from(inst.a[0]) * 0.5;
+                let sample = |dx, dz| {
+                    drawn_height(layout, heights, drawn, stride, x + dx, z + dz).unwrap_or(h)
+                };
+                inst.b[0] = (sample(r, 0.) - sample(-r, 0.)) / inst.a[0];
+                inst.b[1] = (sample(0., r) - sample(0., -r)) / inst.a[0];
+            }
         }
         rec.lo = rec.lo.min(inst.pos[1]);
         rec.hi = rec.hi.max(inst.pos[1] + inst.a[0]);

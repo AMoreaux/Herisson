@@ -142,6 +142,8 @@ pub enum PhotoRule {
     FollowPhoto,
     /// Relief: OSM, then the altitude / slope / aspect model.
     Relief,
+    /// Crêtes uses the same geographic constraints, with groves and outcrops.
+    Cretes,
 }
 
 /// Photo and Mélange follow the photo (Mélange: the ortho is still visible,
@@ -149,7 +151,8 @@ pub enum PhotoRule {
 pub fn photo_rule(habillage: Habillage) -> PhotoRule {
     match habillage {
         Habillage::Photo | Habillage::Mix(_) => PhotoRule::FollowPhoto,
-        Habillage::Relief | Habillage::Cretes => PhotoRule::Relief,
+        Habillage::Relief => PhotoRule::Relief,
+        Habillage::Cretes => PhotoRule::Cretes,
     }
 }
 
@@ -672,6 +675,23 @@ enum Stage {
     Done,
 }
 
+/// Continuous patches in local metres. The lattice is independent of tile
+/// boundaries, the camera, and the density setting. Low values leave glades
+/// and favour rock outcrops, high values give denser, taller stands.
+fn grove(x: f64, y: f64) -> f32 {
+    let (u, v) = ((x + 0.37 * y) / 36., (y - 0.37 * x) / 29.);
+    let (i, j) = (u.floor() as i32, v.floor() as i32);
+    let at = |a: i32, b: i32| CandidateRng::new(0xc4e7_e502, a as u32, b as u32).next_f32();
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * smoothstep(0., 1., t);
+    let tx = (u - u.floor()) as f32;
+    let ty = (v - v.floor()) as f32;
+    mix(
+        mix(at(i, j), at(i + 1, j), tx),
+        mix(at(i, j + 1), at(i + 1, j + 1), tx),
+        ty,
+    )
+}
+
 /// Generation of one 256 m tile (trees, blocks, névés) or of one 64 m scree
 /// sub-tile (clasts), row by row.
 #[derive(Clone, Debug)]
@@ -855,15 +875,35 @@ impl TileJob {
         };
         let flags = env.areas(x, y);
         let photo = self.photo(env, x, y);
-        let p = tree_probability(self.rule, photo.as_ref(), flags, &t) * excl;
-        if p <= 0.0 || u >= p {
+        let mut p = tree_probability(self.rule, photo.as_ref(), flags, &t) * excl;
+        if p <= 0.0 {
             return;
         }
-        let zeff = effective_altitude(t.h, t.north, t.slope_deg, DELTA_TREES_M);
+        let mut zeff = effective_altitude(t.h, t.north, t.slope_deg, DELTA_TREES_M);
+        let mut growth = 1.;
+        let mut crown = r_shape;
+        if self.rule == PhotoRule::Cretes {
+            let stand = grove(x, y);
+            let density = smoothstep(0.24, 0.73, stand);
+            // Keep the mapped woods more continuous than the open slopes.
+            let factor = if flags.forest {
+                0.60 + 0.55 * density
+            } else {
+                0.08 + 1.53 * density
+            };
+            p = (p * factor).min(TREE_MAX_P);
+            zeff += 130. * (0.5 - stand);
+            let edge = smoothstep(1880., 2290., zeff);
+            growth = (0.78 + 0.29 * stand) * (1. - edge * (0.46 - 0.26 * r_size));
+            crown = (0.65 * r_shape + 0.35 * stand + 0.19 * edge).min(1.);
+        }
+        if u >= p {
+            return;
+        }
         let species = pick_species(zeff, r_species);
         let (lo, hi) = species.height_m();
         let shrink = 1.0 - 0.45 * smoothstep(2_000.0, 2_350.0, zeff);
-        let size = (lo + (hi - lo) * r_size) * shrink;
+        let size = (lo + (hi - lo) * r_size) * shrink * growth;
         let snag = species.is_pine() && r_snag < snag_share(t.h);
         let (model, base) = if snag {
             (MODEL_SNAG, SNAG_COLOR)
@@ -880,7 +920,7 @@ impl TileJob {
             z: t.h,
             size,
             yaw: r_yaw * std::f32::consts::TAU,
-            shape: r_shape,
+            shape: crown,
             grad: t.grad,
             tint: photo_tint(self.rule, photo.as_ref(), base),
             rand: (r_rand * 255.0) as u8,
@@ -923,12 +963,26 @@ impl TileJob {
             CLIFF_TO_DEG.to_radians().tan(),
             rise,
         );
-        let per_ha = block_density_per_ha(self.rule, photo.as_ref(), flags, &t, cliff);
+        let mut per_ha = block_density_per_ha(self.rule, photo.as_ref(), flags, &t, cliff);
+        if self.rule == PhotoRule::Cretes && per_ha > 0. {
+            // Fields of fractured granite break up high pastures. Multiplying
+            // the geographic envelope preserves its water, ice and slope cuts.
+            let exposure = smoothstep(1650., 2320., t.h);
+            let outcrop = 1. - smoothstep(0.17, 0.62, grove(x, y));
+            let pasture = if flags.forest { 0. } else { exposure };
+            let mineral = smoothstep(8., BLOCKS_PER_HA_MINERAL, per_ha);
+            let gain = 1. + (0.6 + 2.4 * outcrop - mineral * (0.92 + 1.26 * outcrop)) * pasture;
+            per_ha = (per_ha * gain).min(BLOCKS_PER_HA_CLIFF_FOOT);
+        }
         let p = (per_ha * cell_ha).min(1.0) * excl;
         if p <= 0.0 || u >= p {
             return;
         }
-        let size = 0.6 + 3.4 * r_size.powf(2.5) + 1.0 * cliff * r_size;
+        let mut size = 0.6 + 3.4 * r_size.powf(2.5) + 1.0 * cliff * r_size;
+        if self.rule == PhotoRule::Cretes {
+            // Keep the whole cluster clear where a corridor narrows.
+            size = size.min(1.4 + 3.6 * excl);
+        }
         self.out.push(Placed {
             model: MODEL_BLOCK + (r_variant * 3.0) as u8 % 3,
             x,
@@ -1106,6 +1160,69 @@ mod tests {
     }
 
     #[test]
+    fn cretes_stands_follow_altitude_and_terrain() {
+        let trees = |h| {
+            generate(
+                TileJob::of_kind(JobKind::Trees, -2, 1, PhotoRule::Cretes),
+                &flat(h),
+            )
+        };
+        let low = trees(1450.);
+        let mid = trees(1900.);
+        let high = trees(2200.);
+        assert_eq!(low, trees(1450.));
+        assert!(low.iter().any(|p| p.model / 3 == Species::Beech as u8));
+        assert!(low.iter().any(|p| p.model / 3 == Species::Fir as u8));
+        assert!(high.iter().all(|p| p.model < 3 || p.model == MODEL_SNAG));
+        assert!(!high.is_empty() && high.len() < mid.len());
+        let mean = |v: &[Placed]| v.iter().map(|p| p.size).sum::<f32>() / v.len() as f32;
+        assert!(mean(&high) < mean(&mid));
+        assert!(trees(2420.).is_empty());
+        // Glades cross tile boundaries and remain at the same locations.
+        assert!((grove(-256.001, 48.) - grove(-255.999, 48.)).abs() < 0.001);
+        assert!(
+            mid.iter().filter(|p| grove(p.x, p.y) > 0.6).count()
+                > mid.iter().filter(|p| grove(p.x, p.y) < 0.4).count()
+        );
+    }
+
+    #[test]
+    fn cretes_outcrops_respect_the_terrain_and_exclusions() {
+        let mut world = flat(2180.);
+        let blocks = |w: &World| {
+            generate(
+                TileJob::of_kind(JobKind::Blocks, 0, 0, PhotoRule::Cretes),
+                w,
+            )
+        };
+        let pasture = blocks(&world);
+        let relief = generate(
+            TileJob::of_kind(JobKind::Blocks, 0, 0, PhotoRule::Relief),
+            &world,
+        );
+        assert!(pasture.len() > relief.len());
+        world.flags.scree = true;
+        let talus = blocks(&world);
+        assert!(talus.len() > pasture.len());
+        assert_eq!(talus, blocks(&world));
+        assert!(talus.windows(2).all(|pair| pair[0].key <= pair[1].key));
+        let mut field = ExclusionField::new([0., 0.], [256., 256.]);
+        field.add_polyline(ExclusionKind::Trail, &[[0., 80.], [256., 80.]]);
+        world.field = Some(field);
+        let trail = blocks(&world);
+        assert!(trail.len() < talus.len());
+        assert!(trail.iter().all(|p| (p.y - 80.).abs() >= 2.));
+        world.flags.water = true;
+        assert!(blocks(&world).is_empty());
+        world.flags.water = false;
+        world.flags.glacier = true;
+        assert!(blocks(&world).is_empty());
+        world.flags.glacier = false;
+        world.ground = Box::new(|x, _| 2000. + 2. * x as f32);
+        assert!(blocks(&world).is_empty());
+    }
+
+    #[test]
     fn same_tile_same_instances() {
         let world = forest_world();
         let a = generate(TileJob::tile(4, -3, PhotoRule::FollowPhoto), &world);
@@ -1280,7 +1397,7 @@ mod tests {
         assert_eq!(photo_rule(Habillage::Photo), PhotoRule::FollowPhoto);
         assert_eq!(photo_rule(Habillage::Mix(40)), PhotoRule::FollowPhoto);
         assert_eq!(photo_rule(Habillage::Relief), PhotoRule::Relief);
-        assert_eq!(photo_rule(Habillage::Cretes), PhotoRule::Relief);
+        assert_eq!(photo_rule(Habillage::Cretes), PhotoRule::Cretes);
         assert_eq!(
             neve_probability(PhotoRule::FollowPhoto, Some(&snow), none, &t, 0.0),
             0.0
