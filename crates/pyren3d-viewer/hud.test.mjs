@@ -77,6 +77,10 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
   assert.match(html,/18 % de charge en moins/);
   assert.match(html,/Range les bâtons/);
   assert.doesNotMatch(html,/NaN|undefined/);
+  const downhill = {...d, load: {...d.load, grade: -0.04}, ecc: .25, penalty: 0};
+  assert.match(effortMarkup(downhill), /freinage fatigue tes jambes/);
+  assert.match(effortMarkup({...d, ecc: .25, penalty: .03}), /Usure musculaire 25 %.*\+3 %.*Ralentir soulage/s);
+  assert.doesNotMatch(effortMarkup({...downhill, swimming: true}), /freinage fatigue/);
   d.load.skill_speed_delta=.085;
   assert.match(effortMarkup(d),/rh-good">\+8,5 %/);
   d.load.skill_speed_delta=-.042;

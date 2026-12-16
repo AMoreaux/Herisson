@@ -475,6 +475,15 @@ pub fn eccentric_weight(p: &Params, gait: GaitKind, slope: f64) -> f64 {
     g * steep
 }
 
+/// Braking dose per vertical metre, with a floor for slow braking.
+/// The speed term is a bounded gameplay proxy for impacts, not a measured
+/// force. The persistent load and the transient leg strain use the same pace.
+pub(super) fn braking_dose(speed_mps: f64, carried_kg: f64, body_kg: f64) -> f64 {
+    let relative = (speed_mps / 3.2).clamp(0., 1.5);
+    let load = (carried_kg / body_kg.max(1.)).clamp(0., 0.4);
+    (0.60 + 0.45 * relative * relative) * (1. + load)
+}
+
 /// Share of carbohydrates at `x` = VO2 / VO2max_alt (crossover, hypothesis
 /// to confirm): linear interpolation between the anchors.
 pub fn f_cho(p: &Params, x: f64) -> f64 {
@@ -1106,10 +1115,16 @@ impl Engine {
             // Muscular fatigue: eccentric D− (horizontal speed × slope)
             // and the long duration under load.
             let m = &p.fatigue_musculaire;
-            if at.slope < 0.0 {
+            if at.slope < 0.0 && !mods.swimming {
                 let drop = r.speed_mps * -at.slope * dt;
                 state.descent_m += drop;
+                let dose = if mods.continuous_gait {
+                    braking_dose(r.speed_mps, mods.carried_kg, self.athlete.mass_kg)
+                } else {
+                    1.
+                };
                 state.ecc_m += drop
+                    * dose
                     * eccentric_weight(p, r.gait, at.slope)
                     * (1. - mods.eccentric_relief.clamp(-0.4, 1.));
             }
