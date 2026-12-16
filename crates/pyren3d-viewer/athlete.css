@@ -39,8 +39,7 @@
 }
 .runner h2, .runner h3 { font-weight: 600; letter-spacing: -.025em; margin: 0; }
 .runner h2 { font-size: clamp(19px, 1.45vw, 26px); }
-.runner small, .runner-help, .runner .zone-note { color: var(--mist); }
-.runner h2 small { margin-left: .4em; font-weight: 400; font-size: 13px; letter-spacing: 0; }
+.runner small, .runner-scale, .runner .zone-note { color: var(--mist); }
 #home .runner-id h1 { font-size: clamp(28px, 2.45vw, 42px); margin: 2px 0 8px; }
 #runner-name {
   background: transparent;
@@ -100,21 +99,36 @@
 .runner-threshold .pf-row { padding-left: 92px; }
 .runner-imports { margin-top: 12px; }
 #home .runner-imports .sport-links [aria-expanded=true] { border-color: currentColor; }
-.runner #pf-skills { grid-column: 3; min-width: 0; }
-.runner #pf-skills h2 { margin: 5px 0 12px; }
+.runner #pf-skills { grid-column: 3; min-width: 0; container-type: inline-size; }
+.runner #pf-skills h2 { margin: 5px 0 0; }
+.runner-scale { font-size: 13px; margin: 3px 0 8px; }
 .runner .ath-adjust {
-  grid-template-columns: 31% minmax(80px, 1fr) 62px;
+  grid-template-columns: minmax(0, 1fr) 31% 56px;
   border: none;
-  min-height: clamp(39px, 5.2svh, 56px);
-  padding: 0;
-  gap: 8px;
+  min-height: clamp(48px, 6svh, 60px);
+  padding: 5px 0;
+  gap: 0 8px;
 }
-.runner .ath-adjust small, .runner .ath-scale { display: none; }
+.runner .ath-scale { display: none; }
+.runner .ath-adjust small { margin-top: 2px; line-height: 1.3; }
 .runner .ath-adjust output { color: var(--mist); font-size: 13px; font-weight: 500; }
 .runner .ath-adjust label { font-weight: 500; cursor: pointer; }
 .runner .ath-adjust input { min-width: 0; height: 32px; cursor: grab; }
 .runner .ath-adjust:focus-within :is(label,output) { color: #ffaf7c; }
-.runner-help { border-top: var(--line); margin-top: 10px; padding-top: 10px; font-size: 13px; min-height: 4em; }
+@container (max-width: 455px) {
+  .runner .ath-adjust { grid-template-columns: minmax(0, 1fr) 28% 52px; }
+  .runner .ath-adjust > div { display: contents; }
+  .runner .ath-adjust label { font-size: 13px; letter-spacing: -.02em; }
+  #home .ath-adjust input:focus-visible { outline-offset: -3px; }
+  .runner .ath-adjust small { grid-column: 1 / -1; grid-row: 2; margin-top: 0; }
+  .runner .ath-adjust .ca-evidence { grid-column: 1 / -1; grid-row: 3; }
+}
+@container (max-width: 330px) {
+  .runner .ath-adjust { grid-template-columns: minmax(0, 1fr) 52px; }
+  .runner .ath-adjust output { grid-area: 1 / 2; }
+  .runner .ath-adjust input { grid-column: 1 / -1; }
+  .runner .ath-adjust .ca-evidence { grid-row: 4; }
+}
 #home .runner button:disabled { opacity: .58; cursor: default; }
 .runner-zones { padding: 18px 0 20px; border-block: var(--line); }
 .runner-zone-title { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -213,8 +227,6 @@
   .runner .ath-intro { flex-wrap: wrap; }
   .runner .ca-box input[type=file] { max-width: 100%; }
   .runner .ca-current { flex-wrap: wrap; }
-  .runner .ath-adjust:has(.ca-evidence:not([hidden])) { grid-template-columns: minmax(0, 1fr) 64px; }
-  .runner .ath-adjust:has(.ca-evidence:not([hidden])) > div { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) {
   .runner-metrics .pf-row { gap: 4px; }

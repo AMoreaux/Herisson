@@ -482,9 +482,9 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
               <div class="runner-imports"></div>
             </section>
             <section id="pf-skills">
-              <h2>Aptitudes trail <small>sur 100</small></h2>
+              <h2>Aptitudes trail</h2>
+              <p class="runner-scale">50/100 correspond au niveau de référence en jeu.</p>
               {sliders}
-              <div class="runner-help"></div>
             </section>
           </div>
           <div id="runner-heart"></div>
@@ -724,6 +724,11 @@ mod tests {
             assert_eq!(html.matches(&format!(r#"id="{id}""#)).count(), 1);
         }
         assert_eq!(html.matches("data-apt=").count(), 9);
+        for (key, label, hint, _) in d.aptitudes.rows() {
+            assert!(html.contains(&format!(r#"<label for="pf-skill-{key}">{label}</label>"#)));
+            assert!(html.contains(&format!(r#"<small id="pf-hint-{key}">{hint}</small>"#)));
+            assert!(html.contains(&format!(r#"aria-describedby="pf-hint-{key}""#)));
+        }
         for absent in [
             "pf-tabs",
             "aria-modal",

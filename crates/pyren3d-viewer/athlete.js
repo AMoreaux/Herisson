@@ -1,11 +1,6 @@
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { sportButtons } from "./sport-import.js";
 
-const labels = {
-  climb: "Montée", descent: "Descente", technique: "Technique", poles: "Bâtons",
-  digestion: "Digestion", heat: "Chaleur", altitude: "Altitude", endurance: "Endurance",
-  recovery: "Récupération",
-};
 const options = '<option value="female">Féminin</option><option value="male">Masculin</option>';
 
 export function identityMarkup() {
@@ -52,21 +47,8 @@ function identity(root, avatar) {
   for (const select of selects) select.onchange = change;
 }
 
-function skills(host) {
+function placeCalibration(host) {
   const container = host.querySelector("#pf-skills");
-  const help = container.querySelector(".runner-help");
-  function describe(input) {
-    const hint = host.querySelector("#pf-hint-" + input.dataset.apt);
-    help.textContent = hint.textContent;
-  }
-  for (const input of container.querySelectorAll("[data-apt]")) {
-    const label = input.labels[0];
-    input.setAttribute("aria-label", label.textContent);
-    label.textContent = labels[input.dataset.apt] || label.textContent;
-    input.onfocus = () => describe(input);
-    input.oninput = () => describe(input);
-  }
-  describe(container.querySelector('[data-apt="endurance"]'));
   const calibration = host.querySelector("#pf-calibration");
   host.querySelector(".runner-extra").before(calibration);
   calibration.append(container.querySelector(".ath-intro"));
@@ -115,7 +97,7 @@ export function mountAthlete(root, { loadViewer, notify }) {
     const details = host.querySelector(".runner-choice details");
     details.open = expanded;
     details.ontoggle = () => { if (details.isConnected) expanded = details.open; };
-    skills(host);
+    placeCalibration(host);
     const heart = host.querySelector("#runner-heart");
     heart.innerHTML = zonesMarkup();
     const updateZones = mountZones(heart, zones, value => writeDraft(heart.querySelector("#pf-zones"), value));
