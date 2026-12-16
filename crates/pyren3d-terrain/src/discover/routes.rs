@@ -724,6 +724,7 @@ mod tests {
             hr_max: 190.0,
             hr_rest: 50.0,
             threshold_fcr: None,
+            hr_zones: Default::default(),
             glycogen0_g: 540.0,
         }
     }

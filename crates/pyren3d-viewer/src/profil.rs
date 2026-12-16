@@ -18,7 +18,7 @@ use std::cell::RefCell;
 
 use pyren3d_terrain::physio::profile::Carbs;
 use pyren3d_terrain::physio::profile::{
-    ActivitySync, Draft, Field, ProfilPhysioRow, Profile, ThresholdKind, LOCAL_KEY,
+    ActivitySync, Draft, Field, HrZones, ProfilPhysioRow, Profile, ThresholdKind, LOCAL_KEY,
     MIGRATION_LATER_KEY,
 };
 use pyren3d_terrain::physio::storage::{self, Active, Role, SavePlan, SignIn};
@@ -304,6 +304,11 @@ fn skills_key(uid: &str) -> String {
     format!("pyren3d.aptitudes.v1.{uid}")
 }
 
+// Scoped to the account on this device. Guests use the normal local profile.
+fn zones_key(uid: &str) -> String {
+    format!("pyren3d.hr_zones.v1.{uid}")
+}
+
 async fn load_server(uid: String) {
     let reply: BackendResult<serde_json::Value> = parsed(js_load(&uid).await);
     if st(|s| s.uid.as_deref() != Some(uid.as_str())) {
@@ -321,6 +326,13 @@ async fn load_server(uid: String) {
             // take it) completes the account's profile.
             let no_sweat_columns = !value.is_null() && value.get("sweat_rate_l_h").is_none();
             let row = row.map(|(mut p, at)| {
+                if let Some(mode) = storage()
+                    .and_then(|store| store.get_item(&zones_key(&uid)).ok().flatten())
+                    .and_then(|text| serde_json::from_str::<HrZones>(&text).ok())
+                    .filter(|mode| mode.valid_for(p.hr_max))
+                {
+                    p.hr_zones = mode;
+                }
                 if value
                     .get("aptitudes")
                     .and_then(|v| v.as_object())
@@ -733,8 +745,19 @@ fn save_profile(automatic: bool) {
                     return;
                 }
                 let mut cached = false;
+                let mut zones_saved = profile.hr_zones == HrZones::Reserve;
                 if reply.is_ok() {
                     if let Some(store) = storage() {
+                        zones_saved = if profile.hr_zones == HrZones::Reserve {
+                            store.remove_item(&zones_key(&uid)).is_ok()
+                        } else {
+                            store
+                                .set_item(
+                                    &zones_key(&uid),
+                                    &serde_json::json!(profile.hr_zones).to_string(),
+                                )
+                                .is_ok()
+                        };
                         let key = skills_key(&uid);
                         if skills_local {
                             cached = store
@@ -765,6 +788,7 @@ fn save_profile(automatic: bool) {
                             "Profil coureur",
                             if automatic && source == Some("strava") {"actualisé depuis Strava"} else if automatic {"actualisé depuis COROS"} else {"enregistré dans votre compte"},
                             match (skills_local,cached,sweat_kept_local) {
+                                _ if !zones_saved => Some("Zones de FC non enregistrées. Stockage local indisponible."),
                                 (true,false,_)=>Some("Aptitudes non enregistrées. Stockage local indisponible."),
                                 (true,true,true)=>Some("Aptitudes et sudation enregistrées uniquement sur cet appareil."),
                                 (true,true,false)=>Some("Aptitudes enregistrées uniquement sur cet appareil."),
@@ -808,6 +832,7 @@ fn revoke() {
                 crate::sortie::forget_bilan();
                 if let Some(store) = storage() {
                     let _ = store.remove_item(&skills_key(&uid));
+                    let _ = store.remove_item(&zones_key(&uid));
                 }
                 write_local(&profile);
                 st(|s| {
@@ -1001,6 +1026,31 @@ fn action(name: &str, value: Option<String>) {
         "close" => close(),
         "save" => save(),
         "est-vo2" => estimate("vo2"),
+        "hrzones" => {
+            read_fields();
+            st(|s| {
+                let d = &mut s.draft;
+                d.hr_zones = match value.as_deref() {
+                    Some("max") => HrZones::Max,
+                    Some("custom") => {
+                        let max = pyren3d_terrain::physio::profile::parse_number(&d.hr_max)
+                            .ok()
+                            .flatten()
+                            .filter(|x| (120.0..=230.0).contains(x));
+                        let starts = match d.hr_zones {
+                            HrZones::Custom(starts) => starts,
+                            _ => max.and_then(|m| HrZones::Max.starts(m)).unwrap_or_default(),
+                        };
+                        HrZones::Custom(starts)
+                    }
+                    _ => HrZones::Reserve,
+                };
+                s.message = None;
+                s.errors.clear();
+            });
+            paint();
+            refresh_live();
+        }
         "est-hrmax" => estimate("hrmax"),
         "carbs" => {
             read_fields();
@@ -1104,6 +1154,20 @@ pub fn wire(document: &web_sys::Document) {
             else {
                 return;
             };
+            if let Some(index) = input
+                .get_attribute("data-hr-zone")
+                .and_then(|v| v.parse::<usize>().ok())
+            {
+                st(|s| {
+                    if let HrZones::Custom(starts) = &mut s.draft.hr_zones {
+                        if let Some(start) = starts.get_mut(index) {
+                            *start = input.value().parse().unwrap_or_default();
+                        }
+                    }
+                });
+                refresh_live();
+                return;
+            }
             if let Some(key) = input.get_attribute("data-apt") {
                 if let Ok(value) = input.value().parse::<u8>() {
                     st(|s| s.draft.aptitudes.set(&key, value));

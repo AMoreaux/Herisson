@@ -77,15 +77,17 @@ impl App {
                 .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
                 let route = run.route.as_ref();
                 let load = q.map_or(0., |p| effort(run, p.hr));
-                let actual = run.rt.engine.zones.zone(load + 1e-9);
+                let engine = &run.rt.engine;
+                let hr = q.map_or(engine.athlete.hr_rest, |p| p.hr);
+                let actual = engine.cardiac_zone(hr);
                 Ok(json!({
-                    "ready":ready,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":run.rt.engine.zones.bounds,"events":run.events.len(),
+                    "ready":ready,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "asking":run.setup.gestion==Gestion::Ask,"speed":self.sortie.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),
                     "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":q.map_or(alt,|p|p.h),
                     "slope":q.map_or(0.,|p|p.slope),"velocity":if self.trail.free.swimming {self.trail.speed} else {q.map_or(0.,|p|p.speed_mps)},
-                    "hr":q.map_or(run.rt.engine.athlete.hr_rest,|p|p.hr),"actual":actual,"weather":conditions,
+                    "hr":hr,"actual":actual,"weather":conditions,
                     "energy":q.map_or(1.,|p|p.glycogen_frac),"breath":run.rt.state.souffle,
                     "water":water.map_or(0.,|w|w.water_left_l()),"capacity":water.map_or(0.,|w|w.capacity_l()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
