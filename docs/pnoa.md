@@ -148,14 +148,14 @@ PYREN3D_ORTHO_SAMPLES=/path/to/dir cargo test -p pyren3d-terrain probe_samples_r
 A glass panel at the bottom right, just above « Détail du relief », same
 width (236 px), desktop only (hidden under 760 px):
 
-- title « Habillage », segmented « Photo » / « Mélange » / « Relief », and for
+- title « Habillage », segmented « Crêtes » / « Photo » / « Mélange » / « Relief », and for
   « Mélange » only a 0–100 % slider (share of the photo);
-- **default: Photo**;
+- **Crêtes by default**;
 - the choice is kept in `localStorage` under `pyren3d.habillage`
-  (`photo`, `relief`, or `mix:NN`);
+  (`cretes`, `photo`, `relief`, or `mix:NN`);
 - changing it never reloads tiles: only the photo weight in the shader moves,
   animated over 200 ms;
-- no keyboard shortcut (arrows inside the control move between modes).
+- **M** switches between Crêtes and Photo. Arrow keys inside the control move between all four modes.
 
 In the shader `k = habillage × coverage × fade-in`; the lit relief is mixed
 toward the photo (with a light hillshade relative to flat ground so the shape

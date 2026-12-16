@@ -574,6 +574,14 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
+        // Use the printed M on both AZERTY and QWERTY.
+        if plain && event.key().eq_ignore_ascii_case("m") {
+            if !event.repeat() {
+                event.prevent_default();
+                crate::ortho::compare();
+            }
+            return;
+        }
         // US-24: P opens or closes « En ligne », in every mode (Trail too);
         // Ctrl+P stays Imprimer.
         if code == "KeyP" {

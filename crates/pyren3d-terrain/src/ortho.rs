@@ -1188,8 +1188,8 @@ pub enum Habillage {
     Cretes,
 }
 
-/// Default dressing. The design spec leaves it open; maximum realism asked.
-pub const DEFAULT_HABILLAGE: Habillage = Habillage::Photo;
+/// Illustrated first visit. A saved choice always takes precedence.
+pub const DEFAULT_HABILLAGE: Habillage = Habillage::Cretes;
 /// Slider position when « Mélange » is picked without a stored share.
 pub const DEFAULT_MIX_PERCENT: u8 = 50;
 
@@ -1203,7 +1203,7 @@ impl Habillage {
         }
     }
 
-    /// `photo`, `relief` or `mix:NN` for `localStorage`.
+    /// `cretes`, `photo`, `relief` or `mix:NN` for `localStorage`.
     pub fn stored_value(self) -> String {
         match self {
             Habillage::Photo => "photo".into(),
@@ -1213,7 +1213,7 @@ impl Habillage {
         }
     }
 
-    /// Mode name: `photo`, `mix` or `relief`.
+    /// Mode name: `cretes`, `photo`, `mix` or `relief`.
     pub fn mode(self) -> &'static str {
         match self {
             Habillage::Photo => "photo",
@@ -1877,8 +1877,8 @@ mod tests {
     }
 
     #[test]
-    fn habillage_parses_stores_and_defaults_to_photo() {
-        assert_eq!(initial_habillage(None), Habillage::Photo);
+    fn habillage_defaults_to_cretes_and_preserves_every_saved_choice() {
+        assert_eq!(initial_habillage(None), Habillage::Cretes);
         assert_eq!(initial_habillage(Some("garbage")), DEFAULT_HABILLAGE);
         for h in [
             Habillage::Photo,
@@ -1887,6 +1887,7 @@ mod tests {
             Habillage::Mix(35),
         ] {
             assert_eq!(Habillage::parse(&h.stored_value()), Some(h));
+            assert_eq!(initial_habillage(Some(&h.stored_value())), h);
         }
         assert_eq!(Habillage::parse("mix:140"), Some(Habillage::Mix(100)));
         assert_eq!(Habillage::parse("mix"), Some(Habillage::Mix(50)));

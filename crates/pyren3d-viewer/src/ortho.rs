@@ -1,4 +1,4 @@
-//! « Habillage » (US-17): Photo / Mélange / Relief, the share slider,
+//! « Habillage » (US-17): Crêtes / Photo / Mélange / Relief, the share slider,
 //! `localStorage`, the PNOA and IGN France credits, and the `window` hooks
 //! `pyren3dSetHabillage(mode, mix?)`, `pyren3dHabillage()` and
 //! `pyren3dOrthoInfo()`.
@@ -17,7 +17,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{Document, Element, Event, HtmlElement, HtmlInputElement, KeyboardEvent};
 
-const MODES: [&str; 4] = ["photo", "mix", "relief", "cretes"];
+const MODES: [&str; 4] = ["cretes", "photo", "mix", "relief"];
 
 thread_local! {
     static CURRENT: Cell<Habillage> = const { Cell::new(pyren3d_terrain::DEFAULT_HABILLAGE) };
@@ -42,18 +42,24 @@ fn read_stored() -> Option<String> {
 
 /// A preview link must not overwrite the saved dressing.
 pub fn initial() -> Habillage {
-    let preview = web_sys::window()
+    web_sys::window()
         .and_then(|w| w.location().search().ok())
-        .is_some_and(|s| {
-            s.trim_start_matches('?')
-                .split('&')
-                .any(|p| p == "style=cretes")
-        });
-    if preview {
-        Habillage::Cretes
+        .and_then(|s| {
+            s.trim_start_matches('?').split('&').find_map(|p| match p {
+                "style=cretes" => Some(Habillage::Cretes),
+                "style=photo" => Some(Habillage::Photo),
+                _ => None,
+            })
+        })
+        .unwrap_or_else(|| initial_habillage(read_stored().as_deref()))
+}
+
+pub fn compare() {
+    apply(if illustrated() {
+        Habillage::Photo
     } else {
-        initial_habillage(read_stored().as_deref())
-    }
+        Habillage::Cretes
+    });
 }
 
 pub fn illustrated() -> bool {

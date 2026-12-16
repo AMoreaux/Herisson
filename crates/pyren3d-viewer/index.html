@@ -309,6 +309,7 @@
           <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
           <dt>T</dt><dd>Traces et photos</dd>
+          <dt>M</dt><dd>Basculer entre Crêtes et Photo pour comparer le relief</dd>
           <dt>P</dt><dd>Courir ensemble · inviter ou rejoindre un joueur en ligne</dd>
           <dt>L</dt><dd>Afficher ou masquer les sentiers</dd>
           <dt>V</dt><dd>Afficher ou masquer la végétation et les rochers</dd>
@@ -347,13 +348,13 @@
         <div id="habillage" role="group" aria-labelledby="habillage-title" lang="fr">
           <div class="hb-head">
             <span id="habillage-title" class="hb-title">Habillage</span>
-            <output id="habillage-value" class="hb-value" aria-live="polite">Photo</output>
+            <output id="habillage-value" class="hb-value" aria-live="polite">Crêtes</output>
           </div>
           <div id="habillage-modes" class="hb-seg" role="radiogroup" aria-labelledby="habillage-title">
-            <button type="button" class="hb-opt" role="radio" data-mode="photo" aria-checked="true" tabindex="0" title="Orthophotos PNOA de l’IGN sur le relief">Photo</button>
+            <button type="button" class="hb-opt" role="radio" data-mode="cretes" aria-checked="true" tabindex="0" title="Paysage illustré au sol et atlas en altitude (M)">Crêtes</button>
+            <button type="button" class="hb-opt" role="radio" data-mode="photo" aria-checked="false" tabindex="-1" title="Orthophotos PNOA de l’IGN sur le relief (M)">Photo</button>
             <button type="button" class="hb-opt" role="radio" data-mode="mix" aria-checked="false" tabindex="-1" title="Photo et ombrage du relief mélangés">Mélange</button>
             <button type="button" class="hb-opt" role="radio" data-mode="relief" aria-checked="false" tabindex="-1" title="Ombrage stylisé du relief seul">Relief</button>
-            <button type="button" class="hb-opt" role="radio" data-mode="cretes" aria-checked="false" tabindex="-1" title="Paysage illustré au sol et atlas en altitude">Crêtes</button>
           </div>
           <div id="habillage-mix" class="hb-mix" hidden>
             <input id="habillage-range" class="hb-range" type="range" min="0" max="100" step="5" value="50" aria-label="Part de la photo" aria-valuetext="50 % photo" />
