@@ -287,6 +287,33 @@ function evidence(runs, controls) {
   return rows;
 }
 
+// A sport label is a fallback, not proof of surface. The runner can
+// correct it, and an identified road inside a trail run stays a road.
+function discipline(run, segment) {
+  const terrain = run.surface || segment.map;
+  if (terrain) return terrain > 1 ? "trail" : "road";
+  return ["trail", "road"].includes(run.discipline) ? run.discipline : null;
+}
+
+// Use early, steady observations so late fatigue remains an independent
+// signal. Each day has one vote, regardless of distance or split recordings.
+function fitEfficiency(train, kind) {
+  const days = new Map();
+  for (const run of train) {
+    const points = run.samples.filter((p) => p.kind === kind && p.elapsed < 5400);
+    if (points.length < 3) continue;
+    const date = day(run.start);
+    if (!days.has(date)) days.set(date, []);
+    days.get(date).push(median(points.map((p) => p.error)));
+  }
+  const n = days.size;
+  if (n < 3) return { n };
+  const centre = median([...days.values()].map(median));
+  // Shrink towards one with two neutral days, then bound the correction.
+  const factor = Math.round(1000 * clamp(Math.exp((centre * n) / (n + 2)), 0.65, 1.2)) / 1000;
+  return { n, factor };
+}
+
 // replay is the actual game engine. Never include a date or position in its input.
 export function calibrate(runs, replay) {
   const windows = runs.flatMap((r) =>
@@ -319,6 +346,7 @@ export function calibrate(runs, replay) {
       run.samples.push({
         ...p,
         index,
+        kind: discipline(run, p),
         effort,
         error,
         day: date,
@@ -335,6 +363,20 @@ export function calibrate(runs, replay) {
   const cut = days.length >= 5 ? days[days.length - Math.ceil(days.length / 5)] : null;
   const train = eligible.filter((r) => !cut || day(r.start) < cut);
   const test = eligible.filter((r) => cut && day(r.start) >= cut);
+  const efficiency = {
+    road: fitEfficiency(train, "road"),
+    trail: fitEfficiency(train, "trail"),
+  };
+  const adjusted = Object.values(efficiency).some((r) => r.factor != null);
+  // Freeze the split and accepted windows before fitting. Replay through
+  // the engine to respect gait, wind and speed caps, even on steep slopes.
+  if (adjusted) {
+    for (const run of eligible)
+      for (const p of run.samples) windows[p.index].factor = efficiency[p.kind]?.factor ?? 1;
+  }
+  const corrected = adjusted ? replay(windows, {}) : base;
+  for (const run of eligible)
+    for (const p of run.samples) p.error = Math.log(p.speed / corrected.predictions[p.index][0]);
   const controls = train.flatMap((r) => r.samples);
   const fitted = evidence(train, controls),
     held = evidence(test, controls);
@@ -348,15 +390,27 @@ export function calibrate(runs, replay) {
   );
   let validation;
   const comparable = test.filter((r) => r.samples.length >= 3);
-  if (comparable.length && Object.keys(scores).length) {
-    const proposed = replay(windows, scores);
-    const error = (result) =>
-      median(
-        comparable.map((run) =>
-          median(run.samples.map((p) => Math.abs(result.predictions[p.index][0] / p.speed - 1))),
-        ),
-      ) * 100;
-    validation = { before: error(base), after: error(proposed), count: comparable.length };
+  if (comparable.length && (adjusted || Object.keys(scores).length)) {
+    const proposed = Object.keys(scores).length ? replay(windows, scores) : corrected;
+    const measure = (kind) => {
+      const groups = comparable
+        .map((run) => run.samples.filter((p) => !kind || p.kind === kind))
+        .filter((samples) => samples.length >= 3);
+      if (!groups.length) return null;
+      const error = (result) =>
+        median(
+          groups.map((samples) =>
+            median(samples.map((p) => Math.abs(result.predictions[p.index][0] / p.speed - 1))),
+          ),
+        ) * 100;
+      return {
+        before: error(base),
+        adjusted: error(corrected),
+        after: error(proposed),
+        count: groups.length,
+      };
+    };
+    validation = { ...measure(), road: measure("road"), trail: measure("trail") };
   }
-  return { ratings, train: train.length, held: test.length, validation };
+  return { efficiency, ratings, train: train.length, held: test.length, validation };
 }

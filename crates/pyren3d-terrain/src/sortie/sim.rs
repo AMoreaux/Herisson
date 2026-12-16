@@ -1334,6 +1334,12 @@ impl Sortie {
         }
         self.gear_impact = imp;
         self.rt.mods = physio_modifiers(Modifiers::default(), weather.as_ref());
+        // A rated path, rough ground or an off-trail passage is trail.
+        // On ungraded smooth links use the road reference.
+        self.rt.mods.trail = Some(
+            !matches!(difficulty, Some(crate::Difficulty::Unrated))
+                || surface != crate::physio::model::Surface::Normal,
+        );
         self.rt.mods.swimming = swimming;
         if let Some(c) = weather.filter(|c| !swimming && c.wind_mps > 0.) {
             let delta = match motion {

@@ -240,7 +240,7 @@ fn required_power(p: &Params, at: Conditions, mods: &Modifiers, economy: f64, sp
     if !mods.continuous_gait {
         return speed.v * cost(p, speed.gait, at.slope).c * cost_factor;
     }
-    let v = speed.v / (1. + mods.stride_delta).max(0.5);
+    let v = speed.v / (1. + mods.stride_delta).max(0.5) / mods.pace_factor.unwrap_or(1.);
     let (lo, hi) = gait_band(p, at.slope, mods);
     let walk = cost(p, GaitKind::Walk, at.slope).c;
     let run = cost(p, GaitKind::Run, at.slope).c;
@@ -283,7 +283,7 @@ fn continuous_speed(
     };
     // Distance covered per stride acts after the gait transition, before
     // applying any upper bound. Even an expert respects the equipment cap.
-    let v = base * (1. + mods.stride_delta);
+    let v = base * (1. + mods.stride_delta) * mods.pace_factor.unwrap_or(1.);
     Speed {
         v: v.min(cap),
         gait: if mods.walk_only {
@@ -551,6 +551,9 @@ pub struct Effort {
 /// mass) from [`super::session::Realiste::mods_now`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Modifiers {
+    /// Dry ground classification, independent of rain or equipment.
+    pub trail: Option<bool>,
+    pub pace_factor: Option<f64>,
     pub personal: super::calibration::Personal,
     /// Manual lake crossing. Uses water resistance instead of a walking gait.
     pub swimming: bool,
@@ -938,7 +941,11 @@ impl Engine {
         let net = locomotion_w(p, requested_vo2, at.slope);
         let body = a.mass_kg.max(1.);
         let load = body / (body + mods.carried_kg.max(0.));
-        let efficiency = load / (1. + mods.cost_delta).max(0.5);
+        let mut efficiency = load / (1. + mods.cost_delta).max(0.5);
+        // Fixed-zone ghosts use a linear power to speed conversion.
+        if !mods.continuous_gait && !mods.swimming {
+            efficiency *= mods.pace_factor.unwrap_or(1.);
+        }
         let fatigue = muscle_fatigue(p, state.ecc_m);
         let economy = economy_penalty(p, fatigue, at.slope);
         let cap_cut = fatigue * p.fatigue_musculaire.reduction_descente_max;

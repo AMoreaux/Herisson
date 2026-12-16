@@ -406,7 +406,11 @@ pub fn form_markup(v: &FormView<'_>) -> String {
         |_| String::from("<p>Complète le profil physiologique pour afficher ta fiche.</p>"),
         |p| super::athlete_ui::card(&p),
     );
-    let sliders = super::athlete_ui::controls(d.aptitudes);
+    let saved = serde_json::json!(d.efficiency.checked());
+    let sliders = format!(
+        r#"<input type="hidden" id="pf-efficiency" value='{saved}'><div id="pf-calibration"></div>{}"#,
+        super::athlete_ui::controls(d.aptitudes)
+    );
     format!(
         r#"<div class="pf-card" role="dialog" aria-modal="true" aria-labelledby="pf-title"><header class="pf-head"><div><h2 id="pf-title" class="pf-title">Fiche athlète</h2><p class="pf-sub">Profil physiologique · Saisie manuelle ou import COROS et Strava</p></div><button type="button" class="pf-close" data-pf="close" aria-label="Fermer le profil">×</button></header>{mig}<nav class="pf-tabs" aria-label="Fiche athlète"><button type="button" data-pf="tab" data-v="overview" id="pf-tab-overview">Vue d’ensemble</button><button type="button" data-pf="tab" data-v="physio" id="pf-tab-physio">Physiologie</button><button type="button" data-pf="tab" data-v="skills" id="pf-tab-skills">Aptitudes trail</button><button type="button" data-pf="tab" data-v="coros" id="pf-tab-coros">COROS</button><button type="button" data-pf="tab" data-v="strava" id="pf-tab-strava">Strava</button></nav><section id="pf-strava" class="pf-sheet" aria-label="Importer depuis Strava" hidden></section><section id="pf-coros" class="pf-sheet" aria-label="Importer depuis COROS" hidden></section><section id="pf-overview" class="pf-sheet">{overview}</section><section id="pf-skills" class="pf-sheet">{sliders}</section><form class="pf-body" id="pf-form" novalidate><div class="pf-left">{left}</div><aside class="pf-right" aria-live="polite"><h3 class="pf-rt">Ce que le modèle en déduit</h3><div id="pf-derived">{derived}</div></aside></form>{foot}</div>"#,
         mig = if v.migration {

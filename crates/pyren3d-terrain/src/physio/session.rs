@@ -912,6 +912,35 @@ mod tests {
     }
 
     #[test]
+    fn efficiency_scales_real_speed_respects_gear_and_skips_water_and_legacy_pace() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        r.control.set_intensity(60);
+        let mut p = super::super::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        p.efficiency = super::super::calibration::Efficiency {
+            road: 0.9,
+            trail: 0.7,
+        };
+        let speed = |run: &Realiste| run.speed(run.effort(false).0, flat(true));
+        let base = speed(&r);
+        r.profile = Some(p);
+        assert!((speed(&r) / base - 0.9).abs() < 1e-8);
+        r.mods.trail = Some(true);
+        assert!((speed(&r) / base - 0.7).abs() < 1e-8);
+        r.mods.v_max_mps = Some(0.5);
+        assert_eq!(speed(&r), 0.5);
+        r.mods.v_max_mps = None;
+        r.personal.climb = 0.1;
+        assert_eq!(speed(&r), base);
+        r.personal = Default::default();
+        r.mods.swimming = true;
+        let water = speed(&r);
+        r.profile = None;
+        assert_eq!(speed(&r), water);
+    }
+
+    #[test]
     fn personal_adjustments_stay_with_one_run_and_respect_limits() {
         let runner = || {
             let mut r = Realiste::new(Engine::new(athlete()));

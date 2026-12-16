@@ -2388,6 +2388,10 @@ impl App {
                     pyren3d_terrain::physio::model::Modifiers::default(),
                     weather.as_ref(),
                 );
+                physio.run.rt.mods.trail = Some(
+                    tech_dry > 1.
+                        || !matches!(difficulty, Some(pyren3d_terrain::Difficulty::Unrated)),
+                );
                 physio.run.rt.mods.wind_alignment = weather.filter(|_| !swimming).and_then(|c| {
                     keys.direction(course)
                         .map(|dir| c.wind_alignment(guide.map_or(dir, |g| g.0)))
