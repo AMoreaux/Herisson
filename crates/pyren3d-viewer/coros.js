@@ -200,7 +200,7 @@ export async function accountCall(uid, body, signal, service = "coros") {
   const { data, error } = await client.functions.invoke(service, {
     body,
     headers: { Authorization: "Bearer " + session.access_token },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(body.action === "read" ? 110000 : 25000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(["read", "calibrate"].includes(body.action) ? 110000 : 25000)]),
   });
   signal.throwIfAborted();
   if (error) {

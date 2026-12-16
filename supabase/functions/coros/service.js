@@ -1,4 +1,6 @@
-import { collect, issuers, reader } from "../_shared/coros/data.js";
+import { collectDetails } from "../_shared/coros/segments.js";
+import { fitOuting } from "../_shared/coros/fit.js";
+import { collect, issuers, reader, dateKey, records } from "../_shared/coros/data.js";
 import { connectionHandler, Failure, valid } from "../_shared/connection.js";
 
 async function exchange(issuer, client, fields) {
@@ -28,6 +30,20 @@ async function exchange(issuer, client, fields) {
   };
 }
 
+export async function corosHistory(read, signal, now = new Date()) {
+  const runs = new Map();
+  // Separate date ranges keep active runners represented in older seasons.
+  for (let day = 0; day < 365; day += 90) {
+    const date = (offset) => dateKey(new Date(now.getTime() - offset * 86400000));
+    const list = await read("querySportRecords", {
+      startDate: date(Math.min(364, day + 89)), endDate: date(day), sportTypeCodes: [100, 102], limit: 40,
+    });
+    for (const r of records(list)) runs.set(r.labelId, r);
+  }
+  return collectDetails([...runs.values()], async ({ labelId, sportType }) =>
+    fitOuting(await read("downloadActivityFitFiles", { labelId, sportType })), signal);
+}
+
 export function handler(config) {
   return connectionHandler(config, {
     name: "coros",
@@ -54,8 +70,9 @@ export function handler(config) {
         refresh_token: grant.refresh,
       });
     },
-    read(grant, signal) {
-      return collect(reader(grant.issuer, grant.access, signal), signal, () => {});
+    read(grant, signal, calibrate) {
+      const read = reader(grant.issuer, grant.access, signal);
+      return calibrate ? corosHistory(read, signal) : collect(read, signal, () => {});
     },
   });
 }

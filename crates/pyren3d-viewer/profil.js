@@ -17,6 +17,7 @@
 // account, for headless screenshots of the consent flow), and Supabase is
 // never contacted. Off by default.
 
+import { calibrationPanel, clearCalibration } from "./calibration-panel.js";
 import { activityPanel, courseSamples } from "./coros.js";
 import { currentClient, normalizeError } from "./auth.js";
 
@@ -119,6 +120,10 @@ export const profil = {
 
 if (typeof window !== "undefined") {
   window.pyren3dProfil = profil;
-  window.pyren3dActivityPanel = activityPanel;
+  window.pyren3dCalibrationPanel = calibrationPanel;
+  window.pyren3dActivityPanel = (reset, ...args) => {
+    if (reset) clearCalibration();
+    activityPanel(reset, ...args);
+  };
   window.pyren3dCourseSamples = courseSamples;
 }

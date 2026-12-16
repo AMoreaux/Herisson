@@ -1,4 +1,91 @@
-# Personnaliser une course avec COROS ou des activités FIT
+# Calibration individuelle des aptitudes
+
+Dans **Fiche athlète → Aptitudes trail → Calibrer avec mes sorties**, choisis
+COROS, Strava, les deux comptes déjà reliés, ou 1 à 36 fichiers FIT locaux de
+course (10 Mo maximum par fichier). Complète la physiologie de ta fiche.
+Lis les conditions de l’analyse et coche l’accord. Clique sur **Analyser**.
+**Actualiser** relit les sorties tant que cet accord reste actif.
+
+Chaque estimation s’ouvre sous le curseur. Elle indique la méthode, les dates
+de calcul en UTC, le nombre de sorties et la confiance. Clique sur **Appliquer**
+pour changer cette seule note dans le brouillon, puis **Enregistrer**.
+Les corrections manuelles sont conservées tant que tu ne choisis pas de les
+remplacer. Une valeur modifiée quitte la sélection de synchronisation habituelle.
+Le calcul personnel ne participe pas à la vérification des dossards privés.
+
+### Données utilisées
+
+- L’action facultative `calibrate` exige une session, une liaison valide et un
+  accord explicite. L’import habituel et les courses privées gardent leur
+  lecture sur 90 jours. Aucun changement de droits OAuth.
+- Historique sur 365 jours, jusqu’à 18 activités réparties dans la liste par
+  service. [COROS](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md#downloadactivityfitfiles)
+  fournit des FIT avec un quota partagé de 50 téléchargements ou liens sur 24 h.
+  On interroge cinq périodes de 90 jours maximum, avec au plus 40 résultats chacune.
+  [Strava](https://developers.strava.com/docs/reference/#api-Streams-getActivityStreams)
+  fournit temps, altitude, distance, FC, position et mouvement, après filtrage de
+  trois pages de 100 activités maximum. Les activités privées Strava sont exclues.
+  Un fichier illisible ou une série incomplète peut réduire la couverture.
+- Les fonctions Supabase traitent les séries en mémoire et renvoient des
+  fenêtres de trois minutes avec date, pente, altitude, vitesse, FC et, si
+  disponibles, direction et un point GPS représentatif. Le mode FIT local
+  effectue ce traitement dans le navigateur. Les fenêtres avec pause, trou
+  de plus de 15 s ou données incohérentes sont rejetées. Les enregistrements
+  qui se chevauchent comptent une seule fois, le plus complet est retenu.
+- Le navigateur cherche le sentier OpenStreetMap classé le plus proche à
+  20 m maximum sur la carte embarquée. Hors couverture, la position est
+  arrondie au dixième de degré dès le découpage. Le champ **Terrain** du
+  questionnaire permet de renseigner la surface dominante d’une sortie.
+  Un terrain inconnu conserve un coût de référence et ne sert pas de preuve
+  de technicité.
+- Pour chaque sortie géolocalisée, le navigateur envoie directement à
+  [Open-Meteo](https://open-meteo.com/en/docs/historical-forecast-api) une zone
+  arrondie à 0,1° et les jours UTC concernés. Il lit les prévisions archivées
+  heure par heure. Température ajustée à l’altitude, humidité, pluie, vent,
+  orientation et rayonnement influencent la référence. La météo réelle
+  locale peut être différente. Si cette lecture échoue, l’analyse reste
+  possible, sans preuve concernant la chaleur pour cette sortie.
+- Les points sont retirés après le rapprochement. L’application ne stocke
+  ni trace, ni réponses au questionnaire, ni historique de calibration.
+  Fermer la fiche efface les résultats détaillés. Les notes appliquées suivent
+  le mode d’enregistrement de la fiche.
+
+### Calcul et limites
+
+Le moteur estime la vitesse à partir de la réserve cardiaque, avec correction
+thermique, de la physiologie du brouillon et des conditions de chaque fenêtre.
+Les neuf aptitudes sont neutralisées pour ne pas réapprendre une estimation
+précédente. Le rapport logarithmique entre vitesse observée et référence est
+agrégé par sortie. Les pertes en côte et en descente sont séparées. La tenue
+sur la durée compare les fenêtres après 90 min à celles des 45 premières minutes.
+Les comparaisons de chaleur, altitude, technicité et bâtons rapprochent des
+portions d’effort et de pente voisins. Il faut trois jours de référence
+comparables. La récupération utilise la baisse de FC lors des ralentissements.
+Elle ne mesure pas directement la récupération musculaire.
+
+Dans **Préciser mes sorties**, renseigne le terrain, les bâtons, les glucides
+par heure, la gêne digestive et la fatigue au départ si tu les connais.
+Les bâtons exigent des montées avec et sans bâtons. La digestion est un indice
+déclaratif sur au moins 90 min utiles avec dose et tolérance renseignées.
+Une forte fatigue initiale déclarée exclut la sortie.
+
+À partir de cinq jours exploitables, les 20 % de jours les plus récents
+(arrondis au supérieur) restent hors du calcul des notes. Le contrôle
+compare les erreurs absolues relatives de vitesse, médiane des fenêtres
+puis médiane des sorties, face à la même référence avec les notes proposées.
+Il évalue une vitesse à FC connue, pas la prédiction du temps final. Il ne valide
+pas directement les indices déclaratifs, le maniement des bâtons ou la
+récupération. Si la comparaison se dégrade, la fiche le signale.
+
+Il faut trois jours distincts de calcul par aptitude. Le moteur rapproche
+les petits échantillons et les mesures dispersées de 50. La confiance dépend
+de la répétition, de la dispersion, de la couverture et de la cohérence des
+jours réservés. Sans contrôle possible, elle reste faible. Seules la montée,
+la descente et l’endurance peuvent atteindre une confiance élevée.
+Les seuils sont des hypothèses de simulation. Une note sur 100 ne garantit
+pas une précision physiologique au point près.
+
+## Réglages facultatifs propres à une course
 
 Dans **Course → Départ**, les réglages proposés sont facultatifs. Coche les
 effets à inclure dans la prévision détaillée et dans cette course. La liste
