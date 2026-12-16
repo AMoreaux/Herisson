@@ -268,3 +268,43 @@ test("local FIT session enums distinguish road and trail and reject rides", () =
   assert.equal(fitOuting(withSport(1, 0)).discipline, undefined);
   assert.throws(() => fitOuting(withSport(2, 7)));
 });
+
+test("calibration only reads selected services through a verified account link", async () => {
+  const { readActivities } = await import("./calibration-panel.js");
+  const calls = [];
+  const call = async (uid, body, stop, service) => {
+    assert.equal(uid, "runner");
+    assert.equal(stop, signal);
+    calls.push([service, body]);
+    if (service === "strava") return { link: null };
+    if (body.action === "status") return { link: "linked" };
+    return { link: "linked", outings: [{ start }] };
+  };
+  const read = (uid, source) => readActivities(uid, source, signal, () => {}, call);
+  await assert.rejects(read("", "both"));
+  await assert.rejects(read("runner", "files"));
+  await assert.rejects(read("runner", "other"));
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await read("runner", "both"), {
+    all: [{ start, source: "COROS" }],
+    warnings: ["Strava non connecté."],
+  });
+  assert.deepEqual(calls, [
+    ["coros", { action: "status" }],
+    ["coros", { action: "calibrate", link: "linked", consent: true, extended: true }],
+    ["strava", { action: "status" }],
+  ]);
+});
+
+test("calibration never mixes accounts or falls back to another source", async () => {
+  const { readActivities } = await import("./calibration-panel.js");
+  const read = async (uid, body, stop, source) => {
+    assert.equal(source, "strava");
+    if (body.action === "status") return { link: "before" };
+    return { link: "after", outings: [{ start }] };
+  };
+  const result = await readActivities("runner", "strava", signal, () => {}, read);
+  assert.deepEqual(result.all, []);
+  assert.equal(result.warnings.length, 1);
+  await assert.rejects(readActivities("runner", "both", AbortSignal.abort(), () => {}, read), { name: "AbortError" });
+});

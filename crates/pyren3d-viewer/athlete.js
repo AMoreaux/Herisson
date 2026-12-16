@@ -47,13 +47,6 @@ function identity(root, avatar) {
   for (const select of selects) select.onchange = change;
 }
 
-function placeCalibration(host) {
-  const container = host.querySelector("#pf-skills");
-  const calibration = host.querySelector("#pf-calibration");
-  host.querySelector(".runner-extra").before(calibration);
-  calibration.append(container.querySelector(".ath-intro"));
-}
-
 // Keep the real editor mounted so validation, calibration, imports and consent
 // all work against a single draft. Only the in-game HUD uses the modal layout.
 export function mountAthlete(root, { loadViewer, notify }) {
@@ -97,7 +90,6 @@ export function mountAthlete(root, { loadViewer, notify }) {
     const details = host.querySelector(".runner-choice details");
     details.open = expanded;
     details.ontoggle = () => { if (details.isConnected) expanded = details.open; };
-    placeCalibration(host);
     const heart = host.querySelector("#runner-heart");
     heart.innerHTML = zonesMarkup();
     const updateZones = mountZones(heart, zones, value => writeDraft(heart.querySelector("#pf-zones"), value));

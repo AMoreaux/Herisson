@@ -24,7 +24,7 @@ use pyren3d_terrain::physio::profile::{
 };
 use pyren3d_terrain::physio::storage::{self, Active, Role, SavePlan, SignIn};
 use pyren3d_terrain::physio::ui::{
-    derived_markup, form_markup, sheet_markup, sheet_zones, FormView,
+    derived_markup, form_markup, sheet_estimates, sheet_markup, sheet_zones, FormView,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -209,6 +209,9 @@ fn profile_changed(s: &State) -> bool {
         .unwrap_or_default();
     let mut draft = s.draft.clone();
     draft.estimate_note = None;
+    if draft.stock.trim().is_empty() {
+        draft.advanced = false;
+    }
     draft != baseline || s.consent_checked || !s.link_choices.is_empty()
 }
 
@@ -682,7 +685,11 @@ fn refresh_live() {
             .filter(|_| s.draft.advanced)
             .unwrap_or_else(|| s.draft.carbs.preset_g(p));
         (
-            derived_markup(&s.draft, s.altitude),
+            if inline() {
+                sheet_estimates(&s.draft, s.altitude)
+            } else {
+                derived_markup(&s.draft, s.altitude)
+            },
             s.errors.clone(),
             s.draft.vo2max_estimated,
             s.draft.hr_max_estimated,
@@ -1210,7 +1217,14 @@ fn action(name: &str, value: Option<String>) {
         "carbs" => {
             read_fields();
             if let Some(c) = value.as_deref().and_then(Carbs::parse) {
-                st(|s| s.draft.carbs = c);
+                st(|s| {
+                    s.draft.carbs = c;
+                    if inline() {
+                        s.draft.stock.clear();
+                        s.draft.advanced = false;
+                        s.errors.retain(|(f, _)| *f != Field::Stock);
+                    }
+                });
             }
             paint();
         }
@@ -1231,7 +1245,13 @@ fn action(name: &str, value: Option<String>) {
         }
         "advanced" => {
             read_fields();
-            st(|s| s.draft.advanced = !s.draft.advanced);
+            st(|s| {
+                s.draft.advanced = !s.draft.advanced;
+                if inline() && !s.draft.advanced {
+                    s.draft.stock.clear();
+                    s.errors.retain(|(f, _)| *f != Field::Stock);
+                }
+            });
             paint();
         }
         // US-29: the zone of the sweat-rate measurement (click again: none).

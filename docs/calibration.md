@@ -1,8 +1,8 @@
 # Calibration individuelle des aptitudes
 
-Dans **Fiche athlète → Aptitudes trail → Calibrer avec mes sorties**, choisis
-COROS, Strava, les deux comptes déjà reliés, ou 1 à 48 fichiers FIT locaux de
-course (10 Mo maximum par fichier). Complète la physiologie de ta fiche.
+Depuis **Athlète**, relie Strava ou COROS à ton compte et complète ta fiche.
+Dans **Calibrer avec mes sorties**, choisis Strava, COROS ou les deux.
+Les activités proviennent uniquement des services reliés.
 Lis les conditions de l’analyse et coche l’accord. Clique sur **Analyser**.
 **Actualiser** relit les sorties tant que cet accord reste actif.
 
@@ -37,8 +37,7 @@ Le calcul personnel ne participe pas à la vérification des dossards privés.
   Un fichier illisible ou une série incomplète peut réduire la couverture.
 - Les fonctions Supabase traitent les séries en mémoire et renvoient des
   fenêtres de trois minutes avec date, pente, altitude, vitesse, FC et, si
-  disponibles, direction et un point GPS représentatif. Le mode FIT local
-  effectue ce traitement dans le navigateur. Les fenêtres avec pause, trou
+  disponibles, direction et un point GPS représentatif. Les fenêtres avec pause, trou
   de plus de 15 s ou données incohérentes sont rejetées. Les enregistrements
   qui se chevauchent comptent une seule fois, le plus complet est retenu.
 - Le navigateur cherche le sentier OpenStreetMap classé le plus proche à
@@ -68,7 +67,7 @@ Le découpage chronologique et les fenêtres admises sont fixés avant le calcul
 
 1. Le terrain précisé manuellement prime sur la carte, puis sur le type
    déclaré (trail COROS 102 ou Strava TrailRun, autres courses classées route
-   par approximation). Un FIT local peut indiquer rue, piste ou trail.
+   par approximation).
    Les portions sans information ne fixent aucun rendement.
 2. Sur les 90 premières minutes utiles, chaque sortie apporte par terrain
    la médiane des logarithmes des rapports de vitesse observée / neutre
@@ -141,22 +140,16 @@ La médiane est réduite par n/(n+5) et limitée à 10 % en montée, 16 % en
 descente, 5 % pour la durée et 8 bpm. Il faut trois activités distinctes
 exploitables par effet. Aucune valeur n’est proposée en dessous de ce seuil.
 
-**FIT**. Un fichier importé est prioritaire sur les suggestions COROS tant
-qu’il est chargé. Les anciens fichiers restent utilisables pour l’intensité.
-
-Dans **Course → Départ → Utiliser mon historique de course**, importe un profil
-JSON produit par l’outil local ci-dessous. Le fichier reste en mémoire pendant
-la préparation. Vérifie la proposition, puis clique sur **Utiliser** pour régler
-le curseur. Tu peux reprendre la main immédiatement. Retirer le fichier
-conserve le dernier réglage du curseur.
-
 L’intensité correspond à une consigne du simulateur. Elle ne représente
 ni un pourcentage de FC maximale ni un objectif d’entraînement. Les
 capacités physiologiques de la fiche restent inchangées.
 
-## Produire le fichier sur ordinateur
+## Évaluer le modèle hors ligne
 
-Cette première version exige Python 3.11 ou supérieur et la chaîne Rust du
+Cet outil de développement produit un rapport local indépendant du jeu.
+La fiche et la préparation de course ne permettent pas d’importer ce rapport.
+
+Le script exige Python 3.11 ou supérieur et la chaîne Rust du
 dépôt. Place au moins sept fichiers FIT de course à pied distincts, un par
 activité, dans un répertoire privé hors du dépôt. Choisis des activités
 comparables à celles que tu veux simuler. Mélanger course, randonnée,
@@ -184,7 +177,7 @@ python scripts/calibrate.py ~/activites-fit ~/athlete.json \
   --export ~/intensite.json > ~/comparaisons.json
 ```
 
-Importe **intensite.json** dans l’écran de départ. Le fichier contient
+Le fichier **intensite.json** contient
 distance, D+, altitude moyenne et consigne par activité de calibration,
 ainsi que des corrections agrégées de vitesse et de FC.
 Le fichier séparé **comparaisons.json** contient aussi des durées et des
@@ -224,9 +217,7 @@ méthode COROS par tours.
 - La suggestion est la médiane des cinq parcours les plus proches.
   La distance entre parcours additionne le rapport logarithmique absolu
   des km-effort (km + D+/100), la différence de D+ par km divisée par
-  35 et celle d’altitude moyenne divisée par 1 500. L’interface masque
-  une proposition si le troisième voisin dépasse 1,5 et signale une
-  dispersion interquartile supérieure à 12 points. Ces seuils sont empiriques.
+  35 et celle d’altitude moyenne divisée par 1 500. Ces pondérations sont empiriques.
 - Le rapport conserve toutes les estimations brutes pour analyser les erreurs,
   même si le parcours serait trop différent pour afficher la suggestion.
   Pour les lignes `test: true`, compare `baseline.seconds` (65 %) et
@@ -257,4 +248,4 @@ cargo test -p pyren3d-terrain --example calibration
 node --test crates/pyren3d-viewer/course.test.mjs
 ```
 
-Le [banc de validation public](validation-trail.md) évalue le moteur commun séparément de ces réglages personnels. Après une évolution du moteur, recrée le fichier FIT de réglages pour éviter de réappliquer des écarts déjà corrigés.
+Le [banc de validation public](validation-trail.md) évalue le moteur commun séparément de ces réglages personnels. Après une évolution du moteur, relance le test pour comparer les résultats.

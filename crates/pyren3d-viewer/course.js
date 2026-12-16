@@ -159,34 +159,6 @@ function frame() {
   </section></div>`;
 }
 
-// Same route-only distance as scripts/calibrate.py. File contents stay local
-// to this planner and are never forwarded to the course engine or account.
-export function intensityHistory(file) {
-  const valid = ([km, up, altitude, level]) =>
-    km >= 1 && km <= 350 && up >= 0 && up <= 30000 &&
-    altitude >= -500 && altitude <= 9000 &&
-    Number.isInteger(level) && level >= 25 && level <= 85;
-  const rows = file?.routes;
-  if (file?.format !== "pyrenees-intensity-1" || !Array.isArray(rows) ||
-      rows.length < 5 || rows.length > 2000 ||
-      !rows.every((r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite) && valid(r)))
-    throw new Error("Fichier de calibration invalide");
-  return rows;
-}
-
-export function intensityHint(history, route, altitude) {
-  const km = route.m / 1000;
-  if (!(km > 0) || !Number.isFinite(altitude) || !Number.isFinite(route.up)) return null;
-  const near = history.map(([length, gain, height, level]) => ({
-    level,
-    gap: Math.abs(Math.log((length + gain / 100) / (km + route.up / 100))) +
-      Math.abs(gain / length - route.up / km) / 35 + Math.abs(height - altitude) / 1500,
-  })).sort((a, b) => a.gap - b.gap).slice(0, 5);
-  if (near.length < 5 || near[2].gap > 1.5) return null;
-  const levels = near.map((item) => item.level).sort((a, b) => a - b);
-  return { level: levels[2], dispersed: levels[3] - levels[1] > 12 };
-}
-
 const adjustments = {
   climb: ["Montée", 0.2], descent: ["Descente", 0.32],
   late: ["Après 1 h", 0.1], hr: ["FC", 15],
@@ -261,7 +233,6 @@ function planner(root, inventory, exit, featured) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
   let baseline;
-  let history = null, meanAltitude = null, fitted = null;
   let observed = window.pyren3dCourseSamples?.();
   const enabled = new Set();
   const identity = (p) => JSON.stringify([p.scope, p.profile]);
@@ -333,9 +304,6 @@ function planner(root, inventory, exit, featured) {
     const points = line.points || [];
     loaded = !!data.waterLoaded;
     const dist = distances(points);
-    const length = dist.at(-1);
-    meanAltitude = length > 0 ? points.reduce((sum, p, i) =>
-      i ? sum + (p[2] + points[i - 1][2]) * 0.5 * (dist[i] - dist[i - 1]) : sum, 0) / length : null;
     // Label the first visit on routes that pass a refill point twice.
     refills = (line.water || [])
       .map((w) => {
@@ -690,61 +658,26 @@ function planner(root, inventory, exit, featured) {
   }
 
   function personalOptions() {
-    if (history) return courseAdjustments(fitted?.[route.up * 1000 / route.m >= 15 ? "hills" : "flat"]);
     if (observed) return courseAdjustments(ask("calibrate", { observations: observed }));
     return {};
   }
   function selectedAdjustments() {
     if (!enabled.size || prev !== identity(profile()) ||
-        (!history && observed !== window.pyren3dCourseSamples?.())) return {};
+        observed !== window.pyren3dCourseSamples?.()) return {};
     return Object.fromEntries(Object.entries(personalOptions()).filter(([k]) => enabled.has(k)));
   }
   function personalPanel() {
     const values = Object.entries(personalOptions());
-    if (!values.length) return !history && observed
+    if (!values.length) return observed
       ? '<p class="rc-calibration">COROS · Pas assez de tours comparables pour proposer un réglage.</p>' : "";
     const options = values.map(([key, n]) => {
       const delta = Math.round(n * (key === "hr" ? 1 : 100));
       return `<label><input type="checkbox" data-adjust="${key}" ${enabled.has(key) ? "checked" : ""}>
         ${adjustments[key][0]} <b>${delta > 0 ? "+" : ""}${delta} ${key === "hr" ? "bpm" : "%"}</b></label>`;
     }).join("");
-    return `<div class="rc-personal rc-calibration"><b>Mes réglages · ${history ? "FIT" : "COROS"}</b>
+    return `<div class="rc-personal rc-calibration"><b>Mes réglages · COROS</b>
       <div class="rc-factors">${options}</div>
       Vitesse et FC estimées. Coche les effets à tester pour cette course uniquement.</div>`;
-  }
-  function calibration() {
-    if (!history)
-      return `<details class="rc-calibration"><summary>Utiliser mon historique de course</summary>
-        <p>Choisis le profil JSON généré à partir de tes activités FIT. Lecture locale pour cette préparation uniquement.</p>
-        ${button("browse-history", "Importer mon profil")} <a href="https://github.com/AMoreaux/pyrenees-3d/blob/main/docs/calibration.md" target="_blank" rel="noopener noreferrer">Créer le fichier</a>
-        <input hidden type="file" accept=".json,application/json" id="rc-history"></details>`;
-    const hint = intensityHint(history, route, meanAltitude);
-    const reason = hint
-      ? "Médiane des 5 parcours les plus similaires." + (hint.dispersed ? " Forte dispersion." : "")
-      : "Trop peu de parcours similaires pour proposer une intensité.";
-    return `<div class="rc-calibration rc-personal" role="status">
-      <div><b>Mon historique · ${history.length} sorties</b>${button("clear-history", "Retirer")}</div>
-      <div><span>${reason}</span>${hint ? button("apply-history", "Utiliser " + hint.level + " %") : ""}</div>
-    </div>`;
-  }
-  async function importHistory(input) {
-    const file = input.files?.[0];
-    if (!file) return;
-    try {
-      if (file.size > 200000) throw new Error();
-      const fileProfile = JSON.parse(await file.text());
-      const rows = intensityHistory(fileProfile);
-      if (!input.isConnected) return;
-      history = rows;
-      fitted = fileProfile.adjustments;
-      enabled.clear();
-      error("");
-      render();
-    } catch {
-      if (input.isConnected) error("Choisis un profil de calibration Pyrénées 3D au format JSON.");
-    } finally {
-      input.value = "";
-    }
   }
   function review(t) {
     const { gear, bag } = inventory;
@@ -775,7 +708,7 @@ function planner(root, inventory, exit, featured) {
       <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>
       ${hasProfile ? '<span class="rc-bounds">Simulation de l’effort…</span><progress class="rc-meter" aria-label="Effort moyen simulé" max="100" value="0"></progress>' : ""}
       ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small><div class="rc-compare" aria-live="polite"></div>' : ""}
-      ${hasProfile ? calibration() + personalPanel() : ""}
+      ${hasProfile ? personalPanel() : ""}
       <h3>Décisions en course</h3>
       <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
       <h3>Vitesse de simulation</h3>
@@ -880,20 +813,6 @@ function planner(root, inventory, exit, featured) {
       case "clearBaseline":
         baseline = undefined;
         return updateComparison();
-      case "browse-history":
-        return find("#rc-history").click();
-      case "apply-history": {
-        const hint = history && intensityHint(history, route, meanAltitude);
-        if (!hint) return;
-        const slider = find("#rc-intensity");
-        slider.value = hint.level;
-        slider.dispatchEvent(new Event("input", { bubbles: true }));
-        return slider.focus({ preventScroll: true });
-      }
-      case "clear-history":
-        history = fitted = null;
-        enabled.clear();
-        return render();
       case "explore": {
         if (!route) return;
         const reply = ask("explore", { index: route.index, key: route.key });
@@ -1066,7 +985,6 @@ function planner(root, inventory, exit, featured) {
       else enabled.delete(el.dataset.adjust);
       return forecast();
     }
-    if (el.id === "rc-history") return importHistory(el);
     if (!el.dataset.field) return;
     const [field, i] = el.dataset.field.split(":");
     const { bag, gear, catalog } = inventory;
@@ -1136,7 +1054,7 @@ function planner(root, inventory, exit, featured) {
         window.pyren3dWaterInfo &&
         JSON.parse(window.pyren3dWaterInfo() || "{}").loaded)
     ) {
-      if (prev !== signature) { history = fitted = null; baseline = undefined; }
+      if (prev !== signature) baseline = undefined;
       if (prev !== signature || samples !== observed) enabled.clear();
       observed = samples;
       prev = signature;
