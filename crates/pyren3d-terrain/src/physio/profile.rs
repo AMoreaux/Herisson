@@ -79,9 +79,70 @@ impl Carbs {
     }
 }
 
+/// Heart rate display and recording. Personal boundaries are the first
+/// whole bpm of each zone. Reserve retains the original threshold model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HrZones {
+    #[default]
+    Reserve,
+    Max,
+    Custom([u16; 5]),
+}
+
+impl HrZones {
+    pub fn starts(self, max: f64) -> Option<[u16; 5]> {
+        match self {
+            Self::Reserve => None,
+            Self::Custom(starts) => Some(starts),
+            // Recovery ends just before 50%. The other percentages
+            // are inclusive upper bounds, rounded to the closest bpm.
+            Self::Max => Some(
+                [50, 60, 70, 80, 90]
+                    .map(|pct| (max * f64::from(pct) / 100.).round() as u16 + u16::from(pct != 50)),
+            ),
+        }
+    }
+
+    pub fn valid_for(self, max: f64) -> bool {
+        match self {
+            Self::Custom(starts) => {
+                starts[0] >= 30
+                    && starts.windows(2).all(|p| p[0] < p[1])
+                    && f64::from(starts[4]) <= max.round()
+            }
+            _ => true,
+        }
+    }
+
+    pub fn labels(self) -> [&'static str; 6] {
+        match self {
+            Self::Reserve => [
+                "Sous Z1",
+                "Récupération",
+                "Endurance",
+                "Tempo",
+                "Seuil",
+                "VO₂max",
+            ],
+            Self::Max => [
+                "Récupération",
+                "Échauffement",
+                "Brûlure de graisse",
+                "Aérobie",
+                "Seuil",
+                "Anaérobie",
+            ],
+            Self::Custom(_) => ["Sous Z1", "Z1", "Z2", "Z3", "Z4", "Z5"],
+        }
+    }
+}
+
 /// A complete, valid profile.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
+    #[serde(default)]
+    pub hr_zones: HrZones,
     #[serde(default)]
     pub aptitudes: super::aptitudes::Aptitudes,
     pub mass_kg: f64,
@@ -147,6 +208,7 @@ impl Profile {
             vo2max: self.vo2max,
             hr_max: self.hr_max,
             hr_rest: self.hr_rest,
+            hr_zones: self.hr_zones,
             threshold_fcr: self.threshold_fcr(p),
             glycogen0_g: self.glycogen0_g(p),
         }
@@ -259,6 +321,7 @@ impl ActivitySync {
 /// « Normal ».
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Draft {
+    pub hr_zones: HrZones,
     pub aptitudes: super::aptitudes::Aptitudes,
     pub mass: String,
     pub vo2max: String,
@@ -369,6 +432,7 @@ impl Draft {
             _ => (ThresholdKind::Hr, String::new()),
         };
         Self {
+            hr_zones: p.hr_zones,
             aptitudes: p.aptitudes.checked(),
             mass: format_number(p.mass_kg),
             vo2max: format_number(p.vo2max),
@@ -631,6 +695,12 @@ impl Draft {
                 ));
             }
         }
+        if !self.hr_zones.valid_for(hr_max.unwrap_or(HR_MAX.1)) {
+            errors.push((
+                Field::HrMax,
+                "Saisissez 5 débuts de zone croissants entre 30 bpm et votre FC max.",
+            ));
+        }
         let age = match parse_number(&self.age) {
             Ok(Some(a)) if in_range(a, AGE) => Some(a),
             Ok(None) => None,
@@ -702,6 +772,7 @@ impl Draft {
         }
         match (mass, vo2max, hr_max, hr_rest) {
             (Some(mass_kg), Some(vo2max), Some(hr_max), Some(hr_rest)) => Ok(Profile {
+                hr_zones: self.hr_zones,
                 aptitudes: self.aptitudes.checked(),
                 mass_kg,
                 vo2max,
@@ -822,6 +893,7 @@ impl ProfilPhysioRow {
         let row: ProfilPhysioRow = serde_json::from_value(value.clone()).ok()?;
         let consent = crate::account::parse_timestamp_ms(&row.consent_at)?;
         let profile = Profile {
+            hr_zones: HrZones::default(),
             aptitudes: row.aptitudes,
             mass_kg: row.mass_kg,
             vo2max: row.vo2max,
@@ -871,6 +943,62 @@ pub(crate) mod tests {
         after.aptitudes.climb = 5;
         after.threshold_kind = ThresholdKind::Pace;
         assert_eq!(sync.unchanged(&before, &after).fields, ["age", "hrmax"]);
+    }
+
+    #[test]
+    fn max_hr_zone_edges_match_watch_even_with_a_threshold() {
+        let d = Draft {
+            hr_max: "195".into(),
+            hr_zones: HrZones::Max,
+            threshold: "168".into(),
+            ..draft()
+        };
+        let p = d.validate(true).unwrap();
+        let e = super::super::model::Engine::new(p.athlete(Params::v1()));
+        let starts = [98, 118, 138, 157, 177];
+        assert_eq!(p.hr_zones.starts(p.hr_max), Some(starts));
+        for (i, start) in starts.into_iter().enumerate() {
+            let at = f64::from(start);
+            assert_eq!(e.cardiac_zone(at - 1.), i as u8);
+            assert_eq!(e.cardiac_zone(at - 0.51), i as u8);
+            assert_eq!(e.cardiac_zone(at - 0.49), i as u8 + 1);
+            assert_eq!(e.cardiac_zone(at), i as u8 + 1);
+            let edge = e.cardiac_ticks()[i] * (p.hr_max - p.hr_rest) + p.hr_rest;
+            assert!((edge - at + 0.5).abs() < 1e-8);
+        }
+        assert_eq!(e.cardiac_zone(184.), 5);
+        let card = super::super::athlete_ui::card(&p);
+        for range in [
+            "&lt; 98",
+            "98 à 117",
+            "118 à 137",
+            "138 à 156",
+            "157 à 176",
+            "177 à 195",
+        ] {
+            assert!(card.contains(range), "{range}");
+        }
+        assert_eq!(Profile::from_local_json(&p.to_local_json()), Some(p));
+    }
+
+    #[test]
+    fn personal_bpm_limits_are_checked_and_saved() {
+        let mut d = draft();
+        for bad in [
+            [0, 100, 120, 140, 150],
+            [80, 100, 100, 140, 150],
+            [80, 120, 110, 140, 150],
+            [80, 100, 120, 140, 190],
+        ] {
+            d.hr_zones = HrZones::Custom(bad);
+            assert!(d.validate(true).is_err());
+        }
+        d.hr_zones = HrZones::Custom([85, 105, 129, 160, 171]);
+        let p = d.validate(true).unwrap();
+        let e = super::super::model::Engine::new(p.athlete(Params::v1()));
+        assert_eq!(e.cardiac_zone(170.), 4);
+        assert_eq!(e.cardiac_zone(171.), 5);
+        assert_eq!(Profile::from_local_json(&p.to_local_json()), Some(p));
     }
 
     #[test]

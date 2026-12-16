@@ -94,8 +94,8 @@ pub fn estimate(engine: &Engine, segments: &[Segment], mods: &Modifiers) -> Esti
 /// US-28, « badge du 27 »: the same estimate (times, distance, flags
 /// identical: the movement runs on the US-25 state), with the glycogen and
 /// the « Ravitaillement nécessaire » badge of a runner taking a constant
-/// `intake_g_per_h` from `delay_s` of moving time on, spared 1 for 1 and at
-/// most up to the use of the moment (same rule as `Engine::advance`). A zero
+/// `intake_g_per_h` absorbed from `delay_s` of moving time on,
+/// oxidized through the same pool as `Engine::advance`. A zero
 /// intake is [`estimate`] itself.
 pub fn estimate_with_intake(
     engine: &Engine,
@@ -109,6 +109,7 @@ pub fn estimate_with_intake(
     }
     let mut state = engine.start();
     let mut fed_g = state.glycogen_g;
+    let mut pool = super::model::DietaryFuel::default();
     let mut out = Estimate::default();
     let g0 = engine.athlete.glycogen0_g.max(1e-9);
     for s in segments.iter().filter(|s| s.length_m > 0.0) {
@@ -130,7 +131,7 @@ pub fn estimate_with_intake(
         engine.advance(&mut state, &r, at, mods, dt);
         let used = engine.glycogen_rate(r.vo2r, s.altitude_m) * dt;
         let fed_s = (t0 + dt - t0.max(delay_s)).max(0.0);
-        let spared = intake_g_per_h * fed_s / 3_600.0;
+        let spared = pool.step(intake_g_per_h * fed_s / 3_600.0, used * fed_s / dt, fed_s);
         fed_g = (fed_g - (used - spared).max(0.0)).max(0.0);
         out.moving_s += dt;
         let rise = s.slope * s.length_m;

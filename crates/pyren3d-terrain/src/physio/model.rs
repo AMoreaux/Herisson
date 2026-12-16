@@ -112,13 +112,19 @@ pub fn power_w_per_kg(p: &Params, vo2: f64) -> f64 {
     vo2 * p.o2_energy_kj_per_l / 60.0
 }
 
-/// Inverse of [`power_w_per_kg`] and [`vo2_target`] on the flat at sea
+/// Minetti et al. (2002) used oxygen above rest per metre along the belt.
+/// World positions and speeds are horizontal. Total power is kept for heat and fuel.
+fn locomotion_w(p: &Params, vo2: f64, slope: f64) -> f64 {
+    power_w_per_kg(p, (vo2 - p.vo2_rest_ml_kg_min).max(0.)) / (1. + slope * slope).sqrt()
+}
+
+/// Inverse of [`locomotion_w`] and [`vo2_target`] on the flat at sea
 /// level, running: the share of VO2R that holds `v` m/s. Converts a
 /// threshold pace into a Z3 / Z4 boundary.
 pub fn vo2r_for_flat_speed(p: &Params, vo2max: f64, v: f64) -> f64 {
     let c = cost(p, GaitKind::Run, 0.0).c;
     let vo2 = v * c * 60.0 / p.o2_energy_kj_per_l;
-    (vo2 - p.vo2_rest_ml_kg_min) / (vo2max - p.vo2_rest_ml_kg_min).max(1e-6)
+    vo2 / (vo2max - p.vo2_rest_ml_kg_min).max(1e-6)
 }
 
 /// Gait from the walking speed (hypothesis): walk at most 2,0 m/s, else
@@ -204,13 +210,48 @@ pub fn speed_for_power_fatigued(
         GaitKind::Run => cost(p, GaitKind::Run, slope),
     };
     let v = e / (c.c * m_tech * k);
-    let cap = v_max.unwrap_or(p.descent_cap_mps * (1.0 - cap_cut.clamp(0.0, 1.0)) / m_tech);
+    let cap = v_max
+        .unwrap_or(f64::INFINITY)
+        .min(p.descent_cap_mps * (1.0 - cap_cut.clamp(0.0, 1.0)) / m_tech);
     Speed {
         v: v.min(cap),
         gait,
         out_of_domain: c.out_of_domain,
         capped: v > cap,
     }
+}
+
+// A bounded hypothesis for the preferred transition, with a lower
+// speed uphill. The animation keeps its state within the same band.
+fn gait_band(p: &Params, slope: f64, mods: &Modifiers) -> (f64, f64) {
+    let uphill = mods.personal.bounded().climb * (slope / 0.1).clamp(0., 1.);
+    let centre =
+        p.gait.walk_max_mps * (1. + 0.3 * uphill) * (1. - 0.35 * (slope / 0.30).clamp(0., 1.));
+    (
+        centre - p.gait.hysteresis_mps,
+        centre + p.gait.hysteresis_mps,
+    )
+}
+
+// Invert the continuous walk/run bridge at the speed actually attainable.
+// Below a cap this path is never evaluated on a normal frame.
+fn required_power(p: &Params, at: Conditions, mods: &Modifiers, economy: f64, speed: Speed) -> f64 {
+    let cost_factor = at.m_tech.max(0.5) * (1. + economy.max(0.));
+    if !mods.continuous_gait {
+        return speed.v * cost(p, speed.gait, at.slope).c * cost_factor;
+    }
+    let v = speed.v / (1. + mods.stride_delta).max(0.5);
+    let (lo, hi) = gait_band(p, at.slope, mods);
+    let walk = cost(p, GaitKind::Walk, at.slope).c;
+    let run = cost(p, GaitKind::Run, at.slope).c;
+    let e = if mods.walk_only || v <= lo {
+        v * walk
+    } else if v >= hi {
+        v * run
+    } else {
+        lo * walk + (hi * run - lo * walk) * (v - lo) / (hi - lo)
+    };
+    e * cost_factor
 }
 
 /// Bridge the two cost curves in power space. A direct switch at 2 m/s
@@ -227,8 +268,7 @@ fn continuous_speed(
 ) -> Speed {
     let walk = cost(p, GaitKind::Walk, at.slope);
     let e = power / (at.m_tech.max(0.5) * (1. + economy.max(0.)));
-    let lo = p.gait.walk_max_mps - p.gait.hysteresis_mps;
-    let hi = p.gait.walk_max_mps + p.gait.hysteresis_mps;
+    let (lo, hi) = gait_band(p, at.slope, mods);
     let a = lo * walk.c;
     let base = if mods.walk_only || e <= a {
         e / walk.c
@@ -249,7 +289,7 @@ fn continuous_speed(
         gait: if mods.walk_only {
             GaitKind::Walk
         } else {
-            choose_gait(p, v, previous)
+            choose_gait(p, v + p.gait.walk_max_mps - 0.5 * (lo + hi), previous)
         },
         out_of_domain: walk.out_of_domain,
         capped: v > cap,
@@ -473,12 +513,6 @@ pub fn dehydration_cap(p: &Params, deficit: f64) -> f64 {
     (1.0 - h.plafond_par_point_vo2r * extra_points).clamp(0.0, 1.0)
 }
 
-/// Time to empty the Souffle at 100 % VO2R at altitude `h`, s.
-pub fn souffle_duration_s(p: &Params, h: f64) -> f64 {
-    let s = &p.souffle;
-    s.full_effort_s * (1.0 - s.reduction_per_1000_m * h.max(0.0) / 1_000.0).max(0.1)
-}
-
 /// The profile as the engine needs it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Athlete {
@@ -489,6 +523,7 @@ pub struct Athlete {
     pub hr_rest: f64,
     /// Z3 / Z4 boundary from the threshold, share of the HR reserve.
     pub threshold_fcr: Option<f64>,
+    pub hr_zones: super::profile::HrZones,
     /// Starting glycogen G₀, g.
     pub glycogen0_g: f64,
 }
@@ -507,6 +542,7 @@ pub struct Effort {
 /// mass) from [`super::session::Realiste::mods_now`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Modifiers {
+    pub personal: super::calibration::Personal,
     /// Manual lake crossing. Uses water resistance instead of a walking gait.
     pub swimming: bool,
     /// Additional fractional movement cost and eccentric load avoided.
@@ -522,7 +558,7 @@ pub struct Modifiers {
     pub heat_relief: f64,
     pub recovery_bonus: f64,
     pub endurance_relief: f64,
-    /// US-28: carbohydrates absorbed, g/h, spared 1 for 1 (0 for now).
+    /// Carbohydrates entering circulation after gut absorption, g/h.
     pub carb_intake_g_per_h: f64,
     /// US-31: carried mass (sac, clothing), kg; Minetti's cost applies per
     /// kg of body + load (0 for now).
@@ -534,6 +570,9 @@ pub struct Modifiers {
     pub ambient_c: Option<f64>,
     /// US-30: wind, m/s (none for now; no aerodynamic effect in v1).
     pub wind_mps: Option<f64>,
+    /// Cosine between travel heading and meteorological wind origin.
+    /// None when stopped, indoors or when the bearing is unknown.
+    pub wind_alignment: Option<f64>,
     /// US-29 / US-30: multiplies the drift term (none = × 1).
     pub drift_scale: Option<f64>,
     /// US-31: multiplies the Souffle's recharge rate (none = × 1). Set to
@@ -541,6 +580,8 @@ pub struct Modifiers {
     /// by [`super::session::Realiste::mods_now`]; HR and the intensity cap
     /// are untouched (page US-31).
     pub souffle_refill_scale: Option<f64>,
+    /// Combined strain, normalized to 0..1.
+    pub strain: f64,
     /// US-34: speed cap of the gear matrix, m/s (`None`: the US-25 descent
     /// cap). Replaces the descent cap when set.
     pub v_max_mps: Option<f64>,
@@ -573,6 +614,36 @@ pub enum Limit {
     Souffle,
 }
 
+/// Simplified post-absorption pool. The time constant and fraction are
+/// simulation assumptions, not measured individual oxidation kinetics.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DietaryFuel {
+    pub available_g: f64,
+    pub oxidized_g: f64,
+}
+
+impl DietaryFuel {
+    pub(super) fn step(&mut self, absorbed_g: f64, demand_g: f64, dt: f64) -> f64 {
+        if dt <= 0. {
+            return 0.;
+        }
+        // Shared effective lag for uptake into working muscle. See
+        // scripts/validation for the two running tracer protocols.
+        const TAU_S: f64 = 50. * 60.;
+        const MAX_SHARE: f64 = 0.70;
+        // Exact solution with a constant inflow over this interval.
+        let release = -(-dt / TAU_S).exp_m1();
+        let potential = self.available_g * release + absorbed_g * (1. - release * TAU_S / dt);
+        self.available_g += absorbed_g;
+        let used = potential
+            .clamp(0., self.available_g)
+            .min(demand_g.max(0.) * MAX_SHARE);
+        self.available_g -= used;
+        self.oxidized_g += used;
+        used
+    }
+}
+
 /// Physiological state carried from frame to frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PhysioState {
@@ -580,6 +651,9 @@ pub struct PhysioState {
     /// Exercise time (drift).
     pub moving_s: f64,
     pub glycogen_g: f64,
+    /// Total metabolic carbohydrate demand, before dietary sparing.
+    pub carbs_used_g: f64,
+    pub dietary: DietaryFuel,
     /// Souffle, 0 … 1.
     pub souffle: f64,
     /// Emptied: intensity at the threshold until `release_at`.
@@ -625,6 +699,8 @@ pub struct Readout {
     /// Passe réalisme: the HR the kinetics head for (drift, heat, terrain;
     /// HRrest when standing), at most HRmax.
     pub hr_target: f64,
+    pub personal_hr_bpm: f64,
+    pub exercise_hr_bpm: f64,
     /// Passe réalisme: direct heat effect in the target, bpm.
     pub thermal_hr_bpm: f64,
     pub drift: f64,
@@ -633,6 +709,7 @@ pub struct Readout {
     pub glycogen_frac: f64,
     pub refuel_needed: bool,
     pub souffle: f64,
+    pub sustainable: f64,
     pub limit: Option<Limit>,
     pub m_tech: f64,
     /// Whole-body metabolic power, W.
@@ -650,8 +727,6 @@ pub struct Engine {
     pub params: &'static Params,
     pub athlete: Athlete,
     pub zones: Zones,
-    /// Target oxygen reserve directly instead of compensating HR drift.
-    pub target_vo2: bool,
 }
 
 impl Engine {
@@ -664,8 +739,31 @@ impl Engine {
             params,
             athlete,
             zones: Zones::new(params, athlete.threshold_fcr),
-            target_vo2: false,
         }
+    }
+
+    /// Classify the displayed (rounded) pulse without changing the metabolic
+    /// thresholds used for effort, fatigue or recovery.
+    pub fn cardiac_zone(&self, hr: f64) -> u8 {
+        let a = &self.athlete;
+        if let Some(starts) = a.hr_zones.starts(a.hr_max) {
+            return starts.partition_point(|&bpm| f64::from(bpm) <= hr.round()) as u8;
+        }
+        self.zones
+            .zone((hr - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.0) + 1e-9)
+    }
+
+    /// Gauge ticks use the same reserve scale as the continuous effort bar.
+    pub fn cardiac_ticks(&self) -> [f64; 6] {
+        let a = &self.athlete;
+        let mut ticks = self.zones.bounds;
+        if let Some(starts) = a.hr_zones.starts(a.hr_max) {
+            for (tick, bpm) in ticks.iter_mut().zip(starts) {
+                *tick = ((f64::from(bpm) - 0.5 - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.))
+                    .clamp(0., 1.);
+            }
+        }
+        ticks
     }
 
     /// Middle of Z2 (0,65 VO2R).
@@ -680,6 +778,8 @@ impl Engine {
             elapsed_s: 0.0,
             moving_s: 0.0,
             glycogen_g: self.athlete.glycogen0_g,
+            carbs_used_g: 0.,
+            dietary: DietaryFuel::default(),
             souffle: 1.0,
             souffle_empty: false,
             gait: None,
@@ -722,7 +822,7 @@ impl Engine {
     ) -> Speed {
         speed_for_power(
             self.params,
-            power_w_per_kg(self.params, vo2),
+            locomotion_w(self.params, vo2, slope),
             slope,
             m_tech,
             previous,
@@ -757,6 +857,20 @@ impl Engine {
         usable / self.glycogen_rate(f, h).max(1e-9)
     }
 
+    /// Sustainable fraction of oxygen reserve, a simulation proxy for
+    /// critical power. This is independent of the displayed HR zones.
+    fn sustainable(&self, state: &PhysioState, mods: &Modifiers) -> f64 {
+        let base = self
+            .athlete
+            .threshold_fcr
+            .unwrap_or(self.params.souffle.drain_above_vo2r)
+            .clamp(0.72, 0.88);
+        let drift_load = drift(self.params, state.drift_load_s) * mods.drift_scale.unwrap_or(1.);
+        let fuel = state.glycogen_g / self.athlete.glycogen0_g.max(1.);
+        (base - 0.17 * mods.strain - 0.55 * drift_load.min(0.16) - 0.18 * (0.4 - fuel).max(0.))
+            .clamp(0.54, 0.88)
+    }
+
     /// The instant for `state` (pure: nothing advances).
     pub fn instant(
         &self,
@@ -773,6 +887,7 @@ impl Engine {
         } else {
             0.0
         };
+        let threshold = self.sustainable(state, mods);
         let mut limit = None;
         let f = if at.moving {
             let mut f = effort.vo2r.clamp(0.0, 1.0);
@@ -788,7 +903,6 @@ impl Engine {
                     limit = Some(Limit::Dehydration);
                 }
             }
-            let threshold = self.zones.bounds[3];
             if state.souffle_empty && f > threshold {
                 f = threshold;
                 limit = Some(Limit::Souffle);
@@ -801,19 +915,24 @@ impl Engine {
                 None => state.vo2r,
             }
         };
-        let vo2 = vo2_target(p, f, alt);
-        let e = power_w_per_kg(p, vo2);
+        let requested_vo2 = vo2_target(p, f, alt);
+        let net = locomotion_w(p, requested_vo2, at.slope);
+        let body = a.mass_kg.max(1.);
+        let load = body / (body + mods.carried_kg.max(0.));
+        let efficiency = load / (1. + mods.cost_delta).max(0.5);
         let fatigue = muscle_fatigue(p, state.ecc_m);
         let economy = economy_penalty(p, fatigue, at.slope);
         let cap_cut = fatigue * p.fatigue_musculaire.reduction_descente_max;
-        let descent_cap = mods.v_max_mps.unwrap_or(
+        let descent_cap = mods.v_max_mps.unwrap_or(f64::INFINITY).min(
             p.descent_cap_mps * (1.0 - cap_cut.clamp(0.0, 1.0)) * (1. - mods.braking)
                 / at.m_tech.max(0.5),
         );
         let speed = if at.moving {
-            let body = a.mass_kg.max(1.0);
-            let load = body / (body + mods.carried_kg.max(0.0));
-            let power = e * load / (1. + mods.cost_delta).max(0.5);
+            let power = if mods.swimming {
+                power_w_per_kg(p, requested_vo2)
+            } else {
+                net
+            } * efficiency;
             if mods.swimming {
                 // Gameplay calibration: 10 W/kg sustains 1 m/s. Drag grows
                 // with velocity squared, so required power is cubic.
@@ -847,20 +966,63 @@ impl Engine {
                 capped: false,
             }
         };
-        let d = drift(p, state.drift_load_s) * mods.drift_scale.unwrap_or(1.0);
+        // A terrain or gear ceiling limits realized aerobic demand too.
+        // Eccentric work still accumulates on the descent, even at low HR.
+        let f = if speed.capped && !mods.swimming && net > 0. {
+            let ratio = required_power(p, at, mods, economy, speed) / (net * efficiency);
+            if ratio < 1. {
+                limit = None;
+            }
+            f * ratio.clamp(0., 1.)
+        } else {
+            f
+        };
+        let vo2 = vo2_target(p, f, alt);
+        let e = power_w_per_kg(p, vo2);
+        // A linear extrapolation over an ultra would drive even a walk to
+        // HRmax. Keep short-run kinetics, smoothly saturate the base drift
+        // before applying separate fluid and weather effects.
+        let raw = drift(p, state.drift_load_s);
+        let base_drift = if mods.continuous_gait && raw > 0.05 {
+            0.05 + 0.07 * ((raw - 0.05) / 0.07).tanh()
+        } else {
+            raw
+        };
+        let d = base_drift * mods.drift_scale.unwrap_or(1.0);
         let (hr_model, hr_steady) = self.hr(f, d);
+        // Conditional treadmill response above a linear reserve model.
+        // Personal offsets were fitted against that linear model and replace
+        // this population prior. Taper at both ends, including stopped gait.
+        let exercise_hr_bpm = if at.moving
+            && mods.continuous_gait
+            && !mods.swimming
+            && mods.personal.bounded().hr == 0.
+        {
+            ((70. - a.hr_rest).clamp(0., 12.) * (f / 0.45).clamp(0., 1.) * (1. - f).clamp(0., 1.))
+                .min(a.hr_max - hr_steady)
+        } else {
+            0.
+        };
         // Passe réalisme: the target (heat, terrain) and the kinetics.
         let k = &p.fc_cinetique;
-        let (thermal, hr_target) = if at.moving {
+        let (thermal, hr_target, personal_hr_bpm) = if at.moving {
             let thermal = (thermal_hr_bpm(p, mods.apparent_c, mods.chaud)
                 * (1. - mods.heat_relief))
                 .min(p.fc_chaleur.plafond_bpm);
             let terrain = (k.terrain_bpm_par_pente * (at.slope - state.slope_mean))
                 .clamp(-k.terrain_max_bpm, k.terrain_max_bpm);
-            let target = (hr_steady + thermal + terrain).clamp(a.hr_rest, a.hr_max);
-            (thermal, target)
+            let base = (hr_steady + exercise_hr_bpm + thermal + terrain).clamp(a.hr_rest, a.hr_max);
+            let bias = if mods.continuous_gait && !mods.swimming {
+                mods.personal.bounded().hr
+                    * (f / 0.45).clamp(0., 1.)
+                    * ((1. - f) / 0.22).clamp(0., 1.)
+            } else {
+                0.
+            };
+            let target = (base + bias).clamp(a.hr_rest, a.hr_max);
+            (thermal, target, target - base)
         } else {
-            (0.0, a.hr_rest)
+            (0.0, a.hr_rest, 0.)
         };
         let wobble = if at.moving {
             hr_variability(p, state.elapsed_s)
@@ -869,7 +1031,6 @@ impl Engine {
         };
         let hr = (a.hr_rest + state.hr_fast_bpm + state.hr_slow_bpm + wobble)
             .clamp(a.hr_rest, a.hr_max.max(a.hr_rest));
-        let fcr = (hr - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.0);
         Readout {
             speed_mps: speed.v,
             gait: speed.gait,
@@ -883,13 +1044,16 @@ impl Engine {
             hr_model,
             hr,
             hr_target,
+            personal_hr_bpm,
+            exercise_hr_bpm,
             thermal_hr_bpm: thermal,
             drift: d,
-            zone: self.zones.zone(fcr + 1e-9),
+            zone: self.cardiac_zone(hr),
             glycogen_g: state.glycogen_g,
             glycogen_frac: g_frac,
             refuel_needed: g_frac <= p.glycogen.refuel_at,
             souffle: state.souffle,
+            sustainable: threshold,
             limit,
             m_tech: at.m_tech,
             power_w: e * a.mass_kg,
@@ -965,24 +1129,30 @@ impl Engine {
             state.stopped = Some((f0, t + dt));
         }
         state.vo2r = r.vo2r;
-        // Glycogen: P × f_CHO / 17 kJ/g, intake spared 1 for 1; it never
-        // goes back up.
+        // Dietary oxidation covers part of demand without refilling glycogen.
         let used = r.power_w * f_cho(p, r.vo2 / r.vo2max_alt.max(1e-9))
             / (p.glycogen.carb_energy_kj_per_g * 1_000.0)
             * dt;
-        let spared = mods.carb_intake_g_per_h.max(0.0) * dt / 3_600.0;
+        state.carbs_used_g += used;
+        let spared = state
+            .dietary
+            .step(mods.carb_intake_g_per_h.max(0.0) * dt / 3_600.0, used, dt);
         state.glycogen_g = (state.glycogen_g - (used - spared).max(0.0)).max(0.0);
-        // Souffle.
+        // W′-like balance in equivalent full-power seconds. Above the
+        // sustainable fraction, integrate only excess demand. At the cap
+        // there is no free recharge while the slider stays pinned.
         let s = &p.souffle;
-        if r.vo2r > s.drain_above_vo2r {
-            let excess = (r.vo2r - s.drain_above_vo2r) / (1.0 - s.drain_above_vo2r);
-            state.souffle -= excess * dt / souffle_duration_s(p, at.altitude_m);
+        let intensity = if at.moving { r.vo2r } else { 0. };
+        let margin = r.sustainable - intensity;
+        if margin < 0. {
+            let capacity = (1. - s.drain_above_vo2r) * s.full_effort_s;
+            state.souffle += margin * dt / capacity.max(1.);
         } else {
-            match mods.souffle_refill_scale {
-                None => state.souffle += dt / s.refill_s,
-                // US-31 « Vous avez froid »: recharging slower.
-                Some(k) => state.souffle += dt / s.refill_s * k.max(0.0),
-            }
+            let recovery = mods.souffle_refill_scale.unwrap_or(1.).max(0.)
+                * (1. - 0.65 * mods.strain)
+                * margin
+                / r.sustainable;
+            state.souffle += (1. - state.souffle) * -(-dt * recovery / s.refill_s).exp_m1();
         }
         state.souffle = state.souffle.clamp(0.0, 1.0);
         if state.souffle <= 0.0 {
@@ -1018,6 +1188,7 @@ pub(crate) mod tests {
             hr_max: 190.0,
             hr_rest: 50.0,
             threshold_fcr: None,
+            hr_zones: Default::default(),
             glycogen0_g: 540.0,
         }
     }
@@ -1077,20 +1248,24 @@ pub(crate) mod tests {
     /// VO2max_alt (30,59) → 2,96 m/s running on the flat, 1,35 m/s walking
     /// at +20 %.
     #[test]
-    fn control_values_2_96_flat_run_1_35_walk_at_20_percent() {
+    fn net_power_on_flat_and_incline() {
         let e = Engine::new(athlete());
         let (alt, extrapolated) = vo2max_at(p(), 50.0, 2_000.0);
         assert!((alt - 43.7).abs() < 1e-9 && !extrapolated);
         let vo2 = 0.70 * alt;
         let flat = e.speed_for_vo2(vo2, 0.0, 1.0, None);
         assert_eq!(flat.gait, GaitKind::Run);
-        assert!((flat.v - 2.96).abs() < 0.01, "flat {:.3} m/s", flat.v);
+        assert!((flat.v - 2.62).abs() < 0.01, "flat {:.3} m/s", flat.v);
         let up = e.speed_for_vo2(vo2, 0.20, 1.0, None);
         assert_eq!(up.gait, GaitKind::Walk);
-        assert!((up.v - 1.35).abs() < 0.01, "+20 % {:.3} m/s", up.v);
-        // With the VO2R formula, f = 0,70 gives VO2 31,64 → 3,06 m/s.
+        assert!((up.v - 1.17).abs() < 0.01, "+20 % {:.3} m/s", up.v);
+        // With the VO2R formula, f = 0,70 gives VO2 31,64 → 2,72 m/s.
+        assert_eq!(e.speed_for_vo2(p().vo2_rest_ml_kg_min, 0., 1., None).v, 0.);
+        let v = e.speed_at(0.65, 0., 0., 1.).v;
+        assert!((v * 3.6 - 10.528375).abs() < 0.001);
+        assert!((vo2r_for_flat_speed(p(), 50., v) - 0.65).abs() < 1e-10);
         let r = e.speed_at(0.70, 0.0, 2_000.0, 1.0);
-        assert!((r.v - 3.06).abs() < 0.01, "VO2R {:.3}", r.v);
+        assert!((r.v - 2.72).abs() < 0.01, "VO2R {:.3}", r.v);
     }
 
     /// 3 000 m: VO2max × 0,811, slower at the same f, extrapolation flagged.
@@ -1184,6 +1359,27 @@ pub(crate) mod tests {
     /// HR at mid-Z2: 50 + 0,65 × 140 = 141 bpm (the target, then the
     /// displayed HR once settled), zone 2.
     #[test]
+    fn population_pulse_preserves_personal_and_resting_hr() {
+        let e = Engine::new(athlete());
+        let s = e.start();
+        let mut m = Modifiers {
+            continuous_gait: true,
+            ..Default::default()
+        };
+        let check =
+            |m: &Modifiers, moving| e.instant(&s, Effort { vo2r: 0.55 }, flat(0., moving), m);
+        assert!(check(&m, true).exercise_hr_bpm > 0.);
+        assert_eq!(check(&m, false).hr_target, e.athlete.hr_rest);
+        m.swimming = true;
+        assert_eq!(check(&m, true).exercise_hr_bpm, 0.);
+        m.swimming = false;
+        m.personal.hr = 3.;
+        let r = check(&m, true);
+        assert_eq!(r.exercise_hr_bpm, 0.);
+        assert!((r.hr_target - r.hr_model - 3.).abs() < 1e-8);
+    }
+
+    #[test]
     fn hr_by_reserve_equivalence() {
         let e = Engine::new(athlete());
         let mut s = e.start();
@@ -1234,12 +1430,11 @@ pub(crate) mod tests {
         assert!((r3.drift - 0.10).abs() < 1e-12);
     }
 
-    /// Souffle: 6 min at 100 % at sea level, 14,5 % shorter per 1 000 m;
+    /// Reference reserve at full intensity, independent of elevation;
     /// empty → threshold until 30 %.
     #[test]
     fn souffle_drains_above_85_percent_and_locks_at_threshold() {
-        assert_eq!(souffle_duration_s(p(), 0.0), 360.0);
-        assert!((souffle_duration_s(p(), 2_000.0) - 360.0 * 0.71).abs() < 1e-9);
+        assert_eq!(p().souffle.full_effort_s, 360.0);
         let e = Engine::new(athlete());
         let m = Modifiers::default();
         let full = Effort { vo2r: 1.0 };
@@ -1252,14 +1447,25 @@ pub(crate) mod tests {
         assert!((t - 360.0).abs() <= 1.0, "emptied after {t} s");
         let r = e.instant(&s, full, flat(0.0, true), &m);
         assert_eq!(r.limit, Some(Limit::Souffle));
-        assert!((r.vo2r - 0.8).abs() < 1e-12);
-        // Refills (below 85 %): free again at 30 %, after 54 s.
-        let mut t = 0.0_f64;
-        while s.souffle_empty {
-            e.step(&mut s, full, flat(0.0, true), &m, 0.5);
-            t += 0.5;
-        }
-        assert!((t - 54.0).abs() <= 1.0, "released after {t} s");
+        assert_eq!(r.vo2r, r.sustainable);
+        let recover = |demand, moving, strain| {
+            let mut state = s;
+            for _ in 0..120 {
+                e.step(
+                    &mut state,
+                    Effort { vo2r: demand },
+                    flat(0., moving),
+                    &Modifiers { strain, ..m },
+                    1.,
+                );
+            }
+            state.souffle
+        };
+        assert_eq!(recover(1., true, 0.), 0.);
+        let easy = recover(0.32, true, 0.);
+        assert!(recover(0., false, 0.) > easy && easy > 0.30);
+        assert!(easy > recover(0.65, true, 0.));
+        assert!(easy > recover(0.32, true, 0.7));
         // Zone 2 never drains it.
         let mut s = e.start();
         for _ in 0..1_000 {
@@ -1298,7 +1504,7 @@ pub(crate) mod tests {
         let r = e.instant(&s, Effort { vo2r: 0.9 }, flat(1_000.0, true), &m);
         assert_eq!(r.limit, Some(Limit::LowReserve));
         assert!((r.vo2r - 0.5).abs() < 0.01);
-        // Intake spares 1 for 1 (US-28 hook).
+        // Only oxidized carbohydrate offsets glycogen use.
         let mut a = e.start();
         let mut b = e.start();
         let fed = Modifiers {
@@ -1309,7 +1515,10 @@ pub(crate) mod tests {
             e.step(&mut a, e.reference_effort(), flat(0.0, true), &m, 1.0);
             e.step(&mut b, e.reference_effort(), flat(0.0, true), &fed, 1.0);
         }
-        assert!((b.glycogen_g - a.glycogen_g - 60.0).abs() < 0.5);
+        let fuel = b.dietary;
+        assert!((fuel.available_g + fuel.oxidized_g - 60.).abs() < 1e-8);
+        assert!(fuel.oxidized_g > 0. && fuel.oxidized_g < 60.);
+        assert!((b.glycogen_g - a.glycogen_g - fuel.oxidized_g).abs() < 0.5);
     }
 
     /// Passe réalisme: standing, the VO2 returns to rest exponentially

@@ -36,8 +36,9 @@ use pyren3d_terrain::{
 use super::{now_ms, App};
 use crate::vegetation as page;
 use crate::vegetation_gpu::{
-    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_IMPOSTOR, MESH_NEVE,
-    MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TREE_FULL, MESH_TREE_SIMPLE,
+    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CONIFER,
+    MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TREE_FULL,
+    MESH_TREE_SIMPLE, MESH_TUFT,
 };
 
 /// Lists are rebuilt when the camera moved this far or turned this much.
@@ -59,7 +60,9 @@ const PLAN_FRAMES: u64 = 20;
 const PLAN_MOVE_M: f32 = 32.0;
 /// Draw slots: trees full (12), simplified (12), impostors, snags (2),
 /// blocks (3), clasts, névés.
-const SLOTS: usize = 32;
+const TUFT_RANGE_M: f32 = 16.0;
+const TUFT_SLOT: usize = 32;
+const SLOTS: usize = TUFT_SLOT + 1;
 
 type RecKey = (JobKind, i32, i32);
 
@@ -415,8 +418,11 @@ fn slot_of(model: u8, band: u8) -> Option<usize> {
 }
 
 /// Mesh, kind and band of a slot.
-fn slot_info(slot: usize) -> (usize, DrawKind, u8) {
+fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
     match slot {
+        0..=5 if illustrated => (MESH_CONIFER + slot, DrawKind::Tree, 0),
+        12..=17 if illustrated => (MESH_CONIFER + 6 + slot - 12, DrawKind::Tree, 1),
+        27..=29 if illustrated => (MESH_OUTCROP + slot - 27, DrawKind::Block, 0),
         0..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
         12..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
         24 => (MESH_IMPOSTOR, DrawKind::Impostor, 2),
@@ -424,6 +430,7 @@ fn slot_info(slot: usize) -> (usize, DrawKind, u8) {
         26 => (MESH_SNAG_SIMPLE, DrawKind::Snag, 1),
         27..=29 => (MESH_BLOCK + slot - 27, DrawKind::Block, 0),
         30 => (MESH_CLAST, DrawKind::Clast, 0),
+        TUFT_SLOT => (MESH_TUFT, DrawKind::Tuft, 0),
         _ => (MESH_NEVE, DrawKind::Neve, 0),
     }
 }
@@ -484,7 +491,7 @@ impl App {
         } else {
             (cam.y - ground).max(0.0)
         };
-        crate::trails::set_vegetation_credit(settings.enabled);
+        crate::trails::set_vegetation_credit(settings.enabled || crate::ortho::illustrated());
 
         // Classification of the photos the terrain shows (one tile per
         // frame at most).
@@ -555,6 +562,7 @@ impl App {
         let mut force = Vec::new();
         if state.rule != Some(rule) {
             state.rule = Some(rule);
+            state.planned_at = None;
             force.extend(state.records.keys().copied());
             state.job = None;
         }
@@ -617,6 +625,7 @@ impl App {
             };
             let key = hash_of(&(
                 density.to_bits(),
+                self.tufts_enabled(height),
                 self.mode as u8,
                 ((height / 50.0) as i32).min(40),
             ));
@@ -711,7 +720,9 @@ impl App {
                 add(JobKind::Clasts, scree_r, &mut wanted);
             }
         }
-        if vis(HeightGroup::Neves) {
+        // Crêtes already paints the snow line, glaciers and fresh snow
+        // directly on the DEM. Raised slabs can hide the runner and rocks.
+        if state.rule != Some(PhotoRule::Cretes) && vis(HeightGroup::Neves) {
             add(JobKind::Neves, neves_r, &mut wanted);
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -1131,6 +1142,12 @@ impl App {
                 }
             }
         }
+        // Fill only the remaining instance budget, after all existing layers.
+        if self.tufts_enabled(height) && total < MAX_INSTANCES {
+            self.add_tufts(&mut lists[TUFT_SLOT], density, MAX_INSTANCES - total);
+            total += lists[TUFT_SLOT].len();
+        }
+        let state = &mut self.vegetation;
         let mut flat: Vec<VegInstance> = Vec::with_capacity(total);
         for (slot, list) in lists.iter().enumerate() {
             state.slots[slot] = Slot {
@@ -1142,6 +1159,71 @@ impl App {
         state.instances = total;
         state.tree_reach_m = reach;
         self.gpu.set_vegetation_instances(&flat);
+    }
+
+    fn tufts_enabled(&self, height: f32) -> bool {
+        crate::ortho::illustrated()
+            && self.mode == CameraMode::Trail
+            && height < 14.
+            && self.vegetation_tier() < 2
+            && self.relief.level > 0
+    }
+
+    /// World-anchored clumps clipped at 16 m in the shader. Include a margin
+    /// for movement until the next rebin. Sample the *drawn* DEM triangles.
+    fn add_tufts(&self, out: &mut Vec<VegInstance>, density: f32, budget: usize) {
+        let cam = self.camera.position;
+        if cam.y > 2650. {
+            return;
+        }
+        let drawn = self.drawn_set();
+        let stride = self.relief.stride();
+        let height = |x: f32, z: f32| {
+            drawn_height(
+                &self.layout,
+                &self.heights,
+                &drawn,
+                stride,
+                x as f64,
+                z as f64,
+            )
+        };
+        let edge = (TUFT_RANGE_M + REBIN_MOVE_M).ceil() as i32;
+        let (cx, cz) = (cam.x.floor() as i32, cam.z.floor() as i32);
+        for z in cz - edge..=cz + edge {
+            for x in cx - edge..=cx + edge {
+                let Some([x, z, size, yaw, rank]) = crate::illustration::tuft_at(x, z, density)
+                else {
+                    continue;
+                };
+                if (x - cam.x).powi(2) + (z - cam.z).powi(2) > (edge * edge) as f32 {
+                    continue;
+                }
+                let Some(y) = height(x, z) else {
+                    continue;
+                };
+                if y > 2600. {
+                    continue;
+                }
+                let (Some(hx), Some(hz)) = (height(x + 1., z), height(x, z + 1.)) else {
+                    continue;
+                };
+                let (dx, dz) = (hx - y, hz - y);
+                let growth = crate::illustration::grass_growth(y, dx, dz, rank);
+                if growth <= 0. {
+                    continue;
+                }
+                out.push(VegInstance {
+                    pos: [x, y, z],
+                    a: [size * growth, yaw, 0., 0.],
+                    b: [dx, dz, 0., 0.],
+                    tint: [171, 183, 83, 255],
+                });
+                if out.len() == budget {
+                    return;
+                }
+            }
+        }
     }
 
     /// The regulator's degradation tier (US-30 turns the wind off from 2).
@@ -1160,13 +1242,15 @@ impl App {
         } else {
             self.weather_sway(self.vegetation.regulator.step())
         };
+        let illustrated = crate::ortho::illustrated();
         let mut draws = Vec::with_capacity(SLOTS);
         for (slot, s) in self.vegetation.slots.iter().enumerate() {
-            let (mesh, kind, band) = slot_info(slot);
+            let (mesh, kind, band) = slot_info(slot, illustrated);
             let (thresholds, count, group, shadow, flatten) = match kind {
                 DrawKind::Tree | DrawKind::Impostor => {
                     (lod.trees, 3.0, HeightGroup::Trees, lod.tree_shadow, 0.0)
                 }
+                DrawKind::Tuft => ([TUFT_RANGE_M, 0., 0.], 1.0, HeightGroup::Trees, 0.0, 0.0),
                 DrawKind::Snag => (
                     [lod.snags[0], lod.snags[1], 0.0],
                     2.0,
@@ -1269,7 +1353,7 @@ impl App {
             "density": settings.density.key(),
             "densityFactor": settings.density.factor(),
             "habillage": crate::ortho::current().stored_value(),
-            "rule": match state.rule { Some(PhotoRule::Relief) => "relief", _ => "photo" },
+            "rule": match state.rule { Some(PhotoRule::Relief) => "relief", Some(PhotoRule::Cretes) => "cretes", _ => "photo" },
             "mode": self.mode.as_str(),
             "heightAboveGroundM": height,
             "visible": visible && active,
@@ -1283,6 +1367,7 @@ impl App {
                 "blocks": if active { count(27..30) } else { 0 },
                 "clasts": if active { count(30..31) } else { 0 },
                 "neves": if active { count(31..32) } else { 0 },
+                "grass": if active { state.slots[TUFT_SLOT].count } else { 0 },
                 "total": if active { state.instances } else { 0 },
                 "stored": stored,
                 "snagsStored": snags_stored,
@@ -1345,6 +1430,17 @@ fn snap_record(
         let (x, z) = (f64::from(inst.pos[0]), f64::from(inst.pos[2]));
         if let Some(h) = drawn_height(layout, heights, drawn, stride, x, z) {
             inst.pos[1] = h;
+            // The coarse placement gradient can leave a satellite stone
+            // hanging above the finer DEM. Tilt the entire cluster to the
+            // drawn triangles at its footprint, only when tiles change.
+            if rec.rule == PhotoRule::Cretes && kind_of_model(inst.b[3] as u8) == VegKind::Block {
+                let r = f64::from(inst.a[0]) * 0.5;
+                let sample = |dx, dz| {
+                    drawn_height(layout, heights, drawn, stride, x + dx, z + dz).unwrap_or(h)
+                };
+                inst.b[0] = (sample(r, 0.) - sample(-r, 0.)) / inst.a[0];
+                inst.b[1] = (sample(0., r) - sample(0., -r)) / inst.a[0];
+            }
         }
         rec.lo = rec.lo.min(inst.pos[1]);
         rec.hi = rec.hi.max(inst.pos[1] + inst.a[0]);

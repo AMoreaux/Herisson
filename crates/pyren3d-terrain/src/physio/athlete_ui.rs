@@ -9,6 +9,26 @@ use super::{
 };
 use std::fmt::Write;
 
+pub(super) fn heart_bands(
+    mode: super::profile::HrZones,
+    max: f64,
+    rest: f64,
+    zones: Zones,
+) -> [(&'static str, String); 6] {
+    let labels = mode.labels();
+    let starts = mode.starts(max).unwrap_or_else(|| {
+        std::array::from_fn(|i| (rest + (max - rest) * zones.bounds[i]).ceil() as u16)
+    });
+    std::array::from_fn(|i| {
+        let range = match i {
+            0 => format!("&lt; {}", starts[0]),
+            5 => format!("{} à {:.0}", starts[4], max),
+            _ => format!("{} à {}", starts[i - 1], starts[i].saturating_sub(1)),
+        };
+        (labels[i], range)
+    })
+}
+
 pub fn card(p: &Profile) -> String {
     let params = Params::v1();
     let zones = Zones::new(params, p.threshold_fcr(params));
@@ -69,16 +89,30 @@ pub fn card(p: &Profile) -> String {
             r#"<div class="ath-line"><span>{label}</span><b>{value}</b></div>"#
         );
     }
-    html.push_str(r#"<h3>Zones cardiaques <small>bpm</small></h3>"#);
-    for (i, pair) in zones.bounds.windows(2).take(5).enumerate() {
-        let bpm = |v: f64| p.hr_rest + (p.hr_max - p.hr_rest) * v;
+    let method = match p.hr_zones {
+        super::profile::HrZones::Reserve => "Réserve",
+        super::profile::HrZones::Max => "% FC max",
+        super::profile::HrZones::Custom(_) => "Personnalisées",
+    };
+    let _ = write!(
+        html,
+        r#"<h3>Zones cardiaques <small>{method} · bpm</small></h3>"#
+    );
+    for (i, (name, range)) in heart_bands(p.hr_zones, p.hr_max, p.hr_rest, zones)
+        .iter()
+        .enumerate()
+    {
+        if i == 0 && p.hr_zones == super::profile::HrZones::Reserve {
+            continue;
+        }
+        let label = if i == 0 || name.starts_with('Z') {
+            name.to_string()
+        } else {
+            format!("Z{i} · {name}")
+        };
         let _ = write!(
             html,
-            r#"<div class="ath-line ath-zone"><span>Z{} · {}</span><b>{:.0} à {:.0}</b></div>"#,
-            i + 1,
-            ["Récupération", "Endurance", "Tempo", "Seuil", "VO₂max"][i],
-            bpm(pair[0]),
-            bpm(pair[1])
+            r#"<div class="ath-line ath-zone" data-zone="{i}"><span>{label}</span><b>{range}</b></div>"#
         );
     }
     html.push_str(r#"</section><section><h3>Aptitudes trail <small>sur 5</small></h3>"#);

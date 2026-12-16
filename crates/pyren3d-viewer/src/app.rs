@@ -574,6 +574,14 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
+        // Use the printed M on both AZERTY and QWERTY.
+        if plain && event.key().eq_ignore_ascii_case("m") {
+            if !event.repeat() {
+                event.prevent_default();
+                crate::ortho::compare();
+            }
+            return;
+        }
         // US-24: P opens or closes « En ligne », in every mode (Trail too);
         // Ctrl+P stays Imprimer.
         if code == "KeyP" {
@@ -1082,11 +1090,13 @@ impl App {
             }
         }
         self.trail_frame(dt, changing_mode);
+        self.descend_to_runner(dt);
         if self.mode == CameraMode::Ground {
             self.update_ground_hud();
         }
         let aspect = self.gpu_aspect();
         let ground = self.ground_at(self.camera.position.x, self.camera.position.z);
+        self.gpu.atlas = ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.);
         let (view_proj, inv_view_proj) = self.camera.matrices(aspect, ground);
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
@@ -1138,10 +1148,16 @@ impl App {
         if self.presented && self.discover.planning {
             return;
         }
+        if crate::ortho::illustrated() {
+            if let Some(areas) = self.trail_state.areas.as_deref() {
+                self.gpu.ensure_land_cover(&self.layout, areas);
+            }
+        }
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         let [east, _, north] = self.trail.feet;
-        self.gpu.lakes(
+        self.gpu.ground_mask(
+            &self.discover.guide,
             if self.mode == CameraMode::Trail {
                 self.trail_state.areas.as_deref()
             } else {
@@ -1179,6 +1195,27 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Follow the live chase pose as finer tiles arrive and the runner moves.
+    fn start_descent(&mut self) {
+        self.flight = None;
+        self.discover.descent = (!app_map::reduced_motion()).then_some(0.0);
+    }
+
+    fn descend_to_runner(&mut self, dt: f32) {
+        let Some(t) = self.discover.descent else {
+            return;
+        };
+        if self.mode != CameraMode::Trail || self.dest_choosing() || !crate::ortho::illustrated() {
+            self.discover.descent = None;
+            return;
+        }
+        // Exponential zoom spends most of the transition near the ground.
+        let (lift, pitch) = crate::illustration::descent(t, self.camera.pitch_deg);
+        self.camera.position.y += lift;
+        self.camera.pitch_deg = pitch;
+        self.discover.descent = (t < 1.).then_some((t + dt / 2.5).min(1.));
     }
 
     fn resize_if_needed(&mut self) {
@@ -1298,9 +1335,9 @@ impl App {
     /// Yaw and pitch from a mouse delta, in degrees. Pitch limits depend on
     /// the mode: flight keeps its −85…80°, on foot ±85°.
     fn look(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        // Trail: the drag orbits around the runner (US-22).
+        // A captured pointer steers like a left drag in manual Trail.
         if self.mode == CameraMode::Trail {
-            self.trail_orbit(yaw_deg, pitch_deg);
+            self.trail_look(yaw_deg, pitch_deg);
             return;
         }
         // Mouse right turns right: clockwise seen from above, heading grows.

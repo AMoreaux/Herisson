@@ -31,6 +31,7 @@ pub struct Load {
     pub base: f64,
     pub grade: f64,
     pub terrain: f64,
+    pub wind: f64,
     pub altitude: f64,
     pub pack: f64,
     pub poles: f64,
@@ -50,6 +51,7 @@ impl Load {
             vo2r: self.base
                 + self.grade
                 + self.terrain
+                + self.wind
                 + self.altitude
                 + self.pack
                 + self.poles
@@ -62,6 +64,17 @@ fn approach(x: &mut f64, target: f64, dt: f64, rise_s: f64, fall_s: f64) {
     let target = target.clamp(0., 1.);
     let tau = if target > *x { rise_s } else { fall_s };
     *x += (target - *x) * (1. - (-dt.max(0.) / tau).exp());
+}
+
+// Treadmill anchor at 21.5 km/h relative air speed (PMID 38867667).
+// Vector drag projected on travel. Subtract self-generated drag already
+// included in the calm running economy. Limit extrapolation in gusts.
+pub fn wind_cost(speed: f64, body_wind: f64, alignment: f64) -> f64 {
+    let along = speed + body_wind * alignment;
+    let relative = super::thermique::air_speed(speed, body_wind, alignment);
+    let anchor = (21.5_f64 / 3.6).powi(2);
+    let coefficient = if along >= 0. { 0.022 } else { 0.031 };
+    ((coefficient * relative * along - 0.022 * speed * speed) / anchor).clamp(-0.06, 0.12)
 }
 
 impl Realiste {
@@ -85,35 +98,37 @@ impl Realiste {
         let up = (at.slope / 0.20).clamp(0., 1.);
         let down = (-at.slope / 0.18).clamp(0., 1.);
         let technical = ((at.m_tech - 1.) / 0.7).clamp(0., 1.);
-        let elevation = (at.altitude_m / 3000.).clamp(0., 1.);
         let slope = (0.145 * up * b(skills.climb) + 0.13 * down * b(skills.descent))
             * (0.78 + 0.55 * q.legs);
         let poles = if using_poles {
-            0.05 * (up + down) * (1. - 0.8 * q.arms) * b(skills.poles)
+            0.012 * (up + down) * (1. - 0.8 * q.arms) * b(skills.poles)
         } else {
             0.
         };
         let terrain = 0.07 * technical * b(skills.technique);
-        let altitude = 0.05 * elevation * b(skills.altitude);
         let endurance = 0.11 * self.duration_load() * b(skills.endurance);
         let gut = 0.15 * q.gut * (1. - 0.75 * b(skills.digestion));
-        let heat = if self
+        // A separate metabolic cost already grows with thermal fatigue.
+        // Taper the additional stride penalty at the comfort boundary
+        // and saturate it during prolonged climbs in the heat.
+        let hot = self
             .thermal
             .as_ref()
-            .is_some_and(|t| t.state() == ThermalState::Chaud)
-            || self
-                .mods
-                .apparent_c
-                .is_some_and(|t| t > self.engine.params.fc_chaleur.seuil_ressenti_c)
-        {
-            0.10 * q.thermal * (1. - 0.75 * b(skills.heat))
+            .is_some_and(|t| t.state() == ThermalState::Chaud);
+        let penalty = if hot {
+            // Overdressing can trap heat even on a cold day.
+            0.10 * q.thermal
         } else {
-            0.
+            let exposure = self.mods.apparent_c.map_or(0., |t| {
+                ((t - self.engine.params.fc_chaleur.seuil_ressenti_c) / 5.).clamp(0., 1.)
+            });
+            exposure * 0.04 * (q.thermal / 0.4).tanh()
         };
+        let heat = penalty * (1. - 0.75 * b(skills.heat));
         let recovery = 0.105 * (1. - self.state.souffle) * (1. - 0.75 * b(skills.recovery));
         // Saturate smoothly so stacking specialities cannot erase the
         // physical costs of a steep, hot, technical high-altitude course.
-        let sum = slope + poles + terrain + altitude + endurance - gut - heat - recovery;
+        let sum = slope + poles + terrain + endurance - gut - heat - recovery;
         const MAX: f64 = 0.24;
         MAX * (sum / MAX).tanh()
     }
@@ -140,6 +155,19 @@ impl Realiste {
         (v > 0.).then_some(v)
     }
 
+    fn apply_wind(&self, effort: Effort, at: Conditions, mods: &mut Modifiers) -> f64 {
+        if let (Some(w), Some(direction)) = (mods.wind_mps, mods.wind_alignment) {
+            if w > 0. && at.moving && !mods.swimming {
+                let calm = self.engine.instant(&self.state, effort, at, mods).speed_mps;
+                let body = super::thermique::body_wind_mps(&self.engine.params.vetements, w);
+                let drag = wind_cost(calm, body, direction);
+                mods.cost_delta += drag;
+                return drag;
+            }
+        }
+        0.
+    }
+
     fn performance_for(
         &self,
         effort: Effort,
@@ -154,9 +182,20 @@ impl Realiste {
             ..Load::default()
         };
         if self.control.intensity.is_none() {
+            // Fixed-zone ghosts keep the same effort, with speed adjusted for drag.
+            self.apply_wind(effort, at, mods);
             return l;
         }
         let b = Aptitudes::bias;
+        let q = self.fatigue;
+        mods.strain = (0.36 * q.cardio
+            + 0.25 * q.legs
+            + 0.08 * q.arms
+            + 0.11 * q.mental
+            + 0.08 * q.gut
+            + 0.12 * q.thermal)
+            .clamp(0., 1.);
+        mods.personal = self.personal;
         mods.continuous_gait = true;
         mods.recovery_bonus = 0.55 * b(skills.recovery);
         if mods.recovery_bonus != 0. {
@@ -175,7 +214,6 @@ impl Realiste {
         let tech = (at.m_tech - 1.).clamp(0., 0.7);
         let up = (at.slope / 0.20).clamp(0., 1.);
         let down = (-at.slope / 0.18).clamp(0., 1.);
-        let q = self.fatigue;
         l.using_poles = !mods.swimming
             && !self.hands_required
             && self
@@ -187,11 +225,40 @@ impl Realiste {
         // Braking can only lower this limit, and never changes gear rules.
         mods.braking = down
             * (0.08 * (1. - b(skills.descent)) + 0.04 * (tech / 0.7) * (1. - b(skills.technique)));
+        // Minetti's metabolic optimum does not include foot placement. On
+        // real trails the speed peak is closer to -8% (Liège, 2026).
+        // Apply the same control loss to free speed and downhill cap.
+        if !mods.swimming {
+            let x = ((-at.slope - 0.05) / 0.11).clamp(0., 1.);
+            let steep = x * x * (3. - 2. * x);
+            let control =
+                steep * (0.31 + 0.08 * tech + 0.08 * q.legs) * (1. - 0.25 * b(skills.descent));
+            // Long-run durability continues to decline after the early
+            // fatigue transients settle. Use moving time, not the wall clock.
+            let late = ((self.state.moving_s - 10800.) / 36000.).clamp(0., 1.);
+            let durability =
+                late * (0.07 + 0.06 * q.legs + 0.04 * q.mental) * (1. - 0.35 * b(skills.endurance));
+            let factor = (1. - control) * (1. - durability);
+            if factor < 1. {
+                mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
+                mods.braking = 1. - (1. - mods.braking) * (1. - control) * (1. - durability * down);
+            }
+        }
+        if !mods.swimming && mods.personal != Default::default() {
+            let (factor, descent) = mods.personal.pace(at.slope, self.state.moving_s);
+            mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
+            if descent != 0. {
+                mods.braking = (1. - (1. - mods.braking) * (1. + descent)).clamp(0., 0.8);
+            }
+        }
         if l.using_poles {
             // Swinging on the flat costs a little. Tired arms progressively
             // lose leverage. The mass is already included even when stowed.
             let leverage = (1. - 0.8 * q.arms) * (1. + 0.30 * b(skills.poles));
-            l.poles_cost = 0.015 - leverage * (0.095 * up + down * (0.025 + 0.05 * tech));
+            // Poles mainly unload legs. Small economy gain on steep climbs.
+            let steep = (at.slope / 0.48).clamp(0., 1.);
+            l.poles_cost =
+                0.012 * (1. - up) * (1. - down) - leverage * (0.024 * steep + down * 0.008 * tech);
             l.leg_relief = leverage * (0.26 * up + down * (0.20 + 0.18 * tech));
         }
         if mods.swimming {
@@ -218,7 +285,16 @@ impl Realiste {
         } else {
             0.18 * tech * b(skills.technique)
         };
-        mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill;
+        let hypoxia = (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
+        let rough = if mods.swimming {
+            0.
+        } else {
+            tech * (1. - 0.35 * b(skills.technique))
+        };
+        l.costs.cardio += q.cardio * (0.24 * hypoxia + 0.06 * q.thermal);
+        l.costs.legs +=
+            q.legs * rough * (0.10 + 0.10 * down + 0.08 * q.mental) * (1. - l.leg_relief);
+        mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill + 0.6 * rough * hypoxia;
         let grade = at.slope.clamp(-0.09, 0.3);
         let terrain = if mods.swimming {
             0.18
@@ -229,12 +305,14 @@ impl Realiste {
         let pack = 0.5 * (mods.carried_kg / a.mass_kg.max(1.)).clamp(0., 0.4);
         let fatigue = 0.08 * muscle_fatigue(p, self.state.ecc_m) + 0.45 * l.costs.sum();
         let poles = 0.45 * l.poles_cost;
-        let strain = grade + terrain + altitude + pack + fatigue + poles;
+        let wind = 0.45 * self.apply_wind(effort, at, mods);
+        let strain = grade + terrain + altitude + pack + fatigue + poles + wind;
         // Scale all contributions together so their sum remains exact at
         // the ceiling, with a monotonic response to the slider.
         let k = 2. * f * (1. - f) * 0.48 / strain.max(0.48);
         l.grade = grade * k;
         l.terrain = terrain * k;
+        l.wind = wind * k;
         l.altitude = altitude * k;
         l.pack = pack * k;
         l.fatigue = fatigue * k;
@@ -262,34 +340,57 @@ impl Realiste {
             .apparent_c
             .or_else(|| self.thermal.as_ref()?.weather.map(|w| w.t_c));
         let heat = super::model::thermal_hr_bpm(p, temp, false) / p.fc_chaleur.plafond_bpm.max(1.);
-        let clothing = match self.thermal.as_ref().map(|t| t.state()).unwrap_or_default() {
+        let state = self.thermal.as_ref().map(|t| t.state()).unwrap_or_default();
+        let clothing = match state {
             ThermalState::Confort => 0.,
-            ThermalState::Froid => 0.65,
+            ThermalState::Froid => self
+                .thermal
+                .as_ref()
+                .and_then(|t| t.last)
+                .map_or(0.65, |b| {
+                    // A marginal insulation shortfall and a soaked, exposed
+                    // runner should not accumulate the same cold strain.
+                    let gap = (b.ireq_min_clo - b.effective_clo) / b.ireq_min_clo.max(0.5);
+                    0.20 + 0.75 * gap.clamp(0., 1.)
+                }),
             ThermalState::Chaud => 0.55 + 0.45 * f,
         };
         let stress = clothing.max(heat * (0.50 + 0.50 * f));
-        let stress = if self
-            .thermal
-            .as_ref()
-            .is_some_and(|t| t.state() == ThermalState::Froid)
-        {
+        let stress = if state == ThermalState::Froid {
             stress
         } else {
             stress * (1. - 0.30 * b(skills.heat))
         };
+        // Cold rain raises energy use even before the minimum insulation
+        // threshold is crossed (PMID 39225023). Do not add two cold costs.
+        let stress = stress.max(self.thermal.as_ref().map_or(0., |t| t.wet_strain()));
         let water = self.hydration.as_ref().map_or(0., |h| h.gastric_l);
         let food =
             self.fuel.pending_g() / self.engine.params.alimentation.seuil_digestion_g.max(1.);
         let reserve = self.state.glycogen_g / self.engine.athlete.glycogen0_g.max(1.);
         let q = &mut self.fatigue;
         let technical = tech * (1. - 0.35 * b(skills.technique));
-        let legs = f
-            * (0.50
-                + 0.54 * up * (1. - 0.40 * b(skills.climb))
-                + 0.75 * down * (1. - 0.40 * b(skills.descent))
-                + 0.25 * technical)
-            * (1. - l.leg_relief)
-            * long;
+        let depleted = (0.45 - reserve).max(0.);
+        let combined = 0.25 * q.thermal + 0.12 * q.gut + 0.3 * depleted;
+        let recover = recover / (1. + combined + 0.25 * q.cardio);
+        let air = air * (1. + combined);
+        // Fast, loaded descents add braking work even with a low oxygen cost.
+        let braking = if at.moving && !self.mods.swimming {
+            down * (r.speed_mps / 4.).clamp(0., 1.25)
+                * (0.36 + 0.12 * technical)
+                * (1. - 0.35 * b(skills.descent))
+                * (1. - l.leg_relief)
+        } else {
+            0.
+        };
+        let legs = braking
+            + f * (1. + combined + 0.20 * technical * q.mental)
+                * (0.50
+                    + 0.54 * up * (1. - 0.40 * b(skills.climb))
+                    + 0.40 * down * (1. - 0.40 * b(skills.descent))
+                    + 0.25 * technical)
+                * (1. - l.leg_relief)
+                * long;
         let arms = if self.mods.swimming {
             1.15 * f
         } else if l.using_poles {
@@ -318,7 +419,14 @@ impl Realiste {
             180.,
             420.,
         );
-        update(&mut q.thermal, stress, 900., 540.);
+        // Hot treadmill trials show a modest initial slowdown. Heat
+        // continues to accumulate over long runs. Keep cold kinetics.
+        let onset = if heat > 0. && state != ThermalState::Froid {
+            2100.
+        } else {
+            900.
+        };
+        update(&mut q.thermal, stress, onset, 540.);
     }
 }
 
@@ -341,6 +449,32 @@ mod tests {
         r.state = r.engine.start();
         r.profile = Some(p);
         r
+    }
+
+    #[test]
+    fn accumulated_heat_does_not_cause_a_step_at_the_comfort_boundary() {
+        let mut r = runner(false);
+        r.fatigue.thermal = 0.8;
+        let edge = r.engine.params.fc_chaleur.seuil_ressenti_c;
+        let mut stride = |temp| {
+            r.mods.apparent_c = Some(temp);
+            r.stride_delta(input(0.).at, false, Aptitudes::default())
+        };
+        let neutral = stride(edge);
+        let warm = stride(edge + 0.01);
+        let hot = stride(edge + 8.);
+        assert!(neutral > warm && neutral - warm < 0.001);
+        assert!(warm > hot && neutral - hot < 0.041);
+    }
+
+    #[test]
+    fn relative_wind_matches_air_tunnel_and_stays_bounded() {
+        let air = 21.5 / 3.6;
+        assert!((wind_cost(0., air, 1.) - 0.022).abs() < 1e-9);
+        assert!((wind_cost(0., air, -1.) + 0.031).abs() < 1e-9);
+        assert_eq!(wind_cost(3., 0., 1.), 0.);
+        assert_eq!(wind_cost(3., 50., 1.), 0.12);
+        assert_eq!(wind_cost(3., 50., -1.), -0.06);
     }
 
     #[test]
@@ -374,7 +508,11 @@ mod tests {
                     }
                     _ => panic!("missing scenario"),
                 }
-                let seconds = if key == "recovery" { 90 } else { 600 };
+                let seconds = match key {
+                    "recovery" => 90,
+                    "heat" => 900,
+                    _ => 600,
+                };
                 for _ in 0..seconds {
                     r.step(step);
                 }
@@ -401,7 +539,12 @@ mod tests {
                 levels.windows(2).all(|p| p[0].1 < p[1].1),
                 "{key}: {levels:?}"
             );
-            assert!(strong.1 > 1.05 * weak.1, "{key}: {levels:?}");
+            if key == "poles" {
+                assert!((1.01..1.04).contains(&(strong.1 / weak.1)));
+                assert!(strong.0 < weak.0 * 0.7);
+            } else {
+                assert!(strong.1 > 1.05 * weak.1, "{key}: {levels:?}");
+            }
             assert!(
                 weak.0 > neutral.0 && neutral.0 > strong.0,
                 "{key} load: {weak:?} {neutral:?} {strong:?}"
@@ -450,6 +593,23 @@ mod tests {
                 last = v;
             }
         }
+    }
+
+    #[test]
+    fn downhill_control_and_durability_depend_on_movement() {
+        let mut r = runner(false);
+        r.control.set_intensity(55);
+        let speed = |run: &Realiste, slope| run.speed(run.effort(false).0, input(slope).at);
+        let early = speed(&r, -0.08);
+        assert!(early > speed(&r, 0.) && early > speed(&r, -0.20));
+        r.state.elapsed_s = 16. * 3600.;
+        assert_eq!(speed(&r, -0.08), early);
+        r.state.moving_s = r.state.elapsed_s;
+        assert!(speed(&r, -0.08) < early);
+        r.state.drift_load_s = r.state.elapsed_s;
+        let late = r.step(input(0.)).readout;
+        assert!((0.05..=0.12 + 1e-10).contains(&late.drift));
+        assert!(late.hr_target < r.engine.athlete.hr_max);
     }
 
     #[test]
@@ -517,6 +677,31 @@ mod tests {
             boost: false,
             pos: [0.; 3],
             moved_m: 2.,
+        }
+    }
+
+    #[test]
+    fn steep_descent_limits_aerobic_demand_but_loads_the_legs() {
+        let trial = |level| {
+            let mut r = runner(false);
+            r.control.set_intensity(level);
+            let mut step = input(-0.2);
+            step.at.m_tech = 1.3;
+            for _ in 0..300 {
+                r.step(step);
+            }
+            let read = r.step(step).readout;
+            assert!(read.descent_capped && r.fatigue.legs > 0.05);
+            [
+                read.speed_mps,
+                read.vo2r,
+                read.hr,
+                r.state.souffle,
+                r.state.carbs_used_g,
+            ]
+        };
+        for (a, b) in trial(65).into_iter().zip(trial(100)) {
+            assert!((a - b).abs() < 1e-7, "{a} != {b}");
         }
     }
 

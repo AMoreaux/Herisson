@@ -424,6 +424,13 @@ pub fn sweat_factors_with(
     clothing: f64,
 ) -> SweatFactors {
     let gt = g_t(h, apparent_c.unwrap_or(s.ref_temp_c), s.ref_temp_c);
+    // Humidity increases apparent temperature even when sweat output
+    // levels off. Only soften the hot end of the population estimate.
+    let gt = if !s.measured && gt > 1.2 {
+        1.2 + 0.2 * ((gt - 1.2) / 0.2).tanh()
+    } else {
+        gt
+    };
     let gi = g_i(h, vo2r, s.ref_vo2r);
     let gv = h.g_v * clothing;
     SweatFactors {

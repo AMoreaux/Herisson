@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, trailView } from "./hud.js";
+import { elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
 
 test("the simulation timer keeps hours past midnight", () => {
   assert.equal(elapsed(65), "00:01:05");
@@ -118,4 +118,15 @@ test("Trail uses the compact HUD from the first frame until the end of the outin
   assert.equal(trailView({ready:true, time:0}), "ready");
   assert.equal(trailView({ready:false, time:0}), "race");
   assert.equal(trailView({paused:true, auto:true}), "race");
+});
+
+test("Trail only surfaces urgent reserves and clears them after recovery", () => {
+  const fine = { energy: 0.85, breath: 0.8, capacity: 2, water: 1.1 };
+  assert.equal(resourceWarning(fine), "");
+  assert.equal(resourceWarning({ ...fine, capacity: 0, water: 0 }), "");
+  assert.match(resourceWarning({ ...fine, breath: 0.3 }), /Réserve intense/);
+  assert.match(resourceWarning({ ...fine, energy: 0.25 }), /Énergie/);
+  assert.match(resourceWarning({ ...fine, water: 0.3 }), /Eau/);
+  assert.equal(resourceWarning({ ...fine, water: 0 }), "Plus d’eau");
+  assert.equal(resourceWarning(fine), "");
 });

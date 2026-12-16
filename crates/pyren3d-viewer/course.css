@@ -1281,3 +1281,81 @@ body:has(
 #course .rc-heading button[data-do="profile"]:hover {
   background: #ffffff1a;
 }
+#course .rc-calibration {
+  color: var(--dim);
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+#course .rc-calibration summary,
+#course .rc-calibration a {
+  color: #ffba90;
+  cursor: pointer;
+}
+#course .rc-calibration button {
+  border: 1px solid #536474;
+  border-radius: 8px;
+  color: #f0f4f8;
+  padding: 5px 9px;
+  margin: 4px 4px 4px 0;
+}
+#course .rc-calibration [data-do="apply-history"] {
+  background: #ff893e;
+  color: #111922;
+  font-weight: 700;
+}
+#course .rc-personal {
+  padding: 8px 12px;
+  background: #182531;
+  border-radius: 10px;
+}
+#course .rc-personal > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+#course .rc-personal b { color: #eff5fa; }
+#course .rc-personal button { flex-shrink: 0; margin-right: 0; }
+#course .rc-personal [data-do="clear-history"] {
+  border: 0;
+  background: none;
+  color: var(--dim);
+  text-decoration: underline;
+  padding: 0;
+}
+
+#course .rc-personal .rc-factors {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+#course .rc-factors label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+#course .rc-factors input { accent-color: #ff893e; }
+
+body[data-habillage="cretes"] #course {
+  --accent: #ff9163;
+  --ink: #132635;
+  --raised: #20394a;
+  --line: #395060;
+  --text: #fff3da;
+}
+#course .rc-actions .rc-prepare {
+  padding: 0 12px;
+  gap: 6px;
+}
+.atlas-departure {
+  position: fixed;
+  z-index: 999;
+  pointer-events: none;
+  animation: atlas-departure 600ms ease-in-out forwards;
+}
+@keyframes atlas-departure {
+  to { transform: translate(var(--dx), var(--dy)) scale(2.4); opacity: 0; }
+}

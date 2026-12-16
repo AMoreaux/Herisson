@@ -288,22 +288,41 @@
 }
 
 .pf-zones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 0 10px;
+  margin: 8px 0 12px;
 }
-
 .pf-z {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.07);
-  font-size: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-
-.pf-z2 {
-  background: rgba(95, 212, 230, 0.18);
+.pf-z b {
+  white-space: nowrap;
+}
+.pf-z span {
+  border-left: 3px solid #9caec0;
+  padding-left: 7px;
+}
+.pf-z1 span { border-color: #89c9ff; }
+.pf-z2 span { border-color: #70dfab; }
+.pf-z3 span { border-color: #ffc966; }
+.pf-z4 span { border-color: #ff9554; }
+.pf-z5 span { border-color: #ff727e; }
+.pf-zone-fields {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 11px;
+}
+.pf-zone-fields input {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  padding: 0 4px;
 }
 
 .pf-src {
@@ -566,6 +585,7 @@
 .ath-zone {
   --tone: #88beea;
 }
+.ath-zone[data-zone="0"] { --tone: #9caec0; }
 .ath-zone:nth-last-child(4) {
   --tone: #75d7b1;
 }

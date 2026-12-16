@@ -35,7 +35,7 @@ manual or « Prête » runs at ×1, during an autoplay it keeps ×m).
   card: « Annuler la destination », « Retirer cette étape »), track, trail
   (the pin is hooked onto the way), terrain, sky (« Hors de la zone
   couverte »).
-- **Route**: a runner or pin within 8 m of a trail (US-22) is snapped to the
+- **Route**: a runner or pin within 8 m of a trail is snapped to the
   nearest graph point (25 m pieces). Off trail: draped line every 1 m to the
   nearest point of the 8 nearest edges within 1 km (`candidats`,
   `rayon_hors_sentier_m`) plus the direct line when both ends are off trail

@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import {
   records,
   lapSummary,
+  observation,
   suggestions,
   collect,
   reader,
   parseResponse,
 } from "../../supabase/functions/_shared/coros/data.js";
 import { register } from "./coros-client.js";
+import { activityValues, selectActivityRow } from "./coros.js";
 
 const sport = (id, type = 102, duration = "2:35:10") =>
   "1. Trail Run\n   Duration: " +
@@ -111,4 +113,60 @@ test("refuse unexpected issuers and writes before transmitting any credentials",
     /non autorisée/,
   );
   assert.equal(mock.mock.callCount(), 1);
+});
+
+test("COROS imports eight values and keeps observed peaks out of the profile", async () => {
+  const sample = lapSummary(lapData);
+  const rows = suggestions({
+    user: "Weight: 68.5 kg\nBirthday: 1996-02-01 (Age: 30)",
+    fitness: "VO2max: 51\nThreshold Pace: 4:12 /km",
+    rest: "2026-10-12: 55 bpm",
+    laps: [sample, sample, sample],
+    runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
+  });
+  assert.equal(rows.length, 9);
+  const result = activityValues({ rows }, "coros");
+  assert.equal(result.peak, 177);
+  assert.equal(result.rows.length, 8);
+  assert.equal(get(result.rows, "hrmax"), undefined);
+  assert.equal(get(activityValues({ rows }, "strava").rows, "hrmax"), 177);
+  for (const row of result.rows) {
+    for (const old of ["", "3"]) {
+      const field = { ...row };
+      selectActivityRow(field, old, "coros", null);
+      assert.equal(field.selected, true, field.key);
+    }
+  }
+});
+
+test("saved choices, unchecked values and edits take precedence over COROS defaults", async () => {
+  for (const fields of [[], ["mass"]]) {
+    const row = { key: "hrmax", estimate: true };
+    selectActivityRow(row, "183", "coros", fields);
+    assert.equal(row.selected, false);
+  }
+  const row = { key: "climb", estimate: true };
+  selectActivityRow(row, "3", "coros", ["climb"]);
+  assert.equal(row.selected, true);
+  row.selected = false;
+  selectActivityRow(row, "3", "coros", null);
+  assert.equal(row.selected, false);
+  row.selected = true;
+  selectActivityRow(row, "4", "coros", null);
+  assert.equal(row.selected, false);
+  const strava = { key: "climb", estimate: true };
+  selectActivityRow(strava, "3", "strava", null);
+  assert.equal(strava.selected, false);
+});
+
+test("one rounded observation per grade, no location or identifier", () => {
+  const l = { ...lap, time: 400, distance: 100000, avgPace: 400, labelId: id, lat: 1 };
+  const entry = { lapGroups: [{ laps: [l, l, { ...l, distance: 1000 },
+    { ...l, time: 800, avgPace: 800, totalDescent: 156 },
+    { ...l, elevGain: 0, totalDescent: 110 }] }] };
+  assert.deepEqual(observation(entry), {
+    climb: { grade: 0.15, speed: 2.5, hr: 151 },
+    descent: { grade: -0.11, speed: 2.5, hr: 151 },
+  });
+  assert.deepEqual(observation(lapData), {});
 });

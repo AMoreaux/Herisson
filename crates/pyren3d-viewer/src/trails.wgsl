@@ -92,7 +92,7 @@ fn trail_vertex(in: TrailIn, extra_px: f32, color: vec4<f32>, solid: bool) -> Tr
     out.world = select(in.a, in.b, at_b);
     out.pattern = vec3<f32>(u * p.w, side * half_w * p.w, p.w);
     out.dash = vec4<f32>(in.style.y * dpr, in.style.z * dpr, line_half, 0.5 * extra_px * dpr);
-    out.kind = select(in.style.w, 0.0, solid);
+    out.kind = select(in.style.w, 0.0, solid && in.style.w >= 0.0);
     return out;
 }
 
@@ -134,6 +134,17 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
                 discard;
             }
         }
+    }
+    if cretes() && frame.lake.w > 1.5 {
+        let dist = distance(in.world.xz,frame.swimmer.xy);
+        let light = 0.44*frame.atmosphere.x + frame.sun_light.r*max(frame.sun_dir.y,0.0);
+        let ink = ridge_haze(ridge_path(in.world.y,light),dist);
+        if in.kind < 0.0 {
+            let fade = smoothstep(56.0,85.0,dist);
+            let visible = (1.0-fog_amount(in.world))*(1.0-smoothstep(200.0,900.0,dist));
+            return vec4<f32>(ink, in.color.a*fade*visible);
+        }
+        return vec4<f32>(ink,in.color.a*0.08*smoothstep(5.0,15.0,dist)*(1.0-smoothstep(80.0,250.0,dist)));
     }
     // A share of the terrain's height fog, like the GPX ribbons.
     let fog = fog_amount(in.world) * 0.55;

@@ -222,7 +222,8 @@ fn slope_break_moves_the_hr_transiently() {
     let r = e.instant(&s, Effort { vo2r: 0.65 }, at(0.5, true), &m);
     assert!((r.hr_target - 149.0).abs() < 1e-9, "capped at +8");
     let r = e.instant(&s, Effort { vo2r: 0.65 }, at(-0.15, true), &m);
-    assert!((r.hr_target - 133.5).abs() < 1e-9);
+    assert!(r.descent_capped && r.hr_model < 141.);
+    assert!((r.hr_target - (r.hr_model - 7.5)).abs() < 1e-9);
     // The displayed HR rises a few bpm, then comes back.
     let mut peak = 0.0f64;
     for _ in 0..600 {
@@ -312,7 +313,13 @@ fn sweat_at_0_c_is_small() {
         );
     }
     let hot = sweat_factors(h, &sp, Some(30.0), 0.65);
-    assert!((hot.rate_l_h - 1.45).abs() < 1e-12);
+    assert!((1.35..1.40).contains(&hot.rate_l_h));
+    let measured = SweatProfile {
+        measured: true,
+        ..sp
+    };
+    let hot_measured = sweat_factors(h, &measured, Some(30.), 0.65);
+    assert!((hot_measured.rate_l_h - 1.45).abs() < 1e-12);
 }
 
 fn one_litre() -> Contenant {

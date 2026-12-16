@@ -13,19 +13,12 @@
 //! (hypothesis built on the published landmarks, Jeukendrup 2014; Thomas,
 //! Erdman and Burke 2016, ACSM); the rest waits in the gut (« Digestion
 //! chargée » above `seuil_digestion_g`, [`Fuel::digestion_loaded`]):
-//! * 60 g/h (`plafond_glucose_g_h`) in total for glucose-only portions, and
-//!   for every portion before the threshold;
-//! * 90 g/h (`plafond_multi_g_h`) in total once the session lasted 2,5 h
-//!   (`seuil_multi_h`), the extra 30 g/h only from glucose + fructose.
+//! * 60 g/h for glucose-only portions, 90 g/h total with glucose + fructose.
+//!   The planning threshold does not delay absorption of mixed portions.
 //!
-//! The rate absorbed this frame is [`super::model::Modifiers::carb_intake_g_per_h`],
-//! spared 1 for 1 by the US-25 step, **at most up to the carbohydrate use of
-//! the moment** (`(used − spared).max(0)` in `Engine::advance`): the
-//! glycogen never rises and never exceeds G₀, standing still included.
-//! Documented limit: a single reservoir, 1 for 1, whereas exogenous intake
-//! mostly spares liver glycogen in reality. Without intake the step is the
-//! US-25 one, bit for bit; a deficit empties the stock faster (the only
-//! « bonk » mechanism here).
+//! Absorption feeds the engine's post-absorption pool. Only the share
+//! oxidized on this step offsets carbohydrate demand. Glycogen never rises.
+//! The simulation does not distinguish muscle from liver glycogen.
 //!
 //! Conservation: `eaten = absorbed + pending` (grams in the pool).
 //!
@@ -836,7 +829,6 @@ impl Fuel {
             self.rate_g_h = 0.0;
             return 0.0;
         }
-        let multi_ok = t0 >= a.seuil_multi_h * 3_600.0;
         // Passe réalisme: what each portion has passed by the end of the
         // step (closed form).
         for p in &mut self.pool {
@@ -844,7 +836,7 @@ impl Fuel {
             p.passed_g = p.passed_g.max(p.g * share).min(p.g);
         }
         let any_multi = self.pool.iter().any(|p| p.multi && p.ready_g() > 0.0);
-        let cap = if multi_ok && any_multi {
+        let cap = if any_multi {
             a.plafond_multi_g_h
         } else {
             a.plafond_glucose_g_h
@@ -857,7 +849,7 @@ impl Fuel {
             if ready <= 0.0 || total <= 0.0 {
                 continue;
             }
-            let fast = p.multi && multi_ok;
+            let fast = p.multi;
             let own = if fast {
                 a.plafond_multi_g_h
             } else {
@@ -1246,14 +1238,14 @@ mod tests {
     }
 
     #[test]
-    fn ninety_only_glucose_fructose_after_2_5_h() {
-        // Before the threshold, glucose + fructose stays at 60.
+    fn mixed_portions_can_exceed_glucose_cap_before_two_hours() {
+        // Stomach transit still limits early availability.
         let mut f = Fuel::default();
         for _ in 0..8 {
             f.eat_grams(a(), 25.0, CarbKind::GlucoseFructose);
         }
         let early = run(&mut f, 1_800);
-        assert!((early - 60.0).abs() < 1e-9);
+        assert!((early - 90.0).abs() < 1e-9);
         // After 2,5 h: 90 g/h with glucose + fructose, 60 with glucose.
         let mut multi = Fuel {
             clock_s: 2.5 * 3_600.0,

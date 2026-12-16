@@ -15,6 +15,44 @@ pub fn key_toggles_trail(
     code == "KeyR" && !repeat && !ctrl && !meta && !alt && !in_text
 }
 
+/// Horizontal arrows turn the view at a fixed angular speed. The letter
+/// keys remain available for sideways movement relative to that view.
+#[derive(Default)]
+pub struct Steering {
+    // Don't start turning mid-press when the runner passes a junction.
+    branch_arrow: i8,
+}
+
+impl Steering {
+    pub fn read<'a>(
+        &mut self,
+        codes: impl Iterator<Item = &'a str>,
+        fork: bool,
+        dt: f64,
+    ) -> (super::speed::RunKeys, f64) {
+        let (mut left, mut right) = (false, false);
+        let mut keys = super::speed::RunKeys::from_codes(codes.filter(|code| {
+            match *code {
+                "ArrowLeft" => left = true,
+                "ArrowRight" => right = true,
+                _ => return true,
+            }
+            false
+        }));
+        let turn = i8::from(right) - i8::from(left);
+        if turn != 0 && keys.axes().1 > 0. && (fork || self.branch_arrow == turn) {
+            if self.branch_arrow != turn {
+                keys.left = left;
+                keys.right = right;
+            }
+            self.branch_arrow = turn;
+            return (keys, 0.);
+        }
+        self.branch_arrow = 0;
+        (keys, f64::from(turn) * 110. * dt)
+    }
+}
+
 /// Sub-mode of the Trail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubMode {
@@ -192,6 +230,42 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arrows_turn_in_place_without_drift_and_letters_strafe() {
+        let mut steering = Steering::default();
+        for hz in [30, 60, 120] {
+            let dt = 1. / f64::from(hz);
+            let mut rotation = 0.;
+            for _ in 0..4 * hz {
+                let (keys, yaw) = steering.read(["ArrowRight"].into_iter(), false, dt);
+                assert_eq!(keys.axes(), (0., 0.));
+                rotation += yaw;
+            }
+            assert!((rotation - 440.).abs() < 1e-8);
+            let (keys, yaw) = steering.read(["KeyW", "KeyD"].into_iter(), false, dt);
+            assert_eq!(keys.axes(), (1., 1.));
+            assert_eq!(yaw, 0.);
+            let (_, yaw) = steering.read(["ArrowLeft", "ArrowRight"].into_iter(), false, dt);
+            assert_eq!(yaw, 0.);
+        }
+    }
+
+    #[test]
+    fn holding_an_arrow_past_a_fork_does_not_start_a_turn() {
+        let mut steering = Steering::default();
+        let held = ["ArrowUp", "ArrowLeft"];
+        let (keys, yaw) = steering.read(held.into_iter(), true, 0.01);
+        assert!(keys.forward && keys.left);
+        assert_eq!(yaw, 0.);
+        let (keys, yaw) = steering.read(held.into_iter(), false, 0.01);
+        assert!(keys.forward && !keys.left);
+        assert_eq!(yaw, 0.);
+        steering.read(["ArrowUp"].into_iter(), false, 0.01);
+        let (keys, yaw) = steering.read(held.into_iter(), false, 0.01);
+        assert!(keys.forward && !keys.left);
+        assert!(yaw < 0.);
+    }
 
     #[test]
     fn r_toggles_only_plain_and_outside_inputs() {

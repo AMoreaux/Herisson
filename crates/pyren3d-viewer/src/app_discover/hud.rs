@@ -22,7 +22,7 @@ impl App {
             return Ok(json!({
                 "discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
                 "alt":alt, "velocity":self.trail.speed,
-                "weather":weather, "scene":self.scene_unix_ms()/1000., "swimming":self.trail.free.swimming
+                "weather":weather, "scene":self.scene_unix_ms()/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             }));
         }
         if cmd == "eta-clear" {
@@ -77,15 +77,17 @@ impl App {
                 .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
                 let route = run.route.as_ref();
                 let load = q.map_or(0., |p| effort(run, p.hr));
-                let actual = run.rt.engine.zones.zone(load + 1e-9);
+                let engine = &run.rt.engine;
+                let hr = q.map_or(engine.athlete.hr_rest, |p| p.hr);
+                let actual = engine.cardiac_zone(hr);
                 Ok(json!({
-                    "ready":ready,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":run.rt.engine.zones.bounds,"events":run.events.len(),
+                    "ready":ready,"fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "asking":run.setup.gestion==Gestion::Ask,"speed":self.sortie.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),
                     "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":q.map_or(alt,|p|p.h),
                     "slope":q.map_or(0.,|p|p.slope),"velocity":if self.trail.free.swimming {self.trail.speed} else {q.map_or(0.,|p|p.speed_mps)},
-                    "hr":q.map_or(run.rt.engine.athlete.hr_rest,|p|p.hr),"actual":actual,"weather":conditions,
+                    "hr":hr,"actual":actual,"weather":conditions,
                     "energy":q.map_or(1.,|p|p.glycogen_frac),"breath":run.rt.state.souffle,
                     "water":water.map_or(0.,|w|w.water_left_l()),"capacity":water.map_or(0.,|w|w.capacity_l()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
@@ -303,16 +305,19 @@ fn explain(run: &Sortie) -> Value {
         Limit::LowReserve => "Réserves basses",
         Limit::Dehydration => "Déficit hydrique",
     });
-    let heat = r.thermal_hr_bpm.min(a.hr_max - steady);
+    let heat = r.thermal_hr_bpm.min(a.hr_max - steady - r.exercise_hr_bpm);
     json!({
         "load":load,"fatigue":rt.fatigue,"hr":r.hr,"effort":effort(run,r.hr),
         "rest":a.hr_rest,"max":a.hr_max,"limit":limit,
         "cap":r.vo2r-load.demand().vo2r,
         "drift":(steady-r.hr_model)/reserve,
+        "exercise":r.exercise_hr_bpm/reserve,
         "heat":heat/reserve,
-        "transition":(r.hr_target-steady-heat)/reserve,
+        "personal":r.personal_hr_bpm/reserve,
+        "transition":(r.hr_target-steady-r.exercise_hr_bpm-heat-r.personal_hr_bpm)/reserve,
         "lag":(r.hr-r.hr_target)/reserve,
         "speed":run.samples.last().map_or(r.speed_mps,|s|s.speed_mps)*3.6,
+        "metabolic":r.vo2r,"sustainable":r.sustainable,
         "capped":r.descent_capped,"axe":rt.gear.as_ref().is_some_and(|g|g.equip.piolet),
         "ecc":r.muscle_fatigue,"penalty":r.economy_penalty,
         "swimming":rt.mods.swimming,"hands":rt.hands_required,

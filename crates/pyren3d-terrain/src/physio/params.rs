@@ -157,8 +157,6 @@ pub struct Souffle {
     pub drain_above_vo2r: f64,
     /// Time to empty at 100 % VO2R at sea level, s.
     pub full_effort_s: f64,
-    /// Relative reduction of that time per 1 000 m.
-    pub reduction_per_1000_m: f64,
     /// Once empty, the gauge must refill to this share before the
     /// intensity is free again.
     pub release_at: f64,
@@ -172,10 +170,11 @@ pub struct Souffle {
 pub struct Alimentation {
     /// A portion becomes available this long after it is eaten, s.
     pub delai_absorption_s: f64,
-    /// Availability cap, g/h (glucose, or any portion before the threshold).
+    /// Availability cap, g/h (glucose only).
     pub plafond_glucose_g_h: f64,
-    /// Cap with glucose + fructose once the session lasted `seuil_multi_h`.
+    /// Cap with glucose + fructose.
     pub plafond_multi_g_h: f64,
+    /// Threshold for planning intake only.
     pub seuil_multi_h: f64,
     /// Published landmark shown in the Sac, g/h `[min, max]`.
     pub repere_g_h: [f64; 2],
@@ -611,7 +610,6 @@ mod tests {
         assert_eq!((p.drift.delay_s, p.drift.per_100_min), (900.0, 0.05));
         assert_eq!(p.souffle.drain_above_vo2r, 0.85);
         assert_eq!(p.souffle.full_effort_s, 360.0);
-        assert_eq!(p.souffle.reduction_per_1000_m, 0.145);
         assert_eq!(p.souffle.release_at, 0.3);
         assert_eq!(p.recovery_s, 60.0);
         assert!((p.reference_intensity() - 0.65).abs() < 1e-12);

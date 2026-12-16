@@ -180,11 +180,10 @@ fn discovery_z2_matches_one_second_autoplay() {
         let segments = vec![segment; km * 40];
         let parts = [vec![[0., 0.], [km as f64 * 1000., 0.]]];
         let profile = profile_of(&parts, &|_, _| Some(1500.), false);
-        for vo2 in [false, true] {
-            let engine = Engine {
-                target_vo2: vo2,
-                ..Engine::new(athlete())
-            };
+        for vo2 in [45., 60.] {
+            let mut runner = athlete();
+            runner.vo2max = vo2;
+            let engine = Engine::new(runner);
             let est = estimate(&engine, &segments, &Modifiers::default()).moving_s;
             let mut s = Sortie::new(
                 Realiste::new(engine),
@@ -681,6 +680,7 @@ fn meta(hr: bool) -> GhostMeta {
             modified_unix_s: None,
         },
         weather: GhostWeather::Scenario("Beau froid".into()),
+        initial_intensity: None,
         zone: 2,
         alerts: vec![],
         model_rev: Params::revision().to_string(),
@@ -957,7 +957,7 @@ fn digestion_loaded_is_a_light_event() {
     let f = &s.rt.fuel;
     assert!((f.eaten_g - (f.absorbed_g + f.pending_g())).abs() < 1e-6);
     assert!(
-        f.absorbed_g > 45.0 && f.absorbed_g < 60.0,
+        f.absorbed_g > 75.0 && f.absorbed_g < a.plafond_multi_g_h,
         "{}",
         f.absorbed_g
     );
@@ -1026,8 +1026,7 @@ fn decision_shows_escaped_food_name_and_real_stock() {
     assert!(panel.contains("&lt;gel&gt;") && !panel.contains("<gel>"));
     assert!(panel.contains("200 g") && panel.contains("1,00 L"));
     assert!(panel.contains("bpm"));
-    s.rt.engine.target_vo2 = true;
-    assert!(super::ui::effort_bounds(&s, 4).contains("VO₂R"));
+    assert!(super::ui::effort_bounds(&s, 4).contains("bpm"));
 }
 
 #[test]
@@ -1146,4 +1145,48 @@ fn same_runner_on_a_sustained_climb_at_three_levels() {
     let spread = f64::from(weak.0 - strong.0) / f64::from(weak.0);
     assert!((0.12..=0.20).contains(&spread), "{spread}");
     assert!(weak.1 > neutral.1 && neutral.1 > strong.1);
+}
+
+#[test]
+fn debrief_uses_every_second_and_keeps_stops_out_of_climb_speed() {
+    let mut runner = rt(&full_sac());
+    runner.control.set_intensity(80);
+    let mut s = Sortie::new(runner, None, setup(Gestion::Auto, Some(40.)));
+    s.start(false, [0., 0., 1500.]);
+    for t in 1..=600 {
+        if t == 301 {
+            s.rt.control.set_intensity(50);
+        }
+        let d = f64::from(t.min(300));
+        s.step(manual(
+            [d, 0., 1500. + d * 0.2],
+            if t <= 300 { 1. } else { 0. },
+        ));
+    }
+    let b = build(&s, &BilanContext::default()).unwrap();
+    let a = b.analysis.as_ref().unwrap();
+    assert_eq!(a.initial, Some(80));
+    assert_eq!(a.mean.unwrap()[0], 80.);
+    assert_eq!(
+        a.stops.iter().sum::<u32>(),
+        b.totals.total_s - b.totals.moving_s
+    );
+    assert_eq!(a.curves.len(), b.series.len());
+    assert_eq!(a.curves.last().unwrap()[0], 50);
+    assert_eq!(a.climbs.len(), 1);
+    assert_eq!(a.climbs[0].moving_s, 300);
+    assert_eq!(a.climbs[0].gain_m, 60.);
+    assert_eq!(
+        b.totals.hr_avg,
+        Some(s.samples.iter().map(|q| q.hr).sum::<f64>() / 600.)
+    );
+    assert!(a.used_g > 0. && a.absorbed_g <= b.nutrition.eaten_g);
+    let restored = StoredBilan::from_json(&b.to_json()).unwrap();
+    assert_eq!(restored.analysis.unwrap().curves, a.curves);
+    let mut old = serde_json::to_value(&b).unwrap();
+    old.as_object_mut().unwrap().remove("analysis");
+    assert!(StoredBilan::from_json(&old.to_string())
+        .unwrap()
+        .analysis
+        .is_none());
 }

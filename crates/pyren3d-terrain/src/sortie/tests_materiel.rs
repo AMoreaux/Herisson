@@ -181,6 +181,7 @@ fn chausser_120_s_and_dechausser_60_s_standing_by_hand() {
     }
     let after = totals(&s.samples, 0.0, 0.0);
     assert_eq!(k, 120);
+    assert_eq!(s.trace.stops[0], 120);
     assert_eq!(after.total_s - before.total_s, 120, "in the total time");
     assert_eq!(after.moving_s, before.moving_s, "not in the moving time");
     assert!(s.equip().crampons);
@@ -374,6 +375,7 @@ fn meta(partial: bool) -> GhostMeta {
             modified_unix_s: None,
         },
         weather: GhostWeather::Aucune,
+        initial_intensity: None,
         zone: 2,
         alerts: vec![],
         model_rev: Params::revision().to_string(),

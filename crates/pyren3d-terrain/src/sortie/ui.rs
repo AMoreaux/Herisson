@@ -192,9 +192,6 @@ pub fn effort_bounds(s: &super::sim::Sortie, zone: u8) -> String {
     let a = &engine.athlete;
     let b = &engine.zones.bounds;
     let z = zone.clamp(1, 5) as usize;
-    if engine.target_vo2 {
-        return format!("{:.0}–{:.0} % VO₂R", 100. * b[z - 1], 100. * b[z]);
-    }
     let hr = |v: f64| a.hr_rest + v * (a.hr_max - a.hr_rest);
     format!("{:.0}–{:.0} bpm", hr(b[z - 1]), hr(b[z]))
 }
@@ -407,7 +404,12 @@ fn chart(b: &StoredBilan, axis: Axis) -> String {
         Axis::Time => hms(x_max as u32),
     };
     format!(
-        r#"<div class="so-chart"><div class="so-chart-h"><span class="so-k">Altitude, FC et énergie</span><span class="so-legend"><i class="l-alt"></i>Altitude {lo:.0}–{hi:.0}&#8239;m <i class="l-hr"></i>FC {rlo:.0}–{rhi:.0} <i class="l-en"></i>Énergie</span><span class="so-axis" role="group" aria-label="Axe"><button type="button" data-so="axis" data-v="distance" aria-pressed="{d}">Distance</button><button type="button" data-so="axis" data-v="temps" aria-pressed="{t}">Temps</button></span></div><svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="so-svg" role="img" aria-label="Altitude, FC et énergie selon la {ax}"><path class="so-alt" d="{alt}"/>{marks}<path class="so-hr" d="{hr}"/><path class="so-en" d="{en}"/></svg><div class="so-chart-f"><span>0</span><span>{end}</span></div></div>"#,
+        r#"<div class="so-chart" data-series="{series}" data-curves="{curves}" data-events="{events}"><div class="so-chart-h"><span class="so-k">Altitude, FC et énergie</span><span class="so-legend"><i class="l-alt"></i>Altitude {lo:.0}–{hi:.0}&#8239;m <i class="l-hr"></i>FC {rlo:.0}–{rhi:.0} <i class="l-en"></i>Énergie</span><span class="so-axis" role="group" aria-label="Axe"><button type="button" data-so="axis" data-v="distance" aria-pressed="{d}">Distance</button><button type="button" data-so="axis" data-v="temps" aria-pressed="{t}">Temps</button></span></div><svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="so-svg" role="img" aria-label="Altitude, FC et énergie selon la {ax}"><path class="so-alt" d="{alt}"/>{marks}<path class="so-hr" d="{hr}"/><path class="so-en" d="{en}"/></svg><div class="so-chart-f"><span>0</span><span>{end}</span></div></div>"#,
+        series = esc(&serde_json::to_string(s).unwrap_or_default()),
+        curves = esc(
+            &serde_json::to_string(&b.analysis.as_ref().map(|a| &a.curves)).unwrap_or_default()
+        ),
+        events = esc(&serde_json::to_string(&b.events).unwrap_or_default()),
         lo = h_lo,
         hi = h_hi,
         rlo = r_lo,
@@ -490,6 +492,158 @@ pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
     )
 }
 
+fn brief_time(seconds: u32) -> String {
+    if seconds < 60 {
+        format!("{seconds} s")
+    } else {
+        duration(f64::from(seconds))
+    }
+}
+
+fn debrief(b: &StoredBilan) -> String {
+    let Some(a) = &b.analysis else {
+        return String::new();
+    };
+    let t = &b.totals;
+    let n = &b.nutrition;
+    let energy = 100. * n.glycogen_end_g / n.glycogen_start_g.max(1.);
+    let z5 = 100. * f64::from(t.zone_s[5]) / f64::from(t.total_s.max(1));
+    let mut highlights = Vec::new();
+    if let Some(reason) = &a.blocked {
+        highlights.push(format!(
+            "<span class='db-stop'>Passage bloqué · {}</span>",
+            esc(reason)
+        ));
+    }
+    if z5 >= 1. {
+        highlights.push(format!("<span>{z5:.0} % du temps en Z5</span>"));
+    }
+    if let Some(th) = b.thermal.filter(|v| v.froid_s >= 1.) {
+        highlights.push(format!(
+            "<span>{} de froid</span>",
+            brief_time(th.froid_s.round() as u32)
+        ));
+    }
+    if b.souffle_empties > 0 {
+        highlights.push(format!(
+            "<span>Réserve intense épuisée ×{}</span>",
+            b.souffle_empties
+        ));
+    }
+    highlights.push(format!(
+        "<span class='{}'>{energy:.0} % de glycogène restant (estimé)</span>",
+        if energy > 25. { "db-ok" } else { "db-stop" }
+    ));
+    let advice = if a.blocked.is_some() {
+        "Vérifie le matériel requis sur ce passage avant de repartir."
+    } else if b.souffle_empties > 0 {
+        "Pour retrouver de la réserve, baisse l’intensité après les passages exigeants."
+    } else if n.low_s > 0 {
+        "Compare les apports prévus et absorbés avant de revoir ton ravitaillement."
+    } else if z5 >= 30. {
+        "Essaie un départ plus progressif pour limiter le temps passé en Z5."
+    } else {
+        ""
+    };
+    format!(
+        "<section class='db-brief' aria-label='Débriefing'><div>{}</div>{advice}</section>",
+        highlights.join("")
+    )
+}
+
+fn strategy(b: &StoredBilan) -> String {
+    use super::analysis::CAUSES;
+    let Some(a) = &b.analysis else {
+        return String::new();
+    };
+    let n = &b.nutrition;
+    let mut rows = String::new();
+    let mut row = |label: &str, plan: String, actual: String| {
+        rows.push_str(&format!(
+            "<tr><th scope='row'>{label}</th><td>{plan}</td><td>{actual}</td></tr>"
+        ))
+    };
+    if let Some(initial) = a.initial {
+        row(
+            "Intensité",
+            format!("{initial} % au départ"),
+            a.mean.map_or("Aucun déplacement".into(), |[i, e]| {
+                format!("{i:.0} % demandés · {e:.0} % d’effort")
+            }),
+        );
+    }
+    row(
+        "Glucides",
+        a.plan_g_h
+            .map_or("Sans objectif".into(), |g| format!("{g:.0} g/h")),
+        format!("{:.0} g/h ingérés", n.rate_g_h),
+    );
+    if let Some(time) = a.forecast_s {
+        row(
+            "Temps total",
+            hms(time),
+            if a.completed {
+                hms(b.totals.total_s)
+            } else {
+                "Arrivée non atteinte".into()
+            },
+        );
+        if a.completed {
+            if let Some(e) = a.forecast_energy {
+                row(
+                    "Glycogène à l’arrivée",
+                    format!("{e:.0} %"),
+                    format!(
+                        "{:.0} %",
+                        100. * n.glycogen_end_g / n.glycogen_start_g.max(1.)
+                    ),
+                );
+            }
+        }
+    }
+    let mut stops = String::new();
+    for (cause, seconds) in CAUSES.iter().zip(a.stops) {
+        if seconds > 0 {
+            stops.push_str(&format!(
+                "<li><span>{cause}</span><b>{}</b></li>",
+                hms(seconds)
+            ));
+        }
+    }
+    if stops.is_empty() {
+        stops.push_str("<li>Aucun arrêt enregistré</li>");
+    }
+    let mut climbs = String::new();
+    for climb in &a.climbs {
+        let vam = climb.gain_m * 3600. / f64::from(climb.moving_s.max(1));
+        climbs.push_str(&format!(
+            "<li><span>{} à {} · +{:.0} m</span><b>{vam:.0} m/h</b></li>",
+            km(climb.start_m),
+            km(climb.end_m),
+            climb.gain_m
+        ));
+    }
+    if climbs.is_empty() {
+        climbs.push_str("<li>Aucune montée de 30 m ou plus</li>");
+    }
+    let detail = a
+        .dietary_used_g
+        .map(|g| format!(" dont {g:.0} g issus des apports"))
+        .unwrap_or_default();
+    format!(
+        r#"<section class="db-plan"><table><thead><tr><th>Stratégie</th><th>Prévu</th><th>Réalisé</th></tr></thead><tbody>{rows}</tbody></table>
+        <p>Intensité et effort moyens en mouvement · Effort mesuré en % de réserve cardiaque</p>
+        <div class="db-carbs">Glucides <b>{:.0} g ingérés</b> <b>{:.0} g absorbés</b> <b>{:.0} g consommés</b>{detail}</div>
+        </section><details class="db-more"><summary>Arrêts et montées · {} d’arrêt</summary>
+        <div class="so-cols"><div>Temps par cause, hors pauses du jeu<ul>{stops}</ul></div>
+        <div>Vitesse ascensionnelle en mouvement<ul>{climbs}</ul></div></div></details>"#,
+        n.eaten_g,
+        a.absorbed_g,
+        a.used_g,
+        hms(a.stops.iter().sum())
+    )
+}
+
 pub fn bilan_markup(
     b: &StoredBilan,
     candidates: &[Candidate<'_>],
@@ -504,18 +658,21 @@ pub fn bilan_markup(
     let modes: Vec<String> = b
         .modes
         .iter()
-        .map(|(m, s)| format!("{} {}", esc(m), duration(f64::from(*s))))
+        .filter(|(_, s)| *s > 0)
+        .map(|(m, s)| format!("{} {}", esc(m), brief_time(*s)))
         .collect();
     let state = if b.interrupted {
         "Interrompue"
-    } else if b.shortened_m.is_some() {
+    } else if b.shortened_m.is_some() || b.analysis.as_ref().is_some_and(|a| a.blocked.is_some()) {
         "Sortie écourtée"
     } else {
         "Terminée"
     };
     let partial = if b.partial { " · Partielle" } else { "" };
+    let debrief = debrief(b);
+    let strategy = strategy(b);
     let head = format!(
-        r#"<header class="so-bh"><div><p class="so-bt" id="so-bt">{name}</p><p class="so-bsub">{date} · départ de la scène {h}:{mi:02} · <span class="so-state" data-state="{sk}">{state}</span>{partial} · {modes} · durée réelle jouée {real}</p></div><button type="button" class="so-close" data-so="close-bilan" aria-label="Fermer le bilan">×</button></header>"#,
+        r#"<header class="so-bh"><div><p class="so-bt" id="so-bt">{name}</p><p class="so-bsub">{date} · départ de la scène {h}:{mi:02} · <span class="so-state" data-state="{sk}">{state}</span>{partial}</p></div><button type="button" class="so-close" data-so="close-bilan" aria-label="Fermer le bilan">×</button></header>"#,
         name = esc(&name),
         date = date_fr(start),
         h = c.h,
@@ -525,12 +682,6 @@ pub fn bilan_markup(
         } else {
             "terminee"
         },
-        modes = if modes.is_empty() {
-            "—".to_string()
-        } else {
-            modes.join(", ")
-        },
-        real = duration(b.real_played_s),
     );
     let hr = match (t.hr_avg, t.hr_max) {
         (Some(a), Some(m)) => (format!("{a:.0}&#8239;bpm"), format!("max {m:.0}&#8239;bpm")),
@@ -753,12 +904,20 @@ pub fn bilan_markup(
     } else {
         String::new()
     };
+    let validation = if export == Export::Ready {
+        r#"<details class="db-more"><summary>Comparer à une activité réelle</summary><div class="db-plan">
+        <p>Choisissez un GPX horodaté de COROS ou Strava sur ce parcours, dans le même sens. Le fichier reste sur cet appareil.</p>
+        <label class="so-btn db-import">Choisir un fichier GPX<input id="db-watch" type="file" accept=".gpx,application/gpx+xml"></label>
+        <div id="db-comparison" role="status"></div></div></details>"#
+    } else {
+        ""
+    };
     let export_btn = match export {
         Export::Ready => r#"<button type="button" class="so-btn" data-so="export">Exporter le fantôme (GPX)</button>"#.to_string(),
         Export::Gone => format!(r#"<button type="button" class="so-btn" data-so="export" disabled aria-disabled="true" title="{EXPORT_GONE}">Exporter le fantôme (GPX)</button>"#),
     };
     format!(
-        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body"><div class="so-figs">{figures}</div>{chart}{wildlife}<div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section>{credit}</div><footer class="so-foot"><button type="button" class="so-btn" data-feedback="bilan" data-run-id="{run_id}" aria-haspopup="dialog">Donner un avis</button>{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{validation}{wildlife}<details class="db-more"><summary>Physiologie, équipement et météo</summary><p>{play}</p><div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div></details><details class="db-more"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot"><button type="button" class="so-btn" data-feedback="bilan" data-run-id="{run_id}" aria-haspopup="dialog">Donner un avis</button>{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
         wildlife = if b.wildlife.iter().all(|n| *n == 0) {
             String::new()
         } else {
@@ -781,7 +940,17 @@ pub fn bilan_markup(
                 r#"<section class="so-sec"><h3>Rencontres en montagne</h3><p>{species}</p></section>"#
             )
         },
+        basis = if b.analysis.is_some() {
+            "<p class=so-sub>FC moyenne et zones sur le temps total, arrêts compris</p>"
+        } else {
+            "<p class=so-sub>Ancien bilan · FC moyenne en mouvement, zones sur le temps total</p>"
+        },
         chart = chart(b, axis),
+        play = format_args!(
+            "{} · Durée réelle jouée {}",
+            modes.join(", "),
+            brief_time(b.real_played_s.round() as u32)
+        ),
         materiel = b
             .materiel
             .as_ref()
@@ -864,6 +1033,7 @@ mod tests {
     fn bilan() -> StoredBilan {
         StoredBilan {
             run_id: None,
+            analysis: None,
             wildlife: [0; 7],
             version: 1,
             interrupted: false,

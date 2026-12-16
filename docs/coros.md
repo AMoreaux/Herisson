@@ -2,10 +2,22 @@
 
 Dans **Nouvelle course**, ouvrez **Créer mon profil** ou la **Fiche athlète**, puis **COROS**.
 
-- Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Cochez les mesures et aptitudes souhaitées, appliquez-les au brouillon et enregistrez la fiche dans votre compte avec votre accord.
+- Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
 - Pour une lecture ponctuelle, choisissez **Importer une fois**. En mode visiteur, utilisez **Connecter COROS**. Cette option ne conserve aucun jeton COROS.
 
-Au premier import, les champs déjà remplis restent décochés. Choisissez explicitement les aptitudes et la FC maximale observée si vous souhaitez les utiliser. Si des données manquent, complétez la fiche dans **Physiologie** avant de l’enregistrer.
+À la connexion ou lors d’un import ponctuel, toutes les valeurs disponibles sont sélectionnées par défaut, y compris les aptitudes. Une lecture complète remplit directement un brouillon vierge. Si vous avez déjà saisi des valeurs ou si la lecture est partielle, le comparatif vous permet de décocher les champs que vous souhaitez conserver avant d’appliquer l’import. Vous gardez la main sur l’enregistrement. Si des données manquent, complétez la fiche dans **Physiologie** avant de l’enregistrer.
+
+La FC maximale configurée et les bornes des zones ne figurent pas dans les données documentées de COROS MCP. Reportez la FC max depuis **Profil › Zone de FC** dans **Physiologie**. Le pic observé sur plusieurs sorties reste indicatif. Il ne remplace jamais la FC maximale, même pour les connexions qui le synchronisaient auparavant. Si un ancien import avait remplacé votre maximum, corrigez-le une fois.
+
+## Zones de fréquence cardiaque
+
+Dans **Fiche athlète › Physiologie**, saisissez votre FC maximale et choisissez le mode qui correspond à votre montre.
+
+- **Réserve** conserve le calcul habituel de Pyrénées 3D. Le seuil peut déplacer la limite entre Z3 et Z4.
+- **% FC max** reprend les tranches de 10 % du maximum. Avec 195 bpm, la récupération se termine à 97 bpm et Z1 à Z5 commencent à 98, 118, 138, 157 et 177 bpm.
+- **Personnalisées** permet de saisir les cinq débuts de zone en bpm si les limites de la montre diffèrent.
+
+Le mode et les bornes personnalisées sont conservés dans le navigateur, séparément pour chaque compte. Ils déterminent la zone affichée en course et le temps par zone des nouvelles sorties. L’effort reste exprimé en pourcentage de la réserve cardiaque. Changer les bornes ne modifie pas le seuil physiologique du coureur.
 
 ## Actualisation
 
@@ -13,7 +25,7 @@ Au premier import, les champs déjà remplis restent décochés. Choisissez expl
 
 **Choisir les champs** ouvre le comparatif pour modifier la sélection. Une correction manuelle enregistrée retire le champ de la prochaine actualisation. Un brouillon modifié ou une réponse partielle demande une vérification avant enregistrement. Si un autre appareil a modifié la fiche, rechargez la page pour reprendre la dernière version.
 
-**Déconnecter** efface les jetons détenus par Pyrénées 3D et conserve la fiche. Une nouvelle connexion impose une nouvelle sélection. Retirer le consentement au stockage de la fiche supprime aussi la connexion lors de la suppression du profil en ligne. Se déconnecter du compte Pyrénées 3D ferme la session sur cet appareil, sans supprimer la liaison COROS du compte.
+**Déconnecter** efface les jetons détenus par Pyrénées 3D et conserve la fiche. Une nouvelle connexion sélectionne à nouveau toutes les valeurs disponibles. Retirer le consentement au stockage de la fiche supprime aussi la connexion lors de la suppression du profil en ligne. Se déconnecter du compte Pyrénées 3D ferme la session sur cet appareil, sans supprimer la liaison COROS du compte.
 
 ## Origine des valeurs
 
@@ -23,7 +35,7 @@ Le simulateur demande jusqu’à 40 sorties de course en extérieur ou de trail 
 
 | Proposition facultative | Calcul |
 | --- | --- |
-| FC maximale observée | Deuxième pic le plus élevé parmi les pics par sortie, afin d’écarter un pic isolé. Peut sous-estimer la FC maximale réelle. |
+| Pic observé (informatif) | Deuxième pic le plus élevé parmi les pics par sortie, afin d’écarter un pic isolé. Peut sous-estimer la FC maximale réelle. |
 | Endurance longue durée | Médiane des trois sorties les plus longues. Les niveaux 2 à 5 commencent à 45, 90, 150 et 240 minutes. |
 | Montée | Médiane des meilleures vitesses verticales par sortie. Les niveaux 2 à 5 commencent à 400, 600, 800 et 1 050 m/h. |
 | Descente | Même méthode avec des seuils de 550, 850, 1 200 et 1 550 m/h. |

@@ -122,9 +122,10 @@ pub fn popover_markup(v: &PopoverView<'_>) -> String {
                     "FC moyenne",
                     t.hr_avg.map_or("—".into(), |h| format!("{h:.0}&#8239;bpm")),
                     format!(
-                        "max {} · zone cible Z{}",
+                        "max {} · intensité {} %",
                         t.hr_max.map_or("—".into(), |h| format!("{h:.0}")),
-                        s.target_zone
+                        s.initial_intensity
+                            .unwrap_or_else(|| super::generate::preset(s.target_zone))
                     ),
                 ),
                 fig(
@@ -203,8 +204,9 @@ pub fn popover_markup(v: &PopoverView<'_>) -> String {
     let zones: String = (1..=5u8)
         .map(|z| {
             format!(
-                r#"<option value="{z}"{}>Z{z}</option>"#,
-                if z == v.zone { " selected" } else { "" }
+                r#"<option value="{z}"{}>{} %</option>"#,
+                if z == v.zone { " selected" } else { "" },
+                super::generate::preset(z)
             )
         })
         .collect();
@@ -231,7 +233,7 @@ pub fn popover_markup(v: &PopoverView<'_>) -> String {
         format!(r#"<section class="fg-sec fg-prep">{start}</section>"#)
     } else {
         format!(
-            r#"<section class="fg-sec fg-prep"><h3>Préparation</h3><label class="fg-field">Météo <select data-fg="weather">{menu}</select></label><span class="so-sub">{vals}</span>{start}<label class="fg-field">Zone cible <select data-fg="zone">{zones}</select></label>{credit}</section>"#,
+            r#"<section class="fg-sec fg-prep"><h3>Préparation</h3><label class="fg-field">Météo <select data-fg="weather">{menu}</select></label><span class="so-sub">{vals}</span>{start}<label class="fg-field">Intensité <select data-fg="zone">{zones}</select></label>{credit}</section>"#,
             vals = v.weather_values.as_deref().map(esc).unwrap_or_default(),
         )
     };
@@ -331,6 +333,7 @@ mod tests {
                 },
                 SlopeClass::default(),
             ],
+            initial_intensity: Some(65),
             target_zone: 2,
             alerts: (0..alerts)
                 .map(|k| (AlertKind::FlasksEmpty, format!("{k}:00 · Flasques vides")))
@@ -380,7 +383,7 @@ mod tests {
             "Temps total prévu",
             "Allure moyenne",
             "FC moyenne",
-            "zone cible Z2",
+            "intensité 65 %",
             "Allure selon la pente",
             "Montée",
             "Voir les 6 alertes",

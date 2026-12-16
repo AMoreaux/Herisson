@@ -37,7 +37,6 @@
   background: rgba(14, 20, 30, 0.72);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
 }
 
 .so-bar {
@@ -645,3 +644,41 @@ kbd {
 .fg-mat {
   margin: 8px 16px 4px;
 }
+
+/* Bilan, lecture progressive */
+.so-bilan { background: rgba(14, 21, 31, .95); width: min(940px,94vw); }
+.db-brief { margin: 3px 0 14px; color: #b6c4d2; }
+.db-brief div { display:flex; flex-wrap:wrap; gap:6px 20px; margin-bottom:5px; font-weight:650; color:#f3f5f7; }
+.db-brief span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:#ffb36b; }
+.db-brief .db-stop::before { background:#ff7676; }
+.db-brief .db-ok::before { background:#66d7a3; }
+.so-chart select { border:1px solid #485565; padding:5px 8px; background:#1b2735; color:#eef3f8; font:inherit; font-size:12px; border-radius:7px; cursor:pointer; }
+.so-chart-h { margin: 0 0 10px; }
+.so-chart-f[hidden] {display:none;}
+.db-plot { position:relative; cursor:crosshair; background:repeating-linear-gradient(to top,#ffffff12 0 1px, transparent 1px 25%); }
+.db-plot svg { display:block; }
+.db-line { vector-effect:non-scaling-stroke; stroke-width:2; fill:none; }
+.db-cursor { position:absolute; inset-block:0; width:1px; background:#ffffff7d; pointer-events:none; }
+.db-pin { position:absolute; top:-7px; transform:translateX(-50%); width:18px; height:18px; background:none; padding:0; cursor:pointer; border:0; }
+.db-pin::before { content:""; display:block; margin:auto; width:7px; height:7px; border:2px solid #192432; border-radius:50%; background:#ff9158; }
+.db-pin:hover::before,.db-pin:focus-visible::before {background:white;}
+.db-scrub { display:block; width:100%; margin:0; accent-color:#ff8c51; height:12px; cursor:pointer; }
+.db-read { margin:6px 0; color:#ceddea; font-size:12px; font-variant-numeric:tabular-nums; }
+.db-events { max-width:100%; }
+.db-plan { margin:12px 0; padding:10px 14px; background:#192534; border-radius:10px; }
+.db-plan table { border-collapse:collapse; width:100%; text-align:left; font-variant-numeric:tabular-nums; }
+.db-plan th,.db-plan td { padding:3px 8px 3px 0; }
+.db-plan thead {color:#ffb385;}
+.db-plan tbody th {font-weight:500; color:#c0cfde;}
+.db-plan p { color:#aab8ca; margin:4px 0 10px; font-size:11px; }
+.db-carbs { display:flex; gap:16px; border-top:1px solid #ffffff19; padding-top:9px; }
+.db-more { border-top:1px solid #ffffff21; padding:9px 0; }
+.db-more summary { cursor:pointer; font-weight:600; color:#dae5f0; }
+.db-more[open] summary { margin-bottom:9px; color:#ffb385; }
+.db-more .so-cols ul {list-style:none;padding:0; margin:6px 0;}
+.db-more .so-cols li {display:flex;justify-content:space-between;padding:3px 0; color:#cbd8e6;}
+
+.db-import { position:relative; display:inline-block; overflow:hidden; }
+.db-import:focus-within { outline:2px solid #ff843f; }
+#db-watch { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+#db-comparison:not(:empty) { margin-top:12px; }

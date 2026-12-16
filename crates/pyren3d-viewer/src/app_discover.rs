@@ -67,10 +67,15 @@ pub(super) struct DiscoverState {
     wanted: Option<String>,
     start_node: Option<usize>,
     routes: Vec<Route>,
-    /// Start, profile version, whether a profile was there, the weather's
-    /// grip signature (US-30; 0 when dry) and the Sac's carbohydrates
-    /// (US-28, bits of the grams), and the water extract's version (US-29).
-    routes_key: Option<(Start, u64, bool, u64, u64, u64)>,
+    /// Recompute when the start, profile, weather, whole kit or water data changes.
+    routes_key: Option<(
+        Start,
+        u64,
+        bool,
+        Option<pyren3d_terrain::weather::openmeteo::CellValues>,
+        u64,
+        u64,
+    )>,
     /// US-29: water points within 15 m of each route (`water[i]` for
     /// `routes[i]`); the times and badges never depend on them (v1).
     water: Vec<RouteWater>,
@@ -97,6 +102,9 @@ pub(super) struct DiscoverState {
     /// Results and drawn routes to rebuild.
     dirty: bool,
     focus_dirty: bool,
+    /// Free run from the illustrated planner. Keep the line, not a mutable route index.
+    pub(super) guide: Vec<[f64; 2]>,
+    pub(super) descent: Option<f32>,
     controls_dirty: bool,
     info_dirty: bool,
     all_segments: Vec<TrailSegment>,
@@ -146,6 +154,8 @@ impl DiscoverState {
             selected: None,
             dirty: true,
             focus_dirty: true,
+            guide: Vec::new(),
+            descent: None,
             controls_dirty: true,
             info_dirty: true,
             all_segments: Vec::new(),
@@ -226,6 +236,9 @@ impl App {
                 self.discover.focus_dirty = false;
                 self.discover_upload();
             }
+        } else if !self.discover.guide.is_empty() && self.discover.focus_dirty {
+            self.discover.focus_dirty = false;
+            self.discover_upload();
         }
         self.discover_markers(view_proj);
         let trails_visible = self.trail_state.toggle.visible;
@@ -552,15 +565,13 @@ impl App {
             pyren3d_terrain::weather::MeteoParams::v1(),
             weather.as_ref(),
         );
-        // US-28: the Sac's packed carbohydrates move the « Ravitaillement
-        // nécessaire » badge (times unchanged; an empty Sac changes nothing).
-        let carbs_g = crate::sac::current().carbs_g();
+        let conditions = self.weather.resolved.map(|r| (r.values, r.source));
         let key = (
             self.discover.start.clone(),
             crate::profil::version(),
             profile.is_some(),
-            grip_sig ^ weather.map_or(0, |v| v.t_c.to_bits().rotate_left(7)),
-            carbs_g.to_bits(),
+            weather,
+            crate::sac::version(),
             self.water.version,
         );
         if self.discover.routes_key.as_ref() == Some(&key) {
@@ -578,7 +589,9 @@ impl App {
             Start::Position => net.anchor_point(position),
         };
         // The visitor's profile stays in the page: the estimate runs here.
-        let engine = profile.map(|p| Engine::new(p.athlete(Params::v1())));
+        let engine = profile
+            .as_ref()
+            .map(|p| Engine::new(p.athlete(Params::v1())));
         d.source = if engine.is_some() {
             TimeSource::Profile
         } else {
@@ -605,13 +618,15 @@ impl App {
                     );
                     routes.push(custom);
                 }
-                if let Some(engine) = engine.as_ref() {
-                    pyren3d_terrain::discover::routes::apply_packed_carbs(
+                if let Some(profile) = profile.as_ref() {
+                    pyren3d_terrain::discover::routes::race_times(
                         &net.graph,
                         &mut routes,
-                        engine,
-                        w,
-                        carbs_g,
+                        profile,
+                        &crate::sac::current(),
+                        &crate::sac::materiel(),
+                        conditions,
+                        65,
                     );
                 }
                 routes
@@ -925,10 +940,38 @@ impl App {
                 }
             }
         }
+        if !d.open && !d.guide.is_empty() {
+            push_route(
+                &mut focus,
+                &d.guide,
+                &self.layout,
+                &self.heights,
+                6.0,
+                hex_to_linear_rgba("#ff945f", 1.0),
+            );
+            // Negative kind marks the extension of the painted path in the distance.
+            for segment in &mut focus {
+                segment.style[3] = -1.;
+            }
+        }
         d.focus_segments = focus.len();
         let all: &[TrailSegment] = if d.open { &d.all_segments } else { &[] };
         self.gpu.set_discover_routes(all, &focus);
         self.discover.info_dirty = true;
+    }
+
+    pub(super) fn clear_guide(&mut self) {
+        self.discover.descent = None;
+        if !self.discover.guide.is_empty() {
+            self.discover.guide.clear();
+            self.discover_upload();
+        }
+    }
+
+    pub(super) fn guide_heights_changed(&mut self) {
+        if !self.discover.guide.is_empty() {
+            self.discover.focus_dirty = true;
+        }
     }
 
     /// The start marker and the destination label, projected each frame.

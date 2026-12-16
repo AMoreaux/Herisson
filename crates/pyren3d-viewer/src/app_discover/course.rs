@@ -5,6 +5,7 @@ use pyren3d_terrain::{
     catalogue::Catalogue,
     fantome::generate::GhostRun,
     physio::{
+        calibration::{from_laps, Personal},
         materiel::{parse_mass_kg, Item, MaterielSac},
         sac::Sac,
     },
@@ -20,6 +21,11 @@ use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
 
 mod hud;
+fn personal(v: &Value) -> Personal {
+    serde_json::from_value::<Personal>(v["personal"].clone())
+        .unwrap_or_default()
+        .bounded()
+}
 fn intensity(v: &Value, fallback: u8) -> u8 {
     v["intensity"]
         .as_u64()
@@ -114,6 +120,12 @@ impl App {
         if !self.discover.planning {
             return Err("Ouvrez la préparation de course.");
         }
+        if action == "calibrate" {
+            let profile = crate::profil::active_profile().ok_or("Complète ton profil.")?;
+            let observations: Vec<_> = serde_json::from_value(v["observations"].clone())
+                .map_err(|_| "Tours invalides.")?;
+            return Ok(json!(from_laps(&profile, &observations)));
+        }
         if action == "forecast-next" {
             return self.forecast_step(None);
         }
@@ -144,6 +156,26 @@ impl App {
         let key = route_key(route);
         if v["key"].as_str() != Some(&key) {
             return Err("Le parcours a changé. Sélectionnez-le à nouveau.");
+        }
+        if action == "explore" {
+            if !crate::ortho::illustrated() || self.mode == CameraMode::Trail {
+                return Err("Revenez au survol en mode Crêtes pour explorer ce parcours.");
+            }
+            let start = self
+                .discover_route_start(index)
+                .ok_or("Départ introuvable.")?;
+            let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
+            let line = net.graph.legs_line(&route.legs);
+            if line.len() < 2 {
+                return Err("Choisissez un itinéraire plus long.");
+            }
+            self.discover.guide = line;
+            self.discover.focus_dirty = true;
+            self.trail.enter_at = Some(start);
+            self.switch_mode(CameraMode::Trail);
+            self.course_close();
+            self.start_descent();
+            return Ok(json!({"started":true}));
         }
         if action == "line" {
             let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
@@ -183,7 +215,7 @@ impl App {
         }
         if action == "estimate" {
             use pyren3d_terrain::{
-                discover::routes::{apply_packed_carbs, estimate_all_with},
+                discover::routes::race_times,
                 physio::{
                     hydratation::SweatProfile,
                     hydratation_ui::sweat_line,
@@ -192,7 +224,7 @@ impl App {
                 },
                 weather::MeteoParams,
             };
-            let (bag, _) = read_pack(v)?;
+            let (bag, gear) = read_pack(v)?;
             let graph = &d.net.as_ref().ok_or("Réseau indisponible.")?.graph;
             let (x, y, _) = self
                 .discover_route_start(index)
@@ -232,14 +264,18 @@ impl App {
             // Re-evaluate the selected route only, with the draft instead of the saved pack.
             let mut selected = route.clone();
             if let Some(pr) = profile {
-                let engine = Engine::new(pr.athlete(p));
-                let weather = current.as_ref().map(|(values, _)| values);
-                let one = std::slice::from_mut(&mut selected);
-                estimate_all_with(graph, one, Some(&engine), weather);
-                apply_packed_carbs(graph, one, &engine, weather, bag.carbs_g());
+                race_times(
+                    graph,
+                    std::slice::from_mut(&mut selected),
+                    &pr,
+                    &bag,
+                    &gear,
+                    current,
+                    intensity(v, 65),
+                );
             }
             return Ok(json!({
-                "alt":z,"temp":departure.as_ref().map(|c|c.t_c),
+                "seconds":selected.time.seconds,"alt":z,"temp":departure.as_ref().map(|c|c.t_c),
                 "label":departure.as_ref().map(|c|c.label()),
                 "top":peak.map(|c|c.t_c),"sweat":sweat,"isolation":isolation,
                 "refuel":selected.time.refuel_needed,"refuelAt":selected.time.refuel_at_m,
@@ -254,6 +290,7 @@ impl App {
                 .discover_profile_at(index)
                 .ok_or("Relief en cours de chargement.")?;
             let mut rt = realiste_for_with(&profile, &bag, &gear);
+            rt.personal = personal(v);
             rt.control.set_intensity(intensity(v, 65));
             let (sunset_unix_s, start_unix_s) = self.sortie_sun();
             let setup = Setup {
@@ -303,9 +340,20 @@ impl App {
             Gestion::Auto
         };
         if let Some(run) = self.trail_run_mut() {
+            run.rt.personal = personal(v);
             run.rt.control.set_intensity(intensity(v, 65));
+            run.trace.forecast_s = v["forecastSeconds"]
+                .as_u64()
+                .filter(|s| (1..=86400).contains(s))
+                .map(|s| s as u32);
+            run.trace.forecast_energy = v["forecastEnergy"]
+                .as_f64()
+                .filter(|e| (0. ..=100.).contains(e));
         }
         self.course_close();
+        if crate::ortho::illustrated() {
+            self.start_descent();
+        }
         self.sortie_key(TrailKey::Autoplay);
         Ok(json!({"started":self.trail_run().is_some_and(|r|r.started())}))
     }
@@ -368,11 +416,13 @@ impl App {
                 (sum + hud::effort(s, q.hr), n + 1)
             });
         let mean = sum / n.max(1) as f64;
+        let a = &s.rt.engine.athlete;
+        let mean_hr = a.hr_rest + mean * (a.hr_max - a.hr_rest);
         let reply = json!({"weather":weather,"events":events,"seconds":s.clock_s,"arrived":s.arrived && !s.partial,
             "distance":s.cursor_d, "plan":s.setup.plan_g_h,
             "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
             "energy":q.map_or(100.,|q|q.glycogen_frac*100.),
-            "mean":mean,"zone":s.rt.engine.zones.zone(mean)});
+            "mean":mean,"zone":s.rt.engine.cardiac_zone(mean_hr)});
         self.discover.forecast = None;
         Ok(reply)
     }

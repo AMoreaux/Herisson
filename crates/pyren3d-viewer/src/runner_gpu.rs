@@ -14,7 +14,7 @@ use wgpu::util::DeviceExt;
 
 const RUNNER_WGSL: &str = include_str!("runner.wgsl");
 /// Joint slots in the uniform (the asset has 25).
-pub const MAX_JOINTS: usize = 32;
+pub const MAX_JOINTS: usize = crate::outfit::JOINTS;
 /// Full meshes of other players (US-24: 2 at most).
 pub const OTHER_SLOTS: usize = 2;
 
@@ -61,6 +61,7 @@ pub struct RunnerGpu {
     empty: wgpu::BindGroup,
     uniform: wgpu::Buffer,
     bind: wgpu::BindGroup,
+    local: Option<MeshBuffers>,
     lod0: Option<MeshBuffers>,
     lod1: Option<MeshBuffers>,
     /// Draw this frame.
@@ -247,6 +248,7 @@ impl RunnerGpu {
             empty,
             uniform,
             bind,
+            local: None,
             lod0: None,
             lod1: None,
             visible: false,
@@ -266,7 +268,17 @@ impl RunnerGpu {
         lod0: (&[RunnerVertex], &[u32]),
         lod1: (&[RunnerVertex], &[u32]),
     ) {
-        let make = |(v, i): (&[RunnerVertex], &[u32])| MeshBuffers {
+        self.local = None;
+        self.lod0 = Some(Self::buffers(device, lod0));
+        self.lod1 = Some(Self::buffers(device, lod1));
+    }
+
+    pub fn dress(&mut self, device: &wgpu::Device, mesh: &GlbMesh) {
+        self.local = Some(Self::buffers(device, (&vertices(mesh), &mesh.indices)));
+    }
+
+    fn buffers(device: &wgpu::Device, (v, i): (&[RunnerVertex], &[u32])) -> MeshBuffers {
+        MeshBuffers {
             vertex: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("runner-vertices"),
                 contents: bytemuck::cast_slice(v),
@@ -278,9 +290,7 @@ impl RunnerGpu {
                 usage: wgpu::BufferUsages::INDEX,
             }),
             count: i.len() as u32,
-        };
-        self.lod0 = Some(make(lod0));
-        self.lod1 = Some(make(lod1));
+        }
     }
 
     pub fn write(&self, queue: &wgpu::Queue, uniform: &RunnerUniform) {
@@ -323,7 +333,12 @@ impl RunnerGpu {
         }
         pass.set_bind_group(1, &self.empty, &[]);
         if self.visible {
-            self.draw_mesh(pass, &self.bind, lod0, self.shadow_on);
+            self.draw_mesh(
+                pass,
+                &self.bind,
+                self.local.as_ref().unwrap_or(lod0),
+                self.shadow_on,
+            );
         }
         for other in self.others.iter().filter(|o| o.visible) {
             let mesh = if other.lod0 { lod0 } else { lod1 };

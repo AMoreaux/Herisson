@@ -344,6 +344,7 @@ mod tests {
                     modified_unix_s: None,
                 },
                 weather: GhostWeather::DuJour,
+                initial_intensity: None,
                 zone: 2,
                 alerts: Vec::new(),
                 model_rev: "7f3c2a1".into(),

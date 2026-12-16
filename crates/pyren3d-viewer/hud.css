@@ -166,9 +166,6 @@ body.rh-live #actions-rail {
   color: #f6fafc;
   background: var(--rh-bg);
   backdrop-filter: blur(16px);
-  box-shadow:
-    0 6px 24px #0003,
-    inset 0 1px #ffffff0a;
 }
 #race-hud .rh-glass {
   padding: 14px 16px;
@@ -275,46 +272,67 @@ body.rh-live #actions-rail {
   background: #ff864a22;
   border-color: #ff864a88;
 }
-.rh-weather {
-  top: var(--edge);
-  right: var(--edge);
-  max-width: 26vw;
-  text-align: right;
-}
-.rh-weather > div {
-  justify-content: flex-end;
-  gap: 7px;
-}
-#rh-temp {
-  font-size: 18px;
-  white-space: nowrap;
-}
-#rh-wind,
-#rh-hour {
-  white-space: nowrap;
-}
-#rh-hour {
-  border-left: 1px solid #ffffff44;
-  padding-left: 9px;
-}
-#rh-sky {
-  color: #86cfff;
+/* Keep only compact controls over the terrain. Each expandable panel
+   grows away from the runner and uses the same dismissal rules as the bag. */
+#race-hud :is(.rh-route, .rh-weather, .rh-stats) {
   display: flex;
+  gap: 5px;
+  padding: 6px;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  border-radius: 15px;
 }
-#rh-condition {
-  display: block;
-  margin: 4px 0 0;
+#race-hud :is(#rh-weather, #rh-stats, #rh-route) {
+  height: 36px;
+  gap: 8px;
+  font-size: 13px;
+  background: transparent;
+  white-space: nowrap;
 }
-.rh-weather a,
-#rh-strategy a {
-  font-size: 10px;
-  color: #9eb2c3;
+#race-hud :is(#rh-weather, #rh-stats, #rh-route):is(:hover, [aria-expanded=true]) {
+  background: #ffffff10;
 }
-.rh-health {
-  bottom: var(--bottom);
-  left: var(--edge);
-  width: 190px;
+#race-hud :is(#rh-weather, #rh-stats, #rh-route) > svg:last-child {
+  width: 14px;
+  color: var(--rh-soft);
 }
+#race-hud :is(#rh-weather, #rh-route)[aria-expanded=true] > svg:last-child,
+#race-hud #rh-stats[aria-expanded=false] > svg:last-child { transform: rotate(180deg); }
+#race-hud :is(#rh-route-info, #rh-conditions, #rh-stats-info) {
+  position: absolute;
+  padding: 15px;
+  border: 1px solid var(--rh-line);
+  border-radius: 15px;
+  background: #101b26f7;
+  max-height: calc(100dvh - 170px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#race-hud :is(.rh-route,.rh-stats,.rh-weather):has([aria-expanded=true]) { z-index: 11; }
+#rh-route-info { top: calc(100% + 8px); left: 0; width: 100%; min-width: 272px; }
+#rh-route-info .rh-between { margin-top: 6px; }
+#race-hud #rh-prepare { margin-top: 9px; width: 100%; font-size: 13px; }
+#rh-route > svg:first-child { color: var(--rh-orange); }
+.rh-weather { top: var(--edge); right: var(--edge); }
+.rh-weather #rh-conditions { top: calc(100% + 8px); right: 0; display: block; width: 232px; }
+#rh-temp { font-size: 15px; }
+#rh-hour, #rh-covered { border-left: 1px solid #ffffff36; padding-left: 9px; }
+#rh-covered { border-right: 1px solid #ffffff36; padding-right: 9px; }
+#rh-sky { color: #86cfff; display: flex; }
+#rh-conditions span, #rh-stats span { display: inline-flex; gap: 5px; align-items: center; }
+#rh-conditions b { margin-left: auto; }
+#rh-condition { display: block; margin: 6px 0; }
+.rh-weather a, #rh-strategy a { font-size: 11px; color: #bdcbd6; }
+.rh-stats { left: var(--edge); bottom: var(--bottom); }
+#rh-stats-info { bottom: calc(100% + 8px); left: 0; width: 292px; }
+#rh-stats .rh-course svg { color: #ff797f; }
+#rh-stats .rh-discovery svg { color: var(--rh-orange); }
+#rh-pulse { font-size: 17px; }
+.rh-travel { display: grid; gap: 9px; margin-top: 12px; }
+.rh-travel small:empty { display: none; }
+.rh-travel small { line-height: 1.5; }
+#race-hud .rh-health { width: 100%; }
 .rh-health > div {
   gap: 9px;
   font-size: 13px;
@@ -394,7 +412,6 @@ body.rh-live #actions-rail {
   border-radius: 50%;
   border: 3px solid #ff9a64;
   background: white;
-  box-shadow: 0 1px 5px #0007;
 }
 .rh-meter,
 .rh-fill {
@@ -478,7 +495,7 @@ body.rh-live #actions-rail {
   font-size: 13px;
 }
 #race-hud #rh-near button {
-  top: calc(var(--edge) + 132px);
+  top: calc(var(--edge) + 60px);
   left: var(--edge);
   max-width: 300px;
   padding: 10px 12px;
@@ -510,7 +527,6 @@ body.rh-live #toasts {
   z-index: 12;
   overflow: hidden;
   background: #101c29f7;
-  box-shadow: 0 12px 50px #06101a50;
 }
 #rh-bag-head {
   padding: 13px 15px 9px;
@@ -619,10 +635,7 @@ body.rh-live #toasts {
   .rh-packed .rh-effort {
     left: calc((100vw - 350px) / 2);
   }
-  .rh-packed .rh-health {
-    bottom: auto;
-    top: 185px;
-  }
+  .rh-packed .rh-stats { visibility: hidden; }
 }
 /* Let the active menu sit above map hints, below blocking dialogs. */
 #race-hud .rh-clock:has(#rh-speeds:not([hidden])) {
@@ -647,7 +660,6 @@ body.rh-live.rh-packed .rh-weather {
   background: #111c27;
   border: 1px solid #ffffff36;
   border-radius: 20px;
-  box-shadow: 0 24px 75px #0007;
   font-size: 14px;
   overflow: hidden;
 }
@@ -819,9 +831,7 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   #race-hud .rh-tools button {
     padding: 9px;
   }
-  .rh-health {
-    width: 165px;
-  }
+
   .rh-tools {
     gap: 5px;
   }
@@ -837,16 +847,7 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   #race-hud .rh-clock {
     top: 12px;
   }
-  .rh-route {
-    width: 215px;
-  }
-  .rh-weather {
-    max-width: 215px;
-  }
-  #rh-wind,
-  .rh-weather > div > svg {
-    display: none;
-  }
+  #rh-hour { display: none; }
 }
 @media (max-height: 760px) {
   .rh-body {
@@ -905,7 +906,7 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   display: block;
   min-height: 0;
   width: 100%;
-  padding: 5px 0 0;
+  padding: 0;
   background: none;
   border: none;
   font-weight: 400;
@@ -914,7 +915,6 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
 #race-hud #rh-effort:hover,
 #race-hud #rh-effort[aria-expanded="true"] {
   background: #ffffff0b;
-  box-shadow: 0 0 0 4px #ffffff0b;
 }
 #rh-effort b {
   display: flex;
@@ -1083,27 +1083,25 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   color: var(--tone);
 }
 
-/* The same six positions frame the terrain in both Trail modes. */
+/* Shared Trail modes and contextual actions. */
 #race-hud[data-view="discovery"] .rh-course,
 #race-hud:not([data-view="discovery"]) .rh-discovery {
   display: none;
 }
 .rh-modes {
   display: flex;
-  padding: 3px;
-  margin: -4px -4px 12px;
-  border-radius: 12px;
-  background: #070f17b0;
-  border: 1px solid var(--rh-line);
+  gap: 2px;
+  padding-right: 5px;
+  border-right: 1px solid var(--rh-line);
 }
 #race-hud .rh-modes button {
   background: transparent;
   color: var(--rh-soft);
-  flex: auto;
   font-size: 13px;
-  padding: 7px 4px;
-  gap: 5px;
+  padding: 8px 10px;
+  height: 36px;
 }
+#race-hud .rh-modes svg { display: none; }
 #race-hud .rh-modes button[aria-pressed="true"] {
   background: var(--rh-orange);
   color: #141c23;
@@ -1149,18 +1147,17 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
 }
 @media (max-width: 1190px) {
   #race-hud #rh-prepare { font-size: 13px; }
-  .rh-health.rh-discovery { width: 185px; }
+
 }
 @media (max-width: 1080px) {
   .rh-tools { flex-direction: column; align-items: end; }
   #race-hud #rh-options { bottom: 210px; max-height: calc(100dvh - 230px); }
-  #race-hud .rh-modes svg { display: none; }
 }
 
 body.rh-live :is(#discover-panel, #traces-panel, #reglages-drawer, #sac-dialog) {
   z-index: 12;
 }
-body.rh-live:has(:is(#discover-panel,#traces-panel):not([hidden])) :is(.rh-route,.rh-health) {
+body.rh-live:has(:is(#discover-panel,#traces-panel):not([hidden])) :is(.rh-route,.rh-stats) {
   visibility: hidden;
 }
 body.rh-live:has(#sac-dialog:not([hidden])) #race-hud {
@@ -1177,3 +1174,115 @@ body.rh-live #summit-search:not(:focus-within):has(#summit-results[hidden]) {
   pointer-events: none;
 }
 body.rh-live:has(#summit-search:focus-within) .rh-route { visibility: hidden; }
+
+#race-hud .rh-effort { padding: 9px 16px 12px; }
+#race-hud .rh-slider { margin: 0; }
+#rh-meter { margin: 6px 0 0; }
+#rh-current-pace { font-variant-numeric: tabular-nums; }
+#race-hud[data-view="ready"] #rh-pause { padding-inline: 16px; }
+@media (min-width: 1131px) {
+  .rh-compact-distance { display: none; }
+}
+@media (max-width: 1130px) {
+  #rh-route-label { display: none; }
+  #race-hud .rh-modes button { padding-inline: 7px; }
+  #race-hud #rh-stats #rh-covered { display: none; }
+}
+@media (max-width: 860px) {
+  #race-hud .rh-clock { top: calc(var(--edge) + 60px); }
+  #race-hud .rh-route:has([aria-expanded=true]) ~ .rh-clock { visibility: hidden; }
+  #race-hud .rh-effort { width: 285px; }
+  #race-hud .rh-stats { bottom: calc(var(--bottom) + 130px); }
+}
+
+/* Crêtes keeps the standard controls one click away in Découverte. */
+#race-hud :is(#rh-ridge, #rh-scenery, #rh-keys) {
+  display: none;
+}
+body[data-habillage="cretes"] #race-hud[data-view="discovery"] #rh-scenery {
+  display: inline-flex;
+  position: fixed;
+  z-index: 8;
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  background: #14142a99;
+  border: 1px solid #fff4;
+  border-radius: 24px;
+}
+body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden]) #rh-scenery[aria-expanded="false"]) {
+  #race-hud[data-view="discovery"] #rh-scenery {
+    top: var(--edge);
+    right: var(--edge);
+    bottom: auto;
+    left: auto;
+    transform: none;
+  }
+  #race-hud > :is(.rh-route, .rh-clock, .rh-weather, .rh-stats, .rh-tools),
+  #labels, #leaders {
+    display: none;
+  }
+  #race-hud :is(#rh-ridge, #rh-keys) {
+    display: flex;
+    align-items: center;
+    position: fixed;
+    pointer-events: none;
+    left: var(--edge);
+    z-index: 7;
+    gap: 10px;
+    text-shadow: 0 1px 5px #17162f;
+  }
+  #rh-ridge {
+    top: var(--edge);
+    font-size: 19px;
+  }
+  #rh-ridge svg {
+    filter: drop-shadow(0 1px 3px #17162f);
+  }
+  #rh-ridge-distance {
+    border-left: 1px solid #fff8;
+    padding-left: 12px;
+    font-size: 14px;
+  }
+  #rh-keys {
+    bottom: var(--bottom);
+    padding: 10px 14px;
+    font-size: 12px;
+    background: #14142a99;
+    border-radius: 20px;
+    animation: ridge-keys 9s forwards;
+  }
+}
+@keyframes ridge-keys {
+  0%, 24%, 100% { opacity: 0; }
+  33%, 90% { opacity: 1; }
+}
+@media (max-width: 1030px) {
+  #race-hud #rh-keys { bottom: 96px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #race-hud #rh-keys { animation: none; }
+}
+
+#race-hud #rh-fork:not([hidden]) {
+  position: fixed;
+  bottom: max(96px, calc(var(--bottom) + 60px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  pointer-events: none;
+  padding: 10px 16px;
+  font-size: 13px;
+  text-align: center;
+  background: #14142adc;
+  border-radius: 20px;
+  z-index: 8;
+}
+#race-hud #rh-fork:not([hidden]) + #rh-keys {
+  visibility: hidden;
+}
+body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[aria-expanded="false"]) #rh-fork {
+  bottom: max(45px, var(--bottom));
+}

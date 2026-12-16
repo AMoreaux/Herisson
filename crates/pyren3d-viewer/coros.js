@@ -7,12 +7,44 @@ const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 let pending = null,
   preview = null,
   notice = "";
+// Ephemeral, scoped to one account in this tab, including one-off imports.
+let samples;
+const currentScope = () => JSON.parse(window.pyren3dProfilInfo?.() || "{}").scope;
+export function courseSamples() {
+  if (!samples || samples.scope !== currentScope()) samples = undefined;
+  return samples?.rows;
+}
+
 let provider = "coros";
 const brand = () => (provider === "strava" ? "Strava" : "COROS");
 const panel = () => document.getElementById("pf-" + provider);
 function current(key) {
   const skill = ["climb", "descent", "endurance"].includes(key);
   return document.getElementById((skill ? "pf-skill-" : "pf-") + key)?.value || "";
+}
+
+// A saved selection can be empty after manual corrections. Only a new
+// connection or a one-off import starts with all compatible COROS values.
+export function selectActivityRow(row, old, service, fields) {
+  if (row.previous === undefined) {
+    if (fields !== null && (fields.length || service === "coros"))
+      row.selected = fields.includes(row.key);
+    else row.selected = service === "coros" || (!row.estimate && !old);
+  } else if (row.previous !== old) {
+    row.selected = false;
+  }
+  row.previous = old;
+}
+
+// The second highest lap peak is not the athlete's configured maximum.
+// This also protects existing links that previously synced that estimate.
+export function activityValues(data, service) {
+  if (service !== "coros") return data;
+  return {
+    ...data,
+    peak: data.rows.find((row) => row.key === "hrmax")?.value,
+    rows: data.rows.filter((row) => row.key !== "hrmax"),
+  };
 }
 
 function showPreview(host) {
@@ -24,6 +56,24 @@ function showPreview(host) {
     '</span></div><div class="co-list"></div>' +
     '<p class="co-help">Les notes sur 5 sont des estimations du simulateur. Les tours retenus durent au moins 5 min avec 60 m de dénivelé net. Terrain, pauses et intensité peuvent fausser ces notes. Les champs choisis ici ne seront plus actualisés par Strava.</p>' +
     '<div class="co-bottom"><span>Vous pourrez vérifier le brouillon avant de l’enregistrer.</span><button type="button" class="pf-primary" data-pf="activity-apply"></button></div>';
+  host.querySelector(".co-top button").onclick = () => {
+    preview = null;
+    render();
+  };
+  if (provider === "coros") {
+    const hint = document.createElement("p");
+    hint.className = "co-help";
+    hint.textContent =
+      (preview.peak ? "Pic observé sur plusieurs sorties · " + fmt(preview.peak) + " bpm. " : "") +
+      "COROS ne transmet pas votre FC max configurée. Vérifiez-la dans Physiologie.";
+    host.querySelector(".co-head").before(hint);
+    if (!rows.length) {
+      host.querySelector(".co-head").remove();
+      host.querySelector(".co-list + .co-help").remove();
+      host.querySelector(".co-bottom").remove();
+      return;
+    }
+  }
   if (provider === "strava")
     host.querySelector(".co-help").textContent =
       "Powered by Strava · Estimations sur des séquences de 5, 10 ou 15 min et au moins 60 m de dénivelé net. Un champ choisi ici ne sera plus actualisé par COROS.";
@@ -38,10 +88,6 @@ function showPreview(host) {
     (count === 1 ? "" : "s") +
     " sur 90 jours" +
     (failed ? " · Import partiel, certaines données sont indisponibles." : "");
-  host.querySelector(".co-top button").onclick = () => {
-    preview = null;
-    render();
-  };
   const action = host.querySelector("[data-pf=activity-apply]");
   if (preview.link) {
     action.dataset.v = preview.link;
@@ -55,6 +101,7 @@ function showPreview(host) {
       ? "Appliquer " + n + " valeur" + (n === 1 ? "" : "s")
       : "Choisir des valeurs";
   };
+  const fields = preview.link && preview.link === preference?.link ? chosen() : null;
   for (const row of rows) {
     const old = current(row.key);
     const label = document.createElement("label");
@@ -64,14 +111,7 @@ function showPreview(host) {
     const checkbox = label.querySelector("input");
     checkbox.id = "co-" + row.key;
     checkbox.value = String(row.value);
-    // A manual edit on another tab takes precedence over an earlier selection.
-    if (row.previous !== old) {
-      row.selected =
-        row.previous === undefined && preview.link && chosen().length
-          ? chosen().includes(row.key)
-          : !row.estimate && !old;
-    }
-    row.previous = old;
+    selectActivityRow(row, old, provider, fields);
     checkbox.checked = row.selected;
     checkbox.onchange = () => {
       row.selected = checkbox.checked;
@@ -105,8 +145,8 @@ function introduction(host) {
   }
   host.innerHTML =
     '<div class="co-intro"><div class="co-mark"><svg viewBox="0 0 56 56" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="11" y="11" width="34" height="34" rx="12"/><path d="M18 11 20 3h16l2 8M18 45l2 8h16l2-8M17 29h6l4-9 5 15 3-6h4M49 22v7"/></svg></div>' +
-    "<div><h3>Utiliser mes données COROS</h3><p>Comparez vos mesures avec la fiche athlète et choisissez ce que vous souhaitez reprendre.</p></div></div>" +
-    '<div class="co-cards"><div><strong>Physiologie</strong><p>Poids, âge, VO₂max, allure au seuil et fréquence cardiaque au repos sur 14 jours.</p></div>' +
+    "<div><h3>Utiliser mes données COROS</h3><p>Les mesures disponibles sont sélectionnées par défaut. Renseignez la FC max de votre montre dans Physiologie.</p></div></div>" +
+    '<div class="co-cards"><div><strong>Physiologie</strong><p>Poids, âge, VO₂max, allure au seuil et FC de repos sur 14 jours.</p></div>' +
     "<div><strong>Expérience en trail</strong><p>Jusqu’à 40 courses sur 90 jours et les tours de 6 sorties pour estimer l’endurance, la montée et la descente.</p></div></div>" +
     '<p class="co-help">Lecture à la demande. Les activités et le jeton restent en mémoire le temps de l’import. Seules les valeurs choisies peuvent être enregistrées avec la fiche, selon votre accord.</p>' +
     '<div class="co-bottom"><span role="status"></span><button type="button"></button></div>';
@@ -128,7 +168,9 @@ const labels = {
 };
 function chosen() {
   return connection?.link && preference?.link === connection.link
-    ? preference.fields.filter((key) => Object.hasOwn(labels, key))
+    ? preference.fields.filter(
+        (key) => Object.hasOwn(labels, key) && (provider !== "coros" || key !== "hrmax"),
+      )
     : [];
 }
 
@@ -169,6 +211,8 @@ export async function accountCall(uid, body, signal, service = "coros") {
 
 async function start(task) {
   if (pending) return;
+  const scope = currentScope();
+  if (provider === "coros" && task !== "status") samples = undefined;
   const controller = new AbortController();
   const signal = controller.signal;
   pending = controller;
@@ -205,7 +249,7 @@ async function start(task) {
     if (action === "link") render();
     return data;
   };
-  let auto = false;
+  let autoAction;
   try {
     if (task === "status" || task === "disconnect") {
       await call(task, task === "disconnect" ? { link: connection.link } : {});
@@ -227,17 +271,26 @@ async function start(task) {
       data = await call("read", { link: connection.link });
     }
     signal.throwIfAborted();
-    preview = data;
+    preview = activityValues(data, provider);
+    if (provider === "coros" && !data.failed && data.observations?.length >= 3 &&
+        Number.isInteger(scope) && scope === currentScope()) {
+      samples = { scope, rows: data.observations };
+    }
     notice = "";
     // Only a complete response for the explicitly selected fields may be
     // saved directly. Missing data, a changed draft or a hidden tab => review.
     const fields = chosen();
-    auto =
-      task === "sync" &&
-      !data.failed &&
-      fields.length > 0 &&
-      fields.every((key) => data.rows.some((row) => row.key === key));
-    if (task === "sync" && !auto) preview.review = true;
+    if (task === "sync") {
+      if (
+        !data.failed &&
+        fields.length > 0 &&
+        fields.every((key) => preview.rows.some((row) => row.key === key))
+      )
+        autoAction = "activity-sync";
+      else preview.review = true;
+    } else if (provider === "coros" && !data.failed && (task === "link" || task === "once")) {
+      autoAction = "activity-prefill";
+    }
   } catch (e) {
     if (signal.aborted) return;
     if (e.status === "reconnect") connection = provider === "strava" ? null : { link: null };
@@ -254,8 +307,8 @@ async function start(task) {
     if (pending === controller) {
       pending = null;
       const button = render();
-      if (auto && button && !button.disabled) {
-        button.dataset.pf = "activity-sync";
+      if (autoAction && button && !button.disabled) {
+        button.dataset.pf = autoAction;
         button.click();
         button.dataset.pf = "activity-apply";
       }
@@ -314,7 +367,8 @@ function render() {
       cards.lastChild.append(tag);
     }
     help.textContent = fields.length
-      ? "Actualiser enregistre directement ces valeurs. Toute correction manuelle enregistrée retirera le champ de cette liste."
+      ? "Actualiser enregistre directement ces valeurs. Une correction manuelle retire le champ de la liste." +
+        (provider === "coros" ? " La FC max se règle dans Physiologie." : "")
       : "Vérifiez les valeurs avant de les appliquer. Enregistrez votre fiche pour mémoriser votre sélection.";
     if (!pending) {
       secondary(host.querySelector(".co-intro"), "Déconnecter", () => {

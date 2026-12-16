@@ -22,7 +22,7 @@ export function distances(points) {
   });
 }
 
-export function courseMap(root, onAdd) {
+export function courseMap(root, onAdd, atlas = false) {
   const canvas = root.querySelector(".race-map");
   const chart = root.querySelector(".race-chart");
   const scaleBar = root.querySelector(".race-scale");
@@ -34,6 +34,7 @@ export function courseMap(root, onAdd) {
     const index = dist.findIndex((d) => d >= m);
     return index < 0 ? dist.length - 1 : index;
   };
+  let closed = false;
   let half = 0,
     origin = null,
     trails = null,
@@ -54,7 +55,7 @@ export function courseMap(root, onAdd) {
     canvas.clientHeight / 2 + (cy - y) * s,
   ];
   const draw = () => {
-    if (!frame)
+    if (!closed && !frame)
       frame = requestAnimationFrame(() => {
         frame = 0;
         map();
@@ -62,7 +63,28 @@ export function courseMap(root, onAdd) {
       });
   };
   img.onload = draw;
-  img.src = "assets/relief.webp";
+  img.src = atlas ? "assets/atlas.webp" : "assets/relief.webp";
+  let lakes;
+  async function loadLakes(grid) {
+    try {
+      const response = await fetch("assets/osm-areas.geojson");
+      const data = await response.json();
+      const path = new Path2D();
+      for (const { geometry, properties } of data.features) {
+        if (properties.kind !== "water" || geometry.type !== "Polygon") continue;
+        for (const ring of geometry.coordinates) {
+          ring.forEach(([lon, lat], i) => {
+            path[i ? "lineTo" : "moveTo"]((lon - grid.lon) * grid.east, (lat - grid.lat) * grid.north);
+          });
+          path.closePath();
+        }
+      }
+      lakes = path;
+      draw();
+    } catch {
+      // The base relief and the interactive markers remain available offline.
+    }
+  }
   async function loadTrails(grid) {
     try {
       const response = await fetch("assets/trails.geojson");
@@ -111,6 +133,17 @@ export function courseMap(root, onAdd) {
     cx = clamp(cx, -half + w / 2 / s, half - w / 2 / s);
     cy = clamp(cy, -half + h / 2 / s, half - h / 2 / s);
     if (img.naturalWidth) c.drawImage(img, ...project([-half, half]), 2 * half * s, 2 * half * s);
+    if (lakes) {
+      c.save();
+      c.translate(...project([0, 0]));
+      c.scale(s, -s);
+      c.fillStyle = "#128e99";
+      c.strokeStyle = "#f3e7be";
+      c.lineWidth = 2 / s;
+      c.stroke(lakes);
+      c.fill(lakes, "evenodd");
+      c.restore();
+    }
     if (trails && showTrails) {
       c.save();
       c.translate(...project([0, 0]));
@@ -153,15 +186,17 @@ export function courseMap(root, onAdd) {
       });
       c.shadowColor = "#46250880";
       c.shadowBlur = 5;
-      c.strokeStyle = "#fffaf4";
+      c.strokeStyle = atlas ? "#fff0cd" : "#fffaf4";
       c.lineWidth = 8;
       c.stroke();
       c.shadowBlur = 0;
-      c.strokeStyle = orange;
+      c.strokeStyle = atlas ? "#eb481f" : orange;
       c.lineWidth = 4.8;
+      if (atlas) c.setLineDash([0.1, 9]);
       c.stroke();
+      c.setLineDash([]);
       let next = 68;
-      for (let i = 1; i < path.length; i++) {
+      for (let i = 1; !atlas && i < path.length; i++) {
         if (
           dist[i] > dist.at(-1) * 0.52 &&
           Math.hypot(path[0][0] - path.at(-1)[0], path[0][1] - path.at(-1)[1]) < 2
@@ -397,6 +432,7 @@ export function courseMap(root, onAdd) {
       if (!half) {
         half = grid.size / 2;
         loadTrails(grid);
+        if (atlas) loadLakes(grid);
       }
       line = points;
       dist = distances(line);
@@ -406,9 +442,28 @@ export function courseMap(root, onAdd) {
       places = [...poi].sort((a, b) => priority(b) - priority(a));
       fit();
     },
-    destroy() {
+    destroy(launched) {
+      closed = true;
       resize.disconnect();
       cancelAnimationFrame(frame);
+      if (!atlas || !launched || !line.length || matchMedia("(prefers-reduced-motion: reduce)").matches)
+        return;
+
+      // Preserve the painted grid's aspect ratio and zoom about the start.
+      const [x, y] = project(line[0]);
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      if (x < 0 || x > width || y < 0 || y > height) return;
+      canvas.className = "atlas-departure";
+      canvas.setAttribute("aria-hidden", "true");
+      Object.assign(canvas.style, {
+        left: left + "px", top: top + "px",
+        width: width + "px", height: height + "px",
+        transformOrigin: x + "px " + y + "px",
+      });
+      canvas.style.setProperty("--dx", innerWidth / 2 - left - x + "px");
+      canvas.style.setProperty("--dy", innerHeight / 2 - top - y + "px");
+      document.body.append(canvas);
+      setTimeout(() => canvas.remove(), 650);
     },
   };
 }

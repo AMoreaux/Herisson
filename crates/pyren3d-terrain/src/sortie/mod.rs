@@ -16,6 +16,7 @@
 //!
 //! Nothing here is ever broadcast by the multiplayer (US-24).
 
+pub mod analysis;
 pub mod bilan;
 pub mod clock;
 pub mod meteo;
@@ -33,3 +34,4 @@ mod tests_meteo;
 mod tests_refuges;
 pub mod text;
 pub mod ui;
+pub mod validation;

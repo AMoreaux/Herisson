@@ -225,15 +225,11 @@ impl ZoneControl {
 /// Intensity (share of VO2R) putting the target HR at the middle of
 /// `zone` with `drift_s` s on the drift clock (the intensity-weighted
 /// exercise time, [`PhysioState::drift_load_s`]; closed-form law, module
-/// doc), the direct heat effect of `mods` taken off. With VO2 control,
-/// the target stays at the zone midpoint as the heart rate drifts.
+/// doc), the direct heat effect of `mods` taken off.
 pub fn effort_for_zone(engine: &Engine, zone: u8, drift_s: f64, mods: &Modifiers) -> Effort {
     let a = &engine.athlete;
     let hrr = (a.hr_max - a.hr_rest).max(1.0);
     let vo2r = engine.zones.middle(usize::from(zone));
-    if engine.target_vo2 {
-        return Effort { vo2r };
-    }
     let target_hr = a.hr_rest + vo2r * hrr;
     let d = drift(engine.params, drift_s) * mods.drift_scale.unwrap_or(1.0);
     let heat = thermal_hr_bpm(engine.params, mods.apparent_c, mods.chaud);
@@ -251,7 +247,7 @@ pub struct Crumb {
     pub h: f64,
     /// Horizontal distance since the start of the session, m.
     pub d: f64,
-    /// Moving time since the start of the session, s.
+    /// Elapsed simulation time, including in-world stops, excluding game pauses.
     pub t: f64,
 }
 
@@ -329,7 +325,7 @@ impl Session {
             y,
             h,
             d: self.distance_m,
-            t: self.moving_s,
+            t: self.total_s,
         };
         self.last = Some(crumb);
         let due = self
@@ -444,6 +440,7 @@ pub struct Realiste {
     /// US-28 to US-31 extension points, neutral in US-26. Each unpaused
     /// step sets `carb_intake_g_per_h` from [`Realiste::fuel`] (0 without
     /// food: the US-25 step, bit for bit).
+    pub personal: super::calibration::Personal,
     pub mods: Modifiers,
     pub control: ZoneControl,
     pub paused: bool,
@@ -470,6 +467,7 @@ impl Realiste {
             engine,
             session: Session::new(state.glycogen_g),
             state,
+            personal: Default::default(),
             mods: Modifiers::default(),
             control: ZoneControl::default(),
             paused: false,
@@ -704,8 +702,7 @@ impl Realiste {
                 boost_active: false,
             };
         }
-        // US-28: what the gut absorbs this frame, spared 1 for 1 (capped at
-        // the use of the moment by the engine, so the glycogen never rises).
+        // Gut absorption feeds the separate oxidation pool.
         self.mods.carb_intake_g_per_h = self.fuel.tick(&self.engine.params.alimentation, input.dt);
         let mut at = input.at;
         if self.standing_still() {
@@ -744,7 +741,13 @@ impl Realiste {
         let vp = &self.engine.params.vetements;
         let mut g_v = 1.0;
         if let Some(t) = self.thermal.as_mut() {
-            t.tick(vp, readout.power_w, readout.speed_mps, input.dt);
+            t.tick_directional(
+                vp,
+                readout.power_w,
+                readout.speed_mps,
+                input.dt,
+                mods.wind_alignment,
+            );
             g_v = t.g_v(vp);
         }
         // US-29: sweat at the intensity of the step (pauses excluded).
@@ -857,6 +860,7 @@ impl Realiste {
         let eaten = self.fuel.eaten_g;
         let packed = !self.fuel.stock.is_empty();
         self.fuel.reset();
+        self.personal = Default::default();
         self.mods.carb_intake_g_per_h = 0.0;
         // US-29: the hydration of the session, then a fresh one.
         let water = self.hydration.as_ref().map(Hydration::bilan);
@@ -898,6 +902,45 @@ mod tests {
             m_tech: 1.0,
             moving,
         }
+    }
+
+    #[test]
+    fn personal_adjustments_stay_with_one_run_and_respect_limits() {
+        let runner = || {
+            let mut r = Realiste::new(Engine::new(athlete()));
+            r.control.set_intensity(60);
+            r
+        };
+        let mut r = runner();
+        let other = runner();
+        let speed = |run: &Realiste, slope| {
+            run.speed(
+                run.effort(false).0,
+                Conditions {
+                    slope,
+                    ..flat(true)
+                },
+            )
+        };
+        r.personal = super::super::calibration::Personal {
+            climb: 0.15,
+            descent: -0.2,
+            hr: 8.,
+            late: -0.1,
+        };
+        assert!(speed(&r, 0.12) > speed(&other, 0.12));
+        assert!(speed(&r, -0.12) < speed(&other, -0.12));
+        assert_eq!(speed(&r, 0.), speed(&other, 0.));
+        r.state.moving_s = 10800.;
+        assert!(speed(&r, 0.) < speed(&other, 0.));
+        r.mods.v_max_mps = Some(0.7);
+        assert!(speed(&r, 0.12) <= 0.7);
+        r.mods = Modifiers::default();
+        assert!(r.step(input(true, false, 1.)).readout.personal_hr_bpm > 0.);
+        assert_eq!(r.step(input(false, false, 1.)).readout.personal_hr_bpm, 0.);
+        r.finish();
+        assert_eq!(r.personal, Default::default());
+        assert_eq!(speed(&r, 0.12), speed(&other, 0.12));
     }
 
     fn input(moving: bool, boost: bool, dt: f64) -> StepInput {
@@ -1151,7 +1194,7 @@ mod tests {
         let f = r.step(input(true, true, 0.1));
         assert!(!f.boost_active);
         assert_eq!(f.zone, 4);
-        assert!(f.readout.vo2r <= r.engine.zones.bounds[3] + 1e-12);
+        assert!(f.readout.vo2r <= f.readout.sustainable + 1e-12);
         // Without relance at Z3, nothing drains, it refills.
         let mut r = Realiste::new(Engine::new(athlete()));
         r.control.set(3);
@@ -1397,7 +1440,16 @@ mod tests {
             last = fed.state.glycogen_g;
         }
         let gain = fed.state.glycogen_g - plain.state.glycogen_g;
-        assert!(gain > 100.0, "2 h at Z2 with 125 g eaten: {gain}");
+        assert!(
+            (80.0..95.0).contains(&gain),
+            "2 h at Z2 with 125 g eaten: {gain}"
+        );
+        assert!(fed.state.dietary.available_g > 25.);
+        assert!(
+            (fed.state.dietary.available_g + fed.state.dietary.oxidized_g - fed.fuel.absorbed_g)
+                .abs()
+                < 1e-6
+        );
         assert!(
             gain <= fed.fuel.absorbed_g + 1e-6,
             "spared at most absorbed"
@@ -1719,7 +1771,7 @@ mod tests {
         }
         z2_run(&mut cold, 30, false);
         z2_run(&mut ok, 30, false);
-        let refill = |r: &Realiste| r.state.souffle - 0.2;
+        let refill = |r: &Realiste| ((1. - r.state.souffle) / 0.8).ln();
         assert!((refill(&cold) / refill(&ok) - 0.7).abs() < 1e-9);
         // HR and cap: the same instant in both.
         let at = flat(true);
