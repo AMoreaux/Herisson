@@ -171,14 +171,14 @@
 .alt {
   font-size: var(--alt);
   font-weight: 500;
-  color: #b7c0cc;
+  color: var(--ink);
 }
 
 .local {
   display: none;
   font-size: var(--local);
   font-weight: 400;
-  color: #b7c0cc;
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -198,7 +198,7 @@
   border-radius: 999px;
   background: rgba(14, 20, 30, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #b7c0cc;
+  color: var(--ink);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: 0.01em;
@@ -210,3 +210,30 @@
 
 /* The open card already shows both altitudes. Keep the selected pill readable. */
 .row.selected .tip { display: none; }
+
+/* US-17: over the PNOA orthophotos the halo grows to 4 px (#0B1018); over
+   the relief shading it stays the 3 px one above. `ortho.rs` toggles
+   `is-ortho` on #labels and #leaders. The ID outranks `.peak:hover .row`
+   and `.row.selected`, so their "no shadow" states are restated. */
+#labels.is-ortho .row {
+  text-shadow:
+    0 0 4px #0b1018,
+    0 0 4px #0b1018,
+    2px 0 0 #0b1018,
+    -2px 0 0 #0b1018,
+    0 2px 0 #0b1018,
+    0 -2px 0 #0b1018,
+    1px 1px 0 #0b1018,
+    -1px -1px 0 #0b1018,
+    1px -1px 0 #0b1018,
+    -1px 1px 0 #0b1018;
+}
+
+#labels.is-ortho .peak:hover .row,
+#labels.is-ortho .row.selected {
+  text-shadow: none;
+}
+
+#leaders.is-ortho {
+  filter: drop-shadow(0 0 1px #0b1018) drop-shadow(0 0 1px #0b1018);
+}

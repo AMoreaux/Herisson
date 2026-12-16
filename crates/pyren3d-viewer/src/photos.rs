@@ -93,6 +93,11 @@ pub fn take_loaded() -> Option<Vec<StoredPhoto>> {
     LOADED.with(|slot| slot.borrow_mut().take())
 }
 
+/// A thumbnail URL for the next frame (photos pulled from the account).
+pub fn queue_thumb(id: String, url: String) {
+    THUMBS.with(|queue| queue.borrow_mut().push((id, url)));
+}
+
 pub fn take_thumbs() -> Vec<(String, String)> {
     THUMBS.with(|queue| std::mem::take(&mut *queue.borrow_mut()))
 }
@@ -344,16 +349,22 @@ pub fn pointer_on_photo_ui(event: &web_sys::PointerEvent) -> bool {
 /// Rectangles `(x, y, w, h)` of every open panel and control, CSS pixels,
 /// for the summit label layout. Hidden elements have no box and are skipped.
 pub fn blocked_rects() -> Vec<[f32; 4]> {
-    const IDS: [&str; 9] = [
+    const IDS: [&str; 15] = [
         "traces-panel",
         "traces-toggle",
+        "trails-toggle",
         "track-card",
+        "trail-card",
+        "refuge-card",
         "photo-card",
         "fiche",
         "placement-banner",
         "summit-search",
         "mode-switch",
         "ground-hud",
+        "nav-tools",
+        "mp-toggle",
+        "mp-panel",
     ];
     IDS.iter()
         .filter_map(|id| element(id))
@@ -446,6 +457,7 @@ async fn read_and_thumb(name: &str, blob: &Blob, batch: usize) -> Result<ReadyPh
         placement_source: None,
         near_summit_osm_id: None,
         source: PhotoSource::Upload,
+        owner: crate::account::owner(),
         sync: SyncStatus::Local,
         created_at_ms: now,
         updated_at_ms: now,

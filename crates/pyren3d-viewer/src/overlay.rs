@@ -7,8 +7,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use pyren3d_terrain::{
-    altitude_tooltip, card_markup, is_text_entry, peak_card, search_peaks, CameraMode, LabelMode,
-    LeaderStyle, Peak, PlacedLabel,
+    altitude_tooltip, card_markup, distance_direction, is_text_entry, no_results_markup, peak_card,
+    refuge_hit_markup, search_places, summit_hit_detail, CameraMode, LabelMode, LeaderStyle,
+    LocalProjection, Peak, PlaceHit, PlacedLabel, Refuge,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -28,10 +29,20 @@ thread_local! {
     static UI: RefCell<Ui> = const { RefCell::new(Ui { hover: None, select: None, select_dirty: false, fly_to: None }) };
     static SELECTED_JSON: RefCell<String> = RefCell::new(String::from("{\"id\":null}"));
     static SEARCH_PEAKS: RefCell<Vec<Peak>> = const { RefCell::new(Vec::new()) };
+    static SEARCH_REFUGES: RefCell<Vec<Refuge>> = const { RefCell::new(Vec::new()) };
     static SEARCH_HL: Cell<usize> = const { Cell::new(0) };
     static MODE_REQUEST: Cell<Option<CameraMode>> = const { Cell::new(None) };
     static HUD_TEXT: RefCell<String> = const { RefCell::new(String::new()) };
+    /// Camera eye (local X east, Z north) and the projection, for the
+    /// distance and direction of the search rows.
+    static SEARCH_EYE: RefCell<Option<(f64, f64, LocalProjection)>> = const { RefCell::new(None) };
+    /// Eye the open list was last painted for, and what was painted.
+    static SEARCH_PAINTED_EYE: Cell<Option<(f64, f64)>> = const { Cell::new(None) };
+    static SEARCH_HTML: RefCell<String> = const { RefCell::new(String::new()) };
 }
+
+/// Eye moves below this, metres, never repaint the open result list.
+const SEARCH_EYE_STEP_M: f64 = 5.0;
 
 pub fn selected_json() -> String {
     SELECTED_JSON.with(|slot| slot.borrow().clone())
@@ -164,7 +175,23 @@ pub fn wire_search(document: &Document, peaks: &[Peak]) {
         let click = Closure::<dyn FnMut(MouseEvent)>::new(|event: MouseEvent| {
             event.prevent_default();
             event.stop_propagation();
-            if let Some(id) = id_from_event(&event) {
+            let discover = event
+                .target()
+                .and_then(|target| target.dyn_into::<Element>().ok())
+                .and_then(|el| el.closest("[data-discover]").ok().flatten())
+                .and_then(|el| el.get_attribute("data-discover"));
+            let refuge = event
+                .target()
+                .and_then(|target| target.dyn_into::<Element>().ok())
+                .and_then(|el| el.closest("[data-refuge]").ok().flatten())
+                .and_then(|el| el.get_attribute("data-refuge"));
+            if let Some(start) = discover {
+                // US-27: the list closes, « Découvrir » opens from there.
+                clear_or_blur_search();
+                crate::discover::push(crate::discover::DiscoverAction::Open(Some(start)));
+            } else if let Some(id) = refuge {
+                choose_refuge(&id);
+            } else if let Some(id) = id_from_event(&event) {
                 choose_peak(id);
             }
         });
@@ -172,6 +199,63 @@ pub fn wire_search(document: &Document, peaks: &[Peak]) {
         click.forget();
     }
     paint_search();
+}
+
+/// The refuges the search field also finds (US-20), once loaded.
+pub fn set_search_refuges(refuges: &[Refuge]) {
+    SEARCH_REFUGES.with(|slot| *slot.borrow_mut() = refuges.to_vec());
+}
+
+/// Once per frame: keeps the distance and direction of the open result list
+/// current. Repaints only when the eye moved and the rows' text changed.
+pub fn sync_search_eye(eye_x: f32, eye_z: f32, projection: &LocalProjection) {
+    let eye = (f64::from(eye_x), f64::from(eye_z));
+    SEARCH_EYE.with(|slot| *slot.borrow_mut() = Some((eye.0, eye.1, *projection)));
+    let moved = SEARCH_PAINTED_EYE
+        .with(Cell::get)
+        .is_none_or(|(x, z)| (eye.0 - x).hypot(eye.1 - z) >= SEARCH_EYE_STEP_M);
+    if !moved {
+        return;
+    }
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
+    let Some(list) = document.get_element_by_id("summit-results") else {
+        return;
+    };
+    let Some(input) = summit_input(&document) else {
+        return;
+    };
+    SEARCH_PAINTED_EYE.with(|cell| cell.set(Some(eye)));
+    if list.has_attribute("hidden") {
+        return;
+    }
+    if let Some(html) = search_html(&input.value()) {
+        if SEARCH_HTML.with(|slot| *slot.borrow() != html) {
+            list.set_inner_html(&html);
+            SEARCH_HTML.with(|slot| *slot.borrow_mut() = html);
+        }
+    }
+}
+
+/// `8,2 km S` from the camera eye, or nothing before the first frame.
+fn place_text(lon: f64, lat: f64) -> String {
+    SEARCH_EYE.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|(x, z, projection)| distance_direction((*x, *z), projection.to_local(lon, lat)))
+            .unwrap_or_default()
+    })
+}
+
+/// Summits and refuges matching `query`, in the order of the list.
+fn with_hits<R>(query: &str, f: impl FnOnce(&[PlaceHit<'_>]) -> R) -> R {
+    SEARCH_PEAKS.with(|peaks| {
+        SEARCH_REFUGES.with(|refuges| {
+            let (peaks, refuges) = (peaks.borrow(), refuges.borrow());
+            f(&search_places(&peaks, &refuges, query))
+        })
+    })
 }
 
 /// Keys typed into the summit search, or any other input, textarea, select,
@@ -575,16 +659,8 @@ fn paint_search() {
         return;
     };
     let query = input.value();
-    let html = SEARCH_PEAKS.with(|peaks| {
-        let peaks = peaks.borrow();
-        let hits = search_peaks(&peaks, &query);
-        if hits.is_empty() {
-            return None;
-        }
-        let highlight = SEARCH_HL.with(|cell| cell.get().min(hits.len() - 1));
-        SEARCH_HL.with(|cell| cell.set(highlight));
-        Some(hits_html(&hits, highlight))
-    });
+    let html = search_html(&query);
+    let any = with_hits(&query, |hits| !hits.is_empty());
     match html {
         None => {
             list.set_inner_html("");
@@ -594,24 +670,63 @@ fn paint_search() {
         Some(html) => {
             list.set_inner_html(&html);
             let _ = list.remove_attribute("hidden");
-            let _ = input.set_attribute("aria-expanded", "true");
+            let _ = input.set_attribute("aria-expanded", if any { "true" } else { "false" });
+            SEARCH_HTML.with(|slot| *slot.borrow_mut() = html);
         }
     }
 }
 
-fn hits_html(hits: &[&Peak], highlight: usize) -> String {
+/// The rows for `query`; the empty-state sentence when a non-empty query
+/// matches nothing; `None` for an empty query (the list hides).
+fn search_html(query: &str) -> Option<String> {
+    with_hits(query, |hits| {
+        if hits.is_empty() {
+            return (!query.trim().is_empty()).then(|| no_results_markup(query));
+        }
+        let highlight = SEARCH_HL.with(|cell| cell.get().min(hits.len() - 1));
+        SEARCH_HL.with(|cell| cell.set(highlight));
+        Some(hits_html(hits, highlight))
+    })
+}
+
+fn hits_html(hits: &[PlaceHit<'_>], highlight: usize) -> String {
     let mut html = String::new();
-    for (index, peak) in hits.iter().enumerate() {
+    for (index, hit) in hits.iter().enumerate() {
+        let peak = match hit {
+            PlaceHit::Peak(peak) => peak,
+            PlaceHit::Refuge(refuge) => {
+                let place = place_text(refuge.lon, refuge.lat);
+                let row = refuge_hit_markup(refuge, index == highlight, &place);
+                // US-27: « Découvrir » from this refuge, next to its row.
+                let discover = format!(
+                    r#"<button type="button" class="hit-discover" data-discover="refuge:{id}" title="Itinéraires depuis ce refuge">Découvrir</button></li>"#,
+                    id = esc(&refuge.id)
+                );
+                match row.strip_suffix("</li>") {
+                    Some(head) => {
+                        html.push_str(r#"<li role="presentation" class="hit-row">"#);
+                        html.push_str(
+                            head.strip_prefix(r#"<li role="presentation">"#)
+                                .unwrap_or(head),
+                        );
+                        html.push_str(&discover);
+                    }
+                    None => html.push_str(&row),
+                }
+                continue;
+            }
+        };
         let active = if index == highlight { " is-active" } else { "" };
         let altitude = peak
             .format_altitude()
             .map(|text| format!(r#"<span class="hit-alt">{}</span>"#, esc(&text)))
             .unwrap_or_default();
-        let local = peak
-            .name_local
-            .as_ref()
-            .map(|name| format!(r#"<span class="hit-local">{}</span>"#, esc(name)))
-            .unwrap_or_default();
+        let detail = summit_hit_detail(peak.name_local.as_deref(), &place_text(peak.lon, peak.lat));
+        let local = if detail.is_empty() {
+            String::new()
+        } else {
+            format!(r#"<span class="hit-local">{}</span>"#, esc(&detail))
+        };
         html.push_str(&format!(
             r#"<li role="presentation"><button type="button" role="option" class="hit{active}" data-id="{id}"><span class="hit-name">{name}</span>{altitude}{local}</button></li>"#,
             id = peak.id,
@@ -628,10 +743,7 @@ fn nudge_highlight(delta: isize) {
     let Some(input) = summit_input(&document) else {
         return;
     };
-    let len = SEARCH_PEAKS.with(|peaks| {
-        let peaks = peaks.borrow();
-        search_peaks(&peaks, &input.value()).len()
-    });
+    let len = with_hits(&input.value(), |hits| hits.len());
     if len == 0 {
         return;
     }
@@ -649,17 +761,20 @@ fn pick_highlight() {
     let Some(input) = summit_input(&document) else {
         return;
     };
-    let id = SEARCH_PEAKS.with(|peaks| {
-        let peaks = peaks.borrow();
-        let hits = search_peaks(&peaks, &input.value());
+    let choice = with_hits(&input.value(), |hits| {
         if hits.is_empty() {
             return None;
         }
         let index = SEARCH_HL.with(|cell| cell.get().min(hits.len() - 1));
-        Some(hits[index].id)
+        Some(match hits[index] {
+            PlaceHit::Peak(peak) => Ok(peak.id),
+            PlaceHit::Refuge(refuge) => Err(refuge.id.clone()),
+        })
     });
-    if let Some(id) = id {
-        choose_peak(id);
+    match choice {
+        Some(Ok(id)) => choose_peak(id),
+        Some(Err(id)) => choose_refuge(&id),
+        None => {}
     }
 }
 
@@ -682,6 +797,16 @@ fn clear_or_blur_search() {
     }
 }
 
+pub fn focus_search() {
+    if let Some(input) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| summit_input(&d))
+    {
+        let _ = input.focus();
+        input.select();
+    }
+}
+
 fn choose_peak(id: u64) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
@@ -698,6 +823,7 @@ fn choose_peak(id: u64) {
     };
     if let Some(input) = summit_input(&document) {
         input.set_value(&name);
+        let _ = input.blur();
         let _ = input.set_attribute("aria-expanded", "false");
     }
     if let Some(list) = document.get_element_by_id("summit-results") {
@@ -706,6 +832,35 @@ fn choose_peak(id: u64) {
     }
     request_select(Some(id));
     request_fly(id);
+}
+
+/// Like a summit: the name in the field, the list closed, the card opened
+/// and a flight to the refuge.
+fn choose_refuge(id: &str) {
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
+    let name = SEARCH_REFUGES.with(|refuges| {
+        refuges
+            .borrow()
+            .iter()
+            .find(|refuge| refuge.id == id)
+            .map(|refuge| refuge.name.clone())
+    });
+    let Some(name) = name else {
+        return;
+    };
+    if let Some(input) = summit_input(&document) {
+        input.set_value(&name);
+        let _ = input.blur();
+        let _ = input.set_attribute("aria-expanded", "false");
+    }
+    if let Some(list) = document.get_element_by_id("summit-results") {
+        list.set_inner_html("");
+        let _ = list.set_attribute("hidden", "");
+    }
+    crate::refuges::push(crate::refuges::RefugeAction::Select(id.to_string()));
+    crate::refuges::push(crate::refuges::RefugeAction::Fly(id.to_string()));
 }
 
 fn id_from_event(ev: &MouseEvent) -> Option<u64> {

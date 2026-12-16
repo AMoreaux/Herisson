@@ -1,0 +1,35 @@
+# Relier Strava à la fiche athlète
+
+Depuis **Nouvelle course**, ouvrez la fiche athlète avec votre compte Pyrénées 3D. Dans **Strava**, cliquez sur **Connecter Strava** et autorisez la lecture des activités dans la fenêtre Strava. Le compte Pyrénées 3D et le compte Strava restent distincts.
+
+Comparez les propositions à vos réglages. Elles sont facultatives et décochées au premier import. Appliquez votre sélection au brouillon, complétez les données de physiologie manquantes et enregistrez avec votre accord. Les notes sur 5 proviennent du simulateur. Elles dépendent du relief, des pauses et des conditions rencontrées.
+
+**Actualiser ma fiche** reprend les champs choisis sur demande. Une réponse partielle ou un brouillon modifié impose une vérification. La dernière source sélectionnée pour un champ remplace l’autre, même si les deux valeurs sont égales. Par exemple, gardez la VO₂max de COROS et utilisez Strava pour la montée. Une modification manuelle enregistrée retire le champ de l’actualisation.
+
+## Données utilisées
+
+La fonction lit jusqu’à trois pages de 100 activités sur les 90 derniers jours pour en retenir au plus 40. Elle garde les courses et trails extérieurs de 10 min à 48 h de temps en mouvement. Elle écarte doublons, saisies manuelles et activités privées. Chaque activité compte une seule fois par indicateur.
+
+| Proposition | Calcul du simulateur |
+| --- | --- |
+| FC maximale observée | Deuxième pic le plus élevé parmi les courses avec mesure valide. Cette valeur peut sous-estimer la FC maximale réelle. |
+| Endurance longue durée | Médiane des trois plus longs temps en mouvement. |
+| Montée et descente | Parmi les six sorties au plus fort dénivelé positif, médiane des meilleures vitesses verticales de chaque sortie. Trois sorties exploitables au minimum par direction. |
+
+Les fenêtres glissantes de 5, 10 et 15 min exigent 60 m de dénivelé net, au plus 3 000 m/h et aucun trou de mesure de plus de 30 secondes. Les [seuils des notes](coros.md) sont communs aux deux imports. Poids, VO₂max et FC de repos restent manuels ou fournis par COROS.
+
+## Accès et déconnexion
+
+L’[autorisation Strava](https://developers.strava.com/docs/authentication/) demande uniquement `activity:read`. Le serveur traite temporairement les [résumés et séries temps et altitude](https://developers.strava.com/docs/reference/). Il ne conserve ni activité brute ni trajet. Aucune publication vers Strava. Seuls les résultats agrégés sont renvoyés au navigateur. Les jetons sont chiffrés en AES-256-GCM et liés au compte, au fournisseur et à l’autorisation. La sélection des champs et un identifiant de liaison sont enregistrés avec la fiche. Aucune tâche de fond.
+
+**Déconnecter** demande la révocation à Strava puis supprime les jetons détenus par le simulateur. La fiche reste disponible. Si la révocation échoue, réessayez. Retirer le consentement au stockage de la fiche supprime le profil en ligne et les deux connexions en base. Dans ce dernier cas, vous pouvez aussi révoquer l’accès depuis [Mes applications Strava](https://www.strava.com/settings/apps).
+
+## Mise en service
+
+1. Vérifier la table `profil_physio` et les migrations des aptitudes et de [COROS](coros.md). Appliquer `supabase/migrations/20261215220000_strava.sql`.
+2. Dans [les paramètres API Strava](https://www.strava.com/settings/api), utiliser le domaine de rappel `pyrenees-3d.vercel.app`. La page de retour est `https://pyrenees-3d.vercel.app/strava-return.html`.
+3. Définir les secrets de fonctions Supabase `STRAVA_CLIENT_ID` et `STRAVA_CLIENT_SECRET` de l’application. Créer une seule fois `STRAVA_TOKEN_KEY` avec 32 octets aléatoires encodés en base64, distincte de `COROS_TOKEN_KEY`. Conserver cette clé pour les redéploiements. Ne jamais placer ces secrets dans Git ou le site statique. Seul l’identifiant public de l’application est transmis au navigateur.
+4. Déployer la fonction avec `supabase functions deploy strava --project-ref <référence>` en gardant la vérification JWT. Par défaut, seule l’origine de production est acceptée. Réserver `STRAVA_ORIGINS` à une liste d’origines exactes séparées par une virgule sur un projet de test.
+5. Contrôler le refus de permission, la comparaison, la sauvegarde, le rechargement, l’actualisation puis la déconnexion avec un compte de test autorisé par Strava.
+
+Les tests hors ligne utilisent `node --test crates/pyren3d-viewer/*.test.mjs`, `deno check supabase/functions/strava/index.ts` et `deno lint supabase/functions`.

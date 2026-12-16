@@ -1,0 +1,849 @@
+/* Runner profile, US-25 (MockProfil): a 640 px frosted-glass window over a
+   dimmed view, fields on the left, « Ce que le modèle en déduit » on the
+   right, the health-data consent in the foot. Same glass as the sign-in
+   window. Also the « Mon profil » button of the account row and the one-line
+   readout of the Réaliste Trail dock. */
+
+#profil-dialog[hidden] {
+  display: none;
+}
+
+#profil-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 16, 24, 0.45);
+  color: #f3f5f7;
+  font-family: Inter, "Segoe UI", sans-serif;
+}
+
+.pf-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 640px;
+  max-width: calc(100vw - 32px);
+  /* Toujours dans le viewport (16 px de marge de chaque côté) : le corps
+     défile à l’intérieur, l’en-tête et le pied (Annuler / Enregistrer)
+     restent visibles (US-33). */
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  padding: 22px 26px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: rgba(12, 16, 22, 0.72);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.pf-head {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+
+.pf-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.pf-sub {
+  margin: 2px 0 0;
+  color: var(--ink-dim);
+  font-size: 12px;
+}
+
+.pf-close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f3f5f7;
+  font:
+    600 15px/26px Inter,
+    "Segoe UI",
+    sans-serif;
+  cursor: pointer;
+}
+
+.pf-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pf-mig {
+  flex: none;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 122, 61, 0.12);
+  color: #ffd2bd;
+  font-size: 12px;
+}
+
+.pf-body {
+  /* Le corps seul défile quand la fenêtre atteint le max-height ; la
+     barre sombre fine vient de ux.css (P1-5). */
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 1fr 230px;
+  gap: 22px;
+  margin: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pf-field {
+  margin-bottom: 8px;
+}
+
+.pf-label {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.pf-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pf-input {
+  width: 76px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f3f5f7;
+  font:
+    600 14px/26px Inter,
+    "Segoe UI",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-input:focus {
+  outline: 2px solid #ff7a3d;
+  outline-offset: 0;
+}
+
+.pf-input[aria-invalid="true"] {
+  border-color: #ff6b6b;
+}
+
+.pf-unit {
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.pf-err {
+  min-height: 0;
+  margin: 2px 0 0;
+  color: #ff9a9a;
+  font-size: 11px;
+}
+
+.pf-err:empty {
+  display: none;
+}
+
+.pf-est,
+.pf-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #ffb08a;
+  font:
+    600 11px Inter,
+    "Segoe UI",
+    sans-serif;
+  cursor: pointer;
+}
+
+.pf-est {
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 122, 61, 0.7);
+  border-radius: 11px;
+}
+
+.pf-est:hover,
+.pf-link:hover {
+  color: #ffd2bd;
+}
+
+.pf-badge {
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.pf-badge[hidden] {
+  display: none;
+}
+
+.pf-badge.is-est {
+  background: rgba(95, 212, 230, 0.16);
+  color: #8fe3ef;
+}
+
+.pf-badge.is-hyp {
+  background: rgba(255, 196, 107, 0.16);
+  color: #ffd38f;
+}
+
+.pf-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pf-seg.is-small {
+  margin: 2px 0 4px;
+}
+
+.pf-opt {
+  height: 24px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font:
+    600 12px Inter,
+    "Segoe UI",
+    sans-serif;
+  cursor: pointer;
+}
+
+.pf-opt[aria-checked="true"] {
+  background: rgba(255, 122, 61, 0.9);
+  color: #10161f;
+}
+
+.pf-stock {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.pf-right {
+  padding-left: 18px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pf-rt {
+  margin: 0 0 8px;
+  color: var(--ink-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.pf-d {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.pf-dk {
+  color: var(--ink);
+}
+
+.pf-dv {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pf-dn {
+  grid-column: 2;
+  color: var(--ink-dim);
+  font-size: 10px;
+  text-align: right;
+}
+
+.pf-dnote {
+  margin: -2px 0 8px;
+  color: var(--ink-dim);
+  font-size: 10px;
+}
+
+.pf-zones {
+  margin: 8px 0 12px;
+}
+.pf-z {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.pf-z b {
+  white-space: nowrap;
+}
+.pf-z span {
+  border-left: 3px solid #9caec0;
+  padding-left: 7px;
+}
+.pf-z1 span { border-color: #89c9ff; }
+.pf-z2 span { border-color: #70dfab; }
+.pf-z3 span { border-color: #ffc966; }
+.pf-z4 span { border-color: #ff9554; }
+.pf-z5 span { border-color: #ff727e; }
+.pf-zone-fields {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 11px;
+}
+.pf-zone-fields input {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  padding: 0 4px;
+}
+
+.pf-src {
+  margin: 12px 0 0;
+  color: var(--ink-dim);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.pf-foot {
+  flex: none;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pf-note,
+.pf-ctext {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.pf-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pf-check input {
+  width: 15px;
+  height: 15px;
+  accent-color: #ff7a3d;
+}
+
+.pf-msg {
+  margin: 8px 0 0;
+  color: #ffd38f;
+  font-size: 11px;
+}
+
+.pf-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pf-primary,
+.pf-secondary,
+.pf-danger {
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 15px;
+  font:
+    600 12px Inter,
+    "Segoe UI",
+    sans-serif;
+  cursor: pointer;
+}
+
+.pf-primary {
+  border: 0;
+  background: #ff7a3d;
+  color: #10161f;
+}
+
+.pf-primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pf-secondary {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: #f3f5f7;
+}
+
+.pf-danger {
+  border: 0;
+  background: #e5484d;
+  color: #fff;
+}
+
+#profil-dialog button:focus-visible {
+  outline: 2px solid #ff7a3d;
+  outline-offset: 2px;
+}
+
+@media (max-width: 680px) {
+  .pf-body {
+    grid-template-columns: 1fr;
+  }
+  .pf-right {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* « Mon profil » in the account row. */
+.ac-btn.is-ghost {
+  margin-right: 4px;
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--ink);
+}
+
+/* Réaliste readout line of the Trail dock. */
+.td-line {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* US-29: room for the « 1,0 · à mesurer » placeholder. */
+#pf-sweat {
+  width: 132px;
+}
+
+/* Fiche athlète */
+#profil-dialog .pf-card {
+  width: 808px;
+  background: #101c29f7;
+  border-color: #ffffff28;
+  --ink-dim: #b6c6d6;
+  --ink: #edf4fa;
+}
+#profil-dialog .pf-title {
+  font-size: 23px;
+  letter-spacing: -0.7px;
+}
+#profil-dialog .pf-sub {
+  margin-top: 5px;
+}
+#profil-dialog .pf-close {
+  width: 32px;
+  height: 32px;
+  font-size: 19px;
+}
+#profil-dialog [hidden] {
+  display: none !important;
+}
+#profil-dialog .pf-body {
+  grid-template-columns: 1fr 280px;
+  gap: 32px;
+}
+.pf-tabs {
+  display: flex;
+  gap: 22px;
+  border-bottom: 1px solid #ffffff20;
+  margin-bottom: 16px;
+  flex-shrink: 0;
+}
+.pf-tabs button {
+  font-size: 14px;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  background: none;
+  border: none;
+  color: #b9c9d7;
+  padding: 8px 0 12px;
+  border-bottom: 2px solid transparent;
+}
+.pf-tabs button:hover {
+  color: white;
+}
+.pf-tabs button[aria-pressed="true"] {
+  border-color: #ff935a;
+  color: #ffab77;
+}
+.pf-sheet {
+  overflow: auto;
+  min-height: 0;
+  font-size: 13px;
+  scrollbar-width: thin;
+}
+.ath-card {
+  font-size: 13px;
+  color: #eff6fc;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.ath-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #243344;
+  border-radius: 12px;
+  padding: 13px 0;
+}
+.ath-metrics > div {
+  display: grid;
+  gap: 2px;
+  padding: 0 18px;
+}
+.ath-metrics > div + div {
+  border-left: 1px solid #ffffff20;
+}
+.ath-metrics span {
+  font-weight: 600;
+}
+.ath-metrics strong {
+  font-size: 26px;
+  letter-spacing: -0.8px;
+  color: #ffab77;
+}
+.ath-metrics small,
+.ath-card h3 small {
+  font-size: 11px;
+  color: #b6c5d3;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ath-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.17fr;
+  gap: 34px;
+}
+.ath-grid h3 {
+  margin: 19px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1.1px;
+  color: #afc4d6;
+  font-weight: 650;
+}
+.ath-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  color: #cbdae7;
+}
+.ath-line b {
+  color: #fff;
+  font-weight: 600;
+}
+.ath-line + .ath-line {
+  border-top: 1px solid #ffffff0f;
+}
+.ath-zone span::before,
+.ath-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: var(--tone);
+}
+.ath-zone {
+  --tone: #88beea;
+}
+.ath-zone[data-zone="0"] { --tone: #9caec0; }
+.ath-zone:nth-last-child(4) {
+  --tone: #75d7b1;
+}
+.ath-zone:nth-last-child(3) {
+  --tone: #ffce74;
+}
+.ath-zone:nth-last-child(2) {
+  --tone: #ff9861;
+}
+.ath-zone:last-child {
+  --tone: #ff8586;
+}
+.ath-rating {
+  padding: 9px 0;
+  --tone: #93adc9;
+}
+.ath-rating[data-rating="4"],
+.ath-rating[data-rating="5"],
+.ath-legend span:first-child {
+  --tone: #77ddbd;
+}
+.ath-rating[data-rating="1"],
+.ath-rating[data-rating="2"],
+.ath-legend span:last-child {
+  --tone: #ffad75;
+}
+.ath-rating > i {
+  margin-left: auto;
+  width: 27%;
+  height: 7px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #ffffff20;
+  mask-image: repeating-linear-gradient(
+    90deg,
+    black 0 calc(20% - 3px),
+    transparent calc(20% - 3px) 20%
+  );
+}
+.ath-rating i i {
+  display: block;
+  height: 100%;
+  background: var(--tone);
+}
+.ath-rating b {
+  color: var(--tone);
+  min-width: 12px;
+}
+.ath-legend,
+.ath-intro,
+.ath-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ath-legend {
+  --tone: #93adc9;
+  color: #b9c9d8;
+  font-size: 12px;
+  margin: 17px 0 8px;
+}
+.ath-intro {
+  color: #d5e0eb;
+  margin: 0 0 12px;
+}
+.ath-scale {
+  font-size: 12px;
+  color: #c5d5e5;
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: #ffffff0b;
+}
+.ath-adjust {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 30% 34px;
+  gap: 14px;
+  padding: 10px 6px;
+}
+.ath-adjust + .ath-adjust {
+  border-top: 1px solid #ffffff14;
+}
+.ath-adjust label,
+.ath-adjust output {
+  font-weight: 650;
+  font-size: 14px;
+}
+.ath-adjust small {
+  display: block;
+  font-size: 12px;
+  color: #b2c3d4;
+  margin-top: 3px;
+}
+.ath-adjust input {
+  width: 100%;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #ff9255;
+}
+.ath-adjust output {
+  text-align: right;
+  color: #ffb58c;
+}
+.ath-adjust input:focus-visible {
+  outline: 2px solid #ffab77;
+  outline-offset: 3px;
+}
+
+/* The import has its own draft action. Save remains on the other tabs. */
+.pf-card:has(:is(#pf-coros, #pf-strava):not([hidden])) .pf-foot {
+  display: none;
+}
+:is(#pf-coros, #pf-strava) {
+  line-height: 1.45;
+  color: var(--ink-dim);
+  padding: 0 2px 2px;
+}
+:is(#pf-coros, #pf-strava) h3 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 19px;
+  letter-spacing: -0.4px;
+}
+:is(#pf-coros, #pf-strava) p {
+  margin: 0;
+}
+:is(#pf-coros, #pf-strava) strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.co-intro,
+.co-top,
+.co-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.co-intro {
+  padding: 10px 0 22px;
+  justify-content: flex-start;
+}
+.co-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 70px;
+  height: 70px;
+  border-radius: 20px;
+  background: #ff86401a;
+  color: #ff995f;
+}
+.co-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.co-cards div {
+  background: #ffffff09;
+  border: 1px solid #ffffff14;
+  padding: 15px 17px;
+  border-radius: 12px;
+}
+.co-cards strong {
+  display: block;
+  margin-bottom: 6px;
+}
+.co-bottom {
+  position: sticky;
+  bottom: 0;
+  background: #101c29;
+  border-top: 1px solid #ffffff21;
+  padding-top: 14px;
+  padding-bottom: 3px;
+  font-size: 12px;
+}
+.co-bottom button,
+.co-top button {
+  flex-shrink: 0;
+}
+:is(#pf-coros, #pf-strava) .co-help {
+  font-size: 12px;
+  padding: 17px 0;
+  max-width: 660px;
+}
+.co-head,
+.co-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 128px 124px;
+  gap: 7px;
+  align-items: center;
+  padding: 9px 10px;
+}
+.co-head {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+  margin-top: 8px;
+}
+.co-head span:first-child {
+  grid-column: span 2;
+}
+.co-row {
+  cursor: pointer;
+  border-top: 1px solid #ffffff16;
+  font-variant-numeric: tabular-nums;
+}
+.co-row:hover {
+  background: #ffffff07;
+}
+.co-row:has(:checked) {
+  background: #ff935a0c;
+}
+.co-row input {
+  accent-color: #ff935a;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.co-row b {
+  color: #ffb689;
+}
+.co-row small {
+  display: block;
+  font-size: 11px;
+}
+
+.co-intro button {
+  margin-left: auto;
+}
+.co-selection {
+  padding: 18px;
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  background: #ffffff08;
+}
+.co-selection div:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.co-selection span {
+  color: #bcebd7;
+  background: #54c9a61a;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.co-linked .co-mark {
+  color: #7adebb;
+  background: #54c9a61a;
+}
+.co-bottom [role="status"] {
+  margin-right: auto;
+}
+.co-bottom .pf-primary {
+  order: 2;
+}

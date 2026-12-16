@@ -285,7 +285,24 @@ pub fn simplify(points: &[LocalPoint], tolerance_m: f64) -> Vec<LocalPoint> {
     let mut keep = vec![false; points.len()];
     keep[0] = true;
     keep[points.len() - 1] = true;
-    let mut stack = vec![(0usize, points.len() - 1)];
+    // A spatially redundant point can start or end a pause. Split the
+    // simplification there so the replay keeps both timestamps, even when
+    // the track is straight and the two positions coincide.
+    let mut stack = Vec::new();
+    let mut first = 0;
+    let mut stopped = false;
+    for (i, pair) in points.windows(2).enumerate() {
+        let slow = pair[0].time_s.zip(pair[1].time_s).is_some_and(|(a, b)| {
+            b > a && pair[0].distance(pair[1]) < (b - a) * crate::trail_mode::spec::STOP_SPEED_MPS
+        });
+        if slow != stopped {
+            keep[i] = true;
+            stack.push((first, i));
+            first = i;
+            stopped = slow;
+        }
+    }
+    stack.push((first, points.len() - 1));
     while let Some((first, last)) = stack.pop() {
         if last <= first + 1 {
             continue;
@@ -385,11 +402,26 @@ pub fn drape_track(
     sample: impl Fn(f64, f64) -> Option<f32>,
     fallback: f32,
 ) -> DrapedTrack {
+    drape_track_with_levels(parts, |x, y| sample(x, y).map(|h| (h, 0)), fallback).0
+}
+
+/// [`drape_track`] with, per draped point, the quadtree level of the height
+/// tile it was sampled from (`sample` returns height and level, like
+/// `ground_height_and_level`). A point the heightmap could not answer gets
+/// level 0. The incremental re-drape (US-23) starts from these levels.
+pub fn drape_track_with_levels(
+    parts: &[Vec<(f64, f64)>],
+    sample: impl Fn(f64, f64) -> Option<(f32, u32)>,
+    fallback: f32,
+) -> (DrapedTrack, Vec<Vec<u32>>) {
     let mut draped = Vec::with_capacity(parts.len());
+    let mut levels = Vec::with_capacity(parts.len());
     let mut d = 0.0;
     for part in parts {
         let dense = densify(part, DRAPE_SPACING_M);
-        let heights: Vec<Option<f32>> = dense.iter().map(|&(x, y)| sample(x, y)).collect();
+        let samples: Vec<Option<(f32, u32)>> = dense.iter().map(|&(x, y)| sample(x, y)).collect();
+        let heights: Vec<Option<f32>> = samples.iter().map(|s| s.map(|(h, _)| h)).collect();
+        levels.push(samples.iter().map(|s| s.map_or(0, |(_, l)| l)).collect());
         let filled = fill_gaps(&heights, fallback);
         let mut out = Vec::with_capacity(dense.len());
         for (i, (&(x, y), h)) in dense.iter().zip(filled).enumerate() {
@@ -425,11 +457,12 @@ pub fn drape_track(
         stats.max_ele_m = f64::from(fallback);
     }
     let profile = build_profile(&draped, &smoothed_parts, PROFILE_MAX_SAMPLES);
-    DrapedTrack {
+    let track = DrapedTrack {
         parts: draped,
         stats,
         profile,
-    }
+    };
+    (track, levels)
 }
 
 fn fill_gaps(heights: &[Option<f32>], fallback: f32) -> Vec<f32> {
@@ -904,6 +937,25 @@ mod tests {
             (200.0, 0.0),
         ]);
         assert_eq!(simplify(&small, SIMPLIFY_TOLERANCE_M).len(), 2);
+    }
+
+    #[test]
+    fn simplification_keeps_both_times_of_a_stop() {
+        let points = [
+            (0., 0.),
+            (111., 60.),
+            (111., 120.),
+            (111., 180.),
+            (222., 240.),
+        ]
+        .map(|(x, t)| LocalPoint {
+            time_s: Some(t),
+            ..LocalPoint::xy(x, 0.)
+        });
+        assert_eq!(
+            simplify(&points, 5.),
+            [points[0], points[1], points[3], points[4]]
+        );
     }
 
     #[test]

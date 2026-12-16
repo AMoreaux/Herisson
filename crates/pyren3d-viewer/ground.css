@@ -1,4 +1,4 @@
-/* Camera mode pill (Vol | Au sol) and the ground HUD, US-05.
+/* Camera mode pill (Vol | Trail) and the ground HUD, US-05.
    Same glass as the search field and the summit card. */
 
 #mode-switch {
@@ -35,7 +35,7 @@
   border: 0;
   border-radius: 14px;
   background: transparent;
-  color: #b7c0cc;
+  color: var(--ink);
   font: 600 13px/28px Inter, "Segoe UI", sans-serif;
   text-align: center;
   cursor: pointer;
@@ -86,12 +86,12 @@
 .ground-hint {
   padding: 5px 12px;
   border-radius: 13px;
-  color: #b7c0cc;
+  color: var(--ink);
   font-size: 11px;
   line-height: 14px;
 }
 
-/* The hint only matters until the pointer is captured. */
+/* The hint is moot while a pointer lock taken earlier is still held. */
 body[data-pointer="locked"] .ground-hint {
   display: none;
 }
@@ -103,7 +103,7 @@ body[data-pointer="locked"] .ground-hint {
 }
 
 .ground-line {
-  color: #b7c0cc;
+  color: var(--ink);
   font-size: 11px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;

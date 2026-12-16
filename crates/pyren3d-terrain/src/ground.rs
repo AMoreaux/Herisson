@@ -130,34 +130,51 @@ pub fn choose_landing(
     }
 }
 
-/// Camera mode. `Flight` is free flight (US-04), `Ground` walks (US-05).
+/// Camera mode. `Map` orbits the terrain (US-16, the default), `Flight` is
+/// free flight (US-04), `Ground` walks (US-05), `Trail` follows the runner
+/// (US-22, the fourth segment of decision 22).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameraMode {
+    Map,
     Flight,
     Ground,
+    Trail,
 }
 
 impl CameraMode {
     /// Value of `body[data-mode]` and of the pill buttons' `data-mode`.
     pub fn as_str(self) -> &'static str {
         match self {
+            CameraMode::Map => "carte",
             CameraMode::Flight => "vol",
             CameraMode::Ground => "sol",
+            CameraMode::Trail => "trail",
         }
     }
 
     pub fn parse(text: &str) -> Option<Self> {
         match text {
+            "carte" => Some(CameraMode::Map),
             "vol" => Some(CameraMode::Flight),
             "sol" => Some(CameraMode::Ground),
+            "trail" => Some(CameraMode::Trail),
             _ => None,
         }
     }
 
-    pub fn toggled(self) -> Self {
+    /// Old saved cameras and remote peers can still name Carte or Au sol.
+    /// Only Vol and Trail are selectable in the viewer.
+    pub fn view(self) -> Self {
         match self {
-            CameraMode::Flight => CameraMode::Ground,
-            CameraMode::Ground => CameraMode::Flight,
+            Self::Map | Self::Flight => Self::Flight,
+            Self::Ground | Self::Trail => Self::Trail,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Map | Self::Flight => Self::Trail,
+            Self::Ground | Self::Trail => Self::Flight,
         }
     }
 }
@@ -165,26 +182,43 @@ impl CameraMode {
 /// What a mode key asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModeCommand {
-    Toggle,
+    /// `G`: the next mode in the cycle.
+    Cycle,
     Set(CameraMode),
 }
 
-/// Physical mode keys: `G` toggles, `1` is flight, `2` is ground. These are
-/// positions, so the AZERTY `&` / `é` keys (unshifted top row) work too.
+/// Physical keys work on AZERTY without holding Shift.
 pub fn mode_command(code: &str) -> Option<ModeCommand> {
     match code {
-        "KeyG" => Some(ModeCommand::Toggle),
-        "Digit1" | "Numpad1" => Some(ModeCommand::Set(CameraMode::Flight)),
-        "Digit2" | "Numpad2" => Some(ModeCommand::Set(CameraMode::Ground)),
-        _ => None,
+        "KeyG" => Some(ModeCommand::Cycle),
+        _ => mode_digit_target(code).map(ModeCommand::Set),
     }
+}
+
+pub const MODE_BAR: [CameraMode; 2] = [CameraMode::Flight, CameraMode::Trail];
+
+/// The digit key (1 or 2) of a mode, its position in the mode bar.
+pub fn mode_digit(mode: CameraMode) -> u8 {
+    MODE_BAR
+        .iter()
+        .position(|m| *m == mode.view())
+        .map_or(0, |i| i as u8 + 1)
+}
+
+/// The mode of `Digit1` and `Digit2` (top row or numeric keypad).
+pub fn mode_digit_target(code: &str) -> Option<CameraMode> {
+    let digit = code
+        .strip_prefix("Digit")
+        .or_else(|| code.strip_prefix("Numpad"))?;
+    let n: usize = digit.parse().ok()?;
+    (1..=MODE_BAR.len()).contains(&n).then(|| MODE_BAR[n - 1])
 }
 
 /// Mode after `command` from `current`.
 pub fn apply_mode_command(current: CameraMode, command: ModeCommand) -> CameraMode {
     match command {
-        ModeCommand::Toggle => current.toggled(),
-        ModeCommand::Set(mode) => mode,
+        ModeCommand::Cycle => current.next(),
+        ModeCommand::Set(mode) => mode.view(),
     }
 }
 
@@ -345,6 +379,17 @@ pub fn ground_height(
     x: f64,
     y: f64,
 ) -> Option<f32> {
+    ground_height_and_level(layout, tiles, x, y).map(|(height, _)| height)
+}
+
+/// [`ground_height`] with the quadtree level of the tile that answered, so a
+/// draped line knows which resolution its heights come from (US-23).
+pub fn ground_height_and_level(
+    layout: &QuadtreeLayout,
+    tiles: &HashMap<TileId, Vec<u16>>,
+    x: f64,
+    y: f64,
+) -> Option<(f32, u32)> {
     if !x.is_finite() || !y.is_finite() || layout.root_size_m <= 0.0 {
         return None;
     }
@@ -367,7 +412,7 @@ pub fn ground_height(
             continue;
         };
         if let Some(height) = sample_tile_lenient(layout, heights, id, x, y) {
-            return Some(height);
+            return Some((height, level));
         }
     }
     None
@@ -981,30 +1026,61 @@ mod tests {
         }
     }
 
+    /// US-33 (P1-2): the digit of each mode is its place in the bar, and
+    /// the bar order is the G cycle.
+    #[test]
+    fn mode_digits_follow_the_bar() {
+        let digits: Vec<u8> = MODE_BAR.iter().map(|m| mode_digit(*m)).collect();
+        assert_eq!(digits, vec![1, 2]);
+        for (i, mode) in MODE_BAR.iter().enumerate() {
+            let code = format!("Digit{}", i + 1);
+            assert_eq!(mode_digit_target(&code), Some(*mode));
+            assert_eq!(mode.next(), MODE_BAR[(i + 1) % MODE_BAR.len()]);
+        }
+    }
+
     #[test]
     fn mode_keys_are_physical() {
-        assert_eq!(mode_command("KeyG"), Some(ModeCommand::Toggle));
-        assert_eq!(
-            mode_command("Digit1"),
-            Some(ModeCommand::Set(CameraMode::Flight))
-        );
-        assert_eq!(
-            mode_command("Numpad2"),
-            Some(ModeCommand::Set(CameraMode::Ground))
-        );
-        assert_eq!(mode_command("g"), None);
-        assert_eq!(mode_command("KeyW"), None);
-        let ground = apply_mode_command(CameraMode::Flight, ModeCommand::Toggle);
-        assert_eq!(ground, CameraMode::Ground);
-        assert_eq!(
-            apply_mode_command(ground, ModeCommand::Toggle),
-            CameraMode::Flight
-        );
-        assert_eq!(
-            apply_mode_command(ground, ModeCommand::Set(CameraMode::Ground)),
-            CameraMode::Ground
-        );
-        for mode in [CameraMode::Flight, CameraMode::Ground] {
+        use CameraMode::*;
+        assert_eq!(mode_command("KeyG"), Some(ModeCommand::Cycle));
+        for (code, mode) in [
+            ("Digit1", Flight),
+            ("Numpad1", Flight),
+            ("Digit2", Trail),
+            ("Numpad2", Trail),
+        ] {
+            assert_eq!(mode_command(code), Some(ModeCommand::Set(mode)));
+        }
+        for code in [
+            "g",
+            "KeyW",
+            "Digit0",
+            "Digit3",
+            "Digit4",
+            "Digit5",
+            "Numpad3",
+            "Numpad4",
+            "Numpad5",
+            "NumpadAdd",
+        ] {
+            assert_eq!(mode_command(code), None);
+        }
+        for (old, current) in [
+            (Map, Flight),
+            (Ground, Trail),
+            (Flight, Flight),
+            (Trail, Trail),
+        ] {
+            assert_eq!(apply_mode_command(Flight, ModeCommand::Set(old)), current);
+            assert_eq!(apply_mode_command(old, ModeCommand::Cycle), current.next());
+            assert_eq!(old.next().next(), current);
+        }
+        for mode in [
+            CameraMode::Map,
+            CameraMode::Flight,
+            CameraMode::Ground,
+            CameraMode::Trail,
+        ] {
             assert_eq!(CameraMode::parse(mode.as_str()), Some(mode));
         }
         assert_eq!(CameraMode::parse("air"), None);

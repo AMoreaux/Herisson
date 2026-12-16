@@ -1,0 +1,375 @@
+// « Végétation et rochers » (US-21), appended to shader.wgsl (frame
+// uniforms, sun, shadow map, fog, srgb_to_linear) after the constants
+// written by vegetation_gpu.rs (VEG_FADE_SHARE, VEG_FADE_MIN,
+// VEG_HYSTERESIS, VEG_NEAR_FROM, VEG_NEAR_TO, VEG_NEVE_VOLUME).
+//
+// One instanced draw per model × LOD band. The vertex stage computes the
+// band weights of `pyren3d_terrain::vegetation::lod` (cross-fades with 3 %
+// hysteresis from the instance's band state), the fade near the camera and
+// the thinning by height above ground; the fragment stage dithers with a
+// Bayer 4 × 4 pattern (complementary for the band fading in) and lights
+// like the terrain: sun, sky, bounce, received cast shadows, haze. No
+// hillshade on the elements.
+
+struct VegDraw {
+    // x kind (0 tree, 1 snag, 2 block, 3 clast, 4 névé, 5 impostor, 6 tuft),
+    // y band, z threshold count, w crown sway gain (0 off, 1 calm, more
+    // in the wind, US-30).
+    info: vec4<f32>,
+    thresholds: vec4<f32>,
+    // x height visibility, y shadow range, z flatten distance, w small-block range.
+    params: vec4<f32>,
+    // Trail runner (US-22): torso x, y, z, and w = 1 while it is shown.
+    runner: vec4<f32>,
+}
+
+@group(2) @binding(0)
+var<uniform> veg: VegDraw;
+
+struct VegIn {
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) part: f32,
+    @location(3) inst_pos: vec3<f32>,
+    // size, yaw, shape, LOD state
+    @location(4) inst_a: vec4<f32>,
+    // ground gradient east and north, random, model
+    @location(5) inst_b: vec4<f32>,
+    @location(6) inst_tint: vec4<f32>,
+}
+
+struct VegOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) color: vec3<f32>,
+    // x fade-in alpha (complementary pattern), y fade-out alpha.
+    @location(3) fade: vec2<f32>,
+    // Unit-space x, y, the model id, the part (1 foliage).
+    @location(4) local: vec4<f32>,
+}
+
+fn veg_fade_width(t: f32) -> f32 {
+    return max(t * VEG_FADE_SHARE, VEG_FADE_MIN);
+}
+
+// Progress across a threshold, as seen by an instance in band `state`.
+fn veg_crossing(d: f32, t: f32, k: f32, state: f32) -> f32 {
+    let h = select(-VEG_HYSTERESIS, VEG_HYSTERESIS, state <= k + 0.5);
+    let w = veg_fade_width(t);
+    return clamp((d - (t * (1.0 + h) - w)) / w, 0.0, 1.0);
+}
+
+fn veg_threshold(k: i32, size: f32) -> f32 {
+    // Small blocks have their own, shorter range.
+    if (i32(veg.info.x + 0.5) == 2 && size < 2.0) {
+        return veg.params.w;
+    }
+    return veg.thresholds[k];
+}
+
+fn veg_bayer(p: vec2<f32>) -> f32 {
+    let x = u32(p.x) & 3u;
+    let y = u32(p.y) & 3u;
+    let b2_lo = ((x & 1u) ^ (y & 1u)) * 2u + (y & 1u);
+    let b2_hi = (((x >> 1u) & 1u) ^ ((y >> 1u) & 1u)) * 2u + ((y >> 1u) & 1u);
+    return (f32(4u * b2_lo + b2_hi) + 0.5) / 16.0;
+}
+
+@vertex
+fn vs_veg(in: VegIn) -> VegOut {
+    var out: VegOut;
+    let kind = i32(veg.info.x + 0.5);
+    let band = i32(veg.info.y + 0.5);
+    let count = i32(veg.info.z + 0.5);
+    let size = in.inst_a.x;
+    let state = in.inst_a.w;
+    let base = in.inst_pos;
+    let d = distance(frame.camera_pos.xyz, base);
+
+    var fade_in = 1.0;
+    if (band > 0) {
+        fade_in = veg_crossing(d, veg_threshold(band - 1, size), f32(band - 1), state);
+    }
+    var fade_out = 0.0;
+    if (band < count) {
+        fade_out = 1.0 - veg_crossing(d, veg_threshold(band, size), f32(band), state);
+    }
+    // No collision: whatever is closer than 2 m fades out by 0.8 m.
+    fade_out = fade_out * smoothstep(VEG_NEAR_FROM, VEG_NEAR_TO, d);
+    // Thinning by height above ground (whole instances, stable).
+    let thin = in.inst_b.z >= veg.params.x;
+    if (thin || fade_in <= 0.0 || fade_out <= 0.0) {
+        out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        out.fade = vec2<f32>(0.0);
+        return out;
+    }
+
+    let model = in.inst_b.w;
+    let tint = srgb_to_linear(in.inst_tint.rgb);
+    var world: vec3<f32>;
+    var n = in.normal;
+    // A broad, often leaning hook pine near the tree line, a narrow fir
+    // lower down. Carry crown width across both meshes and the billboard.
+    let conifer = cretes() && (kind == 0 || kind == 5) && model < 6.0;
+    let spread = select(1.0,0.72+0.65*in.inst_a.z,conifer);
+    if (kind == 5) {
+        // Impostor: a quad turned toward the camera around the vertical.
+        let to_cam = normalize(vec2<f32>(frame.camera_pos.x - base.x, frame.camera_pos.z - base.z) + vec2<f32>(1.0e-4, 0.0));
+        let right = vec3<f32>(to_cam.y, 0.0, -to_cam.x);
+        let species = floor(model / 3.0 + 0.01);
+        var width = 0.5;
+        if (species < 1.5) {
+            width = 0.5;
+        } else if (species < 2.5) {
+            width = 0.72;
+        } else {
+            width = 0.48;
+        }
+        if conifer {
+            width = select(0.55,0.39,model >= 3.0)*spread;
+        }
+        world = base + right * in.position.x * size * width + vec3<f32>(0.0, in.position.y * size, 0.0);
+        n = vec3<f32>(to_cam.x, 0.0, to_cam.y);
+        out.color = tint;
+    } else {
+        var p = in.position;
+        if (kind == 2) {
+            p = vec3<f32>(p.x, p.y * (0.8 + 0.4 * in.inst_a.z), p.z) * size;
+        } else if (kind == 3) {
+            p = p * size;
+            // Draped beyond the volume distance.
+            let keep = 1.0 - smoothstep(veg.params.z, veg.params.z * 1.1, d);
+            p.y = p.y * max(keep, 0.08);
+        } else if (kind == 4) {
+            let keep = 1.0 - smoothstep(veg.params.z, veg.params.z * 1.1, d);
+            var y = p.y * in.inst_a.z;
+            if (y > 0.0) {
+                y = y * max(keep, 0.15);
+            }
+            p = vec3<f32>(p.x * size, y, p.z * size);
+        } else {
+            if conifer {
+                p.x *= spread;
+                p.z *= spread;
+                if model < 3.0 {
+                    p.x += (in.inst_b.z-0.5)*0.20*p.y*p.y;
+                }
+            }
+            p = p * size;
+            // Gentle sway of the crowns, off with prefers-reduced-motion,
+            // wider in the wind (US-30: gain `veg.info.w`, 1 when calm).
+            if (kind == 0 && veg.info.w > 0.5 && in.part > 0.5) {
+                let phase = base.x * 0.13 + base.z * 0.17;
+                let amp = 0.012 * size * in.position.y * in.position.y * veg.info.w;
+                p.x = p.x + sin(frame.params.x * 1.1 + phase) * amp;
+                p.z = p.z + cos(frame.params.x * 0.9 + phase * 1.3) * amp * 0.6;
+            }
+        }
+        let c = cos(in.inst_a.y);
+        let s = sin(in.inst_a.y);
+        var off = vec3<f32>(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
+        // US-30: in the wind the crowns lean downwind, with gusts.
+        if (kind == 0 && veg.info.w > 1.0 && in.part > 0.5 && length(frame.wind.xy) > 0.01) {
+            let dir = normalize(frame.wind.xy);
+            let gust = 0.75 + 0.25 * sin(frame.params.x * 1.7 + base.x * 0.05 + base.z * 0.04);
+            let bend = 0.02 * (veg.info.w - 1.0) * size * in.position.y * in.position.y * gust;
+            off = off + vec3<f32>(dir.x, 0.0, dir.y) * bend;
+        }
+        n = vec3<f32>(c * n.x - s * n.z, n.y, s * n.x + c * n.z);
+        if kind == 6 && veg.info.w > 0.5 {
+            // Fixed roots. Neighbouring tufts move together as gusts pass.
+            let wind = frame.wind.xy;
+            let phase = frame.params.x*2.6-dot(base.xz,vec2<f32>(0.6,0.44));
+            let sway = vec2<f32>(0.13,0.04)*sin(phase)+0.025*wind*(1.0+0.35*sin(phase));
+            off += vec3<f32>(sway.x,0.0,sway.y)*size*max(in.position.y,0.0);
+        }
+        if (kind >= 2) {
+            // Stones and slabs follow the slope.
+            off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
+            if kind == 2 && cretes() {
+                // Inverse transpose of the height stretch and slope shear.
+                n.y /= 0.8 + 0.4*in.inst_a.z;
+                n.x -= n.y*in.inst_b.x;
+                n.z -= n.y*in.inst_b.y;
+            }
+        }
+        world = base + off;
+        if (kind == 0 && in.part < 0.5) {
+            out.color = vec3<f32>(0.115, 0.075, 0.045);
+        } else {
+            out.color = tint;
+        }
+    }
+    out.clip = frame.view_proj * vec4<f32>(world, 1.0);
+    out.world = world;
+    out.normal = n;
+    out.fade = vec2<f32>(select(1.0, fade_in, band > 0), fade_out);
+    out.local = vec4<f32>(in.position.x, in.position.y, model, in.part);
+    if cretes() && (kind == 0 || kind == 5) {
+        // Vary foliage by stand and by individual even on distant quads.
+        let foliage = kind == 5 || in.part > 0.5;
+        let tint_key = 0.72*in.inst_a.z + 0.28*in.inst_b.z;
+        let leaf = mix(vec3<f32>(0.62,0.86,1.12),vec3<f32>(1.73,1.25,0.71),tint_key);
+        out.color *= select(vec3<f32>(1.0),leaf,foliage);
+    }
+    if kind == 6 {
+        out.local = vec4<f32>(base.xz,in.position.y,size);
+    }
+    return out;
+}
+
+@fragment
+fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
+    let b = veg_bayer(in.clip.xy);
+    // Band fading in: the complementary pixels of the one fading out.
+    if (in.fade.x < 0.999 && b < 1.0 - in.fade.x) {
+        discard;
+    }
+    if (b >= in.fade.y) {
+        discard;
+    }
+    let kind = i32(veg.info.x + 0.5);
+    // US-22: no collision with the runner, so trees and blocks fade around
+    // its torso and in the cylinder between the camera and its bust, with
+    // the same dithered law as the fade near the camera. Scree and névés
+    // (kinds 3 and 4) keep their place.
+    if (veg.runner.w > 0.5 && kind != 3 && kind != 4) {
+        let torso = veg.runner.xyz;
+        var keep = smoothstep(VEG_TORSO_INNER, VEG_TORSO_OUTER, distance(in.world, torso));
+        let eye = frame.camera_pos.xyz;
+        let axis = torso - eye;
+        let u = clamp(dot(in.world - eye, axis) / max(dot(axis, axis), 1.0e-4), 0.0, 1.0);
+        let off = distance(in.world, eye + axis * u);
+        keep = min(keep, smoothstep(VEG_CYLINDER_INNER, VEG_CYLINDER_OUTER, off));
+        if (b >= keep) {
+            discard;
+        }
+    }
+    let view_dir = normalize(frame.camera_pos.xyz - in.world);
+    var n = normalize(in.normal);
+    var color = in.color;
+    if (kind == 5) {
+        // Silhouette of the species, lit with a rounded fake normal.
+        let x = in.local.x;
+        let y = in.local.y;
+        let species = floor(in.local.z / 3.0 + 0.01);
+        var inside = false;
+        var nx = 0.0;
+        var trunk = false;
+        if (species < 1.5) {
+            let start = select(0.14, 0.14+0.055*in.local.z, cretes() && species < 0.5);
+            let half = 0.5 * clamp((1.0 - y) / (1.0 - start), 0.0, 1.0);
+            let ragged = select(0.06,0.10,cretes()) * sin(y * 47.0 + in.local.z) * (1.0 - y);
+            inside = y > start && abs(x) < half + ragged;
+            nx = x / max(half, 0.02);
+        } else {
+            var cy = 0.66;
+            var ry = 0.32;
+            if (species > 2.5) {
+                cy = 0.84;
+                ry = 0.15;
+            }
+            let e = vec2<f32>(x / 0.5, (y - cy) / ry);
+            let r = length(e) + 0.05 * sin(atan2(e.y, e.x) * 7.0 + in.local.z);
+            inside = r < 1.0;
+            nx = e.x;
+        }
+        if (!inside) {
+            trunk = y < 0.6 && abs(x) < 0.035;
+            if (!trunk) {
+                discard;
+            }
+            color = vec3<f32>(0.115, 0.075, 0.045);
+            nx = x / 0.035;
+        }
+        let right = vec3<f32>(n.z, 0.0, -n.x);
+        let k = clamp(nx, -1.0, 1.0);
+        n = normalize(right * k * 0.8 + vec3<f32>(0.0, 0.35, 0.0) + n * sqrt(max(1.0 - k * k, 0.05)));
+        if (!trunk) {
+            color = color * mix(0.65, 1.0, clamp(y * 1.2, 0.0, 1.0));
+        }
+    } else {
+        if (dot(n, view_dir) < 0.0) {
+            n = -n;
+        }
+        if (kind == 4) {
+            // A névé is lit like the snow it lies on: no dark rim.
+            n = normalize(mix(n, vec3<f32>(0.0, 1.0, 0.0), 0.65));
+        }
+        if (kind == 0 && in.local.w > 0.5) {
+            // Inner crown darker toward the bottom.
+            color = color * mix(0.6, 1.0, clamp(in.local.y * 1.25, 0.0, 1.0));
+        }
+    }
+    let sun = normalize(frame.sun_dir.xyz);
+    let ndl = dot(n, sun);
+    let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
+    let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
+    let dist = distance(in.world, frame.camera_pos.xyz);
+    if cretes() {
+        let day = daylight();
+        let beam = frame.sun_light.r * ridge_visibility(in.world,n,sun);
+        let plane = 0.6*smoothstep(0.06,0.25,ndl)+0.4*max(ndl,0.0);
+        let warm = mix(vec3<f32>(0.6,0.34,0.3),vec3<f32>(1.0,0.97,0.83),day);
+        var painted = color*(0.48+1.05*plane*beam)*warm;
+        if kind == 6 {
+            let foot = in.local.xy;
+            // Keep the entire clump out of lakes, the guide, snow and scree.
+            if frame.lake.w > 0.0 {
+                let uv = (foot-frame.lake.xy)*frame.lake.z;
+                let mask = textureLoad(lake_mask,vec2<i32>(uv*vec2<f32>(textureDimensions(lake_mask))),0).rg;
+                if mask.r > 0.0 || mask.g > 0.18 { discard; }
+            }
+            if frame.cover.z > 0.0 {
+                let uv = (foot-frame.cover.xy)*frame.cover.z;
+                let land = textureLoad(land_cover,vec2<i32>(uv*vec2<f32>(textureDimensions(land_cover))),0);
+                if any(land.gba>vec3<f32>(0.5)) { discard; }
+            }
+            if in.world.y > frame.atmosphere.z-30.0 { discard; }
+            let top = smoothstep(0.0,0.75,in.local.z);
+            let tint = mix(vec3<f32>(0.18,0.32,0.067),vec3<f32>(0.53,0.57,0.14),smoothstep(0.17,0.34,in.local.w));
+            painted = mix(vec3<f32>(0.041,0.095,0.05),tint,0.27+0.73*top)*warm*(0.43+0.74*beam);
+        } else if kind == 2 || kind == 3 {
+            // Blue-grey cut faces, warmer cap, darker contact with the soil.
+            let cap = smoothstep(0.30,0.88,n.y);
+            let toe = smoothstep(-0.02,0.25,in.local.y);
+            let mineral = mix(vec3<f32>(0.097,0.112,0.163),vec3<f32>(0.32,0.31,0.29),cap);
+            let sunlit = mix(vec3<f32>(0.29,0.25,0.25),vec3<f32>(0.63,0.55,0.44),cap);
+            let bounce = 0.89 + 0.18 * dot(n,vec3<f32>(-0.60,0.64,0.48));
+            painted = mix(mineral*bounce,sunlit*warm,plane*beam)*(0.42+0.58*toe);
+        } else if kind == 0 || kind == 5 {
+            // Alternating whorls on the simpler pine meshes give way to the
+            // silhouette at distance. Keep trunks and hardwoods distinct.
+            let whorl = fract(in.local.y*5.0+in.local.z*0.16+0.42*in.local.x);
+            let pine = in.local.z < 6.0 && (kind == 5 || in.local.w > 0.5);
+            let tiers = select(1.0,0.88+0.24*smoothstep(0.2,0.7,whorl),pine);
+            let tips = smoothstep(0.12,0.91,in.local.y);
+            let green = mix(vec3<f32>(0.013,0.034,0.048),vec3<f32>(0.024,0.121,0.098),tips);
+            let variation = fract(in.local.z*0.618);
+            let edge = smoothstep(1770.0,2260.0,in.world.y);
+            let needles = mix(vec3<f32>(0.64,0.81,1.0),vec3<f32>(1.37,1.22,0.62),variation);
+            let foliage = mix(needles,vec3<f32>(1.55,1.18,0.76),0.50*edge);
+            let tint = mix(vec3<f32>(0.33,0.39,0.57),vec3<f32>(1.0),day);
+            painted = green*tint*foliage + color*warm*(0.32+plane*beam*1.72);
+            painted *= mix(1.0,tiers,1.0-smoothstep(80.0,250.0,dist));
+        } else if kind == 4 {
+            painted = mix(vec3<f32>(0.25,0.30,0.43),warm,0.2+0.8*plane*beam);
+        }
+        painted *= 1.0-0.24*frame.pad1.w;
+        let frost = smoothstep(-55.0,65.0,in.world.y-frame.atmosphere.z)*smoothstep(0.35,0.92,n.y);
+        let faded = ridge_haze(ridge_tone(mix(painted,vec3<f32>(0.39,0.46,0.56),frost)),dist);
+        return vec4<f32>(mix(faded,ridge_sky(-view_dir),fog_amount(in.world)),1.0);
+    }
+    var visibility = 1.0;
+    if (dist < veg.params.y) {
+        visibility = sun_visibility(in.world, n, sun);
+    }
+    let lambert = max(ndl, 0.0) / 1.3;
+    let tail = wrap - lambert;
+    let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
+    var lit = color * (ambient + frame.sun_light.rgb * direct);
+    let fog = fog_amount(in.world);
+    lit = mix(lit, haze_color(-view_dir), fog);
+    return vec4<f32>(lit, 1.0);
+}

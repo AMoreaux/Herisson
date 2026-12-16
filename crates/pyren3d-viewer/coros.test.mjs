@@ -1,0 +1,172 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  records,
+  lapSummary,
+  observation,
+  suggestions,
+  collect,
+  reader,
+  parseResponse,
+} from "../../supabase/functions/_shared/coros/data.js";
+import { register } from "./coros-client.js";
+import { activityValues, selectActivityRow } from "./coros.js";
+
+const sport = (id, type = 102, duration = "2:35:10") =>
+  "1. Trail Run\n   Duration: " +
+  duration +
+  " | Distance: 18.00 km\n   LabelId: " +
+  id +
+  " | SportType: " +
+  type +
+  "\n";
+const lap = { avgHr: 151, maxHr: 177, time: 600, elevGain: 160, totalDescent: 10 };
+const lapData = { lapGroups: [{ laps: [lap, { ...lap, elevGain: 5, totalDescent: 210 }] }] };
+const id = "90071992547409931234";
+const get = (rows, key) => rows.find((r) => r.key === key)?.value;
+const rpc = (text) =>
+  JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text }] } });
+
+test("COROS JSON, text and streamed tool replies match the request id", () => {
+  assert.equal(parseResponse(rpc(JSON.stringify("Weight: 68.5 kg")), 1), "Weight: 68.5 kg");
+  assert.deepEqual(
+    parseResponse("event: message\r\ndata: " + rpc(JSON.stringify(lapData)) + "\r\n\r\n", 1),
+    lapData,
+  );
+  assert.throws(() => parseResponse(rpc("invalid"), 2));
+  assert.throws(() => parseResponse('{"id":1,"result":{"isError":true}}', 1));
+});
+test("COROS profile accepts only compatible values and units, ignores missing days", () => {
+  const data = {
+    user: "Weight: 68.5 kg\nBirthday: 1996-02-01 (Age: 30)",
+    fitness: "VO2max: 51\nThreshold Pace: 4:12 /km",
+    rest: "2026-10-12: 55 bpm\n2026-10-13: No data\n2026-10-14: 49 bpm\n2026-10-15: 0 bpm",
+  };
+  const rows = suggestions(data);
+  assert.deepEqual(
+    rows.map((r) => r.value),
+    [68.5, 30, 51, 52, "4:12"],
+  );
+  assert.deepEqual(
+    suggestions({ user: "Weight: 160 lbs", fitness: "VO2max: 99\nThreshold Pace: 4:67 /km" }),
+    [],
+  );
+  assert.deepEqual(suggestions({}), []);
+});
+test("keep exact COROS ids, skip duplicate, short and non-running activities", () => {
+  assert.deepEqual(records(sport(id) + sport(id) + sport("12", 200) + sport("34", 100, "08:00")), [
+    { labelId: id, sportType: 102, minutes: 155 + 10 / 60 },
+  ]);
+});
+test("optional skills require repeated evidence and never infer unrelated traits", () => {
+  const sample = lapSummary(lapData);
+  assert.deepEqual(sample, { peak: 177, climb: 900, descent: 1230 });
+  assert.deepEqual(lapSummary({ lapGroups: [{ laps: [{ ...lap, time: 20, maxHr: 245 }] }] }), {
+    peak: 0,
+    climb: 0,
+    descent: 0,
+  });
+  assert.equal(suggestions({ laps: [sample] }).length, 0);
+  const rows = suggestions({
+    laps: [sample, sample, { ...sample, peak: 223 }],
+    runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
+  });
+  assert.equal(get(rows, "hrmax"), 177);
+  assert.equal(get(rows, "endurance"), 3);
+  assert.equal(get(rows, "climb"), 4);
+  assert.equal(get(rows, "descent"), 4);
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every((r) => r.estimate));
+});
+test("90 day scan prioritizes trail outings and bounds requests even with partial failures", async () => {
+  const ids = [];
+  const read = async (name, args) => {
+    if (name === "querySportRecords") {
+      assert.deepEqual([args.startDate, args.endDate], ["20260917", "20261215"]);
+      return Array.from({ length: 10 }, (_, i) => sport(String(i), i === 8 ? 102 : 100)).join("");
+    }
+    if (name === "queryFitnessAssessmentOverview") throw Error("offline");
+    if (name === "queryActivityLapData") {
+      ids.push(args.labelId);
+      return lapData;
+    }
+    return "";
+  };
+  const result = await collect(read, new AbortController().signal, () => {}, new Date(2026, 11, 15));
+  assert.equal(result.failed, 1);
+  assert.deepEqual(ids, ["8", "0", "1", "2", "3", "4"]);
+  assert.equal(get(result.rows, "climb"), 4);
+  await assert.rejects(
+    collect(read, AbortSignal.abort(), () => {}),
+    { name: "AbortError" },
+  );
+});
+test("refuse unexpected issuers and writes before transmitting any credentials", async (t) => {
+  const signal = new AbortController().signal;
+  const mock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ authorization_servers: ["https://example.org"] }),
+  );
+  await assert.rejects(register(signal, "https://localhost/coros-return.html"), /non reconnu/);
+  assert.throws(() => reader("https://example.org", "test", signal));
+  await assert.rejects(
+    reader("https://mcpeu.coros.com", "test", signal)("createTrainingPlan"),
+    /non autorisée/,
+  );
+  assert.equal(mock.mock.callCount(), 1);
+});
+
+test("COROS imports eight values and keeps observed peaks out of the profile", async () => {
+  const sample = lapSummary(lapData);
+  const rows = suggestions({
+    user: "Weight: 68.5 kg\nBirthday: 1996-02-01 (Age: 30)",
+    fitness: "VO2max: 51\nThreshold Pace: 4:12 /km",
+    rest: "2026-10-12: 55 bpm",
+    laps: [sample, sample, sample],
+    runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
+  });
+  assert.equal(rows.length, 9);
+  const result = activityValues({ rows }, "coros");
+  assert.equal(result.peak, 177);
+  assert.equal(result.rows.length, 8);
+  assert.equal(get(result.rows, "hrmax"), undefined);
+  assert.equal(get(activityValues({ rows }, "strava").rows, "hrmax"), 177);
+  for (const row of result.rows) {
+    for (const old of ["", "3"]) {
+      const field = { ...row };
+      selectActivityRow(field, old, "coros", null);
+      assert.equal(field.selected, true, field.key);
+    }
+  }
+});
+
+test("saved choices, unchecked values and edits take precedence over COROS defaults", async () => {
+  for (const fields of [[], ["mass"]]) {
+    const row = { key: "hrmax", estimate: true };
+    selectActivityRow(row, "183", "coros", fields);
+    assert.equal(row.selected, false);
+  }
+  const row = { key: "climb", estimate: true };
+  selectActivityRow(row, "3", "coros", ["climb"]);
+  assert.equal(row.selected, true);
+  row.selected = false;
+  selectActivityRow(row, "3", "coros", null);
+  assert.equal(row.selected, false);
+  row.selected = true;
+  selectActivityRow(row, "4", "coros", null);
+  assert.equal(row.selected, false);
+  const strava = { key: "climb", estimate: true };
+  selectActivityRow(strava, "3", "strava", null);
+  assert.equal(strava.selected, false);
+});
+
+test("one rounded observation per grade, no location or identifier", () => {
+  const l = { ...lap, time: 400, distance: 100000, avgPace: 400, labelId: id, lat: 1 };
+  const entry = { lapGroups: [{ laps: [l, l, { ...l, distance: 1000 },
+    { ...l, time: 800, avgPace: 800, totalDescent: 156 },
+    { ...l, elevGain: 0, totalDescent: 110 }] }] };
+  assert.deepEqual(observation(entry), {
+    climb: { grade: 0.15, speed: 2.5, hr: 151 },
+    descent: { grade: -0.11, speed: 2.5, hr: 151 },
+  });
+  assert.deepEqual(observation(lapData), {});
+});

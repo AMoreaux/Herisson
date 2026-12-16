@@ -1,0 +1,222 @@
+//! Race-day replay. Only geometry and hourly weather enter the predictions.
+use pyren3d_terrain::{
+    physio::{
+        model::{Conditions, Engine},
+        params::Params,
+        profile::Profile,
+        sac::CarbKind,
+        session::{Realiste, StepInput},
+        thermique::{Couche, Thermal, ThermalWeather},
+    },
+    weather::{
+        conditions_evolving, openmeteo::HourRow, physio_modifiers, GroundState, MeteoParams,
+        SeriesOrigin, Source, WeatherSeries,
+    },
+};
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+struct Cell {
+    elevation: f64,
+    hours: Vec<[f64; 7]>,
+}
+
+#[derive(Deserialize)]
+struct Day {
+    start: i64,
+    cells: Vec<Cell>,
+}
+
+impl Day {
+    fn series(&self) -> Vec<WeatherSeries> {
+        self.cells
+            .iter()
+            .map(|cell| {
+                let mut rows = Vec::with_capacity(cell.hours.len());
+                for (i, &values) in cell.hours.iter().enumerate() {
+                    let [t_c, rh_pct, precip_mm, wind_kmh, wind_dir_deg, snowfall_cm, cloud_pct] =
+                        values;
+                    rows.push(HourRow {
+                        time_s: self.start + (i as i64 - 12) * 3600,
+                        t_c,
+                        rh_pct,
+                        precip_mm,
+                        wind_kmh,
+                        wind_dir_deg,
+                        snowfall_cm,
+                        cloud_pct,
+                        rain_mm: (precip_mm - snowfall_cm / 0.7).max(0.),
+                        gust_kmh: wind_kmh,
+                        code: 0,
+                        visibility_m: None,
+                    });
+                }
+                WeatherSeries::from_rows(SeriesOrigin::Live { issued_ms: 0. }, cell.elevation, rows)
+            })
+            .collect()
+    }
+}
+
+// Centimetres along GPX, decimetres above sea level, bearing in tenths of a degree, ERA5 cell.
+#[derive(Deserialize)]
+struct Course {
+    samples: Vec<(u32, i32, i16, usize)>,
+    stops: Vec<(usize, String)>,
+}
+impl Course {
+    fn elevation(&self, cm: u32) -> f64 {
+        let k = self.samples.partition_point(|p| p.0 <= cm);
+        let a = self.samples[k.saturating_sub(1)];
+        let Some(b) = self.samples.get(k) else {
+            return a.1 as f64 / 10.;
+        };
+        (a.1 as f64 + (b.1 - a.1) as f64 * (cm - a.0) as f64 / (b.0 - a.0) as f64) / 10.
+    }
+}
+
+fn runner(vo2: u8) -> Realiste {
+    let p: Profile =
+        serde_json::from_value(json!({"mass_kg":70,"vo2max":vo2,"hr_max":190,"hr_rest":50}))
+            .unwrap();
+    let mut r = Realiste::new(Engine::new(p.athlete(Params::v1())));
+    r.profile = Some(p);
+    r.control.set_intensity(48);
+    let kit: Couche = serde_json::from_value(
+        json!({"nom":"Tenue","type":"maillot_long","masse_g":400,"clo":0.26}),
+    )
+    .unwrap();
+    let mut t = Thermal::new(1.85);
+    t.load(&r.engine.params.vetements, &[kit]);
+    r.thermal = Some(t);
+    r
+}
+
+fn replay(course: &Course, day: &Day, vo2: u8, stops: &[u32]) -> serde_json::Value {
+    let mut r = runner(vo2);
+    let series = day.series();
+    let p = MeteoParams::v1();
+    let mut ground = GroundState::default();
+    let mut last_cell = None;
+    let (mut t, mut feed, mut pause) = (0_f64, 1200., 0.);
+    let (mut lo, mut hi, mut rain, mut wind) = (100_f64, -100_f64, 0., 0.);
+    let mut times = vec![];
+    let mut hourly = vec![];
+    let end = course.samples.last().unwrap().0;
+    for (i, pair) in course.samples.windows(2).enumerate() {
+        let (start, z, bearing, cell) = pair[0];
+        let length = (pair[1].0 - start) as f64 / 100.;
+        let left = start.saturating_sub(2500);
+        let right = end.min(start + 2500);
+        let slope =
+            (course.elevation(right) - course.elevation(left)) * 100. / (right - left) as f64;
+        let mut x = 0.;
+        while x < length - 1e-8 {
+            let time = day.start as f64 + t;
+            let ws = &series[cell];
+            assert!(time <= ws.span().1, "missing weather at {time}");
+            let altitude = z as f64 / 10. + (pair[1].1 - z) as f64 / 10. * x / length;
+            if last_cell != Some(cell) {
+                ground = GroundState::spin_up(p, ws, time, None, altitude);
+                last_cell = Some(cell);
+            }
+            let sample = ws.sample(&p.evolution, time, None);
+            let wx = conditions_evolving(
+                p,
+                &sample,
+                Source::Cached {
+                    fetched_at_ms: 0.,
+                    age_s: 0.,
+                    other_cell: false,
+                },
+                altitude,
+                &ground,
+            );
+            if t >= hourly.len() as f64 * 3600. {
+                hourly.push([
+                    t,
+                    start as f64 / 100. + x,
+                    altitude,
+                    wx.t_c,
+                    wx.rh_pct,
+                    wx.precip_mm_h,
+                    wx.wind_kmh(),
+                    wx.wind_dir_deg,
+                ]);
+            }
+            r.mods = physio_modifiers(Default::default(), Some(&wx));
+            r.mods.wind_alignment = Some(wx.wind_alignment(bearing as f64 / 10.));
+            r.thermal.as_mut().unwrap().weather = Some(ThermalWeather::of(&wx));
+            if t >= feed {
+                r.fuel.eat_grams(
+                    &r.engine.params.alimentation,
+                    20.,
+                    CarbKind::GlucoseFructose,
+                );
+                feed += 1200.;
+            }
+            let at = Conditions {
+                slope,
+                altitude_m: altitude,
+                m_tech: 1.15 + p.grip.wet_extra * wx.ground_h,
+                moving: pause <= 0.,
+            };
+            let speed = r.speed(r.effort(false).0, at);
+            let dt = if at.moving {
+                assert!(speed.is_finite() && speed > 0.);
+                1_f64.min((length - x) / speed)
+            } else {
+                1_f64.min(pause)
+            };
+            let moved_m = dt * speed;
+            x += moved_m;
+            pause = (pause - dt).max(0.);
+            ground.advance(&p.evolution, time, dt, wx.t_c, wx.precip_mm_h);
+            r.step(StepInput {
+                at,
+                boost: false,
+                dt,
+                moved_m,
+                pos: [start as f64 / 100. + x, 0., altitude],
+            });
+            t += dt;
+            lo = lo.min(wx.t_c);
+            hi = hi.max(wx.t_c);
+            rain += wx.precip_mm_h * dt / 3600.;
+            wind += wx.wind_kmh() * dt;
+        }
+        if course.stops[times.len()].0 == i + 1 {
+            pause = stops.get(times.len()).copied().unwrap_or_default() as f64;
+            times.push(t.round() as u32);
+        }
+    }
+    assert_eq!(times.len(), course.stops.len());
+    json!({"times":times,"hourly":hourly,"weather":[lo,hi,rain,wind/t]})
+}
+
+#[derive(Deserialize)]
+struct Input {
+    courses: BTreeMap<String, Course>,
+    days: BTreeMap<String, Day>,
+    #[serde(default)]
+    stops: BTreeMap<String, Vec<Vec<u32>>>,
+}
+
+fn main() {
+    let input: Input = serde_json::from_reader(std::io::stdin()).unwrap();
+    let mut results = BTreeMap::new();
+    for (key, day) in input.days {
+        let c = &input.courses[&key[..2]];
+        let runs: Vec<_> = [65, 55, 48]
+            .into_iter()
+            .enumerate()
+            .map(|(i, vo2)| {
+                let pauses = input.stops.get(&key).map_or(&[][..], |s| s[i].as_slice());
+                replay(c, &day, vo2, pauses)
+            })
+            .collect();
+        results.insert(key, runs);
+    }
+    println!("{}", json!(results));
+}

@@ -1,7 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pyrénées 3D — Maladeta</title>
     <style>
       html, body {
@@ -17,17 +19,17 @@
         display: block;
         touch-action: none;
       }
-      #status, #credits {
+      #status {
         position: fixed;
         bottom: 10px;
+        left: 12px;
+        max-width: 46%;
         font-size: 12px;
         line-height: 1.35;
         text-shadow: 0 1px 2px #0b1018;
         pointer-events: none;
       }
-      #status { left: 12px; max-width: 46%; }
-      #credits { right: 12px; max-width: 48%; text-align: right; opacity: 0.9; }
-      #credit-mdt05[hidden] { display: none; }
+      #credit-mdt05[hidden], #credit-meteo[hidden] { display: none; }
       #fatal[hidden] { display: none; }
       #fatal {
         position: fixed;
@@ -50,18 +52,79 @@
     <link data-trunk rel="css" href="fiche.css" />
     <link data-trunk rel="css" href="search.css" />
     <link data-trunk rel="css" href="ground.css" />
+    <link data-trunk rel="css" href="nav.css" />
     <link data-trunk rel="css" href="tracks.css" />
+    <link data-trunk rel="css" href="trails.css" />
+    <link data-trunk rel="css" href="refuges.css" />
     <link data-trunk rel="css" href="photos.css" />
     <link data-trunk rel="css" href="relief.css" />
+    <link data-trunk rel="css" href="ortho.css" />
+    <link data-trunk rel="css" href="lighting.css" />
+    <link data-trunk rel="css" href="vegetation.css" />
+    <link data-trunk rel="css" href="trail.css" />
+    <link data-trunk rel="css" href="auth.css" />
+    <link data-trunk rel="css" href="multiplayer.css" />
+    <link data-trunk rel="css" href="profil.css" />
+    <link data-trunk rel="css" href="discover.css" />
+    <link data-trunk rel="css" href="meteo.css" />
+    <link data-trunk rel="css" href="sac.css" />
+    <link data-trunk rel="css" href="catalogue.css" />
+    <link data-trunk rel="css" href="sortie.css" />
+    <link data-trunk rel="css" href="destination.css" />
+    <link data-trunk rel="css" href="ux.css" />
+    <link data-trunk rel="copy-file" href="course.css" />
+    <link data-trunk rel="copy-file" href="course.js" />
+    <link data-trunk rel="copy-file" href="course-map.js" />
+    <link rel="stylesheet" href="course.css" />
+    <link data-trunk rel="copy-file" href="hud.css" />
+    <link data-trunk rel="copy-file" href="hud.js" />
+    <link data-trunk rel="copy-file" href="bilan.js" />
+    <link data-trunk rel="copy-file" href="faune.js" />
+    <link data-trunk rel="css" href="faune.css" />
+    <link rel="stylesheet" href="hud.css" />
+    <link data-trunk rel="css" href="mobile.css" />
+    <link data-trunk rel="copy-file" href="startup.js" />
+    <link data-trunk rel="copy-file" href="auth.js" />
+    <link data-trunk rel="copy-file" href="multiplayer.js" />
+    <link data-trunk rel="copy-file" href="profil.js" />
+    <link data-trunk rel="copy-dir" href="../../supabase/functions/_shared/coros" data-target-path="supabase/functions/_shared/coros" />
+    <link data-trunk rel="copy-file" href="coros.js" />
+    <link data-trunk rel="copy-file" href="coros-client.js" />
+    <link data-trunk rel="copy-file" href="coros-return.html" />
+    <link data-trunk rel="copy-file" href="strava-return.html" />
+    <link data-trunk rel="copy-file" href="sac.js" />
+    <link data-trunk rel="copy-file" href="ux.js" />
     <link data-trunk rel="copy-dir" href="assets" />
+    <link data-trunk rel="copy-dir" href="donnees" />
   </head>
-  <body>
+  <body hidden>
+    <template id="mobile-screen">
+      <main class="mobile">
+        <div class="mobile-content">
+          <div class="mobile-brand">Pyrénées <span>3D</span></div>
+          <h1>Rendez-vous sur ordinateur</h1>
+          <p>Pour explorer le massif de la Maladeta en 3D, ouvrez ce lien sur un ordinateur avec un clavier et une souris.</p>
+          <button type="button" id="copy-link">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="8" y="8" width="13" height="13" rx="3" />
+              <path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2" />
+            </svg>
+            Copier le lien
+          </button>
+          <div role="status" id="copy-status"></div>
+          <input id="site-link" type="url" aria-label="Lien à copier" readonly hidden />
+        </div>
+      </main>
+    </template>
     <canvas id="viewport"></canvas>
     <svg id="leaders" xmlns="http://www.w3.org/2000/svg"></svg>
     <div id="photo-pins"></div>
     <div id="labels"></div>
+    <div id="refuge-markers" lang="fr"></div>
+    <div id="water-markers" lang="fr" aria-hidden="true"></div>
+    <div id="mp-markers" lang="fr"></div>
     <div id="summit-search" role="search">
-      <input id="summit-query" type="text" role="searchbox" autocomplete="off" spellcheck="false" placeholder="Rechercher un sommet" aria-label="Rechercher un sommet" aria-autocomplete="list" aria-controls="summit-results" aria-expanded="false" />
+      <input id="summit-query" type="text" role="searchbox" autocomplete="off" spellcheck="false" placeholder="Rechercher un sommet ou un refuge" aria-label="Rechercher un sommet ou un refuge" aria-autocomplete="list" aria-controls="summit-results" aria-expanded="false" />
       <ul id="summit-results" role="listbox" hidden></ul>
     </div>
     <div id="track-markers" aria-hidden="true">
@@ -70,6 +133,18 @@
       <span id="track-cursor" class="tm tm-cursor" hidden></span>
     </div>
     <button type="button" id="traces-toggle" lang="fr" aria-controls="traces-panel" aria-expanded="false" title="Traces et photos (touche T)">Traces · Photos</button>
+    <button type="button" id="trails-toggle" lang="fr" aria-pressed="true" title="Afficher ou masquer les sentiers (touche L)">Sentiers</button>
+    <button type="button" id="mp-toggle" lang="fr" aria-controls="mp-panel" aria-expanded="false" title="Joueurs en ligne (touche P)" hidden><span class="mp-pill-dot" aria-hidden="true"></span><span id="mp-toggle-text">En ligne · 0</span><kbd aria-hidden="true">P</kbd></button>
+    <aside id="mp-duo" hidden lang="fr" aria-label="Courir ensemble"></aside>
+    <aside id="mp-panel" hidden lang="fr" aria-label="Joueurs en ligne"></aside>
+    <button type="button" id="discover-toggle" lang="fr" aria-controls="discover-panel" aria-expanded="false" title="Itinéraires selon votre profil depuis un refuge, un parking ou votre position"><svg class="dt-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="7.4" fill="none" stroke="currentColor" stroke-width="1.6" /><polygon points="12.2,5.8 10.2,10.2 5.8,12.2 7.8,7.8" fill="currentColor" /></svg><span class="dt-text">Découvrir</span></button>
+    <button type="button" id="profil-pill" lang="fr" aria-haspopup="dialog" aria-controls="profil-dialog" title="Profil physiologique : masse, VO2max, FC (temps de Découvrir et du Réaliste)"><svg class="pp-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M2.5 14.5c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg><span id="profil-pill-text">Profil</span></button>
+    <aside id="discover-panel" hidden lang="fr" aria-labelledby="dc-title"></aside>
+    <div id="discover-markers" aria-hidden="true" lang="fr">
+      <span id="discover-start" class="dm-start" hidden></span>
+      <span id="discover-dest" class="dm-dest" hidden><span class="dm-flag"></span><span id="discover-dest-label" class="dm-label"></span></span>
+    </div>
+    <div id="trail-tip" role="tooltip" lang="fr" hidden><p class="tt-title"></p><p class="tt-grade" hidden></p></div>
     <aside id="traces-panel" hidden lang="fr" aria-label="Traces et photos"></aside>
     <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden />
     <input type="file" id="gpx-input" accept=".gpx,application/gpx+xml" multiple hidden />
@@ -80,6 +155,14 @@
     <aside id="track-card" hidden lang="fr" aria-labelledby="track-card-title">
       <button type="button" class="tc-close" data-action="close" aria-label="Fermer la fiche de la trace">×</button>
       <div id="track-card-body"></div>
+    </aside>
+    <aside id="trail-card" hidden lang="fr" aria-labelledby="trail-card-title">
+      <button type="button" class="tc-close" data-action="close" aria-label="Fermer la fiche du sentier">×</button>
+      <div id="trail-card-body"></div>
+    </aside>
+    <aside id="refuge-card" hidden lang="fr" aria-labelledby="refuge-card-title">
+      <button type="button" class="tc-close" data-action="close" aria-label="Fermer la fiche du refuge">×</button>
+      <div id="refuge-card-body"></div>
     </aside>
     <aside id="photo-card" hidden lang="fr" aria-labelledby="photo-card-title">
       <button type="button" class="tc-close" data-action="close" aria-label="Fermer la photo">×</button>
@@ -97,17 +180,149 @@
       <div class="pg-read"><span id="photo-ghost-alt"></span><span id="photo-ghost-coords"></span></div>
     </div>
     <div id="mode-switch" role="group" aria-label="Mode de caméra" lang="fr">
-      <button type="button" class="mode-seg" data-mode="vol" aria-pressed="true" title="Vol libre (touche 1 ou G)">Vol</button>
-      <button type="button" class="mode-seg" data-mode="sol" aria-pressed="false" title="Marcher au sol (touche 2 ou G)">Au sol</button>
+      <button type="button" class="mode-seg" data-mode="vol" data-key="1" aria-pressed="true" aria-keyshortcuts="1 G" title="Explorer le relief et voler librement (1 ou G)">Vol<kbd class="mode-key" aria-hidden="true">1</kbd></button>
+      <button type="button" class="mode-seg" data-mode="trail" data-key="2" aria-pressed="false" aria-keyshortcuts="2 R G" title="Courir, marcher ou rejouer une trace (2 ou G). C pour changer de caméra.">Trail<kbd class="mode-key" aria-hidden="true">2</kbd></button>
     </div>
+    <div id="trail-dock" hidden lang="fr" role="region" aria-label="Mode Trail"></div>
+    <div id="trail-pill" hidden lang="fr" role="status" aria-live="polite"></div>
+    <div id="realiste-pause" hidden lang="fr" role="status" aria-live="polite"></div>
+    <div id="realiste-card" hidden lang="fr"></div>
+    <div id="sortie-bar" hidden lang="fr" role="region" aria-label="Sortie"></div>
+    <div id="dest-pins" lang="fr"></div>
+    <div id="dest-card" hidden lang="fr"></div>
+    <div id="actions-rail" hidden lang="fr" role="group" aria-label="Actions de sortie"></div>
+    <div id="sortie-overlay" hidden lang="fr"></div>
+    <div id="sortie-bilan" hidden lang="fr"></div>
+    <div id="fantome-pop" hidden lang="fr"></div>
     <div id="ground-hud" hidden lang="fr" aria-live="off">
-      <div class="ground-hint">Clic : capturer la souris · Échap : libérer</div>
+      <div class="ground-hint">Glisser : regarder autour · <span data-kbd="move">ZQSD (WASD)</span> : marcher</div>
       <div class="ground-lines">
         <div id="ground-line-1" class="ground-line is-first"></div>
         <div id="ground-line-2" class="ground-line"></div>
         <div id="ground-line-3" class="ground-line"></div>
       </div>
     </div>
+    <div id="nav-tools" lang="fr">
+      <button type="button" id="compass" class="nav-btn" aria-label="Boussole : revenir au nord" title="Revenir au nord (N)">
+        <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true" focusable="false">
+          <g id="compass-rose" transform="rotate(0 22 22)">
+            <polygon points="22,12 26,22 18,22" fill="#ff7a3d" />
+            <polygon points="22,34 26,22 18,22" fill="#b7c0cc" />
+            <circle cx="22" cy="22" r="1.8" fill="#10161f" />
+            <text x="22" y="10.2" text-anchor="middle" font-size="6.5" font-weight="700" fill="#f3f5f7">N</text>
+          </g>
+        </svg>
+      </button>
+      <button type="button" id="help-open" class="nav-btn" aria-label="Commandes" title="Commandes (?)" aria-haspopup="dialog" aria-controls="help" aria-expanded="false">?</button>
+    </div>
+    <div id="meteo-pill" hidden lang="fr" role="status" aria-label="Météo à l’altitude du coureur"></div>
+    <div id="sun-time" lang="fr" data-sun="realtime">
+      <button type="button" id="sun-realtime" class="sun-reset" hidden title="Revenir au soleil réel, à la date et à l’heure de maintenant">Temps réel</button>
+      <button type="button" id="sun-pill" aria-haspopup="dialog" aria-controls="sun-popover" aria-expanded="false" title="Heure du jour : position du soleil, ombres et couleur du ciel">
+        <svg class="sun-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+          <circle cx="10" cy="10" r="3.6" fill="#ffc46b" />
+          <g stroke="#ffc46b" stroke-width="1.6" stroke-linecap="round">
+            <line x1="10" y1="1.8" x2="10" y2="3.6" /><line x1="10" y1="16.4" x2="10" y2="18.2" />
+            <line x1="1.8" y1="10" x2="3.6" y2="10" /><line x1="16.4" y1="10" x2="18.2" y2="10" />
+            <line x1="4.2" y1="4.2" x2="5.5" y2="5.5" /><line x1="14.5" y1="14.5" x2="15.8" y2="15.8" />
+            <line x1="4.2" y1="15.8" x2="5.5" y2="14.5" /><line x1="14.5" y1="5.5" x2="15.8" y2="4.2" />
+          </g>
+        </svg>
+        <span id="sun-label">Temps réel</span>
+      </button>
+      <div id="sun-popover" role="dialog" aria-labelledby="sun-title" hidden>
+        <p id="sun-title" class="sun-title">Heure du jour</p>
+        <div id="sun-modes" class="sun-modes" role="radiogroup" aria-labelledby="sun-title">
+          <button type="button" class="sun-opt" role="radio" data-sun="realtime" aria-checked="true" tabindex="0" title="Le soleil réel, à la date et à l’heure de maintenant"><span>Temps réel</span><span id="sun-now" class="sun-hint"></span></button>
+          <button type="button" class="sun-opt" role="radio" data-sun="matin" aria-checked="false" tabindex="-1"><span>Matin</span><span class="sun-hint">≈ 8 h</span></button>
+          <button type="button" class="sun-opt" role="radio" data-sun="midi" aria-checked="false" tabindex="-1"><span>Midi solaire</span><span class="sun-hint">≈ 14 h</span></button>
+          <button type="button" class="sun-opt" role="radio" data-sun="apresmidi" aria-checked="false" tabindex="-1"><span>Fin d’après-midi</span><span class="sun-hint">≈ 18 h</span></button>
+          <button type="button" class="sun-opt" role="radio" data-sun="doree" aria-checked="false" tabindex="-1"><span>Heure dorée</span><span class="sun-hint">≈ 20 h 30</span></button>
+        </div>
+        <div class="sun-slider">
+          <div class="sun-head">
+            <label for="sun-range" class="sun-sub">Heure</label>
+            <output id="sun-hour" class="sun-hint" for="sun-range"></output>
+          </div>
+          <input id="sun-range" class="sun-range" type="range" min="8" max="20.5" step="0.25" value="18" aria-valuetext="18 h" />
+          <div class="sun-ticks" aria-hidden="true"><span>8 h</span><span>14 h</span><span>20 h 30</span></div>
+        </div>
+      </div>
+    </div>
+    <div id="help" hidden lang="fr">
+      <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <button type="button" id="help-close" class="help-close" data-action="close-help" aria-label="Fermer les commandes">×</button>
+        <h2 id="help-title" class="help-title">Commandes</h2>
+        <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
+        <p class="help-mode help-vol">Vue <strong>Vol</strong> · Exploration et navigation libre</p>
+        <p class="help-mode help-trail">Vue <strong>Trail</strong> · Découverte ou Course</p>
+        <dl class="help-list help-vol">
+          <dt>Glisser</dt><dd>Déplacer la carte</dd>
+          <dt>Clic droit + glisser · Maj + glisser</dt><dd>Tourner et incliner autour du point visé</dd>
+          <dt>Molette · pincement · + / −</dt><dd>Zoomer vers le curseur</dd>
+          <dt>Double-clic</dt><dd>Voler jusqu’au point</dd>
+          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Voler dans la direction du regard (Maj pour accélérer)</dd>
+          <dt>Espace · C</dt><dd>Monter · descendre</dd>
+          <dt>Alt + glisser</dt><dd>Regarder autour de soi</dd>
+          <dt>Alt + molette</dt><dd>Avancer ou reculer</dd>
+          <dt>Boussole · N</dt><dd>Revenir au nord</dd>
+        </dl>
+        <dl class="help-list help-trail">
+          <dt>R</dt><dd>Revenir en Vol</dd>
+          <dt>C</dt><dd>Voir à hauteur des yeux ou suivre le coureur</dd>
+          <dt>Découverte / Course</dt><dd>Explorer sans profil ou courir avec son athlète. Le rejeu reste disponible depuis les traces.</dd>
+          <dt>Glisser · bouton gauche</dt><dd>Tourner la caméra et diriger la marche. En rejeu, tourner autour du coureur.</dd>
+          <dt>Glisser · bouton droit</dt><dd>Regarder autour de soi sans changer de direction.</dd>
+          <dt>← / →</dt><dd>Tourner sur place ou en avançant. Pour les pas de côté, utilise les touches latérales de <span data-kbd="move">ZQSD (WASD)</span>.</dd>
+          <dt>Molette · + / −</dt><dd>Régler la distance. Zoom maximal pour passer à hauteur des yeux.</dd>
+          <dt>Espace · J / K</dt><dd>Rejeu : lecture ou pause · multiplicateur 0,5× à 64×</dd>
+          <dt>← / → · Début</dt><dd>Rejeu : reculer ou avancer de 1 % · revenir au départ</dd>
+          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Découverte · courir (Maj : plus vite, × 1,5)</dd>
+          <dt>I</dt><dd>Activer ou couper le suivi des sentiers. Maintenir ↑ dans les lacets et ajouter ← ou → à une bifurcation.</dd>
+          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Course · courir à l’allure du modèle (profil coureur), selon l’intensité choisie</dd>
+          <dt>J / K · Maj</dt><dd>Course · intensité −1 / +1 point · relance de 10 points si le souffle le permet</dd>
+          <dt>Nager</dt><dd>En Trail manuel, avance dans un lac pour passer à la brasse. Garde les mêmes commandes, utilise Maj pour accélérer et rejoins la berge pour repartir à pied.</dd>
+          <dt>Espace · U</dt><dd>Course · pause (temps physiologique figé) · masquer les jauges</dd>
+          <dt>O · Boire · Remplir</dt><dd>Course · dans le Sac, une gorgée (150 ml) · remplir à 15 m d’un point d’eau (gouttes bleues à moins de 500 m ; 20 s par contenant). Une source sans tag de potabilité : « potabilité non garantie » ; à traiter ou filtrer dans la réalité. Électrolytes et hyponatrémie hors périmètre.</dd>
+          <dt>O · Mettre · Retirer</dt><dd>Course · dans le Sac, une couche de vêtement (30 s d’arrêt, une à la fois). Isolation portée comparée à l’IREQ (ISO 11079) au métabolisme du moment : froid, le Souffle se recharge 30 % moins vite (FC et plafond inchangés) et « Vous avez froid » ; trop couvert, plus de sueur. Pluie : une couche non imperméable perd la moitié de son isolation sans veste imperméable portée. clo indicatifs, à confirmer (ISO 9920). Les vêtements ne changent pas la couleur de tenue vue par les autres.</dd>
+          <dt>N</dt><dd>Orienter au nord</dd>
+        </dl>
+        <p class="help-mode help-trail help-sub">Trail · Course</p>
+        <dl class="help-list help-trail help-sortie">
+          <dt>Clic</dt><dd>Sur le terrain (5&#8239;px de déplacement au plus, bouton gauche) : épingle provisoire, itinéraire et heure d’arrivée dans la carte d’aperçu ; le coureur ne part qu’avec « Aller ici ». Au-delà de 5&#8239;px, le glisser tourne la caméra. Un sentier cliqué devient une épingle ; un joueur est seulement sélectionné.</dd>
+          <dt>Aller ici</dt><dd>Guidage en autoplay (×1 depuis le manuel ; le multiplicateur courant en autoplay) · étapes (10 au plus), « Revenir au départ », « Choisir sur la carte » (vue de haut, gestes de la carte)</dd>
+          <dt>Échap</dt><dd>Ferme la carte d’aperçu ou la vue de choix ; n’annule jamais une destination active (× de la ligne Destination)</dd>
+          <dt>Y</dt><dd>Lancer l’autoplay : la destination cliquée en priorité, sinon l’itinéraire (Découvrir), sinon la trace active (T) · reprendre la main</dd>
+          <dt>X</dt><dd>Terminer la sortie (confirmation ; X une seconde fois termine)</dd>
+          <dt>Espace</dt><dd>Pause ou reprise, en manuel comme en autoplay</dd>
+          <dt>J / K</dt><dd>Ajuster l’intensité de 1 point en vue immersive. La vitesse de simulation se règle à côté du chrono.</dd>
+          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Pendant l’autoplay : reprendre la main à ×1 (destination gardée, recalculée à la reprise)</dd>
+          <dt>Effort réel</dt><dd>Part de la réserve cardiaque utilisée. La zone suit les seuils du profil et évolue progressivement avec l’effort.</dd>
+          <dt>Tab</dt><dd>Depuis le terrain, ouvrir la stratégie en pause. Échap pour revenir.</dd>
+          <dt>B ou O</dt><dd>Ouvrir ou fermer le sac de course.</dd>
+          <dt>Actions</dt><dd>Choisir sa flasque et sa portion, changer de couche ou de matériel. Les changements demandent un arrêt. Reprendre la course avant d’agir en pause manuelle.</dd>
+        </dl>
+        <p class="help-mode help-trail help-mat">Matériel (US-34) : sur la neige, la glace et le sol gelé, le modèle lit la plus grande pente du terrain θ (MNT lissé sur 25&#8239;m). Glacier au-delà de 10°, neige gelée au-delà de 15°, neige au-delà de 30° : crampons requis ; au-delà de 30° (glacier, gelé) ou 40° (neige) : crampons et piolet ; sinon le pas est refusé (demi-tour possible). Les névés du modèle suivent toujours la règle Relief (altitude, pente, exposition, concavités), même quand l’habillage Photo ou Mélange dessine d’autres névés : la ligne d’état dit ce que le modèle voit (« névé (modèle) · 28° »). Chausser 2&#8239;min, déchausser 1&#8239;min, piolet et bâtons 15&#8239;s, immobiles : boutons du Sac et de la pastille, aucune touche. Seuils et durées : hypothèses designer.</p>
+        <dl class="help-list help-all">
+          <dt>1 · 2</dt><dd>Vol · Trail</dd>
+          <dt>G ou R</dt><dd>Basculer entre Vol et Trail</dd>
+          <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste</dd>
+          <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
+          <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
+          <dt>T</dt><dd>Traces et photos</dd>
+          <dt>M</dt><dd>Basculer entre Crêtes et Photo pour comparer le relief</dd>
+          <dt>P</dt><dd>Courir ensemble · inviter ou rejoindre un joueur en ligne</dd>
+          <dt>L</dt><dd>Afficher ou masquer les sentiers</dd>
+          <dt>V</dt><dd>Afficher ou masquer la végétation et les rochers</dd>
+          <dt>O</dt><dd>Avant le départ, préparer les vêtements, l’alimentation et l’eau.</dd>
+          <dt>Échap</dt><dd>Fermer</dd>
+        </dl>
+      </div>
+    </div>
+    <div id="auth-dialog" hidden lang="fr"></div>
+    <div id="profil-dialog" hidden lang="fr"></div>
+    <div id="sac-dialog" hidden lang="fr"></div>
+    <div id="service-banner" hidden lang="fr" role="status"></div>
     <div id="toasts" lang="fr" aria-live="polite"></div>
     <div id="drop-zone" hidden lang="fr">
       <div class="dz-frame">
@@ -119,24 +334,124 @@
         <p class="dz-title">Déposez vos traces GPX ou vos photos</p>
         <p class="dz-sub">Traces drapées sur le relief · photos placées par leur GPS EXIF</p>
         <p class="dz-sub">Gardées en local dans ce navigateur (pas encore de compte)</p>
-        <p class="dz-limits">GPX : 20 Mo max · Photos JPEG, PNG, WebP : 25 Mo max, 200 au plus · emprise 0,50–0,73° E, 42,57–42,71° N</p>
+        <p class="dz-limits">GPX : 20 Mo max · Photos JPEG, PNG, WebP : 25 Mo max, 200 au plus · emprise 0,50–0,73° E, 42,57–42,75° N</p>
         <span id="drop-count" class="dz-count" hidden></span>
       </div>
     </div>
-    <div id="relief-detail" role="group" aria-labelledby="relief-title" lang="fr">
-      <div class="rd-head">
-        <label id="relief-title" for="relief-range" class="rd-title">Détail du relief</label>
-        <output id="relief-label" class="rd-value" for="relief-range" aria-live="polite">Équilibré</output>
+    <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Réglages et couches : habillage, végétation, météo, détail du relief"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
+    <aside id="reglages-drawer" lang="fr" aria-labelledby="reglages-title" hidden>
+      <div class="rg-head">
+        <h2 id="reglages-title" class="rg-title">Réglages · Couches</h2>
+        <button type="button" class="rg-close" data-action="close-reglages" aria-label="Fermer les réglages (Échap)">×</button>
       </div>
-      <input id="relief-range" class="rd-range" type="range" min="0" max="3" step="1" value="1" list="relief-steps" aria-valuetext="Équilibré" title="Détail du relief : moins de tuiles fines et un maillage plus lâche à gauche, plus de détail près de la caméra à droite" />
-      <datalist id="relief-steps"><option value="0" label="Économe"></option><option value="1" label="Équilibré"></option><option value="2" label="Détaillé"></option><option value="3" label="Maximal"></option></datalist>
-      <div class="rd-ticks" aria-hidden="true"><span>Économe</span><span>Équilibré</span><span>Détaillé</span><span>Maximal</span></div>
-      <p id="relief-note" class="rd-note"></p>
-    </div>
+      <div class="rg-body">
+        <button id="fauna-open" type="button" aria-haspopup="dialog">Carnet naturaliste <kbd>Maj+N</kbd></button>
+        <div id="habillage" role="group" aria-labelledby="habillage-title" lang="fr">
+          <div class="hb-head">
+            <span id="habillage-title" class="hb-title">Habillage</span>
+            <output id="habillage-value" class="hb-value" aria-live="polite">Crêtes</output>
+          </div>
+          <div id="habillage-modes" class="hb-seg" role="radiogroup" aria-labelledby="habillage-title">
+            <button type="button" class="hb-opt" role="radio" data-mode="cretes" aria-checked="true" tabindex="0" title="Paysage illustré au sol et atlas en altitude (M)">Crêtes</button>
+            <button type="button" class="hb-opt" role="radio" data-mode="photo" aria-checked="false" tabindex="-1" title="Orthophotos PNOA de l’IGN sur le relief (M)">Photo</button>
+            <button type="button" class="hb-opt" role="radio" data-mode="mix" aria-checked="false" tabindex="-1" title="Photo et ombrage du relief mélangés">Mélange</button>
+            <button type="button" class="hb-opt" role="radio" data-mode="relief" aria-checked="false" tabindex="-1" title="Ombrage stylisé du relief seul">Relief</button>
+          </div>
+          <div id="habillage-mix" class="hb-mix" hidden>
+            <input id="habillage-range" class="hb-range" type="range" min="0" max="100" step="5" value="50" aria-label="Part de la photo" aria-valuetext="50 % photo" />
+            <div class="hb-ticks" aria-hidden="true"><span>Relief</span><span>Photo</span></div>
+          </div>
+          <div class="hb-veg">
+            <div class="hb-veg-row">
+              <div class="hb-veg-text">
+                <span id="veg-title" class="hb-veg-title">Végétation et rochers</span>
+                <span class="hb-veg-sub">Arbres, blocs, éboulis, névés</span>
+              </div>
+              <kbd class="hb-key" aria-hidden="true">V</kbd>
+              <button type="button" id="veg-toggle" class="hb-switch" role="switch" aria-checked="true" aria-labelledby="veg-title" title="Afficher ou masquer la végétation et les rochers (touche V)"><span class="hb-knob"></span></button>
+            </div>
+            <span id="veg-density-title" class="hb-veg-label">Densité</span>
+            <div id="veg-density" class="hb-seg" role="radiogroup" aria-labelledby="veg-density-title">
+              <button type="button" class="hb-opt" role="radio" data-density="leger" aria-checked="false" tabindex="-1">Léger</button>
+              <button type="button" class="hb-opt" role="radio" data-density="moyen" aria-checked="false" tabindex="-1">Moyen</button>
+              <button type="button" class="hb-opt" role="radio" data-density="complet" aria-checked="true" tabindex="0">Complet</button>
+            </div>
+            <p id="veg-note" class="hb-veg-note" role="status" hidden>Simplifié automatiquement pour garder la fluidité</p>
+            <p class="hb-veg-credit">Placement : orthophotos et © contributeurs OSM</p>
+          </div>
+          <div class="hb-meteo">
+            <div class="hb-head">
+              <span id="meteo-title" class="hb-title">Météo</span>
+              <output id="meteo-value" class="hb-value" aria-live="polite">Du jour</output>
+            </div>
+            <div id="meteo-choices" class="hb-meteo-grid" role="radiogroup" aria-labelledby="meteo-title">
+              <button type="button" class="hb-opt" role="radio" data-meteo="live" aria-checked="true" tabindex="0" title="Météo du jour à l’emplacement de la vue (Open-Meteo), évolution horaire en sortie">Du jour</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="beau-froid" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 24 janv. 2022, 13 h">Beau froid</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="chaud" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 23 août 2023, 13 h">Chaud</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="vent-fort" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 1er févr. 2022, 11 h">Vent fort</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="pluie" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 25 août 2022, 15 h">Pluie</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="neige" aria-checked="false" tabindex="-1" title="Scénario tiré d’une journée réelle : 23 févr. 2023, 12 h">Neige</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="averse-orageuse" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 3 juil. 2025 (série horaire de 48 h)">Averse orageuse d’après-midi · 3 juil. 2025</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="crete-vent-neige" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 29 janv. 2025 (série horaire de 48 h)">Crête : vent et neige · 29 janv. 2025</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="eclaircie-degel" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 7 avr. 2025 (série horaire de 48 h)">Éclaircie matinale et dégel · 7 avr. 2025</button>
+              <button type="button" class="hb-opt" role="radio" data-meteo="pluie-regel" aria-checked="false" tabindex="-1" title="Scénario dynamique tiré d’une journée réelle : 23 oct. 2025 (série horaire de 48 h)">Pluie puis regel · 23 oct. 2025</button>
+            </div>
+            <p id="meteo-summary" class="hb-meteo-line" hidden></p>
+            <p id="meteo-source" class="hb-meteo-note" role="status" data-warn="false">Chargement de la météo…</p>
+            <p class="hb-meteo-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></p>
+          </div>
+        </div>
+        <div id="relief-detail" role="group" aria-labelledby="relief-title" lang="fr">
+          <div class="rd-head">
+            <label id="relief-title" for="relief-range" class="rd-title">Détail du relief</label>
+            <output id="relief-label" class="rd-value" for="relief-range" aria-live="polite">Équilibré</output>
+          </div>
+          <input id="relief-range" class="rd-range" type="range" min="0" max="3" step="1" value="1" list="relief-steps" aria-valuetext="Équilibré" title="Détail du relief : moins de tuiles fines et un maillage plus lâche à gauche, plus de détail près de la caméra à droite" />
+          <datalist id="relief-steps"><option value="0" label="Économe"></option><option value="1" label="Équilibré"></option><option value="2" label="Détaillé"></option><option value="3" label="Maximal"></option></datalist>
+          <div class="rd-ticks" aria-hidden="true"><span>Économe</span><span>Équilibré</span><span>Détaillé</span><span>Maximal</span></div>
+          <p id="relief-note" class="rd-note"></p>
+        </div>
+        <button type="button" class="tour-replay" data-tour-start>Revoir le guide</button>
+      </div>
+    </aside>
+    <div id="veg-announce" role="status" aria-live="polite" lang="fr" hidden></div>
+    <div id="load-bar" role="progressbar" aria-label="Chargement du terrain" aria-valuemin="0" aria-valuemax="100" data-visible="true" data-state="start"><span class="lb-fill"></span></div>
+    <section id="welcome-card" lang="fr" role="region" aria-labelledby="welcome-title" hidden>
+      <button type="button" class="wc-close" data-action="welcome-close" aria-label="Fermer la bienvenue">×</button>
+      <h2 id="welcome-title" class="wc-title">Bienvenue</h2>
+      <p class="wc-sub">Quatre gestes pour parcourir la Maladeta en 3D</p>
+      <ul class="wc-list">
+        <li><span class="wc-k">Glisser</span><span class="wc-d">déplacer la carte</span></li>
+        <li><span class="wc-k">Clic droit + glisser <span class="wc-alt">(ou Maj + glisser)</span></span><span class="wc-d">tourner et incliner</span></li>
+        <li><span class="wc-k">Molette</span><span class="wc-d">zoomer vers le curseur</span></li>
+        <li><span class="wc-k">Double-clic</span><span class="wc-d">voler jusqu’au point</span></li>
+      </ul>
+      <div class="wc-foot">
+        <button type="button" class="wc-link" data-action="welcome-go">Passer</button>
+        <button type="button" class="wc-go" data-tour-start>Faire le tour (5 étapes)</button>
+      </div>
+    </section>
+    <button id="course-open" type="button" hidden>Créer une course</button>
+    <main id="course" hidden lang="fr" aria-label="Préparer une course"></main>
+    <div id="tour-ring" hidden></div>
+    <section id="tour" role="dialog" lang="fr" aria-describedby="tour-copy" hidden>
+      <header><span id="tour-count"></span><button type="button" id="tour-skip">Passer</button></header>
+      <h2 id="tour-title" aria-live="polite"></h2>
+      <p id="tour-copy"></p>
+      <footer><button type="button" id="tour-prev">Précédent</button><button type="button" id="tour-next">Suivant</button></footer>
+    </section>
     <div id="status">Chargement du relief de la Maladeta…</div>
     <div id="credits">
-      <div id="credit-glo30">Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved.</div>
-      <div id="credit-mdt05" lang="es" hidden>Obra derivada de MDT05 (1.ª cobertura PNOA-LiDAR) © Instituto Geográfico Nacional / CNIG.</div>
+      <details id="credits-box">
+        <summary id="credits-summary" title="Sources du relief, des photos, des sentiers, des refuges et de la météo — cliquer pour le détail">© Copernicus · IGN · OpenStreetMap · Refuges.info · Open-Meteo.com</summary>
+        <div id="credit-glo30">Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved.</div>
+        <div id="credit-pnoa" lang="es" hidden>PNOA cedido por © Instituto Geográfico Nacional de España</div>
+        <div id="credit-ign-fr" lang="fr" hidden>© IGN – Photographies aériennes</div>
+        <div id="credit-osm" lang="fr" hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© les contributeurs OpenStreetMap</a></div>
+        <div id="credit-refuges" lang="fr" hidden><span class="cr-osm"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© les contributeurs OpenStreetMap</a> · </span><a href="https://www.refuges.info/" target="_blank" rel="noopener">© Les contributeurs de Refuges.info</a></div>
+        <div id="credit-meteo" lang="fr" hidden><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></div>
+        <div id="credit-mdt05" lang="es" hidden>Obra derivada de MDT05 (1.ª cobertura PNOA-LiDAR) © Instituto Geográfico Nacional / CNIG.</div>
+      </details>
     </div>
     <div id="fatal" hidden><p></p></div>
     <link data-trunk rel="rust" />

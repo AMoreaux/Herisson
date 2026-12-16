@@ -1,0 +1,141 @@
+# Personnaliser une course avec COROS ou des activités FIT
+
+Dans **Course → Départ**, les réglages proposés sont facultatifs. Coche les
+effets à inclure dans la prévision détaillée et dans cette course. La liste
+des parcours garde ses estimations de référence. Les réglages sont séparés
+du curseur d’intensité et ne modifient ni la fiche ni les autres coureurs.
+
+**COROS**. Connecte ou actualise COROS depuis ta fiche dans le même onglet.
+Sur les six sorties déjà lues (trail en priorité), chaque activité fournit au
+plus un échantillon par type de pente, plus deux pour la durée. La réponse
+privée contient seulement vitesse, pente nette et FC moyennes arrondies
+pour ces échantillons, sans date, identifiant de sortie ou GPS. Les mesures
+restent en mémoire dans cet onglet. Une nouvelle lecture incomplète,
+une déconnexion ou un changement de compte invalide les suggestions.
+
+Le moteur compare la vitesse à effort estimé par la réserve cardiaque sur les
+pentes d’au moins 5 %, et la FC à vitesse comparable sur le plat (±1 %).
+Pour les sorties d’au moins 90 min, il compare aussi les premiers et derniers
+tiers sur le plat à effort proche. Il suppose un sol régulier au niveau de la
+mer. Les tours ne donnent ni l’altitude exacte ni la technicité du terrain.
+La médiane est réduite par n/(n+5) et limitée à 10 % en montée, 16 % en
+descente, 5 % pour la durée et 8 bpm. Il faut trois activités distinctes
+exploitables par effet. Aucune valeur n’est proposée en dessous de ce seuil.
+
+**FIT**. Un fichier importé est prioritaire sur les suggestions COROS tant
+qu’il est chargé. Les anciens fichiers restent utilisables pour l’intensité.
+
+Dans **Course → Départ → Utiliser mon historique de course**, importe un profil
+JSON produit par l’outil local ci-dessous. Le fichier reste en mémoire pendant
+la préparation. Vérifie la proposition, puis clique sur **Utiliser** pour régler
+le curseur. Tu peux reprendre la main immédiatement. Retirer le fichier
+conserve le dernier réglage du curseur.
+
+L’intensité correspond à une consigne du simulateur. Elle ne représente
+ni un pourcentage de FC maximale ni un objectif d’entraînement. Les
+capacités physiologiques de la fiche restent inchangées.
+
+## Produire le fichier sur ordinateur
+
+Cette première version exige Python 3.11 ou supérieur et la chaîne Rust du
+dépôt. Place au moins sept fichiers FIT de course à pied distincts, un par
+activité, dans un répertoire privé hors du dépôt. Choisis des activités
+comparables à celles que tu veux simuler. Mélanger course, randonnée,
+fractionné et arrêts prolongés dégrade les estimations.
+
+Crée à côté un fichier `athlete.json` avec les mêmes paramètres que dans ta
+fiche. Voici un exemple fictif. La masse est en kg et le seuil en secondes
+par kilomètre. Le seuil est facultatif. Pour un test rétrospectif, privilégie
+des valeurs connues avant les courses à tester.
+
+```json
+{"mass_kg":70,"vo2max":50,"hr_max":190,"hr_rest":55,"threshold_pace_s_per_km":285}
+```
+
+Depuis la racine du dépôt, sur macOS ou Linux, adapte les chemins puis lance
+les commandes suivantes. Le nom de fichier donné à `--export` doit être libre.
+
+```sh
+umask 077
+python3 -m venv ~/calibration-trail-env
+source ~/calibration-trail-env/bin/activate
+python -m pip install fitdecode==0.11.0 numpy
+cargo build --release -p pyren3d-terrain --example calibration
+python scripts/calibrate.py ~/activites-fit ~/athlete.json \
+  --export ~/intensite.json > ~/comparaisons.json
+```
+
+Importe **intensite.json** dans l’écran de départ. Le fichier contient
+distance, D+, altitude moyenne et consigne par activité de calibration,
+ainsi que des corrections agrégées de vitesse et de FC.
+Le fichier séparé **comparaisons.json** contient aussi des durées et des
+FC. Conserve les deux fichiers en privé. Le calcul se fait en local,
+sans connexion au compte sportif.
+
+## Réglages issus des fichiers FIT
+
+Pour chaque activité d’apprentissage, on compare le modèle au chrono ajusté
+avec la montre. On mesure la différence de FC et le rapport entre temps
+simulé et observé par pente (au moins cinq minutes observées). À partir de
+90 minutes, on compare aussi ce rapport entre les deux moitiés de distance
+sur des classes de pente représentées au moins dix minutes de chaque côté.
+Les parcours sont regroupés selon le D+ par km, inférieur à 15 m ou non.
+Par groupe et par effet, on retient la médiane de trois activités au minimum,
+atténuée par n/(n+2). Les limites sont de 20 % en montée, 32 % en descente,
+10 % pour la durée et 15 bpm. Ce sont des hypothèses de simulation.
+
+Les effets de pente sont progressifs jusqu’à 10 %. Ils agissent sur la foulée,
+la transition marche-course en montée et le freinage en descente. Les limites
+du matériel restent prioritaires. L’effet de durée augmente entre 1 h et 3 h
+en mouvement. La correction cardiaque s’atténue aux extrêmes de l’effort.
+Le champ `v3` teste tous les réglages disponibles ensemble. Compare-le à
+`personal` (intensité seule). Un gain sur une personne ne valide pas le
+modèle pour d’autres athlètes. Le test FIT ne mesure pas la qualité de la
+méthode COROS par tours.
+
+## Interpréter le test
+
+- Le script vérifie le CRC, une seule session de course par fichier,
+  une distance continue et la couverture de l’altitude. Il refuse les
+  doublons de date et heure de départ et les activités de moins de 1 km.
+- Les 20 % les plus récents, arrondis au supérieur, sont réservés au test.
+  La partie antérieure sert à la calibration. Pour chaque sortie antérieure,
+  le moteur essaie les intensités impaires de 25 à 85 %. Il retient la
+  consigne constante qui reproduit au mieux le temps en mouvement.
+- La suggestion est la médiane des cinq parcours les plus proches.
+  La distance entre parcours additionne le rapport logarithmique absolu
+  des km-effort (km + D+/100), la différence de D+ par km divisée par
+  35 et celle d’altitude moyenne divisée par 1 500. L’interface masque
+  une proposition si le troisième voisin dépasse 1,5 et signale une
+  dispersion interquartile supérieure à 12 points. Ces seuils sont empiriques.
+- Le rapport conserve toutes les estimations brutes pour analyser les erreurs,
+  même si le parcours serait trop différent pour afficher la suggestion.
+  Pour les lignes `test: true`, compare `baseline.seconds` (65 %) et
+  `personal.seconds` à `seconds` (montre en mouvement). La colonne
+  `elapsed` inclut les arrêts. Le champ `hr` donne la FC moyenne en mouvement
+  si elle couvre au moins 80 % du temps. Dans `by_grade`, les trois temps
+  correspondent à la montée (≥ 5 %), au terrain intermédiaire et à la
+  descente (≤ −5 %). Les lignes de calibration excluent chacune leur propre
+  activité de la recherche des voisins. Elles constituent un diagnostic
+  distinct du test chronologique.
+- Le moteur reçoit uniquement le profil, l’altitude lissée par sections
+  d’environ 50 m et une technicité approximative selon le D+ par km.
+  L’allure, la FC et les pauses réelles de la sortie cible ne lui sont
+  jamais envoyées. Les mesures de la montre servent à reconstruire le
+  parcours, ce qui diffère d’une prévision sur un tracé cartographique.
+  Les intervalles de plus de 5 s et les vitesses sous 0,2 m/s sont exclus
+  du temps en mouvement.
+- Météo, équipement, ravitaillement et état de forme du jour restent
+  inconnus. Le test standardisé ne simule aucun apport. La réserve peut
+  donc s’épuiser sur les longues distances. La simulation complète de
+  l’application tient ensuite compte de ta préparation et peut différer.
+
+## Tests locaux
+
+```sh
+python -B scripts/test_calibrate.py
+cargo test -p pyren3d-terrain --example calibration
+node --test crates/pyren3d-viewer/course.test.mjs
+```
+
+Le [banc de validation public](validation-trail.md) évalue le moteur commun séparément de ces réglages personnels. Après une évolution du moteur, recrée le fichier FIT de réglages pour éviter de réappliquer des écarts déjà corrigés.

@@ -8,11 +8,11 @@ use std::cell::RefCell;
 
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::{
-    cursor_label, distance_to_projected, drape_track, frame_box, grade_at, ground_height,
-    hex_to_linear_rgba, import_summary, name_from_file, occluded_by_ridge, panel_markup, parse_gpx,
-    prepare_track, profile_at, push_ribbon, track_card_markup, CameraMode, DrapedTrack, GpxError,
-    ProfileScale, RibbonVertex, RowMode, StoredTrack, TrackCardView, TrackRow, TrackStats,
-    PICK_RADIUS_PX, RIBBON_LIFT_M, TRACK_PALETTE,
+    cursor_label, distance_to_projected, drape_track_with_levels, frame_box, grade_at,
+    ground_height_and_level, hex_to_linear_rgba, import_summary, name_from_file, occluded_by_ridge,
+    panel_markup, prepare_track, profile_at, push_ribbon, track_card_markup, DrapedTrack, GpxError,
+    ProfileScale, RedrapeLine, RibbonVertex, RowMode, StoredTrack, SyncStatus, TrackCardView,
+    TrackRow, TrackStats, PICK_RADIUS_PX, RIBBON_LIFT_M, TRACK_PALETTE,
 };
 use wasm_bindgen::JsValue;
 
@@ -21,8 +21,9 @@ use super::{
     MAX_FLIGHT_ALTITUDE_M,
 };
 use crate::project::project_css;
-use crate::store;
+use crate::sync::{self, TrackEvent};
 use crate::tracks::{self, PendingImport, TrackAction};
+use crate::{account, store};
 
 /// Ribbon widths in CSS pixels. At rest 3 px with a 1 px dark edge. The open
 /// track (PO request after US-11) is 6 px, with a white outline, a dark edge,
@@ -47,6 +48,11 @@ pub(super) struct LoadedTrack {
     pub draped: DrapedTrack,
     /// Draped parts in the viewer frame, lifted by `RIBBON_LIFT_M`.
     pub world: Vec<Vec<[f32; 3]>>,
+    /// Per part, its heights and spans for the re-drape on fine tiles
+    /// (US-23). A re-drape moves `draped.parts` heights and `world`; the
+    /// statistics and the profile stay those of the drape at import or load
+    /// (see `app_redrape`).
+    pub lines: Vec<RedrapeLine>,
     pub json_len: usize,
 }
 
@@ -68,6 +74,9 @@ pub(super) struct TrackState {
     pub ribbons_dirty: bool,
     pub ui_dirty: bool,
     pub view_proj: Mat4,
+    /// Trail replay (US-22): the active track and the runner's distance;
+    /// the part ahead is drawn at 50 %.
+    pub trail_split: Option<(String, f64)>,
 }
 
 impl TrackState {
@@ -81,6 +90,7 @@ impl TrackState {
             ribbons_dirty: true,
             ui_dirty: true,
             view_proj: Mat4::IDENTITY,
+            trail_split: None,
         }
     }
 
@@ -123,6 +133,10 @@ impl App {
             self.sort_tracks();
             self.track_state.dirty();
         }
+        self.apply_track_events();
+        if account::take_dirty() {
+            self.track_state.ui_dirty = true;
+        }
         let imports = tracks::take_imports();
         if !imports.is_empty() {
             let mut added = Vec::new();
@@ -157,13 +171,19 @@ impl App {
         });
     }
 
-    fn sample_ground(&self) -> impl Fn(f64, f64) -> Option<f32> + '_ {
-        |x, y| ground_height(&self.layout, &self.heights, x, y)
-    }
-
     fn drape(&self, stored: StoredTrack) -> LoadedTrack {
         let parts = stored.local_parts(&self.layout.projection);
-        let draped = drape_track(&parts, self.sample_ground(), self.elevation_min);
+        let (draped, levels) = drape_track_with_levels(
+            &parts,
+            |x, y| ground_height_and_level(&self.layout, &self.heights, x, y),
+            self.elevation_min,
+        );
+        let lines = draped
+            .parts
+            .iter()
+            .zip(&levels)
+            .map(|(part, levels)| RedrapeLine::new(part, levels))
+            .collect();
         let world = draped
             .parts
             .iter()
@@ -178,6 +198,7 @@ impl App {
             stored,
             draped,
             world,
+            lines,
             json_len,
         }
     }
@@ -185,13 +206,16 @@ impl App {
     /// Parses one file and adds its tracks. Returns the new ids.
     fn import(&mut self, import: PendingImport) -> Vec<String> {
         let PendingImport { file_name, text } = import;
-        let file = match parse_gpx(&text) {
+        // US-32: the ghost markers (M1–M4) per track, read from the text.
+        let (file, marks) = match pyren3d_terrain::parse_gpx_with_marks(&text) {
             Ok(file) => file,
             Err(err) => {
                 tracks::toast_gpx_error(&file_name, &err);
                 return Vec::new();
             }
         };
+        let fingerprint = pyren3d_terrain::fantome::tracks::fingerprint(&text);
+        let mut duplicates: Vec<String> = Vec::new();
         let single = file.tracks.len() == 1;
         let fallback = name_from_file(&file_name);
         let mut added = Vec::new();
@@ -218,7 +242,7 @@ impl App {
                         format!("{fallback} ({})", index + 1)
                     }
                 });
-            let stored = StoredTrack::from_geometry(
+            let mut stored = StoredTrack::from_geometry(
                 tracks::new_uuid(),
                 name,
                 file_name.clone(),
@@ -228,9 +252,36 @@ impl App {
                 &geometry,
                 TrackStats::default(),
             );
+            // Signed in and online: uploaded right after it is cached.
+            stored.sync = account::status_for_new_import();
+            // US-32: a ghost stays local (IndexedDB, « Local »): never in
+            // `tracks`, never offered to the sync (6.6).
+            stored.ghost = marks.get(index).is_some_and(|m| m.any());
+            if stored.ghost {
+                stored.sync = pyren3d_terrain::SyncStatus::Local;
+            }
+            stored.fingerprint = Some(format!("{fingerprint}:{index}"));
             // Statistics come from the draped heights.
             let mut track = self.drape(stored);
             track.stored.stats = track.draped.stats;
+            // US-32: the same file again is refused; a probable duplicate
+            // (start within 2 min, distance within 5 %) only within a class.
+            let existing: Vec<pyren3d_terrain::StoredTrack> = self
+                .track_state
+                .tracks
+                .iter()
+                .map(|t| t.stored.clone())
+                .collect();
+            match pyren3d_terrain::fantome::tracks::duplicate_of(&track.stored, &existing) {
+                Some(pyren3d_terrain::fantome::tracks::Duplicate::SameFile(_)) => {
+                    duplicates.push(pyren3d_terrain::fantome::tracks::SAME_FILE.to_string());
+                    continue;
+                }
+                Some(pyren3d_terrain::fantome::tracks::Duplicate::Probable(name)) => {
+                    duplicates.push(format!("Doublon probable de « {name} »."));
+                }
+                None => {}
+            }
             track.json_len = track.stored.to_json().len();
             distance += track.draped.stats.distance_m;
             clipped |= geometry.clipped;
@@ -239,7 +290,18 @@ impl App {
             self.track_state.tracks.push(track);
         }
         if added.is_empty() {
-            tracks::toast_gpx_error(&file_name, &GpxError::OutsideArea);
+            if duplicates
+                .iter()
+                .any(|d| d == pyren3d_terrain::fantome::tracks::SAME_FILE)
+            {
+                tracks::toast_error(
+                    &file_name,
+                    pyren3d_terrain::fantome::tracks::SAME_FILE,
+                    None,
+                );
+            } else {
+                tracks::toast_gpx_error(&file_name, &GpxError::OutsideArea);
+            }
             return added;
         }
         let mut notes = Vec::new();
@@ -257,6 +319,11 @@ impl App {
                 file.skipped_points
             ));
         }
+        notes.extend(
+            duplicates
+                .into_iter()
+                .filter(|d| d != pyren3d_terrain::fantome::tracks::SAME_FILE),
+        );
         let note = notes.join(" ");
         tracks::toast_ok(
             &file_name,
@@ -278,7 +345,10 @@ impl App {
         } else {
             self.track_state.panel_open = true;
         }
-        self.frame_tracks(added);
+        // The Trail keeps its camera on the runner (US-22).
+        if self.mode != pyren3d_terrain::CameraMode::Trail {
+            self.frame_tracks(added);
+        }
         self.track_state.dirty();
     }
 
@@ -287,6 +357,8 @@ impl App {
             // One panel per edge: the track card replaces the summit card.
             crate::overlay::request_select(None);
             self.open_photo(None);
+            self.open_trail(None);
+            self.open_refuge(None);
             if let Some(track) = id.as_deref().and_then(|id| self.track_state.get_mut(id)) {
                 if !track.stored.visible {
                     track.stored.visible = true;
@@ -303,11 +375,65 @@ impl App {
         }
     }
 
+    /// Changes made by the sync (pull, upload results, sign-out).
+    fn apply_track_events(&mut self) {
+        for event in sync::take_track_events() {
+            match event {
+                TrackEvent::Upsert(stored) => {
+                    self.track_state.tracks.retain(|t| t.stored.id != stored.id);
+                    let track = self.drape(stored);
+                    self.track_state.tracks.push(track);
+                    self.sort_tracks();
+                }
+                TrackEvent::Status {
+                    id,
+                    sync,
+                    snapshot_ms,
+                    server_ms,
+                } => {
+                    if let Some(track) = self.track_state.get_mut(&id) {
+                        // Edited since the upload started: that edit has its own.
+                        let current = snapshot_ms
+                            .is_none_or(|ms| (track.stored.updated_at_ms - ms).abs() < 0.5);
+                        if current {
+                            track.stored.sync = sync;
+                            if let Some(ms) = server_ms {
+                                track.stored.updated_at_ms = ms;
+                            }
+                        }
+                    }
+                }
+                TrackEvent::Remove(id) => {
+                    let state = &mut self.track_state;
+                    state.tracks.retain(|t| t.stored.id != id);
+                    if state.selected.as_deref() == Some(id.as_str()) {
+                        state.selected = None;
+                    }
+                    if state.row_mode.as_ref().is_some_and(|(open, _)| *open == id) {
+                        state.row_mode = None;
+                    }
+                }
+            }
+            self.track_state.dirty();
+        }
+    }
+
     pub(super) fn track_is_open(&self) -> bool {
         self.track_state.selected.is_some()
     }
 
     fn apply_track_action(&mut self, action: TrackAction) {
+        // US-32: hiding the track the run follows asks first.
+        let hides_followed = self
+            .sortie_followed_track()
+            .is_some_and(|id| match &action {
+                TrackAction::ToggleVisible(t) => *t == id,
+                TrackAction::HideAll => true,
+                _ => false,
+            });
+        if hides_followed && self.sortie_guard(super::app_sortie::Deferred::Track(action.clone())) {
+            return;
+        }
         let state = &mut self.track_state;
         state.ui_dirty = true;
         match action {
@@ -326,6 +452,10 @@ impl App {
             }
             TrackAction::ToggleVisible(id) => {
                 if let Some(track) = state.get_mut(&id) {
+                    if !account::can_modify(track.stored.sync) {
+                        account::toast_needs_account(&track.stored.name, false);
+                        return;
+                    }
                     track.stored.visible = !track.stored.visible;
                     track.stored.updated_at_ms = js_sys::Date::now();
                     store::persist(track.stored.clone());
@@ -338,15 +468,28 @@ impl App {
             }
             TrackAction::ShowAll | TrackAction::HideAll => {
                 let visible = action == TrackAction::ShowAll;
+                let mut refused = false;
                 for track in &mut state.tracks {
+                    if !account::can_modify(track.stored.sync) {
+                        refused |= track.stored.visible != visible;
+                        continue;
+                    }
                     if track.stored.visible != visible {
                         track.stored.visible = visible;
                         track.stored.updated_at_ms = js_sys::Date::now();
                         store::persist(track.stored.clone());
                     }
                 }
+                if refused {
+                    account::toast_needs_account("Traces", false);
+                }
                 if !visible {
-                    state.selected = None;
+                    state.selected = state.selected.take().filter(|id| {
+                        state
+                            .tracks
+                            .iter()
+                            .any(|t| t.stored.id == *id && t.stored.visible)
+                    });
                 }
                 state.ribbons_dirty = true;
             }
@@ -372,6 +515,10 @@ impl App {
                 let name: String = name.chars().take(200).collect();
                 if let Some(track) = state.get_mut(&id) {
                     if !name.is_empty() && name != track.stored.name {
+                        if !account::can_modify(track.stored.sync) {
+                            account::toast_needs_account(&track.stored.name, false);
+                            return;
+                        }
                         track.stored.name = name;
                         track.stored.updated_at_ms = js_sys::Date::now();
                         track.json_len = track.stored.to_json().len();
@@ -384,11 +531,22 @@ impl App {
             TrackAction::Delete(id) => {
                 state.row_mode = None;
                 state.card_confirm = false;
+                let Some(sync) = state.get(&id).map(|t| t.stored.sync) else {
+                    return;
+                };
+                if !account::can_modify(sync) || !account::can_delete(sync) {
+                    let name = state
+                        .get(&id)
+                        .map(|t| t.stored.name.clone())
+                        .unwrap_or_default();
+                    account::toast_needs_account(&name, true);
+                    return;
+                }
                 state.tracks.retain(|t| t.stored.id != id);
                 if state.selected.as_deref() == Some(id.as_str()) {
                     state.selected = None;
                 }
-                store::remove(id);
+                store::remove(id, sync);
                 state.ribbons_dirty = true;
             }
             TrackAction::CancelRow => {
@@ -427,33 +585,78 @@ impl App {
             .iter()
             .filter(|t| t.stored.visible && Some(t.stored.id.as_str()) != selected)
         {
-            let color = hex_to_linear_rgba(&track.stored.color, fade);
-            for part in &track.world {
-                push_ribbon(&mut out, part, WIDTH_REST_PX + 2.0, edge(0.6 * fade));
-                push_ribbon(&mut out, part, WIDTH_REST_PX, color);
+            for (part, alpha) in self.trail_pieces(track) {
+                let fade = fade * alpha;
+                let color = hex_to_linear_rgba(&track.stored.color, fade);
+                push_ribbon(&mut out, &part, WIDTH_REST_PX + 2.0, edge(0.6 * fade));
+                push_ribbon(&mut out, &part, WIDTH_REST_PX, color);
             }
         }
         if let Some(track) = state.selected_track().filter(|t| t.stored.visible) {
             let color = &track.stored.color;
-            for part in &track.world {
+            for (part, alpha) in self.trail_pieces(track) {
+                let part = &part;
                 push_ribbon(
                     &mut out,
                     part,
                     WIDTH_HALO_PX,
-                    hex_to_linear_rgba(color, 0.35),
+                    hex_to_linear_rgba(color, 0.35 * alpha),
                 );
-                push_ribbon(&mut out, part, WIDTH_EDGE_PX, edge(0.7));
+                push_ribbon(&mut out, part, WIDTH_EDGE_PX, edge(0.7 * alpha));
                 push_ribbon(
                     &mut out,
                     part,
                     WIDTH_OUTLINE_PX,
-                    hex_to_linear_rgba(OUTLINE_COLOR, 0.95),
+                    hex_to_linear_rgba(OUTLINE_COLOR, 0.95 * alpha),
                 );
-                let mut tinted = hex_to_linear_rgba(color, 1.0);
+                let mut tinted = hex_to_linear_rgba(color, alpha);
                 for channel in &mut tinted[..3] {
                     *channel += (1.0 - *channel) * SELECTED_TINT;
                 }
                 push_ribbon(&mut out, part, WIDTH_SELECTED_PX, tinted);
+            }
+        }
+        out
+    }
+
+    /// Parts of a track with their opacity: whole at 1, except the Trail's
+    /// active track, cut at the runner, the part ahead at 50 % (US-22).
+    fn trail_pieces(&self, track: &LoadedTrack) -> Vec<(Vec<[f32; 3]>, f32)> {
+        let split = self
+            .track_state
+            .trail_split
+            .as_ref()
+            .filter(|(id, _)| *id == track.stored.id)
+            .map(|(_, d)| *d);
+        let Some(d) = split else {
+            return track.world.iter().map(|p| (p.clone(), 1.0)).collect();
+        };
+        let mut out = Vec::new();
+        for (part, draped) in track.world.iter().zip(&track.draped.parts) {
+            let k = draped.partition_point(|p| p.d <= d);
+            if k == 0 {
+                out.push((part.clone(), 0.5));
+            } else if k >= part.len() {
+                out.push((part.clone(), 1.0));
+            } else {
+                let (a, b) = (draped[k - 1], draped[k]);
+                let u = if b.d > a.d {
+                    ((d - a.d) / (b.d - a.d)) as f32
+                } else {
+                    0.0
+                };
+                let (pa, pb) = (part[k - 1], part[k]);
+                let mid = [
+                    pa[0] + (pb[0] - pa[0]) * u,
+                    pa[1] + (pb[1] - pa[1]) * u,
+                    pa[2] + (pb[2] - pa[2]) * u,
+                ];
+                let mut played = part[..k].to_vec();
+                played.push(mid);
+                let mut ahead = vec![mid];
+                ahead.extend_from_slice(&part[k..]);
+                out.push((played, 1.0));
+                out.push((ahead, 0.5));
             }
         }
         out
@@ -464,7 +667,8 @@ impl App {
         let rows: Vec<TrackRow> = state
             .tracks
             .iter()
-            .map(|t| TrackRow {
+            .enumerate()
+            .map(|(index, t)| TrackRow {
                 id: t.stored.id.clone(),
                 name: t.stored.name.clone(),
                 color: t.stored.color.clone(),
@@ -473,9 +677,36 @@ impl App {
                 distance_m: t.draped.stats.distance_m,
                 ascent_m: t.draped.stats.ascent_m,
                 clipped: t.stored.clipped,
-                sync: t.stored.sync,
+                sync: account::display_sync(t.stored.sync, index),
             })
             .collect();
+        let count = |status: SyncStatus| {
+            state
+                .tracks
+                .iter()
+                .filter(|t| t.stored.sync == status)
+                .count()
+                + self
+                    .photo_state
+                    .photos
+                    .iter()
+                    .filter(|p| p.stored.sync == status)
+                    .count()
+        };
+        let local_tracks = state
+            .tracks
+            .iter()
+            .filter(|t| t.stored.sync == SyncStatus::Local)
+            .count();
+        let local_photos = count(SyncStatus::Local) - local_tracks;
+        // US-32: ghosts are never offered to the sync (6.6).
+        let local_tracks = local_tracks
+            - state
+                .tracks
+                .iter()
+                .filter(|t| t.stored.ghost && t.stored.sync == SyncStatus::Local)
+                .count();
+        let account = account::panel(local_photos, local_tracks, count(SyncStatus::SyncError));
         let bytes = state.tracks.iter().map(|t| t.json_len).sum();
         let active = state
             .row_mode
@@ -483,8 +714,29 @@ impl App {
             .map(|(id, mode)| (id.as_str(), *mode));
         let tabs = self.panel_tabs();
         let html = match tabs.active {
-            pyren3d_terrain::PanelTab::Tracks => panel_markup(&tabs, &rows, active, bytes),
-            pyren3d_terrain::PanelTab::Photos => self.photos_panel_html(&tabs),
+            pyren3d_terrain::PanelTab::Tracks => {
+                // US-32: « Fantôme » after the name of a re-imported ghost.
+                let ghosts: Vec<(String, String)> = state
+                    .tracks
+                    .iter()
+                    .filter(|t| t.stored.ghost)
+                    .map(|t| {
+                        (
+                            t.stored.id.clone(),
+                            pyren3d_terrain::fantome::tracks::tooltip(
+                                &t.stored.name,
+                                t.draped.stats.distance_m,
+                                t.draped.stats.ascent_m,
+                            ),
+                        )
+                    })
+                    .collect();
+                pyren3d_terrain::fantome::tracks::mark_rows(
+                    &panel_markup(&tabs, &rows, active, bytes, &account),
+                    &ghosts,
+                )
+            }
+            pyren3d_terrain::PanelTab::Photos => self.photos_panel_html(&tabs, &account),
         };
         tracks::paint_panel(state.panel_open, &html);
         match state.selected_track() {
@@ -501,7 +753,7 @@ impl App {
                     stats: track.draped.stats,
                     clipped: s.clipped,
                     outside_m: s.outside_m,
-                    sync: s.sync,
+                    sync: account::display_sync(s.sync, 0),
                     duration_s: s.duration_s,
                     has_gpx_elevation: s.has_gpx_elevation,
                     visible: s.visible,
@@ -509,7 +761,20 @@ impl App {
                     profile: &track.draped.profile,
                 };
                 let d_max = ProfileScale::of(&track.draped.profile).d_max;
-                tracks::paint_card(Some((&s.id, &track_card_markup(&view), d_max)));
+                let mut card = track_card_markup(&view);
+                if s.ghost {
+                    // US-32: the badge replaces the altitude-source pill,
+                    // « Durée simulée ».
+                    card = pyren3d_terrain::fantome::tracks::mark_card(
+                        &card,
+                        &pyren3d_terrain::fantome::tracks::tooltip(
+                            &s.name,
+                            track.draped.stats.distance_m,
+                            track.draped.stats.ascent_m,
+                        ),
+                    );
+                }
+                tracks::paint_card(Some((&s.id, &card, d_max)));
             }
             None => tracks::paint_card(None),
         }
@@ -548,7 +813,7 @@ impl App {
         serde_json::Value::Array(list).to_string()
     }
 
-    fn paint_profile_cursor(&self, d: Option<f64>) {
+    pub(super) fn paint_profile_cursor(&self, d: Option<f64>) {
         let Some((track, d)) = self.track_state.selected_track().zip(d) else {
             tracks::paint_profile_cursor(None);
             return;
@@ -696,16 +961,17 @@ impl App {
             pitch_deg: pose.pitch_deg as f32,
             fov_y_deg: FLIGHT_FOV_DEG,
         };
-        if self.mode == CameraMode::Ground {
-            self.set_mode(CameraMode::Flight);
-        }
+        self.leave_ground();
+        self.map.compass_stop();
         let distance = self.camera.position.distance(to.position);
         self.flight = Some(SummitFlight {
             from: self.camera,
             to,
-            elapsed: 0.0,
-            duration: (distance / 1_200.0).clamp(1.15, 3.4),
+            clock: pyren3d_terrain::GotoFlight::new(f64::from(
+                (distance / 1_200.0).clamp(1.15, 3.4),
+            )),
             kind: FlightKind::Summit,
+            focus: None,
         });
         set_fly_state("going");
     }

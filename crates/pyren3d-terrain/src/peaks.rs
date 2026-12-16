@@ -254,7 +254,7 @@ pub fn peaks_from_overpass(json_text: &str) -> Result<Vec<Peak>, String> {
             .get("lat")
             .and_then(|v| v.as_f64())
             .ok_or("peak without lat")?;
-        if !(0.50..=0.73).contains(&lon) || !(42.57..=42.71).contains(&lat) {
+        if !(0.50..=0.73).contains(&lon) || !(42.57..=42.75).contains(&lat) {
             continue;
         }
         let ele_osm = tags.get("ele").and_then(|v| v.as_str()).and_then(parse_ele);
@@ -293,7 +293,12 @@ pub fn peaks_from_overpass(json_text: &str) -> Result<Vec<Peak>, String> {
 fn resolve_generic(tags: &Map<String, Value>) -> (String, Option<String>) {
     let name = tag_str(tags, "name");
     let name_es = tag_str(tags, "name:es");
-    let spanish = if !name_es.is_empty() {
+    // Keep both spellings of bilingual border summits searchable from
+    // either valley, including Pic de la Montagnette / Pico de la Montañeta.
+    let french = tag_str(tags, "name:fr");
+    let bilingual =
+        !french.is_empty() && !name_es.is_empty() && name == format!("{french} / {name_es}");
+    let spanish = if !name_es.is_empty() && !bilingual {
         name_es
     } else {
         name.clone()
@@ -304,6 +309,7 @@ fn resolve_generic(tags: &Map<String, Value>) -> (String, Option<String>) {
     let local = ["name:an", "name:ca", "name"].iter().find_map(|key| {
         let raw = tag_str(tags, key);
         first_distinct(&raw, &spanish)
+            .filter(|s| !bilingual || !spanish.split(" / ").any(|part| part == s))
     });
     (spanish, local)
 }
@@ -381,10 +387,11 @@ pub fn peaks_to_geojson(peaks: &[Peak]) -> String {
         .collect();
     let root = json!({
         "type": "FeatureCollection",
-        "bbox": [0.50, 42.57, 0.73, 42.71],
+        "bbox": [0.50, 42.57, 0.73, 42.75],
         "pyren3d": {
             "retrieved": "2026-12-01",
-            "query": "node[natural=peak](42.57,0.50,42.71,0.73)",
+            "northern_extension": "OSM map, 2026-12-15, 42.71 < lat <= 42.75",
+            "query": "node[natural=peak](42.57,0.50,42.75,0.73)",
             "license": "ODbL-1.0",
             "attribution": "© OpenStreetMap contributors",
             "altitude": "UIAA 1995 zone 9 (https://www.theuiaa.org/3000-pyrenees/) wins for the 15 catalogue summits; other summits use OSM ele"

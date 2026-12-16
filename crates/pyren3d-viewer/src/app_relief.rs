@@ -5,6 +5,9 @@
 //! (MDT05) are fetched one by one while the camera is near and dropped when it
 //! leaves or when the slider goes down. A fine tile is drawn only once all
 //! four siblings are loaded, so the base shows through until then.
+//!
+//! Every height tile that arrives or leaves is noted in `App::tile_changes`
+//! for the incremental re-drape of the trails and tracks (US-23).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -12,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use pyren3d_terrain::{
     build_mesh_strided, classify_renderer, decode_u16_le, fine_credit_visible, initial_level,
     relief_detail, select_gated, step_down, DetailMeta, FrameGovernor, GpuClass, Selection,
-    SplitPolicy, TileId, TileIndex, ATTRIBUTION_MDT05, RELIEF_LEVELS,
+    SplitPolicy, TileChange, TileId, TileIndex, ATTRIBUTION_MDT05, RELIEF_LEVELS,
 };
 
 use super::{fetch_bytes, App};
@@ -102,6 +105,11 @@ impl App {
             .effective_max_level(self.relief.base_max, self.layout.max_level)
     }
 
+    /// US-33 (S-5): fine relief tiles requested and not arrived yet.
+    pub(super) fn relief_in_flight(&self) -> usize {
+        self.relief.pending.len()
+    }
+
     fn fine_loaded(&self) -> usize {
         self.meshes
             .keys()
@@ -158,7 +166,9 @@ impl App {
             .collect();
         for id in too_deep {
             self.meshes.remove(&id);
-            self.heights.remove(&id);
+            if self.heights.remove(&id).is_some() {
+                self.tile_changes.push(TileChange::Unloaded(id));
+            }
             self.relief.last_used.remove(&id);
         }
         let stride = relief_detail(level).effective_stride(self.layout.segments);
@@ -198,6 +208,7 @@ impl App {
                         Ok(cpu) => {
                             self.meshes.insert(id, self.gpu.upload_mesh(&cpu));
                             self.heights.insert(id, heights);
+                            self.tile_changes.push(TileChange::Loaded(id));
                             self.relief.last_used.insert(id, self.relief.frame_no);
                         }
                         Err(err) => {
@@ -291,7 +302,7 @@ impl App {
             self.relief.pending.insert(id);
             let samples = (self.layout.samples() * self.layout.samples()) as usize;
             wasm_bindgen_futures::spawn_local(async move {
-                let url = format!("tiles/{}/{}/{}.u16", id.level, id.x, id.y);
+                let url = super::tile_url(id);
                 let result = match fetch_bytes(&url).await {
                     Ok(bytes) => {
                         decode_u16_le(&bytes, samples).map_err(|err| format!("{url}: {err}"))
@@ -323,7 +334,9 @@ impl App {
                 break;
             }
             self.meshes.remove(&id);
-            self.heights.remove(&id);
+            if self.heights.remove(&id).is_some() {
+                self.tile_changes.push(TileChange::Unloaded(id));
+            }
             self.relief.last_used.remove(&id);
         }
     }

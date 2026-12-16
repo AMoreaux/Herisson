@@ -1,0 +1,93 @@
+.mobile {
+  min-height: 100vh;
+  min-height: 100svh;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 6vw, 56px);
+  text-align: center;
+  background: #0b1018;
+  font: 400 1rem/1.55 Inter, system-ui, sans-serif;
+}
+
+.mobile-content {
+  width: min(100%, 24rem);
+}
+
+.mobile-brand {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -.03em;
+}
+
+.mobile-brand span {
+  color: #ff864f;
+}
+
+.mobile h1 {
+  margin: 0;
+  font: 600 clamp(2rem, 9.5vw, 2.75rem)/1.06 Inter, system-ui, sans-serif;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+
+.mobile h1::before {
+  content: "";
+  display: block;
+  background: url("assets/maladeta.svg") center / contain no-repeat;
+  height: clamp(110px, 27svh, 230px);
+  margin: clamp(1rem, 3svh, 1.5rem) auto;
+}
+
+.mobile p {
+  color: var(--ink);
+  text-wrap: pretty;
+  margin: 1rem auto 1.75rem;
+  max-width: 21rem;
+}
+
+#copy-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .625rem;
+  min-height: 50px;
+  padding: .8rem 1.75rem;
+  border: none;
+  border-radius: 2rem;
+  background: #ff7a3d;
+  color: #0b1018;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#copy-link:focus-visible, #site-link:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
+}
+
+#copy-status {
+  min-height: 1.55em;
+  margin-top: .75rem;
+  font-size: .875rem;
+}
+
+#site-link {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: .5rem;
+  border: 1px solid #718197;
+  padding: .55rem;
+  border-radius: .5rem;
+  background: #162133;
+  color: white;
+  font: inherit;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .mobile-content { width: min(100%, 34rem); }
+  .mobile h1 { margin-top: .75rem; font-size: 1.75rem; }
+  .mobile h1::before { display: none; }
+  .mobile p { max-width: 30rem; margin: .75rem auto 1rem; }
+}

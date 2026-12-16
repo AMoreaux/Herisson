@@ -1,0 +1,1241 @@
+/* « Mode Trail » (US-22): the dock above the mode pill, one bottom block
+   with it, and the pill at the top centre. Same glass as the other panels:
+   #0E141E at 62 %, 14 px blur, halo #0B1018, texts #F3F5F7 / #B7C0CC /
+   #8592A3, accent #FF7A3D. Desktop only (decision 27). */
+
+#trail-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 114px;
+  z-index: 6;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: 640px;
+  padding: 10px 14px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(14, 20, 30, 0.62);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 0 0 1px rgba(11, 16, 24, 0.4);
+  color: #f3f5f7;
+  font: 13px/1.3 Inter, "Segoe UI", sans-serif;
+  pointer-events: auto;
+}
+
+#trail-dock[hidden],
+#trail-pill[hidden] {
+  display: none;
+}
+
+@media (max-width: 759px) {
+  #trail-dock,
+  #trail-pill {
+    display: none;
+  }
+}
+
+.td-head,
+.td-play,
+.td-free {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.td-swatch,
+.td-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0b1018;
+}
+
+.td-track {
+  min-width: 0;
+  max-width: 180px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #f3f5f7;
+  font: 600 14px/1.3 Inter, "Segoe UI", sans-serif;
+  text-overflow: ellipsis;
+}
+
+.td-track option {
+  background: #0e141e;
+}
+
+.td-state,
+.td-hint,
+.td-k,
+.td-sub {
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.td-est {
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.td-seg {
+  display: flex;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.td-opt {
+  width: 90px;
+  height: 24px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 12px/24px Inter, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.td-opt[aria-checked="true"] {
+  background: #f3f5f7;
+  color: #10161f;
+}
+
+.td-opt:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.td-close,
+.td-btn,
+.td-reset,
+.td-mult button {
+  flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f5f7;
+  cursor: pointer;
+  font: 600 13px/1 Inter, "Segoe UI", sans-serif;
+}
+
+.td-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+}
+
+.td-play {
+  margin-top: 8px;
+}
+
+.td-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+
+.td-time,
+.td-total {
+  flex: none;
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.td-total {
+  color: var(--ink);
+}
+
+.td-scrub {
+  position: relative;
+  flex: 1;
+  height: 40px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.td-scrub svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.td-head-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #f3f5f7;
+  box-shadow: 0 0 0 1px #0b1018;
+  pointer-events: none;
+}
+
+.td-head-mark::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 12px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f3f5f7;
+  box-shadow: 0 0 0 1px #0b1018;
+}
+
+.td-mult {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.td-mult button {
+  width: 20px;
+  height: 22px;
+  border: 0;
+  background: transparent;
+}
+
+#td-mult {
+  min-width: 30px;
+  text-align: center;
+}
+
+.td-stats {
+  display: grid;
+  gap: 4px 10px;
+  margin-top: 8px;
+}
+
+.td-stats-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.td-stats-6 {
+  flex: 1;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.td-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.td-v {
+  font-weight: 600;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.td-v.is-alert {
+  color: #ff7a3d;
+}
+
+.td-snap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px 3px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.td-switch {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #4a5566;
+  cursor: pointer;
+}
+
+.td-switch[aria-checked="true"] {
+  background: #ff7a3d;
+}
+
+.td-switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.td-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f3f5f7;
+  transition: left 0.15s;
+}
+
+.td-switch[aria-checked="true"] .td-knob {
+  left: 14px;
+}
+
+.td-free {
+  align-items: flex-start;
+  margin-top: 8px;
+}
+
+.td-lastkm {
+  flex: none;
+  width: 200px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.td-lastkm svg {
+  display: block;
+  width: 100%;
+  height: 34px;
+}
+
+.td-free .td-stats {
+  margin-top: 0;
+}
+
+.td-reset {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+}
+
+.td-credit {
+  margin: 6px 0 0;
+  color: var(--ink-dim);
+  font-size: 10px;
+  text-align: right;
+}
+
+#trail-pill {
+  position: fixed;
+  left: 50%;
+  top: 16px;
+  z-index: 8;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: 560px;
+  min-height: 28px;
+  padding: 5px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(14, 20, 30, 0.62);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink);
+  font: 12px/18px Inter, "Segoe UI", sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+#trail-pill.is-alert {
+  border-color: #ff7a3d;
+  color: #f3f5f7;
+}
+
+/* « Rejouer » on the track rows. */
+.tp-replay {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tp-replay:hover,
+.tp-replay:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f5f7;
+}
+
+/* « Rejouer » in the track card: its own row above the actions, so
+   « Cadrer la trace », « Masquer » and « Supprimer » keep their layout. */
+.tc-replay-row {
+  display: flex;
+  margin-top: 14px;
+}
+
+.tc-replay-row + .tc-actions {
+  margin-top: 8px;
+}
+
+.tc-replay {
+  white-space: nowrap;
+}
+
+/* The Trail's help section. */
+.help-trail {
+  display: none;
+}
+
+body[data-mode="trail"] p.help-trail {
+  display: block;
+}
+
+body[data-mode="trail"] dl.help-trail {
+  display: grid;
+}
+
+/* The Trail replaces the cartouche and the ground HUD at the bottom. */
+body[data-mode="trail"] #status {
+  display: none;
+}
+
+body[data-mode="trail"] #viewport {
+  cursor: grab;
+}
+
+/* « Mode jeu réaliste » (US-26): gauges of the dock (MockJauges), pause
+   card, bilan and comparison cards. Same glass and palette. */
+.rg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 10px;
+}
+
+.rg-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rg-fc {
+  width: 76px;
+}
+
+.rg-zone {
+  width: 168px;
+}
+
+.rg-energy {
+  width: 124px;
+}
+
+.rg-pace {
+  width: 106px;
+}
+
+.rg-souffle {
+  width: 62px;
+}
+
+.rg-souffle.is-full {
+  visibility: hidden;
+}
+
+.rg-big {
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rg-unit,
+.rg-sub {
+  margin-left: 4px;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.rg-sub {
+  margin-left: 0;
+  color: var(--ink-dim);
+  font-size: 10px;
+}
+
+.rg-zbars {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.rg-zb {
+  position: relative;
+  width: 30px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0.45;
+}
+
+.rg-zb.is-actual {
+  opacity: 1;
+  box-shadow: 0 0 0 1px #f3f5f7;
+}
+
+.rg-zb.is-target::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: -7px;
+  border: 4px solid transparent;
+  border-top: 5px solid #f3f5f7;
+}
+
+.rg-zb.is-asked {
+  opacity: 0.8;
+  outline: 1px dashed #ff7a3d;
+}
+
+.rg-bar {
+  position: relative;
+  display: block;
+  height: 12px;
+  margin-top: 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.rg-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: #5fc28a;
+}
+
+.rg-bar.rg-thin {
+  height: 6px;
+  margin-top: 10px;
+}
+
+.rg-bar.rg-thin > span {
+  background: #5fd4e6;
+}
+
+.rg-val {
+  font-size: 12px;
+}
+
+.td-line {
+  margin: 8px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.rg-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.rg-actions .td-hint {
+  margin-right: auto;
+}
+
+.rg-btn,
+.rp-btn,
+.rb-btn {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f5f7;
+  font: 600 12px/22px Inter, "Segoe UI", sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rg-btn:hover,
+.rp-btn:hover,
+.rb-btn:hover {
+  border-color: #ff7a3d;
+}
+
+#realiste-pause,
+#realiste-card {
+  position: fixed;
+  left: 50%;
+  z-index: 7;
+  transform: translateX(-50%);
+  color: #f3f5f7;
+  font: 13px/1.35 Inter, "Segoe UI", sans-serif;
+}
+
+#realiste-pause {
+  top: 30%;
+  pointer-events: auto;
+}
+
+#realiste-card {
+  top: 72px;
+  pointer-events: auto;
+}
+
+#realiste-pause[hidden],
+#realiste-card[hidden] {
+  display: none;
+}
+
+@media (max-width: 759px) {
+  #realiste-pause,
+  #realiste-card {
+    display: none;
+  }
+}
+
+.rp-card,
+.rb-card,
+.rc-card {
+  box-sizing: border-box;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(14, 20, 30, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 0 0 1px rgba(11, 16, 24, 0.4);
+}
+
+.rp-card {
+  min-width: 240px;
+  text-align: center;
+}
+
+.rp-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 22px;
+}
+
+.rp-sub {
+  margin: 4px 0 0;
+  color: var(--ink);
+}
+
+.rp-note {
+  margin: 2px 0 10px;
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.rb-card {
+  width: 380px;
+}
+
+.rc-card {
+  width: min(520px, 94vw);
+  max-height: 84vh;
+  overflow: auto;
+}
+
+.rb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rb-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.rb-close {
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f5f7;
+  cursor: pointer;
+}
+
+.rb-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 10px 0 8px;
+}
+
+.rb-list dt,
+.rb-k,
+.rc-k {
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.rb-list dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-dim {
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.rb-k,
+.rc-k {
+  margin: 6px 0 4px;
+}
+
+.rb-zone {
+  display: grid;
+  grid-template-columns: 32px 1fr 56px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.rb-zk {
+  color: var(--ink);
+}
+
+.rb-zv {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.rb-bar > span {
+  display: block;
+  height: 100%;
+}
+
+.rb-compare {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.rb-cand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.rb-swatch,
+.rc-sw {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+
+.rb-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rb-note,
+.rc-note {
+  margin: 4px 0 0;
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.rc-legend {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.rc-chart {
+  display: block;
+  width: 100%;
+  height: 74px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.rc-stats {
+  width: 100%;
+  margin: 10px 0 4px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.rc-stats th,
+.rc-stats td {
+  padding: 2px 4px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-stats th {
+  color: var(--ink-dim);
+  font-weight: 400;
+}
+
+.rc-card .rb-btn {
+  margin-top: 8px;
+}
+
+/* US-29: « Eau 0,6 L » and « Hydratation −0,8 % » next to Souffle. */
+.rg-water {
+  min-width: 96px;
+}
+
+.rg-water .rg-val {
+  color: #f3f5f7;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* US-31: « Thermique : confort / froid / chaud » next to Eau. */
+.rg-thermo {
+  min-width: 70px;
+}
+
+.rg-thermo .rg-sub[data-state="froid"] {
+  color: #5fd4e6;
+}
+
+.rg-thermo .rg-sub[data-state="chaud"] {
+  color: #f0b44c;
+}
+
+/* US-29: water points of the Réaliste (within 500 m of the runner only), a
+   small blue drop; hollow for « potabilité non garantie ». Over the
+   terrain, under the summit labels, never catching the pointer. */
+#water-markers {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.wp {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 0;
+  height: 0;
+}
+
+.wp[hidden] {
+  display: none;
+}
+
+.wp-svg {
+  position: absolute;
+  left: -7px;
+  bottom: 0;
+  width: 14px;
+  height: 18px;
+  overflow: visible;
+}
+
+.wp-svg path {
+  fill: #5fd4e6;
+  stroke: rgba(12, 16, 22, 0.85);
+  stroke-width: 1.5;
+}
+
+.wp.is-ng .wp-svg path {
+  fill: rgba(12, 16, 22, 0.6);
+  stroke: #5fd4e6;
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+/* US-34: the persistent gear pill (top centre, accent border), and the HUD
+   status line « glacier · 31° · crampons aux pieds · piolet au sac ». */
+.mat-host {
+  position: fixed;
+  left: 50%;
+  top: 52px;
+  z-index: 9;
+  transform: translateX(-50%);
+  max-width: 500px;
+}
+
+.mat-host[hidden] {
+  display: none;
+}
+
+.mat-pill {
+  box-sizing: border-box;
+  padding: 10px 16px 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(12, 16, 22, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink);
+  font: 11px/16px Inter, "Segoe UI", sans-serif;
+}
+
+.mat-pill.is-block {
+  border: 1.5px solid #ff7a3d;
+}
+
+.mat-t {
+  margin: 0;
+  color: #f3f5f7;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.mat-warn {
+  margin-right: 8px;
+  color: #ff7a3d;
+  font-size: 12px;
+}
+
+.mat-l {
+  margin: 2px 0 0;
+}
+
+.mat-b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.mat-btn {
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: 11px/20px Inter, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.mat-btn:focus-visible {
+  outline: 2px solid #ff7a3d;
+  outline-offset: 1px;
+}
+
+.mat-btn.mat-primary {
+  border-color: #ff7a3d;
+  background: #ff7a3d;
+  color: #1a1206;
+  font-weight: 600;
+}
+
+.mat-persist {
+  margin-left: auto;
+  color: var(--ink-dim);
+  font-size: 10px;
+}
+
+.td-mat {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: 0;
+  color: var(--ink-dim);
+}
+
+.td-mat .is-blocked,
+.rg-big.is-blocked {
+  color: #ff7a3d;
+  font-weight: 600;
+}
+
+@media (max-width: 759px) {
+  .mat-host {
+    display: none;
+  }
+}
+
+/* US-36: the refuges of the Réaliste (within 500 m: pictogram of the US-20
+   type, cyan « eau » dot when open), the proposal card top centre under
+   the pill (glass, cyan border), the information pill, the stop's
+   progress bar. No key but Échap; Tab and Entrée reach the buttons. */
+#rv-markers {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.rvm {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 0;
+  height: 0;
+}
+
+.rvm[hidden] {
+  display: none;
+}
+
+.rvm .rf-svg {
+  position: absolute;
+  left: -11px;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+}
+
+.rvm-cabane .rf-svg {
+  left: -6px;
+  width: 12px;
+  height: 10px;
+}
+
+.rvm-dot {
+  display: none;
+  position: absolute;
+  left: 6px;
+  bottom: 14px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #0b1018;
+  border-radius: 50%;
+  background: #5fd4e6;
+}
+
+.rvm.is-open .rvm-dot {
+  display: block;
+}
+
+.rvm-dot svg {
+  display: block;
+  width: 10px;
+  height: 12px;
+  margin: 0 auto;
+}
+
+.rvm-dot path {
+  fill: #0b1018;
+}
+
+.rv-host {
+  position: fixed;
+  left: 50%;
+  top: 52px;
+  z-index: 9;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 32px));
+}
+
+.rv-host[hidden] {
+  display: none;
+}
+
+.rv-card {
+  box-sizing: border-box;
+  padding: 14px 18px 14px 18px;
+  border: 1px solid rgba(95, 212, 230, 0.6);
+  border-radius: 14px;
+  background: rgba(12, 16, 22, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink);
+  font: 11px/16px Inter, "Segoe UI", sans-serif;
+}
+
+.rv-card.rv-pill,
+.rv-card.rv-progress {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.rv-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rv-ico .rf-svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.rv-name {
+  margin: 0;
+  color: #f3f5f7;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.rv-state {
+  padding: 1px 9px;
+  border-radius: 9px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.rv-state.is-open {
+  background: rgba(95, 194, 138, 0.18);
+  color: #5fc28a;
+}
+
+.rv-state.is-unsure {
+  background: rgba(240, 180, 76, 0.18);
+  color: #f0b44c;
+}
+
+.rv-state.is-closed,
+.rv-state.is-off {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.rv-x {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.rv-sub,
+.rv-foot,
+.rv-l {
+  margin: 6px 0 0;
+  color: var(--ink-dim);
+  font-size: 10.5px;
+}
+
+.rv-l {
+  color: var(--ink);
+}
+
+.rv-warn {
+  margin: 6px 0 0;
+  color: #f0b44c;
+  font-size: 10.5px;
+}
+
+.rv-sep {
+  margin: 10px -18px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.rv-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.rv-k {
+  flex: 0 0 56px;
+}
+
+.rv-v {
+  color: #f3f5f7;
+}
+
+.rv-dim {
+  color: var(--ink-dim);
+}
+
+.rv-arts {
+  display: flex;
+  flex-direction: column;
+}
+
+.rv-bar {
+  position: relative;
+  flex: 0 0 120px;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.rv-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 5px;
+  background: #5fd4e6;
+}
+
+.rv-bar.rv-big {
+  display: block;
+  margin-top: 8px;
+}
+
+.rv-btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rv-btn {
+  padding: 6px 12px;
+  border: 1px solid #5fd4e6;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f3f5f7;
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rv-btn.rv-primary {
+  border-color: #ff7a3d;
+  background: #ff7a3d;
+  color: #1a1206;
+  font-weight: 600;
+}
+
+.rv-btn.rv-ghost {
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+}
+
+.rv-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rv-btn:focus-visible,
+.rv-x:focus-visible {
+  outline: 2px solid #5fd4e6;
+  outline-offset: 2px;
+}
+
+@media (max-width: 759px) {
+  .rv-host {
+    top: 60px;
+  }
+}

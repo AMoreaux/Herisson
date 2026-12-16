@@ -1,0 +1,1081 @@
+import { courseMap, distances } from "./course-map.js";
+
+const steps = ["Tracé", "Météo", "Équipement", "Hydratation", "Alimentation", "Départ"];
+const titles = [
+  "Choisir le tracé",
+  "Conditions météo",
+  "S’équiper",
+  "Prévoir l’eau",
+  "Prévoir les vivres",
+  "Stratégie de course",
+];
+const equipment = { batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
+// A route requiring a piolet also checks the crampons for steep terrain.
+// Legacy and manually entered items have no usage restrictions.
+export function steepMismatch(needs, key, item) {
+  return (
+    !!needs?.includes("piolet") &&
+    (key === "crampons" || key === "piolet") &&
+    !!item?.emporte &&
+    item.usages?.pente_raide === false
+  );
+}
+
+function gearLabel(item, name) {
+  return [item.nom || name, fmt(item.masse_kg * 1000) + " g", item.usages?.pente_raide && "pente raide"]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export const icons = {
+  logo: "M1 20 9 5l4 7 3-5 7 13h-6l-4-8-5 8z",
+  trail:
+    "M8 5h8a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h8 M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  user: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
+  back: "M20 12H4m7-7-7 7 7 7",
+  next: "M4 12h16m-7-7 7 7-7 7",
+  check: "m4 12 5 5L20 6",
+  fit: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6 M10 12h4m-2-2v4",
+  layers: "m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5",
+  bag: "M5 10a7 7 0 0 1 14 0v9q0 2-2 2H7q-2 0-2-2zM9 4V2h6v2M8 21v-8h8v8m-8-5h8",
+  play: "M6 4v16l14-8z",
+  plus: "M5 12h14M12 5v14",
+  minus: "M5 12h14",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
+  sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
+  rain: "M5 14a4 4 0 0 1 0-8A6 6 0 0 1 16 7a4 4 0 1 1 2 7H5M7 17l-1 3m6-3-1 3m6-3-1 3",
+  snow: "M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l3-2-1-4m14 8-3 2 1 4M6 19l1-4-3-2M18 5l-1 4 3 2",
+  wind: "M3 8h10a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3",
+  drop: "M12 2Q5 11 5 15a7 7 0 0 0 14 0q0-4-7-13Z",
+  flag: "M5 22V3q4-2 8 0t7 0v10q-3 2-7 0t-8 0",
+  watch: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+  up: "m3 17 6-7 4 4 8-9m-6 0h6v6",
+  down: "m3 7 6 7 4-4 8 9m-6 0h6v-6",
+  close: "M6 6l12 12M18 6 6 18",
+  pin: "M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+};
+const icon = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
+export const esc = (v) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const fmt = (n, d = 0) =>
+  n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: d });
+const km = (m) => fmt(m / 1000, 1) + " km";
+const duration = (s) =>
+  `${Math.floor(Math.round(s / 60) / 60)} h ${String(Math.round(s / 60) % 60).padStart(2, "0")}`;
+const button = (action, body, attrs = "") =>
+  `<button type="button" data-do="${action}" ${attrs}>${body}</button>`;
+const option = (id, label, picked) =>
+  `<option value="${esc(id)}" ${picked ? "selected" : ""}>${esc(label)}</option>`;
+const toggle = (field, label, value) =>
+  `<label class="rc-check"><input type="checkbox" data-field="${field}" ${value ? "checked" : ""}>${label}</label>`;
+const choice = (action, label, on) => button(action, label, `aria-pressed="${on}"`);
+const credit =
+  '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com (CC BY 4.0)</a>';
+const count = (n, label) => fmt(n) + " " + label + (n > 1 ? "s" : "");
+const note = (s, warn = false) => `<p class="rc-note ${warn ? "warn" : ""}">${s}</p>`;
+const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const ask = (action, args = {}) =>
+  JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...args })));
+const weather = () => JSON.parse(window.pyren3dMeteoInfo() || "{}");
+const profile = () => JSON.parse(window.pyren3dProfilInfo() || "{}");
+const setWeather = (k) => window.pyren3dMeteoSet(k === "live" ? { mode: k } : { scenario: k });
+const scenarios = [
+  "Du jour",
+  "Beau froid",
+  "Chaud",
+  "Vent fort",
+  "Pluie",
+  "Neige",
+  "Averse orageuse",
+  "Vent et neige",
+  "Éclaircie et dégel",
+  "Pluie puis regel",
+];
+const symbols = ["watch", "sun", "sun", "wind", "rain", "snow", "rain", "snow", "sun", "rain"];
+
+export function totals({ bag, gear }) {
+  let g = 0,
+    litres = 0,
+    capacity = 0,
+    carbs = 0,
+    portions = 0;
+  for (const item of Object.values(gear)) if (item.emporte) g += item.masse_kg * 1000;
+  for (const layer of bag.vetements) g += layer.masse_g;
+  for (const w of bag.contenants) {
+    const l = w.contenance_l * w.quantite;
+    g += (w.masse_vide_g || 0) * w.quantite;
+    capacity += l;
+    if (w.plein_au_depart) litres += l;
+  }
+  for (const f of bag.articles) {
+    g += f.quantite * f.masse_g_par_portion;
+    carbs += f.quantite * f.glucides_g_par_portion;
+    portions += f.quantite;
+  }
+  return { kg: g / 1000 + litres, litres, capacity, carbs, portions };
+}
+
+export function matches(routes, type, query) {
+  const needle = fold(query);
+  return routes.filter(
+    (r) => !r.custom && (!type || r.kind === type) && fold(r.name).includes(needle),
+  );
+}
+function frame() {
+  return `<header class="rc-head">
+    <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>${document.body.dataset.habillage === "cretes" ? "Atlas des crêtes" : "Nouvelle course"}</small></div></div>
+    <nav aria-label="Étapes de préparation"></nav>
+    ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}
+  </header>
+  <div class="rc-space"><aside>
+    <div class="rc-form"></div>
+    <div class="rc-footer"><div role="alert"></div><div class="rc-summary"></div><div class="rc-actions"></div></div>
+  </aside>
+  <section class="rc-preview" aria-label="Aperçu de la course">
+    <div class="rc-terrain">
+      <canvas class="race-map" aria-label="Relief de la Maladeta et tracé sur les sentiers"></canvas>
+      <div class="rc-location">${icon("pin")} <span></span></div>
+      <div class="rc-tools">${[
+        ["in", "plus", "Zoom avant"],
+        ["out", "minus", "Zoom arrière"],
+        ["fit", "fit", "Cadrer le tracé"],
+        ["paths", "layers", "Afficher les sentiers"],
+      ]
+        .map(
+          ([key, i, t]) =>
+            `<button data-map="${key}" title="${t}" aria-label="${t}" ${key === "paths" ? 'aria-pressed="true"' : ""}>${icon(i)}</button>`,
+        )
+        .join("")}</div>
+      <div class="race-scale"></div><div class="rc-credits">© IGN / CNIG · Copernicus · © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></div>
+    </div>
+    <section class="rc-roadbook" aria-label="Déroulé simulé" hidden></section><div class="rc-bottom"><div class="rc-stats"></div>
+      <canvas class="race-chart" aria-label="Profil altimétrique de la course"></canvas>
+    </div>
+  </section></div>`;
+}
+
+// Same route-only distance as scripts/calibrate.py. File contents stay local
+// to this planner and are never forwarded to the course engine or account.
+export function intensityHistory(file) {
+  const valid = ([km, up, altitude, level]) =>
+    km >= 1 && km <= 350 && up >= 0 && up <= 30000 &&
+    altitude >= -500 && altitude <= 9000 &&
+    Number.isInteger(level) && level >= 25 && level <= 85;
+  const rows = file?.routes;
+  if (file?.format !== "pyrenees-intensity-1" || !Array.isArray(rows) ||
+      rows.length < 5 || rows.length > 2000 ||
+      !rows.every((r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite) && valid(r)))
+    throw new Error("Fichier de calibration invalide");
+  return rows;
+}
+
+export function intensityHint(history, route, altitude) {
+  const km = route.m / 1000;
+  if (!(km > 0) || !Number.isFinite(altitude) || !Number.isFinite(route.up)) return null;
+  const near = history.map(([length, gain, height, level]) => ({
+    level,
+    gap: Math.abs(Math.log((length + gain / 100) / (km + route.up / 100))) +
+      Math.abs(gain / length - route.up / km) / 35 + Math.abs(height - altitude) / 1500,
+  })).sort((a, b) => a.gap - b.gap).slice(0, 5);
+  if (near.length < 5 || near[2].gap > 1.5) return null;
+  const levels = near.map((item) => item.level).sort((a, b) => a - b);
+  return { level: levels[2], dispersed: levels[3] - levels[1] > 12 };
+}
+
+const adjustments = {
+  climb: ["Montée", 0.2], descent: ["Descente", 0.32],
+  late: ["Après 1 h", 0.1], hr: ["FC", 15],
+};
+
+export function courseAdjustments(values) {
+  const valid = {};
+  for (const [key, [, cap]] of Object.entries(adjustments)) {
+    const n = values?.[key];
+    if (Number.isFinite(n) && Math.abs(n) <= cap && Math.abs(n) >= (key === "hr" ? 0.5 : 0.005))
+      valid[key] = n;
+  }
+  return valid;
+}
+
+function planner(root, inventory, exit) {
+  const find = (s) => root.querySelector(s);
+  const fields = find(".rc-form");
+  let history = null, meanAltitude = null, fitted = null;
+  let observed = window.pyren3dCourseSamples?.();
+  const enabled = new Set();
+  const identity = (p) => JSON.stringify([p.scope, p.profile]);
+  let decathlonOnly = false;
+  const visibleProduct = (entry) => !decathlonOnly || entry.decathlon;
+  const modes = [...document.querySelectorAll("#meteo-choices [data-meteo]")].map(
+    (b) => b.dataset.meteo,
+  );
+  const original =
+    weather().scenario ||
+    document.querySelector("#meteo-choices [aria-checked=true]")?.dataset.meteo ||
+    "live";
+  let mode = original,
+    step = 0,
+    tab = "",
+    via = [],
+    back = true,
+    custom = false,
+    query = "",
+    data,
+    route,
+    preferred = null;
+  let refills = [],
+    loaded = false;
+  let estimate = {},
+    speed = 10,
+    intensity = 65,
+    askStops = false,
+    hasProfile = !!profile().profile,
+    previousWeather = "";
+  const atlas = document.body.dataset.habillage === "cretes";
+  const map = courseMap(root, addStop, atlas);
+  function refresh(start) {
+    const result = ask("routes", { start, via: custom ? via : [], back: custom && back });
+    if (result.error) {
+      error(result.error);
+      return;
+    }
+    data = result;
+    const valid = matches(data.routes, tab, query);
+    route = custom
+      ? data.routes.find((r) => r.custom)
+      : valid.find((r) => r.key === preferred) ||
+        valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
+        valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
+        valid[0];
+    if (!custom) preferred = route?.key;
+    preview();
+    render();
+  }
+  function preview() {
+    const line = route ? ask("line", { index: route.index, key: route.key }) : {};
+    const points = line.points || [];
+    loaded = !!line.waterLoaded;
+    const dist = distances(points);
+    const length = dist.at(-1);
+    meanAltitude = length > 0 ? points.reduce((sum, p, i) =>
+      i ? sum + (p[2] + points[i - 1][2]) * 0.5 * (dist[i] - dist[i - 1]) : sum, 0) / length : null;
+    // Label the first visit on routes that pass a refill point twice.
+    refills = (line.water || [])
+      .map((w) => {
+        const [x, y] = w.pos;
+        const d = points.map(([a, b]) => Math.hypot(a - x, b - y));
+        return { ...w, m: dist[d.indexOf(Math.min(...d))] };
+      })
+      .sort((a, b) => a.m - b.m);
+    const origin = data.starts.find((p) => p.id === data.start);
+    find(".rc-location span").textContent = origin?.name || "Maladeta et Luchonnais";
+    map.set(points, data.places, custom ? via : null, data.grid, origin);
+    const stat = (i, label, value) =>
+      `<div><small>${icon(i)}${label}</small><strong>${value}</strong></div>`;
+    find(".rc-stats").innerHTML = route
+      ? `<div class="rc-route-name"><small>${esc(route.type)} · ${route.grade}</small><strong title="${esc(route.name)}">${esc(custom ? route.name : route.dest)}</strong></div>
+     ${stat("trail", "Distance", km(route.m))}${stat("up", "Dénivelé +", fmt(route.up) + " m")}${stat("down", "Dénivelé −", fmt(route.down) + " m")}${stat("logo", "Alt. max", fmt(route.max) + " m")}${stat("watch", route.source === "profile" ? "Estim. 65 %" : "Estim. marche", duration(route.seconds))}`
+      : "Sélectionnez un parcours pour afficher son profil.";
+  }
+  function results() {
+    const routes = matches(data.routes, tab, query);
+    const index = routes.indexOf(route);
+    if (index > 0) routes.unshift(...routes.splice(index, 1));
+    return `<div class="rc-count">${routes.length} parcours</div>${
+      routes
+        .map((r) =>
+          button(
+            "route:" + r.index,
+            `<span class="rc-line"><b>${esc(r.dest)}</b><span class="rc-grade g${r.grade}">${r.grade}</span></span>
+       <small>${esc(r.type)} <i>·</i> ${km(r.m)} <i>·</i> +${fmt(r.up)} m <i>·</i> ${duration(r.seconds)}</small>`,
+            `class="rc-route" aria-pressed="${r === route}"`,
+          ),
+        )
+        .join("") || note("Aucun résultat. Changez de filtre ou de départ.")
+    }`;
+  }
+  function trace() {
+    const start = `<label class="rc-control">Point de départ<select data-field="start">${data.starts.map((p) => option(p.id, p.name, p.id === data.start)).join("")}</select></label>`;
+    const tabs = `<div class="rc-tabs">${choice("preset", "Itinéraires", !custom)}${choice("custom", "Sur mesure", custom)}</div>`;
+    if (!custom)
+      return (
+        tabs +
+        start +
+        `<label class="rc-search">${icon("search")}<input type="search" placeholder="Rechercher un lac, un sommet…" aria-label="Rechercher une destination" value="${esc(query)}"></label>
+     <div class="rc-filters">${[
+       ["", "Tous"],
+       ["boucle", "Boucle"],
+       ["aller-retour", "Aller-retour"],
+       ["aller-simple", "Aller simple"],
+     ]
+       .map(([k, v]) => choice("filter:" + k, v, k === tab))
+       .join("")}</div>
+     <div class="rc-results">${results()}</div>`
+      );
+    return (
+      tabs +
+      start +
+      `<p>Choisissez jusqu’à 8 étapes sur la carte ou dans la liste. Le tracé suit les sentiers entre chaque étape.</p>
+     ${via
+       .map(
+         (
+           id,
+           i,
+         ) => `<div class="rc-item"><span class="rc-index">${i + 1}</span><b>${esc(data.places[id].name)}</b>
+       ${i ? button("earlier:" + i, "↑", 'aria-label="Avancer cette étape"') : ""}${button("remove:" + i, icon("close"), 'aria-label="Retirer cette étape"')}</div>`,
+       )
+       .join("")}
+     ${
+       via.length < 8
+         ? `<label class="rc-control">Ajouter une étape<select data-field="stop"><option value="">Sommet, col, lac, refuge…</option>${[
+             ...data.places,
+           ]
+             .sort((a, b) => a.name.localeCompare(b.name))
+             .map((p) =>
+               option(p.id, `${p.name} · ${p.kind}${p.alt == null ? "" : ` · ${fmt(p.alt)} m`}`),
+             )
+             .join("")}</select></label>`
+         : ""
+     }
+     ${toggle("back", "Retour par le même chemin", back)}
+     ${via.length && !route ? note("Tracé impossible. Vérifiez les étapes en double, la continuité des sentiers et la limite de 40 km.", true) : ""}`
+    );
+  }
+  function currentWeather() {
+    const w = weather(),
+      c = w.conditions;
+    if ((w.scenario || "live") !== mode || !c)
+      return note(
+        w.offline
+          ? "Météo indisponible. Choisissez un scénario enregistré."
+          : "Chargement des conditions…",
+      );
+    return `<div class="rc-meteo"><div>${icon(symbols[modes.indexOf(mode)])}<b>${fmt(estimate.temp ?? c.tC)} °C</b>${esc(estimate.label ?? c.label)}</div>
+      <p>Départ à ${fmt(estimate.alt ?? c.altitudeM)} m · Vent ${fmt(c.windKmh)} km/h · ${fmt(w.raw?.precipMmH ?? 0, 1)} mm/h</p>
+      ${estimate.top != null ? `<p>Point haut à ${fmt(route.max)} m · ${fmt(estimate.top, 1)} °C</p>` : ""}
+      <small>${esc(w.sourceLine)} · ${credit}</small></div>`;
+  }
+  function meteo() {
+    return `<div class="rc-condition">${currentWeather()}</div>${modes.map((k, i) => `${i === 0 ? '<h3>Conditions de départ</h3><div class="rc-choices">' : i === 6 ? '</div><h3>Scénarios évolutifs · 48 h</h3><div class="rc-choices">' : ""}${choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k)}`).join("")}</div><p>Le moteur ajuste la température selon l’altitude et l’adhérence selon les conditions du terrain.</p>`;
+  }
+  function gearPanel() {
+    const { gear } = inventory;
+    const b = estimate.isolation;
+    const message = b?.valid
+      ? note(
+          `Isolation à ${fmt(route.max)} m en Z2 · ${fmt(b.effective, 2)} clo portés, minimum simulé de ${fmt(b.minimum, 2)} clo.<br>${credit}`,
+          b.effective < b.minimum,
+        )
+      : "";
+    return `${message}<h3>Matériel technique</h3>${Object.entries(equipment)
+      .map(([k, name]) => {
+        const g = gear[k],
+          required = route?.needs?.includes(k);
+        const opts = inventory.catalog.filter((e) => e.gear?.[0] === k && visibleProduct(e));
+        return `<label class="rc-control">${name} ${required ? "<em>Signalé sur ce tracé</em>" : ""}<select data-field="gear:${k}">
+       ${option("", "Ne pas emporter", !g.emporte)}
+       ${g.emporte && !opts.some((e) => e.id === g.reference?.id) ? option("original", gearLabel(g, name), true) : ""}
+       ${opts.map((e) => option(e.id, gearLabel(e.gear[1], name), g.emporte && e.id === g.reference?.id)).join("")}
+      </select></label>${steepMismatch(route?.needs, k, g) ? note(`${name} · Choisis un modèle marqué « pente raide » pour ce tracé.`, true) : ""}`;
+      })
+      .join(
+        "",
+      )}<h3>Vêtements</h3><p>Les couches portées agissent dès le départ. Celles du sac restent disponibles en course.</p>${items("vetements", "layer")}`;
+  }
+  function items(field, key) {
+    const list = inventory.bag[field];
+
+    // Keep each product in place as quantities change.
+    const all = inventory.catalog.filter((e) => e[key] && visibleProduct(e));
+    const rows = [
+      ...list.filter((v) => !all.some((e) => v.reference?.id === e.id)),
+      ...all.map((e) => list.find((v) => v.reference?.id === e.id) || e[key]),
+    ];
+    return rows
+      .map((v) => {
+        const i = list.indexOf(v),
+          added = i !== -1;
+        const label =
+          key === "layer"
+            ? [
+                v.masse_g + " g",
+                v.impermeable ? "Imperméable" : v.coupe_vent ? "Coupe-vent" : v.type,
+              ].join(" · ")
+            : key === "water"
+              ? `${fmt(v.contenance_l, 2)} L · ${fmt(v.masse_vide_g ?? 0)} g à vide${v.filtre ? " · Filtre" : ""}`
+              : `${fmt(v.glucides_g_par_portion, 1)} g glucides · ${fmt(v.masse_g_par_portion, 1)} g`;
+        const ref = field + ":" + i;
+        return `<div class="rc-item ${added ? "packed" : ""}"><div><b>${esc(v.nom)}</b><small>${esc(label)}</small>
+        ${added && key === "layer" ? toggle("wear:" + i, "Porté au départ", v.portee_au_depart) : ""}
+        ${added && key === "water" ? toggle("fill:" + i, "Plein au départ", v.plein_au_depart) : ""}</div>
+        ${
+          !added
+            ? button(
+                `add:${field}:${v.reference.id}`,
+                icon("plus"),
+                `aria-label="Ajouter ${esc(v.nom)}"`,
+              )
+            : button(
+                "less:" + ref,
+                icon(key === "layer" ? "close" : "minus"),
+                `aria-label="Retirer ${esc(v.nom)}"`,
+              ) +
+              (key !== "layer"
+                ? `<strong>${v.quantite}</strong>` +
+                  button(
+                    "more:" + ref,
+                    icon("plus"),
+                    `aria-label="Ajouter ${esc(v.nom)}" ${v.quantite >= (key === "water" ? 9 : 99) ? "disabled" : ""}`,
+                  )
+                : "")
+        }
+       </div>`;
+      })
+      .join("");
+  }
+  function waterInfo() {
+    if (!loaded) return "Données sur les points d’eau indisponibles.";
+    return `${count(refills.length, "point")} d’eau sur le tracé${route.uncertain ? `, dont ${route.uncertain} sans garantie de potabilité` : ""}.`;
+  }
+  function waterPanel(t) {
+    return `<div class="rc-total"><b>${fmt(t.litres, 2)} L</b> au départ · ${fmt(t.capacity, 2)} L de capacité</div>
+     ${note(waterInfo())}
+     ${refills.map((w, i) => `<div class="rc-item"><span class="rc-index rc-water">${i + 1}</span><div><b>${esc(w.title)}</b><small>${km(w.m)} · ${w.potable ? "Eau indiquée potable" : "Potabilité non garantie"}</small></div></div>`).join("")}
+     ${estimate.sweat ? `<p>${esc(estimate.sweat)} · ${credit}</p>` : ""}<h3>Flasques et réservoirs</h3>${items("contenants", "water")}`;
+  }
+  function fuelAlert() {
+    if (!estimate.refuel) return "";
+    return estimate.refuelAt
+      ? `Réserves basses vers le km ${fmt(estimate.refuelAt / 1000, 1)} selon le modèle.`
+      : "Ravitaillement nécessaire selon le modèle.";
+  }
+  function foodPanel(t) {
+    return `<div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
+      <p>${fmt((t.carbs * 3600) / Math.max(1, estimate.seconds ?? route.seconds))} g/h en répartissant les vivres sur la durée estimée de ${duration(estimate.seconds ?? route.seconds)}.</p>
+      ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
+      <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
+  }
+  const road = find(".rc-roadbook");
+  let nextFrame,
+    projection,
+    selected = 0;
+  const tags = {
+    water: ["Hydratation", "drop", "#76c9ff"],
+    food: ["Alimentation", "bag", "#ffbe66"],
+    gear: ["Équipement", "bag", "#c8b3ff"],
+    weather: ["Météo", "wind", "#99dcdf"],
+    warning: ["Vigilance", "flag", "#ff8c70"],
+    finish: ["Arrivée", "flag", "#8bdeb2"],
+  };
+
+  function focusEvent(i, focus = false) {
+    selected = i;
+    const cards = road.querySelectorAll("[data-event]");
+    cards.forEach((card, j) => card.setAttribute("aria-pressed", j === i));
+    const card = cards[i];
+    if (!card) return;
+    card.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (focus) card.focus({ preventScroll: true });
+    road.querySelector("[data-do=earlierEvent]").disabled = i === 0;
+    road.querySelector("[data-do=laterEvent]").disabled = i === cards.length - 1;
+    road.querySelector(".rc-position").textContent = `${i + 1} / ${cards.length}`;
+    const event = projection.events[i];
+    const fix = {
+      "sac-vide": 4,
+      "sans-plan": 4,
+      "reserves-basses": 4,
+      "flasques-vides": 3,
+      deshydratation: 3,
+      "source-non-garantie": 3,
+      "froid-sans-couche": 2,
+      "materiel-requis": 2,
+      "sol-gele": 2,
+      orage: 1,
+    }[event.code];
+    const detail = road.querySelector(".rc-warning");
+    detail.hidden = event.kind !== "warning";
+    detail.innerHTML = detail.hidden
+      ? ""
+      : esc(event.text) +
+        (fix
+          ? button(
+              "step:" + fix,
+              [
+                "",
+                "Modifier la météo",
+                "Revoir l’équipement",
+                "Revoir l’hydratation",
+                "Revoir l’alimentation",
+              ][fix],
+            )
+          : "");
+    map.events(
+      projection.events.map((e) => ({ m: e.m, color: tags[e.kind][2] })),
+      i,
+    );
+  }
+
+  function showPlan(result) {
+    const summary = find(".rc-projection");
+    if (result.error) {
+      road.innerHTML = note(esc(result.error), true);
+      summary.textContent = "Projection indisponible";
+      return;
+    }
+    projection = result;
+    const { events, seconds, arrived, distance, energy, water, mean, zone, plan } = result;
+    const time = arrived ? duration(seconds) : "Incomplet";
+    find(".rc-stats > div:last-child").innerHTML =
+      `<small>${icon("watch")}${arrived ? "Simul." : "Arrêt"} ${intensity} %</small><strong>${arrived ? time : km(distance)}</strong>`;
+    summary.innerHTML = `<div><span>${arrived ? "Durée prévue" : "Arrêt prévu"}</span><b>${arrived ? time : km(distance)}</b></div>
+      <div><span>Eau restante</span><b>${fmt(water, 2)} L</b></div><div><span>Réserves</span><b>${fmt(energy)} %</b></div>`;
+    find(".rc-bounds").textContent =
+      `Effort moyen ${fmt(mean * 100)} % · ${zone ? "Z" + zone : "Sous Z1"}`;
+    find(".rc-meter").value = mean * 100;
+    find(".rc-plan").textContent = plan
+      ? `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence à 65 %.`
+      : "Aucune prise alimentaire automatique prévue.";
+    const warnings = events.filter((e) => e.kind === "warning").length;
+    road.innerHTML = `<div class="rc-events-head"><b>Déroulé simulé</b> ${warnings ? button("warning", count(warnings, "alerte") + " " + icon("next"), 'title="Voir la prochaine alerte"') : ""}
+      <small>Projection en mode automatique</small>
+      <span class="rc-position"></span>${button("earlierEvent", icon("back"), 'aria-label="Événement précédent"')}${button("laterEvent", icon("next"), 'aria-label="Événement suivant"')}</div>
+      <div class="rc-cards">${events
+        .map((e, i) => {
+          const [label, symbol, color] = tags[e.kind];
+          const description = esc(e.text.replace(/ \(auto\)$/, ""));
+          return button(
+            "event:" + i,
+            `<span>${icon(symbol)}${label}</span><b>${km(e.m)} · ${e.seconds < 3570 ? (e.seconds < 60 ? "< 1 min" : Math.round(e.seconds / 60) + " min") : duration(e.seconds)}</b><small>${description}</small>`,
+            `data-event="${i}" style="--event:${color}" title="${description}"`,
+          );
+        })
+        .join("")}</div><div class="rc-warning" aria-live="polite" hidden></div>`;
+    if (events.length) focusEvent(0);
+  }
+
+  function forecast() {
+    cancelAnimationFrame(nextFrame);
+    const active = step === 5 && hasProfile;
+    root.classList.toggle("rc-planning", active);
+    road.hidden = !active;
+    map.events([], -1);
+    projection = null;
+    if (!active) {
+      if (route)
+        find(".rc-stats > div:last-child").innerHTML =
+          `<small>${icon("watch")}${route.source === "profile" ? `Estim. ${step ? intensity : 65} %` : "Estim. marche"}</small><strong>${duration(step ? estimate.seconds ?? route.seconds : route.seconds)}</strong>`;
+      return;
+    }
+    find(".rc-bounds").textContent = "Simulation de l’effort…";
+    find(".rc-projection").textContent = "Calcul en cours…";
+    find(".rc-meter").value = 0;
+    road.innerHTML =
+      '<div class="rc-computing">Simulation du parcours avec ton profil et ton sac…</div>';
+    const batch = (first) => {
+      const result = first
+        ? ask("forecast", {
+            index: route.index,
+            key: route.key,
+            bag: inventory.bag,
+            gear: inventory.gear,
+            personal: selectedAdjustments(),
+            intensity,
+          })
+        : ask("forecast-next");
+      if (result.waiting) nextFrame = requestAnimationFrame(() => batch(false));
+      else showPlan(result);
+    };
+    nextFrame = requestAnimationFrame(() => batch(true));
+  }
+
+  function personalOptions() {
+    if (history) return courseAdjustments(fitted?.[route.up * 1000 / route.m >= 15 ? "hills" : "flat"]);
+    if (observed) return courseAdjustments(ask("calibrate", { observations: observed }));
+    return {};
+  }
+  function selectedAdjustments() {
+    if (!enabled.size || prev !== identity(profile()) ||
+        (!history && observed !== window.pyren3dCourseSamples?.())) return {};
+    return Object.fromEntries(Object.entries(personalOptions()).filter(([k]) => enabled.has(k)));
+  }
+  function personalPanel() {
+    const values = Object.entries(personalOptions());
+    if (!values.length) return !history && observed
+      ? '<p class="rc-calibration">COROS · Pas assez de tours comparables pour proposer un réglage.</p>' : "";
+    const options = values.map(([key, n]) => {
+      const delta = Math.round(n * (key === "hr" ? 1 : 100));
+      return `<label><input type="checkbox" data-adjust="${key}" ${enabled.has(key) ? "checked" : ""}>
+        ${adjustments[key][0]} <b>${delta > 0 ? "+" : ""}${delta} ${key === "hr" ? "bpm" : "%"}</b></label>`;
+    }).join("");
+    return `<div class="rc-personal rc-calibration"><b>Mes réglages · ${history ? "FIT" : "COROS"}</b>
+      <div class="rc-factors">${options}</div>
+      Vitesse et FC estimées. Coche les effets à tester pour cette course uniquement.</div>`;
+  }
+  function calibration() {
+    if (!history)
+      return `<details class="rc-calibration"><summary>Utiliser mon historique de course</summary>
+        <p>Choisis le profil JSON généré à partir de tes activités FIT. Lecture locale pour cette préparation uniquement.</p>
+        ${button("browse-history", "Importer mon profil")} <a href="https://github.com/AMoreaux/pyrenees-3d/blob/main/docs/calibration.md" target="_blank" rel="noopener noreferrer">Créer le fichier</a>
+        <input hidden type="file" accept=".json,application/json" id="rc-history"></details>`;
+    const hint = intensityHint(history, route, meanAltitude);
+    const reason = hint
+      ? "Médiane des 5 parcours les plus similaires." + (hint.dispersed ? " Forte dispersion." : "")
+      : "Trop peu de parcours similaires pour proposer une intensité.";
+    return `<div class="rc-calibration rc-personal" role="status">
+      <div><b>Mon historique · ${history.length} sorties</b>${button("clear-history", "Retirer")}</div>
+      <div><span>${reason}</span>${hint ? button("apply-history", "Utiliser " + hint.level + " %") : ""}</div>
+    </div>`;
+  }
+  async function importHistory(input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 200000) throw new Error();
+      const fileProfile = JSON.parse(await file.text());
+      const rows = intensityHistory(fileProfile);
+      if (!input.isConnected) return;
+      history = rows;
+      fitted = fileProfile.adjustments;
+      enabled.clear();
+      error("");
+      render();
+    } catch {
+      if (input.isConnected) error("Choisis un profil de calibration Pyrénées 3D au format JSON.");
+    } finally {
+      input.value = "";
+    }
+  }
+  function review(t) {
+    const { gear, bag } = inventory;
+    const missing = (route.needs || []).filter((k) => !gear[k]?.emporte).map((k) => equipment[k]);
+    const issues = [
+      missing.length ? "Matériel à vérifier · " + missing.join(", ") : "",
+      ...Object.keys(equipment)
+        .filter((k) => steepMismatch(route.needs, k, gear[k]))
+        .map((k) => equipment[k] + " · usage « pente raide » manquant"),
+      !t.litres ? "Départ sans eau" : "",
+      !t.carbs ? "Aucun glucide emporté" : "",
+    ].filter(Boolean);
+    const item = (i, value) =>
+      button(
+        "step:" + i,
+        `<span>${steps[i]}</span><b>${esc(value)}</b>${icon("next")}`,
+        'class="rc-review"',
+      );
+    const modeCard = (ask, title, copy) =>
+      choice(
+        "manage:" + (ask ? "ask" : "auto"),
+        `<b>${title}</b><span>${copy}</span>`,
+        ask === askStops,
+      );
+    return `${!hasProfile ? button("profile", icon("user") + "Créer mon profil pour simuler", 'class="rc-profile"') : ""}
+      <div class="rc-effort-title"><label for="rc-intensity">Intensité au départ</label><output for="rc-intensity">${intensity} %</output></div>
+      <input id="rc-intensity" type="range" min="0" max="100" step="1" value="${intensity}">
+      <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>
+      ${hasProfile ? '<span class="rc-bounds">Simulation de l’effort…</span><progress class="rc-meter" aria-label="Effort moyen simulé" max="100" value="0"></progress>' : ""}
+      ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small>' : ""}
+      ${hasProfile ? calibration() + personalPanel() : ""}
+      <h3>Décisions en course</h3>
+      <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
+      <h3>Vitesse de simulation</h3>
+      <div class="rc-tabs">${[1, 2, 5, 10, 20, 50].map((n) => choice("speed:" + n, "×" + n, n === speed)).join("")}</div>
+      ${issues.length ? note(issues.join(" · "), true) : ""}
+      <details class="rc-review-pack"><summary>Vérifier la préparation · ${esc(scenarios[modes.indexOf(mode)])}</summary>
+       ${item(0, data.starts.find((p) => p.id === data.start)?.name + " · " + km(route.m))}
+       ${item(1, scenarios[modes.indexOf(mode)])}
+       ${item(2, `${count(Object.values(gear).filter((g) => g.emporte).length, "outil")} · ${count(bag.vetements.length, "couche")}`)}
+       ${item(3, fmt(t.litres, 2) + " L au départ")}${item(4, fmt(t.carbs) + " g de glucides")}
+       ${route.refuges?.length ? note("Refuges ouverts sur le parcours · " + esc(route.refuges.join(", "))) : ""}
+      </details>
+      <p>Le lancement enregistre le sac. ${estimate.extrapolated ? "Certains passages dépassent la plage de référence du modèle." : ""} Les prévisions restent indicatives.</p>`;
+  }
+  function render(reset = false) {
+    const scroll = reset ? 0 : fields.scrollTop;
+    const active = fields.contains(document.activeElement) ? document.activeElement : null;
+    const position = active?.type === "search" ? active.selectionStart : null;
+    map.hydration(step === 3 ? refills : []);
+    const t = totals(inventory);
+    if (step && route)
+      estimate = ask("estimate", {
+        intensity,
+        index: route.index,
+        key: route.key,
+        bag: inventory.bag,
+        gear: inventory.gear,
+      });
+    if (!route) step = 0;
+    find("nav").innerHTML = steps
+      .map((label, i) =>
+        button(
+          "step:" + i,
+          `<span>${i < step ? icon("check") : i + 1}</span>${label}`,
+          `${step === i ? 'aria-current="step"' : ""} ${!route && i ? "disabled" : ""}`,
+        ),
+      )
+      .join("");
+    fields.innerHTML =
+      `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
+      (step >= 2 && step <= 4
+        ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
+        : "") +
+      [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
+    forecast();
+    fields.scrollTop = scroll;
+    if (active?.type === "search" && step === 0 && !custom) {
+      const search = find('input[type="search"]');
+      search.focus({ preventScroll: true });
+      search.setSelectionRange(position, position);
+    } else if (active?.dataset.field) {
+      find(`[data-field="${active.dataset.field}"]`)?.focus({ preventScroll: true });
+    }
+    find(".rc-summary").innerHTML =
+      `${icon("bag")} Charge totale <b>${fmt(t.kg, 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
+    const last = step === 5;
+    const explore = atlas && !step && document.body.dataset.mode !== "trail";
+    find(".rc-actions").innerHTML =
+      (explore
+        ? button(
+            "explore",
+            icon("play") + "Courir en liberté",
+            'class="rc-primary" title="Explorer sans profil avec les flèches du clavier" ' +
+              (route ? "" : "disabled"),
+          )
+        : "") +
+      (step ? button("step:" + (step - 1), icon("back"), 'aria-label="Étape précédente"') : "") +
+      button(
+        last ? (hasProfile ? "launch" : "profile") : "step:" + (step + 1),
+        explore ? "Préparer" + icon("next") : last
+          ? hasProfile
+            ? "Lancer la simulation " + icon("play")
+            : "Compléter mon profil " + icon("user")
+          : "Continuer vers " +
+              ["", "la météo", "l’équipement", "l’hydratation", "l’alimentation", "le départ"][
+                step + 1
+              ] +
+              icon("next"),
+        `class="${explore ? "rc-prepare" : "rc-primary"}" ${route ? "" : "disabled"}`,
+      );
+  }
+  function error(message) {
+    find("[role=alert]").textContent = message;
+  }
+  function addStop(id) {
+    if (step !== 0 || !custom) return;
+    if (via.length >= 8) return error("Limite de 8 étapes atteinte.");
+    via.push(id);
+    refresh();
+  }
+  function click(action) {
+    const [key, val, id] = action.split(":");
+    const { bag, catalog } = inventory;
+    error("");
+    switch (key) {
+      case "browse-history":
+        return find("#rc-history").click();
+      case "apply-history": {
+        const hint = history && intensityHint(history, route, meanAltitude);
+        if (!hint) return;
+        const slider = find("#rc-intensity");
+        slider.value = hint.level;
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+        return slider.focus({ preventScroll: true });
+      }
+      case "clear-history":
+        history = fitted = null;
+        enabled.clear();
+        return render();
+      case "explore": {
+        if (!route) return;
+        const reply = ask("explore", { index: route.index, key: route.key });
+        if (reply.started) return exit(true);
+        return error(reply.error);
+      }
+      case "exit":
+        return exit(false);
+      case "profile":
+        return window.pyren3dProfilOpen();
+      case "catalog":
+        decathlonOnly = val === "decathlon";
+        render(true);
+        return find(`[data-do="${action}"]`).focus({ preventScroll: true });
+      case "step":
+        step = +val;
+        return render(true);
+      case "route":
+        route = data.routes[+val];
+        preferred = route.key;
+        preview();
+        return render(true);
+      case "filter":
+        tab = val;
+        fields.scrollTop = 0;
+        return filterRoutes();
+      case "custom":
+      case "preset":
+        custom = key === "custom";
+        return refresh();
+      case "remove":
+        via.splice(+val, 1);
+        return refresh();
+      case "earlier":
+        via.splice(+val - 1, 0, ...via.splice(+val, 1));
+        return refresh();
+      case "weather":
+        mode = val;
+        previousWeather = "";
+        setWeather(mode);
+        break;
+      case "event":
+        return focusEvent(+val);
+      case "warning": {
+        const alerts = projection.events
+          .map((e, i) => (e.kind === "warning" ? i : -1))
+          .filter((i) => i >= 0);
+        return focusEvent(alerts.find((i) => i > selected) ?? alerts[0]);
+      }
+      case "earlierEvent":
+        return focusEvent(selected - 1);
+      case "laterEvent":
+        return focusEvent(selected + 1);
+      case "manage":
+        askStops = val === "ask";
+        break;
+      case "speed":
+        speed = +val;
+        break;
+      case "add": {
+        const type = { vetements: "layer", contenants: "water", articles: "food" }[val];
+        if (bag[val].length >= { vetements: 12, contenants: 10, articles: 30 }[val])
+          return error("Limite atteinte pour cette catégorie.");
+        bag[val].push({ ...catalog.find((e) => e.id === id)[type] });
+        break;
+      }
+      case "less":
+        if (bag[val][id].quantite > 1) bag[val][id].quantite--;
+        else bag[val].splice(+id, 1);
+        break;
+      case "more":
+        bag[val][id].quantite++;
+        break;
+      case "reload":
+        inventory = ask("bag");
+        break;
+      case "launch": {
+        if ((weather().scenario || "live") !== mode)
+          return error("Attendez la mise à jour des conditions météo.");
+        const reply = ask("launch", {
+          key: route.key,
+          index: route.index,
+          bag,
+          gear: inventory.gear,
+          version: inventory.version,
+          speed,
+          personal: selectedAdjustments(),
+          intensity,
+          ask: askStops,
+          forecastSeconds: projection?.arrived ? projection.seconds : null,
+          forecastEnergy: projection?.arrived ? projection.energy : null,
+        });
+        if (reply.started) return exit(true);
+        error(reply.error || "La simulation n’a pas pu démarrer.");
+        if (reply.error?.includes("Rechargez"))
+          find("[role=alert]").insertAdjacentHTML(
+            "beforeend",
+            button("reload", "Recharger mon sac"),
+          );
+        return;
+      }
+    }
+    render();
+  }
+  root.onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.dataset.map) {
+      const on = map.control(b.dataset.map);
+      if (on !== undefined) b.setAttribute("aria-pressed", on);
+    } else if (b.dataset.do) {
+      const keyboard = e.detail === 0;
+      click(b.dataset.do);
+      if (keyboard && root.isConnected && !root.hidden && b.dataset.do !== "profile") {
+        (find(`[data-do="${b.dataset.do}"]`) || find("[aria-current]"))?.focus({
+          preventScroll: true,
+        });
+      }
+    }
+  };
+  function filterRoutes() {
+    const choices = matches(data.routes, tab, query);
+    if (!choices.includes(route)) {
+      route = choices.find((r) => r.key === preferred) || choices[0];
+      preview();
+    }
+    render();
+  }
+  root.oninput = (e) => {
+    if (e.target.id === "rc-intensity") {
+      intensity = e.target.valueAsNumber;
+      find(".rc-effort-title output").textContent = intensity + " %";
+      if (hasProfile) forecast();
+      return;
+    }
+    if (e.target.type === "search") {
+      query = e.target.value;
+      filterRoutes();
+    }
+  };
+  root.onchange = (e) => {
+    const el = e.target;
+    if (el.dataset.adjust) {
+      if (el.checked) enabled.add(el.dataset.adjust);
+      else enabled.delete(el.dataset.adjust);
+      return forecast();
+    }
+    if (el.id === "rc-history") return importHistory(el);
+    if (!el.dataset.field) return;
+    const [field, i] = el.dataset.field.split(":");
+    const { bag, gear, catalog } = inventory;
+    switch (field) {
+      case "start":
+        via = [];
+        preferred = null;
+        return refresh(el.value);
+      case "stop":
+        if (el.value !== "") addStop(+el.value);
+        return;
+      case "back":
+        back = el.checked;
+        return refresh();
+      case "gear":
+        gear[i] = el.value
+          ? { ...catalog.find((r) => r.id === el.value).gear[1] }
+          : { ...gear[i], emporte: false };
+        break;
+      case "wear":
+        bag.vetements[i].portee_au_depart = el.checked;
+        break;
+      case "fill":
+        bag.contenants[i].plein_au_depart = el.checked;
+        break;
+      case "remind":
+        bag.rappel_actif = el.checked;
+        break;
+      case "ask":
+        askStops = el.checked;
+        break;
+    }
+    render();
+  };
+  let prev = identity(profile());
+  refresh(new URLSearchParams(location.search).get("depart") || "Renclusa");
+  const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
+  previousWeather = weatherStamp(weather());
+  const poll = setInterval(() => {
+    const p = profile();
+    if (p.open) return;
+    const signature = identity(p);
+    const samples = window.pyren3dCourseSamples?.();
+    const w = weather();
+    const weatherKey = weatherStamp(w);
+    if (
+      signature !== prev || samples !== observed ||
+      weatherKey !== previousWeather ||
+      (!loaded &&
+        window.pyren3dWaterInfo &&
+        JSON.parse(window.pyren3dWaterInfo() || "{}").loaded &&
+        route)
+    ) {
+      if (prev !== signature) history = fitted = null;
+      if (prev !== signature || samples !== observed) enabled.clear();
+      observed = samples;
+      prev = signature;
+      previousWeather = weatherKey;
+      hasProfile = !!p.profile;
+      refresh();
+    }
+  }, 400);
+  return (launched) => {
+    cancelAnimationFrame(nextFrame);
+    clearInterval(poll);
+    map.destroy(launched);
+    if (!launched) {
+      if (mode !== original) setWeather(original);
+      ask("close");
+    }
+    root.onclick = root.onchange = root.oninput = null;
+  };
+}
+
+function wire() {
+  const root = document.getElementById("course");
+  const open = document.getElementById("course-open");
+  const dialog = document.getElementById("profil-dialog");
+  open.innerHTML = icon("trail") + "Créer une course";
+  open.hidden = false;
+  open.onclick = () => {
+    location.hash = "course";
+  };
+  let stop, timer, opened;
+  function exit(launched) {
+    clearTimeout(timer);
+    if (stop) stop(launched);
+    else if (window.pyren3dCourse) ask("close");
+    stop = null;
+    root.replaceChildren();
+    root.hidden = true;
+    document.body.classList.remove("course-mode");
+    if (location.hash === "#course")
+      history.replaceState(null, "", location.pathname + location.search);
+    if (!launched) open.focus();
+  }
+  function init() {
+    if (root.hidden) return;
+    const inv = window.pyren3dCourse && ask("open");
+    if (!inv || inv.waiting) {
+      if (performance.now() - opened > 45000) {
+        root.querySelector("p").textContent =
+          "Le réseau de sentiers est indisponible. Rechargez la page pour réessayer.";
+        return;
+      }
+      if (!document.getElementById("fatal").hidden) return exit(false);
+      timer = setTimeout(init, 160);
+      return;
+    }
+    if (inv.error) {
+      root.querySelector("p").textContent = inv.error;
+      return;
+    }
+    window.pyren3dWelcome?.(false);
+    root.innerHTML = frame();
+    stop = planner(root, inv, exit);
+  }
+  function sync() {
+    if (location.hash !== "#course") {
+      if (!root.hidden) exit(false);
+      return;
+    }
+    if (!root.hidden) return;
+    document.body.classList.add("course-mode");
+    opened = performance.now();
+    root.hidden = false;
+    root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
+    root.querySelector("button").onclick = () => exit(false);
+    init();
+  }
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (root.hidden || !dialog.hidden) return;
+      e.stopImmediatePropagation();
+      if (e.key === "Escape" && !["INPUT", "SELECT"].includes(e.target.tagName)) exit(false);
+    },
+    true,
+  );
+  window.addEventListener("hashchange", sync);
+  sync();
+}
+if (typeof document !== "undefined") wire();

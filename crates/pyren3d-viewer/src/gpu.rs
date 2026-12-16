@@ -1,13 +1,41 @@
 //! WebGL2 device, terrain pipeline, and one draw of the selected tiles, then
-//! the imported tracks as screen-space ribbons.
+//! the OSM trails (US-19, `trails_gpu`) and the imported tracks as
+//! screen-space ribbons.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 
 use glam::Mat4;
-use pyren3d_terrain::{RibbonVertex, TerrainMesh};
+use pyren3d_terrain::{
+    classify_renderer, light_for, GpuClass, Lighting, RibbonVertex, SunPreset, TerrainMesh, TileId,
+    TrailSegment,
+};
 use wgpu::util::DeviceExt;
 
+use crate::ortho_gpu::{self, OrthoFrame, OrthoGpu};
+use crate::others_gpu::{Impostor, ImpostorGpu};
+use crate::precip_gpu::PrecipGpu;
+use crate::runner_gpu::{RunnerGpu, RunnerUniform, RunnerVertex};
+use crate::shadow::{self, ShadowMap, ShadowQuality};
+use crate::trails_gpu::TrailsGpu;
+use crate::vegetation_gpu::{DrawCall, VegInstance, VegetationGpu};
+
 const SHADER: &str = include_str!("shader.wgsl");
+
+/// The terrain shader with the understory constants of US-21 in front.
+fn terrain_source() -> String {
+    use pyren3d_terrain::vegetation::photo::PNOA_THRESHOLDS as T;
+    use pyren3d_terrain::vegetation::spec::{UNDERSTORY_DARKEN, UNDERSTORY_SATURATION};
+    format!(
+        "const UNDERSTORY_DARKEN: f32 = {UNDERSTORY_DARKEN:.4};\n\
+         const UNDERSTORY_SATURATION: f32 = {UNDERSTORY_SATURATION:.4};\n\
+         const CANOPY_MIN_EXCESS_GREEN: f32 = {:.4};\n\
+         const CANOPY_MAX_LUMA: f32 = {:.4};\n\
+         const CANOPY_MIN_LUMA: f32 = {:.4};\n\
+         {SHADER}",
+        T.veg_min_excess_green, T.canopy_max_luma, T.shadow_max_luma,
+    )
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -21,13 +49,52 @@ struct FrameUniforms {
     params: [f32; 4],
     /// x east, z north, radius metres, 1 when a summit is selected.
     selected: [f32; 4],
-    _pad: [f32; 16],
+    /// x orthophoto share, y procedural detail on, z wide shadow filter,
+    /// w wet ground H (US-35).
+    pad1: [f32; 4],
+    /// Sky gradient and haze colours of the time of day (US-18).
+    zenith: [f32; 4],
+    horizon: [f32; 4],
+    fog: [f32; 4],
+    /// Sun disc colour, w its visibility.
+    disc: [f32; 4],
+    sun_light: [f32; 4],
+    ambient: [f32; 4],
+    bounce: [f32; 4],
+    photo_gain: [f32; 4],
+    /// x shadow map in use, y texel size (m), z 1 / map size, w depth per metre.
+    shadow: [f32; 4],
+    light_view_proj: [[f32; 4]; 4],
+    /// Understory under the 3D trees (US-21): x strength (tree opacity),
+    /// y tree range (m), z its fade width, w unused.
+    veg: [f32; 4],
+    /// Weather (US-30): x added to 1 in the fog density, y particle kind
+    /// (0 none, 1 rain, 2 snow), z particle count, w particle fade.
+    weather: [f32; 4],
+    atmosphere: [f32; 4],
+    cover: [f32; 4],
+    /// x, y wind toward east and north (m/s), z fall speed (m/s), w the
+    /// visibility's extinction σ (Koschmieder, m⁻¹, US-35).
+    wind: [f32; 4],
+    lake: [f32; 4],
+    swimmer: [f32; 4],
 }
+
+const MASK_SIZE: u32 = 512;
+const MASK_CELL: f64 = 0.5;
+const MASK_SPAN: f64 = MASK_SIZE as f64 * MASK_CELL;
 
 pub struct GpuMesh {
     pub vertex: wgpu::Buffer,
     pub index: wgpu::Buffer,
     pub index_count: u32,
+    /// Indices of the surface only, without the skirts (shadow casters).
+    pub surface_count: u32,
+    /// Bounds of the vertices, local metres.
+    pub lo: [f32; 3],
+    pub hi: [f32; 3],
+    /// Unique per upload: a rebuilt mesh invalidates the shadow map.
+    pub serial: u64,
 }
 
 pub struct Gpu {
@@ -38,6 +105,7 @@ pub struct Gpu {
     view_format: wgpu::TextureFormat,
     depth: wgpu::TextureView,
     uniform: wgpu::Buffer,
+    bind_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     sky: wgpu::RenderPipeline,
     terrain: wgpu::RenderPipeline,
@@ -46,6 +114,42 @@ pub struct Gpu {
     ribbon_count: u32,
     /// Seconds, wrapped; drives the pulse of the selected track.
     pub time_s: f32,
+    /// PNOA orthophotos draped on the terrain (US-17).
+    pub ortho: OrthoGpu,
+    /// Sun, sky and light of the time of day (US-18).
+    pub lighting: Lighting,
+    /// Sun shadow map (US-18).
+    pub shadow: ShadowMap,
+    pub gpu_class: GpuClass,
+    mesh_serial: Cell<u64>,
+    /// OpenStreetMap trails (US-19).
+    pub trails: TrailsGpu,
+    /// Trees, blocks, scree and névés (US-21).
+    pub vegetation: VegetationGpu,
+    /// `veg` of the frame uniforms, set by the vegetation layer.
+    pub understory: [f32; 4],
+    /// The Trail runner (US-22), and the meshes of other players (US-24).
+    pub runner: RunnerGpu,
+    pub fauna: crate::fauna_gpu::FaunaGpu,
+    /// Other players far away: impostors (US-24).
+    pub others: ImpostorGpu,
+    /// Rain or snow around the camera (US-30).
+    pub precip: PrecipGpu,
+    /// `weather` and `wind` of the frame uniforms (US-30), neutral zeros.
+    pub weather: [f32; 4],
+    pub atmosphere: [f32; 4],
+    pub wind: [f32; 4],
+    /// US-35: wet ground H (0 … 1), `pad1.w`.
+    pub wet: f32,
+    /// Blend between the illustrated ground view and the atlas.
+    pub atlas: f32,
+    land_cover: Option<wgpu::Texture>,
+    pub cover: [f32; 4],
+    lake_mask: wgpu::Texture,
+    lake_origin: Option<[f64; 2]>,
+    lake_visible: bool,
+    guided: bool,
+    swimmer: [f32; 4],
 }
 
 pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
@@ -105,22 +209,43 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     surface.configure(&device, &config);
     let depth = depth_view(&device, width, height);
 
+    let terrain_wgsl = terrain_source();
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("terrain"),
-        source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SHADER)),
+        source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(&terrain_wgsl)),
     });
     let bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("frame"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: false,
-                min_binding_size: None,
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
             },
-            count: None,
-        }],
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                count: None,
+            },
+            sampled_map(3),
+            sampled_map(4),
+        ],
     });
     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("frame-uniforms"),
@@ -128,17 +253,34 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("frame"),
-        layout: &bind_layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: uniform.as_entire_binding(),
-        }],
+    // Software renderers get no shadow map (US-18), integrated GPUs a smaller one.
+    let gpu_class = classify_renderer(&crate::relief::probe_renderer());
+    let shadow = ShadowMap::new(&device, ShadowQuality::for_class(gpu_class));
+    let lake_mask = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("lake-mask"),
+        size: wgpu::Extent3d {
+            width: MASK_SIZE,
+            height: MASK_SIZE,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rg8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
     });
+    let bind_group = frame_bind_group(&device, &bind_layout, &uniform, &shadow, &lake_mask, None);
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("frame"),
         bind_group_layouts: &[Some(&bind_layout)],
+        immediate_size: 0,
+    });
+    // The terrain also binds its orthophoto grid (group 1).
+    let ortho_layout = ortho_gpu::bind_group_layout(&device);
+    let terrain_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("terrain"),
+        bind_group_layouts: &[Some(&bind_layout), Some(&ortho_layout)],
         immediate_size: 0,
     });
     let vertex_layout = wgpu::VertexBufferLayout {
@@ -190,7 +332,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     });
     let terrain = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("terrain"),
-        layout: Some(&pipeline_layout),
+        layout: Some(&terrain_layout),
         vertex: wgpu::VertexState {
             module: &shader,
             entry_point: Some("vs_terrain"),
@@ -293,6 +435,15 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         cache: None,
     });
 
+    let ortho = OrthoGpu::new(&device, ortho_layout);
+    let trails = TrailsGpu::new(&device, &pipeline_layout, view_format, &terrain_wgsl);
+    let vegetation = VegetationGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let fauna = crate::fauna_gpu::FaunaGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let runner = RunnerGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let others = ImpostorGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let precip = PrecipGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let (azimuth, elevation) = SunPreset::ApresMidi.sun();
+    let lighting = light_for(azimuth, elevation, SunPreset::ApresMidi.palette());
     Ok(Gpu {
         device,
         queue,
@@ -301,6 +452,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         view_format,
         depth,
         uniform,
+        bind_layout,
         bind_group,
         sky,
         terrain,
@@ -308,6 +460,89 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         ribbons: None,
         ribbon_count: 0,
         time_s: 0.0,
+        ortho,
+        lighting,
+        shadow,
+        gpu_class,
+        mesh_serial: Cell::new(0),
+        trails,
+        vegetation,
+        understory: [0.0; 4],
+        runner,
+        fauna,
+        others,
+        precip,
+        weather: [0.0; 4],
+        atmosphere: crate::illustration::atmosphere(
+            None,
+            &pyren3d_terrain::weather::RenderParams::NEUTRAL,
+            0.,
+        ),
+        wet: 0.0,
+        atlas: 0.0,
+        land_cover: None,
+        cover: [0.; 4],
+        wind: [0.0; 4],
+        lake_mask,
+        lake_origin: None,
+        lake_visible: false,
+        guided: false,
+        swimmer: [0.; 4],
+    })
+}
+
+fn sampled_map(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn frame_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    uniform: &wgpu::Buffer,
+    shadow: &ShadowMap,
+    lake_mask: &wgpu::Texture,
+    land_cover: Option<&wgpu::Texture>,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("frame"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(shadow.view()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(&shadow.sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(
+                    &lake_mask.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(
+                    &land_cover
+                        .unwrap_or(lake_mask)
+                        .create_view(&Default::default()),
+                ),
+            },
+        ],
     })
 }
 
@@ -335,6 +570,80 @@ fn depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureVi
 }
 
 impl Gpu {
+    /// Cache a world-aligned 256 m square around the runner. Only refresh
+    /// after 32 m of travel, well outside the visible wake.
+    pub fn ground_mask(
+        &mut self,
+        guide: &[[f64; 2]],
+        areas: Option<&pyren3d_terrain::OsmAreas>,
+        runner: [f64; 2],
+        heading: f64,
+        swimming: bool,
+        speed: f64,
+    ) {
+        let guided = !guide.is_empty() && crate::ortho::illustrated();
+        if self.guided != guided {
+            self.guided = guided;
+            self.lake_origin = None;
+        }
+        if areas.is_none() && !guided {
+            self.lake_origin = None;
+            return;
+        }
+        let [x, z] = runner;
+        self.swimmer = [
+            x as f32,
+            z as f32,
+            heading.to_radians() as f32,
+            if swimming { speed as f32 } else { -1. },
+        ];
+        let half = MASK_SPAN * 0.5;
+        if self
+            .lake_origin
+            .is_some_and(|[a, b]| (x - a - half).abs() < 32. && (z - b - half).abs() < 32.)
+        {
+            return;
+        }
+        let origin = [x.round() - half, z.round() - half];
+        self.lake_origin = Some(origin);
+        self.lake_visible = areas.is_some_and(|areas| {
+            !areas
+                .polygons_near(
+                    pyren3d_terrain::AreaKind::Water,
+                    origin,
+                    [origin[0] + MASK_SPAN, origin[1] + MASK_SPAN],
+                    0.,
+                )
+                .is_empty()
+        });
+        if !self.lake_visible && !guided {
+            return;
+        }
+        let size = MASK_SIZE as usize;
+        let mut mask = vec![0; size * size * 2];
+        if let Some(areas) = areas.filter(|_| self.lake_visible) {
+            for (p, water) in mask
+                .chunks_exact_mut(2)
+                .zip(areas.lake_mask(origin, MASK_CELL, size))
+            {
+                p[0] = water;
+            }
+        }
+        if guided {
+            crate::illustration::paint_path(&mut mask, guide, origin, MASK_CELL, size);
+        }
+        self.queue.write_texture(
+            self.lake_mask.as_image_copy(),
+            &mask,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(MASK_SIZE * 2),
+                rows_per_image: Some(MASK_SIZE),
+            },
+            self.lake_mask.size(),
+        );
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) {
         self.config.width = width.max(1);
         self.config.height = height.max(1);
@@ -357,11 +666,101 @@ impl Gpu {
                 contents: bytemuck::cast_slice(&mesh.indices),
                 usage: wgpu::BufferUsages::INDEX,
             });
+        let mut lo = [f32::INFINITY; 3];
+        let mut hi = [f32::NEG_INFINITY; 3];
+        for v in &mesh.vertices {
+            for axis in 0..3 {
+                lo[axis] = lo[axis].min(v.position[axis]);
+                hi[axis] = hi[axis].max(v.position[axis]);
+            }
+        }
+        let serial = self.mesh_serial.get() + 1;
+        self.mesh_serial.set(serial);
         GpuMesh {
             vertex,
             index,
             index_count: mesh.indices.len() as u32,
+            surface_count: shadow::surface_index_count(mesh.vertices.len(), &mesh.indices),
+            lo,
+            hi,
+            serial,
         }
+    }
+
+    /// Shadow map size (and with it the procedural detail): the GPU class
+    /// default, or lower after the frame-time guard (US-18).
+    pub fn set_shadow_quality(&mut self, quality: ShadowQuality) {
+        if quality == self.shadow.quality {
+            return;
+        }
+        self.shadow.set_quality(&self.device, quality);
+        self.rebind_frame();
+    }
+
+    /// The OSM extract and projection stay fixed for the viewer's lifetime.
+    /// Upload once on demand, independent of the terrain LOD and camera.
+    pub fn ensure_land_cover(
+        &mut self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+        areas: &pyren3d_terrain::OsmAreas,
+    ) {
+        if self.land_cover.is_some() {
+            return;
+        }
+        const SIDE: usize = 1024;
+        let origin = [layout.origin_x, layout.origin_y];
+        let grid = areas.rasterize(origin, layout.root_size_m / SIDE as f64, SIDE, SIDE);
+        let pixels: Vec<_> = grid
+            .bits
+            .into_iter()
+            .map(crate::illustration::land_cover)
+            .collect();
+        self.land_cover = Some(self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("illustrated-land-cover"),
+                size: wgpu::Extent3d {
+                    width: SIDE as u32,
+                    height: SIDE as u32,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            bytemuck::cast_slice(&pixels),
+        ));
+        self.cover[..3].copy_from_slice(&[
+            origin[0] as f32,
+            origin[1] as f32,
+            layout.root_size_m.recip() as f32,
+        ]);
+        self.rebind_frame();
+    }
+
+    fn rebind_frame(&mut self) {
+        self.bind_group = frame_bind_group(
+            &self.device,
+            &self.bind_layout,
+            &self.uniform,
+            &self.shadow,
+            &self.lake_mask,
+            self.land_cover.as_ref(),
+        );
+    }
+
+    /// Drawing-buffer height, pixels.
+    pub fn height_px(&self) -> u32 {
+        self.config.height
+    }
+
+    /// Orthophoto fetches, uploads and per-tile grids, once per frame.
+    pub fn update_ortho(&mut self, frame: OrthoFrame<'_>) {
+        self.ortho.update(&self.device, &self.queue, frame);
     }
 
     /// Replaces the track ribbons drawn after the terrain.
@@ -377,12 +776,81 @@ impl Gpu {
         });
     }
 
+    /// Replaces every trail segment (US-19).
+    pub fn set_trails(&mut self, segments: &[TrailSegment]) {
+        self.trails.set_all(&self.device, segments);
+    }
+
+    /// Rewrites the trail segments from instance `first` on (US-23).
+    pub fn update_trails(&self, first: usize, segments: &[TrailSegment]) {
+        self.trails.write_all(&self.queue, first, segments);
+    }
+
+    /// Replaces the vegetation instance lists (US-21).
+    pub fn set_vegetation_instances(&mut self, instances: &[VegInstance]) {
+        self.vegetation
+            .set_instances(&self.device, &self.queue, instances);
+    }
+
+    /// This frame's vegetation draws.
+    pub fn set_vegetation_draws(&mut self, draws: Vec<DrawCall>) {
+        self.vegetation.set_draws(&self.queue, draws);
+    }
+
+    pub fn set_fauna(&mut self, parts: &[Vec<pyren3d_terrain::fauna::anatomy::Part>; 2]) {
+        self.fauna.set(&self.queue, parts);
+    }
+
+    /// Uploads the runner's LOD0 and LOD1 (US-22).
+    pub fn upload_runner(
+        &mut self,
+        lod0: (&[RunnerVertex], &[u32]),
+        lod1: (&[RunnerVertex], &[u32]),
+    ) {
+        self.runner.upload(&self.device, lod0, lod1);
+    }
+
+    pub fn dress_runner(&mut self, mesh: &pyren3d_terrain::trail_mode::glb::GlbMesh) {
+        self.runner.dress(&self.device, mesh);
+    }
+
+    /// This frame's runner pose, tint and shadow plane.
+    pub fn write_runner(&self, uniform: &RunnerUniform) {
+        self.runner.write(&self.queue, uniform);
+    }
+
+    /// Another player's pose in mesh slot `slot` (US-24).
+    pub fn write_other_runner(&self, slot: usize, uniform: &RunnerUniform) {
+        self.runner.write_other(&self.queue, slot, uniform);
+    }
+
+    /// This frame's impostors of other players (US-24).
+    pub fn set_impostors(&mut self, impostors: &[Impostor]) {
+        self.others.set(&self.queue, impostors);
+    }
+
+    /// Replaces the open trail's segments, drawn on top.
+    pub fn set_selected_trail(&mut self, segments: &[TrailSegment]) {
+        self.trails.set_selected(&self.device, segments);
+    }
+
+    /// The discovery's routes and the one in focus (US-27).
+    /// US-37: the destination's route ribbon.
+    pub fn set_destination_route(&mut self, segments: &[TrailSegment]) {
+        self.trails.set_destination(&self.device, segments);
+    }
+
+    pub fn set_discover_routes(&mut self, all: &[TrailSegment], focus: &[TrailSegment]) {
+        self.trails.set_discover(&self.device, all);
+        self.trails.set_discover_focus(&self.device, focus);
+    }
+
     pub fn render(
         &mut self,
         view_proj: Mat4,
         inv_view_proj: Mat4,
         camera: glam::Vec3,
-        meshes: &[&GpuMesh],
+        meshes: &[(TileId, &GpuMesh)],
         selected: [f32; 4],
         device_pixel_ratio: f32,
     ) -> bool {
@@ -402,7 +870,40 @@ impl Gpu {
             format: Some(self.view_format),
             ..Default::default()
         });
-        let sun = sun_direction();
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame"),
+            });
+        let light = self.lighting;
+        let illustrated = crate::ortho::illustrated();
+        self.shadow.update(
+            &self.queue,
+            &mut encoder,
+            light.direction,
+            light.casts_shadows && (!illustrated || self.atlas < 1.0),
+            meshes,
+        );
+        let sun = [
+            light.direction[0],
+            light.direction[1],
+            light.direction[2],
+            if illustrated { 1.0 + self.atlas } else { 0.0 },
+        ];
+        let rgb = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
+        let quality = self.shadow.quality;
+        let (shadow, light_view_proj) = match self.shadow.fit {
+            Some(fit) if self.shadow.ready() => (
+                [
+                    1.0,
+                    fit.texel_m,
+                    1.0 / quality.size() as f32,
+                    fit.depth_per_m,
+                ],
+                fit.view_proj.to_cols_array_2d(),
+            ),
+            _ => ([0.0; 4], Mat4::IDENTITY.to_cols_array_2d()),
+        };
         let uniforms = FrameUniforms {
             view_proj: view_proj.to_cols_array_2d(),
             inv_view_proj: inv_view_proj.to_cols_array_2d(),
@@ -415,16 +916,50 @@ impl Gpu {
                 device_pixel_ratio,
             ],
             selected,
-            _pad: [0.0; 16],
+            pad1: [
+                self.ortho.factor(),
+                if quality == ShadowQuality::Off {
+                    0.0
+                } else {
+                    1.0
+                },
+                if quality == ShadowQuality::Full {
+                    1.0
+                } else {
+                    0.0
+                },
+                self.wet,
+            ],
+            zenith: rgb(light.palette.zenith, 0.0),
+            horizon: rgb(light.palette.horizon, 0.0),
+            fog: rgb(light.palette.fog, 0.0),
+            disc: rgb(light.palette.disc, light.disc_strength),
+            sun_light: rgb(light.sun_light, 0.0),
+            ambient: rgb(light.ambient, 0.0),
+            bounce: rgb(light.bounce, 0.0),
+            photo_gain: rgb(light.photo_gain, 0.0),
+            shadow,
+            light_view_proj,
+            veg: self.understory,
+            weather: self.weather,
+            atmosphere: self.atmosphere,
+            cover: self.cover,
+            wind: self.wind,
+            lake: self
+                .lake_origin
+                .filter(|_| self.lake_visible || self.guided)
+                .map_or([0.; 4], |o| {
+                    [
+                        o[0] as f32,
+                        o[1] as f32,
+                        1. / MASK_SPAN as f32,
+                        if self.guided { 2. } else { 1. },
+                    ]
+                }),
+            swimmer: self.swimmer,
         };
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));
-
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("frame"),
-            });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("terrain"),
@@ -458,36 +993,35 @@ impl Gpu {
             pass.set_pipeline(&self.sky);
             pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.terrain);
-            for mesh in meshes {
+            for (id, mesh) in meshes {
                 if mesh.index_count == 0 {
                     continue;
                 }
+                pass.set_bind_group(1, self.ortho.bind_group(*id), &[]);
                 pass.set_vertex_buffer(0, mesh.vertex.slice(..));
                 pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
+            }
+            if illustrated {
+                self.trails.draw(&mut pass);
+            }
+            self.vegetation.draw(&mut pass);
+            self.fauna.draw(&mut pass);
+            self.runner.draw(&mut pass);
+            self.others.draw(&mut pass);
+            if !illustrated {
+                self.trails.draw(&mut pass);
             }
             if let Some(ribbons) = &self.ribbons {
                 pass.set_pipeline(&self.track);
                 pass.set_vertex_buffer(0, ribbons.slice(..));
                 pass.draw(0..self.ribbon_count, 0..1);
             }
+            // Transparent, last: rain or snow (US-30).
+            self.precip.draw(&mut pass);
         }
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);
         true
     }
-}
-
-/// Late-afternoon sun, azimuth 265° and elevation 25°, in the local frame
-/// (X east, Y up, Z north).
-fn sun_direction() -> [f32; 4] {
-    let azimuth = 265.0_f32.to_radians();
-    let elevation = 25.0_f32.to_radians();
-    let horizontal = elevation.cos();
-    [
-        azimuth.sin() * horizontal,
-        elevation.sin(),
-        azimuth.cos() * horizontal,
-        0.0,
-    ]
 }

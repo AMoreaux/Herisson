@@ -136,8 +136,8 @@ pub fn plan_strips(
 
     let mut strips = Vec::with_capacity(cols * rows);
     let mut core_north = north_px;
-    for row in 0..rows {
-        let core_south = core_north - row_heights[row] as i64;
+    for (row, height) in row_heights.into_iter().enumerate() {
+        let core_south = core_north - height as i64;
         let north = core_north + if row > 0 { overlap_west as i64 } else { 0 };
         let south = core_south
             - if row + 1 < rows {
@@ -146,8 +146,8 @@ pub fn plan_strips(
                 0
             };
         let mut core_west = west_px;
-        for col in 0..cols {
-            let core_east = core_west + col_widths[col] as i64;
+        for (col, &width) in col_widths.iter().enumerate() {
+            let core_east = core_west + width as i64;
             let west = core_west - if col > 0 { overlap_west as i64 } else { 0 };
             let east = core_east
                 + if col + 1 < cols {
