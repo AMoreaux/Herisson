@@ -21,6 +21,16 @@ Pour retrouver l’ensemble du compte sur un autre appareil, ouvrir le lien d’
 
 **Réaliste.** Le serveur vérifie les sorties récentes de chaque participant au moment de prendre un dossard. Une fiche saisie à la main ne débloque pas de dossard. Les notes retenues sont figées à l’inscription puis retirées du dossier de course au calcul de l’arrivée ou de l’annulation. Le serveur conserve la course au maximum 30 jours après le départ et nettoie les enregistrements expirés lors des requêtes.
 
+## Planifier sa course sur le profil
+
+Le serveur place les limites de secteur sur le sommet et les principales ruptures de pente du profil, en laissant au moins 800 m entre les repères. Il attribue au plus quatre secteurs par 10 km. Le dénivelé net d’un secteur est la différence entre ses deux altitudes. Il ne cumule pas les petites remontées.
+
+1. Sélectionner un secteur sur le profil et régler son intensité de 30 à 95 %. En course, une modification manuelle reste active jusqu’au prochain secteur.
+2. Déplacer le curseur ou saisir une distance en kilomètres, puis choisir une action. Sélectionner une prise dans la feuille de route pour la déplacer. La croix la supprime.
+3. Vérifier les stocks et choisir de refaire le plein ou de passer le ravito. Chaque prise utilise un gel ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
+4. Si une consigne concerne l’eau, les gels ou la veste, elle remplace l’automatisme associé sur toute la boucle. Les autres automatismes restent réglables. Les bâtons se rangent dans les passages techniques et ressortent lorsque le terrain le permet si la consigne est toujours active.
+5. Les actions suivent la distance parcourue, même si le jeu est fermé. Le prochain repère reste visible en direct. Les réglages individuels restent privés jusqu’à l’arrivée où le bilan compare les intensités.
+
 ## Reprendre ses entraînements
 
 Depuis **Athlète → Mes activités**, lier [Strava](strava.md) ou [COROS](coros.md). Un import ponctuel COROS ne crée pas de liaison durable. Le pseudo enregistré sur cet appareil est proposé à l’inscription. Le mode **Réaliste** retrouve les services liés à la fiche. Une fois ton accord donné, la course utilise en priorité le service synchronisant le plus d’aptitudes de course, puis le plus récemment consulté. Si la première source ne suffit pas, la seconde est essayée séparément. Les sorties de deux services ne sont jamais additionnées. Le service choisi doit fournir au moins trois courses exploitables sur 90 jours et permettre d’estimer séparément la montée, la descente et l’endurance. Trois sorties sur le plat peuvent donc être insuffisantes.

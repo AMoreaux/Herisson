@@ -1,4 +1,5 @@
-import { courses, conditions } from "../crates/pyren3d-viewer/race-catalog.js";
+import { sectors } from "./sectors.mjs";
+import { courses, conditions, scheduleIssue } from "../crates/pyren3d-viewer/race-catalog.js";
 import { moments } from "./commentary.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -38,10 +39,10 @@ function flag(b) {
   check(typeof b === "boolean");
   return b;
 }
-function plan(p) {
+function plan(p, route = "aneto") {
   check(p && [0, 25, 50, 60].includes(p.fuel));
   check(p.drink === undefined || [0, 10, 15, 20].includes(p.drink));
-  return {
+  const result = {
     drink: p.drink ?? 15,
     layers: flag(p.layers ?? true),
     finish: p.finish == null || p.finish === 0 ? 0 : range(p.finish, 30, 95),
@@ -51,9 +52,31 @@ function plan(p) {
     poles: flag(p.poles),
     jacket: flag(p.jacket),
     refill: flag(p.refill),
-    climb: range(p.climb, 30, 95),
-    descent: range(p.descent, 30, 95),
+    climb: 0,
+    descent: 0,
   };
+  if (p.timeline === undefined) {
+    result.climb = range(p.climb, 30, 95);
+    result.descent = range(p.descent, 30, 95);
+    return result;
+  }
+  const { efforts, events } = p.timeline ?? {};
+  const course = courses[route];
+  check(Array.isArray(efforts) && efforts.length === sectors[route].length, "Secteurs invalides.");
+  const issue = scheduleIssue(events, result, course);
+  check(!issue, issue);
+  const validated = sectors[route].map(({ start }, i) => {
+    check(efforts[i]?.m === start, "Début de secteur invalide.");
+    return { m: start, pace: range(efforts[i].pace, 30, 95) };
+  });
+  result.timeline = { efforts: validated, events: events.map(({ m, kind }) => ({ m, kind })) };
+  result.climb = validated[0].pace;
+  result.descent = validated.find((e) => e.m === course.summit)?.pace ?? validated.at(-1).pace;
+  result.finish = 0;
+  if (events.some((e) => e.kind === "drink")) result.drink = 0;
+  if (events.some((e) => e.kind === "eat")) result.fuel = 0;
+  if (events.some((e) => e.kind.startsWith("jacket"))) result.layers = false;
+  return result;
 }
 function skillLevel(level) {
   // Accept only whole points on the athlete scale, including legacy levels.
@@ -90,7 +113,7 @@ function register(room, body, key, verified) {
     id: random(),
     owner: key,
     name,
-    plan: plan(body.plan),
+    plan: plan(body.plan, room.route),
     commands: [],
   };
   if (room.mode === "realiste") player.ability = ability(body, verified);
@@ -361,7 +384,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           body.revision === (me.revision || 0),
           "Préparation modifiée depuis un autre appareil. Recharge la page.",
         );
-        me.plan = plan(body.plan);
+        me.plan = plan(body.plan, room.route);
         me.revision = (me.revision || 0) + 1;
       } else if (op === "act") {
         check(!before && room.players.length >= 2, "Course inactive.");
@@ -373,7 +396,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           me.commands.length < 1500 && (!me.commands.length || me.commands.at(-1).at < elapsed),
           "Attends une seconde avant de réessayer.",
         );
-        check(["drink", "eat", "pace", "refill", "jacket"].includes(body.action));
+        check(["drink", "eat", "pace", "refill", "jacket", "poles"].includes(body.action));
         const value =
           body.action === "pace"
             ? range(body.value, 30, 95)
@@ -415,6 +438,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         const { state, plan } = room.players[row.bib - 1];
         row.trace = state?.trace;
         row.tactics = {
+          efforts: plan.timeline?.efforts.map((e) => e.pace),
           climb: plan.climb,
           descent: plan.descent,
           finish: plan.finish || 0,
@@ -430,6 +454,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       feed,
       evolving: !!room.evolving,
       route: room.route ?? "aneto",
+      sectors: sectors[room.route ?? "aneto"],
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
       start: room.start,

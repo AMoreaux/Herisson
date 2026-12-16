@@ -696,6 +696,8 @@ pub struct Sortie {
     /// Optional race instructions. None keeps the solo policy, zero disables automatic drinking.
     pub drink_interval_s: Option<u32>,
     pub manual_layers: bool,
+    /// A competition may request a pole position, subject to technical terrain.
+    pub planned_poles: Option<bool>,
     /// US-36: the refuges of the area, the Sac's « au refuge » articles,
     /// the proximity and the passages played.
     pub refuges: RefugeRun,
@@ -753,6 +755,7 @@ impl Sortie {
             weather_frozen: false,
             drink_interval_s: None,
             manual_layers: false,
+            planned_poles: None,
             refuges: RefugeRun::default(),
             relance: false,
             last_readout: None,
@@ -1795,7 +1798,15 @@ impl Sortie {
             self.watch.piolet_use_d = d;
         }
         let mut todo: Option<Gesture> = None;
-        if !self.watch.batons_done && !self.rt.hands_required {
+        if let Some(wanted) = self.planned_poles {
+            if wanted != e.batons && !self.rt.hands_required && !e.piolet && sac.batons.emporte {
+                todo = Some(if wanted {
+                    Gesture::SortirBatons
+                } else {
+                    Gesture::RangerBatons
+                });
+            }
+        } else if !self.watch.batons_done && !self.rt.hands_required {
             self.watch.batons_done = true;
             if sac.batons.emporte && !e.batons && !e.piolet {
                 todo = Some(Gesture::SortirBatons);
@@ -1807,7 +1818,9 @@ impl Sortie {
             && !self.need_ahead(h.sans_exigence_m, values, |n| n == Need::Piolet)
         {
             todo = Some(Gesture::RangerPiolet {
-                batons: sac.batons.emporte && !self.rt.hands_required,
+                batons: sac.batons.emporte
+                    && !self.rt.hands_required
+                    && self.planned_poles != Some(false),
             });
         }
         if todo.is_none()
@@ -2072,6 +2085,17 @@ impl Sortie {
         if drunk <= 0.0 {
             return Err(err.unwrap_or(crate::physio::hydratation::ERR_NO_CONTAINER));
         }
+        self.note_drink(drunk);
+        Ok(drunk)
+    }
+
+    /// One scheduled serving from the first non-empty flask. Include it in
+    /// the balance used by subsequent manual drinking decisions.
+    pub fn drink_sip(&mut self) -> Result<f64, &'static str> {
+        if self.phase != Phase::Running {
+            return Err(crate::physio::hydratation::ERR_PAUSED);
+        }
+        let drunk = self.rt.drink()?;
         self.note_drink(drunk);
         Ok(drunk)
     }

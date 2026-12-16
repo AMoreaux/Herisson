@@ -40,6 +40,7 @@ for (const file of [
   "daily-route.js",
   "competition.js",
   "race-catalog.js",
+  "race-timeline.js",
   "race-stream.js",
   "race-phone.js",
   "race-live.js",
@@ -126,8 +127,20 @@ if (process.env.ANETO_CLOUD === "1") {
   const binary = "target/aarch64-unknown-linux-musl/release/aneto";
   const elf = readFileSync(binary);
   assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker");
-  for (const name of ["api", "alerts", "cloud", "commentary", "qualification", "races", "session"]) {
+  for (const name of [
+    "api",
+    "alerts",
+    "cloud",
+    "commentary",
+    "qualification",
+    "races",
+    "sectors",
+    "session",
+  ]) {
     cpSync("server/" + name + ".mjs", join(fn, "server/" + name + ".mjs"));
+  }
+  for (const file of ["aneto.json", "paderna.json"]) {
+    cpSync("server/" + file, join(fn, "server/" + file));
   }
   for (const file of ["project.js", "race-catalog.js"]) {
     const path = "crates/pyren3d-viewer/" + file;

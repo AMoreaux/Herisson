@@ -1,3 +1,4 @@
+import { mountTimeline } from "./race-timeline.js";
 import { courses, conditions, courseStats } from "./race-catalog.js";
 import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
@@ -8,6 +9,7 @@ import { accountId, accountToken } from "./access.js";
 import { eligibilityMarkup, bindAthlete, athleteAlias } from "./sport-import.js";
 import { courseMap, distances } from "./course-map.js";
 
+const timelines = new WeakMap();
 const modes = { strategie: "Stratégie", realiste: "Réaliste" };
 const initial = {
   flasks: 2,
@@ -121,8 +123,6 @@ function preparation(r, rematch) {
     if (typeof saved?.[k] === typeof value && (typeof value === "boolean" || Number.isInteger(saved[k])))
       p[k] = saved[k];
   }
-  const effort = (key, label) =>
-    `<label class="an-effort">${label}<output data-for="${key}">${p[key]} %</output><input type="range" min="30" max="95" name="${key}" value="${p[key]}"></label>`;
   return `<form data-op="${edit ? "prepare" : "join"}" class="an-prep">
  <div class="an-steps"><span aria-current="step">1 · Mon sac</span><span>2 · Ma stratégie</span></div>
  <button type="button" class="an-review" data-review>${icon("map")} Revoir le tracé et la météo</button>
@@ -140,14 +140,13 @@ function preparation(r, rematch) {
  <div data-strategy hidden>
  <button type="button" class="an-link" data-prev>${icon("arrow-left")} Modifier mon sac</button>
  <p data-supplies>${supplies(p)}</p>
- <h3>Effort par secteur</h3>
- ${effort("climb", "Jusqu’au sommet · " + km(course.summit))}${effort("descent", "Après le sommet")}
- <label>Dernier kilomètre<select name="finish">${[0, 50, 68, 75, 85, 95].map((n) => `<option value="${n}" ${n === p.finish ? "selected" : ""}>${n ? "Effort à " + n + " %" : "Conserver l’effort en cours"}</option>`).join("")}</select></label>
- <h3>Ravitaillement et météo</h3>
+ <div data-timeline></div>
+ ${checkbox("refill", "Plein d’eau · 20 s par flasque", p.refill)}
+ <details class="tl-auto"><summary>Consignes automatiques</summary>
+ <p>Les réglages restent disponibles pour les actions sans repère. Une gorgée utilise jusqu’à 150 ml. Les bâtons se rangent sur les passages techniques.</p>
  <label>Nutrition automatique<select name="fuel">${[0, 25, 50, 60].map((g) => `<option value="${g}" ${p.fuel === g ? "selected" : ""}>${g ? g + " g de glucides / h" : "Gels à la demande"}</option>`).join("")}</select></label>
  <label>Boire selon les pertes<select name="drink">${[0, 10, 15, 20].map((n) => `<option value="${n}" ${n === p.drink ? "selected" : ""}>${n ? "Toutes les " + n + " minutes" : "À la demande"}</option>`).join("")}</select></label>
- ${checkbox("refill", "Faire le plein à " + km(course.aid) + " · 20 s par flasque", p.refill)}
- ${checkbox("layers", "Adapter la veste à la météo", p.layers)}
+ ${checkbox("layers", "Adapter la veste à la météo", p.layers)}</details>
  <p>Ces consignes restent actives si tu fermes le jeu. Tu peux les modifier jusqu’au départ.</p>
  <button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button>
  ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo et tes temps. Résultats disponibles 30 jours.</p>"}
@@ -162,16 +161,7 @@ function stage(form, strategy) {
     if (i === Number(strategy)) el.setAttribute("aria-current", "step");
     else el.removeAttribute("aria-current");
   });
-  const plan = buildPlan(new FormData(form));
-  form.elements.layers.disabled = !plan.jacket;
-  form.elements.layers.parentElement.hidden = !plan.jacket;
-  if (!plan.gels && !form.elements.fuel.disabled) {
-    form.elements.fuel.dataset.saved = form.elements.fuel.value;
-    form.elements.fuel.value = "0";
-  } else if (plan.gels && form.elements.fuel.disabled) {
-    form.elements.fuel.value = form.elements.fuel.dataset.saved;
-  }
-  form.elements.fuel.disabled = !plan.gels;
+  timelines.get(form)?.refresh();
   form
     .querySelector(strategy ? "[data-prev]" : "[data-bag] input:not(:disabled)")
     ?.focus({ preventScroll: true });
@@ -362,6 +352,8 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
         const { elements } = body.querySelector("form");
         return showCourse(elements.route.value, elements.weather.value);
       }
+      const prep = body.querySelector(".an-prep");
+      if (prep) timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan));
       const entry = body.querySelector("form[data-op=join]");
       athlete = entry && bindAthlete(entry, abort.signal);
       wireAlerts(root, r, notify, abort.signal, phone);
@@ -516,11 +508,9 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     if (e.target.name === "start") startError(form);
     if (form.dataset.op === "create")
       return showCourse(form.elements.route.value, form.elements.weather.value);
-    if (form.classList.contains("an-prep")) {
+    if (form.classList.contains("an-prep") && e.target.closest("[data-bag]")) {
       const p = buildPlan(new FormData(form));
       for (const el of form.querySelectorAll("[data-supplies]")) el.textContent = supplies(p);
-      for (const out of form.querySelectorAll("output[data-for]"))
-        out.textContent = p[out.dataset.for] + " %";
     }
   });
   root.addEventListener("submit", async (e) => {
@@ -528,10 +518,12 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     const form = e.target;
     const op = form.dataset.op;
     if (form.querySelector("[data-strategy][hidden]")) return stage(form, true);
+    const timeline = timelines.get(form);
+    if (timeline && !timeline.validate()) return;
     if (op === "prepare")
       return request(op, {
         revision: Number(form.closest("details").dataset.revision),
-        plan: buildPlan(new FormData(form)),
+        plan: { ...buildPlan(new FormData(form)), timeline: timeline.plan },
       });
     if (op === "create") {
       const start = new Date(form.elements.start.value).getTime();
@@ -550,7 +542,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     if (real && !ticket) return stage(form, false);
     const data = new FormData(form);
     request(op, {
-      plan: buildPlan(data),
+      plan: { ...buildPlan(data), timeline: timeline.plan },
       name: data.get("name"),
       ticket,
       consent: real && data.has("consent"),

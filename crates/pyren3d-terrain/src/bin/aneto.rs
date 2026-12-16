@@ -57,7 +57,37 @@ fn course(name: &str, data: &str) -> RouteProfile {
 }
 
 #[derive(Deserialize, PartialEq, Clone)]
+struct Effort {
+    m: u32,
+    pace: u8,
+}
+
+#[derive(Deserialize, PartialEq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum Kind {
+    Drink,
+    Eat,
+    PolesOn,
+    PolesOff,
+    JacketOn,
+    JacketOff,
+}
+
+#[derive(Deserialize, PartialEq, Clone)]
+struct Scheduled {
+    m: u32,
+    kind: Kind,
+}
+
+#[derive(Deserialize, PartialEq, Clone)]
+struct Timeline {
+    efforts: Vec<Effort>,
+    events: Vec<Scheduled>,
+}
+
+#[derive(Deserialize, PartialEq, Clone)]
 struct Plan {
+    timeline: Option<Timeline>,
     flasks: u32,
     gels: u32,
     poles: bool,
@@ -156,6 +186,10 @@ struct Runner {
     summit: Option<u32>,
     summit_m: f64,
     final_km: f64,
+    next_effort: usize,
+    next_event: usize,
+    pending_jacket: Option<bool>,
+    missed: usize,
     stop: u32,
     error: Option<&'static str>,
 }
@@ -200,9 +234,17 @@ impl Runner {
         let mut run = Sortie::new(rt, Some(route.clone()), setup);
         run.drink_interval_s = plan.drink.map(|n| n * 60);
         run.manual_layers = plan.layers == Some(false);
+        if let Some(timeline) = &plan.timeline {
+            // If the first instruction is to put poles away, start with them out.
+            run.planned_poles = timeline
+                .events
+                .iter()
+                .find(|e| matches!(e.kind, Kind::PolesOn | Kind::PolesOff))
+                .map(|e| e.kind == Kind::PolesOff);
+        }
         run.start(true, [0., 0., route.pts[0].h]);
         run.rt.control.set_intensity(plan.climb);
-        Self {
+        let mut runner = Self {
             refill: plan.refill,
             entry,
             run,
@@ -217,14 +259,57 @@ impl Runner {
                 .unwrap()
                 .d,
             final_km: route.pts.last().unwrap().d - 1000.,
+            next_effort: 0,
+            next_event: 0,
+            pending_jacket: None,
+            missed: 0,
             stop: 0,
             error: None,
+        };
+        runner.follow_plan();
+        runner
+    }
+
+    // Consume each distance marker exactly once. A live override lasts until
+    // the next marker of that kind. A busy runner changes layers after the stop.
+    fn follow_plan(&mut self) {
+        let Some(timeline) = &self.entry.plan.timeline else {
+            return;
+        };
+        let s = &mut self.run;
+        let m = s.cursor_d as u32;
+        while let Some(e) = timeline.efforts.get(self.next_effort).filter(|e| e.m <= m) {
+            s.rt.control.set_intensity(e.pace);
+            self.next_effort += 1;
+        }
+        while let Some(e) = timeline.events.get(self.next_event).filter(|e| e.m <= m) {
+            self.next_event += 1;
+            match e.kind {
+                Kind::Drink => self.missed += usize::from(s.drink_sip().is_err()),
+                Kind::Eat => self.missed += usize::from(s.eat_by_hand(0).is_err()),
+                Kind::PolesOn | Kind::PolesOff => s.planned_poles = Some(e.kind == Kind::PolesOn),
+                Kind::JacketOn | Kind::JacketOff => {
+                    self.pending_jacket = Some(e.kind == Kind::JacketOn)
+                }
+            }
+        }
+        if !s.rt.standing_still() {
+            if let Some(wanted) = self.pending_jacket.take() {
+                let worn =
+                    s.rt.thermal
+                        .as_ref()
+                        .and_then(|t| t.layers.get(2))
+                        .is_some_and(|l| l.worn);
+                if wanted != worn {
+                    self.missed += usize::from(s.layer_by_hand(2).is_err());
+                }
+            }
         }
     }
 
     fn advance(&mut self, until: u32) {
-        let s = &mut self.run;
-        while s.clock_s < until.min(LIMIT) && !s.arrived && !s.partial {
+        while self.run.clock_s < until.min(LIMIT) && !self.run.arrived && !self.run.partial {
+            let s = &mut self.run;
             let previous = s.cursor_d;
             let out = s.step(Motion::Route);
             // Route motion uses only the last sample. Retain the public
@@ -251,7 +336,9 @@ impl Runner {
             }
             if self.summit.is_none() && s.cursor_d >= self.summit_m {
                 self.summit = Some(s.clock_s);
-                s.rt.control.set_intensity(self.entry.plan.descent);
+                if self.entry.plan.timeline.is_none() {
+                    s.rt.control.set_intensity(self.entry.plan.descent);
+                }
             }
             if previous < self.final_km
                 && s.cursor_d >= self.final_km
@@ -259,6 +346,7 @@ impl Runner {
             {
                 s.rt.control.set_intensity(self.entry.plan.finish);
             }
+            self.follow_plan();
         }
     }
     fn decide(&mut self, d: &Decision) -> Result<(), &'static str> {
@@ -278,6 +366,11 @@ impl Runner {
             }
             "jacket" if self.entry.plan.jacket => {
                 s.layer_by_hand(2)?;
+                self.pending_jacket = None;
+            }
+            "poles" if self.entry.plan.poles => {
+                let out = s.rt.gear.as_ref().is_some_and(|g| g.equip.batons);
+                s.planned_poles = Some(!s.planned_poles.unwrap_or(out));
             }
             _ => return Err("Action indisponible."),
         }
@@ -316,6 +409,7 @@ impl Runner {
             "bpm":last.map_or(0.,|p|p.hr.round()),"zone":last.map_or(0,|p|p.zone),
             "reserve":(100.*s.rt.state.souffle).round(),
             "deficit":(h.deficit()*1000.).round()/10.,
+            "nextEvent":self.next_event,"missed":self.missed,"plannedPoles":s.planned_poles,
             "poles":s.rt.gear.as_ref().is_some_and(|g|g.equip.batons),
             "status":status,"time":s.clock_s,"m":s.cursor_d.floor() as u32,
             "summit":self.summit,"aid":self.aid,"stop":self.stop,"refill":self.refill,

@@ -1,4 +1,4 @@
-import { courses, courseStats } from "./race-catalog.js";
+import { actions, courses, courseStats } from "./race-catalog.js";
 import { phoneButton } from "./race-phone.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
@@ -51,8 +51,39 @@ function controls() {
  <div class="tv-presets"><button data-pace-set="50">Économiser</button><button data-pace-set="68">Relancer</button><button data-pace-set="85">Attaquer</button></div>
  <div class="tv-actions">
  <button data-act="drink">Boire</button><button data-act="eat">Prendre un gel</button>
- <button data-act="jacket">Veste</button><button data-act="refill">Ravito</button></div>
+ <button data-act="jacket">Veste</button><button data-act="refill">Ravito</button>
+ <button data-act="poles" hidden>Bâtons</button></div>
  <p data-plan></p></div>`;
+}
+export function nextInstruction(plan, s, course) {
+  const { efforts, events } = plan.timeline;
+  const index = efforts.findLastIndex((e) => e.m <= s.m);
+  const items = [{ m: course.m, text: "Arrivée" }];
+  if (!s.aid) items.push({ m: course.aid, text: s.refill ? "Plein d’eau" : "Ravito sans arrêt" });
+  const next = efforts[index + 1];
+  if (next) items.push({ m: next.m, text: "Intensité " + next.pace + " %" });
+  const scheduled = events[s.nextEvent];
+  if (scheduled) {
+    for (let i = s.nextEvent; events[i]?.m === scheduled.m; i++)
+      items.push({ m: scheduled.m, text: actions[events[i].kind] });
+  }
+  items.sort((a, b) => a.m - b.m);
+  const first = items[0];
+  const text = items
+    .filter((e) => e.m === first.m)
+    .map((e) => e.text)
+    .join(" + ");
+  return (
+    "Secteur " +
+    (index + 1) +
+    "/" +
+    efforts.length +
+    " · " +
+    text +
+    " dans " +
+    fmt(Math.max(0, first.m - s.m)) +
+    (s.missed ? " · " + s.missed + (s.missed === 1 ? " action manquée" : " actions manquées") : "")
+  );
 }
 function vitals(q, r, clock) {
   const mine = r.rows.find((x) => x.me),
@@ -82,10 +113,23 @@ function vitals(q, r, clock) {
   const jacket = q("[data-act=jacket]");
   jacket.disabled = s.standing || !p.jacket;
   jacket.textContent = p.jacket ? (s.wearing ? "Retirer la veste" : "Enfiler la veste") : "Sans veste";
+  const poles = q("[data-act=poles]");
+  poles.hidden = !p.poles;
+  poles.disabled = s.standing;
+  poles.textContent =
+    s.plannedPoles && !s.poles
+      ? "Annuler la sortie des bâtons"
+      : (s.plannedPoles ?? s.poles)
+        ? "Ranger les bâtons"
+        : "Sortir les bâtons";
   const fill = q("[data-act=refill]");
   fill.disabled = !!s.aid;
   fill.textContent = s.aid ? "Ravito passé" : s.refill ? "Éviter l’arrêt" : "Faire le plein";
   fill.dataset.value = Number(!s.refill);
+  if (p.timeline) {
+    q("[data-plan]").textContent = nextInstruction(p, s, course);
+    return;
+  }
   q("[data-plan]").textContent =
     !s.aid && (s.summit || course.aid < course.summit)
       ? "Ravito dans " + fmt(course.aid - s.m) + " · " + (s.refill ? "plein prévu" : "passage sans arrêt")
@@ -116,6 +160,11 @@ export function comparison(rows) {
   const climb = mine.summit - closest.summit;
   return { name: closest.name, climb, descent: mine.time - closest.time - climb };
 }
+function strategyLabel(tactics) {
+  if (tactics.efforts)
+    return tactics.efforts.map((pace, i) => "S" + (i + 1) + " · " + pace + " %").join("  /  ");
+  return `${tactics.climb} % ↗ ${tactics.descent} % ↘${tactics.finish ? " · final " + tactics.finish + " %" : ""}`;
+}
 function finish(r, clock, phone) {
   const mine = r.rows.find((x) => x.me),
     winners = r.rows.filter((p) => p.status === "finished" && p.rank <= 3);
@@ -142,7 +191,7 @@ function finish(r, clock, phone) {
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
  <h3>Stratégies</h3>
- ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${p.tactics.climb} % ↗ ${p.tactics.descent} % ↘${p.tactics.finish ? " · final " + p.tactics.finish + " %" : ""} · ${p.tactics.stop ? "arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
+ ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · ${p.tactics.stop ? "arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
  ${phone ? "" : `<a class="rematch" href="#competition" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
 }
 
