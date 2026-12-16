@@ -1,3 +1,4 @@
+import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
 import { courseMap, distances } from "./course-map.js";
 
 const steps = ["Tracé", "Météo", "Équipement", "Hydratation", "Alimentation", "Départ"];
@@ -234,6 +235,7 @@ function planner(root, inventory, exit, featured) {
   const fields = find(".rc-form");
   let baseline;
   let observed = window.pyren3dCourseSamples?.();
+  let timings = finishHistory(profile().scope);
   const enabled = new Set();
   const identity = (p) => JSON.stringify([p.scope, p.profile]);
   let decathlonOnly = false, filters = {}, refined = false, sorted = [], packMessage = "";
@@ -569,7 +571,31 @@ function planner(root, inventory, exit, featured) {
     );
   }
 
+  function showChrono(result) {
+    const target = find(".rc-chrono");
+    const rows = finishHistory(profile().scope);
+    if (!result?.arrived) {
+      target.replaceChildren();
+      return;
+    }
+    if (!rows) {
+      target.innerHTML = button("chrono-profile", "Estimer avec mes sorties");
+      return;
+    }
+    const estimate = predictFinish(rows,
+      {m:route.m, up:route.up, trail:!!route.grade && route.grade !== "NC"},
+      {moving:result.moving, elapsed:result.seconds});
+    target.innerHTML = (estimate
+      ? `<details><summary>Chrono personnalisé · ${duration(estimate.elapsed)}</summary>
+        En mouvement ${duration(estimate.moving)} · Pauses ${duration(estimate.pauses)}.
+        <br>Estimation sur trois sorties ${estimate.support < 0.5 ? "peu similaires, à interpréter avec prudence" : "comparables"}.
+        Les pauses déjà simulées sont incluses. Cette estimation conserve le scénario de course et ses ressources.</details>`
+      : "Trois sorties comparables sont nécessaires. La durée simulée reste la référence. ") +
+      button("chrono-clear", "Retirer les chronos");
+  }
+
   function showPlan(result) {
+    showChrono(result);
     const summary = find(".rc-projection");
     if (result.error) {
       road.innerHTML = note(esc(result.error), true);
@@ -636,6 +662,7 @@ function planner(root, inventory, exit, featured) {
       return;
     }
     find(".rc-bounds").textContent = "Simulation de l’effort…";
+    showChrono(null);
     find(".rc-projection").textContent = "Calcul en cours…";
     find(".rc-meter").value = 0;
     road.innerHTML =
@@ -707,7 +734,7 @@ function planner(root, inventory, exit, featured) {
       <input id="rc-intensity" type="range" min="0" max="100" step="1" value="${intensity}">
       <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>
       ${hasProfile ? '<span class="rc-bounds">Simulation de l’effort…</span><progress class="rc-meter" aria-label="Effort moyen simulé" max="100" value="0"></progress>' : ""}
-      ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small><div class="rc-compare" aria-live="polite"></div>' : ""}
+      ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><div class="rc-chrono rc-calibration" aria-live="polite"></div><small class="rc-plan"></small><div class="rc-compare" aria-live="polite"></div>' : ""}
       ${hasProfile ? personalPanel() : ""}
       <h3>Décisions en course</h3>
       <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
@@ -821,6 +848,15 @@ function planner(root, inventory, exit, featured) {
       }
       case "exit":
         return exit(false);
+      case "chrono-profile":
+        window.pyren3dProfilOpen();
+        document.getElementById("pf-tab-skills")?.click();
+        document.querySelector("#pf-calibration details")?.setAttribute("open", "");
+        return;
+      case "chrono-clear":
+        setFinishHistory();
+        timings = undefined;
+        return showChrono(projection);
       case "profile":
         return window.pyren3dProfilOpen();
       case "kit": {
@@ -1044,11 +1080,12 @@ function planner(root, inventory, exit, featured) {
     const p = profile();
     if (p.open) return;
     const signature = identity(p);
+    const latest = finishHistory(p.scope);
     const samples = window.pyren3dCourseSamples?.();
     const w = weather();
     const weatherKey = weatherStamp(w);
     if (
-      signature !== prev || samples !== observed ||
+      latest !== timings || signature !== prev || samples !== observed ||
       weatherKey !== previousWeather ||
       (!loaded &&
         window.pyren3dWaterInfo &&
@@ -1056,6 +1093,7 @@ function planner(root, inventory, exit, featured) {
     ) {
       if (prev !== signature) baseline = undefined;
       if (prev !== signature || samples !== observed) enabled.clear();
+      timings = latest;
       observed = samples;
       prev = signature;
       previousWeather = weatherKey;

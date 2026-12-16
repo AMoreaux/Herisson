@@ -4,12 +4,12 @@ import { calibrate, distinctOutings, terrainIndex, weatherFor } from "./calibrat
 import { corosHistory } from "../../supabase/functions/coros/service.js";
 import { parseResponse } from "../../supabase/functions/_shared/coros/data.js";
 import { collectStrava } from "../../supabase/functions/strava/service.js";
-import { fitOuting } from "../../supabase/functions/_shared/coros/fit.js";
+import { fitCourse, fitOuting } from "../../supabase/functions/_shared/coros/fit.js";
 import { balanced, spread, summarize } from "../../supabase/functions/_shared/coros/segments.js";
 
 const start = Math.floor(Date.now() / 1000) - 86400 * 60;
 const signal = new AbortController().signal;
-function activityFit(session = []) {
+function activityFit(session = [], hr = 151) {
   const b = Buffer.alloc(12 + 18 + 12 * 181 + 2 + session.length);
   b[0] = 12;
   b[1] = 16;
@@ -19,7 +19,7 @@ function activityFit(session = []) {
   for (let i = 0; i <= 180; i++) {
     const j = 30 + i * 12;
     b.writeUInt32LE(start - 631065600 + i * 5, j + 1);
-    b[j + 5] = 151;
+    b[j + 5] = hr;
     b.writeUInt32LE(i * 1000, j + 6);
     b.writeUInt16LE(7500 + i * 5, j + 10);
   }
@@ -291,7 +291,7 @@ test("calibration only reads selected services through a verified account link",
   });
   assert.deepEqual(calls, [
     ["coros", { action: "status" }],
-    ["coros", { action: "calibrate", link: "linked", consent: true, extended: true }],
+    ["coros", { action: "calibrate", link: "linked", consent: true, extended: true, timings: true }],
     ["strava", { action: "status" }],
   ]);
 });
@@ -307,4 +307,57 @@ test("calibration never mixes accounts or falls back to another source", async (
   assert.deepEqual(result.all, []);
   assert.equal(result.warnings.length, 1);
   await assert.rejects(readActivities("runner", "both", AbortSignal.abort(), () => {}, read), { name: "AbortError" });
+});
+
+test("FIT outcome uses all records, and course geometry is unchanged without heart rate", async () => {
+  const session = Buffer.alloc(32);
+  session.set([65, 0, 0, 18, 0, 5, 5, 1, 0, 6, 1, 0, 7, 4, 134, 9, 4, 134, 22, 2, 132, 1, 1, 3]);
+  session.writeUInt32LE(940000, 24);
+  session.writeUInt32LE(180000, 28);
+  const fields = Buffer.concat([session, Buffer.from([180, 0])]);
+  const fit = activityFit(fields);
+  const stats = { m: 1800, up: 180, moving: 900, elapsed: 940 };
+  assert.deepEqual(fitCourse(fit), fitCourse(activityFit(fields, 255)));
+  assert.deepEqual(fitCourse(fit).finish, stats);
+  assert.equal(fitOuting(fit).finish, undefined);
+  assert.deepEqual(fitOuting(fit, true).finish, stats);
+  const history = await corosHistory(
+    async (name) =>
+      name === "querySportRecords" ? "1. Trail\n Duration: 15:00 | LabelId: 134 | SportType: 102" : fit,
+    signal,
+    new Date(),
+    true,
+    true,
+  );
+  assert.deepEqual(history.outings[0].finish, stats);
+});
+
+test("Strava totals require the timing option and include stopped time", async () => {
+  const data = (f) => ({ data: Array.from({ length: 181 }, (_, i) => f(i)) });
+  const get = async (path) =>
+    path.startsWith("/athlete/")
+      ? [
+          {
+            id: 1,
+            type: "Run",
+            moving_time: 900,
+            elapsed_time: 980,
+            distance: 1800,
+            total_elevation_gain: 180,
+            start_date: new Date(start * 1000).toISOString(),
+          },
+        ]
+      : {
+          time: data((i) => 5 * i),
+          distance: data((i) => 10 * i),
+          altitude: data((i) => 1000 + i),
+          heartrate: data(() => 151),
+        };
+  assert.equal((await collectStrava(get, true, signal, true)).outings[0].finish, undefined);
+  assert.deepEqual((await collectStrava(get, true, signal, true, true)).outings[0].finish, {
+    m: 1800,
+    up: 180,
+    moving: 900,
+    elapsed: 980,
+  });
 });

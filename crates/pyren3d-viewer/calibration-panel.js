@@ -1,3 +1,4 @@
+import { setFinishHistory } from "./chrono.js";
 import { accountCall } from "./coros.js";
 import { calibrate, distinctOutings, enrich, skills } from "./calibration.js";
 
@@ -221,7 +222,7 @@ export async function readActivities(uid, source, stop, progress, call = account
       }
       const data = await call(
         uid,
-        { action: "calibrate", link, consent: true, extended: true },
+        { action: "calibrate", link, consent: true, extended: true, timings: true },
         stop,
         service,
       );
@@ -237,6 +238,7 @@ export async function readActivities(uid, source, stop, progress, call = account
 }
 
 export function calibrationPanel(uid) {
+  const scope = JSON.parse(window.pyren3dProfilInfo()).scope;
   const root = document.getElementById("pf-calibration");
   if (!root || root.firstChild) return;
   clearCalibration();
@@ -263,7 +265,7 @@ export function calibrationPanel(uid) {
       </select>
       <button type="button" class="pf-primary" disabled>Analyser</button>
     </div>
-    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture de la fréquence cardiaque et du GPS via Supabase pour 36 sorties maximum par service. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.</span></label>
+    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture de la fréquence cardiaque et du GPS via Supabase pour 36 sorties maximum par service. Les durées, distances et dénivelés servent aussi à l’estimation du chrono. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.</span></label>
     <p class="ca-info">Les fichiers FIT téléchargés via COROS comptent dans son quota. Aucun tracé enregistré. Seuls les réglages appliqués puis enregistrés sont conservés.</p>
     <p role="status"></p><div class="ca-results"></div><details class="ca-notes" hidden></details>
     <p class="ca-info">Terrain © OpenStreetMap · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo estimée par Open-Meteo</a></p>`);
@@ -369,6 +371,25 @@ export function calibrationPanel(uid) {
         const proposed = Object.values(ratings).filter((r) => r.score != null).length;
         title.textContent = proposed + " / 9 aptitudes estimées";
         resultPanel(report, result, update);
+        const count = runs.filter((r) => r.finish && r.tired !== "high").length;
+        if (count >= 3) {
+          const use = document.createElement("button");
+          use.type = "button";
+          use.className = "pf-secondary";
+          use.textContent = "Utiliser " + count + " chronos dans Course";
+          const hint = document.createElement("p");
+          hint.className = "ca-info";
+          hint.textContent =
+            "Dans cet onglet uniquement. Le départ compare trois parcours similaires pour estimer le temps en mouvement et les pauses.";
+          use.onclick = () => {
+            if (signal.aborted || scope !== JSON.parse(window.pyren3dProfilInfo()).scope) return;
+            setFinishHistory(scope, runs);
+            hint.textContent =
+              "Chronos activés dans Course · Départ. Tu peux les retirer depuis cet écran de départ.";
+            use.disabled = true;
+          };
+          report.append(use, hint);
+        }
       };
       compute();
       questionnaire(notes, runs, compute);

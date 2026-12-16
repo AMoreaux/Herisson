@@ -30,7 +30,7 @@ async function exchange(issuer, client, fields) {
   };
 }
 
-export async function corosHistory(read, signal, now = new Date(), extended = false) {
+export async function corosHistory(read, signal, now = new Date(), extended = false, timings = false) {
   const runs = new Map();
   // Separate date ranges keep active runners represented in older seasons.
   for (let day = 0; day < 365; day += 90) {
@@ -41,7 +41,7 @@ export async function corosHistory(read, signal, now = new Date(), extended = fa
     for (const r of records(list)) runs.set(r.labelId, { ...r, discipline: r.sportType === 102 ? "trail" : "road" });
   }
   return collectDetails([...runs.values()], async ({ labelId, sportType }) =>
-    fitOuting(await read("downloadActivityFitFiles", { labelId, sportType })), signal, extended);
+    fitOuting(await read("downloadActivityFitFiles", { labelId, sportType }), timings), signal, extended);
 }
 
 export function handler(config) {
@@ -70,9 +70,9 @@ export function handler(config) {
         refresh_token: grant.refresh,
       });
     },
-    read(grant, signal, calibrate, extended) {
+    read(grant, signal, calibrate, extended, timings) {
       const read = reader(grant.issuer, grant.access, signal);
-      return calibrate ? corosHistory(read, signal, new Date(), extended) : collect(read, signal, () => {});
+      return calibrate ? corosHistory(read, signal, new Date(), extended, timings) : collect(read, signal, () => {});
     },
   });
 }

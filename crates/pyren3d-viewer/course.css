@@ -1201,6 +1201,17 @@ body:has(
   font-size: 13px;
   line-height: 1.55;
 }
+#course .rc-chrono summary {
+  color: #ffba90;
+  cursor: pointer;
+}
+#course .rc-chrono button {
+  border: 1px solid #536474;
+  border-radius: 8px;
+  color: #f0f4f8;
+  padding: 5px 9px;
+  margin: 4px 4px 4px 0;
+}
 #course .rc-personal {
   padding: 8px 12px;
   background: #182531;

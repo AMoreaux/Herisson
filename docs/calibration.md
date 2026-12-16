@@ -105,7 +105,7 @@ Une forte fatigue initiale déclarée exclut la sortie.
 (arrondis au supérieur) restent hors du calcul des notes. Le contrôle
 compare les erreurs absolues relatives de vitesse, médiane des fenêtres
 puis médiane des sorties, face à la même référence avec les notes proposées.
-Il évalue une vitesse à FC connue, pas la prédiction du temps final. Il ne valide
+Ce contrôle des aptitudes évalue la vitesse à FC connue. Le chrono complet possède son propre banc de validation. Il ne valide
 pas directement les indices déclaratifs, le maniement des bâtons ou la
 récupération. Si la comparaison se dégrade, la fiche le signale.
 
@@ -116,6 +116,61 @@ jours réservés. Sans contrôle possible, elle reste faible. Seules la montée,
 la descente et l’endurance peuvent atteindre une confiance élevée.
 Les seuils sont des hypothèses de simulation. Une note sur 100 ne garantit
 pas une précision physiologique au point près.
+
+## Chrono complet au départ
+
+Après l’analyse dans le profil en jeu, sous **Aptitudes trail**, clique sur **Utiliser
+les chronos dans Course**. Dans **Course → Départ**, la prévision personnalisée
+se déplie pour détailler le temps en mouvement et les pauses. Tu peux aussi
+lancer l’analyse depuis **Estimer avec mes sorties**. **Retirer les chronos**
+efface ces données de l’onglet. Seuls le type de sortie, la distance, le D+ et
+les durées sont gardés en mémoire pour ce calcul. Le rechargement de la page
+les efface. Les coefficients de rendement et les notes restent indépendants.
+
+Le fantôme continue de simuler la course seconde par seconde, avec l’intensité,
+la météo, le matériel et le sac choisis. Si le fantôme ne peut pas finir, aucun
+chrono d’arrivée n’est annoncé. La prévision personnalisée reste distincte
+du temps simulé. Elle ne modifie ni les réserves ni la vitesse du coureur.
+
+- On sépare les activités trail ou à partir de 35 m de montée par km des
+  autres courses. Un sentier coté dans la préparation correspond au trail.
+- Le modèle cherche trois sorties antérieures ayant duré en mouvement entre
+  la moitié et le double du temps de déplacement simulé. Il compare les
+  distances en km-effort (1 km ajouté par 100 m de montée) et le D+ par km.
+  Faute de trois références assez proches, il conserve la simulation seule.
+- Il transpose les temps en mouvement au nouveau km-effort avec un exposant
+  de 1,06 et mélange leur médiane avec le temps simulé. La correction est
+  bornée et pèse moins lorsque les références sont éloignées. Il estime les
+  pauses par la médiane des rapports arrêt / mouvement, plafonnés à 50 %.
+  Il garde le maximum entre les pauses simulées et celles estimées.
+  Ces paramètres sont des hypothèses de modélisation.
+- Les FIT utilisent le temps écoulé de la session entière. Le mouvement est
+  estimé sur les pas de 5 s ou moins à partir de 0,2 m/s. Les interruptions de
+  mesure peuvent être prises pour des pauses. Strava fournit ses deux durées.
+  Une longue pause exceptionnelle ou une séance de fractionné peut dégrader
+  l’estimation.
+
+### Rejouer un contrôle chronologique local
+
+Depuis la racine, avec un dossier privé de fichiers FIT de course à pied
+(une sortie par jour UTC) et un profil physiologique JSON du simulateur,
+réserve par exemple les 21 premières sorties à l’apprentissage.
+
+```sh
+cargo build --release -p pyren3d-terrain --example chrono
+node scripts/validate-chrono.mjs "$FIT_FOLDER" "$PROFILE_JSON" 21
+```
+
+Le script fige les réglages avant la première sortie de contrôle. Seules
+les sorties antérieures servent à calibrer les aptitudes et le rendement.
+Le fantôme de contrôle reçoit le profil, le type et le relief reconstruit
+tous les 50 m depuis la montre. Il part à 65 %, avec un sac vide et sans
+météo observée. Le terrain est supposé normal, T2 pour le trail et non coté
+sinon. Ni la FC, ni la vitesse, ni les arrêts, ni les temps de passage réels
+du contrôle ne sont envoyés au moteur. Le chrono est mesuré du départ à
+l’arrivée. Les sorties sans correction restent dans les métriques. Les
+résultats locaux contiennent des durées privées et ne doivent pas être
+ajoutés au dépôt.
 
 ## Réglages facultatifs propres à une course
 
