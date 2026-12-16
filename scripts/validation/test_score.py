@@ -81,6 +81,25 @@ class BenchmarkTests(unittest.TestCase):
         for key, count in (("ws", 5), ("hr", 3)):
             self.assertEqual(len(replays.climb_indices(data["courses"][key])), count)
 
+    def test_last_third_uses_splits_and_excludes_early_time_offsets(self):
+        course = {"samples": [[i*100] for i in range(1, 7)],
+                  "stops": list(enumerate("abcdef"))}
+        group = {"elapsed": [10, 20, 30, 40, 50, 60], "splits": [10]*6}
+        run = {"times": [15, 25, 35, 45, 55, 65]}
+        self.assertEqual(replays.long_errors(course, [group], [run], range(6))[2], 0.)
+        run["times"][-1] += 5
+        self.assertEqual(replays.long_errors(course, [group], [run], range(6))[2], 25.)
+
+    def test_endurance_holdout_and_regression_guard(self):
+        data, control = read("races.json"), read("endurance.json")
+        runs = read("endurance.json")["previous"]
+        self.assertFalse(replays.endurance_report(data, control, runs)[1])
+        runs["ws21"][0]["times"][-1] += 12000
+        self.assertTrue(replays.endurance_report(data, control, runs)[1])
+        control["holdout"]["indices"].pop()
+        with self.assertRaises(ValueError):
+            replays.endurance_report(data, control, runs)
+
     def test_population(self):
         cohorts = self.course["cohorts"]
         self.assertEqual([x["finishers"] for x in cohorts], [328, 286, 285, 322])

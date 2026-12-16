@@ -1118,6 +1118,23 @@ function skillComparison(change) {
     <small>Comparaison avec 3/5 partout, à intensité et fatigue identiques.</small>`;
 }
 
+function enduranceMarkup(d) {
+  const e = d.endurance;
+  if (!e || Math.max(e.central, e.peripheral, e.metabolic) < 0.005) return "";
+  const rows = [
+    ["Centrale", e.central, "Capacité à maintenir la commande de l’effort"],
+    ["Périphérique", e.peripheral, "Force des muscles sollicités à chaque appui"],
+    ["Métabolique", e.metabolic, "Pression sur les réserves après utilisation des glucides absorbés"],
+  ];
+  return `<div class="rh-between rh-caption"><b>Fatigue de longue durée</b></div>
+    ${rows.map(([label, level, explanation]) =>
+      `<div class="rh-between" title="${explanation}"><span>${label}</span><b>${pct(level)}</b></div>`
+    ).join("")}
+    <small class="rh-note">Plafond d’effort réduit de ${pct(d.powerLoss, 1)}.${
+      !d.swimming && d.strideLoss >= 0.0005 ? " Foulée raccourcie de " + pct(d.strideLoss, 1) + " à puissance égale." : ""
+    }</small>`;
+}
+
 export function effortMarkup(d) {
   if (d.waiting) return "<p>Les premières données apparaîtront dès le départ.</p>";
   const l = d.load;
@@ -1174,6 +1191,7 @@ export function effortMarkup(d) {
       : !d.swimming && d.ecc >= 0.005
         ? '<small class="rh-note">Ralentir soulage tes jambes. L’usure musculaire reste jusqu’à la fin de la sortie.</small>'
         : ""}
+    ${enduranceMarkup(d)}
     ${d.packed ? `<p class="rh-poles">${poleLine}</p>` : ""}
     <small class="rh-note">Réserves ${pct(d.energy)} · En digestion ${num(d.pending)} g<br>${d.deficit == null ? "" : "Déficit hydrique " + pct(d.deficit, 2) + " · "}${comfortLabels[d.comfort] || ""}</small>`;
 }

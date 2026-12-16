@@ -591,6 +591,8 @@ pub struct Modifiers {
     pub souffle_refill_scale: Option<f64>,
     /// Combined strain, normalized to 0..1.
     pub strain: f64,
+    /// Slow loss of recruitable power during long efforts.
+    pub power_loss: f64,
     /// US-34: speed cap of the gear matrix, m/s (`None`: the US-25 descent
     /// cap). Replaces the descent cap when set.
     pub v_max_mps: Option<f64>,
@@ -617,6 +619,7 @@ pub struct Conditions {
 /// What limits the intensity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Limit {
+    Endurance,
     LowReserve,
     /// US-29: fluid deficit beyond −2 % of body mass.
     Dehydration,
@@ -896,10 +899,17 @@ impl Engine {
         } else {
             0.0
         };
-        let threshold = self.sustainable(state, mods);
+        // The sustainable fraction cannot exceed the remaining recruitment
+        // ceiling, even after the acute fatigue eased at a long stop.
+        let available = 1. - mods.power_loss.clamp(0., 0.32);
+        let threshold = self.sustainable(state, mods).min(available);
         let mut limit = None;
         let f = if at.moving {
             let mut f = effort.vo2r.clamp(0.0, 1.0);
+            if f > available {
+                f = available;
+                limit = Some(Limit::Endurance);
+            }
             let cap = low_reserve_cap(p, g_frac);
             if f > cap {
                 f = cap;

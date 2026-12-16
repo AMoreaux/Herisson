@@ -301,12 +301,14 @@ fn explain(run: &Sortie) -> Value {
     let (_, steady) = rt.engine.hr(r.vo2r, r.drift);
     let load = rt.last_load;
     let limit = r.limit.map(|reason| match reason {
+        Limit::Endurance => "Fatigue de longue durée",
         Limit::Souffle => "Souffle épuisé",
         Limit::LowReserve => "Réserves basses",
         Limit::Dehydration => "Déficit hydrique",
     });
     let heat = r.thermal_hr_bpm.min(a.hr_max - steady - r.exercise_hr_bpm);
     json!({
+        "endurance":rt.endurance,"powerLoss":rt.endurance.power_loss(),"strideLoss":rt.endurance.stride_loss(),
         "load":load,"fatigue":rt.fatigue,"hr":r.hr,"effort":effort(run,r.hr),
         "rest":a.hr_rest,"max":a.hr_max,"limit":limit,
         "cap":r.vo2r-load.demand().vo2r,

@@ -72,6 +72,10 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
     fatigue,energy:.93,pending:20,deficit:.009,comfort:"confort",
   };
   const html = effortMarkup(d);
+  assert.doesNotMatch(html, /Fatigue de longue durée/);
+  const extended = {...d, endurance: {central: .3, peripheral: .6, metabolic: .5}, powerLoss: .15, strideLoss: .06};
+  assert.match(effortMarkup(extended), /Centrale.*30 %.*Périphérique.*60 %.*Métabolique.*50 %.*réduit de 15 %.*Foulée raccourcie de 6 %/s);
+  assert.doesNotMatch(effortMarkup({...extended, swimming: true}), /Foulée raccourcie/);
   assert.match(html,/−1 pt/);
   assert.match(html,/Coût \+6 %/);
   assert.match(html,/18 % de charge en moins/);
