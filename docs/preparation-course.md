@@ -4,6 +4,8 @@ Pour organiser une [compétition privée sur la boucle de l’Aneto](competition
 
 ## Accueil et navigation
 
+Sur l’accueil, **Rejoindre La vallée** ouvre directement le mode Découverte à La Besurta, face à l’Aneto. Tu peux te déplacer librement, sans itinéraire ni fiche athlète. Sur téléphone, ce bouton ouvre l’atlas des sentiers. **Préparer une sortie** ouvre le choix du tracé sur ordinateur et le catalogue sur téléphone. Clique sur le **Parcours du jour** pour passer directement à sa météo.
+
 Le **parcours du jour** change à minuit, heure de Paris. Le navigateur conserve la sélection de la journée et évite de proposer deux jours de suite la même boucle quand il connaît le choix de la veille.
 
 La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 m en hiver et 3 000 m au printemps et en automne. En été, toutes les altitudes sont à égalité. Les prévisions [Open-Meteo](https://open-meteo.com/) au point haut de chaque boucle modulent ce choix. La neige, le gel et le vent fort défavorisent les parcours en altitude. La pluie et la chaleur favorisent les parcours courts. Les orages réduisent la priorité du parcours concerné.
@@ -35,7 +37,7 @@ cargo run -p pyren3d-terrain --example home_routes -- --catalogue > crates/pyren
 
 ## Configurer une simulation
 
-Sur ordinateur, « Préparer ma course » ouvre la météo du parcours du jour. Pour modifier le parcours, sélectionne **Tracé**. « Créer un itinéraire » ouvre directement le tracé sur mesure. « Filtres et tri » affine les résultats par durée, dénivelé, altitude, difficulté, matériel, type de destination ou accès à l’eau.
+Sur ordinateur, sélectionne **Tracé** pour modifier le parcours. « Créer un itinéraire » ouvre directement le tracé sur mesure. « Filtres et tri » affine les résultats par durée, dénivelé, altitude, difficulté, matériel, type de destination ou accès à l’eau.
 
 « Explorer en 3D » permet de courir librement depuis le départ du tracé sans fiche athlète. « Préparer » mène au choix de la météo, du matériel, de l’eau, de l’alimentation et de l’intensité. Les kits complètent le brouillon sans modifier les quantités déjà saisies. « Personnaliser dans le catalogue » donne accès aux articles individuels. Seul le lancement enregistre le sac.
 

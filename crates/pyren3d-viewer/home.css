@@ -124,6 +124,14 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 }
 #home h1 { margin: .15em 0; font-size: clamp(44px, 4vw, 68px); line-height: 1.08; letter-spacing: -.04em; font-weight: 600; text-wrap: balance; }
 .hm-info h1 { max-width: 6.7em; }
+.hm-daily { position: relative; }
+.hm-daily .hm-kicker { gap: 5px; }
+#home .hm-daily h1 a { display: block; }
+/* Make the daily summary a single target, keeping the weather credit independent. */
+.hm-daily h1 a::after { content: ""; position: absolute; inset: 0; border-radius: 6px; }
+#home .hm-daily h1 a:focus-visible { outline: none; }
+.hm-daily h1 a:focus-visible::after { outline: 2px solid #ffab7b; outline-offset: 5px; }
+.hm-daily .hm-forecast a { position: relative; z-index: 1; }
 .hm-meta, .hm-stats { font-size: clamp(16px, 1.15vw, 19px); }
 .hm-meta { color: var(--mist); }
 .hm-forecast {
@@ -159,8 +167,20 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   width: fit-content;
 }
 #home .hm-primary:hover { background: #ffa068; }
+.hm-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(20px, 3.8vh, 42px); }
+#home .hm-actions a {
+  justify-content: center;
+  min-height: 52px;
+  padding: 12px 21px;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+#home .hm-prepare { color: white; background: #0c1e32d9; border: 1px solid #c9e6f977; }
+#home .hm-prepare:hover { background: #142f48; border-color: var(--orange); }
 .hm-foot { justify-content: space-between; align-items: flex-end; gap: 24px; font-size: 16px; }
-.hm-foot a { margin-bottom: 1em; font-weight: 500; }
+.hm-foot a:not(.hm-profile-link) { margin-bottom: 1em; font-weight: 500; }
 .hm-elevation { width: 54vw; height: clamp(95px, 14vh, 190px); }
 .hm-estimate { display: none; }
 .hm-panel {
@@ -327,7 +347,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   .hm-estimate { display: flex; justify-content: space-between; align-items: center; color: var(--mist); margin: 1.6vh 0; }
   .hm-mini { width: min(41%, 220px); height: 66px; }
   .hm-estimate strong { display: block; font-size: 36px; line-height: 1.25; color: white; }
-  #home .hm-info .hm-share { border-top: 1px solid #ffffff45; min-height: 56px; margin: 0 0 12px; }
+  .hm-actions { display: grid; width: 100%; margin-top: 6px; gap: 10px; }
   #home .hm-primary { width: 100%; min-height: 54px; font-size: 17px; }
   #home .hm-panel {
     margin: clamp(16px, 26svh - 144px, 96px) auto 12px;
@@ -354,7 +374,6 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   .hm-hero { padding-top: max(115px, 33svh - 78px); }
   #home:not(.hm-plan)::before { height: max(240px, 41svh); }
   .hm-estimate { margin-block: 8px; }
-  #home .hm-info .hm-share { min-height: 49px; margin-block: 0 7px; }
 }
 @media (max-height: 560px) and (max-width: 970px) {
   #home:not(.hm-plan)::before { position: absolute; }
@@ -588,3 +607,11 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   #home .hm-filters h2 { font-size: 18px; }
   .hm-filters input, .hm-filters select { padding: 0 7px; font-size: 13px; }
 }
+
+#home.hm-valley::before { background: #091829; }
+.hm-valley main { padding: 0 var(--side) 12px; }
+#home.hm-valley h1 { font-size: var(--panel-title); }
+.hm-valley p { margin: 6px 0 16px; font-size: 14px; color: var(--mist); }
+.hm-valley .hm-relief { height: max(320px, 100svh - 194px - var(--nav-clearance, 0px)); border-radius: 14px; }
+.hm-valley .race-map { touch-action: none; }
+.hm-valley .race-scale { bottom: 36px; }

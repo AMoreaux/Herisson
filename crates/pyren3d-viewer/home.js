@@ -37,7 +37,7 @@ export function canonicalHash(hash) {
 export function destination(hash, mobile, search = "") {
   const [page, id] = canonicalHash(hash).slice(1).split("/");
   if (page === "amis") return { page: "competitions", id };
-  if (page === "explorer" && mobile) return { page, id };
+  if (mobile && (page === "explorer" || page === "vallee")) return { page, id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
   const legacy = page
     ? !tabs.some(([k]) => page === k) && page !== "competition"
@@ -82,24 +82,30 @@ function forecastLine(route, weather) {
     </div>`;
 }
 
-function hero({ route: r, day, weather }) {
+export function hero({ route: r, day, weather }) {
   return `<main class="hm-hero">
     <div class="hm-info">
       <div class="hm-today">${dateLabel(new Date(day))}</div>
-      <div class="hm-kicker">Parcours du jour · ${season(day)}</div>
-      <h1>${r.name}</h1>
-      <div class="hm-meta">${r.from} · Boucle</div>
-      ${stats(r)}
-      ${forecastLine(r, weather)}
-      <div class="hm-estimate">
-        <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
-        <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
+      <div class="hm-daily">
+        <div class="hm-kicker">Parcours du jour · ${season(day)}${icon("chevron-right")}</div>
+        <h1><a href="#course/${r.id}" aria-label="Parcours du jour · ${r.name} · Choisir la météo">${r.name}</a></h1>
+        <div class="hm-meta">${r.from} · Boucle</div>
+        ${stats(r)}
+        ${forecastLine(r, weather)}
+        <div class="hm-estimate">
+          <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
+          <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
+        </div>
       </div>
-      ${shareButton("Partager le parcours")}
-      ${primary("course/" + r.id, "Préparer ma course")}
+      <div class="hm-actions">
+        <a class="hm-primary" href="#vallee">${icon("compass")}Rejoindre La vallée</a>
+        <a class="hm-prepare" href="#course">${icon("route")}Préparer une sortie</a>
+      </div>
     </div>
     <div class="hm-foot">
-      <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
+      <a class="hm-profile-link" href="#course/${r.id}" tabindex="-1" aria-label="Choisir la météo de ${r.name}">
+        <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
+      </a>
       <a href="#courses">${icon("route")}Tous les itinéraires</a>
     </div>
   </main>`;
@@ -199,8 +205,13 @@ function phoneWeather(r, explore) {
         <small>Ouvre ce lien sur ordinateur pour continuer ta préparation et lancer la simulation 3D.</small>
         ${shareButton("Copier le lien de la course")}`}
     </section>
-    ${r.points ? `<div class="hm-relief">
-      <canvas class="race-map" aria-label="Carte du parcours"></canvas>
+    ${r.points ? reliefMap() : ""}
+  </main>`;
+}
+
+function reliefMap(valley = false) {
+  return `<div class="hm-relief">
+      <canvas class="race-map" aria-label="${valley ? "Carte de la vallée" : "Carte du parcours"}"></canvas>
       <div class="hm-zoom">${[
         ["in", "plus", "Zoom avant"],
         ["out", "minus", "Zoom arrière"],
@@ -209,10 +220,9 @@ function phoneWeather(r, explore) {
         .map(([key, i, label]) => `<button data-map="${key}" aria-label="${label}">${icon(i)}</button>`)
         .join("")}</div>
       <div class="race-scale"></div>
-      <canvas class="race-chart" aria-label="Altitude selon la distance"></canvas>
+      <canvas class="race-chart" ${valley ? "hidden" : ""} aria-label="Altitude selon la distance"></canvas>
       <small>© IGN / CNIG · Copernicus · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></small>
-    </div>` : ""}
-  </main>`;
+    </div>`;
 }
 
 export async function mountHome(mobile, loadViewer) {
@@ -267,6 +277,21 @@ export async function mountHome(mobile, loadViewer) {
     if (viewer) {
       root.replaceChildren();
       await loadViewer();
+      if (hash === "#vallee" && current === revision) {
+        window.pyren3dWelcome?.(false);
+        // WASM starts loading the terrain asynchronously. Leave normal viewer
+        // navigation (especially a race launch via #explorer) untouched.
+        const join = () => {
+          if (current !== revision || location.hash !== hash) return;
+          const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "join-valley" })));
+          if (result.error) location.replace("#explorer");
+        };
+        if (window.pyren3dCourse) join();
+        else {
+          window.addEventListener("pyren3d-world-ready", join, { once: true });
+          destroy = () => window.removeEventListener("pyren3d-world-ready", join);
+        }
+      }
       if (location.hash === "#joueurs" && current === revision) {
         const online = document.getElementById("mp-toggle");
         const open = () => {
@@ -283,6 +308,18 @@ export async function mountHome(mobile, loadViewer) {
       return;
     }
     if (document.pointerLockElement) document.exitPointerLock();
+    if (page === "vallee") {
+      // The touch client has no 3D controls. Show the free atlas without a route.
+      root.className = "hm-valley";
+      root.innerHTML = navigation("accueil") + `<main>
+        <h1>La vallée</h1><p>Explore les sentiers sur la carte. Le mode Découverte en 3D est disponible sur ordinateur.</p>
+        ${reliefMap(true)}</main>`;
+      root.scrollTop = 0;
+      map = courseMap(root, null, { atlas: true });
+      map.set([], [], null, grid);
+      destroy = () => map.destroy();
+      return;
+    }
     if (page === "competition") {
       root.className = "hm-race";
       root.innerHTML = navigation(page) + '<main class="aneto"></main><div role="status"></div>';

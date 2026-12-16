@@ -1138,6 +1138,14 @@ impl App {
             self.presented = true;
             if let Some(window) = web_sys::window() {
                 let _ = js_sys::Reflect::set(&window, &"__pyren3dReady".into(), &JsValue::TRUE);
+                // The home screen can now enter the valley. Dispatch after the
+                // frame releases its mutable borrow of the game.
+                let ready_window = window.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    if let Ok(event) = web_sys::Event::new("pyren3d-world-ready") {
+                        let _ = ready_window.dispatch_event(&event);
+                    }
+                });
                 // Optional swim start at the Boums du Port, facing the refuge.
                 if window.location().hash().as_deref() == Ok("#nage")
                     && self.mode == CameraMode::Flight
