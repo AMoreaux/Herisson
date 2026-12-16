@@ -71,15 +71,17 @@ def activity(samples, start, elapsed, ascent):
     indices = np.searchsorted(edges[1:-1], d)
     classes = np.where(slopes >= .05, 0, np.where(slopes <= -.05, 2, 1))
     by_grade = np.bincount(classes[indices], weights=weights, minlength=3)
+    halves = [np.bincount(classes[indices], weights=weights * mask, minlength=3).tolist()
+              for mask in (d < dist/2, d >= dist/2)]
     density = ascent * 1000 / dist
     terrain = 1. if density < 15 else 1.1 if density < 60 else 1.25
     return dict(start=start, km=dist/1000, ascent=ascent, density=density, altitude=float(np.mean(z)),
                 points=np.column_stack([edges, z]).tolist(), terrain=terrain,
-                seconds=seconds, elapsed=elapsed, hr=mean_hr, by_grade=by_grade.tolist())
+                seconds=seconds, elapsed=elapsed, hr=mean_hr, halves=halves, by_grade=by_grade.tolist())
 
 
-def simulate(binary, profile, route, levels):
-    payload = dict(profile=profile, points=route["points"], terrain=route["terrain"], intensities=levels)
+def simulate(binary, profile, route, levels, personal=None):
+    payload = dict(profile=profile, personal=personal or {}, points=route["points"], terrain=route["terrain"], intensities=levels)
     execution = subprocess.run([binary], input=json.dumps(payload, allow_nan=False)+"\n",
                                capture_output=True, text=True, check=True)
     return dict(zip(levels, json.loads(execution.stdout), strict=True))
@@ -98,6 +100,37 @@ def forecast(training, route):
     return int(median(a["level"] for a in near)), [a["id"] for a in near]
 
 
+def residuals(run):
+    model = run["grid"][run["level"]]
+    result = {}
+    if run["hr"] is not None and "hr" in model:
+        result["hr"] = run["hr"] - model["hr"]
+    for index, key in [(0, "climb"), (2, "descent")]:
+        if run["by_grade"] and run["by_grade"][index] >= 300:
+            result[key] = model["by_grade"][index] / run["by_grade"][index] - 1
+    # Compare like grades, never the first climb to the last descent.
+    if run["seconds"] >= 5400 and "halves" in model:
+        early, late = run["halves"]
+        a, b = model["halves"]
+        ratios = [(b[i]/late[i]) / (a[i]/early[i]) - 1 for i in range(3)
+                  if min(early[i], late[i]) >= 600 and a[i] > 0]
+        if ratios:
+            result["late"] = median(ratios)
+    return result
+
+
+def adjustments(training, hills):
+    pool = [r["residuals"] for r in training if (r["density"] >= 15) == hills]
+    output = {}
+    for key, limit in dict(climb=.20, descent=.32, hr=15, late=.10).items():
+        values = [r[key] for r in pool if key in r]
+        n = len(values)
+        if n >= 3:
+            delta = median(values) * n / (n + 2)
+            output[key] = round(max(-limit, min(limit, delta)), 4)
+    return output
+
+
 def calibrate(routes, profile, binary):
     if len(routes) < 7:
         raise ValueError("At least seven distinct runs required")
@@ -110,15 +143,20 @@ def calibrate(routes, profile, binary):
     def fit(r):
         r["grid"] = simulate(binary, profile, r, list(range(25, 86, 2)))
         r["level"] = min(r["grid"], key=lambda i: abs(math.log(r["grid"][i]["seconds"]/r["seconds"])))
+        r["residuals"] = residuals(r)
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(fit, train))
     def predict(r):
         prior = r["id"] <= len(train)
         # Exclude the current run from the secondary cross-validation.
-        level, neighbours = forecast([a for a in train if a is not r], r)
+        others = [a for a in train if a is not r]
+        level, neighbours = forecast(others, r)
+        factors = adjustments(others, r["density"] >= 15)
+        corrected = simulate(binary, profile, r, [level], factors)[level]
         grid = r["grid"] if prior else simulate(binary, profile, r, sorted({65, level}))
         summary = {k:r[k] for k in ("id","km","ascent","density","altitude","terrain","seconds","elapsed","hr","by_grade")}
         return dict(**summary, test=not prior, intensity=level, neighbours=neighbours,
+                    residuals=r.get("residuals"), factors=factors, v3=corrected,
                     fitted=r.get("level"), baseline=grid[65], personal=grid[level])
     return [predict(r) for r in routes]
 
@@ -126,7 +164,10 @@ def calibrate(routes, profile, binary):
 def export_profile(rows):
     # The protected test set is never included in the exported settings.
     # No identifiers, timestamps, HR, coordinates or raw measurements.
-    return {"format": "pyrenees-intensity-1", "routes": [
+    train = [r for r in rows if not r["test"]]
+    return {"format": "pyrenees-intensity-1",
+            "adjustments": {"flat": adjustments(train, False), "hills": adjustments(train, True)},
+            "routes": [
         [round(r["km"], 3), round(r["ascent"]), round(r["altitude"]), r["fitted"]]
         for r in rows if not r["test"]
     ]}

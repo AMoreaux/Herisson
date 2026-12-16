@@ -134,6 +134,43 @@ export function lapSummary(data) {
   return summary;
 }
 
+// One representative lap per grade and outing. Only rounded measurements
+// leave this function, never the source identifiers, dates or coordinates.
+export function observation(data) {
+  const laps = data?.lapGroups?.find((g) => Array.isArray(g.laps) && g.laps.length)?.laps || [];
+  const bins = { climb: [], descent: [], flat: [] };
+  let elapsed = 0;
+  for (const lap of laps) {
+    if (!between(lap.time, 1, 7200)) continue;
+    elapsed += lap.time;
+    if (lap.time < 180 || !between(lap.distance, 20000, 1000000) ||
+        !between(lap.avgHr, 70, 220) || !between(lap.elevGain, 0, 3000) ||
+        !between(lap.totalDescent, 0, 3000)) continue;
+    const metres = lap.distance / 100;
+    const speed = metres / lap.time;
+    const grade = (lap.elevGain - lap.totalDescent) / metres;
+    if (!between(speed, 0.4, 7) || Math.abs(grade) > 0.4 ||
+        (lap.avgPace > 0 && Math.abs(lap.avgPace * speed / 1000 - 1) > 0.1) ||
+        Math.min(lap.elevGain, lap.totalDescent) / metres > 0.015) continue;
+    const key = grade >= 0.05 ? "climb" : grade <= -0.05 ? "descent" : Math.abs(grade) <= 0.01 ? "flat" : null;
+    if (key) bins[key].push({ grade: +grade.toFixed(3), speed: +speed.toFixed(2), hr: Math.round(lap.avgHr), elapsed });
+  }
+  const result = {};
+  const sample = (key, values) => {
+    if (!values.length) return;
+    const middle = median(values.map((v) => v.speed));
+    const { grade, speed, hr } = values.reduce((a, b) =>
+      Math.abs(a.speed - middle) <= Math.abs(b.speed - middle) ? a : b);
+    result[key] = { grade, speed, hr };
+  };
+  for (const [key, values] of Object.entries(bins)) sample(key, values);
+  if (elapsed >= 5400) {
+    sample("early", bins.flat.filter((v) => v.elapsed <= elapsed / 3));
+    sample("late", bins.flat.filter((v) => v.elapsed >= elapsed * 2 / 3));
+  }
+  return result;
+}
+
 export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
   const rows = [];
   const add = (key, label, value, unit, why, estimate = false) =>
@@ -249,7 +286,7 @@ export async function collect(read, signal, status, now = new Date()) {
     ...runs.filter((r) => r.sportType === 102),
     ...runs.filter((r) => r.sportType === 100),
   ].slice(0, 6);
-  const laps = [];
+  const laps = [], observations = [];
   for (let i = 0; i < sample.length; i += 2) {
     status("Analyse des tours · " + (i + 1) + " sur " + sample.length);
     const batch = await Promise.all(
@@ -257,12 +294,17 @@ export async function collect(read, signal, status, now = new Date()) {
         .slice(i, i + 2)
         .map(({ labelId, sportType }) => optional("queryActivityLapData", { labelId, sportType })),
     );
-    for (const entry of batch) if (entry) laps.push(lapSummary(entry));
+    for (const entry of batch) {
+      if (!entry) continue;
+      laps.push(lapSummary(entry));
+      const sample = observation(entry);
+      if (Object.keys(sample).length) observations.push(sample);
+    }
   }
   const rows = suggestions({ user, fitness, rest, runs, laps });
   if (!rows.length)
     throw new CorosError(
       "Aucune valeur compatible avec la fiche. Vérifiez la synchronisation de votre montre dans COROS.",
     );
-  return { rows, failed, count: runs.length };
+  return { rows, failed, count: runs.length, observations: failed ? [] : observations };
 }

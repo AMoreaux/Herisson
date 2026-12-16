@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   records,
   lapSummary,
+  observation,
   suggestions,
   collect,
   reader,
@@ -156,4 +157,16 @@ test("saved choices, unchecked values and edits take precedence over COROS defau
   const strava = { key: "climb", estimate: true };
   selectActivityRow(strava, "3", "strava", null);
   assert.equal(strava.selected, false);
+});
+
+test("one rounded observation per grade, no location or identifier", () => {
+  const l = { ...lap, time: 400, distance: 100000, avgPace: 400, labelId: id, lat: 1 };
+  const entry = { lapGroups: [{ laps: [l, l, { ...l, distance: 1000 },
+    { ...l, time: 800, avgPace: 800, totalDescent: 156 },
+    { ...l, elevGain: 0, totalDescent: 110 }] }] };
+  assert.deepEqual(observation(entry), {
+    climb: { grade: 0.15, speed: 2.5, hr: 151 },
+    descent: { grade: -0.11, speed: 2.5, hr: 151 },
+  });
+  assert.deepEqual(observation(lapData), {});
 });

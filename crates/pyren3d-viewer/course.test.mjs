@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { totals, matches, steepMismatch } from "./course.js";
+import { totals, matches, steepMismatch, courseAdjustments } from "./course.js";
 import { distances } from "./course-map.js";
 
 test("steep routes check both tools and preserve unrestricted personal gear", () => {
@@ -62,4 +62,10 @@ test("local intensity profile uses five nearest routes and rejects unrelated ter
   for (const bad of [null, [], [12,640,1300,200], [12,640,null,41], [12,640,1300,"45"]])
     assert.throws(() => intensityHistory({format:"pyrenees-intensity-1",routes:[...routes,bad]}));
   assert.throws(() => intensityHistory({routes}));
+});
+
+test("old profiles are neutral and adjustments are limited to known numeric values", () => {
+  assert.deepEqual(courseAdjustments(), {});
+  assert.deepEqual(courseAdjustments({ hr: 18, late: -0.02, climb: "0.1", other: 2, descent: -0.25 }),
+    { late: -0.02, descent: -0.25 });
 });

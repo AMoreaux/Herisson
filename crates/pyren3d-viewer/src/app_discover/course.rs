@@ -5,6 +5,7 @@ use pyren3d_terrain::{
     catalogue::Catalogue,
     fantome::generate::GhostRun,
     physio::{
+        calibration::{from_laps, Personal},
         materiel::{parse_mass_kg, Item, MaterielSac},
         sac::Sac,
     },
@@ -20,6 +21,11 @@ use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
 
 mod hud;
+fn personal(v: &Value) -> Personal {
+    serde_json::from_value::<Personal>(v["personal"].clone())
+        .unwrap_or_default()
+        .bounded()
+}
 fn intensity(v: &Value, fallback: u8) -> u8 {
     v["intensity"]
         .as_u64()
@@ -113,6 +119,12 @@ impl App {
         }
         if !self.discover.planning {
             return Err("Ouvrez la préparation de course.");
+        }
+        if action == "calibrate" {
+            let profile = crate::profil::active_profile().ok_or("Complète ton profil.")?;
+            let observations: Vec<_> = serde_json::from_value(v["observations"].clone())
+                .map_err(|_| "Tours invalides.")?;
+            return Ok(json!(from_laps(&profile, &observations)));
         }
         if action == "forecast-next" {
             return self.forecast_step(None);
@@ -278,6 +290,7 @@ impl App {
                 .discover_profile_at(index)
                 .ok_or("Relief en cours de chargement.")?;
             let mut rt = realiste_for_with(&profile, &bag, &gear);
+            rt.personal = personal(v);
             rt.control.set_intensity(intensity(v, 65));
             let (sunset_unix_s, start_unix_s) = self.sortie_sun();
             let setup = Setup {
@@ -327,6 +340,7 @@ impl App {
             Gestion::Auto
         };
         if let Some(run) = self.trail_run_mut() {
+            run.rt.personal = personal(v);
             run.rt.control.set_intensity(intensity(v, 65));
             run.trace.forecast_s = v["forecastSeconds"]
                 .as_u64()

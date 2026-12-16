@@ -1128,6 +1128,7 @@ export function effortMarkup(d) {
     [d.limit || (d.capped ? "Limite du terrain" : "Plafond d’effort"), d.cap],
     ["Dérive cardiaque", d.drift],
     ["Chaleur", d.heat],
+    ["Réglage personnel", d.personal],
     [d.swimming ? "Variation d’effort" : "Changement de pente", d.transition],
     ["Réponse du cœur", d.lag],
   ];
