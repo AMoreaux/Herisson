@@ -1,6 +1,7 @@
 //! Deterministic race worker. Only the server supplies elapsed time and ordered
 //! decisions. A cache miss (including a restart) replays the same one-second steps.
 use pyren3d_terrain::{
+    catalogue::Catalogue,
     physio::{
         aptitudes::from_level,
         hydratation::Contenant,
@@ -70,6 +71,9 @@ enum Kind {
     Eat,
     Bar,
     Puree,
+    Portion,
+    InsulatedOn,
+    InsulatedOff,
     FleeceOn,
     FleeceOff,
     GlovesOn,
@@ -86,6 +90,8 @@ enum Kind {
 struct Scheduled {
     m: u32,
     kind: Kind,
+    #[serde(default)]
+    index: usize,
 }
 
 #[derive(Deserialize, PartialEq, Clone)]
@@ -95,7 +101,16 @@ struct Timeline {
 }
 
 #[derive(Deserialize, PartialEq, Clone)]
+struct Pick {
+    id: String,
+    qty: u32,
+}
+
+#[derive(Deserialize, PartialEq, Clone)]
 struct Plan {
+    kit: Option<Vec<Pick>>,
+    #[serde(default)]
+    insulated: bool,
     timeline: Option<Timeline>,
     flasks: u32,
     gels: u32,
@@ -126,10 +141,20 @@ struct Plan {
     drink: Option<u32>,
     layers: Option<bool>,
 }
+fn catalogue() -> &'static Catalogue {
+    static CATALOGUE: std::sync::OnceLock<Catalogue> = std::sync::OnceLock::new();
+    CATALOGUE.get_or_init(|| {
+        Catalogue::parse(include_str!(
+            "../../../pyren3d-viewer/donnees/catalogue-equipements.v1.json"
+        ))
+        .expect("bundled catalogue")
+    })
+}
+
 impl Plan {
     // Indices follow the compact list in bag(), after the two base garments.
     fn layer(&self, slot: usize) -> Option<usize> {
-        let packed = [self.jacket, self.fleece, self.gloves];
+        let packed = [self.jacket, self.fleece, self.gloves, self.insulated];
         packed[slot].then(|| 2 + packed[..slot].iter().filter(|v| **v).count())
     }
     fn worn(&self, s: &Sortie, slot: usize) -> bool {
@@ -137,7 +162,7 @@ impl Plan {
             .and_then(|i| s.rt.thermal.as_ref()?.layers.get(i))
             .is_some_and(|l| l.worn)
     }
-    fn bag(&self) -> Sac {
+    fn bag(&self, gear: &mut MaterielSac) -> Sac {
         let layer = |nom: &str, type_couche, masse_g, worn: bool| Couche {
             nom: nom.into(),
             type_couche,
@@ -162,6 +187,40 @@ impl Plan {
             let mut gloves = layer("Gants", TypeCouche::Autre, 50., false);
             gloves.clo = Some(0.05);
             vetements.push(gloves);
+        }
+        if let Some(kit) = &self.kit {
+            let cat = catalogue();
+            let rev = &cat.revision;
+            let mut bag = Sac::default();
+            // The first three slots keep their legacy positions. Insulation is last.
+            let mut insulation = None;
+            for pick in kit {
+                let Some(a) = cat.get(&pick.id) else { continue };
+                if let Some(mut food) = a.to_article(rev) {
+                    food.quantite = pick.qty;
+                    bag.articles.push(food);
+                } else if let Some(mut water) = a.to_contenant(rev) {
+                    water.quantite = pick.qty;
+                    bag.contenants.push(water);
+                } else if let Some((item, row)) = a.to_item_sac(rev) {
+                    *gear.get_mut(item) = row;
+                } else if let (Some(mut garment), Some(info)) = (a.to_couche(rev), &a.vetement) {
+                    garment.portee_au_depart = info.couche == "base";
+                    match info.couche.as_str() {
+                        "base" => vetements[0] = garment,
+                        "isolante" => insulation = Some(garment),
+                        other => {
+                            let slot = usize::from(other == "intermediaire");
+                            if let Some(i) = self.layer(slot) {
+                                vetements[i] = garment;
+                            }
+                        }
+                    }
+                }
+            }
+            vetements.extend(insulation);
+            bag.vetements = vetements;
+            return bag;
         }
         let food = |name: &str, qty, grams, carbs| Article {
             nom: name.into(),
@@ -238,7 +297,7 @@ struct Runner {
     final_km: f64,
     next_effort: usize,
     next_event: usize,
-    pending_layers: [Option<bool>; 3],
+    pending_layers: [Option<bool>; 4],
     lamp: bool,
     cup: bool,
     banana: bool,
@@ -263,7 +322,7 @@ impl Runner {
         let plan = &entry.plan;
         let mut gear = MaterielSac::default();
         gear.batons.emporte = plan.poles;
-        let rt = realiste_for_with(&profile, &plan.bag(), &gear);
+        let rt = realiste_for_with(&profile, &plan.bag(&mut gear), &gear);
         let id = match entry.weather.as_deref() {
             Some("heat") => ScenarioId::Chaud,
             _ => ScenarioId::BeauFroid,
@@ -287,14 +346,16 @@ impl Runner {
         };
         let mut run = Sortie::new(rt, Some(route.clone()), setup);
         run.lamp_kg = if plan.lamp { 0.09 } else { 0. };
-        for (item, form) in run
-            .rt
-            .fuel
-            .stock
-            .iter_mut()
-            .zip([Form::Gel, Form::Solid, Form::Puree])
-        {
-            item.portion.form = form;
+        if plan.kit.is_none() {
+            for (item, form) in
+                run.rt
+                    .fuel
+                    .stock
+                    .iter_mut()
+                    .zip([Form::Gel, Form::Solid, Form::Puree])
+            {
+                item.portion.form = form;
+            }
         }
         run.drink_interval_s = plan.drink.map(|n| n * 60);
         run.manual_layers = plan.layers == Some(false);
@@ -328,7 +389,7 @@ impl Runner {
             final_km: route.pts.last().unwrap().d - 1000.,
             next_effort: 0,
             next_event: 0,
-            pending_layers: [None; 3],
+            pending_layers: [None; 4],
             lamp: false,
             missed: 0,
             stop: 0,
@@ -354,6 +415,10 @@ impl Runner {
             self.next_event += 1;
             match e.kind {
                 Kind::Drink => self.missed += usize::from(s.drink_sip().is_err()),
+                Kind::Portion => self.missed += usize::from(s.eat_by_hand(e.index).is_err()),
+                Kind::InsulatedOn | Kind::InsulatedOff => {
+                    self.pending_layers[3] = Some(e.kind == Kind::InsulatedOn)
+                }
                 Kind::Eat => self.missed += usize::from(s.eat_by_hand(0).is_err()),
                 Kind::Bar => self.missed += usize::from(s.eat_by_hand(1).is_err()),
                 Kind::Puree => self.missed += usize::from(s.eat_by_hand(2).is_err()),
@@ -471,6 +536,9 @@ impl Runner {
             "drink" => {
                 s.drink_by_hand(0.1)?;
             }
+            "portion" => {
+                s.eat_by_hand(d.value as usize)?;
+            }
             "eat" => {
                 s.eat_by_hand(0)?;
             }
@@ -481,10 +549,11 @@ impl Runner {
                 s.eat_by_hand(2)?;
             }
             "lamp" if self.entry.plan.lamp => self.lamp = !self.lamp,
-            "jacket" | "fleece" | "gloves" => {
+            "jacket" | "fleece" | "gloves" | "insulated" => {
                 let slot = match d.action.as_str() {
                     "jacket" => 0,
                     "fleece" => 1,
+                    "insulated" => 3,
                     _ => 2,
                 };
                 let i = self
@@ -532,7 +601,7 @@ impl Runner {
             s.setup.weather.at(s.clock_s as f64, altitude)
         };
         let weather = conditions.map(|w| json!({"temp":w.t_c.round(),"wind":(w.wind_mps*3.6).round(),"rain":w.precipitating}));
-        json!({"trace":trace,"weather":weather,
+        let mut result = json!({"trace":trace,"weather":weather,
             "bpm":last.map_or(0.,|p|p.hr.round()),"zone":last.map_or(0,|p|p.zone),
             "reserve":(100.*s.rt.state.souffle).round(),
             "deficit":(h.deficit()*1000.).round()/10.,
@@ -547,8 +616,16 @@ impl Runner {
             "wearing":self.entry.plan.worn(s,0), "fleece":self.entry.plan.worn(s,1), "gloves":self.entry.plan.worn(s,2),
             "lamp":self.lamp,"dark":self.dark(),
             "cup":self.cup, "banana":self.banana, "rest":self.rest,
-            "gels":fuel.stock[0].left, "bars":fuel.stock[1].left, "purees":fuel.stock[2].left,
-            "standing":s.rt.standing_still(), "error":self.error})
+            "insulated":self.entry.plan.worn(s,3),
+            "standing":s.rt.standing_still(), "error":self.error});
+        if self.entry.plan.kit.is_some() {
+            result["portions"] = json!(fuel.stock.iter().map(|a| a.left).collect::<Vec<_>>());
+        } else {
+            for (key, stock) in ["gels", "bars", "purees"].iter().zip(&fuel.stock) {
+                result[*key] = json!(stock.left);
+            }
+        }
+        result
     }
 }
 
@@ -598,6 +675,36 @@ fn main() {
                 println!("{}", cache.answer(route, req));
             }
             Err(_) => println!("null"),
+        }
+    }
+}
+
+#[test]
+fn every_catalogue_choice_reaches_the_race_engine() {
+    let cat = catalogue();
+    assert_eq!(cat.ignored, 0);
+    for a in &cat.articles {
+        let layer = a.vetement.as_ref().map(|v| v.couche.as_str());
+        let plan:Plan=serde_json::from_value(json!({
+            "kit":[{"id":a.id,"qty":1}], "flasks":1,"gels":0, "fuel":0, "climb":60, "descent":60,
+            "refill":false,"poles":false, "jacket":layer==Some("externe"),"fleece":layer==Some("intermediaire"),
+            "insulated":layer==Some("isolante")
+        })).unwrap();
+        let mut gear = MaterielSac::default();
+        let bag = plan.bag(&mut gear);
+        if let Some(food) = a.to_article(&cat.revision) {
+            assert_eq!(bag.articles, vec![food]);
+        } else if let Some(bottle) = a.to_contenant(&cat.revision) {
+            assert_eq!(bag.contenants, vec![bottle]);
+        } else if let Some((item, row)) = a.to_item_sac(&cat.revision) {
+            assert_eq!(gear.get(item), &row);
+        } else {
+            let mut garment = a.to_couche(&cat.revision).unwrap();
+            garment.portee_au_depart = layer == Some("base");
+            assert_eq!(
+                bag.vetements[if garment.portee_au_depart { 0 } else { 2 }],
+                garment
+            );
         }
     }
 }

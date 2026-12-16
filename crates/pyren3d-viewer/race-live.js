@@ -1,4 +1,14 @@
-import { actions, courses, courseStats, equipment, foods, inventory } from "./race-catalog.js";
+import {
+  actions,
+  courses,
+  courseStats,
+  equipment,
+  foods,
+  inventory,
+  waterCapacity,
+  portionIds,
+  quantity,
+} from "./race-catalog.js";
 import { phoneButton } from "./race-phone.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
@@ -109,7 +119,7 @@ function vitals(q, r, clock) {
   q("[data-vitals]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
- <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", s.water / (r.me.plan.flasks * 5))}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
+ <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", s.water / (waterCapacity(r.me.plan) / 100))}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
  <div class="tv-heart">${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.summit ? "Descente" : "Montée"}</div>
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
@@ -126,10 +136,13 @@ function vitals(q, r, clock) {
   const short = [];
   const drinks = pending.filter((e) => e.kind === "drink");
   if (inventory(drinks, { ...p, refill: s.refill && !s.aid }, course, s.water).issue) short.push("eau");
+  const ids = portionIds(p.kit ?? []);
   for (const [kind, food] of Object.entries(foods)) {
     const b = q("[data-race-act=" + kind + "]");
-    const count = s[food.key] ?? (kind === "eat" ? s.food : 0);
-    b.hidden = !p[food.key];
+    const count = food.id
+      ? (s.portions?.[ids.indexOf(food.id)] ?? 0)
+      : (s[food.key] ?? (kind === "eat" ? s.food : 0));
+    b.hidden = !quantity(p, food);
     b.disabled = !count;
     b.textContent = food.title + " (" + count + ")";
     if (pending.filter((e) => e.kind === kind).length > count) short.push(food.label.toLowerCase());

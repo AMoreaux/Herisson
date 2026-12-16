@@ -4,6 +4,10 @@ import {
   conditions,
   scheduleIssue,
   foods,
+  genericFoods,
+  kitFields,
+  quantity,
+  kitIssue,
   equipment,
   packed,
   inventory,
@@ -19,6 +23,7 @@ export function makeTimeline(sectors, plan, course) {
   const saved = plan?.timeline;
   const validPace = (n) => Number.isInteger(n) && n >= 30 && n <= 95;
   const sameRoute =
+    (!plan?.kit || !kitIssue(plan.kit)) &&
     saved?.efforts?.length === sectors.length &&
     sectors.every(({ start }, i) => saved.efforts[i]?.m === start && validPace(saved.efforts[i].pace)) &&
     !scheduleIssue(saved.events, plan, course);
@@ -59,11 +64,12 @@ const shapes = {
     "M6 13V6a2 2 0 0 1 3 0v5-8a2 2 0 0 1 3 0v8-7a2 2 0 0 1 3 0v7-4a2 2 0 0 1 3 0v8l-3 6H9l-6-8a2 2 0 0 1 3 0Z",
   lamp: "M2 9h5m10 0h5M2 15h5m10 0h5M12 6a6 6 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0",
 };
+const shape = (kind) => foods[kind]?.icon ?? (kind.startsWith("insulated") ? "jacket" : gearKey(kind));
 const symbol = (kind) =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${shapes[gearKey(kind)]}"/></svg>`;
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${shapes[shape(kind)]}"/></svg>`;
 const pinRow = (kind) =>
   ({ drink: 88, eat: 70, bar: 52, puree: 34, poles: 16, jacket: 34, fleece: 52, lamp: 70, gloves: 88 })[
-    gearKey(kind)
+    shape(kind)
   ];
 
 export function mountTimeline(form, race, route, saved, board) {
@@ -206,9 +212,16 @@ export function mountTimeline(form, race, route, saved, board) {
   }
 
   function bag() {
+    if (f.kit)
+      return {
+        ...kitFields(JSON.parse(f.kit.value)),
+        refill: f.refill.checked,
+        lamp: f.lamp.checked,
+        gloves: f.gloves.checked,
+      };
     const b = { flasks: +f.flasks.value, refill: f.refill.checked };
-    for (const { key } of Object.values(foods)) b[key] = +f[key].value;
-    for (const key of Object.keys(equipment)) b[key] = f[key].checked;
+    for (const { key } of Object.values(genericFoods)) b[key] = +f[key].value;
+    for (const key of Object.keys(equipment)) b[key] = !!f[key]?.checked;
     return b;
   }
   function validate() {
@@ -222,8 +235,8 @@ export function mountTimeline(form, race, route, saved, board) {
     const { counts, water, capacity, issue } = inventory(events, kit, course);
     const [before, after] = water;
     const row = (name, n, total) =>
-      `<div><span>${name}</span><b>${n} / ${total}${name.startsWith("Eau") ? " ml" : ""}</b><i style="--amount:${(100 * n) / total}%"></i></div>`;
-    const items = Object.entries(foods).filter(([, food]) => kit[food.key]);
+      `<div><span>${name}</span><b>${n} / ${total}${name.startsWith("Eau") ? " ml" : ""}</b><i style="--amount:${(100 * n) / (total || 1)}%"></i></div>`;
+    const items = Object.entries(foods).filter(([, food]) => quantity(kit, food));
     const gear = Object.entries(equipment)
       .filter(([k]) => kit[k])
       .map(([, g]) => g.label)
@@ -232,7 +245,7 @@ export function mountTimeline(form, race, route, saved, board) {
       issue
         ? `<p>${issue}</p>`
         : `<div class="tl-budget">${kit.refill ? row("Eau avant", before, capacity) + row("Eau après", after, capacity) : row("Eau", before + after, capacity)}
-    ${items.map(([k, food]) => row(food.label, counts[k], kit[food.key])).join("")}</div>`
+    ${items.map(([k, food]) => row(food.label, counts[k] ?? 0, quantity(kit, food))).join("")}</div>`
     }
     ${gear ? `<small>${gear}</small>` : ""}`;
     const policies = [];
@@ -268,7 +281,7 @@ export function mountTimeline(form, race, route, saved, board) {
     q("[data-pins]").innerHTML = events
       .map(
         (e, i) =>
-          `<button type="button" data-pin="${i}" data-type="${e.kind}" title="${actions[e.kind]} · ${km(e.m)}" aria-label="${actions[e.kind]} à ${km(e.m)}" style="left:clamp(12px,${pct(e.m)},100% - 12px);top:${placeRow(e)}%">${symbol(e.kind)}</button>`,
+          `<button type="button" data-pin="${i}" data-type="${shape(e.kind)}" title="${actions[e.kind]} · ${km(e.m)}" aria-label="${actions[e.kind]} à ${km(e.m)}" style="left:clamp(12px,${pct(e.m)},100% - 12px);top:${placeRow(e)}%">${symbol(e.kind)}</button>`,
       )
       .join("");
     const rows = [];
@@ -307,10 +320,10 @@ export function mountTimeline(form, race, route, saved, board) {
           if (sector !== undefined)
             return `<button type="button" data-jump="${sector}">${distance}Secteur ${sector + 1}<b data-pace-label="${sector}">${pace} %</b></button>`;
           if (aid)
-            return `<div class="tl-stop">${distance}<label class="an-check"><input type="checkbox" data-refill>Plein d’eau · 20 s par flasque</label></div>
+            return `<div class="tl-stop">${distance}<label class="an-check"><input type="checkbox" data-refill>Plein d’eau · 20 s par contenant</label></div>
           <button type="button" data-ravito data-stop hidden></button>`;
           const label = actions[kind];
-          return `<div class="tl-item"><button type="button" data-type="${kind}" data-edit="${index}" aria-label="Déplacer · ${label} à ${km(m)}">${distance}${label}</button><button type="button" data-delete="${index}" aria-label="Supprimer · ${label} à ${km(m)}">×</button></div>`;
+          return `<div class="tl-item"><button type="button" data-type="${shape(kind)}" data-edit="${index}" aria-label="Déplacer · ${label} à ${km(m)}">${distance}${label}</button><button type="button" data-delete="${index}" aria-label="Supprimer · ${label} à ${km(m)}">×</button></div>`;
         })
         .join("") + `<div class="tl-end"><span>${km(course.m)}</span>Arrivée</div>`;
     q("[data-refill]").oninput = (e) => {
@@ -326,9 +339,10 @@ export function mountTimeline(form, race, route, saved, board) {
         .map(([kind, label]) => `<button type="button" data-add="${kind}">${symbol(kind)} ${label}</button>`)
         .join("") + '<button type="button" data-ravito>Ravito ↗</button>';
     actionChoices();
-    f.fuel.disabled = !Object.values(foods).some((food) => kit[food.key]);
+    f.fuel.disabled = !Object.values(foods).some((food) => quantity(kit, food));
     f.layers.disabled =
-      !(kit.jacket || kit.fleece || kit.gloves) || events.some((e) => /^(jacket|fleece|gloves)/.test(e.kind));
+      !(kit.insulated || kit.jacket || kit.fleece || kit.gloves) ||
+      events.some((e) => /^(jacket|fleece|gloves|insulated)/.test(e.kind));
     for (const field of [f.fuel, f.layers]) field.closest("label").hidden = field.disabled;
     summary();
   }

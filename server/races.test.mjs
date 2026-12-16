@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { courses } from "../crates/pyren3d-viewer/race-catalog.js";
+import { sectors } from "./sectors.mjs";
+import {
+  courses,
+  products,
+  kitFields,
+  kitIssue,
+  suppliesOf,
+  waterCapacity,
+  inventory,
+} from "../crates/pyren3d-viewer/race-catalog.js";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";
@@ -319,4 +328,93 @@ test("the pre-race briefing agrees with the frozen metre profiles and map", () =
     assert.equal(Math.round(rows[course.summit][0] / 100), course.peakAlt);
     assert.equal(Math.round(rows[course.aid][0] / 100), course.aidAlt);
   }
+});
+
+const pick = (id, qty = 1) => ({ id, qty });
+const flask = pick("salomon-soft-flask-250-28");
+test("all catalogue variants are packable, with full water, exact mass and carbohydrate values", () => {
+  assert.equal(products.length, 64);
+  for (const a of products) {
+    const kit = [pick(a.id)];
+    assert.equal(kitIssue(kit, false), "", a.id);
+    const bag = kitFields(kit);
+    const water = a.hydratation?.volume_ml ?? 0;
+    assert.equal(waterCapacity(bag), water);
+    assert.deepEqual(
+      suppliesOf(bag),
+      { grams: a.masse_g + water, carbs: a.alimentation?.glucides_g ?? 0 },
+      a.id,
+    );
+  }
+  const bag = kitFields([flask, pick("salomon-soft-flask-500-42")]);
+  const events = [1, 2, 3, 4, 5, 6].map((m) => ({ m, kind: "drink" }));
+  assert.deepEqual(inventory(events.slice(0, 2), bag, courses.aneto).water, [250, 0]);
+  assert.deepEqual(inventory(events, bag, courses.aneto).water, [750, 0]);
+  assert.deepEqual(inventory(events.slice(0, 2), bag, courses.aneto, 200).water, [200, 0]);
+});
+
+test("race bags reject invalid IDs, duplicates, incompatible layers, excess quantities and missing stock", async (t) => {
+  const { send } = await race(t);
+  const save = (kit) => send("prepare", 1, { revision: 0, plan: { ...plan, kit } });
+  for (const kit of [
+    null,
+    [],
+    [flask, null],
+    [flask, flask],
+    [flask, pick("__proto__")],
+    [flask, pick("maurten-gel-100", 0.5)],
+    [flask, pick("maurten-gel-100", 15)],
+    [flask, pick("kiprun-trail-carbone-120", 2)],
+    [flask, pick("salomon-soft-flask-500-42", 4)],
+    [flask, pick("patagonia-houdini-homme"), pick("kiprun-run-900-pluie-h")],
+  ])
+    await assert.rejects(save(kit));
+  const view = await save([{ ...flask, masse_g: 1, volume_ml: 999 }]);
+  assert.deepEqual(view.me.plan.kit, [flask]);
+  assert.equal(view.me.plan.flasks, 1);
+  assert.equal(view.me.plan.gels, 0);
+  assert.equal(view.me.plan.jacket, false);
+});
+test("private stock by reference survives timed instructions, live decisions and a cold replay", async (t) => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "race-kit-"));
+  const { send, at, restart } = await race(t, "realiste", pathJoin(dir, "db"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const kit = [
+    pick("maurten-gel-160"),
+    flask,
+    pick("maurten-gel-100", 2),
+    pick("salomon-soft-flask-500-42"),
+    pick("patagonia-nano-puff-jacket-homme"),
+    pick("patagonia-r1-air-crew-homme"),
+    pick("kiprun-run-900-pluie-h"),
+  ];
+  const efforts = sectors.aneto.map(({ start }) => ({ m: start, pace: 65 }));
+  const save = (events) =>
+    send("prepare", 1, {
+      revision: 0,
+      plan: { ...plan, kit, drink: 0, fuel: 0, gloves: true, timeline: { efforts, events } },
+    });
+  const gel = { m: 0, kind: "food-maurten-gel-160" };
+  for (const kind of ["eat", "food-clif-bar-chocolate-chip", "portion", gel.kind])
+    await assert.rejects(save([gel, { m: 1, kind }]));
+  await save([gel, { m: 0, kind: "drink" }, { m: 0, kind: "insulatedOn" }, { m: 1, kind: "drink" }]);
+  await send("join", 2, { name: "Morgan", plan: { ...plan, kit: [flask] }, consent: true }, ability);
+  at(0);
+  const start = (await send("read", 1)).me.state;
+  assert.deepEqual(start.portions, [0, 2]);
+  assert.equal(start.water, 600);
+  assert.equal(start.eaten, 40);
+  assert.deepEqual((await send("read", 2)).me.state.portions, []);
+  at(90);
+  const act = (action) => send("act", 1, { action, revision: 0 });
+  for (const action of ["eat", "portion", "food-clif-bar-chocolate-chip", "food-maurten-gel-160"])
+    await assert.rejects(act(action));
+  const live = await act("food-maurten-gel-100");
+  assert.equal(live.me.state.water, 500);
+  assert.ok(live.me.state.insulated);
+  assert.equal(live.me.state.eaten, 65);
+  assert.deepEqual(live.me.state.portions, [0, 1]);
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /maurten|salomon|portions/);
+  restart();
+  assert.deepEqual(await send("read", 1), live);
 });

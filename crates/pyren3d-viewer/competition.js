@@ -1,5 +1,17 @@
+import { packMarkup, mountPack } from "./race-pack.js";
 import { mountTimeline } from "./race-timeline.js";
-import { courses, conditions, courseStats, equipment, foods, suppliesOf } from "./race-catalog.js";
+import {
+  courses,
+  conditions,
+  courseStats,
+  equipment,
+  genericFoods,
+  massLabel,
+  suppliesOf,
+  kitFields,
+  kitIssue,
+  waterCapacity,
+} from "./race-catalog.js";
 import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
@@ -46,7 +58,7 @@ const pad = (n) => String(n).padStart(2, "0");
 export const timer = (sec) =>
   [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map(pad).join(":");
 const km = (m) => (m < 1000 ? m + " m" : (m / 1000).toFixed(2).replace(".", ",") + " km");
-const mass = (p) => (suppliesOf(p).grams / 1000).toFixed(2).replace(".", ",") + " kg";
+const mass = (p) => massLabel(suppliesOf(p).grams);
 const icon = (name) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${name}"/></svg>`;
 function historyList() {
   try {
@@ -84,6 +96,7 @@ export function buildPlan(data) {
   const p = {};
   for (const [k, v] of Object.entries(initial))
     p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k) ?? 0);
+  if (data.has("kit")) Object.assign(p, kitFields(JSON.parse(data.get("kit"))));
   if (data.has("bars")) p.hybrid = true;
   return p;
 }
@@ -116,7 +129,7 @@ function organize(rematch) {
 }
 
 function supplies(p) {
-  return `${mass(p)} · ${p.flasks * 500} ml d’eau · ${suppliesOf(p).carbs} g de glucides`;
+  return `${mass(p)} · ${waterCapacity(p)} ml d’eau · ${suppliesOf(p).carbs} g de glucides`;
 }
 
 function preparation(r, rematch) {
@@ -125,25 +138,34 @@ function preparation(r, rematch) {
   const course = courses[r.route ?? "aneto"];
   const p = { ...initial };
   const saved = r.me?.plan ?? rematch?.plan;
+  const useCatalogue = !saved || saved.kit !== undefined;
   for (const [k, value] of Object.entries(initial)) {
     if (typeof saved?.[k] === typeof value && (typeof value === "boolean" || Number.isInteger(saved[k])))
       p[k] = saved[k];
   }
+  if (useCatalogue) Object.assign(p, kitFields(kitIssue(saved?.kit, false) ? [] : saved.kit));
   return `<form data-op="${edit ? "prepare" : "join"}" class="an-prep">
  <div class="an-steps"><span aria-current="step">1 · Mon sac</span><span>2 · Ma stratégie</span></div>
  <button type="button" class="an-review" data-review>${icon("map")} Revoir le tracé et la météo</button>
  <div data-bag>
  ${edit ? "" : `<label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || athleteAlias(accountId()))}" required></label>`}
  ${real ? eligibilityMarkup(true) : ""}
- <h3>Équipement</h3>
+ ${
+   useCatalogue
+     ? packMarkup(p, course)
+     : `<div data-legacy><h3>Équipement</h3>
  <div class="an-grid an-kit">${Object.entries(equipment)
+   .filter(([, g]) => g.g)
    .map(([k, g]) => checkbox(k, g.label + " · " + g.g + " g", p[k]))
    .join("")}</div>
  <p>De 20 h à 7 h, heure des Pyrénées, ton coureur marche si sa frontale est éteinte ou absente.</p>
  <h3>Eau et alimentation</h3>
- <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${Object.values(foods)
+ <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${Object.values(genericFoods)
    .map((f) => number(f.key, f.label + " · " + f.g + " g", p[f.key], 0, 14))
    .join("")}</div>
+ <button type="button" class="an-link" data-upgrade>Recomposer mon sac avec le catalogue</button>
+ <p>Tu repars d’un sac vide. Tes consignes restent à vérifier avant d’enregistrer.</p></div>`
+ }
  <p data-supplies aria-live="polite">${supplies(p)}</p>
  <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} propose de l’eau${course.banana ? " et une banane" : ""}. Tu peux aussi t’y arrêter deux minutes.</p>
  <button type="button" class="hm-primary" data-next ${real ? "disabled" : ""}>Configurer ma stratégie ${icon("arrow-right")}</button>
@@ -153,7 +175,7 @@ function preparation(r, rematch) {
  <p data-supplies>${supplies(p)}</p>
  <div data-timeline></div>
  <fieldset data-station><legend>Ravito · ${km(course.aid)}</legend>
- ${checkbox("refill", "Plein · 20 s par flasque à compléter", p.refill)}
+ ${checkbox("refill", "Plein · 20 s par contenant à compléter", p.refill)}
  ${checkbox("cup", "Boire sur place · 200 ml · 10 s", p.cup)}
  ${course.banana ? checkbox("banana", "Manger une banane · 20 g de glucides · 30 s", p.banana) : ""}
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
@@ -171,6 +193,14 @@ function preparation(r, rematch) {
 
 function stage(form, strategy) {
   if (strategy && (form.querySelector("[data-next]").disabled || !form.reportValidity())) return;
+  if (strategy && form.elements.kit) {
+    const issue = kitIssue(JSON.parse(form.elements.kit.value));
+    if (issue) {
+      form.querySelector("[data-kit-error]").textContent = issue;
+      form.querySelector("[data-open-pack]").focus();
+      return;
+    }
+  }
   form.querySelector("[data-bag]").hidden = strategy;
   form.querySelector("[data-strategy]").hidden = !strategy;
   form.querySelectorAll(".an-steps span").forEach((el, i) => {
@@ -179,7 +209,11 @@ function stage(form, strategy) {
   });
   timelines.get(form)?.refresh(strategy);
   form
-    .querySelector(strategy ? "[data-prev]" : "[data-bag] input:not(:disabled)")
+    .querySelector(
+      strategy
+        ? "[data-prev]"
+        : "[data-bag] :is(input[name=name], [data-open-pack],input[type=checkbox]):not(:disabled)",
+    )
     ?.focus({ preventScroll: true });
   form.scrollIntoView({ block: "start" });
 }
@@ -371,6 +405,19 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
         return showCourse(elements.route.value, elements.weather.value);
       }
       const prep = body.querySelector(".an-prep");
+      if (prep?.elements.kit) mountPack(prep);
+      const upgrade = prep?.querySelector("[data-upgrade]");
+      if (upgrade)
+        upgrade.onclick = () => {
+          const { lamp, gloves } = buildPlan(new FormData(prep));
+          upgrade.closest("[data-legacy]").outerHTML = packMarkup(
+            { kit: [], lamp, gloves },
+            courses[route.id],
+          );
+          mountPack(prep);
+          prep.elements.kit.dispatchEvent(new Event("input", { bubbles: true }));
+          prep.querySelector("[data-open-pack]").click();
+        };
       if (prep) timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
       const entry = body.querySelector("form[data-op=join]");
       athlete = entry && bindAthlete(entry, abort.signal);

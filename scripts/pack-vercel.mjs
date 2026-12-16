@@ -40,6 +40,8 @@ for (const file of [
   "daily-route.js",
   "competition.js",
   "race-catalog.js",
+  "race-pack.js",
+  "donnees/catalogue-equipements.v1.json",
   "race-timeline.js",
   "race-stream.js",
   "race-phone.js",
@@ -142,7 +144,7 @@ if (process.env.ANETO_CLOUD === "1") {
   for (const file of ["aneto.json", "paderna.json"]) {
     cpSync("server/" + file, join(fn, "server/" + file));
   }
-  for (const file of ["project.js", "race-catalog.js"]) {
+  for (const file of ["project.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json"]) {
     const path = "crates/pyren3d-viewer/" + file;
     cpSync(path, join(fn, path));
   }

@@ -3,6 +3,10 @@ import {
   courses,
   conditions,
   scheduleIssue,
+  kitFields,
+  kitIssue,
+  portionIds,
+  packed,
   foods,
   equipment,
 } from "../crates/pyren3d-viewer/race-catalog.js";
@@ -63,7 +67,13 @@ function darkHours(start) {
 function plan(p, route = "aneto") {
   check(p && [0, 25, 50, 60].includes(p.fuel));
   check(p.drink === undefined || [0, 10, 15, 20].includes(p.drink));
+  if (p.kit !== undefined) {
+    const issue = kitIssue(p.kit);
+    check(!issue, issue);
+    p = { ...p, ...kitFields(p.kit.map(({ id, qty }) => ({ id, qty }))) };
+  }
   const result = {
+    ...(p.kit ? { kit: p.kit, insulated: p.insulated } : {}),
     drink: p.drink ?? 15,
     layers: flag(p.layers ?? true),
     finish: p.finish == null || p.finish === 0 ? 0 : range(p.finish, 30, 95),
@@ -103,7 +113,7 @@ function plan(p, route = "aneto") {
     if (events.some((e) => e.kind === "drink")) result.drink = 0;
     if (events.some((e) => foods[e.kind])) result.fuel = 0;
   }
-  if (events.some((e) => /^(jacket|fleece|gloves)/.test(e.kind))) result.layers = false;
+  if (events.some((e) => /^(jacket|fleece|gloves|insulated)/.test(e.kind))) result.layers = false;
   return result;
 }
 function skillLevel(level) {
@@ -149,6 +159,16 @@ function register(room, body, key, verified) {
   return player;
 }
 
+// Only the internal worker uses stock indices. The journal stores stable product IDs.
+function workerPlan(plan, ids) {
+  if (!plan.kit || !plan.timeline) return plan;
+
+  const events = plan.timeline.events.map((e) =>
+    foods[e.kind]?.id ? { m: e.m, kind: "portion", index: ids.indexOf(foods[e.kind].id) } : e,
+  );
+  return { ...plan, timeline: { ...plan.timeline, events } };
+}
+
 // One request in flight per worker. The journal in SQLite is authoritative,
 // so a failed process can simply be restarted on the next request.
 function worker() {
@@ -183,13 +203,25 @@ function worker() {
   return {
     simulate({ id, plan, ability, commands, evolving, route = "aneto", weather }, elapsed, dark) {
       if (!child) start();
+      const ids = portionIds(plan.kit ?? []);
       return new Promise((resolve, reject) => {
         pending = { resolve, reject };
         child.stdin.write(
           JSON.stringify({
-            entry: { id, plan, ability, evolving, dark, route, weather, aid: courses[route].aid },
+            entry: {
+              id,
+              plan: workerPlan(plan, ids),
+              ability,
+              evolving,
+              dark,
+              route,
+              weather,
+              aid: courses[route].aid,
+            },
             elapsed,
-            commands,
+            commands: commands.map((d) =>
+              foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
+            ),
           }) + "\n",
         );
       });
@@ -437,6 +469,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           body.action !== "banana" || courses[room.route ?? "aneto"].banana,
           "Pas de banane à ce ravito.",
         );
+        if (foods[body.action]) check(packed(me.plan, body.action), "Aliment absent du sac.");
         const value =
           body.action === "pace" ? range(body.value, 30, 95) : aidAction ? range(body.value, 0, 1) : 0;
         check(!me.state, "Course terminée.");
