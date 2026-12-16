@@ -916,7 +916,7 @@
 .ca-list > div {
   padding: 9px 0;
   display: grid;
-  grid-template-columns: repeat(5,minmax(0,1fr));
+  grid-template-columns: repeat(auto-fit,minmax(112px,1fr));
   border-top: 1px solid #ffffff20;
   gap: 8px;
   font-size: 12px;

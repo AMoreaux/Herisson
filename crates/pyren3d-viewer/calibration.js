@@ -110,11 +110,25 @@ export function distinctOutings(rows, now = Date.now() / 1000) {
   for (const r of rows
     .filter((r) => r && r.start >= now - 365 * 86400 && r.start <= now)
     .sort((a, b) => b.segments.length - a.segments.length)) {
-    if (
-      runs.some((other) => other.start < r.segments.at(-1).t + 180 && r.start < other.segments.at(-1).t + 180)
-    )
+    const duplicate = runs.find(
+      (other) => other.start < r.segments.at(-1).t + 180 && r.start < other.segments.at(-1).t + 180,
+    );
+    if (!duplicate) {
+      runs.push({ ...r });
       continue;
-    runs.push(r);
+    }
+    // Keep the richer segment stream. Transfer labels and watch timing only
+    // between matching recordings, never from a partially overlapping run.
+    if (
+      duplicate.finish &&
+      r.finish &&
+      Math.abs(duplicate.start - r.start) <= 300 &&
+      Math.abs(duplicate.finish.m - r.finish.m) <= r.finish.m * 0.05 &&
+      Math.abs(duplicate.finish.elapsed - r.finish.elapsed) <= 300
+    ) {
+      if (r.kind && !duplicate.kind) duplicate.kind = r.kind;
+      if (r.source === "COROS" || r.source === "FIT") duplicate.finish = r.finish;
+    }
   }
   return runs.sort((a, b) => a.start - b.start);
 }

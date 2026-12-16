@@ -1,4 +1,4 @@
-import { setFinishHistory } from "./chrono.js";
+import { classifyOuting, setFinishHistory } from "./chrono.js";
 import { accountCall } from "./coros.js";
 import { calibrate, distinctOutings, enrich, skills } from "./calibration.js";
 
@@ -81,7 +81,7 @@ function resultPanel(report, result, update) {
   if (scores.length) apply(targets ? "Appliquer rendement et aptitudes" : "Appliquer les aptitudes", true);
 }
 
-function questionnaire(container, runs, compute) {
+function questionnaire(container, runs, compute, profile) {
   container.innerHTML =
     "<summary>Préciser mes sorties · facultatif</summary><p>Indique uniquement les conditions que tu connais. Une grande fatigue au départ exclut la sortie du calcul.</p>";
   const list = document.createElement("div");
@@ -98,6 +98,16 @@ function questionnaire(container, runs, compute) {
       " · " +
       run.segments.length * 3 +
       " min utiles";
+    const category = classifyOuting(run, profile);
+    const kind = category.kind === "race" ? "Compétition" : "Entraînement";
+    const origin = { strava: "Strava", effort: "effort soutenu", default: "par défaut" };
+    if (run.finish) {
+      title.textContent += " · " + kind + " (" + origin[category.source] + ")";
+      if (category.stops)
+        title.textContent +=
+          " · Arrêts longs estimés " + Math.round((run.finish.elapsed - run.finish.moving) / 60) + " min";
+    }
+    const originalTitle = title.textContent;
     row.append(title);
     for (const [field, label, choices] of [
       [
@@ -119,6 +129,14 @@ function questionnaire(container, runs, compute) {
       ],
       ["carbs", "Glucides (g/h)", null],
       [
+        "intent",
+        "Objectif",
+        [
+          ["training", "Entraînement"],
+          ["race", "Compétition"],
+        ],
+      ],
+      [
         "gut",
         "Digestion",
         [
@@ -136,11 +154,12 @@ function questionnaire(container, runs, compute) {
         ],
       ],
     ]) {
+      if (field === "intent" && !run.finish) continue;
       const holder = document.createElement("label");
       holder.textContent = label;
       const control = document.createElement(choices ? "select" : "input");
       if (choices) {
-        control.add(new Option(field === "surface" ? "Auto" : "Inconnu", ""));
+        control.add(new Option(["surface", "intent"].includes(field) ? "Auto" : "Inconnu", ""));
         for (const [value, name] of choices) control.add(new Option(name, value));
       } else {
         control.type = "number";
@@ -150,6 +169,14 @@ function questionnaire(container, runs, compute) {
       }
       control.onchange = () => {
         run[field] = ["surface", "carbs"].includes(field) ? Number(control.value) : control.value;
+        if (field === "intent") {
+          title.textContent = originalTitle + (control.value ? " · Choix manuel" : "");
+          if (control.value)
+            title.textContent = title.textContent.replace(
+              kind + " (" + origin[category.source] + ")",
+              control.selectedOptions[0].textContent,
+            );
+        }
         compute();
       };
       holder.append(control);
@@ -265,7 +292,7 @@ export function calibrationPanel(uid) {
       </select>
       <button type="button" class="pf-primary" disabled>Analyser</button>
     </div>
-    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture de la fréquence cardiaque et du GPS via Supabase pour 36 sorties maximum par service. Les durées, distances et dénivelés servent aussi à l’estimation du chrono. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.</span></label>
+    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture de la fréquence cardiaque et du GPS via Supabase pour 36 sorties maximum par service. Les durées, distances, dénivelés et catégories de sortie servent à estimer le chrono. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.</span></label>
     <p class="ca-info">Les fichiers FIT téléchargés via COROS comptent dans son quota. Aucun tracé enregistré. Seuls les réglages appliqués puis enregistrés sont conservés.</p>
     <p role="status"></p><div class="ca-results"></div><details class="ca-notes" hidden></details>
     <p class="ca-info">Terrain © OpenStreetMap · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo estimée par Open-Meteo</a></p>`);
@@ -358,6 +385,8 @@ export function calibrationPanel(uid) {
       await enrich(runs, stop, (i, n) => progress("Terrain et météo · " + i + " / " + n));
       stop.throwIfAborted();
       if (!root.isConnected) return;
+      const { max, rest } = replay([], {}) ?? {};
+      const physiology = { hr_max: max, hr_rest: rest };
       const compute = () => {
         if (!replay([], {})) {
           clear();
@@ -379,11 +408,22 @@ export function calibrationPanel(uid) {
           use.textContent = "Utiliser " + count + " chronos dans Course";
           const hint = document.createElement("p");
           hint.className = "ca-info";
+          const selected = runs.filter((r) => r.finish && r.tired !== "high");
+          const races = selected.filter((r) =>
+            r.intent ? r.intent === "race" : classifyOuting(r, physiology).kind === "race",
+          ).length;
+          const stops = selected.filter((r) => classifyOuting(r, physiology).stops).length;
           hint.textContent =
-            "Dans cet onglet uniquement. Le départ compare trois parcours similaires pour estimer le temps en mouvement et les pauses.";
+            "Entraînement · " +
+            (count - races) +
+            "  |  Compétition · " +
+            races +
+            "  |  Dont arrêts longs · " +
+            stops +
+            ". Vérifie les objectifs dans « Préciser mes sorties ». Un effort soutenu peut être un entraînement. Chronos conservés dans cet onglet uniquement.";
           use.onclick = () => {
             if (signal.aborted || scope !== JSON.parse(window.pyren3dProfilInfo()).scope) return;
-            setFinishHistory(scope, runs);
+            setFinishHistory(scope, runs, physiology);
             hint.textContent =
               "Chronos activés dans Course · Départ. Tu peux les retirer depuis cet écran de départ.";
             use.disabled = true;
@@ -392,7 +432,7 @@ export function calibrationPanel(uid) {
         }
       };
       compute();
-      questionnaire(notes, runs, compute);
+      questionnaire(notes, runs, compute, physiology);
       notes.hidden = false;
       const covered = (key) => runs.filter((r) => r.segments.some((p) => p[key])).length;
       progress(

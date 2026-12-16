@@ -132,16 +132,48 @@ la météo, le matériel et le sac choisis. Si le fantôme ne peut pas finir, au
 chrono d’arrivée n’est annoncé. La prévision personnalisée reste distincte
 du temps simulé. Elle ne modifie ni les réserves ni la vitesse du coureur.
 
+Dans **Préciser mes sorties**, vérifie l’objectif proposé pour chaque sortie
+et corrige-le si nécessaire avant de réactiver les chronos. Les arrêts longs
+peuvent aussi concerner une compétition.
+
+- Un choix manuel prime sur la catégorie Strava. Pour les courses à pied,
+  le [champ workout_type](https://communityhub.strava.com/developers-api-7/identifying-workouts-from-summaryactivity-object-2001)
+  vaut 1 pour une compétition, 2 pour une sortie longue, 3 pour un entraînement.
+  Ces deux derniers types sont regroupés en entraînement. Le code 0 ne donne
+  aucune indication. Les doublons COROS et Strava comptent une seule fois.
+  Si départ, distance et durée concordent, on garde les temps de la montre
+  et la catégorie Strava.
+- Faute d’indication, le modèle propose une compétition pour un effort
+  soutenu sans arrêt long avec au moins 30 min de mouvement. Les fenêtres
+  cardiaques doivent couvrir au moins 75 % du temps en mouvement et au moins
+  75 % de ces fenêtres doivent atteindre 85 % de la réserve cardiaque, ou
+  80 % à partir de 90 min. Sinon, l’objectif par défaut est l’entraînement.
+  Une séance intense ou un ultra peuvent être mal classés.
+- Au départ, le mode automatique suppose un objectif de compétition à
+  partir de 85 % d’intensité **choisie**. Déplie le chrono pour modifier
+  cette hypothèse ou prévoir de longues pauses. Le réglage ne s’applique
+  qu’à la prévision. Il ne planifie aucun arrêt dans le simulateur.
+
 - On sépare les activités trail ou à partir de 35 m de montée par km des
   autres courses. Un sentier coté dans la préparation correspond au trail.
 - Le modèle cherche trois sorties antérieures ayant duré en mouvement entre
   la moitié et le double du temps de déplacement simulé. Il compare les
   distances en km-effort (1 km ajouté par 100 m de montée) et le D+ par km.
+  Une différence d’objectif augmente la distance entre deux sorties de
+  0,7 point, ou de 0,35 si la compétition est déduite de l’effort.
   Faute de trois références assez proches, il conserve la simulation seule.
 - Il transpose les temps en mouvement au nouveau km-effort avec un exposant
   de 1,06 et mélange leur médiane avec le temps simulé. La correction est
-  bornée et pèse moins lorsque les références sont éloignées. Il estime les
-  pauses par la médiane des rapports arrêt / mouvement, plafonnés à 50 %.
+  bornée et pèse moins lorsque les références sont éloignées.
+- Les arrêts sont considérés comme longs dès 10 minutes cumulées de
+  chronomètre suspendu dans le FIT, 45 minutes d’immobilité cumulée ou
+  15 minutes représentant au moins 10 % du temps total. Parmi les trois
+  références, seules celles du même type d’arrêt servent à calculer la
+  médiane des rapports arrêt / mouvement, plafonnés à 50 %. Sans exemple
+  d’arrêt long demandé, on garde les pauses ordinaires. Si les trois
+  références ont des arrêts longs alors que le départ n’en prévoit pas,
+  on retient le plus faible rapport, plafonné à 25 %. Le rapport est
+  pondéré par la racine carrée de la proximité des références.
   Il garde le maximum entre les pauses simulées et celles estimées.
   Ces paramètres sont des hypothèses de modélisation.
 - Les FIT utilisent le temps écoulé de la session entière. Le mouvement est
