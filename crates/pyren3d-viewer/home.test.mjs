@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canonicalHash, courses, navigation, destination, shareURL } from "./home.js";
+import { canonicalHash, hero, courses, navigation, destination, shareURL } from "./home.js";
 import { distances } from "./course-map.js";
 
 const { routes, grid } = JSON.parse(readFileSync(new URL("./assets/home-routes.json", import.meta.url)));
@@ -17,6 +17,19 @@ test("home routes are closed loops on the relief grid with matching chart distan
     assert.ok(Math.abs(distances(route.points).at(-1) - route.m) < route.m * 0.01);
     assert.ok(route.start && route.dest && route.seconds > 0 && route.up > 0);
   }
+});
+
+test("home separates free discovery from the selected daily route", () => {
+  for (const route of routes) {
+    const html = hero({ route, day: "2026-12-16", weather: null });
+    assert.match(html, /href="#vallee".*Rejoindre La vallée/);
+    assert.ok(html.includes('href="#course/' + route.id + '"'));
+    assert.match(html, /Préparer une sortie/);
+    assert.doesNotMatch(html, /Voir la carte et le profil|Partager le parcours|#preparer/);
+  }
+  assert.equal(destination("#vallee", false).page, "viewer");
+  assert.equal(destination("#vallee", true).page, "vallee");
+  assert.equal(destination("#explorer", false).page, "viewer");
 });
 
 test("mobile never needs the desktop viewer, including shared and legacy links", () => {
