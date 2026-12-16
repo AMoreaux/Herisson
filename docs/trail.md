@@ -96,7 +96,7 @@ constant, then × 2 for a runner (`TRAIL_TOBLER_FACTOR = 2`):
 Shift × 1.5 (`TRAIL_SHIFT_FACTOR`): 4.2 m/s on the flat, never above 5.0 m/s
 (reached only on a gentle descent), 1.26 m/s at the floor. Backward: 50 %.
 The body turns in 0.25 s for a half turn. Holding a diagonal or a side
-key keeps a straight line. Backward movement on land reverses the gait.
+key on ZQSD / WASD keeps a straight line. Backward movement on land reverses the gait.
 The forward axis stays independent of body rotation and camera lag.
 Press **C** to toggle first person.
 
@@ -195,8 +195,10 @@ The dock shows « Sur sentier · T2 » (dot in the US-19 sac_scale colour),
 | Damping | 0.35 s position, 0.6 s heading | 0.30 s orbit, 0.18 s heading |
 | Recentring | after 3 s without mouse, never in pause | after 2 s without dragging, while moving |
 
-In manual mode, right-drag steers immediately. Left-drag looks around
-while moving and sets the course at rest or in first person. The chase
+In manual mode, left-drag steers immediately, both at rest and in motion.
+Right-drag looks around without steering. The horizontal arrows turn at
+110°/s, except when choosing a branch while moving forward at a fork.
+The lateral letter keys still strafe. The chase
 camera looks up to 4 m into a bend and adapts to speed and grade.
 Reduced motion disables these adjustments.
 

@@ -423,7 +423,7 @@ function init() {
     <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
-    <div id="rh-keys">Flèches pour avancer · Maj pour courir · R pour revenir en vol</div>`;
+    <div id="rh-keys">↑ Avancer · ← → Tourner · Glisser pour diriger · Maj Courir · R Survol</div>`;
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
     if (menu) panel();

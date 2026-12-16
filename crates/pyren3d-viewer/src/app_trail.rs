@@ -40,7 +40,7 @@ use pyren3d_terrain::trail_mode::hud::{
     stop_message, TrailPrefs, ESTIMATED_LABEL, NO_TRACK_MESSAGE, OUTSIDE_MESSAGE, RUNNER_CREDIT,
     SUN_MESSAGE,
 };
-use pyren3d_terrain::trail_mode::keys::{SubMode, TrailKey, UNAVAILABLE_MESSAGE};
+use pyren3d_terrain::trail_mode::keys::{Steering, SubMode, TrailKey, UNAVAILABLE_MESSAGE};
 use pyren3d_terrain::trail_mode::replay::{
     cumulative, step_multiplier, PartTimes, Playback, ReplayEvent, Timeline,
 };
@@ -259,6 +259,7 @@ pub(super) struct TrailModeState {
     /// Simulated Maj of `pyren3dRealisteSet({ boost })` until this time.
     pub(super) boost_until: f64,
     drive: Option<Drive>,
+    steering: Steering,
     pub(super) snapper: Snapper,
     pub(super) snap_index: Option<(usize, SnapIndex)>,
     pub(super) snap_status: SnapStatus,
@@ -301,6 +302,7 @@ pub(super) struct TrailModeState {
 impl TrailModeState {
     pub(super) fn reset_runner(&mut self, x: f64, y: f64, heading: f64) {
         self.snapper.release();
+        self.steering = Steering::default();
         self.free = FreeRunner::new(x, y, heading);
     }
 
@@ -332,6 +334,7 @@ impl TrailModeState {
             hud_hidden: false,
             boost_until: 0.0,
             drive: None,
+            steering: Steering::default(),
             snapper: Snapper::new(prefs.snap),
             snap_index: None,
             snap_status: SnapStatus::Free,
@@ -1706,40 +1709,33 @@ impl App {
         self.trail.camera.snap();
     }
 
-    fn trail_manual(&self) -> bool {
+    pub(super) fn trail_manual(&self) -> bool {
         self.trail.sub.keyboard() && !self.trail_run().is_some_and(|r| r.auto)
     }
 
-    pub(super) fn trail_steer(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        if !self.trail_manual() {
-            return;
-        }
+    fn trail_turn(&mut self, yaw_deg: f64) {
         let st = &mut self.trail;
-        if yaw_deg != 0. {
-            // Adopt the view on the first steering gesture, even mid-bend.
-            let course = wrap_deg(st.camera.heading + st.camera.yaw_offset + f64::from(yaw_deg));
-            st.free.course_deg = course;
-            st.free.look_deg = course;
-            st.camera.heading = course;
-            st.camera.yaw_offset = 0.;
-            if st.speed > 0. {
-                st.snapper.leave();
-            } else {
-                st.snapper.release();
+        // Steer from the view the player actually sees, even in a bend.
+        let course = wrap_deg(st.camera.heading + st.camera.yaw_offset + yaw_deg);
+        st.free.course_deg = course;
+        st.free.look_deg = course;
+        st.camera.heading = course;
+        st.camera.yaw_offset = 0.;
+        st.snapper.leave();
+    }
+
+    pub(super) fn trail_look(&mut self, yaw_deg: f32, pitch_deg: f32) {
+        if self.trail_manual() {
+            if yaw_deg != 0. {
+                self.trail_turn(f64::from(yaw_deg));
             }
+            self.trail_orbit(0., pitch_deg);
+        } else {
+            self.trail_orbit(yaw_deg, pitch_deg);
         }
-        self.trail_look(0., pitch_deg);
     }
 
     pub(super) fn trail_orbit(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        if self.trail_manual() && (self.trail.speed == 0. || self.trail.eye_pitch.is_some()) {
-            self.trail_steer(yaw_deg, pitch_deg);
-        } else {
-            self.trail_look(yaw_deg, pitch_deg);
-        }
-    }
-
-    fn trail_look(&mut self, yaw_deg: f32, pitch_deg: f32) {
         if let Some(pitch) = &mut self.trail.eye_pitch {
             *pitch = (*pitch - pitch_deg).clamp(-85., 85.);
             self.trail.camera.orbit(yaw_deg as f64, 0.);
@@ -2041,13 +2037,6 @@ impl App {
         self.trail.rig = Some(rig);
     }
 
-    fn trail_keys(&self) -> RunKeys {
-        if self.dest_choosing() {
-            return RunKeys::default();
-        }
-        RunKeys::from_codes(self.keys.iter().chain(&self.trail.held).map(String::as_str))
-    }
-
     fn trail_asset(&mut self) {
         if self.trail.rig.is_some() || self.trail.asset_error.is_some() {
             return;
@@ -2284,13 +2273,25 @@ impl App {
     }
 
     fn trail_free_frame(&mut self, dt: f64) {
-        let mut keys = self.trail_keys();
         let realistic = self.trail.sub == SubMode::Realistic && self.trail.physio.is_some();
-        // US-32: the autoplay moves the runner itself (a direction key takes
-        // the hand back at ×1).
-        if realistic && self.sortie_autoplay_frame(dt, keys) {
+        let choosing = self.dest_choosing();
+        let (mut keys, yaw) = self.trail.steering.read(
+            self.keys
+                .iter()
+                .chain(&self.trail.held)
+                .filter(|_| !choosing)
+                .map(String::as_str),
+            self.trail.snapper.fork,
+            dt,
+        );
+        // A turn also takes control back from autoplay, without a side step.
+        let manual_input = yaw != 0. || keys.forward || keys.back || keys.left || keys.right;
+        if realistic && self.sortie_autoplay_frame(dt, manual_input) {
             self.trail.snapper.release();
             return;
+        }
+        if yaw != 0. {
+            self.trail_turn(yaw);
         }
         if realistic {
             if now_s() < self.trail.boost_until {

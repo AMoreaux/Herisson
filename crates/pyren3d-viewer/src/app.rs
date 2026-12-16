@@ -1335,9 +1335,9 @@ impl App {
     /// Yaw and pitch from a mouse delta, in degrees. Pitch limits depend on
     /// the mode: flight keeps its −85…80°, on foot ±85°.
     fn look(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        // Trail: the drag orbits around the runner (US-22).
+        // A captured pointer steers like a left drag in manual Trail.
         if self.mode == CameraMode::Trail {
-            self.trail_orbit(yaw_deg, pitch_deg);
+            self.trail_look(yaw_deg, pitch_deg);
             return;
         }
         // Mouse right turns right: clockwise seen from above, heading grows.

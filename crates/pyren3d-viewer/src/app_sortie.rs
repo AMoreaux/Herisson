@@ -993,14 +993,13 @@ impl App {
     }
 
     /// The autoplay's frame (`true`: it drove the runner this frame).
-    pub(super) fn sortie_autoplay_frame(&mut self, dt: f64, keys: RunKeys) -> bool {
+    pub(super) fn sortie_autoplay_frame(&mut self, dt: f64, moving_keys: bool) -> bool {
         let Some(run) = self.trail_run() else {
             return false;
         };
         if !run.auto || !matches!(run.phase, Phase::Running | Phase::Paused) {
             return false;
         }
-        let moving_keys = keys.forward || keys.back || keys.left || keys.right;
         if moving_keys && self.sortie.guard.is_none() && !self.sortie.bilan_open {
             // A direction key takes the hand back at ×1 within the frame.
             self.sortie_take_back();
