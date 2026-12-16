@@ -1,8 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { courses, scheduleIssue } from "./race-catalog.js";
-import { makeTimeline } from "./race-timeline.js";
+import { logProfile, makeTimeline } from "./race-timeline.js";
 import { nextInstruction } from "./race-live.js";
+
+test("the background follows each row, including coincident actions and peaks between rows", () => {
+  const samples = [
+    { m: 0, height: 0 },
+    { m: 400, height: 1 },
+    { m: 1000, height: 0 },
+  ];
+  assert.deepEqual(logProfile(samples, [0, 200, 200, 1000]), [
+    [0, 0.5],
+    [0.5, 1.5],
+    [0.5, 2.5],
+    [1, 2.75],
+    [0, 3.5],
+  ]);
+  assert.deepEqual(logProfile(samples, [0, 0, 400, 1000]), [
+    [0, 0.5],
+    [0, 1.5],
+    [1, 2.5],
+    [0, 3.5],
+  ]);
+});
 
 const route = courses.aneto;
 const parts = [

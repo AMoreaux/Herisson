@@ -835,7 +835,28 @@
 }
 .tl-log {
   position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-auto-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   font-size: 14px;
+}
+#home .tl-log .tl-relief {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  stroke: none;
+}
+.tl-relief polygon {
+  fill: #3876911c;
+}
+.tl-relief polyline {
+  fill: none;
+  stroke: #23657d66;
+  stroke-width: 1.75;
 }
 .tl-log::before {
   content: "";

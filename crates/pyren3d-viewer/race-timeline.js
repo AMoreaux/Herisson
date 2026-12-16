@@ -27,19 +27,49 @@ export function makeTimeline(sectors, plan, course) {
   return { efforts, events: sameRoute ? saved.events.map(({ m, kind }) => ({ m, kind })) : [] };
 }
 
-function profile(points) {
+function profile(points, length) {
   const d = distances(points);
   const heights = points.map((p) => p[2]);
   const low = Math.min(...heights);
   const span = Math.max(1, Math.max(...heights) - low);
-  return heights
-    .map((h, i) => ((d[i] * 500) / d.at(-1)).toFixed(1) + "," + (92 - ((h - low) * 80) / span).toFixed(1))
+  return heights.map((h, i) => ({ m: (d[i] / d.at(-1)) * length, height: (h - low) / span }));
+}
+
+// Each row occupies one unit vertically. Interpolate the elevation at every
+// instruction so even two actions at the same kilometre stay on the contour.
+export function logProfile(samples, markers) {
+  let i = 0;
+  const points = [];
+  for (const [row, m] of markers.entries()) {
+    const from = markers[row - 1];
+    while (i + 1 < samples.length && samples[i + 1].m < m) {
+      const sample = samples[++i];
+      if (sample.m > from) points.push([sample.height, row - 0.5 + (sample.m - from) / (m - from)]);
+    }
+    const a = samples[i], b = samples[i + 1] ?? a;
+    const t = (m - a.m) / (b.m - a.m || 1);
+    points.push([a.height + (b.height - a.height) * t, row + 0.5]);
+  }
+  return points;
+}
+
+function backdrop(samples, markers) {
+  const line = logProfile(samples, markers)
+    .map(([height, y]) => (12 + 80 * height).toFixed(2) + "," + y.toFixed(4))
     .join(" ");
+  return `<svg class="tl-relief" viewBox="0 0 100 ${markers.length}" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points="0,0.5 ${line} 0,${markers.length - 0.5}"/>
+    <polyline points="${line}" vector-effect="non-scaling-stroke"/>
+  </svg>`;
 }
 
 export function mountTimeline(form, race, route, saved) {
   const course = courses[route.id];
   const sectors = race.sectors;
+  const samples = profile(route.points, course.m);
+  const contour = samples
+    .map(({ m, height }) => ((m / course.m) * 500).toFixed(1) + "," + (92 - height * 80).toFixed(1))
+    .join(" ");
   const plan = makeTimeline(sectors, saved, course);
   const { efforts, events } = plan;
   const area = form.querySelector("[data-timeline]");
@@ -52,7 +82,7 @@ export function mountTimeline(form, race, route, saved) {
   area.innerHTML = `
     <div class="tl-profile">
       <svg viewBox="0 0 500 100" preserveAspectRatio="none" aria-hidden="true">
-        <polygon points="0,100 ${profile(route.points)} 500,100"/>
+        <polygon points="0,100 ${contour} 500,100"/>
       </svg>
       ${sectors.map((s) => `<i style="left:${pct(s.start)};width:${pct(s.end - s.start)}"></i>`).join("")}
       <b class="tl-aid" style="left:${pct(course.aid)}">R</b>
@@ -158,6 +188,7 @@ export function mountTimeline(form, race, route, saved) {
     // Keep the actual aid control when rebuilding the chronological list.
     const refill = f.refill.closest("label");
     q(".tl-log").innerHTML =
+      backdrop(samples, [...list.map((e) => e.m), course.m]) +
       list
         .map((e) => {
           const distance = `<span>${km(e.m)}</span>`;
