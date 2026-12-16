@@ -50,14 +50,14 @@
 //! in the cold chills). In the Sac bar: the middle of zone 2 on the flat
 //! (the US-25 / US-27 reference effort). Air: `t_a = Conditions::t_c`,
 //! `RH = rh_pct`; wind at body height = 10 m wind × 2/3 (JAG/TI 2001 factor,
-//! hypothesis); relative air velocity `v_ar = √(v_wind² + v_run²)` clamped to
-//! [0,4 ; 10] m/s (hypothesis: mean wind direction; the I_a,r fit degenerates
-//! at high speed); walking-speed term `w_walk = min(v_run, 1,2)`.
+//! hypothesis). Relative air velocity uses the wind vector and travel
+//! heading, assuming crosswind if unknown, clamped to 0.4 to 10 m/s.
+//! Walking-speed term `w_walk = min(v_run, 1.2)`.
 //!
 //! **Effective insulation.** Wetting first (hypothesis): under rain or snow
-//! (`precip_mm_h ≥ 0,1`), each worn non-waterproof layer loses 50 % of its
-//! clo unless a waterproof layer is worn (supposed on top: it protects those
-//! under it). Sweat wetting is out of scope. Then the resultant insulation of
+//! (`precip_mm_h ≥ 0.1`), exposed layers gradually lose up to 50% of their
+//! clo. The static preview assumes saturation. A shell prevents new ingress.
+//! Sweat wetting is out of scope. Then the resultant insulation of
 //! the ISO 7933:2004 PHS program (Malchaire et al. 2001, the ISO 9920
 //! dynamic correction; to verify): `I_T = I_cl + 0,111 / f_cl`, `CORcl =
 //! min(1, 1,044 exp((0,066 v − 0,398) v + (0,094 w − 0,378) w))`, `CORia =
@@ -420,6 +420,13 @@ pub fn body_wind_mps(v: &VParams, wind_10m_mps: f64) -> f64 {
     wind_10m_mps.max(0.0) * v.vent_hauteur_corps
 }
 
+/// Relative air magnitude given body-height wind and heading cosine.
+pub(super) fn air_speed(speed: f64, wind: f64, alignment: f64) -> f64 {
+    (wind * wind + speed * speed + 2. * wind * speed * alignment.clamp(-1., 1.))
+        .max(0.)
+        .sqrt()
+}
+
 /// Relative air velocity: `√(v_wind² + v_run²)`, clamped (hypothesis).
 pub fn relative_air_mps(v: &VParams, wind_10m_mps: f64, speed_mps: f64) -> f64 {
     let w = body_wind_mps(v, wind_10m_mps);
@@ -662,6 +669,20 @@ pub fn balance(
     speed_mps: f64,
 ) -> Balance {
     let v_ar = relative_air_mps(v, w.wind_mps, speed_mps);
+    let dry = worn.iter().map(|l| l.clo.max(0.)).sum();
+    let (wet, wetted) = worn_basic_clo(v, worn, w.precip_mm_h);
+    balance_at(v, w, m_w_m2, speed_mps, v_ar, dry, (wet, wetted))
+}
+
+fn balance_at(
+    v: &VParams,
+    w: &ThermalWeather,
+    m_w_m2: f64,
+    speed_mps: f64,
+    v_ar: f64,
+    worn_clo: f64,
+    (wet_clo, wetted): (f64, bool),
+) -> Balance {
     let x = IreqInput {
         m_w_m2,
         t_a: w.t_c,
@@ -673,8 +694,6 @@ pub fn balance(
     let ireq_min_clo = ireq_clo(&x, Ireq::Min);
     let ireq_neutral_clo = ireq_clo(&x, Ireq::Neutral).max(ireq_min_clo);
     let in_domain = w.t_c <= v.domaine_t_max_c;
-    let worn_clo: f64 = worn.iter().map(|l| l.clo.max(0.0)).sum();
-    let (wet_clo, wetted) = worn_basic_clo(v, worn, w.precip_mm_h);
     let effective_clo = resultant_clo(wet_clo, v_ar, speed_mps);
     let hot_at = ireq_neutral_clo.max(v.chaud_plancher_neutre_clo);
     let excess_clo = (effective_clo - hot_at).max(0.0);
@@ -769,6 +788,7 @@ pub struct RunLayer {
     pub impermeable: bool,
     pub worn: bool,
     worn_at_start: bool,
+    wetness: f64,
 }
 
 /// A layer put on or taken off (US-32's timestamped events).
@@ -861,6 +881,7 @@ impl Thermal {
                 impermeable: c.impermeable,
                 worn: c.portee_au_depart,
                 worn_at_start: c.portee_au_depart,
+                wetness: 0.,
             })
             .collect();
         if !self.has_layers() {
@@ -887,6 +908,7 @@ impl Thermal {
         let mut layers = std::mem::take(&mut self.layers);
         for l in &mut layers {
             l.worn = l.worn_at_start;
+            l.wetness = 0.;
         }
         *self = Thermal {
             layers,
@@ -927,6 +949,24 @@ impl Thermal {
                 impermeable: l.impermeable,
             })
             .collect()
+    }
+
+    /// Residual cooling of wet layers. The magnitude is a bounded assumption.
+    pub(super) fn wet_strain(&self) -> f64 {
+        let (Some(w), Some(b)) = (self.weather, self.last) else {
+            return 0.;
+        };
+        if !self.active() || !b.wetted {
+            return 0.;
+        }
+        let damp_clo: f64 = self
+            .layers
+            .iter()
+            .filter(|l| l.worn)
+            .map(|l| l.wetness * l.clo)
+            .sum();
+        let damp = damp_clo / b.worn_clo.max(0.1);
+        0.18 * damp * ((15. - w.t_c) / 10.).clamp(0., 1.) * (b.v_ar / 5.).clamp(0.25, 1.)
     }
 
     pub fn changing(&self) -> bool {
@@ -972,6 +1012,17 @@ impl Thermal {
     /// One unpaused tick of `dt` s at whole-body metabolic power `power_w`
     /// and speed `speed_mps`. No allocation beyond the worn list.
     pub fn tick(&mut self, v: &VParams, power_w: f64, speed_mps: f64, dt: f64) {
+        self.tick_directional(v, power_w, speed_mps, dt, None);
+    }
+
+    pub(super) fn tick_directional(
+        &mut self,
+        v: &VParams,
+        power_w: f64,
+        speed_mps: f64,
+        dt: f64,
+        alignment: Option<f64>,
+    ) {
         if !(dt > 0.0 && dt.is_finite()) {
             return;
         }
@@ -981,7 +1032,39 @@ impl Thermal {
             return;
         };
         let m = power_w.max(0.0) / self.body_area_m2.max(0.5);
-        let b = balance(v, &self.worn(), &w, m, speed_mps);
+        let body = body_wind_mps(v, w.wind_mps);
+        let air = air_speed(speed_mps.max(0.), body, alignment.unwrap_or(0.))
+            .clamp(v.v_ar_min_mps, v.v_ar_max_mps);
+        let protected = self.layers.iter().any(|l| l.worn && l.impermeable);
+        let rain = !protected && w.precip_mm_h >= v.mouillage_seuil_mm_h;
+        let mut dry = 0.;
+        let mut insulated = 0.;
+        // Simulation time constants, not measured textile properties.
+        // A shell stops new ingress without instantly drying the layers.
+        let soak_s = 600. / w.precip_mm_h.clamp(0.25, 5.);
+        for l in &mut self.layers {
+            if !l.impermeable {
+                if rain && l.worn {
+                    l.wetness += (1. - l.wetness) * (-(-dt / soak_s).exp_m1());
+                } else {
+                    let drying_s = if !l.worn || protected { 5400. } else { 1800. };
+                    l.wetness *= (-dt / drying_s).exp();
+                }
+            }
+            if l.worn {
+                dry += l.clo;
+                insulated += l.clo * (1. - l.wetness * v.mouillage_perte.clamp(0., 1.));
+            }
+        }
+        let b = balance_at(
+            v,
+            &w,
+            m,
+            speed_mps,
+            air,
+            dry,
+            (insulated, dry - insulated > 1e-6),
+        );
         self.last = Some(b);
         self.active_s += dt;
         // The 30 s dwell.
@@ -1418,6 +1501,29 @@ pub(crate) mod tests {
         let mut t = Thermal::new(1.85);
         t.load(vp(), layers);
         t
+    }
+
+    #[test]
+    fn moisture_survives_shelter_and_gear_changes_and_resets() {
+        let mut t = run_with(&[maillot(), veste()]);
+        t.weather = Some(cold(5., 6., 5.));
+        t.tick(vp(), 350., 2., 1.);
+        let first = t.last.unwrap().effective_clo;
+        t.tick(vp(), 350., 2., 599.);
+        assert!(t.last.unwrap().effective_clo < first && t.wet_strain() > 0.);
+        let soaked = t.layers[0].wetness;
+        t.toggle(vp(), 1).unwrap();
+        t.tick(vp(), 350., 2., 60.);
+        assert!(t.layers[0].wetness < soaked && t.layers[0].wetness > 0.8);
+        t.weather = Some(cold(5., 6., 0.));
+        t.tick(vp(), 350., 2., 3600.);
+        assert!(t.layers[0].wetness < 0.6 && t.last.unwrap().wetted);
+        t.reset();
+        assert_eq!(t.layers[0].wetness, 0.);
+        t.toggle(vp(), 1).unwrap();
+        t.weather = Some(cold(5., 6., 5.));
+        t.tick(vp(), 350., 2., 3600.);
+        assert!(!t.last.unwrap().wetted);
     }
 
     #[test]

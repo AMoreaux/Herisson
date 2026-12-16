@@ -1123,6 +1123,7 @@ export function effortMarkup(d) {
   const factors = [
     ["Pente", l.grade],
     [d.swimming ? "Résistance de l’eau" : "Technicité du terrain", l.terrain],
+    [l.wind < 0 ? "Vent favorable" : "Résistance du vent", l.wind ?? 0],
     ["Altitude", l.altitude],
     ["Poids porté", l.pack],
     ["Bâtons", l.poles],

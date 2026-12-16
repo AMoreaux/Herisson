@@ -1330,6 +1330,22 @@ impl Sortie {
         self.gear_impact = imp;
         self.rt.mods = physio_modifiers(Modifiers::default(), weather.as_ref());
         self.rt.mods.swimming = swimming;
+        if let Some(c) = weather.filter(|c| !swimming && c.wind_mps > 0.) {
+            let delta = match motion {
+                Motion::Route => self.route.as_ref().map(|route| {
+                    let next = route.at((self.cursor_d + 1.).min(route.total_m()));
+                    (next.x - here[0], next.y - here[1])
+                }),
+                Motion::Manual(_) => self
+                    .samples
+                    .last()
+                    .or(self.origin.as_ref())
+                    .map(|prev| (here[0] - prev.x, here[1] - prev.y)),
+            };
+            self.rt.mods.wind_alignment = delta
+                .filter(|(x, y)| x.hypot(*y) > 1e-6)
+                .map(|(x, y)| c.wind_alignment(x.atan2(y).to_degrees()));
+        }
         if swimming {
             tech = 1.;
         }

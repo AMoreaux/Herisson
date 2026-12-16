@@ -31,6 +31,7 @@ pub struct Load {
     pub base: f64,
     pub grade: f64,
     pub terrain: f64,
+    pub wind: f64,
     pub altitude: f64,
     pub pack: f64,
     pub poles: f64,
@@ -50,6 +51,7 @@ impl Load {
             vo2r: self.base
                 + self.grade
                 + self.terrain
+                + self.wind
                 + self.altitude
                 + self.pack
                 + self.poles
@@ -62,6 +64,17 @@ fn approach(x: &mut f64, target: f64, dt: f64, rise_s: f64, fall_s: f64) {
     let target = target.clamp(0., 1.);
     let tau = if target > *x { rise_s } else { fall_s };
     *x += (target - *x) * (1. - (-dt.max(0.) / tau).exp());
+}
+
+// Treadmill anchor at 21.5 km/h relative air speed (PMID 38867667).
+// Vector drag projected on travel. Subtract self-generated drag already
+// included in the calm running economy. Limit extrapolation in gusts.
+pub fn wind_cost(speed: f64, body_wind: f64, alignment: f64) -> f64 {
+    let along = speed + body_wind * alignment;
+    let relative = super::thermique::air_speed(speed, body_wind, alignment);
+    let anchor = (21.5_f64 / 3.6).powi(2);
+    let coefficient = if along >= 0. { 0.022 } else { 0.031 };
+    ((coefficient * relative * along - 0.022 * speed * speed) / anchor).clamp(-0.06, 0.12)
 }
 
 impl Realiste {
@@ -138,6 +151,19 @@ impl Realiste {
         (v > 0.).then_some(v)
     }
 
+    fn apply_wind(&self, effort: Effort, at: Conditions, mods: &mut Modifiers) -> f64 {
+        if let (Some(w), Some(direction)) = (mods.wind_mps, mods.wind_alignment) {
+            if w > 0. && at.moving && !mods.swimming {
+                let calm = self.engine.instant(&self.state, effort, at, mods).speed_mps;
+                let body = super::thermique::body_wind_mps(&self.engine.params.vetements, w);
+                let drag = wind_cost(calm, body, direction);
+                mods.cost_delta += drag;
+                return drag;
+            }
+        }
+        0.
+    }
+
     fn performance_for(
         &self,
         effort: Effort,
@@ -152,6 +178,8 @@ impl Realiste {
             ..Load::default()
         };
         if self.control.intensity.is_none() {
+            // Fixed-zone ghosts keep the same effort, with speed adjusted for drag.
+            self.apply_wind(effort, at, mods);
             return l;
         }
         let b = Aptitudes::bias;
@@ -273,12 +301,14 @@ impl Realiste {
         let pack = 0.5 * (mods.carried_kg / a.mass_kg.max(1.)).clamp(0., 0.4);
         let fatigue = 0.08 * muscle_fatigue(p, self.state.ecc_m) + 0.45 * l.costs.sum();
         let poles = 0.45 * l.poles_cost;
-        let strain = grade + terrain + altitude + pack + fatigue + poles;
+        let wind = 0.45 * self.apply_wind(effort, at, mods);
+        let strain = grade + terrain + altitude + pack + fatigue + poles + wind;
         // Scale all contributions together so their sum remains exact at
         // the ceiling, with a monotonic response to the slider.
         let k = 2. * f * (1. - f) * 0.48 / strain.max(0.48);
         l.grade = grade * k;
         l.terrain = terrain * k;
+        l.wind = wind * k;
         l.altitude = altitude * k;
         l.pack = pack * k;
         l.fatigue = fatigue * k;
@@ -309,7 +339,16 @@ impl Realiste {
         let state = self.thermal.as_ref().map(|t| t.state()).unwrap_or_default();
         let clothing = match state {
             ThermalState::Confort => 0.,
-            ThermalState::Froid => 0.65,
+            ThermalState::Froid => self
+                .thermal
+                .as_ref()
+                .and_then(|t| t.last)
+                .map_or(0.65, |b| {
+                    // A marginal insulation shortfall and a soaked, exposed
+                    // runner should not accumulate the same cold strain.
+                    let gap = (b.ireq_min_clo - b.effective_clo) / b.ireq_min_clo.max(0.5);
+                    0.20 + 0.75 * gap.clamp(0., 1.)
+                }),
             ThermalState::Chaud => 0.55 + 0.45 * f,
         };
         let stress = clothing.max(heat * (0.50 + 0.50 * f));
@@ -318,6 +357,9 @@ impl Realiste {
         } else {
             stress * (1. - 0.30 * b(skills.heat))
         };
+        // Cold rain raises energy use even before the minimum insulation
+        // threshold is crossed (PMID 39225023). Do not add two cold costs.
+        let stress = stress.max(self.thermal.as_ref().map_or(0., |t| t.wet_strain()));
         let water = self.hydration.as_ref().map_or(0., |h| h.gastric_l);
         let food =
             self.fuel.pending_g() / self.engine.params.alimentation.seuil_digestion_g.max(1.);
@@ -403,6 +445,16 @@ mod tests {
         r.state = r.engine.start();
         r.profile = Some(p);
         r
+    }
+
+    #[test]
+    fn relative_wind_matches_air_tunnel_and_stays_bounded() {
+        let air = 21.5 / 3.6;
+        assert!((wind_cost(0., air, 1.) - 0.022).abs() < 1e-9);
+        assert!((wind_cost(0., air, -1.) + 0.031).abs() < 1e-9);
+        assert_eq!(wind_cost(3., 0., 1.), 0.);
+        assert_eq!(wind_cost(3., 50., 1.), 0.12);
+        assert_eq!(wind_cost(3., 50., -1.), -0.06);
     }
 
     #[test]
