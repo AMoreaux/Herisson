@@ -74,7 +74,7 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.hm-nav, .hm-nav nav, .hm-foot, .hm-stats, .hm-stats span, .hm-kicker, .hm-date, .hm-check {
+.hm-nav, .hm-nav nav, .hm-foot, .hm-stats, .hm-stats span, .hm-kicker {
   display: flex;
   align-items: center;
 }
@@ -130,7 +130,6 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
   font-weight: 600;
   gap: 16px;
 }
-.hm-kicker b { background: var(--orange); color: #091422; padding: 2px 9px; border-radius: 7px; }
 #home h1 { margin: .15em 0; font-size: clamp(44px, 4vw, 68px); line-height: 1.08; letter-spacing: -.04em; font-weight: 600; text-wrap: balance; }
 .hm-info h1 { max-width: 6.7em; }
 .hm-meta, .hm-stats { font-size: clamp(16px, 1.15vw, 19px); }
@@ -138,8 +137,6 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
 .hm-stats { gap: 1em; margin-top: 1.2vh; }
 .hm-stats span { gap: .5em; }
 .hm-stats span + span { padding-left: 1em; border-left: 1px solid #95a8ba9c; }
-#home .hm-progress { margin-top: 1.8vh; color: var(--mist); font-size: 14px; }
-#home .hm-info:has(.hm-progress) .hm-share { margin-block: 1vh 1.7vh; }
 #home .hm-share { margin: 2.4vh 0; min-height: 44px; font-size: 15px; }
 #home .hm-primary {
   display: flex;
@@ -177,7 +174,7 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
 .hm-panel h2 { font-size: 16px; font-weight: 600; margin: 20px 0 6px; }
 .hm-panel p { color: #becddd; line-height: 1.6; margin: 6px 0 16px; }
 .hm-list { margin-top: 20px; }
-#home .hm-list > :is(a,button), #home .hm-objective {
+#home .hm-list > :is(a,button), #home .hm-route {
   width: 100%;
   min-height: 50px;
   text-align: left;
@@ -186,14 +183,13 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
   font-weight: 500;
 }
 .hm-panel strong { font-weight: 600; }
-#home .hm-panel :is(.hm-list > button, .hm-list > a, .hm-objective):focus-visible {
+#home .hm-panel :is(.hm-list > button, .hm-list > a, .hm-route):focus-visible {
   border-radius: 6px;
   outline-offset: 0;
 }
-.hm-panel :is(.hm-list, .hm-objective) svg { color: #b6cadb; }
-.hm-list svg:last-child, .hm-objective svg:last-child { margin-left: auto; opacity: .8; }
+.hm-panel :is(.hm-list, .hm-route) svg { color: #b6cadb; }
+.hm-list svg:last-child, .hm-route svg:last-child { margin-left: auto; opacity: .8; }
 .hm-list small { display: block; color: var(--mist); margin-top: 3px; font-size: 13px; font-weight: 400; }
-.hm-list em { color: #ffa975; font-style: normal; font-size: 13px; }
 #home .hm-panel .hm-primary { margin-top: 20px; font-size: 15px; }
 #home .hm-panel .hm-share { font-size: 14px; }
 #home > [role=status]:not(:empty), #home .hm-copy {
@@ -251,13 +247,7 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
 #home .hm-brief h1 { font-size: var(--panel-title); margin: 12px 0; }
 .hm-brief p { margin: 0 0 10px; color: #476078; }
 .hm-brief .hm-stats { font-size: 17px; gap: .7em; }
-.hm-brief h2 { font-size: 18px; font-weight: 600; width: 100%; padding-top: 24px; margin: 1.5vh 0 10px; border-top: 1px solid #cbcfd5; }
-.hm-date,.hm-check { min-height: 52px; width: 100%; gap: 10px; font-weight: 600; cursor: pointer; }
-.hm-date input { margin-left: auto; padding: 7px; border: 1px solid #afb8c3; border-radius: 6px; background: white; font: inherit; max-width: 55%; }
-.hm-check input { width: 20px; height: 20px; margin-left: auto; accent-color: #16614e; }
 .hm-brief section small { display: block; color: #47596b; margin-block: 12px; }
-#home .hm-pick { border: 1px solid #aeb8c4; padding: 13px; border-radius: 8px; width: 100%; }
-#home .hm-clear { font-size: 14px; color: #675449; text-decoration: underline; }
 #home .hm-brief button:hover, #home .hm-back:hover { color: #a63d0a; }
 #home .hm-brief .hm-primary { font-size: 17px; margin-top: auto; width: 100%; padding: 17px 10px; }
 #home .hm-brief .hm-share { font-size: 16px; }
@@ -274,8 +264,6 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
   #home .hm-back { margin-bottom: 16px; }
   .hm-brief section { padding: 18px 24px; }
   .hm-brief section small { margin-block: 7px; }
-  .hm-brief h2 { padding-top: 12px; margin-bottom: 4px; }
-  .hm-date, .hm-check { min-height: 43px; }
   #home .hm-brief .hm-share { margin: 6px 0; }
 }
 @media (min-width: 760px) and (max-width: 1180px) {
@@ -350,7 +338,6 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
   .hm-zoom { top: 10px; right: 10px; }
   .hm-brief .hm-stats { font-size: 16px; }
   .hm-brief section small { margin-block: 6px; }
-  #home .hm-progress { margin: 0 0 6px; }
   .hm-relief .race-map { touch-action: pan-y; }
 }
 @media (max-width: 759px) {
@@ -362,7 +349,7 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
   .hm-hero { padding-top: max(115px, 33svh - 78px); }
   #home:not(.hm-plan)::before { height: max(240px, 41svh); }
   .hm-estimate { margin-block: 8px; }
-  #home .hm-info .hm-share, #home .hm-info:has(.hm-progress) .hm-share { min-height: 49px; margin-block: 0 7px; }
+  #home .hm-info .hm-share { min-height: 49px; margin-block: 0 7px; }
 }
 @media (max-height: 560px) and (max-width: 970px) {
   #home:not(.hm-plan)::before { position: absolute; }

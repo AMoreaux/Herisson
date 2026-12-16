@@ -4,9 +4,9 @@ Pour organiser une [compétition privée sur la boucle de l’Aneto](competition
 
 ## Accueil et navigation
 
-L’accueil propose une boucle tant qu’aucun objectif n’est enregistré. Dans **Courses**, choisir un parcours puis « Choisir comme objectif ». La date facultative, le sac prêt et le plan d’allure défini sont des repères personnels conservés dans le navigateur, sur cet appareil (`pyrenees3d.objectif.v1`). Ils restent indépendants du contenu du sac et de l’allure du simulateur. Changer d’objectif remplace ces repères. Une date ne lance aucune course.
+L’accueil propose une boucle à découvrir. Depuis **Courses**, choisir un parcours pour consulter sa carte, son dénivelé et son profil altimétrique. Sur ordinateur, « Configurer la simulation » ouvre la préparation du parcours choisi.
 
-« Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. À l’ouverture du lien, le destinataire conserve son objectif. **Amis** donne également accès aux joueurs du monde ouvert sur ordinateur. **Athlète** ouvre le profil, le sac et le compte sur ordinateur. Sur téléphone, **Explorer** donne accès à la carte en relief et au profil altimétrique sans télécharger le moteur 3D.
+« Partager le parcours » copie uniquement une adresse de la forme `#preparer/aneto`. Le lien ouvre directement la carte du parcours partagé. **Amis** donne également accès aux joueurs du monde ouvert sur ordinateur. **Athlète** ouvre le profil, le sac et le compte sur ordinateur. Sur téléphone, **Explorer** donne accès à la carte en relief et au profil altimétrique sans télécharger le moteur 3D.
 
 Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. Pour actualiser les quatre boucles après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer la commande suivante.
 
