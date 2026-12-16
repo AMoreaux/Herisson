@@ -422,3 +422,62 @@ python3 -B scripts/validation/score.py
 Le cache inclut la page de résultats publique de la Hardrock. Les archives
 météo peuvent être révisées et les organisateurs peuvent remplacer le GPX.
 En cas de changement d'empreinte, utiliser l'archive de l'édition concernée.
+
+## Dynamique d'effort et remontées après une descente
+
+### Ce que calcule la simulation
+
+En intensité continue, le moteur distingue la fatigue immédiate des jambes
+et l'usure qui persiste pendant la sortie. Une pente montante plus forte
+que la pente récente entraîne un surcroît d'effort qui s'atténue avec la
+moyenne glissante sur 60 s. Une fois la pente stabilisée, il disparaît.
+La récupération des jambes dépend de l'effort réellement fourni, des
+aptitudes et des autres fatigues. Une pause du jeu fige la simulation.
+
+En descente, la vitesse retenue est celle que le terrain et le matériel
+permettent d'atteindre. Le freinage sollicite les jambes, même à faible
+demande aérobie. Chaque mètre de descente pondéré par l'allure, la pente,
+les bâtons et l'aptitude en descente reçoit un facteur supplémentaire
+`(0,60 + 0,45 × min(v / 3,2, 1,5)²) × (1 + min(charge / masse, 0,40))`,
+avec v en m/s. La perte de contrôle en pente raide dépend à la fois de
+la fatigue immédiate et de cette usure. Celle-ci augmente aussi le coût
+des remontées. La nage ne crée aucun dénivelé de freinage.
+
+La [revue de Bontemps et coll.](https://pubmed.ncbi.nlm.nih.gov/33037592/)
+motive la prise en compte de la pente, de la vitesse et de la durée.
+Les coefficients restent des hypothèses de jeu. Les résultats publiés
+sur le coût énergétique varient selon le protocole et l'habitude de descendre,
+comme dans [cette étude de descentes répétées](https://pubmed.ncbi.nlm.nih.gov/34098176/).
+
+### Comparaison au moteur précédent
+
+`races_f83851f.json` conserve uniquement les temps de passage simulés par
+`race_replay` sur le commit `f83851f` avec les entrées de `replays.inputs`.
+La CI garde les contrôles antérieurs et signale aussi une hausse de plus
+de 0,5 point par édition sur l'arrivée brute, les tronçons bruts ou les
+remontées. Après le troisième poste, on retient tous les tronçons de
+dénivelé net positif précédés d'un tronçon de dénivelé net négatif.
+Il s'agit de cinq remontées par Western States et de trois à la Hardrock.
+Les tronçons peuvent contenir des contre-pentes. Les temps sont les
+médianes de trois groupes par édition. Chaque édition pèse autant.
+
+| Édition | Arrivée brute (%) | Tronçons bruts (%) | Remontées (%) |
+|---|---:|---:|---:|
+| Western States 2024 | 8,11 → 7,01 | 13,41 → 12,65 | 17,07 → 16,33 |
+| Western States 2025 | 11,14 → 10,02 | 16,27 → 15,36 | 20,46 → 19,41 |
+| Western States 2026 | 11,45 → 10,27 | 15,76 → 14,88 | 17,66 → 16,72 |
+| Hardrock 2026 | 4,15 → 2,49 | 13,75 → 12,12 | 19,89 → 18,04 |
+
+Les résultats des quatre éditions ont été consultés pendant la sélection
+du modèle. Il reste à le tester sur une course indépendante. Les pointages
+ne mesurent pas la fatigue musculaire individuelle. L'erreur d'arrivée
+après recalage au troisième poste augmente de 2,84 à 2,97 % en moyenne.
+Sur le profil simplifié de Pikes Peak, l'erreur du rapport des durées de
+descente et de montée augmente de 6,83 à 9,29 %.
+
+Le test Rust `same_descent_faster_braking_carries_into_the_next_climb`
+isole un changement de consigne. Sur 10 km à −10 % puis 6 km à +15 %,
+passer de 48 à 75 % en descente porte la fatigue immédiate des jambes
+de 34 à 50 % au pied de la montée. À 55 % sur la remontée, le temps passe
+de 1 h 28 min 33 s à 1 h 30 min 47 s. Ce test synthétique contrôle aussi
+la stabilité du résultat quand le pas de simulation est divisé par quatre.

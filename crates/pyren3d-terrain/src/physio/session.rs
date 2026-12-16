@@ -757,7 +757,7 @@ impl Realiste {
             h.tick(hp, readout.vo2r, input.dt);
         }
         if self.control.intensity.is_some() {
-            self.accumulate(at, &readout, input.dt);
+            self.accumulate(at, &readout, input.dt, mods.carried_kg);
         }
         // US-34: the gesture in progress, the time in crampons.
         if let Some(g) = self.gear.as_mut() {

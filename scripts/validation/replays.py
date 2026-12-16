@@ -67,7 +67,24 @@ def metrics(groups, runs):
     return [100*mean(values) for values in (raw, legs, forecast, predicted_legs)]
 
 
-def report(data, baseline, results, stopped):
+def climb_indices(course):
+    # All station-to-station net ascents immediately following a net
+    # descent, after checkpoint 3. No timing data enter the selection.
+    heights = [course["samples"][idx][1] for idx, _ in course["stops"]]
+    return [i for i in range(3, len(heights)) if heights[i-2] > heights[i-1] < heights[i]]
+
+
+def climb_error(groups, runs, indices):
+    require(bool(indices), "Aucun enchaînement descente-montée")
+    errors = []
+    for group, run in zip(groups, runs, strict=True):
+        t = run["times"]
+        require(increasing(t, len(group["splits"])), "Chronos de montée")
+        errors.extend(abs((t[i]-t[i-1])/group["splits"][i]-1) for i in indices)
+    return 100 * mean(errors)
+
+
+def report(data, baseline, results, stopped, previous):
     failures = []
     lines = ["", "## GPX et météo horaire", "",
              "Erreurs absolues moyennes sur les médianes de groupe, en %. Chaque paire compare "
@@ -94,10 +111,25 @@ def report(data, baseline, results, stopped):
               "arrêts mesurés à la Hardrock. Les temps de Western States incluent les arrêts.",
               f"Diagnostic indépendant du score avec les arrêts médians imposés à la Hardrock, "
               f"erreur sur la durée totale de {extra:.2f} %. Ces arrêts sont connus après la course."]
+    lines += ["", "## Dynamique du terrain", "",
+              "Erreurs brutes du moteur f83851f puis du moteur courant. Les remontées "
+              "sont les tronçons en montée nette après une descente nette, après le 3e poste.",
+              "", "| Course | Arrivée | Tronçons | Remontées | Nombre de remontées |",
+              "|---|---:|---:|---:|---:|"]
+    for key, label in LABELS.items():
+        groups = data["editions"][key]["groups"]
+        indices = climb_indices(data["courses"][key[:2]])
+        def errors(runs):
+            return metrics(groups, runs)[:2] + [climb_error(groups, runs, indices)]
+        pairs = list(zip(errors(previous[key]), errors(results[key]), strict=True))
+        cells = " | ".join(f"{a:.2f} → {b:.2f}" for a, b in pairs)
+        lines.append(f"| {label} | {cells} | {len(indices)} |")
+        if any(b > a + 0.5 for a, b in pairs):
+            failures.append(f"{label} (terrain)")
     return "\n".join(lines), failures
 
 
-def replay(root, data, baseline):
+def replay(root, data, baseline, previous):
     validate(data)
 
     def simulate(payload):
@@ -109,4 +141,4 @@ def replay(root, data, baseline):
     runs = simulate(request)
     diagnostic = {"courses": {"hr": request["courses"]["hr"]}, "days": {"hr26": request["days"]["hr26"]},
                   "stops": {"hr26": [g["stops"] for g in data["editions"]["hr26"]["groups"]]}}
-    return report(data, baseline, runs, simulate(diagnostic)["hr26"])
+    return report(data, baseline, runs, simulate(diagnostic)["hr26"], previous)

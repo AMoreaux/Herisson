@@ -1168,7 +1168,12 @@ export function effortMarkup(d) {
       })
       .join("")}
     <small class="rh-note">À droite, le surcoût de déplacement à puissance égale.</small>
-    ${d.ecc >= 0.005 ? `<div class="rh-between"><span>Usure musculaire ${pct(d.ecc)}</span><b>+${pct(d.penalty, 1)}</b></div>` : ""}
+    ${d.ecc >= 0.005 ? `<div class="rh-between"><span>Usure musculaire ${pct(d.ecc)}</span><b>${l.moving && !d.swimming && d.penalty > 0 ? "+" + pct(d.penalty, 1) : ""}</b></div>` : ""}
+    ${!d.swimming && l.moving && l.grade < -0.005
+      ? '<small class="rh-note">Plus tu descends vite, plus le freinage fatigue tes jambes pour la prochaine montée.</small>'
+      : !d.swimming && d.ecc >= 0.005
+        ? '<small class="rh-note">Ralentir soulage tes jambes. L’usure musculaire reste jusqu’à la fin de la sortie.</small>'
+        : ""}
     ${d.packed ? `<p class="rh-poles">${poleLine}</p>` : ""}
     <small class="rh-note">Réserves ${pct(d.energy)} · En digestion ${num(d.pending)} g<br>${d.deficit == null ? "" : "Déficit hydrique " + pct(d.deficit, 2) + " · "}${comfortLabels[d.comfort] || ""}</small>`;
 }

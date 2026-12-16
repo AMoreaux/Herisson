@@ -118,7 +118,8 @@ def main():
     weather, issues = mountain_weather.replay(HERE.parents[1])
     text += "\n" + weather
     failures.extend(issues)
-    runs, issues = replays.replay(HERE.parents[1], read("races.json"), read("races_before.json"))
+    runs, issues = replays.replay(HERE.parents[1], read("races.json"), read("races_before.json"),
+                                  read("races_f83851f.json"))
     text += "\n" + runs
     failures.extend(issues)
     print(text)
