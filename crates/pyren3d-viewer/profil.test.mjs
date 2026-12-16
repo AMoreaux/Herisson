@@ -31,6 +31,7 @@ const row = {
   source: "manuel",
   consent_at: "2026-12-05T14:03:00.000Z",
   params_version: 1,
+  updated_at: "2026-12-05T14:03:01.000Z",
 };
 
 test("a visitor (no account) never calls the network", async () => {
@@ -132,4 +133,26 @@ test("a private appearance patch preserves physiology and cannot recreate a revo
   assert.equal(JSON.parse(await profil.save(patch, result.data.updated_at)).code, "stale_profile");
   assert.equal(JSON.parse(await profil.load(row.user_id)).data, null);
   resetForTests();
+});
+
+test("an empty or unrelated reply never confirms profile synchronization", async () => {
+  resetForTests();
+  for (const data of [null, {}, { ...row, mass_kg: null }, { ...row, user_id: "other" }, { ...row, consent_at: null },
+    { ...row, consent_at: "2026-11-11T12:00:00Z" }, { ...row, updated_at: undefined }]) {
+    useClientForTests(fakeClient({ data, error: null, status: 201 }));
+    const answer = JSON.parse(await profil.save(JSON.stringify(row)));
+    assert.equal(answer.code, "unconfirmed_save");
+  }
+  useClientForTests(fakeClient({ data: { ...row, consent_at: "2026-12-05T14:03:00+00:00" }, error: null }));
+  assert.equal(JSON.parse(await profil.save(JSON.stringify(row))).ok, true);
+});
+
+test("only a confirmed row for the active account can restore consent", async () => {
+  resetForTests();
+  for (const data of [{ ...row, user_id: "other" }, { ...row, consent_at: "" }, { ...row, updated_at: null }]) {
+    useClientForTests(fakeClient({ data, error: null, status: 200 }));
+    assert.equal(JSON.parse(await profil.load(row.user_id)).code, "invalid_profile");
+  }
+  useClientForTests(fakeClient());
+  assert.equal(JSON.parse(await profil.load(row.user_id)).data, null);
 });

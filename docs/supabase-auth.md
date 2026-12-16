@@ -103,18 +103,20 @@ glucides) sert au sous-mode Trail **Réaliste** et, plus tard, aux temps
 estimés. La FC et le VO2max peuvent être des **données de santé** (RGPD,
 art. 9) : rien n’est envoyé sans consentement explicite.
 
-- **Compte sans consentement**. Le profil reste dans le stockage local du compte.
-  Le pied du formulaire « Mon profil » montre le texte de
-  consentement et une case **non cochée** « J’accepte d’enregistrer ces
-  données de santé dans mon compte ».
-- **Compte avec consentement** : une ligne dans `public.profil_physio`
-  (`consent_at` = date de l’accord). À la connexion, si le compte a déjà une
-  ligne, elle est utilisée (la copie locale reste sur l’appareil) ; sinon, si
-  un profil local existe, l’application propose de l’enregistrer dans le
-  compte — cette proposition est la demande de consentement (« Plus tard » :
-  plus reproposé sur cet appareil).
-- **Retrait** (« Retirer mon accord », puis confirmation) : la ligne est
-  **supprimée** ; une copie reste dans ce navigateur.
+- À la création de la fiche **Athlète**, une case décochée sous l’identité
+  demande l’accord pour enregistrer les données de santé dans le compte.
+  **Enregistrer ici** conserve la fiche sur l’appareil. L’utilisateur peut
+  cocher la case plus tard et enregistrer sans ressaisir ses mesures.
+- Après accord, le jeu écrit une ligne privée dans `public.profil_physio`.
+  **Synchronisé avec ton compte** apparaît après confirmation de la ligne
+  du compte actif avec sa date de consentement et sa date de mise à jour.
+  Le message disparaît dès que la fiche est modifiée. Une réponse vide ou
+  une erreur laisse le brouillon disponible sans confirmer la sauvegarde.
+- À la connexion, la fiche du compte est prioritaire. Si seule une fiche
+  locale existe, le jeu propose de la synchroniser. « Plus tard » masque
+  cette invitation sur l’appareil.
+- **Retirer mon accord** demande confirmation avant de supprimer la ligne
+  du compte. Une copie reste dans le navigateur.
 - Rien de ce profil ne passe par Realtime (US-24).
 
 À faire une fois, par le propriétaire : **appliquer la migration**

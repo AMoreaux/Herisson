@@ -68,6 +68,7 @@ struct State {
     scope: u32,
     uid: Option<String>,
     server_state: Server,
+    partial_sync: bool,
     local: Option<Profile>,
     server: Option<(Profile, f64)>,
     open: bool,
@@ -104,6 +105,7 @@ impl Default for State {
             scope: 0,
             uid: None,
             server_state: Server::Unknown,
+            partial_sync: false,
             local: None,
             server: None,
             open: false,
@@ -326,6 +328,9 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
             s.updated_at.clear();
             s.server = None;
             s.server_state = Server::Unknown;
+            s.partial_sync = false;
+            s.consent_checked = false;
+            s.confirm_revoke = false;
             s.migration = false;
             s.version += 1;
             true
@@ -334,18 +339,14 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
         }
     });
     if changed && is_open() {
-        activity_panel(true, "", "", "");
-        if inline() || st(|s| s.import_from.is_some()) {
-            close();
-        } else {
-            paint();
-        }
+        // An open draft and its consent belong to the previous account.
+        close();
     }
     let ready = dev || crate::account::can_sync_now();
     let fetch = st(|s| s.uid.is_some() && s.server_state == Server::Unknown && ready);
     if let (true, Some(uid)) = (fetch, uid) {
         st(|s| s.server_state = Server::Loading);
-        wasm_bindgen_futures::spawn_local(load_server(uid));
+        wasm_bindgen_futures::spawn_local(load_server(uid, st(|s| s.scope)));
     }
 }
 
@@ -377,9 +378,9 @@ fn zones_key(uid: &str) -> String {
     format!("pyren3d.hr_zones.v1.{uid}")
 }
 
-async fn load_server(uid: String) {
+async fn load_server(uid: String, scope: u32) {
     let reply: BackendResult<serde_json::Value> = parsed(js_load(&uid).await);
-    if st(|s| s.uid.as_deref() != Some(uid.as_str())) {
+    if st(|s| s.scope != scope) {
         return;
     }
     match reply {
@@ -389,6 +390,13 @@ async fn load_server(uid: String) {
             } else {
                 ProfilPhysioRow::from_json(&value)
             };
+            if !value.is_null() && row.is_none() {
+                st(|s| s.server_state = Server::Failed);
+                if is_open() {
+                    paint();
+                }
+                return;
+            }
             // US-29: a table without the sweat columns yet: the sweat rate
             // of this device's copy (written when the account could not
             // take it) completes the account's profile.
@@ -436,6 +444,11 @@ async fn load_server(uid: String) {
                     }
                 }
                 s.updated_at = value["updated_at"].as_str().unwrap_or_default().into();
+                s.partial_sync = row.is_some()
+                    && (no_sweat_columns
+                        || value.get("aptitudes").is_none()
+                        || (value.get("appearance").is_none()
+                            && s.avatar.appearance != Default::default()));
                 s.server = row;
                 s.server_state = Server::Loaded;
                 s.version += 1;
@@ -556,9 +569,10 @@ fn view_message(s: &State) -> Option<String> {
         (true, Server::Unknown | Server::Loading) => {
             Some("Lecture du profil de votre compte…".to_string())
         }
-        (true, Server::Failed) => {
-            Some("Espace en ligne injoignable : le profil de cet appareil est utilisé.".to_string())
-        }
+        (true, Server::Failed) => Some(
+            "Impossible de vérifier ton compte. Seule la fiche de cet appareil est disponible."
+                .to_string(),
+        ),
         _ => None,
     }
 }
@@ -622,6 +636,38 @@ fn apply_tab() {
     }
 }
 
+fn sync_status(s: &State) -> &'static str {
+    if s.saving {
+        "Enregistrement…"
+    } else if s.server.is_none() || s.server_state != Server::Loaded {
+        ""
+    } else if profile_changed(s) || s.avatar != s.editing_avatar {
+        "Modifications non enregistrées"
+    } else if s.partial_sync {
+        "Synchronisation partielle · certains réglages restent sur cet appareil"
+    } else if s.dev {
+        "Compte de démonstration · sauvegarde temporaire"
+    } else {
+        "Synchronisé avec ton compte"
+    }
+}
+
+fn refresh_storage() {
+    if let Some(status) = element("pf-sync") {
+        status.set_text_content(Some(st(|s| sync_status(s))));
+    }
+    if let Some(input) = element("pf-consent").and_then(|el| el.dyn_into::<HtmlInputElement>().ok())
+    {
+        if let Some(save) = element("pf-save").filter(|el| !el.has_attribute("disabled")) {
+            save.set_text_content(Some(if input.checked() {
+                "Enregistrer"
+            } else {
+                "Enregistrer ici"
+            }));
+        }
+    }
+}
+
 fn paint() {
     let Some(host) = element("profil-dialog") else {
         return;
@@ -639,6 +685,8 @@ fn paint() {
             errors: &s.errors,
             role: role_of(s),
             consent_checked: s.consent_checked,
+            account_ready: s.server_state == Server::Loaded,
+            sync_status: sync_status(s),
             confirm_revoke: s.confirm_revoke,
             migration: s.migration,
             message: message.as_deref(),
@@ -649,6 +697,7 @@ fn paint() {
     match html {
         Some(html) => {
             host.set_inner_html(&html);
+            refresh_storage();
             apply_tab();
             let _ = host.remove_attribute("hidden");
         }
@@ -757,7 +806,11 @@ fn save() {
 }
 
 fn save_profile(automatic: bool) {
-    if st(|s| s.saving || !s.open) {
+    if st(|s| {
+        s.saving
+            || !s.open
+            || (s.uid.is_some() && matches!(s.server_state, Server::Unknown | Server::Loading))
+    }) {
         return;
     }
     read_fields();
@@ -775,7 +828,7 @@ fn save_profile(automatic: bool) {
         (
             s.draft.validate(true),
             role_of(s),
-            s.consent_checked,
+            s.consent_checked && s.server_state == Server::Loaded,
             s.uid.clone(),
         )
     });
@@ -819,7 +872,7 @@ fn save_profile(automatic: bool) {
             if let Some(provider) = source {
                 row.source = provider.into();
             }
-            let (sync, expected) = st(|s| {
+            let (sync, expected, scope) = st(|s| {
                 let mut sync = s.saved_links.clone();
                 if let Some((profile, _)) = &s.server {
                     let before = Draft::from_profile(profile);
@@ -834,12 +887,8 @@ fn save_profile(automatic: bool) {
                     }
                     sync.insert(provider, selection);
                 }
-                let expected = if automatic || appearance_changed || !s.link_choices.is_empty() {
-                    s.updated_at.clone()
-                } else {
-                    String::new()
-                };
-                (sync, expected)
+                // Never recreate a profile whose consent was revoked elsewhere.
+                (sync, s.updated_at.clone(), s.scope)
             });
             wasm_bindgen_futures::spawn_local(async move {
                 // Older account tables may lack either extension. Drop each
@@ -862,14 +911,25 @@ fn save_profile(automatic: bool) {
 
                 let mut sweat_kept_local = false;
                 let mut skills_local = false;
+                let mut appearance_local = false;
                 let reply: BackendResult<serde_json::Value> = loop {
                     let result = parsed(js_save(&payload.to_string(), &expected).await);
+                    if st(|s| s.scope != scope) {
+                        return;
+                    }
                     let Err(f) = &result else { break result };
                     let missing = |key: &str| missing_column(f.code.as_deref(), &f.message, key);
                     if payload.get("appearance").is_some() && missing("appearance") {
                         if avatar_only {
-                            break Ok(serde_json::json!({"updated_at": expected}));
+                            remember_avatar(avatar);
+                            st(|s| {
+                                s.partial_sync = true;
+                                s.saving = false;
+                            });
+                            close();
+                            return;
                         }
+                        appearance_local = true;
                         payload.as_object_mut().unwrap().remove("appearance");
                     } else if !skills_local && missing("aptitudes") {
                         skills_local = true;
@@ -883,9 +943,6 @@ fn save_profile(automatic: bool) {
                         break result;
                     }
                 };
-                if st(|s| s.uid.as_deref() != Some(uid.as_str())) {
-                    return;
-                }
                 if avatar_only {
                     if let Ok(saved) = &reply {
                         remember_avatar(avatar);
@@ -930,6 +987,11 @@ fn save_profile(automatic: bool) {
                         st(|s| {
                             s.updated_at = saved["updated_at"].as_str().unwrap_or_default().into();
                             s.saved_links = sync;
+                            s.partial_sync = appearance_local
+                                || skills_local
+                                || sweat_kept_local
+                                || (saved.get("appearance").is_none()
+                                    && s.avatar.appearance != Default::default());
                             s.server = Some((profile, consent_at_ms));
                             s.server_state = Server::Loaded;
                             s.version += 1;
@@ -954,14 +1016,14 @@ fn save_profile(automatic: bool) {
                     Err(failure) => {
                         st(|s| {
                             s.saving = false;
-                            s.message = Some(format!(
-                                "Enregistrement dans le compte impossible ({}). Rien n’a été envoyé ni modifié.",
-                                if failure.network {
-                                    "espace en ligne injoignable".to_string()
-                                } else {
-                                    failure.message
-                                }
-                            ));
+                            let reason = if failure.network {
+                                "Vérifie ta connexion et réessaie."
+                            } else if failure.code.as_deref() == Some("stale_profile") {
+                                "La fiche a changé ailleurs. Recharge la page avant de réessayer."
+                            } else {
+                                "Ton brouillon reste disponible. Réessaie dans un instant."
+                            };
+                            s.message = Some(format!("Sauvegarde non confirmée. {reason}"));
                         });
                         paint();
                     }
@@ -972,7 +1034,7 @@ fn save_profile(automatic: bool) {
 }
 
 fn revoke() {
-    let (role, uid, server) = st(|s| (role_of(s), s.uid.clone(), s.server.clone()));
+    let (role, uid, server, scope) = st(|s| (role_of(s), s.uid.clone(), s.server.clone(), s.scope));
     let (Some(_plan), Some(uid), Some((profile, _))) = (storage::plan_revoke(role), uid, server)
     else {
         return;
@@ -980,7 +1042,11 @@ fn revoke() {
     st(|s| s.saving = true);
     paint();
     wasm_bindgen_futures::spawn_local(async move {
-        match parsed(js_remove(&uid).await) {
+        let result = parsed(js_remove(&uid).await);
+        if st(|s| s.scope != scope) {
+            return;
+        }
+        match result {
             Ok(_) => {
                 // US-32: the bilan's HR came from this profile (6.3).
                 crate::sortie::forget_bilan();
@@ -995,6 +1061,8 @@ fn revoke() {
                     s.link_choices.clear();
                     s.updated_at.clear();
                     s.server = None;
+                    s.partial_sync = false;
+                    s.consent_checked = false;
                     s.saving = false;
                     s.confirm_revoke = false;
                     s.version += 1;
@@ -1185,6 +1253,7 @@ fn action(name: &str, value: Option<String>) {
                     out.set_text_content(Some(&format!("{score}/100")));
                 }
             }
+            refresh_storage();
         }
         "close" => close(),
         "save" => save(),
@@ -1425,6 +1494,7 @@ pub fn wire(document: &web_sys::Document) {
                 refresh_live();
             }
         });
+        listen(&host, "input", |_: Event| refresh_storage());
         listen(&host, "change", |event: Event| {
             if let Some(input) = event
                 .target()

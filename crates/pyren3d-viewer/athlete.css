@@ -257,12 +257,23 @@
 }
 .runner .pf-foot { margin-top: 8px; border: none; }
 .runner :is(.pf-note,.pf-ctext,.pf-msg) { font-size: 13px; }
+.runner-id > .pf-note, .runner-id > .pf-consent {
+  margin: 0 0 12px;
+  padding: 10px 0 0;
+  border-top: var(--line);
+  color: var(--mist);
+}
+.runner-id .pf-check { align-items: flex-start; font-size: 13px; line-height: 1.4; }
+.runner-id .pf-check input { flex: none; width: 17px; height: 17px; margin: 1px 0 0; }
+.runner-id .pf-ctext { margin: 6px 0 0 25px; color: var(--mist); font-size: 12px; }
 .runner .pf-actions {
   position: fixed;
   z-index: 4;
   bottom: max(14px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
   background: #08192bf5;
   border: var(--line);
   padding: 8px;

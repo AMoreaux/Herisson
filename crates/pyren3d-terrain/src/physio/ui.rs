@@ -80,6 +80,8 @@ pub struct FormView<'a> {
     pub errors: &'a [(Field, &'static str)],
     pub role: Role,
     pub consent_checked: bool,
+    pub account_ready: bool,
+    pub sync_status: &'a str,
     pub confirm_revoke: bool,
     /// Opened at sign-in to offer storing the local profile in the account.
     pub migration: bool,
@@ -485,7 +487,8 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         left.push_str("</div>");
     }
     let measurements = std::mem::take(&mut left);
-    let foot = foot_markup(v);
+    let storage = storage_markup(v);
+    let foot = foot_markup(v, if inline { "" } else { &storage });
     if inline {
         let sweat = sweat_fields(d, e, true);
         let derived = sheet_estimates(d, v.altitude_m);
@@ -495,6 +498,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
           <div class="runner-top">
             <section class="runner-id">
               <div id="runner-identity"></div>
+              {storage}
               <form id="pf-form" class="runner-metrics" novalidate>{measurements}</form>
               <div class="runner-imports"></div>
             </section>
@@ -663,12 +667,36 @@ fn sweat_fields(d: &Draft, e: &[(Field, &'static str)], inline: bool) -> String 
     html
 }
 
-fn foot_markup(v: &FormView<'_>) -> String {
+fn storage_markup(v: &FormView<'_>) -> String {
+    if v.confirm_revoke {
+        return String::new();
+    }
+    match v.role {
+        Role::Visitor => String::from(r#"<p class="pf-note">Sur cet appareil uniquement</p>"#),
+        Role::Account { .. } if !v.account_ready => String::new(),
+        Role::Account {
+            consent_at_ms: None,
+        } => format!(
+            r#"<div class="pf-consent">
+            <label class="pf-check"><input type="checkbox" id="pf-consent" aria-describedby="pf-privacy"{checked}/>J’accepte d’enregistrer mes données de santé dans mon compte</label>
+            <p class="pf-ctext" id="pf-privacy">Ta fréquence cardiaque, ta VO₂max et tes aptitudes restent privées. Sans accord, ta fiche reste sur cet appareil. Tu peux retirer ton accord à tout moment.</p></div>"#,
+            checked = if v.consent_checked { " checked" } else { "" },
+        ),
+        Role::Account {
+            consent_at_ms: Some(_),
+        } => format!(
+            r#"<p class="pf-note" id="pf-sync" role="status">{}</p>"#,
+            esc(v.sync_status)
+        ),
+    }
+}
+
+fn foot_markup(v: &FormView<'_>, storage: &str) -> String {
     let msg = v.message.map_or(String::new(), |m| {
         format!(r#"<p class="pf-msg" role="alert">{}</p>"#, esc(m))
     });
     let save = format!(
-        r#"<button type="button" class="pf-primary" data-pf="save"{}>{}</button>"#,
+        r#"<button type="button" class="pf-primary" id="pf-save" data-pf="save"{}>{}</button>"#,
         if v.saving { " disabled" } else { "" },
         if v.saving {
             "Enregistrement…"
@@ -680,29 +708,23 @@ fn foot_markup(v: &FormView<'_>) -> String {
         r#"<button type="button" class="pf-secondary" data-pf="close">{}</button>"#,
         if v.migration { "Plus tard" } else { "Annuler" }
     );
-    match v.role {
-        Role::Visitor => format!(
-            r#"<footer class="pf-foot"><p class="pf-note">Profil gardé dans ce navigateur, jamais envoyé.</p>{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#
-        ),
-        Role::Account {
-            consent_at_ms: None,
-        } => format!(
-            r#"<footer class="pf-foot"><div class="pf-consent"><p class="pf-ctext">La FC et le VO2max sont des données de santé. Le profil inclut les aptitudes trail. Avec votre accord, ce profil est enregistré dans votre compte, visible par vous seul ; vous pouvez retirer cet accord à tout moment, il est alors supprimé du compte. Sans accord, il reste seulement sur cet appareil.</p><label class="pf-check"><input type="checkbox" id="pf-consent"{c}/> J’accepte d’enregistrer ces données de santé dans mon compte</label></div>{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#,
-            c = if v.consent_checked { " checked" } else { "" },
-        ),
-        Role::Account {
-            consent_at_ms: Some(at),
-        } if v.confirm_revoke => format!(
-            r#"<footer class="pf-foot"><p class="pf-note">Retirer votre accord déconnecte COROS et Strava et supprime ce profil de votre compte (enregistré depuis le {}). Une copie reste sur cet appareil.</p>{msg}<div class="pf-actions"><button type="button" class="pf-secondary" data-pf="revoke-cancel">Annuler</button><button type="button" class="pf-danger" data-pf="revoke-confirm">Retirer et supprimer</button></div></footer>"#,
-            format_date_fr(at)
-        ),
-        Role::Account {
-            consent_at_ms: Some(at),
-        } => format!(
-            r#"<footer class="pf-foot"><p class="pf-note">Enregistré dans votre compte depuis le {} · visible par vous seul. <button type="button" class="pf-link" data-pf="revoke">Retirer mon accord</button></p>{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#,
-            format_date_fr(at)
-        ),
-    }
+    let revoke = if let Role::Account {
+        consent_at_ms: Some(at),
+    } = v.role
+    {
+        if v.confirm_revoke {
+            return format!(
+                r#"<footer class="pf-foot"><p class="pf-note">Retirer ton accord déconnecte COROS et Strava et supprime la fiche enregistrée dans ton compte depuis le {}. Une copie reste sur cet appareil.</p>{msg}<div class="pf-actions"><button type="button" class="pf-secondary" data-pf="revoke-cancel">Annuler</button><button type="button" class="pf-danger" data-pf="revoke-confirm">Retirer et supprimer</button></div></footer>"#,
+                format_date_fr(at)
+            );
+        }
+        r#"<button type="button" class="pf-link" data-pf="revoke">Retirer mon accord</button>"#
+    } else {
+        ""
+    };
+    format!(
+        r#"<footer class="pf-foot">{storage}{revoke}{msg}<div class="pf-actions">{cancel}{save}</div></footer>"#
+    )
 }
 
 /// « Pente hors domaine du modèle ».
@@ -793,6 +815,8 @@ mod tests {
             errors: &[],
             role,
             consent_checked: false,
+            account_ready: true,
+            sync_status: "Synchronisé avec ton compte",
             confirm_revoke: false,
             migration: false,
             message: None,
@@ -929,7 +953,7 @@ mod tests {
         assert!(html.contains(r#"data-v="normal" aria-checked="true""#));
         assert!(html.contains("Stock de départ : <span id=\"pf-stock-value\">540\u{202f}g</span>"));
         assert!(html.contains("Hypothèse"));
-        assert!(html.contains("jamais envoyé"));
+        assert!(html.contains("Sur cet appareil uniquement"));
         assert!(!html.contains("pf-consent"));
         assert!(html.contains(r#"value="""#));
     }
@@ -1002,20 +1026,33 @@ mod tests {
             consent_at_ms: None,
         };
         let html = form_markup(&view(&d, no));
-        assert!(html.contains("J’accepte d’enregistrer ces données de santé dans mon compte"));
+        assert!(html.contains("J’accepte d’enregistrer mes données de santé dans mon compte"));
         assert!(
-            html.contains(r#"id="pf-consent"/>"#),
+            html.contains(r#"id="pf-consent" aria-describedby="pf-privacy"/>"#),
             "unchecked by default"
         );
-        assert!(html.contains("données de santé") && html.contains("visible par vous seul"));
+        assert!(html.contains("restent privées") && html.contains("Sans accord"));
+        let sheet = sheet_markup(&view(&d, no));
+        assert!(sheet.find("pf-consent").unwrap() < sheet.find("pf-mass").unwrap());
+        for role in [Role::Visitor, no] {
+            assert!(!sheet_markup(&view(&d, role)).contains("Synchronisé"));
+        }
+        let mut offline = view(&d, no);
+        offline.account_ready = false;
+        assert!(!sheet_markup(&offline).contains("pf-consent"));
         let yes = Role::Account {
             consent_at_ms: Some(1_796_479_380_000.0),
         };
         let html = form_markup(&view(&d, yes));
-        assert!(html.contains("depuis le 5\u{a0}déc. 2026") && html.contains("data-pf=\"revoke\""));
+        assert!(
+            html.contains("Synchronisé avec ton compte") && html.contains("data-pf=\"revoke\"")
+        );
+        assert!(!sheet_markup(&view(&d, yes)).contains("pf-consent"));
         let mut v = view(&d, yes);
         v.confirm_revoke = true;
         assert!(form_markup(&v).contains("revoke-confirm"));
+        assert!(!sheet_markup(&v).contains("Synchronisé"));
+        assert!(form_markup(&v).contains("depuis le 5\u{a0}déc. 2026"));
         let mut v = view(&d, no);
         v.migration = true;
         let html = form_markup(&v);
