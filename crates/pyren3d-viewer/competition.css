@@ -1,18 +1,55 @@
-#home .an-links a {
-  display: flex;
-  min-height: 46px;
-  padding: 10px 0;
-  border-top: 1px solid #ffffff36;
+.hm-competitions .hm-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+.hm-competitions .hm-cards p {
+  grid-column: 1 / -1;
+  text-align: center;
   font-size: 15px;
+  color: var(--mist);
+  margin: clamp(80px, 14vw, 260px) 0 0;
 }
-#home .an-links a:first-child {
+#home .hm-competitions .hm-cards p svg {
+  display: block;
+  margin: 0 auto 12px;
   color: var(--orange);
-  font-weight: 750;
-  font-size: 17px;
+  font-size: 24px;
 }
-.an-links svg:last-child {
-  margin-left: auto;
+#home .hm-competitions .hm-gallery-title a {
+  border: 1px solid #ffac7659;
 }
+#home .hm-competitions .hm-gallery-title a:hover {
+  border-color: var(--orange);
+}
+.hm-competitions .hm-card[data-mode="strategie"] img {
+  object-position: center 5%;
+}
+#home .hm-competitions .hm-gallery-title button:disabled {
+  margin: 0;
+  color: var(--mist);
+  cursor: not-allowed;
+}
+#home .hm-competitions .hm-card {
+  height: clamp(215px, 22vw, 300px);
+  padding: 18px;
+}
+.hm-competitions .hm-card strong { max-width: none; font-size: 20px; }
+.hm-competitions .hm-card time,
+.hm-competitions .hm-card span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.hm-competitions .hm-card time {
+  align-self: flex-start;
+  margin-bottom: auto;
+  background: #061529e6;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.hm-competitions .hm-card span { justify-content: space-between; color: var(--mist); }
+.hm-competitions .hm-card svg { color: var(--orange); }
 #home.hm-race::before {
   background:
     linear-gradient(90deg, #061324ee, #0c1a2c6e),

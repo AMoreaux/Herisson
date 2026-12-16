@@ -47,7 +47,8 @@ function historyList() {
         idOK(x?.id) &&
         Object.hasOwn(modes, x.mode) &&
         Number.isSafeInteger(x.start) &&
-        x.start > Date.now() - 30 * 86400000,
+        x.start > Date.now() - 30 * 86400000 &&
+        Number.isFinite(new Date(x.start).getTime()),
     );
   } catch {
     return [];
@@ -60,16 +61,48 @@ function remember(r) {
     JSON.stringify([row, ...historyList().filter((x) => x.id !== r.id)].slice(0, 20)),
   );
 }
-export const enabled = () => !!document.querySelector('meta[name="aneto-server"]');
-export function raceLinks(compact = false) {
-  if (!enabled()) return "";
-  const all = historyList();
-  const last = all[0];
-  const link = last ? "competition/" + last.id : "competition";
-  if (compact)
-    return `<a class="hm-share" href="#${link}">${icon("flag-3")}${last ? "Ma compétition · " + fmt.format(last.start) : "Courir entre amis"}</a>`;
-  return `<div class="an-links"><a href="#competition">${icon("flag-3")}Créer une compétition privée ${icon("chevron-right")}</a>
- ${all.map((r) => `<a href="#competition/${r.id}">Aneto · ${modes[r.mode]} · ${fmt.format(r.start)}</a>`).join("")}</div>`;
+const enabled = () => !!document.querySelector('meta[name="aneto-server"]');
+export function upcomingCards(races, now) {
+  const upcoming = races.filter((r) => r.start > now).sort((a, b) => a.start - b.start);
+  const html = upcoming.map((r) => `<a class="hm-card" href="#competition/${r.id}" data-mode="${r.mode}">
+    <img src="assets/route-aneto.webp" alt="" width="640" height="960">
+    <time datetime="${new Date(r.start).toISOString()}">${icon("calendar-event")}${fmt.format(r.start)}</time>
+    <strong>Boucle de l’Aneto</strong>
+    <span>${modes[r.mode]} ${icon("arrow-right")}</span>
+  </a>`).join("");
+  return { html: html || `<p>${icon("flag-3")}Aucune compétition à venir.</p>`, next: upcoming[0]?.start };
+}
+
+export function mountCompetitions(root) {
+  const available = enabled();
+  const create = icon("plus") + "Créer une compétition";
+  root.innerHTML = `<div class="hm-gallery-title">
+    <h1 tabindex="-1">Compétitions</h1>
+    ${available ? `<a href="#competition">${create}</a>` : `<button disabled>${create}</button>`}
+  </div><div class="hm-cards"></div>`;
+  root.querySelector("h1").focus({ preventScroll: true });
+  const cards = root.querySelector(".hm-cards");
+  if (!available) {
+    cards.innerHTML = "<p>Serveur de compétition indisponible.</p>";
+    return;
+  }
+  let timer;
+  function refresh() {
+    clearTimeout(timer);
+    const { html, next } = upcomingCards(historyList(), Date.now());
+    cards.innerHTML = html;
+    // The 30-day registration window exceeds the browser's maximum timeout.
+    if (next) timer = setTimeout(refresh, Math.min(next - Date.now(), 2147483647));
+  }
+  function onStorage(event) {
+    if (event.key === recordsKey() || event.key === null) refresh();
+  }
+  refresh();
+  window.addEventListener("storage", onStorage);
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 export function buildPlan(data) {

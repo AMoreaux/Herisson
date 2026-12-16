@@ -2,7 +2,7 @@ import { catalogue, showCatalogue, routeSelection, types, escape, icon, distance
 import { courseMap, distances } from "./course-map.js";
 import { dailyRotation, localDay, peakOf, season, timeZone } from "./daily-route.js";
 import { mountAthlete } from "./athlete.js";
-import { competition, enabled as racesEnabled, raceLinks } from "./competition.js";
+import { competition, mountCompetitions } from "./competition.js";
 
 const tabs = [
   ["accueil", "home", "Accueil"],
@@ -191,16 +191,6 @@ export function courses(routes, mobile, today, hasReport) {
   </main>`;
 }
 
-function competitions(r, mobile) {
-  return `<div class="hm-kicker">Entre amis</div><h1>Compétitions</h1>
-    ${racesEnabled() ? `<p>Boucle de l’Aneto · 2 à 10 coureurs</p>
-      <p>Choisis des capacités identiques pour tous ou utilise les profils sportifs vérifiés.</p>${raceLinks()}` :
-      "<p>Les compétitions privées nécessitent le serveur de course. Tu peux partager un parcours pour le préparer chacun de ton côté.</p>"}
-    <h2>Sortie libre</h2>
-    ${mobile ? "" : primary("joueurs", "Courir en duo")}
-    <p>${r.name} · ${distance(r.m)}</p>${shareButton("Partager ce parcours")}`;
-}
-
 // Phones can choose conditions and hand off a course without starting WebGL.
 function phoneWeather(r, explore) {
   const options = [...document.querySelectorAll("#meteo-choices [data-meteo]")].map((b) =>
@@ -328,6 +318,13 @@ export async function mountHome(mobile, loadViewer) {
       destroy = () => map.destroy();
       return;
     }
+    if (page === "competitions") {
+      root.className = "hm-collection";
+      root.innerHTML = navigation(page) + '<main class="hm-gallery hm-competitions"></main>';
+      root.scrollTop = 0;
+      destroy = mountCompetitions(root.querySelector("main"));
+      return;
+    }
     if (page === "competition") {
       root.className = "hm-race";
       root.innerHTML = navigation(page) + '<main class="aneto"></main><div role="status"></div>';
@@ -379,12 +376,9 @@ export async function mountHome(mobile, loadViewer) {
     } else if (page === "accueil") {
       root.className = "hm-landing";
       contents = hero(selection);
-    } else if (page === "courses") {
-      root.className = "hm-itineraries";
-      contents = courses(routes, mobile, todayId, !!run.bilan);
     } else {
-      root.className = "hm-secondary";
-      contents = `<main class="hm-panel">${competitions(route, mobile)}</main>`;
+      root.className = "hm-collection";
+      contents = courses(routes, mobile, todayId, !!run.bilan);
     }
     root.innerHTML = navigation(page) + contents +
       '<div role="status"></div><input class="hm-copy" aria-label="Lien du parcours" hidden readonly>';

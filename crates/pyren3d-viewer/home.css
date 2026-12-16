@@ -38,7 +38,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   isolation: isolate;
 }
 #home *, #home *::before { box-sizing: border-box; }
-.hm-hero, .hm-brief, .hm-panel, .entry { font-weight: 400; line-height: 1.5; }
+.hm-hero, .hm-brief, .entry { font-weight: 400; line-height: 1.5; }
 #home:not(.hm-plan)::before {
   content: "";
   position: fixed;
@@ -49,7 +49,6 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
     linear-gradient(90deg, #051020cd 0%, #06162a70 32%, transparent 68%),
     url("assets/home-desktop.webp") 73% center / cover no-repeat;
 }
-#home.hm-secondary::before { filter: brightness(.76); }
 #home a, #home button {
   text-decoration: none;
   background: none;
@@ -183,43 +182,6 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 .hm-foot a:not(.hm-profile-link) { margin-bottom: 1em; font-weight: 500; }
 .hm-elevation { width: 54vw; height: clamp(95px, 14vh, 190px); }
 .hm-estimate { display: none; }
-.hm-panel {
-  margin: clamp(16px, 25vh - 140px, 96px) var(--side);
-  width: min(460px, 84vw);
-  padding: clamp(24px, min(2.4vw, 4.4vh), 36px);
-  border-radius: 16px;
-  border: 1px solid #e6f4ff1a;
-  background: linear-gradient(135deg, #0c1a2cde, #071424c9);
-  backdrop-filter: blur(18px);
-  font-size: 14px;
-}
-.hm-panel .hm-kicker { font-size: 11px; }
-#home .hm-panel h1 {
-  font-size: var(--panel-title);
-  font-weight: 500;
-  margin: 8px 0 24px;
-}
-.hm-panel h2 { font-size: 16px; font-weight: 600; margin: 20px 0 6px; }
-.hm-panel p { color: #becddd; line-height: 1.6; margin: 6px 0 16px; }
-.hm-list { margin-top: 20px; }
-#home .hm-list > :is(a,button), #home .hm-route {
-  width: 100%;
-  min-height: 50px;
-  text-align: left;
-  border-top: 1px solid #d7eaff24;
-  padding: 12px 0;
-  font-weight: 500;
-}
-.hm-panel strong { font-weight: 600; }
-#home .hm-panel :is(.hm-list > button, .hm-list > a, .hm-route):focus-visible {
-  border-radius: 6px;
-  outline-offset: 0;
-}
-.hm-panel :is(.hm-list, .hm-route) svg { color: #b6cadb; }
-.hm-list svg:last-child, .hm-route svg:last-child { margin-left: auto; opacity: .8; }
-.hm-list small { display: block; color: var(--mist); margin-top: 3px; font-size: 13px; font-weight: 400; }
-#home .hm-panel .hm-primary { margin-top: 20px; font-size: 15px; }
-#home .hm-panel .hm-share { font-size: 14px; }
 #home > [role=status]:not(:empty), #home .hm-copy {
   position: fixed;
   bottom: 86px;
@@ -349,12 +311,6 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   .hm-estimate strong { display: block; font-size: 36px; line-height: 1.25; color: white; }
   .hm-actions { display: grid; width: 100%; margin-top: 6px; gap: 10px; }
   #home .hm-primary { width: 100%; min-height: 54px; font-size: 17px; }
-  #home .hm-panel {
-    margin: clamp(16px, 26svh - 144px, 96px) auto 12px;
-    width: min(90%, 460px);
-    padding: 24px min(5vw, 32px);
-  }
-  #home .hm-panel h1 { margin-bottom: 18px; }
   .hm-brief { display: flex; flex-direction: column; }
   .hm-brief section { padding: 20px var(--side); overflow: visible; }
   #home .hm-back { margin-bottom: 20px; }
@@ -369,8 +325,6 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   #home-return { left: 10px; right: auto; font-size: 0; gap: 0; padding: 4px; }
 }
 @media (max-height: 755px) and (max-width: 970px) {
-  #home .hm-panel .hm-share { margin-block: 4px; }
-  .hm-panel .hm-list { margin-top: 12px; }
   .hm-hero { padding-top: max(115px, 33svh - 78px); }
   #home:not(.hm-plan)::before { height: max(240px, 41svh); }
   .hm-estimate { margin-block: 8px; }
@@ -470,12 +424,12 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 }
 
 /* The four illustrations are decorative. The graph is drawn from the DEM. */
-#home.hm-itineraries::before {
+#home.hm-collection::before {
   position: absolute;
   background: linear-gradient(transparent 25%,#091829) top / 100% 34vw no-repeat, url("assets/cretes-panorama.webp") center top / 100% auto no-repeat #091829;
   height: max(100%, 34vw);
 }
-#home.hm-itineraries { background: #091829; }
+#home.hm-collection { background: #091829; }
 .hm-gallery {
   max-width: 1800px;
   margin: auto;
@@ -541,7 +495,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 }
 .hm-spark { width: 100%; height: clamp(42px, 6vh, 62px); margin-top: 8px; }
 @media(max-width:970px) {
-  #home.hm-itineraries::before { background-size: 100% 280px, max(100%, 840px) auto; }
+  #home.hm-collection::before { background-size: 100% 280px, max(100%, 840px) auto; }
   .hm-gallery { padding-top: 22px; }
   .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #home .hm-card { height: clamp(193px, 50vw, 290px); border-radius: 12px; }
