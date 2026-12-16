@@ -1,7 +1,7 @@
 // The Rust view owns the dialog and its axes. Reattach after an axis change.
 const root = document.getElementById("sortie-bilan");
-const labels = ["Intensité demandée", "Effort", "Réserve intense", "Cardio", "Jambes", "Bras", "Mental", "Digestion", "Thermique"];
-const colors = ["#ffa46e", "#6fdcfe", "#9ae4a7", "#ff8787", "#ffbd69", "#91cfff", "#caabff", "#61e1b5", "#f99acc"];
+const labels = ["Intensité demandée", "Effort", "Réserve intense", "Cardio", "Jambes", "Bras", "Mental", "Digestion", "Thermique", "Centrale", "Périphérique", "Métabolique"];
+const colors = ["#ffa46e", "#6fdcfe", "#9ae4a7", "#ff8787", "#ffbd69", "#91cfff", "#caabff", "#61e1b5", "#f99acc", "#c1a8ff", "#ffba76", "#6fdcbb"];
 let selection = "overview";
 const stamp = t => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
   .map((x,i) => String(x).padStart(i ? 2 : 1,"0")).join(":");
@@ -9,6 +9,9 @@ const stamp = t => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
 function enhance(chart) {
   const series = JSON.parse(chart.dataset.series);
   const curves = JSON.parse(chart.dataset.curves);
+  const endurance = JSON.parse(chart.dataset.endurance || "null");
+  const longRun = endurance?.length > 0 && endurance.length === curves?.length;
+  if (longRun) curves.forEach((row, i) => row.push(...endurance[i]));
   const events = JSON.parse(chart.dataset.events);
   const byTime = chart.querySelector('[data-v="temps"]').ariaPressed === "true";
   const axis = byTime ? 1 : 0;
@@ -26,9 +29,11 @@ function enhance(chart) {
   if (curves?.length === series.length) {
     switcher.add(new Option("Intensité et effort","effort"));
     switcher.add(new Option("Réserve intense","reserve"));
-    switcher.add(new Option("Toutes les fatigues","all"));
-    labels.slice(3).forEach((label,i) => switcher.add(new Option("Fatigue · " + label,i+3)));
+    switcher.add(new Option("Fatigues immédiates","all"));
+    if (longRun) switcher.add(new Option("Fatigue de longue durée","long"));
+    labels.slice(3, longRun ? 12 : 9).forEach((label,i) => switcher.add(new Option("Fatigue · " + label,i+3)));
     title.replaceWith(switcher);
+    if (![...switcher.options].some(opt => opt.value === selection)) selection = "overview";
     switcher.value = selection;
   } else selection = "overview";
 
@@ -62,7 +67,7 @@ function enhance(chart) {
     slider.setAttribute("aria-valuetext",status.textContent);
   }
   function draw() {
-    active = {overview:[],effort:[0,1],reserve:[2],all:[3,4,5,6,7,8]}[selection] ?? [Number(selection)];
+    active = {overview:[],effort:[0,1],reserve:[2],all:[3,4,5,6,7,8],long:[9,10,11]}[selection] ?? [Number(selection)];
     svg.querySelectorAll(".db-line").forEach(el => el.remove());
     base.forEach(el => el.style.display = active.length ? "none" : "");
     legend.replaceChildren(...original.cloneNode(true).childNodes);

@@ -119,7 +119,7 @@ def main():
     text += "\n" + weather
     failures.extend(issues)
     runs, issues = replays.replay(HERE.parents[1], read("races.json"), read("races_before.json"),
-                                  read("races_f83851f.json"))
+                                  read("races_f83851f.json"), read("endurance.json"))
     text += "\n" + runs
     failures.extend(issues)
     print(text)

@@ -212,7 +212,8 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
 #home .hm-copy { bottom: 154px; width: min(480px, 90vw); }
 
 /* Race briefing and interactive relief. */
-#home.hm-plan {
+/* Keep both layouts less specific than #home[hidden] when the simulation starts. */
+.hm-plan {
   display: grid;
   grid-template-columns: clamp(185px, 15vw, 248px) minmax(0,1fr);
   grid-template-rows: 100%;
@@ -281,7 +282,7 @@ body:has(#tour:not([hidden]), #sortie-bar:not([hidden]), #sortie-bilan:not([hidd
   body:has(#home-return:not([hidden])) #summit-search { width: calc(50% - 255px); }
 }
 @media (max-width: 970px) {
-  #home, #home.hm-plan {
+  #home {
     --panel-title: 30px;
     display: block;
     --nav-clearance: calc(76px + env(safe-area-inset-bottom));

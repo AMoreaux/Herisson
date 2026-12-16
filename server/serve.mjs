@@ -14,6 +14,9 @@ mkdirSync("data", { recursive: true });
 process.umask(0o077);
 const store = races(process.env.RACE_DB || "data/aneto.sqlite");
 const push = alerts(process.env.RACE_DB || "data/aneto.sqlite", store);
+const simulation = setInterval(() => {
+  store.tick().catch(() => console.warn("Simulation Aneto reportée au prochain cycle."));
+}, 6000);
 const handle = api({ store, gate, push });
 const mime = {
   ".html": "text/html; charset=utf-8",
@@ -52,6 +55,7 @@ const server = createServer(async (req, res) => {
   }
 });
 server.on("close", () => {
+  clearInterval(simulation);
   push.close();
   store.close();
 });

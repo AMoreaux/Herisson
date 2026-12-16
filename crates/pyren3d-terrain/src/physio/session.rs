@@ -433,6 +433,7 @@ pub struct Realiste {
     /// Immutable snapshot for the simulation and its read-only athlete panel.
     pub profile: Option<super::profile::Profile>,
     pub fatigue: super::performance::Fatigue,
+    pub endurance: super::endurance::Endurance,
     pub last_load: super::performance::Load,
     pub hands_required: bool,
     pub engine: Engine,
@@ -477,6 +478,7 @@ impl Realiste {
             profile: None,
             gear: None,
             fatigue: Default::default(),
+            endurance: Default::default(),
             last_load: Default::default(),
             hands_required: false,
             refuge: None,
@@ -722,6 +724,8 @@ impl Realiste {
         let reference = self.reference_speed(effort, at, mods);
         self.last_load = self.performance(effort, at, &mut mods);
         let effort = self.last_load.demand();
+        let used_before = self.state.carbs_used_g;
+        let oxidized_before = self.state.dietary.oxidized_g;
         let mut readout = self
             .engine
             .step(&mut self.state, effort, at, &mods, input.dt);
@@ -757,7 +761,9 @@ impl Realiste {
             h.tick(hp, readout.vo2r, input.dt);
         }
         if self.control.intensity.is_some() {
-            self.accumulate(at, &readout, input.dt, mods.carried_kg);
+            let net_g = (self.state.carbs_used_g - used_before)
+                - (self.state.dietary.oxidized_g - oxidized_before);
+            self.accumulate(at, &readout, input.dt, mods.carried_kg, net_g);
         }
         // US-34: the gesture in progress, the time in crampons.
         if let Some(g) = self.gear.as_mut() {
@@ -853,6 +859,7 @@ impl Realiste {
         let session = std::mem::replace(&mut self.session, Session::new(fresh.glycogen_g));
         self.state = fresh;
         self.fatigue = Default::default();
+        self.endurance = Default::default();
         self.last_load = Default::default();
         self.hands_required = false;
         self.paused = false;

@@ -481,3 +481,80 @@ passer de 48 à 75 % en descente porte la fatigue immédiate des jambes
 de 34 à 50 % au pied de la montée. À 55 % sur la remontée, le temps passe
 de 1 h 28 min 33 s à 1 h 30 min 47 s. Ce test synthétique contrôle aussi
 la stabilité du résultat quand le pas de simulation est divisé par quatre.
+
+## Fatigue sur les efforts longs
+
+Le modèle à intensité continue suit trois indices normalisés. La fatigue
+centrale dépend de la demande aérobie réelle et de la contrainte thermique.
+La fatigue périphérique suit le travail des jambes, y compris le freinage
+en descente et le soulagement dû aux bâtons. La fatigue métabolique suit
+le besoin en glucides rapporté au stock de départ, après déduction des
+glucides alimentaires effectivement oxydés. Quand le stock baisse, la
+même demande pèse davantage. Un gel encore dans l'estomac ne donne donc
+aucun crédit immédiat.
+
+Ces choix s'inspirent des travaux sur la [fatigue centrale en trail](https://pubmed.ncbi.nlm.nih.gov/33428289/),
+les [mécanismes neuromusculaires en ultra de montagne](https://doi.org/10.1371/journal.pone.0017059)
+et la [disponibilité des glucides](https://pubmed.ncbi.nlm.nih.gov/20726621/).
+Les coefficients du jeu ne sont pas des mesures de force musculaire ni des
+prédictions médicales. Les changements de coût énergétique varient selon
+le terrain et le protocole, comme l'illustre [Vernillo et coll.](https://pubmed.ncbi.nlm.nih.gov/25751128/).
+
+Les indices montent progressivement à partir de 15 minutes en mouvement.
+Chaque pas intègre une charge et une récupération bornées. Ralentir assez
+ou s'arrêter en course permet une récupération partielle. L'indice
+périphérique redescend plus lentement que l'indice central. La pause du
+jeu gèle tout. La composante d'usure excentrique déjà acquise reste distincte.
+Le plafond d'effort peut perdre jusqu'à 32 % de la réserve aérobie et
+la distance par foulée jusqu'à 10,5 % à puissance égale, avec au plus
+0,6 % de perte supplémentaire liée au temps sur les jambes. Les limites
+de terrain, de matériel et de réserves restent prioritaires si plus strictes.
+La fiche d'effort et les courbes du bilan présentent ces indices.
+
+### Rejeu et contrôle chronologique
+
+Le contrôle GitHub compare chaque édition à la version `deaf253`. Pour le
+dernier tiers, on retient tous les tronçons après le poste le plus proche
+des deux tiers de la distance calculée sur le GPX. Chaque erreur utilise
+la durée du tronçon pour ne pas reporter un retard du début de course.
+Une dégradation de plus de 0,5 point sur l'arrivée brute, les tronçons
+ou le dernier tiers d'une édition fait échouer le contrôle.
+
+Les 860 dossiers des quatre éditions déjà étudiées ont servi à comparer les
+variantes. Sur ces éditions à poids égal, l'erreur brute d'arrivée passe
+de 7,45 à 6,01 %, celle des tronçons de 13,75 à 12,29 % et celle du dernier
+tiers de 11,00 à 10,57 %. L'erreur d'arrivée après recalage au troisième
+poste augmente de 2,97 à 3,10 %. Sur le profil simplifié de Pikes Peak,
+l'erreur du rapport descente/montée passe de 9,29 à 9,53 %.
+
+La [Western States du 26 juin 2021](https://www.wser.org/year-by-year/)
+sert de contrôle après choix des coefficients. Les [pointages de l'organisateur](https://www.wser.org/wp-content/uploads/stats/wser2021.xlsx)
+sont officieux. Le classeur contient 208 arrivées sous 30 h. Le poste
+Ford's Bar ne fournit aucun passage exploitable. On le retire des deux
+séries sans raccourcir le trajet. Pour une paire entrée-sortie on utilise
+l'entrée. Sur 191 dossiers complets, 159 restent après exclusion des noms
+déjà rencontrés parmi les arrivants de 2022 à 2026 et des doublons.
+Les groupes de 34, 96 et 29 dossiers donnent les erreurs suivantes.
+
+| Mesure sur les médianes de groupe | Avant | Après |
+|---|---:|---:|
+| Arrivée brute | 6,47 % | 4,76 % |
+| Tronçons bruts | 11,29 % | 9,98 % |
+| Dernier tiers | 10,36 % | 9,86 % |
+
+La météo ERA5 correspond à 2021 et le tracé commun reste celui de 2024.
+Les variantes de parcours, les pauses et la sélection des seuls arrivants
+limitent ce contrôle. Il ne valide ni une mesure individuelle de fatigue
+ni la généralisation à une autre montagne.
+
+Pour régénérer `scripts/validation/endurance.json`, compiler `race_replay`
+en mode release au commit `deaf253`, conserver le binaire à part, puis lancer
+depuis le dépôt actuel avec NumPy et Pillow installés.
+
+```sh
+python3 -B scripts/validation/endurance_data.py /chemin/cache /chemin/race_replay-deaf253
+```
+
+Le fichier conserve les médianes, les effectifs, la météo, les empreintes des
+classeurs et les temps du moteur de référence. Les noms restent en mémoire
+durant la génération. Seuls le parcours et la météo sont fournis au simulateur.

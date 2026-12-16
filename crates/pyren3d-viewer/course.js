@@ -1055,7 +1055,7 @@ function wire() {
     }
     window.pyren3dWelcome?.(false);
     root.innerHTML = frame();
-    if (featured) root.querySelector(".rc-world").innerHTML = icon("back") + "Ma préparation";
+    if (featured) root.querySelector('[data-do="exit"]').innerHTML = icon("back") + "Ma préparation";
     stop = planner(root, inv, exit, featured);
   }
   function sync() {

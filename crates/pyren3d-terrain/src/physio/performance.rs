@@ -1,6 +1,6 @@
 //! Continuous-intensity gameplay. Coefficients here are simulation tunings,
 //! not measured athlete parameters. A probe reads the same snapshot as a
-//! committed step, but only a committed step advances the six loads.
+//! committed step, but only a committed step advances the acute and slow loads.
 use super::{
     aptitudes::Aptitudes,
     model::{adapted_vo2max, braking_dose, muscle_fatigue, Conditions, Effort, Modifiers, Readout},
@@ -195,6 +195,8 @@ impl Realiste {
             + 0.08 * q.gut
             + 0.12 * q.thermal)
             .clamp(0., 1.);
+        mods.power_loss = self.endurance.power_loss();
+        mods.strain += (1. - mods.strain) * mods.power_loss;
         mods.personal = self.personal;
         mods.continuous_gait = true;
         mods.recovery_bonus = 0.55 * b(skills.recovery);
@@ -236,11 +238,10 @@ impl Realiste {
             let control = steep
                 * (0.27 + 0.08 * tech + 0.08 * q.legs + 0.06 * wear)
                 * (1. - 0.25 * b(skills.descent));
-            // Long-run durability continues to decline after the early
-            // fatigue transients settle. Use moving time, not the wall clock.
+            // A small residual for time on feet. Most of the loss now
+            // follows the work history, including recovery during stops.
             let late = ((self.state.moving_s - 10800.) / 36000.).clamp(0., 1.);
-            let durability =
-                late * (0.07 + 0.06 * q.legs + 0.04 * q.mental) * (1. - 0.35 * b(skills.endurance));
+            let durability = 0.006 * late + self.endurance.stride_loss();
             let factor = (1. - control) * (1. - durability);
             if factor < 1. {
                 mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
@@ -327,7 +328,14 @@ impl Realiste {
         l
     }
 
-    pub(super) fn accumulate(&mut self, at: Conditions, r: &Readout, dt: f64, carried_kg: f64) {
+    pub(super) fn accumulate(
+        &mut self,
+        at: Conditions,
+        r: &Readout,
+        dt: f64,
+        carried_kg: f64,
+        net_g: f64,
+    ) {
         let l = self.last_load;
         let skills = self.skills();
         let b = Aptitudes::bias;
@@ -408,6 +416,28 @@ impl Realiste {
                     + 0.25 * technical)
                 * (1. - l.leg_relief)
                 * long;
+        // Blend slow recruitment in over the first hours. Use the
+        // midpoint of this step, including work before the first climb.
+        let moving_s = self.state.moving_s - if at.moving { 0.5 * dt } else { 0. };
+        let exposure = ((moving_s - 900.) / 19800.).clamp(0., 1.);
+        let fuel_rate = if at.moving && dt > 0. {
+            (net_g.max(0.) * 3600. / (dt * self.engine.athlete.glycogen0_g.max(1.))).min(1.)
+        } else {
+            0.
+        };
+        self.endurance.advance(
+            super::endurance::Work {
+                intensity: f,
+                legs: legs.min(1.5),
+                heat: q.thermal,
+                fuel_rate,
+                reserve,
+                endurance: b(skills.endurance),
+                recovery: recover,
+            },
+            dt,
+            exposure,
+        );
         let arms = if self.mods.swimming {
             1.15 * f
         } else if l.using_poles {
@@ -918,6 +948,77 @@ mod tests {
             rt.mods.v_max_mps = Some(0.5);
             assert!(rt.step(step).readout.speed_mps <= 0.5);
         }
+    }
+
+    #[test]
+    fn long_fatigue_tracks_work_and_real_dietary_oxidation() {
+        let trial = |level, feed| {
+            let mut r = runner(false);
+            r.control.set_intensity(level);
+            for t in 0..21600 {
+                if feed && t % 1200 == 0 {
+                    r.fuel.eat_grams(
+                        &r.engine.params.alimentation,
+                        20.,
+                        super::super::sac::CarbKind::GlucoseFructose,
+                    );
+                }
+                r.step(input(0.04));
+            }
+            r
+        };
+        let easy = trial(30, true);
+        let fueled = trial(55, true);
+        let fasted = trial(55, false);
+        assert!(fueled.endurance.central > easy.endurance.central);
+        assert!(fueled.endurance.peripheral > easy.endurance.peripheral);
+        assert!(fueled.state.dietary.oxidized_g > 0.);
+        assert!(fueled.endurance.metabolic < fasted.endurance.metabolic);
+        let mut r = fueled;
+        let before = r.endurance;
+        let mut stop = input(0.);
+        stop.at.moving = false;
+        stop.moved_m = 0.;
+        r.paused = true;
+        r.step(stop);
+        assert_eq!(before, r.endurance);
+        r.paused = false;
+        for _ in 0..600 {
+            r.step(stop);
+        }
+        assert!(r.endurance.central < before.central);
+        assert!(r.endurance.metabolic < before.metabolic);
+        assert!(r.endurance.peripheral < before.peripheral);
+        assert!(r.endurance.peripheral / before.peripheral > r.endurance.central / before.central);
+        r.finish();
+        assert_eq!(r.endurance, Default::default());
+    }
+
+    #[test]
+    fn endurance_limits_power_and_stride_without_changing_probes() {
+        let mut r = runner(false);
+        r.control.set_intensity(100);
+        let mut step = input(0.15);
+        step.at.m_tech = 1.;
+        let fresh = r.speed(r.effort(false).0, step.at);
+        r.endurance = super::super::endurance::Endurance {
+            central: 0.7,
+            peripheral: 0.6,
+            metabolic: 0.5,
+        };
+        let before = r.endurance;
+        let v = r.speed(r.effort(false).0, step.at);
+        assert_eq!(r.endurance, before);
+        assert!(v < fresh);
+        let read = r.step(step).readout;
+        assert_eq!(v, read.speed_mps);
+        assert_eq!(read.limit, Some(super::super::model::Limit::Endurance));
+        assert_eq!(read.vo2r, 1. - before.power_loss());
+        r.state.glycogen_g = 0.;
+        assert_eq!(
+            r.step(step).readout.limit,
+            Some(super::super::model::Limit::LowReserve)
+        );
     }
 
     #[test]

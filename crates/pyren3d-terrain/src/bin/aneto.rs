@@ -150,6 +150,7 @@ struct Runner {
     entry: Entry,
     run: Sortie,
     commands: Vec<Decision>,
+    trace: Vec<u32>,
     refill: bool,
     aid: Option<u32>,
     summit: Option<u32>,
@@ -201,6 +202,7 @@ impl Runner {
             entry,
             run,
             commands: vec![],
+            trace: vec![0],
             aid: None,
             summit: None,
             stop: 0,
@@ -213,6 +215,15 @@ impl Runner {
         while s.clock_s < until.min(LIMIT) && !s.arrived && !s.partial {
             let previous = s.cursor_d;
             let out = s.step(Motion::Route);
+            // Route motion uses only the last sample. Retain the public
+            // 15-second splits instead of hours of per-second telemetry.
+            if let Some(last) = s.samples.last().copied() {
+                if s.clock_s.is_multiple_of(15) && self.trace.len() == (s.clock_s / 15) as usize {
+                    self.trace.push(last.d.floor() as u32);
+                }
+                s.samples.clear();
+                s.samples.push(last);
+            }
             if out.stopped || out.frame.is_none() {
                 s.partial = true;
                 break;
@@ -273,14 +284,7 @@ impl Runner {
             "running"
         };
         // Public replay samples contain distance only. Never copy vitals.
-        let mut trace = vec![0];
-        trace.extend(
-            s.samples
-                .iter()
-                .skip(14)
-                .step_by(15)
-                .map(|p| p.d.floor() as u32),
-        );
+        let trace = &self.trace;
         let weather = s.meteo.conditions.map(|w| json!({"temp":w.t_c.round(),"wind":(w.wind_mps*3.6).round(),"rain":w.precipitating}));
         json!({"trace":trace,"weather":weather,
             "bpm":last.map_or(0.,|p|p.hr.round()),"zone":last.map_or(0,|p|p.zone),
@@ -322,7 +326,7 @@ impl Cache {
         if result["status"] != "running" || runner.error.is_some() {
             return result;
         }
-        if self.0.len() >= 20 {
+        if self.0.len() >= 1024 {
             self.0.remove(0);
         }
         self.0.push(runner);

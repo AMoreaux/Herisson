@@ -1,0 +1,186 @@
+// Run only against a fresh, isolated container. Supabase-specific functions
+// record HTTP and broadcast requests locally. No network or account required.
+import { readFileSync } from "node:fs";
+import { setTimeout as wait } from "node:timers/promises";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { production } from "../server/cloud.mjs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { createHmac } from "node:crypto";
+
+const image = "postgres:18.4-bookworm";
+const container = execFileSync(
+  "docker",
+  ["run", "--pull=never", "--network", "none", "--rm", "-d", "-e", "POSTGRES_HOST_AUTH_METHOD=trust", image],
+  { encoding: "utf8" },
+).trim();
+const migration = (name) =>
+  readFileSync(new URL("../supabase/migrations/" + name + ".sql", import.meta.url), "utf8");
+try {
+  for (let n = 0; ; n++) {
+    try {
+      execFileSync("docker", ["exec", container, "pg_isready", "-U", "postgres", "-h", "127.0.0.1"], {
+        stdio: "ignore",
+      });
+      break;
+    } catch (e) {
+      if (n >= 80) throw e;
+      await wait(250);
+    }
+  }
+  const sql = (input) =>
+    execFileSync(
+      "docker",
+      ["exec", "-i", container, "psql", "-qAt", "-U", "postgres", "-v", "ON_ERROR_STOP=1"],
+      { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+    ).trim();
+
+  sql(`
+create role anon; create role authenticated;
+create schema net; create schema cron;
+create table cron.job(jobid serial primary key, jobname text, command text);
+create table cron.job_run_details(jobid int, username text default current_user, end_time timestamptz);
+create function cron.schedule(text,text,text) returns int language sql as $$
+  insert into cron.job(jobname,command) values ($1,$3) returning jobid;
+$$;
+create table public.calls(headers jsonb);
+create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) returns bigint language sql as 'insert into public.calls values ($2); select 1::bigint';
+create schema auth;
+create function auth.uid() returns uuid language sql as $$select current_setting('fake.uid',true)::uuid$$;
+create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;
+create schema realtime;
+create function realtime.topic() returns text language sql as $$select current_setting('fake.topic',true)$$;
+create table realtime.messages(payload jsonb,event text,topic text, private boolean, extension text default 'broadcast',seq bigint generated always as identity);
+alter table realtime.messages enable row level security;
+grant usage on schema realtime,auth to anon,authenticated;
+grant select,insert on realtime.messages to anon,authenticated;
+create function realtime.send(jsonb,text,text,boolean) returns void language sql as $$insert into realtime.messages values($1,$2,$3,$4)$$;
+`);
+  sql(migration("20261216150000_aneto").replace(/^create extension.+$/gm, ""));
+  sql(migration("20261216180000_aneto_realtime"));
+  sql(migration("20261216181000_aneto_scheduler_history"));
+  sql(`
+    insert into cron.job_run_details(jobid,end_time)
+      select jobid,now()-interval '8 days' from cron.job;
+    insert into cron.job_run_details(jobid,end_time)
+      select jobid,now() from cron.job where jobname='aneto-simulation';
+  `);
+  sql(sql("select command from cron.job where jobname='aneto-simulation-history'"));
+  assert.equal(sql("select count(*) from cron.job_run_details"), "3");
+  assert.equal(
+    sql(
+      "select count(*) from cron.job_run_details join cron.job using(jobid) where jobname='aneto-simulation' and end_time<now()-interval '7 days'",
+    ),
+    "0",
+  );
+  const secret = "a".repeat(64),
+    tickKey = createHmac("sha256", secret).update("schedule").digest("hex");
+  sql(
+    "insert into aneto_private.config(digest,tick) values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),'" +
+      tickKey +
+      "')",
+  );
+  const literal = (text) => "'" + text.replaceAll("'", "''") + "'";
+  const rpc = (op, p = {}) =>
+    JSON.parse(
+      sql(`
+    set role anon;
+    set request.headers='{"x-aneto-secret":"${secret}"}';
+    select public.aneto_live(${literal(op)},${literal(JSON.stringify(p))}::jsonb);
+  `) || "null",
+    );
+  assert.throws(() => sql("set role anon;select public.aneto_live('live_claim','{}')"), /Access denied/);
+  const start = Date.now() - 400000;
+  let now = start - 20000;
+  const service = production({ secret, vapid: { privateKey: "unused", publicKey: "unused" } }, rpc, {
+    clock: () => now,
+    identify: async (a) => a,
+  });
+  const http = createServer(service.handle).listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const url = "http://127.0.0.1:" + http.address().port + "/api/aneto";
+  const uid = (i) => "12345678-2222-4444-8444-00000000000" + i;
+  const call = async (i, p) => {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { authorization: uid(i), "content-type": "application/json" },
+      body: JSON.stringify(p),
+    });
+    const result = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(result));
+    return result;
+  };
+  const tick = async () => {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "x-aneto-tick": tickKey, "x-aneto-simulation": "1" },
+    });
+    assert.equal(r.status, 204);
+  };
+  const plan = {
+    flasks: 2,
+    gels: 6,
+    climb: 62,
+    descent: 68,
+    poles: false,
+    jacket: true,
+    refill: true,
+    fuel: 50,
+  };
+  try {
+    const { id, stream } = await call(1, { op: "create", name: "Ana", mode: "strategie", plan, start });
+    const two = await call(2, { op: "join", id, plan, name: "Tao" });
+    const visible = (user, topic) =>
+      JSON.parse(
+        sql(
+          "set role authenticated;set fake.uid='" +
+            uid(user) +
+            "';set fake.topic='" +
+            topic +
+            "';select coalesce(jsonb_agg(payload order by seq),'[]') from realtime.messages",
+        ),
+      );
+    assert.equal(visible(1, two.stream).length, 0);
+    assert.equal(visible(2, stream).length, 0);
+    assert.equal(visible(1, stream).at(-1).bib, 1);
+    assert.equal(visible(2, two.stream).at(-1).bib, 2);
+    assert.throws(
+      () => sql("set role authenticated;insert into realtime.messages(topic) values('" + stream + "')"),
+      /row-level security/,
+    );
+    assert.equal(sql("select aneto_private.simulate(); select count(*) from public.calls"), "1");
+    now = start + 6000;
+    await tick();
+    assert.equal(sql("select bool_and(private) from realtime.messages"), "t");
+    const publicView = visible(3, "aneto:" + id).at(-1);
+    assert.equal(publicView.phase, "live");
+    assert.doesNotMatch(JSON.stringify(publicView), /ability|owner|water|plan|commands|bpm/);
+    const first = rpc("live_claim");
+    assert.equal(first.length, 1);
+    assert.equal(rpc("live_claim").length, 0);
+    const before = rpc("live_load", { id, read: true }).frame;
+    now += 2000;
+    const read = await call(2, { id, op: "read" });
+    assert.equal(read.me.state.time, 6);
+    assert.equal(read.serverNow, now);
+    await call(1, { id, op: "act", action: "pace", value: 82, revision: 0 });
+    assert.equal(visible(1, stream).at(-1).me.state.pace, 82);
+    assert.equal(visible(2, two.stream).at(-1).me.state.pace, 62);
+    before.shared.now = now + 1000;
+    rpc("live_publish", { frames: [before] });
+    assert.equal(rpc("live_load", { id, read: true }).frame.shared.version, 3);
+    now += 43200000;
+    await tick();
+    assert.equal(visible(1, stream).at(-1).refresh, true);
+    assert.equal(sql("select count(*) from aneto_private.live"), "0");
+    assert.equal((await call(1, { op: "read", id })).phase, "finished");
+    assert.equal(sql("select aneto_private.simulate(); select count(*) from public.calls"), "1");
+    console.log("PASS HTTP + actual Postgres, scheduler / RLS / stale batch / replay");
+  } finally {
+    service.close();
+    http.close();
+  }
+} finally {
+  execFileSync("docker", ["stop", "-t", "2", container], { stdio: "ignore" });
+}

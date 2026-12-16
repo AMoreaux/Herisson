@@ -28,8 +28,8 @@ test("separate instances share tickets and reject stale decisions and anonymous 
       tickets.delete(p.ticket);
       return entry;
     }
-    if (op === "load") return structuredClone(rooms.get(p.id));
-    assert.equal(op, "save");
+    if (op === "live_load") return structuredClone(rooms.get(p.id));
+    assert.equal(op, "live_save");
     const { room, version } = p;
     const current = rooms.get(room.id);
     if (collide) {
@@ -109,4 +109,75 @@ test("separate instances share tickets and reject stale decisions and anonymous 
   const view = await call(1, "one", { op: "read", id });
   assert.equal(view.me.state.pace, 77);
   assert.equal(view.me.revision, 1);
+});
+
+test("only the signed simulation callback may claim a batch and publish one frame per room", async (t) => {
+  const { createHmac, createHash } = await import("node:crypto");
+  const secret = "e".repeat(64),
+    id = "a".repeat(32);
+  const key = createHmac("sha256", secret).update("schedule").digest("hex");
+  const plan = {
+    flasks: 2,
+    gels: 6,
+    fuel: 50,
+    poles: false,
+    jacket: true,
+    refill: true,
+    climb: 62,
+    descent: 68,
+  };
+  const players = ["Ana", "Max"].map((name) => ({
+    name,
+    id: name,
+    plan,
+    commands: [],
+    owner: createHash("sha256")
+      .update(id + ":" + name)
+      .digest("hex"),
+  }));
+  const row = { room: { id, players, start: 20000, mode: "strategie" }, version: 2 };
+  let claims = 0;
+  const published = [];
+  const service = production(
+    { secret, vapid: { privateKey: "unused", publicKey: "unused" } },
+    (op, data) => {
+      if (op === "live_claim") {
+        claims++;
+        return [structuredClone(row)];
+      }
+      if (op === "live_publish") {
+        published.push(...data.frames);
+        return true;
+      }
+      throw Error(op);
+    },
+    { clock: () => 26000, identify: async () => "Ana" },
+  );
+  const server = createServer(service.handle).listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+    service.close();
+  });
+  await once(server, "listening");
+  const tick = (token) =>
+    fetch("http://127.0.0.1:" + server.address().port + "/api/aneto", {
+      method: "POST",
+      headers: { "x-aneto-tick": token, "x-aneto-simulation": "1", "content-type": "application/json" },
+      body: '{"op":"live_claim"}',
+    });
+  assert.equal((await tick("b".repeat(64))).status, 400);
+  assert.equal(claims, 0);
+  assert.equal((await tick(key)).status, 204);
+  assert.equal(claims, 1);
+  assert.equal(published.length, 1);
+  const { shared, personal } = published[0];
+  assert.equal(shared.version, 2);
+  assert.equal(shared.rows.length, 2);
+  assert.doesNotMatch(JSON.stringify(shared), /water|ability|commands|plan|bpm|owner/);
+  assert.deepEqual(
+    Object.keys(personal),
+    players.map((p) => p.owner),
+  );
+  assert.equal(personal[players[1].owner].me.state.time, 6);
+  assert.equal(personal[players[0].owner].bib, 1);
 });

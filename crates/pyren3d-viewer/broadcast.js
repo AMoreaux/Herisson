@@ -18,6 +18,13 @@ export function locate(points, dist, m) {
     b = at(m + 8);
   return { x, z, alt, heading: (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI };
 }
+// Limit prediction on a dropped connection. Only the server can cross the line.
+export function liveAt(row, age) {
+  if (row.status !== "running") return { m: row.m, speed: 0 };
+  const v = row.speed || 0;
+  const seconds = Math.max(0, Math.min(10, age / 1000));
+  return { m: Math.min(10701.99, row.m + (v / 3.6) * seconds), speed: seconds < 10 ? v : 0 };
+}
 export function replayAt(row, t) {
   if (!row.trace?.length || t >= row.time) return { m: row.m, speed: 0 };
   const i = Math.min(Math.floor(t / 15), row.trace.length - 1);
@@ -122,7 +129,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   function update(r) {
     const now = performance.now();
     race = r;
-    arrivedAt = now;
+    arrivedAt = now - Math.max(0, (r.serverNow ?? r.now) - r.now);
     const mine = r.rows.find((x) => x.me);
     follow ??= mine?.bib ?? r.rows[0].bib;
     const row = r.rows.find((p) => p.bib === follow);
@@ -149,16 +156,19 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     }
     const film = !mobile && !small.matches && camera !== "map" && !failed;
     if (!film && !playing && !audio.enabled && now - lastBoard < 360) return;
-    const t = replay ?? Math.min(duration, Math.max(0, (race.now - race.start) / 1000));
+    const t =
+      replay ??
+      (race.phase === "live"
+        ? Math.max(0, (race.now - race.start + Math.min(10000, now - arrivedAt)) / 1000)
+        : duration);
     const rows = race.rows.map((p) => {
       if (replay != null) return { ...p, ...replayAt(p, t) };
-      const v = p.status === "running" ? p.speed || 0 : 0;
+      const { m: goal, speed } = liveAt(p, now - arrivedAt);
       const old = positions.get(p.bib);
-      const goal = p.m + (v / 3.6) * Math.min(2, (now - arrivedAt) / 1000);
       const m =
         old == null || Math.abs(old - goal) > 10 ? goal : old + (goal - old) * (1 - Math.exp(-dt * 5));
       positions.set(p.bib, m);
-      return { ...p, m: Math.min(10702, m), speed: now - arrivedAt < 3500 ? v : 0 };
+      return { ...p, m: Math.min(10702, m), speed };
     });
     const focus = rows.find((p) => p.bib === follow);
     const ceremony =

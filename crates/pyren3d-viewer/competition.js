@@ -1,3 +1,5 @@
+import { currentClient } from "./auth.js";
+import { raceStream, newer, refreshDelay } from "./race-stream.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
@@ -200,11 +202,19 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
     lastSync = 0,
     stopped = false,
     view = "",
-    pending = false;
+    pending,
+    refreshPending = false;
   const abort = new AbortController();
   const network = q("[data-network]");
   const url = () => location.origin + location.pathname + "#competition/" + id;
   function updateTime() {
+    if (r?.phase === "live" && (!r.me || r.me.state?.status === "running")) {
+      const elapsed = q("[data-elapsed]");
+      if (elapsed)
+        elapsed.textContent = timer(
+          Math.floor((r.now - r.start + Math.min(10000, performance.now() - lastSync)) / 1000),
+        );
+    }
     const label = q("[data-timer]");
     if (label && r)
       label.textContent = timer(
@@ -214,7 +224,8 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
   let live, liveSignal;
   function paint(force = false) {
     if (r && ["live", "finished"].includes(r.phase)) {
-      if (view !== r.phase) {
+      const liveKey = r.phase + "/" + !!r.me;
+      if (view !== liveKey) {
         liveSignal?.abort();
         live?.destroy();
         liveSignal = new AbortController();
@@ -233,9 +244,10 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
           },
           r,
         );
-        view = r.phase;
+        view = liveKey;
       }
       live.update(r);
+      updateTime();
       return;
     }
     const key = r ? [r.phase, !!r.me, !r.me && r.rows.length === 10].join("/") : "create";
@@ -262,14 +274,42 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
           : r.rows.length + " inscrits · Le départ sera donné automatiquement.";
     q("[data-leaders]").innerHTML = leaders(r);
   }
+  function schedule() {
+    clearTimeout(timerHandle);
+    if (stopped || !id || pending || document.hidden || ["cancelled", "finished"].includes(r?.phase)) return;
+    const delay = refreshDelay(r, stream.connected(), !network.hidden, performance.now() - lastSync);
+    timerHandle = setTimeout(() => request("read"), delay);
+  }
+  function refresh() {
+    if (pending) refreshPending = true;
+    else request("read");
+  }
+  function accept(data, force = false) {
+    if (stopped) return;
+    if (!newer(r, data)) {
+      if (force) paint(true);
+      return;
+    }
+    const joinedElsewhere = r && !r.me && !data.me && r.rows.length < data.rows.length;
+    network.hidden = true;
+    lastSync = performance.now() - Math.max(0, (data.serverNow ?? data.now) - data.now);
+    r = data;
+    paint(force);
+    stream.follow(r);
+    schedule();
+    if (joinedElsewhere) refresh();
+  }
+  const stream = raceStream(currentClient(), accept, refresh, schedule);
   async function request(op, fields = {}) {
     if (stopped) return;
     if (pending) {
-      if (op !== "read") notify("Actualisation en cours. Réessaie dans un instant.");
-      return;
+      if (op === "read") return;
+      if (pending.writing) return notify("Une consigne est déjà en cours.");
+      pending.controller.abort();
     }
     clearTimeout(timerHandle);
-    pending = true;
+    const task = { writing: op !== "read", controller: new AbortController() };
+    pending = task;
     let retry = true;
     const writing = op !== "read";
     if (writing) body.setAttribute("aria-busy", "true");
@@ -278,15 +318,16 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await accountToken()) },
         cache: "no-store",
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(12000)]),
+        signal: AbortSignal.any([abort.signal, task.controller.signal, AbortSignal.timeout(12000)]),
         body: JSON.stringify({ id, op, ...fields }),
       });
       if (!response.headers.get("content-type")?.includes("application/json"))
         throw new Error("Serveur de compétition indisponible sur cette adresse.");
       const data = await response.json();
-      if (stopped) return;
+      if (stopped || pending !== task) return;
       if (!response.ok) {
         if (response.status === 401) {
+          stream.close();
           retry = false;
           throw new Error("Session refusée. Recharge la page pour te reconnecter.");
         }
@@ -294,7 +335,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
         throw new Error(data.error);
       }
       network.hidden = true;
-      lastSync = performance.now();
+
       if (data.me && !r?.me) {
         try {
           remember(data);
@@ -306,14 +347,13 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
         location.hash = "competition/" + data.id;
         return;
       }
-      r = data;
-      paint(op === "prepare");
+      accept(data, op === "prepare");
       if (["join", "prepare"].includes(op)) root.parentElement.scrollTop = 0;
       if (op === "cheer") notify("Encouragement envoyé");
       if (op === "prepare") notify("Plan enregistré");
       if (op === "act") notify("Consigne appliquée");
     } catch (error) {
-      if (stopped) return;
+      if (stopped || pending !== task) return;
       const message =
         error instanceof TypeError || error.name === "TimeoutError"
           ? "Connexion interrompue."
@@ -328,15 +368,13 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
         if (!r) body.innerHTML = '<a class="an-link" href="#courses">Retour aux courses</a>';
       }
     } finally {
-      pending = false;
-      body.removeAttribute("aria-busy");
-      if (!stopped && id && retry && !["cancelled", "finished"].includes(r?.phase)) {
-        const delay = !network.hidden
-          ? 4500
-          : r?.phase === "waiting"
-            ? Math.min(3500, Math.max(300, r.start - r.now))
-            : 1500;
-        timerHandle = setTimeout(() => request("read"), delay);
+      if (pending === task) {
+        pending = undefined;
+        body.removeAttribute("aria-busy");
+        const again = refreshPending;
+        refreshPending = false;
+        if (retry && again) request("read");
+        else if (retry) schedule();
       }
     }
   }
@@ -416,6 +454,7 @@ export function competition(root, { id, route, grid, mobile, loadViewer, notify 
   );
   return () => {
     stopped = true;
+    stream.close();
     liveSignal?.abort();
     live?.destroy();
     clearTimeout(timerHandle);
