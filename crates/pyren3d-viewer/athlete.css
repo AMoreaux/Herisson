@@ -4,8 +4,7 @@
   --ink: #edf5fc;
   --ink-dim: #bacee0;
   background: #071727;
-  padding-bottom: 0;
-  scroll-padding-bottom: 92px;
+  scroll-padding-bottom: calc(var(--nav-clearance, 0px) + 92px);
 }
 #home.hm-athlete.summit { --portrait: url("assets/athlete-sommet.webp"); }
 #home.hm-athlete::before {
@@ -16,8 +15,15 @@
     linear-gradient(90deg, #041425de, #051525ae 26%, transparent 40% 54%, #061528e0 66%, #071727),
     var(--portrait) 45% top / auto 115% no-repeat;
 }
-#home .runner-close { font-size: 15px; padding: 10px 0; }
-.runner-close svg { transform: rotate(45deg); }
+@media (min-width: 971px) {
+  #home.hm-athlete { scroll-padding-top: var(--nav-height); }
+  .hm-athlete .hm-nav {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #071727;
+  }
+}
 #home .runner-logout { color: var(--mist); margin: 0 var(--side) 28px; font-size: 13px; min-height: 42px; }
 .runner {
   padding: 8px var(--side) 12px;
@@ -269,7 +275,7 @@
 .runner .pf-actions {
   position: fixed;
   z-index: 4;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: calc(var(--nav-clearance, 0px) + 14px);
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -286,7 +292,7 @@
 }
 #home .runner .pf-primary { color: #10161f; background: var(--orange); font-weight: 650; }
 #home .runner .pf-danger { color: #ff9999; }
-#home.hm-athlete:has(.pf-actions:not([hidden])) { padding-bottom: 86px; }
+#home.hm-athlete:has(.pf-actions:not([hidden])) { padding-bottom: calc(var(--nav-clearance, 0px) + 86px); }
 #home.hm-athlete > [role=status] { z-index: 5; }
 @media (max-width: 970px) {
   #home.hm-athlete::before {

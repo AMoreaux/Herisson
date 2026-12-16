@@ -66,13 +66,6 @@ function identity(root, avatar) {
 // Keep the real editor mounted so validation, calibration, imports and consent
 // all work against a single draft. Only the in-game HUD uses the modal layout.
 export function mountAthlete(root, { loadViewer, notify }) {
-  root.innerHTML = `<header class="hm-nav">
-      <a class="hm-brand" href="#accueil"><img src="assets/favicon.svg" alt="">Pyrénées 3D</a>
-      <a href="#accueil" class="runner-close">Fermer <svg aria-hidden="true"><use href="assets/navigation.svg#plus"/></svg></a>
-    </header>
-    <div role="status"></div>
-    <main class="runner"><p>Chargement de la fiche…</p></main>
-    <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
   const main = root.querySelector("main");
   const host = document.getElementById("profil-dialog");
   const anchor = document.createComment("profil-dialog");

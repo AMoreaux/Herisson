@@ -364,6 +364,10 @@ export async function mountHome(mobile, loadViewer) {
     route = selection?.route ?? phoneRoute ?? featured ?? routes[0];
     if (page === "athlete") {
       root.className = "hm-athlete";
+      root.innerHTML = navigation(page) + `
+        <div role="status"></div>
+        <main class="runner"><p>Chargement de la fiche…</p></main>
+        <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
       root.scrollTop = 0;
       destroy = mountAthlete(root, { loadViewer, notify });
       return;
