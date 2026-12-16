@@ -27,6 +27,7 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
   const chart = root.querySelector(".race-chart");
   const scaleBar = root.querySelector(".race-scale");
   const img = new Image();
+  let section = null;
   let water = [],
     events = [],
     selected = -1;
@@ -50,10 +51,7 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
     drag = null,
     hover = -1,
     frame = 0;
-  const project = ([x, y]) => [
-    canvas.clientWidth / 2 + (x - cx) * s,
-    canvas.clientHeight / 2 + (cy - y) * s,
-  ];
+  const project = ([x, y]) => [canvas.clientWidth / 2 + (x - cx) * s, canvas.clientHeight / 2 + (cy - y) * s];
   const draw = () => {
     if (!closed && !frame)
       frame = requestAnimationFrame(() => {
@@ -115,9 +113,10 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
     cy = (b + t) / 2;
     // The home preview overlays its profile on the map. Keep the loop above it.
     const inset = preview ? chart.clientHeight + 26 : 0;
+    const padding = preview && canvas.clientHeight < 400 ? 72 : 120;
     s = Math.min(
       (canvas.clientWidth - (preview ? 110 : 180)) / Math.max(900, r - l),
-      (canvas.clientHeight - 120 - inset) / Math.max(900, t - b),
+      Math.max(1, canvas.clientHeight - padding - inset) / Math.max(900, t - b),
     );
     if (inset && s > 0) cy -= inset / (2 * s);
     draw();
@@ -198,6 +197,20 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
       if (atlas) c.setLineDash([0.1, 9]);
       c.stroke();
       c.setLineDash([]);
+      if (section) {
+        const idx = (m) => pointFor((m * dist.at(-1)) / section.length);
+        const first = idx(section.start),
+          last = idx(section.end);
+        c.beginPath();
+        for (let i = first; i <= last; i++) c.lineTo(...path[i]);
+        c.strokeStyle = "#092a42";
+        c.lineWidth = 7;
+        c.stroke();
+        c.strokeStyle = "#66e5dd";
+        c.lineWidth = 3.5;
+        c.stroke();
+        disc(...path[idx(section.cursor)], 8, "#ff641e");
+      }
       let next = 68;
       for (let i = 1; !atlas && i < path.length; i++) {
         if (
@@ -416,6 +429,10 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
   resize.observe(canvas);
   resize.observe(chart);
   return {
+    section(value) {
+      section = value;
+      draw();
+    },
     events(list, i) {
       events = list.map((e) => ({ ...e, index: pointFor(e.m) }));
       selected = i;
@@ -463,8 +480,10 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
       canvas.className = "atlas-departure";
       canvas.setAttribute("aria-hidden", "true");
       Object.assign(canvas.style, {
-        left: left + "px", top: top + "px",
-        width: width + "px", height: height + "px",
+        left: left + "px",
+        top: top + "px",
+        width: width + "px",
+        height: height + "px",
         transformOrigin: x + "px " + y + "px",
       });
       canvas.style.setProperty("--dx", innerWidth / 2 - left - x + "px");

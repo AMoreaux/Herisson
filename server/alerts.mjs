@@ -1,3 +1,4 @@
+import { courses } from "../crates/pyren3d-viewer/race-catalog.js";
 import webpush from "web-push";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -50,13 +51,14 @@ export function alertsDue(r, level) {
         s.status === "finished" ? "Ligne franchie. Découvre ton classement." : "Course terminée hors délai.",
       ],
     ];
+  const course = courses[r.route ?? "aneto"];
   const events = [];
   if (s.time < 90) events.push(["go", "Le départ est donné !"]);
-  if (!s.aid && s.m < 3500 && s.m > 0 && s.speed > 0 && (3500 - s.m) / (s.speed / 3.6) <= 300)
+  if (!s.aid && s.m < course.aid && s.m > 0 && s.speed > 0 && (course.aid - s.m) / (s.speed / 3.6) <= 300)
     events.push(["aid", "Ravito à moins de 5 minutes à cette allure. Vérifie ta consigne."]);
   if (s.summit && s.time - s.summit < 120)
     events.push(["summit", "Sommet atteint. Vérifie ton effort en descente."]);
-  if (s.m >= 9702) events.push(["last", "Dernier kilomètre ! Vérifie ton effort."]);
+  if (s.m >= course.m - 1000) events.push(["last", "Dernier kilomètre ! Vérifie ton effort."]);
   if (level === "all") {
     if (s.weather?.rain) events.push(["rain", "L’averse arrive. Vérifie ta veste."]);
     if (s.reserve < 25 || s.energy < 25)

@@ -1,0 +1,221 @@
+import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
+
+export const products = catalogue.articles;
+const byId = new Map(products.map((a) => [a.id, a]));
+export const product = (id) => byId.get(id);
+export const slot = (a) => a.vetement?.couche ?? a.alpinisme?.type;
+export const massLabel = (grams) =>
+  (grams / 1000).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + " kg";
+export const productName = (a) =>
+  a.produit.startsWith(a.marque + " ") ? a.produit : a.marque + " " + a.produit;
+export const portionIds = (kit) => kit.filter(({ id }) => product(id).alimentation).map(({ id }) => id);
+export function kitIssue(kit, requireWater = true) {
+  if (!Array.isArray(kit) || kit.length > products.length) return "Sac invalide.";
+  let bottles = 0;
+  const ids = new Set(),
+    slots = new Set();
+  for (const row of kit) {
+    const a = product(row?.id);
+    if (!a || ids.has(a.id)) return "Référence inconnue ou en double.";
+    ids.add(a.id);
+    if (!Number.isInteger(row.qty) || row.qty < 1 || row.qty > (slot(a) ? 1 : 14))
+      return "Quantité invalide.";
+    if (slot(a)) {
+      if (slots.has(slot(a))) return "Choisis une seule référence par couche ou type de matériel.";
+      slots.add(slot(a));
+    }
+    if (a.hydratation) bottles += row.qty;
+  }
+  if (bottles > 4) return "Quatre contenants au maximum.";
+  return requireWater && !bottles ? "Ajoute au moins un contenant d’eau pour préparer ta stratégie." : "";
+}
+export function kitFields(kit) {
+  const slots = new Set(kit.map(({ id }) => slot(product(id))));
+  return {
+    kit,
+    flasks: volumes({ kit }).length,
+    gels: 0,
+    bars: 0,
+    purees: 0,
+    jacket: slots.has("externe"),
+    fleece: slots.has("intermediaire"),
+    insulated: slots.has("isolante"),
+    poles: slots.has("batons"),
+  };
+}
+function volumes(bag) {
+  if (!bag.kit) return Array.from({ length: Math.min(4, bag.flasks) }, () => 500);
+  return bag.kit.flatMap(({ id, qty }) => {
+    const water = product(id).hydratation;
+    return water ? Array(qty).fill(water.volume_ml) : [];
+  });
+}
+export const waterCapacity = (bag) => volumes(bag).reduce((a, b) => a + b, 0);
+export const quantity = (bag, food) =>
+  food.id ? (bag.kit?.find((row) => row.id === food.id)?.qty ?? 0) : (bag[food.key] ?? 0);
+
+// Official distances in metres on the frozen terrain profiles. The server
+// selects the course and checkpoints, never the individual runner.
+export const courses = {
+  aneto: {
+    name: "Boucle de l’Aneto",
+    m: 10702,
+    up: 1424,
+    aid: 3500,
+    banana: true,
+    summit: 5078,
+    aidAlt: 2999,
+    peakAlt: 3403,
+  },
+  paderna: {
+    name: "Pico de Paderna",
+    m: 11611,
+    up: 997,
+    aid: 6500,
+    summit: 3559,
+    aidAlt: 2001,
+    peakAlt: 2627,
+  },
+};
+// Each effort starts a contiguous sector. The finish is implicit.
+export const MAX_SECTORS = 30;
+export function validEfforts(efforts, course) {
+  return (
+    Array.isArray(efforts) &&
+    efforts.length > 0 &&
+    efforts.length <= MAX_SECTORS &&
+    efforts.every(
+      (e, i) =>
+        Number.isInteger(e?.m) &&
+        (i === 0 ? e.m === 0 : e.m > efforts[i - 1].m) &&
+        e.m < course.m &&
+        Number.isInteger(e.pace) &&
+        e.pace >= 30 &&
+        e.pace <= 95,
+    )
+  );
+}
+export const conditions = {
+  storm: {
+    name: "Averse orageuse",
+    detail:
+      "20 °C au départ. Pluie après environ 17 min, rafales jusqu’à 32 km/h. Éclaircies vers 3 h 15 de course.",
+  },
+  cold: {
+    name: "Beau et froid",
+    detail: "−2 °C au départ. Ciel dégagé, −6 °C et vent de 8 km/h à 2 810 m.",
+  },
+  heat: {
+    name: "Chaud et sec",
+    detail: "25 °C au départ. Soleil, air sec et vent faible. Le ravito est le seul point d’eau.",
+  },
+};
+export const courseStats = (c) =>
+  (c.m / 1000).toFixed(1).replace(".", ",") + " km · " + c.up.toLocaleString("fr-FR") + " m D+";
+
+export const genericFoods = {
+  eat: { key: "gels", label: "Gels", g: 32, carbs: 25, title: "Prendre un gel" },
+  bar: { key: "bars", label: "Barres", g: 45, carbs: 30, title: "Manger une barre" },
+  puree: { key: "purees", label: "Compotes", g: 90, carbs: 15, title: "Prendre une compote" },
+};
+export const foods = { ...genericFoods };
+for (const a of products) {
+  if (!a.alimentation) continue;
+  const icon = { gel: "eat", puree: "puree", barre: "bar", boisson: "drink" }[a.alimentation.forme];
+  const label = productName(a);
+  foods["food-" + a.id] = { id: a.id, label, title: "Prendre " + label, icon };
+}
+export const equipment = {
+  insulated: { label: "Doudoune", on: "Enfiler la doudoune", off: "Retirer la doudoune" },
+  poles: { label: "Bâtons", g: 400, on: "Sortir les bâtons", off: "Ranger les bâtons" },
+  jacket: { label: "Veste", g: 200, on: "Enfiler la veste", off: "Retirer la veste" },
+  fleece: { label: "Polaire", g: 250, on: "Enfiler la polaire", off: "Retirer la polaire" },
+  gloves: { label: "Gants", g: 50, on: "Mettre les gants", off: "Retirer les gants" },
+  lamp: { label: "Frontale", g: 90, on: "Allumer la frontale", off: "Éteindre la frontale" },
+};
+export const actions = {
+  drink: "Boire une gorgée",
+  ...Object.fromEntries(Object.entries(foods).map(([k, f]) => [k, f.title])),
+  ...Object.fromEntries(
+    Object.entries(equipment).flatMap(([k, g]) => [
+      [k + "On", g.on],
+      [k + "Off", g.off],
+    ]),
+  ),
+};
+export const gearKey = (kind) => kind.replace(/(On|Off)$/, "");
+export const packed = (bag, kind) =>
+  foods[kind] ? quantity(bag, foods[kind]) > 0 : !!bag[kind === "drink" ? "flasks" : gearKey(kind)];
+export function suppliesOf(bag) {
+  if (bag.kit) {
+    let grams =
+        waterCapacity(bag) + (bag.gloves ? equipment.gloves.g : 0) + (bag.lamp ? equipment.lamp.g : 0),
+      carbs = 0;
+    for (const { id, qty } of bag.kit) {
+      const a = product(id);
+      grams += qty * a.masse_g;
+      carbs += qty * (a.alimentation?.glucides_g ?? 0);
+    }
+    return { grams, carbs };
+  }
+  let grams = bag.flasks * 530,
+    carbs = 0;
+  for (const { key, g, carbs: c } of Object.values(genericFoods)) {
+    grams += (bag[key] ?? 0) * g;
+    carbs += (bag[key] ?? 0) * c;
+  }
+  for (const [key, gear] of Object.entries(equipment)) if (bag[key] && gear.g) grams += gear.g;
+  return { grams, carbs };
+}
+
+// Only explicit instructions are budgeted. No prediction of elapsed time or sweat loss.
+export function inventory(events, bag, course, initialWater) {
+  const capacity = waterCapacity(bag),
+    bottles = volumes(bag).reverse();
+  const counts = { eat: 0, bar: 0, puree: 0 };
+  const water = [0, 0];
+  let left = initialWater ?? capacity,
+    last = -1;
+  const seen = new Set();
+  function check() {
+    if (!Array.isArray(events) || events.length > 64) return "Prévois au maximum 64 actions.";
+    for (const event of events) {
+      const { m, kind } = event ?? {};
+      if (
+        !Number.isInteger(m) ||
+        m < last ||
+        m < 0 ||
+        m >= course.m ||
+        typeof kind !== "string" ||
+        !Object.hasOwn(actions, kind)
+      )
+        return "Action ou distance invalide.";
+      if (bag.refill && last < course.aid && m >= course.aid) left = capacity;
+      if (m !== last) seen.clear();
+      const item = gearKey(kind);
+      if (seen.has(item)) return "Une seule consigne par équipement ou aliment au même endroit.";
+      seen.add(item);
+      last = m;
+      if (equipment[item] && !bag[item])
+        return "Ajoute l’article au sac ou retire la consigne « " + actions[kind] + " ».";
+      if (foods[kind] && (counts[kind] = (counts[kind] ?? 0) + 1) > quantity(bag, foods[kind]))
+        return "Pas assez de " + foods[kind].label.toLowerCase() + ". Modifie le sac ou retire une prise.";
+      if (kind === "drink") {
+        if (left <= 0) return "Eau insuffisante. Vérifie le sac et l’arrêt au ravito.";
+        // The worker empties containers in the order they were packed.
+        let current = left;
+        for (const volume of bottles) {
+          if (current <= volume) break;
+          current -= volume;
+        }
+        const ml = Math.min(150, current);
+        water[Number(m >= course.aid)] += ml;
+        left -= ml;
+      }
+    }
+    return "";
+  }
+  const issue = check();
+  return { issue, counts, water, capacity };
+}
+export const scheduleIssue = (events, bag, course) => inventory(events, bag, course).issue;

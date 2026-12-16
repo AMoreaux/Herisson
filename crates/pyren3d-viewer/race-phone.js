@@ -192,7 +192,7 @@ export async function openBib({ id, code }, competition) {
     dispose = competition(root.querySelector("main"), {
       id,
       grid,
-      route: routes.find((r) => r.id === "aneto"),
+      routes,
       mobile: true,
       notify,
       phone: {

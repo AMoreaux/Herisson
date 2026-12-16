@@ -1,12 +1,12 @@
-# La boucle de l’Aneto entre amis
+# Compétitions privées dans la Maladeta
 
 ## Essayer la course à deux
 
-1. Ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition) sur le serveur de jeu. Le même écran est disponible depuis **Compétitions** et la fiche de la boucle de l’Aneto.
-2. Choisir le mode de toute la course, un pseudo et une heure locale. Prévoir quelques minutes pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
-3. Choisir le nombre de flasques, les gels, la veste et les bâtons. Régler l’effort en montée et après le sommet, la nutrition et le remplissage au km 3,5. Créer la course puis copier le lien.
-4. Ouvrir le lien avec un deuxième compte dans un autre navigateur ou une fenêtre privée. Chaque compte reçoit un seul dossard par course.
-5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec un seul inscrit, la course est annulée.
+1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Sélectionner la boucle de l’Aneto ou le Pico de Paderna, le départ en heure locale, la météo simulée et le mode de jeu. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
+2. Créer la compétition et copier le lien privé. La course existe sans dossard. L’organisateur peut rester spectateur.
+3. Chaque participant ouvre la même page, consulte le tracé, les altitudes, le point d’eau et la météo. Il choisit un pseudo et compose son sac avec les flasques, les gels, la veste et les bâtons.
+4. Dans **Ma stratégie**, régler l’effort par secteur et placer les actions sur le profil de course. La **Feuille de route** récapitule les secteurs, les actions et le ravito en lecture seule. **Rejoindre la course** attribue un dossard. La préparation reste modifiable avant le départ.
+5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec moins de deux inscrits, la course est annulée.
 6. Modifier l’effort, boire, prendre un gel, changer de couche ou modifier la consigne au ravito. Le repère R désigne le ravitaillement virtuel. Les cercles numérotés suivent les dossards. Le classement indique l’écart en distance puis en temps à l’arrivée. Les temps de passage sont comptés depuis le départ.
 
 **Inviter un ami.** « Copier le lien d’invitation » partage la compétition. Chaque ami se connecte avec son propre compte.
@@ -19,7 +19,23 @@ Pour retrouver l’ensemble du compte sur un autre appareil, ouvrir le lien d’
 
 **Stratégie.** Le serveur attribue le même potentiel à tout le monde et ignore les paramètres personnels. Chaque joueur choisit sa préparation.
 
-**Réaliste.** Le serveur vérifie les sorties récentes de chaque participant avant de créer ou de rejoindre la course. Une fiche saisie à la main ne débloque pas de dossard. Les notes retenues sont figées à l’inscription puis retirées du dossier de course au calcul de l’arrivée ou de l’annulation. Le serveur conserve la course au maximum 30 jours après le départ et nettoie les enregistrements expirés lors des requêtes.
+**Réaliste.** Le serveur vérifie les sorties récentes de chaque participant au moment de prendre un dossard. Une fiche saisie à la main ne débloque pas de dossard. Les notes retenues sont figées à l’inscription puis retirées du dossier de course au calcul de l’arrivée ou de l’annulation. Le serveur conserve la course au maximum 30 jours après le départ et nettoie les enregistrements expirés lors des requêtes.
+
+## Planifier sa course sur le profil
+
+Le serveur propose un découpage au sommet et aux principales ruptures de pente, avec au moins 800 m entre les limites suggérées. La suggestion reste limitée à quatre secteurs par 10 km. Chaque participant peut définir jusqu’à 30 secteurs sur la course, quelle que soit sa distance.
+
+Sur le profil, appuyer au début du secteur, glisser jusqu’à sa fin puis relâcher. Le premier tracé remplace le découpage suggéré tant que les intensités initiales sont intactes. Les parties avant et après la sélection deviennent des secteurs voisins. Les tracés suivants remplacent les limites à l’intérieur de la sélection. Les actions conservent leur kilométrage.
+
+Au-delà de huit secteurs, seules les poignées du secteur sélectionné apparaissent sur le profil. Glisser une poignée ↔ pour ajuster une limite, ou utiliser « Saisir les limites » pour définir un secteur au mètre près. « Annuler » rétablit le découpage précédent. « Découpage suggéré » rétablit les limites et intensités initiales.
+
+Le dénivelé net d’un secteur est la différence entre ses deux altitudes. Il ne cumule pas les petites remontées.
+
+1. Déplier un secteur pour consulter son relief, régler son intensité de 30 à 95 %, le scinder en deux à mi-distance ou le fusionner avec son voisin. Les deux moitiés héritent de la même intensité. Les bornes et l’intensité restent visibles une fois le secteur replié. En course, une modification manuelle reste active jusqu’au prochain secteur.
+2. Survoler le profil pour lire la distance depuis le départ et l’altitude. Cliquer ou toucher le profil pour choisir une action du sac. Au clavier, déplacer le curseur avec les flèches et ouvrir le menu avec Entrée. Cliquer sur un repère permet de le supprimer, de le déplacer ou de programmer une autre action au même endroit.
+3. Survoler le repère R pour voir les services disponibles. Cliquer dessus pour choisir le plein, une prise sur place, une pause ou le passage sans arrêt. Chaque prise utilise une portion de la référence choisie ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
+4. Programmer les prises, les changements de vêtements et la sortie des bâtons ou décider en direct. Les prises planifiées et manuelles puisent dans le même stock. Sans consigne, le coureur garde ses réserves, ses vêtements de départ et ses bâtons rangés. Les bâtons se rangent dans les passages techniques et ressortent lorsque le terrain le permet si la consigne est toujours active.
+5. Les actions suivent la distance parcourue, même si le jeu est fermé. Le prochain repère reste visible en direct. Les réglages individuels restent privés jusqu’à l’arrivée où le bilan compare les intensités.
 
 ## Reprendre ses entraînements
 
@@ -79,7 +95,7 @@ Le navigateur anime les déplacements entre deux états pendant dix secondes au 
 
 Le serveur conserve les inscriptions, les préparations et les décisions horodatées dans `data/aneto.sqlite` (variable `RACE_DB`). Utiliser une seule instance par base. Le serveur local avance chaque course toutes les six secondes, même si les joueurs ferment le jeu. Les écrans locaux lisent cet état par HTTP sans se connecter aux canaux de production. Les décisions et le rattrapage après interruption utilisent la seconde du serveur. La simulation ne nécessite aucun onglet ouvert. Les résultats sont conservés une fois calculés. Éviter de changer la version du moteur en pleine course.
 
-Les nouvelles compétitions utilisent la boucle de 10 702 m, un scénario météo évolutif identique pour tous avec une averse simulée, un plein optionnel au km 3,5 et une limite de 12 h. Les anciennes courses conservent leur météo fixe. Le jeu suit le temps du serveur. Seul le rejeu peut être accéléré.
+Le serveur applique le même scénario à tous les participants (averse évolutive, beau froid ou chaleur sèche). La boucle de l’Aneto mesure 10 702 m avec un point d’eau au km 3,5 avant le sommet. Celle de Paderna mesure 11 611 m avec un point d’eau au km 6,5 après le sommet. Les profils figés sont produits avec `cargo run --release --example home_routes -- --race=aneto` ou `--race=paderna` à partir des tuiles du jeu. Les courses existantes conservent leur itinéraire et leur météo. La limite est de 12 h. Le jeu suit le temps du serveur. Seul le rejeu peut être accéléré.
 
 ```sh
 cargo build --release --bin aneto

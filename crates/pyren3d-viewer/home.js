@@ -321,7 +321,7 @@ export async function mountHome(mobile, loadViewer) {
       root.className = "hm-collection";
       root.innerHTML = navigation(page) + '<main class="hm-gallery hm-competitions"></main>';
       root.scrollTop = 0;
-      destroy = mountCompetitions(root.querySelector("main"), routes.find((r) => r.id === "aneto"), elevation);
+      destroy = mountCompetitions(root.querySelector("main"), routes, elevation);
       return;
     }
     if (page === "competition") {
@@ -330,7 +330,7 @@ export async function mountHome(mobile, loadViewer) {
       root.scrollTop = 0;
       destroy = competition(root.querySelector(".aneto"), {
         id,
-        route: routes.find((r) => r.id === "aneto"),
+        routes,
         grid,
         mobile,
         loadViewer,
@@ -505,6 +505,8 @@ export async function mountHome(mobile, loadViewer) {
     "keydown",
     (e) => {
       if (root.hidden || document.querySelector(modal)) return;
+      // The race planner handles its own keyboard controls and dialog dismissal.
+      if (e.target.closest?.("[data-timeline], dialog[open]")) return;
       e.stopImmediatePropagation();
       if (e.key === "Escape" && !e.target.matches("input,select")) location.hash = "accueil";
     },

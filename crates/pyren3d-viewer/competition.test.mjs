@@ -11,7 +11,7 @@ test("an invitation opens the lightweight race on desktop and phone", () => {
   }
 });
 
-test("race plans exclude client-supplied athletic attributes", () => {
+test("race plans exclude client-supplied athletic attributes and automatic policies", () => {
   const values = new Map(
     Object.entries({
       name: "Aran",
@@ -37,9 +37,14 @@ test("race plans exclude client-supplied athletic attributes", () => {
     descent: 70,
     flasks: 3,
     gels: 0,
-    fuel: 25,
-    drink: 15,
-    layers: true,
+    bars: 0,
+    purees: 0,
+    cup: false,
+    rest: false,
+    banana: false,
+    lamp: false,
+    fleece: false,
+    gloves: false,
     finish: 0,
     poles: true,
     jacket: false,
@@ -69,13 +74,16 @@ test("the departure uses exact timestamps at both limits, including after a long
 
 test("competition cards link to future starts in chronological order", () => {
   const now = Date.UTC(2026, 11, 16, 8);
-  const route = { name: "Circuit de test", m: 8490, up: 745 };
+  const routes = [
+    { id: "aneto", name: "Circuit de test", m: 8490, up: 745 },
+    { id: "paderna", name: "Pico de Paderna", m: 11611, up: 997 },
+  ];
   const races = [2, -1, 0, 1].map((days, index) => ({
     id: String(index).repeat(32),
     mode: index === 0 ? "realiste" : "strategie",
     start: now + days * 86400000,
   }));
-  const { html, next } = upcomingCards(races, now, route);
+  const { html, next } = upcomingCards(races, now, routes);
   assert.deepEqual(
     [...html.matchAll(/href="#competition\/(\w+)"/g)].map((match) => match[1]),
     [races[3].id, races[0].id],
@@ -83,12 +91,20 @@ test("competition cards link to future starts in chronological order", () => {
   assert.equal(html.match(/Profil altimétrique de Circuit de test/g).length, 2);
   assert.equal(html.match(/8,5 km/g).length, 2);
   assert.equal(html.match(/745 m D[+]/g).length, 2);
-  assert.deepEqual([...html.matchAll(/data-entrants="([^"]+)"/g)].map((m) => m[1]), [races[3].id, races[0].id]);
+  assert.deepEqual(
+    [...html.matchAll(/data-entrants="([^"]+)"/g)].map((m) => m[1]),
+    [races[3].id, races[0].id],
+  );
+  const mixed = upcomingCards([{ ...races[0], route: "paderna" }, races[3]], now, routes);
+  assert.match(
+    mixed.html,
+    /data-route="aneto".*route-paderna.webp.*11,6 km.*997 m D[+].*data-route="paderna".*Profil altimétrique de Pico de Paderna/s,
+  );
   assert.equal(next, races[3].start);
   assert.match(html, /Stratégie.*Réaliste/s);
   assert.ok(html.includes(new Date(next).toISOString()));
-  assert.equal(upcomingCards(races, next, route).next, races[0].start);
-  const empty = upcomingCards(races, races[0].start, route);
+  assert.equal(upcomingCards(races, next, routes).next, races[0].start);
+  const empty = upcomingCards(races, races[0].start, routes);
   assert.equal(empty.next, undefined);
   assert.match(empty.html, /Aucune compétition à venir/);
   assert.doesNotMatch(empty.html, /href="#competition/);
@@ -98,7 +114,11 @@ test("cards show registered bibs, including single and full races", async () => 
   const id = "a".repeat(32);
   const label = { dataset: { entrants: id } };
   const { signal } = new AbortController();
-  for (const [n, text] of [[1, "1 inscrit sur 10"], [4, "4 inscrits sur 10"], [10, "10 inscrits sur 10"]]) {
+  for (const [n, text] of [
+    [1, "1 inscrit sur 10"],
+    [4, "4 inscrits sur 10"],
+    [10, "10 inscrits sur 10"],
+  ]) {
     let payload;
     await updateEntrants(label, signal, async (body) => {
       payload = body;
@@ -114,7 +134,9 @@ test("a failed or mismatched count does not invent a registration total or updat
   const label = { dataset: { entrants: id } };
   const controller = new AbortController();
   for (const request of [
-    async () => { throw new Error("offline"); },
+    async () => {
+      throw new Error("offline");
+    },
     async () => ({ response: { ok: false }, data: { id, rows: [] } }),
     async () => ({ response: { ok: true }, data: { id: "other", rows: [] } }),
   ]) {

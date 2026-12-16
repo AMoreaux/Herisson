@@ -1,3 +1,14 @@
+import {
+  actions,
+  courses,
+  courseStats,
+  equipment,
+  foods,
+  inventory,
+  waterCapacity,
+  portionIds,
+  quantity,
+} from "./race-catalog.js";
 import { phoneButton } from "./race-phone.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
@@ -10,6 +21,7 @@ export function describe(e, rows) {
   const name = (id) => rows.find((p) => p.bib === id)?.name ?? "Un coureur";
   const action = {
     refill: "fait le plein au ravito",
+    stop: "s’arrête au ravito",
     skip: "passe le ravito sans arrêt",
     summit: "atteint le sommet",
     pass: "dépasse " + name(e.other),
@@ -49,9 +61,51 @@ function controls() {
  <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
  <div class="tv-presets"><button data-pace-set="50">Économiser</button><button data-pace-set="68">Relancer</button><button data-pace-set="85">Attaquer</button></div>
  <div class="tv-actions">
- <button data-act="drink">Boire</button><button data-act="eat">Prendre un gel</button>
- <button data-act="jacket">Veste</button><button data-act="refill">Ravito</button></div>
+ <button data-race-act="drink">Boire une gorgée</button>
+ ${[...Object.keys(foods), ...Object.keys(equipment)].map((k) => `<button data-race-act="${k}" hidden></button>`).join("")}</div>
+ <p data-shortage aria-live="polite" hidden></p>
+ <details data-live-station><summary>Ravito</summary><div class="tv-actions">
+ ${["refill", "cup", "banana", "rest"].map((k) => `<button data-race-act="${k}"></button>`).join("")}</div></details>
  <p data-plan></p></div>`;
+}
+const stopLabels = { refill: "Plein d’eau", cup: "Boire sur place", banana: "Banane", rest: "Pause 2 min" };
+function stationChoice(state) {
+  return (
+    Object.keys(stopLabels)
+      .filter((key) => state[key])
+      .map((key) => stopLabels[key])
+      .join(" + ") || "Ravito sans arrêt"
+  );
+}
+export function nextInstruction(plan, s, course) {
+  const { efforts, events } = plan.timeline;
+  const index = efforts.findLastIndex((e) => e.m <= s.m);
+  const items = [{ m: course.m, text: "Arrivée" }];
+  if (!s.aid) items.push({ m: course.aid, text: stationChoice(s) });
+  const next = efforts[index + 1];
+  if (next) items.push({ m: next.m, text: "Intensité " + next.pace + " %" });
+  const scheduled = events[s.nextEvent];
+  if (scheduled) {
+    for (let i = s.nextEvent; events[i]?.m === scheduled.m; i++)
+      items.push({ m: scheduled.m, text: actions[events[i].kind] });
+  }
+  items.sort((a, b) => a.m - b.m);
+  const first = items[0];
+  const text = items
+    .filter((e) => e.m === first.m)
+    .map((e) => e.text)
+    .join(" + ");
+  return (
+    "Secteur " +
+    (index + 1) +
+    "/" +
+    efforts.length +
+    " · " +
+    text +
+    " dans " +
+    fmt(Math.max(0, first.m - s.m)) +
+    (s.missed ? " · " + s.missed + (s.missed === 1 ? " action manquée" : " actions manquées") : "")
+  );
 }
 function vitals(q, r, clock) {
   const mine = r.rows.find((x) => x.me),
@@ -65,32 +119,75 @@ function vitals(q, r, clock) {
   q("[data-vitals]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
- <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", s.water / (r.me.plan.flasks * 5))}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
- <div class="tv-heart">${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} gel${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.summit ? "Descente" : "Montée"}</div>
+ <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", s.water / (waterCapacity(r.me.plan) / 100))}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
+ <div class="tv-heart">${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.summit ? "Descente" : "Montée"}</div>
+ ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
   if (!active) return;
   const p = r.me.plan;
+  const course = courses[r.route ?? "aneto"];
   q("[data-pace]").textContent = s.pace + " %";
   for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
     b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
   q('[data-adjust="-5"]').disabled = s.pace <= 30;
   q('[data-adjust="5"]').disabled = s.pace >= 95;
-  q("[data-act=drink]").disabled = s.water <= 0;
-  q("[data-act=eat]").disabled = s.food <= 0;
-  const jacket = q("[data-act=jacket]");
-  jacket.disabled = s.standing || !p.jacket;
-  jacket.textContent = p.jacket ? (s.wearing ? "Retirer la veste" : "Enfiler la veste") : "Sans veste";
-  const fill = q("[data-act=refill]");
-  fill.disabled = !!s.aid;
-  fill.textContent = s.aid ? "Ravito passé" : s.refill ? "Éviter l’arrêt" : "Faire le plein";
-  fill.dataset.value = Number(!s.refill);
-  q("[data-plan]").textContent = !s.aid
-    ? "Ravito dans " + fmt(3500 - s.m) + " · " + (s.refill ? "plein prévu" : "passage sans arrêt")
-    : !s.summit
-      ? "Au sommet, effort à " + p.descent + " %."
-      : p.finish && s.m < 9702
-        ? "Dernier kilomètre à " + p.finish + " %."
-        : "Arrivée dans " + fmt(10702 - s.m) + ".";
+  q("[data-race-act=drink]").disabled = s.water <= 0;
+  const pending = p.timeline?.events.slice(s.nextEvent) ?? [];
+  const short = [];
+  const drinks = pending.filter((e) => e.kind === "drink");
+  if (inventory(drinks, { ...p, refill: s.refill && !s.aid }, course, s.water).issue) short.push("eau");
+  const ids = portionIds(p.kit ?? []);
+  for (const [kind, food] of Object.entries(foods)) {
+    const b = q("[data-race-act=" + kind + "]");
+    const count = food.id
+      ? (s.portions?.[ids.indexOf(food.id)] ?? 0)
+      : (s[food.key] ?? (kind === "eat" ? s.food : 0));
+    b.hidden = !quantity(p, food);
+    b.disabled = !count;
+    b.textContent = food.title + " (" + count + ")";
+    if (pending.filter((e) => e.kind === kind).length > count) short.push(food.label.toLowerCase());
+  }
+  const warning = q("[data-shortage]");
+  warning.hidden = !short.length;
+  warning.textContent = short.length
+    ? "Stock insuffisant pour les prises restantes (" + short.join(", ") + ")."
+    : "";
+  for (const [key, gear] of Object.entries(equipment)) {
+    const b = q("[data-race-act=" + key + "]");
+    b.hidden = !p[key];
+    b.disabled = s.standing && key !== "lamp";
+    const on = key === "jacket" ? s.wearing : s[key];
+    b.textContent = on ? gear.off : gear.on;
+  }
+  const poles = q("[data-race-act=poles]");
+  poles.textContent =
+    s.plannedPoles && !s.poles
+      ? "Annuler la sortie des bâtons"
+      : (s.plannedPoles ?? s.poles)
+        ? "Ranger les bâtons"
+        : "Sortir les bâtons";
+  q("[data-live-station]").hidden = !!s.aid;
+  q("[data-live-station] summary").textContent = "Ravito · " + stationChoice(s);
+  for (const [key, label] of Object.entries(stopLabels)) {
+    const b = q("[data-race-act=" + key + "]");
+    b.hidden = key === "banana" && !course.banana;
+    b.disabled = !!s.aid;
+    b.setAttribute("aria-pressed", String(!!s[key]));
+    b.textContent = (s[key] ? "✓ " : "") + label;
+    b.dataset.value = Number(!s[key]);
+  }
+  if (p.timeline) {
+    q("[data-plan]").textContent = nextInstruction(p, s, course);
+    return;
+  }
+  q("[data-plan]").textContent =
+    !s.aid && (s.summit || course.aid < course.summit)
+      ? "Ravito dans " + fmt(course.aid - s.m) + " · " + stationChoice(s)
+      : !s.summit
+        ? "Au sommet, effort à " + p.descent + " %."
+        : p.finish && s.m < course.m - 1000
+          ? "Dernier kilomètre à " + p.finish + " %."
+          : "Arrivée dans " + fmt(course.m - s.m) + ".";
 }
 export function sectorLeaders(rows) {
   return [
@@ -113,6 +210,19 @@ export function comparison(rows) {
   const climb = mine.summit - closest.summit;
   return { name: closest.name, climb, descent: mine.time - closest.time - climb };
 }
+function strategyLabel(tactics) {
+  if (tactics.efforts)
+    return tactics.efforts
+      .map(
+        (pace, i) =>
+          (tactics.starts ? (tactics.starts[i] / 1000).toLocaleString("fr-FR") + " km" : "S" + (i + 1)) +
+          " · " +
+          pace +
+          " %",
+      )
+      .join("  /  ");
+  return `${tactics.climb} % ↗ ${tactics.descent} % ↘${tactics.finish ? " · final " + tactics.finish + " %" : ""}`;
+}
 function finish(r, clock, phone) {
   const mine = r.rows.find((x) => x.me),
     winners = r.rows.filter((p) => p.status === "finished" && p.rank <= 3);
@@ -125,7 +235,7 @@ function finish(r, clock, phone) {
   let record = "";
   if (mine?.status === "finished" && !phone) {
     try {
-      const key = "aneto.pb." + accountId() + "." + r.mode;
+      const key = (r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode;
       const best = Number(localStorage.getItem(key));
       if (!best || mine.time < best) localStorage.setItem(key, mine.time);
       record = `<p>${!best || mine.time <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil"} · ${clock(Math.min(mine.time, best || mine.time))}</p>`;
@@ -139,7 +249,7 @@ function finish(r, clock, phone) {
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
  <h3>Stratégies</h3>
- ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${p.tactics.climb} % ↗ ${p.tactics.descent} % ↘${p.tactics.finish ? " · final " + p.tactics.finish + " %" : ""} · ${p.tactics.stop ? "arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
+ ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · ${p.tactics.stop ? "arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
  ${phone ? "" : `<a class="rematch" href="#competition" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
 }
 
@@ -166,7 +276,7 @@ export function createLive(opts, r) {
   const duration = Math.max(...r.rows.map((p) => p.time));
   const replay = done && r.rows.every((p) => p.trace?.length);
   root.innerHTML = `<header class="tv-title">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
- <div><h1>Boucle de l’Aneto</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
+ <div><h1>${courses[r.route ?? "aneto"].name}</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
  <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
  <section class="tv-stage">
  <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
@@ -222,7 +332,13 @@ export function createLive(opts, r) {
         try {
           sessionStorage.setItem(
             "aneto.rematch." + accountId(),
-            JSON.stringify({ name: r.rows.find((x) => x.me)?.name, mode: r.mode, plan: r.me?.plan }),
+            JSON.stringify({
+              name: r.rows.find((x) => x.me)?.name,
+              mode: r.mode,
+              route: r.route,
+              weather: r.weather,
+              plan: r.me?.plan,
+            }),
           );
         } catch {}
       }
@@ -241,7 +357,7 @@ export function createLive(opts, r) {
       const w = s?.weather;
       q("[data-weather]").textContent = w
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
-        : "10,7 km · 1 424 m D+";
+        : courseStats(courses[r.route ?? "aneto"]);
       if (!done) vitals(q, r, clock);
       const board = q("[data-standings]");
       const focused = board.contains(document.activeElement) ? document.activeElement.dataset : null;

@@ -1,8 +1,10 @@
+import { courses } from "./race-catalog.js";
+
 // Match the official course distance to the projected polyline. Smooth the
 // heading across bends without cutting corners in the official progress.
-export function locate(points, dist, m) {
+export function locate(points, dist, m, length = courses.aneto.m) {
   const at = (x) => {
-    const d = Math.min(1, Math.max(0, x / 10702)) * dist.at(-1);
+    const d = Math.min(1, Math.max(0, x / length)) * dist.at(-1);
     let i = 1,
       j = dist.length - 1;
     while (i < j) {
@@ -19,11 +21,11 @@ export function locate(points, dist, m) {
   return { x, z, alt, heading: (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI };
 }
 // Limit prediction on a dropped connection. Only the server can cross the line.
-export function liveAt(row, age) {
+export function liveAt(row, age, length = courses.aneto.m) {
   if (row.status !== "running") return { m: row.m, speed: 0 };
   const v = row.speed || 0;
   const seconds = Math.max(0, Math.min(10, age / 1000));
-  return { m: Math.min(10701.99, row.m + (v / 3.6) * seconds), speed: seconds < 10 ? v : 0 };
+  return { m: Math.min(length - 0.01, row.m + (v / 3.6) * seconds), speed: seconds < 10 ? v : 0 };
 }
 export function replayAt(row, t) {
   if (!row.trace?.length || t >= row.time) return { m: row.m, speed: 0 };
@@ -76,6 +78,7 @@ function footsteps() {
 }
 
 export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock }) {
+  const course = courses[route.id];
   const canvas = document.getElementById("viewport"),
     q = (s) => root.querySelector(s);
   const small = matchMedia("(max-width:970px)");
@@ -133,7 +136,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     const mine = r.rows.find((x) => x.me);
     follow ??= mine?.bib ?? r.rows[0].bib;
     const row = r.rows.find((p) => p.bib === follow);
-    if (priorRank !== row.rank || Math.abs(row.m - 3500) < 12 || Math.abs(row.m - 5078) < 12)
+    if (priorRank !== row.rank || Math.abs(row.m - course.aid) < 12 || Math.abs(row.m - course.summit) < 12)
       autoUntil = now + 6500;
     priorRank = row.rank;
     duration = Math.max(...r.rows.map((p) => p.time));
@@ -163,12 +166,12 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         : duration);
     const rows = race.rows.map((p) => {
       if (replay != null) return { ...p, ...replayAt(p, t) };
-      const { m: goal, speed } = liveAt(p, now - arrivedAt);
+      const { m: goal, speed } = liveAt(p, now - arrivedAt, course.m);
       const old = positions.get(p.bib);
       const m =
         old == null || Math.abs(old - goal) > 10 ? goal : old + (goal - old) * (1 - Math.exp(-dt * 5));
       positions.set(p.bib, m);
-      return { ...p, m: Math.min(10702, m), speed };
+      return { ...p, m: Math.min(course.m, m), speed };
     });
     const focus = rows.find((p) => p.bib === follow);
     const ceremony =
@@ -182,7 +185,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       lastBoard = now;
       const pins = rows.map((p) => ({
         ...p,
-        m: (p.m / 10702) * d.at(-1),
+        m: (p.m / course.m) * d.at(-1),
         color: p.me ? "#e94e13" : p.bib === follow ? "#197c76" : "#172a43",
       }));
       board.events(
@@ -205,7 +208,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       ? rows.filter((p) => p.rank && p.rank <= 3)
       : [focus, ...rows.filter((p) => p !== focus && Math.abs(p.m - focus.m) < 500)];
     const riders = group.map((p, i) => {
-      const pos = locate(route.points, d, p.m);
+      const pos = locate(route.points, d, p.m, course.m);
       // A runner has a lane only when riders overlap in a group.
       const offset = rows.filter((o) => o.bib < p.bib && Math.abs(o.m - p.m) < 2).length;
       const side = ceremony
@@ -236,6 +239,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       at: race.start + t * 1000,
       elapsed: t,
       evolving: race.evolving,
+      weather: race.weather,
     });
     document.body.classList.toggle("race-tv", canvas.hasAttribute("data-filming"));
   }

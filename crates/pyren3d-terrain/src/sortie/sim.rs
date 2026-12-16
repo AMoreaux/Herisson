@@ -696,6 +696,11 @@ pub struct Sortie {
     /// Optional race instructions. None keeps the solo policy, zero disables automatic drinking.
     pub drink_interval_s: Option<u32>,
     pub manual_layers: bool,
+    /// A competition may request a pole position, subject to technical terrain.
+    pub planned_poles: Option<bool>,
+    /// Race lighting rules. Solo runs keep the ordinary terrain limits.
+    pub unlit: bool,
+    pub lamp_kg: f64,
     /// US-36: the refuges of the area, the Sac's « au refuge » articles,
     /// the proximity and the passages played.
     pub refuges: RefugeRun,
@@ -753,6 +758,9 @@ impl Sortie {
             weather_frozen: false,
             drink_interval_s: None,
             manual_layers: false,
+            planned_poles: None,
+            unlit: false,
+            lamp_kg: 0.,
             refuges: RefugeRun::default(),
             relance: false,
             last_readout: None,
@@ -1400,6 +1408,11 @@ impl Sortie {
             self.rt.mods.v_max_mps = i.v_max;
             self.rt.mods.walk_only = i.walk_only;
         }
+        self.rt.mods.carried_kg += self.lamp_kg;
+        if self.unlit {
+            self.rt.mods.walk_only = true;
+            self.rt.mods.v_max_mps = Some(self.rt.mods.v_max_mps.unwrap_or(1.5).min(1.5));
+        }
         if let Some(h) = self.rt.hydration.as_mut() {
             h.apparent_c = weather.map(|c| c.apparent_c);
         }
@@ -1795,7 +1808,15 @@ impl Sortie {
             self.watch.piolet_use_d = d;
         }
         let mut todo: Option<Gesture> = None;
-        if !self.watch.batons_done && !self.rt.hands_required {
+        if let Some(wanted) = self.planned_poles {
+            if wanted != e.batons && !self.rt.hands_required && !e.piolet && sac.batons.emporte {
+                todo = Some(if wanted {
+                    Gesture::SortirBatons
+                } else {
+                    Gesture::RangerBatons
+                });
+            }
+        } else if !self.watch.batons_done && !self.rt.hands_required {
             self.watch.batons_done = true;
             if sac.batons.emporte && !e.batons && !e.piolet {
                 todo = Some(Gesture::SortirBatons);
@@ -1807,7 +1828,9 @@ impl Sortie {
             && !self.need_ahead(h.sans_exigence_m, values, |n| n == Need::Piolet)
         {
             todo = Some(Gesture::RangerPiolet {
-                batons: sac.batons.emporte && !self.rt.hands_required,
+                batons: sac.batons.emporte
+                    && !self.rt.hands_required
+                    && self.planned_poles != Some(false),
             });
         }
         if todo.is_none()
@@ -2076,6 +2099,17 @@ impl Sortie {
         Ok(drunk)
     }
 
+    /// One scheduled serving from the first non-empty flask. Include it in
+    /// the balance used by subsequent manual drinking decisions.
+    pub fn drink_sip(&mut self) -> Result<f64, &'static str> {
+        if self.phase != Phase::Running {
+            return Err(crate::physio::hydratation::ERR_PAUSED);
+        }
+        let drunk = self.rt.drink()?;
+        self.note_drink(drunk);
+        Ok(drunk)
+    }
+
     /// One manual serving from a specific flask, including a partial last sip.
     pub fn drink_unit(&mut self, index: usize) -> Result<f64, &'static str> {
         if self.phase != Phase::Running || self.rt.paused {
@@ -2089,6 +2123,16 @@ impl Sortie {
         let drunk = h.drink_from(index, self.params.hydratation.gorgee_ml / 1_000.)?;
         self.note_drink(drunk);
         Ok(drunk)
+    }
+
+    /// A cup at the checkpoint goes directly into the fluid balance.
+    pub fn drink_at_station(&mut self, litres: f64) {
+        if let Some(h) = self.rt.hydration.as_mut() {
+            h.drunk_l += litres;
+            h.gastric_l += litres;
+            h.gorgees += 1;
+            self.note_drink(litres);
+        }
     }
 
     fn note_drink(&mut self, drunk: f64) {

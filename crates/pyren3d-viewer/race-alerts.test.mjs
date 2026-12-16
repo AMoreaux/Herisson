@@ -11,8 +11,8 @@ test("three levels, an independent test, and Home Screen guidance only on iOS br
   assert.equal(needsInstallation({ userAgent: "Macintosh", maxTouchPoints: 5 }, false), true);
   assert.equal(needsInstallation({ userAgent: "iPhone" }, true), false);
   assert.equal(needsInstallation({ userAgent: "Android" }, false), false);
-  assert.equal(decisionTarget("aid"), "[data-act=refill]");
-  assert.equal(decisionTarget("rain"), "[data-act=jacket]");
+  assert.equal(decisionTarget("aid"), "[data-race-act=refill]");
+  assert.equal(decisionTarget("rain"), "[data-race-act=jacket]");
   assert.equal(decisionTarget("pass42"), "[data-pace-set]");
   assert.equal(decisionTarget("https://example.com"), undefined);
 });

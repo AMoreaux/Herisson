@@ -1,3 +1,16 @@
+import { sectors, difficultyChanges } from "./sectors.mjs";
+import {
+  courses,
+  validEfforts,
+  conditions,
+  scheduleIssue,
+  kitFields,
+  kitIssue,
+  portionIds,
+  packed,
+  foods,
+  equipment,
+} from "../crates/pyren3d-viewer/race-catalog.js";
 import { moments } from "./commentary.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -37,22 +50,63 @@ function flag(b) {
   check(typeof b === "boolean");
   return b;
 }
-function plan(p) {
-  check(p && [0, 25, 50, 60].includes(p.fuel));
-  check(p.drink === undefined || [0, 10, 15, 20].includes(p.drink));
-  return {
-    drink: p.drink ?? 15,
-    layers: flag(p.layers ?? true),
+// All entrants share the same simulated darkness, including across clock changes.
+function darkHours(start) {
+  const hour = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    hourCycle: "h23",
+    hour: "2-digit",
+  });
+  const next = 3600 - (Math.floor(start / 1000) % 3600);
+  const dark = [];
+  for (let t = 0; t < 43200; t = t ? t + 3600 : next) {
+    const h = Number(hour.formatToParts(start + t * 1000).find((part) => part.type === "hour").value);
+    if (h < 7 || h >= 20) dark.push([t, t ? t + 3600 : next]);
+  }
+  return dark;
+}
+function plan(p, route = "aneto") {
+  check(p && typeof p === "object");
+  if (p.kit !== undefined) {
+    const issue = kitIssue(p.kit);
+    check(!issue, issue);
+    p = { ...p, ...kitFields(p.kit.map(({ id, qty }) => ({ id, qty }))) };
+  }
+  const result = {
+    ...(p.kit ? { kit: p.kit, insulated: p.insulated } : {}),
     finish: p.finish == null || p.finish === 0 ? 0 : range(p.finish, 30, 95),
     flasks: range(p.flasks, 1, 4),
     gels: range(p.gels, 0, 14),
-    fuel: p.fuel,
     poles: flag(p.poles),
     jacket: flag(p.jacket),
     refill: flag(p.refill),
-    climb: range(p.climb, 30, 95),
-    descent: range(p.descent, 30, 95),
+    climb: 0,
+    descent: 0,
   };
+  for (const k of ["bars", "purees"]) if (p[k] !== undefined) result[k] = range(p[k], 0, 14);
+  for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest"])
+    if (p[k] !== undefined) result[k] = flag(p[k]);
+  check(!result.banana || courses[route].banana, "Pas de banane à ce ravito.");
+  if (p.timeline === undefined) {
+    result.climb = range(p.climb, 30, 95);
+    result.descent = range(p.descent, 30, 95);
+    return result;
+  }
+  const { efforts, events } = p.timeline ?? {};
+  const course = courses[route];
+  check(
+    p.timeline?.route === undefined || p.timeline.route === route,
+    "Parcours différent de la compétition.",
+  );
+  check(validEfforts(efforts, course), "Secteurs invalides.");
+  const issue = scheduleIssue(events, result, course);
+  check(!issue, issue);
+  const validated = efforts.map(({ m, pace }) => ({ m, pace }));
+  result.timeline = { route, efforts: validated, events: events.map(({ m, kind }) => ({ m, kind })) };
+  result.climb = validated[0].pace;
+  result.descent = validated.findLast((e) => e.m <= course.summit).pace;
+  result.finish = 0;
+  return result;
 }
 function skillLevel(level) {
   // Accept only whole points on the athlete scale, including legacy levels.
@@ -84,15 +138,27 @@ function register(room, body, key, verified) {
   check(!room.players.some((p) => p.name.toLowerCase() === name.toLowerCase()), "Ce pseudo est déjà pris.");
   const player = {
     evolving: room.evolving,
+    route: room.route,
+    weather: room.weather,
     id: random(),
     owner: key,
     name,
-    plan: plan(body.plan),
+    plan: plan(body.plan, room.route),
     commands: [],
   };
   if (room.mode === "realiste") player.ability = ability(body, verified);
   room.players.push(player);
   return player;
+}
+
+// Only the internal worker uses stock indices. The journal stores stable product IDs.
+function workerPlan(plan, ids) {
+  if (!plan.kit || !plan.timeline) return plan;
+
+  const events = plan.timeline.events.map((e) =>
+    foods[e.kind]?.id ? { m: e.m, kind: "portion", index: ids.indexOf(foods[e.kind].id) } : e,
+  );
+  return { ...plan, timeline: { ...plan.timeline, events } };
 }
 
 // One request in flight per worker. The journal in SQLite is authoritative,
@@ -127,12 +193,28 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving }, elapsed) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather }, elapsed, dark) {
       if (!child) start();
+      const ids = portionIds(plan.kit ?? []);
       return new Promise((resolve, reject) => {
         pending = { resolve, reject };
         child.stdin.write(
-          JSON.stringify({ entry: { id, plan, ability, evolving }, elapsed, commands }) + "\n",
+          JSON.stringify({
+            entry: {
+              id,
+              plan: workerPlan(plan, ids),
+              ability,
+              evolving,
+              dark,
+              route,
+              weather,
+              aid: courses[route].aid,
+            },
+            elapsed,
+            commands: commands.map((d) =>
+              foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
+            ),
+          }) + "\n",
         );
       });
     },
@@ -232,8 +314,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
   // Only the child process needs global serialization. Never hold it while
   // waiting on the journal or delivering a batch to Supabase.
   let engineReady = Promise.resolve();
-  function simulate(player, elapsed) {
-    const job = engineReady.then(() => engine.simulate(player, elapsed));
+  function simulate(player, elapsed, dark) {
+    const job = engineReady.then(() => engine.simulate(player, elapsed, dark));
     engineReady = job.then(
       () => {},
       () => {},
@@ -272,7 +354,19 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     if (op === "create") {
       check(["strategie", "realiste"].includes(body.mode));
       validateStart(body.start, now);
-      room = { evolving: true, id: random(), start: body.start, mode: body.mode, players: [] };
+      const { route = "aneto", weather = "storm" } = body;
+      check(typeof route === "string" && Object.hasOwn(courses, route), "Itinéraire inconnu.");
+      check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
+      room = {
+        route,
+        weather,
+        evolving: weather === "storm",
+        id: random(),
+        start: body.start,
+        dark: darkHours(body.start),
+        mode: body.mode,
+        players: [],
+      };
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
@@ -303,7 +397,10 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       check(!me.nextAlertTest || now >= me.nextAlertTest, "Attends 30 s avant un autre test.");
       me.nextAlertTest = now + 30000;
     }
-    if (op === "create" || op === "join") {
+    // Older clients still submit a complete entry on creation.
+    if (op === "create" && body.plan === undefined && body.name === undefined) {
+      check(body.route && body.weather, "Choisis un itinéraire et une météo.");
+    } else if (op === "create" || op === "join") {
       check(before, "Les inscriptions sont closes.");
       check(!me, "Tu as déjà un dossard.");
       me = register(room, body, key, verified);
@@ -340,7 +437,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           body.revision === (me.revision || 0),
           "Préparation modifiée depuis un autre appareil. Recharge la page.",
         );
-        me.plan = plan(body.plan);
+        me.plan = plan(body.plan, room.route);
         me.revision = (me.revision || 0) + 1;
       } else if (op === "act") {
         check(!before && room.players.length >= 2, "Course inactive.");
@@ -352,13 +449,21 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           me.commands.length < 1500 && (!me.commands.length || me.commands.at(-1).at < elapsed),
           "Attends une seconde avant de réessayer.",
         );
-        check(["drink", "eat", "pace", "refill", "jacket"].includes(body.action));
+        const aidAction = ["refill", "cup", "banana", "rest"].includes(body.action);
+        check(
+          typeof body.action === "string" &&
+            (aidAction ||
+              ["drink", "pace"].includes(body.action) ||
+              Object.hasOwn(foods, body.action) ||
+              Object.hasOwn(equipment, body.action)),
+        );
+        check(
+          body.action !== "banana" || courses[room.route ?? "aneto"].banana,
+          "Pas de banane à ce ravito.",
+        );
+        if (foods[body.action]) check(packed(me.plan, body.action), "Aliment absent du sac.");
         const value =
-          body.action === "pace"
-            ? range(body.value, 30, 95)
-            : body.action === "refill"
-              ? range(body.value, 0, 1)
-              : 0;
+          body.action === "pace" ? range(body.value, 30, 95) : aidAction ? range(body.value, 0, 1) : 0;
         check(!me.state, "Course terminée.");
         me.commands.push({ at: elapsed, action: body.action, value });
       }
@@ -369,7 +474,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       const alreadyFinished = room.players.every((p) => p.state);
       for (const player of room.players) {
         if (player.state) continue;
-        player.state = await simulate(player, elapsed);
+        player.state = await simulate(player, elapsed, room.dark);
         check(!player.state.error, player.state.error);
         if (player.state.status !== "running") {
           dirty = true;
@@ -380,8 +485,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       if (room.players.every((p) => p.state.status !== "running")) phase = "finished";
       if (claimed && alreadyFinished) dirty = true;
     }
-    if (phase === "cancelled" && (claimed || room.players[0].ability)) {
-      delete room.players[0].ability;
+    if (phase === "cancelled" && (claimed || room.players[0]?.ability)) {
+      for (const player of room.players) delete player.ability;
       dirty = true;
     }
     if (op === "cheer") check(phase === "live", "Course terminée.");
@@ -394,6 +499,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         const { state, plan } = room.players[row.bib - 1];
         row.trace = state?.trace;
         row.tactics = {
+          efforts: plan.timeline?.efforts.map((e) => e.pace),
+          starts: plan.timeline?.efforts.map((e) => e.m),
           climb: plan.climb,
           descent: plan.descent,
           finish: plan.finish || 0,
@@ -408,6 +515,10 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       id: room.id,
       feed,
       evolving: !!room.evolving,
+      route: room.route ?? "aneto",
+      sectors: sectors[room.route ?? "aneto"],
+      difficultyChanges: difficultyChanges[room.route ?? "aneto"],
+      weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
       start: room.start,
       phase,

@@ -39,6 +39,10 @@ for (const file of [
   ),
   "daily-route.js",
   "competition.js",
+  "race-catalog.js",
+  "race-pack.js",
+  "donnees/catalogue-equipements.v1.json",
+  "race-timeline.js",
   "race-stream.js",
   "race-phone.js",
   "race-live.js",
@@ -125,11 +129,25 @@ if (process.env.ANETO_CLOUD === "1") {
   const binary = "target/aarch64-unknown-linux-musl/release/aneto";
   const elf = readFileSync(binary);
   assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker");
-  for (const name of ["api", "alerts", "cloud", "commentary", "qualification", "races", "session"]) {
+  for (const name of [
+    "api",
+    "alerts",
+    "cloud",
+    "commentary",
+    "qualification",
+    "races",
+    "sectors",
+    "session",
+  ]) {
     cpSync("server/" + name + ".mjs", join(fn, "server/" + name + ".mjs"));
   }
-  const settings = "crates/pyren3d-viewer/project.js";
-  cpSync(settings, join(fn, settings));
+  for (const file of ["aneto.json", "paderna.json"]) {
+    cpSync("server/" + file, join(fn, "server/" + file));
+  }
+  for (const file of ["project.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json"]) {
+    const path = "crates/pyren3d-viewer/" + file;
+    cpSync(path, join(fn, path));
+  }
   cpSync("package.json", join(fn, "package.json"));
   // Only dependencies in the locked production graph. Never include a local .env.
   const packages = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
