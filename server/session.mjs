@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../crates/pyren3d-viewer/project.js";
+import { member, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../crates/pyren3d-viewer/project.js";
 
 export class LoginRequired extends Error {
   constructor() {
@@ -25,7 +25,7 @@ export function verifier(request = fetch, clock = Date.now) {
     if (response.status === 429 || response.status >= 500) throw new Error("Auth unavailable");
     if (!response.ok) throw new LoginRequired();
     const user = await response.json();
-    if (!user?.id || !user.email_confirmed_at || user.is_anonymous) throw new LoginRequired();
+    if (!member(user)) throw new LoginRequired();
     // Only read the expiration after Supabase has verified this exact token.
     let expires;
     try {

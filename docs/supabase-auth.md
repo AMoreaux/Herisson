@@ -23,7 +23,7 @@ Pour associer Strava au même compte, suivre la [procédure Strava](strava.md).
   - `http://127.0.0.1:8080/**`
   - `http://127.0.0.1:4823/` (serveur de course local)
 
-L’application envoie `emailRedirectTo = <origine de la page>/` (par exemple
+L’application envoie `redirectTo = <origine de la page>/` (par exemple
 `https://pyrenees-3d.vercel.app/` ou `http://localhost:8080/`). Une adresse
 absente de cette liste fait revenir le lien sur la Site URL.
 
@@ -31,41 +31,74 @@ absente de cette liste fait revenir le lien sur la Site URL.
 
 Appliquer les migrations dans l’ordre jusqu’à `20261216110000_members_only.sql` incluse.
 Contrôler les droits de stockage et les canaux privés décrits plus bas.
-Configurer le SMTP et les deux modèles de message avant de permettre les inscriptions.
 
 ## 3. Authentication → Sign In / Providers
 
-Activer Email et la confirmation de l’adresse. Désactiver les connexions anonymes.
-À l’ouverture des inscriptions, activer **Allow new users to sign up**. L’action
-**Créer mon compte** autorise la création (`shouldCreateUser: true`). L’action
-**Me connecter** demande un lien pour un compte existant. Dans les deux cas,
-`access.js` vérifie la session et l’adresse confirmée avant de montrer le jeu.
+Configurer et tester **Strava** et **COROS** avant la mise en ligne.
+Désactiver le fournisseur **Email** et les connexions anonymes. Garder
+**Allow new users to sign up** actif pour les premières connexions sportives.
+Le jeu et le serveur de compétition exigent une identité Strava ou COROS
+liée au compte et vérifiée par Supabase.
 
-## 4. Authentication → Email Templates → Confirm signup et Magic Link
+Ces boutons utilisent les [fournisseurs personnalisés de Supabase Auth](https://supabase.com/docs/guides/auth/custom-oauth-providers).
+La première connexion peut créer un compte si les inscriptions sont ouvertes.
+Pour utiliser les deux services avec le même compte, se connecter avec le
+premier et associer le second dans **Athlète → Connexion au jeu**.
+Activer [l’association manuelle des identités](https://supabase.com/docs/guides/auth/auth-identity-linking)
+dans Supabase pour ce parcours. Une association déjà utilisée par un autre
+joueur ne doit pas être transférée.
 
-Configurer les deux modèles avec le même lien. Adapter le libellé selon le message.
-À l’ouverture du lien, `access.js` appelle `verifyOtp` et retire les paramètres
-de l’adresse. Exemple de modèle de connexion
+La connexion COROS autorise un import ponctuel dans la fiche Athlète.
+La lecture commence à la demande du joueur. Le jeton reste utilisable une
+fois dans le même onglet pendant 15 minutes au maximum. Le jeu filtre les
+jetons des fournisseurs avant d’enregistrer la session Supabase dans le
+navigateur. La mémorisation des accès aux activités nécessite toujours un
+accord distinct. La connexion Strava demande uniquement `read`.
 
-```html
-<h2>Votre lien de connexion Pyrénées 3D</h2>
-<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">Se connecter</a></p>
-<p>Ce lien est valable 1 heure et ne sert qu’une fois. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.</p>
-```
+### Configuration des deux fournisseurs
 
-`{{ .RedirectTo }}` est l’`emailRedirectTo` envoyé par la page (déjà terminé
-par `/`). Un lien laissé au modèle par défaut (fragment
-`#access_token=…&refresh_token=…`) est aussi accepté (`setSession`), mais le
-modèle ci-dessus résiste mieux aux scanners de messagerie qui ouvrent les
-liens : rien n’est consommé tant que la page n’a pas appelé `verifyOtp`.
+Dans ces réglages, `AUTH` désigne `https://<référence>.supabase.co/auth/v1`
+et `FN` désigne `https://<référence>.supabase.co/functions/v1`.
+Activer PKCE et `email_optional` pour chaque fournisseur OAuth2.
+Conserver uniquement les identités attestées par Supabase.
 
-## 5. Envoi des e-mails
+- **Strava** (`custom:strava`). Utiliser l’identifiant interne
+  `pyrenees-strava`, le scope `read`, l’autorisation `FN/sport-login/authorize`,
+  les jetons `FN/sport-login/strava` et UserInfo `FN/strava-identity`.
+  [L’application Strava](https://developers.strava.com/docs/authentication/)
+  conserve son domaine de rappel `pyrenees-3d.vercel.app`. La page
+  `strava-login.html` renvoie le code ou le refus et le paramètre `state` vers
+  `AUTH/callback`. La page `strava-return.html` reste réservée aux imports.
+- **COROS** (`custom:coros`). Enregistrer un client public PKCE distinct
+  auprès de [COROS Europe](https://mcpeu.coros.com/.well-known/openid-configuration)
+  pour `AUTH/callback` avec le flux `authorization_code`. Utiliser son
+  identifiant, les scopes `openid` et `mcp.tools`, l’autorisation
+  `https://mcpeu.coros.com/oauth2/authorize` avec le paramètre
+  `resource=https://mcpeu.coros.com/mcp`, les jetons `FN/sport-login/coros`
+  et UserInfo `https://mcpeu.coros.com/userinfo`.
 
-Configurer un SMTP personnalisé dans Authentication → Emails → SMTP Settings pour
-envoyer les liens aux joueurs. Vérifier les quotas, la durée de validité annoncée
-et le retour vers chaque origine autorisée avec une adresse de test.
+Définir deux secrets internes distincts de 32 octets aléatoires en
+hexadécimal minuscule. Enregistrer chacun comme secret client du fournisseur
+dans Supabase Auth et comme secret de fonction correspondant
+(`STRAVA_LOGIN_KEY` ou `COROS_LOGIN_KEY`). Renseigner `COROS_LOGIN_ID` avec
+l’identifiant du client COROS et configurer les secrets de [Strava](strava.md).
+Ne jamais placer de secret dans Git ou dans le navigateur.
 
-## 6. Migration à appliquer : heures des points des traces
+Déployer `sport-login` et `strava-identity` avec
+`supabase functions deploy <nom> --project-ref <référence> --no-verify-jwt`.
+Ces deux fonctions interviennent avant la création de la session.
+`sport-login` vérifie le secret interne avant tout échange et transmet le
+code et le vérificateur PKCE au fournisseur. `strava-identity` interroge
+[l’athlète authentifié](https://developers.strava.com/docs/reference/#api-Athletes-getLoggedInAthlete)
+avec le jeton Strava et renvoie uniquement son identifiant sous forme de
+`sub`. Les fonctions d’import `strava` et `coros` gardent leur vérification JWT.
+
+Tester la création, la reconnexion, le refus, la reprise d’une invitation et
+l’association du second service avec des comptes de test. Vérifier que le
+compte reste le même après association et que la lecture des activités
+commence uniquement après une action du joueur.
+
+## 4. Migration à appliquer : heures des points des traces
 
 Fichier : `supabase/migrations/20261201020000_track_point_times.sql`, à
 exécuter dans **SQL Editor** (ou `supabase db push`), après les deux
@@ -82,7 +115,7 @@ synchronisation fonctionne donc avant comme après la migration ; les heures
 des points ne sont simplement pas conservées côté serveur tant qu’elle n’est
 pas appliquée (elles restent dans la copie IndexedDB).
 
-## 7. Droits sur les données
+## 5. Droits sur les données
 
 La table `public.tracks` reste réservée au propriétaire de chaque trace.
 La migration `20261216110000_members_only.sql` rend le bucket `photos` privé,
@@ -90,10 +123,10 @@ révoque les droits sur l’ancien album et retire ses politiques de stockage.
 Elle conserve les fichiers et les lignes existants. Vérifier que les anciennes URL
 publiques ne donnent plus accès aux objets.
 
-## 8. Realtime
+## 6. Realtime
 
 Désactiver **Allow public access** dans Realtime. La migration retire les deux
-politiques anonymes du canal `monde-maladeta`. Tester avec deux comptes confirmés
+politiques anonymes du canal `monde-maladeta`. Tester avec deux comptes sportifs distincts
 et vérifier qu’une connexion sans session est refusée.
 
 ### Pseudo et avatar de compétition
@@ -103,11 +136,15 @@ La fiche Athlète enregistre le pseudo et l’identifiant d’avatar dans
 servent uniquement à l’affichage. Elles ne donnent aucun droit d’accès.
 La connexion vérifiée récupère le choix du compte. En son absence, elle
 reprend une identité locale existante pour le même compte. Un pseudo
-effacé volontairement reste vide, même en présence d’une ancienne copie.
+effacé volontairement reste vide dans les métadonnées, même en présence
+d’une ancienne copie. Sans pseudo personnalisé, le jeu calcule un nom
+stable à partir de l’identifiant du compte, sans utiliser l’adresse e-mail
+ni modifier le compte. En cas de doublon, le numéro du pseudo automatique
+change uniquement pour le dossard de cette compétition.
 Le jeu relit les métadonnées à l’ouverture de la fiche et de la compétition.
 Le dossard conserve le choix fait à l’inscription.
 
-## 9. Profil coureur (US-25) : table `profil_physio`, consentement santé
+## 7. Profil coureur (US-25) : table `profil_physio`, consentement santé
 
 Le profil physiologique (masse, VO2max, FC max, FC de repos, âge, seuil,
 glucides) sert au sous-mode Trail **Réaliste** et, plus tard, aux temps

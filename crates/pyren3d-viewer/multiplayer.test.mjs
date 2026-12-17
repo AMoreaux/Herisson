@@ -64,7 +64,7 @@ async function joined(role, session) {
 
 const account = {
   access_token: "jwt",
-  user: { id: "sub-1", email_confirmed_at: "2026-01-01", email: "antoine@exemple.fr", user_metadata: { first_name: "Antoine" } },
+  user: { id: "sub-1", identities: [{ user_id: "sub-1", provider: "custom:strava", id: "42" }], email: "antoine@exemple.fr", user_metadata: { first_name: "Antoine" } },
 };
 
 test("the channel is private, monde-maladeta, with the session's JWT", async () => {
@@ -104,7 +104,7 @@ test("only confirmed accounts can open a multiplayer channel", async () => {
   for (const [session, role] of [
     [null, "account"],
     [account, "visitor"],
-    [{ ...account, user: { ...account.user, email_confirmed_at: null } }, "account"],
+    [{ ...account, user: { ...account.user, identities: [], email_confirmed_at: "2026-01-01" } }, "account"],
     [{ ...account, user: { ...account.user, is_anonymous: true } }, "account"],
   ]) {
     const fake = fakeClient(session);
@@ -240,4 +240,11 @@ test("duo uses its own event and respects invisibility in both directions", asyn
 test("sharing opens the social drawer without leaking a session or route", async () => {
   const { worldLink } = await import("./multiplayer.js");
   assert.equal(worldLink("https://example.org/path?depart=run#access_token=abc"), "https://example.org/?ensemble=1");
+});
+
+test("a sports account without email joins with its game id", async () => {
+  const user = { id: "player", identities: [{ user_id: "player", provider: "custom:coros", id: "athlete" }] };
+  const { events } = await joined("account", { ...account, user });
+  assert.deepEqual(events[0], { type: "identity", sub: "player", email: "", meta: {} });
+  await multiplayer.disconnect(null);
 });

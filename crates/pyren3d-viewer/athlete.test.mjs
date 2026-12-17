@@ -89,6 +89,7 @@ test("the sheet waits for the account event without polling and ignores events a
   globalThis.document = {
     getElementById: () => host,
     createComment: () => ({ replaceWith() {} }),
+    createElement: (tag) => { assert.equal(tag, "section"); return {}; },
   };
   globalThis.window = {
     pyren3dProfilInfo: () => JSON.stringify(profile),

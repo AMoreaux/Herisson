@@ -6,6 +6,8 @@ Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraîneme
 
 ## Import dans la fiche athlète
 
+Après une connexion au jeu avec COROS, **Importer mes sorties** réutilise l’autorisation une fois pendant 15 minutes dans le même onglet, si le jeton est disponible. L’import permet de vérifier les valeurs avant d’enregistrer la fiche. Une fois ce délai passé ou après rechargement, l’import ponctuel redemande une autorisation.
+
 - Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
 - Pour une lecture ponctuelle, choisissez **Importer une fois**. Cette option ne conserve aucun jeton COROS.
 

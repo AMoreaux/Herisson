@@ -104,7 +104,7 @@ export function pairingDialog(id, read, accept, signal) {
         image.hidden = false;
         deadline = started + credential.until - data.now;
         hint.textContent =
-          "Scanne avec l’appareil photo de ton téléphone. Ton dossard s’ouvrira sans e-mail.";
+          "Scanne avec l’appareil photo de ton téléphone. Ton dossard s’ouvrira sur le téléphone.";
         status.textContent = "Ce code à usage unique permet de piloter ta course. Garde-le pour toi.";
       }
     } catch (error) {
@@ -219,7 +219,7 @@ export async function openBib({ id, code }, competition) {
 export function offerMobilePairing(root) {
   const panel = document.createElement("details");
   panel.className = "an-alert";
-  panel.innerHTML = `<summary>Ouvrir mon dossard sans e-mail</summary>
+  panel.innerHTML = `<summary>Ouvrir mon dossard avec un QR code</summary>
     <p>Sur ton ordinateur, déconnecte l’ancien téléphone si nécessaire. Avec l’appareil photo, copie le lien du nouveau QR sans l’ouvrir, puis colle-le ici.</p>
     <input type="password" aria-label="Lien du QR personnel" autocomplete="off" placeholder="Lien du QR personnel">
     <button type="button">Ouvrir mon dossard</button><p role="alert"></p>`;

@@ -1,5 +1,5 @@
-import { accountId } from "./access.js";
-import { bibWarning } from "./bib-account.js";
+import { accountId, mountSignIns } from "./access.js";
+import { bibWarning, defaultBibName } from "./bib-account.js";
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { raceNameIssue } from "./race-catalog.js";
 import { avatars, avatarId, avatarIcon } from "./race-avatar.js";
@@ -50,16 +50,25 @@ function identity(root, avatar, raceId) {
   const box = root.querySelector("#runner-identity");
   box.innerHTML = identityMarkup(avatar.appearance.sex, avatar.badge);
   const alias = box.querySelector("#runner-name");
-  alias.value = avatar.alias;
+  const fallback = defaultBibName(accountId());
+  alias.value = avatar.alias || fallback;
+  if (fallback) alias.placeholder = fallback;
   const hint = box.querySelector("#runner-name-hint");
   const back = box.querySelector(".runner-return");
   if (raceId) back.href = "#competition/" + raceId;
-  function validateName() {
+  function draftName() {
     const name = alias.value.trim().normalize("NFC");
+    // Editing another field must not turn a suggestion into a custom name.
+    return !avatar.alias && name === fallback ? "" : name;
+  }
+  function validateName() {
+    const name = draftName();
     const issue = name ? raceNameIssue(name) : "";
     alias.setAttribute("aria-invalid", String(!!issue));
     hint.textContent = issue || bibWarning(accountId()) ||
-      "Ton compte conserve ce pseudo et cet avatar pour tes prochains dossards.";
+      (!name && fallback
+        ? "Pseudo automatique. Tu peux le modifier ici."
+        : "Ton compte conserve ce pseudo et cet avatar pour tes prochains dossards.");
   }
   validateName();
   const preview = (look) => root.classList.toggle("summit", portrait(look) === "male");
@@ -71,7 +80,7 @@ function identity(root, avatar, raceId) {
     box.querySelector(".runner-avatars legend span").textContent = avatars[badge];
     const appearance = { sex };
     preview(appearance);
-    writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim().normalize("NFC"), badge, appearance });
+    writeDraft(box.querySelector("#pf-avatar"), { alias: draftName(), badge, appearance });
   }
   alias.oninput = change;
   box.querySelector(".runner-avatars").onchange = change;
@@ -87,6 +96,9 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
   host.before(anchor);
   host.setAttribute("data-inline", "");
   main.append(host);
+  const signIns = document.createElement("section");
+  signIns.className = "runner-signins";
+  main.append(signIns);
   const controller = new AbortController();
   const { signal } = controller;
   const read = () => JSON.parse(window.pyren3dProfilInfo());
@@ -104,6 +116,12 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
     if (!info.sheet || !host.querySelector("#runner-identity")) {
       window.pyren3dProfilOpen();
       return;
+    }
+    if (!signIns.hasChildNodes() && info.role !== "visitor") {
+      mountSignIns(signIns, () => {
+        const sheet = read().sheet;
+        return !sheet || sheet.dirty || sheet.saving;
+      });
     }
     const { avatar, zones, saving, tab } = info.sheet;
     const status = host.querySelector("#pf-sync");

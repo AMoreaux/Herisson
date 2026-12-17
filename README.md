@@ -356,7 +356,7 @@ Les calculs de navigation sont dans `pyren3d-terrain/src/map_camera.rs`. Les fic
 
 ## Account and sync
 
-Pyrénées 3D requires a confirmed Supabase email account. Choose **Créer mon compte** to register or **Me connecter** to request a single-use link. Open the link to enter the game. Strava and COROS supply training data after sign-in. Follow the [Supabase setup](docs/supabase-auth.md) before enabling registrations.
+Choose **Strava** or **COROS** to sign in or register. To use both with the same game account, sign in with the first service and link the other in **Athlète → Connexion au jeu**. A recent COROS login can be used for a one-off import on request. Persistent imports require separate permission. Follow the [Supabase setup](docs/supabase-auth.md) before deploying.
 
 The app verifies the session before loading the home screen or 3D viewer. Sign-out returns to the sign-in screen. Saved tracks use account-specific IndexedDB storage and sync with `public.tracks` under owner-only policies. Existing unscoped browser data stays separate.
 
@@ -389,7 +389,7 @@ npm run catalogue:verifier                          # US-38: the shipped catalog
 node --test crates/pyren3d-viewer/catalogue.test.mjs
 ```
 
-The account logic (OTP flags, neutral « user not found », saved view lifetime, last write wins, storage paths, sign-out, status transitions, row mapping) is unit-tested in `pyren3d-terrain`; nothing in the tests calls the live project.
+The account logic (saved view lifetime, last write wins, storage paths, sign-out, status transitions, row mapping) is unit-tested in `pyren3d-terrain`; nothing in the tests calls the live project.
 
 The GeoTIFF integration test runs only when `PYREN3D_DEM` points at the N42 E000 tile. CI does not download that tile.
 

@@ -20,10 +20,6 @@ extern "C" {
     async fn js_session() -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = onAuth, catch)]
     fn js_on_auth(callback: &js_sys::Function) -> Result<(), JsValue>;
-    #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = requestOtp, catch)]
-    async fn js_request_otp(options: &str) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = completeLink, catch)]
-    async fn js_complete_link(payload: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = signOut, catch)]
     async fn js_sign_out() -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dBackend, js_name = ping, catch)]
@@ -100,14 +96,6 @@ pub fn on_auth(callback: impl FnMut(String) + 'static) {
     let closure = Closure::<dyn FnMut(String)>::new(callback);
     let _ = js_on_auth(closure.as_ref().unchecked_ref());
     closure.forget();
-}
-
-pub async fn request_otp(options_json: &str) -> BackendResult<()> {
-    parsed(js_request_otp(options_json).await).map(|_| ())
-}
-
-pub async fn complete_link(payload_json: &str) -> BackendResult<Option<SessionInfo>> {
-    parsed(js_complete_link(payload_json).await).map(|data| session_from(&data))
 }
 
 pub async fn sign_out() -> BackendResult<()> {

@@ -24,6 +24,30 @@ export function currentBib(uid) {
   return uid && account?.uid === uid ? account.bib : null;
 }
 
+// A stable public suggestion, independent of email, device storage and badge.
+// Keep the list and order stable so returning athletes keep the same name.
+const animals = ["Isard", "Marmotte", "Lynx", "Renard", "Aigle", "Ours", "Loup", "Gypaète"];
+
+export function defaultBibName(uid, runners = []) {
+  if (!uid) return "";
+  let hash = 2166136261;
+  for (const char of uid) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  const animal = animals[hash % animals.length];
+  const number = Math.floor(hash / animals.length) % 9000;
+  // At most ten bibs. Resolve a collision for this race only.
+  for (let offset = 0; offset <= runners.length; offset++) {
+    const name = animal + " " + (1000 + (number + offset) % 9000);
+    if (!raceNameIssue(name, runners)) return name;
+  }
+  return "";
+}
+
+export function raceBib(uid, runners) {
+  const bib = currentBib(uid);
+  if (!bib || bib.name) return bib;
+  return { ...bib, name: defaultBibName(uid, runners) };
+}
+
 export function bibWarning(uid) {
   return uid && account?.uid === uid ? account.warning : "";
 }

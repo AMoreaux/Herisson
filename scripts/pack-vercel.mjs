@@ -76,6 +76,7 @@ for (const file of [
   "coros-client.js",
   "coros-return.html",
   "strava-return.html",
+  "strava-login.html",
   "supabase/functions/_shared/coros/data.js",
   "assets/home-routes.json",
   "assets/home-mobile.webp",

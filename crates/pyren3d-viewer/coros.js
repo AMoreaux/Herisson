@@ -1,7 +1,7 @@
 import { connect, connectStrava } from "./coros-client.js";
-import { collect, CorosError } from "../../supabase/functions/_shared/coros/data.js";
+import { collect, CorosError, reader } from "../../supabase/functions/_shared/coros/data.js";
 import { skillScore } from "./sport-import.js";
-import { currentClient } from "./auth.js";
+import { currentClient, hasCorosGrant, takeCorosGrant } from "./auth.js";
 const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
 // Import state lives only as long as this editor, including across tab changes.
@@ -309,7 +309,10 @@ async function start(task) {
     }
     let data;
     if (task === "once") {
-      const read = await connect(signal, status);
+      const token = takeCorosGrant(owner);
+      const read = token
+        ? reader("https://mcpeu.coros.com", token, signal)
+        : await connect(signal, status);
       data = await collect(read, signal, status);
     } else {
       if (task === "link") {
@@ -464,6 +467,10 @@ function render() {
       } else {
         main("Réessayer", "status");
       }
+    } else if (hasCorosGrant(owner)) {
+      main("Importer mes sorties", "once");
+      help.textContent = "Utilise ta connexion COROS pour remplir le brouillon de ta fiche. Tu choisis ensuite les valeurs à enregistrer.";
+      if (connection && !pending) secondary(footer, "Connecter et mémoriser", () => start("link"));
     } else if (connection && owner) {
       help.textContent =
         "En connectant COROS, vous autorisez Pyrénées 3D à conserver un accès chiffré dans votre compte Supabase pour vos prochaines actualisations. Vous pouvez le supprimer à tout moment.";
@@ -474,7 +481,9 @@ function render() {
       if (owner && !pending) secondary(footer, "Réessayer", () => start("status"));
       if (!owner) help.textContent += " Connectez-vous à Pyrénées 3D pour mémoriser la connexion.";
     }
-    info.textContent = notice || "Autorisation dans une fenêtre " + brand() + ".";
+    info.textContent = notice || (provider === "coros" && hasCorosGrant(owner)
+      ? "Import ponctuel. Connecter et mémoriser conserve un accès chiffré pour les prochaines actualisations."
+      : "Autorisation dans une fenêtre " + brand() + ".");
   }
   if (pending) {
     button.className = "pf-secondary";

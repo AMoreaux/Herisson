@@ -20,7 +20,7 @@ import { updateDeadline } from "./race-decisions.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
-import { currentBib } from "./bib-account.js";
+import { raceBib } from "./bib-account.js";
 import { avatarIcon } from "./race-avatar.js";
 import { confirmRealEntry } from "./sport-import.js";
 import { courseMap, distances } from "./course-map.js";
@@ -488,7 +488,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   function updateIdentity() {
     const form = q("form[data-op=join]");
     if (!form) return;
-    const identity = currentBib(uid) ?? { name: "", badge: "sommet" };
+    const identity = raceBib(uid, r.rows) ?? { name: "", badge: "sommet" };
     const { name, badge } = identity;
     const issue = raceNameIssue(name, r.rows);
     const note = form.querySelector("[data-name-issue]");
