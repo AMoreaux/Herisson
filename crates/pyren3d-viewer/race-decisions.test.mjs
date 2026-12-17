@@ -96,3 +96,25 @@ test("weather plans and recap keep rain, gusts and their separate responses", ()
   assert.match(weatherRecap([answered]), /automatique/);
   assert.equal(weatherRecap([event]), "");
 });
+
+test("a private injury can be answered alongside another pending decision", () => {
+  const injury = { id: 9, kind: "fall", start: { at: 4000, m: 3445 },
+    injury: { deadline: 4120, fallback: "slow" } };
+  const markup = decisionMarkup([rain, event, injury]);
+  assert.match(markup, /Chute/);
+  assert.match(markup, /data-race-act="injury" data-episode="9" data-choice="rest"/);
+  assert.equal(markup.match(/data-deadline=/g).length, 3);
+  assert.equal(buildPlan(new Map([["injuryPolicy", "steady"]])).injuryPolicy, "steady");
+  assert.equal(buildPlan(new Map()).injuryPolicy, undefined);
+  injury.injury.decision = { at: 4010, choice: "slow", automatic: false, until: 4490 };
+  assert.doesNotMatch(decisionMarkup([injury]), /data-choice/);
+  assert.match(decisionMarkup([injury]), /45 %/);
+  injury.end = { at: 4490, m: 3700 };
+  assert.equal(decisionMarkup([injury]), "");
+});
+
+test("the pending panel shows the effective cap during a gust", () => {
+  const event = { id: 3, kind: "fall", start: { at: 4000, m: 3121 },
+    injury: { deadline: 4120, fallback: "steady" } };
+  assert.match(decisionMarkup([event], { paceCap: 50 }), /Effort limité à 50 % en attendant/);
+});

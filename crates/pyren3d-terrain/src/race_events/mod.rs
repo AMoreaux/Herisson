@@ -3,9 +3,11 @@
 
 mod digestion;
 mod headlamp;
+mod injury;
 mod weather;
 pub use digestion::{Choice, Digestion};
 pub use headlamp::{Headlamp, LightPlan, LowCharge};
+pub use injury::{Exposure, Injury, InjuryChoice};
 pub use weather::{WeatherChoice, WeatherDetail, WeatherPolicy};
 
 use crate::vegetation::mix64;
@@ -74,6 +76,8 @@ pub struct Episode {
     pub headlamp: Option<LowCharge>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherDetail>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub injury: Option<Injury>,
 }
 
 pub struct Engine {
@@ -123,6 +127,7 @@ impl Engine {
                 digestion: None,
                 headlamp: None,
                 weather: None,
+                injury: None,
             });
         }
     }

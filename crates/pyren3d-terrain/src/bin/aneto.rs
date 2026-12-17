@@ -12,7 +12,7 @@ use pyren3d_terrain::{
         sac::{Article, CarbKind, Sac},
         thermique::{Couche, TypeCouche},
     },
-    race_events::{self, Choice, Engine, Point, WeatherChoice},
+    race_events::{self, Choice, Engine, Exposure, InjuryChoice, Point, WeatherChoice},
     sortie::{
         route::{ProfilePoint, RouteProfile},
         sim::{realiste_for_with, Motion, Setup, SimWeather, Sortie},
@@ -140,6 +140,8 @@ struct Plan {
     light: Option<race_events::LightPlan>,
     #[serde(rename = "weatherPolicy")]
     weather_policy: Option<race_events::WeatherPolicy>,
+    #[serde(rename = "injuryPolicy")]
+    injury_policy: Option<InjuryChoice>,
     #[serde(rename = "digestPolicy")]
     digest_policy: Option<Choice>,
     #[serde(rename = "heightCm")]
@@ -311,6 +313,8 @@ struct Decision {
     choice: Option<Choice>,
     #[serde(rename = "weatherChoice")]
     weather_choice: Option<WeatherChoice>,
+    #[serde(rename = "injuryChoice")]
+    injury_choice: Option<InjuryChoice>,
 }
 #[derive(Deserialize)]
 struct Request {
@@ -591,7 +595,10 @@ impl Runner {
     fn pace_cap(&self) -> Option<u8> {
         let engine = self.incidents.as_ref()?;
         let gut = (engine.active_choice() == Some(Choice::Slow)).then_some(SLOW_CAP);
-        gut.into_iter().chain(engine.weather_cap()).min()
+        gut.into_iter()
+            .chain(engine.weather_cap())
+            .chain(engine.injury_cap())
+            .min()
     }
 
     fn advance(&mut self, until: u32) {
@@ -643,6 +650,24 @@ impl Runner {
                     }
                 }
                 let rain = s.meteo.conditions.is_some_and(|c| c.precipitating);
+                if let Some(policy) = self
+                    .entry
+                    .plan
+                    .injury_policy
+                    .filter(|_| !s.arrived && s.clock_s < LIMIT)
+                {
+                    let step = Exposure {
+                        metres: s.cursor_d - previous,
+                        slope: s.samples.last().map_or(0., |p| p.slope),
+                        legs: s.rt.fatigue.legs,
+                        rain,
+                        unlit: s.unlit,
+                    };
+                    let pause = engine.injury(race_point(s), step, policy);
+                    if pause > 0 {
+                        s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
+                    }
+                }
                 if let Some(policy) = self.entry.plan.weather_policy {
                     if !s.arrived && s.clock_s < LIMIT {
                         let gust = s.meteo.conditions.map_or(0., |c| c.gust_mps * 3.6);
@@ -718,6 +743,15 @@ impl Runner {
             return Err("Course terminée.");
         }
         match d.action.as_str() {
+            "injury" => {
+                let (Some(engine), Some(id), Some(choice)) =
+                    (&mut self.incidents, d.episode, d.injury_choice)
+                else {
+                    return Err("Décision de blessure indisponible.");
+                };
+                let pause = engine.answer_injury(id, s.clock_s, choice)?;
+                s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
+            }
             "weather" => {
                 let (Some(engine), Some(id), Some(choice)) =
                     (&mut self.incidents, d.episode, d.weather_choice)

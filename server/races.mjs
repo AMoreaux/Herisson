@@ -69,6 +69,10 @@ function darkHours(start) {
   }
   return dark;
 }
+function injuryChoice(choice) {
+  check(["slow", "steady", "rest"].includes(choice), "Réponse à la blessure inconnue.");
+  return choice;
+}
 function digestChoice(choice) {
   check(["slow", "hold", "rest", "continue"].includes(choice), "Réponse digestive inconnue.");
   return choice;
@@ -126,6 +130,8 @@ function plan(p, { route = "aneto", eventConfig }) {
   const light = lighting(p, eventConfig?.lighting);
   if (light) result.light = light;
   if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
+  if (eventConfig?.injuryDecisions)
+    result.injuryPolicy = injuryChoice(p.injuryPolicy === undefined ? "slow" : p.injuryPolicy);
   if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result.jacket);
   if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
@@ -360,7 +366,8 @@ function localJournal(path) {
   };
 }
 
-export function races(path, clock = Date.now, journal = localJournal(path)) {
+const drawSeed = () => randomBytes(4).readUInt32BE();
+export function races(path, clock = Date.now, journal = localJournal(path), nextSeed = drawSeed) {
   const engine = worker();
   // Only the child process needs global serialization. Never hold it while
   // waiting on the journal or delivering a batch to Supabase.
@@ -425,8 +432,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       // Observation-only rooms created before decisions keep their original replay.
       if (eventMode !== "off")
         room.eventConfig = {
-          mode: eventMode, seed: randomBytes(4).readUInt32BE(), decisions: true, lighting: true,
-          weatherDecisions: room.evolving,
+          mode: eventMode, seed: nextSeed(), decisions: true, lighting: true,
+          weatherDecisions: room.evolving, injuryDecisions: true,
         };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
@@ -518,12 +525,13 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           "Attends une seconde avant de réessayer.",
         );
         const response = body.action === "digestion" && room.eventConfig?.decisions;
+        const injuryResponse = body.action === "injury" && room.eventConfig?.injuryDecisions;
         const weatherResponse = body.action === "weather" && room.eventConfig?.weatherDecisions;
         const lightAction = me.plan.light && ["lampMode", "swapBattery"].includes(body.action);
         const aidAction = ["refill", "cup", "banana", "rest"].includes(body.action);
         check(
           typeof body.action === "string" &&
-            (response || weatherResponse || lightAction || aidAction ||
+            (response || weatherResponse || injuryResponse || lightAction || aidAction ||
               ["drink", "pace"].includes(body.action) ||
               Object.hasOwn(foods, body.action) ||
               Object.hasOwn(equipment, body.action)),
@@ -540,8 +548,9 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         else if (aidAction) value = range(body.value, 0, 1);
         check(!me.state, "Course terminée.");
         const command = { at: elapsed, action: body.action, value };
-        if (response || weatherResponse)
+        if (response || weatherResponse || injuryResponse)
           command.episode = range(body.episode, 1, Number.MAX_SAFE_INTEGER);
+        if (injuryResponse) command.injuryChoice = injuryChoice(body.choice);
         if (response) command.choice = digestChoice(body.choice);
         if (weatherResponse) {
           check(["continue", "slow", "jacket", "rest"].includes(body.choice), "Choix météo inconnu.");
@@ -610,6 +619,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       mode: room.mode,
       ...(room.eventConfig && { eventMode: room.eventConfig.mode, digestDecisions: !!room.eventConfig.decisions }),
       ...(room.eventConfig?.lighting ? { lighting: true } : {}),
+      ...(room.eventConfig?.injuryDecisions ? { injuryDecisions: true } : {}),
       ...(room.eventConfig?.weatherDecisions ? { weatherDecisions: true } : {}),
       start: room.start,
       phase,

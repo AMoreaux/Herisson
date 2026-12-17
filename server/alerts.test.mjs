@@ -164,3 +164,14 @@ test("weather and digestion have independent private alerts without duplicate ra
   r.serverNow = r.start + 3670000;
   assert.ok(!alertsDue(r, "all").some(([key]) => key.startsWith("decision")));
 });
+
+test("injury notifications hide the incident and expire with its prompt", () => {
+  const r = race();
+  const injury = { deadline: 3675, fallback: "slow" };
+  r.me.state.raceEvents = [{ id: 6, kind: "blister", injury }];
+  const active = () => alertsDue(r, "key").find(([key]) => key === "decision6");
+  assert.equal(active()[2], 75);
+  assert.doesNotMatch(active()[1], /ampoule|blessure|chute|slow|blister/i);
+  injury.decision = { choice: "rest" };
+  assert.equal(active(), undefined);
+});

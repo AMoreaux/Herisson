@@ -10,7 +10,7 @@ import {
 } from "./race-catalog.js";
 import { avatarIcon } from "./race-avatar.js";
 import { liveWeather, weatherRecap } from "./race-weather.js";
-import { decisionMarkup, digestiveRecap } from "./race-decisions.js";
+import { decisionMarkup, digestiveRecap, injuryRecap } from "./race-decisions.js";
 import { competitionJournal, mountJournal } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
 import { lampControls, lampRecap, updateLamp } from "./race-light.js";
@@ -246,6 +246,7 @@ function finish(r, clock, phone, course) {
    .filter((x) => x.names.length)
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
+ ${injuryRecap(r.me?.state?.raceEvents)}
  ${digestiveRecap(r.me?.state?.raceEvents)}
  ${lampRecap(r.me?.state?.raceEvents)}
  ${weatherRecap(r.me?.state?.raceEvents)}
@@ -391,7 +392,7 @@ export function createLive(opts, r) {
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
         : courseStats(opts.route);
       if (!done && s) {
-        const markup = decisionMarkup(s.raceEvents, { jacket: r.me.plan.jacket, wearing: s.wearing });
+        const markup = decisionMarkup(s.raceEvents, { jacket: r.me.plan.jacket, wearing: s.wearing, paceCap: s.paceCap });
         if (previousIncident !== markup) {
           previousIncident = markup;
           q("[data-incident]").innerHTML = markup;

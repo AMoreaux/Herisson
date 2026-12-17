@@ -210,3 +210,109 @@ fn a_short_shower_ends_without_applying_a_stale_response() {
         .decision
         .is_none());
 }
+
+#[test]
+fn injuries_require_movement_and_the_right_exposure() {
+    let dry = Exposure {
+        metres: 1.,
+        ..Default::default()
+    };
+    let mut runner = Engine::new(Config {
+        seed: 73298,
+        ..config(1)
+    });
+    let now = point(4000);
+    runner.injury(now, Exposure::default(), InjuryChoice::Slow);
+    runner.injury(Point { m: 2999, ..now }, dry, InjuryChoice::Slow);
+    assert!(runner.journal().is_empty());
+    runner.injury(now, dry, InjuryChoice::Slow);
+    assert_eq!(runner.journal()[0].kind, Kind::Blister);
+    assert_eq!(runner.injury_cap(), Some(60));
+    assert!(runner.answer_injury(2, 4010, InjuryChoice::Rest).is_err());
+    assert_eq!(runner.answer_injury(1, 4010, InjuryChoice::Rest), Ok(120));
+    assert!(runner.answer_injury(1, 4010, InjuryChoice::Rest).is_err());
+    assert_eq!(runner.injury(point(4120), dry, InjuryChoice::Slow), 0);
+    runner.injury(point(4130), dry, InjuryChoice::Slow);
+    assert_eq!(runner.journal()[0].end, Some(point(4130)));
+    assert_eq!(runner.injury_cap(), None);
+}
+
+#[test]
+fn a_fall_times_out_once_and_ends_on_the_simulation_clock() {
+    let mut runner = Engine::new(Config {
+        seed: 614323,
+        ..config(1)
+    });
+    let mut step = Exposure {
+        metres: 1.,
+        ..Default::default()
+    };
+    runner.injury(point(4000), step, InjuryChoice::Slow);
+    assert!(runner.journal().is_empty());
+    step.slope = -0.15;
+    runner.injury(point(4000), step, InjuryChoice::Slow);
+    assert_eq!(runner.journal()[0].kind, Kind::Fall);
+    runner.injury(point(4119), step, InjuryChoice::Slow);
+    assert_eq!(runner.injury_cap(), Some(60));
+    assert!(runner.answer_injury(1, 4120, InjuryChoice::Rest).is_err());
+    runner.injury(point(4120), step, InjuryChoice::Slow);
+    assert_eq!(runner.injury_cap(), Some(45));
+    runner.injury(point(4600), step, InjuryChoice::Slow);
+    assert_eq!(runner.injury_cap(), None);
+    assert_eq!(runner.journal()[0].end, Some(point(4600)));
+    for at in 4601..43200 {
+        runner.injury(point(at), step, InjuryChoice::Slow);
+    }
+    assert_eq!(runner.journal().len(), 1);
+}
+
+#[test]
+fn injury_rest_is_automatic_only_once_and_cannot_reopen_after_finish() {
+    let mut runner = Engine::new(Config {
+        seed: 73298,
+        ..config(1)
+    });
+    let moving = Exposure {
+        metres: 1.,
+        ..Default::default()
+    };
+    runner.injury(point(4000), moving, InjuryChoice::Rest);
+    assert_eq!(
+        runner.injury(point(4120), Exposure::default(), InjuryChoice::Rest),
+        120
+    );
+    assert_eq!(
+        runner.injury(point(4121), Exposure::default(), InjuryChoice::Rest),
+        0
+    );
+    runner.finish(point(4130));
+    assert_eq!(runner.journal()[0].end, Some(point(4130)));
+    assert!(runner.answer_injury(1, 4131, InjuryChoice::Slow).is_err());
+}
+
+#[test]
+fn rain_darkness_tired_legs_and_adventure_raise_the_same_fall_risk() {
+    // At 4000 s this bib draws 4.52 per million, just above the dry baseline.
+    let falls = |mode, step| {
+        let mut runner = Engine::new(Config {
+            seed: 58774,
+            mode,
+            bib: 1,
+        });
+        runner.injury(Point { at: 4000, m: 2900 }, step, InjuryChoice::Slow);
+        runner
+            .journal()
+            .first()
+            .is_some_and(|e| e.kind == Kind::Fall)
+    };
+    let dry = Exposure {
+        metres: 1.,
+        slope: -0.08,
+        ..Default::default()
+    };
+    assert!(!falls(Mode::Realiste, dry));
+    assert!(falls(Mode::Realiste, Exposure { rain: true, ..dry }));
+    assert!(falls(Mode::Realiste, Exposure { unlit: true, ..dry }));
+    assert!(falls(Mode::Realiste, Exposure { legs: 0.5, ..dry }));
+    assert!(falls(Mode::Aventure, dry));
+}

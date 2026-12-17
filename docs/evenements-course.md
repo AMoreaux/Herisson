@@ -11,12 +11,12 @@ du mode de jeu `mode`. Le sélecteur **Imprévus de course** le règle avant le 
 
 | Valeur | Comportement |
 | --- | --- |
-| `off` ou champ absent | Simulation sans épisodes météo ou digestifs |
+| `off` ou champ absent | Simulation sans imprévus de course |
 | `realiste` | Épisodes actifs et seuils de risque du mode réaliste |
 | `aventure` | Épisodes actifs et seuils de risque du mode aventure |
 
 Les deux modes actifs suivent la même météo et la même physiologie digestive.
-Seules les futures règles probabilistes pourront les distinguer. La réponse
+Le mode Aventure augmente le risque de blessure légère. La réponse
 `digestDecisions` indique si la compétition propose les décisions digestives.
 Les courses créées avec le premier journal météo conservent leurs règles
 d’origine, même si on les rejoint avec une nouvelle version du jeu.
@@ -75,7 +75,7 @@ liste ni la graine.
 | Champ | Sens |
 | --- | --- |
 | `id` | Numéro de l’épisode dans le journal du dossard, à partir de 1 |
-| `kind` | Type de l’épisode, `precipitation`, `storm`, `digestion` ou `headlamp` |
+| `kind` | Type de l’épisode, `precipitation`, `storm`, `digestion`, `blister`, `fall` ou `headlamp` |
 | `start.at`, `start.m` | Seconde depuis le départ et distance en mètres au début |
 | `end.at`, `end.m` | Fin de l’exposition ou de la course, absente tant que l’épisode est actif |
 
@@ -202,6 +202,43 @@ l’éclairage reprend si l’interrupteur est resté allumé.
 Le détail de l’épisode contient `emptyAt` en cas de panne, puis `swapAt`
 et `automatic` si un remplacement commence. Ces temps sont en secondes
 depuis le départ. L’épisode se termine à la reprise ou à la fin de course.
+
+## Réagir à une blessure légère
+
+Avec les imprévus activés, les nouvelles compétitions renvoient
+`injuryDecisions: true`. Chaque dossard peut connaître au maximum une blessure
+par course. Les anciennes compétitions et les sorties solo restent inchangées.
+
+Le moteur fait un tirage par seconde de déplacement. Il utilise la distance
+parcourue pendant cette seconde, la graine de course, le dossard et le type
+d’incident. S’arrêter ne crée aucun risque supplémentaire. Voici les
+coefficients de jeu retenus pour cette version.
+
+- **Chute légère** (`fall`) en descente à partir de 8 % de pente. Le risque
+  de base vaut 1 sur 250 000 par mètre. Il double de nuit sans éclairage.
+- **Ampoule au pied** (`blister`) à partir du km 3. Le risque de base vaut
+  1 sur 350 000 par mètre.
+- La pluie multiplie les deux risques par 1,5. La fatigue des jambes applique
+  un facteur de 1 à 2. Aventure multiplie les probabilités par 4. La chute
+  est évaluée en premier si les deux incidents sont possibles.
+
+L’effort est plafonné à 60 % pendant les deux minutes de réponse. Dans
+**Ma stratégie**, `plan.injuryPolicy` fixe la consigne à appliquer à
+`injury.deadline` sans réponse, y compris hors connexion.
+
+| Choix | Effet à partir de la décision |
+| --- | --- |
+| `slow` par défaut | Limiter l’effort à 45 % pendant 8 min |
+| `steady` | Limiter l’effort à 60 % pendant 25 min |
+| `rest` | Ajouter un arrêt de 2 min au chrono puis lever la limite liée à la blessure |
+
+Seul le titulaire du dossard peut envoyer `action: "injury"` avec `episode`,
+`choice` et la révision courante. Une seule réponse est acceptée avant
+l’échéance. Le journal privé conserve `injury.fallback` et la réponse dans
+`injury.decision` avec `at`, `choice`, `automatic` et `until` (fin prévue en
+secondes depuis le départ). Le chrono avance pendant les arrêts. Le plus
+bas des plafonds actifs prévaut et la cible du joueur reste modifiable.
+Une fin de course clôt l’épisode même si le délai n’est pas écoulé.
 
 ## Ajouter une règle
 

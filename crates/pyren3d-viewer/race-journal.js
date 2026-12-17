@@ -1,5 +1,5 @@
 import { weatherSummary } from "./race-weather.js";
-import { decisionSummary } from "./race-decisions.js";
+import { decisionSummary, injurySummary, injuryTitle } from "./race-decisions.js";
 
 // The race snapshot (including after a reconnect) is authoritative.
 // Never reconstruct passes or private actions by comparing two polls.
@@ -93,18 +93,19 @@ function episodes(event, active) {
     if (event.weather?.decision) add(event.weather.decision, "-choice", weatherSummary(event), props);
     add(event.end, "-end", gust ? "Fin des fortes rafales" : "Fin de l’exposition aux précipitations", props);
   }
-  const d = event.digestion;
+  const d = event.digestion ?? event.injury;
   if (d) {
     const pending = active && !event.end && !d.decision;
-    add(event.start, "-start", d.vomited ? "Vomissement" : "Nausées", {
+    const title = event.injury ? injuryTitle(event) : d.vomited ? "Vomissement" : "Nausées";
+    add(event.start, "-start", title, {
       tone: pending ? "decision" : "warning",
       pending,
       episode: event.id,
     });
     if (d.decision) {
-      add(d.decision, "-choice", decisionSummary(d), { tone: "personal" });
+      add(d.decision, "-choice", event.injury ? injurySummary(d) : decisionSummary(d), { tone: "personal" });
     }
-    add(event.end, "-end", "Fin de l’épisode digestif", { tone: "personal" });
+    add(event.end, "-end", event.injury ? "Fin de l’épisode de blessure" : "Fin de l’épisode digestif", { tone: "personal" });
   }
   return out;
 }

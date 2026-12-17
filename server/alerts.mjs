@@ -56,7 +56,7 @@ export function alertsDue(r, level) {
   // The lock screen must not expose the runner’s symptoms or response.
   const elapsed = r.serverNow ? Math.floor((r.serverNow - r.start) / 1000) : s.time;
   for (const e of s.raceEvents ?? []) {
-    const prompt = e.digestion ?? e.weather;
+    const prompt = e.digestion ?? e.weather ?? e.injury;
     if (e.end || !prompt || prompt.decision) continue;
     const left = prompt.deadline - elapsed;
     if (left > 0) events.push(["decision" + e.id, "Une décision de course t’attend. Ouvre ton dossard.", left]);
