@@ -16,11 +16,16 @@ const dist = process.argv[2] ?? "crates/pyren3d-viewer/dist";
 const output = process.argv[3] ?? ".vercel/output";
 assert(!existsSync(output), "Use a fresh output directory to avoid publishing stale files");
 const html = readFileSync(join(dist, "index.html"), "utf8");
-const wasm = readdirSync(dist).filter((file) => file.endsWith("_bg.wasm"));
-assert.equal(wasm.length, 1);
-assert(html.includes(wasm[0]), "HTML does not reference the current WASM");
+const wasm = readdirSync(dist).filter((file) => file.endsWith("_bg.wasm") && html.includes(file));
+assert.equal(wasm.length, 1, "Expected one main WebAssembly entry point");
 for (const file of [
   wasm[0],
+  "route-thread.js",
+  "route-worker.js",
+  "athlete-profile.js",
+  "athlete-profile_bg.wasm",
+  "route-times.js",
+  "route-times_bg.wasm",
   "startup.js",
   "access.js",
   "auth.js",

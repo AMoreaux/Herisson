@@ -5,7 +5,20 @@
   "outputDirectory": "crates/pyren3d-viewer/dist",
   "headers": [
     {
-      "source": "/(.*)\\.wasm",
+      "source": "/:file(athlete-profile_bg\\.wasm|route-times_bg\\.wasm)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/wasm"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/:file(pyren3d-viewer-[0-9a-f]+_bg\\.wasm)",
       "headers": [
         {
           "key": "Content-Type",

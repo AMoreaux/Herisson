@@ -80,7 +80,7 @@ function identity(root, avatar, raceId) {
 
 // Keep the real editor mounted so validation, calibration, imports and consent
 // all work against a single draft. Only the in-game HUD uses the modal layout.
-export function mountAthlete(root, { loadViewer, notify, raceId }) {
+export function mountAthlete(root, { loadProfile, notify, raceId }) {
   const main = root.querySelector("main");
   const host = document.getElementById("profil-dialog");
   const anchor = document.createComment("profil-dialog");
@@ -93,7 +93,7 @@ export function mountAthlete(root, { loadViewer, notify, raceId }) {
   let timer, pendingSave = false;
   function refresh() {
     if (signal.aborted) return;
-    // On desktop the terrain loads asynchronously before Rust wires the editor.
+    // The Rust account bridge publishes the profile asynchronously.
     const info = window.pyren3dProfilInfo && read();
     if (!info?.version || (info.role !== "visitor" && ["unknown", "loading"].includes(info.server_state))) {
       timer ??= setInterval(refresh, 300);
@@ -168,7 +168,7 @@ export function mountAthlete(root, { loadViewer, notify, raceId }) {
     if (text) text.textContent = "Fiche indisponible. Vérifie ta connexion puis recharge la page.";
   };
   const waiting = setTimeout(fail, 10000);
-  loadViewer().then(refresh).catch(fail);
+  loadProfile().then(refresh).catch(fail);
   return () => {
     controller.abort();
     clearTimeout(waiting);

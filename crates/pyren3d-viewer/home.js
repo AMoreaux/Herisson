@@ -230,7 +230,7 @@ function reliefMap(valley = false) {
     </div>`;
 }
 
-export async function mountHome(mobile, loadViewer) {
+export async function mountHome(mobile, loadViewer, loadProfile) {
   const root = document.getElementById("home");
   const back = document.getElementById("home-return");
   const viewport = document.getElementById("viewport");
@@ -286,7 +286,7 @@ export async function mountHome(mobile, loadViewer) {
     back.hidden = !viewer;
     if (viewer) {
       root.replaceChildren();
-      await loadViewer();
+      if ((await loadViewer()) === false) return;
       if (hash === "#vallee" && current === revision) {
         window.pyren3dWelcome?.(false);
         // WASM starts loading the terrain asynchronously. Leave normal viewer
@@ -403,7 +403,7 @@ export async function mountHome(mobile, loadViewer) {
       root.scrollTop = 0;
       await refreshBib(currentClient().auth, accountId());
       if (revision !== current) return;
-      destroy = mountAthlete(root, { loadViewer, notify, raceId: raceDraft?.id });
+      destroy = mountAthlete(root, { loadProfile, notify, raceId: raceDraft?.id });
       return;
     }
     let contents;
@@ -508,7 +508,7 @@ export async function mountHome(mobile, loadViewer) {
     if (!window[hook]) {
       notify("Chargement de la fiche…");
       try {
-        await loadViewer();
+        await loadProfile();
       } catch {
         notify("Fiche indisponible. Réessaie dans un instant.");
         return;

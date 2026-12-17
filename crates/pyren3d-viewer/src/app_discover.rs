@@ -21,6 +21,9 @@ use pyren3d_terrain::fold_name;
 use pyren3d_terrain::physio::model::{Engine, Surface};
 use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::physio::points_eau::{route_water, RouteWater};
+use pyren3d_terrain::ravitaillement::proximite::{
+    route_passages, route_refuges, sample_line, RoutePassage,
+};
 use pyren3d_terrain::weather::{openmeteo::CellValues, Source};
 use pyren3d_terrain::{
     ground_height, hex_to_linear_rgba, push_trail_segments, CameraMode, Difficulty, OsmAreas,
@@ -73,6 +76,11 @@ struct RouteKey {
 /// Keep partial results separate so a filter, a hook or a late weather
 /// response can never read a mixture of two different route selections.
 struct RouteBatch {
+    // Only the planner can offer a worker. Synchronous discovery and a
+    // failed worker always use the local calculation.
+    preview_job: Option<String>,
+    passages: Vec<(Vec<RoutePassage>, f64)>,
+    estimated: bool,
     key: RouteKey,
     node: Option<usize>,
     routes: Vec<Route>,
@@ -626,85 +634,23 @@ impl App {
 
     /// The routes of the start, with the profile's times (or Tobler's).
     fn discover_ensure_routes(&mut self) {
-        self.prepare_routes(None);
+        self.prepare_routes(None, false, None);
     }
 
-    /// The desktop planner yields between slices. The synchronous discovery
-    /// panel and existing callers can still request the complete list.
-    fn prepare_routes(&mut self, budget_ms: Option<f64>) -> bool {
-        use pyren3d_terrain::discover::routes::{generate, via};
-        use pyren3d_terrain::ravitaillement::proximite::route_refuges_of_line;
-        let t0 = now_ms();
-        let profile = crate::profil::active_profile();
-        let conditions = self.weather.resolved.map(|r| (r.values, r.source));
-        let key = RouteKey {
-            start: self.discover.start.clone(),
-            via: self.discover.via.clone(),
-            back: self.discover.back,
-            profile_version: crate::profil::version(),
-            has_profile: profile.is_some(),
-            weather: conditions.map(|(values, _)| values),
-            kit_version: crate::sac::version(),
-            water_version: self.water.version,
-        };
-        if self.discover.routes_key.as_ref() == Some(&key) {
-            self.discover.preparing = None;
-            return true;
-        }
-        let position = self.discover_position();
-        let departure = self
-            .refuge_start_override()
-            .unwrap_or(self.scene_unix_ms() / 1000.);
+    // Geometry, water and equipment are independent of the runner's speed.
+    // Only the opening hours of the refuges need the actual ETA.
+    fn prepare_route_geometry(&mut self, batch: &mut RouteBatch, deadline: Option<f64>) -> bool {
         let d = &mut self.discover;
-        let Some(net) = d.net.as_mut() else {
-            return true;
-        };
-        let pending = d.preparing.take().filter(|batch| batch.key == key);
-        let mut batch = pending.unwrap_or_else(|| {
-            let node = match d.start {
-                Start::None => None,
-                Start::Place(i) => net.node_of(i),
-                Start::Position => net.anchor_point(position),
-            };
-            let mut routes = Vec::new();
-            if let Some(n) = node {
-                // A new kit, forecast or custom leg leaves the base paths intact.
-                if d.start_node == node && d.start != Start::Position {
-                    routes.extend(d.routes.iter().filter(|r| r.id != usize::MAX).cloned());
-                } else {
-                    routes = generate(&net.graph, n, &net.destinations, &Limits::default());
-                }
-                if let Some(mut custom) = via(&net.graph, n, &net.destinations, &d.via, d.back) {
-                    custom.id = usize::MAX;
-                    routes.push(custom);
-                }
-            }
-            RouteBatch {
-                key,
-                node,
-                routes,
-                water: Vec::new(),
-                gear: Vec::new(),
-                refuges: Vec::new(),
-                departure,
-                sites: self.ravit.sites.len(),
-                compute_ms: 0.,
-                gear_ms: 0.,
-            }
-        });
+        let net = d.net.as_ref().expect("route batch requires a network");
+        let weather = batch.key.weather;
         let params = Params::v1();
-        let source = if profile.is_some() {
-            TimeSource::Profile
-        } else {
-            TimeSource::Tobler
-        };
-        let mut estimate = route_estimator(&net.graph, profile, conditions);
-        let weather = conditions.map(|(v, _)| v);
         let layout = &self.layout;
         let heights = &self.heights;
         let areas = &self.trail_state.areas;
-        while let Some(r) = batch.routes.get_mut(batch.water.len()) {
-            estimate(r);
+        while let Some(r) = batch.routes.get(batch.gear.len()) {
+            if deadline.is_some_and(|end| now_ms() >= end) {
+                return false;
+            }
             let line = net.graph.legs_line(&r.legs);
             batch.water.push(route_water(
                 &line,
@@ -712,12 +658,11 @@ impl App {
                 &self.water.potable,
                 params.hydratation.remplir_m,
             ));
-            batch.refuges.push(route_refuges_of_line(
-                &params.refuges,
-                &line,
-                &self.ravit.sites,
-                batch.departure,
-                r.time.seconds,
+            let pts = sample_line(&line, 5.);
+            let distance = pts.last().map_or(0., |p| p[2]);
+            batch.passages.push((
+                route_passages(&params.refuges, &pts, &self.ravit.sites),
+                distance,
             ));
             let t1 = now_ms();
             let mut pts = Vec::new();
@@ -747,8 +692,146 @@ impl App {
                 ));
             let now = now_ms();
             batch.gear_ms += now - t1;
+        }
+        true
+    }
+
+    /// The desktop planner yields between slices. The synchronous discovery
+    /// panel and existing callers can still request the complete list.
+    fn prepare_routes(
+        &mut self,
+        budget_ms: Option<f64>,
+        offload: bool,
+        result: Option<&str>,
+    ) -> bool {
+        use pyren3d_terrain::discover::routes::{generate, via};
+        let t0 = now_ms();
+        let profile = crate::profil::active_profile();
+        let conditions = self.weather.resolved.map(|r| (r.values, r.source));
+        let key = RouteKey {
+            start: self.discover.start.clone(),
+            via: self.discover.via.clone(),
+            back: self.discover.back,
+            profile_version: crate::profil::version(),
+            has_profile: profile.is_some(),
+            weather: conditions.map(|(values, _)| values),
+            kit_version: crate::sac::version(),
+            water_version: self.water.version,
+        };
+        if self.discover.routes_key.as_ref() == Some(&key) {
+            self.discover.preparing = None;
+            return true;
+        }
+        let position = self.discover_position();
+        let departure = self
+            .refuge_start_override()
+            .unwrap_or(self.scene_unix_ms() / 1000.);
+        let d = &mut self.discover;
+        let Some(net) = d.net.as_mut() else {
+            return true;
+        };
+        let pending = d.preparing.take().filter(|batch| batch.key == key);
+        let fresh = pending.is_none();
+        let mut batch = pending.unwrap_or_else(|| {
+            let node = match d.start {
+                Start::None => None,
+                Start::Place(i) => net.node_of(i),
+                Start::Position => net.anchor_point(position),
+            };
+            let mut routes = Vec::new();
+            if let Some(n) = node {
+                // A new kit, forecast or custom leg leaves the base paths intact.
+                if d.start_node == node && d.start != Start::Position {
+                    routes.extend(d.routes.iter().filter(|r| r.id != usize::MAX).cloned());
+                } else {
+                    routes = generate(&net.graph, n, &net.destinations, &Limits::default());
+                }
+                if let Some(mut custom) = via(&net.graph, n, &net.destinations, &d.via, d.back) {
+                    custom.id = usize::MAX;
+                    routes.push(custom);
+                }
+            }
+            RouteBatch {
+                preview_job: None,
+                passages: Vec::new(),
+                estimated: false,
+                key,
+                node,
+                routes,
+                water: Vec::new(),
+                gear: Vec::new(),
+                refuges: Vec::new(),
+                departure,
+                sites: self.ravit.sites.len(),
+                compute_ms: 0.,
+                gear_ms: 0.,
+            }
+        });
+        let source = if profile.is_some() {
+            TimeSource::Profile
+        } else {
+            TimeSource::Tobler
+        };
+        // The key above binds the result to the original departure, profile,
+        // pack, water data and weather. Never install a stale or partial reply.
+        if fresh && offload && batch.routes.len() > 1 {
+            if let Some(pr) = &profile {
+                let job = pyren3d_terrain::discover::routes::preview::Preview::new(
+                    &net.graph,
+                    &batch.routes,
+                    pr.clone(),
+                    crate::sac::current(),
+                    crate::sac::materiel(),
+                    conditions,
+                );
+                if let Ok(input) = serde_json::to_string(&job) {
+                    batch.preview_job = Some(input);
+                    batch.compute_ms += now_ms() - t0;
+                    d.preparing = Some(batch);
+                    return false;
+                }
+            }
+        } else if !fresh && batch.refuges.is_empty() {
+            use pyren3d_terrain::discover::RouteTime;
+            if let Some(times) = result
+                .and_then(|s| serde_json::from_str::<Vec<RouteTime>>(s).ok())
+                .filter(|t| {
+                    t.len() == batch.routes.len()
+                        && t.iter()
+                            .all(|v| v.source == source && v.seconds.is_finite() && v.seconds >= 0.)
+                })
+            {
+                for (route, time) in batch.routes.iter_mut().zip(times) {
+                    route.time = time;
+                }
+                batch.estimated = true;
+            }
+        }
+        let deadline = budget_ms.map(|budget| t0 + budget);
+        if !self.prepare_route_geometry(&mut batch, deadline) {
+            batch.compute_ms += now_ms() - t0;
+            self.discover.preparing = Some(batch);
+            return false;
+        }
+        let d = &mut self.discover;
+        let net = d.net.as_ref().expect("route batch requires a network");
+        let mut estimate =
+            (!batch.estimated).then(|| route_estimator(&net.graph, profile, conditions));
+        while let Some(r) = batch.routes.get_mut(batch.refuges.len()) {
+            if let Some(estimate) = &mut estimate {
+                estimate(r);
+            }
+            let (passages, distance) = &batch.passages[batch.refuges.len()];
+            batch.refuges.push(route_refuges(
+                passages,
+                &self.ravit.sites,
+                batch.departure,
+                r.time.seconds,
+                *distance,
+            ));
+            let now = now_ms();
             if budget_ms.is_some_and(|budget| now - t0 >= budget)
-                && batch.water.len() < batch.routes.len()
+                && batch.refuges.len() < batch.routes.len()
             {
                 batch.compute_ms += now - t0;
                 d.preparing = Some(batch);
