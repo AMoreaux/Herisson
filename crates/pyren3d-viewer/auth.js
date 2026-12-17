@@ -5,6 +5,49 @@ export const SUPABASE_JS_URL = "https://esm.sh/@supabase/supabase-js@2.120.0";
 
 let client = null;
 let loading = null;
+let corosGrant;
+
+// The SDK persists the whole session by default. Keep provider credentials
+// out of local storage, including when a second service is linked.
+export function gameStorage(storage) {
+  return {
+    getItem: (key) => storage.getItem(key),
+    removeItem: (key) => storage.removeItem(key),
+    setItem(key, value) {
+      if (key.endsWith("-auth-token")) {
+        const session = JSON.parse(value);
+        delete session.provider_token;
+        delete session.provider_refresh_token;
+        value = JSON.stringify(session);
+      }
+      storage.setItem(key, value);
+    },
+  };
+}
+
+function sessionStorageAdapter() {
+  try {
+    const storage = globalThis.localStorage;
+    if (storage) {
+      const probe = "pyrenees3d.storage." + crypto.randomUUID();
+      storage.setItem(probe, "1");
+      storage.removeItem(probe);
+      return gameStorage(storage);
+    }
+  } catch { /* Let the SDK use its in-memory fallback. */ }
+}
+
+export function hasCorosGrant(uid) {
+  if (corosGrant && Date.now() >= corosGrant.until) corosGrant = undefined;
+  return !!uid && corosGrant?.uid === uid;
+}
+
+export function takeCorosGrant(uid) {
+  if (!hasCorosGrant(uid)) return null;
+  const { token } = corosGrant;
+  corosGrant = undefined;
+  return token;
+}
 
 /** Turns whatever supabase-js or fetch threw into the shape Rust reads. */
 export function normalizeError(error, status) {
@@ -33,7 +76,8 @@ async function load(url, key) {
     loading = import(SUPABASE_JS_URL).then(({ createClient }) => {
       client = createClient(url, key, {
         auth: {
-          persistSession: true, // localStorage, restored on reload
+          persistSession: true,
+          storage: sessionStorageAdapter(),
           autoRefreshToken: true,
           flowType: "pkce",
           detectSessionInUrl: false, // the page reads the link itself
@@ -109,11 +153,20 @@ export const backend = {
   },
 
   /** Exchange the OAuth authorization code using the locally stored PKCE verifier. */
-  async completeLink(payloadJson) {
+  async completeLink(payloadJson, provider) {
+    corosGrant = undefined;
     try {
       const { code } = JSON.parse(payloadJson);
       if (!code) return fail("Missing authorization code");
       const { data, error } = await client.auth.exchangeCodeForSession(code);
+      const session = data?.session;
+      const user = session?.user;
+      if (!error && provider === "custom:coros" && user?.id &&
+          user.app_metadata?.provider === provider && session.provider_token &&
+          user.identities?.some(i => i.provider === provider && i.user_id === user.id)) {
+        // Only a user-initiated one-off import in this tab can use this grant.
+        corosGrant = { uid: user.id, token: session.provider_token, until: Date.now() + 15 * 60_000 };
+      }
       return error ? fail(error) : ok(sessionInfo(data.session));
     } catch (error) {
       return fail(error);
@@ -126,6 +179,7 @@ export const backend = {
    * token is removed here: signing out never depends on the network.
    */
   async signOut() {
+    corosGrant = undefined;
     try {
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) forgetStoredSession();

@@ -361,6 +361,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 .entry .entry-sports { max-width: 410px; margin-top: 28px; }
 #home .entry-sports .hm-primary { grid-column: 1 / -1; }
 #home .entry button:disabled { cursor: wait; opacity: .8; }
+.entry .entry-import { font-size: 13px; color: #c6dded; }
 .entry [role=status] { font-size: 15px; min-height: 3em; }
 @media (max-width: 720px) {
   #home.hm-access::before {

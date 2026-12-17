@@ -88,10 +88,10 @@ export async function sportRedirect(auth, provider, origin, link, request = fetc
   const url = new URL(data.url);
   if (link) {
     // linkIdentity returns the provider URL directly.
-    const allowed = provider === "custom:strava"
-      ? ["https://www.strava.com"]
-      : ["https://mcpeu.coros.com", "https://mcp.coros.com", "https://mcpus.coros.com", "https://mcpcn.coros.com"];
-    if (!allowed.includes(url.origin)) throw new Error("redirect");
+    const endpoint = provider === "custom:strava"
+      ? SUPABASE_URL + "/functions/v1/sport-login/authorize"
+      : "https://mcpeu.coros.com/oauth2/authorize";
+    if (url.origin + url.pathname !== endpoint) throw new Error("redirect");
   } else {
     if (url.origin !== SUPABASE_URL || url.pathname !== "/auth/v1/authorize" ||
         url.searchParams.get("provider") !== provider) throw new Error("redirect");
@@ -162,6 +162,7 @@ export function accessMarkup() {
       <h1>Rejoins la course</h1>
       <p>Prépare ton sac, retrouve tes amis et prends le départ dans les Pyrénées.</p>
       <div class="entry-sports" role="group" aria-label="Se connecter avec">${sportButtons()}</div>
+      <p class="entry-import">Import des sorties COROS à la demande dans Athlète.</p>
       <p role="status">Vérification de ta session…</p>
     </div>
   </main>`;
@@ -216,7 +217,7 @@ export async function requireAccount() {
         sessionStorage.removeItem(sportKey);
       } catch {}
       history.replaceState(null, "", location.pathname + destination(sport?.next));
-      const result = payload && JSON.parse(await backend.completeLink(JSON.stringify(payload)));
+      const result = payload && JSON.parse(await backend.completeLink(JSON.stringify(payload), sport?.provider));
       if (!result?.ok) message = "Connexion annulée ou expirée. Réessaie.";
     }
     const auth = currentClient().auth;

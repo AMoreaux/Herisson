@@ -16,7 +16,7 @@ test("both logo buttons start OAuth without requesting activity scopes", async (
   for (const provider of providers) {
     const url = SUPABASE_URL + "/auth/v1/authorize?provider=" + encodeURIComponent(provider);
     const external = provider === "custom:strava"
-      ? "https://www.strava.com/oauth/authorize"
+      ? SUPABASE_URL + "/functions/v1/sport-login/authorize"
       : "https://mcpeu.coros.com/oauth2/authorize";
     const expected = { provider, options: { redirectTo: origin + "/", skipBrowserRedirect: true } };
     const auth = {
@@ -104,4 +104,25 @@ test("Strava UserInfo uses the bearer at the fixed athlete endpoint and returns 
     assert.equal(result.ok, false);
     assert.equal(await result.text(), "");
   }
+});
+
+test("the COROS grant is single-use, account-bound and never persisted with the session", async () => {
+  const { gameStorage, hasCorosGrant, takeCorosGrant } = await import("./auth.js");
+  const user = { id: "player", app_metadata: { provider: "custom:coros" },
+    identities: [{ provider: "custom:coros", user_id: "player" }] };
+  const session = { user, access_token: "game", provider_token: "one-off", provider_refresh_token: "private" };
+  const store = new Map();
+  const storage = gameStorage({ setItem: (key, value) => store.set(key, value) });
+  storage.setItem("sb-test-auth-token", JSON.stringify(session));
+  storage.setItem("sb-test-auth-token-code-verifier", "verifier");
+  assert.deepEqual(JSON.parse(store.get("sb-test-auth-token")), { user, access_token: "game" });
+  assert.equal(store.get("sb-test-auth-token-code-verifier"), "verifier");
+  useClientForTests({ auth: { exchangeCodeForSession: async () => ({ data: { session } }) } });
+  const payload = JSON.stringify({ code: "code" });
+  await backend.completeLink(payload, "custom:strava");
+  assert.equal(hasCorosGrant("player"), false);
+  await backend.completeLink(payload, "custom:coros");
+  assert.equal(takeCorosGrant("another"), null);
+  assert.equal(takeCorosGrant("player"), "one-off");
+  assert.equal(takeCorosGrant("player"), null);
 });

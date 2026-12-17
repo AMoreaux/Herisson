@@ -48,40 +48,55 @@ Activer [l’association manuelle des identités](https://supabase.com/docs/guid
 dans Supabase pour ce parcours. Une association déjà utilisée par un autre
 joueur ne doit pas être transférée.
 
-Les connexions d’import de la fiche ne constituent aucune preuve d’identité.
-Aucun import ni lecture des sorties au moment de se connecter. Les identités
-de connexion et les autorisations de lecture ont des cycles de vie distincts.
-Déconnecter un import ne supprime pas la méthode de connexion.
+La connexion COROS autorise un import ponctuel dans la fiche Athlète.
+La lecture commence à la demande du joueur. Le jeton reste utilisable une
+fois dans le même onglet pendant 15 minutes au maximum. Le jeu filtre les
+jetons des fournisseurs avant d’enregistrer la session Supabase dans le
+navigateur. La mémorisation des accès aux activités nécessite toujours un
+accord distinct. La connexion Strava demande uniquement `read`.
 
-Configurer séparément les deux fournisseurs et autoriser leur rappel vers
-`https://<référence>.supabase.co/auth/v1/callback`. Garder PKCE activé.
-Autoriser les utilisateurs sans adresse e-mail (`email_optional`).
-Les identités sociales sont validées par Supabase et rattachées à son
-identifiant de compte. Ne jamais utiliser un pseudo ou des métadonnées
-modifiables pour retrouver le propriétaire.
+### Configuration des deux fournisseurs
 
-| Identifiant dans Supabase | Type | Configuration |
-| --- | --- | --- |
-| `custom:strava` | OAuth2 | Application [Strava](https://developers.strava.com/docs/authentication/) dédiée au login, domaine de rappel `<référence>.supabase.co`, scope `read`, autorisation `https://www.strava.com/oauth/authorize`, jetons `https://www.strava.com/oauth/token`, UserInfo `https://<référence>.supabase.co/functions/v1/strava-identity`. |
-| `custom:coros` | OIDC | Client confidentiel enregistré pour le rappel Supabase auprès de l’[émetteur COROS Europe](https://mcpeu.coros.com/.well-known/openid-configuration), issuer `https://mcpeu.coros.com`, scope `openid`. Vérifier l’émission effective d’un ID token signé avec un `sub` stable. |
+Dans ces réglages, `AUTH` désigne `https://<référence>.supabase.co/auth/v1`
+et `FN` désigne `https://<référence>.supabase.co/functions/v1`.
+Activer PKCE et `email_optional` pour chaque fournisseur OAuth2.
+Conserver uniquement les identités attestées par Supabase.
 
-Stocker les secrets OAuth uniquement dans les paramètres des fournisseurs
-Supabase. Le client public COROS créé pour l’import dans le navigateur
-ne convient pas. Valider le client confidentiel avec COROS avant activation.
-Ne pas changer d’émetteur pour un identifiant de fournisseur déjà utilisé.
+- **Strava** (`custom:strava`). Utiliser l’identifiant interne
+  `pyrenees-strava`, le scope `read`, l’autorisation `FN/sport-login/authorize`,
+  les jetons `FN/sport-login/strava` et UserInfo `FN/strava-identity`.
+  [L’application Strava](https://developers.strava.com/docs/authentication/)
+  conserve son domaine de rappel `pyrenees-3d.vercel.app`. La page
+  `strava-login.html` renvoie le code ou le refus et le paramètre `state` vers
+  `AUTH/callback`. La page `strava-return.html` reste réservée aux imports.
+- **COROS** (`custom:coros`). Enregistrer un client public PKCE distinct
+  auprès de [COROS Europe](https://mcpeu.coros.com/.well-known/openid-configuration)
+  pour `AUTH/callback` avec le flux `authorization_code`. Utiliser son
+  identifiant, les scopes `openid` et `mcp.tools`, l’autorisation
+  `https://mcpeu.coros.com/oauth2/authorize` avec le paramètre
+  `resource=https://mcpeu.coros.com/mcp`, les jetons `FN/sport-login/coros`
+  et UserInfo `https://mcpeu.coros.com/userinfo`.
 
-Déployer la nouvelle fonction avec
-`supabase functions deploy strava-identity --project-ref <référence> --no-verify-jwt`.
-Cette exception concerne uniquement cet adaptateur UserInfo. Il reçoit un
-jeton Strava avant que le joueur ait une session Supabase. Il consulte
+Définir deux secrets internes distincts de 32 octets aléatoires en
+hexadécimal minuscule. Enregistrer chacun comme secret client du fournisseur
+dans Supabase Auth et comme secret de fonction correspondant
+(`STRAVA_LOGIN_KEY` ou `COROS_LOGIN_KEY`). Renseigner `COROS_LOGIN_ID` avec
+l’identifiant du client COROS et configurer les secrets de [Strava](strava.md).
+Ne jamais placer de secret dans Git ou dans le navigateur.
+
+Déployer `sport-login` et `strava-identity` avec
+`supabase functions deploy <nom> --project-ref <référence> --no-verify-jwt`.
+Ces deux fonctions interviennent avant la création de la session.
+`sport-login` vérifie le secret interne avant tout échange et transmet le
+code et le vérificateur PKCE au fournisseur. `strava-identity` interroge
 [l’athlète authentifié](https://developers.strava.com/docs/reference/#api-Athletes-getLoggedInAthlete)
-et renvoie uniquement son identifiant sous forme de `sub`. Les fonctions
-d’import `strava` et `coros` conservent leur vérification JWT.
+avec le jeton Strava et renvoie uniquement son identifiant sous forme de
+`sub`. Les fonctions d’import `strava` et `coros` gardent leur vérification JWT.
 
-Avant ouverture, tester avec chaque service sur un projet de test la création,
-la reconnexion, le refus, la reprise d’une invitation et l’association du
-second service. Vérifier que le compte reste le même après association et
-que les activités restent inaccessibles sans autorisation d’import distincte.
+Tester la création, la reconnexion, le refus, la reprise d’une invitation et
+l’association du second service avec des comptes de test. Vérifier que le
+compte reste le même après association et que la lecture des activités
+commence uniquement après une action du joueur.
 
 ## 4. Migration à appliquer : heures des points des traces
 

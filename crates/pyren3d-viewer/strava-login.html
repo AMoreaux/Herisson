@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
+  <title>Strava · Pyrénées 3D</title>
+  <a href="/">Retour au jeu</a>
+  <script>
+    const params = new URLSearchParams(location.search);
+    history.replaceState(null, "", location.pathname);
+    const callback = new URL("https://qhqeihwpukhviwmrvhll.supabase.co/auth/v1/callback");
+    const result = params.has("error") ? "error" : "code";
+    if (["state", result].every(key => params.getAll(key).length === 1 && params.get(key))) {
+      callback.searchParams.set("state", params.get("state"));
+      callback.searchParams.set(result, params.get(result));
+      location.replace(callback.href);
+    }
+  </script>
+</html>
