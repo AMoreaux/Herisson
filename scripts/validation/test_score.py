@@ -2,6 +2,7 @@
 import unittest
 import durability
 import equipment
+import levels
 import mountain_weather
 import pacing
 import physiology
@@ -120,6 +121,27 @@ class BenchmarkTests(unittest.TestCase):
             self.assertTrue(mountain_weather.validate({**field, key: bad})[1], key)
         with self.assertRaises(ValueError):
             mountain_weather.validate({**field, "wind": [0., 1., float("nan")]})
+
+    def test_fast_improvement_cannot_hide_a_slower_group_regression(self):
+        data = read("races.json")
+        held = read("endurance.json")["holdout"]
+        baseline = read("levels_before.json")
+        runs = {k: [{"times": [0, 0, split, end]} for split, end in rows]
+                for k, rows in baseline.items()}
+
+        def issues():
+            return levels.report(data, held, baseline, runs)[1]
+
+        self.assertEqual(len(issues()), 2)
+        for key in levels.CONTROLS:
+            groups = (held if key == "ws21" else data["editions"][key])["groups"]
+            runs[key][0]["times"] = groups[0]["elapsed"]
+        self.assertFalse(issues())
+        runs["ws25"][2]["times"][-1] *= 1.1
+        self.assertEqual(issues(), ["Allure ws25, Plus lent"])
+        runs["ws25"].pop()
+        with self.assertRaises(ValueError):
+            issues()
 
     def test_full_replay_inputs_exclude_future_times(self):
         data = read("races.json")

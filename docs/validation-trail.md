@@ -737,3 +737,5 @@ toute la dispersion réelle à la résistance à la fatigue, ni en déduire
 qu’un chrono personnel progressera dans les mêmes proportions.
 
 Le [bilan glucidique et lipidique](metabolisme-ultra.md) détaille les équations, le contrôle sur tapis et la comparaison avant et après sur cinq éditions.
+
+Le [contrôle de l’allure par niveau](allure-individuelle.md) compare séparément les profils rapides, intermédiaires et plus lents au troisième poste et à l’arrivée.

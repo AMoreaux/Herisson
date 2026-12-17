@@ -78,6 +78,18 @@ pub fn wind_cost(speed: f64, body_wind: f64, alignment: f64) -> f64 {
 }
 
 impl Realiste {
+    /// Legacy course pace replaces fitted efficiency. A pulse-only
+    /// adjustment is independent. Use the same selection in the pilot.
+    pub(super) fn profile_efficiency(&self, at: Conditions, mods: &Modifiers) -> Option<f64> {
+        let legacy = self.personal.bounded();
+        self.profile
+            .as_ref()
+            .filter(|_| {
+                !mods.swimming && legacy.climb == 0. && legacy.descent == 0. && legacy.late == 0.
+            })
+            .map(|p| p.efficiency.factor(mods.trail.unwrap_or(at.m_tech > 1.)))
+    }
+
     fn skills(&self) -> Aptitudes {
         self.profile
             .as_ref()
@@ -190,16 +202,7 @@ impl Realiste {
         skills: Aptitudes,
     ) -> Load {
         let f = effort.vo2r;
-        // An explicitly selected legacy course pace replaces, rather than
-        // compounds, the fitted profile. A pulse-only adjustment is independent.
-        let legacy = self.personal.bounded();
-        mods.pace_factor = self
-            .profile
-            .as_ref()
-            .filter(|_| {
-                !mods.swimming && legacy.climb == 0. && legacy.descent == 0. && legacy.late == 0.
-            })
-            .map(|p| p.efficiency.factor(mods.trail.unwrap_or(at.m_tech > 1.)));
+        mods.pace_factor = self.profile_efficiency(at, mods);
         let mut l = Load {
             moving: at.moving,
             base: f,
@@ -262,7 +265,8 @@ impl Realiste {
             let steep = x * x * (3. - 2. * x);
             let control = steep
                 * (0.27 + 0.08 * tech + 0.08 * q.legs + 0.06 * wear)
-                * (1. - 0.25 * b(skills.descent));
+                * (1. - 0.25 * b(skills.descent))
+                * (1. - 0.20 * mods.trail_rhythm);
             // A small residual for time on feet. Most of the loss now
             // follows the work history, including recovery during stops.
             let late = ((self.state.moving_s - 10800.) / 36000.).clamp(0., 1.);
@@ -274,8 +278,11 @@ impl Realiste {
             let durability = 0.006 * late
                 + self.endurance.stride_loss_at(mods.finish_drive) * resistance
                 + residual;
-            let factor = (1. - control) * (1. - durability);
-            if factor < 1. {
+            // Recover only part of the trail surcharge. Preserve mechanical
+            // speed caps, the cost of the load and all fatigue terms.
+            let rhythm = 1. + 0.45 * tech.min(0.15) * mods.trail_rhythm;
+            let factor = (1. - control) * (1. - durability) * rhythm;
+            if factor != 1. {
                 mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
                 mods.braking = 1. - (1. - mods.braking) * (1. - control) * (1. - durability * down);
             }
@@ -1098,7 +1105,7 @@ mod tests {
         let at = input(0.03).at;
         let before = r.endurance;
         let tired = r.movement_probe(r.effort(false).0, at);
-        r.pace_step(160000., 159000., 0.03);
+        r.pace_step(160000., 159000., at);
         let drive = r.movement_probe(r.effort(false).0, at);
         assert!(drive.speed_mps > tired.speed_mps);
         assert_eq!(drive.limit, Some(super::super::model::Limit::LowReserve));

@@ -560,6 +560,8 @@ pub struct Modifiers {
     /// Proximity to a known finish in automatic pacing, 0..1. Only the
     /// reversible part of central fatigue can be mobilised.
     pub finish_drive: f64,
+    /// Fraction of trail-related stride loss avoided by automatic pacing.
+    pub trail_rhythm: f64,
     /// Dry ground classification, independent of rain or equipment.
     pub trail: Option<bool>,
     pub pace_factor: Option<f64>,
@@ -938,14 +940,18 @@ impl Engine {
         usable / self.glycogen_rate(f, h).max(1e-9)
     }
 
-    /// Sustainable fraction of oxygen reserve, a simulation proxy for
-    /// critical power. This is independent of the displayed HR zones.
-    fn sustainable(&self, state: &PhysioState, mods: &Modifiers) -> f64 {
-        let base = self
-            .athlete
+    /// The same physiological threshold anchors pacing and hard-effort
+    /// capacity. Display zones have no effect on either.
+    pub(super) fn threshold_reserve(&self) -> f64 {
+        self.athlete
             .threshold_fcr
+            .filter(|t| t.is_finite())
             .unwrap_or(self.params.souffle.drain_above_vo2r)
-            .clamp(0.72, 0.88);
+            .clamp(0.72, 0.88)
+    }
+
+    fn sustainable(&self, state: &PhysioState, mods: &Modifiers) -> f64 {
+        let base = self.threshold_reserve();
         let drift_load = drift(self.params, state.drift_load_s) * mods.drift_scale.unwrap_or(1.);
         let fuel = state.glycogen_g / self.athlete.glycogen0_g.max(1.);
         (base - 0.17 * mods.strain - 0.55 * drift_load.min(0.16) - 0.18 * (0.4 - fuel).max(0.))
