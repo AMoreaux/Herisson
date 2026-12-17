@@ -721,6 +721,9 @@ test("digestive choices are private, tied to the open episode and replayed once"
   const held = await send("read", 1);
   assert.equal(held.me.state.raceEvents[0].digestion.skipped, 1);
   assert.equal(held.me.state.food, 1);
+  const skipped = held.me.state.feed.filter(e => e.kind === "skipped");
+  assert.equal(skipped.length, 1);
+  assert.ok(skipped[0].at > 250 && skipped[0].m > event.start.m);
   assert.ok(held.me.state.drunk > 0);
   assert.equal(held.me.revision, 1);
   restart();
@@ -745,9 +748,14 @@ test("automatic pause uses the server deadline even without clients and keeps me
   at(deadline + 299);
   const still = (await send("read", 1)).me.state;
   assert.equal(still.m, paused.m);
+  assert.equal(still.impact.stoppedS - paused.impact.stoppedS, 299);
+  assert.equal(still.impact.episodes[event.id].stoppedS, 299);
   assert.notEqual(still.bpm, paused.bpm);
   at(deadline + 310);
-  assert.ok((await send("read", 1)).me.state.m > paused.m);
+  const moving = (await send("read", 1)).me.state;
+  assert.ok(moving.m > paused.m);
+  assert.equal(moving.impact.episodes[event.id].stoppedS, 300);
+  assert.ok(moving.feed.some(e => e.kind === "halt" && e.seconds === 300));
 });
 
 test("slowing limits the effective pace temporarily while sector targets keep advancing", async (t) => {
@@ -856,6 +864,8 @@ test("headlamp consumption follows lit seconds, mode changes and cold replay", a
   await act(902, 2, "lamp");
   const eco = await act(1002, 3, "lampMode", 0);
   assert.equal(eco.headlamp.remainingS, 78900);
+  assert.deepEqual(eco.feed.filter(e => e.kind === "lampMode").map(e => [e.at, e.value]), [[1002, 0], [901, 1]]);
+  assert.ok(eco.impact.unlitS > 0);
   restart();
   assert.deepEqual(await read(1002), eco);
   assert.doesNotMatch(JSON.stringify(await send("read", 3)), /headlamp|spares|frontale|lampMode|autoSwap/);
@@ -887,6 +897,12 @@ test("one low charge episode per cell set, empty lamp, timed swap and no infinit
   assert.equal(lampEvents(full).length, 1);
   assert.equal(lampEvents(full)[0].end.at, 3632);
   assert.equal(lampEvents(full)[0].headlamp.automatic, false);
+  assert.equal(lampEvents(full)[0].headlamp.swapM, swap.m);
+  assert.equal(lampEvents(full)[0].headlamp.emptyM, flat.m);
+  const effect = full.impact.episodes[lampEvents(full)[0].id];
+  assert.equal(effect.stoppedS, 30);
+  assert.equal(effect.unlitS, 2);
+  assert.equal(full.impact.unlitS, 2);
   const empty = await read(7232);
   assert.equal(lampEvents(empty).length, 2);
   await assert.rejects(act(7233, 1, "swapBattery"));
@@ -900,6 +916,7 @@ test("automatic replacement works without a connected client and consumes one sp
   assert.equal(s.headlamp.remainingS, 3530);
   assert.equal(lampEvents(s)[0].headlamp.automatic, true);
   assert.equal(lampEvents(s)[0].end.at, 3630);
+  assert.equal(s.impact.episodes[lampEvents(s)[0].id].stoppedS, 30);
   restart();
   assert.deepEqual(await read(3700), s);
 });
@@ -989,6 +1006,7 @@ test("rain choices respect the real jacket, replay once and remain private", asy
   assert.equal((await read(1090, 2)).raceEvents[0].weather.decision, undefined);
   const resumed = await read(1300);
   assert.ok(resumed.wearing && !resumed.standing);
+  assert.equal(resumed.impact.episodes[rain.id].stoppedS, 30);
   restart();
   assert.deepEqual(await read(1300), resumed);
   assert.doesNotMatch(JSON.stringify(await send("read", 3)), /weatherPolicy|fallback|deadline|raceEvents|seed/);
@@ -1126,6 +1144,11 @@ test("a fall has one private response and recovery restores the latest effort", 
   const recovered = await read(11800);
   assert.equal(recovered.paceCap, undefined);
   assert.equal(recovered.pace, 72);
+  assert.ok(recovered.feed.some(e => e.kind === "pace" && e.at === 11441 && e.value === 72));
+  assert.ok(recovered.impact.episodes[event.id].cappedS > 0);
+  assert.equal(recovered.impact.cappedS, Object.values(recovered.impact.episodes)
+    .reduce((sum, e) => sum + e.cappedS + e.pendingS, 0));
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /impact|stoppedS|cappedS|unlitS|lampMode|pendingS/);
   assert.equal(recovered.raceEvents.find(e => e.injury).end.at, 11800);
   const final = await read(43200);
   assert.equal(final.raceEvents.filter(e => e.injury).length, 1);
@@ -1165,6 +1188,9 @@ test("steady limits effort for 18 minutes and leaves a lower live target intact"
   const resumed = await read(12520);
   assert.equal(resumed.paceCap, undefined);
   assert.equal(resumed.pace, 40);
+  assert.equal(resumed.impact.cappedS, slow.impact.cappedS);
+  const injury = resumed.raceEvents.find(e => e.injury);
+  assert.ok(resumed.impact.episodes[injury.id].cappedS <= 120);
 });
 
 test("the server pins injury settings and validates the two offline policies independently", async (t) => {

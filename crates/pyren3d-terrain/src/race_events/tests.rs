@@ -46,6 +46,7 @@ fn cooldown_is_local_to_a_kind_and_finishing_closes_only_open_episodes() {
     let log = engine.journal();
     assert_eq!(log.len(), 3);
     assert_eq!(log[0].end, Some(point(2)));
+    assert!(!log[0].truncated && log[1].truncated && log[2].truncated);
     assert_eq!(log[1].kind, Kind::Digestion);
     assert_eq!(log[2].start, point(12));
     assert_eq!(log[1].end, Some(point(13)));
@@ -104,6 +105,7 @@ fn one_decision_per_episode_even_during_vomiting_and_recovery() {
     let d = episode.digestion.as_ref().unwrap();
     assert_eq!(d.deadline, 122);
     assert!(d.vomited);
+    assert_eq!(d.vomit, Some(point(3)));
     assert!(d.decision.is_none());
     assert!(engine.answer(2, 5, Choice::Rest).is_err());
     engine.answer(1, 5, Choice::Slow).unwrap();

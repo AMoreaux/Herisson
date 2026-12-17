@@ -11,7 +11,7 @@ import {
 import { avatarIcon } from "./race-avatar.js";
 import { liveWeather, weatherRecap } from "./race-weather.js";
 import { decisionMarkup, digestiveRecap, injuryRecap } from "./race-decisions.js";
-import { competitionJournal, mountJournal } from "./race-journal.js";
+import { competitionJournal, decisionReport, mountJournal } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
 import { lampControls, lampRecap, updateLamp } from "./race-light.js";
 import { broadcast } from "./broadcast.js";
@@ -246,10 +246,8 @@ function finish(r, clock, phone, course) {
    .filter((x) => x.names.length)
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
- ${injuryRecap(r.me?.state?.raceEvents)}
- ${digestiveRecap(r.me?.state?.raceEvents)}
- ${lampRecap(r.me?.state?.raceEvents)}
- ${weatherRecap(r.me?.state?.raceEvents)}
+ ${decisionReport(r.me?.state) || [injuryRecap, digestiveRecap, lampRecap, weatherRecap]
+   .map(recap => recap(r.me?.state?.raceEvents)).join("")}
  <h3>Stratégies</h3>
  ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · Ravito ${p.tactics.stop ? "avec arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
  ${phone ? "" : `<a class="rematch" href="#competition/nouveau/${esc(r.route ?? "aneto")}" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
@@ -310,16 +308,17 @@ export function createLive(opts, r) {
   log.className = "tv-journal";
   const narrow = matchMedia("(max-width:970px)");
   const journal = mountJournal(log, {
-    categories: r.me ? ["me", "race", "rivals", "weather"] : ["race"],
+    categories: r.me ? ["me", "decisions", "actions", "race", "rivals", "weather"] : ["race"],
     actionFor(e, full) {
       if (e.pending && q(decisionTarget("decision" + e.episode))) return { label: "Prendre une décision", decision: true };
+      if (e.lamp && q("[data-light]")) return { label: "Gérer la frontale", lamp: true };
       if (full && replay) return { label: "Revoir ce moment", replay: true };
       if (full && e.follow && r.rows.some(p => p.bib === e.follow && !p.me)) return { label: "Suivre ce dossard" };
     },
     activate(e, action) {
-      if (action.decision) {
+      if (action.decision || action.lamp) {
         pane("run");
-        q(decisionTarget("decision" + e.episode))?.focus();
+        q(action.lamp ? "[data-light]" : decisionTarget("decision" + e.episode))?.focus();
         return;
       }
       if (action.replay) scene.seek(e.at);

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   competitionJournal,
+  decisionReport,
   entryMarkup,
   recentAlerts,
   reportEvents,
@@ -196,4 +197,65 @@ test("only the runner sees injury decisions and their recovery in the journal", 
   assert.equal(list[0].at, 6000);
   assert.equal(select(list, "weather").length, 0);
   assert.ok(competitionJournal({ ...snapshot, me: undefined }).every(e => !e.id.startsWith("episode-")));
+});
+
+test("the private journal covers an entire battery cycle, including simultaneous events", () => {
+  const battery = { id: 8, kind: "headlamp", start: { at: 2880, m: 1700 },
+    headlamp: { emptyAt: 3600, emptyM: 2300, swapAt: 3600, swapM: 2300, automatic: true } };
+  const snapshot = race([{ kind: "lampMode", id: "mode", value: 2, at: 50, bib: 1 }], [battery]);
+  const entries = () => competitionJournal(snapshot).filter(e => e.id.startsWith("episode-"));
+  assert.equal(entries().length, 3);
+  assert.match(entries()[0].text, /automatique/);
+  assert.equal(entries()[1].m, 2300);
+  assert.match(entries()[1].text, /déchargée/);
+  assert.match(entries()[2].text, /faible/);
+  assert.ok(competitionJournal(snapshot).some(e => /Puissant/.test(e.text)));
+  battery.end = { at: 3605, m: 2300 };
+  assert.equal(entries().length, 3);
+  battery.end.at = 3630;
+  assert.equal(entries().length, 4);
+  assert.equal(new Set(entries().map(e => e.id)).size, 4);
+  assert.match(entries()[0].text, /terminé/);
+  assert.deepEqual(entries(), entries());
+  assert.doesNotMatch(JSON.stringify(competitionJournal({ ...snapshot, me: undefined })), /frontale|pile|rechange/i);
+  delete battery.headlamp.emptyAt;
+  battery.headlamp.automatic = false;
+  assert.equal(entries().length, 3);
+  assert.match(entries()[1].text, /manuel/);
+});
+
+test("the report distinguishes decisions from pending restrictions and partial stops", () => {
+  const injury = { id: 1, kind: "fall", start: { at: 100, m: 501 },
+    injury: { decision: { at: 115, automatic: false, choice: "slow" } } };
+  const lamp = { id: 2, kind: "headlamp", start: { at: 300, m: 901 },
+    headlamp: { emptyAt: 350, swapAt: 350, automatic: true }, end: { at: 355, m: 990 }, truncated: true };
+  const state = { raceEvents: [injury, lamp], impact: { stoppedS: 45, cappedS: 35, unlitS: 7,
+    episodes: { 1: { pendingS: 15, cappedS: 20, stoppedS: 0 }, 2: { stoppedS: 5, unlitS: 4 } } } };
+  const html = decisionReport(state);
+  assert.match(html, /45 s/);
+  assert.match(html, /35 s/);
+  assert.match(html, /7 s/);
+  assert.match(html, /15 s avant ta réponse/);
+  assert.match(html, /20 s d’effort limité/);
+  assert.match(html, /5 s d’arrêt/);
+  assert.match(html, /4 s de nuit sans éclairage/);
+  assert.match(html, /1 choix manuel/);
+  assert.match(html, /1 automatique/);
+  assert.match(html, /interrompu/);
+  assert.doesNotMatch(html, /perdu|terminé|undefined|NaN/);
+  assert.equal(decisionReport(), "");
+  assert.equal(decisionReport({ raceEvents: [] }), "");
+});
+
+test("actions and decisions have separate filters and preserve the time of worsening symptoms", () => {
+  const episode = { id: 1, kind: "digestion", start: { at: 50, m: 30 },
+    digestion: { vomited: true, vomit: { at: 55, m: 34 }, skipped: 1,
+      decision: { choice: "hold", automatic: false, at: 56 } } };
+  const list = competitionJournal(race(["skipped", "pace", "halt", "missed", "aidPlan", "cold"].map((kind, i) =>
+    ({ id: i, kind, value: 66, action: i === 4 ? "cup" : "eat", on: true, bib: 1, seconds: 90, at: 60 + i })), [episode]));
+  assert.equal(select(list, "actions").length, 5);
+  assert.deepEqual(select(list, "decisions").map(e => e.at), [56, 55, 50]);
+  assert.match(list.find(e => e.at === 55).text, /Vomissement/);
+  assert.match(list.find(e => e.at === 50).text, /Nausées/);
+  assert.doesNotMatch(JSON.stringify(list), /undefined|NaN/);
 });

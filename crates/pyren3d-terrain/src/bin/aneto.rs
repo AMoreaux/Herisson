@@ -26,6 +26,11 @@ use std::collections::{hash_map::RandomState, HashMap};
 use std::hash::BuildHasher;
 use std::io::{self, BufRead};
 
+#[path = "aneto/history.rs"]
+mod history;
+use history::History;
+use race_events::Kind as Incident;
+
 const LIMIT: u32 = 12 * 3600;
 
 // Each record is (east, north, packed) in little-endian 16-bit words,
@@ -333,6 +338,7 @@ struct Request {
 struct Runner {
     entry: Entry,
     run: Sortie,
+    history: History,
     incidents: Option<Engine>,
     battery: Option<race_events::Headlamp>,
     commands: Vec<Decision>,
@@ -357,17 +363,26 @@ struct Runner {
 }
 
 const SLOW_CAP: u8 = 55;
-fn apply_response(run: &mut Sortie, choice: Choice) {
+fn apply_response(history: &mut History, run: &mut Sortie, choice: Choice, id: usize) {
     if choice == Choice::Rest {
         // The same clock as the station stop keeps weather and digestion moving.
-        run.rt.hydration.as_mut().unwrap().refill_left_s += 300.;
+        history.pause(run, 300, id);
     }
 }
 
-fn weather_response(run: &mut Sortie, jacket: &mut Option<bool>, choice: WeatherChoice) {
+fn weather_response(
+    history: &mut History,
+    run: &mut Sortie,
+    jacket: &mut Option<bool>,
+    choice: WeatherChoice,
+    id: usize,
+) {
     match choice {
-        WeatherChoice::Jacket => *jacket = Some(true),
-        WeatherChoice::Rest => run.rt.hydration.as_mut().unwrap().refill_left_s += 120.,
+        WeatherChoice::Jacket => {
+            *jacket = Some(true);
+            history.jacket = Some(id);
+        }
+        WeatherChoice::Rest => history.pause(run, 120, id),
         WeatherChoice::Continue | WeatherChoice::Slow => {}
     }
 }
@@ -504,6 +519,7 @@ impl Runner {
             pending_layers: [None; 4],
             lamp: false,
             lamp_changes: Vec::new(),
+            history: History::default(),
             banana_at: None,
             missed: 0,
             stop: 0,
@@ -522,7 +538,7 @@ impl Runner {
         let s = &mut self.run;
         let m = s.cursor_d as u32;
         while let Some(e) = timeline.efforts.get(self.next_effort).filter(|e| e.m <= m) {
-            s.rt.control.set_intensity(e.pace);
+            self.history.pace(s, e.pace, true);
             self.next_effort += 1;
         }
         while let Some(e) = timeline.events.get(self.next_event).filter(|e| e.m <= m) {
@@ -530,8 +546,10 @@ impl Runner {
             if matches!(e.kind, Kind::Eat | Kind::Bar | Kind::Puree | Kind::Portion)
                 && self.incidents.as_mut().is_some_and(Engine::skip_food)
             {
+                self.history.log(race_point(s), json!({"kind":"skipped"}));
                 continue;
             }
+            let missed = self.missed;
             match e.kind {
                 Kind::Drink => self.missed += usize::from(s.drink_sip().is_err()),
                 Kind::Portion => self.missed += usize::from(s.eat_by_hand(e.index).is_err()),
@@ -556,8 +574,12 @@ impl Runner {
                 }
                 Kind::PolesOn | Kind::PolesOff => s.planned_poles = Some(e.kind == Kind::PolesOn),
                 Kind::JacketOn | Kind::JacketOff => {
+                    self.history.jacket = None;
                     self.pending_layers[0] = Some(e.kind == Kind::JacketOn)
                 }
+            }
+            if self.missed > missed {
+                self.history.log(race_point(s), json!({"kind":"missed","action": if e.kind == Kind::Drink {"drink"} else {"eat"}}));
             }
         }
         self.apply_layers();
@@ -571,9 +593,25 @@ impl Runner {
                 break;
             }
             if let Some(wanted) = pending.take() {
+                let episode = if slot == 0 {
+                    self.history.jacket.take()
+                } else {
+                    None
+                };
                 if self.entry.plan.worn(s, slot) != wanted {
                     if let Some(i) = self.entry.plan.layer(slot) {
-                        self.missed += usize::from(s.layer_by_hand(i).is_err());
+                        match s.layer_by_hand(i) {
+                            Ok(seconds) => {
+                                if let Some(id) = episode {
+                                    self.history.window(s.clock_s, seconds.ceil() as u32, id);
+                                }
+                            }
+                            Err(_) => {
+                                self.missed += 1;
+                                self.history
+                                    .log(race_point(s), json!({"kind":"missed","action":"layer"}));
+                            }
+                        }
                     }
                 }
             }
@@ -597,12 +635,16 @@ impl Runner {
             .any(|[a, b]| (*a..*b).contains(&self.run.clock_s))
     }
 
-    fn pace_cap(&self) -> Option<u8> {
+    fn pace_limit(&self) -> Option<(u8, usize, bool)> {
         let engine = self.incidents.as_ref()?;
-        let gut = (engine.active_choice() == Some(Choice::Slow)).then_some(SLOW_CAP);
+        // Ties go to the oldest active episode. A second only counts once.
+        let gut = engine
+            .active_id(Incident::Digestion)
+            .filter(|_| engine.active_choice() == Some(Choice::Slow))
+            .map(|id| (SLOW_CAP, id, false));
         gut.into_iter()
-            .chain(engine.weather_cap())
-            .chain(engine.injury_cap())
+            .chain(engine.weather_limit().map(|(cap, id)| (cap, id, false)))
+            .chain(engine.injury_limit())
             .min()
     }
 
@@ -617,17 +659,18 @@ impl Runner {
             } else {
                 None
             };
-            let cap = self.pace_cap();
+            let limit = self.pace_limit();
             let s = &mut self.run;
             let previous = s.cursor_d;
             // Keep the latest live or sector target intact for recovery.
             let target = s.rt.control;
-            if let Some(limit) = cap.filter(|limit| target.intensity.is_some_and(|v| v > *limit)) {
+            let clipped = limit.filter(|(cap, ..)| target.intensity.is_some_and(|v| v > *cap));
+            if let Some((limit, ..)) = clipped {
                 s.rt.control.set_intensity(limit);
             }
             let effort = s.rt.control.intensity;
             let out = s.step(Motion::Route);
-            if cap.is_some() {
+            if limit.is_some() {
                 s.rt.control = target;
             }
             // Route motion uses only the last sample. Retain the public
@@ -643,6 +686,22 @@ impl Runner {
                 s.partial = true;
                 break;
             }
+            // The battery ticks after movement. Count a failure from the
+            // next step, excluding time the runner switched it off by choice.
+            let outage = if s.unlit && self.lamp {
+                self.incidents
+                    .as_ref()
+                    .and_then(|engine| engine.active_id(Incident::Headlamp))
+            } else {
+                None
+            };
+            self.history.step(
+                race_point(s),
+                s.cursor_d > previous,
+                s.unlit,
+                outage,
+                clipped,
+            );
             if let Some(engine) = &mut self.incidents {
                 if let Some(battery) = &mut self.battery {
                     let pause = battery.tick(
@@ -652,7 +711,8 @@ impl Runner {
                         !s.arrived && s.clock_s < LIMIT,
                     );
                     if pause > 0 {
-                        s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
+                        self.history
+                            .pause(s, pause, engine.active_id(Incident::Headlamp).unwrap());
                     }
                 }
                 let rain = s.meteo.conditions.is_some_and(|c| c.precipitating);
@@ -679,18 +739,30 @@ impl Runner {
                         },
                     );
                     if pause > 0 {
-                        s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
+                        let id = engine
+                            .active_id(Incident::Fall)
+                            .or_else(|| engine.active_id(Incident::Blister))
+                            .unwrap();
+                        self.history.pause(s, pause, id);
                     }
                 }
                 if let Some(policy) = self.entry.plan.weather_policy {
                     if !s.arrived && s.clock_s < LIMIT {
                         let gust = s.meteo.conditions.map_or(0., |c| c.gust_mps * 3.6);
-                        for choice in engine
-                            .weather(race_point(s), rain, gust, policy)
+                        let choices = engine.weather(race_point(s), rain, gust, policy);
+                        for (kind, choice) in [Incident::Precipitation, Incident::Storm]
                             .into_iter()
-                            .flatten()
+                            .zip(choices)
                         {
-                            weather_response(s, &mut self.pending_layers[0], choice);
+                            if let Some(choice) = choice {
+                                weather_response(
+                                    &mut self.history,
+                                    s,
+                                    &mut self.pending_layers[0],
+                                    choice,
+                                    engine.active_id(kind).unwrap(),
+                                );
+                            }
                         }
                     }
                 } else {
@@ -703,7 +775,12 @@ impl Runner {
                     .filter(|_| !s.arrived && s.clock_s < LIMIT)
                 {
                     if let Some(choice) = engine.digest(race_point(s), &s.rt.nutrition, policy) {
-                        apply_response(s, choice);
+                        apply_response(
+                            &mut self.history,
+                            s,
+                            choice,
+                            engine.active_id(Incident::Digestion).unwrap(),
+                        );
                     }
                 }
             }
@@ -719,6 +796,10 @@ impl Runner {
                     s.drink_at_station(0.2);
                 }
                 let banana = self.banana && !self.incidents.as_mut().is_some_and(Engine::skip_food);
+                if self.banana && !banana {
+                    self.history
+                        .log(race_point(s), json!({"kind":"skipped", "name":"Banane"}));
+                }
                 if banana {
                     s.rt.fuel.ingest(
                         20.,
@@ -739,14 +820,14 @@ impl Runner {
             if self.summit.is_none() && s.cursor_d >= self.summit_m {
                 self.summit = Some(s.clock_s);
                 if self.entry.plan.timeline.is_none() {
-                    s.rt.control.set_intensity(self.entry.plan.descent);
+                    self.history.pace(s, self.entry.plan.descent, true);
                 }
             }
             if previous < self.final_km
                 && s.cursor_d >= self.final_km
                 && self.entry.plan.finish != 0
             {
-                s.rt.control.set_intensity(self.entry.plan.finish);
+                self.history.pace(s, self.entry.plan.finish, true);
             }
             self.follow_plan();
         }
@@ -764,7 +845,7 @@ impl Runner {
                     return Err("Décision de blessure indisponible.");
                 };
                 let pause = engine.answer_injury(id, s.clock_s, choice)?;
-                s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
+                self.history.pause(s, pause, id);
             }
             "weather" => {
                 let (Some(engine), Some(id), Some(choice)) =
@@ -776,7 +857,13 @@ impl Runner {
                     return Err("Aucune veste dans le sac.");
                 }
                 engine.answer_weather(id, s.clock_s, choice)?;
-                weather_response(s, &mut self.pending_layers[0], choice);
+                weather_response(
+                    &mut self.history,
+                    s,
+                    &mut self.pending_layers[0],
+                    choice,
+                    id,
+                );
                 self.apply_layers();
             }
             "digestion" => {
@@ -786,7 +873,7 @@ impl Runner {
                     return Err("Décision digestive indisponible.");
                 };
                 engine.answer(id, s.clock_s, choice)?;
-                apply_response(s, choice);
+                apply_response(&mut self.history, s, choice, id);
             }
             "lampMode" => self
                 .battery
@@ -797,12 +884,13 @@ impl Runner {
                 let engine = self.incidents.as_mut().ok_or("Éclairage indisponible.")?;
                 let battery = self.battery.as_mut().ok_or("Frontale absente.")?;
                 let pause = battery.swap(engine, race_point(s), false)?;
-                s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
+                self.history
+                    .pause(s, pause, engine.active_id(Incident::Headlamp).unwrap());
             }
             "lamp" if self.battery.as_ref().is_some_and(|b| !b.available()) => {
                 return Err("Frontale déchargée ou remplacement en cours.");
             }
-            "pace" => s.rt.control.set_intensity(d.value),
+            "pace" => self.history.pace(s, d.value, false),
             "refill" if self.aid.is_none() => self.refill = d.value != 0,
             "cup" if self.aid.is_none() => self.cup = d.value != 0,
             "rest" if self.aid.is_none() => self.rest = d.value != 0,
@@ -846,12 +934,26 @@ impl Runner {
                     .ok_or("Vêtement absent du sac.")?;
                 s.layer_by_hand(i)?;
                 self.pending_layers[slot] = None;
+                if slot == 0 {
+                    self.history.jacket = None;
+                }
             }
             "poles" if self.entry.plan.poles => {
                 let out = s.rt.gear.as_ref().is_some_and(|g| g.equip.batons);
                 s.planned_poles = Some(!s.planned_poles.unwrap_or(out));
             }
             _ => return Err("Action indisponible."),
+        }
+        match d.action.as_str() {
+            "lampMode" => self.history.log(
+                race_point(&self.run),
+                json!({"kind":"lampMode", "value":d.value}),
+            ),
+            "refill" | "cup" | "rest" | "banana" => self.history.log(
+                race_point(&self.run),
+                json!({"kind":"aidPlan","action":d.action, "on":d.value!=0}),
+            ),
+            _ => {}
         }
         Ok(())
     }
@@ -907,7 +1009,7 @@ impl Runner {
             }
             result["raceEvents"] = json!(engine.journal());
         }
-        if let Some(limit) = self.pace_cap() {
+        if let Some((limit, ..)) = self.pace_limit() {
             result["paceCap"] = json!(limit);
         }
         if let Some(battery) = &self.battery {
@@ -920,12 +1022,13 @@ impl Runner {
                 result[*key] = json!(stock.left);
             }
         }
+        result["impact"] = json!(self.history.impact);
         result["feed"] = Value::Array(self.actions());
         result
     }
 
-    // Only successful actions belong in the private feed. Planned markers can
-    // be missed and a queued gear sequence can extend beyond the current clock.
+    // Missed markers have separate entries. Never show a queued gear
+    // sequence before the corresponding action actually starts.
     fn actions(&self) -> Vec<Value> {
         use pyren3d_terrain::{physio::materiel::Equip, sortie::sim::EventKind};
         let ml = |l: f64| (l * 1000.).round() as u32;
@@ -949,6 +1052,12 @@ impl Runner {
                         json!({"kind":"eat", "at":at, "name":name, "carbsG":g})
                     }
                 }
+                EventKind::LowReserves => json!({"kind":"reserves","at":at}),
+                EventKind::Dehydrated => json!({"kind":"dehydrated","at":at}),
+                EventKind::Cold => json!({"kind":"cold","at":at}),
+                EventKind::SouffleEmptied => json!({"kind":"breath","at":at}),
+                EventKind::Freeze => json!({"kind":"freeze","at":at}),
+                EventKind::Digestion { g } => json!({"kind":"gut","at":at,"grams":g.round()}),
                 EventKind::Layer { name, worn, .. } => equipment(at, name, *worn),
                 EventKind::Gesture { gesture, .. } => {
                     // Switching between poles and ice axe can change both at once.
@@ -982,6 +1091,7 @@ impl Runner {
             actions
                 .push(json!({"id":"banana", "kind":"eat", "at":at, "name":"Banane", "carbsG":20}));
         }
+        self.history.append_to(&mut actions);
         actions
     }
 }

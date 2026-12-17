@@ -180,18 +180,23 @@ impl Engine {
     }
 
     pub fn injury_cap(&self) -> Option<u8> {
-        let injury = self
+        self.injury_limit().map(|(cap, _, _)| cap)
+    }
+
+    /// Cap, episode and whether the runner is still awaiting a decision.
+    pub fn injury_limit(&self) -> Option<(u8, usize, bool)> {
+        let event = self
             .journal
             .iter()
-            .find(|e| e.injury.is_some() && e.end.is_none())?
-            .injury
-            .as_ref()?;
+            .find(|e| e.injury.is_some() && e.end.is_none())?;
+        let injury = event.injury.as_ref()?;
         let options = injury.options.unwrap_or(LEGACY);
-        match injury.decision.as_ref().map(|d| d.choice) {
+        let cap = match injury.decision.as_ref().map(|d| d.choice) {
             Some(InjuryChoice::Rest) => None,
             Some(InjuryChoice::Slow) => Some(options.slow.cap),
             Some(InjuryChoice::Steady) => Some(options.steady.cap),
             None => Some(60),
-        }
+        }?;
+        Some((cap, event.id, injury.decision.is_none()))
     }
 }
