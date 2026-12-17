@@ -260,10 +260,31 @@ test("wearables, food and station choices use private stock, seconds and live ov
   const finish = await read(43200);
   assert.equal(finish.missed, 1);
   assert.equal(finish.eaten, 65);
+  const actions = (kind) => finish.feed.filter((e) => e.kind === kind);
+  assert.deepEqual(actions("eat").map((e) => e.carbsG), [20, 30, 15]);
+  assert.deepEqual(actions("drink").map((e) => [e.at, e.ml]), [[finish.aid, 200], [0, 150]]);
+  assert.deepEqual(actions("equipment").filter((e) => e.name === "Frontale").map((e) => [e.at, e.on]),
+    [[95, false], [0, true]]);
+  assert.deepEqual(finish.feed.filter((e) => e.at < 90), initial.feed.filter((e) => e.at < 90));
   assert.equal(finish.drunk, 350);
   assert.equal(finish.water, 1000);
   assert.equal(finish.stop, 180);
   assert.equal(finish.status, "finished");
+});
+
+test("a live command in the same second preserves the scheduled lamp event ID", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const timeline = { efforts, events: [{ m: 0, kind: "lampOn" }] };
+  const { id } = await store.request({ ...create, plan: { ...plan, lamp: true, timeline } }, "a");
+  await store.request({ id, op: "join", name: "Ben", plan }, "b");
+  now = create.start;
+  const [lamp] = (await store.request({ id, op: "read" }, "a")).me.state.feed;
+  assert.equal(lamp.name, "Frontale");
+  const { me } = await store.request({ id, op: "act", action: "drink", revision: 0 }, "a");
+  assert.deepEqual(me.state.feed.find((e) => e.id === lamp.id), lamp);
+  assert.equal(new Set(me.state.feed.map((e) => e.id)).size, 2);
 });
 
 test("an illuminated night descent uses the normal terrain limit", async (t) => {

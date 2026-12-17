@@ -179,6 +179,18 @@ test("decisions are timestamped, bounded, and replayed after restarts even with 
   at(1200);
   const view = await send("read", 1);
   assert.notEqual(view.rows[0].m, view.rows[1].m);
+  const actions = (state) => state.feed.filter((e) => ["drink", "eat", "equipment"].includes(e.kind));
+  const history = actions(view.me.state);
+  assert.deepEqual(history.map((e) => [e.kind, e.at, e.bib]), [
+    ["equipment", 94, 1], ["drink", 92, 1], ["eat", 91, 1],
+  ]);
+  assert.equal(history[0].on, true);
+  assert.equal(history[1].ml, 150);
+  assert.ok(history[2].name && history[2].carbsG > 0);
+  assert.deepEqual(actions((await send("read", 2)).me.state), []);
+  const spectator = await send("read", 3);
+  assert.deepEqual(spectator.feed, view.feed);
+  assert.doesNotMatch(JSON.stringify(spectator), /carbsG|equipment|drink|previousRank|gapS/);
   restart();
   assert.deepEqual(await send("read", 1), view);
   // Check the position, not an assumed pace across the glacier.
@@ -190,6 +202,8 @@ test("decisions are timestamped, bounded, and replayed after restarts even with 
   restart();
   at(43200);
   const final = await send("read", 1);
+  assert.deepEqual(final.me.state.feed.filter((e) => e.at <= 1200), view.me.state.feed);
+  assert.deepEqual(final.feed.filter((e) => e.at <= 1200), view.feed);
   assert.equal(final.me.state.stop, 0);
   assert.equal(final.me.state.status, "finished");
   assert.notEqual(final.rows[0].time, final.rows[1].time);
@@ -268,12 +282,23 @@ test("the scheduler advances empty screens, shares a frame and resumes from SQLi
   assert.equal((await read("b")).me.state.pace, plan.climb);
   time += 9000;
   assert.equal((await read("b")).me.state.time, 17);
+  await store.request({ op: "act", revision: 1, action: "drink", id }, "a");
+  time += 9000;
+  await store.tick();
+  const { feed, me } = await read("a");
+  const sip = me.state.feed.find((e) => e.kind === "drink");
+  assert.equal(sip.at, 17);
+  assert.deepEqual((await read("c")).feed, feed);
+  assert.ok(!feed.some((e) => e.kind === "drink"));
+  assert.ok(!(await read("b")).me.state.feed.some((e) => e.kind === "drink"));
   time = start + 43200000;
   await store.tick();
   store.close();
   store = races(file, () => time);
   const end = await read("b");
   assert.equal(end.phase, "finished");
+  assert.deepEqual((await read("a")).me.state.feed.find((e) => e.kind === "drink"), sip);
+  assert.ok(end.me.state.feed.some((e) => e.kind === "gap" && e.checkpoint === "finish"));
   await store.tick();
   assert.equal((await read("b")).version, end.version);
 });
@@ -554,6 +579,20 @@ test("the official Aneto briefing and worker enforce the same crossing after res
   store.close();
   store = races(file, () => now);
   assert.deepEqual((await read()).rows, frame.rows);
+});
+
+test("preparing a powder records the actual dilution separately from drinking", async (t) => {
+  const { send, join, at } = await race(t);
+  const powder = "decathlon-iso-plus-orange";
+  const kit = [pick("salomon-soft-flask-500-42"), pick(powder)];
+  await send("prepare", 1, { revision: 0, plan: { ...plan, kit } });
+  await join(2);
+  at(10);
+  const { me } = await send("act", 1, { action: "food-" + powder, revision: 0 });
+  assert.equal(me.state.feed.length, 1);
+  const [mix] = me.state.feed;
+  assert.deepEqual([mix.kind, mix.at, mix.ml], ["mix", 10, 500]);
+  assert.ok(mix.name && mix.id);
 });
 
 test("dilution cannot create water or consume a second dose prematurely", () => {
