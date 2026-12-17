@@ -59,6 +59,10 @@ test("a single-use code grants only its own bib and can be revoked while a frame
   const phone = "Dossard " + scan.credential.token;
   await call(qr, { id, op: "scan" }, 401);
   await call(phone, { id: other.id, op: "read" }, 401);
+  await call(qr, { id, op: "forecast", plan }, 401);
+  await call(phone, { id: other.id, op: "forecast", plan }, 401);
+  const draft = { id, op: "forecast", plan };
+  assert.deepEqual(await call(phone, draft), await call("Bearer a", draft));
   for (const op of ["qualify", "pair", "scan", "create", "join", "alerts", "push-key", "live_claim"])
     await call(phone, { op, id }, 401);
   await call("Bearer a", { op: "pair", id }, 400);
@@ -74,6 +78,7 @@ test("a single-use code grants only its own bib and can be revoked while a frame
   assert.equal((await call("Bearer b", { id, op: "read" })).me.state.pace, 62);
   await call("Bearer a", { op: "unpair", id });
   await call(phone, { id, op: "read" }, 401);
+  await call(phone, draft, 401);
   await call(phone, { id, op: "act", revision: 1, action: "eat" }, 401);
   assert.equal((await call("Bearer a", { id, op: "read" })).me.phoneUntil, undefined);
 });

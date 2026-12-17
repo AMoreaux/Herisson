@@ -1293,3 +1293,92 @@ test("the clearing fallback waits for the deadline and does not repeat on dry ti
   assert.equal(dry.raceEvents.filter(e => e.kind === "clearing").length, 1);
   assert.equal(dry.raceEvents[e.id - 1].weather.decision.automatic, true);
 });
+
+const forecastPlan = {
+  ...plan,
+  kit: [compact, pick("petzl-vasak-leverlock-fil"), pick("petzl-gully-45-panne"),
+    pick("salomon-soft-flask-500-42", 2), pick("maurten-gel-100", 6), pick("kiprun-run-900-pluie-h")],
+  timeline: { efforts: [{ m: 0, pace: 75 }], events: [{ m: 0, kind: "lampOn" }] },
+};
+
+test("forecast runs a private draft without registering, editing or advancing the race", async t => {
+  const r = await race(t, "strategie", ":memory:", "aneto", "realiste", "storm", 2);
+  const initial = await r.send("read", 1);
+  const run = draft => r.send("forecast", 2, { plan: draft });
+  const result = await run(forecastPlan);
+  assert.deepEqual(Object.keys(result).sort(), ["dayLit","night","personal","seconds","status","unplanned"]);
+  assert.equal(result.status, "finished");
+  assert.ok(result.seconds > 14400);
+  assert.equal(result.night, result.seconds);
+  assert.equal(result.personal, false);
+  assert.equal(result.unplanned, 0);
+  assert.equal(result.dayLit, 0);
+  assert.ok((await run({ ...forecastPlan, rest: true })).seconds > result.seconds);
+  await assert.rejects(run({ ...forecastPlan, kit: [compact, battery] }));
+  assert.deepEqual(await r.send("read", 1), initial);
+  await r.send("join", 2, { name: "Ben", plan: forecastPlan });
+  const own = await r.send("read", 2);
+  await run({ ...forecastPlan, lampMode: 0 });
+  assert.deepEqual(await r.send("read", 2), own);
+  r.at(0);
+  await assert.rejects(run(forecastPlan), /Départ/);
+  r.at(43200);
+  const { me } = await r.send("read", 2);
+  assert.equal(me.state.time, result.seconds);
+  assert.ok(me.state.impact.unlitS > 0);
+});
+
+test("forecast only uses the connected bib's verified ability and ignores the private weather seed", async t => {
+  const run = async seed => {
+    const r = await race(t, "realiste", ":memory:", "aneto", "aventure", "variable", seed);
+    const draft = { plan: forecastPlan, ability, seed: 777, weather: "cold", commands: [] };
+    const reference = await r.send("forecast", 2, draft);
+    const personal = await r.send("forecast", 1, draft);
+    assert.equal(reference.personal, false);
+    assert.equal(personal.personal, true);
+    assert.notEqual(personal.seconds, reference.seconds);
+    assert.deepEqual(await r.send("forecast", 2, { plan: forecastPlan }), reference);
+    return { personal, reference };
+  };
+  assert.deepEqual(await run(1), await run(5000));
+});
+
+test("forecast uses actual lamp markers and reports an interrupted route without a finish", async t => {
+  const r = await race(t, "strategie", ":memory:", "aneto", "realiste", "cold");
+  const run = draft => r.send("forecast", 1, { plan: draft });
+  const missing = await run({ ...forecastPlan, kit: [compact] });
+  assert.deepEqual(missing, { status: "blocked", personal: false });
+  const timeline = { ...forecastPlan.timeline, events: [{ m: 1000, kind: "lampOn" }, { m: 3000, kind: "lampOff" }] };
+  const partial = await run({ ...forecastPlan, timeline });
+  assert.equal(partial.status, "finished");
+  assert.ok(partial.unplanned > 0 && partial.unplanned < partial.night);
+});
+
+test("forecast counts actual Paris daylight use before and after the night boundary", async t => {
+  for (const [hour, expectedNight] of [[6, 1800], [19, null]]) {
+    const start = Date.UTC(2026, 11, 17, hour - 1, 30);
+    const store = races(":memory:", () => start - 60000);
+    t.after(() => store.close());
+    const { id } = await store.request({
+      op: "create", start, route: "aneto", mode: "strategie", weather: "cold", eventMode: "realiste",
+    }, "Ana");
+    const result = await store.request({ op: "forecast", id, plan: forecastPlan }, "Ana");
+    assert.equal(result.status, "finished");
+    assert.equal(result.night, expectedNight ?? result.seconds - 1800);
+    assert.equal(result.dayLit, result.seconds - result.night);
+    assert.equal(result.unplanned, 0);
+  }
+});
+
+test("a forecast beyond the race limit does not present 12 hours as a finish", async t => {
+  const route = "parking-way-710998555--lac-way-333536057--boucle";
+  const store = races(":memory:", () => 0);
+  t.after(() => store.close());
+  const { id } = await store.request({
+    op: "create", start, route, mode: "strategie", weather: "storm", eventMode: "realiste",
+  }, "Ana");
+  const timeline = { efforts: [{ m: 0, pace: 30 }], events: [] };
+  const draft = { ...forecastPlan, timeline };
+  assert.deepEqual(await store.request({ op: "forecast", id, plan: draft }, "Ana"),
+    { status: "limit", personal: false });
+});

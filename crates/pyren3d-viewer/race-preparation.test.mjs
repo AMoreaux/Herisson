@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kitFields } from "./race-catalog.js";
-import { racePreview, soloPreview, advice } from "./race-preparation.js";
+import { kitFields, darkHours } from "./race-catalog.js";
+import { forecastQueue, lightMargin, racePreview, soloPreview, advice } from "./race-preparation.js";
 
 const hour = 3600;
 const race = {
@@ -12,54 +12,61 @@ const race = {
 const route = { m: 18000, up: 0 };
 const timeline = { efforts: [{ m: 0, pace: 65 }], events: [] };
 const lamp = { ...kitFields([{ id: "frontale-compacte", qty: 1 }]), lampMode: 2 };
-const on = { kind: "lampOn", m: 0 };
+const forecast = { status: "finished", seconds: 3 * hour, night: 2 * hour, unplanned: 2 * hour, dayLit: 0 };
 
 test("a day start can need night gear even without a scheduled switch", () => {
-  const p = racePreview(race, route, lamp, timeline);
+  const p = racePreview(race, route, lamp, timeline, forecast);
   assert.equal(p.seconds, 3 * hour);
   assert.equal(p.night, 2 * hour);
   assert.equal(p.unplanned, 2 * hour);
   assert.match(advice(p).join(" "), /allumage/i);
   assert.match(advice(p).join(" "), /manque 1 h/);
-  assert.match(advice(racePreview(race, route, {}, timeline)).join(" "), /sans frontale/i);
+  assert.match(advice(racePreview(race, route, {}, timeline, forecast)).join(" "), /sans frontale/i);
 });
 
 test("daytime use and manual spares count separately from planned coverage", () => {
   const kit = [...lamp.kit, { id: "piles-aaa", qty: 1 }];
-  const run = (events) => racePreview(race, route, { ...lamp, kit }, { ...timeline, events });
-  const early = run([on]);
-  assert.equal(early.dayLit, hour);
-  assert.equal(early.unplanned, 0);
-  assert.match(advice(early).join(" "), /manque 1 h/);
-  const exact = run([{ ...on, m: 6000 }]);
+  const run = dayLit => racePreview(race, route, { ...lamp, kit }, timeline, { ...forecast, dayLit, unplanned: 0 });
+  assert.equal(lightMargin(run(hour)), -hour);
+  assert.match(advice(run(hour)).join(" "), /manque 1 h/);
+  const exact = run(0);
+  assert.equal(lightMargin(exact), 0);
   assert.doesNotMatch(advice(exact).join(" "), /Il manque|allumage/i);
   assert.match(advice(exact).join(" "), /manuel/);
-  assert.equal(run([on, { kind: "lampOff", m: 12000 }]).unplanned, hour);
+});
+
+test("incomplete or pending projections never reuse a duration or promise daylight", () => {
+  for (const status of ["pending", "blocked", "limit", "incomplete", "error"]) {
+    const p = racePreview(race, route, lamp, timeline, { ...forecast, status });
+    assert.equal(p.night, undefined);
+    assert.equal(lightMargin(p), null);
+    assert.equal(p.seconds, undefined);
+    assert.doesNotMatch(advice(p).join(" "), /Il manque|allumage/);
+  }
 });
 
 test("night follows Paris clock changes and the 12 hour race limit", () => {
-  const run = start => racePreview({ ...race, start: Date.parse(start) },
-    { m: 90000, up: 0 }, {}, timeline);
-  assert.equal(run("2026-03-28T20:00:00+01:00").night, 10 * hour);
-  assert.equal(run("2026-10-24T20:00:00+02:00").night, 12 * hour);
-  assert.equal(run("2026-07-14T06:30:00+02:00").night, 1800);
-  assert.equal(run("2026-07-14T07:00:00+02:00").night, 0);
+  const run = start => darkHours(Date.parse(start)).reduce((n, [a, b]) => n + Math.min(b, 43200) - a, 0);
+  assert.equal(run("2026-03-28T20:00:00+01:00"), 10 * hour);
+  assert.equal(run("2026-10-24T20:00:00+02:00"), 12 * hour);
+  assert.equal(run("2026-07-14T06:30:00+02:00"), 1800);
+  assert.equal(run("2026-07-14T07:00:00+02:00"), 0);
 });
 
 test("weather, terrain and effort advice reacts to plan changes", () => {
   const run = (id, pace) => racePreview(race, route, kitFields([{ id, qty: 1 }]),
-    { efforts: [{ m: 0, pace }], events: [] });
+    { efforts: [{ m: 0, pace }], events: [] }, forecast);
   const fast = run("kiprun-run-900-wind-h", 80);
   const slow = run("kiprun-run-900-pluie-h", 50);
   assert.match(advice(fast).join(" "), /imperméable/);
   assert.match(advice(fast).join(" "), /80 %/);
   assert.doesNotMatch(advice(slow).join(" "), /imperméable|80 %/);
-  assert.ok(fast.seconds < slow.seconds);
+  assert.equal(fast.seconds, forecast.seconds);
 });
 
 test("classic lamps have no battery limit and disabled injuries give no risk tips", () => {
   const p = racePreview({ ...race, lighting: false, injuryDecisions: false, weather: "cold" },
-    route, { lamp: true }, { ...timeline, events: [on] });
+    route, { lamp: true }, timeline, { ...forecast, unplanned: 0 });
   assert.match(advice(p).join(" "), /polaire/);
   assert.doesNotMatch(advice(p).join(" "), /manque|piles|chute/);
 });
@@ -75,18 +82,13 @@ test("solo uses the completed forecast only and respects disabled incidents", ()
   assert.doesNotMatch(run(forecast, settings), /allumage/i);
 });
 
-test("custom effort cuts preserve ascent, descent risk and the timing of lamp switches", () => {
+test("custom effort cuts use only the intensity on steep descents", () => {
   const mountain = { ...race, sectors: [
     { start: 0, end: 6000, gain: 600, grade: 10 },
     { start: 6000, end: 12000, gain: -600, grade: -10 },
   ] };
   const course = { m: 12000, up: 600 };
-  const events = [{ ...on, m: 3000 }];
-  const run = efforts => racePreview(mountain, course, lamp, { efforts, events });
-  const split = run([{ m: 0, pace: 65 }, { m: 3000, pace: 65 }]);
-  assert.equal(split.seconds, 3 * hour);
-  assert.equal(split.unplanned, 0);
-  assert.equal(split.dayLit, 0);
+  const run = efforts => racePreview(mountain, course, lamp, { efforts }, forecast);
   assert.equal(run([{ m: 0, pace: 90 }, { m: 6000, pace: 50 }]).pace, 50);
 });
 
@@ -107,7 +109,46 @@ test("a full bag suggests a lower beam and automatic swaps need no manual remind
 });
 
 test("a variable shower is possible, not certain, during a short course", () => {
-  const run = m => advice(racePreview(race, { m, up: 0 }, {}, timeline)).join(" ");
+  const run = seconds => advice(racePreview(race, route, {}, timeline, { ...forecast, seconds })).join(" ");
   assert.doesNotMatch(run(1000), /imperméable/);
-  assert.match(run(3000), /possible/);
+  assert.match(run(1800), /possible/);
+});
+
+test("draft previews coalesce edits and never display a superseded result", async () => {
+  const pending = [], seen = [];
+  const queue = forecastQueue((plan, signal) =>
+    new Promise(resolve => pending.push({ plan, signal, resolve })), (_, data) => seen.push(data.status), 0);
+  const flush = () => new Promise(resolve => setTimeout(resolve, 5));
+  queue.update({ pace: 50 });
+  queue.update({ pace: 65 });
+  await flush();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].plan.pace, 65);
+  queue.update({ pace: 80 });
+  assert.ok(pending[0].signal.aborted);
+  await flush();
+  pending[1].resolve(forecast);
+  pending[0].resolve({ status: "blocked" });
+  await flush();
+  assert.deepEqual(seen, ["pending", "pending", "pending", "finished"]);
+  queue.update({ pace: 80 });
+  queue.update({ pace: 90 });
+  queue.cancel();
+  await flush();
+  assert.equal(pending.length, 2);
+});
+
+test("a failed simulation can be retried without modifying the draft", async () => {
+  let calls = 0;
+  const statuses = [];
+  const simulate = async () => {
+    if (!calls++) throw new Error("offline");
+    return forecast;
+  };
+  const queue = forecastQueue(simulate, (_, result) => statuses.push(result.status), 0);
+  for (let i = 0; i < 2; i++) {
+    queue.update({ timeline });
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.deepEqual(statuses, ["pending", "error", "pending", "finished"]);
 });

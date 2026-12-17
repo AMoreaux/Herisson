@@ -563,6 +563,7 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
       "Ravito · " + km(course.aid) + " · " + services + " · " + stop.textContent,
     );
     validate(kit);
+    updatePreview();
   }
   function positionPins() {
     const width = graph.clientWidth;
@@ -619,7 +620,6 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
     q("[data-ranges]").innerHTML = rows.join("");
   }
   function redraw() {
-    updatePreview();
     pins();
     // Stable ordering at a shared distance matches the course clock.
     const list = [

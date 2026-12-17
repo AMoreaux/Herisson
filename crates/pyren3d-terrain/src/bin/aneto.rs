@@ -335,6 +335,8 @@ struct Decision {
 struct Request {
     #[serde(default)]
     briefing: bool,
+    #[serde(default)]
+    forecast: bool,
     profile: Option<Vec<[i32; 5]>>,
     entry: Entry,
     elapsed: u32,
@@ -977,6 +979,44 @@ impl Runner {
         }
         Ok(())
     }
+    // A draft never enters the live cache. Count requested light rather than
+    // available light so a flat battery cannot hide its own shortfall.
+    fn forecast(mut self) -> Value {
+        self.advance(LIMIT);
+        if !self.run.arrived {
+            let status = if self.run.gear_stop.is_some() {
+                "blocked"
+            } else if self.run.clock_s >= LIMIT {
+                "limit"
+            } else {
+                "incomplete"
+            };
+            return json!({"status":status});
+        }
+        let seconds = self.run.clock_s;
+        let night_in = |start: u32, end: u32| -> u32 {
+            self.entry
+                .dark
+                .iter()
+                .map(|&[a, b]| b.min(end).saturating_sub(a.max(start)))
+                .sum()
+        };
+        let night = night_in(0, seconds);
+        let mut unplanned = night;
+        let mut day_lit = 0;
+        // The switch starts off. follow_plan records only transitions, even
+        // when several markers are crossed during the same step.
+        for pair in self.lamp_changes.chunks(2) {
+            let start = pair[0].0;
+            let end = pair.get(1).map_or(seconds, |switch| switch.0);
+            let covered = night_in(start, end);
+            unplanned -= covered;
+            day_lit += end - start - covered;
+        }
+        json!({"status":"finished", "seconds":seconds, "night":night,
+            "unplanned":unplanned, "dayLit":day_lit})
+    }
+
     fn query(&mut self, req: Request) -> Value {
         for d in req.commands.into_iter().skip(self.commands.len()) {
             self.advance(d.at);
@@ -1169,6 +1209,8 @@ fn main() {
                 };
                 if req.briefing {
                     println!("{}", briefing(route, &req.entry));
+                } else if req.forecast {
+                    println!("{}", Runner::new(route, req.entry).forecast());
                 } else {
                     println!("{}", cache.answer(route, req));
                 }

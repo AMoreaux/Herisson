@@ -1,4 +1,4 @@
-import { incidentHelp, racePreview, showPreview } from "./race-preparation.js";
+import { forecastQueue, incidentHelp, racePreview, showPreview } from "./race-preparation.js";
 import { packMarkup, mountPack } from "./race-pack.js";
 import { mountTimeline } from "./race-timeline.js";
 import {
@@ -548,9 +548,10 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         Math.max(0, Math.ceil((r.start - r.now - performance.now() + lastSync) / 1000)),
       );
   }
-  let live, liveSignal;
+  let live, liveSignal, forecast;
   function paint(force = false) {
     if (r && ["live", "finished"].includes(r.phase)) {
+      forecast?.cancel();
       const liveKey = r.phase + "/" + !!r.me;
       if (view !== liveKey) {
         liveSignal?.abort();
@@ -581,6 +582,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     }
     const key = r ? [r.phase, !!r.me, !r.me && r.rows.length === 10].join("/") : "create";
     if (force || view !== key) {
+      forecast?.cancel();
       view = key;
       board.section(null);
       body.innerHTML = r ? content(r, phone, route, rematch) : organize(route, { ...rematch, ...draft });
@@ -602,10 +604,15 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         };
       if (prep) {
         mountSteps(prep);
-        const update = plan => {
-          const preview = racePreview(r, route, buildPlan(new FormData(prep)), plan);
+        forecast = forecastQueue(async (plan, signal) => {
+          const { response, data } = await raceRequest({ id, op: "forecast", plan }, signal, phone?.authorization);
+          if (!response.ok) return { status: "error", error: response.status === 400 ? data.error : undefined };
+          return data;
+        }, (plan, result) => {
+          const preview = racePreview(r, route, plan, plan.timeline, result);
           for (const node of prep.querySelectorAll("[data-preparation]")) showPreview(node, preview);
-        };
+        });
+        const update = timeline => forecast.update({ ...buildPlan(new FormData(prep)), timeline });
         timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board, update));
       }
       if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, true);
@@ -769,7 +776,6 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     }
     if (form.classList.contains("an-prep") && e.target.closest("[data-bag]")) {
       const p = buildPlan(new FormData(form));
-      timelines.get(form)?.updatePreview();
       const rain = form.elements.rainPolicy;
       if (rain) {
         const clearing = form.elements.clearingPolicy;
@@ -780,6 +786,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       }
       for (const el of form.querySelectorAll("[data-supplies]")) el.textContent = supplies(p);
     }
+    if (e.target.name) timelines.get(form)?.updatePreview();
   });
   root.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -823,6 +830,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.hasAttribute("data-retry-forecast")) return timelines.get(b.form)?.updatePreview();
     if (b.hasAttribute("data-review")) {
       q("[data-resume]").hidden = false;
       q("[data-resume]").focus({ preventScroll: true });
@@ -896,6 +904,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       });
     }
     stopped = true;
+    forecast?.cancel();
     stream.close();
     liveSignal?.abort();
     live?.destroy();
