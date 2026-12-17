@@ -49,6 +49,15 @@ export function kitIssue(kit) {
   if (spare && lamp?.spare !== spare.id) return "Choisis une frontale compatible avec ce rechange.";
   return bottles > 4 ? "Quatre contenants au maximum." : "";
 }
+// The manual layer action still accepts a windbreaker. Older races and
+// generic packs predate the distinction between shell and windbreaker.
+export function rainShell(plan, shellDecisions) {
+  if (!shellDecisions || !plan.kit) return !!plan.jacket;
+  return plan.kit.some(({ id }) => {
+    const layer = product(id)?.vetement;
+    return layer?.couche === "externe" && layer.impermeable;
+  });
+}
 export function kitFields(kit) {
   const slots = new Set(kit.map(({ id }) => slot(product(id))));
   return {

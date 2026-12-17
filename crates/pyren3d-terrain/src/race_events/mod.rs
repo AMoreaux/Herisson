@@ -43,6 +43,7 @@ pub enum Kind {
     Blister = 4,
     Headlamp = 5,
     Fall = 6,
+    Clearing = 7,
 }
 
 impl Config {
@@ -50,7 +51,7 @@ impl Config {
     /// adventure adjustment. Observed conditions need no random draw.
     fn draw(self, kind: Kind, second: u32) -> f64 {
         let scope = match kind {
-            Kind::Storm | Kind::Precipitation => 0,
+            Kind::Storm | Kind::Precipitation | Kind::Clearing => 0,
             Kind::Digestion | Kind::Blister | Kind::Headlamp | Kind::Fall => self.bib,
         };
         let key = (u64::from(self.seed) << 32) | (u64::from(scope) << 8) | kind as u64;

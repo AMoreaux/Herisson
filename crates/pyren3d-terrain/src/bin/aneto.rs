@@ -189,6 +189,14 @@ fn catalogue() -> &'static Catalogue {
 
 impl Plan {
     // Indices follow the compact list in bag(), after the two base garments.
+    fn worn_shell(&self, s: &Sortie) -> bool {
+        self.worn(s, 0) && self.waterproof(s)
+    }
+    fn waterproof(&self, s: &Sortie) -> bool {
+        self.layer(0)
+            .and_then(|i| s.rt.thermal.as_ref()?.layers.get(i))
+            .is_some_and(|l| l.impermeable)
+    }
     fn layer(&self, slot: usize) -> Option<usize> {
         let packed = [self.jacket, self.fleece, self.gloves, self.insulated];
         packed[slot].then(|| 2 + packed[..slot].iter().filter(|v| **v).count())
@@ -375,8 +383,8 @@ fn weather_response(
     id: usize,
 ) {
     match choice {
-        WeatherChoice::Jacket => {
-            *jacket = Some(true);
+        WeatherChoice::Jacket | WeatherChoice::Remove => {
+            *jacket = Some(choice == WeatherChoice::Jacket);
             history.jacket = Some(id);
         }
         WeatherChoice::Rest => history.pause(run, 120, id),
@@ -485,6 +493,9 @@ impl Runner {
         // None would enable the solo simulator's drink and pole policies.
         run.drink_interval_s = Some(0);
         run.manual_layers = true;
+        if let Some(t) = &mut run.rt.thermal {
+            t.shell_cooling = plan.weather_policy.is_some_and(|p| p.clearing.is_some());
+        }
         run.scripted_pace = true;
         run.planned_poles = Some(false);
         run.start(true, [0., 0., route.pts[0].h]);
@@ -737,20 +748,28 @@ impl Runner {
                 if let Some(policy) = self.entry.plan.weather_policy {
                     if !s.arrived && s.clock_s < LIMIT {
                         let gust = s.meteo.conditions.map_or(0., |c| c.gust_mps * 3.6);
-                        let choices = engine.weather(race_point(s), rain, gust, policy);
-                        for (kind, choice) in [Incident::Precipitation, Incident::Storm]
-                            .into_iter()
-                            .zip(choices)
+                        if policy.clearing.is_some()
+                            && self.history.jacket.is_some()
+                            && self.pending_layers[0] != Some(rain)
                         {
-                            if let Some(choice) = choice {
-                                weather_response(
-                                    &mut self.history,
-                                    s,
-                                    &mut self.pending_layers[0],
-                                    choice,
-                                    engine.active_id(kind).unwrap(),
-                                );
-                            }
+                            self.history.jacket = None;
+                            self.pending_layers[0] = None;
+                        }
+                        let choices = engine.weather(
+                            race_point(s),
+                            rain,
+                            gust,
+                            self.entry.plan.worn_shell(s),
+                            policy,
+                        );
+                        for (id, choice) in choices.into_iter().flatten() {
+                            weather_response(
+                                &mut self.history,
+                                s,
+                                &mut self.pending_layers[0],
+                                choice,
+                                id,
+                            );
                         }
                     }
                 } else {
@@ -843,6 +862,19 @@ impl Runner {
                 };
                 if choice == WeatherChoice::Jacket && !self.entry.plan.jacket {
                     return Err("Aucune veste dans le sac.");
+                }
+                if choice == WeatherChoice::Remove && !self.entry.plan.worn_shell(s) {
+                    return Err("Aucune veste imperméable portée.");
+                }
+                if choice == WeatherChoice::Jacket
+                    && self
+                        .entry
+                        .plan
+                        .weather_policy
+                        .is_some_and(|p| p.clearing.is_some())
+                    && !self.entry.plan.waterproof(s)
+                {
+                    return Err("Aucune veste imperméable dans le sac.");
                 }
                 engine.answer_weather(id, s.clock_s, choice)?;
                 weather_response(

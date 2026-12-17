@@ -174,6 +174,13 @@ impl App {
                 });
                 state["runId"] = json!(self.trail.physio.as_ref().map(|p| &p.run_id));
                 state["incidents"] = json!(run.solo.is_some());
+                if run.solo.is_none() {
+                    state["rainShell"] = json!(run
+                        .rt
+                        .thermal
+                        .as_ref()
+                        .is_some_and(|t| t.layers.iter().any(|l| l.impermeable)));
+                }
                 state["camera"] = json!(self.nav_camera());
                 state["following"] = json!(self.nav.following);
                 Ok(state)

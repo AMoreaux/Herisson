@@ -1,7 +1,11 @@
 const rainChoices = {
   continue: ["Garder le plan", "Aucun changement d’effort ou de tenue."],
-  jacket: ["Enfiler la veste", "Le coureur s’arrête le temps de l’enfiler. Il la garde après la pluie."],
+  jacket: ["Enfiler la veste", "30 s d’arrêt. La veste protège de la pluie mais peut tenir trop chaud."],
   slow: ["Limiter l’effort à 60 %", "La cible prévue reprend à l’éclaircie."],
+};
+const clearingChoices = {
+  continue: ["Garder la veste", "Tu restes protégé du vent et du froid."],
+  remove: ["Retirer la veste", "30 s d’arrêt pour la ranger et mieux évacuer la chaleur."],
 };
 const gustChoices = {
   continue: ["Garder le plan", "Le vent reste pris en compte dans l’effort."],
@@ -9,7 +13,7 @@ const gustChoices = {
   rest: ["S’arrêter 2 min", "Le chrono et la météo continuent. Le vent peut persister."],
 };
 
-export function weatherPolicyMarkup(policy = {}, jacket) {
+export function weatherPolicyMarkup(policy = {}, jacket, shellDecisions = false) {
   function options(list, selected) {
     return Object.entries(list).map(([key, [title]]) =>
       `<option value="${key}" ${key === selected ? "selected" : ""} ${key === "jacket" && !jacket ? "disabled" : ""}>${title}</option>`).join("");
@@ -17,12 +21,14 @@ export function weatherPolicyMarkup(policy = {}, jacket) {
   return `<fieldset><legend>Imprévus météo</legend>
     <label>En cas de pluie<select name="rainPolicy">${options(rainChoices, policy.rain)}</select></label>
     <label>En cas de fortes rafales<select name="gustPolicy">${options(gustChoices, policy.gust)}</select></label>
-    <p>Sans réponse sous 2 min, ces consignes s’appliquent même hors connexion. Pour enfiler une veste, ajoute-la au sac.</p>
+    ${shellDecisions ? `<label>À l’éclaircie<select name="clearingPolicy"${jacket ? "" : " disabled"}>${options(clearingChoices, policy.clearing)}</select></label>
+    <p>Pour enfiler une veste à l’arrivée de la pluie, prévois un imperméable. Le coupe-vent reste disponible en commande manuelle.</p>` : ""}
+    <p>Sans réponse sous 2 min, ces consignes s’appliquent même hors connexion.</p>
   </fieldset>`;
 }
 
-export const weatherTitle = (e) => e.kind === "storm" ? "Rafales de vent" : "Averse";
-export const weatherChoices = (e) => e.kind === "storm" ? gustChoices : rainChoices;
+export const weatherTitle = (e) => e.kind === "clearing" ? "Éclaircie" : e.kind === "storm" ? "Rafales de vent" : "Averse";
+export const weatherChoices = (e) => e.kind === "clearing" ? clearingChoices : e.kind === "storm" ? gustChoices : rainChoices;
 
 export function weatherSummary(e) {
   const d = e.weather.decision;
@@ -42,7 +48,7 @@ export function weatherRecap(events = []) {
 export function liveWeather(events = [], time) {
   return events.filter((e) => e.weather && !e.end).map((e) => {
     const { peakGustKmh, decision } = e.weather;
-    const label = peakGustKmh ? "Rafales jusqu’à " + peakGustKmh + " km/h" : "Averse";
+    const label = peakGustKmh ? "Rafales jusqu’à " + peakGustKmh + " km/h" : weatherTitle(e);
     const recent = decision && time - decision.at < 15;
     const response = decision && (decision.choice === "slow" || (recent && decision.choice !== "continue"))
       ? weatherSummary(e) : "";

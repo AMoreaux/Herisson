@@ -170,26 +170,30 @@ fn gusts_have_hysteresis_and_a_separate_deadline_from_rain() {
     let policy = WeatherPolicy {
         rain: Jacket,
         gust: Slow,
+        clearing: None,
     };
-    engine.weather(point(1), true, 29., policy);
-    engine.weather(point(4), true, 30., policy);
-    engine.weather(point(5), true, 29., policy);
+    engine.weather(point(1), true, 29., false, policy);
+    engine.weather(point(4), true, 30., false, policy);
+    engine.weather(point(5), true, 29., false, policy);
     assert_eq!(engine.journal().len(), 2);
     assert!(engine.answer_weather(2, 6, Jacket).is_err());
     assert!(engine.answer_weather(1, 6, Rest).is_err());
     engine.answer_weather(1, 7, Slow).unwrap();
     assert!(engine.answer_weather(1, 8, Continue).is_err());
     assert_eq!(engine.weather_cap(), Some(60));
-    assert_eq!(engine.weather(point(121), true, 29., policy), [None, None]);
     assert_eq!(
-        engine.weather(point(124), true, 29., policy),
-        [None, Some(Slow)]
+        engine.weather(point(121), true, 29., false, policy),
+        [None, None, None]
+    );
+    assert_eq!(
+        engine.weather(point(124), true, 29., false, policy),
+        [None, Some((2, Slow)), None]
     );
     assert!(engine.answer_weather(2, 124, Continue).is_err());
     assert_eq!(engine.weather_cap(), Some(50));
-    engine.weather(point(125), true, 25., policy);
+    engine.weather(point(125), true, 25., false, policy);
     assert_eq!(engine.weather_cap(), Some(60));
-    engine.weather(point(126), false, 29., policy);
+    engine.weather(point(126), false, 29., false, policy);
     assert_eq!(engine.weather_cap(), None);
     assert_eq!(engine.journal()[1].end, Some(point(125)));
 }
@@ -201,11 +205,15 @@ fn a_short_shower_ends_without_applying_a_stale_response() {
     let policy = WeatherPolicy {
         rain: Jacket,
         gust: Rest,
+        clearing: None,
     };
-    engine.weather(point(1), true, 0., policy);
-    engine.weather(point(10), false, 0., policy);
+    engine.weather(point(1), true, 0., false, policy);
+    engine.weather(point(10), false, 0., false, policy);
     assert!(engine.answer_weather(1, 11, Jacket).is_err());
-    assert_eq!(engine.weather(point(121), false, 0., policy), [None, None]);
+    assert_eq!(
+        engine.weather(point(121), false, 0., false, policy),
+        [None, None, None]
+    );
     assert!(engine.journal()[0]
         .weather
         .as_ref()
@@ -399,4 +407,38 @@ fn injury_rules_use_the_race_snapshot_and_the_matching_offline_policy() {
     assert_eq!(fall.injury_cap(), Some(44));
     fall.injury(point(4400), step, policy);
     assert_eq!(fall.injury_cap(), None);
+}
+
+#[test]
+fn clearing_is_only_offered_for_a_worn_shell_and_expires_before_a_new_shower() {
+    use WeatherChoice::*;
+    let mut engine = Engine::new(config(1));
+    let policy = WeatherPolicy {
+        rain: Continue,
+        gust: Continue,
+        clearing: Some(Remove),
+    };
+    engine.weather(point(1), true, 0., false, policy);
+    engine.weather(point(10), false, 0., false, policy);
+    engine.weather(point(15), false, 0., true, policy);
+    assert_eq!(engine.journal().len(), 1);
+    engine.weather(point(20), true, 0., true, policy);
+    engine.weather(point(50), false, 0., true, policy);
+    assert_eq!(engine.active_id(Kind::Clearing), Some(3));
+    assert_eq!(
+        engine.weather(point(170), true, 0., true, policy),
+        [None; 3]
+    );
+    assert!(engine.answer_weather(3, 170, Remove).is_err());
+    assert_eq!(engine.journal()[2].end, Some(point(170)));
+    engine.weather(point(200), false, 0., true, policy);
+    engine.weather(point(201), false, 0., false, policy);
+    assert_eq!(engine.active_id(Kind::Clearing), None);
+    let old = WeatherPolicy {
+        clearing: None,
+        ..policy
+    };
+    engine.weather(point(220), true, 0., true, old);
+    engine.weather(point(230), false, 0., true, old);
+    assert_eq!(engine.journal().len(), 6);
 }

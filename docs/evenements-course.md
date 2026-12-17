@@ -61,7 +61,7 @@ En compétition, la consultation ne suspend jamais le chrono.
 - **Rivaux** permet de suivre un dossard. Les positions sont échantillonnées
   toutes les 15 secondes. Les écarts ne sont connus qu’après le passage des
   deux coureurs au même point de contrôle. Un `gapS` positif indique un retard.
-- **Météo** regroupe les averses, les rafales et les décisions du dossard.
+- **Météo** regroupe les averses, les éclaircies, les rafales et les décisions du dossard.
 
 Après reconnexion, le client remplace sa liste par le journal du serveur.
 Les anciennes courses terminées peuvent manquer d’actions privées. Si les
@@ -142,7 +142,7 @@ liste ni la graine.
 | --- | --- |
 | `truncated` | Vrai si la fin de course a fermé un épisode encore actif |
 | `id` | Numéro de l’épisode dans le journal du dossard, à partir de 1 |
-| `kind` | Type de l’épisode, `precipitation`, `storm`, `digestion`, `blister`, `fall` ou `headlamp` |
+| `kind` | Type de l’épisode, `precipitation`, `clearing`, `storm`, `digestion`, `blister`, `fall` ou `headlamp` |
 | `start.at`, `start.m` | Seconde depuis le départ et distance en mètres au début |
 | `end.at`, `end.m` | Fin de l’exposition ou de la course, absente tant que l’épisode est actif |
 
@@ -160,25 +160,79 @@ Les nouvelles compétitions avec imprévus actifs et météo évolutive renvoien
 la 47e minute environ. Le briefing, les dossards et le rejeu partagent le même
 décalage. Les scénarios secs et les anciennes courses gardent leurs règles.
 
-Dans **Ma stratégie**, `plan.weatherPolicy` contient deux consignes indépendantes.
-Chacune vaut `continue` par défaut, ce qui conserve le plan du coureur.
+Dans **Ma stratégie**, les nouvelles courses à météo évolutive avec imprévus
+proposent trois consignes indépendantes dans `plan.weatherPolicy`. Par défaut,
+`continue` conserve le plan et la tenue. Les sorties solo avec imprévus ont
+les mêmes choix dans **Consignes automatiques**. En solo, la consigne initiale
+pour les rafales est de ralentir.
 
 | Consigne | Déclencheur | Autres réponses |
 | --- | --- | --- |
-| `rain` | Début des précipitations | `slow` plafonne l’effort à 60 % jusqu’à l’éclaircie. `jacket` enfile la veste du sac et la garde après la pluie. |
+| `rain` | Début des précipitations | `slow` plafonne l’effort à 60 % jusqu’à l’éclaircie. `jacket` enfile la veste imperméable du sac. |
+| `clearing` | Fin des précipitations avec imperméable porté | `continue` garde la veste. `remove` la range dans le sac. |
 | `gust` | Rafales à partir de 30 km/h | `slow` plafonne l’effort à 50 % jusqu’au retour sous 26 km/h. `rest` arrête le coureur 120 s pendant que le chrono et la météo avancent. |
 
-Le changement de veste prend le même temps que dans le plan et attend la fin
-d’un éventuel arrêt. Une veste déjà portée ne provoque aucun arrêt supplémentaire.
+Un coupe-vent peut être mis ou retiré manuellement, y compris sous la pluie.
+Seul un imperméable permet de choisir « Enfiler la veste » sous la pluie. La veste du
+sac générique est imperméable. Le serveur vérifie la référence du catalogue.
+
+Une éclaircie propose un choix une seule fois, même si le coureur avait déjà
+mis sa veste avant l’averse. Si la pluie reprend ou que la veste a été retirée,
+la question expire. Chaque changement effectif coûte 30 s et attend la fin
+d’un arrêt en cours. Un changement météo en attente est annulé si la situation
+s’inverse. En solo, la gestion automatique des couches laisse la priorité à
+l’imperméable choisi pendant la pluie, puis respecte le délai habituel de cinq
+minutes après la décision avant de proposer un autre changement.
 Si plusieurs plafonds se chevauchent, y compris en cas de nausées, le plus bas
 s’applique. Le coureur retrouve ensuite sa dernière cible d’effort.
 
-Un épisode `precipitation` ou `storm` propose un choix pendant 120 s au maximum.
+Un épisode `precipitation`, `clearing` ou `storm` propose un choix pendant 120 s au maximum.
 Envoyer `action: "weather"` avec `episode`, `choice` et la révision courante.
 À `weather.deadline`, le moteur applique `weather.fallback` si l’épisode est
 toujours actif et sans réponse, y compris hors connexion. Le journal privé
 conserve `weather.decision` avec `at`, `choice` et `automatic`. Pour les rafales,
 `weather.peakGustKmh` indique le maximum observé pendant l’épisode.
+
+Les compétitions créées avec `shellDecisions: true` enregistrent la consigne
+`clearing` dans le plan. Les anciennes gardent leurs règles de sélection de
+veste et de chaleur sans ajouter d’épisode ni décaler les identifiants du rejeu.
+
+### Effet thermique et comparaison des stratégies
+
+Dans une sortie solo avec imprévus ou une compétition avec cette nouvelle
+consigne, la pluie fraîche atténue la surchauffe sous l’imperméable. La
+correction de jeu réduit l’excès d’isolation de 0 à 0,10 clo, sans changer
+l’isolation contre le froid, le vent ni le séchage des sous-couches.
+Elle croît linéairement de 0,1 à 1,6 mm/h de précipitations et diminue
+linéairement de 10 à 20 °C. Elle est nulle au sec ou à partir de 20 °C.
+Il s’agit d’une hypothèse d’équilibrage, sans mesure fabricant.
+
+Après `cargo build --locked --release --bin aneto`, exécuter
+`node scripts/validation/race-weather.mjs`. Le script compare les sept
+vestes sur l’Aneto et Paderna, au froid, au chaud et sous une averse avec
+rafales. La colonne `packed` donne le chrono en secondes avec la veste dans
+le sac. Les autres colonnes indiquent l’écart en secondes, arrêts compris.
+
+- `manual` enfile la couche à la première seconde au sec ou à la seconde
+  1 115 pour les coupe-vent sous la pluie.
+- `legacy` et `keep` enfilent l’imperméable à la première décision automatique
+  et le gardent, avec l’ancien réglage thermique puis le nouveau.
+- `remove` le range à l’échéance de l’éclaircie et le reprend à l’averse suivante.
+- `gusts` attend la fin du délai de réponse aux rafales pour enfiler la veste
+  et la range à l’éclaircie. Sur Paderna, l’arrivée précède celle-ci.
+
+Les 102 simulations utilisent la graine 2, le mode Réaliste et une cible de
+62 % en montée et 68 % en descente. Elles comparent des stratégies de jeu
+à équipement identique dans chaque série. Elles ne permettent pas de prédire
+une perte de temps pour un autre parcours ou un autre coureur.
+
+Pour la Kiprun Run 900 pluie homme sous l’averse orageuse, on obtient les
+écarts suivants par rapport à la même veste laissée dans le sac.
+
+| Parcours | Anciennes règles | Garder | Retirer à l’éclaircie | Attendre les rafales puis retirer à l’éclaircie |
+| --- | ---: | ---: | ---: | ---: |
+| Aneto | +16 min 01 s | +10 min 37 s | +9 min 26 s | +24 s |
+| Paderna | +10 min 08 s | +5 min 48 s | +5 min 48 s | −8 s |
 
 ## Réagir aux troubles digestifs
 

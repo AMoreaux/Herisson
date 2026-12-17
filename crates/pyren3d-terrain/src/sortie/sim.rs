@@ -1296,7 +1296,7 @@ impl Sortie {
         {
             return None;
         }
-        match t.state() {
+        let change = match t.state() {
             ThermalState::Froid => {
                 let i = if raining {
                     t.waterproof_packed().or_else(|| t.most_insulating_packed())
@@ -1307,7 +1307,16 @@ impl Sortie {
             }
             ThermalState::Chaud => t.outer_worn().map(|i| (i, false)),
             ThermalState::Confort => None,
+        }?;
+        if t.layers[change.0].impermeable
+            && self
+                .solo
+                .as_ref()
+                .is_some_and(|solo| raining || solo.controls_shell(self.clock_s, hold))
+        {
+            return None;
         }
+        Some(change)
     }
 
     /// The one 1 s step (module doc). Not Running: nothing happens.

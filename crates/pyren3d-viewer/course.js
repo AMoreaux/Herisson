@@ -1,4 +1,4 @@
-import { soloForm, soloSettings } from "./solo-events.js";
+import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
 import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
 import { courseMap, distances } from "./course-map.js";
 
@@ -865,7 +865,10 @@ function planner(root, inventory, exit, featured) {
         ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
         : "") +
       [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
-    if (step === 5) find("[data-incidents]").append(incidents);
+    if (step === 5) {
+      setSoloShell(incidents, inventory.bag.vetements.some(v => v.impermeable));
+      find("[data-incidents]").append(incidents);
+    }
     forecast();
     fields.scrollTop = scroll;
     if (active?.type === "search" && step === 0 && !custom) {

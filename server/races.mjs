@@ -5,6 +5,7 @@ import {
   conditions,
   scheduleIssue,
   kitFields,
+  rainShell,
   product,
   lampIn,
   defaultLamp,
@@ -103,12 +104,17 @@ function lighting(p, enabled) {
     auto: flag(p.autoSwap ?? false),
   };
 }
-function weatherPolicy(policy = {}, jacket) {
+function weatherPolicy(policy = {}, bag, shellDecisions) {
   check(policy && typeof policy === "object" && !Array.isArray(policy), "Consigne météo invalide.");
   const { rain = "continue", gust = "continue" } = policy;
   check(["slow", "continue", "jacket"].includes(rain), "Consigne de pluie invalide.");
   check(["slow", "continue", "rest"].includes(gust), "Consigne de rafales invalide.");
-  check(rain !== "jacket" || jacket, "Ajoute une veste au sac ou change la consigne de pluie.");
+  check(rain !== "jacket" || rainShell(bag, shellDecisions), "Ajoute une veste imperméable au sac ou change la consigne de pluie.");
+  if (shellDecisions) {
+    const { clearing = "continue" } = policy;
+    check(["continue", "remove"].includes(clearing), "Consigne d’éclaircie invalide.");
+    return { rain, gust, clearing };
+  }
   return { rain, gust };
 }
 function plan(p, { route = "aneto", eventConfig }) {
@@ -141,7 +147,7 @@ function plan(p, { route = "aneto", eventConfig }) {
     if (eventConfig.injuryRules)
       result.blisterPolicy = injuryChoice(p.blisterPolicy === undefined ? result.injuryPolicy : p.blisterPolicy);
   }
-  if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result.jacket);
+  if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result, eventConfig.shellDecisions);
   if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
   check(!result.banana || course.banana, "Pas de banane à ce ravito.");
@@ -442,7 +448,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (eventMode !== "off")
         room.eventConfig = {
           mode: eventMode, seed: nextSeed(), decisions: true, lighting: true,
-          weatherDecisions: room.evolving, injuryDecisions: true, injuryRules,
+          weatherDecisions: room.evolving, shellDecisions: room.evolving, injuryDecisions: true, injuryRules,
         };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
@@ -562,8 +568,8 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         if (injuryResponse) command.injuryChoice = injuryChoice(body.choice);
         if (response) command.choice = digestChoice(body.choice);
         if (weatherResponse) {
-          check(["continue", "slow", "jacket", "rest"].includes(body.choice), "Choix météo inconnu.");
-          check(body.choice !== "jacket" || me.plan.jacket, "Aucune veste dans le sac.");
+          check(["continue", "slow", "jacket", "rest"].includes(body.choice) || (room.eventConfig.shellDecisions && body.choice === "remove"), "Choix météo inconnu.");
+          check(body.choice !== "jacket" || rainShell(me.plan, room.eventConfig.shellDecisions), "Aucune veste imperméable dans le sac.");
           command.weatherChoice = body.choice;
         }
         me.commands.push(command);
@@ -630,6 +636,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       ...(room.eventConfig?.lighting ? { lighting: true } : {}),
       ...(room.eventConfig?.injuryDecisions ? { injuryDecisions: true } : {}),
       ...(before && room.eventConfig?.injuryRules ? { injuryRules: room.eventConfig.injuryRules } : {}),
+      ...(room.eventConfig?.shellDecisions ? { shellDecisions: true } : {}),
       ...(room.eventConfig?.weatherDecisions ? { weatherDecisions: true } : {}),
       start: room.start,
       phase,

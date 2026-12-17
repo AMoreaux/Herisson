@@ -282,3 +282,12 @@ test("solo merges incidents, local gestures and pauses once, including in an int
   assert.match(select(replay,"decisions")[0].text,/Ton choix/);
   assert.equal(soloJournal(events).length,3);
 });
+
+test("clearing can be answered from either journal and reports the measured stop", () => {
+  const e = { kind:"clearing", id:3, start:{at:11800,m:7200}, weather:{deadline:11920,fallback:"continue"} };
+  assert.ok(competitionJournal(race([], [e])).some(item=>item.pending && item.episode===3));
+  assert.ok(soloJournal([], {raceEvents:[e]}, true).some(item=>item.pending && item.episode===3));
+  e.weather.decision = {at:11820,choice:"remove",automatic:false};
+  const state = {raceEvents:[e],impact:{cappedS:0,unlitS:0,stoppedS:12,episodes:{3:{stoppedS:12}}}};
+  assert.match(decisionReport(state), /Éclaircie.*Retirer.*12 s d’arrêt/s);
+});

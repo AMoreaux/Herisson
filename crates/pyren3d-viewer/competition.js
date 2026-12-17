@@ -8,6 +8,7 @@ import {
   massLabel,
   suppliesOf,
   kitFields,
+  rainShell,
   product,
   kitIssue,
   waterCapacity,
@@ -236,6 +237,7 @@ export function buildPlan(data) {
   }
   if (data.has("rainPolicy"))
     p.weatherPolicy = { rain: data.get("rainPolicy"), gust: data.get("gustPolicy") };
+  if (p.weatherPolicy && data.has("clearingPolicy")) p.weatherPolicy.clearing = data.get("clearingPolicy");
   if (data.has("blisterPolicy")) p.blisterPolicy = data.get("blisterPolicy");
   if (data.has("injuryPolicy")) p.injuryPolicy = data.get("injuryPolicy");
   if (data.has("digestPolicy")) p.digestPolicy = data.get("digestPolicy");
@@ -331,7 +333,7 @@ function preparation(r, course, rematch) {
  </fieldset>
  ${r.digestDecisions ? policyMarkup(saved?.digestPolicy) : ""}
  ${r.injuryDecisions ? injuryPolicyMarkup(saved?.injuryPolicy, r.injuryRules, saved?.blisterPolicy) : ""}
- ${r.weatherDecisions ? weatherPolicyMarkup(saved?.weatherPolicy, p.jacket) : ""}
+ ${r.weatherDecisions ? weatherPolicyMarkup(saved?.weatherPolicy, rainShell(p, r.shellDecisions), r.shellDecisions) : ""}
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
@@ -762,8 +764,11 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       const p = buildPlan(new FormData(form));
       const rain = form.elements.rainPolicy;
       if (rain) {
-        rain.querySelector('[value="jacket"]').disabled = !p.jacket;
-        if (!p.jacket && rain.value === "jacket") rain.value = "continue";
+        const clearing = form.elements.clearingPolicy;
+        const shell = rainShell(p, !!clearing);
+        if (clearing) clearing.disabled = !shell;
+        rain.querySelector('[value="jacket"]').disabled = !shell;
+        if (!shell && rain.value === "jacket") rain.value = "continue";
       }
       for (const el of form.querySelectorAll("[data-supplies]")) el.textContent = supplies(p);
     }

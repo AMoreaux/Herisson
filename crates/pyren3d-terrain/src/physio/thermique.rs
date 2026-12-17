@@ -902,6 +902,8 @@ pub struct Thermal {
     pub active_s: f64,
     /// Slow component of exposure, seconds at equivalent full strain.
     pub(crate) dose_s: f64,
+    /// Opt in per race so old command logs retain their original pacing.
+    pub shell_cooling: bool,
 }
 
 impl Thermal {
@@ -926,6 +928,7 @@ impl Thermal {
             cold_message_clock_s: 0.0,
             active_s: 0.0,
             dose_s: 0.,
+            shell_cooling: false,
         }
     }
 
@@ -975,6 +978,7 @@ impl Thermal {
         *self = Thermal {
             layers,
             weather: self.weather,
+            shell_cooling: self.shell_cooling,
             ..Thermal::new(self.body_area_m2)
         };
     }
@@ -1153,7 +1157,7 @@ impl Thermal {
         // The shell limits ventilation inside the clothing, not the
         // actual wind acting on the body (drag and IREQ are unchanged).
         let air_inside = clothing_air(air, self.layers.iter().any(|l| l.worn && l.windproof));
-        let b = balance_at(
+        let mut b = balance_at(
             v,
             &w,
             m,
@@ -1162,6 +1166,17 @@ impl Thermal {
             dry,
             (insulated, dry - insulated > 1e-6, air_inside),
         );
+        // A wet outer surface can dissipate heat while the inner layers
+        // stay dry. Bounded game assumption, not a change to IREQ or the
+        // cold insulation of the garment. Never add cooling in dry heat.
+        if self.shell_cooling && protected && b.raw == ThermalState::Chaud {
+            let rain = ((w.precip_mm_h - v.mouillage_seuil_mm_h) / 1.5).clamp(0., 1.);
+            let cool = ((20. - w.t_c) / 10.).clamp(0., 1.);
+            b.excess_clo = (b.excess_clo - 0.10 * rain * cool).max(0.);
+            if b.excess_clo == 0. {
+                b.raw = ThermalState::Confort;
+            }
+        }
         self.last = Some(b);
         self.active_s += dt;
         // The 30 s dwell.
