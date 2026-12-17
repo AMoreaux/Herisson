@@ -557,6 +557,9 @@ pub struct Effort {
 /// mass) from [`super::session::Realiste::mods_now`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Modifiers {
+    /// Proximity to a known finish in automatic pacing, 0..1. Only the
+    /// reversible part of central fatigue can be mobilised.
+    pub finish_drive: f64,
     /// Dry ground classification, independent of rain or equipment.
     pub trail: Option<bool>,
     pub pace_factor: Option<f64>,

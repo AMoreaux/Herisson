@@ -31,11 +31,35 @@ impl Endurance {
 
     /// Reduction of distance per stride at unchanged metabolic power.
     pub fn stride_loss(self) -> f64 {
+        self.stride_loss_at(0.)
+    }
+
+    pub(super) fn stride_loss_at(self, drive: f64) -> f64 {
         // Spare capacity masks a small loss of recruitment early in a run.
-        let burden = 0.30 * self.central + 0.45 * self.peripheral + 0.25 * self.metabolic;
+        let burden = 0.30 * self.central * (1. - 0.75 * drive)
+            + 0.45 * self.peripheral
+            + 0.25 * self.metabolic;
         // Smooth transition to a plateau as energy and gear limits take over.
         let x = ((burden - 0.12) / 0.72).clamp(0., 1.);
         0.105 * x * x * (3. - 2. * x)
+    }
+
+    /// Signed response to prolonged braking and fuel demand. This only
+    /// redistributes stride efficiency around the neutral athlete. Neither
+    /// the athlete's VO2max nor a predicted finish is used as a trait.
+    pub(super) fn late_response(self, moving_s: f64, eccentric_m: f64, skill: f64) -> f64 {
+        if moving_s <= 21600. || skill == 0. {
+            return 0.;
+        }
+        let hours = moving_s / 3600.;
+        let sustained = ((hours - 6.) / 10.).min(1.);
+        let load = ((eccentric_m - 2400.) / 4000.).clamp(0., 1.);
+        let braking = ((eccentric_m / hours - 200.) / 120.).clamp(0., 1.).powi(2);
+        // Beyond a day on the move, accumulated fuel strain also separates
+        // runners even when slow, technical terrain limits braking speed.
+        let depletion = self.metabolic * ((hours - 24.) / 12.).clamp(0., 1.);
+        let demand = braking + (1. - braking) * depletion * 0.5;
+        0.095 * sustained * load * demand * (2. * skill).tanh()
     }
 
     pub(super) fn advance(&mut self, w: Work, dt: f64, exposure: f64) {
@@ -136,5 +160,28 @@ mod tests {
         assert!(fast.central > 0.25 && fast.central < slow.central);
         assert!(fast.peripheral > fast.central && fast.peripheral < slow.peripheral);
         assert!(fast.metabolic > 0.75 && fast.metabolic < slow.metabolic);
+    }
+
+    #[test]
+    fn late_variation_needs_exposure_and_respects_the_neutral_score() {
+        let fresh = Endurance::default();
+        let response = |h, ecc, skill| fresh.late_response(h * 3600., ecc, skill);
+        assert_eq!(response(6., 5000., -1.), 0.);
+        assert_eq!(response(25., 0., 1.), 0.);
+        assert_eq!(response(25., 8000., 0.), 0.);
+        let loaded = response(20., 7500., 0.4);
+        assert!(loaded > response(20., 5000., 0.4));
+        assert!(loaded > 0. && loaded < 0.095);
+        assert_eq!(response(20., 7500., -0.4), -loaded);
+        let depleted = Endurance {
+            metabolic: 0.8,
+            ..fresh
+        };
+        assert!(depleted.late_response(36. * 3600., 7000., -0.4) < response(36., 7000., -0.4));
+        let peripheral = Endurance {
+            peripheral: 0.8,
+            ..fresh
+        };
+        assert_eq!(peripheral.stride_loss_at(1.), peripheral.stride_loss());
     }
 }

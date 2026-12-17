@@ -7,6 +7,27 @@ fn weight(distance: f64) -> f64 {
 }
 
 impl Realiste {
+    /// Apply both components to this frame's control and modifiers.
+    pub fn pace_step(&mut self, distance: f64, covered: f64, slope: f64) {
+        let base = f64::from(self.control.intensity.unwrap_or(0));
+        self.control.intensity = self.paced_intensity(distance, covered, slope);
+        // A finishing effort is local. Never extend the window indefinitely
+        // on very long routes. Heat, GI problems or an empty reserve inhibit it.
+        let remaining = (distance - covered).max(0.);
+        let window = (0.05 * distance).clamp(1., 5000.);
+        let approach = (1. - remaining / window).clamp(0., 1.);
+        let stress = self.fatigue.thermal.max(self.fatigue.gut).clamp(0., 1.);
+        self.mods.finish_drive = if self.mods.swimming || self.state.souffle_empty {
+            0.
+        } else {
+            weight(distance)
+                * approach
+                * ((base - 30.) / 18.).clamp(0., 1.)
+                * (1. - stress)
+                * self.state.souffle.clamp(0., 1.)
+        };
+    }
+
     /// Temporary automatic target. Keep the slider as the athlete's intent.
     pub fn paced_intensity(&self, distance: f64, covered: f64, slope: f64) -> Option<u8> {
         let base = f64::from(self.control.intensity?);
@@ -20,9 +41,19 @@ impl Realiste {
         let climb = (slope / 0.20).clamp(0., 1.);
         let start = (1. - progress / 0.35).max(0.);
         let finish = ((progress - 0.90) / 0.10).clamp(0., 1.);
-        let adjust =
-            4. * start - 12. * climb * (1. - finish) * (1. - progress) - fatigue - 4. * stress
-                + 8. * finish * (1. - stress);
+        // In the latter part of an ultra, spare the legs on long descents.
+        // Taper this restraint as the finish approaches, retaining the
+        // mechanical descent cap and all fuel/heat limits.
+        let downhill = (-slope / 0.15).clamp(0., 1.);
+        let late = ((progress - 0.55) / 0.20).clamp(0., 1.);
+        let braking = (self.state.ecc_m / 6000.).clamp(0., 1.);
+        let restraint = 5. * late * downhill * braking * self.endurance.peripheral;
+        let adjust = 4. * start
+            - 12. * climb * (1. - finish) * (1. - progress)
+            - fatigue
+            - restraint * (1. - finish)
+            - 4. * stress
+            + 8. * finish * (1. - stress);
         let blend = ((base - 30.) / 20.).clamp(0., 1.) * ((100. - base) / 30.).clamp(0., 1.);
         Some((base + blend * scale * adjust).round().clamp(30., 100.) as u8)
     }
@@ -117,5 +148,31 @@ mod tests {
         assert!(stop(80000., true, 0.) > stop(80000., false, 0.));
         assert!(stop(80000., true, 1.) < stop(80000., true, -1.));
         assert_eq!(stop_seconds(12000., 6000., 5000., 6000., true, 0.), 0.);
+    }
+
+    #[test]
+    fn tired_legs_moderate_descents_before_a_short_conditional_finish() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        r.control.set_intensity(55);
+        r.endurance.peripheral = 0.8;
+        r.state.ecc_m = 6500.;
+        assert!(
+            r.paced_intensity(160000., 120000., -0.15) < r.paced_intensity(160000., 120000., 0.)
+        );
+        let target = r.control;
+        r.pace_step(160000., 154000., 0.);
+        assert_eq!(r.mods.finish_drive, 0.);
+        r.control = target;
+        r.pace_step(160000., 159000., 0.);
+        assert!(r.mods.finish_drive > 0.);
+        r.control = target;
+        r.state.souffle_empty = true;
+        r.pace_step(160000., 159000., 0.);
+        assert_eq!(r.mods.finish_drive, 0.);
+        r.state.souffle_empty = false;
+        r.fatigue.gut = 1.;
+        r.control = target;
+        r.pace_step(160000., 159000., 0.);
+        assert_eq!(r.mods.finish_drive, 0.);
     }
 }

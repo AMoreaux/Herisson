@@ -1,5 +1,6 @@
 """Integrity checks and negative controls for the GitHub gate."""
 import unittest
+import durability
 import equipment
 import mountain_weather
 import pacing
@@ -13,6 +14,31 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_durability_distinguishes_spread_from_mean_and_rejects_reversals(self):
+        groups = [dict(n=20)] * 3
+        observed = [dict(n=20, quartiles=[1., 2., 3.])] * 3
+        exact = [(3., 2., 1.)] * 3
+        self.assertEqual(durability.discrepancy(groups, observed, exact), (0., 100.))
+        different = [(2.5, 2., 1.5), (3.5, 2., 0.5), (3., 2., 1.)]
+        gap, width = durability.discrepancy(groups, observed, different)
+        self.assertEqual(width, 100.)
+        self.assertAlmostEqual(gap, 100/3)
+        with self.assertRaises(ValueError):
+            durability.discrepancy(groups, observed, [(1., 2., 3.)] * 3)
+        with self.assertRaises(ValueError):
+            durability.discrepancy(groups, observed, exact[:2])
+
+    def test_unchanged_durability_fails_both_control_gates(self):
+        data = read("races.json")
+        held = read("endurance.json")["holdout"]
+        observed = dict(read("durability.json"), hr26=read("stops.json")["2026"]["durability"])
+        baseline = read("durability_before.json")
+        _, failed = durability.report(data, held, observed, baseline, baseline,
+                                      pacing.errors, pacing.moving_clock)
+        self.assertEqual(len(failed), 2)
+        self.assertTrue(any("dernier tiers" in m for m in failed))
+        self.assertTrue(any("dispersion" in m for m in failed))
 
     def test_arrival_and_departure_clocks(self):
         run = dict(times=[100, 220, 350], breaks=[20, 30, 0])

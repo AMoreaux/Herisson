@@ -87,7 +87,7 @@ impl Realiste {
     // A personal late pace correction already explains some of the
     // observed dispersion. Fade out the new redistribution at its bound.
     fn generic_durability(&self) -> f64 {
-        1. - self.mods.personal.bounded().late.abs() / 0.10
+        1. - self.personal.bounded().late.abs() / 0.10
     }
 
     fn duration_load(&self) -> f64 {
@@ -119,6 +119,13 @@ impl Realiste {
         let generic = self.generic_durability();
         let endurance =
             (0.11 * duration - generic * 0.06 * (duration - ultra)) * b(skills.endurance);
+        let endurance = endurance
+            + generic
+                * self.endurance.late_response(
+                    self.state.moving_s,
+                    self.state.ecc_m,
+                    b(skills.endurance),
+                );
         let gut = 0.15 * q.gut * (1. - 0.75 * b(skills.digestion));
         // A separate metabolic cost already grows with thermal fatigue.
         // Taper the additional stride penalty at the comfort boundary
@@ -264,7 +271,9 @@ impl Realiste {
                 .as_ref()
                 .map_or(0., |t| 0.05 * (t.dose_s / 7200.).clamp(0., 1.));
             let resistance = 1. - 0.35 * self.generic_durability() * b(skills.endurance);
-            let durability = 0.006 * late + self.endurance.stride_loss() * resistance + residual;
+            let durability = 0.006 * late
+                + self.endurance.stride_loss_at(mods.finish_drive) * resistance
+                + residual;
             let factor = (1. - control) * (1. - durability);
             if factor < 1. {
                 mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
@@ -318,7 +327,7 @@ impl Realiste {
             } else {
                 0.012
             }) * q.arms,
-            mental: (0.055 + 0.10 * tech) * q.mental,
+            mental: (0.055 + 0.10 * tech) * q.mental * (1. - 0.70 * mods.finish_drive),
             gut: 0.12 * q.gut + self.nutrition.penalty(),
             thermal: 0.13 * q.thermal,
         };
@@ -1064,6 +1073,38 @@ mod tests {
         assert!(r.endurance.peripheral / before.peripheral > r.endurance.central / before.central);
         r.finish();
         assert_eq!(r.endurance, Default::default());
+    }
+
+    #[test]
+    fn personal_durability_uses_the_runner_not_the_weather_modifiers() {
+        let mut r = runner(false);
+        r.mods.personal.late = 0.1;
+        assert_eq!(r.generic_durability(), 1.);
+        r.mods.personal = Default::default();
+        r.personal.late = -0.05;
+        assert_eq!(r.generic_durability(), 0.5);
+        r.personal.late = 0.1;
+        assert_eq!(r.generic_durability(), 0.);
+    }
+
+    #[test]
+    fn finish_mobilises_only_reversible_costs_and_preserves_fuel_limits() {
+        let mut r = runner(false);
+        r.state.glycogen_g = 0.;
+        r.endurance.central = 0.65;
+        r.endurance.peripheral = 0.6;
+        r.endurance.metabolic = 0.45;
+        r.fatigue.mental = 0.7;
+        let at = input(0.03).at;
+        let before = r.endurance;
+        let tired = r.movement_probe(r.effort(false).0, at);
+        r.pace_step(160000., 159000., 0.03);
+        let drive = r.movement_probe(r.effort(false).0, at);
+        assert!(drive.speed_mps > tired.speed_mps);
+        assert_eq!(drive.limit, Some(super::super::model::Limit::LowReserve));
+        assert_eq!(drive.vo2r, tired.vo2r);
+        assert_eq!(r.endurance, before);
+        assert_eq!(r.state.glycogen_g, 0.);
     }
 
     #[test]
