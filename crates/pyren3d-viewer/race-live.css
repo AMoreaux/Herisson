@@ -1,17 +1,4 @@
 /* Race director and mobile controls share the colours and typography of Crêtes. */
-#home .an-panel .an-gate {
-  margin: 18px 0;
-  padding: 16px;
-  border: 1px solid #d5dce1;
-  border-radius: 12px;
-  background: #edf2f4;
-}
-.an-panel .an-gate h3 {
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-#home .an-gate button,
 #home .an-alert button {
   background: #172d44;
   color: white;
@@ -20,41 +7,6 @@
   font-size: 14px;
   min-height: 44px;
   padding: 8px;
-}
-#home .an-gate a {
-  font-size: 14px;
-  color: #974311;
-  text-decoration: underline;
-}
-#home .an-panel .an-gate [hidden] {
-  display: none;
-}
-.an-gate [data-ratings] {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-  margin-bottom: 12px;
-}
-.an-gate [data-ratings] span {
-  padding: 9px 2px;
-  font-size: clamp(11px, 3vw, 13px);
-  text-align: center;
-  background: #fff;
-  border-radius: 9px;
-}
-.an-gate [data-ratings] b {
-  display: block;
-  margin-top: 3px;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-#home .an-panel .an-gate .an-check {
-  font-size: 13px;
-  line-height: 1.5;
-  margin-bottom: 12px;
-}
-#home .an-gate [data-retry] {
-  margin-top: 12px;
 }
 .an-panel [data-start-error]:not(:empty) {
   display: block;

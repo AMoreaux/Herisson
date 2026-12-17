@@ -241,6 +241,7 @@ export async function mountHome(mobile, loadViewer) {
   // Resolve the link when the planner opens, independent of hashchange listener order.
   root.courseForHash = (hash) => courseForHash(routes, hash, todayId);
   let destroy,
+    raceDraft,
     displayedDay,
     route,
     map,
@@ -266,6 +267,7 @@ export async function mountHome(mobile, loadViewer) {
     const browsing = choosing || page === "courses";
     const list = choosing ? races : solo;
     if (page !== "competition" || id) draft = {};
+    if (page !== "athlete" && page !== "competition") raceDraft = undefined;
     const viewer = page === "viewer";
     const run = read(window.pyren3dSortieInfo);
     // Browser Back should never hide a running simulation or an end-of-run prompt.
@@ -345,7 +347,10 @@ export async function mountHome(mobile, loadViewer) {
         mobile,
         loadViewer,
         notify,
+        raceDraft,
+        saveDraft: (draft) => { raceDraft = draft; },
       });
+      raceDraft = undefined;
       return;
     }
     // Never delay an explicit route, competition or simulation on weather.
@@ -379,7 +384,7 @@ export async function mountHome(mobile, loadViewer) {
         <main class="runner"><p>Chargement de la fiche…</p></main>
         <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
       root.scrollTop = 0;
-      destroy = mountAthlete(root, { loadViewer, notify });
+      destroy = mountAthlete(root, { loadViewer, notify, raceId: raceDraft?.id });
       return;
     }
     let contents;

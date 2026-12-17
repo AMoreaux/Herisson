@@ -47,12 +47,35 @@
 .runner h2 { font-size: clamp(19px, 1.45vw, 26px); }
 .runner small, .runner-scale, .runner .zone-note { color: var(--mist); }
 #home .runner-id h1 { font-size: clamp(28px, 2.45vw, 42px); margin: 2px 0 8px; }
+#home .runner-id h1 label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--mist);
+}
+#runner-name-hint {
+  display: block;
+  margin-bottom: 14px;
+  line-height: 1.4;
+}
+#runner-identity:has([aria-invalid="true"]) #runner-name-hint { color: #ffaf7a; }
+#home .runner-return:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 8px;
+  color: #ffaf7a;
+  font-weight: 600;
+  text-decoration: underline;
+}
 #runner-name {
   background: transparent;
   color: white;
   padding: 0;
   width: 100%;
   border: none;
+  border-bottom: var(--line);
   font: inherit;
   letter-spacing: -.04em;
 }

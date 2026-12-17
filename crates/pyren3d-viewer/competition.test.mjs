@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildPlan, timer, gap, validStart, upcomingCards, updateEntrants } from "./competition.js";
+import { raceNameIssue } from "./race-catalog.js";
 import { destination } from "./home.js";
 
 test("an invitation opens the lightweight race on desktop and phone", () => {
@@ -9,6 +10,12 @@ test("an invitation opens the lightweight race on desktop and phone", () => {
     assert.equal(destination("#competition", mobile).page, "competition");
     assert.equal(destination("#course/aneto", mobile).page, mobile ? "weather" : "viewer");
   }
+});
+
+test("competition aliases follow the same rules as bib registration", () => {
+  for (const bad of ["", "A".repeat(25), "<tag>", "Ana!"]) assert.ok(raceNameIssue(bad));
+  assert.equal(raceNameIssue("Maël-42"), "");
+  assert.match(raceNameIssue("MAËL-42", [{ name: "Maël-42" }]), /déjà pris/);
 });
 
 test("race plans exclude client-supplied athletic attributes and automatic policies", () => {

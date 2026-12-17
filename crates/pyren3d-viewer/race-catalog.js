@@ -9,7 +9,7 @@ export const massLabel = (grams) =>
 export const productName = (a) =>
   a.produit.startsWith(a.marque + " ") ? a.produit : a.marque + " " + a.produit;
 export const portionIds = (kit) => kit.filter(({ id }) => product(id).alimentation).map(({ id }) => id);
-export function kitIssue(kit, requireWater = true) {
+export function kitIssue(kit) {
   if (!Array.isArray(kit) || kit.length > products.length) return "Sac invalide.";
   let bottles = 0;
   const ids = new Set(),
@@ -26,8 +26,7 @@ export function kitIssue(kit, requireWater = true) {
     }
     if (a.hydratation) bottles += row.qty;
   }
-  if (bottles > 4) return "Quatre contenants au maximum.";
-  return requireWater && !bottles ? "Ajoute au moins un contenant d’eau pour préparer ta stratégie." : "";
+  return bottles > 4 ? "Quatre contenants au maximum." : "";
 }
 export function kitFields(kit) {
   const slots = new Set(kit.map(({ id }) => slot(product(id))));
@@ -53,6 +52,14 @@ function volumes(bag) {
 export const waterCapacity = (bag) => volumes(bag).reduce((a, b) => a + b, 0);
 export const quantity = (bag, food) =>
   food.id ? (bag.kit?.find((row) => row.id === food.id)?.qty ?? 0) : (bag[food.key] ?? 0);
+
+export function raceNameIssue(name, runners = []) {
+  if (!name) return "Choisis un pseudo pour participer.";
+  if (!/^[\p{L}\p{M}\p{N} ._’-]{1,24}$/u.test(name))
+    return "Choisis un pseudo de 1 à 24 lettres ou chiffres.";
+  if (runners.some((r) => r.name.toLowerCase() === name.toLowerCase())) return "Ce pseudo est déjà pris.";
+  return "";
+}
 
 // Official distances in metres on the frozen terrain profiles. The server
 // selects the course and checkpoints, never the individual runner.

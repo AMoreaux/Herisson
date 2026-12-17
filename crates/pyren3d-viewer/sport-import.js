@@ -30,9 +30,10 @@ const labels = { coros: "COROS", strava: "Strava" };
 const metrics = ["climb", "descent", "endurance"];
 
 export function athleteAlias(uid, storage) {
+  if (!uid) return "";
   try {
     const { alias } = JSON.parse((storage ?? localStorage).getItem("pyrenees3d.avatar.v1." + uid));
-    return typeof alias === "string" ? alias.trim().slice(0, 24) : "";
+    return typeof alias === "string" ? alias.trim().normalize("NFC") : "";
   } catch {
     return "";
   }
@@ -74,20 +75,6 @@ async function athlete(uid, signal) {
   return { sources, unavailable };
 }
 
-export function eligibilityMarkup(real) {
-  return `<fieldset class="an-gate" data-ability ${real ? "" : "hidden disabled"}>
-    <h3 data-lock>Fiche Athlète</h3>
-    <p data-result aria-live="polite"></p>
-    <div data-ratings role="group" hidden>
-      <span>Montée<b></b></span><span>Descente<b></b></span><span>Endurance<b></b></span>
-    </div>
-    <label class="an-check" hidden><input type="checkbox" name="consent" required disabled>
-      <span>J’autorise l’analyse de mes sorties des 90 derniers jours. Mes notes privées sont conservées 15 min, puis jusqu’à mon arrivée ou la fin de la course si je participe.</span></label>
-    <a href="#athlete">Gérer ma fiche Athlète</a>
-    <button data-retry type="button" hidden>Réessayer</button>
-  </fieldset>`;
-}
-
 async function qualify(provider, signal) {
   const response = await fetch("/api/aneto", {
     method: "POST",
@@ -119,123 +106,60 @@ export async function resolveAthlete(sources, signal, read = qualify) {
   return { message: messages.join(" ") };
 }
 
-// One controller per form, including invitations and rematches. Credentials
-// never leave this form or survive a change of account, consent or race mode.
-export function bindAthlete(form, signal) {
-  const box = form.querySelector("[data-ability]");
-  if (!box) return;
-  const consent = form.elements.consent;
-  const submit = form.querySelector(".hm-primary");
-  const title = box.querySelector("[data-lock]");
-  const message = box.querySelector("[data-result]");
-  const ratings = box.querySelector("[data-ratings]");
-  const link = box.querySelector("a");
-  const retry = box.querySelector("[data-retry]");
+// Request a single-use ticket only when the runner confirms this entry.
+export function confirmRealEntry(form, signal, join) {
+  if (signal.aborted || form.querySelector("[data-real-entry]")) return;
   const uid = accountId();
-  let active,
-    sources = [],
-    grant,
-    timer;
-  function reset() {
-    active?.abort();
-    active = new AbortController();
-    clearTimeout(timer);
-    grant = null;
-    ratings.hidden = true;
-    ratings.removeAttribute("aria-label");
-    ratings.querySelectorAll("b").forEach((value) => (value.textContent = ""));
-    retry.hidden = true;
-    submit.disabled = !box.disabled;
-    return AbortSignal.any([signal, active.signal]);
-  }
-  const fresh = (stop) => !stop.aborted && form.isConnected && uid === accountId();
-  function ready() {
-    title.textContent = "Fiche Athlète · " + sources.map((s) => labels[s]).join(" et ");
-    message.textContent = "Trois sorties avec montée, descente et endurance mesurables sont nécessaires.";
-  }
-  async function load() {
-    box.hidden = box.disabled = form.elements.mode?.value === "strategie";
-    const stop = reset();
-    consent.checked = false;
-    consent.disabled = consent.parentElement.hidden = true;
-    sources = [];
-    if (box.disabled) return;
-    title.textContent = "Fiche Athlète";
-    message.textContent = "Chargement des connexions…";
-    link.textContent = "Gérer ma fiche Athlète";
-    try {
-      const profile = await athlete(uid, stop);
-      if (!fresh(stop)) return;
-      sources = profile.sources;
-      if (!sources.length) {
-        if (profile.unavailable) throw new Error();
-        title.textContent = "Relie tes activités";
-        message.textContent = "Connecte Strava ou COROS dans ta fiche Athlète pour courir en mode Réaliste.";
-        link.textContent = "Connecter mes activités";
-        return;
-      }
-      ready();
-      consent.disabled = consent.parentElement.hidden = false;
-    } catch {
-      if (!fresh(stop)) return;
-      message.textContent = "Connexions sportives indisponibles. Réessaie dans un instant.";
-      retry.hidden = false;
-    }
-  }
-  async function prepare() {
-    const stop = reset();
-    ready();
-    if (!consent.checked || box.disabled) return;
-    message.textContent = "Calcul des aptitudes de course…";
-    try {
-      const result = await resolveAthlete(sources, stop);
-      if (!fresh(stop)) return;
-      if (!result.data) {
-        message.textContent = result.message;
-        retry.hidden = false;
-        return;
-      }
-      const { source, data } = result;
-      title.textContent = "Prêt pour la course · " + labels[source];
-      message.textContent =
-        data.count +
-        " sorties · " +
-        (data.scores.vo2 ? "VO₂max " + data.scores.vo2 : "Base aérobie commune") +
-        " · Technique 50/100";
-      ratings.querySelectorAll("b").forEach((value, i) => {
-        value.textContent = skillScore(data.scores[metrics[i]]) + "/100";
-      });
-      ratings.setAttribute("aria-label", requirement(data));
-      ratings.hidden = false;
-      grant = data.ticket;
-      submit.disabled = false;
-      timer = setTimeout(() => {
-        if (!fresh(stop)) return;
-        grant = null;
-        message.textContent = "Tes aptitudes seront actualisées à l’inscription.";
-      }, data.ttl);
-    } catch {
-      if (!fresh(stop)) return;
-      retry.hidden = false;
-      message.textContent = "Lecture interrompue. Réessaie.";
-    }
-  }
-  form.addEventListener("input", (e) => {
-    if (e.target.name === "mode") load();
-    if (e.target === consent) prepare();
-  });
-  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
-  retry.onclick = () => (consent.checked ? prepare() : load());
-  load();
-  return {
-    async ticket() {
-      if (!consent.checked || box.disabled || submit.disabled) return;
-      if (!grant) await prepare();
-      if (fresh(signal) && consent.checked && !box.disabled) return grant;
-    },
-    consumed() {
-      clearTimeout(timer);
-      grant = null;
-    },
+  const dialog = document.createElement("dialog");
+  dialog.className = "an-pair";
+  dialog.dataset.realEntry = "";
+  dialog.setAttribute("aria-labelledby", "real-entry-title");
+  dialog.innerHTML = `<h2 id="real-entry-title">Rejoindre en mode Réaliste</h2>
+    <p>Pour calculer tes aptitudes, le jeu analyse tes sorties Strava ou COROS des 90 derniers jours. Tes notes privées sont conservées 15 min, puis jusqu’à ton arrivée ou la fin de la course si tu participes.</p>
+    <p data-result aria-live="polite" hidden></p>
+    <a href="#athlete" hidden>Connecter mes activités</a>
+    <button type="button" class="hm-primary">Autoriser et rejoindre</button>
+    <button type="button" class="an-link" autofocus>Annuler</button>`;
+  form.append(dialog);
+  const allow = dialog.querySelector(".hm-primary");
+  const message = dialog.querySelector("[data-result]");
+  const link = dialog.querySelector("a");
+  const controller = new AbortController();
+  const stop = AbortSignal.any([signal, controller.signal]);
+  const current = () => !stop.aborted && dialog.open && dialog.isConnected && uid === accountId();
+  dialog.onclose = () => {
+    controller.abort();
+    dialog.remove();
   };
+  dialog.querySelector(".an-link").onclick = () => dialog.close();
+  signal.addEventListener("abort", () => dialog.close(), { once: true, signal: controller.signal });
+  allow.onclick = async () => {
+    if (!current() || allow.disabled) return;
+    allow.disabled = true;
+    message.hidden = false;
+    message.textContent = "Vérification de tes sorties…";
+    try {
+      const { sources, unavailable } = await athlete(uid, stop);
+      if (!current()) return;
+      if (!sources.length) {
+        if (unavailable) throw new Error();
+        message.textContent = "Relie Strava ou COROS pour participer.";
+        link.hidden = false;
+        allow.hidden = true;
+        return;
+      }
+      const result = await resolveAthlete(sources, stop);
+      if (!current()) return;
+      if (result.data) {
+        dialog.close();
+        return join(result.data.ticket);
+      }
+      message.textContent = result.message;
+    } catch {
+      if (!current()) return;
+      message.textContent = "Connexions sportives indisponibles. Réessaie dans un instant.";
+    }
+    allow.disabled = false;
+  };
+  dialog.showModal();
 }

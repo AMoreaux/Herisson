@@ -3,15 +3,14 @@ import assert from "node:assert/strict";
 import {
   athleteAlias,
   athleteSources,
-  eligibilityMarkup,
+  confirmRealEntry,
   requirement,
   resolveAthlete,
 } from "./sport-import.js";
-test("no numeric athletic fields or one-off import in a race entry", () => {
-  const html = eligibilityMarkup(true);
-  assert.doesNotMatch(html, /type="number"|data-provider|data-import|data-check|Vérifier (Strava|COROS)/);
-  assert.match(html, /name="consent" required disabled/);
-  assert.match(eligibilityMarkup(false), /hidden disabled/);
+test("a closed registration or an existing confirmation cannot start another analysis", () => {
+  const neverJoin = () => assert.fail("unexpected race entry");
+  confirmRealEntry(null, AbortSignal.abort(), neverJoin);
+  confirmRealEntry({ querySelector: () => ({}) }, new AbortController().signal, neverJoin);
 });
 test("eligibility explains missing data without inventing counts", () => {
   assert.match(requirement({ linked: false }), /Athlète/);
@@ -36,6 +35,8 @@ test("only the current athlete supplies a nickname and a live synchronization pr
   const storage = { getItem: (key) => (key === "pyrenees3d.avatar.v1.a" ? '{"alias":"Ana"}' : null) };
   assert.equal(athleteAlias("a", storage), "Ana");
   assert.equal(athleteAlias("b", storage), "");
+  assert.equal(athleteAlias("a", { getItem: () => JSON.stringify({ alias: "  Mae\u0308l  " }) }), "Maël");
+  assert.equal(athleteAlias(null, { getItem: () => '{"alias":"Autre"}' }), "");
   const statuses = {
     coros: { link: "first", lastRead: "2026-01-03" },
     strava: { link: "second", lastRead: "2026-01-02" },

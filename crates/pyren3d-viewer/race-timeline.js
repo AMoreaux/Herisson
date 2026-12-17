@@ -12,7 +12,6 @@ import {
   kitIssue,
   equipment,
   packed,
-  inventory,
   gearKey,
 } from "./race-catalog.js";
 import { distances } from "./course-map.js";
@@ -104,10 +103,33 @@ const shapes = {
 const shape = (kind) => foods[kind]?.icon ?? (kind.startsWith("insulated") ? "jacket" : gearKey(kind));
 const symbol = (kind) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${shapes[shape(kind)]}"/></svg>`;
-const pinRow = (kind) =>
-  ({ drink: 88, eat: 70, bar: 52, puree: 34, poles: 16, jacket: 34, fleece: 52, lamp: 70, gloves: 88 })[
-    shape(kind)
-  ];
+
+// Each run of colliding markers shares a centre. Leave room at the ends
+// for the full button, without changing any of the underlying distances.
+const minMarkerStep = 26;
+export function markerPositions(metres, length, width) {
+  const markerStep = Math.min(28, width / metres.length);
+  const groups = [];
+  for (const m of metres) {
+    let group = { center: (m / length) * width, count: 1 };
+    while (groups.length) {
+      const prev = groups.at(-1);
+      const count = prev.count + group.count;
+      if (group.center - prev.center >= (count * markerStep) / 2) break;
+      groups.pop();
+      group = { center: (prev.center * prev.count + group.center * group.count) / count, count };
+    }
+    groups.push(group);
+  }
+  let edge = 0;
+  let remaining = metres.length;
+  return groups.flatMap(({ center, count }) => {
+    const start = Math.max(edge, Math.min(center - (count * markerStep) / 2, width - remaining * markerStep));
+    edge = start + count * markerStep;
+    remaining -= count;
+    return Array.from({ length: count }, (_, i) => start + (i + 0.5) * markerStep);
+  });
+}
 
 // Reserve stock for all existing markers, including those after the selected point.
 export function actionsAt(events, cursor, kit, course) {
@@ -146,10 +168,11 @@ export function mountTimeline(form, race, route, saved, board) {
     selected = 0,
     editing;
   const station = q("[data-station]");
-  const mobileReview = q("[data-review]");
+  const review = q("[data-review]");
   let zoom = 1;
   area.innerHTML = `
     <div class="tl-head"><b>Profil de course</b>
+      <button type="button" class="tl-review" data-course-overview>Parcours et météo</button>
       <button type="button" data-zoom="-1" aria-label="Dézoomer" disabled>−</button>
       <span data-scale>×1</span><button type="button" data-zoom="1" aria-label="Zoomer">+</button>
     </div>
@@ -163,7 +186,7 @@ export function mountTimeline(form, race, route, saved, board) {
       </svg>
       <span data-bands></span><span data-range-preview hidden></span>
       <span class="tl-markers"><button type="button" class="tl-aid" data-ravito style="left:${pct(course.aid)}" aria-label="Configurer le ravito">R</button>
-      <span data-pins></span></span><span class="tl-needle"></span>
+      <svg class="tl-links" aria-hidden="true"></svg><span data-pins></span></span><span class="tl-needle"></span>
       <span class="tl-guide" hidden></span>
       <input type="range" min="0" max="${course.m - 1}" step="1" value="0" aria-label="Position sur le profil en mètres, Entrée pour les actions" aria-haspopup="dialog" data-cursor>
     </div>
@@ -188,24 +211,18 @@ export function mountTimeline(form, race, route, saved, board) {
       <button type="button" data-tab="edit" aria-pressed="true">Stratégie</button>
       <button type="button" data-tab="log" aria-pressed="false">Feuille de route</button>
     </nav>
+    <div class="tl-columns">
     <div class="tl-editor">
     <div class="tl-cut-tools">
-      <b data-sector-count></b>
+      <h3>Secteurs</h3>
       <button type="button" data-undo-cut title="Annuler la dernière modification des secteurs">Annuler</button>
       <button type="button" data-default-cuts>Découpage suggéré</button>
     </div>
-    <div class="tl-cut-options">
-      <details><summary>Saisir les limites</summary>
-      <div class="tl-coordinates"><label>Début (km)<input data-from inputmode="decimal" placeholder="0"></label>
-      <label>Fin (km)<input data-to inputmode="decimal" placeholder="${(course.m / 1000).toLocaleString("fr-FR")}"></label>
-      <button type="button" data-enter-cut>Créer</button></div></details>
-    </div>
     <div class="tl-sectors" role="group" aria-label="Réglages par secteur"></div>
-    <details class="tl-stock"><summary>Prises programmées <span data-count></span></summary><div data-stock></div></details>
     </div>
     <div class="tl-sheet">
     <h3>Feuille de route</h3>
-    <ol class="tl-log" aria-label="Feuille de route"></ol></div>
+    <ol class="tl-log" aria-label="Feuille de route"></ol></div></div>
     <p data-issue role="alert"></p>`;
   const slider = q("[data-cursor]");
   const settings = q(".tl-sectors");
@@ -342,7 +359,6 @@ export function mountTimeline(form, race, route, saved, board) {
     bands = [...area.querySelectorAll("[data-bands] i")];
     q("[data-undo-cut]").disabled = !history.length;
     q("[data-default-cuts]").disabled = isDefault();
-    q("[data-sector-count]").textContent = sectors.length + " / " + MAX_SECTORS + " secteurs";
     hint();
   }
   function hint(message) {
@@ -399,9 +415,12 @@ export function mountTimeline(form, race, route, saved, board) {
   pan.oninput = () => {
     scroll.scrollLeft = (+pan.value / 1000) * (track.clientWidth - scroll.clientWidth);
   };
-  scroll.onscroll = () => {
-    if (zoom > 1) pan.value = (1000 * scroll.scrollLeft) / (track.clientWidth - scroll.clientWidth);
-  };
+  scroll.onscroll = syncPan;
+  function syncPan() {
+    const overflow = track.clientWidth - scroll.clientWidth;
+    pan.hidden = overflow <= 0;
+    if (!pan.hidden) pan.value = (1000 * scroll.scrollLeft) / overflow;
+  }
   function center() {
     scroll.scrollLeft = (cursor / course.m) * track.clientWidth - scroll.clientWidth / 2;
   }
@@ -442,9 +461,17 @@ export function mountTimeline(form, race, route, saved, board) {
       ({ kind, label, issue, detail }) =>
         `<button type="button" data-add="${kind}" data-type="${shape(kind)}" ${issue ? "disabled" : ""}>${symbol(kind)}<span>${label}</span><small>${detail}</small></button>`,
     );
-    const list = options.join("") || "<p>Toutes les actions disponibles sont déjà prévues ici.</p>";
+    const list =
+      options.join("") ||
+      (planned.length
+        ? "<p>Toutes les actions disponibles sont déjà prévues ici.</p>"
+        : "<p>Aucune action disponible avec ce sac. Tu peux t’arrêter au ravito.</p>");
     q("[data-adds]").innerHTML =
-      cursor === course.aid ? `<details><summary>Ajouter une action du sac</summary>${list}</details>` : list;
+      cursor === course.aid
+        ? options.length
+          ? `<details><summary>Ajouter une action du sac</summary>${list}</details>`
+          : ""
+        : list;
   }
   function openMenu(m, bringIntoView = false) {
     hideTip();
@@ -509,31 +536,17 @@ export function mountTimeline(form, race, route, saved, board) {
     for (const key of Object.keys(equipment)) b[key] = !!f[key]?.checked;
     return b;
   }
-  function validate() {
-    const issue = scheduleIssue(events, bag(), course);
+  function validate(kit = bag()) {
+    const issue = scheduleIssue(events, kit, course);
+    if (menu.open && cursor === course.aid) q("[data-menu-error]").textContent = issue;
     q("[data-issue]").textContent = issue;
     submit.disabled = !!issue || !!editing;
     return !submit.disabled;
   }
-  function summary() {
+  function refreshStation() {
     const kit = bag();
-    const { counts, water, capacity, issue } = inventory(events, kit, course);
-    const [before, after] = water;
-    const row = (name, n, total) =>
-      `<div><span>${name}</span><b>${n} / ${total}${name.startsWith("Eau") ? " ml" : ""}</b><i style="--amount:${(100 * n) / (total || 1)}%"></i></div>`;
-    const items = Object.entries(foods).filter(([, food]) => quantity(kit, food));
-    const gear = Object.entries(equipment)
-      .filter(([k]) => kit[k])
-      .map(([, g]) => g.label)
-      .join(" · ");
-    q("[data-count]").textContent = events.filter((e) => e.kind === "drink" || foods[e.kind]).length;
-    q("[data-stock]").innerHTML = `${
-      issue
-        ? `<p>${issue}</p>`
-        : `<div class="tl-budget">${kit.refill ? row("Eau avant", before, capacity) + row("Eau après", after, capacity) : row("Eau", before + after, capacity)}
-    ${items.map(([k, food]) => row(food.label, counts[k] ?? 0, quantity(kit, food))).join("")}</div>`
-    }
-    ${gear ? `<small>${gear}</small>` : ""}`;
+    f.refill.parentElement.hidden = !kit.flasks;
+    if (!kit.flasks) f.refill.checked = kit.refill = false;
     const extras = [
       f.refill.checked && "Plein d’eau",
       f.cup.checked && "Boire sur place",
@@ -547,27 +560,42 @@ export function mountTimeline(form, race, route, saved, board) {
       "aria-label",
       "Ravito · " + km(course.aid) + " · " + services + " · " + stop.textContent,
     );
-    if (menu.open && cursor === course.aid) q("[data-menu-error]").textContent = issue;
-
-    validate();
+    validate(kit);
+  }
+  function positionPins() {
+    const width = graph.clientWidth;
+    if (!width || drag) return;
+    const markers = [...q("[data-pins]").children].map((button, i) => ({ button, m: events[i].m }));
+    markers.push({ button: q(".tl-aid"), m: course.aid });
+    markers.sort(byDistance);
+    const positions = markerPositions(
+      markers.map(({ m }) => m),
+      course.m,
+      width,
+    );
+    const links = [];
+    markers.forEach(({ button, m }, i) => {
+      button.style.left = positions[i] + "px";
+      const anchor = (width * m) / course.m;
+      if (Math.abs(anchor - positions[i]) > 1) links.push(`<path d="M${anchor} 0 L${positions[i]} 13"/>`);
+    });
+    q(".tl-links").innerHTML = links.join("");
+    syncPan();
+  }
+  new ResizeObserver(positionPins).observe(scroll);
+  function sizeTrack() {
+    const minimum = (events.length + 1) * minMarkerStep;
+    track.style.width = `max(${zoom * 100}%, ${zoom * minimum}px)`;
   }
   function pins() {
-    // Place neighbouring actions on distinct rows before falling back to zoom.
-    const width = track.clientWidth || 320;
-    const occupied = new Map([[16, (course.aid * width) / course.m]]);
-    const placeRow = (e) => {
-      const x = Math.max(12, Math.min(width - 12, (e.m * width) / course.m));
-      const rows = [...new Set([pinRow(e.kind), 88, 70, 52, 34, 16])];
-      const row = rows.find((y) => Math.abs(x - (occupied.get(y) ?? -Infinity)) >= 25) ?? rows[0];
-      occupied.set(row, x);
-      return row;
-    };
+    sizeTrack();
     q("[data-pins]").innerHTML = events
       .map(
         (e, i) =>
-          `<button type="button" data-pin="${i}" data-type="${shape(e.kind)}" aria-label="${actions[e.kind]} à ${km(e.m)}" style="left:clamp(12px,${pct(e.m)},100% - 12px);top:${placeRow(e)}%">${symbol(e.kind)}</button>`,
+          `<button type="button" data-pin="${i}" data-type="${shape(e.kind)}" aria-label="${actions[e.kind]} à ${km(e.m)}">${symbol(e.kind)}</button>`,
       )
       .join("");
+    positionPins();
     const rows = [];
     for (const [key, g] of Object.entries(equipment)) {
       const marks = events.filter((e) => gearKey(e.kind) === key);
@@ -611,7 +639,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if (editing)
       q("[data-moving] strong").textContent =
         actions[editing.kind] + " · Choisis le nouvel emplacement sur le profil.";
-    summary();
+    refreshStation();
   }
 
   function up() {
@@ -654,7 +682,7 @@ export function mountTimeline(form, race, route, saved, board) {
     center();
   }
   station.oninput = () => {
-    summary();
+    refreshStation();
     // Changing the refill can free water for an action at this same point.
     if (menu.open && cursor === course.aid) actionChoices();
   };
@@ -708,7 +736,7 @@ export function mountTimeline(form, race, route, saved, board) {
     drag.moved = true;
     if (drag.pin || editing) {
       seek(metre(e.clientX));
-      if (drag.pin) drag.pin.style.left = pct(cursor);
+      if (drag.pin) drag.pin.style.left = `clamp(12px, ${pct(cursor)}, 100% - 12px)`;
       showTip(cursor, null, e.clientY);
     } else if (drag.divider !== null) {
       const m = boundaryAt(drag.divider, e.clientX);
@@ -766,12 +794,6 @@ export function mountTimeline(form, race, route, saved, board) {
     moveBoundary(i, efforts[i].m + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 50));
     q(`[data-divider="${i}"]`).focus({ preventScroll: true });
   });
-  q(".tl-coordinates").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      q("[data-enter-cut]").click();
-    }
-  });
   area.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -805,25 +827,12 @@ export function mountTimeline(form, race, route, saved, board) {
       panels[selected].querySelector("[data-sector]").focus({ preventScroll: true });
       panels[selected].scrollIntoView({ block: "nearest" });
     }
-    if ("enterCut" in a) {
-      const read = (selector) => {
-        const text = q(selector).value.trim().replace(",", ".");
-        return /^\d+(\.\d{1,3})?$/.test(text) ? Math.round(Number(text) * 1000) : NaN;
-      };
-      const from = read("[data-from]"),
-        to = read("[data-to]");
-      if (!(from >= 0 && to >= 0 && Math.max(from, to) <= course.m))
-        return hint("Indique deux distances entre 0 et " + km(course.m) + ".");
-      createSector(from, to);
-      center();
-    }
-    if ("mapReview" in a) mobileReview.click();
+    if ("mapReview" in a || "courseOverview" in a) review.click();
     if (a.tab) tab(a.tab);
     if ("zoom" in a) {
       zoom = Math.min(8, Math.max(1, zoom * 2 ** Number(a.zoom)));
-      track.style.width = zoom * 100 + "%";
-      pan.hidden = zoom === 1;
-      pins();
+      sizeTrack();
+      positionPins();
       q("[data-scale]").textContent = "×" + zoom;
       q('[data-zoom="-1"]').disabled = zoom === 1;
       q('[data-zoom="1"]').disabled = zoom === 8;
@@ -835,7 +844,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if ("closeMenu" in a) menu.close();
     if ("skip" in a) {
       for (const field of station.querySelectorAll("input")) field.checked = false;
-      summary();
+      refreshStation();
       menu.close();
     }
     if ("sector" in a) {

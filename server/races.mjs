@@ -1,6 +1,7 @@
 import { raceProfile } from "./sectors.mjs";
 import {
   validEfforts,
+  raceNameIssue,
   conditions,
   scheduleIssue,
   kitFields,
@@ -75,7 +76,7 @@ function plan(p, route = "aneto") {
     ...(p.heightCm == null ? {} : { heightCm: range(p.heightCm, 100, 230) }),
     ...(p.kit ? { kit: p.kit, insulated: p.insulated } : {}),
     finish: p.finish == null || p.finish === 0 ? 0 : range(p.finish, 30, 95),
-    flasks: range(p.flasks, 1, 4),
+    flasks: range(p.flasks, 0, 4),
     gels: range(p.gels, 0, 14),
     poles: flag(p.poles),
     jacket: flag(p.jacket),
@@ -86,6 +87,7 @@ function plan(p, route = "aneto") {
   for (const k of ["bars", "purees"]) if (p[k] !== undefined) result[k] = range(p[k], 0, 14);
   for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest"])
     if (p[k] !== undefined) result[k] = flag(p[k]);
+  if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
   check(!result.banana || course.banana, "Pas de banane à ce ravito.");
   if (p.timeline === undefined) {
@@ -131,11 +133,8 @@ function ability(body, verified) {
 function register(room, body, key, verified) {
   check(room.players.length < 10, "Les dix dossards sont attribués.");
   const name = typeof body.name === "string" && body.name.trim().normalize("NFC");
-  check(
-    name && /^[\p{L}\p{M}\p{N} ._’-]{1,24}$/u.test(name),
-    "Choisis un pseudo de 1 à 24 lettres ou chiffres.",
-  );
-  check(!room.players.some((p) => p.name.toLowerCase() === name.toLowerCase()), "Ce pseudo est déjà pris.");
+  const issue = raceNameIssue(name, room.players);
+  check(!issue, issue);
   const player = {
     evolving: room.evolving,
     route: room.route,
@@ -477,6 +476,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           body.action !== "banana" || raceProfile(room.route).course.banana,
           "Pas de banane à ce ravito.",
         );
+        if (body.action === "refill") check(me.plan.flasks, "Aucun contenant à remplir.");
         if (foods[body.action]) check(packed(me.plan, body.action), "Aliment absent du sac.");
         const value =
           body.action === "pace" ? range(body.value, 30, 95) : aidAction ? range(body.value, 0, 1) : 0;
