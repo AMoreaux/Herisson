@@ -138,6 +138,37 @@ tracé synthétique de 14 km. Elles vérifient le chrono, les réserves finales
 et le journal avec une graine sans blessure. Les autres tests couvrent les
 rechanges manuels, les consignes digestives, la veste et la reprise en pause.
 
+## Comparer le plan de départ et la course
+
+À l’arrivée, **Ton plan de départ** compare la simulation initiale aux mesures
+du moteur. Le tableau est personnel. Chaque écart vaut **réalisé moins prévu**.
+Un chrono négatif dans la colonne **Écart** indique donc une arrivée en avance.
+
+- En compétition, le serveur simule la dernière préparation enregistrée à
+  l’inscription ou avant le départ. Il utilise le profil commun en Stratégie
+  et celui du dossard en Réaliste. Un essai sans enregistrement ne change
+  rien. Le comparatif reste accessible à la reconnexion dans
+  `me.state.comparison`, hors du classement public.
+- En solo, la référence est la projection terminée au moment de lancer la
+  sortie. Les changements d’allure et les simulations en pause ne la remplacent
+  pas. Le tableau est conservé dans `analysis.comparison` du bilan sauvegardé.
+
+Les durées sont affichées en minutes et secondes ou en heures, minutes et
+secondes. Les arrêts comptent les secondes sans déplacement. Une progression
+lente reste du mouvement. Les durées d’effort limité et de déplacement sans
+éclairage peuvent se chevaucher. La prévision suit les consignes automatiques,
+sans tirage de blessure. Ces mesures ne suffisent donc pas à attribuer un
+retard à une décision précise.
+
+La charge de la pile installée et le glycogène restant se comparent en points
+de pourcentage. Les rechanges sont comptés à part. Les apports comprennent
+le volume bu, les glucides ingérés et les portions consommées. Le détail des
+gels du sac dépend des références identifiées dans le catalogue.
+
+Seules les mesures disponibles des deux côtés apparaissent. Une préparation
+sans projection complète, une sortie interrompue ou un ancien bilan sans
+référence conserve son récapitulatif habituel.
+
 ## Bilan personnel en compétition
 
 Le bilan réunit les choix du dossard et leurs conséquences observées. Le moteur

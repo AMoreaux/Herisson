@@ -176,6 +176,14 @@ impl Sortie {
         result
     }
 
+    pub fn solo_metrics(&self) -> crate::sortie::analysis::RunMetrics {
+        let solo = self.solo.as_ref();
+        self.metrics(
+            solo.map(|s| &s.history.impact),
+            solo.and_then(|s| s.battery.as_ref()),
+        )
+    }
+
     /// Forecast only. The history and remaining stock stay on the simulated copy.
     pub fn solo_forecast(&self) -> Option<Value> {
         let solo = self.solo.as_ref()?;

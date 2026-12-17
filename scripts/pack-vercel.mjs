@@ -58,6 +58,7 @@ for (const file of [
   "race-timeline.js",
   "race-preparation.js",
   "race-stream.js",
+  "race-comparison.js",
   "race-journal.js",
   "race-phone.js",
   "race-live.js",

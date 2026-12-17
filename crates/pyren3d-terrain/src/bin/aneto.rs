@@ -1014,7 +1014,8 @@ impl Runner {
             day_lit += end - start - covered;
         }
         json!({"status":"finished", "seconds":seconds, "night":night,
-            "unplanned":unplanned, "dayLit":day_lit})
+            "unplanned":unplanned, "dayLit":day_lit,
+            "metrics":self.run.metrics(Some(&self.history.impact), self.battery.as_ref())})
     }
 
     fn query(&mut self, req: Request) -> Value {
@@ -1081,6 +1082,9 @@ impl Runner {
             for (key, stock) in ["gels", "bars", "purees"].iter().zip(&fuel.stock) {
                 result[*key] = json!(stock.left);
             }
+        }
+        if status == "finished" {
+            result["metrics"] = json!(s.metrics(Some(&self.history.impact), self.battery.as_ref()));
         }
         result["impact"] = json!(self.history.impact);
         result["feed"] = Value::Array(self.actions());

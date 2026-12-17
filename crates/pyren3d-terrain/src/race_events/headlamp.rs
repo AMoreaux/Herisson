@@ -91,10 +91,18 @@ impl Headlamp {
         }
     }
 
+    pub(crate) fn charge_percent(&self) -> u32 {
+        (self.charge * 100).div_ceil(self.capacity())
+    }
+
+    pub(crate) fn spares(&self) -> u8 {
+        self.plan.spares
+    }
+
     pub fn state(&self) -> serde_json::Value {
         serde_json::json!({
             "mode": self.plan.mode,
-            "percent": (self.charge * 100).div_ceil(self.capacity()),
+            "percent": self.charge_percent(),
             "remainingS": self.charge.div_ceil(self.drain()),
             "spares": self.plan.spares,
             "swappingS": self.swapping,

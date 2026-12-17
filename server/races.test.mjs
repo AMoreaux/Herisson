@@ -573,6 +573,7 @@ test("the official Aneto briefing and worker enforce the same crossing after res
   const frame = await read();
   assert.equal(frame.me.state.status, "out");
   assert.match(frame.me.state.blocked, /crampons/);
+  assert.equal(frame.me.state.comparison, undefined);
   assert.ok(frame.me.state.m > 0 && frame.me.state.m < courses.aneto.summit);
   assert.equal(frame.rows.filter((r) => r.status === "finished").length, 3);
   const mismatch = await store.request({ op: "read", id: result.id }, "Sam");
@@ -1381,4 +1382,50 @@ test("a forecast beyond the race limit does not present 12 hours as a finish", a
   const draft = { ...forecastPlan, timeline };
   assert.deepEqual(await store.request({ op: "forecast", id, plan: draft }, "Ana"),
     { status: "limit", personal: false });
+});
+
+test("the private finish compares the last saved preparation, ignoring drafts and later commands", async t => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "race-plan-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const r = await race(t, "strategie", pathJoin(dir, "db"), "aneto", "realiste", "storm", 2);
+  await r.join(2);
+  const expected = await r.send("forecast", 2, { plan: forecastPlan });
+  await r.send("prepare", 2, { plan: forecastPlan, revision: 0, prediction: { seconds: 1 } });
+  await r.send("forecast", 2, { plan: { ...forecastPlan, rest: true } });
+  r.restart();
+  r.at(600);
+  const live = await r.send("act", 2, { action: "pace", value: 55, revision: 0 });
+  assert.equal(live.me.state.comparison, undefined);
+  r.at(601);
+  await r.send("act", 2, { action: "food-maurten-gel-100", revision: 1 });
+  r.at(43200);
+  const { me, rows } = await r.send("read", 2);
+  const { planned, actual } = me.state.comparison;
+  assert.equal(planned.seconds, expected.seconds);
+  assert.notEqual(planned.seconds, actual.seconds);
+  assert.equal(actual.seconds, me.state.time);
+  assert.equal(actual.unlitS, me.state.impact.unlitS);
+  assert.equal(actual.stoppedS, me.state.impact.stoppedS);
+  assert.equal(actual.chargePct, me.state.headlamp.percent);
+  assert.equal(planned.gels, 0);
+  assert.equal(actual.gels, 1);
+  assert.equal(actual.energyPct, me.state.energy);
+  assert.equal(actual.drunkMl, me.state.drunk);
+  assert.equal(actual.carbsG, Math.round(me.state.eaten));
+  assert.doesNotMatch(JSON.stringify(rows), /comparison|prediction|chargePct/);
+  assert.doesNotMatch(JSON.stringify(await r.send("read")), /comparison|prediction|chargePct/);
+  r.restart();
+  assert.deepEqual((await r.send("read", 2)).me.state.comparison, me.state.comparison);
+});
+
+test("an unchanged plan uses the registered athlete, not the pre-entry reference", async t => {
+  const r = await race(t, "realiste", ":memory:", "aneto", "realiste", "cold", 2);
+  const draft = await r.send("forecast", 2, { plan: forecastPlan });
+  await r.send("join", 2, { name: "Ben", plan: forecastPlan, consent: true }, { ...ability, vo2: 42 });
+  const own = await r.send("forecast", 2, { plan: forecastPlan });
+  assert.notEqual(own.seconds, draft.seconds);
+  r.at(43200);
+  const { planned, actual } = (await r.send("read", 2)).me.state.comparison;
+  assert.equal(planned.seconds, own.seconds);
+  assert.deepEqual(planned, actual);
 });

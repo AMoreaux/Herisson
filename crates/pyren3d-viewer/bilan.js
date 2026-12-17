@@ -1,3 +1,4 @@
+import { planComparison } from "./race-comparison.js";
 import { decisionReport, mountJournal, reportEvents, soloJournal } from "./race-journal.js";
 
 // The Rust view owns the dialog and its axes. Reattach after an axis change.
@@ -144,6 +145,12 @@ function enhance(chart) {
   draw();
 }
 if (root) new MutationObserver(() => {
+  const placeholder = root.querySelector("[data-plan-comparison]");
+  if (placeholder) {
+    const comparison = JSON.parse(placeholder.dataset.planComparison);
+    placeholder.removeAttribute("data-plan-comparison");
+    placeholder.innerHTML = planComparison(comparison);
+  }
   const chart = root.querySelector(".so-chart[data-series]");
   if (!chart) selection = "overview";
   else if (!chart.querySelector(".db-plot")) enhance(chart);

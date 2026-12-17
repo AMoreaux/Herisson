@@ -1,3 +1,4 @@
+import { planComparison } from "./race-comparison.js";
 import {
   actions,
   rainShell,
@@ -243,6 +244,7 @@ function finish(r, clock, phone, course) {
   }
   return `<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${avatarIcon(p.badge)}${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
  ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
+ ${planComparison(r.me?.state?.comparison)}
  ${rival ? `<h3>Ton duel avec ${esc(rival.name)}</h3><p>Jusqu’au point haut · ${delta(rival.climb)}<br>Après le point haut · ${delta(rival.descent)}</p>` : ""}
  <h3>Meilleurs secteurs</h3>${sectors
    .filter((x) => x.names.length)
