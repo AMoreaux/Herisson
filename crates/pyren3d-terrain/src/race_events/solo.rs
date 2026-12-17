@@ -1,4 +1,4 @@
-//! Optional incidents belong to a real solo outing. The simulated second,
+//! Solo outings and their isolated forecasts share the same policies. The simulated second,
 //! never the HUD refresh or wall clock, drives exposures and deadlines.
 use super::{history::History, *};
 use crate::{
@@ -51,6 +51,8 @@ pub struct Solo {
     prompt: bool,
     lamp: bool,
     dark: Option<bool>,
+    night_s: u32,
+    swap_night_s: u32,
     digest: Choice,
     weather: WeatherPolicy,
     injury: InjuryPolicy,
@@ -112,12 +114,7 @@ impl Sortie {
         seed: u32,
         location: [f64; 2],
     ) -> Result<(), &'static str> {
-        if self.solo.is_some()
-            || self.arrived
-            || self.partial
-            || self.setup.ghost
-            || self.rt.hydration.is_none()
-        {
+        if self.solo.is_some() || self.arrived || self.partial || self.rt.hydration.is_none() {
             return Err("Imprévus indisponibles pour cette sortie.");
         }
         if let Some(t) = &mut self.rt.thermal {
@@ -137,6 +134,8 @@ impl Sortie {
             prompt: false,
             lamp: false,
             dark: None,
+            night_s: 0,
+            swap_night_s: 0,
             digest: cfg.digest.unwrap_or(Choice::Slow),
             weather: WeatherPolicy {
                 clearing: Some(cfg.clearing.unwrap_or(WeatherChoice::Continue)),
@@ -175,6 +174,31 @@ impl Sortie {
         let result = solo.answer(self, action);
         self.solo = Some(solo);
         result
+    }
+
+    /// Forecast only. The history and remaining stock stay on the simulated copy.
+    pub fn solo_forecast(&self) -> Option<Value> {
+        let solo = self.solo.as_ref()?;
+        // The journal timestamps decisions. Locate them on the simulated route
+        // without changing the saved journal or the competition protocol.
+        let mut events = json!(solo.engine.journal());
+        for event in events.as_array_mut().unwrap() {
+            for key in ["weather", "digestion"] {
+                if let Some(decision) = event.get_mut(key).and_then(|e| e.get_mut("decision")) {
+                    let sample = decision["at"]
+                        .as_u64()
+                        .and_then(|at| self.samples.get(at.saturating_sub(1) as usize));
+                    if let Some(sample) = sample {
+                        decision["m"] = json!(sample.d as u32);
+                    }
+                }
+            }
+        }
+        Some(json!({
+            "night": solo.night_s, "swapNightS": solo.swap_night_s,
+            "unlitS": solo.history.impact.unlit_s,
+            "raceEvents": events,
+        }))
     }
 
     pub fn solo_snapshot(&self, finished: bool) -> Option<Value> {
@@ -376,6 +400,13 @@ impl Solo {
             }
         }
         let running = !run.arrived && !run.partial;
+        // Count the second just elapsed, before a swap or sunrise changes the lamp.
+        if self.dark == Some(true) {
+            self.night_s += 1;
+            if self.battery.as_ref().is_some_and(Headlamp::swapping) {
+                self.swap_night_s += 1;
+            }
+        }
         if let Some(battery) = &mut self.battery {
             let pause = battery.tick(&mut self.engine, now, self.lamp, running);
             if pause > 0 {
@@ -387,7 +418,16 @@ impl Solo {
             return;
         }
         let previous = self.engine.journal().len();
-        let pause = self.engine.injury(now, step, self.injury);
+        // A forecast from a pause must finish any known injury, without
+        // drawing a new one from the live runner's seed.
+        let pause = if !run.setup.ghost
+            || self.engine.active_id(Kind::Fall).is_some()
+            || self.engine.active_id(Kind::Blister).is_some()
+        {
+            self.engine.injury(now, step, self.injury)
+        } else {
+            0
+        };
         if pause > 0 {
             let id = self
                 .engine

@@ -377,10 +377,29 @@ impl App {
                 "extrapolated":selected.time.altitude_extrapolated || selected.time.out_of_domain
             }));
         }
+        let incidents = v
+            .get("incidents")
+            .filter(|s| !s.is_null())
+            .cloned()
+            .map(SoloSettings::try_from)
+            .transpose()?;
         if action == "forecast" {
-            let duration = route.time.seconds / 3600.;
             let profile = course_profile(v).ok_or("Complétez votre profil.")?;
             let (bag, gear) = read_pack(v)?;
+            // The catalogue time may still reflect the saved pack. Match launch's
+            // reference duration for food without writing the draft to storage.
+            let mut selected = route.clone();
+            if incidents.is_some() && bag.carbs_g() > 0. {
+                let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
+                let conditions = self.weather.resolved.map(|r| (r.values, r.source));
+                route_estimator_with_kit(
+                    &net.graph,
+                    crate::profil::active_profile(),
+                    conditions,
+                    Some((bag.clone(), gear.clone())),
+                )(&mut selected);
+            }
+            let duration = selected.time.seconds / 3600.;
             let (_, _, path) = self
                 .discover_profile_at(index)
                 .ok_or("Relief en cours de chargement.")?;
@@ -400,13 +419,22 @@ impl App {
                 ),
                 ..Setup::default()
             };
-            self.discover.forecast = Some(GhostRun::with_refuges(
+            let mut plan = GhostRun::with_refuges(
                 rt,
                 path,
                 setup,
                 self.refuge_sites(),
                 crate::sac::au_refuge().articles,
-            ));
+            );
+            if let Some(settings) = incidents {
+                let projection = &self.layout.projection;
+                plan.sortie.enable_solo(
+                    settings,
+                    0,
+                    [projection.center_lat_deg, projection.center_lon_deg],
+                )?;
+            }
+            self.discover.forecast = Some(plan);
             return self.forecast_step(None);
         }
         if action != "launch" {
@@ -422,12 +450,6 @@ impl App {
         if self.discover_route_start(index).is_none() || self.discover_profile_at(index).is_none() {
             return Err("Le relief est encore en chargement.");
         }
-        let incidents = v
-            .get("incidents")
-            .filter(|s| !s.is_null())
-            .cloned()
-            .map(SoloSettings::try_from)
-            .transpose()?;
         let speed = v["speed"].as_f64().unwrap_or(10.);
         let net = self.discover.net.as_ref().ok_or("Réseau indisponible.")?;
         crate::sac::pack_course(bag, gear);
@@ -535,12 +557,15 @@ impl App {
         let mean_hr = a.hr_rest + mean * (a.hr_max - a.hr_rest);
         let preparation = from.is_none().then(|| {
             let projection = &self.layout.projection;
-            let night = pyren3d_terrain::trail_mode::daylight::night_seconds(
-                s.setup.start_unix_s,
-                s.clock_s,
-                projection.center_lat_deg,
-                projection.center_lon_deg,
-            );
+            let mut summary = s.solo_forecast().unwrap_or_else(|| {
+                let night = pyren3d_terrain::trail_mode::daylight::night_seconds(
+                    s.setup.start_unix_s,
+                    s.clock_s,
+                    projection.center_lat_deg,
+                    projection.center_lon_deg,
+                );
+                json!({"night":night})
+            });
             // Sample the same weather as the ghost at its actual altitude each minute.
             let (mut wet, mut wind, mut cold, mut heat) = (false, false, false, false);
             for (i, sample) in s.samples.iter().enumerate().step_by(60) {
@@ -556,7 +581,12 @@ impl App {
                 }
             }
             let steep = s.samples.iter().any(|q| q.moving && q.slope <= -0.08);
-            json!({"night":night, "steep":steep, "wet":wet, "wind":wind, "cold":cold, "heat":heat})
+            summary["steep"] = json!(steep);
+            summary["wet"] = json!(wet);
+            summary["wind"] = json!(wind);
+            summary["cold"] = json!(cold);
+            summary["heat"] = json!(heat);
+            summary
         });
         let reply = json!({"preparation":preparation,"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
             "distance":s.cursor_d, "plan":s.setup.plan_g_h,

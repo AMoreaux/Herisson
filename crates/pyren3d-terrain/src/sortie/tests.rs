@@ -1630,3 +1630,163 @@ fn solo_layer_automation_respects_rain_and_clearing_decisions() {
     assert!(!run.rt.thermal.as_ref().unwrap().layers[1].worn);
     assert_eq!(run.incident_stop(), Some(30));
 }
+
+#[test]
+fn solo_forecast_matches_autoplay_by_day_at_dawn_and_at_night() {
+    use serde_json::json;
+    let route = line(14000., 0.);
+    let mut runner = rt(&Sac::default());
+    runner.control.set_intensity(75);
+    for rain in [false, true] {
+        for hours_before_ten in [0., 3.5, 9.] {
+            let mut setup = setup(Gestion::Auto, None);
+            setup.start_unix_s -= hours_before_ten * 3600.;
+            if rain {
+                setup.weather = scenario(ScenarioId::Pluie);
+            }
+            // No lamp, then the three beams of the same pack.
+            for beam in [None, Some(0), Some(1), Some(2)] {
+                let light = beam.map(|mode| {
+                    json!({"hours":[12,4,1],"mode":mode,
+                    "auto":true,"spares":1,"grams":126})
+                });
+                let cfg = json!({"mode":"realiste","rain":"slow","light":light});
+                let mut live = Sortie::new(runner.clone(), Some(route.clone()), setup.clone());
+                live.enable_solo(cfg.clone().try_into().unwrap(), 42, [42.6, 0.6])
+                    .unwrap();
+                let mut plan = GhostRun::new(runner.clone(), route.clone(), setup.clone());
+                plan.sortie
+                    .enable_solo(cfg.try_into().unwrap(), 0, [42.6, 0.6])
+                    .unwrap();
+                while !plan.run(128) {}
+                assert_eq!(live.clock_s, 0);
+                if beam.is_some() {
+                    assert_eq!(live.solo_snapshot(false).unwrap()["headlamp"]["spares"], 1);
+                }
+                autoplay(&mut live, 50., 60., false, 20000);
+                assert!(live.arrived && plan.sortie.arrived);
+                assert_eq!(plan.sortie.clock_s, live.clock_s);
+                assert_eq!(
+                    plan.sortie.samples.last().unwrap().glycogen_frac,
+                    live.samples.last().unwrap().glycogen_frac
+                );
+                assert_eq!(plan.sortie.solo_snapshot(true), live.solo_snapshot(true));
+                let forecast = plan.sortie.solo_forecast().unwrap();
+                let night = forecast["night"].as_u64().unwrap() as u32;
+                match hours_before_ten {
+                    0. => assert_eq!(night, 0),
+                    3.5 => assert!(night > 0 && night < live.clock_s),
+                    _ => assert_eq!(night, live.clock_s),
+                }
+                if rain {
+                    let decision = &forecast["raceEvents"][0]["weather"]["decision"];
+                    assert_eq!(decision["choice"], "slow");
+                    assert_eq!(decision["at"], 121);
+                    assert_eq!(decision["m"], live.samples[120].d as u32);
+                }
+                if beam == Some(2) && hours_before_ten == 9. {
+                    assert_eq!(forecast["swapNightS"], 30);
+                    assert_eq!(forecast["unlitS"], 0);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn solo_forecast_applies_digestive_and_shell_instructions() {
+    use serde_json::json;
+    let kit = sac(
+        vec![gels(4)],
+        vec![flasks(1)],
+        vec![couche("Veste", TypeCouche::Veste, false, true)],
+    );
+    let mut setup = setup(Gestion::Ask, Some(50.));
+    setup.weather = scenario(ScenarioId::Pluie);
+    let mut plan = GhostRun::new(rt(&kit), line(5000., 0.), setup);
+    plan.sortie
+        .enable_solo(
+            json!({"mode":"realiste","rain":"jacket","digest":"rest"})
+                .try_into()
+                .unwrap(),
+            0,
+            [42.6, 0.6],
+        )
+        .unwrap();
+    plan.sortie.rt.nutrition.gut_load = 0.8;
+    plan.run(500);
+    let report = plan.sortie.solo_snapshot(true).unwrap();
+    let events = report["raceEvents"].as_array().unwrap();
+    assert!(events
+        .iter()
+        .any(|e| e["weather"]["decision"]["choice"] == "jacket"));
+    assert!(events
+        .iter()
+        .any(|e| e["digestion"]["decision"]["choice"] == "rest"));
+    assert!(report["impact"]["stoppedS"].as_u64().unwrap() >= 330);
+}
+
+#[test]
+fn solo_forecast_does_not_spend_manual_spares_or_assume_a_missing_lamp() {
+    use serde_json::json;
+    let mut setup = setup(Gestion::Auto, None);
+    setup.start_unix_s -= 9. * 3600.;
+    let mut runner = rt(&Sac::default());
+    runner.control.set_intensity(85);
+    let project = |light| {
+        let mut plan = GhostRun::new(runner.clone(), line(20000., 0.), setup.clone());
+        plan.sortie
+            .enable_solo(
+                json!({"mode":"aventure","light":light}).try_into().unwrap(),
+                0,
+                [42.6, 0.6],
+            )
+            .unwrap();
+        plan.run(3900);
+        plan.sortie
+    };
+    let manual = project(json!({"hours":[12,4,1],"mode":2,"auto":false,"spares":1,"grams":126}));
+    let dark = project(json!(null));
+    assert_eq!(manual.solo_forecast().unwrap()["unlitS"], 300);
+    assert_eq!(manual.solo_snapshot(true).unwrap()["headlamp"]["spares"], 1);
+    assert_eq!(dark.solo_forecast().unwrap()["unlitS"], 3900);
+    assert!(dark.cursor_d < manual.cursor_d);
+    assert!(manual.samples[3600..]
+        .iter()
+        .all(|q| q.speed_mps <= 1.500001));
+}
+
+#[test]
+fn solo_forecast_from_pause_excludes_future_falls_but_keeps_an_existing_injury() {
+    use serde_json::json;
+    let mut run = solo_run();
+    run.clock_s = 3999;
+    run.enable_solo(
+        json!({"mode":"realiste"}).try_into().unwrap(),
+        614323,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.pause();
+    let mut future = GhostRun::from_pause(&run, 2).unwrap().sortie;
+    run.resume(false);
+    for s in [&mut run, &mut future] {
+        s.set_auto(false, 1.);
+        s.step(Motion::Manual(ManualInput {
+            pos: [1., 0., 1500.],
+            moved_m: 2.,
+            slope: -0.15,
+            difficulty: Some(Difficulty::T1),
+            surface: Surface::Normal,
+            boost: false,
+        }));
+    }
+    assert!(future.solo_limit().is_none());
+    assert_eq!(run.solo_limit().unwrap().0, 60);
+    run.set_auto(true, 1.);
+    run.pause();
+    let mut after = GhostRun::from_pause(&run, 2).unwrap();
+    after.run(125);
+    assert_eq!(after.sortie.solo_limit().unwrap().0, 42);
+    assert_eq!(run.solo_limit().unwrap().0, 60);
+}

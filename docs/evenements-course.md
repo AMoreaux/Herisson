@@ -99,7 +99,7 @@ Les consignes, le niveau de risque et le matériel restent fixés pour la sortie
   crépuscule et s’éteint à l’aube selon l’heure simulée et la position
   du massif. **Imprévus et frontale** permet aussi de régler le mode,
   d’allumer, d’éteindre ou de remplacer les piles. Sans éclairage de nuit,
-  le coureur marche. La prévision d’avant-course ne simule pas ces incidents.
+  le coureur marche.
 
 Le journal rassemble les actions habituelles et les épisodes. Le bilan
 conserve les choix et les compteurs dans le champ facultatif `incidents`
@@ -107,6 +107,36 @@ de `StoredBilan`. Une sauvegarde intermédiaire marque les épisodes en cours
 comme interrompus dans la copie, sans les fermer dans le moteur. Le bouton
 **Voir sur le profil** sélectionne la première mesure disponible à partir de
 l’heure de l’événement. Les anciennes sorties restent lisibles.
+
+### Prévision avant le départ en solo
+
+Avec un profil et un tracé, **Départ** simule une copie de la sortie. Changer
+la frontale, les rechanges ou les consignes relance le calcul. Le sac enregistré
+et le journal de la sortie restent intacts. Les imprévus désactivés conservent
+la projection classique.
+
+Avec les imprévus actifs, le moteur simule la charge portée, la lumière du
+massif, les changements d’allure, les arrêts, la météo et la digestion. Le
+**Déroulé simulé** situe les alertes de batterie et les réponses automatiques
+à l’heure et à la distance où elles surviennent. Même avec **Me demander**,
+la prévision suppose que tu laisses les consignes s’appliquer. Elle ne tire
+aucune nouvelle blessure. Une projection lancée en pause conserve toutefois
+la blessure déjà survenue.
+
+La marge compare la nuit à couvrir avec toutes les piles du sac. Un changement
+automatique prend 30 s sur le chrono, sans consommer de charge pendant ces
+30 s. Si **Remplacer à la panne** est décoché, les rechanges restent dans le
+sac pendant la simulation. Tu peux donc avoir assez de piles et voir une
+durée de marche sans éclairage. Une projection interrompue ne donne aucune
+marge à l’arrivée.
+
+Pour reproduire les contrôles, lancer
+`cargo test -p pyren3d-terrain --lib solo_forecast`. Les 24 comparaisons
+avec la course automatique croisent trois horaires (jour, aube et nuit),
+deux météos et quatre éclairages (sans frontale et trois puissances) sur un
+tracé synthétique de 14 km. Elles vérifient le chrono, les réserves finales
+et le journal avec une graine sans blessure. Les autres tests couvrent les
+rechanges manuels, les consignes digestives, la veste et la reprise en pause.
 
 ## Bilan personnel en compétition
 

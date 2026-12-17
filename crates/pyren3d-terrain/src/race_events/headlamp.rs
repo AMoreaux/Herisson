@@ -67,6 +67,10 @@ impl Headlamp {
         self.plan.hours[0] / self.plan.hours[self.plan.mode]
     }
 
+    pub(super) fn swapping(&self) -> bool {
+        self.swapping > 0
+    }
+
     pub fn available(&self) -> bool {
         self.charge > 0 && self.swapping == 0
     }

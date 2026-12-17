@@ -152,3 +152,27 @@ test("a failed simulation can be retried without modifying the draft", async () 
   }
   assert.deepEqual(statuses, ["pending", "error", "pending", "finished"]);
 });
+
+test("solo counts the battery change in the finish time but not in power demand", () => {
+  const projection = { arrived: true, preparation: { night: 7220, swapNightS: 30 } };
+  const light = { hours: [12, 4, 1], mode: 2, spares: 1, auto: true };
+  const preview = soloPreview(projection, { light }, [], 65, 1);
+  assert.equal(lightMargin(preview), 10);
+  assert.doesNotMatch(advice(preview).join(" "), /manque/);
+});
+
+test("manual spares do not conceal projected walking in the dark", () => {
+  const projection = { arrived: true, preparation: { night: 4200, unlitS: 600 } };
+  const light = { hours: [12, 4, 1], mode: 2, spares: 1, auto: false };
+  const tips = advice(soloPreview(projection, { light }, [], 65, 1)).join(" ");
+  assert.match(tips, /10 min de marche sans éclairage/);
+  assert.match(tips, /manuel/);
+  assert.doesNotMatch(tips, /Ajoute/);
+});
+
+test("solo walking time rounds like the finish clock without hiding a short outage", () => {
+  const tips = unlitS => advice(soloPreview({ arrived: true,
+    preparation: { night: unlitS, unlitS } }, {}, [], 65, 1)).join(" ");
+  assert.match(tips(2 * hour + 45 * 60 + 12), /2 h 45 de marche/);
+  assert.match(tips(12), /moins de 1 min de marche/);
+});
