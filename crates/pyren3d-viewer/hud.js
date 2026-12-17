@@ -388,6 +388,7 @@ const markup = () => `
   ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options de course"')}
   </nav>
   <div id="rh-options" class="rh-pop rh-glass" hidden>
+  ${press("home", icon("back") + "Retour à l’accueil")}
   <small class="rh-course">Décisions en course</small>
   <div class="rh-course">${press("auto", "Auto")}${press("ask", "Me demander")}</div>
   ${press("pilot", "Passer en manuel · Y", 'id="rh-pilot"')}
@@ -998,6 +999,7 @@ function init() {
         return closeStrategy(true);
       case "cancel":
         return closeStrategy();
+      case "home":
       case "pause":
       case "end":
         control(action);
@@ -1365,7 +1367,7 @@ function init() {
     set("rh-limit", note);
   }
   function tick() {
-    const active = body.hasAttribute("data-trail-live") && window.pyren3dCourse && !body.classList.contains("course-mode");
+    const active = body.hasAttribute("data-trail-live") && window.pyren3dCourse && !body.matches(".course-mode, .home-mode");
     const state = active ? call("now") : null;
     if (active && state?.error && live) return;
     const next = state && !state.error ? state : null;

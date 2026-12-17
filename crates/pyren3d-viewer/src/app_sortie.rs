@@ -69,6 +69,7 @@ fn sp() -> &'static pyren3d_terrain::physio::params::Sortie {
 /// An action the guard holds until the bilan closes.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Deferred {
+    Home,
     Mode(CameraMode),
     Trail(TrailAction),
     Fly(u64),
@@ -262,6 +263,19 @@ impl App {
         true
     }
 
+    pub(super) fn request_home(&mut self) {
+        if self.sortie_guard(Deferred::Home) {
+            return;
+        }
+        // Keep the GPS destination, but do not walk behind the home screen.
+        if self.trail.free.target.is_some() {
+            self.nav.paused = true;
+        }
+        if let Some(window) = web_sys::window() {
+            let _ = window.location().set_hash("accueil");
+        }
+    }
+
     fn guard_close(&mut self, end: bool) {
         let Some(deferred) = self.sortie.guard.take() else {
             return;
@@ -288,6 +302,12 @@ impl App {
             return;
         };
         match action {
+            Deferred::Home => {
+                ui::push(TrailAction::SetSub(
+                    pyren3d_terrain::trail_mode::keys::SubMode::FreeRun,
+                ));
+                self.request_home();
+            }
             Deferred::Mode(m) => self.switch_mode(m),
             Deferred::Trail(a) => ui::push(a),
             Deferred::Discover(key) => self.discover_resume(key),
