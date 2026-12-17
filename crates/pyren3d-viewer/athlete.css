@@ -445,3 +445,52 @@
   }
   .co-row input { width: 20px; height: 20px; }
 }
+
+.runner-imports h2 { margin: 20px 0 10px; font-size: 16px; }
+.runner-services { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+#home .runner-services button {
+  width: 100%; justify-content: center; min-height: 40px;
+  font-size: 12px; color: #ffb388; border-radius: 9px;
+}
+#home .runner-services button:disabled { color: var(--mist); cursor: default; }
+#home .runner-services [data-provider] {
+  flex-direction: column; padding: 12px 4px 8px; gap: 6px;
+  border: var(--line); background: #d7eaff0b; color: var(--mist);
+}
+#home .runner-services [data-provider]:is(:hover,[aria-expanded=true]) { border-color: var(--orange); }
+.runner-services img { width: 80px; height: 22px; object-fit: contain; }
+.runner-services [data-provider="coros"] img { filter: brightness(0) invert(1); }
+.runner-services .linked span::before {
+  content: ""; display: inline-block; margin-right: 5px;
+  width: 7px; height: 7px; border-radius: 50%; background: #59d5be;
+}
+.runner-imports [role=status] { font-size: 13px; margin: 4px 0 14px; color: var(--mist); }
+.runner-imports [role=status]:empty { display: none; }
+.runner-source {
+  display: inline-block; vertical-align: middle; margin-left: 6px; width: 44px;
+  height: 16px; object-fit: contain; opacity: .9;
+}
+.runner-source[data-source="coros"] { filter: brightness(0) invert(1); opacity: .75; }
+#home .runner-imports .pf-link { display: inline; color: #ffb388; font-size: inherit; }
+.runner :is(#pf-strava, #pf-coros) { scroll-margin-top: 12px; }
+.runner .ath-adjust label { text-wrap: balance; }
+.runner .co-bottom { position: static; background: transparent; }
+/* Let the player apply the pending comparison before saving the draft. */
+.runner:has(:is(#pf-strava, #pf-coros):not([hidden]) .co-bottom [data-pf]:enabled) .pf-actions {
+  display: none;
+}
+@media (max-width: 970px) {
+  #home.hm-athlete:has(.pf-actions:not([hidden])):not(:has(:is(#pf-strava, #pf-coros):not([hidden]) .co-bottom [data-pf]:enabled)) {
+    bottom: calc(var(--nav-clearance) + 64px);
+    padding-bottom: 12px;
+    scroll-padding-bottom: 12px;
+  }
+  .runner .pf-actions {
+    bottom: var(--nav-clearance); left: 0; width: 100%; max-width: none; transform: none;
+    height: 64px; background: #08192b; border: 0; border-top: var(--line);
+    border-radius: 0; box-shadow: none; justify-content: center; padding: 9px 5vw;
+  }
+  #home .runner .pf-actions button { min-height: 44px; flex: 1; max-width: 230px; padding: 6px 8px; }
+  .runner-id .pf-label .runner-source { display: block; margin: 0; }
+  .runner .ath-adjust .runner-source { display: block; margin: 2px 0; }
+}

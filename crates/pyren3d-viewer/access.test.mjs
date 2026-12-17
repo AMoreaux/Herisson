@@ -6,8 +6,9 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
 test("only sports sign-in is offered on the login page", () => {
   const page = accessMarkup();
-  assert.doesNotMatch(page, /visiteur|continuer sans|<form|<input|e-mail|Créer mon compte|\bConnect\b/i);
+  assert.doesNotMatch(page, /visiteur|continuer sans|<form|e-mail|Créer mon compte|\bConnect\b/i);
   assert.equal(page.match(/<button/g).length, 2);
+  assert.deepEqual(page.match(/<input[^>]*>/g), ['<input type="checkbox" id="entry-prefill">']);
   const settings = readFileSync(new URL("./src/store.rs", import.meta.url), "utf8");
   for (const value of [SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY]) assert.ok(settings.includes(value));
 });

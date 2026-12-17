@@ -1,9 +1,10 @@
-import { accountId, mountSignIns } from "./access.js";
+import { accountId, mountSignIns, takePrefill } from "./access.js";
 import { bibWarning, defaultBibName } from "./bib-account.js";
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { raceNameIssue } from "./race-catalog.js";
 import { avatars, avatarId, avatarIcon } from "./race-avatar.js";
-import { sportButtons } from "./sport-import.js";
+import { accountCall, prefillActivity } from "./coros.js";
+import { hasCorosGrant } from "./auth.js";
 
 const sexChoices = [
   ["female", "Femme", '<circle cx="12" cy="8.5" r="6"/><path d="M12 14.5V22m-3.5-3.5h7"/>'],
@@ -87,6 +88,47 @@ function identity(root, avatar, raceId) {
   box.querySelector(".runner-sex").onchange = change;
 }
 
+const services = ["coros", "strava"];
+
+function servicesMarkup(member) {
+  return `<h2>Mes services</h2>
+    <div class="runner-services">${services.map(service => {
+      const name = service === "coros" ? "COROS" : "Strava";
+      return `<div>
+        <button type="button" data-provider="${service}" aria-label="Activités ${name}">
+          <img alt="" src="assets/${service}.${service === "coros" ? "png" : "svg"}">
+          <span>Importer</span>
+        </button>
+        ${member ? `<button type="button" data-sport="custom:${service}" disabled>Activer l’accès au jeu</button>` : ""}
+      </div>`;
+    }).join("")}</div><p role="status"></p>`;
+}
+
+function showSources(host, sources) {
+  const maximum = host.querySelector("#pf-hrmax-badge");
+  if (maximum) maximum.textContent = sources.hrmax === "strava" ? "Observée" : "Estimée";
+  for (const label of host.querySelectorAll('label[for^="pf-"]')) {
+    const field = label.htmlFor.replace(/^pf-(skill-)?/, "");
+    const service = sources[field];
+    const current = label.querySelector(".runner-source");
+    if (current && current.dataset.source === service) continue;
+    current?.remove();
+    if (!services.includes(service)) continue;
+    const badge = document.createElement("img");
+    badge.className = "runner-source";
+    badge.dataset.source = service;
+    badge.alt = service === "coros" ? "COROS" : "Strava";
+    badge.title = field === "hrmax" ? "Pic observé sur plusieurs sorties Strava" : badge.alt;
+    badge.src = "assets/" + (service === "coros" ? "coros.png" : "strava.svg");
+    label.append(badge);
+  }
+}
+
+export function canPrefill(info, scope) {
+  return info.scope === scope && info.active === "none" && info.server_state === "loaded" &&
+    !!info.sheet && !info.sheet.dirty && !info.sheet.saving && !services.includes(info.sheet.tab);
+}
+
 // Keep the real editor mounted so validation, calibration, imports and consent
 // all work against a single draft. Only the in-game HUD uses the modal layout.
 export function mountAthlete(root, { loadProfile, notify, raceId }) {
@@ -96,13 +138,66 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
   host.before(anchor);
   host.setAttribute("data-inline", "");
   main.append(host);
-  const signIns = document.createElement("section");
-  signIns.className = "runner-signins";
-  main.append(signIns);
   const controller = new AbortController();
   const { signal } = controller;
   const read = () => JSON.parse(window.pyren3dProfilInfo());
   let pendingSave = false;
+  const statuses = {};
+  let initialized = false, autoReading = false;
+  function paintStatus(service) {
+    const button = host.querySelector(`[data-provider="${service}"]`);
+    if (!button) return;
+    const linked = statuses[service]?.link;
+    button.classList.toggle("linked", !!linked);
+    const imported = host.querySelector(`.runner-source[data-source="${service}"]`);
+    const status = linked ? "Activités reliées" : statuses[service] === null ? "Vérifier l’accès"
+      : imported && service === "coros" ? "Import ponctuel" : "Importer";
+    button.querySelector("span").textContent = status;
+    button.setAttribute("aria-label", (service === "coros" ? "COROS" : "Strava") + " · " + status);
+  }
+  host.addEventListener("activity-status", ({ detail }) => {
+    statuses[detail.provider] = detail.failed ? null : { link: detail.link };
+    paintStatus(detail.provider);
+  }, { signal });
+
+  async function loadServices(uid, scope) {
+    const prefill = takePrefill(uid);
+    await Promise.all(services.map(async service => {
+      let status;
+      try {
+        status = await accountCall(uid, { action: "status" }, signal, service);
+      } catch {
+        status = null;
+      }
+      if (signal.aborted || accountId() !== uid || service in statuses) return;
+      statuses[service] = status;
+      paintStatus(service);
+    }));
+    if (!prefill || signal.aborted || accountId() !== uid || !canPrefill(read(), scope)) return;
+    // Read COROS first. Never start a new authorization or save in the background.
+    autoReading = true;
+    try {
+      for (const service of services) {
+        if (signal.aborted || accountId() !== uid || read().scope !== scope) return;
+        const status = statuses[service];
+        if (!status?.link && !(service === "coros" && hasCorosGrant(uid))) continue;
+        const note = host.querySelector(".runner-imports [role=status]");
+        note.textContent = service === "coros" ? "Lecture des mesures COROS…" : "Lecture des sorties Strava…";
+        if (!await prefillActivity(uid, service, status)) {
+          if (!signal.aborted && note.isConnected) note.textContent = "Vérifie les informations du service ci-dessous.";
+          return;
+        }
+      }
+      if (!signal.aborted && canPrefill(read(), scope)) {
+        const links = host.querySelector(".runner-imports");
+        links.querySelector("[role=status]").textContent =
+          "Choisis ton service pour autoriser la lecture de tes activités.";
+        links.scrollIntoView({ block: "center" });
+      }
+    } finally {
+      autoReading = false;
+    }
+  }
   function refresh() {
     if (signal.aborted) return;
     // The Rust account bridge publishes the profile asynchronously.
@@ -117,12 +212,6 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
       window.pyren3dProfilOpen();
       return;
     }
-    if (!signIns.hasChildNodes() && info.role !== "visitor") {
-      mountSignIns(signIns, () => {
-        const sheet = read().sheet;
-        return !sheet || sheet.dirty || sheet.saving;
-      });
-    }
     const { avatar, zones, saving, tab } = info.sheet;
     const status = host.querySelector("#pf-sync");
     if (pendingSave && !saving && !info.message && !info.sheet.dirty && status) {
@@ -135,9 +224,18 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
     heart.innerHTML = zonesMarkup();
     const updateZones = mountZones(heart, zones, value => writeDraft(heart.querySelector("#pf-zones"), value));
     const links = host.querySelector(".runner-imports");
-    links.innerHTML = sportButtons();
+    const member = info.role !== "visitor" && accountId();
+    links.innerHTML = servicesMarkup(member);
+    if (member) {
+      mountSignIns(links, () => {
+        const sheet = read().sheet;
+        return !sheet || sheet.dirty || sheet.saving;
+      });
+    }
+    showSources(host, info.sheet.sources);
     for (const button of links.querySelectorAll("[data-provider]")) {
       const name = button.dataset.provider;
+      paintStatus(name);
       button.dataset.pf = "tab";
       button.dataset.v = name;
       button.id = "pf-tab-" + name;
@@ -150,9 +248,14 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
       const service = event.target.closest("[data-provider]")?.dataset.provider;
       if (service) {
         const panel = host.querySelector("#pf-" + service);
-        if (!panel.hidden) panel.scrollIntoView({ block: "nearest" });
+        if (!panel.hidden && !autoReading) panel.scrollIntoView({ block: "start" });
+        links.querySelector("[role=status] button")?.remove();
       }
-      if (event.target.closest("[data-pf=neutral]")) buttons(read().sheet);
+      if (event.target.closest("[data-pf=neutral]")) {
+        const state = read().sheet;
+        showSources(host, state.sources);
+        buttons(state);
+      }
     };
     const actions = host.querySelector(".pf-actions");
     host.inert = saving;
@@ -168,14 +271,38 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
       const state = read().sheet;
       if (!state) return;
       buttons(state);
+      if (event.target.matches(".pf-input, [data-apt]")) {
+        showSources(host, state.sources);
+        paintStatus("coros");
+      }
       if (state.dirty && root.querySelector(":scope > [role=status]")?.textContent) notify("");
       if (event.target.closest("#pf-form")) updateZones(state.zones);
       if (event.target.matches(".pf-input, [data-apt], #pf-avatar, #pf-zones, #pf-consent")) {
         links.querySelector('[aria-expanded="true"]')?.click();
       }
     };
+    if (!initialized && member && info.server_state === "loaded" && !info.dev) {
+      initialized = true;
+      loadServices(member, info.scope);
+    }
     if (info.errors.length) host.querySelector("[aria-invalid=true]")?.scrollIntoView({ block: "nearest" });
-    else if (info.message) host.querySelector(".pf-msg")?.scrollIntoView({ block: "nearest" });
+    else if (info.sheet.import_notice) {
+      host.querySelector(".pf-msg")?.remove();
+      const notice = links.querySelector("[role=status]");
+      notice.textContent = info.message;
+      if (services.includes(tab)) {
+        const panel = host.querySelector("#pf-" + tab);
+        if (!autoReading) panel.scrollIntoView({ block: "start" });
+        else {
+          notice.textContent = "Fiche préremplie. ";
+          const review = document.createElement("button");
+          review.className = "pf-link";
+          review.textContent = "Voir les écarts";
+          review.onclick = () => panel.scrollIntoView({ block: "start" });
+          notice.append(review);
+        }
+      } else if (!autoReading) links.scrollIntoView({ block: "nearest" });
+    } else if (info.message) host.querySelector(".pf-msg")?.scrollIntoView({ block: "nearest" });
   }
   host.addEventListener("sheet-render", () => queueMicrotask(refresh), { signal });
   const fail = () => {

@@ -10,7 +10,7 @@ import {
   parseResponse,
 } from "../../supabase/functions/_shared/coros/data.js";
 import { register } from "./coros-client.js";
-import { activityValues, selectActivityRow } from "./coros.js";
+import { activityValues, importPlan, selectActivityRow } from "./coros.js";
 
 const sport = (id, type = 102, duration = "2:35:10") =>
   "1. Trail Run\n   Duration: " +
@@ -236,4 +236,36 @@ test("the current COROS tools provide VO2max, threshold and measured resting HR"
 test("COROS never substitutes a daily minimum or average for an absent resting test", () => {
   const rest = "--- 20261217 ---\nHeart Rate: Avg 63 bpm | Min 39 bpm | Max 185 bpm\nTest RHR: No data";
   assert.deepEqual(suggestions({ rest }), []);
+});
+
+test("the first import fills blanks, preserves manual values and distinguishes neutral scores", () => {
+  const info = { active: "none", draft: {}, sheet: { sources: {} } };
+  const climb = { key: "climb", unit: "/100", value: 62 };
+  const max = { key: "hrmax", value: 191 };
+  assert.equal(importPlan(climb, "50", info), "fill");
+  assert.equal(importPlan(climb, "45", info), "review");
+  assert.equal(importPlan(max, "", info), "fill");
+  assert.equal(importPlan(max, "184", info), "review");
+  info.draft.hr_max_estimated = true;
+  assert.equal(importPlan(max, "184", info), "fill");
+  info.sheet.sources = { climb: "coros", hrmax: "strava" };
+  assert.equal(importPlan(climb, "50", info), "review");
+  assert.equal(importPlan(max, "184", info), "review");
+  info.sheet.sources = {};
+  info.active = "server";
+  assert.equal(importPlan(climb, "50", info), "review");
+  assert.equal(importPlan(max, "184", info), "review");
+});
+
+test("compact comparisons distinguish formatting, small gaps and different threshold modes", () => {
+  const plan = (key, old, value) => importPlan({ key, value }, old, { active: "server" });
+  assert.equal(plan("mass", "68,2", 68.2), "same");
+  assert.equal(plan("threshold", "4:02", "4:02"), "same");
+  assert.equal(plan("threshold", "3:59", "4:02"), "minor");
+  assert.equal(plan("threshold", "3:59", "4:04"), "review");
+  assert.equal(plan("threshold", "165", "2:45"), "review");
+  assert.equal(plan("descent", "77", 73), "minor");
+  assert.equal(plan("descent", "77", 72), "review");
+  assert.equal(plan("hrrest", "49", 52), "review");
+  assert.equal(plan("age", "unknown", 30), "review");
 });
