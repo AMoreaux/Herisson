@@ -35,7 +35,8 @@ export function canonicalHash(hash) {
 }
 
 export function destination(hash, mobile, search = "") {
-  const [page, id] = canonicalHash(hash).slice(1).split("/");
+  const [page, id, trace] = canonicalHash(hash).slice(1).split("/");
+  if (page === "competition" && id === "nouveau") return { page, trace };
   if (page === "amis") return { page: "competitions", id };
   if (mobile && (page === "explorer" || page === "vallee")) return { page, id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
@@ -171,15 +172,17 @@ function elevation(canvas, points) {
 
 const dailyBadge = `<span class="hm-today-tag">${icon("flag-3")}Parcours du jour</span>`;
 
-export function courses(routes, mobile, today, hasReport) {
+export function courses(routes, mobile, today, hasReport, race = false) {
   const ordered = routes.filter(r => r.id === today).concat(routes.filter(r => r.id !== today));
   return `<main class="hm-gallery">
-    <div class="hm-gallery-title"><h1>Mes itinéraires</h1>
+    <div class="hm-gallery-title">${race
+      ? `<h1>Choisir le tracé</h1><a href="#competitions">${icon("arrow-left")} Compétitions</a>`
+      : `<h1>Mes itinéraires</h1>
       ${!mobile && hasReport ? '<button data-action="bilan">Dernier bilan</button>' : ""}
-      ${mobile ? "" : `<a href="#course/custom">${icon("plus")}Créer un itinéraire</a>`}
+      ${mobile ? "" : `<a href="#course/custom">${icon("plus")}Créer un itinéraire</a>`}`}
     </div>
     <div class="hm-cards">${ordered.map((r) =>
-      `<a href="#course/${r.id}" class="hm-card">
+      `<a href="#${race ? "competition/nouveau" : "course"}/${r.id}" class="hm-card">
         <img src="assets/route-${r.id}.webp" alt="" width="640" height="960">
         ${r.id === today ? dailyBadge : ""}
         <strong>${r.name}</strong>
@@ -232,8 +235,9 @@ export async function mountHome(mobile, loadViewer) {
   document.body.classList.add("home-mode");
   const { grid, routes } = await fetch("assets/home-routes.json").then((response) => response.json());
   const daily = dailyRotation(routes, grid);
-  const filters = { start: "", kind: "", query: "", page: 0 };
-  let catalogueScroll = 0, todayId;
+  const gallery = () => ({ filters: { start: "", kind: "", query: "", page: 0 }, scroll: 0 });
+  const solo = gallery(), races = gallery();
+  let todayId, draft = {};
   // Resolve the link when the planner opens, independent of hashchange listener order.
   root.courseForHash = (hash) => courseForHash(routes, hash, todayId);
   let destroy,
@@ -257,7 +261,11 @@ export async function mountHome(mobile, loadViewer) {
     destroy = map = null;
     const hash = canonicalHash(location.hash);
     if (hash !== location.hash) history.replaceState(null, "", hash);
-    const { page, id } = destination(location.hash, mobile, location.search);
+    const { page, id, trace } = destination(location.hash, mobile, location.search);
+    const choosing = page === "competition" && !id && !trace;
+    const browsing = choosing || page === "courses";
+    const list = choosing ? races : solo;
+    if (page !== "competition" || id) draft = {};
     const viewer = page === "viewer";
     const run = read(window.pyren3dSortieInfo);
     // Browser Back should never hide a running simulation or an end-of-run prompt.
@@ -324,12 +332,14 @@ export async function mountHome(mobile, loadViewer) {
       destroy = mountCompetitions(root.querySelector("main"), routes, elevation);
       return;
     }
-    if (page === "competition") {
+    if (page === "competition" && !choosing) {
       root.className = "hm-race";
       root.innerHTML = navigation(page) + '<main class="aneto"></main><div role="status"></div>';
       root.scrollTop = 0;
       destroy = competition(root.querySelector(".aneto"), {
         id,
+        trace,
+        draft,
         routes,
         grid,
         mobile,
@@ -381,7 +391,7 @@ export async function mountHome(mobile, loadViewer) {
       contents = hero(selection);
     } else {
       root.className = "hm-collection";
-      contents = courses(routes, mobile, todayId, !!run.bilan);
+      contents = courses(routes, mobile, todayId, !!run.bilan, choosing);
     }
     root.innerHTML = navigation(page) + contents +
       '<div role="status"></div><input class="hm-copy" aria-label="Lien du parcours" hidden readonly>';
@@ -400,16 +410,16 @@ export async function mountHome(mobile, loadViewer) {
       const peak = peakOf(route);
       map.set(route.points, [{ x: peak[0], y: peak[1], name: peak[2] + " m", alt: peak[2] }], null, grid);
       destroy = () => map.destroy();
-    } else if (page === "accueil" || page === "courses") {
+    } else if (page === "accueil" || browsing) {
       const charts = [...root.querySelectorAll("canvas")].map((c) => {
         const loop = routes.find((r) => r.id === c.dataset.route) ?? route;
         return elevation(c, loop.points);
       });
       destroy = () => {
-        if (page === "courses") catalogueScroll = root.scrollTop;
+        if (browsing) list.scroll = root.scrollTop;
         charts.forEach((dispose) => dispose());
       };
-      if (page === "courses") {
+      if (browsing) {
         const panel = root.querySelector(".hm-catalogue");
         const day = localDay();
         // Keep the catalogue interactive even if the daily forecast is slow.
@@ -427,8 +437,8 @@ export async function mountHome(mobile, loadViewer) {
         try {
           const entries = await catalogue();
           if (current !== revision) return;
-          showCatalogue(panel, entries, filters);
-          root.scrollTop = catalogueScroll;
+          showCatalogue(panel, entries, list.filters, choosing ? "#competition/nouveau/" : "#course/");
+          root.scrollTop = list.scroll;
         } catch (error) {
           console.error(error);
           panel.innerHTML = 'Catalogue indisponible. <button data-action="retry">Réessayer</button>';

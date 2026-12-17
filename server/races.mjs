@@ -1,6 +1,5 @@
-import { sectors, difficultyChanges } from "./sectors.mjs";
+import { raceProfile } from "./sectors.mjs";
 import {
-  courses,
   validEfforts,
   conditions,
   scheduleIssue,
@@ -86,14 +85,14 @@ function plan(p, route = "aneto") {
   for (const k of ["bars", "purees"]) if (p[k] !== undefined) result[k] = range(p[k], 0, 14);
   for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest"])
     if (p[k] !== undefined) result[k] = flag(p[k]);
-  check(!result.banana || courses[route].banana, "Pas de banane à ce ravito.");
+  const { course } = raceProfile(route);
+  check(!result.banana || course.banana, "Pas de banane à ce ravito.");
   if (p.timeline === undefined) {
     result.climb = range(p.climb, 30, 95);
     result.descent = range(p.descent, 30, 95);
     return result;
   }
   const { efforts, events } = p.timeline ?? {};
-  const course = courses[route];
   check(
     p.timeline?.route === undefined || p.timeline.route === route,
     "Parcours différent de la compétition.",
@@ -165,8 +164,9 @@ function workerPlan(plan, ids) {
 // so a failed process can simply be restarted on the next request.
 function worker() {
   let child;
-  let pending;
+  let pending, loadedRoute;
   function start() {
+    loadedRoute = undefined;
     const proc = spawn(fileURLToPath(new URL("../target/release/aneto", import.meta.url)), [], {
       stdio: ["pipe", "pipe", "inherit"],
     });
@@ -196,6 +196,10 @@ function worker() {
     simulate({ id, plan, ability, commands, evolving, route = "aneto", weather }, elapsed, dark) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
+      const { course, rows } = raceProfile(route);
+      // One profile transfer per change of course, including worker restarts.
+      const profile = loadedRoute === route ? undefined : rows;
+      if (profile) loadedRoute = route;
       return new Promise((resolve, reject) => {
         pending = { resolve, reject };
         child.stdin.write(
@@ -208,8 +212,10 @@ function worker() {
               dark,
               route,
               weather,
-              aid: courses[route].aid,
+              aid: course.aid,
+              summit: course.summit,
             },
+            profile,
             elapsed,
             commands: commands.map((d) =>
               foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
@@ -355,10 +361,11 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       check(["strategie", "realiste"].includes(body.mode));
       validateStart(body.start, now);
       const { route = "aneto", weather = "storm" } = body;
-      check(typeof route === "string" && Object.hasOwn(courses, route), "Itinéraire inconnu.");
+      const selected = typeof route === "string" && raceProfile(route);
+      check(selected, "Itinéraire inconnu.");
       check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
       room = {
-        route,
+        route: selected.course.id,
         weather,
         evolving: weather === "storm",
         id: random(),
@@ -458,7 +465,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
               Object.hasOwn(equipment, body.action)),
         );
         check(
-          body.action !== "banana" || courses[room.route ?? "aneto"].banana,
+          body.action !== "banana" || raceProfile(room.route).course.banana,
           "Pas de banane à ce ravito.",
         );
         if (foods[body.action]) check(packed(me.plan, body.action), "Aliment absent du sac.");
@@ -510,14 +517,15 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         };
       }
     }
+    const { sectors, difficultyChanges } = raceProfile(room.route);
     const shared = {
       version: version + Number(dirty),
       id: room.id,
       feed,
       evolving: !!room.evolving,
       route: room.route ?? "aneto",
-      sectors: sectors[room.route ?? "aneto"],
-      difficultyChanges: difficultyChanges[room.route ?? "aneto"],
+      sectors,
+      difficultyChanges,
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
       start: room.start,

@@ -29,6 +29,10 @@ fn course(name: &str, data: &str) -> RouteProfile {
     let mut rows: Vec<[i32; 3]> = serde_json::from_str(data).unwrap();
     // Drop the final fractional metre. Only the map needs projected coordinates.
     rows.pop();
+    from_rows(name, rows, true)
+}
+
+fn from_rows(name: &str, rows: Vec<[i32; 3]>, is_loop: bool) -> RouteProfile {
     let pts = rows
         .into_iter()
         .enumerate()
@@ -53,7 +57,7 @@ fn course(name: &str, data: &str) -> RouteProfile {
         refuges: vec![],
         links: vec![],
         partial: None,
-        is_loop: true,
+        is_loop,
         off_trail_m_tech: None,
     }
 }
@@ -262,6 +266,7 @@ struct Entry {
     route: Option<String>,
     weather: Option<String>,
     aid: Option<u32>,
+    summit: Option<u32>,
     #[serde(default)]
     dark: Vec<[u32; 2]>,
     plan: Plan,
@@ -277,6 +282,7 @@ struct Decision {
 }
 #[derive(Deserialize)]
 struct Request {
+    profile: Option<Vec<[i32; 3]>>,
     entry: Entry,
     elapsed: u32,
     commands: Vec<Decision>,
@@ -366,18 +372,20 @@ impl Runner {
             cup: plan.cup,
             banana: plan.banana,
             rest: plan.rest,
-            entry,
             run,
             commands: vec![],
             trace: vec![0],
             aid: None,
             summit: None,
-            summit_m: route
-                .pts
-                .iter()
-                .max_by(|a, b| a.h.total_cmp(&b.h))
-                .unwrap()
-                .d,
+            summit_m: entry.summit.map(f64::from).unwrap_or_else(|| {
+                route
+                    .pts
+                    .iter()
+                    .max_by(|a, b| a.h.total_cmp(&b.h))
+                    .unwrap()
+                    .d
+            }),
+            entry,
             final_km: route.pts.last().unwrap().d - 1000.,
             next_effort: 0,
             next_event: 0,
@@ -521,7 +529,10 @@ impl Runner {
             "refill" if self.aid.is_none() => self.refill = d.value != 0,
             "cup" if self.aid.is_none() => self.cup = d.value != 0,
             "rest" if self.aid.is_none() => self.rest = d.value != 0,
-            "banana" if self.aid.is_none() && self.entry.route.as_deref() != Some("paderna") => {
+            "banana"
+                if self.aid.is_none()
+                    && self.entry.route.as_deref().unwrap_or("aneto") == "aneto" =>
+            {
                 self.banana = d.value != 0
             }
             "refill" | "cup" | "rest" | "banana" => return Err("Ravitaillement déjà passé."),
@@ -584,7 +595,7 @@ impl Runner {
         };
         // Public replay samples contain distance only. Never copy vitals.
         let trace = &self.trace;
-        let altitude = last.map_or(2138., |p| p.h);
+        let altitude = last.map_or_else(|| s.route.as_ref().unwrap().pts[0].h, |p| p.h);
         // The event log tracks time series only. A fixed scenario still
         // changes temperature with altitude and must reach the race display.
         let conditions = if self.entry.evolving {
@@ -655,14 +666,29 @@ impl Cache {
 fn main() {
     let aneto = course("Aneto", include_str!("../../../../server/aneto.json"));
     let paderna = course("Paderna", include_str!("../../../../server/paderna.json"));
+    let mut selected: Option<(String, RouteProfile)> = None;
     let mut cache = Cache::default();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         match serde_json::from_str::<Request>(&line) {
-            Ok(req) => {
-                let route = if req.entry.route.as_deref() == Some("paderna") {
-                    &paderna
-                } else {
-                    &aneto
+            Ok(mut req) => {
+                let id = req.entry.route.as_deref().unwrap_or("aneto");
+                let route = match id {
+                    "aneto" => &aneto,
+                    "paderna" => &paderna,
+                    _ => {
+                        if let Some(rows) = req.profile.take() {
+                            selected = Some((
+                                id.into(),
+                                from_rows(id, rows, !id.ends_with("--aller-simple")),
+                            ));
+                        }
+                        let Some((_, route)) = selected.as_ref().filter(|(key, _)| key == id)
+                        else {
+                            println!("null");
+                            continue;
+                        };
+                        route
+                    }
                 };
                 println!("{}", cache.answer(route, req));
             }

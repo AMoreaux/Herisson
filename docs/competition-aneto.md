@@ -2,7 +2,7 @@
 
 ## Essayer la course à deux
 
-1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Sélectionner la boucle de l’Aneto ou le Pico de Paderna, le départ en heure locale, la météo simulée et le mode de jeu. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
+1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Choisir une carte ou rechercher un parcours du catalogue, puis régler le départ en heure locale, la météo simulée et le mode de jeu. **Changer de tracé** conserve les réglages tant que la compétition n’est pas créée. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
 2. Créer la compétition et copier le lien privé. La course existe sans dossard. L’organisateur peut rester spectateur.
 3. Chaque participant ouvre la même page, consulte le tracé, les altitudes, le point d’eau et la météo. Il choisit un pseudo et compose son sac avec les flasques, les gels, la veste et les bâtons.
 4. Dans **Ma stratégie**, régler l’effort par secteur et placer les actions sur le profil de course. La **Feuille de route** récapitule les secteurs, les actions et le ravito en lecture seule. **Rejoindre la course** attribue un dossard. La préparation reste modifiable avant le départ.
@@ -20,6 +20,12 @@ Pour retrouver l’ensemble du compte sur un autre appareil, ouvrir le lien d’
 **Stratégie.** Le serveur attribue le même potentiel à tout le monde et ignore les paramètres personnels. Chaque joueur choisit sa préparation.
 
 **Réaliste.** Le serveur vérifie les sorties récentes de chaque participant au moment de prendre un dossard. Une fiche saisie à la main ne débloque pas de dossard. Les notes retenues sont figées à l’inscription puis retirées du dossier de course au calcul de l’arrivée ou de l’annulation. Le serveur conserve la course au maximum 30 jours après le départ et nettoie les enregistrements expirés lors des requêtes.
+
+## Choisir le tracé
+
+Les filtres de la sortie solo permettent de choisir une boucle, un aller-retour ou un aller simple. Les quatre cartes correspondent aux mêmes tracés que leurs entrées dans le catalogue. Le dessin libre reste réservé aux sorties solo.
+
+À la création, le serveur reçoit uniquement l’identifiant du tracé et résout le parcours sur le relief partagé. Chaque invité retrouve le même départ, la même arrivée et le même point haut. Le point d’eau virtuel est à mi-distance, sauf pour les deux parcours historiques de l’Aneto et de Paderna, qui conservent leurs ravitaillements.
 
 ## Planifier sa course sur le profil
 
@@ -120,4 +126,8 @@ Pour régénérer le profil figé après une mise à jour des sentiers ou du rel
 
 ```sh
 cargo run -p pyren3d-terrain --example home_routes -- --race > server/aneto.json
+cargo run -p pyren3d-terrain --example home_routes -- --race=paderna > server/paderna.json
+cargo run --release -p pyren3d-terrain --example home_routes -- --race-atlas > crates/pyren3d-viewer/assets/race-trails.json
 ```
+
+Le fichier `race-trails.json` partage les tronçons entre les itinéraires de `itineraries.json`. Les indices signés indiquent le sens de parcours. Chaque tronçon garde sa cotation et des points espacés de 10 m au maximum. Sur les quatre tronçons qui sortent légèrement des tuiles, l’altitude est celle du bord le plus proche. Le serveur interpole ensuite les altitudes au mètre, lisse la pente sur environ 25 m et transmet le profil au moteur à chaque changement de parcours. Régénérer les deux fichiers ensemble si le réseau change.
