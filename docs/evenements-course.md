@@ -72,6 +72,24 @@ le contenu réel du sac et restent proposés pendant deux minutes simulées au
 maximum après une alerte. Le bilan permet de retrouver les événements conservés
 sur le profil de la sortie, au point de mesure disponible à partir de leur heure.
 
+### Incidents simultanés
+
+Les plans de compétition créés dans l’interface utilisent `manualDecisions: true`.
+Une question reste ouverte pendant l’épisode, sans réponse automatique.
+Les plans à consignes de secours et les sorties solo conservent le délai de
+120 secondes simulées. La reconnexion ne le relance pas.
+
+Si des incidents se chevauchent, les décisions avec une échéance passent
+en premier, puis les autres dans l’ordre du journal. Les raccourcis donnent
+accès aux réponses et aux commandes de frontale. Les décisions déjà prises
+restent consultables dans le journal.
+
+Dans l’état privé, `paceCapEpisode` identifie la source du plafond le plus
+strict. À plafond égal, le premier épisode prévaut. La cible du joueur reste
+inchangée. À l’arrêt, `stopEpisode` donne la priorité à la première demande
+couvrant la seconde en cours. Un arrêt en file d’attente n’est pas encore
+actif. Le bilan ne compte chaque seconde d’arrêt qu’une seule fois.
+
 ## Sortie solo
 
 À l’étape **Départ**, choisir **Imprévus** puis **Réaliste** ou **Aventure**.
@@ -117,8 +135,10 @@ la projection classique.
 
 Avec les imprévus actifs, le moteur simule la charge portée, la lumière du
 massif, les changements d’allure, les arrêts, la météo et la digestion. Le
-**Déroulé simulé** situe les alertes de batterie et les réponses automatiques
-à l’heure et à la distance où elles surviennent. Même avec **Me demander**,
+**Déroulé simulé** conserve les ravitaillements, les alertes de stock et le
+matériel requis. Les symptômes, les alertes de batterie et les décisions ne
+sont révélés qu’en course. En pause, la météo indique une tendance sans heure
+ni distance. Même avec **Me demander**,
 la prévision suppose que tu laisses les consignes s’appliquer. Elle ne tire
 aucune nouvelle blessure ni crampe. Une projection lancée en pause conserve toutefois
 les épisodes déjà survenus.
@@ -273,8 +293,8 @@ Les nouvelles compétitions avec imprévus actifs et météo évolutive renvoien
 la 47e minute environ. Le briefing, les dossards et le rejeu partagent le même
 décalage. Les scénarios secs et les anciennes courses gardent leurs règles.
 
-Dans **Ma stratégie**, les nouvelles courses à météo évolutive avec imprévus
-proposent trois consignes indépendantes dans `plan.weatherPolicy`. Par défaut,
+En course, les décisions météo sont indépendantes. Les anciens plans
+à consignes automatiques utilisent `plan.weatherPolicy`. Par défaut,
 `continue` conserve le plan et la tenue. Les sorties solo avec imprévus ont
 les mêmes choix dans **Consignes automatiques**. En solo, la consigne initiale
 pour les rafales est de ralentir.
@@ -299,9 +319,9 @@ minutes après la décision avant de proposer un autre changement.
 Si plusieurs plafonds se chevauchent, y compris en cas de nausées, le plus bas
 s’applique. Le coureur retrouve ensuite sa dernière cible d’effort.
 
-Un épisode `precipitation`, `clearing` ou `storm` propose un choix pendant 120 s au maximum.
+Pour `precipitation`, `clearing` ou `storm`, répondre tant que l’épisode est actif.
 Envoyer `action: "weather"` avec `episode`, `choice` et la révision courante.
-À `weather.deadline`, le moteur applique `weather.fallback` si l’épisode est
+Si une échéance `weather.deadline` existe, le moteur y applique `weather.fallback` si l’épisode est
 toujours actif et sans réponse, y compris hors connexion. Le journal privé
 conserve `weather.decision` avec `at`, `choice` et `automatic`. Pour les rafales,
 `weather.peakGustKmh` indique le maximum observé pendant l’épisode.
@@ -356,8 +376,8 @@ Il se termine quand la gêne repasse sous ce seuil ou quand la course se
 termine. La physiologie calcule déjà la gêne et les pertes éventuelles.
 Le moteur d’événements ne les applique jamais une seconde fois.
 
-Dans **Ma stratégie**, choisir une consigne `plan.digestPolicy`. Sans
-consigne explicite, le jeu utilise `slow`. Les valeurs sont des règles de jeu.
+Les anciens plans à consigne automatique utilisent `plan.digestPolicy`
+avec `slow` par défaut. Les choix sont disponibles en course.
 
 | Choix | Effet dans la simulation |
 | --- | --- |
@@ -366,10 +386,9 @@ consigne explicite, le jeu utilise `slow`. Les valeurs sont des règles de jeu.
 | `rest` | Ajoute 300 secondes d’arrêt, avec poursuite du métabolisme et du chrono. Cet arrêt est indépendant de la durée du trouble. |
 | `continue` | Conserve le plan en cours. |
 
-À l’apparition du panneau sur ordinateur ou téléphone, le délai est de
-120 secondes **depuis le début de l’épisode**. Le serveur accepte une
-réponse pour le dossard connecté, avec la révision courante, avant la
-seconde `digestion.deadline`. Exemple de commande pour maintenir le plan.
+Le serveur accepte une réponse pour le dossard connecté, avec la révision
+courante, tant que l’épisode est actif et avant `digestion.deadline` si
+cette échéance existe. Exemple de commande pour maintenir le plan.
 
 ```js
 const response = {
@@ -382,8 +401,8 @@ const response = {
 };
 ```
 
-Si le problème disparaît avant la réponse, le panneau se ferme. Sinon,
-à l’échéance, le moteur applique une seule fois la consigne `digestion.fallback`,
+Si le problème disparaît avant la réponse, le panneau se ferme. Avec une
+consigne automatique, à l’échéance, le moteur applique une seule fois la consigne `digestion.fallback`,
 même lors d’un rejeu après déconnexion. Une réponse manuelle reçue à cette
 seconde est déjà trop tardive. Le journal conserve la réponse
 `digestion.decision` avec `at`, `choice` et `automatic`, la présence d’un
@@ -450,24 +469,26 @@ la fatigue des jambes, de la pente en montée comme en descente, de l’effort
 et de l’endurance du profil. Aventure multiplie le risque par trois.
 Une crampe est indépendante du quota de chutes et d’ampoules.
 
-En attendant la réponse, l’effort est plafonné à 55 %. Le plan de compétition
-actuel utilise `manualDecisions: true`. La réponse reste possible après
-reconnexion, jusqu’à la fin de la course. Le chrono continue et aucune
-consigne automatique ne prend la main. En solo, la consigne `cramp` s’applique
-au bout de 120 secondes simulées sans réponse. Par défaut, le coureur ralentit.
-Les clients de compétition sans décisions manuelles utilisent `plan.crampPolicy`
-avec le même délai.
+Les nouvelles courses enregistrent les paramètres `crampRules` à la création.
+En attendant une réponse, la cible est limitée à 40 %. En compétition manuelle,
+la gêne disparaît après 5 minutes sans intervention. Aucune réponse n’est
+inventée. Une récidive reste possible avec le même risque qu’en continuant.
+En solo et avec les anciens clients à consigne automatique, la consigne
+s’applique après 120 secondes simulées. Par défaut, le coureur ralentit.
 
 | Choix | Effet à partir de la réponse | Facteur de risque pour la récidive |
 | --- | --- | --- |
-| Ralentir (`slow`) | Effort limité à 45 % pendant 4 min | × 2 |
+| Ralentir (`slow`) | Effort limité à 45 % pendant 2 min 30 s | × 2 |
 | Marcher (`walk`) | Marche uniquement pendant 1 min 30 s, au plus 2 m/s | × 1 |
-| S’arrêter (`rest`) | Arrêt de 1 min, chrono en marche | × 0,5 |
-| Continuer (`continue`) | Effort limité à 65 % pendant 6 min | × 8 |
+| S’arrêter (`rest`) | Arrêt de 45 s, chrono en marche | × 0,5 |
+| Continuer (`continue`) | Effort limité à 50 % pendant 5 min | × 8 |
 
 Chaque plafond respecte les limites plus strictes déjà en vigueur. La dernière
 cible d’effort est conservée. Après récupération, le moteur attend 10 minutes
 avant qu’une seule récidive soit possible. Ces valeurs servent à équilibrer le jeu.
+Les compétitions créées sous #136 sans `crampRules` conservent les valeurs
+initiales (attente à 55 % sans fin spontanée, ralentissement de 4 min, arrêt de
+60 s et poursuite à 65 % pendant 6 min).
 
 En compétition, la commande `act` utilise `action: "cramp"`, `episode` et
 `choice`. Le journal personnel conserve le début, la réponse et la fin. Le
@@ -477,18 +498,17 @@ sans lui attribuer tout l’écart au plan.
 
 Pour vérifier l’équilibrage, lancer `node scripts/validation/race-events.mjs --cramps`
 après `cargo build --release --bin aneto`. Le test compare les mêmes 120 graines
-dans chaque mode sur l’Aneto de jour par temps froid, à 62 % en montée et 68 %
-en descente. Il rejoue chaque première crampe avec les quatre réponses une
-seconde après le début de l’épisode.
+dans chaque mode, de jour par temps froid, sur l’Aneto à 55/55, 62/68 et 75/85 %
+et sur Paderna à 62/68 %. Il rejoue chaque choix une seconde après la crampe,
+puis à nouveau en cas de récidive. Le chrono sans intervention est comparé à
+la meilleure des quatre réponses, égalités comprises.
 
-Sur cet échantillon, 14 courses sur 120 en Réaliste et 41 sur 120 en
-Aventure présentent une première crampe. Les 220 rejeux donnent les résultats
-suivants. Ces fréquences dépendent du parcours et du profil d’effort.
-
-| Mode | Récidives après ralentissement | Après marche | Après arrêt | En continuant |
-| --- | --- | --- | --- | --- |
-| Réaliste | 3 sur 14 | 1 sur 14 | 0 sur 14 | 6 sur 14 |
-| Aventure | 12 sur 41 | 10 sur 41 | 6 sur 41 | 26 sur 41 |
+Sur ces 960 courses et 229 premières crampes, « Continuer » obtient seul le
+meilleur chrono 57 fois contre 154 avant ce réglage. Marcher arrive en tête
+77 fois, ralentir 66 fois et s’arrêter 17 fois. Il reste 12 égalités. À 55 %
+sur l’Aneto, sans intervention, une course sur 38 égale ou bat la meilleure
+réponse. Sur l’ensemble des quatre configurations, ce cas survient 15 fois.
+Ces résultats dépendent du parcours, du profil et de la météo.
 
 ## Réagir à une blessure légère
 
@@ -512,8 +532,8 @@ coefficients de jeu retenus pour cette version.
   un facteur de 1 à 2. Aventure multiplie les probabilités par 3. La chute
   est évaluée en premier si les deux incidents sont possibles.
 
-L’effort est plafonné à 60 % pendant les deux minutes de réponse. Dans
-**Ma stratégie**, `plan.injuryPolicy` fixe la consigne pour une chute et
+L’effort est plafonné à 60 % en attendant la réponse. Pour les anciens
+plans à consigne automatique, `plan.injuryPolicy` fixe la consigne pour une chute et
 `plan.blisterPolicy` celle pour une ampoule. Le choix initial est `slow`.
 Si le client omet `blisterPolicy`, la consigne de chute vaut aussi pour les ampoules.
 À `injury.deadline`, le serveur applique la consigne en l’absence de réponse,
@@ -526,15 +546,15 @@ y compris hors connexion.
 | `rest` | Arrêt de 50 s | Arrêt de 30 s |
 
 Le serveur enregistre les réglages `injuryRules` à la création de la course.
-Ils sont visibles pendant la préparation. Les options de la blessure figurent
-ensuite dans `injury.options` pour le direct, le journal et le bilan.
+Les options de la blessure figurent dans `injury.options` pour le direct, le journal et le bilan.
 Les compétitions créées sous #110 sans ces réglages gardent le facteur
 Aventure de 4, un risque indépendant de la cible d’effort et les anciens choix
 (45 % pendant 8 min, 60 % pendant 25 min ou arrêt de 2 min).
 
 Seul le titulaire du dossard peut envoyer `action: "injury"` avec `episode`,
-`choice` et la révision courante. Une seule réponse est acceptée avant
-l’échéance. Le journal privé conserve `injury.fallback` et la réponse dans
+`choice` et la révision courante. Une seule réponse est acceptée par épisode actif, avant
+l’échéance éventuelle. Le journal privé conserve la consigne de secours si
+elle existe et la réponse dans
 `injury.decision` avec `at`, `choice`, `automatic` et `until` (fin prévue en
 secondes depuis le départ). Le chrono avance pendant les arrêts. Le plus
 bas des plafonds actifs prévaut et la cible du joueur reste modifiable.

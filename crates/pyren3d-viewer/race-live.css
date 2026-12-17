@@ -893,3 +893,26 @@ body.race-tv #aneto-labels {
 .plan-sectors .sector-log .jr { max-height: min(320px, 45dvh); margin-bottom: 5px; }
 .plan-sectors .sector-log .jr ol { padding-inline: 9px; }
 .plan-sectors > small + small { margin-top: 6px; }
+
+.tv-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.tv-overview :is(strong, span) { flex-basis: 100%; }
+.tv-overview strong { color: #ffb789; }
+#home .tv-overview button, #race-hud #rh-incidents .tv-overview button {
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid #56718c;
+  border-radius: 10px;
+  color: #fff;
+  background: #21374a;
+  white-space: normal;
+}
+.tv-overview button:focus-visible, .tv-incident:focus-visible, .tv-light:focus-visible {
+  outline: 2px solid #ffb789;
+  outline-offset: 2px;
+}

@@ -310,9 +310,12 @@ pub(super) fn forecast_weather(s: &Sortie, start: u32) -> Vec<Value> {
         };
         let unix = s.setup.start_unix_s + t as f64;
         if let Some(c) = s.setup.weather.at(unix, q.h) {
-            values.push(
-                json!({"at":unix,"m":q.d,"temp":c.t_c,"label":c.label(),"wind":c.wind_kmh()}),
-            );
+            let mut weather = json!({"temp":c.t_c,"label":c.label(),"wind":c.wind_kmh()});
+            if s.solo.is_none() {
+                weather["at"] = json!(unix);
+                weather["m"] = json!(q.d);
+            }
+            values.push(weather);
         }
     }
     values

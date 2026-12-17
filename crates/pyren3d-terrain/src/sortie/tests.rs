@@ -1678,11 +1678,12 @@ fn solo_forecast_matches_autoplay_by_day_at_dawn_and_at_night() {
                     3.5 => assert!(night > 0 && night < live.clock_s),
                     _ => assert_eq!(night, live.clock_s),
                 }
+                assert!(forecast.get("raceEvents").is_none());
                 if rain {
-                    let decision = &forecast["raceEvents"][0]["weather"]["decision"];
+                    let actual = live.solo_snapshot(true).unwrap();
+                    let decision = &actual["raceEvents"][0]["weather"]["decision"];
                     assert_eq!(decision["choice"], "slow");
                     assert_eq!(decision["at"], 121);
-                    assert_eq!(decision["m"], live.samples[120].d as u32);
                 }
                 if beam == Some(2) && hours_before_ten == 9. {
                     assert_eq!(forecast["swapNightS"], 30);
@@ -1908,10 +1909,12 @@ fn solo_cramp_is_a_surprise_and_ask_pauses_before_the_fallback() {
     let mut future = GhostRun::from_pause(&run, 2).unwrap();
     future.run(5);
     assert!(future.sortie.solo_limit().is_none());
-    assert_eq!(
-        future.sortie.solo_forecast().unwrap()["raceEvents"],
-        json!([])
-    );
+    assert!(future
+        .sortie
+        .solo_forecast()
+        .unwrap()
+        .get("raceEvents")
+        .is_none());
     run.setup.gestion = Gestion::Ask;
     run.resume(false);
     run.step(Motion::Route);
@@ -1920,9 +1923,12 @@ fn solo_cramp_is_a_surprise_and_ask_pauses_before_the_fallback() {
     assert_eq!(state["prompt"], true);
     assert_eq!(state["raceEvents"][0]["kind"], "cramp");
     assert_eq!(state["raceEvents"][0]["cramp"]["deadline"], 4616);
+    assert_eq!(state["paceCapEpisode"], 1);
+    assert_eq!(state["paceCap"], 40);
     let mut after = GhostRun::from_pause(&run, 2).unwrap();
     after.run(125);
-    assert_eq!(after.sortie.incident_stop(), Some(55));
+    assert_eq!(after.sortie.incident_stop(), Some(40));
+    assert_eq!(after.sortie.solo_snapshot(false).unwrap()["stopEpisode"], 1);
     assert_eq!(run.incident_stop(), None);
     let answer = json!({"kind":"cramp","episode":1,"choice":"walk"});
     run.solo_decide(answer.clone()).unwrap();
@@ -1945,4 +1951,29 @@ fn solo_cramp_is_a_surprise_and_ask_pauses_before_the_fallback() {
     let state = run.solo_snapshot(true).unwrap();
     assert_eq!(state["impact"]["episodes"]["1"]["cappedS"], 90);
     assert_eq!(state["raceEvents"][0]["end"]["at"], 4586);
+}
+
+#[test]
+fn forecast_keeps_stock_and_terrain_alerts_without_timing_incidents() {
+    for alert in [
+        AlertKind::Storm { in_min: 5 },
+        AlertKind::ColdNoLayer,
+        AlertKind::Dehydrated,
+    ] {
+        assert!(EventKind::Alert(alert).reveals_incident());
+    }
+    assert!(EventKind::Layer {
+        index: 0,
+        name: "Veste".into(),
+        worn: true,
+        auto: true
+    }
+    .reveals_incident());
+    for alert in [
+        AlertKind::FlasksEmpty,
+        AlertKind::SacEmpty,
+        AlertKind::OffDem,
+    ] {
+        assert!(!EventKind::Alert(alert).reveals_incident());
+    }
 }

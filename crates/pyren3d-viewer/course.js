@@ -1,5 +1,4 @@
 import { showPreview, soloPreview } from "./race-preparation.js";
-import { forecastRoadbook } from "./race-journal.js";
 import { routeWorker } from "./route-worker.js";
 import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
 import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
@@ -714,7 +713,6 @@ function planner(root, inventory, exit, featured, worker) {
       find(".rc-bounds").textContent = "";
       return;
     }
-    result.events = forecastRoadbook(result.events, result.preparation?.raceEvents);
     projection = result;
     updatePreparation();
     const { events, seconds, arrived, distance, energy, water, mean, zone, plan } = result;

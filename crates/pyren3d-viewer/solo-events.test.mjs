@@ -27,3 +27,16 @@ test("a cramp prompts only until answered, even during recovery", () => {
   event.cramp.decision = { choice: "walk", until: 1490 };
   assert.equal(nextIncident(state), undefined);
 });
+
+test("the solo notification follows the same deadline order as the available buttons", () => {
+  const lamp = { id: 1, headlamp: {} };
+  const late = { id: 2, cramp: { deadline: 230 } };
+  const soon = { id: 3, weather: { deadline: 205 } };
+  const state = { raceEvents: [lamp, late, soon] };
+  assert.equal(nextIncident(state), soon);
+  soon.weather.decision = { choice: "slow" };
+  assert.equal(nextIncident(state), late);
+  late.end = { at: 220 };
+  assert.equal(nextIncident(state), lamp);
+  assert.deepEqual(state.raceEvents.map(e => e.id), [1, 2, 3]);
+});

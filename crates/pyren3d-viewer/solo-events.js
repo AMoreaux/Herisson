@@ -1,7 +1,6 @@
 import { incidentHelp } from "./race-preparation.js";
 import { lampModes, lightingProducts, product } from "./race-catalog.js";
-import { crampPolicyMarkup, crampTitle, decisionMarkup, injuryTitle, updateDeadline } from "./race-decisions.js";
-import { weatherTitle } from "./race-weather.js";
+import { crampPolicyMarkup, decisionMarkup, incidentTitle, jumpToIncident, pendingIncidents, pendingLamp, updateDeadline } from "./race-decisions.js";
 import { lampControls, updateLamp } from "./race-light.js";
 
 export function soloLight(id, spares, mode, auto) {
@@ -13,15 +12,7 @@ export function soloLight(id, spares, mode, auto) {
 
 export function nextIncident(state) {
   const events = state?.raceEvents ?? [];
-  return events.find(e => !e.end && !e.headlamp && !(e.cramp ?? e.injury ?? e.weather ?? e.digestion)?.decision)
-    ?? events.find(e => !e.end && e.headlamp && e.headlamp.swapAt == null);
-}
-
-function title(e) {
-  if (e.headlamp) return e.headlamp.emptyAt != null ? "Frontale déchargée" : "Charge faible";
-  if (e.cramp) return crampTitle(e.cramp);
-  if (e.injury) return injuryTitle(e);
-  return e.weather ? weatherTitle(e) : "Troubles digestifs";
+  return pendingIncidents(events)[0] ?? pendingLamp(events);
 }
 
 const options = choices => Object.entries(choices).map(([key,label]) =>
@@ -160,10 +151,13 @@ export function soloPanel(root, call, tick) {
     }
     dialog.showModal();
     const target = entry?.lamp ? "[data-light]" : entry?.episode ? `[data-decision="${Number(entry.episode)}"]` : "[data-decision]";
-    content.querySelector(target)?.focus();
+    const first = !entry && content.querySelector(".tv-overview button");
+    (first || content.querySelector(target))?.focus();
   }
   content.addEventListener("click", e => {
     if (e.target.closest("[data-back]")) return close();
+    const jump = e.target.closest("[data-jump-incident]");
+    if (jump) return jumpToIncident(content, jump.dataset.jumpIncident);
     const button = e.target.closest("[data-race-act]");
     if (!button) return;
     const {raceAct:kind, episode, choice, value} = button.dataset;
@@ -174,7 +168,9 @@ export function soloPanel(root, call, tick) {
     if (episode && !nextIncident(state)) return close();
     prompt(state,call("now"));
     message.textContent = episode ? "Décision enregistrée." : "Éclairage mis à jour.";
-    content.querySelector("[data-decision], [data-light]")?.focus();
+    const next = nextIncident(state);
+    if (next) jumpToIncident(content, next.headlamp ? "light" : next.id);
+    else content.querySelector("[data-light]")?.focus();
   });
   return {
     open,
@@ -189,7 +185,7 @@ export function soloPanel(root, call, tick) {
       notice.hidden = !s?.free || s.finished || ((!next || acknowledged) && !state?.stopS);
       if (!notice.hidden) {
         const label = next && !acknowledged
-          ? title(next) + " · " + (next.headlamp ? "Gérer" : "Décider")
+          ? incidentTitle(next) + " · " + (next.headlamp ? "Gérer" : "Décider")
           : "Arrêt en cours · " + state.stopS + " s";
         if (notice.textContent !== label) notice.textContent = label;
       }

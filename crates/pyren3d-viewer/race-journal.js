@@ -159,31 +159,6 @@ function episodes(event, active) {
   return out.map(e => ({ ...e, tags: [...e.tags, "decisions"] }));
 }
 
-// The route already contains the weather itself. Pin each fallback where it
-// actually took effect, which may be two minutes after the first warning.
-export function forecastRoadbook(route, incidents) {
-  if (!incidents?.length) return route;
-  const entries = [];
-  for (const event of incidents) {
-    if (event.headlamp) {
-      // The journal lists simultaneous events newest first.
-      for (const e of episodes(event, false).reverse()) {
-        entries.push({ seconds: e.at, m: e.m, text: e.text, kind: e.tone === "warning" ? "warning" : "gear" });
-      }
-      continue;
-    }
-    if (event.digestion) {
-      entries.push({ seconds: event.start.at, m: event.start.m, kind: "warning",
-        text: event.digestion.vomited ? "Vomissement" : "Nausées" });
-    }
-    const decision = (event.weather ?? event.digestion)?.decision;
-    if (!decision) continue;
-    const text = event.weather ? weatherTitle(event) + " · " + weatherSummary(event) : decisionSummary(event.digestion);
-    entries.push({ seconds: decision.at, m: decision.m, text, kind: event.weather ? "weather" : "food" });
-  }
-  return entries.concat(route).sort((a, b) => a.seconds - b.seconds);
-}
-
 function duration(seconds) {
   if (seconds < 60) return seconds + " s";
   if (seconds >= 3600) return stamp(seconds);

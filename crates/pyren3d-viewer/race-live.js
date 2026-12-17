@@ -12,7 +12,7 @@ import {
 } from "./race-catalog.js";
 import { avatarIcon } from "./race-avatar.js";
 import { liveWeather, weatherRecap } from "./race-weather.js";
-import { decisionMarkup, digestiveRecap, injuryRecap } from "./race-decisions.js";
+import { decisionMarkup, digestiveRecap, injuryRecap, jumpToIncident } from "./race-decisions.js";
 import { competitionJournal, decisionReport, mountJournal, mountSectorJournals } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
 import { lampControls, lampRecap, updateLamp } from "./race-light.js";
@@ -353,6 +353,7 @@ export function createLive(opts, r) {
     (e) => {
       const b = e.target.closest("button,a");
       if (!b) return;
+      if (b.dataset.jumpIncident) return jumpToIncident(root, b.dataset.jumpIncident);
       if (b.dataset.pane) pane(b.dataset.pane);
       if (b.dataset.follow) {
         other = +b.dataset.follow;
@@ -396,10 +397,20 @@ export function createLive(opts, r) {
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
         : courseStats(opts.route);
       if (!done && s) {
-        const markup = decisionMarkup(s.raceEvents, { jacket: rainShell(r.me.plan, r.shellDecisions), wearing: s.wearing, paceCap: s.paceCap });
+        const markup = decisionMarkup(s.raceEvents, { ...s, jacket: rainShell(r.me.plan, r.shellDecisions) });
         if (previousIncident !== markup) {
           previousIncident = markup;
-          q("[data-incident]").innerHTML = markup;
+          const panel = q("[data-incident]");
+          const focused = panel.contains(document.activeElement) && document.activeElement;
+          panel.innerHTML = markup;
+          if (focused) {
+            const { episode, choice, jumpIncident } = focused.dataset;
+            const same = [...panel.querySelectorAll("button")].find(b => jumpIncident
+              ? b.dataset.jumpIncident === jumpIncident
+              : episode && b.dataset.episode === episode && b.dataset.choice === choice);
+            if (same) same.focus({ preventScroll: true });
+            else panel.querySelector("[data-decision]")?.focus();
+          }
           root.toggleAttribute("data-pending-decision", !!q("[data-decision]"));
         }
         vitals(q, r, clock, opts.route);

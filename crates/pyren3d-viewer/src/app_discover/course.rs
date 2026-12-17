@@ -516,6 +516,9 @@ impl App {
         let s = &ghost.sortie;
         let mut events = Vec::new();
         for e in s.events.iter().filter(|e| from.is_none_or(|t| e.t_s > t)) {
+            if s.solo.is_some() && e.kind.reveals_incident() {
+                continue;
+            }
             let category = match &e.kind {
                 EventKind::Drink { .. }
                 | EventKind::Refill { .. }

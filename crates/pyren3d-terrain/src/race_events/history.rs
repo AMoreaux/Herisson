@@ -76,6 +76,15 @@ impl History {
         self.windows.push((start, start + duration, id));
     }
 
+    /// The episode that owns the next stationary second, in request order.
+    /// Queued stops must not take precedence over a pause still in progress.
+    pub fn stop_episode(&self, at: u32) -> Option<usize> {
+        self.windows
+            .iter()
+            .find(|&&(from, to, _)| from <= at && at < to)
+            .map(|&(_, _, id)| id)
+    }
+
     pub(super) fn remaining(&self, at: u32) -> Option<u32> {
         self.windows
             .iter()
@@ -99,6 +108,11 @@ impl History {
         outage: Option<usize>,
         clipped: Option<(u8, usize, bool)>,
     ) {
+        let stop = if moving {
+            None
+        } else {
+            self.stop_episode(now.at - 1)
+        };
         let impact = &mut self.impact;
         if moving {
             if unlit {
@@ -137,11 +151,7 @@ impl History {
         }
         // A layer change and a queued pause can run concurrently. Attribute
         // each stationary second to the first request covering that second.
-        if let Some(&(_, _, id)) = self
-            .windows
-            .iter()
-            .find(|&&(from, to, _)| from < now.at && now.at <= to)
-        {
+        if let Some(id) = stop {
             impact.episodes.entry(id).or_default().stopped_s += 1;
         }
     }
@@ -155,6 +165,9 @@ mod tests {
         let mut history = History::default();
         history.window(0, 30, 1);
         history.window(10, 120, 2);
+        assert_eq!(history.stop_episode(29), Some(1));
+        assert_eq!(history.stop_episode(30), Some(2));
+        assert_eq!(history.stop_episode(130), None);
         for at in 1..=35 {
             history.step(Point { at, m: 80 }, false, true, None, Some((55, 3, false)));
         }

@@ -1,6 +1,11 @@
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
 
 export const products = catalogue.articles;
+// Mirrored by CrampRules::SOLO. Competition rooms save these at creation.
+export const crampRules = {
+  pendingCap: 40, recoverySeconds: 300, slowSeconds: 150, restSeconds: 45, continueCap: 50, continueSeconds: 300,
+};
+
 // Race-only profiles, not manufacturer ratings. A lamp includes its first set.
 // Mode order is part of the replay format. Each runtime divides the eco runtime.
 export const lampModes = ["Éco", "Standard", "Puissant"];

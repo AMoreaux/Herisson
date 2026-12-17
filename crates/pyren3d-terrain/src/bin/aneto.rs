@@ -1117,8 +1117,14 @@ impl Runner {
             }
             result["raceEvents"] = json!(engine.journal());
         }
-        if let Some((limit, ..)) = self.pace_limit() {
+        if let Some((limit, episode, _)) = self.pace_limit() {
             result["paceCap"] = json!(limit);
+            result["paceCapEpisode"] = json!(episode);
+        }
+        if status == "running" {
+            if let Some(id) = self.history.stop_episode(s.clock_s) {
+                result["stopEpisode"] = json!(id);
+            }
         }
         if let Some(battery) = &self.battery {
             result["headlamp"] = battery.state();

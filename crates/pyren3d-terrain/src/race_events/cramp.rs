@@ -13,14 +13,39 @@ pub enum CrampChoice {
     Continue,
 }
 
+/// New rooms save the calibration. Missing rules retain the original replay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrampRules {
+    pending_cap: u8,
+    recovery_seconds: u32,
+    slow_seconds: u32,
+    rest_seconds: u32,
+    continue_cap: u8,
+    continue_seconds: u32,
+}
+
+impl CrampRules {
+    pub const SOLO: Self = Self {
+        pending_cap: 40,
+        recovery_seconds: 300,
+        slow_seconds: 150,
+        rest_seconds: 45,
+        continue_cap: 50,
+        continue_seconds: 300,
+    };
+}
+
 impl CrampChoice {
     // Slider positions up to 20 engage the simulator's walking gait.
-    fn effect(self) -> (Option<u8>, u32) {
+    fn effect(self, rules: Option<CrampRules>) -> (Option<u8>, u32) {
         match self {
-            Self::Slow => (Some(45), 240),
+            Self::Slow => (Some(45), rules.map_or(240, |r| r.slow_seconds)),
             Self::Walk => (Some(20), 90),
-            Self::Rest => (None, 60),
-            Self::Continue => (Some(65), 360),
+            Self::Rest => (None, rules.map_or(60, |r| r.rest_seconds)),
+            Self::Continue => rules.map_or((Some(65), 360), |r| {
+                (Some(r.continue_cap), r.continue_seconds)
+            }),
         }
     }
 
@@ -47,6 +72,8 @@ struct Decision {
 pub struct Cramp {
     #[serde(flatten)]
     response: super::Response<CrampChoice>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rules: Option<CrampRules>,
     relapse: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     decision: Option<Decision>,
@@ -54,7 +81,7 @@ pub struct Cramp {
 
 impl Cramp {
     fn apply(&mut self, now: Point, choice: CrampChoice, automatic: bool) -> u32 {
-        let (_, seconds) = choice.effect();
+        let (_, seconds) = choice.effect(self.rules);
         self.decision = Some(Decision {
             at: now.at,
             m: now.m,
@@ -98,7 +125,14 @@ impl Engine {
                 if detail.relapse || now.at < end.at + 600 {
                     return None;
                 }
-                recurrence = Some(detail.decision.as_ref()?.choice.recurrence());
+                // Letting the episode subside is as risky as continuing.
+                recurrence = Some(
+                    detail
+                        .decision
+                        .as_ref()
+                        .map_or(CrampChoice::Continue, |d| d.choice)
+                        .recurrence(),
+                );
             } else {
                 if let Some(decision) = &detail.decision {
                     if now.at >= decision.until {
@@ -107,6 +141,12 @@ impl Engine {
                 } else if let Some(choice) = detail.response.due(now.at) {
                     let pause = detail.apply(now, choice, true);
                     return (pause > 0).then_some((event.id, pause));
+                } else if detail
+                    .rules
+                    .is_some_and(|r| now.at >= event.start.at + r.recovery_seconds)
+                {
+                    // Manual plans have no fallback. Close without recording a decision.
+                    event.end = Some(now);
                 }
                 return None;
             }
@@ -120,6 +160,7 @@ impl Engine {
             self.observe(now, Kind::Cramp, true, 600);
             self.journal.last_mut().unwrap().cramp = Some(Cramp {
                 response: super::Response::new(now, fallback, self.manual_decisions),
+                rules: self.config.cramp_rules,
                 relapse: recurrence.is_some(),
                 decision: None,
             });
@@ -147,8 +188,8 @@ impl Engine {
         let id = self.active_id(Kind::Cramp)?;
         let detail = self.journal[id - 1].cramp.as_ref()?;
         match &detail.decision {
-            None => Some((55, id, true)),
-            Some(d) => Some((d.choice.effect().0?, id, false)),
+            None => Some((detail.rules.map_or(55, |r| r.pending_cap), id, true)),
+            Some(d) => Some((d.choice.effect(detail.rules).0?, id, false)),
         }
     }
 }

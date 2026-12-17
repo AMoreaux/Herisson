@@ -1174,6 +1174,7 @@ test("a fall has one private response and recovery restores the latest effort", 
   assert.equal(event.injury.options.restSeconds, 50);
   assert.equal(event.injury.deadline, event.start.at + 120);
   assert.equal(live.paceCap, 50); // A gust is already limiting effort.
+  assert.equal(live.paceCapEpisode, live.raceEvents.find(e => e.kind === "storm" && !e.end).id);
   assert.doesNotMatch(JSON.stringify(await send("read", 3)), /"injury"|injuryPolicy|injuryChoice|fall|blister|raceEvents|seed/i);
   await assert.rejects(answer(event.id, "hold"));
   await assert.rejects(answer(event.id, "slow", 0, "weather"));
@@ -1182,6 +1183,7 @@ test("a fall has one private response and recovery restores the latest effort", 
   const decision = state.raceEvents.find(e => e.injury).injury.decision;
   assert.deepEqual(decision, { at: 11440, choice: "slow", automatic: false, until: 11800 });
   assert.equal(state.paceCap, 42);
+  assert.equal(state.paceCapEpisode, event.id);
   await read(11441);
   await assert.rejects(answer(event.id, "rest", 1));
   await send("act", 1, { action: "pace", value: 72, revision: 1 });
@@ -1192,6 +1194,7 @@ test("a fall has one private response and recovery restores the latest effort", 
   const recovered = await read(11800);
   assert.equal(recovered.paceCap, undefined);
   assert.equal(recovered.pace, 72);
+  assert.equal(recovered.paceCapEpisode, undefined);
   assert.ok(recovered.feed.some(e => e.kind === "pace" && e.at === 11441 && e.value === 72));
   assert.ok(recovered.impact.episodes[event.id].cappedS > 0);
   assert.equal(recovered.impact.cappedS, Object.values(recovered.impact.episodes)
@@ -1530,7 +1533,7 @@ test("a cramp is private, replayable and respects decisions and changing targets
   const live = await read(13992);
   const event = live.raceEvents.find(e => e.cramp);
   assert.equal(event.cramp.deadline, 14112);
-  assert.equal(live.paceCap, 55);
+  assert.equal(live.paceCap, 40);
   assert.doesNotMatch(JSON.stringify(await r.send("read")), /"cramp"|crampPolicy|crampChoice|raceEvents|seed/i);
   await assert.rejects(act(event.id, "steady"), /crampe/);
   await assert.rejects(act(event.id + 1, "walk"), /crampe/);
@@ -1553,19 +1556,21 @@ test("a cramp is private, replayable and respects decisions and changing targets
   assert.equal(recovered.impact.episodes[event.id].pendingS, 8);
 });
 
-test("offline cramp rest takes 60 seconds exactly once and cannot be changed late", async t => {
+test("offline cramp rest takes 45 seconds exactly once and cannot be changed late", async t => {
   const r = await race(t, "strategie", ":memory:", "aneto", "aventure", "cold", 2);
   await r.join(2);
   await r.send("prepare", 1, { revision: 0, plan: { ...plan, crampPolicy: "rest" } });
   r.at(14112);
   const start = (await r.send("read", 1)).me.state;
   assert.equal(start.raceEvents[0].cramp.decision.automatic, true);
+  assert.equal(start.stopEpisode, 1);
   await assert.rejects(r.send("act", 1, { revision: 0, action: "cramp", episode: 1, choice: "slow" }), /crampe/);
-  r.at(14172);
+  r.at(14157);
   const end = (await r.send("read", 1)).me.state;
   assert.equal(end.m, start.m);
-  assert.equal(end.impact.episodes[1].stoppedS, 60);
-  assert.equal(end.raceEvents[0].end.at, 14172);
+  assert.equal(end.impact.episodes[1].stoppedS, 45);
+  assert.equal(end.raceEvents[0].end.at, 14157);
+  assert.equal(end.stopEpisode, undefined);
 });
 
 test("live competition leaves a cramp open without choosing for the runner", async t => {
@@ -1578,9 +1583,26 @@ test("live competition leaves a cramp open without choosing for the runner", asy
   r.at(14120);
   const { me } = await r.send("read", 1);
   const event = me.state.raceEvents.find(e => e.cramp);
-  assert.deepEqual(event.cramp, { relapse: false });
-  assert.equal(me.state.paceCap, 55);
+  assert.deepEqual(event.cramp, { relapse: false, rules: saved.crampRules });
+  assert.equal(me.state.paceCap, 40);
   const result = await r.send("act", 1, { revision: 0, action: "cramp", episode: event.id, choice: "slow" });
   assert.equal(result.me.state.paceCap, 45);
   assert.equal(result.me.state.raceEvents[0].cramp.decision.automatic, false);
+});
+
+test("an unanswered cramp closes on the replay clock, without a fabricated answer", async t => {
+  const r = await race(t, "strategie", ":memory:", "aneto", "aventure", "cold", 2);
+  await r.join(2);
+  await r.send("prepare", 1, {
+    revision: 0, plan: { ...plan, manualDecisions: true, crampRules: { pendingCap: 99 } },
+  });
+  r.at(14291);
+  assert.equal((await r.send("read", 1)).me.state.paceCap, 40);
+  r.at(14292);
+  const state = (await r.send("read", 1)).me.state;
+  const e = state.raceEvents[0];
+  assert.equal(e.end.at, 14292);
+  assert.equal(e.cramp.decision, undefined);
+  assert.equal(state.paceCap, undefined);
+  await assert.rejects(r.send("act", 1, { revision: 0, action: "cramp", episode: e.id, choice: "walk" }), /crampe/);
 });

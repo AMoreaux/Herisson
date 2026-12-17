@@ -169,3 +169,51 @@ test("cramps offer four decisions and show recovery only after a response", () =
   entry.end = { at: 4080 };
   assert.equal(decisionMarkup([entry]), "");
 });
+
+test("a cramp uses its saved limits and shows natural recovery only for manual plans", () => {
+  const rules = { pendingCap: 40, recoverySeconds: 300, slowSeconds: 150, restSeconds: 45, continueCap: 50, continueSeconds: 300 };
+  const entry = { id: 8, kind: "cramp", start: { at: 4000, m: 3480 }, cramp: { rules } };
+  const markup = decisionMarkup([entry]);
+  assert.match(markup, /40 %/);
+  assert.match(markup, /data-recovery="4300"/);
+  assert.match(markup, /Ralentir pendant 2 min 30 s/);
+  assert.match(markup, /S’arrêter 45 s/);
+  assert.match(markup, /Continuer pendant 5 min.*50 %/s);
+  entry.cramp.deadline = 4120;
+  entry.cramp.fallback = "rest";
+  assert.doesNotMatch(decisionMarkup([entry]), /data-recovery/);
+  entry.cramp.decision = { at: 4010, until: 4055, automatic: false, choice: "rest" };
+  assert.match(decisionMarkup([entry]), /Ton choix · S’arrêter 45 s/);
+});
+
+test("simultaneous incidents name the controlling episode and link only outstanding choices", () => {
+  const fall = { id: 21, kind: "fall", start: { at: 4000, m: 3300 },
+    injury: { decision: { at: 4001, choice: "slow", until: 4481 } } };
+  const lamp = { id: 22, kind: "headlamp", headlamp: { emptyAt: 4020 } };
+  const cramp = { id: 23, kind: "cramp", start: { at: 4011, m: 3320 }, cramp: {} };
+  const events = [fall, cramp, lamp, event];
+  const state = { paceCapEpisode: 21, paceCap: 45 };
+  const html = decisionMarkup(events, state);
+  assert.match(html, /Chute légère · effort limité à 45 %/);
+  assert.match(html, /2 décisions en attente/);
+  assert.match(html, /data-jump-incident="light">Frontale déchargée/);
+  assert.match(html, /data-jump-incident="23"/);
+  assert.doesNotMatch(html, /data-jump-incident="21"/);
+  assert.ok(html.indexOf('data-decision="3"') < html.indexOf('data-decision="23"'));
+  assert.ok(html.indexOf('data-decision="23"') < html.indexOf('data-recovery="4481"'));
+  const stopped = decisionMarkup(events, { ...state, stopEpisode: 23 });
+  assert.match(stopped, /Crampe musculaire · arrêt en cours/);
+  assert.doesNotMatch(stopped, /effort limité à 45 % en attendant/i);
+  lamp.headlamp.swapAt = 4030;
+  assert.doesNotMatch(decisionMarkup(events, state), /data-jump-incident="light"/);
+});
+
+test("the lamp is still reachable when the only other incident is recovering", () => {
+  const fall = { id: 2, kind: "fall", start: { at: 4000, m: 3300 },
+    injury: { decision: { at: 4001, choice: "slow", until: 4481 } } };
+  const lamp = { id: 3, kind: "headlamp", headlamp: {} };
+  const state = { paceCapEpisode: 2, paceCap: 45 };
+  const html = decisionMarkup([lamp, fall], state);
+  assert.match(html, /data-jump-incident="light">Charge faible/);
+  assert.doesNotMatch(html, /décision en attente/);
+});
