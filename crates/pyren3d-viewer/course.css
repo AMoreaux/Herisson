@@ -1348,3 +1348,16 @@ body[data-habillage="cretes"] #course {
 .rc-compare { font-size: 13px; margin-block: 10px; }
 .rc-compare strong { display: block; margin-top: 5px; }
 #course .rc-compare button { padding: 8px 0; color: var(--accent); font-size: 13px; }
+
+#course .se-form {
+  margin: 16px 0;
+  padding: 14px;
+  background: #ffffff06;
+  border: 1px solid #394553;
+  border-radius: 12px;
+}
+#course .se-form [hidden] { display: none; }
+#course .se-form fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
+#course .se-form label { display: block; font-size: 14px; font-weight: 600; }
+#course .se-form [data-settings] label { margin-top: 12px; }
+#course .se-form summary { color: var(--accent); cursor: pointer; }

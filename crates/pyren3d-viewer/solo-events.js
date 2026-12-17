@@ -1,0 +1,191 @@
+import { lampModes, lightingProducts, product } from "./race-catalog.js";
+import { decisionMarkup, injuryTitle, updateDeadline } from "./race-decisions.js";
+import { weatherTitle } from "./race-weather.js";
+import { lampControls, updateLamp } from "./race-light.js";
+
+export function soloLight(id, spares, mode, auto) {
+  if (!id) return null;
+  const lamp = product(id);
+  const grams = lamp.masse_g + spares * product(lamp.spare).masse_g;
+  return { hours: lamp.hours, grams, spares, mode, auto };
+}
+
+export function nextIncident(state) {
+  const events = state?.raceEvents ?? [];
+  return events.find(e => !e.end && !e.headlamp && !(e.injury ?? e.weather ?? e.digestion)?.decision)
+    ?? events.find(e => !e.end && e.headlamp && e.headlamp.swapAt == null);
+}
+
+function title(e) {
+  if (e.headlamp) return e.headlamp.emptyAt != null ? "Frontale déchargée" : "Charge faible";
+  if (e.injury) return injuryTitle(e);
+  return e.weather ? weatherTitle(e) : "Troubles digestifs";
+}
+
+const options = choices => Object.entries(choices).map(([key,label]) =>
+  `<option value="${key}">${label}</option>`).join("");
+const injury = options({ slow:"Ralentir", steady:"Maintenir un effort modéré", rest:"S’arrêter" });
+
+function setup(planning) {
+  const lamps = lightingProducts.filter(p => p.hours);
+  return `${planning ? "" : "<p>Les réglages s’appliquent à partir de maintenant et restent fixes jusqu’au bilan.</p>"}
+    <label>Imprévus<select name="mode">
+      ${planning ? '<option value="">Désactivés</option>' : ""}
+      <option value="realiste">Réaliste</option><option value="aventure">Aventure · blessures plus fréquentes</option>
+    </select></label>
+    <div data-settings>
+    <h3>Éclairage de nuit</h3>
+    <label>Frontale<select name="model">${lamps.map(p => `<option value="${p.id}">${p.produit}</option>`).join("")}
+      <option value="">Sans frontale</option></select></label>
+    <fieldset>
+      <label>Mode<select name="beam">${lampModes.map((name,i) => `<option value="${i}" ${i === 1 ? "selected" : ""}>${name}</option>`).join("")}</select></label>
+      <label>Rechanges<select name="spares"><option>0</option><option selected>1</option><option>2</option><option>3</option></select></label>
+      <label><input type="checkbox" name="swap" checked> Remplacer à la panne</label>
+    </fieldset>
+    <p data-weight></p>
+    <details><summary>Consignes automatiques</summary>
+      <p>En mode automatique, ton coureur applique ces consignes après 2 minutes simulées sans réponse. Avec « Me demander », la course se met en pause pour te laisser choisir.</p>
+      <label>Nausées<select name="digest">${options({slow:"Ralentir",hold:"Suspendre les prises prévues",rest:"Pause de 5 min",continue:"Garder le plan"})}</select></label>
+      <label>Pluie<select name="rain">${options({continue:"Garder le plan",slow:"Ralentir",jacket:"Enfiler la veste si disponible"})}</select></label>
+      <label>Rafales<select name="gust">${options({slow:"Ralentir",continue:"Garder le plan",rest:"Pause de 2 min"})}</select></label>
+      <label>Chute<select name="fall">${injury}</select></label>
+      <label>Ampoule<select name="blister">${injury}</select></label>
+    </details>
+    </div>
+    ${planning ? "" : '<button type="submit" class="se-primary">Activer les imprévus</button>'}`;
+}
+
+export function soloForm(planning) {
+  const form = document.createElement("form");
+  form.className = "se-form";
+  form.innerHTML = setup(planning);
+  form.onsubmit = e => e.preventDefault();
+  form.onchange = () => {
+    const {light,mode} = read(form);
+    form.querySelector("[data-settings]").hidden = !mode;
+    form.querySelector("fieldset").hidden = !light;
+    form.querySelector("[data-weight]").textContent = light
+      ? `${light.grams} g ajoutés au sac · ${light.hours[light.mode]} h par jeu. Allumage au crépuscule et extinction à l’aube.`
+      : "Sans frontale, tu marches de nuit.";
+  };
+  form.onchange();
+  return form;
+}
+
+export function soloSettings(form) {
+  const data = read(form);
+  return data.mode ? data : null;
+}
+
+function read(form) {
+  const { mode, model, spares, beam, swap, rain, gust, digest, fall, blister } = Object.fromEntries(new FormData(form));
+  return { mode, rain, gust, digest, fall, blister, light: soloLight(model, +spares, +beam, !!swap) };
+}
+
+// Opening the panel borrows the normal pause. Never resume a manually
+// paused outing, an unrelated run or an outstanding terrain alert.
+export function soloPanel(root, call, tick) {
+  const dialog = document.createElement("dialog");
+  dialog.id = "rh-incidents";
+  dialog.setAttribute("aria-labelledby","se-title");
+  dialog.innerHTML = `<header><h2 id="se-title">Imprévus de course</h2><button aria-label="Fermer">×</button></header>
+    <div data-content></div><p role="status"></p>`;
+  root.append(dialog);
+  const content = dialog.querySelector("[data-content]");
+  const message = dialog.querySelector('[role="status"]');
+  const notice = root.querySelector("#rh-incident-now");
+  const button = root.querySelector("#rh-incidents-open");
+  let session, resume = false, notified, seenLamp;
+  function close() {
+    dialog.close();
+    if (resume && call("now")?.runId === session) call("resume");
+    resume = false;
+    tick();
+  }
+  dialog.oncancel = e => { e.preventDefault(); close(); };
+  dialog.querySelector("header button").onclick = close;
+  function prompt(state, s) {
+    const choices = decisionMarkup(state.raceEvents, state);
+    content.innerHTML = `<p>${s.ready ? "Prêt au départ" : "Sortie en pause"} · ${state.mode === "aventure" ? "Aventure" : "Réaliste"}</p>
+      ${choices || "<p>Aucune décision en attente.</p>"}
+      ${state.paceCap ? `<p>Effort plafonné à ${state.paceCap} %</p>` : ""}
+      ${state.headlamp ? lampControls() : "<p>Sans frontale, tu marches de nuit.</p>"}
+      <button class="se-primary" data-back>Retour à la sortie</button>`;
+    updateDeadline(content,s.time);
+    if (state.headlamp) {
+      updateLamp(sel => content.querySelector(sel),state);
+      if (s.ready) for (const b of content.querySelectorAll("[data-race-act]")) b.disabled = true;
+    }
+  }
+  function open(s, entry, prompted = false) {
+    if (!s?.free || s.finished || dialog.open) return;
+    session = s.runId;
+    resume = prompted;
+    if (!s.ready && !s.paused) {
+      const pause = call("pause");
+      if (!pause.resume) return;
+      resume = true;
+    }
+    message.textContent = "";
+    if (s.incidents) {
+      const current = call("incidents");
+      const next = nextIncident(current);
+      if (next?.headlamp) seenLamp = [session, next.id, next.headlamp.emptyAt].join("/");
+      prompt(current,s);
+    }
+    else {
+      const form = soloForm(false);
+      content.replaceChildren(form);
+      form.onsubmit = e => {
+        e.preventDefault();
+        const result = call("enable-events", undefined, {runId:session, settings:read(form)});
+        if (result.error) message.textContent = result.error;
+        else close();
+      };
+    }
+    dialog.showModal();
+    const target = entry?.lamp ? "[data-light]" : entry?.episode ? `[data-decision="${Number(entry.episode)}"]` : "[data-decision]";
+    content.querySelector(target)?.focus();
+  }
+  content.addEventListener("click", e => {
+    if (e.target.closest("[data-back]")) return close();
+    const button = e.target.closest("[data-race-act]");
+    if (!button) return;
+    const {raceAct:kind, episode, choice, value} = button.dataset;
+    const decision = {kind, episode:episode && +episode, choice, value:value && +value};
+    const result = call("decide",undefined,{runId:session,decision});
+    if (result.error) { message.textContent = result.error; return; }
+    const state = call("incidents");
+    if (episode && !nextIncident(state)) return close();
+    prompt(state,call("now"));
+    message.textContent = episode ? "Décision enregistrée." : "Éclairage mis à jour.";
+    content.querySelector("[data-decision], [data-light]")?.focus();
+  });
+  return {
+    open,
+    dialog,
+    update(s, state) {
+      if (dialog.open && (!s?.free || s.runId !== session)) {
+        resume = false;
+        dialog.close();
+      }
+      const next = nextIncident(state);
+      const acknowledged = next?.headlamp && seenLamp === [s.runId,next.id,next.headlamp.emptyAt].join("/");
+      notice.hidden = !s?.free || s.finished || ((!next || acknowledged) && !state?.stopS);
+      if (!notice.hidden) {
+        const label = next && !acknowledged
+          ? title(next) + " · " + (next.headlamp ? "Gérer" : "Décider")
+          : "Arrêt en cours · " + state.stopS + " s";
+        if (notice.textContent !== label) notice.textContent = label;
+      }
+      const caption = state ? "Imprévus et frontale" : "Imprévus de course";
+      if (button.textContent !== caption) button.textContent = caption;
+      // Ask once in interactive mode. Auto mode keeps the simulated deadline.
+      const id = next && !next.headlamp ? s.runId + "/" + next.id : null;
+      if (id && notified !== id && s.free && (!s.paused || state.prompt) && !dialog.open && !document.querySelector("dialog[open]") && s.asking) {
+        notified = id;
+        open(s, undefined, state.prompt);
+      }
+    },
+  };
+}

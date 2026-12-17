@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 const SWAP_SECONDS: u32 = 30;
 
-#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct LightPlan {
     pub hours: [u32; 3],
     pub grams: u32,
@@ -14,7 +14,7 @@ pub struct LightPlan {
     auto: bool,
 }
 
-#[derive(Default, Debug, Serialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LowCharge {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -29,10 +29,25 @@ pub struct LowCharge {
     automatic: Option<bool>,
 }
 
+#[derive(Clone, Debug)]
 pub struct Headlamp {
     plan: LightPlan,
     charge: u32,
     swapping: u32,
+}
+
+impl LightPlan {
+    pub(super) fn valid(self) -> bool {
+        matches!(self.hours, [12, 4, 1] | [24, 8, 2])
+            && self.mode < 3
+            && self.spares <= 3
+            && self.grams
+                == if self.hours[0] == 12 {
+                    90 + 36 * u32::from(self.spares)
+                } else {
+                    125 + 55 * u32::from(self.spares)
+                }
+    }
 }
 
 impl Headlamp {

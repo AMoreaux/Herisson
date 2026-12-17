@@ -22,7 +22,7 @@ pub struct Decision {
     pub automatic: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Digestion {
     pub deadline: u32,
     pub fallback: Choice,

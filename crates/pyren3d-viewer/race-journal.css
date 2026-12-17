@@ -90,7 +90,7 @@
 .jr-tabs button {
   flex: 1;
 }
-.tv-journal .jr-tabs button {
+:is(.tv-journal, #rh-journal, .db-journal) .jr-tabs button {
   flex: 1 0 22%;
 }
 :is(#race-hud, #home, #sortie-bilan) .jr .jr-tabs [aria-pressed="true"],

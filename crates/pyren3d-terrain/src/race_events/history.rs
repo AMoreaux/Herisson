@@ -1,19 +1,26 @@
 //! Private, replayable observations. Only count seconds actually simulated.
-use super::{race_point, Point, Sortie};
+use super::Point;
+use crate::sortie::sim::Sortie;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-#[derive(Default, Serialize)]
+fn race_point(run: &Sortie) -> Point {
+    Point {
+        at: run.clock_s,
+        m: run.samples.last().map_or(0, |p| p.d as u32),
+    }
+}
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Impact {
+pub struct Impact {
     stopped_s: u32,
     capped_s: u32,
     unlit_s: u32,
     episodes: BTreeMap<usize, Effect>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Effect {
     stopped_s: u32,
@@ -22,13 +29,14 @@ struct Effect {
     unlit_s: u32,
 }
 
+#[derive(Clone, Debug)]
 struct Halt {
     start: Point,
     seconds: u32,
 }
 
-#[derive(Default)]
-pub(super) struct History {
+#[derive(Clone, Debug, Default)]
+pub struct History {
     pub impact: Impact,
     pub jacket: Option<usize>,
     actions: Vec<Value>,
@@ -66,6 +74,14 @@ impl History {
 
     pub fn window(&mut self, start: u32, duration: u32, id: usize) {
         self.windows.push((start, start + duration, id));
+    }
+
+    pub(super) fn remaining(&self, at: u32) -> Option<u32> {
+        self.windows
+            .iter()
+            .filter(|(start, end, _)| *start <= at && at < *end)
+            .map(|(_, end, _)| end - at)
+            .max()
     }
 
     pub fn pause(&mut self, run: &mut Sortie, duration: u32, id: usize) {

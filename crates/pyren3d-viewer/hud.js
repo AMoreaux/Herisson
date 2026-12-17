@@ -1,3 +1,4 @@
+import { soloPanel } from "./solo-events.js";
 import { mountJournal, recentAlerts, soloJournal, soloShortcut } from "./race-journal.js";
 import { icons, esc } from "./course.js";
 const paths = {
@@ -387,8 +388,10 @@ const markup = () => `
   ${press("bag", icon("bag") + "Sac", 'id="rh-bag" title="Sac · B ou O" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
   ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options de course"')}
   </nav>
+  ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
   <div id="rh-options" class="rh-pop rh-glass" hidden>
   ${press("home", "Retour à l’accueil")}
+  ${press("incidents", "Imprévus de course", 'class="rh-course" id="rh-incidents-open" aria-haspopup="dialog"')}
   <small class="rh-course">Décisions en course</small>
   <div class="rh-course">${press("auto", "Auto")}${press("ask", "Me demander")}</div>
   ${press("pilot", "Passer en manuel", 'id="rh-pilot"')}
@@ -682,22 +685,28 @@ function init() {
   function packActions() {
     return JSON.parse(window.pyren3dActionsInfo?.() || "{}").buttons || [];
   }
+  const incidents = soloPanel(root, call, tick);
+  let snapshot, previousIncidents, lastRun;
   const log = by("rh-journal");
   let count = -1, lastTime = 0, alerts = [], shortcuts = new Map();
   const journal = mountJournal(log, {
-    categories: ["me", "race", "weather"],
-    actionFor: e => shortcuts.get(e.id),
-    activate: (_, action) => runQuick("quick:" + action.key),
+    categories: ["me", "decisions", "actions", "race", "weather"],
+    actionFor: e => (e.pending || e.lamp) && live?.free
+      ? {incident:true, label:e.lamp ? "Gérer la frontale" : "Prendre une décision"}
+      : shortcuts.get(e.id),
+    activate: (e, action) => action.incident ? incidents.open(live,e) : runQuick("quick:" + action.key),
   });
   function paintJournal(s, actions) {
     log.hidden = s.ready || s.finished;
     if (log.hidden) return;
     let entries;
-    if (count !== s.events || s.time < lastTime) {
+    const signature = snapshot && JSON.stringify([snapshot.raceEvents, snapshot.feed, s.free]);
+    if (count !== s.events || s.time < lastTime || signature !== previousIncidents) {
+      previousIncidents = signature;
       const events = call("journal");
       if (!Array.isArray(events)) return;
       count = s.events;
-      entries = soloJournal(events);
+      entries = soloJournal(events, snapshot, !s.finished);
       alerts = recentAlerts(entries);
       shortcuts.clear();
     }
@@ -956,6 +965,10 @@ function init() {
     by("rh-view-toggle").setAttribute("aria-expanded", open);
   }
   function activate(action) {
+    if (action === "incidents") {
+      panel();
+      return incidents.open(live);
+    }
     if (action === "views") return showViews(by("rh-view-list").hidden);
     if (action.startsWith("view:")) {
       showViews(false);
@@ -1078,7 +1091,7 @@ function init() {
       if (!live || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
       const bagKey = e.code === "KeyB" || e.code === "KeyO";
       if (root.hidden) return;
-      if (dialog.open) {
+      if (dialog.open || incidents.dialog.open) {
         e.stopImmediatePropagation();
         return;
       }
@@ -1371,7 +1384,8 @@ function init() {
     const state = active ? call("now") : null;
     if (active && state?.error && live) return;
     const next = state && !state.error ? state : null;
-    if (trailView(next) !== trailView(live)) {
+    if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {
+      lastRun = next?.runId;
       count = -1;
       log.hidden = true;
       journal.reset();
@@ -1390,6 +1404,8 @@ function init() {
       body.classList.toggle("rh-live", !!next);
     }
     live = next;
+    snapshot = live?.incidents ? call("incidents") : null;
+    incidents.update(live, snapshot);
     if (!live) return;
     if (menu && raceMenuBlocked(live.free)) panel();
     if (dialog.open && !live.free) closeStrategy(false, true);

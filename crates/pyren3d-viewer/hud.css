@@ -1623,3 +1623,92 @@ body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[a
 body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[aria-expanded="false"]) #rh-fork {
   bottom: max(45px, var(--bottom));
 }
+
+/* Solo incidents share the journal shortcuts and the normal outing pause. */
+#race-hud #rh-incident-now {
+  position: fixed;
+  z-index: 9;
+  top: 91px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  background: var(--rh-orange);
+  color: #0c1824;
+  padding: 11px 16px;
+  font-weight: 750;
+  box-shadow: 0 4px 18px #0005;
+}
+#rh-incidents {
+  color: inherit;
+  font: inherit;
+  width: min(440px, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+  background: #101f30;
+  border: 1px solid var(--rh-line);
+  border-radius: 18px;
+  pointer-events: auto;
+}
+#rh-incidents::backdrop { background: #07121ec4; }
+#rh-incidents header, #rh-incidents label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#rh-incidents h2 { font-size: 20px; margin: 0; }
+#rh-incidents h3 { font-size: 16px; margin: 18px 0 8px; }
+#rh-incidents p, #rh-incidents small, #rh-incidents [data-charge] {
+  line-height: 1.45;
+  color: var(--rh-soft);
+}
+#rh-incidents [role="status"]:empty { display: none; }
+#rh-incidents fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+#rh-incidents label { margin: 9px 0; }
+#rh-incidents label:has(input) { justify-content: start; }
+#rh-incidents input { accent-color: var(--rh-orange); }
+#rh-incidents select {
+  max-width: 68%;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: #21374a;
+  border-radius: 9px;
+  padding: 9px;
+  border: 1px solid var(--rh-line);
+}
+#rh-incidents summary { cursor: pointer; color: #ffb789; padding: 6px 0; }
+#rh-incidents :is(.tv-incident, .tv-light) {
+  padding: 14px 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--rh-line);
+}
+#rh-incidents .tv-responses { display: grid; gap: 6px; }
+#rh-incidents :is(.tv-presets, .tv-actions) { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+#race-hud #rh-incidents button {
+  padding: 11px;
+  flex: auto;
+  min-height: 38px;
+  white-space: normal;
+  text-align: left;
+  background: #21374a;
+  border-radius: 9px;
+}
+#race-hud #rh-incidents header button { flex: none; width: 38px; font-size: 20px; }
+#race-hud #rh-incidents .tv-responses button { display: block; }
+#race-hud #rh-incidents button small { display: block; margin-top: 4px; font-weight: 500; }
+#race-hud #rh-incidents button[aria-pressed="true"], #race-hud #rh-incidents button:hover { background: #395573; }
+#race-hud #rh-incidents .se-primary {
+  background: var(--rh-orange);
+  color: #0c1824;
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  margin-top: 12px;
+}
+@media (max-width: 770px) {
+  #race-hud #rh-incident-now { top: 116px; width: max-content; }
+}

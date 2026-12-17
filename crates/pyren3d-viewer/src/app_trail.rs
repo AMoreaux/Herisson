@@ -2530,6 +2530,7 @@ impl App {
                     physio.run.rt.mods.v_max_mps = i.v_max;
                     physio.run.rt.mods.walk_only = i.walk_only;
                 }
+                physio.run.apply_lighting();
                 physio.run.manual_ground = Some(ground_here);
                 physio.gear_here = here_imp;
                 self.weather.realiste = Some(super::app_weather::RealisteWeather {
@@ -2546,7 +2547,10 @@ impl App {
                     0.0
                 } else {
                     let rt = &physio.run.rt;
-                    let (effort, _, _) = rt.effort(boost);
+                    let (mut effort, _, _) = rt.effort(boost);
+                    if let Some((cap, ..)) = physio.run.solo_limit() {
+                        effort.vo2r = effort.vo2r.min(f64::from(cap) / 100.);
+                    }
                     free_step_with(
                         &mut free,
                         keys,

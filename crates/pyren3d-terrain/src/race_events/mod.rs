@@ -3,7 +3,9 @@
 
 mod digestion;
 mod headlamp;
+pub mod history;
 mod injury;
+pub mod solo;
 mod weather;
 pub use digestion::{Choice, Digestion};
 pub use headlamp::{Headlamp, LightPlan, LowCharge};
@@ -14,7 +16,7 @@ use crate::vegetation::mix64;
 use serde::{Deserialize, Serialize};
 
 /// Absence of a Config disables observation, including for legacy races.
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct Config {
     pub mode: Mode,
     pub seed: u32,
@@ -23,7 +25,7 @@ pub struct Config {
     pub injury_rules: Option<InjuryRules>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Realiste,
@@ -65,7 +67,7 @@ pub struct Point {
 }
 
 /// Private to a single bib. One row per episode, even across a long exposure.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Episode {
     pub id: usize,
     pub kind: Kind,
@@ -84,6 +86,7 @@ pub struct Episode {
     pub injury: Option<Injury>,
 }
 
+#[derive(Clone, Debug)]
 pub struct Engine {
     config: Config,
     journal: Vec<Episode>,
@@ -145,6 +148,19 @@ impl Engine {
                 episode.truncated = true;
             }
         }
+    }
+
+    /// Effective cap, episode id and whether a response is still pending.
+    pub fn pace_limit(&self) -> Option<(u8, usize, bool)> {
+        // Ties go to the oldest active episode. A second only counts once.
+        let gut = self
+            .active_id(Kind::Digestion)
+            .filter(|_| self.active_choice() == Some(Choice::Slow))
+            .map(|id| (55, id, false));
+        gut.into_iter()
+            .chain(self.weather_limit().map(|(cap, id)| (cap, id, false)))
+            .chain(self.injury_limit())
+            .min()
     }
 
     pub fn active_id(&self, kind: Kind) -> Option<usize> {
