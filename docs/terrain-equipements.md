@@ -8,6 +8,8 @@ Le serveur échantillonne les coordonnées du parcours au mètre, conserve les a
 
 Le contrôle au départ utilise la météo initiale. En course, le moteur réévalue le passage avec les conditions simulées. Les crampons modifient la marche selon leur masse, la surface et l'angle. Le piolet peut être indispensable et occupe les mains. Les limites de franchissement restent prioritaires sur l'adhérence des chaussures. Un blocage interrompt la compétition et indique le motif au coureur. Un ancien plan dépourvu de sélecteur de matériel reçoit sur parcours hivernal le kit standard avec sa masse et ses temps de manipulation. Un sac explicitement choisi reste tel quel.
 
+Les deux fixations [Makalu 12](https://support.decathlon.fr/crampons-makalu-semi-automatiques-automatiques) reçoivent l'usage de simulation « pente raide » en raison de la mention d'alpinisme technique. Le [piolet Ocelot](https://support.decathlon.fr/piolet-ocelot-hyperlight) est prévu pour une faible inclinaison. Le test serveur vérifie les deux variantes Makalu avec un Gully, puis le refus avec un Ocelot sur l'Aneto froid. Ce classement ne vérifie pas la compatibilité physique des fixations et des chaussures. Les anciennes copies du sac conservent leurs usages jusqu'à nouvelle sélection dans le catalogue.
+
 Pour reconstruire la grille avec les tuiles officielles présentes, exécuter `cargo run --example race_ground` à la racine après modification de l'atlas, des zones ou du relief. Le fichier `server/race-ground.bin` est intégré au binaire à la compilation. Le modèle ne connaît ni l'enneigement réel du jour ni la sécurité d'un itinéraire.
 
 ## Quels effets produit le matériel ?

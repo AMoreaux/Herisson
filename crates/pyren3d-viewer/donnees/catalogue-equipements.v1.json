@@ -966,14 +966,15 @@
       "variante": "paire avec anti-neige",
       "masse_g": 975,
       "alias": ["decathlon", "8523071", "crampons", "semi-automatique"],
-      "verification": {"statut": "verifie", "le": "2026-12-15"},
-      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-15"},
-      "notes": "Même paire Makalu à fixation interchangeable. Usages indicatifs du simulateur.",
+      "verification": {"statut": "verifie", "le": "2026-12-17"},
+      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-17"},
+      "notes": "Même paire Makalu à fixation interchangeable. Usage technique selon https://support.decathlon.fr/crampons-makalu-semi-automatiques-automatiques, traduit par pente raide dans le simulateur.",
       "alpinisme": {
         "type": "crampons",
         "usages": [
           "neve",
-          "glacier"
+          "glacier",
+          "pente_raide"
         ],
         "materiau": "acier",
         "fixation": "semi-automatique"
@@ -987,14 +988,15 @@
       "variante": "paire avec anti-neige",
       "masse_g": 935,
       "alias": ["decathlon", "8523071", "crampons", "automatique"],
-      "verification": {"statut": "verifie", "le": "2026-12-15"},
-      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-15"},
-      "notes": "Même paire Makalu à fixation interchangeable. Usages indicatifs du simulateur.",
+      "verification": {"statut": "verifie", "le": "2026-12-17"},
+      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-17"},
+      "notes": "Même paire Makalu à fixation interchangeable. Usage technique selon https://support.decathlon.fr/crampons-makalu-semi-automatiques-automatiques, traduit par pente raide dans le simulateur.",
       "alpinisme": {
         "type": "crampons",
         "usages": [
           "neve",
-          "glacier"
+          "glacier",
+          "pente_raide"
         ],
         "materiau": "acier",
         "fixation": "automatique"
