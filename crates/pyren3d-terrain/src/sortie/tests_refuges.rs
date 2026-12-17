@@ -848,3 +848,47 @@ fn ac9_gpx_has_the_stop_as_immobile_timestamped_points_and_no_profile_data() {
     let desc = description(&meta);
     assert!(!desc.contains("Refug") && !desc.contains("refuge"));
 }
+
+#[test]
+fn long_route_auto_preserves_slider_and_does_not_override_race_scripts() {
+    fn first_step(gestion: Gestion, scripted: bool) -> f64 {
+        let mut s = auto_run(paris(2026, 12, 12, 10, 0), gestion, true, vec![]);
+        s.route.as_mut().unwrap().pts.last_mut().unwrap().d = 100000.;
+        s.rt.control.set_intensity(55);
+        s.scripted_pace = scripted;
+        s.start(true, [0., 0., 2000.]);
+        s.step(Motion::Route);
+        assert_eq!(s.rt.control.intensity, Some(55));
+        s.cursor_d
+    }
+    let scripted = first_step(Gestion::Auto, true);
+    assert_eq!(scripted, first_step(Gestion::Ask, false));
+    assert!(first_step(Gestion::Auto, false) > scripted);
+}
+
+#[test]
+fn long_route_supply_budget_includes_service_and_is_interruptible() {
+    let mut s = auto_run(
+        paris(2026, 12, 12, 10, 0),
+        Gestion::Auto,
+        true,
+        vec![sandwich(RENCLUSA)],
+    );
+    let route = s.route.as_mut().unwrap();
+    route.pts.last_mut().unwrap().d = 100000.;
+    route.refuges.truncate(1);
+    route.refuges[0].d = 4500.;
+    s.rt.control.set_intensity(55);
+    s.start(true, [0., 0., 2000.]);
+    s.cursor_d = 4500.;
+    s.rt.state.moving_s = 6000.;
+    s.step(Motion::Route);
+    let planned =
+        s.rt.planned_stop_s(100000., s.cursor_d, s.cursor_d, 0., true);
+    let stop = s.rt.refuge.as_ref().unwrap();
+    assert!(planned > crate::ravitaillement::arret::supply_s(p(), stop.units));
+    assert_eq!(stop.total_s(), planned);
+    assert!(s.refuges.taken[0]);
+    assert!(s.refuge_interrupt());
+    assert!(!s.refuges.taken[0]);
+}

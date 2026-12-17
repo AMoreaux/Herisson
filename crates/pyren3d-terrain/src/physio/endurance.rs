@@ -15,6 +15,7 @@ pub(super) struct Work {
     pub intensity: f64,
     pub legs: f64,
     pub heat: f64,
+    pub cold_strain: f64,
     pub fuel_rate: f64,
     pub reserve: f64,
     pub endurance: f64,
@@ -42,6 +43,17 @@ impl Endurance {
         // rates. A walking break helps more than another hard climb.
         let hours = dt.max(0.) / 3600.;
         let relief = (1. - w.intensity / 0.43).clamp(0., 1.) * w.recovery;
+        // A halt unloads the legs. Only the reversible part of a large
+        // neuromuscular burden responds on a minutes timescale. This
+        // never replenishes substrates or removes eccentric damage.
+        if w.intensity == 0. {
+            // An insulation deficit at rest reduces the fast component.
+            let comfort = 1. - w.cold_strain.clamp(0., 1.);
+            let released = -(-hours * 8. * w.recovery * comfort).exp_m1();
+            for x in [&mut self.central, &mut self.peripheral] {
+                *x -= (*x - 0.30).max(0.) * released;
+            }
+        }
         let update = |x: &mut f64, work: f64, rest: f64| {
             let gain = exposure * work * (1. - 0.30 * w.endurance);
             let rate = gain + rest * relief;
@@ -74,6 +86,7 @@ mod tests {
             intensity: 0.65,
             legs: 0.6,
             heat: 0.4,
+            cold_strain: 0.,
             fuel_rate: 0.15,
             reserve: 0.25,
             endurance: 0.,
@@ -90,5 +103,38 @@ mod tests {
         assert!((coarse.metabolic - fine.metabolic).abs() < 1e-10);
         coarse.advance(work(), 1e6, 1.);
         assert!(coarse.power_loss() <= 0.32 && coarse.stride_loss() <= 0.105);
+    }
+
+    #[test]
+    fn short_break_relieves_only_part_of_the_neuromuscular_load() {
+        let rest = |recovery, cold_strain| {
+            let mut fatigue = Endurance {
+                central: 0.8,
+                peripheral: 0.8,
+                metabolic: 0.8,
+            };
+            fatigue.advance(
+                Work {
+                    intensity: 0.,
+                    legs: 0.,
+                    heat: 0.,
+                    cold_strain,
+                    fuel_rate: 0.,
+                    reserve: 0.,
+                    endurance: 0.,
+                    recovery,
+                },
+                600.,
+                1.,
+            );
+            fatigue
+        };
+        let (fast, slow) = (rest(1.4, 0.), rest(0.6, 0.));
+        let cold = rest(1.4, 0.75);
+        assert!(cold.central > fast.central && cold.peripheral > fast.peripheral);
+        assert_eq!(cold.metabolic, fast.metabolic);
+        assert!(fast.central > 0.25 && fast.central < slow.central);
+        assert!(fast.peripheral > fast.central && fast.peripheral < slow.peripheral);
+        assert!(fast.metabolic > 0.75 && fast.metabolic < slow.metabolic);
     }
 }

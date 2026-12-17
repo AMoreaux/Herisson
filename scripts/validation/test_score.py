@@ -2,6 +2,7 @@
 import unittest
 import equipment
 import mountain_weather
+import pacing
 import physiology
 import replays
 from score import read, report, scores
@@ -12,6 +13,22 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_arrival_and_departure_clocks(self):
+        run = dict(times=[100, 220, 350], breaks=[20, 30, 0])
+        self.assertEqual(pacing.moving_clock(run), [100, 200, 300])
+        for bad in ([20, 0], [20, 30, 1], [20, -1, 0], [120, 0, 0]):
+            with self.assertRaises(ValueError):
+                pacing.moving_clock(dict(run, breaks=bad))
+
+    def test_stop_inputs_exclude_the_dwell_target(self):
+        data = read("stops.json")["2025"]
+        rows, _ = pacing.station_rows(data, 110, 14)
+        data["groups"][0]["stops"][2] += 100
+        self.assertEqual(rows, pacing.station_rows(data, 110, 14)[0])
+        data["groups"][0]["moving"][2] = 0
+        with self.assertRaises(ValueError):
+            pacing.station_rows(data, 110, 14)
 
     def test_equipment_laboratory_controls(self):
         obs = read("equipment_data.json")

@@ -54,6 +54,7 @@ pub mod materiel;
 pub mod materiel_ui;
 pub mod model;
 pub mod nutrition;
+pub mod pacing;
 pub mod params;
 pub mod performance;
 pub mod points_eau;

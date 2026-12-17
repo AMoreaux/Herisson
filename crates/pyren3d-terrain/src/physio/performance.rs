@@ -84,6 +84,12 @@ impl Realiste {
             .map_or_else(Aptitudes::default, |p| p.aptitudes)
     }
 
+    // A personal late pace correction already explains some of the
+    // observed dispersion. Fade out the new redistribution at its bound.
+    fn generic_durability(&self) -> f64 {
+        1. - self.mods.personal.bounded().late.abs() / 0.10
+    }
+
     fn duration_load(&self) -> f64 {
         // Progressively relevant between 15 minutes and 3 hours of movement.
         ((self.state.moving_s - 900.) / 9900.).clamp(0., 1.)
@@ -106,7 +112,13 @@ impl Realiste {
             0.
         };
         let terrain = 0.07 * technical * b(skills.technique);
-        let endurance = 0.11 * self.duration_load() * b(skills.endurance);
+        // Spread the same endurance allowance over an ultra. An athlete
+        // with a fitted late-pace residual retains its original reference.
+        let duration = self.duration_load();
+        let ultra = ((self.state.moving_s - 10800.) / 61200.).clamp(0., 1.);
+        let generic = self.generic_durability();
+        let endurance =
+            (0.11 * duration - generic * 0.06 * (duration - ultra)) * b(skills.endurance);
         let gut = 0.15 * q.gut * (1. - 0.75 * b(skills.digestion));
         // A separate metabolic cost already grows with thermal fatigue.
         // Taper the additional stride penalty at the comfort boundary
@@ -251,7 +263,8 @@ impl Realiste {
                 .thermal
                 .as_ref()
                 .map_or(0., |t| 0.05 * (t.dose_s / 7200.).clamp(0., 1.));
-            let durability = 0.006 * late + self.endurance.stride_loss() + residual;
+            let resistance = 1. - 0.35 * self.generic_durability() * b(skills.endurance);
+            let durability = 0.006 * late + self.endurance.stride_loss() * resistance + residual;
             let factor = (1. - control) * (1. - durability);
             if factor < 1. {
                 mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
@@ -457,6 +470,11 @@ impl Realiste {
                 intensity: f,
                 legs: legs.min(1.5),
                 heat: q.thermal,
+                cold_strain: if state == ThermalState::Froid {
+                    clothing
+                } else {
+                    0.
+                },
                 fuel_rate,
                 reserve,
                 endurance: b(skills.endurance),
