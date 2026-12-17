@@ -8,6 +8,7 @@ pub struct Exposure {
     pub metres: f64,
     pub slope: f64,
     pub legs: f64,
+    pub effort: Option<u8>,
     pub rain: bool,
     pub unlit: bool,
 }
@@ -19,6 +20,47 @@ pub enum InjuryChoice {
     Steady,
     Rest,
 }
+
+#[derive(Clone, Copy)]
+pub struct InjuryPolicy {
+    pub fall: InjuryChoice,
+    pub blister: InjuryChoice,
+}
+
+// The server pins these values when the race is created. Missing settings
+// mean a #110 race, including replays started after a worker upgrade.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct InjuryRules {
+    adventure: u8,
+    fall: Options,
+    blister: Options,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Options {
+    slow: Limit,
+    steady: Limit,
+    rest_seconds: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+struct Limit {
+    cap: u8,
+    seconds: u32,
+}
+
+const LEGACY: Options = Options {
+    slow: Limit {
+        cap: 45,
+        seconds: 480,
+    },
+    steady: Limit {
+        cap: 60,
+        seconds: 1500,
+    },
+    rest_seconds: 120,
+};
 
 #[derive(Debug, Serialize)]
 pub struct Decision {
@@ -33,6 +75,8 @@ pub struct Injury {
     deadline: u32,
     fallback: InjuryChoice,
     #[serde(skip_serializing_if = "Option::is_none")]
+    options: Option<Options>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     decision: Option<Decision>,
 }
 
@@ -40,10 +84,11 @@ impl Injury {
     // All durations include simulated time spent stopped. Only a new
     // Rest decision adds time to the runner's stationary clock.
     fn apply(&mut self, at: u32, choice: InjuryChoice, automatic: bool) -> u32 {
+        let options = self.options.unwrap_or(LEGACY);
         let duration = match choice {
-            InjuryChoice::Rest => 120,
-            InjuryChoice::Slow => 480,
-            InjuryChoice::Steady => 1500,
+            InjuryChoice::Rest => options.rest_seconds,
+            InjuryChoice::Slow => options.slow.seconds,
+            InjuryChoice::Steady => options.steady.seconds,
         };
         self.decision = Some(Decision {
             at,
@@ -66,10 +111,18 @@ impl Engine {
         }
         let wet = if step.rain { 1.5 } else { 1. };
         let exposure = step.metres * wet * (1. + step.legs.clamp(0., 1.));
-        let hit = |kind, risk| self.check_risk(kind, now.at, risk, 4. * risk);
+        let rules = self.config.injury_rules;
+        let multiplier = rules.map_or(4., |r| f64::from(r.adventure));
+        let hit = |kind, risk| self.check_risk(kind, now.at, risk, multiplier * risk);
         if step.slope <= -0.08 {
             let visibility = if step.unlit { 2. } else { 1. };
-            if hit(Kind::Fall, exposure * visibility / 250_000.) {
+            // Use the effective target after other incident caps. Neutral at
+            // 65%, with at most a quarter reduction or increase per metre.
+            let effort = match (rules, step.effort) {
+                (Some(_), Some(pace)) => 1. + (f64::from(pace.clamp(50, 80)) - 65.) / 60.,
+                _ => 1.,
+            };
+            if hit(Kind::Fall, exposure * visibility * effort / 250_000.) {
                 return Some(Kind::Fall);
             }
         }
@@ -79,7 +132,7 @@ impl Engine {
         None
     }
 
-    pub fn injury(&mut self, now: Point, step: Exposure, fallback: InjuryChoice) -> u32 {
+    pub fn injury(&mut self, now: Point, step: Exposure, policy: InjuryPolicy) -> u32 {
         // At most one minor injury per bib, including after recovery.
         if let Some(event) = self.journal.iter_mut().find(|e| e.injury.is_some()) {
             if event.end.is_some() {
@@ -94,10 +147,16 @@ impl Engine {
                 return detail.apply(now.at, detail.fallback, true);
             }
         } else if let Some(kind) = self.draw_injury(now, step) {
+            let (fallback, options) = match kind {
+                Kind::Fall => (policy.fall, self.config.injury_rules.map(|r| r.fall)),
+                Kind::Blister => (policy.blister, self.config.injury_rules.map(|r| r.blister)),
+                _ => unreachable!("only falls and blisters can be drawn"),
+            };
             self.observe(now, kind, true, 0);
             self.journal.last_mut().unwrap().injury = Some(Injury {
                 deadline: now.at + 120,
                 fallback,
+                options,
                 decision: None,
             });
         }
@@ -127,10 +186,12 @@ impl Engine {
             .find(|e| e.injury.is_some() && e.end.is_none())?
             .injury
             .as_ref()?;
+        let options = injury.options.unwrap_or(LEGACY);
         match injury.decision.as_ref().map(|d| d.choice) {
             Some(InjuryChoice::Rest) => None,
-            Some(InjuryChoice::Slow) => Some(45),
-            Some(InjuryChoice::Steady) | None => Some(60),
+            Some(InjuryChoice::Slow) => Some(options.slow.cap),
+            Some(InjuryChoice::Steady) => Some(options.steady.cap),
+            None => Some(60),
         }
     }
 }

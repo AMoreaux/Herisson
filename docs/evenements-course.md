@@ -216,21 +216,34 @@ coefficients de jeu retenus pour cette version.
 
 - **Chute légère** (`fall`) en descente à partir de 8 % de pente. Le risque
   de base vaut 1 sur 250 000 par mètre. Il double de nuit sans éclairage.
+  Le moteur tient compte de la cible d’effort après application des autres
+  plafonds. Le facteur vaut 0,75 à 50 % ou moins, 1 à 65 % et 1,25 à 80 %
+  ou plus. Entre ces valeurs il varie linéairement.
 - **Ampoule au pied** (`blister`) à partir du km 3. Le risque de base vaut
   1 sur 350 000 par mètre.
 - La pluie multiplie les deux risques par 1,5. La fatigue des jambes applique
-  un facteur de 1 à 2. Aventure multiplie les probabilités par 4. La chute
+  un facteur de 1 à 2. Aventure multiplie les probabilités par 3. La chute
   est évaluée en premier si les deux incidents sont possibles.
 
 L’effort est plafonné à 60 % pendant les deux minutes de réponse. Dans
-**Ma stratégie**, `plan.injuryPolicy` fixe la consigne à appliquer à
-`injury.deadline` sans réponse, y compris hors connexion.
+**Ma stratégie**, `plan.injuryPolicy` fixe la consigne pour une chute et
+`plan.blisterPolicy` celle pour une ampoule. Le choix initial est `slow`.
+Si le client omet `blisterPolicy`, la consigne de chute vaut aussi pour les ampoules.
+À `injury.deadline`, le serveur applique la consigne en l’absence de réponse,
+y compris hors connexion.
 
-| Choix | Effet à partir de la décision |
-| --- | --- |
-| `slow` par défaut | Limiter l’effort à 45 % pendant 8 min |
-| `steady` | Limiter l’effort à 60 % pendant 25 min |
-| `rest` | Ajouter un arrêt de 2 min au chrono puis lever la limite liée à la blessure |
+| Choix | Chute légère | Ampoule |
+| --- | --- | --- |
+| `slow` | 42 % maximum pendant 6 min | 45 % maximum pendant 4 min |
+| `steady` | 52 % maximum pendant 18 min | 51 % maximum pendant 12 min |
+| `rest` | Arrêt de 50 s | Arrêt de 30 s |
+
+Le serveur enregistre les réglages `injuryRules` à la création de la course.
+Ils sont visibles pendant la préparation. Les options de la blessure figurent
+ensuite dans `injury.options` pour le direct, le journal et le bilan.
+Les compétitions créées sous #110 sans ces réglages gardent le facteur
+Aventure de 4, un risque indépendant de la cible d’effort et les anciens choix
+(45 % pendant 8 min, 60 % pendant 25 min ou arrêt de 2 min).
 
 Seul le titulaire du dossard peut envoyer `action: "injury"` avec `episode`,
 `choice` et la révision courante. Une seule réponse est acceptée avant
@@ -239,6 +252,43 @@ l’échéance. Le journal privé conserve `injury.fallback` et la réponse dans
 secondes depuis le départ). Le chrono avance pendant les arrêts. Le plus
 bas des plafonds actifs prévaut et la cible du joueur reste modifiable.
 Une fin de course clôt l’épisode même si le délai n’est pas écoulé.
+
+### Vérifier l’équilibrage
+
+Après avoir compilé `aneto` avec `cargo build --release --bin aneto`, lancer
+`node scripts/validation/race-events.mjs` depuis la racine du dépôt.
+Le [script](../scripts/validation/race-events.mjs) exécute les anciennes
+et les nouvelles règles avec les mêmes graines de 1 à 120. Il utilise
+le dossard 1, deux flasques, six gels, une veste dans le sac, sans bâtons
+ni frontale, avec plein au ravitaillement et maintien du plan sous la pluie
+et les rafales. Pour chaque blessure, il rejoue les trois choix une seconde
+après le début de l’épisode et compare les chronos à l’arrivée.
+
+Sur l’Aneto de nuit avec averse en Aventure, les trois profils d’effort
+(montée/descente de 55/55, 62/68 et 75/85 %) donnent 149 blessures avant
+réglage et 121 après. Pour isoler l’effet des réponses, les colonnes
+`pairedLegacy` et `pairedCurrent` retiennent les 109 incidents communs
+à graine, profil, type, seconde et mètre identiques.
+
+| Meilleur chrono parmi les trois choix | Avant | Après |
+| --- | ---: | ---: |
+| Ralentissement court | 23 | 24 |
+| Ralentissement prolongé | 80 | 52 |
+| Arrêt | 0 | 25 |
+| Égalité en tête | 6 | 8 |
+
+Avec le profil 62/68, le nombre de dossards touchés sur 120 évolue ainsi.
+
+| Scénario | Réaliste avant / après | Aventure avant / après |
+| --- | ---: | ---: |
+| Aneto, averse, nuit | 8 / 10 | 49 / 42 |
+| Aneto, averse, jour | 8 / 8 | 32 / 25 |
+| Paderna, beau froid, jour | 8 / 8 | 43 / 31 |
+
+Ces chiffres décrivent ces scénarios de jeu uniquement. Un coureur déjà
+sous le plafond proposé peut conserver sa cible. L’arrêt est donc surtout
+intéressant quand la cible est élevée et que la distance restante permet
+de profiter du retour à cette cible.
 
 ## Ajouter une règle
 

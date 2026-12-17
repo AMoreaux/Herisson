@@ -9,21 +9,41 @@ const choices = {
   continue: ["Garder le plan", "Effort et ravitaillement inchangés."],
 };
 
-const injuryChoices = {
-  slow: ["Limiter l’effort à 45 % pendant 8 min", "Tu continues à avancer avec un effort réduit."],
-  steady: ["Limiter l’effort à 60 % pendant 25 min", "Tu avances plus vite avec une limite plus longue."],
-  rest: ["S’arrêter 2 min", "Le chrono continue. La pause lève la limite liée à la blessure."],
+const legacyInjury = {
+  slow: { cap: 45, seconds: 480 },
+  steady: { cap: 60, seconds: 1500 },
+  restSeconds: 120,
 };
 
-export function injuryPolicyMarkup(policy = "slow") {
-  return `<label>En cas de blessure légère<select name="injuryPolicy">${Object.entries(injuryChoices)
-    .map(([key, [title]]) => `<option value="${key}" ${key === policy ? "selected" : ""}>${title}</option>`)
-    .join("")}</select></label>
-    <p>En cas d’ampoule ou de chute légère, ton effort reste plafonné à 60 % en attendant ta réponse. Après 2 min, cette consigne s’applique même hors connexion.</p>`;
+// Live prompts, the private journal and the recap use the same snapshot.
+function injuryChoices(options = legacyInjury, kind) {
+  const duration = seconds => seconds % 60 ? remaining(seconds, 0) : seconds / 60 + " min";
+  const label = limit => `Limiter l’effort à ${Number(limit.cap)} % pendant ${duration(limit.seconds)}`;
+  const stop = kind === "blister" ? "Tu ajustes ta chaussure." : "Tu prends le temps de récupérer.";
+  return {
+    slow: [label(options.slow), "Tu ralentis davantage pour retrouver ta cible plus tôt."],
+    steady: [label(options.steady), "Tu gardes plus de rythme avec une limite plus longue."],
+    rest: [`S’arrêter ${duration(options.restSeconds)}`, stop + " Le chrono continue pendant l’arrêt."],
+  };
+}
+
+export function injuryPolicyMarkup(policy = "slow", rules, blisterPolicy = policy) {
+  function select(title, name, selected, options) {
+    return `<label>${title}<select name="${name}">${Object.entries(injuryChoices(options))
+      .map(([key, [label]]) => `<option value="${key}" ${key === selected ? "selected" : ""}>${label}</option>`)
+      .join("")}</select></label>`;
+  }
+  const fields = rules
+    ? select("En cas de chute légère", "injuryPolicy", policy, rules.fall)
+      + select("En cas d’ampoule", "blisterPolicy", blisterPolicy, rules.blister)
+    : select("En cas de blessure légère", "injuryPolicy", policy);
+  return `<fieldset><legend>Blessures</legend>${fields}
+    <p>Ton effort reste plafonné à 60 % en attendant ta réponse. Sans réponse sous 2 min, la consigne s’applique même hors connexion.</p>
+    ${rules ? "<p>En descente raide, réduire ton effort diminue le risque de chute.</p>" : ""}</fieldset>`;
 }
 
 export const injuryTitle = (event) => event.kind === "fall" ? "Chute légère" : "Ampoule au pied";
-export const injurySummary = (detail) => decisionSummary(detail, injuryChoices);
+export const injurySummary = (detail) => decisionSummary(detail, injuryChoices(detail.options));
 
 export function injuryRecap(events = []) {
   const event = events.find(e => e.injury);
@@ -83,7 +103,7 @@ function injuryMarkup(events, paceCap = 60) {
   const decision = event.injury.decision;
   if (decision) return `<div class="tv-incident">${header}<p>${injurySummary(event.injury)}<br>
     Temps restant · <b data-recovery="${decision.until}" role="timer" aria-live="off"></b></p></div>`;
-  return prompt(event, "injury", header + `<br>Effort limité à ${Number(paceCap)} % en attendant ton choix.`, injuryChoices);
+  return prompt(event, "injury", header + `<br>Effort limité à ${Number(paceCap)} % en attendant ton choix.`, injuryChoices(event.injury.options, event.kind));
 }
 
 export function decisionMarkup(events = [], { jacket, wearing, paceCap } = {}) {

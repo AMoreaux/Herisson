@@ -69,6 +69,12 @@ function darkHours(start) {
   }
   return dark;
 }
+// Snapshot at creation so later tuning cannot alter a replay or a pending choice.
+const injuryRules = {
+  adventure: 3,
+  fall: { slow: { cap: 42, seconds: 360 }, steady: { cap: 52, seconds: 1080 }, restSeconds: 50 },
+  blister: { slow: { cap: 45, seconds: 240 }, steady: { cap: 51, seconds: 720 }, restSeconds: 30 },
+};
 function injuryChoice(choice) {
   check(["slow", "steady", "rest"].includes(choice), "Réponse à la blessure inconnue.");
   return choice;
@@ -130,8 +136,11 @@ function plan(p, { route = "aneto", eventConfig }) {
   const light = lighting(p, eventConfig?.lighting);
   if (light) result.light = light;
   if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
-  if (eventConfig?.injuryDecisions)
+  if (eventConfig?.injuryDecisions) {
     result.injuryPolicy = injuryChoice(p.injuryPolicy === undefined ? "slow" : p.injuryPolicy);
+    if (eventConfig.injuryRules)
+      result.blisterPolicy = injuryChoice(p.blisterPolicy === undefined ? result.injuryPolicy : p.blisterPolicy);
+  }
   if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result.jacket);
   if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
@@ -433,7 +442,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (eventMode !== "off")
         room.eventConfig = {
           mode: eventMode, seed: nextSeed(), decisions: true, lighting: true,
-          weatherDecisions: room.evolving, injuryDecisions: true,
+          weatherDecisions: room.evolving, injuryDecisions: true, injuryRules,
         };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
@@ -620,6 +629,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       ...(room.eventConfig && { eventMode: room.eventConfig.mode, digestDecisions: !!room.eventConfig.decisions }),
       ...(room.eventConfig?.lighting ? { lighting: true } : {}),
       ...(room.eventConfig?.injuryDecisions ? { injuryDecisions: true } : {}),
+      ...(before && room.eventConfig?.injuryRules ? { injuryRules: room.eventConfig.injuryRules } : {}),
       ...(room.eventConfig?.weatherDecisions ? { weatherDecisions: true } : {}),
       start: room.start,
       phase,

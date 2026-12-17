@@ -144,6 +144,8 @@ struct Plan {
     weather_policy: Option<race_events::WeatherPolicy>,
     #[serde(rename = "injuryPolicy")]
     injury_policy: Option<InjuryChoice>,
+    #[serde(rename = "blisterPolicy")]
+    blister_policy: Option<InjuryChoice>,
     #[serde(rename = "digestPolicy")]
     digest_policy: Option<Choice>,
     #[serde(rename = "heightCm")]
@@ -623,6 +625,7 @@ impl Runner {
             if let Some(limit) = cap.filter(|limit| target.intensity.is_some_and(|v| v > *limit)) {
                 s.rt.control.set_intensity(limit);
             }
+            let effort = s.rt.control.intensity;
             let out = s.step(Motion::Route);
             if cap.is_some() {
                 s.rt.control = target;
@@ -663,10 +666,18 @@ impl Runner {
                         metres: s.cursor_d - previous,
                         slope: s.samples.last().map_or(0., |p| p.slope),
                         legs: s.rt.fatigue.legs,
+                        effort,
                         rain,
                         unlit: s.unlit,
                     };
-                    let pause = engine.injury(race_point(s), step, policy);
+                    let pause = engine.injury(
+                        race_point(s),
+                        step,
+                        race_events::InjuryPolicy {
+                            fall: policy,
+                            blister: self.entry.plan.blister_policy.unwrap_or(policy),
+                        },
+                    );
                     if pause > 0 {
                         s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
                     }
