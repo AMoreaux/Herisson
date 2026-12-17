@@ -558,3 +558,7 @@ python3 -B scripts/validation/endurance_data.py /chemin/cache /chemin/race_repla
 Le fichier conserve les médianes, les effectifs, la météo, les empreintes des
 classeurs et les temps du moteur de référence. Les noms restent en mémoire
 durant la génération. Seuls le parcours et la météo sont fournis au simulateur.
+
+## Calibration expérimentale du matériel
+
+Voir le [banc des équipements](validation-equipements.md) pour les protocoles, les données ouvertes et les comparaisons par scénario.

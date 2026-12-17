@@ -266,7 +266,7 @@ impl Realiste {
             }
         }
         if let Some(g) = self.gear.as_ref().filter(|_| !mods.swimming) {
-            mods.stride_delta += g.economy(mods.carried_kg, down, tech);
+            mods.stride_delta -= g.sway(mods.carried_kg, down, tech);
             l.leg_relief = g.cushioning(down);
         }
         if l.using_poles {
@@ -275,12 +275,20 @@ impl Realiste {
             let leverage = self.gear.as_ref().map_or(1., |g| g.pole_fit(at.slope))
                 * (1. - 0.8 * q.arms)
                 * (1. + 0.30 * b(skills.poles));
-            // Poles mainly unload legs. Small economy gain on steep climbs.
-            let steep = (at.slope / 0.48).clamp(0., 1.);
+            // The energetic and mechanical responses have separate targets.
+            // Grades are tangents, not degrees. Fresh savings emerge mainly
+            // above 20 degrees. Tired legs can benefit earlier (PMID 40622586).
+            let steep = ((at.slope - 0.34) / 0.14).clamp(0., 1.);
+            let fresh = 0.010 * (at.slope / 0.34).clamp(0., 1.) + 0.022 * steep;
+            let relief = 0.026 * (q.legs / 0.50).clamp(0., 1.) * up;
+            let uphill = (fresh + relief).min(0.042);
             l.poles_cost =
-                0.012 * (1. - up) * (1. - down) - leverage * (0.024 * steep + down * 0.008 * tech);
+                0.012 * (1. - up) * (1. - down) - leverage * (uphill + down * 0.008 * tech);
+            // Mean foot force (PMID 37392255) is a proxy for leg loading,
+            // not a measured percentage reduction in accumulated fatigue.
+            let transfer = 0.026 + 0.026 * ((f - 0.7) / 0.3).clamp(0., 1.);
             l.leg_relief +=
-                (1. - l.leg_relief) * leverage * (0.26 * up + down * (0.20 + 0.18 * tech));
+                (1. - l.leg_relief) * leverage * (transfer * up + down * (0.20 + 0.18 * tech));
         }
         if mods.swimming {
             l.leg_relief = 0.45;
@@ -327,7 +335,7 @@ impl Realiste {
             0.25 * tech - 0.45 * terrain_skill
         };
         let altitude = 0.45 * (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
-        let pack = 0.5 * (mods.carried_kg / a.mass_kg.max(1.)).clamp(0., 0.4);
+        let pack = 0.5 * mods.equipment_cost(a.mass_kg).clamp(-0.04, 0.4);
         let fatigue = 0.08 * wear + 0.45 * l.costs.sum();
         let poles = 0.45 * l.poles_cost;
         let wind = 0.45 * self.apply_wind(effort, at, mods);
@@ -473,7 +481,14 @@ impl Realiste {
         update(&mut q.cardio, (f - 0.42) * 1.85 * long * air, 1500., 240.);
         // Recovery depends on the work still being done. Only the acute
         // component recedes, never the accumulated eccentric descent.
-        update(&mut q.legs, legs, 3200., 720. + 960. * f);
+        // Preserve the fraction borne by the poles even when the unassisted
+        // target exceeds one. Below saturation it is already included in legs.
+        let acute = if l.using_poles {
+            legs.min(1. - l.leg_relief)
+        } else {
+            legs
+        };
+        update(&mut q.legs, acute, 3200., 720. + 960. * f);
         update(&mut q.arms, arms, 1950., 540.);
         update(
             &mut q.mental,

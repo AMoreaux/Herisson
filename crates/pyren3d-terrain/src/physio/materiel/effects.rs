@@ -76,18 +76,10 @@ impl GearRun {
             _ => 0.,
         }
     }
-    // Correct only the residual cost relative to a standard 280 g shoe
-    // already implicit in race data. Carried mass is applied separately.
-    pub fn economy(&self, carried_kg: f64, down: f64, technical: f64) -> f64 {
-        let shoe = if self.sac.chaussures.emporte {
-            let kg = self.sac.chaussures.masse_kg;
-            ((0.56 - kg) * 0.05 + kg / 70.).clamp(-0.035, 0.025)
-        } else {
-            0.
-        };
+    pub fn sway(&self, carried_kg: f64, down: f64, technical: f64) -> f64 {
         // A proxy for packed bulk, not a hard inventory limit. Overfilling
         // amplifies load motion during technical descents.
-        let sway = self.properties.volume_l.map_or(0., |capacity| {
+        self.properties.volume_l.map_or(0., |capacity| {
             let contents = (carried_kg
                 - self.sac.sac.masse_kg
                 - if self.sac.chaussures.emporte {
@@ -98,8 +90,7 @@ impl GearRun {
             .max(0.);
             let fill = contents * 1.6 / capacity;
             0.018 * ((fill - 0.8) / 0.6).clamp(0., 1.) * (0.5 + 0.5 * down + technical)
-        });
-        shoe - sway
+        })
     }
     pub fn cushioning(&self, down: f64) -> f64 {
         self.properties

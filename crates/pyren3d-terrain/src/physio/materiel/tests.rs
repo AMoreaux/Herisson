@@ -632,7 +632,7 @@ fn footwear_load_and_fit_are_contextual_and_survive_storage() {
     );
     assert_eq!(trail.ground_cost(Surface::Glacier, true, 35., true), 0.);
     assert!(light.cushioning(1.) > trail.cushioning(1.));
-    assert!(trail.economy(7., 1., 0.5) < trail.economy(2., 1., 0.5));
+    assert!(trail.sway(7., 1., 0.5) > trail.sway(2., 1., 0.5));
     let fit = trail.pole_fit(0.);
     trail.sac.batons.taille_cm = Some(150.);
     assert!(trail.pole_fit(0.) < fit);

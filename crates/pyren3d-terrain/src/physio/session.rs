@@ -503,6 +503,10 @@ impl Realiste {
             + self.hydration.as_ref().map_or(0.0, Hydration::carried_g)
             + self.thermal.as_ref().map_or(0.0, Thermal::carried_g)
             + self.gear.as_ref().map_or(0.0, GearRun::carried_g);
+        m.shoe_pair_kg = self.gear.as_ref().and_then(|g| {
+            let pair = &g.sac.chaussures;
+            pair.emporte.then_some(pair.masse_kg)
+        });
         if carried_g > 0.0 {
             m.carried_kg += carried_g / 1_000.0;
         }
@@ -617,11 +621,15 @@ impl Realiste {
         if self.standing_still() {
             return 0.0;
         }
+        self.movement_probe(effort, at).speed_mps
+    }
+
+    /// Instantaneous cost and speed at a requested effort, without advancing
+    /// the clock. As in speed(), callers handle stationary actions separately.
+    pub fn movement_probe(&self, effort: Effort, at: Conditions) -> Readout {
         let mut mods = self.mods_now();
         let load = self.performance(effort, at, &mut mods);
-        self.engine
-            .instant(&self.state, load.demand(), at, &mods)
-            .speed_mps
+        self.engine.instant(&self.state, load.demand(), at, &mods)
     }
 
     /// US-29 « Boire » (a Sac button): one gorgée. Not in pause.
@@ -816,7 +824,7 @@ impl Realiste {
         if self.control.intensity.is_some() {
             let net_g = (self.state.carbs_used_g - used_before)
                 - (self.state.dietary.oxidized_g - oxidized_before);
-            self.accumulate(at, &readout, input.dt, mods.carried_kg, net_g);
+            self.accumulate(at, &readout, input.dt, mods.additional_kg(), net_g);
         }
         // US-34: the gesture in progress, the time in crampons.
         if let Some(g) = self.gear.as_mut() {

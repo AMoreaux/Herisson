@@ -1,6 +1,8 @@
-//! Race-day replay. Only geometry and hourly weather enter the predictions.
+//! Race-day replay. Geometry, weather and optional hypothetical kits, never measured splits.
 use pyren3d_terrain::{
+    catalogue::bundled,
     physio::{
+        materiel::{GearRun, MaterielSac},
         model::{Conditions, Engine},
         params::Params,
         profile::Profile,
@@ -93,8 +95,38 @@ fn runner(vo2: u8) -> Realiste {
     r
 }
 
-fn replay(course: &Course, day: &Day, vo2: u8, stops: &[u32]) -> serde_json::Value {
+#[derive(Deserialize)]
+struct Kit {
+    products: Vec<String>,
+    contents_kg: f64,
+}
+
+impl Kit {
+    fn gear(&self) -> GearRun {
+        let catalog = bundled();
+        let mut bag = MaterielSac::default();
+        for id in &self.products {
+            let (item, row) = catalog
+                .get(id)
+                .unwrap()
+                .to_item_sac(&catalog.revision)
+                .unwrap();
+            assert!(!bag.get(item).emporte);
+            *bag.get_mut(item) = row;
+        }
+        GearRun::new(bag)
+    }
+}
+
+fn replay(
+    course: &Course,
+    day: &Day,
+    vo2: u8,
+    stops: &[u32],
+    kit: Option<&Kit>,
+) -> serde_json::Value {
     let mut r = runner(vo2);
+    r.gear = kit.map(Kit::gear);
     let series = day.series();
     let p = MeteoParams::v1();
     let mut ground = GroundState::default();
@@ -146,6 +178,13 @@ fn replay(course: &Course, day: &Day, vo2: u8, stops: &[u32]) -> serde_json::Val
                 ]);
             }
             r.mods = physio_modifiers(Default::default(), Some(&wx));
+            if let Some(kit) = kit {
+                r.mods.carried_kg += kit.contents_kg;
+                let gear = r.gear.as_mut().unwrap();
+                // Fixed policy across editions. Ignore transition times to isolate
+                // the physiological effect and keep poles packed on easier grades.
+                gear.equip.batons = gear.sac.batons.emporte && slope.abs() >= 0.12;
+            }
             r.mods.wind_alignment = Some(wx.wind_alignment(bearing as f64 / 10.));
             r.thermal.as_mut().unwrap().weather = Some(ThermalWeather::of(&wx));
             if t >= feed {
@@ -192,6 +231,9 @@ fn replay(course: &Course, day: &Day, vo2: u8, stops: &[u32]) -> serde_json::Val
         }
     }
     assert_eq!(times.len(), course.stops.len());
+    if kit.is_some() {
+        return json!({"times":times});
+    }
     json!({"times":times,"hourly":hourly,"weather":[lo,hi,rain,wind/t]})
 }
 
@@ -201,6 +243,8 @@ struct Input {
     days: BTreeMap<String, Day>,
     #[serde(default)]
     stops: BTreeMap<String, Vec<Vec<u32>>>,
+    #[serde(default)]
+    kits: BTreeMap<String, Kit>,
 }
 
 fn main() {
@@ -213,7 +257,7 @@ fn main() {
             .enumerate()
             .map(|(i, vo2)| {
                 let pauses = input.stops.get(&key).map_or(&[][..], |s| s[i].as_slice());
-                replay(c, &day, vo2, pauses)
+                replay(c, &day, vo2, pauses, input.kits.get(&key))
             })
             .collect();
         results.insert(key, runs);

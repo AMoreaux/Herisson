@@ -233,6 +233,12 @@ fn gait_band(p: &Params, slope: f64, mods: &Modifiers) -> (f64, f64) {
     )
 }
 
+/// Reference transition in horizontal m/s before skill or equipment effects.
+pub fn preferred_transition(p: &Params, slope: f64) -> f64 {
+    let (lo, hi) = gait_band(p, slope, &Modifiers::default());
+    (lo + hi) / 2.
+}
+
 // Invert the continuous walk/run bridge at the speed actually attainable.
 // Below a cap this path is never evaluated on a normal frame.
 fn required_power(p: &Params, at: Conditions, mods: &Modifiers, economy: f64, speed: Speed) -> f64 {
@@ -572,9 +578,10 @@ pub struct Modifiers {
     pub endurance_relief: f64,
     /// Carbohydrates entering circulation after gut absorption, g/h.
     pub carb_intake_g_per_h: f64,
-    /// US-31: carried mass (sac, clothing), kg; Minetti's cost applies per
-    /// kg of body + load (0 for now).
+    /// Physical mass, including footwear. Used for inventory and bulk.
     pub carried_kg: f64,
+    /// Optional pair included in carried_kg. None uses the implicit reference.
+    pub shoe_pair_kg: Option<f64>,
     /// US-29: fluid deficit, share of body mass (`None`: no hydration
     /// model, no cap; `Some(d)`: [`dehydration_cap`]).
     pub fluid_deficit: Option<f64>,
@@ -610,6 +617,46 @@ pub struct Modifiers {
 }
 
 impl Modifiers {
+    const REFERENCE_PAIR_KG: f64 = 0.56;
+
+    /// Braking and long-duration load are relative to the same shod runner
+    /// as economy. Choosing the reference pair must not create extra fatigue.
+    pub(super) fn additional_kg(&self) -> f64 {
+        let baseline = if self.continuous_gait && !self.swimming {
+            self.shoe_pair_kg
+                .unwrap_or(0.)
+                .clamp(0., Self::REFERENCE_PAIR_KG)
+        } else {
+            0.
+        };
+        (self.carried_kg - baseline).max(0.)
+    }
+
+    /// Fractional net locomotion cost. The treadmill measurements are gross,
+    /// so the offline benchmark adds resting VO2 back before comparing.
+    pub(super) fn equipment_cost(&self, body_kg: f64) -> f64 {
+        let total = self.carried_kg.max(0.);
+        let body = body_kg.max(1.);
+        if self.swimming || !self.continuous_gait {
+            return total / body;
+        }
+        let pair = self.shoe_pair_kg.unwrap_or(0.).clamp(0., total);
+        let x = (total - pair) / body;
+        // PMC7523889, table 2. Piecewise linear through the low and high
+        // loads (1.6 and 3.2 kg / 65.7 kg). Hold the middle load out.
+        // Return to the ordinary marginal cost beyond the observed range.
+        let pack = 1.06 * x.min(0.024) + 0.70 * (x - 0.024).clamp(0., 0.025) + (x - 0.049).max(0.);
+        // PMID 27327023. Reference already implicit in the pace model.
+        // 100 g on each foot = 200 g per pair. Bound the extrapolation.
+        let shoes = if self.shoe_pair_kg.is_some() {
+            let extra = pair - Self::REFERENCE_PAIR_KG;
+            0.061 * extra.min(0.60) + (extra - 0.60).max(0.) / body
+        } else {
+            0.
+        };
+        pack + shoes
+    }
+
     pub fn thermal_bpm(&self, p: &Params) -> f64 {
         let hot = thermal_hr_bpm(p, self.apparent_c, self.chaud);
         let ambient = thermal_hr_bpm(p, self.apparent_c, false);
@@ -949,7 +996,7 @@ impl Engine {
         let requested_vo2 = vo2_target(p, f, alt);
         let net = locomotion_w(p, requested_vo2, at.slope);
         let body = a.mass_kg.max(1.);
-        let load = body / (body + mods.carried_kg.max(0.));
+        let load = 1. / (1. + mods.equipment_cost(body));
         let mut efficiency = load / (1. + mods.cost_delta).max(0.5);
         // Fixed-zone ghosts use a linear power to speed conversion.
         if !mods.continuous_gait && !mods.swimming {
@@ -1144,7 +1191,7 @@ impl Engine {
                 let drop = r.speed_mps * -at.slope * dt;
                 state.descent_m += drop;
                 let dose = if mods.continuous_gait {
-                    braking_dose(r.speed_mps, mods.carried_kg, self.athlete.mass_kg)
+                    braking_dose(r.speed_mps, mods.additional_kg(), self.athlete.mass_kg)
                 } else {
                     1.
                 };
@@ -1155,7 +1202,7 @@ impl Engine {
             }
             let long = (state.moving_s + dt - m.duree_debut_s.max(state.moving_s)).max(0.0);
             if long > 0.0 {
-                let load = 1.0 + mods.carried_kg.max(0.0) / m.charge_ref_kg.max(1e-6);
+                let load = 1.0 + mods.additional_kg() / m.charge_ref_kg.max(1e-6);
                 state.ecc_m +=
                     long / 3_600.0 * m.duree_m_par_h * load * (1. - mods.endurance_relief);
             }
@@ -1331,6 +1378,44 @@ pub(crate) mod tests {
         // Mock-up: 52 → 48,7 / 45,4 / 42,2.
         for (h, v) in [(1_000.0, 48.7), (2_000.0, 45.4), (3_000.0, 42.2)] {
             assert!((vo2max_at(p(), 52.0, h).0 - v).abs() < 0.06, "{h}");
+        }
+    }
+
+    #[test]
+    fn physical_and_metabolic_load_have_the_same_shoe_reference() {
+        for body in [50., 70., 95.] {
+            let mut m = Modifiers {
+                continuous_gait: true,
+                carried_kg: 1.6,
+                ..Modifiers::default()
+            };
+            let reference = m.equipment_cost(body);
+            m.shoe_pair_kg = Some(0.56);
+            m.carried_kg += 0.56;
+            assert!((m.additional_kg() - 1.6).abs() < 1e-10);
+            assert!((m.equipment_cost(body) - reference).abs() < 1e-10);
+            m.shoe_pair_kg = Some(0.76);
+            m.carried_kg += 0.2;
+            assert!((m.equipment_cost(body) - reference - 0.0122).abs() < 1e-10);
+            assert!((m.additional_kg() - 1.8).abs() < 1e-10);
+            m.swimming = true;
+            assert_eq!(m.additional_kg(), m.carried_kg);
+            assert_eq!(m.equipment_cost(body), m.carried_kg / body);
+        }
+    }
+
+    #[test]
+    fn pack_cost_is_monotone_even_across_lab_boundaries() {
+        let mut m = Modifiers {
+            continuous_gait: true,
+            ..Modifiers::default()
+        };
+        let mut prev = 0.;
+        for grams in 1..=8000 {
+            m.carried_kg = f64::from(grams) / 1000.;
+            let current = m.equipment_cost(70.);
+            assert!(current > prev && current - prev < 0.00002);
+            prev = current;
         }
     }
 
