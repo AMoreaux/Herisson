@@ -11,6 +11,8 @@ mod illustration;
 mod outfit;
 mod project;
 mod shadow_fit;
+#[cfg(any(target_arch = "wasm32", test))]
+mod terrain_pack;
 
 #[cfg(target_arch = "wasm32")]
 mod account;

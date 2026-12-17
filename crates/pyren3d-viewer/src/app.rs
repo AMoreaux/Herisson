@@ -260,8 +260,18 @@ async fn boot() -> Result<(), String> {
         );
     }
     let canvas = canvas()?;
+    // On a direct planner link the trail graph is on the critical path.
+    // Start its inputs alongside the terrain, leaving exploration unchanged.
+    let planning = web_sys::window()
+        .and_then(|w| w.location().hash().ok())
+        .is_some_and(|h| h == "#course" || h.starts_with("#course/"));
+    if planning {
+        crate::discover::load();
+        trails::load();
+        refuges::load();
+    }
     set_status("Démarrage de WebGL2…");
-    let pack_url = format!("terrain-v1.bin?v={TERRAIN_REVISION}");
+    let pack_url = format!("terrain-v2.bin?v={TERRAIN_REVISION}");
     let (index, packed, gpu) = futures_util::join!(
         load_index(),
         fetch_bytes(&pack_url),
@@ -406,10 +416,10 @@ async fn boot() -> Result<(), String> {
     // `ux.js` (four gestures, non-modal) instead of opening the Commandes;
     // they stay one « ? » away.
     app_tracks::load_stored();
-    // The trails extract comes once the terrain is up (US-19).
-    trails::load();
-    // And the refuges (US-20).
-    refuges::load();
+    if !planning {
+        trails::load();
+        refuges::load();
+    }
     // Session, returning magic link, pull of the account's data.
     wasm_bindgen_futures::spawn_local(account::boot());
     Ok(())
@@ -1775,14 +1785,11 @@ async fn load_tiles(
     let total = ids.len();
     let mut heights = HashMap::with_capacity(total);
     let sample_count = (samples * samples) as usize;
-    let tile_bytes = sample_count * 2;
-    if let Some(bytes) = packed.filter(|b| b.len() == total * tile_bytes) {
-        for (&id, chunk) in ids.iter().zip(bytes.chunks_exact(tile_bytes)) {
-            heights.insert(
-                id,
-                decode_u16_le(chunk, sample_count).map_err(|e| e.to_string())?,
-            );
-        }
+    if let Some(tiles) = packed
+        .as_deref()
+        .and_then(|bytes| crate::terrain_pack::tiles(bytes, total, samples as usize))
+    {
+        heights.extend(ids.iter().copied().zip(tiles));
     } else {
         // Support a missing or truncated pack and old, unpacked sites.
         let mut done = 0usize;

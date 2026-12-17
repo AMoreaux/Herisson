@@ -95,13 +95,25 @@ assert.deepEqual(
   index.detail.levels.map((entry) => entry.level),
   [5, 6],
 );
-const base = readFileSync(join(dist, "terrain-v1.bin"));
-let offset = 0;
+const base = readFileSync(join(dist, "terrain-v2.bin"));
+assert.equal(base.toString("ascii", 0, 4), "PYR2");
+let offset = 4;
 for (let level = 0; level < index.detail.min_level; level++) {
   for (let y = 0; y < 2 ** level; y++) {
     for (let x = 0; x < 2 ** level; x++) {
       const tile = readFileSync(join(tiles, String(level), String(x), y + ".u16"));
-      assert(base.subarray(offset, offset + tile.length).equals(tile), "Mismatched base terrain");
+      const decoded = Buffer.alloc(tile.length);
+      const n = index.samples;
+      for (let i = 0; i < n * n; i++) {
+        const code = base[offset + i] | (base[offset + n * n + i] << 8);
+        const delta = (code >>> 1) ^ -(code & 1);
+        const at = (j) => decoded.readUInt16LE(j * 2);
+        const left = i % n !== 0;
+        const height = delta + (left ? at(i - 1) : 0) + (i >= n ? at(i - n) : 0)
+          - (left && i >= n ? at(i - n - 1) : 0);
+        decoded.writeUInt16LE(height & 65535, i * 2);
+      }
+      assert(decoded.equals(tile), "Mismatched base terrain");
       offset += tile.length;
     }
   }

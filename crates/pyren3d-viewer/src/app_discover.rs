@@ -88,31 +88,40 @@ struct RouteBatch {
 /// Use the same initial time for the nutrition plan in the catalogue and
 /// at launch, even when the runner has just changed the contents of the bag.
 fn route_estimator(
+    graph: &pyren3d_terrain::discover::Graph,
     profile: Option<pyren3d_terrain::physio::profile::Profile>,
     conditions: Option<(CellValues, Source)>,
-) -> impl Fn(&pyren3d_terrain::discover::Graph, &mut Route) {
-    use pyren3d_terrain::discover::routes::{estimate_all_with, race_times};
+) -> impl FnMut(&mut Route) + '_ {
+    use pyren3d_terrain::discover::routes::{estimate_all_with, race_estimator};
     let engine = profile
         .as_ref()
         .map(|p| Engine::new(p.athlete(Params::v1())));
     let kit = profile
         .as_ref()
         .map(|_| (crate::sac::current(), crate::sac::materiel()));
+    // The profile preview replaces the first estimate. Only a carbohydrate
+    // plan uses its duration, so skip that pass for an empty food bag.
+    let need_duration = kit.as_ref().is_none_or(|(bag, _)| bag.carbs_g() > 0.);
     let weather = conditions.map(|(v, _)| v);
     let grip = pyren3d_terrain::weather::grip_signature(
         pyren3d_terrain::weather::MeteoParams::v1(),
         weather.as_ref(),
     );
-    move |graph, route| {
-        let slice = std::slice::from_mut(route);
-        estimate_all_with(
-            graph,
-            slice,
-            engine.as_ref(),
-            weather.as_ref().filter(|_| grip != 0),
-        );
-        if let (Some(pr), Some((bag, gear))) = (&profile, &kit) {
-            race_times(graph, slice, pr, bag, gear, conditions, 65);
+    let mut preview = profile
+        .as_ref()
+        .zip(kit.as_ref())
+        .map(|(pr, (bag, gear))| race_estimator(graph, pr, bag, gear, conditions, 65));
+    move |route| {
+        if need_duration {
+            estimate_all_with(
+                graph,
+                std::slice::from_mut(route),
+                engine.as_ref(),
+                weather.as_ref().filter(|_| grip != 0),
+            );
+        }
+        if let Some(estimate) = &mut preview {
+            estimate(route);
         }
     }
 }
@@ -689,13 +698,13 @@ impl App {
         } else {
             TimeSource::Tobler
         };
-        let estimate = route_estimator(profile, conditions);
+        let mut estimate = route_estimator(&net.graph, profile, conditions);
         let weather = conditions.map(|(v, _)| v);
         let layout = &self.layout;
         let heights = &self.heights;
         let areas = &self.trail_state.areas;
         while let Some(r) = batch.routes.get_mut(batch.water.len()) {
-            estimate(&net.graph, r);
+            estimate(r);
             let line = net.graph.legs_line(&r.legs);
             batch.water.push(route_water(
                 &line,

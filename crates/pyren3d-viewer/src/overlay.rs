@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::fmt::Write;
 
 use pyren3d_terrain::{
     altitude_tooltip, card_markup, distance_direction, is_text_entry, no_results_markup, peak_card,
@@ -461,7 +462,8 @@ pub fn sync(
         return;
     };
     let mut live = Vec::new();
-    let mut svg = String::new();
+    let mut solid = String::new();
+    let mut dashed = String::new();
     for label in placed {
         live.push(label.anchor_id);
         let el = nodes.entry(label.anchor_id).or_insert_with(|| {
@@ -473,8 +475,10 @@ pub fn sync(
             el
         });
         paint_label(el, label, selected);
-        if matches!(label.mode, LabelMode::Label | LabelMode::Ghost) {
-            svg.push_str(&leader_path(label));
+        match label.mode {
+            LabelMode::Label => append_leader(&mut solid, label),
+            LabelMode::Ghost => append_leader(&mut dashed, label),
+            _ => {}
         }
     }
     nodes.retain(|id, el| {
@@ -489,7 +493,12 @@ pub fn sync(
         set_changed(&leaders, "width", &width.to_string());
         set_changed(&leaders, "height", &height.to_string());
         set_changed(&leaders, "viewBox", &format!("0 0 {width} {height}"));
-        leaders.set_inner_html(&svg);
+        // Each segment starts its own subpath, preserving the dash phase.
+        for (id, path) in [("leaders-solid", solid), ("leaders-dashed", dashed)] {
+            if let Some(el) = document.get_element_by_id(id) {
+                set_changed(&el, "d", &path);
+            }
+        }
     }
     let ready = placed
         .iter()
@@ -551,7 +560,7 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
     set_changed(el,
         "style",
         &format!(
-            "opacity:{:.3};--x:{:.1}px;--y:{:.1}px;--d:{:.1}px;--name:{:.1}px;--alt:{:.1}px;--local:{:.1}px",
+            "opacity:{:.3};transform:translate({:.1}px,{:.1}px);--d:{:.1}px;--name:{:.1}px;--alt:{:.1}px;--local:{:.1}px",
             label.opacity,
             label.x,
             label.y,
@@ -575,23 +584,22 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
     if let Some(card) = el.query_selector(".card").ok().flatten() {
         let style = if matches!(label.mode, LabelMode::Label | LabelMode::Ghost) {
             format!(
-                "left:{:.1}px;top:{:.1}px;width:{:.1}px",
-                label.box_x,
-                label.box_y,
+                "transform:translate({:.1}px,{:.1}px);width:{:.1}px",
+                label.box_x - label.x,
+                label.box_y - label.y,
                 label.box_w.max(1.0)
             )
         } else {
-            format!(
-                "left:{:.1}px;top:{:.1}px;transform:translate(-50%, calc(-100% - 14px));width:max-content",
-                label.x, label.y
-            )
+            "transform:translate(-50%, calc(-100% - 14px));width:max-content".into()
         };
         set_changed(&card, "style", &style);
     }
 }
 
 fn signature(label: &PlacedLabel, selected: Option<u64>) -> String {
-    let mut text = format!("{:?} {} {}", label.mode, label.show_local, label.font_px);
+    // The camera changes font size continuously. Only the displayed
+    // distance, members and selection affect the markup of the buttons.
+    let mut text = pyren3d_terrain::format_distance_km(label.distance_m);
     for member in &label.members {
         let on = selected == Some(member.id);
         text.push_str(&format!("|{}:{}:{on}", member.id, member.altitude_text));
@@ -627,7 +635,7 @@ fn card_html(label: &PlacedLabel, selected: Option<u64>) -> String {
     html
 }
 
-fn leader_path(label: &PlacedLabel) -> String {
+fn append_leader(path: &mut String, label: &PlacedLabel) {
     let (x2, y2) = match label.leader {
         LeaderStyle::Vertical { below: false, .. } => (label.x, label.box_y + label.box_h),
         LeaderStyle::Vertical { below: true, .. } => (label.x, label.box_y),
@@ -635,7 +643,7 @@ fn leader_path(label: &PlacedLabel) -> String {
             (label.box_x + label.box_w, label.box_y + label.box_h)
         }
         LeaderStyle::Bent { .. } => (label.box_x, label.box_y + label.box_h),
-        LeaderStyle::None => return String::new(),
+        LeaderStyle::None => return,
     };
     let (x1, y1) = match label.leader {
         LeaderStyle::Vertical { below: false, .. } => (label.x, label.y - label.dot_radius),
@@ -647,16 +655,9 @@ fn leader_path(label: &PlacedLabel) -> String {
                 label.y - label.dot_radius * 0.7,
             )
         }
-        LeaderStyle::None => return String::new(),
+        LeaderStyle::None => return,
     };
-    let dash = if label.mode == LabelMode::Ghost {
-        r#" stroke-dasharray="3 3""#
-    } else {
-        ""
-    };
-    format!(
-        r##"<line x1="{x1:.1}" y1="{y1:.1}" x2="{x2:.1}" y2="{y2:.1}" stroke="#F3F5F7" stroke-width="1.2" stroke-linecap="round"{dash}/>"##
-    )
+    let _ = write!(path, "M{x1:.1} {y1:.1}L{x2:.1} {y2:.1}");
 }
 
 fn summit_input(document: &Document) -> Option<HtmlInputElement> {
