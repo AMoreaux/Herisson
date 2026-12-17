@@ -29,6 +29,7 @@ pub mod physio;
 mod placement;
 mod projection;
 mod quadtree;
+pub mod race_events;
 mod raster;
 pub mod ravitaillement;
 mod redrape;
