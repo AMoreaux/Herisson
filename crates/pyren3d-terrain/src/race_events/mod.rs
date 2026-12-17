@@ -7,7 +7,7 @@ mod injury;
 mod weather;
 pub use digestion::{Choice, Digestion};
 pub use headlamp::{Headlamp, LightPlan, LowCharge};
-pub use injury::{Exposure, Injury, InjuryChoice};
+pub use injury::{Exposure, Injury, InjuryChoice, InjuryPolicy, InjuryRules};
 pub use weather::{WeatherChoice, WeatherDetail, WeatherPolicy};
 
 use crate::vegetation::mix64;
@@ -19,6 +19,8 @@ pub struct Config {
     pub mode: Mode,
     pub seed: u32,
     pub bib: u8,
+    #[serde(rename = "injuryRules")]
+    pub injury_rules: Option<InjuryRules>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]

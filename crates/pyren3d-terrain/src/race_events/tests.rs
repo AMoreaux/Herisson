@@ -5,6 +5,7 @@ fn config(bib: u8) -> Config {
         mode: Mode::Realiste,
         seed: 912345,
         bib,
+        injury_rules: None,
     }
 }
 
@@ -211,6 +212,13 @@ fn a_short_shower_ends_without_applying_a_stale_response() {
         .is_none());
 }
 
+fn both(choice: InjuryChoice) -> InjuryPolicy {
+    InjuryPolicy {
+        fall: choice,
+        blister: choice,
+    }
+}
+
 #[test]
 fn injuries_require_movement_and_the_right_exposure() {
     let dry = Exposure {
@@ -222,17 +230,17 @@ fn injuries_require_movement_and_the_right_exposure() {
         ..config(1)
     });
     let now = point(4000);
-    runner.injury(now, Exposure::default(), InjuryChoice::Slow);
-    runner.injury(Point { m: 2999, ..now }, dry, InjuryChoice::Slow);
+    runner.injury(now, Exposure::default(), both(InjuryChoice::Slow));
+    runner.injury(Point { m: 2999, ..now }, dry, both(InjuryChoice::Slow));
     assert!(runner.journal().is_empty());
-    runner.injury(now, dry, InjuryChoice::Slow);
+    runner.injury(now, dry, both(InjuryChoice::Slow));
     assert_eq!(runner.journal()[0].kind, Kind::Blister);
     assert_eq!(runner.injury_cap(), Some(60));
     assert!(runner.answer_injury(2, 4010, InjuryChoice::Rest).is_err());
     assert_eq!(runner.answer_injury(1, 4010, InjuryChoice::Rest), Ok(120));
     assert!(runner.answer_injury(1, 4010, InjuryChoice::Rest).is_err());
-    assert_eq!(runner.injury(point(4120), dry, InjuryChoice::Slow), 0);
-    runner.injury(point(4130), dry, InjuryChoice::Slow);
+    assert_eq!(runner.injury(point(4120), dry, both(InjuryChoice::Slow)), 0);
+    runner.injury(point(4130), dry, both(InjuryChoice::Slow));
     assert_eq!(runner.journal()[0].end, Some(point(4130)));
     assert_eq!(runner.injury_cap(), None);
 }
@@ -247,21 +255,21 @@ fn a_fall_times_out_once_and_ends_on_the_simulation_clock() {
         metres: 1.,
         ..Default::default()
     };
-    runner.injury(point(4000), step, InjuryChoice::Slow);
+    runner.injury(point(4000), step, both(InjuryChoice::Slow));
     assert!(runner.journal().is_empty());
     step.slope = -0.15;
-    runner.injury(point(4000), step, InjuryChoice::Slow);
+    runner.injury(point(4000), step, both(InjuryChoice::Slow));
     assert_eq!(runner.journal()[0].kind, Kind::Fall);
-    runner.injury(point(4119), step, InjuryChoice::Slow);
+    runner.injury(point(4119), step, both(InjuryChoice::Slow));
     assert_eq!(runner.injury_cap(), Some(60));
     assert!(runner.answer_injury(1, 4120, InjuryChoice::Rest).is_err());
-    runner.injury(point(4120), step, InjuryChoice::Slow);
+    runner.injury(point(4120), step, both(InjuryChoice::Slow));
     assert_eq!(runner.injury_cap(), Some(45));
-    runner.injury(point(4600), step, InjuryChoice::Slow);
+    runner.injury(point(4600), step, both(InjuryChoice::Slow));
     assert_eq!(runner.injury_cap(), None);
     assert_eq!(runner.journal()[0].end, Some(point(4600)));
     for at in 4601..43200 {
-        runner.injury(point(at), step, InjuryChoice::Slow);
+        runner.injury(point(at), step, both(InjuryChoice::Slow));
     }
     assert_eq!(runner.journal().len(), 1);
 }
@@ -276,13 +284,13 @@ fn injury_rest_is_automatic_only_once_and_cannot_reopen_after_finish() {
         metres: 1.,
         ..Default::default()
     };
-    runner.injury(point(4000), moving, InjuryChoice::Rest);
+    runner.injury(point(4000), moving, both(InjuryChoice::Rest));
     assert_eq!(
-        runner.injury(point(4120), Exposure::default(), InjuryChoice::Rest),
+        runner.injury(point(4120), Exposure::default(), both(InjuryChoice::Rest)),
         120
     );
     assert_eq!(
-        runner.injury(point(4121), Exposure::default(), InjuryChoice::Rest),
+        runner.injury(point(4121), Exposure::default(), both(InjuryChoice::Rest)),
         0
     );
     runner.finish(point(4130));
@@ -298,8 +306,9 @@ fn rain_darkness_tired_legs_and_adventure_raise_the_same_fall_risk() {
             seed: 58774,
             mode,
             bib: 1,
+            injury_rules: None,
         });
-        runner.injury(Point { at: 4000, m: 2900 }, step, InjuryChoice::Slow);
+        runner.injury(Point { at: 4000, m: 2900 }, step, both(InjuryChoice::Slow));
         runner
             .journal()
             .first()
@@ -315,4 +324,77 @@ fn rain_darkness_tired_legs_and_adventure_raise_the_same_fall_risk() {
     assert!(falls(Mode::Realiste, Exposure { unlit: true, ..dry }));
     assert!(falls(Mode::Realiste, Exposure { legs: 0.5, ..dry }));
     assert!(falls(Mode::Aventure, dry));
+}
+
+fn custom_rules() -> InjuryRules {
+    // Use non-standard durations to detect accidental reliance on defaults.
+    serde_json::from_value(serde_json::json!({
+        "fall":{"slow":{"cap":44,"seconds":280},"steady":{"cap":52,"seconds":880},"restSeconds":65},
+        "blister":{"slow":{"cap":46,"seconds":240},"steady":{"cap":54,"seconds":600},"restSeconds":33},
+        "adventure":3
+    })).unwrap()
+}
+
+#[test]
+fn only_new_races_adjust_fall_risk_to_the_effective_effort() {
+    // This draw is 4.52 per million. At 1 m the new rules give a range of 3 to 5.
+    let falls = |rules, effort, metres, mode| {
+        let config = Config {
+            seed: 58774,
+            mode,
+            bib: 1,
+            injury_rules: rules,
+        };
+        let mut engine = Engine::new(config);
+        let step = Exposure {
+            effort: Some(effort),
+            metres,
+            slope: -0.10,
+            ..Default::default()
+        };
+        engine.injury(Point { at: 4000, m: 2000 }, step, both(InjuryChoice::Slow));
+        !engine.journal().is_empty()
+    };
+    let rules = Some(custom_rules());
+    assert!(!falls(None, 80, 1., Mode::Realiste));
+    assert!(falls(rules, 80, 1., Mode::Realiste));
+    assert!(!falls(rules, 65, 1., Mode::Realiste));
+    assert!(falls(rules, 65, 1.3, Mode::Realiste));
+    assert!(!falls(rules, 50, 1.3, Mode::Realiste));
+    assert!(falls(None, 65, 0.32, Mode::Aventure));
+    assert!(!falls(rules, 65, 0.32, Mode::Aventure));
+}
+
+#[test]
+fn injury_rules_use_the_race_snapshot_and_the_matching_offline_policy() {
+    let rules = custom_rules();
+    let policy = InjuryPolicy {
+        fall: InjuryChoice::Slow,
+        blister: InjuryChoice::Rest,
+    };
+    let step = Exposure {
+        metres: 1.,
+        slope: -0.15,
+        ..Default::default()
+    };
+    let mut fall = Engine::new(Config {
+        seed: 614323,
+        injury_rules: Some(rules),
+        ..config(1)
+    });
+    let mut blister = Engine::new(Config {
+        seed: 73298,
+        injury_rules: Some(rules),
+        ..config(1)
+    });
+    for runner in [&mut fall, &mut blister] {
+        runner.injury(point(4000), step, policy);
+        assert_eq!(runner.injury_cap(), Some(60));
+    }
+    assert_eq!(blister.injury(point(4120), step, policy), 33);
+    assert_eq!(blister.injury(point(4121), step, policy), 0);
+    assert_eq!(fall.injury(point(4120), step, policy), 0);
+    assert_eq!(fall.injury_cap(), Some(44));
+    fall.injury(point(4400), step, policy);
+    assert_eq!(fall.injury_cap(), None);
 }

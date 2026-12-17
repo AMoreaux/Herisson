@@ -236,6 +236,7 @@ export function buildPlan(data) {
   }
   if (data.has("rainPolicy"))
     p.weatherPolicy = { rain: data.get("rainPolicy"), gust: data.get("gustPolicy") };
+  if (data.has("blisterPolicy")) p.blisterPolicy = data.get("blisterPolicy");
   if (data.has("injuryPolicy")) p.injuryPolicy = data.get("injuryPolicy");
   if (data.has("digestPolicy")) p.digestPolicy = data.get("digestPolicy");
   if (data.get("heightCm")) p.heightCm = Number(data.get("heightCm"));
@@ -329,7 +330,7 @@ function preparation(r, course, rematch) {
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
  ${r.digestDecisions ? policyMarkup(saved?.digestPolicy) : ""}
- ${r.injuryDecisions ? injuryPolicyMarkup(saved?.injuryPolicy) : ""}
+ ${r.injuryDecisions ? injuryPolicyMarkup(saved?.injuryPolicy, r.injuryRules, saved?.blisterPolicy) : ""}
  ${r.weatherDecisions ? weatherPolicyMarkup(saved?.weatherPolicy, p.jacket) : ""}
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}

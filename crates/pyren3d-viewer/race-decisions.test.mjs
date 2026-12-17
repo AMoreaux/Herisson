@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { lampRecap, lampStatus } from "./race-light.js";
 import { buildPlan } from "./competition.js";
 import { decisionTarget } from "./race-alerts.js";
-import { decisionMarkup, digestiveRecap, policyMarkup, remaining } from "./race-decisions.js";
+import { decisionMarkup, digestiveRecap, injuryPolicyMarkup, injuryRecap, policyMarkup, remaining } from "./race-decisions.js";
 
 const event = {
   id: 3, start: { at: 240, m: 1250 },
@@ -117,4 +117,36 @@ test("the pending panel shows the effective cap during a gust", () => {
   const event = { id: 3, kind: "fall", start: { at: 4000, m: 3121 },
     injury: { deadline: 4120, fallback: "steady" } };
   assert.match(decisionMarkup([event], { paceCap: 50 }), /Effort limité à 50 % en attendant/);
+});
+
+test("injury choices reflect the race settings and preserve legacy labels", () => {
+  const injury = { deadline: 4200, fallback: "rest" };
+  const event = { id: 8, kind: "blister", start: { at: 4080, m: 4800 }, injury };
+  assert.match(decisionMarkup([event]), /S’arrêter 2 min/);
+  injury.options = { slow: { cap: 44, seconds: 240 }, steady: { cap: 52, seconds: 720 }, restSeconds: 35 };
+  const html = decisionMarkup([event]);
+  assert.match(html, /44 % pendant 4 min/);
+  assert.match(html, /52 % pendant 12 min/);
+  assert.match(html, /35 s/);
+  assert.doesNotMatch(html, /25 min|S’arrêter 2 min/);
+  const plan = buildPlan(new Map([["injuryPolicy", "slow"], ["blisterPolicy", "rest"]]));
+  assert.equal(plan.injuryPolicy, "slow");
+  assert.equal(plan.blisterPolicy, "rest");
+});
+
+test("preparation separates automatic responses and the recap uses the original settings", () => {
+  const rules = {
+    fall: { slow: { cap: 42, seconds: 360 }, steady: { cap: 52, seconds: 1080 }, restSeconds: 50 },
+    blister: { slow: { cap: 45, seconds: 240 }, steady: { cap: 51, seconds: 720 }, restSeconds: 30 },
+  };
+  const form = injuryPolicyMarkup("steady", rules, "rest");
+  assert.match(form, /value="steady" selected>Limiter l’effort à 52 % pendant 18 min/);
+  assert.match(form, /value="rest" selected>S’arrêter 30 s/);
+  assert.doesNotMatch(injuryPolicyMarkup(), /blisterPolicy/);
+  const event = { kind: "fall", start: { m: 5140 }, injury: {
+    options: rules.fall, decision: { choice: "rest", automatic: true },
+  } };
+  assert.match(injuryRecap([event]), /automatique.*50 s/);
+  assert.match(decisionMarkup([event]), /automatique.*50 s/);
+  assert.match(decisionMarkup([{ ...event, injury: { options: rules.blister, fallback: "rest" }, kind: "blister" }]), /chaussure/);
 });
