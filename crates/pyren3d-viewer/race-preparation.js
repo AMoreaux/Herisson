@@ -1,4 +1,4 @@
-import { darkHours, defaultLamp, lampIn, lampModes, maxSpares, product, rainShell } from "./race-catalog.js";
+import { defaultLamp, lampIn, lampModes, maxSpares, product, rainShell } from "./race-catalog.js";
 
 export const incidentHelp = "Réaliste utilise la fréquence de base des blessures. Aventure augmente uniquement le risque de chute et d’ampoule. La météo, la digestion et la frontale suivent les mêmes règles.";
 
@@ -10,40 +10,42 @@ const duration = seconds => {
 
 const overlap = (a, b, start, end) => Math.max(0, Math.min(b, end) - Math.max(a, start));
 
-// A planning reference, independent of the private athlete profile. Distribute
-// the official ascent over the original climbs, even after custom effort cuts.
-function raceClock(course, sectors, efforts) {
-  const gain = sectors.reduce((total, s) => total + Math.max(0, s.gain), 0);
-  const climbs = sectors.filter(s => s.gain > 0);
-  return m => Math.min(43200, Math.round(efforts.reduce((total, e, i) => {
-    const end = Math.min(m, efforts[i + 1]?.m ?? course.m);
-    if (end <= e.m) return total;
-    const share = gain ? climbs.reduce((sum, s) =>
-      sum + s.gain * overlap(e.m, end, s.start, s.end) / (s.end - s.start), 0) / gain
-      : (end - e.m) / course.m;
-    return total + (end - e.m + 10 * course.up * share) * (3600 / 6000) * (65 / e.pace);
-  }, 0)));
+// Keep draft requests separate from registration, live updates and their retry loop.
+export function forecastQueue(request, render, delay = 450) {
+  let key, timer, controller;
+  function cancel() {
+    clearTimeout(timer);
+    controller?.abort();
+    key = undefined;
+  }
+  function update(plan) {
+    const next = JSON.stringify(plan);
+    if (next === key) return;
+    cancel();
+    key = next;
+    // The timeline editor mutates its arrays in place.
+    const snapshot = JSON.parse(next);
+    controller = new AbortController();
+    const { signal } = controller;
+    render(snapshot, { status: "pending" });
+    timer = setTimeout(async () => {
+      let result;
+      try {
+        result = await request(snapshot, signal);
+      } catch {
+        result = { status: "error" };
+      }
+      if (signal.aborted) return;
+      if (result.status === "error") key = undefined;
+      render(snapshot, result);
+    }, delay);
+  }
+  return { update, cancel };
 }
 
-// Compare the scheduled on/off intervals with the server's dark intervals.
-// A minute spent lit during daylight also consumes a minute of battery.
-export function racePreview(race, course, bag, { efforts, events }) {
-  const at = raceClock(course, race.sectors, efforts);
-  const seconds = at(course.m);
-  const dark = darkHours(race.start);
-  const nightIn = (start, end) => dark.reduce((sum, [a, b]) => sum + overlap(a, b, start, end), 0);
-  const night = nightIn(0, seconds);
-  let on = null, unplanned = night, dayLit = 0;
-  for (const e of [...events, { kind: "lampOff", m: course.m }]) {
-    if (e.kind === "lampOn" && on == null) on = at(e.m);
-    if (e.kind === "lampOff" && on != null) {
-      const end = at(e.m);
-      const covered = nightIn(on, end);
-      unplanned -= covered;
-      dayLit += end - on - covered;
-      on = null;
-    }
-  }
+export function racePreview(race, course, bag, { efforts }, forecast) {
+  const { status, personal } = forecast;
+  const { seconds, night, unplanned, dayLit } = status === "finished" ? forecast : {};
   const kit = bag.kit ?? [];
   const lamp = lampIn(kit) ?? product(defaultLamp);
   const light = race.lighting && bag.lamp ? {
@@ -55,10 +57,12 @@ export function racePreview(race, course, bag, { efforts, events }) {
     descents.some(s => overlap(e.m, efforts[i + 1]?.m ?? course.m, s.start, s.end) > 0)
   ).map(e => e.pace));
   return {
+    status, personal, error: forecast.error, variable: race.weather === "variable",
+    individual: race.mode === "realiste",
     seconds, night, unplanned, dayLit, light, lamp: bag.lamp, lighting: true,
     // Only the public forecast window is known before departure.
-    wet: seconds >= 17 * 60 && ["variable", "storm"].includes(race.weather),
-    possible: race.weather === "variable" && seconds < 47 * 60,
+    wet: (seconds == null || seconds >= 17 * 60) && ["variable", "storm"].includes(race.weather),
+    possible: seconds == null || (race.weather === "variable" && seconds < 47 * 60),
     cold: race.weather === "cold", heat: race.weather === "heat",
     // Check actual waterproofing even when the race has no automatic rain decision.
     shell: rainShell(bag, true), warm: bag.fleece || bag.insulated,
@@ -77,6 +81,12 @@ export function soloPreview(projection, settings, layers, pace, water) {
   };
 }
 
+// Compare the full stock with the whole night, including missing on markers.
+export function lightMargin({ light, night, dayLit = 0 }) {
+  if (!light || night == null) return null;
+  return light.hours[light.mode] * 3600 * (1 + light.spares) - night - dayLit;
+}
+
 export function advice(p) {
   const tips = [];
   if (p.lighting && p.night > 0 && !p.lamp)
@@ -87,7 +97,7 @@ export function advice(p) {
     const { hours, mode, spares, auto } = p.light;
     const perSet = hours[mode] * 3600;
     const need = p.night + (p.dayLit ?? 0);
-    const missing = need - perSet * (1 + spares);
+    const missing = -lightMargin(p);
     if (p.dayLit) tips.push("L’allumage de jour consomme " + duration(p.dayLit) + " d’autonomie.");
     if (missing > 0) {
       const count = Math.ceil(missing / perSet);
@@ -120,13 +130,23 @@ export function showPreview(node, preview) {
   const lines = advice(preview);
   const title = document.createElement("strong");
   const parts = [];
-  if (seconds) parts.push("Repère " + duration(seconds));
-  if (night == null && lighting) parts.push("Durée de nuit inconnue");
+  if (seconds) parts.push("Durée simulée " + duration(seconds));
+  if (preview.status === "pending") parts.push("Simulation du plan en cours…");
+  if (preview.status === "blocked") parts.push("Passage bloqué. Vérifie le matériel technique.");
+  if (preview.status === "limit") parts.push("Arrivée non atteinte en 12 h.");
+  if (preview.status === "incomplete") parts.push("Simulation interrompue avant l’arrivée.");
+  if (preview.status === "error") parts.push(preview.error || "Prévision indisponible.");
+  if (night == null && lighting && !preview.status) parts.push("Durée de nuit inconnue");
   if (night > 0) parts.push("Nuit estimée à " + duration(night));
   if (night === 0) parts.push("Trajet de jour estimé");
   if (light && (night || preview.dayLit)) {
     const hours = light.hours[light.mode] * (1 + light.spares);
     parts.push(hours + " h d’autonomie en mode " + lampModes[light.mode]);
+    if (seconds) {
+      const margin = lightMargin(preview);
+      if (margin >= 0) parts.push(margin < 60 ? "Moins de 1 min de marge" :
+        duration(Math.floor(margin / 60) * 60) + " de marge");
+    }
   }
   title.textContent = parts.join(" · ") || "À vérifier avant le départ";
   node.append(title);
@@ -141,9 +161,20 @@ export function showPreview(node, preview) {
   }
   if (seconds) {
     const note = document.createElement("small");
-    note.textContent = "Base de 6 km-effort/h à 65 %, ajustée par secteur, hors pauses et profil individuel. Nuit de 20 h à 7 h, heure de Paris."
-      + (seconds === 43200 ? " Estimation limitée à 12 h." : "");
+    const profile = preview.personal ? "Ton profil vérifié" :
+      preview.individual ? "Profil de référence avant inscription, puis ton profil vérifié" : "Profil commun";
+    note.textContent = profile + " · Consignes automatiques, sans blessure ni intervention manuelle."
+      + (preview.variable ? " Averse simulée dès la 17e minute environ, horaire réel variable." : "")
+      + " Nuit de 20 h à 7 h, heure de Paris.";
     node.append(note);
+  }
+  if (preview.status === "error" && !preview.error) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "an-link";
+    button.dataset.retryForecast = "";
+    button.textContent = "Réessayer la simulation";
+    node.append(button);
   }
   node.hidden = !parts.length && !lines.length;
 }

@@ -84,22 +84,49 @@ Voir les [autonomies et limites de vitesse](evenements-course.md#gérer-la-front
 
 ### Vérifier le plan avant de rejoindre la course
 
-**Mon sac** et **Ma stratégie** affichent un repère de durée. Chaque tranche
-de 100 m de montée ajoute 1 km à la distance d’effort. Le calcul répartit
-le dénivelé positif sur les montées du profil et utilise 6 km-effort/h à
-65 % d’intensité, au prorata de la cible de chaque secteur. Il s’arrête
-à la limite de 12 h et ignore le profil individuel, les pauses et les
-ralentissements. Garde une marge si ton plan est ambitieux.
+**Mon sac** et **Ma stratégie** simulent le plan avec le moteur de la compétition.
+Changer le sac, les intensités, les actions, le ravitaillement ou les consignes
+relance le calcul. Tu peux rejoindre la course ou enregistrer ton plan pendant
+la simulation. Si un passage est bloqué ou si le coureur dépasse la limite de
+12 h, le panneau l’indique sans annoncer de temps d’arrivée.
+
+En **Stratégie**, le calcul utilise le profil commun. En **Réaliste**, tu vois
+une estimation de référence avant l’inscription. Une fois inscrit, ouvre
+**Modifier ma préparation** pour simuler ton plan avec tes aptitudes vérifiées.
+Aucun nouvel accès à tes activités n’est nécessaire.
+
+Le calcul suppose que les consignes automatiques s’appliquent sans intervention
+manuelle. Il exclut les blessures. Pour une averse à horaire variable, il prend
+le début de la fenêtre annoncée, vers la 17e minute. La course pourra donc
+différer de la prévision.
 
 La nuit va de 20 h à 7 h, heure de Paris, y compris les jours de changement
 d’heure. Vérifie séparément les plages sans allumage programmé et l’autonomie
 nécessaire pour couvrir toute la nuit. L’éclairage programmé en plein jour
-s’ajoute à ce besoin. Les rechanges comptent même en remplacement manuel.
+s’ajoute à ce besoin. La marge inclut tous les rechanges compatibles.
+En remplacement manuel, le chrono simulé suppose que tu ne changes pas
+les piles. Active le remplacement à la panne pour inclure ces arrêts.
 Sans imprévus, la frontale classique n’a pas de limite de charge.
 
 Les conseils repèrent aussi le matériel à ajouter selon la météo annoncée
 et l’effort prévu dans les secteurs en descente d’au moins 8 % en moyenne.
 Ils ne modifient ni le sac ni les consignes et ne bloquent pas l’inscription.
+
+### Reproduire le contrôle des prévisions
+
+Après `cargo build --locked --release --bin aneto`, lancer
+`node scripts/validation/race-forecast.mjs`. Le script compare le brouillon
+privé (`op: "forecast"`) à la course jouée sans intervention. Le brouillon
+est validé comme une inscription. Il ne réserve aucun dossard, ne publie
+aucun événement et ne modifie ni le plan enregistré ni le cache des coureurs.
+
+Les 72 essais de référence croisent quatre tracés, trois météos à horaire
+fixe et six plans d’effort. Départ à 20 h en décembre, profil commun,
+imprévus réalistes, graine 2, compacte en mode Standard allumée dès le départ
+sans rechange. Le script vérifie les alertes d’autonomie et mesure l’écart
+absolu moyen à l’arrivée. Pour les 24 essais à horaire variable, six graines
+par tracé doivent produire la même prévision malgré des courses différentes.
+Ces contrôles mesurent la cohérence interne du jeu sur ces scénarios.
 
 ## Lancer le serveur
 

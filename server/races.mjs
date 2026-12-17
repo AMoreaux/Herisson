@@ -241,7 +241,7 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, eventConfig }, elapsed, dark) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, dark) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
       const { course, rows } = raceProfile(route);
@@ -266,6 +266,7 @@ function worker() {
             },
             profile,
             briefing,
+            forecast,
             elapsed,
             commands: commands.map((d) =>
               foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
@@ -399,12 +400,12 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (
         typeof phone !== "string" ||
         !/^[a-f0-9]{64}$/.test(phone) ||
-        !["scan", "read", "prepare", "act", "cheer", "unpair"].includes(op)
+        !["scan", "read", "forecast", "prepare", "act", "cheer", "unpair"].includes(op)
       )
         throw new BibDenied();
     } else {
       check(claimed || owner || (typeof uid === "string" && uid.length > 0), "Compte requis.");
-      check(["create", "join", "read", "prepare", "act", "cheer", "pair", "unpair"].includes(op));
+      check(["create", "join", "read", "forecast", "prepare", "act", "cheer", "pair", "unpair"].includes(op));
     }
     let credential;
     let room,
@@ -468,6 +469,25 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     const before = now < room.start;
     const elapsed = Math.max(0, Math.floor((now - room.start) / 1000));
     let me = room.players.find((p) => p.owner === key);
+    if (op === "forecast") {
+      check(before, "Départ donné, la préparation est figée.");
+      const draft = plan(body.plan, room);
+      // Keep the automatic weather and digestion policies, but never run a
+      // private injury draw or use the real start time of a variable shower.
+      delete draft.injuryPolicy;
+      delete draft.blisterPolicy;
+      const result = await simulate({
+        id: "forecast", forecast: true, commands: [], plan: draft,
+        route: room.route, evolving: room.evolving,
+        weather: room.weather === "variable" ? "storm" : room.weather,
+        eventConfig: room.eventConfig && { mode: "realiste", seed: 0, bib: 0 },
+        ability: me?.ability,
+      }, 43200, room.dark);
+      const { status, seconds, night, unplanned, dayLit } = result;
+      const personal = !!me?.ability;
+      if (status !== "finished") return { status, personal };
+      return { status, personal, seconds, night, unplanned, dayLit };
+    }
     if (testAlert) {
       check(me, "Dossard actif requis.");
       check(!me.nextAlertTest || now >= me.nextAlertTest, "Attends 30 s avant un autre test.");
