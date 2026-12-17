@@ -150,3 +150,16 @@ test("preparation separates automatic responses and the recap uses the original 
   assert.match(decisionMarkup([event]), /automatique.*50 s/);
   assert.match(decisionMarkup([{ ...event, injury: { options: rules.blister, fallback: "rest" }, kind: "blister" }]), /chaussure/);
 });
+
+test("clearing offers keep or remove and preserves the chosen fallback", () => {
+  const e = { kind:"clearing", id:3, start:{at:11800,m:7200}, weather:{deadline:11920,fallback:"remove"} };
+  const markup = decisionMarkup([e], { wearing:true });
+  assert.match(markup,/Éclaircie/);
+  assert.match(markup,/data-choice="remove"/);
+  assert.doesNotMatch(markup,/data-choice="(jacket|slow)"/);
+  assert.equal(buildPlan(new Map([["rainPolicy","jacket"],["gustPolicy","slow"],
+    ["clearingPolicy","remove"]])).weatherPolicy.clearing, "remove");
+  assert.match(weatherPolicyMarkup({clearing:"remove"}, true, true), /value="remove" selected/);
+  assert.doesNotMatch(weatherPolicyMarkup({}, true), /clearingPolicy/);
+  assert.match(weatherPolicyMarkup({}, false, true), /name="clearingPolicy" disabled/);
+});

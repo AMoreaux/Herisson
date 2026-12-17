@@ -1,5 +1,6 @@
 import {
   actions,
+  rainShell,
   courseStats,
   equipment,
   foods,
@@ -117,7 +118,7 @@ function vitals(q, r, clock, course) {
  <div class="tv-heart">${s.mixedMl ? s.mixedMl + " ml préparés · " : ""}${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "En course"}</div>
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${liveWeather(s.raceEvents, s.time)}
- ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
+ ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions) ? " · Veste dans le sac" : ""}</div>` : ""}`;
   if (!active) return;
   const p = r.me.plan;
   q("[data-pace]").textContent = s.pace + " %";
@@ -153,7 +154,8 @@ function vitals(q, r, clock, course) {
     b.hidden = !p[key];
     b.disabled = s.standing && key !== "lamp";
     const on = key === "jacket" ? s.wearing : s[key];
-    b.textContent = on ? gear.off : gear.on;
+    const windbreaker = key === "jacket" && p.jacket && !rainShell(p, r.shellDecisions);
+    b.textContent = windbreaker ? (on ? "Retirer le coupe-vent" : "Enfiler le coupe-vent") : (on ? gear.off : gear.on);
   }
   if (s.headlamp) updateLamp(q, s);
   const poles = q("[data-race-act=poles]");
@@ -391,7 +393,7 @@ export function createLive(opts, r) {
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
         : courseStats(opts.route);
       if (!done && s) {
-        const markup = decisionMarkup(s.raceEvents, { jacket: r.me.plan.jacket, wearing: s.wearing, paceCap: s.paceCap });
+        const markup = decisionMarkup(s.raceEvents, { jacket: rainShell(r.me.plan, r.shellDecisions), wearing: s.wearing, paceCap: s.paceCap });
         if (previousIncident !== markup) {
           previousIncident = markup;
           q("[data-incident]").innerHTML = markup;

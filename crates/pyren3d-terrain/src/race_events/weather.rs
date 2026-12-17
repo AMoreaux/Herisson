@@ -16,6 +16,8 @@ impl Config {
 pub struct WeatherPolicy {
     pub rain: WeatherChoice,
     pub gust: WeatherChoice,
+    /// Absent on pre-clearing races. Keep their event IDs and thermal rules.
+    pub clearing: Option<WeatherChoice>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -24,6 +26,7 @@ pub enum WeatherChoice {
     Continue,
     Slow,
     Jacket,
+    Remove,
     Rest,
 }
 
@@ -51,8 +54,9 @@ impl Engine {
         now: Point,
         rain: bool,
         gust_kmh: f64,
+        wearing_shell: bool,
         policy: WeatherPolicy,
-    ) -> [Option<WeatherChoice>; 2] {
+    ) -> [Option<(usize, WeatherChoice)>; 3] {
         // A gust must fall below 26 km/h to re-arm the 30 km/h threshold.
         let windy = gust_kmh >= 30.
             || (gust_kmh >= 26.
@@ -60,11 +64,29 @@ impl Engine {
                     .journal
                     .iter()
                     .any(|e| e.kind == Kind::Storm && e.end.is_none()));
+        // Open once at the wet-to-dry transition. A new shower or taking
+        // the shell off cancels the offer, even on the deadline tick.
+        if policy.clearing.is_some() {
+            let drying = !rain
+                && wearing_shell
+                && (self.active_id(Kind::Precipitation).is_some()
+                    || self.active_id(Kind::Clearing).is_some_and(|id| {
+                        self.journal[id - 1]
+                            .weather
+                            .as_ref()
+                            .is_some_and(|d| d.decision.is_none())
+                    }));
+            self.observe(now, Kind::Clearing, drying, 0);
+        }
         self.observe(now, Kind::Precipitation, rain, 0);
         self.observe(now, Kind::Storm, windy, 0);
         [
             (Kind::Precipitation, policy.rain),
             (Kind::Storm, policy.gust),
+            (
+                Kind::Clearing,
+                policy.clearing.unwrap_or(WeatherChoice::Continue),
+            ),
         ]
         .map(|(kind, fallback)| {
             let episode = self
@@ -90,7 +112,10 @@ impl Engine {
                 choice: fallback,
                 automatic: true,
             });
-            Some(fallback)
+            if kind == Kind::Clearing {
+                episode.end = Some(now);
+            }
+            Some((episode.id, fallback))
         })
     }
 
@@ -110,9 +135,12 @@ impl Engine {
             .as_mut()
             .filter(|d| d.decision.is_none() && at < d.deadline)
             .ok_or("Décision météo expirée ou déjà prise.")?;
-        if matches!(
+        use WeatherChoice::*;
+        if !matches!(
             (event.kind, choice),
-            (Kind::Storm, WeatherChoice::Jacket) | (Kind::Precipitation, WeatherChoice::Rest)
+            (Kind::Storm, Continue | Slow | Rest)
+                | (Kind::Precipitation, Continue | Slow | Jacket)
+                | (Kind::Clearing, Continue | Remove)
         ) {
             return Err("Choix indisponible pour cet épisode météo.");
         }

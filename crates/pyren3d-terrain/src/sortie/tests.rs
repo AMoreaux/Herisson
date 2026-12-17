@@ -1517,6 +1517,24 @@ fn solo_jacket_decision_waits_for_resume_and_does_not_duplicate_the_shell_alert(
         run.solo_snapshot(true).unwrap()["impact"]["episodes"]["1"]["stoppedS"],
         10
     );
+    for _ in 0..25 {
+        run.step(Motion::Route);
+    }
+    run.setup.weather = scenario(ScenarioId::BeauFroid);
+    run.step(Motion::Route);
+    let snapshot = run.solo_snapshot(false).unwrap();
+    let clearing = snapshot["raceEvents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "clearing")
+        .unwrap();
+    assert_eq!(run.phase, Phase::Paused);
+    run.solo_decide(json!({"kind":"weather","episode":clearing["id"],"choice":"remove"}))
+        .unwrap();
+    run.resume(false);
+    assert_eq!(run.incident_stop(), Some(30));
+    assert!(!run.rt.thermal.as_ref().unwrap().layers[0].worn);
 }
 
 #[test]
@@ -1526,9 +1544,89 @@ fn solo_invalid_light_and_impossible_fallback_are_rejected_before_launch() {
     for value in [
         json!({"mode":"realiste","light":{"hours":[12,0,1],"mode":1,"spares":1,"auto":true,"grams":126}}),
         json!({"mode":"aventure","rain":"rest"}),
+        json!({"mode":"realiste","clearing":"jacket"}),
         json!({"mode":"aventure","gust":"jacket"}),
         json!({"mode":"aventure","light":{"hours":[12,4,1],"mode":3,"spares":1,"auto":true,"grams":126}}),
     ] {
         assert!(Settings::try_from(value).is_err());
     }
+}
+
+#[test]
+fn solo_shell_relief_only_reduces_overheating_under_cool_rain() {
+    use crate::physio::thermique::ThermalWeather;
+    let kit = sac(
+        vec![],
+        vec![],
+        vec![
+            couche("Maillot", TypeCouche::MaillotLong, true, false),
+            couche("Veste", TypeCouche::Veste, true, true),
+        ],
+    );
+    let mut run = Sortie::new(rt(&kit), Some(line(5000., 0.)), setup(Gestion::Auto, None));
+    let before = run.rt.thermal.clone().unwrap();
+    run.enable_solo(
+        serde_json::json!({"mode":"realiste"}).try_into().unwrap(),
+        42,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    let after = run.rt.thermal.as_ref().unwrap();
+    let measure = |mut t: crate::physio::thermique::Thermal, temp, rain| {
+        t.weather = Some(ThermalWeather {
+            t_c: temp,
+            precip_mm_h: rain,
+            wind_mps: 5.,
+            rh_pct: 85.,
+        });
+        t.tick(&run.rt.engine.params.vetements, 900., 2., 60.);
+        t.last.unwrap()
+    };
+    let wet = measure(after.clone(), 8., 3.);
+    let legacy = measure(before.clone(), 8., 3.);
+    assert!(wet.excess_clo < legacy.excess_clo);
+    assert_eq!(wet.effective_clo, legacy.effective_clo);
+    assert!(!wet.wetted);
+    for (temp, rain) in [(25., 0.), (25., 3.), (8., 0.)] {
+        assert_eq!(
+            measure(before.clone(), temp, rain),
+            measure(after.clone(), temp, rain)
+        );
+    }
+}
+
+#[test]
+fn solo_layer_automation_respects_rain_and_clearing_decisions() {
+    let kit = sac(
+        vec![],
+        vec![],
+        vec![
+            couche("Maillot", TypeCouche::MaillotLong, true, false),
+            couche("Veste", TypeCouche::Veste, false, true),
+        ],
+    );
+    let mut setup = setup(Gestion::Auto, None);
+    setup.weather = scenario(ScenarioId::Pluie);
+    let mut run = Sortie::new(rt(&kit), Some(line(5000., 0.)), setup);
+    run.enable_solo(
+        serde_json::json!({"mode":"realiste","rain":"jacket","clearing":"remove"})
+            .try_into()
+            .unwrap(),
+        42,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.start(true, [0., 0., 1500.]);
+    for _ in 0..800 {
+        run.step(Motion::Route);
+    }
+    assert!(run.rt.thermal.as_ref().unwrap().layers[1].worn);
+    run.setup.weather = scenario(ScenarioId::Chaud);
+    for _ in 0..120 {
+        run.step(Motion::Route);
+    }
+    assert!(run.rt.thermal.as_ref().unwrap().layers[1].worn);
+    run.step(Motion::Route);
+    assert!(!run.rt.thermal.as_ref().unwrap().layers[1].worn);
+    assert_eq!(run.incident_stop(), Some(30));
 }

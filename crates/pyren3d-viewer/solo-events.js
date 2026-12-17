@@ -46,7 +46,9 @@ function setup(planning) {
     <details><summary>Consignes automatiques</summary>
       <p>En mode automatique, ton coureur applique ces consignes après 2 minutes simulées sans réponse. Avec « Me demander », la course se met en pause pour te laisser choisir.</p>
       <label>Nausées<select name="digest">${options({slow:"Ralentir",hold:"Suspendre les prises prévues",rest:"Pause de 5 min",continue:"Garder le plan"})}</select></label>
-      <label>Pluie<select name="rain">${options({continue:"Garder le plan",slow:"Ralentir",jacket:"Enfiler la veste si disponible"})}</select></label>
+      <label>Pluie<select name="rain">${options({continue:"Garder le plan",slow:"Ralentir",jacket:"Enfiler l’imperméable si disponible"})}</select></label>
+      <p data-shell-note hidden>Ajoute une veste imperméable pour pouvoir l’enfiler sous la pluie. Un coupe-vent seul ne suffit pas.</p>
+      <label>À l’éclaircie<select name="clearing">${options({continue:"Garder la veste",remove:"Retirer la veste"})}</select></label>
       <label>Rafales<select name="gust">${options({slow:"Ralentir",continue:"Garder le plan",rest:"Pause de 2 min"})}</select></label>
       <label>Chute<select name="fall">${injury}</select></label>
       <label>Ampoule<select name="blister">${injury}</select></label>
@@ -72,14 +74,22 @@ export function soloForm(planning) {
   return form;
 }
 
+export function setSoloShell(form, available) {
+  const rain = form.elements.rain;
+  rain.querySelector('[value="jacket"]').disabled = !available;
+  if (!available && rain.value === "jacket") rain.value = "continue";
+  form.querySelector("[data-shell-note]").hidden = available;
+  form.elements.clearing.closest("label").hidden = !available;
+}
+
 export function soloSettings(form) {
   const data = read(form);
   return data.mode ? data : null;
 }
 
 function read(form) {
-  const { mode, model, spares, beam, swap, rain, gust, digest, fall, blister } = Object.fromEntries(new FormData(form));
-  return { mode, rain, gust, digest, fall, blister, light: soloLight(model, +spares, +beam, !!swap) };
+  const { mode, model, spares, beam, swap, rain, clearing, gust, digest, fall, blister } = Object.fromEntries(new FormData(form));
+  return { mode, rain, clearing, gust, digest, fall, blister, light: soloLight(model, +spares, +beam, !!swap) };
 }
 
 // Opening the panel borrows the normal pause. Never resume a manually
@@ -135,6 +145,7 @@ export function soloPanel(root, call, tick) {
     }
     else {
       const form = soloForm(false);
+      setSoloShell(form, s.rainShell);
       content.replaceChildren(form);
       form.onsubmit = e => {
         e.preventDefault();

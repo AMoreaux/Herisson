@@ -14,6 +14,7 @@ pub struct Settings {
     light: Option<LightPlan>,
     digest: Option<Choice>,
     rain: Option<WeatherChoice>,
+    clearing: Option<WeatherChoice>,
     gust: Option<WeatherChoice>,
     fall: Option<InjuryChoice>,
     blister: Option<InjuryChoice>,
@@ -65,9 +66,18 @@ fn point(run: &Sortie) -> Point {
     }
 }
 
+fn worn_shell(run: &Sortie) -> Option<usize> {
+    run.rt
+        .thermal
+        .as_ref()?
+        .layers
+        .iter()
+        .position(|l| l.worn && l.impermeable)
+}
+
 fn jacket(run: &Sortie) -> Option<usize> {
     let thermal = run.rt.thermal.as_ref()?;
-    if thermal.layers.iter().any(|l| l.worn && l.impermeable) {
+    if worn_shell(run).is_some() {
         return None;
     }
     thermal.waterproof_packed()
@@ -79,8 +89,15 @@ impl TryFrom<Value> for Settings {
         let cfg: Settings =
             serde_json::from_value(settings).map_err(|_| "Configuration des imprévus invalide.")?;
         if cfg.light.is_some_and(|p| !p.valid())
-            || matches!(cfg.rain, Some(WeatherChoice::Rest))
-            || matches!(cfg.gust, Some(WeatherChoice::Jacket))
+            || matches!(cfg.rain, Some(WeatherChoice::Rest | WeatherChoice::Remove))
+            || matches!(
+                cfg.gust,
+                Some(WeatherChoice::Jacket | WeatherChoice::Remove)
+            )
+            || matches!(
+                cfg.clearing,
+                Some(WeatherChoice::Jacket | WeatherChoice::Slow | WeatherChoice::Rest)
+            )
         {
             return Err("Matériel ou consigne incompatible.");
         }
@@ -103,6 +120,9 @@ impl Sortie {
         {
             return Err("Imprévus indisponibles pour cette sortie.");
         }
+        if let Some(t) = &mut self.rt.thermal {
+            t.shell_cooling = true;
+        }
         self.lamp_kg = cfg.light.map_or(0., |p| f64::from(p.grams) / 1000.);
         let mut solo = Solo {
             engine: Engine::new(Config {
@@ -119,6 +139,7 @@ impl Sortie {
             dark: None,
             digest: cfg.digest.unwrap_or(Choice::Slow),
             weather: WeatherPolicy {
+                clearing: Some(cfg.clearing.unwrap_or(WeatherChoice::Continue)),
                 rain: cfg.rain.unwrap_or(WeatherChoice::Continue),
                 gust: cfg.gust.unwrap_or(WeatherChoice::Slow),
             },
@@ -239,6 +260,9 @@ impl Solo {
                 if choice == WeatherChoice::Jacket && jacket(run).is_none() {
                     return Err("Aucune veste imperméable disponible.");
                 }
+                if choice == WeatherChoice::Remove && worn_shell(run).is_none() {
+                    return Err("Aucune veste imperméable portée.");
+                }
                 self.engine.answer_weather(episode, now.at, choice)?;
                 self.weather_effect(run, episode, choice);
                 self.apply_jacket(run);
@@ -282,7 +306,7 @@ impl Solo {
 
     fn weather_effect(&mut self, run: &mut Sortie, id: usize, choice: WeatherChoice) {
         match choice {
-            WeatherChoice::Jacket => self.history.jacket = Some(id),
+            WeatherChoice::Jacket | WeatherChoice::Remove => self.history.jacket = Some(id),
             WeatherChoice::Rest => self.history.pause(run, 120, id),
             _ => {}
         }
@@ -293,12 +317,28 @@ impl Solo {
             return;
         }
         if let Some(id) = self.history.jacket.take() {
-            if let Some(i) = jacket(run) {
+            let remove = self.engine.journal()[id - 1].kind == Kind::Clearing;
+            let index = if remove { worn_shell(run) } else { jacket(run) };
+            if let Some(i) = index {
                 if let Ok(seconds) = run.layer_by_hand(i) {
                     self.history.window(run.clock_s, seconds.ceil() as u32, id);
                 }
             }
         }
+    }
+
+    /// Keep the native layer policy from undoing a player's rain response.
+    /// After clearing, allow the normal layer cooldown before another change.
+    pub(crate) fn controls_shell(&self, now: u32, hold: f64) -> bool {
+        self.engine
+            .journal()
+            .iter()
+            .rev()
+            .find(|e| matches!(e.kind, Kind::Clearing | Kind::Precipitation))
+            .is_some_and(|e| {
+                e.end
+                    .is_none_or(|end| f64::from(now.saturating_sub(end.at)) < hold)
+            })
     }
 
     pub(crate) fn hold_food(&self) -> bool {
@@ -360,11 +400,17 @@ impl Solo {
         if policy.rain == WeatherChoice::Jacket && jacket(run).is_none() {
             policy.rain = WeatherChoice::Continue;
         }
-        let choices = self.engine.weather(now, step.rain, gust, policy);
-        for (kind, choice) in [Kind::Precipitation, Kind::Storm].into_iter().zip(choices) {
-            if let Some(choice) = choice {
-                self.weather_effect(run, self.engine.active_id(kind).unwrap(), choice);
+        if let Some(id) = self.history.jacket {
+            let putting_on = self.engine.journal()[id - 1].kind == Kind::Precipitation;
+            if putting_on != step.rain {
+                self.history.jacket = None;
             }
+        }
+        let choices = self
+            .engine
+            .weather(now, step.rain, gust, worn_shell(run).is_some(), policy);
+        for (id, choice) in choices.into_iter().flatten() {
+            self.weather_effect(run, id, choice);
         }
         if self.engine.digest(now, &run.rt.nutrition, self.digest) == Some(Choice::Rest) {
             self.history

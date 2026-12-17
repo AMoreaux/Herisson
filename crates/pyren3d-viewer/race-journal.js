@@ -118,14 +118,15 @@ function episodes(event, active) {
       { tone: lamp ? "critical" : "warning", lamp });
     if (swapComplete(event)) add(event.end, "-end", "Remplacement terminé", { tone: "personal" });
   }
-  if (event.kind === "precipitation" || event.kind === "storm") {
+  if (event.kind === "precipitation" || event.kind === "storm" || event.kind === "clearing") {
+    const clearing = event.kind === "clearing";
     const gust = event.kind === "storm";
     const props = { tone: "weather", tags: ["me", "weather"] };
     const pending = active && !event.end && event.weather && !event.weather.decision;
-    add(event.start, "-start", gust ? "Fortes rafales" : "Début des précipitations",
+    add(event.start, "-start", clearing ? "Éclaircie" : gust ? "Fortes rafales" : "Début des précipitations",
       pending ? { ...props, tone: "decision", pending, episode: event.id } : props);
     if (event.weather?.decision) add(event.weather.decision, "-choice", weatherSummary(event), props);
-    add(event.end, "-end", event.truncated ? "Exposition jusqu’à la fin de course" : gust ? "Fin des fortes rafales" : "Fin de l’exposition aux précipitations", props);
+    if (!clearing) add(event.end, "-end", event.truncated ? "Exposition jusqu’à la fin de course" : gust ? "Fin des fortes rafales" : "Fin de l’exposition aux précipitations", props);
   }
   const d = event.digestion ?? event.injury;
   if (d) {
@@ -183,7 +184,7 @@ function reportRow(event, effect) {
     facts.push("Effort limité " + duration(effect.pendingS) + wait);
   }
   if (effect?.stoppedS) facts.push(duration(effect.stoppedS) + " d’arrêt");
-  else if (decision?.choice === "jacket") facts.push("Aucun arrêt supplémentaire");
+  else if (decision?.choice === "jacket" || decision?.choice === "remove") facts.push("Aucun arrêt supplémentaire");
   if (effect?.cappedS) facts.push(duration(effect.cappedS) + " d’effort limité");
   else if (["slow", "steady"].includes(decision?.choice)) facts.push("Aucune réduction supplémentaire");
   if (event.truncated && !headlamp) facts.push("Épisode actif en fin de course");

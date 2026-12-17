@@ -1246,3 +1246,50 @@ test("pre-balance rooms keep their original injury risk and duration after a res
   assert.equal(resumed.paceCap, 45);
   assert.equal(resumed.raceEvents.find(e => e.injury).injury.decision.until, 11730);
 });
+
+test("a windbreaker stays available as gear but cannot be the rain response", async t => {
+  const { read, save, answer, send } = await weatherRace(t);
+  const kit = [pick("patagonia-houdini-homme")];
+  await assert.rejects(save({ rain: "jacket" }, { kit }), /imperméable/);
+  await assert.rejects(save({ clearing: "slow" }), /éclaircie/);
+  await save({ rain: "continue" }, { kit });
+  const [shower] = (await read(1020)).raceEvents;
+  await assert.rejects(answer(shower.id, "jacket"), /imperméable/);
+  await send("act", 1, { revision: 0, action: "jacket" });
+  assert.equal((await read(1080)).wearing, true);
+});
+
+test("clearing prompts once for the worn shell, remove is private and replayable", async t => {
+  const { read, save, answer, restart, send } = await weatherRace(t);
+  await save({ rain: "jacket" });
+  const wet = await read(1020);
+  await assert.rejects(answer(wet.raceEvents[0].id, "remove"));
+  const dry = await read(11650);
+  const event = dry.raceEvents.find(e => e.kind === "clearing");
+  assert.ok(dry.wearing && event && !event.end);
+  assert.equal(event.weather.fallback, "continue");
+  assert.equal(event.start.at, dry.raceEvents[0].end.at);
+  await assert.rejects(answer(event.id, "slow"));
+  await answer(event.id, "remove");
+  const after = await read(11700);
+  assert.equal(after.wearing, false);
+  assert.equal(after.impact.episodes[event.id].stoppedS, 30);
+  assert.equal(after.raceEvents.filter(e => e.kind === "clearing").length, 1);
+  assert.deepEqual(after.raceEvents[event.id - 1].weather.decision,
+    { at:11650, automatic:false, choice:"remove" });
+  restart();
+  assert.deepEqual(await read(11700), after);
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /clearing|raceEvents|weatherPolicy/);
+});
+
+test("the clearing fallback waits for the deadline and does not repeat on dry ticks", async t => {
+  const { read, save } = await weatherRace(t);
+  await save({ rain: "jacket", clearing: "remove" });
+  const e = (await read(11650)).raceEvents.find(e => e.kind === "clearing");
+  assert.ok(e);
+  assert.ok((await read(e.weather.deadline - 1)).wearing);
+  const dry = await read(12000);
+  assert.equal(dry.wearing, false);
+  assert.equal(dry.raceEvents.filter(e => e.kind === "clearing").length, 1);
+  assert.equal(dry.raceEvents[e.id - 1].weather.decision.automatic, true);
+});
