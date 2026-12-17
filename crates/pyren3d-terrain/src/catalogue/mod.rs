@@ -171,7 +171,7 @@ pub struct BlocAlimentation {
     pub forme: String,
     pub glucides_g: f64,
     pub type_glucides: TypeGlucides,
-    /// Shown only, never read by the engine (D38-11).
+    /// Declared shares of the carbohydrate mixture.
     #[serde(default)]
     pub ratio_glucose_fructose: Option<Ratio>,
     /// A drink mix: the water it is dissolved in (D38-17, shown).
@@ -185,6 +185,7 @@ pub struct BlocAlimentation {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Filtration {
+    pub debit_l_min: Option<f64>,
     #[serde(default)]
     pub retient: Vec<String>,
     #[serde(default)]
@@ -210,6 +211,7 @@ impl BlocHydratation {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct BlocVetement {
+    pub textile: Option<String>,
     pub couche: String,
     pub zone: String,
     pub type_iso9920: String,
@@ -233,6 +235,10 @@ pub struct BlocAlpinisme {
     pub longueur_cm: Option<f64>,
     #[serde(default)]
     pub fixation: Option<String>,
+    pub relief_mm: Option<f64>,
+    pub avant_pied_mm: Option<f64>,
+    pub protection: Option<String>,
+    pub volume_l: Option<f64>,
 }
 
 /// One article of the catalogue (free `x_…` fields are ignored).
@@ -444,8 +450,8 @@ const TYPES_HYDRATATION: [&str; 5] = [
     "filtre",
 ];
 const COUCHES: [&str; 4] = ["base", "intermediaire", "isolante", "externe"];
-const TYPES_ALPINISME: [&str; 3] = ["crampons", "piolet", "batons"];
-const USAGES: [&str; 3] = ["neve", "glacier", "pente_raide"];
+const TYPES_ALPINISME: [&str; 5] = ["crampons", "piolet", "batons", "chaussures", "sac"];
+const USAGES: [&str; 4] = ["neve", "glacier", "pente_raide", "trail"];
 const ARTICLE_FIELDS: [&str; 15] = [
     "id",
     "categorie",
@@ -672,4 +678,15 @@ pub fn validate(text: &str, ids_registry: &str) -> Vec<String> {
 /// An id of the catalogue's form (`marque-produit-variante`).
 pub(crate) fn is_id_like(s: &str) -> bool {
     is_id(s)
+}
+
+/// Immutable catalogue used by the simulation. Resolve once per process.
+pub fn bundled() -> &'static Catalogue {
+    static CAT: std::sync::OnceLock<Catalogue> = std::sync::OnceLock::new();
+    CAT.get_or_init(|| {
+        Catalogue::parse(include_str!(
+            "../../../pyren3d-viewer/donnees/catalogue-equipements.v1.json"
+        ))
+        .expect("shipped catalogue")
+    })
 }

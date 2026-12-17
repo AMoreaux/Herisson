@@ -520,7 +520,7 @@ export function packRows(pack, actions) {
       .map((g) => {
         const state = actions[g.key];
         const label =
-          g.key === "crampons" ? (worn ? "Déchausser" : "Chausser") : worn ? "Ranger" : "Sortir";
+          ["chaussures", "sac"].includes(g.key) ? "Porté" : g.key === "crampons" ? (worn ? "Déchausser" : "Chausser") : worn ? "Ranger" : "Sortir";
         const blocked = g.key === "batons" && g.hands && !worn;
         const meta = blocked
           ? "Passage technique · mains libres"

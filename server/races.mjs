@@ -72,6 +72,7 @@ function plan(p, route = "aneto") {
     p = { ...p, ...kitFields(p.kit.map(({ id, qty }) => ({ id, qty }))) };
   }
   const result = {
+    ...(p.heightCm == null ? {} : { heightCm: range(p.heightCm, 100, 230) }),
     ...(p.kit ? { kit: p.kit, insulated: p.insulated } : {}),
     finish: p.finish == null || p.finish === 0 ? 0 : range(p.finish, 30, 95),
     flasks: range(p.flasks, 1, 4),
@@ -193,7 +194,7 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather }, elapsed, dark) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing }, elapsed, dark) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
       const { course, rows } = raceProfile(route);
@@ -216,6 +217,7 @@ function worker() {
               summit: course.summit,
             },
             profile,
+            briefing,
             elapsed,
             commands: commands.map((d) =>
               foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
@@ -237,6 +239,7 @@ function standings(room) {
     name,
     me: false,
     status: state?.status || "waiting",
+    ...(state?.blocked ? { blocked: true } : {}),
     m: state?.m ?? 0,
     time: state?.time ?? 0,
     summit: state?.summit,
@@ -374,6 +377,12 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         mode: body.mode,
         players: [],
       };
+      // Single terrain scan per room. It contains no athlete or participant kit.
+      room.requirements = await simulate({
+        id: room.id, route: room.route, weather, evolving: room.evolving,
+        briefing: true, commands: [],
+        plan: { flasks: 1, gels: 0, jacket: false, poles: false, refill: false, climb: 50, descent: 50 },
+      }, 0, room.dark);
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
@@ -526,6 +535,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       route: room.route ?? "aneto",
       sectors,
       difficultyChanges,
+      requirements: room.requirements,
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
       start: room.start,

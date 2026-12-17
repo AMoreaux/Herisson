@@ -5,7 +5,7 @@ use pyren3d_terrain::{
     physio::{
         aptitudes::from_level,
         hydratation::Contenant,
-        materiel::MaterielSac,
+        materiel::{Ground, MaterielSac, Winter},
         model::Surface,
         nutrition::{Form, Portion},
         profile::Profile,
@@ -25,28 +25,52 @@ use std::io::{self, BufRead};
 
 const LIMIT: u32 = 12 * 3600;
 
-fn course(name: &str, data: &str) -> RouteProfile {
-    let mut rows: Vec<[i32; 3]> = serde_json::from_str(data).unwrap();
-    // Drop the final fractional metre. Only the map needs projected coordinates.
-    rows.pop();
-    from_rows(name, rows, true)
+// Each record is (east, north, packed) in little-endian 16-bit words,
+// sorted by signed cell coordinates. See examples/race_ground.rs.
+fn terrain(x: f64, y: f64) -> (Surface, Ground) {
+    let data: &[[u8; 6]] =
+        bytemuck::cast_slice(include_bytes!("../../../../server/race-ground.bin"));
+    let key = ((x / 5.).round() as i16, (y / 5.).round() as i16);
+    let i = data
+        .binary_search_by_key(&key, |&[a, b, c, d, _, _]| {
+            (i16::from_le_bytes([a, b]), i16::from_le_bytes([c, d]))
+        })
+        .expect("course outside frozen atlas");
+    let [_, _, _, _, a, b] = data[i];
+    let packed = u16::from_le_bytes([a, b]);
+    let surface = [
+        Surface::Normal,
+        Surface::Rock,
+        Surface::Scree,
+        Surface::Glacier,
+    ][((packed >> 10) & 3) as usize];
+    let winter = [Winter::None, Winter::Neve, Winter::Glacier][(packed >> 12) as usize];
+    (
+        surface,
+        Ground {
+            winter,
+            theta_deg: (packed & 1023) as f64 / 10.,
+        },
+    )
 }
 
-fn from_rows(name: &str, rows: Vec<[i32; 3]>, is_loop: bool) -> RouteProfile {
+fn from_rows(name: &str, rows: Vec<[i32; 5]>, is_loop: bool) -> RouteProfile {
     let pts = rows
         .into_iter()
         .enumerate()
-        .map(|(i, [h, s, grade])| {
+        .map(|(i, [h, s, grade, east, north])| {
             let d = i as f64;
+            let (x, y) = (east as f64 / 10., north as f64 / 10.);
+            let (surface, ground) = terrain(x, y);
             ProfilePoint {
-                x: d,
-                y: 0.,
+                x,
+                y,
                 d,
                 h: h as f64 / 100.,
                 slope: s as f64 / 1000.,
                 difficulty: Some(Difficulty::ALL[grade as usize]),
-                surface: Surface::Normal,
-                ground: Default::default(),
+                surface,
+                ground,
             }
         })
         .collect();
@@ -112,6 +136,8 @@ struct Pick {
 
 #[derive(Deserialize, PartialEq, Clone)]
 struct Plan {
+    #[serde(rename = "heightCm")]
+    height_cm: Option<f64>,
     kit: Option<Vec<Pick>>,
     #[serde(default)]
     insulated: bool,
@@ -143,13 +169,7 @@ struct Plan {
     finish: u8,
 }
 fn catalogue() -> &'static Catalogue {
-    static CATALOGUE: std::sync::OnceLock<Catalogue> = std::sync::OnceLock::new();
-    CATALOGUE.get_or_init(|| {
-        Catalogue::parse(include_str!(
-            "../../../pyren3d-viewer/donnees/catalogue-equipements.v1.json"
-        ))
-        .expect("bundled catalogue")
-    })
+    pyren3d_terrain::catalogue::bundled()
 }
 
 impl Plan {
@@ -282,7 +302,9 @@ struct Decision {
 }
 #[derive(Deserialize)]
 struct Request {
-    profile: Option<Vec<[i32; 3]>>,
+    #[serde(default)]
+    briefing: bool,
+    profile: Option<Vec<[i32; 5]>>,
     entry: Entry,
     elapsed: u32,
     commands: Vec<Decision>,
@@ -309,6 +331,39 @@ struct Runner {
     stop: u32,
     error: Option<&'static str>,
 }
+fn race_weather(entry: &Entry) -> SimWeather {
+    let id = match entry.weather.as_deref() {
+        Some("heat") => ScenarioId::Chaud,
+        _ => ScenarioId::BeauFroid,
+    };
+
+    // Equal weather for the entire field. Replay the archived shower
+    // from 11:15 local scenario time, independently of race start time.
+    if entry.evolving {
+        SimWeather::Series(WeatherSeries::scenario(ScenarioId::AverseOrageuse, -40500).into())
+    } else {
+        SimWeather::Fixed {
+            values: id.scenario().values,
+            source: Source::Scenario(id),
+        }
+    }
+}
+
+fn briefing(route: &RouteProfile, entry: &Entry) -> Value {
+    use pyren3d_terrain::physio::materiel::{route_need, Need, RoutePoint};
+    let pts = route
+        .pts
+        .iter()
+        .map(|p| RoutePoint {
+            ground: p.ground,
+            h: p.h,
+        })
+        .collect::<Vec<_>>();
+    let wx = race_weather(entry).values_at(0.);
+    let need = route_need(&pts, wx.as_ref().map(|w| &w.0)).max();
+    json!({"crampons":need.requires(),"piolet":need==Need::Piolet})
+}
+
 impl Runner {
     fn new(route: &RouteProfile, entry: Entry) -> Self {
         let mut profile: Profile = serde_json::from_value(json!({
@@ -325,24 +380,17 @@ impl Runner {
         let plan = &entry.plan;
         let mut gear = MaterielSac::default();
         gear.batons.emporte = plan.poles;
-        let rt = realiste_for_with(&profile, &plan.bag(&mut gear), &gear);
-        let id = match entry.weather.as_deref() {
-            Some("heat") => ScenarioId::Chaud,
-            _ => ScenarioId::BeauFroid,
-        };
+        let bag = plan.bag(&mut gear);
+        gear.batons.taille_cm = plan.height_cm;
+        // Legacy plans have no technical equipment selector. Include the mass
+        // and timed gestures of standard equipment on winter routes only.
+        if plan.kit.is_none() && route.pts.iter().any(|p| p.ground.winter != Winter::None) {
+            gear.crampons.emporte = true;
+            gear.piolet.emporte = true;
+        }
+        let rt = realiste_for_with(&profile, &bag, &gear);
         let setup = Setup {
-            // Equal weather for the entire field. Replay the archived shower
-            // from 11:15 local scenario time, independently of race start time.
-            weather: if entry.evolving {
-                SimWeather::Series(
-                    WeatherSeries::scenario(ScenarioId::AverseOrageuse, -40500).into(),
-                )
-            } else {
-                SimWeather::Fixed {
-                    values: id.scenario().values,
-                    source: Source::Scenario(id),
-                }
-            },
+            weather: race_weather(&entry),
             plan_g_h: None,
             ghost: true,
             ..Setup::default()
@@ -604,7 +652,7 @@ impl Runner {
             s.setup.weather.at(s.clock_s as f64, altitude)
         };
         let weather = conditions.map(|w| json!({"temp":w.t_c.round(),"wind":(w.wind_mps*3.6).round(),"rain":w.precipitating}));
-        let mut result = json!({"trace":trace,"weather":weather,
+        let mut result = json!({"mixedMl":(fuel.mix_left_l()*1000.).round(),"blocked":s.gear_stop.map(|b|b.detail(s.rt.gear.as_ref())),"trace":trace,"weather":weather,
             "bpm":last.map_or(0.,|p|p.hr.round()),"zone":last.map_or(0,|p|p.zone),
             "reserve":(100.*s.rt.state.souffle).round(),
             "deficit":(h.deficit()*1000.).round()/10.,
@@ -664,33 +712,27 @@ impl Cache {
     }
 }
 fn main() {
-    let aneto = course("Aneto", include_str!("../../../../server/aneto.json"));
-    let paderna = course("Paderna", include_str!("../../../../server/paderna.json"));
     let mut selected: Option<(String, RouteProfile)> = None;
     let mut cache = Cache::default();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         match serde_json::from_str::<Request>(&line) {
             Ok(mut req) => {
                 let id = req.entry.route.as_deref().unwrap_or("aneto");
-                let route = match id {
-                    "aneto" => &aneto,
-                    "paderna" => &paderna,
-                    _ => {
-                        if let Some(rows) = req.profile.take() {
-                            selected = Some((
-                                id.into(),
-                                from_rows(id, rows, !id.ends_with("--aller-simple")),
-                            ));
-                        }
-                        let Some((_, route)) = selected.as_ref().filter(|(key, _)| key == id)
-                        else {
-                            println!("null");
-                            continue;
-                        };
-                        route
-                    }
+                if let Some(rows) = req.profile.take() {
+                    selected = Some((
+                        id.into(),
+                        from_rows(id, rows, !id.ends_with("--aller-simple")),
+                    ));
+                }
+                let Some((_, route)) = selected.as_ref().filter(|(key, _)| key == id) else {
+                    println!("null");
+                    continue;
                 };
-                println!("{}", cache.answer(route, req));
+                if req.briefing {
+                    println!("{}", briefing(route, &req.entry));
+                } else {
+                    println!("{}", cache.answer(route, req));
+                }
             }
             Err(_) => println!("null"),
         }

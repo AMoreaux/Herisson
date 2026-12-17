@@ -27,11 +27,16 @@ const kinds = {
   crampons: "Crampons",
   piolet: "Piolet",
   batons: "Bâtons",
+  chaussures: "Chaussures",
+  sac: "Sac de trail",
 };
 const clean = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
 const details = (a) =>
   [
     kinds[slot(a)],
+    a.alimentation?.dilution_ml && a.alimentation.dilution_ml + " ml d’eau nécessaires",
+    a.alimentation?.cafeine_mg > 0 && a.alimentation.cafeine_mg + " mg de caféine",
+    a.alpinisme?.usages.includes("pente_raide") && "Pente raide",
     a.variante,
     a.vetement?.impermeable ? "Imperméable" : a.vetement?.coupe_vent ? "Coupe-vent" : "",
     a.alimentation && a.alimentation.glucides_g + " g de glucides",
@@ -40,11 +45,14 @@ const details = (a) =>
     .join(" · ");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 
-export function packMarkup(p, course) {
+export function packMarkup(p, course, requirements) {
   return `<input type="hidden" name="kit" value="${esc(JSON.stringify(p.kit))}">
  <h3>Mon sac <span data-pack-count></span></h3>
  <div data-packed></div>
  <button type="button" data-open-pack>+ Choisir dans le catalogue · ${products.length} réf.</button>
+ <label data-stature hidden>Taille du coureur pour les bâtons (cm, facultatif)
+ <input type="number" name="heightCm" min="100" max="230" value="${Number(p.heightCm) || ""}"></label>
+ <p data-terrain="${requirements?.piolet ? "steep" : requirements?.crampons ? "ice" : ""}" role="status"></p>
  <p data-kit-error role="alert"></p>
  <div class="an-grid an-kit">${["gloves", "lamp"].map((k) => `<label class="an-check"><input type="checkbox" name="${k}" ${p[k] ? "checked" : ""}>${equipment[k].label} · ${equipment[k].g} g</label>`).join("")}</div>
  <p>De 20 h à 7 h, ton coureur marche si sa frontale est éteinte ou absente.</p>
@@ -124,6 +132,21 @@ export function mountPack(form) {
   function refresh() {
     const bag = { ...kitFields(kit), gloves: form.elements.gloves.checked, lamp: form.elements.lamp.checked };
     bottles = bag.flasks;
+    const stature = q("[data-stature]");
+    if (stature) {
+      stature.hidden = !bag.poles;
+      form.elements.heightCm.disabled = !bag.poles;
+    }
+    const hint = q("[data-terrain]");
+    if (hint) {
+      const steep = hint.dataset.terrain === "steep";
+      const required = steep ? ["crampons", "piolet"] : hint.dataset.terrain ? ["crampons"] : [];
+      const missing = required.filter((k) => !kit.some(({ id }) =>
+        slot(product(id)) === k && (!steep || product(id).alpinisme.usages.includes("pente_raide"))));
+      hint.textContent = missing.length ? "Risque de blocage. Ajoute " + missing.map((k) => k === "piolet" ? "un piolet" : "des crampons").join(" et ") +
+          (steep ? " avec l’usage « pente raide »." : ".")
+        : required.length ? "Matériel adapté aux conditions de départ. La météo peut évoluer." : "";
+    }
     const { grams, carbs } = suppliesOf(bag);
     const n = kit.reduce((sum, r) => sum + r.qty, 0) + Number(bag.gloves) + Number(bag.lamp);
     for (const el of form.querySelectorAll("[data-pack-count]"))

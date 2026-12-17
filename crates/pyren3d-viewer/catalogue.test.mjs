@@ -57,6 +57,6 @@ test("a bad categorie fails", () => {
 test("all categories have their expected entries", () => {
   const per = { alimentation: 0, hydratation: 0, vetement: 0, alpinisme: 0 };
   for (const a of catalogue.articles) per[a.categorie] += 1;
-  assert.deepEqual(per, { alimentation: 17, hydratation: 11, vetement: 18, alpinisme: 18 });
+  assert.deepEqual(per, { alimentation: 18, hydratation: 11, vetement: 18, alpinisme: 22 });
   assert.deepEqual(idsList.length, catalogue.articles.length);
 });

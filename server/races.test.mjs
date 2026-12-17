@@ -162,7 +162,10 @@ test("decisions are timestamped, bounded, and replayed after restarts even with 
   assert.notEqual(view.rows[0].m, view.rows[1].m);
   restart();
   assert.deepEqual(await send("read", 1), view);
+  // Check the position, not an assumed pace across the glacier.
   at(7500);
+  for (let second=7800; !(await send("read",1)).me.state.aid && second<43200; second+=300) at(second);
+  assert.ok((await send("read",1)).me.state.aid);
   await assert.rejects(act("refill", 5, 1), /déjà passé/);
   assert.equal((await send("read", 1)).me.revision, 5);
   restart();
@@ -333,7 +336,7 @@ test("the pre-race briefing agrees with the frozen metre profiles and map", () =
 const pick = (id, qty = 1) => ({ id, qty });
 const flask = pick("salomon-soft-flask-250-28");
 test("all catalogue variants are packable, with full water, exact mass and carbohydrate values", () => {
-  assert.equal(products.length, 64);
+  assert.equal(products.length, 69);
   for (const a of products) {
     const kit = [pick(a.id)];
     assert.equal(kitIssue(kit, false), "", a.id);
@@ -462,4 +465,40 @@ test("catalogue races lock the route for both bibs and finish at the selected di
     assert.ok(done.me.state.aid > 0);
     assert.equal(done.me.state.alt, Math.round(course.points.at(-1)[2]));
   }
+});
+
+test("the official Aneto briefing and worker enforce the same crossing after restart", async (t) => {
+  let now = 0;
+  const dir = mkdtempSync(pathJoin(tmpdir(), "aneto-ice-"));
+  const file = pathJoin(dir, "db");
+  let store = races(file, () => now);
+  t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  const result = await store.request({ op: "create", start, mode: "strategie", route: "aneto", weather: "cold" }, "host");
+  assert.deepEqual(result.requirements, { crampons: true, piolet: true });
+  const enter = (name, ids) => store.request({
+    op: "join", id: result.id, name,
+    plan: { ...plan, heightCm: 176, kit: [flask, ...ids.map((id) => pick(id))] },
+  }, name);
+  await enter("Alex", []);
+  await enter("Dom", ["petzl-irvis-leverlock-fil", "petzl-gully-45-panne"]);
+  now = start + 43200000;
+  const read = () => store.request({ op: "read", id: result.id }, "Alex");
+  const frame = await read();
+  assert.equal(frame.me.state.status, "out");
+  assert.match(frame.me.state.blocked, /crampons/);
+  assert.ok(frame.me.state.m > 0 && frame.me.state.m < courses.aneto.summit);
+  assert.equal(frame.rows[0].status, "finished");
+  assert.equal(JSON.stringify(frame.rows).includes("heightCm"), false);
+  store.close();
+  store = races(file, () => now);
+  assert.deepEqual((await read()).rows, frame.rows);
+});
+
+test("dilution cannot create water or consume a second dose prematurely", () => {
+  const powder = "decathlon-iso-plus-orange";
+  const bag = kitFields([pick("salomon-soft-flask-500-42"), pick(powder, 2)]);
+  const dose = { kind: "food-" + powder, m: 10 };
+  assert.match(inventory([dose], bag, courses.aneto, 499).issue, /500 ml/);
+  assert.match(inventory([dose, { ...dose, m: 11 }], bag, courses.aneto).issue, /Termine/);
+  assert.equal(inventory([dose], bag, courses.aneto).issue, "");
 });

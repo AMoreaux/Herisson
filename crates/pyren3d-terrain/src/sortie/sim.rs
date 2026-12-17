@@ -1058,16 +1058,19 @@ impl Sortie {
     }
 
     fn eat(&mut self, item: usize, auto: bool) {
-        let a = &self.params.alimentation;
-        let name = self.rt.fuel.stock.get(item).map(|s| s.nom.clone());
-        if let (Ok(g), Some(name)) = (self.rt.fuel.eat(a, item), name) {
-            self.push(EventKind::Eat {
-                item,
-                name,
-                g,
-                auto,
-            });
-        }
+        let _ = self.consume(item, auto);
+    }
+
+    fn consume(&mut self, item: usize, auto: bool) -> Result<f64, &'static str> {
+        let g = self.rt.take_portion(item)?;
+        let name = self.rt.fuel.stock[item].nom.clone();
+        self.push(EventKind::Eat {
+            item,
+            name,
+            g,
+            auto,
+        });
+        Ok(g)
     }
 
     fn layer(&mut self, index: usize, auto: bool) {
@@ -1203,6 +1206,16 @@ impl Sortie {
             .iter()
             .enumerate()
             .filter(|(_, s)| s.left > 0 && s.glucides_g > 0. && s.glucides_g <= due + 1e-9)
+            .filter(|(_, s)| {
+                s.portion.caffeine_mg == 0.
+                    && (s.portion.dilution_l == 0.
+                        || (fuel.mix_left_l() == 0.
+                            && self
+                                .rt
+                                .hydration
+                                .as_ref()
+                                .is_some_and(|h| h.water_left_l() + 1e-9 >= s.portion.dilution_l)))
+            })
             .filter(|(_, s)| !loaded || s.glucides_g <= target || due >= s.glucides_g + early / 12.)
             .map(|(i, s)| {
                 let heavy = if loaded {
@@ -1375,6 +1388,16 @@ impl Sortie {
         });
         if let Some(i) = imp {
             tech += i.extra_m_tech;
+            if let Some(g) = &self.rt.gear {
+                tech = (tech
+                    + g.ground_cost(
+                        surface,
+                        weather.is_some_and(|w| w.wet),
+                        ground.theta_deg,
+                        i.class != crate::physio::materiel::Class::Dry,
+                    ))
+                .max(1.);
+            }
         }
         self.gear_impact = imp;
         self.rt.mods = physio_modifiers(Modifiers::default(), weather.as_ref());
@@ -2121,6 +2144,7 @@ impl Sortie {
             .as_mut()
             .ok_or(crate::physio::hydratation::ERR_NO_CONTAINER)?;
         let drunk = h.drink_from(index, self.params.hydratation.gorgee_ml / 1_000.)?;
+        self.rt.fuel.sip_mix(drunk);
         self.note_drink(drunk);
         Ok(drunk)
     }
@@ -2161,13 +2185,7 @@ impl Sortie {
         if self.phase != Phase::Running {
             return Err(crate::physio::hydratation::ERR_PAUSED);
         }
-        let (before, n) = (self.rt.fuel.eaten_g, self.rt.fuel.portions);
-        self.eat(item, false);
-        if self.rt.fuel.portions > n {
-            Ok(self.rt.fuel.eaten_g - before)
-        } else {
-            Err("Plus de portion de cet article.")
-        }
+        self.consume(item, false)
     }
 
     /// US-37 « Vêtement » of the action panel: layer `index` on or off

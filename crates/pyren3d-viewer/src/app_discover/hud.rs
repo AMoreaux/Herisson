@@ -315,6 +315,7 @@ fn gear_items(run: &Sortie) -> Vec<Value> {
                     Item::Crampons => g.equip.crampons,
                     Item::Batons => g.equip.batons,
                     Item::Piolet => g.equip.piolet,
+                    Item::Sac | Item::Chaussures => true,
                 };
                 gear.push(json!({"hands":rt.hands_required,"usages":item.usages.map(|u|u.text()),"key":k.key(),"label":k.title(),"name":item.nom.as_deref().unwrap_or(k.title()),"worn":on,"g":item.masse_kg*1000.}));
             }
@@ -345,6 +346,7 @@ fn pack(run: &Sortie) -> Value {
                     .enumerate()
                     .filter(|(i, a)| a.worn != (*i == index))
                     .map(|(_, a)| WornLayer {
+                        windproof: a.windproof,
                         clo: a.clo,
                         impermeable: a.impermeable,
                     })

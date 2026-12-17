@@ -606,6 +606,15 @@ pub struct Modifiers {
     pub apparent_c: Option<f64>,
     /// Passe réalisme: the US-31 thermal state is « Chaud » (HR bonus).
     pub chaud: bool,
+    pub clothing_heat: Option<f64>,
+}
+
+impl Modifiers {
+    pub fn thermal_bpm(&self, p: &Params) -> f64 {
+        let hot = thermal_hr_bpm(p, self.apparent_c, self.chaud);
+        let ambient = thermal_hr_bpm(p, self.apparent_c, false);
+        ambient + (hot - ambient) * self.clothing_heat.unwrap_or(1.)
+    }
 }
 
 /// Where the runner is, this frame.
@@ -1032,9 +1041,8 @@ impl Engine {
         // Passe réalisme: the target (heat, terrain) and the kinetics.
         let k = &p.fc_cinetique;
         let (thermal, hr_target, personal_hr_bpm) = if at.moving {
-            let thermal = (thermal_hr_bpm(p, mods.apparent_c, mods.chaud)
-                * (1. - mods.heat_relief))
-                .min(p.fc_chaleur.plafond_bpm);
+            let thermal =
+                (mods.thermal_bpm(p) * (1. - mods.heat_relief)).min(p.fc_chaleur.plafond_bpm);
             let terrain = (k.terrain_bpm_par_pente * (at.slope - state.slope_mean))
                 .clamp(-k.terrain_max_bpm, k.terrain_max_bpm);
             let base = (hr_steady + exercise_hr_bpm + thermal + terrain).clamp(a.hr_rest, a.hr_max);

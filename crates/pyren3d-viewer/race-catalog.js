@@ -123,7 +123,7 @@ for (const a of products) {
   if (!a.alimentation) continue;
   const icon = { gel: "eat", puree: "puree", barre: "bar", boisson: "drink" }[a.alimentation.forme];
   const label = productName(a);
-  foods["food-" + a.id] = { id: a.id, label, title: "Prendre " + label, icon };
+  foods["food-" + a.id] = { id: a.id, label, title: (a.alimentation.dilution_ml ? "Diluer " : "Prendre ") + label, icon };
 }
 export const equipment = {
   insulated: { label: "Doudoune", on: "Enfiler la doudoune", off: "Retirer la doudoune" },
@@ -174,7 +174,7 @@ export function inventory(events, bag, course, initialWater) {
     bottles = volumes(bag).reverse();
   const counts = { eat: 0, bar: 0, puree: 0 };
   const water = [0, 0];
-  let left = initialWater ?? capacity,
+  let mix = 0, left = initialWater ?? capacity,
     last = -1;
   const seen = new Set();
   function check() {
@@ -200,6 +200,12 @@ export function inventory(events, bag, course, initialWater) {
         return "Ajoute l’article au sac ou retire la consigne « " + actions[kind] + " ».";
       if (foods[kind] && (counts[kind] = (counts[kind] ?? 0) + 1) > quantity(bag, foods[kind]))
         return "Pas assez de " + foods[kind].label.toLowerCase() + ". Modifie le sac ou retire une prise.";
+      const dose = product(foods[kind]?.id)?.alimentation?.dilution_ml;
+      if (dose) {
+        if (mix) return "Termine la boisson précédente avant de préparer une nouvelle dose.";
+        if (left < dose) return "Prévois " + dose + " ml pour diluer cette dose.";
+        mix = dose;
+      }
       if (kind === "drink") {
         if (left <= 0) return "Eau insuffisante. Vérifie le sac et l’arrêt au ravito.";
         // The worker empties containers in the order they were packed.
@@ -210,6 +216,7 @@ export function inventory(events, bag, course, initialWater) {
         }
         const ml = Math.min(150, current);
         water[Number(m >= course.aid)] += ml;
+        mix = Math.max(0, mix - ml);
         left -= ml;
       }
     }
