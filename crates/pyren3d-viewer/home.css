@@ -339,37 +339,6 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   .hm-hero { padding-top: 100px; }
 }
 
-.sport-links { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
-#home .sport-links button {
-  justify-content: center;
-  font-size: 16px;
-  font-weight: 750;
-  min-height: 48px;
-  padding: 8px;
-  border-radius: 10px;
-  background: #edf4fa;
-  color: #0b1c2f;
-  border: 1px solid #fff3;
-}
-#home .sport-links button[data-provider=strava] { background: #ff6222; color: #190f0c; }
-#home .an-panel .sport-links button[data-provider=coros] { background: #11253b; color: white; }
-#home .sport-links button:hover { filter: brightness(1.09); }
-#home .runner-imports .sport-links button {
-  min-height: 44px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  border-color: #e2eeff40;
-  color: #eff5fb;
-  background: #d2e7ff12;
-}
-#home .runner-imports .sport-links [data-provider=strava] {
-  border-color: #ff90595c;
-  background: #ff78301a;
-  color: #ffab7b;
-}
-#home .runner-imports .sport-links button:hover { border-color: currentColor; }
-
 /* Account entry, sharing the illustrated home landscape. */
 #home.hm-access { padding-bottom: 0; }
 #home.hm-access::before {

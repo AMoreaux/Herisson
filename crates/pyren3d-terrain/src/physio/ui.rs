@@ -383,7 +383,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         &d.vo2max,
         e,
         Some(d.vo2max_estimated),
-        Some("est-vo2"),
+        (!inline).then_some("est-vo2"),
         "",
         d.estimate_note.as_ref(),
     ));
@@ -394,7 +394,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         &d.hr_max,
         e,
         Some(d.hr_max_estimated),
-        Some("est-hrmax"),
+        (!inline).then_some("est-hrmax"),
         "",
         d.estimate_note.as_ref(),
     ));
@@ -865,6 +865,7 @@ mod tests {
         }
         assert!(html.contains(r#"<h2 id="runner-extra-title">Sudation et estimations</h2>"#));
         for absent in [
+            ">Estimer<",
             "pf-calibration",
             "pf-efficiency",
             r#"<details class="runner-extra""#,
