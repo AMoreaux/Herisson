@@ -1,0 +1,127 @@
+//! Reproducible race incidents. The simulation owns time, distance and physiology.
+//! Rules report conditions once per simulated second, never per client request.
+
+use crate::vegetation::mix64;
+use serde::{Deserialize, Serialize};
+
+/// Absence of a Config disables observation, including for legacy races.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Config {
+    pub mode: Mode,
+    pub seed: u32,
+    pub bib: u8,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Realiste,
+    Aventure,
+}
+
+/// Numeric values are replay keys. Do not renumber when adding new rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[repr(u8)]
+pub enum Kind {
+    Precipitation = 1,
+    Storm = 2,
+    Digestion = 3,
+    Blister = 4,
+    Headlamp = 5,
+    Fall = 6,
+}
+
+impl Config {
+    /// Uniform draw in [0, 1). Each rule owns its probability, including any
+    /// adventure adjustment. Observed conditions need no random draw.
+    fn draw(self, kind: Kind, second: u32) -> f64 {
+        let scope = match kind {
+            Kind::Storm | Kind::Precipitation => 0,
+            Kind::Digestion | Kind::Blister | Kind::Headlamp | Kind::Fall => self.bib,
+        };
+        let key = (u64::from(self.seed) << 32) | (u64::from(scope) << 8) | kind as u64;
+        let bits = mix64(mix64(key) ^ u64::from(second));
+        (bits >> 11) as f64 / (1_u64 << 53) as f64
+    }
+}
+
+/// Seconds from the start and metres along the course.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Point {
+    pub at: u32,
+    pub m: u32,
+}
+
+/// Private to a single bib. One row per episode, even across a long exposure.
+#[derive(Debug, Serialize)]
+pub struct Episode {
+    pub id: usize,
+    pub kind: Kind,
+    pub start: Point,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<Point>,
+}
+
+pub struct Engine {
+    config: Config,
+    journal: Vec<Episode>,
+}
+
+impl Engine {
+    pub fn new(config: Config) -> Self {
+        Self {
+            config,
+            journal: Vec::new(),
+        }
+    }
+
+    /// Check a per-second probability for the current mode. A rule can use
+    /// the result to start an incident and track its recovery independently.
+    pub fn check_risk(&self, kind: Kind, second: u32, realistic: f64, adventure: f64) -> bool {
+        let probability = match self.config.mode {
+            Mode::Realiste => realistic,
+            Mode::Aventure => adventure,
+        };
+        self.config.draw(kind, second) < probability
+    }
+
+    /// A sustained condition stays open. Cooldown starts at the end of the
+    /// previous episode of this kind and never suppresses unrelated incidents.
+    pub fn observe(&mut self, now: Point, kind: Kind, present: bool, cooldown_s: u32) {
+        if let Some(last) = self.journal.iter_mut().rev().find(|e| e.kind == kind) {
+            match last.end {
+                None => {
+                    if !present {
+                        last.end = Some(now);
+                    }
+                    return;
+                }
+                Some(end) if now.at.saturating_sub(end.at) < cooldown_s => return,
+                Some(_) => {}
+            }
+        }
+        if present {
+            self.journal.push(Episode {
+                id: self.journal.len() + 1,
+                kind,
+                start: now,
+                end: None,
+            });
+        }
+    }
+
+    /// The end of an exposure can also be the runner leaving the course.
+    pub fn finish(&mut self, now: Point) {
+        for episode in &mut self.journal {
+            episode.end.get_or_insert(now);
+        }
+    }
+
+    pub fn journal(&self) -> &[Episode] {
+        &self.journal
+    }
+}
+
+#[cfg(test)]
+mod tests;

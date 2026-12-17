@@ -63,6 +63,8 @@ Activer, tester ou préparer l’installation depuis un QR permet aussi de rouvr
 
 Après le dernier coureur, le bilan partage le podium, les meilleurs secteurs, les consignes d’effort, les consommations et les arrêts. Le rejeu interpole la distance toutes les 15 secondes. Il ne restitue pas les changements de tenue intermédiaires. Le record est local, par compte et par mode. Une revanche utilise le pseudo actuel de la fiche Athlète, reprend la préparation et demande une nouvelle vérification en Réaliste.
 
+Voir aussi le [moteur d’événements de course](evenements-course.md) pour activer le journal privé des précipitations via l’API.
+
 ## Lancer le serveur
 
 Depuis la racine, avec Node 24, la chaîne Rust et Trunk du projet, et les tuiles pour le monde 3D, lancer les commandes suivantes.
