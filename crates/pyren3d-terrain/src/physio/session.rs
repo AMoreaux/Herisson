@@ -428,6 +428,7 @@ pub struct Frame {
 /// the session since it started.
 #[derive(Clone, Debug)]
 pub struct Realiste {
+    pub sleep: super::sleep::Sleep,
     pub nutrition: super::nutrition::Nutrition,
     pub strategy: super::nutrition::Strategy,
     /// Immutable snapshot for the simulation and its read-only athlete panel.
@@ -466,6 +467,7 @@ impl Realiste {
         let state = engine.start();
         Self {
             engine,
+            sleep: Default::default(),
             nutrition: Default::default(),
             strategy: Default::default(),
             session: Session::new(state.glycogen_g),
@@ -634,6 +636,9 @@ impl Realiste {
 
     /// US-29 « Boire » (a Sac button): one gorgée. Not in pause.
     pub fn take_portion(&mut self, i: usize) -> Result<f64, &'static str> {
+        if self.sleep.sleeping() {
+            return Err(crate::ravitaillement::ERR_BUSY);
+        }
         if self.paused {
             return Err(super::hydratation::ERR_PAUSED);
         }
@@ -651,6 +656,9 @@ impl Realiste {
     }
 
     pub fn drink(&mut self) -> Result<f64, &'static str> {
+        if self.sleep.sleeping() {
+            return Err(crate::ravitaillement::ERR_BUSY);
+        }
         if self.paused {
             return Err(super::hydratation::ERR_PAUSED);
         }
@@ -841,6 +849,7 @@ impl Realiste {
         if let Some(g) = self.gear.as_mut() {
             g.tick(input.dt);
         }
+        self.sleep.tick(self.state.elapsed_s, input.dt, travelling);
         // US-36: the stop at a refuge (containers filled one by one).
         if let Some(stop) = self.refuge.as_mut() {
             stop.tick(self.hydration.as_mut(), input.dt);
@@ -895,6 +904,7 @@ impl Realiste {
             "digestionAlert": self.fuel.digestion_loaded(&p.alimentation),
             "glycogenG": r.glycogen_g,
         });
+        let vigilance = self.sleep.vigilance(self.state.elapsed_s);
         let more = serde_json::json!({
             "gastricWaterL": h.map(|h| h.gastric_l),
             "waterDrunkL": h.map(|h| h.drunk_l),
@@ -913,6 +923,10 @@ impl Realiste {
             "descentCapMps": r.descent_cap_mps,
             "elapsedS": self.state.elapsed_s,
             "movingS": self.state.moving_s,
+            "sleepiness": vigilance.sleepiness,
+            "vigilanceLoss": vigilance.impairment,
+            "sleepS": self.sleep.slept_s,
+            "naps": self.sleep.naps,
             "paused": self.paused,
         });
         if let (Some(o), serde_json::Value::Object(m)) = (out.as_object_mut(), more) {
@@ -931,6 +945,7 @@ impl Realiste {
         let fresh = self.engine.start();
         let session = std::mem::replace(&mut self.session, Session::new(fresh.glycogen_g));
         self.state = fresh;
+        self.sleep = Default::default();
         self.fatigue = Default::default();
         self.endurance = Default::default();
         self.last_load = Default::default();

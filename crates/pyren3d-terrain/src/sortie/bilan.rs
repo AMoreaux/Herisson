@@ -685,6 +685,7 @@ pub fn event_key(k: &EventKind) -> &'static str {
         EventKind::Blocked(_) => "blocage",
         EventKind::Freeze => "gel",
         EventKind::Meteo(m) => m.key(),
+        EventKind::Nap { .. } => "sieste",
         EventKind::RefugeWater { .. } => "refuge-eau",
         EventKind::RefugeSupply { .. } => "refuge-ravitaillement",
         EventKind::RefugeClosed { .. } => "refuge-ferme",

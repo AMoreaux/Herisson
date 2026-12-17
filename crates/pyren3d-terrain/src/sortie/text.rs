@@ -337,6 +337,16 @@ pub fn event_label(k: &EventKind) -> Option<String> {
         EventKind::Blocked(b) => format!("Bloqué · {}", b.cause()),
         EventKind::Freeze => "Sol gelé sans crampons".to_string(),
         EventKind::Meteo(m) => m.label(),
+        EventKind::Nap {
+            refuge,
+            slept_s,
+            auto,
+        } => format!(
+            "Micro-sieste · {} · {}{}",
+            refuge,
+            crate::ravitaillement::arret::duration_text(*slept_s),
+            if *auto { " (auto)" } else { "" }
+        ),
         EventKind::RefugeWater {
             refuge,
             stand_s,

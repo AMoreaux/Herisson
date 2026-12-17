@@ -215,7 +215,15 @@ impl Realiste {
             return l;
         }
         let b = Aptitudes::bias;
-        let q = self.fatigue;
+        let mut q = self.fatigue;
+        let vigilance = self.sleep.vigilance(self.state.elapsed_s);
+        // Replace part of the old generic mental burden, not a second
+        // independent charge for the same hours. Never change muscle state.
+        if !mods.swimming && (vigilance.exposure > 0. || mods.evening_alertness > 0.) {
+            q.mental = (q.mental * (1. - 0.50 * vigilance.exposure.max(mods.evening_alertness))
+                + 0.60 * vigilance.impairment)
+                .min(1.);
+        }
         mods.strain = (0.36 * q.cardio
             + 0.25 * q.legs
             + 0.08 * q.arms
@@ -275,7 +283,7 @@ impl Realiste {
                 .as_ref()
                 .map_or(0., |t| 0.05 * (t.dose_s / 7200.).clamp(0., 1.));
             let resistance = 1. - 0.35 * self.generic_durability() * b(skills.endurance);
-            let durability = 0.006 * late
+            let durability = 0.006 * late * (1. - mods.evening_alertness)
                 + self.endurance.stride_loss_at(mods.finish_drive) * resistance
                 + residual;
             // Recover only part of the trail surcharge. Preserve mechanical

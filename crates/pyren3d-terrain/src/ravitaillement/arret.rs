@@ -21,6 +21,7 @@ pub struct RefugeStop {
     /// Simulated second of its start.
     pub start_t: u32,
     pub elapsed_s: f64,
+    pub nap_s: f64,
     pub access_s: f64,
     pub per_unit_s: f64,
     /// Containers to fill, and filled so far.
@@ -60,6 +61,7 @@ impl RefugeStop {
             name: name.to_string(),
             start_t,
             elapsed_s: 0.0,
+            nap_s: 0.,
             access_s: p.refuges.acces_eau_s,
             per_unit_s: p.hydratation.remplissage_s_par_contenant,
             units,

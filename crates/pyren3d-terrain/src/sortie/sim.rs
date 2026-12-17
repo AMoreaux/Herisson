@@ -296,6 +296,11 @@ pub enum EventKind {
     /// US-35: rain or snow starts or stops, the frozen state appears, the
     /// horizon of the series is passed.
     Meteo(MeteoEvent),
+    Nap {
+        refuge: String,
+        slept_s: f64,
+        auto: bool,
+    },
     /// US-36 « Refuge · eau »: `units` containers filled at a refuge
     /// (stamped at the start of the stop).
     RefugeWater {
@@ -841,6 +846,10 @@ impl Sortie {
             self.trace.solo_sectors(route.total_m());
         }
         self.phase = Phase::Running;
+        let start = self.setup.start_unix_s;
+        self.rt.sleep = crate::physio::sleep::Sleep::starting_at(
+            start / 3600. + f64::from(crate::madrid_offset_hours(start * 1000.)),
+        );
         self.auto = autoplay;
         self.rt.paused = false;
         self.origin = Some(Sample {
@@ -1544,7 +1553,9 @@ impl Sortie {
                 // Land on the upcoming route stop before resolving its actions.
                 if let Some(stop) = route.refuges.get(self.refuges.done) {
                     if stop.d > self.cursor_d
-                        && (self.water_low() || !self.refuges.articles.is_empty())
+                        && (self.water_low()
+                            || !self.refuges.articles.is_empty()
+                            || (stop.d <= d1 && self.auto_nap_s(total - stop.d) > 0.))
                     {
                         d1 = d1.min(stop.d);
                     }
@@ -1596,6 +1607,7 @@ impl Sortie {
         self.rt.control.intensity = requested;
         self.rt.mods.finish_drive = 0.;
         self.rt.mods.trail_rhythm = 0.;
+        self.rt.mods.evening_alertness = 0.;
         self.clock_s += 1;
         self.trace.record(&self.rt, frame.readout.hr, moving, moved);
         self.last_readout = Some(frame.readout);
@@ -1661,7 +1673,7 @@ impl Sortie {
             let on_route = matches!(motion, Motion::Route);
             self.gear_step(i, refused, moved, on_route, values.as_ref(), &mut out);
         }
-        if self.auto {
+        if self.auto && !self.rt.sleep.sleeping() {
             self.policies(raining, &mut out);
         }
         // The route: water points passed, steep ground, the end.
@@ -2247,6 +2259,9 @@ impl Sortie {
 
     /// One manual serving from a specific flask, including a partial last sip.
     pub fn drink_unit(&mut self, index: usize) -> Result<f64, &'static str> {
+        if self.rt.sleep.sleeping() {
+            return Err(crate::ravitaillement::ERR_BUSY);
+        }
         if self.phase != Phase::Running || self.rt.paused {
             return Err(crate::physio::hydratation::ERR_PAUSED);
         }

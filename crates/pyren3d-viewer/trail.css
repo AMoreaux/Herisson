@@ -1195,6 +1195,7 @@ body[data-mode="trail"] #viewport {
 
 .rv-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
 }
