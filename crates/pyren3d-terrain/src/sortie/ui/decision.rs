@@ -164,7 +164,7 @@ pub(super) fn describe(kind: AlertKind, run: Option<&Sortie>) -> Decision {
         Sunset => decision(
             "Luminosité", "Fin de journée",
             format!("Il reste au plus {} avant le coucher du soleil dans la simulation.", duration_text(p.sortie.lumiere_figee_avant_coucher_s)),
-            "La lumière reste fixe", "Le chrono continue à avancer, mais la simulation ne reproduit pas la nuit.",
+            "La luminosité de la vue 3D reste fixe", "Le chrono continue. Avec les imprévus activés, la frontale suit le cycle du soleil.",
         ),
         SlopeOutOfModel { deg } => decision(
             "Parcours", "Pente hors modèle", format!("La pente atteint {deg}° sur cette portion."),

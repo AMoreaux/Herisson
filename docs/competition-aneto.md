@@ -66,7 +66,8 @@ Après le dernier coureur, le bilan partage le podium, les meilleurs secteurs, l
 ## Imprévus de course
 
 À la création, choisir **Réaliste** ou **Aventure** dans **Imprévus de course**.
-Les deux proposent pour le moment les mêmes incidents. Dans **Ma stratégie**,
+Ce réglage est indépendant du choix du profil sportif. Aventure augmente
+uniquement le risque de chute et d’ampoule. Dans **Ma stratégie**,
 choisir la réaction automatique en cas de nausées. Le panneau **Mon coureur**
 ou **Course** sur mobile laisse deux minutes pour changer de décision.
 Les alertes Essentiel et Immersif signalent la décision sans divulguer le
@@ -80,6 +81,25 @@ Dans **Ma stratégie**, place l’allumage sur le parcours, par exemple au km 0
 pour un départ de nuit. En direct, surveille l’autonomie, change de mode
 ou remplace la charge à partir de 20 % restants. Le remplacement prend 30 s.
 Voir les [autonomies et limites de vitesse](evenements-course.md#gérer-la-frontale).
+
+### Vérifier le plan avant de rejoindre la course
+
+**Mon sac** et **Ma stratégie** affichent un repère de durée. Chaque tranche
+de 100 m de montée ajoute 1 km à la distance d’effort. Le calcul répartit
+le dénivelé positif sur les montées du profil et utilise 6 km-effort/h à
+65 % d’intensité, au prorata de la cible de chaque secteur. Il s’arrête
+à la limite de 12 h et ignore le profil individuel, les pauses et les
+ralentissements. Garde une marge si ton plan est ambitieux.
+
+La nuit va de 20 h à 7 h, heure de Paris, y compris les jours de changement
+d’heure. Vérifie séparément les plages sans allumage programmé et l’autonomie
+nécessaire pour couvrir toute la nuit. L’éclairage programmé en plein jour
+s’ajoute à ce besoin. Les rechanges comptent même en remplacement manuel.
+Sans imprévus, la frontale classique n’a pas de limite de charge.
+
+Les conseils repèrent aussi le matériel à ajouter selon la météo annoncée
+et l’effort prévu dans les secteurs en descente d’au moins 8 % en moyenne.
+Ils ne modifient ni le sac ni les consignes et ne bloquent pas l’inscription.
 
 ## Lancer le serveur
 

@@ -1950,3 +1950,15 @@
 }
 #home .an-selected .an-link { margin: 0; gap: 6px; }
 .hm-competitions .hm-card small { color: var(--mist); font-size: 13px; }
+
+.an-prep [data-preparation] {
+  margin: 16px 0;
+  padding: 12px 14px;
+  background: #f3f6f7;
+  color: #233446;
+  border-left: 3px solid #d16128;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.an-prep [data-preparation] ul { margin: 6px 0; padding-left: 18px; }
+.an-prep [data-preparation] small { display: block; margin-top: 6px; color: #536171; }

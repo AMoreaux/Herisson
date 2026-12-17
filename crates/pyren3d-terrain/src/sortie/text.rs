@@ -92,7 +92,7 @@ pub fn alert_label(k: AlertKind, t: u32, s: &Sortie) -> String {
                     format!("{}:{:02}", c.h, c.mi)
                 })
                 .unwrap_or_default();
-            format!("Arrivée prévue après la lumière du jour (coucher {set})")
+            format!("Fin de journée · coucher du soleil à {set}")
         }
         AlertKind::AskEat { .. } => format!("{at} · Manger ?"),
         AlertKind::AskShell { .. } => format!("{at} · Mettre la veste imperméable ?"),
@@ -192,7 +192,7 @@ pub fn alert_question(k: AlertKind) -> &'static str {
         AlertKind::ColdNoLayer => "Froid persistant · aucune couche disponible",
         AlertKind::SlopeOutOfModel { .. } => "Pente au-delà de 50° · terrain hors modèle",
         AlertKind::OffDem => "Portion hors MNT · l’itinéraire s’arrête ici",
-        AlertKind::Sunset => "Fin de journée · la nuit n’est pas simulée",
+        AlertKind::Sunset => "Fin de journée · la luminosité de la vue 3D reste fixe",
         AlertKind::AskEat { .. } => "Manger la portion suivante du Sac ?",
         AlertKind::AskShell { .. } => "Précipitations · mettre une couche imperméable ?",
         AlertKind::AskDrink => "Boire ?",

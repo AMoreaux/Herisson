@@ -513,7 +513,32 @@ impl App {
         let mean = sum / n.max(1) as f64;
         let a = &s.rt.engine.athlete;
         let mean_hr = a.hr_rest + mean * (a.hr_max - a.hr_rest);
-        let reply = json!({"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
+        let preparation = from.is_none().then(|| {
+            let projection = &self.layout.projection;
+            let night = pyren3d_terrain::trail_mode::daylight::night_seconds(
+                s.setup.start_unix_s,
+                s.clock_s,
+                projection.center_lat_deg,
+                projection.center_lon_deg,
+            );
+            // Sample the same weather as the ghost at its actual altitude each minute.
+            let (mut wet, mut wind, mut cold, mut heat) = (false, false, false, false);
+            for (i, sample) in s.samples.iter().enumerate().step_by(60) {
+                if let Some(c) = s
+                    .setup
+                    .weather
+                    .at(s.setup.start_unix_s + i as f64, sample.h)
+                {
+                    wet |= c.precipitating;
+                    wind |= c.gust_mps * 3.6 >= 30. || c.wind_kmh() >= 30.;
+                    cold |= c.t_c <= 0.;
+                    heat |= c.t_c >= 25.;
+                }
+            }
+            let steep = s.samples.iter().any(|q| q.moving && q.slope <= -0.08);
+            json!({"night":night, "steep":steep, "wet":wet, "wind":wind, "cold":cold, "heat":heat})
+        });
+        let reply = json!({"preparation":preparation,"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
             "distance":s.cursor_d, "plan":s.setup.plan_g_h,
             "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
             "energy":q.map_or(100.,|q|q.glycogen_frac*100.),

@@ -1,3 +1,4 @@
+import { incidentHelp } from "./race-preparation.js";
 import { lampModes, lightingProducts, product } from "./race-catalog.js";
 import { decisionMarkup, injuryTitle, updateDeadline } from "./race-decisions.js";
 import { weatherTitle } from "./race-weather.js";
@@ -33,6 +34,7 @@ function setup(planning) {
       ${planning ? '<option value="">Désactivés</option>' : ""}
       <option value="realiste">Réaliste</option><option value="aventure">Aventure · blessures plus fréquentes</option>
     </select></label>
+    <p>${incidentHelp}</p>
     <div data-settings>
     <h3>Éclairage de nuit</h3>
     <label>Frontale<select name="model">${lamps.map(p => `<option value="${p.id}">${p.produit}</option>`).join("")}
@@ -68,7 +70,7 @@ export function soloForm(planning) {
     form.querySelector("fieldset").hidden = !light;
     form.querySelector("[data-weight]").textContent = light
       ? `${light.grams} g ajoutés au sac · ${light.hours[light.mode]} h par jeu. Allumage au crépuscule et extinction à l’aube.`
-      : "Sans frontale, tu marches de nuit.";
+      : planning ? "" : "Sans frontale, tu marches de nuit.";
   };
   form.onchange();
   return form;

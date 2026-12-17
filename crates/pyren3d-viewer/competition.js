@@ -1,3 +1,4 @@
+import { incidentHelp, racePreview, showPreview } from "./race-preparation.js";
 import { packMarkup, mountPack } from "./race-pack.js";
 import { mountTimeline } from "./race-timeline.js";
 import {
@@ -264,7 +265,7 @@ function organize(route, options) {
  <option value="off">Désactivés</option>
  <option value="realiste" ${options.eventMode === "realiste" ? "selected" : ""}>Réaliste</option>
  <option value="aventure" ${options.eventMode === "aventure" ? "selected" : ""}>Aventure</option></select></label>
- <p>Réaliste et Aventure activent les décisions météo, les troubles digestifs, la gestion de la frontale et les blessures légères. Les ampoules et les chutes sont plus fréquentes en Aventure.</p>
+ <p>Les deux niveaux d’imprévus sont indépendants du profil sportif. ${incidentHelp}</p>
  <label>Météo simulée<select name="weather">${weather}</select></label>
  <p data-forecast aria-live="polite"></p>
  <h3>Mode de jeu</h3>
@@ -320,6 +321,7 @@ function preparation(r, course, rematch) {
  <p>Tu repars d’un sac vide. Tes consignes restent à vérifier avant d’enregistrer.</p></div>`
  }
  <p data-supplies aria-live="polite">${supplies(p)}</p>
+ <div data-preparation aria-live="polite"></div>
  <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} propose de l’eau${course.banana ? " et une banane" : ""}. Tu peux aussi t’y arrêter deux minutes.</p>
  </div>
  <div data-strategy id="an-strategy" role="tabpanel" aria-labelledby="an-strategy-tab" hidden>
@@ -334,6 +336,7 @@ function preparation(r, course, rematch) {
  ${r.digestDecisions ? policyMarkup(saved?.digestPolicy) : ""}
  ${r.injuryDecisions ? injuryPolicyMarkup(saved?.injuryPolicy, r.injuryRules, saved?.blisterPolicy) : ""}
  ${r.weatherDecisions ? weatherPolicyMarkup(saved?.weatherPolicy, rainShell(p, r.shellDecisions), r.shellDecisions) : ""}
+ <div data-preparation aria-live="polite"></div>
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
@@ -599,7 +602,11 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         };
       if (prep) {
         mountSteps(prep);
-        timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
+        const update = plan => {
+          const preview = racePreview(r, route, buildPlan(new FormData(prep)), plan);
+          for (const node of prep.querySelectorAll("[data-preparation]")) showPreview(node, preview);
+        };
+        timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board, update));
       }
       if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, true);
       wireAlerts(root, r, notify, abort.signal, phone);
@@ -762,6 +769,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     }
     if (form.classList.contains("an-prep") && e.target.closest("[data-bag]")) {
       const p = buildPlan(new FormData(form));
+      timelines.get(form)?.updatePreview();
       const rain = form.elements.rainPolicy;
       if (rain) {
         const clearing = form.elements.clearingPolicy;

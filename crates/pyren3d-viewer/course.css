@@ -1361,3 +1361,13 @@ body[data-habillage="cretes"] #course {
 #course .se-form label { display: block; font-size: 14px; font-weight: 600; }
 #course .se-form [data-settings] label { margin-top: 12px; }
 #course .se-form summary { color: var(--accent); cursor: pointer; }
+
+#course [data-preparation] {
+  margin: 16px 0;
+  padding: 12px 14px;
+  background: #ffffff06;
+  border-left: 3px solid var(--accent);
+  font-size: 14px;
+  line-height: 1.45;
+}
+#course [data-preparation] ul { margin: 6px 0 0; padding-left: 18px; }
