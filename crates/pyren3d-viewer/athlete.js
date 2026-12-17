@@ -1,5 +1,6 @@
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { raceNameIssue } from "./race-catalog.js";
+import { avatars, avatarId, avatarIcon } from "./race-avatar.js";
 import { sportButtons } from "./sport-import.js";
 
 const sexChoices = [
@@ -8,14 +9,23 @@ const sexChoices = [
   ["", "Non renseigné", '<circle cx="12" cy="12" r="9" stroke-dasharray="2.71 3.57"/><path d="M8.5 12h7"/>'],
 ];
 
-export function identityMarkup(sex) {
+export function identityMarkup(sex, badge) {
+  const options = Object.entries(avatars).map(([id, label]) => `<label title="${label}">
+    <input type="radio" name="badge" aria-label="${label}" value="${id}"${id === avatarId(badge) ? " checked" : ""}>
+    ${avatarIcon(id)}
+  </label>`).join("");
   const choices = sexChoices.map(([value, label, icon]) => `<label>
     <input type="radio" name="sex" value="${value}"${value === (sex || "") ? " checked" : ""}>
     <svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}
   </label>`).join("");
   return `<div class="hm-kicker">Fiche coureur</div>
     <h1><label for="runner-name">Pseudo en compétition</label>
-      <input maxlength="24" autocomplete="nickname" placeholder="Choisir mon pseudo" id="runner-name" aria-describedby="runner-name-hint"></h1>
+      <span class="runner-edit"><input maxlength="24" autocomplete="nickname" placeholder="Choisir mon pseudo" id="runner-name" aria-describedby="runner-name-hint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z"/></svg></span></h1>
+    <fieldset class="runner-avatars">
+      <legend>Mon avatar <span>${avatars[avatarId(badge)]}</span></legend>
+      <div>${options}</div>
+    </fieldset>
     <small id="runner-name-hint" aria-live="polite"></small>
     <a class="runner-return" hidden>Retour à la compétition</a>
     <input type="hidden" id="pf-avatar">
@@ -36,7 +46,7 @@ function writeDraft(input, value) {
 
 function identity(root, avatar, raceId) {
   const box = root.querySelector("#runner-identity");
-  box.innerHTML = identityMarkup(avatar.appearance.sex);
+  box.innerHTML = identityMarkup(avatar.appearance.sex, avatar.badge);
   const alias = box.querySelector("#runner-name");
   alias.value = avatar.alias;
   const hint = box.querySelector("#runner-name-hint");
@@ -46,7 +56,7 @@ function identity(root, avatar, raceId) {
     const name = alias.value.trim().normalize("NFC");
     const issue = name ? raceNameIssue(name) : "";
     alias.setAttribute("aria-invalid", String(!!issue));
-    hint.textContent = issue || "Visible sur tes prochains dossards. Enregistré sur cet appareil.";
+    hint.textContent = issue || "Pseudo et avatar enregistrés sur cet appareil pour tes prochains dossards.";
   }
   validateName();
   const preview = (look) => root.classList.toggle("summit", portrait(look) === "male");
@@ -54,11 +64,14 @@ function identity(root, avatar, raceId) {
   function change() {
     validateName();
     const sex = box.querySelector('input[name="sex"]:checked').value || null;
+    const badge = box.querySelector('input[name="badge"]:checked').value;
+    box.querySelector(".runner-avatars legend span").textContent = avatars[badge];
     const appearance = { sex };
     preview(appearance);
-    writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim().normalize("NFC"), appearance });
+    writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim().normalize("NFC"), badge, appearance });
   }
   alias.oninput = change;
+  box.querySelector(".runner-avatars").onchange = change;
   box.querySelector(".runner-sex").onchange = change;
 }
 

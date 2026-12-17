@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { moveStart, zoneRows } from "./heart-zones.js";
+import { athleteIdentity, avatars, avatarIcon } from "./race-avatar.js";
 import { identityMarkup, portrait } from "./athlete.js";
 
 const starts = [94, 113, 140, 150, 169];
@@ -29,7 +30,7 @@ test("only the optional declaration sets the portrait, even for legacy profiles"
   assert.equal(portrait({ portrait: "male", runner: "female" }), "female");
 });
 
-test("the athlete sheet keeps the alias and optional sex without avatar controls", () => {
+test("the athlete sheet keeps the editable alias and optional sex alongside the avatar", () => {
   const html = identityMarkup();
   for (const label of ["Sexe", "facultatif", "Non renseigné", "Femme", "Homme", "Pseudo en compétition"]) {
     assert.ok(html.includes(label));
@@ -43,7 +44,7 @@ test("the athlete sheet keeps the alias and optional sex without avatar controls
 test("sex is an optional radio group that restores exactly one choice", () => {
   for (const sex of [undefined, null, "female", "male"]) {
     const html = identityMarkup(sex);
-    const group = html.match(/<fieldset[^>]*>(.*?)<\/fieldset>/s)[1];
+    const group = html.match(/<fieldset class="runner-sex">(.*?)<\/fieldset>/s)[1];
     assert.match(group, /<legend>Sexe <small>facultatif<\/small><\/legend>/);
     assert.doesNotMatch(group, /<select|required/);
     const buttons = [...group.matchAll(/<input type="radio" name="sex" value="([^"]*)"( checked)?>/g)];
@@ -51,4 +52,28 @@ test("sex is an optional radio group that restores exactly one choice", () => {
     assert.deepEqual(buttons.filter(b => b[2]).map(b => b[1]), [sex || ""]);
     assert.equal(group.match(/<svg [^>]+aria-hidden="true"/g).length, 3);
   }
+});
+
+test("each bib avatar is selectable independently of the portrait and has a local illustration", async () => {
+  const { readFileSync } = await import("node:fs");
+  const sprite = readFileSync(new URL("./assets/race-avatars.svg", import.meta.url), "utf8");
+  for (const [badge, label] of Object.entries(avatars)) {
+    const html = identityMarkup("male", badge);
+    const group = html.match(/<fieldset class="runner-avatars">(.*?)<\/fieldset>/s)[1];
+    assert.equal(group.match(/ checked/g).length, 1);
+    assert.ok(group.includes(`aria-label="${label}" value="${badge}" checked`));
+    assert.ok(sprite.includes(`<symbol id="${badge}"`));
+    assert.ok(html.includes('name="sex" value="male" checked'));
+  }
+  assert.equal(avatarIcon('"><script>'), avatarIcon("sommet"));
+});
+
+test("race identity stays scoped to the current account and ignores private profile data", () => {
+  const storage = { getItem: (key) => key === "pyrenees3d.avatar.v1.a"
+    ? JSON.stringify({ alias: "  Mae\u0308l  ", badge: "isard", appearance: { sex: "male" } }) : null };
+  assert.deepEqual(athleteIdentity("a", storage), { name: "Maël", badge: "isard" });
+  assert.deepEqual(athleteIdentity("b", storage), { name: "", badge: "sommet" });
+  assert.deepEqual(athleteIdentity("a", { getItem: () => '{"alias":"Ana"}' }), { name: "Ana", badge: "sommet" });
+  assert.equal(athleteIdentity(null, { getItem: () => '{"alias":"Autre"}' }).name, "");
+  assert.equal(athleteIdentity("a", { getItem: () => "{" }).name, "");
 });

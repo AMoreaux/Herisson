@@ -18,7 +18,8 @@ import { raceStream, newer, refreshDelay } from "./race-stream.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
-import { confirmRealEntry, athleteAlias } from "./sport-import.js";
+import { athleteIdentity, avatarIcon } from "./race-avatar.js";
+import { confirmRealEntry } from "./sport-import.js";
 import { courseMap, distances } from "./course-map.js";
 import { loadRaceRoute } from "./race-routes.js";
 import { distance, climb, types } from "./itineraries.js";
@@ -308,7 +309,7 @@ function preparation(r, course, rematch) {
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
- ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo <b data-bib-name></b> et tes temps. Résultats disponibles 30 jours.</p>"}
+ ${edit ? "" : '<p><span data-bib-avatar></span> <b data-bib-name></b> · <a class="an-link" href="#athlete">Modifier dans Athlète</a><br>Ton pseudo, ton avatar et tes temps sont visibles par les personnes qui ont le lien. Résultats disponibles 30 jours.</p>'}
  </div></form>`;
 }
 
@@ -374,7 +375,7 @@ function leaders(r) {
  ${r.rows
    .map(
      (p) => `<div class="an-row ${p.me ? "an-self" : ""}">
- <b>${p.rank ? ordinal(p.rank) : "#" + p.bib}</b><span>${escape(p.name)}${p.me ? " · toi" : ""}
+ <b>${p.rank ? ordinal(p.rank) : "#" + p.bib}</b>${avatarIcon(p.badge)}<span>${escape(p.name)}${p.me ? " · toi" : ""}
  ${waiting ? "" : `<small>Dossard ${p.bib} · ${p.aid ? "Ravito " + timer(p.aid) : "En course"}${p.summit ? " · Point haut " + timer(p.summit) : ""}</small>`}</span>
  <strong>${waiting ? "Inscrit" : p.status === "out" ? (p.blocked ? "Passage bloqué" : "Hors délai") : p.status === "finished" ? timer(p.time) : km(p.m)}<small>${gap(p, r.rows[0])}</small></strong></div>`,
    )
@@ -474,21 +475,27 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   const abort = new AbortController();
   const network = q("[data-network]");
   const url = () => location.origin + location.pathname + "#competition/" + id;
-  function updateName() {
+  function updateIdentity() {
     const form = q("form[data-op=join]");
     if (!form) return;
-    const name = athleteAlias(uid);
+    const identity = athleteIdentity(uid);
+    const { name, badge } = identity;
     const issue = raceNameIssue(name, r.rows);
     const note = form.querySelector("[data-name-issue]");
     note.hidden = !issue;
     note.querySelector("span").textContent = issue;
     form.querySelector(".tl-confirm button").hidden = !!issue;
     const label = form.querySelector("[data-bib-name]");
+    const icon = form.querySelector("[data-bib-avatar]");
+    if (icon.dataset.bibAvatar !== badge) {
+      icon.dataset.bibAvatar = badge;
+      icon.innerHTML = avatarIcon(badge);
+    }
     label.textContent = name;
     label.parentElement.hidden = !!issue;
-    return issue ? "" : name;
+    return issue ? null : identity;
   }
-  window.addEventListener("storage", updateName, { signal: abort.signal });
+  window.addEventListener("storage", updateIdentity, { signal: abort.signal });
   function updateTime() {
     if (r?.phase === "live" && (!r.me || r.me.state?.status === "running")) {
       const elapsed = q("[data-elapsed]");
@@ -583,7 +590,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
           ? (r.rows.length ? "Un dossard pris" : "Inscriptions ouvertes") +
             " · Deux dossards minimum pour le départ."
           : r.rows.length + " inscrits · Le départ sera donné automatiquement.";
-    updateName();
+    updateIdentity();
     q("[data-leaders]").innerHTML = leaders(r);
   }
   function schedule() {
@@ -743,14 +750,14 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         weather: form.elements.weather.value,
       });
     }
-    if (!updateName()) return;
+    if (!updateIdentity()) return;
     const join = (ticket) => {
-      const name = updateName();
-      if (!name || accountId() !== uid) return;
+      const identity = updateIdentity();
+      if (!identity || accountId() !== uid) return;
       const data = new FormData(form);
       return request("join", {
         plan: { ...buildPlan(data), timeline: timeline.plan },
-        name,
+        ...identity,
         ticket,
         consent: !!ticket,
       });

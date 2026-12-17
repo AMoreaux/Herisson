@@ -8,6 +8,7 @@ import {
   portionIds,
   quantity,
 } from "./race-catalog.js";
+import { avatarIcon } from "./race-avatar.js";
 import { phoneButton } from "./race-phone.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
@@ -33,7 +34,7 @@ function standings(rows, clock, done) {
   return rows
     .map(
       (p) => `<div class="tv-row ${p.me ? "my-row" : ""}">
-  <b>${tag(p.rank)}</b><button data-follow="${p.bib}" title="Suivre ce dossard"><strong>${esc(p.name)}${p.me ? " · toi" : ""}</strong>
+  <b>${tag(p.rank)}</b><button data-follow="${p.bib}" title="Suivre ce dossard">${avatarIcon(p.badge)}<strong>${esc(p.name)}${p.me ? " · toi" : ""}</strong>
   <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? (p.blocked ? "Passage bloqué" : "Hors délai") : p.aid ? "Après le ravito" : "En course"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
   <span>${p.status === "finished" ? clock(p.time) : fmt(p.m)}<small>${p.rank === 1 ? "En tête" : p.status === "finished" ? "+" + clock(p.time - rows[0].time) : "−" + fmt(rows[0].m - p.m)}</small></span>
   ${!done && !p.me && p.status === "running" ? `<button data-cheer="${p.bib}" aria-label="Encourager ${esc(p.name)}">♡</button>` : ""}</div>`,
@@ -242,7 +243,7 @@ function finish(r, clock, phone, course) {
       record = `<p>${!best || mine.time <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil"} · ${clock(Math.min(mine.time, best || mine.time))}</p>`;
     } catch {}
   }
-  return `<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
+  return `<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${avatarIcon(p.badge)}${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
  ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
  ${rival ? `<h3>Ton duel avec ${esc(rival.name)}</h3><p>Jusqu’au point haut · ${delta(rival.climb)}<br>Après le point haut · ${delta(rival.descent)}</p>` : ""}
  <h3>Meilleurs secteurs</h3>${sectors

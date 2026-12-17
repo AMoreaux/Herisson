@@ -69,10 +69,64 @@
   font-weight: 600;
   text-decoration: underline;
 }
+.runner-edit { position: relative; display: block; }
+#home .runner-edit svg {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  width: 18px;
+  height: 18px;
+  color: #ffaf7a;
+}
+.runner-avatars {
+  margin: 14px 0 8px;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.runner-avatars legend { padding: 0; font-size: 13px; font-weight: 600; }
+.runner-avatars legend span { margin-left: 6px; color: #ffb585; }
+.runner-avatars > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 390px;
+  margin: 7px -3px 0;
+  gap: 2px;
+}
+.runner-avatars label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-height: 44px;
+  cursor: pointer;
+}
+.runner-avatars input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#home .runner-avatars .bib-avatar { width: 80%; height: auto; }
+.runner-avatars label:hover svg { box-shadow: 0 0 0 2px #c9e6ff99; }
+.runner-avatars input:checked + svg { box-shadow: 0 0 0 2px #071727, 0 0 0 4px var(--orange); }
+.runner-avatars input:focus-visible + svg { outline: 2px solid white; outline-offset: 5px; }
+.runner-avatars label:has(:checked)::after {
+  content: "✓";
+  position: absolute;
+  bottom: 1px;
+  right: 0;
+  width: 16px;
+  line-height: 16px;
+  border-radius: 50%;
+  background: #ffab79;
+  color: #071727;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
 #runner-name {
   background: transparent;
   color: white;
-  padding: 0;
+  padding: 0 26px 0 0;
   width: 100%;
   border: none;
   border-bottom: var(--line);

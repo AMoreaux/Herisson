@@ -74,6 +74,13 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+#home svg.bib-avatar {
+  width: 32px;
+  height: 32px;
+  stroke: none;
+  border-radius: 50%;
+  vertical-align: middle;
+}
 .hm-nav, .hm-nav nav, .hm-foot, .hm-stats, .hm-stats span, .hm-kicker {
   display: flex;
   align-items: center;

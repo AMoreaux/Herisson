@@ -29,16 +29,6 @@ const services = ["coros", "strava"];
 const labels = { coros: "COROS", strava: "Strava" };
 const metrics = ["climb", "descent", "endurance"];
 
-export function athleteAlias(uid, storage) {
-  if (!uid) return "";
-  try {
-    const { alias } = JSON.parse((storage ?? localStorage).getItem("pyrenees3d.avatar.v1." + uid));
-    return typeof alias === "string" ? alias.trim().normalize("NFC") : "";
-  } catch {
-    return "";
-  }
-}
-
 // A saved preference only applies to the same live connection. It never grants
 // eligibility. Try a second linked provider only if the first cannot qualify.
 export function athleteSources(profile, statuses) {
