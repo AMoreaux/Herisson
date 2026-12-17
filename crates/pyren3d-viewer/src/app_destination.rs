@@ -513,16 +513,51 @@ impl App {
     }
 
     /// The same indexed OSM ways as the planner, independent of athlete and kit.
-    pub(super) fn discovery_path(&mut self, goal: [f64; 2]) -> Result<Vec<[f64; 2]>, &'static str> {
+    pub(super) fn discovery_path(
+        &mut self,
+        goal: [f64; 2],
+    ) -> Result<(Vec<[f64; 2]>, String), &'static str> {
         if !self.dest_ensure_graph() {
             return Err("Sentiers indisponibles pour le moment");
         }
         let start = [self.trail.free.x, self.trail.free.y];
-        self.dest
-            .graph
-            .as_ref()
-            .and_then(|g| g.discovery_path(start, goal, p().destination.rayon_hors_sentier_m))
-            .ok_or("Aucun sentier relié à ce point. Essaie plus près du chemin.")
+        let graph = self.dest.graph.as_ref().ok_or("Sentiers indisponibles")?;
+        let radius = p().destination.rayon_hors_sentier_m;
+        let allowed = |line: &[[f64; 2]], trail: bool| self.nav_passable(line, trail);
+        let mut line = graph.gps(start, goal, radius, allowed);
+        // Keep short local moves possible away from the mapped network.
+        let direct = [start, goal];
+        let length = (goal[0] - start[0]).hypot(goal[1] - start[1]);
+        if length <= 40.
+            && allowed(&direct, false)
+            && line
+                .as_ref()
+                .is_none_or(|l| l.len() > 2 && graph.nearest(start, length).is_none())
+        {
+            line = Some(direct.to_vec());
+        }
+        let line = if let Some(line) = line {
+            line
+        } else {
+            // Search accessible points in order, never teleport past an obstacle.
+            let mut candidates = graph.nearest_per_edge(goal, 100.);
+            candidates.truncate(8);
+            let alternative = candidates
+                .into_iter()
+                .map(|a| graph.point_at(a.edge, a.k))
+                .filter(|q| (q[0] - start[0]).hypot(q[1] - start[1]) > 1.)
+                .find_map(|q| graph.gps(start, q, radius, allowed))
+                .ok_or("Aucun chemin accessible. Essaie un point plus proche du sentier.")?;
+            crate::trail_mode::show_pill(
+                "Accès impossible · arrêt sur le sentier le plus proche",
+                3.,
+                false,
+                now_s(),
+            );
+            alternative
+        };
+        let name = self.dest_place_name(*line.last().unwrap_or(&goal));
+        Ok((line, name))
     }
 
     /// The name of a terrain point: a toponym within 200 m, else « Point à
@@ -1023,7 +1058,36 @@ impl App {
                 self.dest_close_card();
                 self.dest.choosing = None;
             }
-            if !self.dest.segs_key.is_empty() {
+            if self.nav.overview() && self.trail.free.target.is_some() {
+                let left = self
+                    .trail
+                    .walk
+                    .remaining(&self.trail.free)
+                    .unwrap_or_default();
+                let key = format!("gps-{}-{}", self.nav.revision, (left / 2.) as u64);
+                if self.dest.segs_key != key {
+                    self.dest.segs_key = key;
+                    let length = self
+                        .nav
+                        .route
+                        .windows(2)
+                        .map(|p| (p[1][0] - p[0][0]).hypot(p[1][1] - p[0][1]))
+                        .sum::<f64>();
+                    let (done, rest) = split_line(&self.nav.route, (length - left).max(0.));
+                    let mut segs = Vec::new();
+                    self.push_dest_line(&mut segs, &done, &[], 0., 0.65);
+                    let split = segs.len();
+                    self.push_dest_line(&mut segs, &rest, &[], 0., 1.);
+                    // A distinct kind keeps the GPS legible above the dirt paths.
+                    for (i, seg) in segs.iter_mut().enumerate() {
+                        seg.style = [if i < split { 3. } else { 5. }, 0., 0., -2.];
+                        if i < split {
+                            seg.color = hex_to_linear_rgba("#D9E5F0", 0.9);
+                        }
+                    }
+                    self.gpu.set_destination_route(&segs);
+                }
+            } else if !self.dest.segs_key.is_empty() {
                 self.dest.segs_key.clear();
                 self.gpu.set_destination_route(&[]);
             }
@@ -1269,10 +1333,36 @@ impl App {
     /// The pins (DOM): the provisional one (outline), the active stops
     /// (filled, numbered); 50 % behind a ridge; hidden with the HUD (U).
     fn dest_paint_pins(&mut self, view_proj: Mat4, visible: bool) {
+        if let Some(marker) = element("navigation-runner") {
+            let [x, y, z] = self.trail.feet;
+            let at = self
+                .nav
+                .detached()
+                .then(|| {
+                    project_css(
+                        view_proj,
+                        Vec3::new(x as f32, y as f32 + 1., z as f32),
+                        self.canvas.client_width() as f32,
+                        self.canvas.client_height() as f32,
+                    )
+                })
+                .flatten();
+            if let Some((x, y)) = at {
+                let angle = self.trail.heading - self.camera.heading_deg as f64;
+                let _ = marker.set_attribute(
+                    "style",
+                    &format!("left:{x:.1}px;top:{y:.1}px;--bearing:{angle:.1}deg"),
+                );
+                let _ = marker.remove_attribute("hidden");
+            } else if !marker.has_attribute("hidden") {
+                let _ = marker.set_attribute("hidden", "");
+            }
+        }
         if let Some(marker) = element("discovery-target") {
             let at = self.trail.free.target.and_then(|[x, y]| {
                 // Up close the ground ring takes over, behind the avatar.
-                if (x - self.trail.free.x).hypot(y - self.trail.free.y) < 8. {
+                if !self.nav.detached() && (x - self.trail.free.x).hypot(y - self.trail.free.y) < 8.
+                {
                     return None;
                 }
                 project_css(

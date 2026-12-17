@@ -37,8 +37,9 @@ Desktop only (decision 27): no touch, no mobile layout.
 
 - On desktop, the same Carte / Trail switch stays at the top right in
   both views, including Découverte with its controls collapsed. Press 1
-  for Carte (free flight) or 2 for Trail. R and G toggle the view.
-  Leaving a running course still requires confirmation.
+  for Carte or 2 for Trail. M, R and G toggle the view. While a runner is
+  active, Carte is an overhead view of the same session. Leaving a running
+  course still requires confirmation.
 - « Rejouer » ▶ on every row of the Traces panel and in the track card opens
   the Rejeu of that track, shows it if it was hidden and starts playing at
   the end of the transition, from the profile cursor if it was being hovered.
@@ -48,8 +49,8 @@ Desktop only (decision 27): no touch, no mobile layout.
   of the view. A forbidden point (slope
   over 50°, outside the data) moves to the nearest valid point within 50 m,
   else to the nearest trail point.
-- Transition: the camera reaches the chase position in 1.2 s (0.4 s with
-  `prefers-reduced-motion`); the runner fades in over 0.3 s (dithered).
+- Entering Trail takes 1.2 s (0.4 s with `prefers-reduced-motion`). Subsequent
+  camera changes take 0.55 s or are immediate with reduced motion.
 - B and O open the same pack for the current phase. Before departure
   they open preparation, during a race they open the live inventory.
 
@@ -57,7 +58,10 @@ Desktop only (decision 27): no touch, no mobile layout.
 
 | Action | Code | Context |
 | --- | --- | --- |
-| Enter / leave the Trail | KeyR | every mode |
+| Switch between Carte and Trail | M, KeyR or KeyG | Découverte or Course |
+| Select Carte / Trail | Digit1 / Digit2 | Découverte or Course |
+| Cycle runner cameras | KeyC | Découverte or Course |
+| Pause / resume GPS | Space | Découverte with an active destination |
 | Pack | KeyB / KeyO | Trail · Découverte or Course |
 | Play / pause | Space | Trail · Rejeu |
 | Multiplier −1 / +1 step | KeyJ / KeyK | Trail · Rejeu |
@@ -75,9 +79,8 @@ Desktop only (decision 27): no touch, no mobile layout.
 | End the run: confirmation, X twice ends (US-32) | KeyX | Trail · Course |
 | Autoplay multiplier −1 / +1 (US-32) | KeyJ / KeyK | Trail · Course, autoplay only |
 | Camera distance | Equal / Minus, wheel | Trail |
-| Next mode | KeyG | every mode |
 | Unchanged | KeyT, KeyL, KeyV, KeyN, Slash, Escape | Trail |
-| « Indisponible en mode Trail » (2 s) | KeyF, KeyH, KeyE, KeyQ, KeyC, Digit1, brackets | Trail |
+| « Indisponible en mode Trail » (2 s) | KeyF, KeyH, KeyE, KeyQ, brackets | Trail |
 
 The Commandes help (`?`) has a Trail section, shown in the Trail; the
 movement keys read « ZQSD » or « WASD » after the layout is detected (from
@@ -132,12 +135,23 @@ keeps only a slight change in the colour of the grass underfoot, fading
 out by 32 m. Photo shows the underlying imagery. Explicit destination
 guidance remains available, and switching to Course restores race guidance.
 
-In Découverte, a left click follows the connected trail network to the
-clicked point. The runner joins and leaves the nearest ways at their exact
-projections. The marker stays on the destination and the distance counts
-the bends. A new click replaces the route. Steering, Escape, an impassable
-slope or a mode change cancels it. Disconnected ways never cause a shortcut.
-Shift accelerates and dragging orbits the camera.
+Découverte starts in Orbitale. The camera follows the runner’s position and
+holds its bearing through turns. Drag to rotate and scroll to zoom. Poursuite
+faces forward, Libre detaches the camera and Immersive uses eye level.
+Carte keeps the simulation running and follows the runner until you pan.
+The crosshair resumes tracking. Returning to Trail restores the previous
+camera. The map shows completed travel in grey and the remaining route in
+orange.
+
+In Découverte, left-clicking the terrain in either view sets or replaces the
+GPS destination. A* compares estimated travel times by direction, grade and
+technical difficulty. Access legs connect to the projected points on the
+nearest ways. Short local moves up to 40 m can go off trail. Off-trail legs
+cannot cross mapped streams. Trail crossings rely on the mapped network.
+If the goal is blocked, the viewer tries up to eight nearby trail points within
+100 m and signals the adjustment. If none works, the existing route stays
+active. The HUD estimates remaining distance, ascent and time. Steering or
+Escape cancels navigation. Shift accelerates.
 
 In Course, terrain clicks never pin or change a destination, including
 before starting. Closing the end-of-run report returns to Découverte at

@@ -10,7 +10,7 @@ For private multiplayer races on the Aneto loop, see [Compétitions entre amis](
 
 ## Illustré
 
-Illustré is the default on first visit. Press **M** to compare Illustré and Photo from the same viewpoint. The viewer remembers your choice. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
+Illustré is the default on first visit. Press **Shift + M** to compare Illustré and Photo from the same viewpoint. The viewer remembers your choice. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
 
 On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
 
@@ -155,7 +155,7 @@ Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks,
 
 ## Mode Trail (US-22)
 
-Choose **Trail** with **2**, or toggle between Carte and Trail with **R** or **G**. **C** switches between the chase camera and the runner’s eye level while keeping the route and simulation. The same control is available in the race options. See [the Trail mechanics](docs/trail.md).
+Choose **Trail** with **2**. In Découverte, click the terrain to run to a destination. Drag to orbit around the runner and scroll to zoom. **C** cycles through Orbitale, Poursuite, Libre and Immersive. **M** switches between Carte and Trail without interrupting the run. On the map, click to change the destination, pan to explore or press the crosshair to resume following. **Space** pauses or resumes GPS navigation and **Escape** cancels it. See [the Trail mechanics](docs/trail.md).
 
 - **Rejeu** replays a visible track at its recorded pace (Space, J / K for 0.5× to 64×, ← / → by 1 %, Home), or at Tobler × 2 when it has no timestamps (« Allure estimée »); stops over 60 s are played in 2 s from 2×; the sun follows the track's time within daylight. « Rejouer » ▶ on the track rows and card opens it.
 - **Découverte**: ZQSD / WASD to move and strafe, ↑ / ↓ to move forward or back, ← / → to turn, Shift to run. Pace follows Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s, × 0.7 on glaciers). Swim across mapped lakes. Movement stops at the map edge and on grades steeper than 50°. **I** toggles guidance within 0.9 m of an OSM trail. Hold forward through bends and tap left or right at forks. Drag with the left button to steer off the trail or with the right to look around while moving. Au sol is unchanged.
@@ -282,7 +282,7 @@ Snow in the shader is decorative and on by default. It is not a glacier map.
 
 ## Rivières et cascades
 
-En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. La touche **M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
+En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. **Maj + M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
 
 Les largeurs manquantes sont estimées par type de cours d’eau. Les chutes suivent la pente du relief disponible à proximité de chaque repère. Le débit est illustratif, y compris pour les torrents intermittents. Les tracés ajoutés ne déclenchent ni nage ni pénalité de traversée.
 

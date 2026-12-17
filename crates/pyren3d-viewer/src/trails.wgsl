@@ -116,6 +116,9 @@ fn vs_trail_halo(in: TrailIn) -> TrailOut {
 
 @fragment
 fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
+    // The GPS overlay is already scoped to Carte. Keep its casing and
+    // progress colours in both styles, including near the runner.
+    if in.kind < -1.5 { return in.color; }
     // Without a selected route, extend all painted ways past the local mask.
     // Difficulty dashes are map symbols and would break the distant dirt path.
     let network = cretes() && frame.lake.w == 3.0;

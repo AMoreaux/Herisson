@@ -27,6 +27,14 @@ impl App {
                 "rejeu" if !self.trail_tracks().is_empty() => TrailAction::SetSub(SubMode::Replay),
                 "snap" => TrailAction::Key(TrailKey::ToggleSnap),
                 "reset" => TrailAction::ResetStats,
+                "camera" => {
+                    self.nav_select(v["value"].as_str().unwrap_or("orbit"));
+                    return Ok(json!({}));
+                }
+                "pause-walk" if self.trail.free.target.is_some() => {
+                    self.nav.paused = !self.nav.paused;
+                    return Ok(json!({}));
+                }
                 "stop-walk" if self.trail.sub == SubMode::FreeRun => {
                     self.trail.free.target = None;
                     return Ok(json!({}));
@@ -57,7 +65,10 @@ impl App {
             return Ok(json!({
                 "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
                 "alt":alt, "velocity":self.trail.speed,
+                "camera":self.nav_camera(), "following":self.nav.following,
                 "walkRemaining":self.trail.walk.remaining(&self.trail.free),
+                "walkName":self.nav.name,"walkPaused":self.nav.paused,
+                "walkProfile":self.trail.walk.remaining(&self.trail.free).map(|d|self.nav.remaining(d)),
                 "weather":weather, "scene":self.scene_unix_ms()/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             }));
         }
@@ -116,7 +127,7 @@ impl App {
                 let engine = &run.rt.engine;
                 let hr = q.map_or(engine.athlete.hr_rest, |p| p.hr);
                 let actual = engine.cardiac_zone(hr);
-                Ok(json!({
+                let mut state = json!({
                     "metrics":self.trail_metrics(),"ready":ready,"fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "canFollow":!run.arrived && (run.auto || self.dest_active() || self.sortie.route.is_some() || self.sortie_active_track().is_some()),
@@ -133,7 +144,10 @@ impl App {
                     "fatigue":run.rt.fatigue,
                     "comfort":run.rt.thermal.as_ref().filter(|t|t.active() && t.last.is_some()).map(|t|t.state().key()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
-                }))
+                });
+                state["camera"] = json!(self.nav_camera());
+                state["following"] = json!(self.nav.following);
+                Ok(state)
             }
             "eta" | "eta-next" if free && run.auto && run.route.is_some() => {
                 if cmd == "eta" {

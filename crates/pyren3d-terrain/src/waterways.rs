@@ -154,6 +154,16 @@ impl Waterways {
         pixels
     }
 
+    /// Only off-trail access legs use this test. A routed OSM way crossing
+    /// the current is preferable to an unmarked shortcut across the water.
+    pub fn crosses(&self, a: Vec2, b: Vec2) -> bool {
+        self.segments.iter().any(|s| {
+            let side = |p| (b - a).perp_dot(p - a);
+            let bank = |p| (s.b - s.a).perp_dot(p - s.a);
+            (side(s.a) > 0.) != (side(s.b) > 0.) && bank(a) * bank(b) < 0.
+        })
+    }
+
     /// Distance from the runner to a reachable bank. A river just below a
     /// cliff must not be a refill point. Use the same terrain for both ends,
     /// independently of the camera position and the graphics settings.
@@ -459,6 +469,14 @@ mod tests {
         )
         .unwrap();
         extract.project(&LocalProjection::local_equirectangular(0., 0.))
+    }
+
+    #[test]
+    fn unmarked_crossing_is_distinct_from_reaching_the_bank() {
+        let w = water();
+        assert!(w.crosses(-Vec2::Y, Vec2::Y));
+        assert!(!w.crosses(Vec2::Y, Vec2::ZERO));
+        assert!(!w.crosses(Vec2::X, Vec2::X * 2.));
     }
 
     #[test]

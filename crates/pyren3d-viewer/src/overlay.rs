@@ -332,6 +332,21 @@ pub fn sync_mode(mode: CameraMode) {
     if let Some(body) = document.body() {
         let _ = body.set_attribute("data-mode", mode.as_str());
     }
+    sync_view_buttons(mode);
+    if let Some(hud) = document.get_element_by_id("ground-hud") {
+        if mode == CameraMode::Ground {
+            let _ = hud.remove_attribute("hidden");
+        } else {
+            let _ = hud.set_attribute("hidden", "");
+            HUD_TEXT.with(|slot| slot.borrow_mut().clear());
+        }
+    }
+}
+
+pub fn sync_view_buttons(mode: CameraMode) {
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
     if let Ok(buttons) = document.query_selector_all("#mode-switch [data-mode]") {
         for index in 0..buttons.length() {
             let Some(button) = buttons
@@ -342,14 +357,6 @@ pub fn sync_mode(mode: CameraMode) {
             };
             let on = button.get_attribute("data-mode").as_deref() == Some(mode.as_str());
             let _ = button.set_attribute("aria-pressed", if on { "true" } else { "false" });
-        }
-    }
-    if let Some(hud) = document.get_element_by_id("ground-hud") {
-        if mode == CameraMode::Ground {
-            let _ = hud.remove_attribute("hidden");
-        } else {
-            let _ = hud.set_attribute("hidden", "");
-            HUD_TEXT.with(|slot| slot.borrow_mut().clear());
         }
     }
 }
