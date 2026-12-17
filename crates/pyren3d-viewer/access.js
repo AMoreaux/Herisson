@@ -186,12 +186,13 @@ function showForm(root, message) {
 
 export async function requireAccount() {
   const root = document.getElementById("home");
-  root.className = "hm-access";
+  root.className = location.hash === "#athlete" ? "hm-access checking-athlete" : "hm-access";
   root.innerHTML = accessMarkup();
   root.hidden = false;
   document.body.classList.add("home-mode");
   document.body.hidden = false;
   if (globalThis.isSecureContext === false) {
+    root.classList.remove("checking-athlete");
     root.querySelector("form").innerHTML =
       '<p role="status">Pour protéger ton compte, ouvre le jeu en HTTPS ou sur localhost.</p>';
     return false;
@@ -249,5 +250,6 @@ export async function requireAccount() {
     retry.onclick = () => location.reload();
     root.querySelector("form").onsubmit = (e) => e.preventDefault();
   }
+  root.classList.remove("checking-athlete");
   return false;
 }

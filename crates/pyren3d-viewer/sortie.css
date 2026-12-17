@@ -537,4 +537,4 @@ kbd {
 .db-more summary { cursor:pointer; font-weight:600; color:#dae5f0; }
 .db-more[open] summary { margin-bottom:9px; color:#ffb385; }
 .db-more .so-cols ul {list-style:none;padding:0; margin:6px 0;}
-.db-more .so-cols li {display:flex;justify-content:space-between;padding:3px 0; color:#cbd8e6;}\n
+.db-more .so-cols li {display:flex;justify-content:space-between;padding:3px 0; color:#cbd8e6;}
