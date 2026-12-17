@@ -3,6 +3,7 @@ from statistics import mean, median
 
 import durability
 import levels
+import long_efforts
 from equipment import EDITIONS, execute
 from replays import inputs, long_errors, require
 
@@ -148,7 +149,9 @@ def replay(root, read):
     paired = durability.report(data, held, observations, read("durability_before.json"),
                                results, errors, moving_clock)
     stratified = levels.report(data, held, read("levels_before.json"), results)
-    for extra, issues in (station_check(root, stations), spread_check(stations, results), paired, stratified):
+    late = long_efforts.report(data, held, read("long_efforts.json"),
+                               read("long_efforts_before.json"), results, moving_clock)
+    for extra, issues in (station_check(root, stations), spread_check(stations, results), paired, stratified, late):
         lines.extend(extra)
         failures.extend(issues)
     return "\n".join(lines), failures

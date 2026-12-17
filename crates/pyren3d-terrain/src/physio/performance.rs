@@ -439,6 +439,7 @@ impl Realiste {
         let food =
             self.fuel.pending_g() / self.engine.params.alimentation.seuil_digestion_g.max(1.);
         let reserve = self.state.glycogen_g / self.engine.athlete.glycogen0_g.max(1.);
+        let generic = self.generic_durability();
         let q = &mut self.fatigue;
         let technical = tech * (1. - 0.35 * b(skills.technique));
         let depleted = (0.45 - reserve).max(0.);
@@ -493,7 +494,11 @@ impl Realiste {
                 },
                 fuel_rate,
                 reserve,
-                endurance: b(skills.endurance),
+                endurance: super::endurance::Endurance::resistance(
+                    moving_s,
+                    b(skills.endurance),
+                    generic,
+                ),
                 recovery: recover,
             },
             dt,

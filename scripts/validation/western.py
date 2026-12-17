@@ -126,15 +126,15 @@ def pikes_peak(seen):
     return dict(n=len(ratios), ratio=round(median(ratios), 5))
 
 
-def sample(year, seen, *, include_spread=False):
+def sample(year, seen, *, include_spread=False, summary_fn=None):
     records = rows(year)
     header = next(row for row in records if row.get("BC") == "Finish")
     if [header[c] for c in COLUMNS] != STATIONS:
         raise ValueError(f"Different station layout in {year}")
-    return aggregate(year, seen, records, COLUMNS, include_spread=include_spread)
+    return aggregate(year, seen, records, COLUMNS, include_spread=include_spread, summary_fn=summary_fn)
 
 
-def aggregate(year, seen, records, columns, *, include_spread=False):
+def aggregate(year, seen, records, columns, *, include_spread=False, summary_fn=None):
     # The pace groups use the third checkpoint. The late split starts
     # at Foresthill (index 10), also present in the 2021 workbook.
     groups = [[], [], []]
@@ -157,6 +157,8 @@ def aggregate(year, seen, records, columns, *, include_spread=False):
     def summary(group):
         if len(group) < 10:
             raise ValueError("Insufficient sample")
+        if summary_fn:
+            return summary_fn(group)
         splits = [[b-a for a,b in zip([0]+r,r)] for r in group]
         if include_spread:
             from statistics import quantiles

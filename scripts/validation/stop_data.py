@@ -11,7 +11,7 @@ def seconds(value):
     return 3600*h + 60*m + (s[0] if s else 0)
 
 
-def edition(path):
+def edition(path, *, summary_fn=None):
     # Skip identity columns, discard incomplete and inconsistent passages.
     rows = re.findall(r"<tr[^>]*>(.*?)</tr>", path.read_text(), re.S)
     observations = []
@@ -54,9 +54,14 @@ def edition(path):
         if not (43_000 < output["metres"][2] < 46_000 and 108_000 < output["metres"][8] < 111_000):
             raise ValueError("Check Telluride and Burrows")
         ratios = [[], [], []]
+        passages = [[], [], []]
         for t, record, finish in observations:
             group = int(t >= 8*3600) + int(t >= 9.5*3600)
             ratios[group].append((finish-record[8][0])/record[2][0])
+            if summary_fn:
+                passages[group].append([s for s, _ in record] + [finish])
+        if summary_fn:
+            return [summary_fn(group) for group in passages]
         output["durability"] = [
             dict(n=len(v), quartiles=[round(q, 5) for q in quantiles(v, n=4, method="inclusive")])
             for v in ratios]
