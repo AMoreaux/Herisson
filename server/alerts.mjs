@@ -60,6 +60,8 @@ export function alertsDue(r, level) {
     const left = pending.digestion.deadline - elapsed;
     if (left > 0) events.push(["decision" + pending.id, "Une décision de course t’attend. Ouvre ton dossard.", left]);
   }
+  const low = s.raceEvents?.find((e) => !e.end && e.headlamp && e.headlamp.swapAt == null);
+  if (low) events.push(["lamp" + low.id, "Vérifie ton équipement sur ton dossard.", 120]);
   if (s.time < 90) events.push(["go", "Le départ est donné !"]);
   if (!s.aid && s.m < course.aid && s.m > 0 && s.speed > 0 && (course.aid - s.m) / (s.speed / 3.6) <= 300)
     events.push(["aid", "Ravito à moins de 5 minutes à cette allure. Vérifie ta consigne."]);

@@ -1,5 +1,11 @@
 import {
   products,
+  lightingProducts,
+  lampModes,
+  lampIn,
+  lampLimits,
+  defaultLamp,
+  maxSpares,
   product,
   productName,
   kitFields,
@@ -40,9 +46,14 @@ const accessories = [
     alias: ["éclairage", "nuit"],
   },
 ].map((a) => ({ ...a, accessory: true, produit: equipment[a.id].label, masse_g: equipment[a.id].g }));
-const packProducts = [...accessories, ...products];
+function catalogue(lighting) {
+  return lighting
+    ? [...accessories.filter((a) => a.id !== "lamp"), ...lightingProducts, ...products]
+    : [...accessories, ...products];
+}
+const isSpare = (a) => a.categorie === "eclairage" && !a.hours;
 const itemName = (a) => (a.accessory ? a.produit : productName(a));
-const itemType = (a) => (a.accessory ? a.id : (slot(a) ?? a.alimentation?.forme ?? "flask"));
+const itemType = (a) => (a.accessory ? a.id : isSpare(a) ? "battery" : (slot(a) ?? a.alimentation?.forme ?? "flask"));
 function itemArt(a) {
   const type = itemType(a);
   const icon = ["intermediaire", "isolante", "externe"].includes(type) ? "jacket" : type;
@@ -53,6 +64,7 @@ const clean = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").tri
 const details = (a) =>
   [
     kinds[slot(a)],
+    a.hours?.map((h, i) => lampModes[i] + " " + h + " h").join(" · "),
     a.alimentation?.dilution_ml && a.alimentation.dilution_ml + " ml d’eau nécessaires",
     a.alimentation?.cafeine_mg > 0 && a.alimentation.cafeine_mg + " mg de caféine",
     a.alpinisme?.usages.includes("pente_raide") && "Pente raide",
@@ -65,9 +77,10 @@ const details = (a) =>
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 
 export function packInventory(bag, activeId) {
+  const lamp = lampIn(bag.kit);
   const items = [
     ...bag.kit.map(({ id, qty }) => ({ item: product(id), qty })),
-    ...accessories.filter(({ id }) => bag[id]).map((item) => ({ item, qty: 1 })),
+    ...accessories.filter(({ id }) => bag[id] && !(id === "lamp" && lamp)).map((item) => ({ item, qty: 1 })),
   ];
   if (!items.length) return { count: 0, html: emptyPack };
   const count = items.reduce((sum, r) => sum + r.qty, 0);
@@ -84,8 +97,14 @@ export function packInventory(bag, activeId) {
   return { count, html: `<div class="rp-slots">${tiles.join("")}</div>`, selected };
 }
 
-export function packMarkup(p, course, requirements) {
-  return `<input type="hidden" name="kit" value="${esc(JSON.stringify(p.kit))}">
+export function packMarkup(p, course, requirements, lighting = false) {
+  const packProducts = catalogue(lighting);
+  const filters = lighting ? { ...categories, eclairage: "Éclairage" } : categories;
+  // Convert the former generic flag when reusing a strategy across rule sets.
+  const kit = [...p.kit];
+  if (lighting && p.lamp && !lampIn(kit))
+    kit.push({ id: defaultLamp, qty: 1 });
+  return `<input type="hidden" name="kit" value="${esc(JSON.stringify(kit))}">
  ${accessories.map(({ id }) => `<input type="checkbox" hidden name="${id}" ${p[id] ? "checked" : ""}>`).join("")}
  <h3>Mon sac <span data-pack-count></span></h3>
  <div data-packed></div>
@@ -93,6 +112,13 @@ export function packMarkup(p, course, requirements) {
  <label data-stature hidden>Taille du coureur pour les bâtons (cm, facultatif)
  <input type="number" name="heightCm" min="100" max="230" value="${Number(p.heightCm) || ""}"></label>
  <p data-terrain="${requirements?.piolet ? "steep" : requirements?.crampons ? "ice" : ""}" role="status"></p>
+ ${lighting ? `<fieldset data-light-plan hidden><legend>Éclairage</legend>
+   <label>Mode à l’allumage<select name="lampMode">${lampModes.map((label, i) =>
+     `<option value="${i}" ${i === (p.lampMode ?? 1) ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+   <p data-runtime></p>
+   <label class="an-check"><input name="autoSwap" type="checkbox" ${p.autoSwap ? "checked" : ""}>Remplacer à la panne · arrêt de 30 s</label>
+   <p>Programme l’allumage dans Ma stratégie. De 20 h à 7 h, sans éclairage, ton coureur marche.</p>
+ </fieldset>` : ""}
  <dialog class="rp" aria-labelledby="rp-title">
    <div class="rp-frame">
     <div class="rp-head"><div><small>${esc(course.name)} · ${courseStats(course)}</small><h2 id="rp-title">Composer mon sac</h2></div>
@@ -101,7 +127,7 @@ export function packMarkup(p, course, requirements) {
     <div class="rp-body">
      <div class="rp-left">
       <input type="search" data-search aria-label="Rechercher dans le catalogue" placeholder="Rechercher une marque, un article…">
-      <div class="rp-filters">${Object.entries(categories)
+      <div class="rp-filters">${Object.entries(filters)
         .map(
           ([k, label]) =>
             `<button type="button" data-category="${k}" aria-pressed="${k === "all"}">${label} <small>${packProducts.filter((a) => k === "all" || a.categorie === k).length}</small></button>`,
@@ -129,6 +155,8 @@ export function mountPack(form) {
     search = q("[data-search]"),
     results = q("[data-results]"),
     input = form.elements.kit;
+  const lightPlan = q("[data-light-plan]");
+  const packProducts = catalogue(!!lightPlan);
   let kit = JSON.parse(input.value),
     category = "all";
   let bottles, activeId;
@@ -139,10 +167,12 @@ export function mountPack(form) {
     const name = esc(itemName(a));
     const fixed = slot(a);
     const other = fixed && kit.find((r) => slot(product(r.id)) === fixed);
-    const full = a.hydratation ? bottles >= 4 : qty >= 14;
+    const compatible = !isSpare(a) || kit.some(({ id }) => product(id).spare === a.id);
+    const full = a.hydratation ? bottles >= 4 : isSpare(a) ? !compatible || qty >= maxSpares : qty >= 14;
     const button = (change, label, title, disabled = false) =>
       `<button type="button" data-pick="${a.id}" data-change="${change}" aria-label="${esc(title)} · ${name} · ${esc(a.variante)}" ${disabled ? "disabled" : ""}>${label}</button>`;
-    const add = other ? "Remplacer" : "Ajouter";
+    const add = !compatible ? "Incompatible" : other ? "Remplacer" : "Ajouter";
+    const removesSpare = a.hours && kit.some(({ id }) => isSpare(product(id)) && id !== a.spare);
     const control =
       qty === 0
         ? button(1, add, add, full)
@@ -152,7 +182,7 @@ export function mountPack(form) {
             `<b>${qty}</b>` +
             button(1, "+", "Ajouter une unité", full);
     return `<div class="rp-row" data-family="${a.categorie}">
-    <div class="rp-info">${selected ? "" : itemArt(a)}<div><strong>${name}</strong><small>${esc(details(a))}${!selected && other && !qty ? " · Remplace " + esc(productName(product(other.id))) : ""}</small></div></div>
+    <div class="rp-info">${selected ? "" : itemArt(a)}<div><strong>${name}</strong><small>${esc(details(a))}${removesSpare ? " · Retire aussi les rechanges incompatibles" : ""}${!selected && other && !qty ? " · Remplace " + esc(productName(product(other.id))) : ""}</small></div></div>
     <span>${a.masse_g * (selected ? qty : 1)} g</span>
     <div class="rp-edit">${control}</div>
    </div>`;
@@ -169,6 +199,20 @@ export function mountPack(form) {
       "<p>Aucun résultat. Essaie une autre recherche ou affiche toutes les catégories.</p>";
   }
   function refresh() {
+    if (lightPlan) {
+      const lamp = lampIn(kit);
+      form.elements.lamp.checked = !!lamp;
+      lightPlan.hidden = !lamp;
+      lightPlan.disabled = !lamp;
+      if (lamp) {
+        const sets = kit.find(({ id }) => id === lamp.spare)?.qty ?? 0;
+        const mode = Number(form.elements.lampMode.value);
+        form.elements.autoSwap.disabled = !sets;
+        q("[data-runtime]").textContent = lamp.hours[mode] + " h par charge · " +
+          lampLimits[mode] +
+          (sets ? " · " + sets + " rechange" + (sets > 1 ? "s" : "") : " · Aucun rechange");
+      }
+    }
     const bag = { ...kitFields(kit), gloves: form.elements.gloves.checked, lamp: form.elements.lamp.checked };
     bottles = bag.flasks;
     const stature = q("[data-stature]");
@@ -259,13 +303,17 @@ export function mountPack(form) {
         const index = slot(a) ? kit.findIndex((r) => slot(product(r.id)) === slot(a)) : -1;
         next[index < 0 ? next.length : index] = { id, qty };
       }
+      if (a.hours) {
+        const spare = next.findIndex(({ id }) => isSpare(product(id)));
+        if (spare >= 0 && (!qty || next[spare].id !== a.spare)) next.splice(spare, 1);
+      }
       if (kitIssue(next)) return;
       kit = next;
       input.value = JSON.stringify(kit);
     }
     activeId = id;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
     refresh();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
     const selector = '[data-pick="' + id + '"]';
     const focus =
       container.querySelector(selector + '[data-change="' + b.dataset.change + '"]:enabled') ??
@@ -278,6 +326,7 @@ export function mountPack(form) {
           : q("[data-open-pack]"));
     focus.focus({ preventScroll: true });
   });
+  form.elements.lampMode?.addEventListener("input", refresh);
   search.addEventListener("input", (event) => {
     event.stopPropagation();
     list();

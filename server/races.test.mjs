@@ -754,3 +754,150 @@ test("an observation-only race from before decisions retains its original replay
   assert.deepEqual(race.me.state.raceEvents.map((e) => e.kind), ["precipitation"]);
   assert.equal(race.digestDecisions, false);
 });
+
+const compact = pick("frontale-compacte"), endurance = pick("frontale-endurance");
+const cells = pick("piles-aaa"), battery = pick("batterie-endurance");
+
+test("competition lighting counts one loaded lamp and only matching, bounded spare sets", async (t) => {
+  for (const kit of [[cells], [compact, battery], [endurance, cells], [compact, endurance],
+    [compact, pick("piles-aaa", 4)]]) assert.ok(kitIssue(kit));
+  const kit = [compact, pick("piles-aaa", 2)];
+  assert.equal(kitIssue(kit), "");
+  assert.equal(suppliesOf(kitFields(kit)).grams, 162);
+  const old = await race(t);
+  await assert.rejects(old.send("prepare", 1, { revision: 0, plan: { ...plan, kit } }));
+  const { send } = await race(t, "strategie", ":memory:", "aneto", "aventure");
+  const save = (extra) => send("prepare", 1, { revision: 0, plan: { ...plan, kit, ...extra } });
+  await assert.rejects(save({ lampMode: 3 }));
+  await assert.rejects(save({ autoSwap: "yes" }));
+  const r = await save({ light: { hours: [999], spares: 99 }, lamp: false });
+  assert.equal(r.lighting, true);
+  assert.equal(r.me.plan.lamp, true);
+  assert.equal(r.me.plan.light.spares, 2);
+  assert.equal(r.me.plan.light.grams, 162);
+  assert.deepEqual(r.me.plan.light.hours, [12, 4, 1]);
+});
+
+async function night(t, kit, autoSwap = false) {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "headlamp-"));
+  const r = await race(t, "strategie", pathJoin(dir, "race.db"), "aneto", "realiste");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const efforts = raceProfile("aneto").sectors.map(({ start }) => ({ m: start, pace: 55 }));
+  // Keep the runner on course long enough to exhaust two full sets.
+  kit = [...kit, pick("petzl-irvis-leverlock-fil"), pick("petzl-gully-45-panne")];
+  const timeline = { efforts, events: [{ m: 0, kind: "lampOn" }] };
+  await r.send("prepare", 1, { revision: 0, plan: { ...plan, kit, timeline, lampMode: 2, autoSwap } });
+  await r.join(2);
+  const read = async (second) => {
+    r.at(second);
+    return (await r.send("read", 1)).me.state;
+  };
+  const act = async (second, revision, action, value) => {
+    r.at(second);
+    return (await r.send("act", 1, { revision, action, value })).me.state;
+  };
+  return { ...r, read, act };
+}
+
+test("headlamp consumption follows lit seconds, mode changes and cold replay", async (t) => {
+  const { read, act, restart, send } = await night(t, [endurance, battery]);
+  assert.equal((await read(0)).headlamp.remainingS, 7200);
+  await assert.rejects(act(2, 0, "lampMode", 9));
+  await assert.rejects(act(3, 0, "swapBattery"));
+  assert.equal((await act(600, 0, "lamp")).lamp, false);
+  assert.equal((await read(900)).headlamp.remainingS, 6600);
+  assert.equal((await act(901, 1, "lampMode", 1)).headlamp.remainingS, 26400);
+  await act(902, 2, "lamp");
+  const eco = await act(1002, 3, "lampMode", 0);
+  assert.equal(eco.headlamp.remainingS, 78900);
+  restart();
+  assert.deepEqual(await read(1002), eco);
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /headlamp|spares|frontale|lampMode|autoSwap/);
+  await assert.rejects(send("act", 2, { revision: 0, action: "lampMode", value: 0 }));
+});
+
+const lampEvents = (state) => state.raceEvents.filter((e) => e.kind === "headlamp");
+
+test("one low charge episode per cell set, empty lamp, timed swap and no infinite spares", async (t) => {
+  const { read, act, restart } = await night(t, [compact, cells]);
+  assert.equal(lampEvents(await read(2879)).length, 0);
+  const low = await read(2880);
+  assert.equal(low.headlamp.percent, 20);
+  assert.equal(lampEvents(low)[0].kind, "headlamp");
+  const flat = await read(3600);
+  assert.equal(flat.lamp, false);
+  assert.equal(flat.headlamp.remainingS, 0);
+  assert.equal(lampEvents(flat)[0].headlamp.emptyAt, 3600);
+  await assert.rejects(act(3601, 0, "lamp"));
+  const swap = await act(3602, 0, "swapBattery");
+  assert.equal(swap.standing, true);
+  assert.equal(swap.headlamp.spares, 0);
+  assert.equal(swap.headlamp.swappingS, 30);
+  restart();
+  assert.equal((await read(3631)).m, swap.m);
+  const full = await read(3632);
+  assert.equal(full.lamp, true);
+  assert.equal(full.headlamp.remainingS, 3600);
+  assert.equal(lampEvents(full).length, 1);
+  assert.equal(lampEvents(full)[0].end.at, 3632);
+  assert.equal(lampEvents(full)[0].headlamp.automatic, false);
+  const empty = await read(7232);
+  assert.equal(lampEvents(empty).length, 2);
+  await assert.rejects(act(7233, 1, "swapBattery"));
+  assert.equal((await read(7240)).lamp, false);
+});
+
+test("automatic replacement works without a connected client and consumes one spare", async (t) => {
+  const { read, restart } = await night(t, [compact, cells], true);
+  const s = await read(3700);
+  assert.equal(s.headlamp.spares, 0);
+  assert.equal(s.headlamp.remainingS, 3530);
+  assert.equal(lampEvents(s)[0].headlamp.automatic, true);
+  assert.equal(lampEvents(s)[0].end.at, 3630);
+  restart();
+  assert.deepEqual(await read(3700), s);
+});
+
+test("the three beams change speed only at night and still consume energy in daylight", async (t) => {
+  async function distances(start, eventMode) {
+    let now = 0;
+    const store = races(":memory:", () => now);
+    t.after(() => store.close());
+    const { id } = await store.request({
+      op: "create", start, mode: "strategie", eventMode, route: "paderna", weather: "cold",
+    }, "owner");
+    const timeline = {
+      route: "paderna", efforts: [{ m: 0, pace: 90 }, { m: 600, pace: 90 }],
+      events: [{ m: 0, kind: "lampOn" }],
+    };
+    for (const lampMode of [0, 1, 2]) {
+      const bag = eventMode === "off" ? { ...plan, lamp: true } : { kit: [endurance] };
+      await store.request({
+        op: "join", id, name: "Run " + lampMode, plan: { ...bag, refill: false, lampMode, timeline },
+      }, String(lampMode));
+    }
+    now = start + 350000;
+    const { rows, me } = await store.request({ op: "read", id }, "2");
+    assert.equal(me.state.headlamp?.remainingS, eventMode === "off" ? undefined : 6850);
+    return rows.sort((a, b) => a.bib - b.bib).map((p) => p.m);
+  }
+  const [eco, standard, high] = await distances(20000, "aventure");
+  assert.ok(eco < standard && standard < high);
+  assert.deepEqual(await distances(36000000, "aventure"), [high, high, high]);
+  assert.equal(new Set(await distances(20000, "off")).size, 1);
+});
+
+test("a preventive swap avoids an outage and retains its mode and episode at the finish", async (t) => {
+  const { read, act, restart } = await night(t, [compact, cells]);
+  await act(2880, 0, "swapBattery");
+  await assert.rejects(act(2881, 1, "swapBattery"));
+  const changed = await read(2910);
+  assert.equal(changed.headlamp.mode, 2);
+  assert.equal(changed.headlamp.percent, 100);
+  assert.equal(lampEvents(changed)[0].headlamp.emptyAt, undefined);
+  const end = await read(43200);
+  assert.equal(end.status, "finished");
+  assert.equal(lampEvents(end).at(-1).end.at, end.time);
+  restart();
+  assert.deepEqual(await read(43200), end);
+});

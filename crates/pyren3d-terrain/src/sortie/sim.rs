@@ -701,6 +701,7 @@ pub struct Sortie {
     /// Race lighting rules. Solo runs keep the ordinary terrain limits.
     pub unlit: bool,
     pub lamp_kg: f64,
+    pub light_cap_mps: Option<f64>,
     /// US-36: the refuges of the area, the Sac's « au refuge » articles,
     /// the proximity and the passages played.
     pub refuges: RefugeRun,
@@ -761,6 +762,7 @@ impl Sortie {
             planned_poles: None,
             unlit: false,
             lamp_kg: 0.,
+            light_cap_mps: None,
             refuges: RefugeRun::default(),
             relance: false,
             last_readout: None,
@@ -1434,7 +1436,14 @@ impl Sortie {
         self.rt.mods.carried_kg += self.lamp_kg;
         if self.unlit {
             self.rt.mods.walk_only = true;
-            self.rt.mods.v_max_mps = Some(self.rt.mods.v_max_mps.unwrap_or(1.5).min(1.5));
+        }
+        let light_cap = if self.unlit {
+            Some(1.5)
+        } else {
+            self.light_cap_mps
+        };
+        if let Some(cap) = light_cap {
+            self.rt.mods.v_max_mps = Some(self.rt.mods.v_max_mps.unwrap_or(cap).min(cap));
         }
         if let Some(h) = self.rt.hydration.as_mut() {
             h.apparent_c = weather.map(|c| c.apparent_c);

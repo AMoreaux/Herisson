@@ -73,6 +73,14 @@ Les alertes Essentiel et Immersif signalent la décision sans divulguer le
 symptôme. Le bilan privé rappelle les choix et les prises ignorées.
 Voir les [effets des quatre réactions](evenements-course.md#réagir-aux-troubles-digestifs).
 
+Avec les imprévus activés, ouvre **Mon sac** puis la catégorie **Éclairage**.
+Choisis une frontale et, si tu le souhaites, jusqu’à trois jeux de piles ou
+batteries compatibles. Règle le mode et le remplacement automatique dans le sac.
+Dans **Ma stratégie**, place l’allumage sur le parcours, par exemple au km 0
+pour un départ de nuit. En direct, surveille l’autonomie, change de mode
+ou remplace la charge à partir de 20 % restants. Le remplacement prend 30 s.
+Voir les [autonomies et limites de vitesse](evenements-course.md#gérer-la-frontale).
+
 ## Lancer le serveur
 
 Depuis la racine, avec Node 24, la chaîne Rust et Trunk du projet, et les tuiles pour le monde 3D, lancer les commandes suivantes.

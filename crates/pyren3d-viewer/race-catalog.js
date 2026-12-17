@@ -1,17 +1,32 @@
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
 
 export const products = catalogue.articles;
-const byId = new Map(products.map((a) => [a.id, a]));
+// Race-only profiles, not manufacturer ratings. A lamp includes its first set.
+// Mode order is part of the replay format. Each runtime divides the eco runtime.
+export const lampModes = ["Éco", "Standard", "Puissant"];
+export const lightingProducts = [
+  { id: "frontale-compacte", produit: "Frontale compacte", masse_g: 90, hours: [12, 4, 1],
+    spare: "piles-aaa", variante: "3 piles AAA incluses" },
+  { id: "frontale-endurance", produit: "Frontale endurance", masse_g: 125, hours: [24, 8, 2],
+    spare: "batterie-endurance", variante: "Batterie rechargeable incluse" },
+  { id: "piles-aaa", produit: "Jeu de 3 piles AAA", masse_g: 36, variante: "Pour la frontale compacte" },
+  { id: "batterie-endurance", produit: "Batterie endurance", masse_g: 55, variante: "Pour la frontale endurance" },
+].map((a) => ({ ...a, marque: "Crêtes", categorie: "eclairage", alias: ["éclairage", "nuit"] }));
+export const defaultLamp = "frontale-compacte";
+export const maxSpares = 3;
+export const lampLimits = ["6,5 km/h max. la nuit", "10,8 km/h max. la nuit", "Allure normale la nuit"];
+export const lampIn = (kit) => kit.map(({ id }) => product(id)).find((a) => a.hours);
+const byId = new Map([...products, ...lightingProducts].map((a) => [a.id, a]));
 export const product = (id) => byId.get(id);
-export const slot = (a) => a.vetement?.couche ?? a.alpinisme?.type;
+export const slot = (a) => a.vetement?.couche ?? a.alpinisme?.type ?? (a.hours ? "lamp" : undefined);
 export const massLabel = (grams) =>
   (grams / 1000).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + " kg";
 export const productName = (a) =>
   a.produit.startsWith(a.marque + " ") ? a.produit : a.marque + " " + a.produit;
 export const portionIds = (kit) => kit.filter(({ id }) => product(id).alimentation).map(({ id }) => id);
 export function kitIssue(kit) {
-  if (!Array.isArray(kit) || kit.length > products.length) return "Sac invalide.";
-  let bottles = 0;
+  if (!Array.isArray(kit) || kit.length > byId.size) return "Sac invalide.";
+  let bottles = 0, lamp, spare;
   const ids = new Set(),
     slots = new Set();
   for (const row of kit) {
@@ -24,8 +39,14 @@ export function kitIssue(kit) {
       if (slots.has(slot(a))) return "Choisis une seule référence par couche ou type de matériel.";
       slots.add(slot(a));
     }
+    if (a.hours) lamp = a;
+    else if (a.categorie === "eclairage") {
+      if (row.qty > maxSpares || spare) return "Trois jeux de rechange du même type au maximum.";
+      spare = a;
+    }
     if (a.hydratation) bottles += row.qty;
   }
+  if (spare && lamp?.spare !== spare.id) return "Choisis une frontale compatible avec ce rechange.";
   return bottles > 4 ? "Quatre contenants au maximum." : "";
 }
 export function kitFields(kit) {
@@ -40,6 +61,7 @@ export function kitFields(kit) {
     fleece: slots.has("intermediaire"),
     insulated: slots.has("isolante"),
     poles: slots.has("batons"),
+    ...(slots.has("lamp") ? { lamp: true } : {}),
   };
 }
 function volumes(bag) {
@@ -156,7 +178,7 @@ export const packed = (bag, kind) =>
 export function suppliesOf(bag) {
   if (bag.kit) {
     let grams =
-        waterCapacity(bag) + (bag.gloves ? equipment.gloves.g : 0) + (bag.lamp ? equipment.lamp.g : 0),
+        waterCapacity(bag) + (bag.gloves ? equipment.gloves.g : 0) + (bag.lamp && !lampIn(bag.kit) ? equipment.lamp.g : 0),
       carbs = 0;
     for (const { id, qty } of bag.kit) {
       const a = product(id);
