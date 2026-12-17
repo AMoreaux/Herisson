@@ -121,7 +121,7 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
     if in.kind < -1.5 { return in.color; }
     // Without a selected route, extend all painted ways past the local mask.
     // Difficulty dashes are map symbols and would break the distant dirt path.
-    let network = cretes() && frame.lake.w == 3.0;
+    let network = frame.lake.w == 3.0;
     if in.kind > 0.5 && !network {
         let u = in.pattern.x / in.pattern.z;
         let dash = in.dash.x;
@@ -141,7 +141,7 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
             }
         }
     }
-    if cretes() && frame.lake.w > 1.5 {
+    if network || (cretes() && frame.lake.w > 1.5) {
         let dist = distance(in.world.xz,frame.swimmer.xy);
         let light = 0.44*frame.atmosphere.x + frame.sun_light.r*max(frame.sun_dir.y,0.0);
         let ink = ridge_haze(ridge_path(in.world.y,light),dist);

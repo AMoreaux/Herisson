@@ -1136,15 +1136,17 @@ impl App {
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         let [east, _, north] = self.trail.feet;
-        // Keep the layer preference and snap index intact while exploring on foot.
-        self.gpu.trails.exploring = self.mode == CameraMode::Trail
+        // On foot, paint all local ways even when an itinerary is selected.
+        let exploring = self.mode == CameraMode::Trail
             && !self.nav.overview()
             && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
             && !self.discover.open
             && !self.dest_choosing();
+        self.gpu.trails.exploring = exploring;
+        let illustrated = crate::ortho::illustrated();
         let path = if self.mode == CameraMode::Trail
             && self.trail.sub.keyboard()
-            && crate::ortho::illustrated()
+            && (illustrated || exploring)
             && !self.dest_active()
             && !self.dest_choosing()
         {
@@ -1154,12 +1156,17 @@ impl App {
                 .as_ref()
                 .filter(|_| self.trail_state.toggle.visible)
                 .map(|(_, index)| index);
-            crate::illustration::GroundPath::select(&self.discover.guide, network)
+            let guide = if exploring {
+                &[][..]
+            } else {
+                self.discover.guide.as_slice()
+            };
+            crate::illustration::GroundPath::select(guide, network)
         } else {
             None
         };
         // The illustrated ground shader already paints the runner's shadow.
-        self.gpu.runner.shadow_on &= path.is_none();
+        self.gpu.runner.shadow_on &= !illustrated || path.is_none();
         self.gpu.ground_mask(
             path,
             if self.mode == CameraMode::Trail {

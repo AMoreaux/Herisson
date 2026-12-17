@@ -130,10 +130,10 @@ Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
 ## Snapping to the trails (US-19 ways)
 
-In Découverte, the map lines and highlighted itinerary disappear. Illustré
-keeps only a slight change in the colour of the grass underfoot, fading
-out by 32 m. Photo shows the underlying imagery. Explicit destination
-guidance remains available, and switching to Course restores race guidance.
+In Découverte, the visible Sentiers layer paints the local trail network
+directly on the ground. Illustré uses the same dirt and packed snow as Course.
+Photo blends the tread with the aerial imagery. Distant paths continue beyond
+the local terrain mask. The GPS progress line appears only in Carte.
 
 Découverte starts in Orbitale. The camera follows the runner’s position and
 holds its bearing through turns. Drag to rotate and scroll to zoom. Poursuite
