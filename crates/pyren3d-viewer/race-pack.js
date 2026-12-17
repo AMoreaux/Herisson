@@ -28,6 +28,25 @@ const kinds = {
   piolet: "Piolet",
   batons: "Bâtons",
 };
+// These two generic items are stored as flags in saved plans and by the simulation.
+const accessories = [
+  { id: "gloves", categorie: "vetement", variante: "Paire de gants de trail" },
+  {
+    id: "lamp",
+    categorie: "alpinisme",
+    variante: "Lampe de nuit · Sans éclairage, marche de 20 h à 7 h",
+    alias: ["éclairage", "nuit"],
+  },
+].map((a) => ({ ...a, accessory: true, produit: equipment[a.id].label, masse_g: equipment[a.id].g }));
+const packProducts = [...accessories, ...products];
+const itemName = (a) => (a.accessory ? a.produit : productName(a));
+const itemType = (a) => (a.accessory ? a.id : (slot(a) ?? a.alimentation?.forme ?? "flask"));
+function itemArt(a) {
+  const type = itemType(a);
+  const icon = ["intermediaire", "isolante", "externe"].includes(type) ? "jacket" : type;
+  return `<svg aria-hidden="true" class="rp-art" data-type="${type}" viewBox="0 0 64 64"><use href="assets/race-pack.svg#${icon}"/></svg>`;
+}
+const emptyPack = `<svg class="rp-empty-pack" role="img" aria-label="Sac de trail vide" viewBox="0 0 300 136"><use href="assets/race-pack.svg#empty"/></svg>`;
 const clean = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
 const details = (a) =>
   [
@@ -40,13 +59,32 @@ const details = (a) =>
     .join(" · ");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 
+export function packInventory(bag, activeId) {
+  const items = [
+    ...bag.kit.map(({ id, qty }) => ({ item: product(id), qty })),
+    ...accessories.filter(({ id }) => bag[id]).map((item) => ({ item, qty: 1 })),
+  ];
+  if (!items.length) return { count: 0, html: emptyPack };
+  const count = items.reduce((sum, r) => sum + r.qty, 0);
+  const selected = (items.find(({ item }) => item.id === activeId) ?? items[0]).item;
+  const tiles = items.map(({ item, qty }) => {
+    const label = esc([itemName(item), item.variante, qty + " × " + item.masse_g + " g"].join(" · "));
+    const similar = items.some(({ item: other }) => item !== other && itemType(item) === itemType(other));
+    const caption = item.hydratation ? item.hydratation.volume_ml + " ml" : item.produit;
+    return `<button type="button" class="rp-tile" data-item="${item.id}" aria-pressed="${item === selected}" aria-label="${label}" title="${label}">
+        ${itemArt(item)}${qty > 1 ? `<b>×${qty}</b>` : ""}
+        ${similar ? `<small>${esc(caption)}</small>` : ""}
+      </button>`;
+  });
+  return { count, html: `<div class="rp-slots">${tiles.join("")}</div>`, selected };
+}
+
 export function packMarkup(p, course) {
   return `<input type="hidden" name="kit" value="${esc(JSON.stringify(p.kit))}">
+ ${accessories.map(({ id }) => `<input type="checkbox" hidden name="${id}" ${p[id] ? "checked" : ""}>`).join("")}
  <h3>Mon sac <span data-pack-count></span></h3>
  <div data-packed></div>
- <button type="button" data-open-pack>+ Choisir dans le catalogue · ${products.length} réf.</button>
- <div class="an-grid an-kit">${["gloves", "lamp"].map((k) => `<label class="an-check"><input type="checkbox" name="${k}" ${p[k] ? "checked" : ""}>${equipment[k].label} · ${equipment[k].g} g</label>`).join("")}</div>
- <p>De 20 h à 7 h, ton coureur marche si sa frontale est éteinte ou absente.</p>
+ <button type="button" data-open-pack>+ Choisir dans le catalogue · ${packProducts.length} réf.</button>
  <dialog class="rp" aria-labelledby="rp-title">
    <div class="rp-frame">
     <div class="rp-head"><div><small>${course.name} · ${courseStats(course)}</small><h2 id="rp-title">Composer mon sac</h2></div>
@@ -58,7 +96,7 @@ export function packMarkup(p, course) {
       <div class="rp-filters">${Object.entries(categories)
         .map(
           ([k, label]) =>
-            `<button type="button" data-category="${k}" aria-pressed="${k === "all"}">${label} <small>${products.filter((a) => k === "all" || a.categorie === k).length}</small></button>`,
+            `<button type="button" data-category="${k}" aria-pressed="${k === "all"}">${label} <small>${packProducts.filter((a) => k === "all" || a.categorie === k).length}</small></button>`,
         )
         .join("")}</div>
       <div data-results></div>
@@ -85,10 +123,12 @@ export function mountPack(form) {
     input = form.elements.kit;
   let kit = JSON.parse(input.value),
     category = "all";
-  let bottles;
+  let bottles, activeId;
   function row(a, selected) {
-    const qty = kit.find((r) => r.id === a.id)?.qty ?? 0;
-    const name = esc(productName(a));
+    const qty = a.accessory
+      ? Number(form.elements[a.id].checked)
+      : (kit.find((r) => r.id === a.id)?.qty ?? 0);
+    const name = esc(itemName(a));
     const fixed = slot(a);
     const other = fixed && kit.find((r) => slot(product(r.id)) === fixed);
     const full = a.hydratation ? bottles >= 4 : qty >= 14;
@@ -98,22 +138,22 @@ export function mountPack(form) {
     const control =
       qty === 0
         ? button(1, add, add, full)
-        : fixed
+        : fixed || a.accessory
           ? button(-1, "Retirer", "Retirer")
           : button(-1, "−", qty === 1 ? "Retirer" : "Enlever une unité") +
             `<b>${qty}</b>` +
             button(1, "+", "Ajouter une unité", full);
     return `<div class="rp-row" data-family="${a.categorie}">
-    <div><strong>${name}</strong><small>${esc(details(a))}${!selected && other && !qty ? " · Remplace " + esc(productName(product(other.id))) : ""}</small></div>
+    <div class="rp-info">${selected ? "" : itemArt(a)}<div><strong>${name}</strong><small>${esc(details(a))}${!selected && other && !qty ? " · Remplace " + esc(productName(product(other.id))) : ""}</small></div></div>
     <span>${a.masse_g * (selected ? qty : 1)} g</span>
     <div class="rp-edit">${control}</div>
    </div>`;
   }
   function list() {
     const words = clean(search.value).split(/\s+/);
-    const hits = products.filter((a) => {
+    const hits = packProducts.filter((a) => {
       if (category !== "all" && category !== a.categorie) return false;
-      const text = clean([productName(a), details(a), a.id, a.categorie, ...(a.alias ?? [])].join(" "));
+      const text = clean([itemName(a), details(a), a.id, a.categorie, ...(a.alias ?? [])].join(" "));
       return words.every((w) => text.includes(w));
     });
     results.innerHTML =
@@ -124,27 +164,28 @@ export function mountPack(form) {
     const bag = { ...kitFields(kit), gloves: form.elements.gloves.checked, lamp: form.elements.lamp.checked };
     bottles = bag.flasks;
     const { grams, carbs } = suppliesOf(bag);
-    const n = kit.reduce((sum, r) => sum + r.qty, 0) + Number(bag.gloves) + Number(bag.lamp);
+    const { count: n, html, selected } = packInventory(bag, activeId);
     for (const el of form.querySelectorAll("[data-pack-count]"))
       el.textContent = n + " article" + (n === 1 ? "" : "s");
     q("[data-pack-stats]").innerHTML =
       `<div><small>Charge</small>${massLabel(grams)}</div><div><small>Eau</small>${waterCapacity(bag)} ml</div><div><small>Glucides</small>${carbs} g</div>`;
+    const markup = html + (selected ? row(selected, true) : "");
     for (const el of form.querySelectorAll("[data-packed]")) {
-      el.innerHTML =
-        kit.map(({ id }) => row(product(id), true)).join("") ||
-        (n ? "" : '<p class="rp-empty">Tu peux partir avec un sac vide.</p>');
-      if (dialog.contains(el))
-        for (const k of ["gloves", "lamp"])
-          if (bag[k])
-            el.insertAdjacentHTML(
-              "beforeend",
-              `<p>${equipment[k].label} · ${equipment[k].g} g · en complément</p>`,
-            );
+      el.innerHTML = markup;
+      revealActive(el);
     }
     list();
   }
+  function revealActive(el) {
+    const tile = el.querySelector('[data-item][aria-pressed="true"]');
+    if (!tile) return;
+    const slots = tile.parentElement;
+    if (tile.offsetTop + tile.offsetHeight > slots.clientHeight)
+      slots.scrollTop = tile.offsetTop + tile.offsetHeight - slots.clientHeight + 4;
+  }
   function pane(key) {
     dialog.classList.toggle("rp-bag", key === "bag");
+    if (key === "bag") revealActive(dialog);
     for (const b of dialog.querySelectorAll("[data-pane]"))
       b.setAttribute("aria-pressed", String(key === b.dataset.pane));
   }
@@ -154,6 +195,7 @@ export function mountPack(form) {
     if (b.hasAttribute("data-open-pack")) {
       pane("catalogue");
       dialog.showModal();
+      revealActive(dialog);
       return;
     }
     if (b.hasAttribute("data-close-pack")) return dialog.close();
@@ -166,30 +208,51 @@ export function mountPack(form) {
       results.scrollTop = 0;
       return;
     }
+    if (b.dataset.item) {
+      activeId = b.dataset.item;
+      const selected = packProducts.find((item) => item.id === activeId);
+      for (const el of form.querySelectorAll("[data-packed]")) {
+        el.querySelector(".rp-row").outerHTML = row(selected, true);
+        for (const tile of el.querySelectorAll("[data-item]"))
+          tile.setAttribute("aria-pressed", String(tile.dataset.item === activeId));
+      }
+      return;
+    }
     const id = b.dataset.pick;
     if (!id) return;
     const container = b.closest("[data-results],[data-packed]");
-    const a = product(id),
-      existing = kit.find((r) => r.id === id);
-    const qty = (existing?.qty ?? 0) + Number(b.dataset.change);
-    const next = kit.slice();
-    if (existing) {
-      if (qty) next[kit.indexOf(existing)] = { id, qty };
-      else next.splice(kit.indexOf(existing), 1);
+    const a = product(id);
+    if (!a) {
+      if (!accessories.some((item) => item.id === id)) return;
+      form.elements[id].checked = b.dataset.change === "1";
     } else {
-      const index = slot(a) ? kit.findIndex((r) => slot(product(r.id)) === slot(a)) : -1;
-      next[index < 0 ? next.length : index] = { id, qty };
+      const existing = kit.find((r) => r.id === id);
+      const qty = (existing?.qty ?? 0) + Number(b.dataset.change);
+      const next = kit.slice();
+      if (existing) {
+        if (qty) next[kit.indexOf(existing)] = { id, qty };
+        else next.splice(kit.indexOf(existing), 1);
+      } else {
+        const index = slot(a) ? kit.findIndex((r) => slot(product(r.id)) === slot(a)) : -1;
+        next[index < 0 ? next.length : index] = { id, qty };
+      }
+      if (kitIssue(next)) return;
+      kit = next;
+      input.value = JSON.stringify(kit);
     }
-    if (kitIssue(next)) return;
-    kit = next;
-    input.value = JSON.stringify(kit);
+    activeId = id;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     refresh();
     const selector = '[data-pick="' + id + '"]';
     const focus =
       container.querySelector(selector + '[data-change="' + b.dataset.change + '"]:enabled') ??
       container.querySelector(selector + ":enabled") ??
-      (dialog.open ? search : q("[data-open-pack]"));
+      container.querySelector('[data-item][aria-pressed="true"]') ??
+      (dialog.classList.contains("rp-bag") && dialog.open
+        ? q("[data-pane=catalogue]")
+        : dialog.open
+          ? search
+          : q("[data-open-pack]"));
     focus.focus({ preventScroll: true });
   });
   search.addEventListener("input", (event) => {
@@ -200,6 +263,5 @@ export function mountPack(form) {
   search.addEventListener("keydown", (e) => {
     if (e.key === "Enter") e.preventDefault();
   });
-  for (const k of ["gloves", "lamp"]) form.elements[k].addEventListener("input", refresh);
   refresh();
 }

@@ -64,6 +64,7 @@ for (const file of [
   "assets/home-mobile.webp",
   "assets/home-desktop.webp",
   "assets/navigation.svg",
+  "assets/race-pack.svg",
   "chrono.js",
   "course.js",
   "assets/trails.geojson",
