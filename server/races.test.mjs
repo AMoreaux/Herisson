@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sectors } from "./sectors.mjs";
+import { raceProfile } from "./sectors.mjs";
 import {
   courses,
   products,
@@ -388,7 +388,7 @@ test("private stock by reference survives timed instructions, live decisions and
     pick("patagonia-r1-air-crew-homme"),
     pick("kiprun-run-900-pluie-h"),
   ];
-  const efforts = sectors.aneto.map(({ start }) => ({ m: start, pace: 65 }));
+  const efforts = raceProfile("aneto").sectors.map(({ start }) => ({ m: start, pace: 65 }));
   const save = (events) =>
     send("prepare", 1, {
       revision: 0,
@@ -417,4 +417,49 @@ test("private stock by reference survives timed instructions, live decisions and
   assert.doesNotMatch(JSON.stringify(await send("read", 3)), /maurten|salomon|portions/);
   restart();
   assert.deepEqual(await send("read", 1), live);
+});
+
+test("catalogue races lock the route for both bibs and finish at the selected distance", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const create = { op: "create", start, mode: "strategie", weather: "heat" };
+  const path = "refuge-way-701745128--sommet-1250035066--aller-simple";
+  await assert.rejects(store.request({ ...create, route: path + "-fake" }, "host"), /Itinéraire/);
+  const runs = [];
+  for (const route of [path, "villamuerta", "venasque", path.replace("simple", "retour")]) {
+    const { course, rows } = raceProfile(route);
+    const race = await store.request({ ...create, route, profile: [[1, 0, 0]], m: 1 }, "host");
+    assert.equal(race.route, route);
+    assert.equal(race.sectors.at(-1).end, course.m);
+    assert.equal(rows.length, course.m + 1);
+    assert.ok(race.difficultyChanges.length);
+    const timeline = { route, events: [], efforts: [{ m: 0, pace: 65 }] };
+    const join = {
+      op: "join", id: race.id, route: "aneto", name: "Alex", plan: { ...plan, timeline },
+    };
+    await assert.rejects(store.request({
+      ...join, plan: { ...plan, timeline: { ...timeline, route: "aneto" } },
+    }, "guest"), /Parcours différent/);
+    await store.request(join, "guest");
+    const joined = await store.request({ ...join, name: "Jo" }, "host");
+    assert.equal(joined.route, route);
+    assert.equal(joined.me.plan.timeline.route, route);
+    runs.push({ id: race.id, course });
+  }
+  now = start;
+  for (const { id, course } of runs) {
+    const live = await store.request({ op: "read", id }, "guest");
+    assert.equal(live.me.state.alt, Math.round(course.points[0][2]));
+  }
+  now += 43200000;
+  for (const { id, course } of runs) {
+    const done = await store.request({ op: "read", id }, "host");
+    assert.equal(done.phase, "finished");
+    assert.equal(done.rows.length, 2);
+    assert.ok(done.rows.every((row) => row.m === course.m && row.status === "finished"), course.id);
+    assert.equal(done.rows[0].time, done.rows[1].time);
+    assert.ok(done.me.state.aid > 0);
+    assert.equal(done.me.state.alt, Math.round(course.points.at(-1)[2]));
+  }
 });

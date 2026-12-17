@@ -50,7 +50,7 @@ export function packMarkup(p, course) {
  <p>De 20 h à 7 h, ton coureur marche si sa frontale est éteinte ou absente.</p>
  <dialog class="rp" aria-labelledby="rp-title">
    <div class="rp-frame">
-    <div class="rp-head"><div><small>${course.name} · ${courseStats(course)}</small><h2 id="rp-title">Composer mon sac</h2></div>
+    <div class="rp-head"><div><small>${esc(course.name)} · ${courseStats(course)}</small><h2 id="rp-title">Composer mon sac</h2></div>
     <button type="button" data-close-pack aria-label="Fermer">×</button></div>
     <div class="rp-switch"><button type="button" data-pane="catalogue" aria-pressed="true">Catalogue</button><button type="button" data-pane="bag" aria-pressed="false">Mon sac <span data-pack-count></span></button></div>
     <div class="rp-body">

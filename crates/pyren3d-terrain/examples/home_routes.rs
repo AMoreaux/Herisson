@@ -82,6 +82,79 @@ fn main() {
         Params::v1(),
     );
 
+    if std::env::args().any(|a| a == "--race-atlas") {
+        // Freeze each shared trail once. Signed, one-based references preserve
+        // direction on out-and-backs without duplicating any geometry.
+        let mut edges = Vec::new();
+        let mut refs = HashMap::new();
+        let mut paths = Vec::new();
+        for &i in &net.starts {
+            for r in generate(
+                &net.graph,
+                net.node_of(i).unwrap(),
+                &net.destinations,
+                &Limits::default(),
+            ) {
+                let slug = |id: &str| id.replace([':', '/'], "-");
+                let key = format!(
+                    "{}--{}--{}",
+                    slug(&net.places[i].id),
+                    slug(&net.places[net.destinations[r.dest].place].id),
+                    r.kind.key()
+                );
+                let legs: Vec<i32> = r
+                    .legs
+                    .iter()
+                    .map(|leg| {
+                        let id = *refs.entry(leg.edge).or_insert_with(|| {
+                            let edge = &net.graph.edges[leg.edge];
+                            // SAC class followed by x, y (dm), elevation (cm).
+                            let mut data = vec![edge.difficulty as i32];
+                            // Four trails extend just past the tile boundary.
+                            // Sample the nearest covered point on the edge.
+                            let limit = layout.root_size_m / 2. - 0.01;
+                            let mut push = |x: f64, y: f64| {
+                                let h =
+                                    height(x.clamp(-limit, limit), y.clamp(-limit, limit)).unwrap();
+                                data.extend([
+                                    (x * 10.).round() as i32,
+                                    (y * 10.).round() as i32,
+                                    (h * 100.).round() as i32,
+                                ]);
+                            };
+                            for pair in edge.line.windows(2) {
+                                let [x, y] = pair[0];
+                                let dx = pair[1][0] - x;
+                                let dy = pair[1][1] - y;
+                                let n = (dx.hypot(dy) / 10.).ceil() as usize;
+                                for k in 0..n {
+                                    let t = k as f64 / n as f64;
+                                    push(x + dx * t, y + dy * t);
+                                }
+                            }
+                            let [x, y] = *edge.line.last().unwrap();
+                            push(x, y);
+                            edges.push(json!(data).to_string());
+                            edges.len() as i32
+                        });
+                        if leg.forward {
+                            id
+                        } else {
+                            -id
+                        }
+                    })
+                    .collect();
+                paths.push(format!("{}:{}", json!(key), json!(legs)));
+            }
+        }
+        println!(
+            "{{\"edges\":[\n{}\n],\"paths\":{{\n{}\n}}}}",
+            edges.join(",\n"),
+            paths.join(",\n")
+        );
+        return;
+    }
+
     if std::env::args().any(|a| a == "--catalogue") {
         let mut groups = vec![];
         for &i in &net.starts {

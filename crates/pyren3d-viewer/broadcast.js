@@ -78,7 +78,7 @@ function footsteps() {
 }
 
 export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock }) {
-  const course = courses[route.id];
+  const course = route;
   const canvas = document.getElementById("viewport"),
     q = (s) => root.querySelector(s);
   const small = matchMedia("(max-width:970px)");

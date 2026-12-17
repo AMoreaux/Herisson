@@ -92,7 +92,8 @@
   letter-spacing: 0.09em;
 }
 #home .aneto h1 {
-  font-size: clamp(36px, 4.3vw, 67px);
+  font-size: clamp(32px, 3.2vw, 48px);
+  overflow-wrap: anywhere;
   margin: 12px 0 16px;
 }
 .an-meta {
@@ -617,7 +618,14 @@
   margin-top: 3px;
 }
 .an-panel [data-op="create"] > label {
-  margin-top: 16px;
+  margin-top: 12px;
+}
+@media (min-width: 971px) and (max-height: 800px) {
+  .an-panel:has([data-op="create"]) { padding: 20px 24px; }
+  .an-panel [data-op="create"] h2 { margin-bottom: 4px; }
+  .an-panel [data-op="create"] h3 { margin-top: 12px; padding-top: 10px; }
+  .an-panel [data-op="create"] p { margin: 8px 0; }
+  #home .an-panel [data-op="create"] .hm-primary { margin: 8px 0 0; }
 }
 .an-count {
   display: flex;
@@ -1838,3 +1846,15 @@
     padding: 0 12px;
   }
 }
+
+.an-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border-bottom: 1px solid #16283a25;
+  padding-bottom: 12px;
+}
+#home .an-selected .an-link { margin: 0; gap: 6px; }
+.hm-competitions .hm-card small { color: var(--mist); font-size: 13px; }

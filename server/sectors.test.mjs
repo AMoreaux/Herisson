@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sectors, splitCourse } from "./sectors.mjs";
+import { raceProfile, splitCourse } from "./sectors.mjs";
 import { races } from "./races.mjs";
 import { courses } from "../crates/pyren3d-viewer/race-catalog.js";
+
+const sectors = Object.fromEntries(Object.keys(courses).map((id) => [id, raceProfile(id).sectors]));
 
 test("sector boundaries follow changes of slope, respect the cap and skip little bumps", () => {
   for (const [id, course] of Object.entries(courses)) {

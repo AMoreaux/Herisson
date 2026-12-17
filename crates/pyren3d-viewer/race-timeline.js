@@ -26,7 +26,7 @@ const matchesSuggestion = (efforts, parts) =>
 export function makeTimeline(sectors, plan, course) {
   const saved = plan?.timeline;
   const validPace = (n) => Number.isInteger(n) && n >= 30 && n <= 95;
-  const route = Object.keys(courses).find((id) => courses[id] === course);
+  const route = course.id ?? Object.keys(courses).find((id) => courses[id] === course);
   const sameRoute =
     (!plan?.kit || !kitIssue(plan.kit)) &&
     validEfforts(saved?.efforts, course) &&
@@ -131,7 +131,7 @@ export function actionsAt(events, cursor, kit, course) {
 }
 
 export function mountTimeline(form, race, route, saved, board) {
-  const course = courses[route.id];
+  const course = route;
   let sectors, panels, bands;
   const plan = makeTimeline(race.sectors, saved, course);
   const { efforts, events } = plan;
