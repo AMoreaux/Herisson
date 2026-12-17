@@ -1,3 +1,4 @@
+import { crampRules } from "./race-catalog.js";
 import { weatherChoices, weatherTitle } from "./race-weather.js";
 
 // Only the owner's bib has these episodes. Labels come from the client, never
@@ -9,21 +10,27 @@ const choices = {
   continue: ["Garder le plan", "Effort et ravitaillement inchangés."],
 };
 
-const crampChoices = {
-  slow: ["Ralentir pendant 4 min", "Effort limité à 45 %."],
-  walk: ["Marcher pendant 1 min 30 s", "Marche uniquement. Le risque de récidive diminue."],
-  rest: ["S’arrêter 1 min", "Le chrono continue. Le risque de récidive est le plus faible."],
-  continue: ["Continuer pendant 6 min", "Effort limité à 65 %. Le risque de récidive est le plus élevé."],
-};
+const duration = seconds => seconds % 60 ? remaining(seconds, 0) : seconds / 60 + " min";
+const legacyCramp = { pendingCap: 55, slowSeconds: 240, restSeconds: 60, continueSeconds: 360, continueCap: 65 };
+
+function crampChoices({ rules = legacyCramp, relapse }) {
+  return {
+    slow: [`Ralentir pendant ${duration(rules.slowSeconds)}`, "Effort limité à 45 %."],
+    walk: ["Marcher pendant 1 min 30 s", "Marche uniquement." + (relapse ? "" : " Le risque de récidive diminue.")],
+    rest: [`S’arrêter ${duration(rules.restSeconds)}`, "Le chrono continue." + (relapse ? "" : " Le risque de récidive est le plus faible.")],
+    continue: [`Continuer pendant ${duration(rules.continueSeconds)}`, `Effort limité à ${Number(rules.continueCap)} %.` +
+      (relapse ? "" : " Le risque de récidive est le plus élevé.")],
+  };
+}
 
 export function crampPolicyMarkup() {
-  return `<label>Crampe musculaire<select name="cramp">${Object.entries(crampChoices)
+  return `<label>Crampe musculaire<select name="cramp">${Object.entries(crampChoices({rules: crampRules}))
     .map(([key, [label]]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
     <p>Après une crampe, continuer augmente le risque de récidive. Marcher ou s’arrêter le réduit.</p>`;
 }
 
 export const crampTitle = detail => detail.relapse ? "Récidive de crampe" : "Crampe musculaire";
-export const crampSummary = detail => decisionSummary(detail, crampChoices);
+export const crampSummary = detail => decisionSummary(detail, crampChoices(detail));
 
 const legacyInjury = {
   slow: { cap: 45, seconds: 480 },
@@ -33,7 +40,6 @@ const legacyInjury = {
 
 // Live prompts, the private journal and the recap use the same snapshot.
 function injuryChoices(options = legacyInjury, kind) {
-  const duration = seconds => seconds % 60 ? remaining(seconds, 0) : seconds / 60 + " min";
   const label = limit => `Limiter l’effort à ${Number(limit.cap)} % pendant ${duration(limit.seconds)}`;
   const stop = kind === "blister" ? "Tu ajustes ta chaussure." : "Tu prends le temps de récupérer.";
   return {
@@ -100,20 +106,18 @@ function injuryMarkup(events, paceCap = 60) {
   return prompt(event, "injury", header + `<br>Effort limité à ${Number(paceCap)} % en attendant ton choix.`, injuryChoices(event.injury.options, event.kind));
 }
 
-function crampMarkup(events, paceCap = 55) {
+function crampMarkup(events, paceCap) {
   const event = events.find(e => e.cramp && !e.end);
   if (!event) return "";
   const { cramp } = event;
   const header = `<strong>${crampTitle(cramp)}</strong> · depuis ${distance(event.start.m)}`;
   if (cramp.decision) return `<div class="tv-incident">${header}<p>${crampSummary(cramp)}<br>
     Temps restant · <b data-recovery="${cramp.decision.until}" role="timer" aria-live="off"></b></p></div>`;
-  const options = cramp.relapse ? {
-    ...crampChoices,
-    walk: [crampChoices.walk[0], "Marche uniquement."],
-    rest: [crampChoices.rest[0], "Le chrono continue."],
-    continue: [crampChoices.continue[0], "Effort limité à 65 %."],
-  } : crampChoices;
-  return prompt(event, "cramp", header + `<br>Effort limité à ${Number(paceCap)} % en attendant ton choix.`, options);
+  const cap = paceCap ?? cramp.rules?.pendingCap ?? legacyCramp.pendingCap;
+  const recovery = cramp.rules && cramp.deadline == null
+    ? `<br>Sans réponse, fin de la gêne dans <b data-recovery="${event.start.at + cramp.rules.recoverySeconds}" role="timer" aria-live="off"></b>.`
+    : "";
+  return prompt(event, "cramp", header + `<br>Effort limité à ${Number(cap)} % en attendant ton choix.` + recovery, crampChoices(cramp));
 }
 
 export function decisionMarkup(events = [], { jacket, wearing, paceCap } = {}) {

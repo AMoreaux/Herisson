@@ -1,5 +1,6 @@
 import { raceProfile } from "./sectors.mjs";
 import {
+  crampRules,
   darkHours,
   validEfforts,
   raceNameIssue,
@@ -487,7 +488,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (eventMode !== "off")
         room.eventConfig = {
           mode: eventMode, seed: nextSeed(), decisions: true, lighting: true,
-          weatherDecisions: room.evolving, shellDecisions: room.evolving, injuryDecisions: true, injuryRules, crampDecisions: true,
+          weatherDecisions: room.evolving, shellDecisions: room.evolving, injuryDecisions: true, injuryRules, crampDecisions: true, crampRules,
         };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
@@ -695,6 +696,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       ...(room.eventConfig?.lighting ? { lighting: true } : {}),
       ...(room.eventConfig?.crampDecisions ? { crampDecisions: true } : {}),
       ...(room.eventConfig?.injuryDecisions ? { injuryDecisions: true } : {}),
+      ...(before && room.eventConfig?.crampRules ? { crampRules: room.eventConfig.crampRules } : {}),
       ...(before && room.eventConfig?.injuryRules ? { injuryRules: room.eventConfig.injuryRules } : {}),
       ...(room.eventConfig?.shellDecisions ? { shellDecisions: true } : {}),
       ...(room.eventConfig?.weatherDecisions ? { weatherDecisions: true } : {}),

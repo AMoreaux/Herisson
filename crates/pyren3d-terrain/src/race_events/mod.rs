@@ -8,7 +8,7 @@ pub mod history;
 mod injury;
 pub mod solo;
 mod weather;
-pub use cramp::{Cramp, CrampChoice};
+pub use cramp::{Cramp, CrampChoice, CrampRules};
 pub use digestion::{Choice, Digestion};
 pub use headlamp::{Headlamp, LightPlan, LowCharge};
 pub use injury::{Exposure, Injury, InjuryChoice, InjuryPolicy, InjuryRules};
@@ -25,6 +25,8 @@ pub struct Config {
     pub bib: u8,
     #[serde(rename = "injuryRules")]
     pub injury_rules: Option<InjuryRules>,
+    #[serde(rename = "crampRules")]
+    pub cramp_rules: Option<CrampRules>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]

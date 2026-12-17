@@ -6,7 +6,7 @@ import { races } from "../../server/races.mjs";
 import { raceProfile } from "../../server/sectors.mjs";
 
 const store = races(":memory:", () => 0);
-const { injuryRules } = await store.request({
+const { injuryRules, crampRules } = await store.request({
   op: "create", route: "aneto", weather: "storm", start: 200000, mode: "strategie", eventMode: "aventure",
 }, "host").finally(() => store.close());
 assert.ok(injuryRules);
@@ -83,30 +83,38 @@ function counts(winners, filter) {
 
 // Keep the injury comparison above unchanged, including its legacy seeds.
 // Use the manual competition rules for the four paired cramp responses.
-function compareCramps(mode) {
-  const { course, rows } = raceProfile("aneto");
+function compareCramps(mode, route, climb, descent) {
+  const { course, rows } = raceProfile(route);
   const plan = {
-    flasks: 2, gels: 6, climb: 62, descent: 68, poles: false, jacket: true, refill: true, fuel: 50,
+    flasks: 2, gels: 6, climb, descent, poles: false, jacket: true, refill: true, fuel: 50,
     manualDecisions: true, injuryPolicy: "slow", digestPolicy: "slow", crampPolicy: "slow",
   };
   const races = Array.from({ length: 120 }, (_, i) => ({
     entry: {
-      id: String(i), route: "aneto", weather: "cold", aid: course.aid, summit: course.summit, dark: [], plan,
-      eventConfig: { mode, bib: 1, seed: i + 1, injuryRules },
+      id: String(i), route, weather: "cold", aid: course.aid, summit: course.summit, dark: [], plan,
+      eventConfig: { mode, bib: 1, seed: i + 1, injuryRules, crampRules },
     },
     elapsed: 43200, commands: [],
   }));
   const cases = simulate(races, rows).flatMap((state, i) => {
     const event = state.raceEvents.find(e => e.cramp);
-    return event ? [{ event, request: races[i] }] : [];
+    if (!event) return [];
+    assert.deepEqual(event.cramp.rules, crampRules);
+    assert.ok(!event.cramp.decision);
+    return [{ event, request: races[i], unanswered: state.time }];
   });
   assert.ok(cases.length > 0);
   const choices = ["slow", "walk", "rest", "continue"];
-  const replay = cases.flatMap(({ request, event }) => choices.map(crampChoice => ({
-    ...request, commands: [{ action: "cramp", at: event.start.at + 1, episode: event.id, crampChoice, value: 0 }],
-  })));
+  const respond = (request, event, crampChoice) => ({
+    ...request, commands: [...request.commands, {
+      action: "cramp", at: event.start.at + 1, episode: event.id, crampChoice, value: 0,
+    }],
+  });
+  const replay = cases.flatMap(({ request, event }) => choices.map(c => respond(request, event, c)));
+  const results = simulate(replay, rows);
   const relapses = { slow: 0, walk: 0, rest: 0, continue: 0 };
-  simulate(replay, rows).forEach((state, i) => {
+  const repeat = [];
+  results.forEach((state, i) => {
     const choice = choices[i % choices.length];
     const { event } = cases[Math.floor(i / choices.length)];
     const incidents = state.raceEvents.filter(e => e.cramp);
@@ -115,16 +123,36 @@ function compareCramps(mode) {
     assert.equal(first.cramp.decision.choice, choice);
     assert.equal(first.cramp.decision.automatic, false);
     assert.ok(incidents.length <= 2);
-    if (second) {
-      assert.ok(second.cramp.relapse && second.start.at >= first.end.at + 600);
-      relapses[choice]++;
-    }
+    if (!second) return;
+    assert.ok(second.cramp.relapse && second.start.at >= first.end.at + 600);
+    relapses[choice]++;
+    if (second.start.at + 1 < state.time) repeat.push({ i, request: respond(replay[i], second, choice) });
   });
-  console.log({ mode, races: races.length, cramps: cases.length, replays: replay.length, relapses });
+  // Repeat the same choice at relapse. A player who answers once should
+  // not be compared to one who ignores the next prompt.
+  simulate(repeat.map(r => r.request), rows).forEach((state, n) => {
+    const { i } = repeat[n];
+    const second = state.raceEvents.filter(e => e.cramp)[1];
+    assert.equal(second.cramp.decision.choice, choices[i % choices.length]);
+    results[i] = state;
+  });
+  const best = { slow: 0, walk: 0, rest: 0, continue: 0, tie: 0 };
+  let unansweredBest = 0;
+  cases.forEach(({ unanswered }, i) => {
+    const times = choices.map((_, j) => results[i * choices.length + j].time);
+    const fastest = Math.min(...times);
+    const winners = choices.filter((_, j) => times[j] === fastest);
+    best[winners.length === 1 ? winners[0] : "tie"]++;
+    if (unanswered <= fastest) unansweredBest++;
+  });
+  console.log(JSON.stringify({ route, climb, descent, mode, races: races.length, cramps: cases.length, relapses, best, unansweredBest }));
 }
 
 if (process.argv.includes("--cramps")) {
-  for (const mode of ["realiste", "aventure"]) compareCramps(mode);
+  assert.ok(crampRules);
+  for (const [route, climb, descent] of [["aneto", 55, 55], ["aneto", 62, 68], ["aneto", 75, 85], ["paderna", 62, 68]]) {
+    for (const mode of ["realiste", "aventure"]) compareCramps(mode, route, climb, descent);
+  }
   process.exit(0);
 }
 

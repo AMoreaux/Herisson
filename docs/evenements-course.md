@@ -452,24 +452,26 @@ la fatigue des jambes, de la pente en montée comme en descente, de l’effort
 et de l’endurance du profil. Aventure multiplie le risque par trois.
 Une crampe est indépendante du quota de chutes et d’ampoules.
 
-En attendant la réponse, l’effort est plafonné à 55 %. Le plan de compétition
-actuel utilise `manualDecisions: true`. La réponse reste possible après
-reconnexion, jusqu’à la fin de la course. Le chrono continue et aucune
-consigne automatique ne prend la main. En solo, la consigne `cramp` s’applique
-au bout de 120 secondes simulées sans réponse. Par défaut, le coureur ralentit.
-Les clients de compétition sans décisions manuelles utilisent `plan.crampPolicy`
-avec le même délai.
+Les nouvelles courses enregistrent les paramètres `crampRules` à la création.
+En attendant une réponse, la cible est limitée à 40 %. En compétition manuelle,
+la gêne disparaît après 5 minutes sans intervention. Aucune réponse n’est
+inventée. Une récidive reste possible avec le même risque qu’en continuant.
+En solo et avec les anciens clients à consigne automatique, la consigne
+s’applique après 120 secondes simulées. Par défaut, le coureur ralentit.
 
 | Choix | Effet à partir de la réponse | Facteur de risque pour la récidive |
 | --- | --- | --- |
-| Ralentir (`slow`) | Effort limité à 45 % pendant 4 min | × 2 |
+| Ralentir (`slow`) | Effort limité à 45 % pendant 2 min 30 s | × 2 |
 | Marcher (`walk`) | Marche uniquement pendant 1 min 30 s, au plus 2 m/s | × 1 |
-| S’arrêter (`rest`) | Arrêt de 1 min, chrono en marche | × 0,5 |
-| Continuer (`continue`) | Effort limité à 65 % pendant 6 min | × 8 |
+| S’arrêter (`rest`) | Arrêt de 45 s, chrono en marche | × 0,5 |
+| Continuer (`continue`) | Effort limité à 50 % pendant 5 min | × 8 |
 
 Chaque plafond respecte les limites plus strictes déjà en vigueur. La dernière
 cible d’effort est conservée. Après récupération, le moteur attend 10 minutes
 avant qu’une seule récidive soit possible. Ces valeurs servent à équilibrer le jeu.
+Les compétitions créées sous #136 sans `crampRules` conservent les valeurs
+initiales (attente à 55 % sans fin spontanée, ralentissement de 4 min, arrêt de
+60 s et poursuite à 65 % pendant 6 min).
 
 En compétition, la commande `act` utilise `action: "cramp"`, `episode` et
 `choice`. Le journal personnel conserve le début, la réponse et la fin. Le
@@ -479,18 +481,17 @@ sans lui attribuer tout l’écart au plan.
 
 Pour vérifier l’équilibrage, lancer `node scripts/validation/race-events.mjs --cramps`
 après `cargo build --release --bin aneto`. Le test compare les mêmes 120 graines
-dans chaque mode sur l’Aneto de jour par temps froid, à 62 % en montée et 68 %
-en descente. Il rejoue chaque première crampe avec les quatre réponses une
-seconde après le début de l’épisode.
+dans chaque mode, de jour par temps froid, sur l’Aneto à 55/55, 62/68 et 75/85 %
+et sur Paderna à 62/68 %. Il rejoue chaque choix une seconde après la crampe,
+puis à nouveau en cas de récidive. Le chrono sans intervention est comparé à
+la meilleure des quatre réponses, égalités comprises.
 
-Sur cet échantillon, 14 courses sur 120 en Réaliste et 41 sur 120 en
-Aventure présentent une première crampe. Les 220 rejeux donnent les résultats
-suivants. Ces fréquences dépendent du parcours et du profil d’effort.
-
-| Mode | Récidives après ralentissement | Après marche | Après arrêt | En continuant |
-| --- | --- | --- | --- | --- |
-| Réaliste | 3 sur 14 | 1 sur 14 | 0 sur 14 | 6 sur 14 |
-| Aventure | 12 sur 41 | 10 sur 41 | 6 sur 41 | 26 sur 41 |
+Sur ces 960 courses et 229 premières crampes, « Continuer » obtient seul le
+meilleur chrono 57 fois contre 154 avant ce réglage. Marcher arrive en tête
+77 fois, ralentir 66 fois et s’arrêter 17 fois. Il reste 12 égalités. À 55 %
+sur l’Aneto, sans intervention, une course sur 38 égale ou bat la meilleure
+réponse. Sur l’ensemble des quatre configurations, ce cas survient 15 fois.
+Ces résultats dépendent du parcours, du profil et de la météo.
 
 ## Réagir à une blessure légère
 

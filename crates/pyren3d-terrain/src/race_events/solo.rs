@@ -133,6 +133,7 @@ impl Sortie {
                 bib: 1,
                 seed,
                 injury_rules: Some(InjuryRules::solo()),
+                cramp_rules: Some(CrampRules::SOLO),
             }),
             history: History::default(),
             location,

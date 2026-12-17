@@ -6,6 +6,7 @@ fn config(bib: u8) -> Config {
         seed: 912345,
         bib,
         injury_rules: None,
+        cramp_rules: None,
     }
 }
 
@@ -317,6 +318,7 @@ fn rain_darkness_tired_legs_and_adventure_raise_the_same_fall_risk() {
             mode,
             bib: 1,
             injury_rules: None,
+            cramp_rules: None,
         });
         runner.injury(Point { at: 4000, m: 2900 }, step, both(InjuryChoice::Slow));
         runner
@@ -354,6 +356,7 @@ fn only_new_races_adjust_fall_risk_to_the_effective_effort() {
             mode,
             bib: 1,
             injury_rules: rules,
+            cramp_rules: None,
         };
         let mut engine = Engine::new(config);
         let step = Exposure {
@@ -554,5 +557,30 @@ fn cramps_require_live_motion_and_allow_only_one_relapse_after_recovery() {
     engine.cramp(point(2902), cramp_step(), policy);
     engine.cramp(point(2962), cramp_step(), policy);
     engine.cramp(point(4000), cramp_step(), policy);
+    assert_eq!(engine.journal().len(), 2);
+}
+
+#[test]
+fn an_unanswered_cramp_recovers_without_inventing_a_choice_or_blocking_relapse() {
+    let mut engine = Engine::new(Config {
+        cramp_rules: Some(CrampRules::SOLO),
+        ..config(1)
+    })
+    .with_manual_decisions(true);
+    let policy = Some(CrampChoice::Slow);
+    engine.cramp(point(2000), cramp_step(), policy);
+    engine.cramp(point(2299), cramp_step(), policy);
+    assert_eq!(engine.pace_limit(), Some((40, 1, true)));
+    engine.cramp(point(2300), cramp_step(), policy);
+    assert_eq!(engine.pace_limit(), None);
+    assert!(engine
+        .answer_cramp(1, point(2300), CrampChoice::Walk)
+        .is_err());
+    let event = serde_json::json!(&engine.journal()[0]);
+    assert!(event["cramp"]["decision"].is_null());
+    assert_eq!(event["end"]["at"], 2300);
+    engine.cramp(point(2899), cramp_step(), policy);
+    assert_eq!(engine.journal().len(), 1);
+    engine.cramp(point(2900), cramp_step(), policy);
     assert_eq!(engine.journal().len(), 2);
 }
