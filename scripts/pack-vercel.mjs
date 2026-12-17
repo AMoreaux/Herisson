@@ -48,6 +48,7 @@ for (const file of [
   "donnees/catalogue-equipements.v1.json",
   "race-timeline.js",
   "race-stream.js",
+  "race-journal.js",
   "race-phone.js",
   "race-live.js",
   "race-decisions.js",

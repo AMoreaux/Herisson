@@ -1,3 +1,4 @@
+import { mountJournal, soloJournal, soloShortcut } from "./race-journal.js";
 import { icons, esc } from "./course.js";
 const paths = {
   ...icons,
@@ -338,6 +339,7 @@ const markup = () => `
   </section>
   <aside id="rh-near" hidden>${press("bag", icon("pin") + '<span id="rh-next"></span>' + icon("next"))}</aside>
   <div class="rh-stats rh-glass">
+    <section id="rh-journal" hidden></section>
     ${gaugePanel()}
     ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span>Mesures'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
     <section id="rh-stats-info" hidden aria-label="Mesures en direct">
@@ -678,6 +680,25 @@ function init() {
     until = 0;
   function packActions() {
     return JSON.parse(window.pyren3dActionsInfo?.() || "{}").buttons || [];
+  }
+  const log = by("rh-journal");
+  let count = -1, slots = {}, lastTime = 0;
+  const journal = mountJournal(log, {
+    categories: ["me", "race", "weather"],
+    actionFor: e => soloShortcut(e, live, slots),
+    activate: (_, action) => runQuick("quick:" + action.key),
+  });
+  function paintJournal(s, buttons) {
+    log.hidden = s.ready || s.finished;
+    if (log.hidden) return;
+    slots = quickActions(s, buttons);
+    if (count !== s.events || s.time < lastTime) {
+      const events = call("journal");
+      if (!Array.isArray(events)) return;
+      count = s.events;
+      journal.update(soloJournal(events));
+    } else journal.refresh();
+    lastTime = s.time;
   }
   let slotLayout = "";
   function paintQuick(s, buttons) {
@@ -1319,6 +1340,7 @@ function init() {
       .trim();
     const buttons = packActions();
     paintQuick(s, buttons);
+    paintJournal(s, buttons);
     // A staffed refuge has its own countdown next to the interruption controls.
     const stop = buttons.find(b => b.progress != null);
     const refugeTimer = stop?.key === "ravitailler" && by("rv-left");
@@ -1334,6 +1356,9 @@ function init() {
     if (active && state?.error && live) return;
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live)) {
+      count = -1;
+      log.hidden = true;
+      journal.reset();
       by("explore-weather")?.hidePopover?.();
       if (dialog.open) closeStrategy(false, true);
       panel();

@@ -1,0 +1,291 @@
+// The race snapshot (including after a reconnect) is authoritative.
+// Never reconstruct passes or private actions by comparing two polls.
+const filters = { all: "Tous", me: "Moi", race: "Course", rivals: "Rivaux", weather: "Météo" };
+const place = n => n === 1 ? "1er" : n + "e";
+const stamp = t => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
+  .map((v, i) => String(v).padStart(i ? 2 : 1, "0")).join(":");
+const distance = m => m >= 1000 ? (m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " km" : Math.round(m) + " m";
+const gap = t => t < 60 ? t + " s" : stamp(t);
+const escape = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+
+function publicMoment(e, name, mine) {
+  const who = name(e.bib);
+  const own = mine != null && mine === e.bib;
+  const involved = own || (mine != null && mine === e.other && e.kind === "pass");
+  const tags = ["race"];
+  if (involved) tags.push("me");
+  if (e.kind === "pass" && involved) tags.push("rivals");
+  const title = {
+    start: "Départ de la course",
+    leader: own ? "Tu prends la tête" : who + " prend la tête",
+    pass: own ? "Tu dépasses " + name(e.other) : who + (involved ? " te dépasse" : " dépasse " + name(e.other)),
+    refill: own ? "Tu fais le plein au ravito" : who + " fait le plein au ravito",
+    stop: own ? "Tu t’arrêtes au ravito" : who + " s’arrête au ravito",
+    skip: own ? "Tu passes le ravito sans arrêt" : who + " passe le ravito sans arrêt",
+    summit: own ? "Tu atteins le point haut" : who + " atteint le point haut",
+    finished: own ? "Tu franchis la ligne" : who + " franchit la ligne",
+    out: own ? "Ta course est terminée hors classement" : who + " termine hors classement",
+    cheer: e.from + (own ? " t’encourage" : " encourage " + who),
+  };
+  if (!Object.hasOwn(title, e.kind)) return;
+  return { tags, text: title[e.kind], follow: involved && own && e.kind === "pass" ? e.other : e.bib,
+    tone: involved && e.kind === "out" ? "critical" : involved ? "personal" : "race" };
+}
+
+function privateMoment(e, name) {
+  const action = {
+    drink: ["Tu as bu " + e.ml + " ml", "L’eau est absorbée progressivement."],
+    eat: [e.name, e.carbsG + " g de glucides"],
+    mix: ["Préparation · " + e.name, e.ml + " ml"],
+    equipment: [e.name, e.on ? "Équipé" : "Rangé dans le sac"],
+  };
+  if (Object.hasOwn(action, e.kind)) {
+    const [text, detail] = action[e.kind];
+    return { tags: ["me"], tone: "personal", text, detail };
+  }
+  const tags = ["me", "rivals"];
+  if (e.kind === "rank") {
+    const change = e.previousRank - e.rank;
+    return { tags, text: change ? "Tu " + (change > 0 ? "gagnes " : "perds ") + Math.abs(change)
+      + (Math.abs(change) === 1 ? " place" : " places") : "Ta position",
+      detail: (e.previousRank ? place(e.previousRank) + " → " : "") + place(e.rank),
+      tone: change < 0 ? "warning" : "personal" };
+  }
+  if (e.kind === "gap" && Number.isFinite(e.gapS)) {
+    const where = { aid: "Au ravito", summit: "Au point haut", finish: "À l’arrivée" }[e.checkpoint];
+    const delta = e.gapS === 0 ? "À égalité avec " : gap(Math.abs(e.gapS)) + (e.gapS > 0 ? " derrière " : " devant ");
+    return { tags, text: delta + name(e.other), detail: where, follow: e.other, tone: "rivals" };
+  }
+}
+
+function episodes(event, active) {
+  const id = "episode-" + event.id;
+  const out = [];
+  const add = (point, suffix, text, props) => {
+    if (point) out.push({ id: id + suffix, at: point.at, m: point.m, tags: ["me"], text, ...props });
+  };
+  if (event.kind === "precipitation") {
+    const props = { tone: "weather", tags: ["me", "weather"] };
+    add(event.start, "-start", "Début des précipitations", props);
+    add(event.end, "-end", "Fin de l’exposition aux précipitations", props);
+  }
+  const d = event.digestion;
+  if (d) {
+    const pending = active && !event.end && !d.decision;
+    add(event.start, "-start", d.vomited ? "Vomissement" : "Nausées",
+      { tone: pending ? "decision" : "warning", pending, episode: event.id });
+    if (d.decision) {
+      const choices = { slow: "Effort limité à 55 %", hold: "Alimentation programmée suspendue",
+        rest: "Pause de 5 min", continue: "Stratégie maintenue" };
+      add(d.decision, "-choice", choices[d.decision.choice] ?? "Décision enregistrée", {
+        tone: "personal", detail: (d.decision.automatic ? "Consigne automatique" : "Ton choix")
+          + (d.skipped ? " · " + d.skipped + (d.skipped === 1 ? " prise ignorée" : " prises ignorées") : ""),
+      });
+    }
+    add(event.end, "-end", "Fin de l’épisode digestif", { tone: "personal" });
+  }
+  return out;
+}
+
+export function competitionJournal(r) {
+  const mine = r.me && r.rows.find(row => row.me)?.bib;
+  const name = bib => r.rows.find(row => row.bib === bib)?.name ?? "Dossard " + bib;
+  const events = new Map();
+  function add(list, prefix, describe) {
+    for (const e of list ?? []) {
+      const entry = describe(e);
+      if (!entry || !Number.isFinite(e.at)) continue;
+      const id = prefix + (e.id ?? [e.kind, e.at, e.bib, e.other, e.from].join("/"));
+      events.set(id, { id, at: e.at, m: e.m, ...entry });
+    }
+  }
+  add(r.feed, "race-", e => publicMoment(e, name, mine));
+  if (!r.feed?.some(e => e.kind === "start"))
+    add([{ kind: "start", at: 0, bib: 0 }], "race-", e => publicMoment(e, name, mine));
+  if (mine != null) {
+    const s = r.me.state;
+    add(s?.feed, "private-", e => e.bib === mine && privateMoment(e, name));
+    for (const ep of s?.raceEvents ?? []) {
+      for (const entry of episodes(ep, r.phase === "live" && s.status === "running"))
+        events.set(entry.id, entry);
+    }
+  }
+  return [...events.values()].sort((a,b) => b.at - a.at);
+}
+
+const weather = new Set(["debut-pluie","debut-neige","fin-precipitations","gel-meteo","au-dela-prevision","gel","sol-gele","orage","coucher"]);
+const warning = new Set(["deshydratation","reserves-basses","froid","digestion","flasques-vides","souffle-vide","sans-plan","sac-vide"]);
+const critical = new Set(["blocage","materiel-requis","hors-mnt","orage","froid-sans-couche","sol-gele"]);
+const milestones = new Set(["arrivee","depart","pause","reprise","reprise-main","autoplay","multiplicateur","repli"]);
+
+const impacts = {
+  boire: "L’eau est absorbée progressivement.",
+  manger: "Les glucides seront disponibles après digestion.",
+  "froid-sans-couche": "Ton souffle récupère plus lentement.",
+  froid: "Ton souffle récupère plus lentement.",
+  deshydratation: "Ton intensité maximale diminue.",
+  "reserves-basses": "Les efforts intenses deviennent plus difficiles.",
+  "souffle-vide": "Réduis l’intensité pour récupérer.",
+  "flasques-vides": "Plus d’eau disponible avant le prochain remplissage.",
+};
+
+export function soloJournal(events) {
+  return events.map(({ t_s: at, m, key, label, detail }, index) => {
+    const category = weather.has(key) ? "weather" : milestones.has(key) ? "race" : "me";
+    const tone = critical.has(key) ? "critical" : warning.has(key) ? "warning" : category === "me" ? "personal" : category;
+    return { id: "solo-" + index, index, at, m, key, tags: [category], tone, text: label, detail: detail ?? (!label.includes("?") ? impacts[key] : undefined) };
+  }).reverse();
+}
+
+// Only offer an inventory shortcut while the condition still applies.
+export function soloShortcut(item, state, slots) {
+  if (!state?.free || state.paused || state.finished || state.time - item.at > 120) return;
+  let key;
+  if (item.key === "deshydratation" && state.deficit >= state.hydrationLimit) key = "water";
+  if (["reserves-basses", "sans-plan"].includes(item.key) && state.digesting === 0) key = "food";
+  if (["gel","sol-gele"].includes(item.key) && !slots.crampons?.worn) key = "crampons";
+  if (item.key === "froid" && state.comfort === "froid") {
+    const layer = state.quick?.layers?.find(l => !l.worn);
+    if (layer) key = "layer-" + layer.index;
+  }
+  if (key && slots[key]?.enabled) return { key, label: slots[key].label };
+}
+
+const symbols = {
+  log: "M5 3h14v18H5z M3 7h4 M3 12h4 M3 17h4 M10 8h5 M10 12h5 M10 16h3",
+  race: "M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0",
+  rivals: "M3 8h17l-4-4 M21 16H4l4 4",
+  personal: "M2 12h5l3-9 4 18 3-9h5",
+  weather: "M6 15a5 5 0 0 1 0-10 7 7 0 0 1 13 3 4 4 0 0 1 0 7H6 M8 18l-1 3 M13 18l-1 3 M18 18l-1 3",
+  warning: "M12 3 1 21h22z M12 9v5 M12 17v.5",
+  decision: "M9 5a4 4 0 1 1 6 5q-3 1-3 5 M12 19v1",
+  expand: "M4 10V4h6 M14 4h6v6 M4 14v6h6 M14 20h6v-6",
+  collapse: "M10 4v6H4 M14 4v6h6 M4 14h6v6 M20 14h-6v6",
+  minimize: "M5 12h14",
+  plus: "M5 12h14 M12 5v14",
+};
+function icon(key) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbols[key] ?? symbols.warning}"/></svg>`;
+}
+
+export function shownEntries(entries, mode, filter) {
+  if (mode === "full") return filter === "all" ? entries : entries.filter(e => e.tags.includes(filter));
+  const pinned = entries.find(e => e.pending) ?? entries.find(e => e.tone === "critical" && !e.read);
+  if (mode === "mini") {
+    const last = pinned ?? entries.find(e => ["warning","decision"].includes(e.tone)) ?? entries[0];
+    return last ? [last] : [];
+  }
+  return pinned ? [pinned, ...entries.filter(e => e !== pinned).slice(0, 3)] : entries.slice(0, 4);
+}
+
+export function entryMarkup(entry, action, full) {
+  const { at, m, text, tone, detail } = entry;
+  const symbol = tone === "personal" && entry.tags.includes("rivals") ? "rivals" : tone;
+  const type = { warning: "Attention", critical: "Alerte", decision: "Décision" }[tone];
+  const info = [full && Number.isFinite(m) && distance(m), detail].filter(Boolean).join(" · ");
+  return `<li data-tone="${tone}">
+    <span class="jr-symbol">${icon(symbol)}</span>
+    <div><time>${stamp(at)}</time>${type ? `<strong>${type}</strong>` : ""}
+    <span class="jr-text">${escape(text)}</span>
+    ${info ? `<span class="jr-detail">${escape(info)}</span>` : ""}
+    ${action ? `<button type="button" class="jr-action" data-entry="${escape(entry.id)}">${escape(action.label)}</button>` : ""}</div></li>`;
+}
+
+// One instance per race, rebuilt from the authoritative history. No timers,
+// saved private data or duplicate notifications on reconnect.
+export function mountJournal(host, { categories, actionFor, activate, initial = "compact" }) {
+  let mode = initial, category = "all", entries = [], lastHTML;
+  const read = new Set();
+  host.classList.add("jr");
+  host.setAttribute("aria-label", "Journal de course");
+  host.innerHTML = `<div class="jr-head">
+    <button type="button" class="jr-title">${icon("log")}Journal <span class="jr-count"></span></button>
+    <button type="button" data-size="mini"></button><button type="button" data-size="full"></button>
+    </div>
+    <div class="jr-tabs" role="group" aria-label="Filtrer le journal">
+      ${["all", ...categories].map(k => `<button type="button" data-category="${k}">${filters[k]}</button>`).join("")}
+    </div>
+    <ol aria-label="Événements récents" tabindex="0"></ol>
+    <span class="jr-announce" role="status"></span>`;
+  const q = s => host.querySelector(s);
+  const list = q("ol");
+  function resize(next) {
+    mode = next;
+    host.dataset.size = mode;
+    const full = mode === "full", mini = mode === "mini";
+    q(".jr-tabs").hidden = !full;
+    q(".jr-title").setAttribute("aria-expanded", String(full));
+    for (const [k, glyph, hint] of [
+      ["mini", mini ? "plus" : "minimize", mini ? "Afficher les derniers événements" : "Réduire le journal"],
+      ["full", full ? "collapse" : "expand", full ? "Revenir aux derniers événements" : "Ouvrir tout le journal"],
+    ]) {
+      const button = q("[data-size=" + k + "]");
+      button.innerHTML = icon(glyph);
+      button.title = hint;
+      button.setAttribute("aria-label", hint);
+    }
+    draw(true);
+  }
+  function draw(reset = false) {
+    const full = mode === "full";
+    const visible = shownEntries(entries, mode, category);
+    for (const b of q(".jr-tabs").children)
+      b.setAttribute("aria-pressed", String(b.dataset.category === category));
+    const total = full && category !== "all" ? visible.length + "/" + entries.length : String(entries.length);
+    if (q(".jr-count").textContent !== total) q(".jr-count").textContent = total;
+    const html = visible.map(e => entryMarkup(e, mode === "mini" ? null : actionFor?.(e, full), full)).join("")
+      || '<li class="jr-empty">Aucun événement pour le moment.</li>';
+    if (html !== lastHTML) {
+      const focused = list.contains(document.activeElement) && document.activeElement.dataset.entry;
+      const offset = list.scrollTop, before = list.scrollHeight;
+      list.innerHTML = html;
+      lastHTML = html;
+      if (focused) (Array.from(list.querySelectorAll("button")).find(b => b.dataset.entry === focused) || list)
+        .focus({ preventScroll: true });
+      if (offset > 0 && full) list.scrollTop = offset + list.scrollHeight - before;
+    }
+    if (reset) list.scrollTop = 0;
+  }
+  host.addEventListener("click", event => {
+    const b = event.target.closest("button");
+    if (!b) return;
+    if (b.dataset.entry) {
+      const e = entries.find(item => item.id === b.dataset.entry);
+      const action = e && actionFor?.(e, mode === "full");
+      if (action) activate(e, action);
+    } else if (b.dataset.category) {
+      category = b.dataset.category;
+      draw(true);
+    } else {
+      const next = b.dataset.size || "full";
+      if (mode === "full") for (const e of shownEntries(entries, mode, category)) read.add(e.id);
+      resize(mode === next ? "compact" : next);
+    }
+  });
+  host.addEventListener("keydown", event => {
+    if (event.key === "Escape" && mode === "full") {
+      event.preventDefault();
+      event.stopPropagation();
+      resize("compact");
+      q(".jr-title").focus();
+    }
+  });
+  resize(initial);
+  return {
+    update(next) {
+      const previous = entries[0];
+      entries = next.map(e => read.has(e.id) ? { ...e, read: true } : e);
+      if (previous && entries[0] && previous.id !== entries[0].id) q(".jr-announce").textContent = entries[0].text;
+      draw();
+    },
+    refresh: draw,
+    reset() {
+      entries = [];
+      category = "all";
+      read.clear();
+      q(".jr-announce").textContent = "";
+      resize(initial);
+    },
+    resize,
+  };
+}

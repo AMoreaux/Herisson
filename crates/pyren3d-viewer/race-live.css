@@ -474,16 +474,6 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   padding-left: 12px;
   margin: 18px 0;
 }
-.tv-news {
-  border-top: 1px solid var(--line);
-  margin-top: 16px;
-}
-.tv-news time {
-  font-size: 12px;
-  display: inline-block;
-  margin-right: 6px;
-  color: #ffab79;
-}
 .tv-podium {
   perspective: 700px;
   display: flex;
@@ -604,7 +594,7 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
     grid-column: 1;
     grid-row: 3;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     border-top: 1px solid var(--line);
     background: #112338;
     padding-bottom: env(safe-area-inset-bottom);

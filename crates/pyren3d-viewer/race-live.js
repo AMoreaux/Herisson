@@ -10,6 +10,7 @@ import {
 } from "./race-catalog.js";
 import { avatarIcon } from "./race-avatar.js";
 import { decisionMarkup, digestiveRecap } from "./race-decisions.js";
+import { competitionJournal, mountJournal } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
@@ -18,19 +19,6 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) +
 const fmt = (m) => (m >= 1000 ? (m / 1000).toFixed(2).replace(".", ",") + " km" : Math.round(m) + " m");
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
 const tag = (n) => (n === 1 ? "1er" : n ? n + "e" : "HT");
-export function describe(e, rows) {
-  const name = (id) => rows.find((p) => p.bib === id)?.name ?? "Un coureur";
-  const action = {
-    refill: "fait le plein au ravito",
-    stop: "s’arrête au ravito",
-    skip: "passe le ravito sans arrêt",
-    summit: "atteint le point haut",
-    pass: "dépasse " + name(e.other),
-    finished: "franchit la ligne",
-    out: "termine hors délai",
-  };
-  return e.kind === "cheer" ? e.from + " encourage " + name(e.bib) : name(e.bib) + " " + action[e.kind];
-}
 function standings(rows, clock, done) {
   return rows
     .map(
@@ -273,6 +261,7 @@ export function createLive(opts, r) {
     ["run", "gauge", done ? "Bilan" : "Course"],
     ["map", "map", "Carte"],
     ["rank", "users", "Classement"],
+    ["journal", "clock", "Journal"],
   ];
   const cameras = [
     ["auto", "Auto"],
@@ -296,7 +285,7 @@ export function createLive(opts, r) {
  <div class="tv-run">${done ? finish(r, clock, phone, opts.route) : r.me ? controls() : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
  <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div></div>
  ${r.me && !done ? alertsMarkup() : ""}
- <section class="tv-news"><h3>Fil de course</h3><div data-news></div></section>
+
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
   q(".tv-stage").prepend(map);
   root.append(network);
@@ -309,6 +298,35 @@ export function createLive(opts, r) {
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === key)));
     q(".tv-rail").scrollTop = 0;
   };
+  const log = document.createElement("section");
+  log.className = "tv-journal";
+  const narrow = matchMedia("(max-width:970px)");
+  const journal = mountJournal(log, {
+    categories: r.me ? ["me", "race", "rivals", "weather"] : ["race"],
+    actionFor(e, full) {
+      if (e.pending && q("[data-decision]")) return { label: "Prendre une décision", decision: true };
+      if (full && replay) return { label: "Revoir ce moment", replay: true };
+      if (full && e.follow && r.rows.some(p => p.bib === e.follow && !p.me)) return { label: "Suivre ce dossard" };
+    },
+    activate(e, action) {
+      if (action.decision) {
+        pane("run");
+        q("[data-decision]")?.focus();
+        return;
+      }
+      if (action.replay) scene.seek(e.at);
+      if (narrow.matches) pane("map");
+      else journal.resize("compact");
+      if (e.follow) q('[data-follow="' + Number(e.follow) + '"]')?.click();
+    },
+  });
+  function placeJournal() {
+    (narrow.matches ? q(".tv-rail") : q(".tv-stage")).append(log);
+    journal.resize(narrow.matches ? "full" : done ? "mini" : "compact");
+    if (!narrow.matches && root.dataset.screen === "journal") pane("run");
+  }
+  narrow.addEventListener("change", placeJournal, { signal });
+  placeJournal();
   pane("run");
   wireAlerts(root, r, notify, signal, phone);
   root.addEventListener(
@@ -386,11 +404,7 @@ export function createLive(opts, r) {
           }
       }
       q(".tv-duel").innerHTML = duel(r, other, clock);
-      q("[data-news]").innerHTML =
-        r.feed
-          .slice(0, 12)
-          .map((e) => `<p><time>${clock(e.at)}</time> ${esc(describe(e, r.rows))}</p>`)
-          .join("") + "<p><time>00:00:00</time> Départ de la Renclusa</p>";
+      journal.update(competitionJournal(r));
     },
     destroy: scene.destroy,
   };
