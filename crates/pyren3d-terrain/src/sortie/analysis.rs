@@ -17,10 +17,19 @@ pub const CAUSES: [&str; 6] = [
     "Autres arrêts ou progression lente",
 ];
 
+/// First passage in elapsed seconds at the end of a planned sector.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Split {
+    m: u32,
+    at: u32,
+}
+
 /// Only aggregate finish measurements travel with the plan. No samples, seed or profile.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunMetrics {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    splits: Vec<Split>,
     pub seconds: u32,
     stopped_s: u32,
     unlit_s: Option<u32>,
@@ -46,6 +55,14 @@ impl Sortie {
             .map(|item| item.packed.saturating_sub(item.left))
             .reduce(|total, count| total + count);
         RunMetrics {
+            splits: if self.arrived
+                && !self.partial
+                && self.trace.splits.len() == self.trace.sector_ends.len()
+            {
+                self.trace.splits.clone()
+            } else {
+                Vec::new()
+            },
             gels,
             seconds: self.clock_s,
             stopped_s: self.trace.stationary_s,
@@ -79,6 +96,8 @@ pub struct Trace {
     pub stops: [u32; 6],
     rows: Vec<[u8; 9]>,
     endurance: Vec<[u8; 3]>,
+    sector_ends: Vec<u32>,
+    splits: Vec<Split>,
     stationary_s: u32,
     moving: u32,
     requested: u32,
@@ -86,6 +105,39 @@ pub struct Trace {
 }
 
 impl Trace {
+    pub fn set_sector_ends(&mut self, ends: Vec<u32>) {
+        self.sector_ends = ends;
+        self.splits.clear();
+    }
+
+    pub(super) fn solo_sectors(&mut self, distance: f64) {
+        let finish = distance.round() as u32;
+        // Whole kilometres, with a larger stride on long routes. At most 30 sectors.
+        let stride = finish.div_ceil(30_000).max(1) as usize * 1000;
+        self.set_sector_ends(
+            (stride as u32..finish)
+                .step_by(stride)
+                .chain([finish])
+                .collect(),
+        );
+    }
+
+    pub(super) fn passage(&mut self, from: f64, to: f64, at: u32, arrived: bool) {
+        while let Some(&m) = self.sector_ends.get(self.splits.len()) {
+            // The finish label is rounded to a metre. Wait for the engine's exact arrival.
+            let last = self.splits.len() + 1 == self.sector_ends.len();
+            if !arrived && (last || to < f64::from(m)) {
+                break;
+            }
+            if !last && from >= f64::from(m) {
+                // A manual detour rejoined beyond an unseen marker.
+                self.set_sector_ends(Vec::new());
+                break;
+            }
+            self.splits.push(Split { m, at });
+        }
+    }
+
     pub(super) fn stop(&mut self, rt: &Realiste, blocked: bool) {
         let cause = if rt.gesturing() {
             0
@@ -210,9 +262,10 @@ pub(super) fn summarize(s: &Sortie, max: usize) -> Analysis {
     Analysis {
         comparison: t
             .planned
+            .as_ref()
             .filter(|_| completed)
             .map(|planned| PlanComparison {
-                planned,
+                planned: planned.clone(),
                 actual: s.solo_metrics(),
             }),
         initial: t.initial,

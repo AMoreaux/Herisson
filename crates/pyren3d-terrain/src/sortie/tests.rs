@@ -1812,13 +1812,23 @@ fn solo_comparison_is_frozen_at_launch_and_only_compares_finished_runs() {
     let saved = build(&run, &BilanContext::default()).unwrap();
     let restored = StoredBilan::from_json(&saved.to_json()).unwrap();
     let mut old = json!(restored);
-    let comparison = &old["analysis"]["comparison"];
+    let comparison = old["analysis"]["comparison"].clone();
     assert_eq!(comparison["planned"]["seconds"], ghost.sortie.clock_s);
     assert_eq!(comparison["actual"]["seconds"], run.clock_s);
     assert_ne!(
         comparison["actual"]["seconds"],
         comparison["planned"]["seconds"]
     );
+    for side in ["planned", "actual"] {
+        let splits = comparison[side]["splits"].as_array().unwrap();
+        assert_eq!(splits.len(), 5);
+        assert_eq!(splits[4]["at"], comparison[side]["seconds"]);
+        old["analysis"]["comparison"][side]
+            .as_object_mut()
+            .unwrap()
+            .remove("splits");
+    }
+    assert!(StoredBilan::from_json(&old.to_string()).is_some());
     assert_eq!(comparison["actual"]["portions"], run.rt.fuel.portions);
     assert!(comparison["actual"]["chargePct"].is_null());
     old["analysis"]
@@ -1826,4 +1836,113 @@ fn solo_comparison_is_frozen_at_launch_and_only_compares_finished_runs() {
         .unwrap()
         .remove("comparison");
     assert!(StoredBilan::from_json(&old.to_string()).is_some());
+}
+
+#[test]
+fn solo_splits_use_first_crossings_and_the_exact_finish() {
+    use serde_json::json;
+    let route = line(2350.3, 0.);
+    let mut run = Sortie::new(rt(&full_sac()), Some(route), setup(Gestion::Auto, None));
+    run.start(true, [0., 0., 1500.]);
+    let mut first = None;
+    for _ in 0..10000 {
+        if run.arrived {
+            break;
+        }
+        run.step(Motion::Route);
+        if run.cursor_d >= 1000. && first.is_none() {
+            first = Some(run.clock_s);
+            assert!(json!(run.solo_metrics()).get("splits").is_none());
+        }
+    }
+    assert!(run.arrived);
+    let metrics = json!(run.solo_metrics());
+    let splits = metrics["splits"].as_array().unwrap();
+    assert_eq!(splits.len(), 3);
+    assert_eq!(splits[0], json!({"m":1000, "at":first.unwrap()}));
+    assert_eq!(splits[1]["m"], 2000);
+    assert_eq!(splits[2], json!({"m":2350, "at":run.clock_s}));
+}
+
+#[test]
+fn solo_splits_do_not_guess_a_passage_after_a_detour_or_route_change() {
+    for rerouted in [false, true] {
+        let route = line(2250., 0.);
+        let mut run = Sortie::new(rt(&full_sac()), Some(route), setup(Gestion::Auto, None));
+        run.start(true, [0., 0., 1500.]);
+        run.step(Motion::Route);
+        if rerouted {
+            run.follow_route(Some(line(2320., 0.)));
+        } else {
+            run.cursor_d = 1100.;
+        }
+        autoplay(&mut run, 50., 60., false, 10000);
+        assert!(run.arrived);
+        assert!(serde_json::json!(run.solo_metrics())
+            .get("splits")
+            .is_none());
+    }
+}
+
+#[test]
+fn solo_cramp_is_a_surprise_and_ask_pauses_before_the_fallback() {
+    use serde_json::json;
+    let mut cfg = setup(Gestion::Auto, Some(30.));
+    cfg.weather = scenario(ScenarioId::Chaud);
+    let mut run = Sortie::new(rt(&full_sac()), Some(line(22000., 0.)), cfg);
+    run.rt.control.set_intensity(75);
+    run.start(true, [0., 0., 1500.]);
+    for _ in 0..4495 {
+        run.step(Motion::Route);
+    }
+    assert!(run.cursor_d > 3000.);
+    run.enable_solo(
+        json!({"mode":"realiste", "cramp":"rest"})
+            .try_into()
+            .unwrap(),
+        844,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.pause();
+    let mut future = GhostRun::from_pause(&run, 2).unwrap();
+    future.run(5);
+    assert!(future.sortie.solo_limit().is_none());
+    assert_eq!(
+        future.sortie.solo_forecast().unwrap()["raceEvents"],
+        json!([])
+    );
+    run.setup.gestion = Gestion::Ask;
+    run.resume(false);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Paused);
+    let state = run.solo_snapshot(false).unwrap();
+    assert_eq!(state["prompt"], true);
+    assert_eq!(state["raceEvents"][0]["kind"], "cramp");
+    assert_eq!(state["raceEvents"][0]["cramp"]["deadline"], 4616);
+    let mut after = GhostRun::from_pause(&run, 2).unwrap();
+    after.run(125);
+    assert_eq!(after.sortie.incident_stop(), Some(55));
+    assert_eq!(run.incident_stop(), None);
+    let answer = json!({"kind":"cramp","episode":1,"choice":"walk"});
+    run.solo_decide(answer.clone()).unwrap();
+    assert!(run.solo_decide(answer).is_err());
+    run.rt.control.set_intensity(10);
+    assert!(run.apply_solo_limit(false).is_none());
+    assert_eq!(run.rt.control.intensity, Some(10));
+    run.rt.control.set_intensity(75);
+    run.resume(false);
+    for _ in 0..90 {
+        if run.pending.is_some() {
+            run.resume(true);
+        }
+        run.step(Motion::Route);
+        assert!(run.samples.last().unwrap().speed_mps <= 2.01);
+    }
+    assert_eq!(run.clock_s, 4586, "{:?}", run.pending);
+    assert!(run.solo_limit().is_none(), "{:?}", run.solo_limit());
+    assert_eq!(run.rt.control.intensity, Some(75));
+    let state = run.solo_snapshot(true).unwrap();
+    assert_eq!(state["impact"]["episodes"]["1"]["cappedS"], 90);
+    assert_eq!(state["raceEvents"][0]["end"]["at"], 4586);
 }

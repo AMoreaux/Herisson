@@ -154,6 +154,7 @@ fn card(s: &Sortie) -> Option<String> {
         deficit: None,
         source: None,
         water_s: crate::ravitaillement::arret::water_s(p(), h.units_to_fill() as u32),
+        nap_s: s.manual_nap_s(),
         supply_s: crate::ravitaillement::arret::supply_s(p(), h.units_to_fill() as u32),
         paused: false,
     }))
@@ -891,4 +892,71 @@ fn long_route_supply_budget_includes_service_and_is_interruptible() {
     assert!(s.refuges.taken[0]);
     assert!(s.refuge_interrupt());
     assert!(!s.refuges.taken[0]);
+}
+
+#[test]
+fn manual_nap_counts_only_unpaused_seconds_and_leaves_refill_available() {
+    let mut s = by_hand(
+        RENCLUSA,
+        RefugeKind::Garde,
+        false,
+        paris(2026, 12, 12, 10, 0),
+    );
+    s.rt.control.set_intensity(50);
+    s.step(manual(80., 80.));
+    assert!(s.refuge_nap().is_err());
+    assert!(!card(&s).unwrap().contains("data-rv=\"nap\""));
+    s.clock_s = 86400;
+    s.rt.state.elapsed_s = 86400.;
+    assert!(card(&s).unwrap().contains("data-rv=\"nap\""));
+    assert_eq!(s.refuge_nap(), Ok(600.));
+    assert!(s.drink_unit(0).is_err());
+    assert!(s.drink_sip().is_err());
+    assert!(s.eat_by_hand(0).is_err());
+    let before = s.rt.state.moving_s;
+    for _ in 0..123 {
+        s.step(manual(80., 0.));
+    }
+    s.toggle_pause();
+    s.step(manual(80., 0.));
+    s.toggle_pause();
+    assert!(s.refuge_interrupt());
+    assert_eq!(s.rt.sleep.slept_s, 123.);
+    assert_eq!(s.rt.state.moving_s, before);
+    assert_eq!(s.clock_s, 86523);
+    assert!(s.events.iter().any(|e| matches!(
+        e.kind,
+        EventKind::Nap {
+            slept_s: 123.,
+            auto: false,
+            ..
+        }
+    )));
+    assert!(s.refuge_nap().is_err());
+    assert!(s.refuge_water().is_ok());
+}
+
+#[test]
+fn automatic_nap_needs_an_open_stop_and_no_purchase() {
+    let mut s = auto_run(paris(2026, 12, 12, 10, 0), Gestion::Auto, true, vec![]);
+    let route = s.route.as_mut().unwrap();
+    route.pts.last_mut().unwrap().d = 100000.;
+    route.refuges.truncate(1);
+    route.refuges[0].d = 4500.;
+    s.rt.control.set_intensity(55);
+    s.start(true, [0., 0., 2000.]);
+    s.cursor_d = 4500.;
+    s.clock_s = 48 * 3600;
+    s.rt.state.elapsed_s = f64::from(s.clock_s);
+    s.step(Motion::Route);
+    let nap = s.rt.refuge.as_ref().unwrap();
+    assert_eq!(nap.total_s(), nap.nap_s);
+    assert_eq!(nap.nap_s, 600.);
+    let at = s.cursor_d;
+    for _ in 0..600 {
+        s.step(Motion::Route);
+    }
+    assert_eq!(s.cursor_d, at);
+    assert_eq!(s.rt.sleep.slept_s, 600.);
+    assert!(s.rt.refuge.is_none());
 }

@@ -78,6 +78,7 @@ pub struct CardView<'a> {
     /// « Remplir l'eau » and « Eau et ravitaillement » standing times, s.
     pub water_s: f64,
     pub supply_s: f64,
+    pub nap_s: f64,
     /// Paused: the buttons wait for Space.
     pub paused: bool,
 }
@@ -195,9 +196,18 @@ pub fn card_markup(v: &CardView<'_>) -> String {
             };
             let paused = "En pause : reprenez (Espace)";
             let water_off = v.paused || v.units == 0;
+            let nap = if !unverified && v.nap_s > 0. {
+                format!(
+                    r#"<button type="button" class="rv-btn" data-rv="nap"{}>Micro-sieste · {}</button>"#,
+                    dis(v.paused, paused),
+                    duration_text(v.nap_s)
+                )
+            } else {
+                String::new()
+            };
             let supply_off = v.paused || v.articles.is_empty();
             format!(
-                r#"<div class="rv-card" data-kind="{kind}" role="dialog" aria-labelledby="rv-name">{head}<p class="rv-sub">{dist} · service jusqu’à {fin}&#8239;h (hypothèse) · {src}</p>{mention}<div class="rv-sep"></div>{water}{articles}<p class="rv-foot">{body}ne met pas en pause · partir referme</p><div class="rv-btns"><button type="button" class="rv-btn" data-rv="water"{wd}>Remplir l’eau · {wt}</button><button type="button" class="rv-btn rv-primary" data-rv="supply"{sd}>Eau et ravitaillement · {st}</button><button type="button" class="rv-btn rv-ghost" data-rv="ignore" title="Échap">Ignorer</button></div></div>"#,
+                r#"<div class="rv-card" data-kind="{kind}" role="dialog" aria-labelledby="rv-name">{head}<p class="rv-sub">{dist} · service jusqu’à {fin}&#8239;h (hypothèse) · {src}</p>{mention}<div class="rv-sep"></div>{water}{articles}<p class="rv-foot">{body}ne met pas en pause · partir referme</p><div class="rv-btns"><button type="button" class="rv-btn" data-rv="water"{wd}>Remplir l’eau · {wt}</button><button type="button" class="rv-btn rv-primary" data-rv="supply"{sd}>Eau et ravitaillement · {st}</button>{nap}<button type="button" class="rv-btn rv-ghost" data-rv="ignore" title="Échap">Ignorer</button></div></div>"#,
                 head = head(
                     v.site,
                     &state,
@@ -229,7 +239,9 @@ pub fn card_markup(v: &CardView<'_>) -> String {
 /// The stop's progress bar (replaces the card): « Refuge de la Renclusa ·
 /// eau et ravitaillement · reste 7:20 ».
 pub fn progress_markup(stop: &RefugeStop, paused: bool) -> String {
-    let what = if stop.supplying() {
+    let what = if stop.elapsed_s < stop.nap_s {
+        "micro-sieste"
+    } else if stop.supplying() {
         "eau et ravitaillement"
     } else {
         "remplissage"

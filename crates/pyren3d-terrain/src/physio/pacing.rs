@@ -38,6 +38,7 @@ impl Realiste {
         let base = f64::from(self.control.intensity.unwrap_or(0));
         let stress = self.fatigue.thermal.max(self.fatigue.gut).clamp(0., 1.);
         self.mods.trail_rhythm = 0.;
+        self.mods.evening_alertness = self.sleep.evening(self.state.elapsed_s, distance, covered);
         let mut extra = 0.;
         if base > 30.
             && weight(distance) > 0.

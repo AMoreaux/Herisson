@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { moveStart, zoneRows } from "./heart-zones.js";
 import { athleteIdentity, avatars, avatarIcon } from "./race-avatar.js";
-import { identityMarkup, portrait } from "./athlete.js";
+import { identityMarkup, mountAthlete, portrait } from "./athlete.js";
 
 const starts = [94, 113, 140, 150, 169];
 
@@ -76,4 +76,43 @@ test("race identity stays scoped to the current account and ignores private prof
   assert.deepEqual(athleteIdentity("a", { getItem: () => '{"alias":"Ana"}' }), { name: "Ana", badge: "sommet" });
   assert.equal(athleteIdentity(null, { getItem: () => '{"alias":"Autre"}' }).name, "");
   assert.equal(athleteIdentity("a", { getItem: () => "{" }).name, "");
+});
+
+test("the sheet waits for the account event without polling and ignores events after leaving", async (t) => {
+  const host = Object.assign(new EventTarget(), {
+    before() {}, setAttribute() {}, removeAttribute() {},
+  });
+  const main = { append() {}, querySelector: () => null };
+  const root = { querySelector: selector => selector === "main" ? main : {} };
+  const profile = { version: 1, role: "account", server_state: "loading" };
+  let opens = 0;
+  globalThis.document = {
+    getElementById: () => host,
+    createComment: () => ({ replaceWith() {} }),
+  };
+  globalThis.window = {
+    pyren3dProfilInfo: () => JSON.stringify(profile),
+    pyren3dProfilOpen: () => opens++,
+  };
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  const poll = t.mock.method(globalThis, "setInterval", () => {});
+  for (const result of ["loaded", "failed"]) {
+    profile.server_state = "loading";
+    const leave = mountAthlete(root, { loadProfile: async () => {} });
+    await Promise.resolve();
+    assert.equal(poll.mock.callCount(), 0);
+    assert.equal(opens, 0);
+    profile.server_state = result;
+    host.dispatchEvent(new Event("sheet-render"));
+    await Promise.resolve();
+    assert.equal(opens, 1);
+    host.dispatchEvent(new Event("sheet-render"));
+    leave();
+    await Promise.resolve();
+    assert.equal(opens, 1);
+    opens = 0;
+  }
 });

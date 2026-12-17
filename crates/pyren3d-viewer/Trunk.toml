@@ -35,3 +35,13 @@ command_arguments = [
   "-c",
   'qr="$TRUNK_SOURCE_DIR/../../node_modules/qrcode-generator/dist/qrcode.mjs"; if [ -f "$qr" ]; then cp "$qr" "$TRUNK_STAGING_DIR/qrcode.js"; fi',
 ]
+
+# Keep individual files for development. Release builds share one cacheable
+# stylesheet, preserving the cascade order of the links emitted by Trunk.
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = [
+  "-c",
+  'if [ "$TRUNK_PROFILE" = release ] && command -v node >/dev/null; then node "$TRUNK_SOURCE_DIR/../../scripts/bundle-styles.mjs" "$TRUNK_STAGING_DIR"; fi',
+]

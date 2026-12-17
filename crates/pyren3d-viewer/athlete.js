@@ -102,18 +102,15 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
   const controller = new AbortController();
   const { signal } = controller;
   const read = () => JSON.parse(window.pyren3dProfilInfo());
-  let timer, pendingSave = false;
+  let pendingSave = false;
   function refresh() {
     if (signal.aborted) return;
     // The Rust account bridge publishes the profile asynchronously.
     const info = window.pyren3dProfilInfo && read();
     if (!info?.version || (info.role !== "visitor" && ["unknown", "loading"].includes(info.server_state))) {
-      timer ??= setInterval(refresh, 300);
       return;
     }
     clearTimeout(waiting);
-    clearInterval(timer);
-    timer = null;
     main.querySelector(":scope > p")?.remove();
     root.querySelector(".runner-logout").hidden = info.role === "visitor";
     if (!info.sheet || !host.querySelector("#runner-identity")) {
@@ -190,7 +187,6 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
   return () => {
     controller.abort();
     clearTimeout(waiting);
-    clearInterval(timer);
     host.onclick = host.oninput = null;
     host.inert = false;
     window.pyren3dProfilLeaveSheet?.();

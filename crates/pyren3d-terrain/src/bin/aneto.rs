@@ -113,6 +113,9 @@ enum Kind {
     GlovesOn,
     GlovesOff,
     LampOn,
+    LampEcoOn,
+    LampStandardOn,
+    LampPowerOn,
     LampOff,
     PolesOn,
     PolesOff,
@@ -142,11 +145,15 @@ struct Pick {
 
 #[derive(Deserialize, PartialEq, Clone)]
 struct Plan {
+    #[serde(default, rename = "manualDecisions")]
+    manual_decisions: bool,
     light: Option<race_events::LightPlan>,
     #[serde(rename = "weatherPolicy")]
     weather_policy: Option<race_events::WeatherPolicy>,
     #[serde(rename = "injuryPolicy")]
     injury_policy: Option<InjuryChoice>,
+    #[serde(rename = "crampPolicy")]
+    cramp_policy: Option<race_events::CrampChoice>,
     #[serde(rename = "blisterPolicy")]
     blister_policy: Option<InjuryChoice>,
     #[serde(rename = "digestPolicy")]
@@ -312,6 +319,8 @@ struct Entry {
     event_config: Option<race_events::Config>,
     aid: Option<u32>,
     summit: Option<u32>,
+    #[serde(rename = "sectorEnds", default)]
+    sector_ends: Vec<u32>,
     #[serde(default)]
     dark: Vec<[u32; 2]>,
     plan: Plan,
@@ -330,6 +339,8 @@ struct Decision {
     weather_choice: Option<WeatherChoice>,
     #[serde(rename = "injuryChoice")]
     injury_choice: Option<InjuryChoice>,
+    #[serde(rename = "crampChoice")]
+    cramp_choice: Option<race_events::CrampChoice>,
 }
 #[derive(Deserialize)]
 struct Request {
@@ -501,6 +512,7 @@ impl Runner {
         run.scripted_pace = true;
         run.planned_poles = Some(false);
         run.start(true, [0., 0., route.pts[0].h]);
+        run.trace.set_sector_ends(entry.sector_ends.clone());
         run.rt.control.set_intensity(plan.climb);
         let mut runner = Self {
             refill: plan.refill,
@@ -521,7 +533,9 @@ impl Runner {
                     .d
             }),
             battery: plan.light.map(race_events::Headlamp::new),
-            incidents: entry.event_config.map(Engine::new),
+            incidents: entry
+                .event_config
+                .map(|config| Engine::new(config).with_manual_decisions(plan.manual_decisions)),
             entry,
             final_km: route.pts.last().unwrap().d - 1000.,
             next_effort: 0,
@@ -569,8 +583,23 @@ impl Runner {
                 Kind::Eat => self.missed += usize::from(s.eat_by_hand(0).is_err()),
                 Kind::Bar => self.missed += usize::from(s.eat_by_hand(1).is_err()),
                 Kind::Puree => self.missed += usize::from(s.eat_by_hand(2).is_err()),
-                Kind::LampOn | Kind::LampOff => {
-                    let on = matches!(e.kind, Kind::LampOn);
+                Kind::LampOn
+                | Kind::LampEcoOn
+                | Kind::LampStandardOn
+                | Kind::LampPowerOn
+                | Kind::LampOff => {
+                    let mode = match e.kind {
+                        Kind::LampEcoOn => Some(0),
+                        Kind::LampStandardOn => Some(1),
+                        Kind::LampPowerOn => Some(2),
+                        _ => None,
+                    };
+                    if let (Some(battery), Some(mode)) = (&mut self.battery, mode) {
+                        battery.set_mode(mode).expect("known beam marker");
+                        self.history
+                            .log(race_point(s), json!({"kind":"lampMode", "value":mode}));
+                    }
+                    let on = e.kind != Kind::LampOff;
                     if self.lamp != on {
                         self.lamp = on;
                         self.lamp_changes.push((s.clock_s, on));
@@ -717,34 +746,39 @@ impl Runner {
                     }
                 }
                 let rain = s.meteo.conditions.is_some_and(|c| c.precipitating);
-                if let Some(policy) = self
-                    .entry
-                    .plan
-                    .injury_policy
-                    .filter(|_| !s.arrived && s.clock_s < LIMIT)
-                {
+                if !s.arrived && s.clock_s < LIMIT {
                     let step = Exposure {
                         metres: s.cursor_d - previous,
                         slope: s.samples.last().map_or(0., |p| p.slope),
                         legs: s.rt.fatigue.legs,
+                        endurance: s.rt.profile.as_ref().map(|p| p.aptitudes.endurance),
                         effort,
                         rain,
                         unlit: s.unlit,
                     };
-                    let pause = engine.injury(
-                        race_point(s),
-                        step,
-                        race_events::InjuryPolicy {
-                            fall: policy,
-                            blister: self.entry.plan.blister_policy.unwrap_or(policy),
-                        },
-                    );
-                    if pause > 0 {
-                        let id = engine
-                            .active_id(Incident::Fall)
-                            .or_else(|| engine.active_id(Incident::Blister))
-                            .unwrap();
-                        self.history.pause(s, pause, id);
+                    if let Some(policy) = self.entry.plan.injury_policy {
+                        let pause = engine.injury(
+                            race_point(s),
+                            step,
+                            race_events::InjuryPolicy {
+                                fall: policy,
+                                blister: self.entry.plan.blister_policy.unwrap_or(policy),
+                            },
+                        );
+                        if pause > 0 {
+                            let id = engine
+                                .active_id(Incident::Fall)
+                                .or_else(|| engine.active_id(Incident::Blister))
+                                .unwrap();
+                            self.history.pause(s, pause, id);
+                        }
+                    }
+                    if let Some(fallback) = self.entry.plan.cramp_policy {
+                        if let Some((id, seconds)) =
+                            engine.cramp(race_point(s), step, Some(fallback))
+                        {
+                            self.history.pause(s, seconds, id);
+                        }
                     }
                 }
                 if let Some(policy) = self.entry.plan.weather_policy {
@@ -847,6 +881,17 @@ impl Runner {
             return Err("Course terminée.");
         }
         match d.action.as_str() {
+            "cramp" => {
+                let (Some(engine), Some(id), Some(choice)) =
+                    (&mut self.incidents, d.episode, d.cramp_choice)
+                else {
+                    return Err("Décision de crampe indisponible.");
+                };
+                let pause = engine.answer_cramp(id, race_point(s), choice)?;
+                if pause > 0 {
+                    self.history.pause(s, pause, id);
+                }
+            }
             "injury" => {
                 let (Some(engine), Some(id), Some(choice)) =
                     (&mut self.incidents, d.episode, d.injury_choice)
@@ -982,6 +1027,8 @@ impl Runner {
     // A draft never enters the live cache. Count requested light rather than
     // available light so a flat battery cannot hide its own shortfall.
     fn forecast(mut self) -> Value {
+        self.entry.plan.cramp_policy = None;
+        self.entry.plan.injury_policy = None;
         self.advance(LIMIT);
         if !self.run.arrived {
             let status = if self.run.gear_stop.is_some() {

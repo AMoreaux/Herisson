@@ -868,3 +868,28 @@ body.race-tv #aneto-labels {
   .plan-comparison th:first-child { grid-column: 1 / -1; border: 0; padding-bottom: 0; }
   .plan-comparison thead th:first-child { display: none; }
 }
+
+.plan-sectors { margin-top: 14px; border-top: 1px solid #c5ddff24; }
+.plan-sectors summary { padding-top: 12px; font-size: 15px; font-weight: 650; cursor: pointer; }
+.plan-sectors td.gain { color: #7de4c2; font-weight: 650; }
+.plan-sectors td small { margin-top: 2px; font-size: 11px; font-weight: 400; }
+.plan-sectors tbody tr:first-child { font-weight: inherit; }
+
+.plan-sectors tr:has(+ .sector-log) :is(td, th) { border-bottom: 0; }
+.plan-sectors .sector-log td {
+  grid-column: 1 / -1;
+  padding: 0 0 6px;
+  white-space: normal;
+  text-align: left;
+  font-size: 12px;
+}
+.plan-sectors .sector-log summary {
+  padding: 7px 0;
+  color: #a4d8ff;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.plan-sectors .sector-log summary:hover { text-decoration: underline; }
+.plan-sectors .sector-log .jr { max-height: min(320px, 45dvh); margin-bottom: 5px; }
+.plan-sectors .sector-log .jr ol { padding-inline: 9px; }
+.plan-sectors > small + small { margin-top: 6px; }

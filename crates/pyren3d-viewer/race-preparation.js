@@ -1,6 +1,6 @@
 import { defaultLamp, lampIn, lampModes, maxSpares, product, rainShell } from "./race-catalog.js";
 
-export const incidentHelp = "Réaliste utilise la fréquence de base des blessures. Aventure augmente uniquement le risque de chute et d’ampoule. La météo, la digestion et la frontale suivent les mêmes règles.";
+export const incidentHelp = "Réaliste utilise la fréquence de base des incidents. Aventure augmente le risque de chute, d’ampoule et de crampe. La météo, la digestion et la frontale suivent les mêmes règles.";
 
 const duration = seconds => {
   const minutes = Math.ceil(seconds / 60);
@@ -170,7 +170,7 @@ export function showPreview(node, preview) {
   }
   if (preview.solo) {
     const note = document.createElement("small");
-    note.textContent = "La simulation applique tes consignes automatiques, sans blessure ni intervention manuelle."
+    note.textContent = "La simulation applique tes consignes automatiques, sans blessure, crampe ou intervention manuelle."
       + (light?.spares && !light.auto ? " Le chrono suppose que tu ne changes pas les piles." : "");
     node.append(note);
   }
@@ -178,7 +178,7 @@ export function showPreview(node, preview) {
     const note = document.createElement("small");
     const profile = preview.personal ? "Ton profil vérifié" :
       preview.individual ? "Profil de référence avant inscription, puis ton profil vérifié" : "Profil commun";
-    note.textContent = profile + " · Consignes automatiques, sans blessure ni intervention manuelle."
+    note.textContent = profile + " · Simulation sans blessure, crampe ou intervention manuelle."
       + (preview.variable ? " Averse simulée dès la 17e minute environ, horaire réel variable." : "")
       + " Nuit de 20 h à 7 h, heure de Paris.";
     node.append(note);

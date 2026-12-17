@@ -1,5 +1,5 @@
 import { planComparison } from "./race-comparison.js";
-import { decisionReport, mountJournal, reportEvents, soloJournal } from "./race-journal.js";
+import { decisionReport, mountJournal, mountSectorJournals, reportEvents, soloJournal } from "./race-journal.js";
 
 // The Rust view owns the dialog and its axes. Reattach after an axis change.
 const root = document.getElementById("sortie-bilan");
@@ -134,11 +134,13 @@ function enhance(chart) {
       button.onclick = () => jump(event.at);
       plot.append(button);
     }
+    const action = { label: "Voir sur le profil", activate: e => jump(e.at) };
+    mountSectorJournals(root, entries, action);
     const journal = mountJournal(log, {
       categories: incidents ? ["me", "decisions", "actions", "race", "weather"] : ["me", "race", "weather"],
       initial: "mini",
-      actionFor: () => ({ label: "Voir sur le profil" }),
-      activate: e => jump(e.at),
+      actionFor: () => action,
+      activate: action.activate,
     });
     journal.update(entries);
   }

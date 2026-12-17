@@ -66,6 +66,10 @@ function injuryChoice(choice) {
   check(["slow", "steady", "rest"].includes(choice), "Réponse à la blessure inconnue.");
   return choice;
 }
+function crampChoice(choice) {
+  check(["slow", "walk", "rest", "continue"].includes(choice), "Réponse à la crampe inconnue.");
+  return choice;
+}
 function digestChoice(choice) {
   check(["slow", "hold", "rest", "continue"].includes(choice), "Réponse digestive inconnue.");
   return choice;
@@ -87,7 +91,7 @@ function lighting(p, enabled) {
     grams: lamp.masse_g + spares * product(lamp.spare).masse_g,
     spares,
     mode: range(p.lampMode ?? 1, 0, 2),
-    auto: flag(p.autoSwap ?? false),
+    auto: p.manualDecisions === true ? false : flag(p.autoSwap ?? false),
   };
 }
 function weatherPolicy(policy = {}, bag, shellDecisions) {
@@ -102,6 +106,17 @@ function weatherPolicy(policy = {}, bag, shellDecisions) {
     return { rain, gust, clearing };
   }
   return { rain, gust };
+}
+function applyPolicies(result, p, eventConfig) {
+  if (eventConfig?.crampDecisions)
+    result.crampPolicy = crampChoice(p.crampPolicy === undefined ? "slow" : p.crampPolicy);
+  if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
+  if (eventConfig?.injuryDecisions) {
+    result.injuryPolicy = injuryChoice(p.injuryPolicy === undefined ? "slow" : p.injuryPolicy);
+    if (eventConfig.injuryRules)
+      result.blisterPolicy = injuryChoice(p.blisterPolicy === undefined ? result.injuryPolicy : p.blisterPolicy);
+  }
+  if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result, eventConfig.shellDecisions);
 }
 function plan(p, { route = "aneto", eventConfig }) {
   check(p && typeof p === "object");
@@ -127,13 +142,8 @@ function plan(p, { route = "aneto", eventConfig }) {
     if (p[k] !== undefined) result[k] = flag(p[k]);
   const light = lighting(p, eventConfig?.lighting);
   if (light) result.light = light;
-  if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
-  if (eventConfig?.injuryDecisions) {
-    result.injuryPolicy = injuryChoice(p.injuryPolicy === undefined ? "slow" : p.injuryPolicy);
-    if (eventConfig.injuryRules)
-      result.blisterPolicy = injuryChoice(p.blisterPolicy === undefined ? result.injuryPolicy : p.blisterPolicy);
-  }
-  if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result, eventConfig.shellDecisions);
+  if (p.manualDecisions === true && eventConfig) result.manualDecisions = true;
+  else applyPolicies(result, p, eventConfig);
   if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
   check(!result.banana || course.banana, "Pas de banane à ce ravito.");
@@ -199,7 +209,13 @@ function register(room, body, key, verified) {
 }
 
 // Only the internal worker uses stock indices. The journal stores stable product IDs.
-function workerPlan(plan, ids) {
+function workerPlan(plan, ids, eventConfig) {
+  // The worker uses the presence of each policy to enable that family of
+  // incidents. In manual mode it never schedules the corresponding fallback.
+  if (plan.manualDecisions) {
+    plan = { ...plan };
+    applyPolicies(plan, {}, eventConfig);
+  }
   if (!plan.kit || !plan.timeline) return plan;
 
   const events = plan.timeline.events.map((e) =>
@@ -244,7 +260,10 @@ function worker() {
     simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, dark) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
-      const { course, rows } = raceProfile(route);
+      const { course, rows, sectors } = raceProfile(route);
+      const sectorEnds = plan.timeline
+        ? [...plan.timeline.efforts.slice(1).map(e => e.m), course.m]
+        : sectors.map(s => s.end);
       // One profile transfer per change of course, including worker restarts.
       const profile = loadedRoute === route ? undefined : rows;
       if (profile) loadedRoute = route;
@@ -254,7 +273,7 @@ function worker() {
           JSON.stringify({
             entry: {
               id,
-              plan: workerPlan(plan, ids),
+              plan: workerPlan(plan, ids, eventConfig),
               ability,
               evolving,
               eventConfig,
@@ -263,6 +282,7 @@ function worker() {
               weather,
               aid: course.aid,
               summit: course.summit,
+              sectorEnds,
             },
             profile,
             briefing,
@@ -386,13 +406,19 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     const draft = { ...strategy };
     // Keep the automatic weather and digestion policies, but never run a
     // private injury draw or use the real start time of a variable shower.
+    delete draft.crampPolicy;
     delete draft.injuryPolicy;
     delete draft.blisterPolicy;
     return simulate({
       id: "forecast", forecast: true, commands: [], plan: draft,
       route: room.route, evolving: room.evolving,
       weather: room.weather === "variable" ? "storm" : room.weather,
-      eventConfig: room.eventConfig && { mode: "realiste", seed: 0, bib: 0 },
+      eventConfig: room.eventConfig && {
+        mode: "realiste", seed: 0, bib: 0,
+        decisions: room.eventConfig.decisions,
+        weatherDecisions: room.eventConfig.weatherDecisions,
+        shellDecisions: room.eventConfig.shellDecisions,
+      },
       ability,
     }, 43200, room.dark);
   }
@@ -461,7 +487,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (eventMode !== "off")
         room.eventConfig = {
           mode: eventMode, seed: nextSeed(), decisions: true, lighting: true,
-          weatherDecisions: room.evolving, shellDecisions: room.evolving, injuryDecisions: true, injuryRules,
+          weatherDecisions: room.evolving, shellDecisions: room.evolving, injuryDecisions: true, injuryRules, crampDecisions: true,
         };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
@@ -564,13 +590,14 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           "Attends une seconde avant de réessayer.",
         );
         const response = body.action === "digestion" && room.eventConfig?.decisions;
+        const crampResponse = body.action === "cramp" && room.eventConfig?.crampDecisions;
         const injuryResponse = body.action === "injury" && room.eventConfig?.injuryDecisions;
         const weatherResponse = body.action === "weather" && room.eventConfig?.weatherDecisions;
         const lightAction = me.plan.light && ["lampMode", "swapBattery"].includes(body.action);
         const aidAction = ["refill", "cup", "banana", "rest"].includes(body.action);
         check(
           typeof body.action === "string" &&
-            (response || weatherResponse || injuryResponse || lightAction || aidAction ||
+            (response || crampResponse || weatherResponse || injuryResponse || lightAction || aidAction ||
               ["drink", "pace"].includes(body.action) ||
               Object.hasOwn(foods, body.action) ||
               Object.hasOwn(equipment, body.action)),
@@ -587,8 +614,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         else if (aidAction) value = range(body.value, 0, 1);
         check(!me.state, "Course terminée.");
         const command = { at: elapsed, action: body.action, value };
-        if (response || weatherResponse || injuryResponse)
+        if (response || crampResponse || weatherResponse || injuryResponse)
           command.episode = range(body.episode, 1, Number.MAX_SAFE_INTEGER);
+        if (crampResponse) command.crampChoice = crampChoice(body.choice);
         if (injuryResponse) command.injuryChoice = injuryChoice(body.choice);
         if (response) command.choice = digestChoice(body.choice);
         if (weatherResponse) {
@@ -665,6 +693,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       mode: room.mode,
       ...(room.eventConfig && { eventMode: room.eventConfig.mode, digestDecisions: !!room.eventConfig.decisions }),
       ...(room.eventConfig?.lighting ? { lighting: true } : {}),
+      ...(room.eventConfig?.crampDecisions ? { crampDecisions: true } : {}),
       ...(room.eventConfig?.injuryDecisions ? { injuryDecisions: true } : {}),
       ...(before && room.eventConfig?.injuryRules ? { injuryRules: room.eventConfig.injuryRules } : {}),
       ...(room.eventConfig?.shellDecisions ? { shellDecisions: true } : {}),

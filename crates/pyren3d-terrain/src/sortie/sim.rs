@@ -296,6 +296,11 @@ pub enum EventKind {
     /// US-35: rain or snow starts or stops, the frozen state appears, the
     /// horizon of the series is passed.
     Meteo(MeteoEvent),
+    Nap {
+        refuge: String,
+        slept_s: f64,
+        auto: bool,
+    },
     /// US-36 « Refuge · eau »: `units` containers filled at a refuge
     /// (stamped at the start of the stop).
     RefugeWater {
@@ -837,7 +842,14 @@ impl Sortie {
         }
         let hr = self.rt.engine.athlete.hr_rest;
         self.trace.initial = self.rt.control.intensity;
+        if let Some(route) = &self.route {
+            self.trace.solo_sectors(route.total_m());
+        }
         self.phase = Phase::Running;
+        let start = self.setup.start_unix_s;
+        self.rt.sleep = crate::physio::sleep::Sleep::starting_at(
+            start / 3600. + f64::from(crate::madrid_offset_hours(start * 1000.)),
+        );
         self.auto = autoplay;
         self.rt.paused = false;
         self.origin = Some(Sample {
@@ -1514,16 +1526,12 @@ impl Sortie {
                 },
             );
         }
-        let clipped = self
-            .solo_limit()
-            .filter(|(cap, ..)| self.rt.effort(boost).0.vo2r > f64::from(*cap) / 100.);
+        let clipped = self.apply_solo_limit(boost);
         let boost = boost && clipped.is_none();
-        if let Some((cap, ..)) = clipped {
-            self.rt.control.set_intensity(cap);
-        }
         let effort = self.rt.control.intensity;
         // The movement of this second.
         let mut refused: Option<Impact> = None;
+        let previous_d = self.cursor_d;
         let (pos, moved, speed) = match motion {
             Motion::Route => {
                 let route = self.route.as_ref().expect("route");
@@ -1540,7 +1548,9 @@ impl Sortie {
                 // Land on the upcoming route stop before resolving its actions.
                 if let Some(stop) = route.refuges.get(self.refuges.done) {
                     if stop.d > self.cursor_d
-                        && (self.water_low() || !self.refuges.articles.is_empty())
+                        && (self.water_low()
+                            || !self.refuges.articles.is_empty()
+                            || (stop.d <= d1 && self.auto_nap_s(total - stop.d) > 0.))
                     {
                         d1 = d1.min(stop.d);
                     }
@@ -1592,6 +1602,7 @@ impl Sortie {
         self.rt.control.intensity = requested;
         self.rt.mods.finish_drive = 0.;
         self.rt.mods.trail_rhythm = 0.;
+        self.rt.mods.evening_alertness = 0.;
         self.clock_s += 1;
         self.trace.record(&self.rt, frame.readout.hr, moving, moved);
         self.last_readout = Some(frame.readout);
@@ -1657,7 +1668,7 @@ impl Sortie {
             let on_route = matches!(motion, Motion::Route);
             self.gear_step(i, refused, moved, on_route, values.as_ref(), &mut out);
         }
-        if self.auto {
+        if self.auto && !self.rt.sleep.sleeping() {
             self.policies(raining, &mut out);
         }
         // The route: water points passed, steep ground, the end.
@@ -1674,6 +1685,8 @@ impl Sortie {
                 .copied()
                 .collect();
             let end = self.cursor_d >= route.total_m() - 1e-9;
+            self.trace
+                .passage(previous_d, self.cursor_d, self.clock_s, end);
             let partial = route.partial.is_some();
             if steep && !self.watch.steep {
                 self.alert(
@@ -1776,6 +1789,7 @@ impl Sortie {
                 metres: moved,
                 slope,
                 legs: self.rt.fatigue.legs,
+                endurance: self.rt.profile.as_ref().map(|p| p.aptitudes.endurance),
                 effort,
                 rain: raining,
                 unlit: self.unlit,
@@ -2182,6 +2196,9 @@ impl Sortie {
     /// watch and the arrival start again; the run's clock, samples and
     /// physiology go on (no teleport: the route starts at the runner).
     pub fn follow_route(&mut self, route: Option<RouteProfile>) {
+        if self.started() {
+            self.trace.set_sector_ends(Vec::new());
+        }
         self.route = route;
         self.cursor_d = 0.0;
         self.watch.water_done = 0;
@@ -2238,6 +2255,9 @@ impl Sortie {
 
     /// One manual serving from a specific flask, including a partial last sip.
     pub fn drink_unit(&mut self, index: usize) -> Result<f64, &'static str> {
+        if self.rt.sleep.sleeping() {
+            return Err(crate::ravitaillement::ERR_BUSY);
+        }
         if self.phase != Phase::Running || self.rt.paused {
             return Err(crate::physio::hydratation::ERR_PAUSED);
         }

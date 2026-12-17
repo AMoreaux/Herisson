@@ -9,6 +9,22 @@ const choices = {
   continue: ["Garder le plan", "Effort et ravitaillement inchangés."],
 };
 
+const crampChoices = {
+  slow: ["Ralentir pendant 4 min", "Effort limité à 45 %."],
+  walk: ["Marcher pendant 1 min 30 s", "Marche uniquement. Le risque de récidive diminue."],
+  rest: ["S’arrêter 1 min", "Le chrono continue. Le risque de récidive est le plus faible."],
+  continue: ["Continuer pendant 6 min", "Effort limité à 65 %. Le risque de récidive est le plus élevé."],
+};
+
+export function crampPolicyMarkup() {
+  return `<label>Crampe musculaire<select name="cramp">${Object.entries(crampChoices)
+    .map(([key, [label]]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
+    <p>Après une crampe, continuer augmente le risque de récidive. Marcher ou s’arrêter le réduit.</p>`;
+}
+
+export const crampTitle = detail => detail.relapse ? "Récidive de crampe" : "Crampe musculaire";
+export const crampSummary = detail => decisionSummary(detail, crampChoices);
+
 const legacyInjury = {
   slow: { cap: 45, seconds: 480 },
   steady: { cap: 60, seconds: 1500 },
@@ -27,21 +43,6 @@ function injuryChoices(options = legacyInjury, kind) {
   };
 }
 
-export function injuryPolicyMarkup(policy = "slow", rules, blisterPolicy = policy) {
-  function select(title, name, selected, options) {
-    return `<label>${title}<select name="${name}">${Object.entries(injuryChoices(options))
-      .map(([key, [label]]) => `<option value="${key}" ${key === selected ? "selected" : ""}>${label}</option>`)
-      .join("")}</select></label>`;
-  }
-  const fields = rules
-    ? select("En cas de chute légère", "injuryPolicy", policy, rules.fall)
-      + select("En cas d’ampoule", "blisterPolicy", blisterPolicy, rules.blister)
-    : select("En cas de blessure légère", "injuryPolicy", policy);
-  return `<fieldset><legend>Blessures</legend>${fields}
-    <p>Ton effort reste plafonné à 60 % en attendant ta réponse. Sans réponse sous 2 min, la consigne s’applique même hors connexion.</p>
-    ${rules ? "<p>En descente raide, réduire ton effort diminue le risque de chute.</p>" : ""}</fieldset>`;
-}
-
 export const injuryTitle = (event) => event.kind === "fall" ? "Chute légère" : "Ampoule au pied";
 export const injurySummary = (detail) => decisionSummary(detail, injuryChoices(detail.options));
 
@@ -49,13 +50,6 @@ export function injuryRecap(events = []) {
   const event = events.find(e => e.injury);
   if (!event) return "";
   return `<h3>Ta blessure en course</h3><p><b>${distance(event.start.m)} · ${injuryTitle(event)}</b><br>${injurySummary(event.injury)}</p>`;
-}
-
-export function policyMarkup(policy = "slow") {
-  return `<label>En cas de nausées<select name="digestPolicy">${Object.entries(choices)
-    .map(([key, [title]]) => `<option value="${key}" ${key === policy ? "selected" : ""}>${title}</option>`)
-    .join("")}</select></label>
-    <p>Tu auras 2 min pour réagir. Sans réponse, ton coureur suivra cette consigne, même hors connexion.</p>`;
 }
 
 const distance = (m) => (m / 1000).toFixed(2).replace(".", ",") + " km";
@@ -78,7 +72,7 @@ function prompt(event, action, header, list, jacket = false) {
   const detail = event[action];
   return `<section class="tv-incident" data-decision="${event.id}" tabindex="-1" aria-label="Décision de course">
     <div>${header}</div>
-    <p>Choix automatique dans <b data-deadline="${detail.deadline}" role="timer" aria-live="off"></b><br>${list[detail.fallback][0]}</p>
+    ${detail.deadline == null ? "" : `<p>Choix automatique dans <b data-deadline="${detail.deadline}" role="timer" aria-live="off"></b><br>${list[detail.fallback][0]}</p>`}
     <div class="tv-responses">${Object.entries(list)
       .filter(([key]) => key !== "jacket" || jacket)
       .map(([key, [label, info]]) =>
@@ -106,12 +100,28 @@ function injuryMarkup(events, paceCap = 60) {
   return prompt(event, "injury", header + `<br>Effort limité à ${Number(paceCap)} % en attendant ton choix.`, injuryChoices(event.injury.options, event.kind));
 }
 
+function crampMarkup(events, paceCap = 55) {
+  const event = events.find(e => e.cramp && !e.end);
+  if (!event) return "";
+  const { cramp } = event;
+  const header = `<strong>${crampTitle(cramp)}</strong> · depuis ${distance(event.start.m)}`;
+  if (cramp.decision) return `<div class="tv-incident">${header}<p>${crampSummary(cramp)}<br>
+    Temps restant · <b data-recovery="${cramp.decision.until}" role="timer" aria-live="off"></b></p></div>`;
+  const options = cramp.relapse ? {
+    ...crampChoices,
+    walk: [crampChoices.walk[0], "Marche uniquement."],
+    rest: [crampChoices.rest[0], "Le chrono continue."],
+    continue: [crampChoices.continue[0], "Effort limité à 65 %."],
+  } : crampChoices;
+  return prompt(event, "cramp", header + `<br>Effort limité à ${Number(paceCap)} % en attendant ton choix.`, options);
+}
+
 export function decisionMarkup(events = [], { jacket, wearing, paceCap } = {}) {
   const weather = events.filter((e) => e.weather && !e.weather.decision && !e.end).map((e) => {
     const header = `<strong>${weatherTitle(e)}</strong> · depuis ${distance(e.start.m)}`;
     return prompt(e, "weather", header, weatherChoices(e), jacket && !wearing);
   }).join("");
-  return injuryMarkup(events, paceCap) + weather + digestiveMarkup(events);
+  return crampMarkup(events, paceCap) + injuryMarkup(events, paceCap) + weather + digestiveMarkup(events);
 }
 
 export function remaining(deadline, elapsed) {

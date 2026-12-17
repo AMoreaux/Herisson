@@ -2546,12 +2546,11 @@ impl App {
                     free.blocked = None;
                     0.0
                 } else {
+                    let target = physio.run.rt.control;
+                    let clipped = physio.run.apply_solo_limit(boost);
                     let rt = &physio.run.rt;
-                    let (mut effort, _, _) = rt.effort(boost);
-                    if let Some((cap, ..)) = physio.run.solo_limit() {
-                        effort.vo2r = effort.vo2r.min(f64::from(cap) / 100.);
-                    }
-                    free_step_with(
+                    let (effort, _, _) = rt.effort(boost && clipped.is_none());
+                    let distance = free_step_with(
                         &mut free,
                         keys,
                         course,
@@ -2572,7 +2571,9 @@ impl App {
                                 v
                             }
                         },
-                    )
+                    );
+                    physio.run.rt.control = target;
+                    distance
                 };
                 // US-34: the step into a point whose gear is missing is
                 // refused (after the US-22 50° rule, which stays first);

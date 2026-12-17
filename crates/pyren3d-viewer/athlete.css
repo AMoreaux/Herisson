@@ -1,11 +1,14 @@
 #home.hm-athlete {
-  --portrait: url("assets/athlete-cretes.webp");
+  --portrait: none;
   --line: 1px solid #d7eaff30;
   --ink: #edf5fc;
   --ink-dim: #bacee0;
   background: #071727;
   scroll-padding-bottom: calc(var(--nav-clearance, 0px) + 92px);
 }
+/* Skip the login landscape and wait for the account's actual portrait. */
+#home.hm-access.checking-athlete::before { background: none; }
+#home.hm-athlete:has(.runner-edit) { --portrait: url("assets/athlete-cretes.webp"); }
 #home.hm-athlete.summit { --portrait: url("assets/athlete-sommet.webp"); }
 #home.hm-athlete::before {
   position: absolute;

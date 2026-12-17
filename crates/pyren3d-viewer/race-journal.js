@@ -1,6 +1,6 @@
 import { lampModes } from "./race-catalog.js";
 import { weatherSummary, weatherTitle } from "./race-weather.js";
-import { decisionSummary, injurySummary, injuryTitle } from "./race-decisions.js";
+import { crampSummary, crampTitle, decisionSummary, injurySummary, injuryTitle } from "./race-decisions.js";
 
 // The race snapshot (including after a reconnect) is authoritative.
 // Never reconstruct passes or private actions by comparing two polls.
@@ -40,6 +40,8 @@ function publicMoment(e, name, mine) {
   return {
     tags,
     text: title[e.kind],
+    publicOnly: !involved,
+    checkpoint: e.kind === "summit",
     follow: involved && own && e.kind === "pass" ? e.other : e.bib,
     tone: involved && e.kind === "out" ? "critical" : involved ? "personal" : "race",
   };
@@ -93,7 +95,9 @@ function privateMoment(e, name) {
     const where = { aid: "Au ravito", summit: "Au point haut", finish: "À l’arrivée" }[e.checkpoint];
     const delta =
       e.gapS === 0 ? "À égalité avec " : gap(Math.abs(e.gapS)) + (e.gapS > 0 ? " derrière " : " devant ");
-    return { tags, text: delta + name(e.other), detail: where, follow: e.other, tone: "rivals" };
+    // When ahead, the journal only learns the gap once the rival arrives.
+    return { tags, text: delta + name(e.other), detail: where, follow: e.other, tone: "rivals",
+      checkpoint: e.gapS >= 0 };
   }
 }
 
@@ -105,7 +109,14 @@ function episodes(event, active) {
   const id = "episode-" + event.id;
   const out = [];
   const add = (point, suffix, text, props) => {
-    if (point) out.push({ id: id + suffix, at: point.at, m: point.m, tags: ["me"], text, ...props });
+    if (!point) return;
+    const entry = { id: id + suffix, at: point.at, m: point.m, tags: ["me"], text, ...props };
+    if (suffix === "-start" && event.end?.at > point.at) {
+      entry.until = event.end.at;
+      entry.episodeLabel = event.headlamp ? "Alerte frontale" : event.digestion ? "Trouble digestif" :
+        event.cramp ? crampTitle(event.cramp) : event.injury ? injuryTitle(event) : weatherTitle(event);
+    }
+    out.push(entry);
   };
   if (event.headlamp) {
     const h = event.headlamp;
@@ -128,11 +139,11 @@ function episodes(event, active) {
     if (event.weather?.decision) add(event.weather.decision, "-choice", weatherSummary(event), props);
     if (!clearing) add(event.end, "-end", event.truncated ? "Exposition jusqu’à la fin de course" : gust ? "Fin des fortes rafales" : "Fin de l’exposition aux précipitations", props);
   }
-  const d = event.digestion ?? event.injury;
+  const d = event.cramp ?? event.digestion ?? event.injury;
   if (d) {
     const pending = active && !event.end && !d.decision;
     const later = d.vomit?.at > event.start.at;
-    const title = event.injury ? injuryTitle(event) : d.vomited && !later ? "Vomissement" : "Nausées";
+    const title = event.cramp ? crampTitle(d) : event.injury ? injuryTitle(event) : d.vomited && !later ? "Vomissement" : "Nausées";
     if (later) add(d.vomit, "-vomit", "Vomissement", { tone: "warning" });
     add(event.start, "-start", title, {
       tone: pending ? "decision" : "warning",
@@ -140,9 +151,9 @@ function episodes(event, active) {
       episode: event.id,
     });
     if (d.decision) {
-      add(d.decision, "-choice", event.injury ? injurySummary(d) : decisionSummary(d), { tone: "personal" });
+      add(d.decision, "-choice", event.cramp ? crampSummary(d) : event.injury ? injurySummary(d) : decisionSummary(d), { tone: "personal" });
     }
-    const end = event.injury ? "Fin de l’épisode de blessure" : "Fin de l’épisode digestif";
+    const end = event.cramp ? "Fin de la crampe" : event.injury ? "Fin de l’épisode de blessure" : "Fin de l’épisode digestif";
     add(event.end, "-end", event.truncated ? title + " · épisode en cours à l’arrivée ou à l’arrêt" : end, { tone: "personal" });
   }
   return out.map(e => ({ ...e, tags: [...e.tags, "decisions"] }));
@@ -180,8 +191,8 @@ function duration(seconds) {
 }
 
 function reportRow(event, effect) {
-  const { injury, digestion, weather, headlamp, start } = event;
-  const decision = (injury ?? digestion ?? weather)?.decision;
+  const { cramp, injury, digestion, weather, headlamp, start } = event;
+  const decision = (cramp ?? injury ?? digestion ?? weather)?.decision;
   const facts = [];
   let title, summary;
   if (headlamp) {
@@ -192,6 +203,9 @@ function reportRow(event, effect) {
       summary = headlamp.emptyAt != null ? summary + " · " + swap : swap + " avant la panne";
       facts.push(swapComplete(event) ? "Rechange installé" : "Remplacement interrompu");
     }
+  } else if (cramp) {
+    title = crampTitle(cramp);
+    summary = crampSummary(cramp);
   } else if (injury) {
     title = injuryTitle(event);
     summary = injurySummary(injury);
@@ -211,7 +225,7 @@ function reportRow(event, effect) {
   if (effect?.stoppedS) facts.push(duration(effect.stoppedS) + " d’arrêt");
   else if (decision?.choice === "jacket" || decision?.choice === "remove") facts.push("Aucun arrêt supplémentaire");
   if (effect?.cappedS) facts.push(duration(effect.cappedS) + " d’effort limité");
-  else if (["slow", "steady"].includes(decision?.choice)) facts.push("Aucune réduction supplémentaire");
+  else if (["slow", "steady", "walk"].includes(decision?.choice) || (cramp && decision?.choice === "continue")) facts.push("Aucune réduction supplémentaire");
   if (event.truncated && !headlamp) facts.push("Épisode actif en fin de course");
   return `<li><small>${stamp(start.at)} · ${distance(start.m)}</small>
     <b>${escape(title)}</b>${escape(summary)}
@@ -222,9 +236,9 @@ function reportRow(event, effect) {
 export function decisionReport(state) {
   if (!state?.impact) return "";
   const { stoppedS, cappedS, unlitS, episodes } = state.impact;
-  const events = (state.raceEvents ?? []).filter(e => e.injury || e.weather || e.digestion || e.headlamp);
+  const events = (state.raceEvents ?? []).filter(e => e.cramp || e.injury || e.weather || e.digestion || e.headlamp);
   const responses = events.map(e => e.headlamp?.swapAt != null ? e.headlamp :
-    (e.injury ?? e.weather ?? e.digestion)?.decision).filter(Boolean);
+    (e.cramp ?? e.injury ?? e.weather ?? e.digestion)?.decision).filter(Boolean);
   const automatic = responses.filter(d => d.automatic).length;
   const manual = responses.length - automatic;
   const stops = Object.values(episodes).reduce((sum, e) => sum + e.stoppedS, 0);
@@ -384,6 +398,29 @@ export function soloJournal(events, incidents, active = false) {
   return [...moments, ...native].sort((a,b) => b.at - a.at);
 }
 
+const isAlert = e => e.tone === "critical" || e.tone === "warning";
+
+// Only personal moments belong in a runner's comparison. Journal clocks
+// include stops and still work when a stored event has no distance.
+export function sectorJournals(ends, entries) {
+  const personal = entries
+    .filter(e => !e.publicOnly && Number.isSafeInteger(e.at) && e.at >= 0 && e.at <= ends.at(-1))
+    // Display warnings before automatic responses in the same simulated second.
+    .sort((a, b) => a.at - b.at || Number(isAlert(b)) - Number(isAlert(a)));
+  const logs = ends.map(() => ({ events: [], ongoing: [] }));
+  for (const e of personal) {
+    // At a split, the summit closes the climb. Commands take effect on
+    // the next leg. The finish includes events recorded on the line.
+    const index = ends.findIndex((end, i) => e.at < end ||
+      (e.at === end && (e.checkpoint || i === ends.length - 1)));
+    logs[index].events.push(e);
+    for (let i = index + 1; i < ends.length && ends[i - 1] < e.until; i++) {
+      if (ends[i] > ends[i - 1]) logs[i].ongoing.push(e);
+    }
+  }
+  return logs;
+}
+
 // Events arrive newest first. Suppress an earlier suggestion once the
 // runner has acted, including while a drink is still being absorbed.
 export function recentAlerts(entries) {
@@ -461,6 +498,61 @@ export function entryMarkup(entry, action, full) {
     <span class="jr-text">${escape(text)}</span>
     ${info ? `<span class="jr-detail">${escape(info)}</span>` : ""}
     ${action ? `<button type="button" class="jr-action" data-entry="${escape(entry.id)}">${escape(action.label)}</button>` : ""}</div></li>`;
+}
+
+// The comparison table exists only for complete, matching sector lists.
+// Render the full journal entries lazily, as a long run can contain hundreds.
+export function mountSectorJournals(root, entries, action) {
+  const rows = [...root.querySelectorAll(".plan-sectors tr[data-passage-s]")];
+  if (!rows.length) return;
+  const logs = sectorJournals(rows.map(row => Number(row.dataset.passageS)), entries);
+  if (!logs.some(log => log.events.length)) return;
+
+  rows.forEach((row, i) => {
+    const { events, ongoing } = logs[i];
+    const line = document.createElement("tr");
+    line.className = "sector-log";
+    const cell = line.insertCell();
+    cell.colSpan = 4;
+    row.after(line);
+    if (ongoing.length) {
+      const note = document.createElement("small");
+      note.textContent = ongoing.map(e => e.episodeLabel + " depuis " + stamp(e.at)).join(" · ");
+      cell.append(note);
+    }
+    if (!events.length) {
+      if (!ongoing.length) cell.textContent = "Aucun événement enregistré";
+      return;
+    }
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    const count = events.length + (events.length === 1 ? " événement" : " événements");
+    summary.textContent = "Journal · " + count;
+    const highlight = events.find(e => e.episodeLabel) ?? events.find(isAlert) ??
+      events.find(e => e.tags.includes("decisions"));
+    if (highlight) summary.textContent += " · " + highlight.text;
+    summary.setAttribute("aria-label", row.cells[0].textContent + " · " + summary.textContent);
+    details.append(summary);
+    cell.append(details);
+    details.addEventListener("toggle", () => {
+      if (!details.open || details.querySelector(".jr")) return;
+      const log = document.createElement("div");
+      log.className = "jr";
+      log.dataset.size = "full";
+      log.innerHTML = `<ol tabindex="0" aria-label="Journal du secteur ${i + 1}">${events
+        .map(e => entryMarkup(e, action, true)).join("")}</ol>`;
+      if (action) log.addEventListener("click", event => {
+        const button = event.target.closest("button[data-entry]");
+        if (!button) return;
+        const entry = events.find(e => e.id === button.dataset.entry);
+        if (entry) action.activate(entry);
+      });
+      details.append(log);
+    });
+  });
+  const note = document.createElement("small");
+  note.textContent = "Les événements du secteur ne suffisent pas à expliquer l’écart de temps.";
+  rows[0].closest(".plan-sectors").append(note);
 }
 
 // One instance per race, rebuilt from the authoritative history. No timers,

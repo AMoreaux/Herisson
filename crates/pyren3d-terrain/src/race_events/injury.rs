@@ -8,6 +8,7 @@ pub struct Exposure {
     pub metres: f64,
     pub slope: f64,
     pub legs: f64,
+    pub endurance: Option<u8>,
     pub effort: Option<u8>,
     pub rain: bool,
     pub unlit: bool,
@@ -102,8 +103,8 @@ pub struct Decision {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Injury {
-    deadline: u32,
-    fallback: InjuryChoice,
+    #[serde(flatten)]
+    response: super::Response<InjuryChoice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     options: Option<Options>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -173,8 +174,8 @@ impl Engine {
                 if now.at >= decision.until {
                     event.end = Some(now);
                 }
-            } else if now.at >= detail.deadline {
-                return detail.apply(now.at, detail.fallback, true);
+            } else if let Some(choice) = detail.response.due(now.at) {
+                return detail.apply(now.at, choice, true);
             }
         } else if let Some(kind) = self.draw_injury(now, step) {
             let (fallback, options) = match kind {
@@ -184,8 +185,7 @@ impl Engine {
             };
             self.observe(now, kind, true, 0);
             self.journal.last_mut().unwrap().injury = Some(Injury {
-                deadline: now.at + 120,
-                fallback,
+                response: super::Response::new(now, fallback, self.manual_decisions),
                 options,
                 decision: None,
             });
@@ -204,7 +204,7 @@ impl Engine {
             .iter_mut()
             .find(|e| e.id == id && e.start.at <= at && e.end.is_none())
             .and_then(|e| e.injury.as_mut())
-            .filter(|d| d.decision.is_none() && at < d.deadline)
+            .filter(|d| d.decision.is_none() && d.response.due(at).is_none())
             .ok_or("Décision de blessure expirée ou déjà prise.")?;
         Ok(detail.apply(at, choice, false))
     }
