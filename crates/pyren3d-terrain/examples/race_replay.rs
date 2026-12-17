@@ -208,8 +208,7 @@ fn replay(
             };
             let control = r.control;
             if plan.is_some() {
-                r.control.intensity =
-                    r.paced_intensity(end as f64 / 100., start as f64 / 100. + x, slope);
+                r.pace_step(end as f64 / 100., start as f64 / 100. + x, slope);
             }
             let speed = r.speed(r.effort(false).0, at);
             let dt = if at.moving {

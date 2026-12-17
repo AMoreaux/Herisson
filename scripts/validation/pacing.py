@@ -1,6 +1,7 @@
 """Offline long-run pacing and station checks. Keep runner results out of the replay."""
 from statistics import mean, median
 
+import durability
 from equipment import EDITIONS, execute
 from replays import inputs, long_errors, require
 
@@ -101,10 +102,10 @@ def replay(root, read):
     for key in EDITIONS:
         major = [2, 5, 7, 9] if key == "hr26" else []
         request["plans"][key] = dict(major=major, endurance=50)
-    for score in [30, 70]:
-        tag = f"hr26/{score}"
-        request["days"][tag] = request["days"]["hr26"]
-        request["plans"][tag] = dict(request["plans"]["hr26"], endurance=score)
+        for score in [30, 70]:
+            tag = f"{key}/{score}"
+            request["days"][tag] = request["days"][key]
+            request["plans"][tag] = dict(major=major, endurance=score)
     results = execute(root, "race_replay", request)
     failures = []
     lines = ["", "## Allure et arrêts prévus", "",
@@ -130,7 +131,10 @@ def replay(root, read):
         lines.append(f"\nContrôle Western States 2021, 2025 et 2026, {metric} {before:.2f} → {after:.2f} %.")
         if i < 2 and after >= before:
             failures.append(f"Allure de contrôle, {metric}")
-    for extra, issues in (station_check(root, stations), spread_check(stations, results)):
+    observations = dict(read("durability.json"), hr26=stations["2026"]["durability"])
+    paired = durability.report(data, held, observations, read("durability_before.json"),
+                               results, errors, moving_clock)
+    for extra, issues in (station_check(root, stations), spread_check(stations, results), paired):
         lines.extend(extra)
         failures.extend(issues)
     return "\n".join(lines), failures

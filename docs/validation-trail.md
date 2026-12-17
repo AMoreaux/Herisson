@@ -657,3 +657,81 @@ versionnés. Les entrées et sorties sont à la minute près.
    Les scores individuels sont inconnus et les différences observées
    comprennent aussi le terrain, la météo, la stratégie et les incidents.
    Les abandons ne sont pas représentés.
+
+### Variabilité entre coureurs et gestion du dernier tiers
+
+Le modèle distingue le coût durable du freinage de la capacité à relancer.
+Les [résultats sur quatre parcours d’ultra](https://pubmed.ncbi.nlm.nih.gov/36412765/)
+motivent une attention particulière aux descentes tardives. Une
+[étude de terrain en montagne](https://pubmed.ncbi.nlm.nih.gov/26691599/)
+rapporte une reprise de vitesse dans les 10 derniers pour cent. Cette
+réponse varie selon le terrain et les personnes. Les fonctions suivantes
+sont des choix de simulation. Leurs coefficients ne proviennent pas
+directement de ces publications.
+
+**Foulée individuelle.** On note h les heures en mouvement, E la charge
+excentrique équivalente en mètres (freinage et durée sous charge), M la
+fatigue métabolique et b l’endurance centrée entre −1 et +1. Soit S la
+saturation dans [0, 1]. Après six heures en mouvement, le terme individuel
+ajouté avant la saturation de la foulée est donné par
+
+```text
+B = S((E/h − 200) / 120)²
+D = M × S((h − 24) / 12)
+R = 0,095 × S((h − 6) / 10) × S((E − 2400) / 4000)
+    × (B + (1 − B) × D / 2) × tanh(2b)
+```
+
+Le terme est nul pour un profil neutre, même en fin d’ultra. Le calcul
+dépend de la charge effectivement accumulée. Les bâtons, la technique,
+la vitesse, la masse portée et les apports peuvent donc influer sur sa
+valeur. Comme pour la redistribution sur vingt heures, le coefficient
+générique est réduit par 1 − |late| / 0,10. La correction personnelle
+`late` provient désormais directement du coureur. Les modificateurs
+reconstruits à chaque seconde pouvaient auparavant masquer ce réglage.
+
+**Pilotage automatique.** De 55 à 75 % du parcours, la retenue en descente
+augmente progressivement, selon la pente, E et la fatigue périphérique.
+Elle s'atténue pendant les 10 derniers pour cent. Sur les 5 derniers pour
+cent, au maximum 5 km, la disponibilité de la réserve d’effort et le confort
+thermique et digestif modulent la relance. Au maximum, la composante centrale
+du coût de foulée baisse de 75 % et le coût mental de 70 % pendant le pas.
+Les indices de fatigue ne sont pas effacés. Les plafonds de glycogène,
+d’hydratation et de vitesse technique s’appliquent toujours. La relance
+automatique ne modifie ni une consigne manuelle ni une consigne de compétition.
+
+**Validation appariée.** La référence `durability_before.json` est le
+rejeu à 851c1a7 des cinq éditions aux scores 30, 50 et 70 pour chacun des
+trois profils aérobies, soit 45 simulations. Le protocole est identique
+après modification. Les pointages individuels des
+[Western States](https://www.wser.org/year-by-year/) sont agrégés par
+`python3 -B scripts/validation/durability_data.py` en reprenant les mêmes
+exclusions et les mêmes groupes que précédemment. Pour chaque arrivant,
+on divise la durée de Peachstone à l’arrivée par celle du départ à Duncan
+Canyon. La Hardrock utilise Burrows et Telluride, hors arrêts. L’absence
+de Ford’s Bar en 2021 ne change aucune des deux bornes.
+
+Pour chaque groupe, la largeur réelle est 100 × (Q3 − Q1) / médiane de
+ces ratios individuels. La largeur simulée vaut 100 × (ratio à 30 − ratio
+à 70) / ratio à 50. On prend la valeur absolue de la différence **avant**
+la moyenne des trois groupes. Un écart réduit indique une variabilité plus
+proche de celle observée. Les aptitudes 30 et 70 sont des scénarios de
+sensibilité, sans correspondance démontrée avec les quartiles des athlètes.
+Les erreurs de temps utilisent le profil neutre et les médianes de groupe.
+
+| Édition | Arrivants | Écart de dispersion (points) | Erreur des tronçons du dernier tiers | Erreur à l’arrivée |
+|---|---:|---:|---:|---:|
+| Western States 2024, réglage | 249 | 5,91 → 2,32 | 12,06 → 11,75 % | 5,61 → 5,60 % |
+| Hardrock 2026, réglage | 115 | 8,50 → 6,06 | 4,76 → 4,74 % | 1,93 → 1,92 % |
+| Western States 2021 | 159 | 9,40 → 5,82 | 9,60 → 9,28 % | 4,76 → 4,75 % |
+| Western States 2025 | 228 | 6,28 → 3,84 | 12,84 → 12,48 % | 7,10 → 7,05 % |
+| Western States 2026 | 268 | 7,04 → 2,29 | 12,30 → 11,93 % | 7,89 → 7,84 % |
+
+GitHub exige une baisse moyenne de l’écart de dispersion et de l’erreur
+sur les tronçons du dernier tiers des éditions de contrôle 2021, 2025 et
+2026, équipondérées. La garde de 0,50 point sur les temps reste active
+pour chaque édition. Les trois contrôles partagent un même parcours, déjà
+utilisé pour des versions antérieures du moteur. À la Hardrock, la largeur
+simulée reste de 8,67 % contre 14,72 % observés. On ne peut pas attribuer
+toute la dispersion réelle à la résistance à la fatigue, ni en déduire
+qu’un chrono personnel progressera dans les mêmes proportions.

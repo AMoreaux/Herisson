@@ -5,7 +5,6 @@ import re
 import subprocess
 import sys
 
-import race_data
 import replays
 import western
 
@@ -20,8 +19,7 @@ def finishers(year):
     return header, [r for r in records if 0 < western.seconds(r.get("B")) < 108000]
 
 
-def build(cache, previous_binary):
-    data = json.loads((HERE / "races.json").read_text())
+def cohort_2021(*, include_spread=False):
     seen = set()
     for year in range(2022, 2027):
         _, finish = finishers(year)
@@ -42,8 +40,15 @@ def build(cache, previous_binary):
                 if western.seconds(match[2]) < western.seconds(match[1]):
                     raise ValueError("Negative stop")
                 row[col] = match[1]
-    holdout = western.aggregate(2021, seen, records, columns)
+    holdout = western.aggregate(2021, seen, records, columns, include_spread=include_spread)
     holdout["indices"] = indices
+    return holdout
+
+
+def build(cache, previous_binary):
+    import race_data
+    data = json.loads((HERE / "races.json").read_text())
+    holdout = cohort_2021()
     cache.mkdir(exist_ok=True, parents=True)
     race_data.DATES["ws21"] = "2021-06-26"
     holdout["weather"] = race_data.weather(cache, "ws21", data["courses"]["ws"]["grid"])

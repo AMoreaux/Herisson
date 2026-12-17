@@ -11,8 +11,6 @@ import unicodedata
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-import numpy as np
-from PIL import Image
 
 SOURCES = {}
 ROOT = "https://www.wser.org/wp-content/uploads/"
@@ -31,6 +29,8 @@ def fetch(url):
 
 
 def route():
+    import numpy as np
+    from PIL import Image
     root = ET.fromstring(fetch(ROOT + "gpx/WSER2024.gpx"))
     def coords(x):
         return float(x.get("lon")), float(x.get("lat"))
@@ -126,15 +126,15 @@ def pikes_peak(seen):
     return dict(n=len(ratios), ratio=round(median(ratios), 5))
 
 
-def sample(year, seen):
+def sample(year, seen, *, include_spread=False):
     records = rows(year)
     header = next(row for row in records if row.get("BC") == "Finish")
     if [header[c] for c in COLUMNS] != STATIONS:
         raise ValueError(f"Different station layout in {year}")
-    return aggregate(year, seen, records, COLUMNS)
+    return aggregate(year, seen, records, COLUMNS, include_spread=include_spread)
 
 
-def aggregate(year, seen, records, columns):
+def aggregate(year, seen, records, columns, *, include_spread=False):
     # The pace groups use the third checkpoint. The late split starts
     # at Foresthill (index 10), also present in the 2021 workbook.
     groups = [[], [], []]
@@ -158,6 +158,11 @@ def aggregate(year, seen, records, columns):
         if len(group) < 10:
             raise ValueError("Insufficient sample")
         splits = [[b-a for a,b in zip([0]+r,r)] for r in group]
+        if include_spread:
+            from statistics import quantiles
+            ratios = [(r[-1] - r[11]) / r[2] for r in group]
+            return dict(n=len(group), quartiles=[round(x, 5) for x in
+                         quantiles(ratios, n=4, method="inclusive")])
         return dict(n=len(group), elapsed=[round(median(v)) for v in zip(*group)],
                     splits=[round(median(v)) for v in zip(*splits)],
                     last=round(median(r[-1]-r[10] for r in group)))
