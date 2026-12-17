@@ -7,8 +7,8 @@ export const issuers = new Set([
 ]);
 const readTools = new Set([
   "queryUserInfo",
-  "queryFitnessAssessmentOverview",
-  "queryRestingHeartRate",
+  "queryEvoLab",
+  "queryDailyHealthData",
   "querySportRecords",
   "queryActivityLapData",
   "downloadActivityFitFiles",
@@ -198,9 +198,18 @@ export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
   const age = Number(String(user).match(/\bAge:\s*(\d+)\b/i)?.[1]);
   const vo2 = Number(String(fitness).match(/VO[2₂]max:\s*(\d+(?:\.\d+)?)/i)?.[1]);
   const pace = String(fitness).match(/Threshold Pace:\s*(\d{1,2}):([0-5]\d)\s*\/km/i);
+  // The daily summary also contains min/avg/max HR. Only Test RHR is
+  // a resting measurement. Keep the dated legacy format for older responses.
   const readings = new Map();
-  for (const [, day, v] of String(rest).matchAll(/^(\d{4}-\d\d-\d\d):\s*(\d+)\s*bpm/gim))
-    if (between(+v, 30, 110)) readings.set(day, +v);
+  let day;
+  for (const line of String(rest).split(/\r?\n/)) {
+    const header = line.match(/^--- (\d{8}) ---$/);
+    if (header) day = header[1];
+    const legacy = line.match(/^(\d{4}-\d\d-\d\d):\s*(\d+)\s*bpm$/i);
+    const date = legacy ? legacy[1].replaceAll("-", "") : day;
+    const value = Number(legacy?.[2] ?? line.match(/^Test RHR:\s*(\d+)\s*bpm$/i)?.[1]);
+    if (date && between(value, 30, 110)) readings.set(date, value);
+  }
   if (between(mass, 30, 200)) add("mass", "Poids", mass, "kg", "Profil COROS");
   if (between(age, 10, 100)) add("age", "Âge", age, "ans", "Profil COROS");
   if (between(vo2, 20, 90)) add("vo2max", "VO₂max", vo2, "ml/kg/min", "Estimation COROS");
@@ -293,8 +302,8 @@ export async function collect(read, signal, status, now = new Date()) {
   }
   const [user, fitness, rest, sports] = await Promise.all([
     optional("queryUserInfo"),
-    optional("queryFitnessAssessmentOverview"),
-    optional("queryRestingHeartRate", { days: 14 }),
+    optional("queryEvoLab", { section: "overview" }),
+    optional("queryDailyHealthData", { metrics: "heartRate", days: 14 }),
     optional("querySportRecords", {
       startDate: dateKey(start),
       endDate: dateKey(now),

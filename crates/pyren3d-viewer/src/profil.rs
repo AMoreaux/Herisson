@@ -833,6 +833,7 @@ fn read_fields() {
 fn estimate(which: &str) {
     read_fields();
     st(|s| {
+        s.message = None;
         s.draft.estimate_with_note(which != "hrmax");
     });
     paint();
@@ -1274,7 +1275,7 @@ fn apply_activity(link: Option<String>, automatic: bool) {
                 "physio"
             };
             s.message = Some(if provider == "coros" && s.draft.hr_max.is_empty() {
-                "Saisissez la FC max indiquée dans COROS, sous Profil puis Zone de FC."
+                "Recopie ta FC maximale depuis COROS (Profil puis Zone de FC) ou estime-la à partir de ton âge."
             } else if s.errors.is_empty() {
                 "Import appliqué au brouillon. Vérifiez les valeurs puis enregistrez la fiche."
             } else {

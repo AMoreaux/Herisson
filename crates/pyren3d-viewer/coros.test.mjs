@@ -85,7 +85,7 @@ test("90 day scan prioritizes trail outings and bounds requests even with partia
       assert.deepEqual([args.startDate, args.endDate], ["20260917", "20261215"]);
       return Array.from({ length: 10 }, (_, i) => sport(String(i), i === 8 ? 102 : 100)).join("");
     }
-    if (name === "queryFitnessAssessmentOverview") throw Error("offline");
+    if (name === "queryEvoLab") throw Error("offline");
     if (name === "queryActivityLapData") {
       ids.push(args.labelId);
       return lapData;
@@ -203,4 +203,37 @@ test("old imports, valid zero and incomplete or invalid evidence stay distinct",
     runs: [{ minutes: 45 }, { minutes: 120 }, { minutes: NaN }],
     laps: [{ climb: 700 }, { climb: 900 }, { climb: Infinity }],
   }), []);
+});
+
+test("the current COROS tools provide VO2max, threshold and measured resting HR", async (t) => {
+  const calls = [];
+  const replies = {
+    queryUserInfo: "Weight: 68 kg\nBirthday: 1996-02-01 (Age: 30)",
+    queryEvoLab: "Fitness Assessment Overview\nVO2max: 51\nThreshold Pace: 4:12 /km",
+    queryDailyHealthData: [
+      "--- 20261215 ---", "Heart Rate: Avg 83 bpm | Min 41 bpm | Max 153 bpm", "Test RHR: No data",
+      "--- 20261214 ---", "Test RHR: 52 bpm",
+      "--- 20261213 ---", "Test RHR: 48 bpm",
+      "--- 20261213 ---", "Test RHR: 48 bpm",
+      "--- 20261212 ---", "Test RHR: 0 bpm",
+    ].join("\r\n"),
+    querySportRecords: "",
+  };
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    const { id, params } = JSON.parse(init.body);
+    calls.push(params);
+    const text = replies[params.name];
+    return Response.json({ id, result: { isError: text === undefined, content: [{ type: "text", text: JSON.stringify(text) }] } });
+  });
+  const signal = new AbortController().signal;
+  const data = await collect(reader("https://mcpeu.coros.com", "test", signal), signal, () => {});
+  assert.equal(data.failed, 0);
+  assert.deepEqual(calls.find(p => p.name === "queryEvoLab").arguments, { section: "overview" });
+  assert.deepEqual(calls.find(p => p.name === "queryDailyHealthData").arguments, { metrics: "heartRate", days: 14 });
+  assert.deepEqual(data.rows.map(row => row.value), [68, 30, 51, 50, "4:12"]);
+});
+
+test("COROS never substitutes a daily minimum or average for an absent resting test", () => {
+  const rest = "--- 20261217 ---\nHeart Rate: Avg 63 bpm | Min 39 bpm | Max 185 bpm\nTest RHR: No data";
+  assert.deepEqual(suggestions({ rest }), []);
 });
