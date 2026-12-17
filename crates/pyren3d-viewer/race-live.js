@@ -304,7 +304,7 @@ export function createLive(opts, r) {
   const journal = mountJournal(log, {
     categories: r.me ? ["me", "race", "rivals", "weather"] : ["race"],
     actionFor(e, full) {
-      if (e.pending && q("[data-decision]")) return { label: "Prendre une décision", decision: true };
+      if (e.pending && q("[data-decision]")?.dataset.decision === String(e.episode)) return { label: "Prendre une décision", decision: true };
       if (full && replay) return { label: "Revoir ce moment", replay: true };
       if (full && e.follow && r.rows.some(p => p.bib === e.follow && !p.me)) return { label: "Suivre ce dossard" };
     },

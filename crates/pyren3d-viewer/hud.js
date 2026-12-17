@@ -1,4 +1,4 @@
-import { mountJournal, soloJournal, soloShortcut } from "./race-journal.js";
+import { mountJournal, recentAlerts, soloJournal, soloShortcut } from "./race-journal.js";
 import { icons, esc } from "./course.js";
 const paths = {
   ...icons,
@@ -682,32 +682,45 @@ function init() {
     return JSON.parse(window.pyren3dActionsInfo?.() || "{}").buttons || [];
   }
   const log = by("rh-journal");
-  let count = -1, slots = {}, lastTime = 0;
+  let count = -1, lastTime = 0, alerts = [], shortcuts = new Map();
   const journal = mountJournal(log, {
     categories: ["me", "race", "weather"],
-    actionFor: e => soloShortcut(e, live, slots),
+    actionFor: e => shortcuts.get(e.id),
     activate: (_, action) => runQuick("quick:" + action.key),
   });
-  function paintJournal(s, buttons) {
+  function paintJournal(s, actions) {
     log.hidden = s.ready || s.finished;
     if (log.hidden) return;
-    slots = quickActions(s, buttons);
+    let entries;
     if (count !== s.events || s.time < lastTime) {
       const events = call("journal");
       if (!Array.isArray(events)) return;
       count = s.events;
-      journal.update(soloJournal(events));
-    } else journal.refresh();
+      entries = soloJournal(events);
+      alerts = recentAlerts(entries);
+      shortcuts.clear();
+    }
+    let changed = false;
+    for (const item of alerts) {
+      const action = soloShortcut(item, s, actions);
+      const old = shortcuts.get(item.id);
+      if (old?.key === action?.key && old?.label === action?.label) continue;
+      if (action) shortcuts.set(item.id, action);
+      else shortcuts.delete(item.id);
+      changed = true;
+    }
+    if (entries) journal.update(entries);
+    else if (changed) journal.refresh();
     lastTime = s.time;
   }
   let slotLayout = "";
-  function paintQuick(s, buttons) {
+  function paintQuick(s, buttons, actions) {
     const river = riverAction(s, buttons);
     by("rh-river").hidden = !river;
     if (river) set("rh-river-action", river);
     const bar = by("rh-quick");
     const follow = followAction(s);
-    const slots = Object.entries(quickActions(s, buttons));
+    const slots = Object.entries(actions);
     bar.hidden = !follow && !slots.length;
     if (bar.hidden) return;
     const auto = by("rh-follow");
@@ -1339,8 +1352,9 @@ function init() {
       .replace(/^(Z\d · [^·]+|sous Z1)\s*·?\s*/, "")
       .trim();
     const buttons = packActions();
-    paintQuick(s, buttons);
-    paintJournal(s, buttons);
+    const actions = quickActions(s, buttons);
+    paintQuick(s, buttons, actions);
+    paintJournal(s, actions);
     // A staffed refuge has its own countdown next to the interruption controls.
     const stop = buttons.find(b => b.progress != null);
     const refugeTimer = stop?.key === "ravitailler" && by("rv-left");

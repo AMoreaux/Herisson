@@ -1,4 +1,4 @@
-import { mountJournal, soloJournal } from "./race-journal.js";
+import { mountJournal, reportEvents, soloJournal } from "./race-journal.js";
 
 // The Rust view owns the dialog and its axes. Reattach after an axis change.
 const root = document.getElementById("sortie-bilan");
@@ -14,7 +14,7 @@ function enhance(chart) {
   const endurance = JSON.parse(chart.dataset.endurance || "null");
   const longRun = endurance?.length > 0 && endurance.length === curves?.length;
   if (longRun) curves.forEach((row, i) => row.push(...endurance[i]));
-  const events = JSON.parse(chart.dataset.events);
+  const events = reportEvents(JSON.parse(chart.dataset.events));
   const byTime = chart.querySelector('[data-v="temps"]').ariaPressed === "true";
   const axis = byTime ? 1 : 0;
   const max = Math.max(series.at(-1)[axis], 1);
