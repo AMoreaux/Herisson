@@ -55,7 +55,7 @@ function sectorTable(planned, actual) {
     const delta = time - target;
     const cumulative = b[i].at - a[i].at;
     const tone = delta < 0 ? "gain" : delta > 0 ? "changed" : "";
-    rows.push(`<tr><th scope="row">${km(start)} à ${km(end)} km</th>
+    rows.push(`<tr data-passage-s="${b[i].at}"><th scope="row">${km(start)} à ${km(end)} km</th>
       <td>${clock(target)}</td><td>${clock(time)}</td>
       <td class="${tone}">${amount(delta, "time", true)}<small>Cumul ${amount(cumulative, "time", true)}</small></td></tr>`);
     start = end;

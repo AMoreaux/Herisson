@@ -194,6 +194,33 @@ Le détail nécessite au moins deux secteurs identiques des deux côtés.
 Un changement de parcours en solo, un repère sauté lors d’un détour manuel
 ou un ancien bilan sans passages laisse le bilan global disponible.
 
+### Relire le journal d’un secteur
+
+Sous les temps du secteur, ouvre **Journal** pour retrouver les actions,
+les alertes, les décisions et les faits de course qui te concernent, dans
+l’ordre du chrono. Une alerte et sa réponse automatique peuvent partager
+la même seconde. Le journal affiche alors l’alerte en premier. Un épisode
+déjà en cours à l’entrée du secteur est rappelé avec son heure de début
+si sa durée est connue. Il ne compte pas comme un nouvel événement.
+
+- En compétition, **Revoir ce moment** positionne le rejeu à la seconde
+  de l’événement quand les traces sont disponibles. Les faits publics qui
+  concernent uniquement d’autres dossards restent dans le journal général.
+- En solo, **Voir sur le profil** sélectionne la première mesure sauvegardée
+  à partir de cette seconde. Le profil peut donc indiquer une heure légèrement
+  plus tardive que le journal.
+
+Le regroupement utilise les temps de passage réels, arrêts compris. Une
+action à la seconde du passage ouvre le secteur suivant. Le point haut et
+les écarts déjà connus à un point de contrôle clôturent le secteur précédent.
+Si un rival passe plus tard, l’écart apparaît au moment où il devient connu.
+Les événements à la seconde d’arrivée restent dans le dernier secteur.
+Les informations reçues après l’arrivée restent dans le journal général.
+
+Ce rapprochement utilise uniquement les entrées conservées dans le bilan
+ou reçues pour ce dossard. Il ne reconstitue pas les événements manquants
+et ne chiffre pas le temps perdu à cause d’une décision.
+
 ## Bilan personnel en compétition
 
 Le bilan réunit les choix du dossard et leurs conséquences observées. Le moteur
