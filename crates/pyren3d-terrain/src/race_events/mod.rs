@@ -1,6 +1,9 @@
 //! Reproducible race incidents. The simulation owns time, distance and physiology.
 //! Rules report conditions once per simulated second, never per client request.
 
+mod digestion;
+pub use digestion::{Choice, Digestion};
+
 use crate::vegetation::mix64;
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +64,8 @@ pub struct Episode {
     pub start: Point,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<Point>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub digestion: Option<Digestion>,
 }
 
 pub struct Engine {
@@ -107,6 +112,7 @@ impl Engine {
                 kind,
                 start: now,
                 end: None,
+                digestion: None,
             });
         }
     }

@@ -101,3 +101,42 @@ test("Paderna sends aid and final kilometre alerts at its own checkpoints", () =
   assert.deepEqual(keys(9702), []);
   assert.deepEqual(keys(10611), ["last"]);
 });
+
+test("the pending decision takes priority, stays discreet and expires", () => {
+  const r = race();
+  const d = { deadline: 3610 };
+  const event = { id: 8, kind: "digestion", digestion: d };
+  r.me.state.raceEvents = [event];
+  for (const level of ["key", "all"]) {
+    const [key, text] = alertsDue(r, level)[0];
+    assert.equal(key, "decision8");
+    assert.doesNotMatch(text, /digest|nausée|vomi/i);
+  }
+  assert.deepEqual(alertsDue(r, "off"), []);
+  d.decision = { choice: "slow" };
+  assert.equal(alertsDue(r, "key")[0][0], "aid");
+  delete d.decision;
+  event.end = { at: 3599 };
+  assert.equal(alertsDue(r, "key")[0][0], "aid");
+  delete event.end;
+  r.me.state.time = d.deadline;
+  assert.equal(alertsDue(r, "key")[0][0], "aid");
+});
+
+test("a cached frame cannot send an expired prompt and push TTL respects the remaining time", async (t) => {
+  const r = race();
+  r.now = r.start + 3600000;
+  r.me.state.raceEvents = [{ id: 2, digestion: { deadline: 3606 } }];
+  r.serverNow = r.now + 6000;
+  assert.equal(alertsDue(r, "key")[0][0], "aid");
+  r.serverNow = r.now + 2000;
+  const sent = [];
+  const service = alerts(":memory:", {
+    request: async () => r, readForOwner: async () => r,
+  }, async (_, payload, options) => sent.push([JSON.parse(payload).key, options.TTL]));
+  t.after(() => service.close());
+  await service.handle({ id: r.id, op: "alerts", level: "key", subscription }, "account");
+  await service.tick();
+  await service.tick();
+  assert.deepEqual(sent, [["decision2", 4], ["aid", 90]]);
+});

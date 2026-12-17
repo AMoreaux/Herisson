@@ -617,3 +617,124 @@ test("event observation preserves the complete legacy simulation, including expl
   assert.deepEqual(states[0], states[1]);
   assert.deepEqual(states[0], states[2]);
 });
+
+// A deliberately overloaded virtual stomach triggers the real nutrition model.
+const loadedPlan = {
+  ...plan, gels: 11,
+  timeline: {
+    efforts: [{ m: 0, pace: 85 }, { m: 600, pace: 71 }],
+    events: [
+      ...Array.from({ length: 10 }, (_, m) => ({ m, kind: "eat" })),
+      { m: 650, kind: "eat" }, { m: 650, kind: "drink" },
+    ],
+  },
+};
+
+async function digestiveRace(t, digestPolicy, mode = "realiste") {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "digestion-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const r = await race(t, "strategie", pathJoin(dir, "db"), "aneto", mode);
+  await r.join(2);
+  const prepare = (policy) => r.send("prepare", 1, {
+    revision: 0, plan: { ...loadedPlan, digestPolicy: policy },
+  });
+  if (mode !== "off") await assert.rejects(prepare("other"), /digestive/);
+  await prepare(digestPolicy);
+  r.at(250);
+  return r;
+}
+
+test("digestive choices are private, tied to the open episode and replayed once", async (t) => {
+  const { send, at, restart } = await digestiveRace(t, "slow");
+  const live = await send("read", 1);
+  const [event] = live.me.state.raceEvents;
+  assert.equal(event.kind, "digestion");
+  assert.equal(event.digestion.deadline, event.start.at + 120);
+  assert.equal(event.digestion.fallback, "slow");
+  const act = (episode, choice, revision = 0) =>
+    send("act", 1, { revision, action: "digestion", episode, choice });
+  await assert.rejects(act(event.id, "invalid"), /digestive/);
+  await assert.rejects(act(99, "rest"), /expirée/);
+  await assert.rejects(send("act", 2, { revision: 0, action: "digestion", episode: event.id, choice: "slow" }), /expirée/);
+  const reply = await act(event.id, "hold");
+  assert.deepEqual(reply.me.state.raceEvents[0].digestion.decision, { choice: "hold", at: 250, automatic: false });
+  at(251);
+  await assert.rejects(act(event.id, "rest", 1), /déjà prise/);
+  at(1600);
+  const held = await send("read", 1);
+  assert.equal(held.me.state.raceEvents[0].digestion.skipped, 1);
+  assert.equal(held.me.state.food, 1);
+  assert.ok(held.me.state.drunk > 0);
+  assert.equal(held.me.revision, 1);
+  restart();
+  assert.deepEqual((await send("read", 1)).me, held.me);
+  at(43200);
+  const result = await send("read", 1);
+  assert.equal(result.me.state.food, 1);
+  assert.ok(result.me.state.raceEvents[0].end);
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /raceEvents|digestPolicy|digestion|vomit|fallback|"decision"|skipped/i);
+});
+
+test("automatic pause uses the server deadline even without clients and keeps metabolism running", async (t) => {
+  const { send, at, restart } = await digestiveRace(t, "rest", "aventure");
+  const [event] = (await send("read", 1)).me.state.raceEvents;
+  const deadline = event.digestion.deadline;
+  at(deadline);
+  await assert.rejects(send("act", 1, { revision: 0, action: "digestion", episode: event.id, choice: "slow" }), /expirée/);
+  const paused = (await send("read", 1)).me.state;
+  assert.equal(paused.standing, true);
+  assert.deepEqual(paused.raceEvents[0].digestion.decision, { at: deadline, choice: "rest", automatic: true });
+  restart();
+  at(deadline + 299);
+  const still = (await send("read", 1)).me.state;
+  assert.equal(still.m, paused.m);
+  assert.notEqual(still.bpm, paused.bpm);
+  at(deadline + 310);
+  assert.ok((await send("read", 1)).me.state.m > paused.m);
+});
+
+test("slowing limits the effective pace temporarily while sector targets keep advancing", async (t) => {
+  const { send, at } = await digestiveRace(t, "slow");
+  at(1600);
+  const s = (await send("read", 1)).me.state;
+  assert.equal(s.pace, 71);
+  assert.equal(s.paceCap, 55);
+  assert.equal(s.raceEvents[0].digestion.decision.automatic, true);
+  at(43200);
+  assert.equal((await send("read", 1)).me.state.paceCap, undefined);
+});
+
+test("continuing follows the unchanged simulation and off races reject digestive actions", async (t) => {
+  const off = await digestiveRace(t, "continue", "off");
+  await assert.rejects(off.send("act", 1, { revision: 0, action: "digestion", episode: 1, choice: "rest" }));
+  const on = await digestiveRace(t, "continue");
+  for (const r of [off, on]) r.at(1000);
+  const { raceEvents, ...other } = (await on.send("read", 1)).me.state;
+  assert.equal(raceEvents[0].digestion.decision.choice, "continue");
+  assert.deepEqual(other, (await off.send("read", 1)).me.state);
+});
+
+test("an observation-only race from before decisions retains its original replay", async (t) => {
+  let now = 0, saved;
+  const store = races(null, () => now, {
+    load: () => structuredClone(saved),
+    save(room, version) {
+      saved = { room: structuredClone(room), version: version + 1 };
+      return true;
+    },
+    close() {},
+  });
+  t.after(() => store.close());
+  const { id } = await store.request({
+    op: "create", mode: "strategie", route: "aneto", weather: "storm", start, eventMode: "realiste",
+  }, "host");
+  delete saved.room.eventConfig.decisions;
+  for (const name of ["Ana", "Max"]) {
+    const entry = await store.request({ op: "join", id, name, plan: { ...loadedPlan, digestPolicy: "rest" } }, name);
+    assert.equal(entry.me.plan.digestPolicy, undefined);
+  }
+  now = start + 4620000;
+  const race = await store.request({ op: "read", id }, "Ana");
+  assert.deepEqual(race.me.state.raceEvents.map((e) => e.kind), ["precipitation"]);
+  assert.equal(race.digestDecisions, false);
+});

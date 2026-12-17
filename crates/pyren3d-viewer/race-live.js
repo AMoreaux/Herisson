@@ -8,6 +8,7 @@ import {
   portionIds,
   quantity,
 } from "./race-catalog.js";
+import { decisionMarkup, digestiveRecap } from "./race-decisions.js";
 import { phoneButton } from "./race-phone.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
@@ -54,7 +55,8 @@ function duel(r, bib, clock) {
  <p>Ravito · ${text(a.aid, b.aid)}<br>Point haut · ${text(a.summit, b.summit)}<br>Arrivée · ${text(a.status === "finished" ? a.time : null, b.status === "finished" ? b.time : null)}</p>`;
 }
 function controls() {
-  return `<section class="tv-stats" data-vitals></section>
+  return `<div data-incident aria-live="polite"></div>
+ <section class="tv-stats" data-vitals></section>
  <div data-drive>
  <div class="tv-effort"><button data-adjust="-5" aria-label="Réduire l’effort">−</button>
  <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
@@ -126,6 +128,7 @@ function vitals(q, r, clock, course) {
   if (!active) return;
   const p = r.me.plan;
   q("[data-pace]").textContent = s.pace + " %";
+  q(".tv-effort small").textContent = s.paceCap ? "Cible · limitée à " + s.paceCap + " %" : "Effort cible";
   for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
     b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
   q('[data-adjust="-5"]').disabled = s.pace <= 30;
@@ -249,8 +252,9 @@ function finish(r, clock, phone, course) {
    .filter((x) => x.names.length)
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
+ ${digestiveRecap(r.me?.state?.raceEvents)}
  <h3>Stratégies</h3>
- ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · ${p.tactics.stop ? "arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
+ ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · Ravito ${p.tactics.stop ? "avec arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
  ${phone ? "" : `<a class="rematch" href="#competition/nouveau/${esc(r.route ?? "aneto")}" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
 }
 
@@ -261,6 +265,7 @@ export function createLive(opts, r) {
   const map = q(".hm-relief");
   const network = q("[data-network]");
   root.classList.add("is-live");
+  root.removeAttribute("data-pending-decision");
   root.parentElement.scrollTop = 0;
   root.dataset.screen = "run";
   const tabs = [
@@ -295,7 +300,7 @@ export function createLive(opts, r) {
   q(".tv-stage").prepend(map);
   root.append(network);
   const scene = broadcast(opts);
-  let other;
+  let other, previousIncident;
   const pane = (key) => {
     root.dataset.screen = key;
     root
@@ -337,6 +342,7 @@ export function createLive(opts, r) {
               mode: r.mode,
               route: r.route,
               weather: r.weather,
+              eventMode: r.eventMode,
               plan: r.me?.plan,
             }),
           );
@@ -358,7 +364,15 @@ export function createLive(opts, r) {
       q("[data-weather]").textContent = w
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
         : courseStats(opts.route);
-      if (!done) vitals(q, r, clock, opts.route);
+      if (!done && s) {
+        const markup = decisionMarkup(s.raceEvents);
+        if (previousIncident !== markup) {
+          previousIncident = markup;
+          q("[data-incident]").innerHTML = markup;
+          root.toggleAttribute("data-pending-decision", !!q("[data-decision]"));
+        }
+        vitals(q, r, clock, opts.route);
+      }
       const board = q("[data-standings]");
       const focused = board.contains(document.activeElement) ? document.activeElement.dataset : null;
       const html = standings(r.rows, clock, done);
