@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { courses, kitFields, scheduleIssue, inventory, packed, suppliesOf } from "./race-catalog.js";
-import { actionsAt, makeTimeline, drawSector, sectorInfo } from "./race-timeline.js";
+import { actionsAt, makeTimeline, drawSector, sectorInfo, markerPositions } from "./race-timeline.js";
 import { nextInstruction } from "./race-live.js";
 
 const route = courses.aneto;
@@ -191,4 +191,24 @@ test("water choices in the profile menu depend on the planned aid stop", () => {
     actionsAt(events, route.aid, { ...kit, refill }, route).find((a) => a.kind === "drink");
   assert.match(atAid(false).issue, /Eau/);
   assert.equal(atAid(true).issue, "");
+});
+
+test("markers stay centred on their distances unless neighbours or the profile edge need room", () => {
+  assert.deepEqual(markerPositions([0, 100, 500, 1000], 1000, 1000), [14, 100, 500, 986]);
+  assert.deepEqual(markerPositions([250, 250, 250], 1000, 1000), [222, 250, 278]);
+  assert.deepEqual(markerPositions([300, 310], 1000, 2000), [596, 624]);
+});
+
+test("actions and the aid station share one accessible row even at the event limit", () => {
+  const crowded = [0, 0, 0, 5, 6, 9, 50, 50, 80, 90, 91, 100, 100];
+  for (const metres of [crowded, Array(65).fill(100), Array(65).fill(0)]) {
+    for (const width of [metres.length * 26, metres.length * 28, 1900]) {
+      const spacing = Math.min(28, width / metres.length);
+      const positions = markerPositions(metres, 100, width);
+      assert.equal(positions.length, metres.length);
+      assert.ok(positions[0] >= spacing / 2);
+      assert.ok(positions.at(-1) <= width - spacing / 2);
+      assert.ok(positions.every((x, i) => !i || x - positions[i - 1] >= spacing));
+    }
+  }
 });

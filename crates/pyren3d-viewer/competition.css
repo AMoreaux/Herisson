@@ -681,14 +681,87 @@
     font-weight: 700;
     font-size: 14px;
   }
-  #home .an-course button.an-review {
-    color: #ffb78d;
-  }
   .an-course .hm-relief {
     scroll-margin-top: 16px;
   }
 }
 
+/* Keep registration and the pack in their original split layout. */
+.aneto:has([data-strategy]:not([hidden])):not(:has(.an-edit:not([open]))) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+  padding-inline: clamp(8px, 2vw, 40px);
+  gap: 24px;
+  & .an-panel {
+    padding: clamp(12px, 2vw, 28px);
+  }
+  & .an-course {
+    position: static;
+  }
+  @media (min-width: 971px) {
+    & .tl-sheet {
+      max-height: clamp(380px, 54vh, 680px);
+      overflow: auto;
+      scrollbar-width: thin;
+      padding-right: 8px;
+    }
+    & .tl-sheet h3 {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: #faf9f5;
+    }
+    & .an-course {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      column-gap: 4vw;
+      align-items: center;
+    }
+    & .an-course .hm-relief {
+      grid-column: 2;
+      grid-row: 1 / span 9;
+      height: clamp(350px, 46vh, 510px);
+      margin: 0;
+    }
+    & .an-course > :not(.hm-relief) {
+      grid-column: 1;
+    }
+    & .an-course h1 {
+      font-size: clamp(30px, 3vw, 54px);
+    }
+    & [data-strategy] {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+    & [data-timeline], & .tl-confirm, & [data-strategy] > p:not([data-supplies]) {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+    & [data-supplies] {
+      margin: 0;
+    }
+    & .tl-confirm {
+      margin: 8px auto 0;
+      width: min(100%, 560px);
+    }
+    & .tl-confirm ~ p {
+      text-align: center;
+    }
+  }
+  @media (max-width: 970px) {
+    & .tl-plot {
+      margin-inline: -8px;
+    }
+  }
+}
+#home .an-course .an-review:not([hidden]) {
+  display: inline-flex;
+  color: #ffb78d;
+  min-height: 44px;
+  font-weight: 700;
+}
 /* The profile, distance cursor and instructions use the same metre axis. */
 [data-timeline] {
   scroll-margin-top: 12px;
@@ -699,7 +772,8 @@
   user-select: none;
   cursor: crosshair;
   position: relative;
-  height: 128px;
+  --marker-height: 44px;
+  height: clamp(220px, 30vh, 360px);
   overflow: hidden;
   border-radius: 12px;
   background: #10283f;
@@ -711,7 +785,11 @@
   width: 100%;
   height: 100%;
 }
+#home .tl-profile > svg {
+  height: calc(100% - var(--marker-height));
+}
 .tl-profile polygon {
+  vector-effect: non-scaling-stroke;
   fill: #51788b;
   stroke: #b0dbec;
   stroke-width: 2;
@@ -769,7 +847,22 @@
 }
 .tl-profile .tl-markers {
   position: absolute;
-  inset: 30px 0 0;
+  inset: auto 0 0;
+  height: var(--marker-height);
+  background: #071d32b8;
+  border-top: 1px solid #ffffff30;
+}
+#home .tl-markers .tl-links {
+  position: absolute;
+  width: 100%;
+  height: 14px;
+  stroke: #e2eff9;
+  stroke-width: 1;
+  pointer-events: none;
+}
+#home .tl-profile .tl-markers button {
+  bottom: 8px;
+  transform: translateX(-50%);
 }
 .tl-profile:has([data-range-preview]:not([hidden])) :is([data-bands], .tl-needle) {
   opacity: 0.18;
@@ -794,66 +887,36 @@
   border-radius: 7px;
   cursor: ew-resize;
 }
-.tl-track .tl-profile.tl-dense {
-  height: 210px;
-}
-.tl-dense .tl-markers {
-  top: 60px;
-}
 #home .tl-profile .tl-right-edge {
   top: 45px;
 }
-.tl-cut-tools,
-.tl-cut-options,
-.tl-coordinates {
+.tl-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 72px);
+  align-items: start;
+}
+.tl-cut-tools {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 13px;
   flex-wrap: wrap;
+  gap: 12px;
 }
-.tl-cut-tools b {
-  margin-right: auto;
+.an-panel .tl-columns h3 {
+  border: none;
+  padding: 0;
+  margin: 0 auto 0 0;
+  min-height: 44px;
+  align-items: center;
 }
-#home .tl-cut-tools button,
-#home .tl-cut-options button,
-.tl-cut-options summary {
+#home .tl-cut-tools button {
   color: #105577;
+  font-size: 13px;
   font-weight: 650;
   min-height: 38px;
 }
-#home .tl-cut-tools button:enabled:hover,
-#home .tl-cut-options button:hover,
-.tl-cut-options summary:hover {
+#home .tl-cut-tools button:enabled:hover {
   text-decoration: underline;
-}
-.tl-cut-options {
-  justify-content: space-between;
-  margin: 0;
-  gap: 4px;
-}
-.an-panel .tl-cut-options details {
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-.tl-cut-options details[open] {
-  width: 100%;
-}
-.tl-coordinates {
-  flex-wrap: nowrap;
-}
-.tl-coordinates label {
-  flex: 1;
-}
-#home .tl-cut-options [data-enter-cut] {
-  align-self: end;
-  margin-bottom: 6px;
-  min-height: 43px;
-  background: #142b43;
-  color: white;
-  padding: 0 14px;
-  border-radius: 8px;
 }
 .tl-profile:focus-within {
   outline: 2px solid #c75017;
@@ -940,6 +1003,7 @@
   color: #852d0c;
 }
 .tl-log {
+  border-top: 1px solid #c6d1d8;
   position: relative;
   margin: 0;
   padding: 0;
@@ -990,9 +1054,6 @@
   background: #126699;
 }
 @media (max-width: 460px) {
-  .tl-profile {
-    height: 104px;
-  }
   .tl-log span {
     min-width: 80px;
     gap: 5px;
@@ -1084,6 +1145,12 @@
   background: white;
   font-size: 18px;
 }
+#home .tl-head .tl-review {
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #105577;
+}
 .tl-head span {
   font-size: 13px;
 }
@@ -1094,9 +1161,6 @@
 }
 .tl-track {
   width: 100%;
-}
-.tl-track .tl-profile {
-  height: 188px;
 }
 #home .tl-profile button {
   position: absolute;
@@ -1122,7 +1186,6 @@
   background: #136caf;
 }
 #home .tl-profile button.tl-aid {
-  top: 12%;
   border-radius: 6px;
   font-size: 13px;
   font-weight: 800;
@@ -1467,7 +1530,7 @@
   }
   [data-timeline]:not(.show-log) .tl-sheet,
   .show-log .tl-editor,
-  .tl-sheet h3 {
+  .an-panel .tl-sheet h3 {
     display: none;
   }
   #home .an-prep:has([data-strategy]:not([hidden])) [data-review] {
@@ -1508,8 +1571,18 @@
   .tl-focus small {
     margin-bottom: 5px;
   }
-  .tl-track .tl-profile {
-    height: 170px;
+  .tl-profile {
+    height: clamp(196px, 29svh, 265px);
+  }
+  .tl-columns {
+    display: block;
+  }
+  #home .tl-head .tl-review,
+  .an-panel .tl-cut-tools h3 {
+    display: none;
+  }
+  .tl-cut-tools {
+    justify-content: space-between;
   }
 }
 

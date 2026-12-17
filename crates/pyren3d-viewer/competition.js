@@ -311,7 +311,9 @@ function stage(form, strategy) {
   timelines.get(form)?.refresh(strategy);
   form
     .querySelector(
-      strategy ? "[data-prev]" : "[data-bag] :is([data-open-pack],input[type=checkbox]):not(:disabled)",
+      strategy
+        ? "[data-prev]"
+        : "[data-bag] :is([data-open-pack],input[type=checkbox]:not([hidden])):not(:disabled)",
     )
     ?.focus({ preventScroll: true });
   form.scrollIntoView({ block: "start" });
@@ -736,8 +738,10 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     if (b.hasAttribute("data-resume")) {
       b.hidden = true;
       if (q(".an-edit")) q(".an-edit").open = true;
-      const back = q("[data-strategy]:not([hidden]) [data-map-review]") ?? q("[data-review]");
-      back.focus({ preventScroll: true });
+      const back = [...root.querySelectorAll("[data-map-review],[data-course-overview],[data-review]")].find(
+        (button) => button.getClientRects().length,
+      );
+      back?.focus({ preventScroll: true });
       return q(".an-prep").scrollIntoView({ block: "start" });
     }
     if (b.matches("[data-next], [data-prev]")) return stage(b.form, b.hasAttribute("data-next"));
