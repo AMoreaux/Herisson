@@ -442,9 +442,17 @@ export function mountTimeline(form, race, route, saved, board) {
       ({ kind, label, issue, detail }) =>
         `<button type="button" data-add="${kind}" data-type="${shape(kind)}" ${issue ? "disabled" : ""}>${symbol(kind)}<span>${label}</span><small>${detail}</small></button>`,
     );
-    const list = options.join("") || "<p>Toutes les actions disponibles sont déjà prévues ici.</p>";
+    const list =
+      options.join("") ||
+      (planned.length
+        ? "<p>Toutes les actions disponibles sont déjà prévues ici.</p>"
+        : "<p>Aucune action disponible avec ce sac. Tu peux t’arrêter au ravito.</p>");
     q("[data-adds]").innerHTML =
-      cursor === course.aid ? `<details><summary>Ajouter une action du sac</summary>${list}</details>` : list;
+      cursor === course.aid
+        ? options.length
+          ? `<details><summary>Ajouter une action du sac</summary>${list}</details>`
+          : ""
+        : list;
   }
   function openMenu(m, bringIntoView = false) {
     hideTip();
@@ -517,6 +525,8 @@ export function mountTimeline(form, race, route, saved, board) {
   }
   function summary() {
     const kit = bag();
+    f.refill.parentElement.hidden = !kit.flasks;
+    if (!kit.flasks) f.refill.checked = kit.refill = false;
     const { counts, water, capacity, issue } = inventory(events, kit, course);
     const [before, after] = water;
     const row = (name, n, total) =>

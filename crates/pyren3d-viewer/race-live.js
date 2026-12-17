@@ -112,6 +112,7 @@ function vitals(q, r, clock) {
     s = r.me?.state;
   if (!s) return;
   const active = s.status === "running";
+  const capacity = waterCapacity(r.me.plan);
   q("[data-drive]").hidden = !active;
   const diff = r.rows[0].m - s.m;
   const metric = (label, value, f) =>
@@ -119,7 +120,7 @@ function vitals(q, r, clock) {
   q("[data-vitals]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
- <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", s.water / (waterCapacity(r.me.plan) / 100))}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
+ <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", capacity ? (100 * s.water) / capacity : 0)}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
  <div class="tv-heart">${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.summit ? "Descente" : "Montée"}</div>
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
@@ -131,6 +132,7 @@ function vitals(q, r, clock) {
     b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
   q('[data-adjust="-5"]').disabled = s.pace <= 30;
   q('[data-adjust="5"]').disabled = s.pace >= 95;
+  q("[data-race-act=drink]").hidden = !capacity;
   q("[data-race-act=drink]").disabled = s.water <= 0;
   const pending = p.timeline?.events.slice(s.nextEvent) ?? [];
   const short = [];
@@ -170,7 +172,7 @@ function vitals(q, r, clock) {
   q("[data-live-station] summary").textContent = "Ravito · " + stationChoice(s);
   for (const [key, label] of Object.entries(stopLabels)) {
     const b = q("[data-race-act=" + key + "]");
-    b.hidden = key === "banana" && !course.banana;
+    b.hidden = (key === "banana" && !course.banana) || (key === "refill" && !capacity);
     b.disabled = !!s.aid;
     b.setAttribute("aria-pressed", String(!!s[key]));
     b.textContent = (s[key] ? "✓ " : "") + label;

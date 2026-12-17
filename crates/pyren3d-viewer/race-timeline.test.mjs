@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { courses, scheduleIssue, inventory, packed, suppliesOf } from "./race-catalog.js";
+import { courses, kitFields, scheduleIssue, inventory, packed, suppliesOf } from "./race-catalog.js";
 import { actionsAt, makeTimeline, drawSector, sectorInfo } from "./race-timeline.js";
 import { nextInstruction } from "./race-live.js";
 
@@ -10,6 +10,21 @@ const parts = [
   { start: route.summit, grade: -20 },
 ];
 const kit = { poles: true, jacket: true, gels: 2, flasks: 1, refill: true };
+
+test("an empty pack retains custom sectors and offers no actions from stock", () => {
+  const empty = kitFields([]);
+  const timeline = {
+    route: "aneto",
+    efforts: [
+      { m: 0, pace: 55 },
+      { m: 720, pace: 60 },
+    ],
+    events: [],
+  };
+  assert.deepEqual(makeTimeline(parts, { ...empty, timeline }, route), timeline);
+  assert.deepEqual(actionsAt([], 100, empty, route), []);
+  assert.equal(scheduleIssue([], empty, route), "");
+});
 
 test("a rematch retains a private copy and discards another route's distance markers", () => {
   const timeline = makeTimeline(parts, undefined, route);

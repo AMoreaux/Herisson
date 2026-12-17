@@ -1525,13 +1525,6 @@
   font-weight: 700;
   margin: 12px 0;
 }
-.an-panel [data-kit-error]:empty {
-  display: none;
-}
-.an-panel [data-kit-error] {
-  color: #a53608;
-  font-weight: 650;
-}
 .rp {
   padding: 0;
   border: none;

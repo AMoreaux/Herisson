@@ -336,7 +336,7 @@ test("all catalogue variants are packable, with full water, exact mass and carbo
   assert.equal(products.length, 64);
   for (const a of products) {
     const kit = [pick(a.id)];
-    assert.equal(kitIssue(kit, false), "", a.id);
+    assert.equal(kitIssue(kit), "", a.id);
     const bag = kitFields(kit);
     const water = a.hydratation?.volume_ml ?? 0;
     assert.equal(waterCapacity(bag), water);
@@ -358,7 +358,6 @@ test("race bags reject invalid IDs, duplicates, incompatible layers, excess quan
   const save = (kit) => send("prepare", 1, { revision: 0, plan: { ...plan, kit } });
   for (const kit of [
     null,
-    [],
     [flask, null],
     [flask, flask],
     [flask, pick("__proto__")],
@@ -375,6 +374,43 @@ test("race bags reject invalid IDs, duplicates, incompatible layers, excess quan
   assert.equal(view.me.plan.gels, 0);
   assert.equal(view.me.plan.jacket, false);
 });
+test("starting empty needs no container and still allows drinking at the aid station", async (t) => {
+  const { send, at } = await race(t);
+  const efforts = [
+    { m: 0, pace: 65 },
+    { m: 2500, pace: 70 },
+  ];
+  const empty = { ...plan, kit: [], timeline: { efforts, events: [] }, cup: true };
+  const joined = await send("join", 2, { name: "Sam", plan: empty });
+  assert.deepEqual(joined.me.plan.kit, []);
+  assert.equal(joined.me.plan.refill, false);
+  assert.equal(joined.me.plan.flasks, 0);
+  assert.deepEqual(suppliesOf(joined.me.plan), { grams: 0, carbs: 0 });
+  await assert.rejects(
+    send("prepare", 2, {
+      revision: 0,
+      plan: { ...empty, timeline: { efforts, events: [{ m: 0, kind: "drink" }] } },
+    }),
+    /Eau/,
+  );
+  const legacy = { ...plan, flasks: 0, gels: 0, jacket: false };
+  await send("prepare", 1, { revision: 0, plan: legacy });
+  at(0);
+  for (const i of [1, 2]) {
+    const { state } = (await send("read", i)).me;
+    assert.equal(state.water, 0);
+    assert.equal(state.food, 0);
+  }
+  at(60);
+  await assert.rejects(send("act", 2, { action: "refill", revision: 0, value: 1 }), /contenant/);
+  assert.ok((await send("read", 2)).me.state.m > 0);
+  at(43200);
+  const final = (await send("read", 2)).me.state;
+  assert.equal(final.drunk, 200);
+  assert.equal(final.water, 0);
+  assert.equal(final.stop, 10);
+});
+
 test("private stock by reference survives timed instructions, live decisions and a cold replay", async (t) => {
   const dir = mkdtempSync(pathJoin(tmpdir(), "race-kit-"));
   const { send, at, restart } = await race(t, "realiste", pathJoin(dir, "db"));

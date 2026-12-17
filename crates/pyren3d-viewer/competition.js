@@ -259,12 +259,11 @@ function preparation(r, rematch) {
     if (typeof saved?.[k] === typeof value && (typeof value === "boolean" || Number.isInteger(saved[k])))
       p[k] = saved[k];
   }
-  if (useCatalogue) Object.assign(p, kitFields(kitIssue(saved?.kit, false) ? [] : saved.kit));
+  if (useCatalogue) Object.assign(p, kitFields(kitIssue(saved?.kit) ? [] : saved.kit));
   return `<form data-op="${edit ? "prepare" : "join"}" class="an-prep">
  <div class="an-steps"><span aria-current="step">1 · Mon sac</span><span>2 · Ma stratégie</span></div>
  <button type="button" class="an-review" data-review>${icon("map")} Revoir le tracé et la météo</button>
  <div data-bag>
- ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  ${
    useCatalogue
      ? packMarkup(p, course)
@@ -275,7 +274,7 @@ function preparation(r, rematch) {
    .join("")}</div>
  <p>De 20 h à 7 h, heure des Pyrénées, ton coureur marche si sa frontale est éteinte ou absente.</p>
  <h3>Eau et alimentation</h3>
- <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${Object.values(genericFoods)
+ <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 0, 4)}${Object.values(genericFoods)
    .map((f) => number(f.key, f.label + " · " + f.g + " g", p[f.key], 0, 14))
    .join("")}</div>
  <button type="button" class="an-link" data-upgrade>Recomposer mon sac avec le catalogue</button>
@@ -295,21 +294,14 @@ function preparation(r, rematch) {
  ${course.banana ? checkbox("banana", "Manger une banane · 20 g de glucides · 30 s", p.banana) : ""}
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
- <div class="tl-confirm"><button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
+ <div class="tl-confirm">
+ ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
+ <button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
  ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo <b data-bib-name></b> et tes temps. Résultats disponibles 30 jours.</p>"}
  </div></form>`;
 }
 
 function stage(form, strategy) {
-  if (strategy && (form.querySelector("[data-next]").disabled || !form.reportValidity())) return;
-  if (strategy && form.elements.kit) {
-    const issue = kitIssue(JSON.parse(form.elements.kit.value));
-    if (issue) {
-      form.querySelector("[data-kit-error]").textContent = issue;
-      form.querySelector("[data-open-pack]").focus();
-      return;
-    }
-  }
   form.querySelector("[data-bag]").hidden = strategy;
   form.querySelector("[data-strategy]").hidden = !strategy;
   form.querySelectorAll(".an-steps span").forEach((el, i) => {
@@ -319,9 +311,7 @@ function stage(form, strategy) {
   timelines.get(form)?.refresh(strategy);
   form
     .querySelector(
-      strategy
-        ? "[data-prev]"
-        : "[data-bag] :is([data-open-pack],input[type=checkbox]):not(:disabled)",
+      strategy ? "[data-prev]" : "[data-bag] :is([data-open-pack],input[type=checkbox]):not(:disabled)",
     )
     ?.focus({ preventScroll: true });
   form.scrollIntoView({ block: "start" });
@@ -466,9 +456,10 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     const note = form.querySelector("[data-name-issue]");
     note.hidden = !issue;
     note.querySelector("span").textContent = issue;
-    form.querySelector("[data-next]").disabled = !!issue;
-    form.querySelector("[data-bib-name]").textContent = name;
-    if (issue && !form.querySelector("[data-strategy]").hidden) stage(form, false);
+    form.querySelector(".tl-confirm button").hidden = !!issue;
+    const label = form.querySelector("[data-bib-name]");
+    label.textContent = name;
+    label.parentElement.hidden = !!issue;
     return issue ? "" : name;
   }
   window.addEventListener("storage", updateName, { signal: abort.signal });
@@ -543,7 +534,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
           prep.querySelector("[data-open-pack]").click();
         };
       if (prep) timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
-      if (prep?.dataset.op === "join" && resume?.strategy && updateName()) stage(prep, true);
+      if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, true);
       wireAlerts(root, r, notify, abort.signal, phone);
       if (q(".an-edit")) {
         const edit = q(".an-edit");

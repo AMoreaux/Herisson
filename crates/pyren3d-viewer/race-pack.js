@@ -45,7 +45,6 @@ export function packMarkup(p, course) {
  <h3>Mon sac <span data-pack-count></span></h3>
  <div data-packed></div>
  <button type="button" data-open-pack>+ Choisir dans le catalogue · ${products.length} réf.</button>
- <p data-kit-error role="alert"></p>
  <div class="an-grid an-kit">${["gloves", "lamp"].map((k) => `<label class="an-check"><input type="checkbox" name="${k}" ${p[k] ? "checked" : ""}>${equipment[k].label} · ${equipment[k].g} g</label>`).join("")}</div>
  <p>De 20 h à 7 h, ton coureur marche si sa frontale est éteinte ou absente.</p>
  <dialog class="rp" aria-labelledby="rp-title">
@@ -133,7 +132,7 @@ export function mountPack(form) {
     for (const el of form.querySelectorAll("[data-packed]")) {
       el.innerHTML =
         kit.map(({ id }) => row(product(id), true)).join("") ||
-        '<p class="rp-empty">Commence par une flasque ou une poche à eau. Tu peux emporter jusqu’à quatre contenants.</p>';
+        (n ? "" : '<p class="rp-empty">Tu peux partir avec un sac vide.</p>');
       if (dialog.contains(el))
         for (const k of ["gloves", "lamp"])
           if (bag[k])
@@ -181,10 +180,9 @@ export function mountPack(form) {
       const index = slot(a) ? kit.findIndex((r) => slot(product(r.id)) === slot(a)) : -1;
       next[index < 0 ? next.length : index] = { id, qty };
     }
-    if (kitIssue(next, false)) return;
+    if (kitIssue(next)) return;
     kit = next;
     input.value = JSON.stringify(kit);
-    q("[data-kit-error]").textContent = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     refresh();
     const selector = '[data-pick="' + id + '"]';

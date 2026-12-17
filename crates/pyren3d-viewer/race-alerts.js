@@ -30,7 +30,7 @@ export function needsInstallation(nav, standalone) {
 // a control. The player must still confirm the decision in the current race.
 let incoming = new URLSearchParams(globalThis.location?.search).get("decision");
 export function decisionTarget(key) {
-  if (key === "aid") return "[data-race-act=refill]";
+  if (key === "aid") return "[data-race-act=refill]:not([hidden]), [data-race-act=cup]";
   if (key === "rain") return "[data-race-act=jacket]";
   if (key === "tired")
     return "[data-race-act=eat]:enabled:not([hidden]), [data-race-act=bar]:enabled:not([hidden]), [data-race-act=puree]:enabled:not([hidden])";

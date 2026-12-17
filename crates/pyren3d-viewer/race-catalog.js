@@ -9,7 +9,7 @@ export const massLabel = (grams) =>
 export const productName = (a) =>
   a.produit.startsWith(a.marque + " ") ? a.produit : a.marque + " " + a.produit;
 export const portionIds = (kit) => kit.filter(({ id }) => product(id).alimentation).map(({ id }) => id);
-export function kitIssue(kit, requireWater = true) {
+export function kitIssue(kit) {
   if (!Array.isArray(kit) || kit.length > products.length) return "Sac invalide.";
   let bottles = 0;
   const ids = new Set(),
@@ -26,8 +26,7 @@ export function kitIssue(kit, requireWater = true) {
     }
     if (a.hydratation) bottles += row.qty;
   }
-  if (bottles > 4) return "Quatre contenants au maximum.";
-  return requireWater && !bottles ? "Ajoute au moins un contenant d’eau pour préparer ta stratégie." : "";
+  return bottles > 4 ? "Quatre contenants au maximum." : "";
 }
 export function kitFields(kit) {
   const slots = new Set(kit.map(({ id }) => slot(product(id))));
