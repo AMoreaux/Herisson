@@ -5,8 +5,8 @@ export const skillScore = (level) => Math.round((level - 1) * 25);
 
 export function sportButtons() {
   return `<div class="sport-links" role="group" aria-label="Connecter mes activités">
-    <button type="button" data-provider="strava">Strava</button>
-    <button type="button" data-provider="coros">COROS</button>
+    <button type="button" data-provider="strava"><img src="assets/strava.svg" alt="Strava"></button>
+    <button type="button" data-provider="coros"><img src="assets/coros.png" alt="COROS"></button>
   </div>`;
 }
 

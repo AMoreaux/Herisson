@@ -33,6 +33,8 @@ for (const file of [
   "heart-zones.js",
   "assets/athlete-cretes.webp",
   "assets/athlete-sommet.webp",
+  "assets/strava.svg",
+  "assets/coros.png",
   "assets/cretes-panorama.webp",
   ...JSON.parse(readFileSync(join(dist, "assets/home-routes.json"), "utf8")).routes.map(
     ({ id }) => `assets/route-${id}.webp`,
