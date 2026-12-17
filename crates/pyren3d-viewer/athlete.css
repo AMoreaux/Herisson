@@ -198,6 +198,8 @@
   border-color: transparent;
   background: #e4f6ff0b;
 }
+.runner-metrics .pf-input:not(:placeholder-shown) ~ .pf-est { display: none; }
+#home .runner-metrics .pf-est { min-height: 28px; font-size: 12px; }
 .runner-metrics .pf-input:hover { border-color: #ffffff60; }
 .runner-metrics .pf-input[aria-invalid=true] { border-color: #ff9a9a; }
 .runner-metrics .pf-unit { min-width: 46px; font-size: 12px; }

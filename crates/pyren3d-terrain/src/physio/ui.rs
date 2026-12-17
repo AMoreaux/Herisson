@@ -134,7 +134,7 @@ fn field_markup(
         )
     });
     let estimate = estimate.map_or(String::new(), |action| {
-        format!(r#"<button type="button" class="pf-est" data-pf="{action}">Estimer</button>"#)
+        format!(r#"<button type="button" class="pf-est" data-pf="{action}" aria-label="Estimer la {label}">Estimer</button>"#)
     });
     format!(
         r#"<div class="pf-field"><label class="pf-label" for="{id}">{label}</label><div class="pf-row"><input id="{id}" class="pf-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="{v}" placeholder="{placeholder}" aria-describedby="{id}-err"{inv}/><span class="pf-unit">{unit}</span>{estimate}{badge}</div><p class="pf-err" id="{id}-err" role="alert">{err}</p>{note}</div>"#,
@@ -383,7 +383,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         &d.vo2max,
         e,
         Some(d.vo2max_estimated),
-        (!inline).then_some("est-vo2"),
+        (!inline || d.vo2max.trim().is_empty()).then_some("est-vo2"),
         "",
         d.estimate_note.as_ref(),
     ));
@@ -394,7 +394,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         &d.hr_max,
         e,
         Some(d.hr_max_estimated),
-        (!inline).then_some("est-hrmax"),
+        (!inline || d.hr_max.trim().is_empty()).then_some("est-hrmax"),
         "",
         d.estimate_note.as_ref(),
     ));
@@ -878,6 +878,17 @@ mod tests {
         ] {
             assert!(!html.contains(absent));
         }
+    }
+
+    #[test]
+    fn incomplete_import_offers_estimates_for_missing_fields() {
+        let mut d = draft();
+        d.vo2max.clear();
+        let html = sheet_markup(&view(&d, Role::Visitor));
+        assert!(html.contains(r#"data-pf="est-vo2""#));
+        assert!(!html.contains(r#"data-pf="est-hrmax""#));
+        d.hr_max.clear();
+        assert!(sheet_markup(&view(&d, Role::Visitor)).contains(r#"data-pf="est-hrmax""#));
     }
 
     #[test]
