@@ -1086,45 +1086,6 @@
   background: #e5eff2;
   border-color: #85a6b0;
 }
-.an-panel .tl-stock {
-  margin-top: 14px;
-  font-size: 13px;
-}
-.tl-stock small {
-  display: block;
-  color: #46586b;
-  font-size: 13px;
-  margin: 6px 0;
-}
-.tl-budget {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
-  gap: 7px;
-  margin: 7px 0;
-}
-.tl-budget > div {
-  background: white;
-  border: 1px solid #d5dadf;
-  padding: 8px;
-  border-radius: 9px;
-}
-.tl-budget span {
-  color: #46586b;
-  font-size: 12px;
-}
-.tl-budget b {
-  display: block;
-  margin: 4px 0 0;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.tl-budget i {
-  display: block;
-  background: linear-gradient(to right, #23716d var(--amount), #dae4ea var(--amount));
-  height: 4px;
-  border-radius: 4px;
-  margin: 6px 0 2px;
-}
 .tl-head,
 .tl-pages {
   display: flex;
@@ -1489,23 +1450,6 @@
   font-size: 13px;
   margin-left: 4px;
 }
-.an-panel .tl-stock summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.an-panel .tl-stock summary::after {
-  content: "＋";
-  font-size: 16px;
-}
-.an-panel .tl-stock[open] summary::after {
-  content: "−";
-}
-.tl-stock summary span {
-  margin: 0 auto 0 6px;
-  font-weight: 650;
-  color: #385970;
-}
 .tv-actions [aria-pressed="true"] {
   border-color: #ff8e4d !important;
   color: #ffaf74 !important;
@@ -1551,14 +1495,6 @@
   }
   #home.hm-race:has(.tl-confirm) {
     scroll-padding-bottom: calc(var(--nav-clearance, 0px) + 70px);
-  }
-  .an-panel .tl-budget > div {
-    padding: 5px;
-  }
-  .an-panel .tl-budget {
-    grid-auto-flow: row;
-    gap: 4px;
-    grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
   }
   #home .tl-block [data-sector] {
     gap: 8px;

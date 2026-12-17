@@ -12,7 +12,6 @@ import {
   kitIssue,
   equipment,
   packed,
-  inventory,
   gearKey,
 } from "./race-catalog.js";
 import { distances } from "./course-map.js";
@@ -220,7 +219,6 @@ export function mountTimeline(form, race, route, saved, board) {
       <button type="button" data-default-cuts>Découpage suggéré</button>
     </div>
     <div class="tl-sectors" role="group" aria-label="Réglages par secteur"></div>
-    <details class="tl-stock"><summary>Prises programmées <span data-count></span></summary><div data-stock></div></details>
     </div>
     <div class="tl-sheet">
     <h3>Feuille de route</h3>
@@ -538,33 +536,17 @@ export function mountTimeline(form, race, route, saved, board) {
     for (const key of Object.keys(equipment)) b[key] = !!f[key]?.checked;
     return b;
   }
-  function validate() {
-    const issue = scheduleIssue(events, bag(), course);
+  function validate(kit = bag()) {
+    const issue = scheduleIssue(events, kit, course);
+    if (menu.open && cursor === course.aid) q("[data-menu-error]").textContent = issue;
     q("[data-issue]").textContent = issue;
     submit.disabled = !!issue || !!editing;
     return !submit.disabled;
   }
-  function summary() {
+  function refreshStation() {
     const kit = bag();
     f.refill.parentElement.hidden = !kit.flasks;
     if (!kit.flasks) f.refill.checked = kit.refill = false;
-    const { counts, water, capacity, issue } = inventory(events, kit, course);
-    const [before, after] = water;
-    const row = (name, n, total) =>
-      `<div><span>${name}</span><b>${n} / ${total}${name.startsWith("Eau") ? " ml" : ""}</b><i style="--amount:${(100 * n) / (total || 1)}%"></i></div>`;
-    const items = Object.entries(foods).filter(([, food]) => quantity(kit, food));
-    const gear = Object.entries(equipment)
-      .filter(([k]) => kit[k])
-      .map(([, g]) => g.label)
-      .join(" · ");
-    q("[data-count]").textContent = events.filter((e) => e.kind === "drink" || foods[e.kind]).length;
-    q("[data-stock]").innerHTML = `${
-      issue
-        ? `<p>${issue}</p>`
-        : `<div class="tl-budget">${kit.refill ? row("Eau avant", before, capacity) + row("Eau après", after, capacity) : row("Eau", before + after, capacity)}
-    ${items.map(([k, food]) => row(food.label, counts[k] ?? 0, quantity(kit, food))).join("")}</div>`
-    }
-    ${gear ? `<small>${gear}</small>` : ""}`;
     const extras = [
       f.refill.checked && "Plein d’eau",
       f.cup.checked && "Boire sur place",
@@ -578,9 +560,7 @@ export function mountTimeline(form, race, route, saved, board) {
       "aria-label",
       "Ravito · " + km(course.aid) + " · " + services + " · " + stop.textContent,
     );
-    if (menu.open && cursor === course.aid) q("[data-menu-error]").textContent = issue;
-
-    validate();
+    validate(kit);
   }
   function positionPins() {
     const width = graph.clientWidth;
@@ -659,7 +639,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if (editing)
       q("[data-moving] strong").textContent =
         actions[editing.kind] + " · Choisis le nouvel emplacement sur le profil.";
-    summary();
+    refreshStation();
   }
 
   function up() {
@@ -702,7 +682,7 @@ export function mountTimeline(form, race, route, saved, board) {
     center();
   }
   station.oninput = () => {
-    summary();
+    refreshStation();
     // Changing the refill can free water for an action at this same point.
     if (menu.open && cursor === course.aid) actionChoices();
   };
@@ -864,7 +844,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if ("closeMenu" in a) menu.close();
     if ("skip" in a) {
       for (const field of station.querySelectorAll("input")) field.checked = false;
-      summary();
+      refreshStation();
       menu.close();
     }
     if ("sector" in a) {
