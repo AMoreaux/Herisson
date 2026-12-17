@@ -658,14 +658,6 @@
   border-color: #db5b20;
   color: #993912;
 }
-.an-panel [data-supplies] {
-  border-radius: 10px;
-  padding: 12px;
-  background: #e6eef1;
-  color: #14283c;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
 @media (max-width: 970px) {
   .an-points {
     font-size: 12px;
@@ -740,9 +732,6 @@
     }
     & .an-course h1 {
       font-size: clamp(30px, 3vw, 54px);
-    }
-    & [data-supplies] {
-      margin: 0;
     }
     & .tl-confirm {
       margin: 8px auto 0;
@@ -997,12 +986,6 @@
 }
 #home .tl-sector-tools button:enabled:hover {
   text-decoration: underline;
-}
-.an-panel [data-issue]:not(:empty) {
-  padding: 10px;
-  border-radius: 8px;
-  background: #ffe4d1;
-  color: #852d0c;
 }
 .tl-log {
   border-top: 1px solid #c6d1d8;
@@ -1344,6 +1327,11 @@
   font-weight: 500;
   white-space: nowrap;
   font-size: 12px;
+}
+#home .tl-menu [data-add][data-type="lamp"] small {
+  white-space: normal;
+  text-align: right;
+  max-width: 46%;
 }
 #home .tl-menu [data-add] svg {
   color: #ac521b;
@@ -1951,14 +1939,8 @@
 #home .an-selected .an-link { margin: 0; gap: 6px; }
 .hm-competitions .hm-card small { color: var(--mist); font-size: 13px; }
 
-.an-prep [data-preparation] {
-  margin: 16px 0;
-  padding: 12px 14px;
-  background: #f3f6f7;
-  color: #233446;
-  border-left: 3px solid #d16128;
-  font-size: 14px;
-  line-height: 1.45;
-}
-.an-prep [data-preparation] ul { margin: 6px 0; padding-left: 18px; }
-.an-prep [data-preparation] small { display: block; margin-top: 6px; color: #536171; }
+.an-edit[open] ~ [data-leaders] { display: none; }
+.tl-editor [data-incidents] { margin-top: 12px; }
+.tl-editor [data-incidents] summary { padding: 12px 0; cursor: pointer; font-weight: 700; }
+.tl-omitted { filter: grayscale(1); opacity: .65; }
+.tl-log .tl-omitted { text-decoration: line-through; }

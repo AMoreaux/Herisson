@@ -3,7 +3,6 @@ import {
   lightingProducts,
   lampModes,
   lampIn,
-  lampLimits,
   defaultLamp,
   maxSpares,
   product,
@@ -97,7 +96,7 @@ export function packInventory(bag, activeId) {
   return { count, html: `<div class="rp-slots">${tiles.join("")}</div>`, selected };
 }
 
-export function packMarkup(p, course, requirements, lighting = false) {
+export function packMarkup(p, course, lighting = false) {
   const packProducts = catalogue(lighting);
   const filters = lighting ? { ...categories, eclairage: "Éclairage" } : categories;
   // Convert the former generic flag when reusing a strategy across rule sets.
@@ -111,14 +110,6 @@ export function packMarkup(p, course, requirements, lighting = false) {
  <button type="button" data-open-pack>+ Choisir dans le catalogue · ${packProducts.length} réf.</button>
  <label data-stature hidden>Taille du coureur pour les bâtons (cm, facultatif)
  <input type="number" name="heightCm" min="100" max="230" value="${Number(p.heightCm) || ""}"></label>
- <p data-terrain="${requirements?.piolet ? "steep" : requirements?.crampons ? "ice" : ""}" role="status"></p>
- ${lighting ? `<fieldset data-light-plan hidden><legend>Éclairage</legend>
-   <label>Mode à l’allumage<select name="lampMode">${lampModes.map((label, i) =>
-     `<option value="${i}" ${i === (p.lampMode ?? 1) ? "selected" : ""}>${label}</option>`).join("")}</select></label>
-   <p data-runtime></p>
-   <label class="an-check"><input name="autoSwap" type="checkbox" ${p.autoSwap ? "checked" : ""}>Remplacer à la panne · arrêt de 30 s</label>
-   <p>Programme l’allumage dans Ma stratégie. De 20 h à 7 h, sans éclairage, ton coureur marche.</p>
- </fieldset>` : ""}
  <dialog class="rp" aria-labelledby="rp-title">
    <div class="rp-frame">
     <div class="rp-head"><div><small>${esc(course.name)} · ${courseStats(course)}</small><h2 id="rp-title">Composer mon sac</h2></div>
@@ -155,8 +146,8 @@ export function mountPack(form) {
     search = q("[data-search]"),
     results = q("[data-results]"),
     input = form.elements.kit;
-  const lightPlan = q("[data-light-plan]");
-  const packProducts = catalogue(!!lightPlan);
+  const lighting = !!q('[data-category="eclairage"]');
+  const packProducts = catalogue(lighting);
   let kit = JSON.parse(input.value),
     category = "all";
   let bottles, activeId;
@@ -199,36 +190,13 @@ export function mountPack(form) {
       "<p>Aucun résultat. Essaie une autre recherche ou affiche toutes les catégories.</p>";
   }
   function refresh() {
-    if (lightPlan) {
-      const lamp = lampIn(kit);
-      form.elements.lamp.checked = !!lamp;
-      lightPlan.hidden = !lamp;
-      lightPlan.disabled = !lamp;
-      if (lamp) {
-        const sets = kit.find(({ id }) => id === lamp.spare)?.qty ?? 0;
-        const mode = Number(form.elements.lampMode.value);
-        form.elements.autoSwap.disabled = !sets;
-        q("[data-runtime]").textContent = lamp.hours[mode] + " h par charge · " +
-          lampLimits[mode] +
-          (sets ? " · " + sets + " rechange" + (sets > 1 ? "s" : "") : " · Aucun rechange");
-      }
-    }
+    if (lighting) form.elements.lamp.checked = !!lampIn(kit);
     const bag = { ...kitFields(kit), gloves: form.elements.gloves.checked, lamp: form.elements.lamp.checked };
     bottles = bag.flasks;
     const stature = q("[data-stature]");
     if (stature) {
       stature.hidden = !bag.poles;
       form.elements.heightCm.disabled = !bag.poles;
-    }
-    const hint = q("[data-terrain]");
-    if (hint) {
-      const steep = hint.dataset.terrain === "steep";
-      const required = steep ? ["crampons", "piolet"] : hint.dataset.terrain ? ["crampons"] : [];
-      const missing = required.filter((k) => !kit.some(({ id }) =>
-        slot(product(id)) === k && (!steep || product(id).alpinisme.usages.includes("pente_raide"))));
-      hint.textContent = missing.length ? "Risque de blocage. Ajoute " + missing.map((k) => k === "piolet" ? "un piolet" : "des crampons").join(" et ") +
-          (steep ? " avec l’usage « pente raide »." : ".")
-        : required.length ? "Matériel adapté aux conditions de départ. La météo peut évoluer." : "";
     }
     const { grams, carbs } = suppliesOf(bag);
     const { count: n, html, selected } = packInventory(bag, activeId);
@@ -326,7 +294,6 @@ export function mountPack(form) {
           : q("[data-open-pack]"));
     focus.focus({ preventScroll: true });
   });
-  form.elements.lampMode?.addEventListener("input", refresh);
   search.addEventListener("input", (event) => {
     event.stopPropagation();
     list();

@@ -854,6 +854,32 @@ async function night(t, kit, autoSwap = false) {
   return { ...r, read, act };
 }
 
+test("distance markers control the beam, manual changes last until the next marker", async t => {
+  const r = await race(t, "strategie", ":memory:", "aneto", "realiste");
+  const timeline = {
+    efforts: [{ m: 0, pace: 60 }],
+    events: [
+      { m: 0, kind: "lampEcoOn" },
+      { m: 80, kind: "lampPowerOn" },
+      { m: 125, kind: "lampStandardOn" },
+      { m: 180, kind: "lampOff" },
+    ],
+  };
+  const entry = await r.send("prepare", 1, { revision: 0, plan: { ...plan, kit: [compact, cells], timeline } });
+  assert.equal(entry.me.plan.light.auto, false);
+  await r.send("join", 2, { name: "Sac vide", plan: { ...plan, kit: [], timeline: { ...timeline, events: [] } } });
+  r.at(1);
+  assert.equal((await r.send("read", 1)).me.state.headlamp.mode, 0);
+  assert.equal((await r.send("act", 1, { revision: 0, action: "lampMode", value: 1 })).me.state.headlamp.mode, 1);
+  r.at(300);
+  const state = (await r.send("read", 1)).me.state;
+  assert.ok(state.m > 180);
+  assert.equal(state.lamp, false);
+  assert.equal(state.headlamp.mode, 1);
+  assert.deepEqual(state.feed.filter(e => e.kind === "lampMode").map(e => e.value), [1, 2, 1, 0]);
+  assert.ok((await r.send("read", 2)).me.state.m > 0);
+});
+
 test("headlamp consumption follows lit seconds, mode changes and cold replay", async (t) => {
   const { read, act, restart, send } = await night(t, [endurance, battery]);
   assert.equal((await read(0)).headlamp.remainingS, 7200);

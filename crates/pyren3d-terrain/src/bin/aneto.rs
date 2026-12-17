@@ -113,6 +113,9 @@ enum Kind {
     GlovesOn,
     GlovesOff,
     LampOn,
+    LampEcoOn,
+    LampStandardOn,
+    LampPowerOn,
     LampOff,
     PolesOn,
     PolesOff,
@@ -572,8 +575,23 @@ impl Runner {
                 Kind::Eat => self.missed += usize::from(s.eat_by_hand(0).is_err()),
                 Kind::Bar => self.missed += usize::from(s.eat_by_hand(1).is_err()),
                 Kind::Puree => self.missed += usize::from(s.eat_by_hand(2).is_err()),
-                Kind::LampOn | Kind::LampOff => {
-                    let on = matches!(e.kind, Kind::LampOn);
+                Kind::LampOn
+                | Kind::LampEcoOn
+                | Kind::LampStandardOn
+                | Kind::LampPowerOn
+                | Kind::LampOff => {
+                    let mode = match e.kind {
+                        Kind::LampEcoOn => Some(0),
+                        Kind::LampStandardOn => Some(1),
+                        Kind::LampPowerOn => Some(2),
+                        _ => None,
+                    };
+                    if let (Some(battery), Some(mode)) = (&mut self.battery, mode) {
+                        battery.set_mode(mode).expect("known beam marker");
+                        self.history
+                            .log(race_point(s), json!({"kind":"lampMode", "value":mode}));
+                    }
+                    let on = e.kind != Kind::LampOff;
                     if self.lamp != on {
                         self.lamp = on;
                         self.lamp_changes.push((s.clock_s, on));

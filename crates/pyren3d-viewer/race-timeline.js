@@ -1,7 +1,11 @@
 import {
   actions,
+  beamActions,
+  lampIn,
+  lampLimits,
   courses,
   MAX_SECTORS,
+  MAX_ACTIONS,
   validEfforts,
   conditions,
   scheduleIssue,
@@ -44,7 +48,11 @@ export function makeTimeline(sectors, plan, course) {
               ? 62
               : 68,
       }));
-  return { route, efforts, events: sameRoute ? saved.events.map(({ m, kind }) => ({ m, kind })) : [] };
+  const beam = beamActions[plan?.light?.mode ?? plan?.lampMode];
+  const events = sameRoute ? saved.events.map(({ m, kind }) => ({
+    m, kind: kind === "lampOn" && beam && lampIn(plan.kit ?? []) ? beam : kind,
+  })) : [];
+  return { route, efforts, events };
 }
 
 // A drag replaces the selected interval. Keep the efforts on either side,
@@ -134,15 +142,20 @@ export function markerPositions(metres, length, width) {
 // Reserve stock for all existing markers, including those after the selected point.
 export function actionsAt(events, cursor, kit, course) {
   const options = [];
+  const lamp = lampIn(kit.kit ?? []);
   for (const [kind, label] of Object.entries(actions)) {
     const key = gearKey(kind);
     if (!packed(kit, kind) || events.some((e) => e.m === cursor && gearKey(e.kind) === key)) continue;
+    const beam = beamActions.indexOf(kind);
+    if ((beam >= 0 && !lamp) || (kind === "lampOn" && lamp)) continue;
     if (equipment[key]) {
       const previous = events.findLast((e) => e.m < cursor && gearKey(e.kind) === key);
-      if (kind.endsWith("Off") !== !!previous?.kind.endsWith("On")) continue;
+      if (beam >= 0) {
+        if (previous?.kind === kind) continue;
+      } else if (kind.endsWith("Off") !== !!previous?.kind.endsWith("On")) continue;
     }
     const issue = scheduleIssue([...events, { m: cursor, kind }].sort(byDistance), kit, course);
-    let detail = "";
+    let detail = beam < 0 ? "" : lamp.hours[beam] + " h · " + lampLimits[beam];
     if (foods[kind]) {
       const free = quantity(kit, foods[kind]) - events.filter((e) => e.kind === kind).length;
       detail = free > 0 ? free + " dispo." : "Tout prévu";
@@ -152,11 +165,21 @@ export function actionsAt(events, cursor, kit, course) {
   return options;
 }
 
-export function mountTimeline(form, race, route, saved, board, onPlan = () => {}) {
+// Keep unavailable markers in the draft so undoing a bag or refill change
+// restores them. Only send the actions the runner can actually carry out.
+export function availableEvents(events, kit, course) {
+  if (!scheduleIssue(events, kit, course)) return events;
+  const kept = [];
+  for (const e of events) {
+    if (!scheduleIssue([...kept, e], kit, course)) kept.push(e);
+  }
+  return kept;
+}
+
+export function mountTimeline(form, race, route, saved, board) {
   const course = route;
   let sectors, panels, bands;
   const plan = makeTimeline(race.sectors, saved, course);
-  const updatePreview = () => onPlan(plan);
   const { efforts, events } = plan;
   const suggestion = makeTimeline(race.sectors, null, course).efforts;
   const isDefault = () =>
@@ -224,7 +247,9 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
     <div class="tl-sheet">
     <h3>Feuille de route</h3>
     <ol class="tl-log" aria-label="Feuille de route"></ol></div></div>
-    <p data-issue role="alert"></p>`;
+    <p data-omitted role="status" hidden></p>`;
+  const incidents = q("[data-incidents]");
+  if (incidents) q(".tl-editor").append(incidents);
   const slider = q("[data-cursor]");
   const settings = q(".tl-sectors");
 
@@ -401,7 +426,6 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
     if (!level.matches("[data-intensity]")) return;
     const i = +level.dataset.intensity;
     efforts[i].pace = level.valueAsNumber;
-    updatePreview();
     q("[data-default-cuts]").disabled = isDefault();
     const label = level.value + " %";
     panels[i].querySelector("strong").textContent = label;
@@ -459,7 +483,7 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
         <button type="button" data-delete="${i}" aria-label="Supprimer · ${actions[e.kind]}">Supprimer</button></div>`;
       })
       .join("");
-    const options = actionsAt(events, cursor, kit, course).map(
+    const options = actionsAt(availableEvents(events, kit, course), cursor, kit, course).map(
       ({ kind, label, issue, detail }) =>
         `<button type="button" data-add="${kind}" data-type="${shape(kind)}" ${issue ? "disabled" : ""}>${symbol(kind)}<span>${label}</span><small>${detail}</small></button>`,
     );
@@ -491,7 +515,7 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
       heightLabel(cursor) +
       " · " +
       (aid ? services : "Secteur " + (selected + 1) + " · " + nextLandmark(cursor));
-    q("[data-menu-error]").textContent = scheduleIssue(events, bag(), course);
+    q("[data-menu-error]").textContent = "";
     station.hidden = !aid;
     q(".tl-menu footer").hidden = !aid;
     actionChoices();
@@ -538,12 +562,9 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
     for (const key of Object.keys(equipment)) b[key] = !!f[key]?.checked;
     return b;
   }
-  function validate(kit = bag()) {
-    const issue = scheduleIssue(events, kit, course);
-    if (menu.open && cursor === course.aid) q("[data-menu-error]").textContent = issue;
-    q("[data-issue]").textContent = issue;
-    submit.disabled = !!issue || !!editing;
-    return !submit.disabled;
+  function validate() {
+    submit.disabled = !!editing;
+    return !editing;
   }
   function refreshStation() {
     const kit = bag();
@@ -562,8 +583,14 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
       "aria-label",
       "Ravito · " + km(course.aid) + " · " + services + " · " + stop.textContent,
     );
-    validate(kit);
-    updatePreview();
+    validate();
+    const available = availableEvents(events, kit, course);
+    pins(available);
+    const omitted = q("[data-omitted]");
+    omitted.hidden = available.length === events.length;
+    omitted.textContent = omitted.hidden ? "" : "Les actions grisées ne seront pas enregistrées avec ce sac et ces arrêts.";
+    const rows = area.querySelectorAll(".tl-item");
+    events.forEach((event, i) => rows[i].classList.toggle("tl-omitted", !available.includes(event)));
   }
   function positionPins() {
     const width = graph.clientWidth;
@@ -590,18 +617,19 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
     const minimum = (events.length + 1) * minMarkerStep;
     track.style.width = `max(${zoom * 100}%, ${zoom * minimum}px)`;
   }
-  function pins() {
+  function pins(available = availableEvents(events, bag(), course)) {
     sizeTrack();
     q("[data-pins]").innerHTML = events
       .map(
         (e, i) =>
-          `<button type="button" data-pin="${i}" data-type="${shape(e.kind)}" aria-label="${actions[e.kind]} à ${km(e.m)}">${symbol(e.kind)}</button>`,
+          `<button type="button" data-pin="${i}" data-type="${shape(e.kind)}"
+            ${available.includes(e) ? "" : 'class="tl-omitted"'} aria-label="${actions[e.kind]} à ${km(e.m)}${available.includes(e) ? "" : " · non enregistrée"}">${symbol(e.kind)}</button>`,
       )
       .join("");
     positionPins();
     const rows = [];
     for (const [key, g] of Object.entries(equipment)) {
-      const marks = events.filter((e) => gearKey(e.kind) === key);
+      const marks = available.filter((e) => gearKey(e.kind) === key);
       if (!marks.length) continue;
       let start = null;
       const spans = [];
@@ -620,7 +648,6 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
     q("[data-ranges]").innerHTML = rows.join("");
   }
   function redraw() {
-    pins();
     // Stable ordering at a shared distance matches the course clock.
     const list = [
       ...efforts.map((e, i) => ({ ...e, sector: i })),
@@ -652,11 +679,13 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
     q(".tl-head").scrollIntoView({ block: "start" });
   }
   function place(kind, moving = editing) {
-    const candidate = events
-      .filter((e) => e !== moving)
-      .concat({ m: cursor, kind })
-      .sort(byDistance);
-    const issue = scheduleIssue(candidate, bag(), course);
+    const kit = bag();
+    const remaining = events.filter((e) => e !== moving);
+    const marker = { m: cursor, kind };
+    const candidate = [...remaining, marker].sort(byDistance);
+    const existing = availableEvents(remaining, kit, course);
+    const active = candidate.filter(e => e === marker || existing.includes(e));
+    const issue = scheduleIssue(candidate.length > MAX_ACTIONS ? candidate : active, kit, course);
     if (issue) {
       q("[data-menu-error]").textContent = issue;
       hint(issue);
@@ -871,8 +900,9 @@ export function mountTimeline(form, race, route, saved, board, onPlan = () => {}
   seek(0);
   redraw();
   return {
-    plan,
-    updatePreview,
+    get plan() {
+      return { ...plan, events: availableEvents(events, bag(), course) };
+    },
     validate,
     focusMap,
     refresh(active) {

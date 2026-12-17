@@ -1,4 +1,4 @@
-import { forecastQueue, incidentHelp, racePreview, showPreview } from "./race-preparation.js";
+import { incidentHelp } from "./race-preparation.js";
 import { packMarkup, mountPack } from "./race-pack.js";
 import { mountTimeline } from "./race-timeline.js";
 import {
@@ -12,7 +12,6 @@ import {
   rainShell,
   product,
   kitIssue,
-  waterCapacity,
   raceNameIssue,
 } from "./race-catalog.js";
 import { pairingDialog, phoneButton } from "./race-phone.js";
@@ -232,10 +231,6 @@ export function buildPlan(data) {
   const p = {};
   for (const [k, v] of Object.entries(initial))
     p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k) ?? 0);
-  if (data.has("lampMode")) {
-    p.lampMode = Number(data.get("lampMode"));
-    p.autoSwap = data.has("autoSwap");
-  }
   if (data.has("rainPolicy"))
     p.weatherPolicy = { rain: data.get("rainPolicy"), gust: data.get("gustPolicy") };
   if (p.weatherPolicy && data.has("clearingPolicy")) p.weatherPolicy.clearing = data.get("clearingPolicy");
@@ -276,10 +271,6 @@ function organize(route, options) {
  <button class="hm-primary">Créer la compétition ${icon("arrow-right")}</button></form>`;
 }
 
-function supplies(p) {
-  return `${mass(p)} · ${waterCapacity(p)} ml d’eau · ${suppliesOf(p).carbs} g de glucides`;
-}
-
 function preparation(r, course, rematch) {
   const edit = !!r.me;
   const p = { ...initial };
@@ -293,8 +284,6 @@ function preparation(r, course, rematch) {
   if (useCatalogue) {
     const kit = kitIssue(saved?.kit) ? [] : saved.kit;
     Object.assign(p, kitFields(r.lighting ? kit : kit.filter(({ id }) => product(id).categorie !== "eclairage")));
-    p.lampMode = saved?.light?.mode ?? saved?.lampMode;
-    p.autoSwap = saved?.light?.auto ?? saved?.autoSwap;
   }
   return `<form data-op="${edit ? "prepare" : "join"}" class="an-prep">
  <div class="an-steps" role="tablist" aria-label="Préparation de la course">
@@ -305,7 +294,7 @@ function preparation(r, course, rematch) {
  <div data-bag id="an-bag" role="tabpanel" aria-labelledby="an-bag-tab">
  ${
    useCatalogue
-     ? packMarkup(p, course, r.requirements, r.lighting)
+     ? packMarkup(p, course, r.lighting)
      : `<div data-legacy><h3>Équipement</h3>
  <div class="an-grid an-kit">${Object.entries(equipment)
    .filter(([, g]) => g.g)
@@ -320,12 +309,8 @@ function preparation(r, course, rematch) {
  <button type="button" class="an-link" data-upgrade>Recomposer mon sac avec le catalogue</button>
  <p>Tu repars d’un sac vide. Tes consignes restent à vérifier avant d’enregistrer.</p></div>`
  }
- <p data-supplies aria-live="polite">${supplies(p)}</p>
- <div data-preparation aria-live="polite"></div>
- <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} propose de l’eau${course.banana ? " et une banane" : ""}. Tu peux aussi t’y arrêter deux minutes.</p>
  </div>
  <div data-strategy id="an-strategy" role="tabpanel" aria-labelledby="an-strategy-tab" hidden>
- <p data-supplies>${supplies(p)}</p>
  <div data-timeline></div>
  <fieldset data-station hidden><legend>Au ravito</legend>
  ${checkbox("refill", "Plein · 20 s par contenant à compléter", p.refill)}
@@ -333,10 +318,12 @@ function preparation(r, course, rematch) {
  ${course.banana ? checkbox("banana", "Manger une banane · 20 g de glucides · 30 s", p.banana) : ""}
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
+ ${r.digestDecisions || r.injuryDecisions || r.weatherDecisions ? `<details data-incidents>
+ <summary>Consignes en cas d’imprévu</summary>
  ${r.digestDecisions ? policyMarkup(saved?.digestPolicy) : ""}
  ${r.injuryDecisions ? injuryPolicyMarkup(saved?.injuryPolicy, r.injuryRules, saved?.blisterPolicy) : ""}
  ${r.weatherDecisions ? weatherPolicyMarkup(saved?.weatherPolicy, rainShell(p, r.shellDecisions), r.shellDecisions) : ""}
- <div data-preparation aria-live="polite"></div>
+ </details>` : ""}
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
@@ -414,14 +401,14 @@ function leaders(r) {
 }
 function content(r, phone, route, rematch) {
   const waiting = r.phase === "waiting";
+  const joining = waiting && !r.me && r.rows.length < 10;
   return `${r.phase === "cancelled" ? "<h2>Départ annulé</h2><p>Il fallait au moins deux inscrits au départ.</p>" : ""}
  ${waiting ? `<h2>${r.me ? "Avant le départ" : r.rows.length < 10 ? "Rejoindre la compétition" : "Course complète"}</h2><div class="an-count">Départ dans <strong data-timer></strong></div><p data-ready></p>` : ""}
  ${waiting && !phone ? '<button class="an-link" data-share>' + icon("share") + ' Copier le lien d’invitation</button><input data-url readonly hidden aria-label="Lien d’invitation">' : ""}
  ${phone ? "<p>Tu pilotes uniquement ton dossard sur cette course.</p>" : r.me && waiting ? phoneButton() : ""}
  ${waiting && r.me ? `<details class="an-edit"><summary>Modifier ma préparation · ${mass(r.me.plan)}</summary>${preparation(r, route)}</details>` : ""}
  ${r.me && waiting ? alertsMarkup() : ""}
- ${waiting && !r.me && r.rows.length < 10 ? preparation(r, route, rematch) : ""}
- <div data-leaders></div>`;
+ ${joining ? preparation(r, route, rematch) : '<div data-leaders></div>'}`;
 }
 
 function takeRematch(id) {
@@ -548,10 +535,9 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         Math.max(0, Math.ceil((r.start - r.now - performance.now() + lastSync) / 1000)),
       );
   }
-  let live, liveSignal, forecast;
+  let live, liveSignal;
   function paint(force = false) {
     if (r && ["live", "finished"].includes(r.phase)) {
-      forecast?.cancel();
       const liveKey = r.phase + "/" + !!r.me;
       if (view !== liveKey) {
         liveSignal?.abort();
@@ -582,7 +568,6 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     }
     const key = r ? [r.phase, !!r.me, !r.me && r.rows.length === 10].join("/") : "create";
     if (force || view !== key) {
-      forecast?.cancel();
       view = key;
       board.section(null);
       body.innerHTML = r ? content(r, phone, route, rematch) : organize(route, { ...rematch, ...draft });
@@ -597,23 +582,14 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       if (upgrade)
         upgrade.onclick = () => {
           const { lamp, gloves } = buildPlan(new FormData(prep));
-          upgrade.closest("[data-legacy]").outerHTML = packMarkup({ kit: [], lamp, gloves }, route, r.requirements, r.lighting);
+          upgrade.closest("[data-legacy]").outerHTML = packMarkup({ kit: [], lamp, gloves }, route, r.lighting);
           mountPack(prep);
           prep.elements.kit.dispatchEvent(new Event("input", { bubbles: true }));
           prep.querySelector("[data-open-pack]").click();
         };
       if (prep) {
         mountSteps(prep);
-        forecast = forecastQueue(async (plan, signal) => {
-          const { response, data } = await raceRequest({ id, op: "forecast", plan }, signal, phone?.authorization);
-          if (!response.ok) return { status: "error", error: response.status === 400 ? data.error : undefined };
-          return data;
-        }, (plan, result) => {
-          const preview = racePreview(r, route, plan, plan.timeline, result);
-          for (const node of prep.querySelectorAll("[data-preparation]")) showPreview(node, preview);
-        });
-        const update = timeline => forecast.update({ ...buildPlan(new FormData(prep)), timeline });
-        timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board, update));
+        timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
       }
       if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, true);
       wireAlerts(root, r, notify, abort.signal, phone);
@@ -641,7 +617,8 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
             " · Deux dossards minimum pour le départ."
           : r.rows.length + " inscrits · Le départ sera donné automatiquement.";
     updateIdentity();
-    q("[data-leaders]").innerHTML = leaders(r);
+    const ranking = q("[data-leaders]");
+    if (ranking) ranking.innerHTML = leaders(r);
   }
   function schedule() {
     clearTimeout(timerHandle);
@@ -784,9 +761,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         rain.querySelector('[value="jacket"]').disabled = !shell;
         if (!shell && rain.value === "jacket") rain.value = "continue";
       }
-      for (const el of form.querySelectorAll("[data-supplies]")) el.textContent = supplies(p);
     }
-    if (e.target.name) timelines.get(form)?.updatePreview();
   });
   root.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -830,7 +805,6 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.hasAttribute("data-retry-forecast")) return timelines.get(b.form)?.updatePreview();
     if (b.hasAttribute("data-review")) {
       q("[data-resume]").hidden = false;
       q("[data-resume]").focus({ preventScroll: true });
@@ -904,7 +878,6 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       });
     }
     stopped = true;
-    forecast?.cancel();
     stream.close();
     liveSignal?.abort();
     live?.destroy();
