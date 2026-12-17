@@ -401,3 +401,21 @@ test("the chronological sector shows an outage before its simultaneous automatic
     "Frontale déchargée", "Remplacement automatique", "Remplacement terminé",
   ]);
 });
+
+test("a recurring cramp is private and its observed effects reach the report and sector journal", () => {
+  const event = { id: 3, kind: "cramp", start: { at: 120, m: 3000 }, cramp: { deadline: 240, relapse: true } };
+  const snapshot = race([], [event]);
+  assert.ok(competitionJournal(snapshot).some(e => e.pending && e.episode === 3));
+  assert.doesNotMatch(JSON.stringify(competitionJournal({ ...snapshot, me: undefined })), /crampe/i);
+  event.cramp.decision = { at: 240, choice: "walk", automatic: true, until: 330 };
+  event.end = { at: 330, m: 3200 };
+  const state = { raceEvents: [event], impact: { stoppedS: 0, cappedS: 105, unlitS: 0,
+    episodes: { 3: { pendingS: 15, cappedS: 90, stoppedS: 0 } } } };
+  const entries = soloJournal([],state);
+  const logs = sectorJournals([180,400],entries);
+  assert.match(logs[0].events[0].text, /crampe/i);
+  assert.match(logs[1].events[0].text, /automatique.*Marcher/);
+  assert.equal(logs[1].ongoing.length,1);
+  assert.equal(forecastRoadbook([], [event]).length,0);
+  assert.match(decisionReport(state), /[Rr]écidive.*Marcher.*15 s.*1 min 30 s/s);
+});

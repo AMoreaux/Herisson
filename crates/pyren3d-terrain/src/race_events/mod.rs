@@ -1,12 +1,14 @@
 //! Reproducible race incidents. The simulation owns time, distance and physiology.
 //! Rules report conditions once per simulated second, never per client request.
 
+mod cramp;
 mod digestion;
 mod headlamp;
 pub mod history;
 mod injury;
 pub mod solo;
 mod weather;
+pub use cramp::{Cramp, CrampChoice};
 pub use digestion::{Choice, Digestion};
 pub use headlamp::{Headlamp, LightPlan, LowCharge};
 pub use injury::{Exposure, Injury, InjuryChoice, InjuryPolicy, InjuryRules};
@@ -44,6 +46,7 @@ pub enum Kind {
     Headlamp = 5,
     Fall = 6,
     Clearing = 7,
+    Cramp = 8,
 }
 
 impl Config {
@@ -52,7 +55,7 @@ impl Config {
     fn draw(self, kind: Kind, second: u32) -> f64 {
         let scope = match kind {
             Kind::Storm | Kind::Precipitation | Kind::Clearing => 0,
-            Kind::Digestion | Kind::Blister | Kind::Headlamp | Kind::Fall => self.bib,
+            Kind::Digestion | Kind::Blister | Kind::Headlamp | Kind::Fall | Kind::Cramp => self.bib,
         };
         let key = (u64::from(self.seed) << 32) | (u64::from(scope) << 8) | kind as u64;
         let bits = mix64(mix64(key) ^ u64::from(second));
@@ -85,6 +88,8 @@ pub struct Episode {
     pub weather: Option<WeatherDetail>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub injury: Option<Injury>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cramp: Option<Cramp>,
 }
 
 // Solo sessions and existing competition plans retain their recorded timeout.
@@ -168,6 +173,7 @@ impl Engine {
                 headlamp: None,
                 weather: None,
                 injury: None,
+                cramp: None,
             });
         }
     }
@@ -192,6 +198,7 @@ impl Engine {
         gut.into_iter()
             .chain(self.weather_limit().map(|(cap, id)| (cap, id, false)))
             .chain(self.injury_limit())
+            .chain(self.cramp_limit())
             .min()
     }
 

@@ -152,6 +152,8 @@ struct Plan {
     weather_policy: Option<race_events::WeatherPolicy>,
     #[serde(rename = "injuryPolicy")]
     injury_policy: Option<InjuryChoice>,
+    #[serde(rename = "crampPolicy")]
+    cramp_policy: Option<race_events::CrampChoice>,
     #[serde(rename = "blisterPolicy")]
     blister_policy: Option<InjuryChoice>,
     #[serde(rename = "digestPolicy")]
@@ -337,6 +339,8 @@ struct Decision {
     weather_choice: Option<WeatherChoice>,
     #[serde(rename = "injuryChoice")]
     injury_choice: Option<InjuryChoice>,
+    #[serde(rename = "crampChoice")]
+    cramp_choice: Option<race_events::CrampChoice>,
 }
 #[derive(Deserialize)]
 struct Request {
@@ -742,34 +746,39 @@ impl Runner {
                     }
                 }
                 let rain = s.meteo.conditions.is_some_and(|c| c.precipitating);
-                if let Some(policy) = self
-                    .entry
-                    .plan
-                    .injury_policy
-                    .filter(|_| !s.arrived && s.clock_s < LIMIT)
-                {
+                if !s.arrived && s.clock_s < LIMIT {
                     let step = Exposure {
                         metres: s.cursor_d - previous,
                         slope: s.samples.last().map_or(0., |p| p.slope),
                         legs: s.rt.fatigue.legs,
+                        endurance: s.rt.profile.as_ref().map(|p| p.aptitudes.endurance),
                         effort,
                         rain,
                         unlit: s.unlit,
                     };
-                    let pause = engine.injury(
-                        race_point(s),
-                        step,
-                        race_events::InjuryPolicy {
-                            fall: policy,
-                            blister: self.entry.plan.blister_policy.unwrap_or(policy),
-                        },
-                    );
-                    if pause > 0 {
-                        let id = engine
-                            .active_id(Incident::Fall)
-                            .or_else(|| engine.active_id(Incident::Blister))
-                            .unwrap();
-                        self.history.pause(s, pause, id);
+                    if let Some(policy) = self.entry.plan.injury_policy {
+                        let pause = engine.injury(
+                            race_point(s),
+                            step,
+                            race_events::InjuryPolicy {
+                                fall: policy,
+                                blister: self.entry.plan.blister_policy.unwrap_or(policy),
+                            },
+                        );
+                        if pause > 0 {
+                            let id = engine
+                                .active_id(Incident::Fall)
+                                .or_else(|| engine.active_id(Incident::Blister))
+                                .unwrap();
+                            self.history.pause(s, pause, id);
+                        }
+                    }
+                    if let Some(fallback) = self.entry.plan.cramp_policy {
+                        if let Some((id, seconds)) =
+                            engine.cramp(race_point(s), step, Some(fallback))
+                        {
+                            self.history.pause(s, seconds, id);
+                        }
                     }
                 }
                 if let Some(policy) = self.entry.plan.weather_policy {
@@ -872,6 +881,17 @@ impl Runner {
             return Err("Course terminée.");
         }
         match d.action.as_str() {
+            "cramp" => {
+                let (Some(engine), Some(id), Some(choice)) =
+                    (&mut self.incidents, d.episode, d.cramp_choice)
+                else {
+                    return Err("Décision de crampe indisponible.");
+                };
+                let pause = engine.answer_cramp(id, race_point(s), choice)?;
+                if pause > 0 {
+                    self.history.pause(s, pause, id);
+                }
+            }
             "injury" => {
                 let (Some(engine), Some(id), Some(choice)) =
                     (&mut self.incidents, d.episode, d.injury_choice)
@@ -1007,6 +1027,8 @@ impl Runner {
     // A draft never enters the live cache. Count requested light rather than
     // available light so a flat battery cannot hide its own shortfall.
     fn forecast(mut self) -> Value {
+        self.entry.plan.cramp_policy = None;
+        self.entry.plan.injury_policy = None;
         self.advance(LIMIT);
         if !self.run.arrived {
             let status = if self.run.gear_stop.is_some() {

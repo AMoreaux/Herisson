@@ -1883,3 +1883,66 @@ fn solo_splits_do_not_guess_a_passage_after_a_detour_or_route_change() {
             .is_none());
     }
 }
+
+#[test]
+fn solo_cramp_is_a_surprise_and_ask_pauses_before_the_fallback() {
+    use serde_json::json;
+    let mut cfg = setup(Gestion::Auto, Some(30.));
+    cfg.weather = scenario(ScenarioId::Chaud);
+    let mut run = Sortie::new(rt(&full_sac()), Some(line(22000., 0.)), cfg);
+    run.rt.control.set_intensity(75);
+    run.start(true, [0., 0., 1500.]);
+    for _ in 0..4495 {
+        run.step(Motion::Route);
+    }
+    assert!(run.cursor_d > 3000.);
+    run.enable_solo(
+        json!({"mode":"realiste", "cramp":"rest"})
+            .try_into()
+            .unwrap(),
+        844,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.pause();
+    let mut future = GhostRun::from_pause(&run, 2).unwrap();
+    future.run(5);
+    assert!(future.sortie.solo_limit().is_none());
+    assert_eq!(
+        future.sortie.solo_forecast().unwrap()["raceEvents"],
+        json!([])
+    );
+    run.setup.gestion = Gestion::Ask;
+    run.resume(false);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Paused);
+    let state = run.solo_snapshot(false).unwrap();
+    assert_eq!(state["prompt"], true);
+    assert_eq!(state["raceEvents"][0]["kind"], "cramp");
+    assert_eq!(state["raceEvents"][0]["cramp"]["deadline"], 4616);
+    let mut after = GhostRun::from_pause(&run, 2).unwrap();
+    after.run(125);
+    assert_eq!(after.sortie.incident_stop(), Some(55));
+    assert_eq!(run.incident_stop(), None);
+    let answer = json!({"kind":"cramp","episode":1,"choice":"walk"});
+    run.solo_decide(answer.clone()).unwrap();
+    assert!(run.solo_decide(answer).is_err());
+    run.rt.control.set_intensity(10);
+    assert!(run.apply_solo_limit(false).is_none());
+    assert_eq!(run.rt.control.intensity, Some(10));
+    run.rt.control.set_intensity(75);
+    run.resume(false);
+    for _ in 0..90 {
+        if run.pending.is_some() {
+            run.resume(true);
+        }
+        run.step(Motion::Route);
+        assert!(run.samples.last().unwrap().speed_mps <= 2.01);
+    }
+    assert_eq!(run.clock_s, 4586, "{:?}", run.pending);
+    assert!(run.solo_limit().is_none(), "{:?}", run.solo_limit());
+    assert_eq!(run.rt.control.intensity, Some(75));
+    let state = run.solo_snapshot(true).unwrap();
+    assert_eq!(state["impact"]["episodes"]["1"]["cappedS"], 90);
+    assert_eq!(state["raceEvents"][0]["end"]["at"], 4586);
+}

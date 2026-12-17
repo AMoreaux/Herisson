@@ -81,6 +81,53 @@ function counts(winners, filter) {
   return total;
 }
 
+// Keep the injury comparison above unchanged, including its legacy seeds.
+// Use the manual competition rules for the four paired cramp responses.
+function compareCramps(mode) {
+  const { course, rows } = raceProfile("aneto");
+  const plan = {
+    flasks: 2, gels: 6, climb: 62, descent: 68, poles: false, jacket: true, refill: true, fuel: 50,
+    manualDecisions: true, injuryPolicy: "slow", digestPolicy: "slow", crampPolicy: "slow",
+  };
+  const races = Array.from({ length: 120 }, (_, i) => ({
+    entry: {
+      id: String(i), route: "aneto", weather: "cold", aid: course.aid, summit: course.summit, dark: [], plan,
+      eventConfig: { mode, bib: 1, seed: i + 1, injuryRules },
+    },
+    elapsed: 43200, commands: [],
+  }));
+  const cases = simulate(races, rows).flatMap((state, i) => {
+    const event = state.raceEvents.find(e => e.cramp);
+    return event ? [{ event, request: races[i] }] : [];
+  });
+  assert.ok(cases.length > 0);
+  const choices = ["slow", "walk", "rest", "continue"];
+  const replay = cases.flatMap(({ request, event }) => choices.map(crampChoice => ({
+    ...request, commands: [{ action: "cramp", at: event.start.at + 1, episode: event.id, crampChoice, value: 0 }],
+  })));
+  const relapses = { slow: 0, walk: 0, rest: 0, continue: 0 };
+  simulate(replay, rows).forEach((state, i) => {
+    const choice = choices[i % choices.length];
+    const { event } = cases[Math.floor(i / choices.length)];
+    const incidents = state.raceEvents.filter(e => e.cramp);
+    const [first, second] = incidents;
+    assert.deepEqual(first.start, event.start);
+    assert.equal(first.cramp.decision.choice, choice);
+    assert.equal(first.cramp.decision.automatic, false);
+    assert.ok(incidents.length <= 2);
+    if (second) {
+      assert.ok(second.cramp.relapse && second.start.at >= first.end.at + 600);
+      relapses[choice]++;
+    }
+  });
+  console.log({ mode, races: races.length, cramps: cases.length, replays: replay.length, relapses });
+}
+
+if (process.argv.includes("--cramps")) {
+  for (const mode of ["realiste", "aventure"]) compareCramps(mode);
+  process.exit(0);
+}
+
 for (const [climb, descent] of [[55, 55], [62, 68], [75, 85]]) {
   const config = { route: "aneto", weather: "storm", night: true, mode: "aventure", climb, descent };
   const old = compare(sample(config), config.route);

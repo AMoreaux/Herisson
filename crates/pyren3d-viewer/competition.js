@@ -709,7 +709,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
           : error.message;
       if (writing) {
         if (op === "join") stage(entry, false);
-        if (["digestion", "weather", "injury"].includes(fields.action)) refreshPending = true;
+        if (["digestion", "weather", "injury", "cramp"].includes(fields.action)) refreshPending = true;
         notify(message);
       } else {
         network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");

@@ -1,6 +1,6 @@
 import { lampModes } from "./race-catalog.js";
 import { weatherSummary, weatherTitle } from "./race-weather.js";
-import { decisionSummary, injurySummary, injuryTitle } from "./race-decisions.js";
+import { crampSummary, crampTitle, decisionSummary, injurySummary, injuryTitle } from "./race-decisions.js";
 
 // The race snapshot (including after a reconnect) is authoritative.
 // Never reconstruct passes or private actions by comparing two polls.
@@ -114,7 +114,7 @@ function episodes(event, active) {
     if (suffix === "-start" && event.end?.at > point.at) {
       entry.until = event.end.at;
       entry.episodeLabel = event.headlamp ? "Alerte frontale" : event.digestion ? "Trouble digestif" :
-        event.injury ? injuryTitle(event) : weatherTitle(event);
+        event.cramp ? crampTitle(event.cramp) : event.injury ? injuryTitle(event) : weatherTitle(event);
     }
     out.push(entry);
   };
@@ -139,11 +139,11 @@ function episodes(event, active) {
     if (event.weather?.decision) add(event.weather.decision, "-choice", weatherSummary(event), props);
     if (!clearing) add(event.end, "-end", event.truncated ? "Exposition jusqu’à la fin de course" : gust ? "Fin des fortes rafales" : "Fin de l’exposition aux précipitations", props);
   }
-  const d = event.digestion ?? event.injury;
+  const d = event.cramp ?? event.digestion ?? event.injury;
   if (d) {
     const pending = active && !event.end && !d.decision;
     const later = d.vomit?.at > event.start.at;
-    const title = event.injury ? injuryTitle(event) : d.vomited && !later ? "Vomissement" : "Nausées";
+    const title = event.cramp ? crampTitle(d) : event.injury ? injuryTitle(event) : d.vomited && !later ? "Vomissement" : "Nausées";
     if (later) add(d.vomit, "-vomit", "Vomissement", { tone: "warning" });
     add(event.start, "-start", title, {
       tone: pending ? "decision" : "warning",
@@ -151,9 +151,9 @@ function episodes(event, active) {
       episode: event.id,
     });
     if (d.decision) {
-      add(d.decision, "-choice", event.injury ? injurySummary(d) : decisionSummary(d), { tone: "personal" });
+      add(d.decision, "-choice", event.cramp ? crampSummary(d) : event.injury ? injurySummary(d) : decisionSummary(d), { tone: "personal" });
     }
-    const end = event.injury ? "Fin de l’épisode de blessure" : "Fin de l’épisode digestif";
+    const end = event.cramp ? "Fin de la crampe" : event.injury ? "Fin de l’épisode de blessure" : "Fin de l’épisode digestif";
     add(event.end, "-end", event.truncated ? title + " · épisode en cours à l’arrivée ou à l’arrêt" : end, { tone: "personal" });
   }
   return out.map(e => ({ ...e, tags: [...e.tags, "decisions"] }));
@@ -191,8 +191,8 @@ function duration(seconds) {
 }
 
 function reportRow(event, effect) {
-  const { injury, digestion, weather, headlamp, start } = event;
-  const decision = (injury ?? digestion ?? weather)?.decision;
+  const { cramp, injury, digestion, weather, headlamp, start } = event;
+  const decision = (cramp ?? injury ?? digestion ?? weather)?.decision;
   const facts = [];
   let title, summary;
   if (headlamp) {
@@ -203,6 +203,9 @@ function reportRow(event, effect) {
       summary = headlamp.emptyAt != null ? summary + " · " + swap : swap + " avant la panne";
       facts.push(swapComplete(event) ? "Rechange installé" : "Remplacement interrompu");
     }
+  } else if (cramp) {
+    title = crampTitle(cramp);
+    summary = crampSummary(cramp);
   } else if (injury) {
     title = injuryTitle(event);
     summary = injurySummary(injury);
@@ -222,7 +225,7 @@ function reportRow(event, effect) {
   if (effect?.stoppedS) facts.push(duration(effect.stoppedS) + " d’arrêt");
   else if (decision?.choice === "jacket" || decision?.choice === "remove") facts.push("Aucun arrêt supplémentaire");
   if (effect?.cappedS) facts.push(duration(effect.cappedS) + " d’effort limité");
-  else if (["slow", "steady"].includes(decision?.choice)) facts.push("Aucune réduction supplémentaire");
+  else if (["slow", "steady", "walk"].includes(decision?.choice) || (cramp && decision?.choice === "continue")) facts.push("Aucune réduction supplémentaire");
   if (event.truncated && !headlamp) facts.push("Épisode actif en fin de course");
   return `<li><small>${stamp(start.at)} · ${distance(start.m)}</small>
     <b>${escape(title)}</b>${escape(summary)}
@@ -233,9 +236,9 @@ function reportRow(event, effect) {
 export function decisionReport(state) {
   if (!state?.impact) return "";
   const { stoppedS, cappedS, unlitS, episodes } = state.impact;
-  const events = (state.raceEvents ?? []).filter(e => e.injury || e.weather || e.digestion || e.headlamp);
+  const events = (state.raceEvents ?? []).filter(e => e.cramp || e.injury || e.weather || e.digestion || e.headlamp);
   const responses = events.map(e => e.headlamp?.swapAt != null ? e.headlamp :
-    (e.injury ?? e.weather ?? e.digestion)?.decision).filter(Boolean);
+    (e.cramp ?? e.injury ?? e.weather ?? e.digestion)?.decision).filter(Boolean);
   const automatic = responses.filter(d => d.automatic).length;
   const manual = responses.length - automatic;
   const stops = Object.values(episodes).reduce((sum, e) => sum + e.stoppedS, 0);

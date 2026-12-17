@@ -8,6 +8,7 @@ pub struct Exposure {
     pub metres: f64,
     pub slope: f64,
     pub legs: f64,
+    pub endurance: Option<u8>,
     pub effort: Option<u8>,
     pub rain: bool,
     pub unlit: bool,

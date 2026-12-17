@@ -186,3 +186,14 @@ test("injury notifications hide the incident and expire with its prompt", () => 
   injury.decision = { choice: "rest" };
   assert.equal(active(), undefined);
 });
+
+test("a cramp notification reveals neither the incident nor the offline response", () => {
+  const r = race();
+  const cramp = { deadline: 3650, fallback: "walk" };
+  r.me.state.raceEvents = [{ id: 8, kind: "cramp", cramp }];
+  const active = () => alertsDue(r, "key").find(([key]) => key === "decision8");
+  assert.equal(active()[2], 50);
+  assert.doesNotMatch(active()[1], /cramp|march|walk/i);
+  cramp.decision = { choice: "walk" };
+  assert.equal(active(), undefined);
+});
