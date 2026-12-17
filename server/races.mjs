@@ -244,7 +244,10 @@ function worker() {
     simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, dark) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
-      const { course, rows } = raceProfile(route);
+      const { course, rows, sectors } = raceProfile(route);
+      const sectorEnds = plan.timeline
+        ? [...plan.timeline.efforts.slice(1).map(e => e.m), course.m]
+        : sectors.map(s => s.end);
       // One profile transfer per change of course, including worker restarts.
       const profile = loadedRoute === route ? undefined : rows;
       if (profile) loadedRoute = route;
@@ -263,6 +266,7 @@ function worker() {
               weather,
               aid: course.aid,
               summit: course.summit,
+              sectorEnds,
             },
             profile,
             briefing,

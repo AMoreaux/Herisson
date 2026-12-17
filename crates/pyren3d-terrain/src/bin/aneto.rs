@@ -312,6 +312,8 @@ struct Entry {
     event_config: Option<race_events::Config>,
     aid: Option<u32>,
     summit: Option<u32>,
+    #[serde(rename = "sectorEnds", default)]
+    sector_ends: Vec<u32>,
     #[serde(default)]
     dark: Vec<[u32; 2]>,
     plan: Plan,
@@ -501,6 +503,7 @@ impl Runner {
         run.scripted_pace = true;
         run.planned_poles = Some(false);
         run.start(true, [0., 0., route.pts[0].h]);
+        run.trace.set_sector_ends(entry.sector_ends.clone());
         run.rt.control.set_intensity(plan.climb);
         let mut runner = Self {
             refill: plan.refill,

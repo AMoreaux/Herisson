@@ -322,6 +322,11 @@ test("thirty personal sectors persist and the worker applies the last pace", asy
   now = create.start + 43200000;
   const final = await store.request({ id, op: "read" }, "a");
   assert.equal(final.me.state.pace, 79);
+  const { planned, actual } = final.me.state.comparison;
+  assert.deepEqual(planned.splits, actual.splits);
+  assert.deepEqual(actual.splits.map(x => x.m), [...timeline.efforts.slice(1).map(e => e.m), courses.aneto.m]);
+  assert.equal(actual.splits.at(-1).at, final.me.state.time);
+  assert.doesNotMatch(JSON.stringify(final.rows), /splits/);
   assert.deepEqual(
     final.rows.find((row) => row.me).tactics.starts,
     timeline.efforts.map((e) => e.m),
