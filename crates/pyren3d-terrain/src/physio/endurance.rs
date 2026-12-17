@@ -44,6 +44,17 @@ impl Endurance {
         0.105 * x * x * (3. - 2. * x)
     }
 
+    // A broad transition around 15 moving hours, not a threshold at 15 h.
+    // More durable runners reach the midpoint up to two hours later.
+    fn prolonged(hours: f64, skill: f64) -> f64 {
+        let x = ((hours - 12. - 2. * skill) / 6.).clamp(0., 1.);
+        x * x * (3. - 2. * x)
+    }
+
+    pub(super) fn resistance(moving_s: f64, skill: f64, generic: f64) -> f64 {
+        skill * (1. + 0.5 * generic * Self::prolonged(moving_s / 3600., skill))
+    }
+
     /// Signed response to prolonged braking and fuel demand. This only
     /// redistributes stride efficiency around the neutral athlete. Neither
     /// the athlete's VO2max nor a predicted finish is used as a trait.
@@ -54,11 +65,18 @@ impl Endurance {
         let hours = moving_s / 3600.;
         let sustained = ((hours - 6.) / 10.).min(1.);
         let load = ((eccentric_m - 2400.) / 4000.).clamp(0., 1.);
-        let braking = ((eccentric_m / hours - 200.) / 120.).clamp(0., 1.).powi(2);
-        // Beyond a day on the move, accumulated fuel strain also separates
-        // runners even when slow, technical terrain limits braking speed.
-        let depletion = self.metabolic * ((hours - 24.) / 12.).clamp(0., 1.);
-        let demand = braking + (1. - braking) * depletion * 0.5;
+        let phase = Self::prolonged(hours, skill);
+        let rate = eccentric_m / hours;
+        let braking = ((rate - 200.) / 120.).clamp(0., 1.).powi(2);
+        // As the run progresses, distinguish sustained fast braking under
+        // neuromuscular strain from moderate descents with time to recover.
+        let neural = 0.5 * (self.central + self.peripheral);
+        let heavy = braking.powi(3) * (1. + 0.7 * neural);
+        let mechanical = braking + phase * (heavy - braking);
+        // On very long outings fuel and central fatigue also matter at low
+        // braking rates. Only use the share not explained by braking.
+        let depletion = 0.5 * (self.metabolic + self.central) * ((hours - 24.) / 9.).clamp(0., 1.);
+        let demand = mechanical + (1. - mechanical).max(0.) * depletion;
         0.095 * sustained * load * demand * (2. * skill).tanh()
     }
 
@@ -160,6 +178,66 @@ mod tests {
         assert!(fast.central > 0.25 && fast.central < slow.central);
         assert!(fast.peripheral > fast.central && fast.peripheral < slow.peripheral);
         assert!(fast.metabolic > 0.75 && fast.metabolic < slow.metabolic);
+    }
+
+    #[test]
+    fn prolonged_work_separates_resistance_without_a_cliff_at_fifteen_hours() {
+        let hour = 3600.;
+        let phase = Endurance::prolonged;
+        assert!(phase(15., -0.5) > phase(15., 0.5));
+        assert_eq!(phase(15., 0.), 0.5);
+        let resistance = |h, b| Endurance::resistance(h * hour, b, 1.);
+        for i in -50..=50 {
+            let b = f64::from(i) / 50.;
+            assert_eq!(resistance(10., b), b);
+            assert_eq!(Endurance::resistance(30. * hour, b, 0.), b);
+            assert!((resistance(15., b) - resistance(15. + 1. / hour, b)).abs() < 0.0001);
+            assert!(1. - 0.30 * resistance(30., b) > 0.);
+        }
+        let simulate = |h, skill| {
+            let mut fatigue = Endurance::default();
+            fatigue.advance(
+                Work {
+                    intensity: 0.6,
+                    legs: 0.6,
+                    heat: 0.,
+                    cold_strain: 0.,
+                    fuel_rate: 0.1,
+                    reserve: 0.3,
+                    endurance: resistance(h, skill),
+                    recovery: 1.,
+                },
+                hour,
+                1.,
+            );
+            fatigue
+        };
+        assert_eq!(simulate(10., 0.), simulate(20., 0.));
+        for skill in [-0.4, 0.4] {
+            let early = simulate(10., skill);
+            let late = simulate(20., skill);
+            assert!((early.central - late.central) * skill > 0.);
+            assert!((early.peripheral - late.peripheral) * skill > 0.);
+            assert!((early.metabolic - late.metabolic) * skill > 0.);
+        }
+    }
+
+    #[test]
+    fn prolonged_braking_exposes_neuromuscular_strain() {
+        let fresh = Endurance::default();
+        let tired = Endurance {
+            central: 0.5,
+            peripheral: 0.7,
+            metabolic: 0.2,
+        };
+        for skill in [-0.4, 0.4] {
+            let difference = |h: f64| {
+                let response = |state: Endurance| state.late_response(h * 3600., h * 350., skill);
+                response(tired) - response(fresh)
+            };
+            assert_eq!(difference(9.), 0.);
+            assert!(difference(20.) * skill > 0.);
+        }
     }
 
     #[test]

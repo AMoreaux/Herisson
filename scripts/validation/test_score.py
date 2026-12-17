@@ -3,6 +3,7 @@ import unittest
 import durability
 import equipment
 import levels
+import long_efforts
 import mountain_weather
 import pacing
 import physiology
@@ -15,6 +16,35 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_late_ratio_interpolates_and_ignores_the_finish(self):
+        metres = [10000, 20000, 30000, 100000, 120000, 135000, 140000]
+        times = [3600*h for h in (1, 2, 3, 14, 18, 21, 22)]
+        # 105 km at 15 h, then 30 km in 6 h at half the opening speed.
+        self.assertEqual(long_efforts.late_ratio(times, metres), 2.)
+        times[-1] *= 2
+        self.assertEqual(long_efforts.late_ratio(times, metres), 2.)
+        self.assertIsNone(long_efforts.late_ratio([t/2 for t in times], metres))
+        for bad in ([], times[:-1], sorted(times, reverse=True)):
+            with self.assertRaises(ValueError):
+                long_efforts.late_ratio(bad, metres)
+        with self.assertRaises(ValueError):
+            long_efforts.late_ratio(times, metres[::-1])
+
+    def test_late_gate_rejects_no_gain_and_arrival_regression(self):
+        from copy import deepcopy
+        data = read("races.json")
+        held = read("endurance.json")["holdout"]
+        observed = read("long_efforts.json")
+        baseline = read("long_efforts_before.json")
+        current = deepcopy(baseline)
+        current["ws25"][1]["times"][-1] *= 2
+        _, failed = long_efforts.report(data, held, observed, baseline, current, pacing.moving_clock)
+        self.assertEqual(failed, ["Ordre des chronos ws25, Intermédiaire",
+                                  "Arrivée ws25, Intermédiaire", "Dispersion de contrôle après 15 h"])
+        observed["ws21"][0]["used"] = 0
+        with self.assertRaises(ValueError):
+            long_efforts.report(data, held, observed, baseline, current, pacing.moving_clock)
 
     def test_durability_distinguishes_spread_from_mean_and_rejects_reversals(self):
         groups = [dict(n=20)] * 3

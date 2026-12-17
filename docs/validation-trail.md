@@ -669,7 +669,9 @@ réponse varie selon le terrain et les personnes. Les fonctions suivantes
 sont des choix de simulation. Leurs coefficients ne proviennent pas
 directement de ces publications.
 
-**Foulée individuelle.** On note h les heures en mouvement, E la charge
+**Foulée individuelle avant le recalibrage des efforts longs.** La
+[formule actuelle et sa validation après 15 h](durabilite-15h.md) remplacent
+le calcul historique ci-dessous. On note h les heures en mouvement, E la charge
 excentrique équivalente en mètres (freinage et durée sous charge), M la
 fatigue métabolique et b l’endurance centrée entre −1 et +1. Soit S la
 saturation dans [0, 1]. Après six heures en mouvement, le terme individuel

@@ -19,7 +19,7 @@ def finishers(year):
     return header, [r for r in records if 0 < western.seconds(r.get("B")) < 108000]
 
 
-def cohort_2021(*, include_spread=False):
+def cohort_2021(*, include_spread=False, summary_fn=None):
     seen = set()
     for year in range(2022, 2027):
         _, finish = finishers(year)
@@ -40,7 +40,7 @@ def cohort_2021(*, include_spread=False):
                 if western.seconds(match[2]) < western.seconds(match[1]):
                     raise ValueError("Negative stop")
                 row[col] = match[1]
-    holdout = western.aggregate(2021, seen, records, columns, include_spread=include_spread)
+    holdout = western.aggregate(2021, seen, records, columns, include_spread=include_spread, summary_fn=summary_fn)
     holdout["indices"] = indices
     return holdout
 
