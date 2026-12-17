@@ -215,7 +215,6 @@
   z-index: 10;
 }
 #rh-journal[data-size="full"] {
-  width: min(386px, 92vw);
   height: min(490px, 100dvh - 364px);
   max-height: none;
 }
