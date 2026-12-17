@@ -1,6 +1,8 @@
 import { icons, esc } from "./course.js";
 const paths = {
   ...icons,
+  camera: "M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+  center: "M12 2v3m0 14v3M2 12h3m14 0h3 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   pause: "M8 5v14M16 5v14",
   more: "M4 12h1m6 0h1m6 0h1",
   heart: "M12 21 3 12C-2 4 8 1 12 7c4-6 14-3 9 5Z",
@@ -152,10 +154,19 @@ const quickArt = {
   crampons: `<path fill="currentColor" d="M4 5h10l2 7 6 4 6 1 2 5H3zM2 24h28l-3 6-2-4h-5l-2 4-2-4H9l-2 4-2-4H2Z"/>
     <path stroke="#40345f" stroke-width="2" d="m10 11 5-2m-4 6 6-3m-2 6 6-4M4 19h7"/>`,
 };
+export function riverAction(s, buttons) {
+  if (!s.free || !s.quick || s.discovery || s.ready || s.finished || s.paused || s.quick.busy) return "";
+  const refill = buttons.find(b => b.key === "ravitailler");
+  if (!refill?.enabled || !refill.river || buttons.some(b => b.progress != null)) return "";
+  const action = refill.river.filter ? "Remplir et filtrer" : "Remplir les flasques";
+  return action + " · arrêt " + num(refill.river.seconds) + " s";
+}
+
 function quickBar() {
   return `<div id="rh-quick" role="group" aria-label="Actions rapides" hidden>
     ${press("follow", '<span></span>Auto', 'id="rh-follow" hidden')}
     <div id="rh-slots"></div>
+    ${press("river", icon("drop") + '<span><b id="rh-river-action"></b><small>Rivière · potabilité non garantie</small></span>', 'id="rh-river" hidden')}
   </div>`;
 }
 
@@ -378,7 +389,6 @@ const markup = () => `
   <small class="rh-course">Décisions en course</small>
   <div class="rh-course">${press("auto", "Auto")}${press("ask", "Me demander")}</div>
   ${press("pilot", "Passer en manuel · Y", 'id="rh-pilot"')}
-  ${press("camera", "Changer de caméra · C")}
   ${press("online", "Courir ensemble · P")}
   ${press("snap", "", 'id="rh-course-snap" class="rh-course"')}
   ${press("last", "Dernière sortie", 'id="rh-last"')}
@@ -592,6 +602,19 @@ export function trailView(s) {
   return s.discovery ? "discovery" : s.ready ? "ready" : "race";
 }
 
+const cameraNames = { orbit: "Orbitale", chase: "Poursuite", free: "Libre", eyes: "Immersive" };
+
+export function gpsSummary({ walkRemaining, walkProfile, walkPaused }) {
+  if (walkRemaining == null) return "";
+  const [up, seconds] = walkProfile;
+  const total = Math.ceil(seconds);
+  const minutes = Math.floor(total / 60);
+  const eta = total < 60 ? total + " s"
+    : total < 600 && total % 60 ? minutes + " min " + total % 60 + " s"
+    : Math.round(total / 60) + " min";
+  return [dist(walkRemaining), "D+ " + num(up) + " m", walkPaused ? "En pause" : "≈ " + eta].join(" · ");
+}
+
 const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info" };
 
 function init() {
@@ -603,9 +626,22 @@ function init() {
   root.innerHTML = markup() + `
     <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
-    ${press("stop-walk", icon("pin") + '<span id="rh-walk-left"></span>' + icon("close"), 'id="rh-stop-walk" class="rh-discovery" hidden title="Arrêter le déplacement · Échap" aria-keyshortcuts="Escape"')}
+    <div id="rh-views">
+      ${press("view:center",icon("center"),'id="rh-center" aria-label="Recentrer sur le coureur" title="Recentrer sur le coureur"')}
+      ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
+      <div id="rh-view-list" hidden role="group" aria-label="Caméras">
+        ${Object.entries(cameraNames).map(([k,label])=>press("view:"+k,label)).join("")}
+      </div>
+    </div>
+    <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Navigation GPS">
+      ${icon("pin")}
+      <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small></div>
+      ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
+      ${press("stop-walk",icon("close"),'aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
+    </div>
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
-    <div id="rh-keys">Clic pour suivre les sentiers · Glisser pour regarder · Maj pour accélérer · R Carte</div>`;
+    <div id="rh-keys">Clic pour rejoindre un lieu · Glisser pour regarder · C Caméra · M Carte</div>`;
+  by("navigation-runner").addEventListener("dblclick", () => control("camera", "center"));
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
     if (menu) panel();
@@ -645,6 +681,9 @@ function init() {
   }
   let slotLayout = "";
   function paintQuick(s, buttons) {
+    const river = riverAction(s, buttons);
+    by("rh-river").hidden = !river;
+    if (river) set("rh-river-action", river);
     const bar = by("rh-quick");
     const follow = followAction(s);
     const slots = Object.entries(quickActions(s, buttons));
@@ -877,7 +916,22 @@ function init() {
     e.preventDefault();
     closeStrategy();
   };
+  function showViews(open) {
+    by("rh-view-list").hidden = !open;
+    by("rh-view-toggle").setAttribute("aria-expanded", open);
+  }
   function activate(action) {
+    if (action === "views") return showViews(by("rh-view-list").hidden);
+    if (action.startsWith("view:")) {
+      showViews(false);
+      control("camera", action.slice(5));
+      return tick();
+    }
+    if (action === "river") {
+      if (dialog.open || raceMenuBlocked(live.free) || !riverAction(live, packActions())) return;
+      call("use", undefined, { kind: "river" });
+      return tick();
+    }
     if (action === "follow" || action.startsWith("quick:")) return runQuick(action);
     if (action === "bag" && (live.discovery || live.ready)) {
       panel();
@@ -894,9 +948,6 @@ function init() {
       return panel(menu === action ? "" : action);
     if (/^s\d$/.test(action)) control("mult", action[1]);
     switch (action) {
-      case "camera":
-        panel("");
-        return window.pyren3dTrailSet({ toggleCamera: true });
       case "online":
         panel("");
         return by("mp-toggle")?.click();
@@ -924,6 +975,7 @@ function init() {
       case "ask":
         control("gestion", action === "ask" ? "demander" : "auto");
         return;
+      case "pause-walk":
       case "stop-walk":
       case "libre":
       case "realiste":
@@ -961,6 +1013,7 @@ function init() {
   document.addEventListener(
     "pointerdown",
     (e) => {
+      if (!by("rh-view-list").hidden && !by("rh-views").contains(e.target)) showViews(false);
       if (menu && !root.contains(e.target)) panel();
       if (
         ![tools, by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
@@ -975,6 +1028,13 @@ function init() {
     "keydown",
     (e) => {
       if (e.target.closest?.("#feedback")) return;
+      if (e.key === "Escape" && !by("rh-view-list").hidden) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        showViews(false);
+        by("rh-view-toggle").focus();
+        return;
+      }
       if (e.key === "Escape" && body.classList.contains("rh-explore-open")) {
         explore(false);
         return;
@@ -1085,6 +1145,10 @@ function init() {
     etaTimer = setTimeout(() => slice("eta"), 320);
   }
   function paintShared(s) {
+    set("rh-view-label", s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
+    for (const b of by("rh-view-list").children)
+      b.setAttribute("aria-pressed", b.dataset.h === "view:" + s.camera);
+    by("rh-center").hidden = s.camera !== "free" && s.camera !== "map";
     by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;
@@ -1126,9 +1190,15 @@ function init() {
     const stop = by("rh-stop-walk");
     stop.hidden = s.walkRemaining == null;
     if (!stop.hidden) {
-      const remaining = dist(s.walkRemaining);
-      set("rh-walk-left", remaining + " · Arrêter");
-      stop.setAttribute("aria-label", "Arrêter le déplacement · " + remaining + " restants");
+      set("rh-walk-name", s.walkName || "Destination");
+      set("rh-walk-left", gpsSummary(s));
+      const button = by("rh-walk-pause");
+      const action = s.walkPaused ? "Reprendre" : "Pause";
+      if (button.getAttribute("aria-label") !== action) {
+        button.setAttribute("aria-label", action);
+        button.title = action + " · Espace";
+        button.innerHTML = icon(s.walkPaused ? "play" : "pause");
+      }
     }
     set("rh-ridge-alt", num(s.alt) + " m");
     set("rh-ridge-distance", dist(s.distance));
@@ -1271,6 +1341,7 @@ function init() {
       key = drawn = route = null;
       by("rh-profile").replaceChildren();
       by("rh-near").hidden = true;
+      showViews(false);
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);

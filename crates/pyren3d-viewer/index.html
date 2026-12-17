@@ -175,14 +175,14 @@
       <div id="refuge-card-body"></div>
     </aside>
     <div id="mode-switch" role="group" aria-label="Mode de caméra" lang="fr">
-      <button type="button" class="mode-seg" data-mode="vol" data-key="1" aria-pressed="true" aria-keyshortcuts="1 G R" title="Explorer la carte en vol libre (1)">Carte<kbd class="mode-key" aria-hidden="true">1</kbd></button>
+      <button type="button" class="mode-seg" data-mode="vol" data-key="1" aria-pressed="true" aria-keyshortcuts="1 G R" title="Carte · garder le déplacement en cours (1 ou M)">Carte<kbd class="mode-key" aria-hidden="true">1</kbd></button>
       <button type="button" class="mode-seg" data-mode="trail" data-key="2" aria-pressed="false" aria-keyshortcuts="2 R G" title="Courir, marcher ou rejouer une trace (2 ou G). C pour changer de caméra.">Trail<kbd class="mode-key" aria-hidden="true">2</kbd></button>
     </div>
     <div id="trail-dock" hidden lang="fr" role="region" aria-label="Rejeu de trace"></div>
     <div id="trail-pill" hidden lang="fr" role="status" aria-live="polite"></div>
     <div id="realiste-pause" hidden lang="fr" role="status" aria-live="polite"></div>
     <div id="realiste-card" hidden lang="fr"></div>
-    <div id="dest-pins" lang="fr"><span id="discovery-target" aria-hidden="true" hidden></span></div>
+    <div id="dest-pins" lang="fr"><span id="navigation-runner" title="Double-clic pour recentrer" hidden aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 26 26 16 21 6 26Z"/></svg></span><span id="discovery-target" aria-hidden="true" hidden></span></div>
     <div id="dest-card" hidden lang="fr"></div>
     <div id="sortie-overlay" hidden lang="fr"></div>
     <div id="sortie-bilan" hidden lang="fr"></div>
@@ -263,13 +263,14 @@
         </dl>
         <dl class="help-list help-trail">
           <dt>R</dt><dd>Revenir à la carte</dd>
-          <dt>C</dt><dd>Voir à hauteur des yeux ou suivre le coureur</dd>
+          <dt>C</dt><dd>Changer de caméra · orbitale, poursuite, libre ou à hauteur des yeux</dd>
           <dt>Découverte / Course</dt><dd>Explorer sans profil ou courir avec son athlète. Le rejeu reste disponible depuis les traces.</dd>
           <dt>Clic gauche en Découverte</dt><dd>Rejoindre le point cliqué en empruntant les sentiers. Seuls le départ et l’arrivée peuvent se faire hors sentier. Un nouveau clic change la destination. Échap ou une touche de direction interrompt le trajet.</dd>
-          <dt>Glisser · bouton gauche</dt><dd>Diriger la marche au clavier. Pendant un trajet au clic ou un rejeu, tourner la caméra autour du coureur.</dd>
+          <dt>Glisser · bouton gauche</dt><dd>Tourner autour du coureur en vue orbitale. Déplacer la carte ou la caméra libre.</dd>
           <dt>Glisser · bouton droit</dt><dd>Regarder autour de soi sans changer de direction.</dd>
           <dt>← / →</dt><dd>Tourner sur place ou en avançant. Pour les pas de côté, utilise les touches latérales de <span data-kbd="move">ZQSD (WASD)</span>.</dd>
-          <dt>Molette · + / −</dt><dd>Régler la distance. Zoom maximal pour passer à hauteur des yeux.</dd>
+          <dt>Molette · + / −</dt><dd>Régler la distance.</dd>
+          <dt>Espace en Découverte</dt><dd>Suspendre le trajet GPS ou le reprendre.</dd>
           <dt>Espace · J / K</dt><dd>Rejeu : lecture ou pause · multiplicateur 0,5× à 64×</dd>
           <dt>← / → · Début</dt><dd>Rejeu : reculer ou avancer de 1 % · revenir au départ</dd>
           <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Découverte · courir (Maj : plus vite, × 1,5)</dd>
@@ -302,12 +303,12 @@
         <p class="help-mode help-trail help-mat">Matériel (US-34) : sur la neige, la glace et le sol gelé, le modèle lit la plus grande pente du terrain θ (MNT lissé sur 25&#8239;m). Glacier au-delà de 10°, neige gelée au-delà de 15°, neige au-delà de 30° : crampons requis ; au-delà de 30° (glacier, gelé) ou 40° (neige) : crampons et piolet ; sinon le pas est refusé (demi-tour possible). Les névés du modèle dépendent de l’altitude, de la pente, de l’exposition et des concavités. Leur position peut différer des images aériennes. La ligne d’état indique les conditions simulées (« névé (modèle) · 28° »). Chausser 2&#8239;min, déchausser 1&#8239;min, piolet et bâtons 15&#8239;s, immobiles : touches 6 pour les crampons, 7 pour les bâtons et 8 pour le piolet. Seuils et durées : hypothèses designer.</p>
         <dl class="help-list help-all">
           <dt>1 · 2</dt><dd>Carte · Trail</dd>
-          <dt>G ou R</dt><dd>Basculer entre Carte et Trail</dd>
+          <dt>M, G ou R</dt><dd>Basculer entre Carte et Trail</dd>
           <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste</dd>
           <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
           <dt>T</dt><dd>Mes traces</dd>
-          <dt>M</dt><dd>Basculer entre Illustré et Photo pour comparer le relief</dd>
+          <dt>Maj + M</dt><dd>Basculer entre Illustré et Photo pour comparer le relief</dd>
           <dt>P</dt><dd>Courir ensemble · inviter ou rejoindre un joueur en ligne</dd>
           <dt>L</dt><dd>Afficher ou masquer les sentiers</dd>
           <dt>O</dt><dd>Avant le départ, préparer les vêtements, l’alimentation et l’eau.</dd>
@@ -332,8 +333,8 @@
             <span id="habillage-title" class="hb-title">Style visuel</span>
           </div>
           <div id="habillage-modes" class="hb-seg" role="radiogroup" aria-labelledby="habillage-title">
-            <button type="button" class="hb-opt" role="radio" data-mode="cretes" aria-checked="true" tabindex="0" title="Paysage illustré au sol et atlas en altitude (M)">Illustré</button>
-            <button type="button" class="hb-opt" role="radio" data-mode="photo" aria-checked="false" tabindex="-1" title="Orthophotos PNOA de l’IGN sur le relief (M)">Photo</button>
+            <button type="button" class="hb-opt" role="radio" data-mode="cretes" aria-checked="true" tabindex="0" title="Paysage illustré au sol et atlas en altitude (Maj + M)">Illustré</button>
+            <button type="button" class="hb-opt" role="radio" data-mode="photo" aria-checked="false" tabindex="-1" title="Orthophotos PNOA de l’IGN sur le relief (Maj + M)">Photo</button>
           </div>
           <fieldset id="graphics-quality">
             <legend>Qualité graphique</legend>

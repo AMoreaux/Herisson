@@ -13,6 +13,8 @@
 //!   profile step) and the edge is split there, so a start or a destination
 //!   is always a node.
 
+mod gps;
+
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -429,61 +431,14 @@ impl Graph {
         })
     }
 
-    /// Découverte follows the actual bends, even for clicks closer together
-    /// than the 25 m elevation samples. Only the two access legs are off trail.
+    /// Time-weighted discovery path when no local obstacle checks are needed.
     pub fn discovery_path(
         &self,
         from: [f64; 2],
         to: [f64; 2],
         radius: f64,
     ) -> Option<Vec<[f64; 2]>> {
-        if dist(from, to) < 1e-6 {
-            return Some(vec![from]);
-        }
-        let (_, start, s) = self.project(from, radius)?;
-        let (_, end, t) = self.project(to, radius)?;
-        let a = &self.edges[start];
-        let b = &self.edges[end];
-        let mut line = vec![from];
-        if start == end {
-            let (prefix, _) = split_line(&a.line, s.max(t));
-            let (_, mut part) = split_line(&prefix, s.min(t));
-            if s > t {
-                part.reverse();
-            }
-            line.extend(part);
-        } else {
-            // Compare both exits and both entries without cutting the shared graph.
-            let mut best = f64::INFINITY;
-            let mut route = None;
-            for (exit, initial) in [(a.a, s), (a.b, a.length_m - s)] {
-                let tree = self.shortest(exit, best - initial, |_| 1.);
-                for (entry, last) in [(b.a, t), (b.b, b.length_m - t)] {
-                    let cost = initial + tree.cost[entry] + last;
-                    if cost < best {
-                        best = cost;
-                        route = Some((exit, self.path(&tree, entry)?, entry));
-                    }
-                }
-            }
-            let (exit, legs, entry) = route?;
-            let (head, tail) = split_line(&a.line, s);
-            if exit == a.a {
-                line.extend(head.into_iter().rev());
-            } else {
-                line.extend(tail);
-            }
-            line.extend(self.legs_line(&legs));
-            let (head, tail) = split_line(&b.line, t);
-            if entry == b.a {
-                line.extend(head);
-            } else {
-                line.extend(tail.into_iter().rev());
-            }
-        }
-        line.push(to);
-        line.dedup_by(|a, b| dist(*a, *b) < 1e-6);
-        Some(line)
+        self.gps(from, to, radius, |_, _| true)
     }
 
     /// US-37: the nearest profile point of each edge within `radius` of

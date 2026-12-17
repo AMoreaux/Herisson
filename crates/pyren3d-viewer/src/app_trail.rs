@@ -581,6 +581,7 @@ impl App {
         };
         self.trail.track_id = wanted;
         self.trail.sub = sub;
+        self.nav_reset();
         match sub {
             SubMode::Replay => {
                 self.trail_timeline();
@@ -714,6 +715,7 @@ impl App {
 
     /// The mode left the Trail: hide everything, restore the sun.
     pub(super) fn trail_left(&mut self) {
+        self.nav = Default::default();
         self.trail.free.target = None;
         self.clear_guide();
         if self.trail.sub == SubMode::Realistic {
@@ -884,6 +886,7 @@ impl App {
                 self.clear_guide();
                 self.trail.free.target = None;
                 self.trail.sub = SubMode::Replay;
+                self.nav_reset();
                 self.trail_timeline();
                 self.trail.playback.playing = false;
                 self.trail.fade = 0.0;
@@ -907,6 +910,7 @@ impl App {
                 }
                 let keep = self.trail.sub.keyboard();
                 self.trail.sub = sub;
+                self.nav_reset();
                 if sub == SubMode::Realistic {
                     self.sortie_entered();
                 }
@@ -1562,6 +1566,10 @@ impl App {
     pub(super) fn trail_actions(&mut self) {
         for action in ui::take_actions() {
             let in_trail = self.mode == CameraMode::Trail;
+            if in_trail && self.trail.sub.keyboard() && matches!(action, TrailAction::Toggle) {
+                self.nav_select(if self.nav.overview() { "trail" } else { "map" });
+                continue;
+            }
             // US-32: leaving the run asks first (the action runs once the
             // bilan is closed).
             let guarded = match &action {
@@ -1693,6 +1701,7 @@ impl App {
             }
             TrailKey::ZoomIn => self.trail_wheel(-1.),
             TrailKey::ZoomOut => self.trail_wheel(1.),
+            TrailKey::ToggleCamera if self.trail.sub.keyboard() => self.nav_cycle(),
             TrailKey::ToggleCamera => self.trail_point_of_view(),
             TrailKey::Unavailable => {
                 ui::show_pill(UNAVAILABLE_MESSAGE, TOAST_UNAVAILABLE_S, false, now);
@@ -1738,6 +1747,12 @@ impl App {
     fn trail_turn(&mut self, yaw_deg: f64) {
         let st = &mut self.trail;
         // Steer from the view the player actually sees, even in a bend.
+        if self.nav.view != super::app_navigation::View::Chase {
+            st.free.course_deg = wrap_deg(st.free.course_deg + yaw_deg);
+            st.free.look_deg = st.free.course_deg;
+            st.snapper.leave();
+            return;
+        }
         let course = wrap_deg(st.camera.heading + st.camera.yaw_offset + yaw_deg);
         st.free.course_deg = course;
         st.free.look_deg = course;
@@ -1747,7 +1762,10 @@ impl App {
     }
 
     pub(super) fn trail_look(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        if self.trail_manual() && self.trail.free.target.is_none() {
+        if self.trail_manual()
+            && self.trail.free.target.is_none()
+            && self.nav.view == super::app_navigation::View::Chase
+        {
             if yaw_deg != 0. {
                 self.trail_turn(f64::from(yaw_deg));
             }
@@ -1767,6 +1785,10 @@ impl App {
     }
 
     pub(super) fn trail_wheel(&mut self, delta_y: f64) {
+        if self.nav.detached() {
+            self.key_zoom(-delta_y.signum() * 0.16);
+            return;
+        }
         if delta_y == 0. {
             return;
         }
@@ -1775,6 +1797,7 @@ impl App {
                 self.trail_point_of_view();
             }
         } else if delta_y < 0.
+            && self.nav.view == super::app_navigation::View::Chase
             && self.trail.camera.distance <= pyren3d_terrain::trail_mode::camera::clamp_distance(0.)
         {
             self.trail_point_of_view();
@@ -1796,7 +1819,13 @@ impl App {
 
     /// Only Découverte moves to a click. Rejeu keeps its seek gesture.
     pub(super) fn trail_click(&mut self, x: f32, y: f32) {
+        if self.nav.detached() && self.trail.sub != SubMode::FreeRun {
+            return;
+        }
         if self.trail.sub == SubMode::FreeRun {
+            if self.nav_hit_runner(x, y) {
+                return;
+            }
             let Some([east, _, north]) = self.terrain_under(f64::from(x), f64::from(y)) else {
                 ui::show_pill("Clique sur le terrain pour avancer", 2., false, now_s());
                 return;
@@ -1816,21 +1845,15 @@ impl App {
         if self.mode != CameraMode::Trail || self.trail.sub != SubMode::FreeRun {
             return;
         }
-        let line = match self.discovery_path(goal) {
+        let (line, name) = match self.discovery_path(goal) {
             Ok(line) => line,
             Err(reason) => {
-                self.trail.free.target = None;
                 ui::show_pill(reason, 3., false, now_s());
                 return;
             }
         };
         self.trail.snapper.release();
-        // Start the turn from the current view, even after a camera orbit.
-        let camera = &mut self.trail.camera;
-        camera.heading = wrap_deg(camera.heading + camera.yaw_offset);
-        camera.yaw_offset = 0.;
-        camera.recentre();
-        self.trail.walk.start(&mut self.trail.free, line);
+        self.nav_start(line, name);
     }
 
     fn trail_pick_active(&self, x: f32, y: f32) -> Option<f64> {
@@ -1975,7 +1998,7 @@ impl App {
         );
         self.trail_animate(dt);
         // US-37: the choice view drives the camera itself (US-16 gestures).
-        if !changing_mode && !self.dest_choosing() {
+        if !changing_mode && !self.dest_choosing() && !self.nav.detached() {
             let layout = &self.layout;
             let heights = &self.heights;
             let sample = |x: f64, z: f64| ground_height(layout, heights, x, z);
@@ -1987,7 +2010,9 @@ impl App {
             let manual = self.trail_manual();
             let reduced = super::app_map::reduced_motion();
             let free = &self.trail.free;
-            let recentre = if manual {
+            let recentre = if self.nav.view == super::app_navigation::View::Orbit {
+                Recentre::Orbit
+            } else if manual {
                 Recentre::Manual {
                     speed: self.trail.speed,
                     grade_deg: if free.reversing {
@@ -2309,6 +2334,11 @@ impl App {
         let manual_input = yaw != 0. || keys.forward || keys.back || keys.left || keys.right;
         if manual_input {
             self.trail.free.target = None;
+        }
+        if !realistic && self.nav.paused && self.trail.free.target.is_some() {
+            self.trail.free.speed = 0.;
+            self.trail_place_free();
+            return;
         }
         if realistic && self.sortie_autoplay_frame(dt, manual_input) {
             self.trail.snapper.release();
@@ -3105,6 +3135,8 @@ impl App {
             "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
             "swimming": st.sub.keyboard() && st.free.swimming,
             "target": st.free.target,
+            "view":self.nav_camera(),"gpsPaused":self.nav.paused && st.free.target.is_some(),
+            "walkRemaining":st.walk.remaining(&st.free),
             "speedMps": st.speed,
             "slopeDeg": st.slope,
             "courseHeading": st.free.course_deg,

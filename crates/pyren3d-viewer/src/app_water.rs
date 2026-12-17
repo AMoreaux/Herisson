@@ -28,6 +28,8 @@ pub(super) struct WaterState {
     pub version: u64,
     /// In the Réaliste: the nearest point and its distance, m.
     pub nearest: Option<(usize, f64)>,
+    /// Manual fallback only. Never add river banks to the automatic water plan.
+    pub river_m: Option<f64>,
     /// Markers shown this frame.
     shown: Vec<usize>,
     started: bool,
@@ -100,6 +102,22 @@ impl App {
         let feet = self.trail_feet();
         let runner = [feet[0], feet[2]];
         self.water.nearest = active.then(|| nearest(&self.water.local, runner)).flatten();
+        // A mapped water point in reach takes precedence, even if a bank is closer.
+        self.water.river_m = if active
+            && !self.trail.free.swimming
+            && !self.water.nearest.is_some_and(|(_, d)| d <= h.remplir_m)
+        {
+            self.waterways
+                .refill_distance(
+                    Vec2::new(runner[0] as f32, runner[1] as f32),
+                    h.remplir_m as f32,
+                    &self.trail_state.channels,
+                    |p| ground_height(&self.layout, &self.heights, p.x as f64, p.y as f64),
+                )
+                .map(f64::from)
+        } else {
+            None
+        };
         let visible: Vec<usize> = if active && !self.trail_realiste_hidden() {
             within(&self.water.local, runner, h.visible_m)
                 .into_iter()
@@ -149,6 +167,7 @@ impl App {
                 "visibleMarkers": on_screen,
                 "visible": self.water.shown.iter().map(|&i| self.water.points[i].id.clone()).collect::<Vec<_>>(),
                 "nearest": near,
+                "riverBankM": self.water.river_m,
                 "visibleM": h.visible_m,
                 "remplirM": h.remplir_m,
             })
@@ -160,6 +179,16 @@ impl App {
     /// is in reach (15 m).
     pub(super) fn water_near(&self) -> (Option<NearPoint>, bool) {
         let h = &Params::v1().hydratation;
+        if let Some(distance_m) = self.water.river_m {
+            return (
+                Some(NearPoint {
+                    title: "Rivière".into(),
+                    distance_m,
+                    potable: false,
+                }),
+                true,
+            );
+        }
         match self.water.nearest.filter(|(_, d)| *d <= h.visible_m) {
             Some((i, d)) => {
                 let p = &self.water.points[i];

@@ -224,7 +224,7 @@ impl App {
     /// The gestures in force: the Map's in the US-37 choice view of the
     /// Trail · Réaliste.
     pub(super) fn gesture_mode(&self) -> CameraMode {
-        if self.mode == CameraMode::Trail && self.dest_choosing() {
+        if self.mode == CameraMode::Trail && (self.nav.detached() || self.dest_choosing()) {
             CameraMode::Map
         } else {
             self.mode
@@ -291,10 +291,12 @@ impl App {
                     None => Gesture::Look,
                 }
             }
-            CameraMode::Map | CameraMode::Flight if button == 0 => match self.anchor_under(x, y) {
-                Some(grab) => Gesture::Pan { grab },
-                None => Gesture::Look,
-            },
+            CameraMode::Map | CameraMode::Flight if button == 0 || button == 1 => {
+                match self.anchor_under(x, y) {
+                    Some(grab) => Gesture::Pan { grab },
+                    None => Gesture::Look,
+                }
+            }
             CameraMode::Trail if button == 2 => Gesture::FreeLook,
             CameraMode::Ground | CameraMode::Trail if button == 0 => Gesture::Look,
             _ => Gesture::None,
@@ -311,12 +313,20 @@ impl App {
         {
             return;
         }
+        if self.nav.detached() && self.pointer_moved {
+            self.nav.following = false;
+        }
         match self.map.gesture {
             Gesture::None => {}
             Gesture::FreeLook => self.trail_orbit(
                 dx as f32 * TRAIL_YAW_DEG_PER_PX,
                 dy as f32 * LOOK_PITCH_DEG_PER_PX,
             ),
+            Gesture::Look if self.nav.detached() => {
+                self.camera.heading_deg += dx as f32 * LOOK_YAW_DEG_PER_PX;
+                self.camera.pitch_deg =
+                    (self.camera.pitch_deg - dy as f32 * LOOK_PITCH_DEG_PER_PX).clamp(-85., -5.);
+            }
             Gesture::Look if self.mode == CameraMode::Trail && self.trail_manual() => self
                 .trail_look(
                     dx as f32 * TRAIL_YAW_DEG_PER_PX,
@@ -454,7 +464,11 @@ impl App {
                 if amount == 0.0 {
                     return;
                 }
-                let focus = cursor.or_else(|| self.centre_target());
+                let focus = if self.nav.following {
+                    Some(self.trail.feet)
+                } else {
+                    cursor.or_else(|| self.centre_target())
+                };
                 if let Some(focus) = focus {
                     self.map.zoom_focus = Some(self.in_extent(focus));
                     self.map.zoom.add(amount);
@@ -479,6 +493,10 @@ impl App {
 
     /// Double-click: fly to the terrain point (Map and Flight).
     pub(super) fn double_click(&mut self, x: f64, y: f64) {
+        if self.mode == CameraMode::Trail && self.nav_hit_runner(x as f32, y as f32) {
+            self.nav_select("chase");
+            return;
+        }
         // US-37: the choice view keeps the Trail's rule (no flight).
         if self.mode == CameraMode::Trail && self.dest_choosing() {
             crate::trail_mode::show_pill(
@@ -597,13 +615,19 @@ impl App {
     /// One frame of Map mode: keys, inertia, wheel glide, compass, limits.
     pub(super) fn map_frame(&mut self, dt: f32) {
         let dt = f64::from(dt);
-        if self.keys.contains("KeyH") {
+        if self.keys.contains("KeyH") && !self.nav.detached() {
             self.stop_motion();
             self.camera = self.home;
             self.camera.pitch_deg = map_entry_pitch(self.camera.pitch_deg);
         }
         // Shift + arrows turn and tilt around the centre target; without
         // Shift the arrows pan like ZQSD.
+        if self.nav.detached() {
+            self.glide(dt);
+            let pose = self.map_limits(&pose_of(&self.camera));
+            self.set_pose(&pose);
+            return;
+        }
         let shift = self.keys.contains("ShiftLeft") || self.keys.contains("ShiftRight");
         let pan_codes = self.keys.iter().map(String::as_str).filter(|code| {
             !(shift && matches!(*code, "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"))
