@@ -118,6 +118,11 @@ art. 9) : rien n’est envoyé sans consentement explicite.
   demande l’accord pour enregistrer les données de santé dans le compte.
   Sans accord, **Enregistrer** conserve les mesures sur l’appareil. L’utilisateur peut
   cocher la case plus tard et enregistrer sans ressaisir ses mesures.
+- Les migrations `20261216210000_athlete_appearance.sql` et
+  `20261217150000_heart_rate_zones.sql` ajoutent les champs privés `appearance`
+  et `hr_zones` à la fiche. Une colonne NULL permet de reprendre le réglage
+  local du même compte à la lecture de la fiche existante. Cette reprise
+  vérifie la version `updated_at` et ne recrée jamais une fiche supprimée.
 - Après accord, le jeu écrit une ligne privée dans `public.profil_physio`.
   **Synchronisé avec ton compte** apparaît après confirmation de la ligne
   du compte actif avec sa date de consentement et sa date de mise à jour.

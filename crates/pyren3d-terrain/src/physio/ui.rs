@@ -437,7 +437,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
     if !inline {
         left.push_str(&format!(
         r#"<div class="pf-field"><span class="pf-label">Zones de fréquence cardiaque</span>
-        <div class="pf-seg is-small" role="radiogroup" aria-label="Calcul des zones de FC">{}{}{}</div><p class="pf-dnote">Réglage conservé sur cet appareil.</p>"#,
+        <div class="pf-seg is-small" role="radiogroup" aria-label="Calcul des zones de FC">{}{}{}</div><p class="pf-dnote">Ces zones suivent les réglages de synchronisation de ta fiche.</p>"#,
         seg(d.hr_zones == HrZones::Reserve,"reserve","Réserve","hrzones"),
         seg(d.hr_zones == HrZones::Max,"max","% FC max","hrzones"),
         seg(matches!(d.hr_zones,HrZones::Custom(_)),"custom","Personnalisées","hrzones")
@@ -686,7 +686,7 @@ fn storage_markup(v: &FormView<'_>) -> String {
         } => format!(
             r#"<div class="pf-consent">
             <label class="pf-check"><input type="checkbox" id="pf-consent" aria-describedby="pf-privacy"{checked}/>J’accepte d’enregistrer mes données de santé dans mon compte</label>
-            <p class="pf-ctext" id="pf-privacy">Ta fréquence cardiaque, ta VO₂max et tes aptitudes restent privées. Sans accord, tes données de santé restent sur cet appareil. Tu peux retirer ton accord à tout moment.</p></div>"#,
+            <p class="pf-ctext" id="pf-privacy">Tes données de santé restent privées. Sans accord, le sexe, les zones cardiaques, les mesures et les aptitudes restent sur cet appareil. Tu peux retirer ton accord à tout moment.</p></div>"#,
             checked = if v.consent_checked { " checked" } else { "" },
         ),
         Role::Account {

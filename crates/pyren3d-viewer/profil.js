@@ -41,6 +41,38 @@ function confirmed(row, uid) {
     Number.isFinite(Date.parse(row.consent_at)) && Number.isFinite(Date.parse(row.updated_at));
 }
 
+// A null column predates sync. A saved "reserve" or { sex: null } is an
+// explicit reset and must win over another device's previous settings.
+export function legacySettings(row, storage) {
+  const patch = {};
+  if (!row?.user_id || !confirmed(row, row.user_id)) return patch;
+  function local(key) {
+    try {
+      return JSON.parse((storage ?? localStorage).getItem(key + row.user_id));
+    } catch {
+      return null;
+    }
+  }
+  if (row.appearance === null) {
+    const sex = local("pyrenees3d.avatar.v1.")?.appearance?.sex;
+    if (sex === "female" || sex === "male") patch.appearance = { sex };
+  }
+  if (row.hr_zones === null) {
+    const zones = local("pyren3d.hr_zones.v1.");
+    const starts = zones?.custom;
+    if (zones === "max") patch.hr_zones = zones;
+    else if (Array.isArray(starts) && starts.length === 5 &&
+      starts.every((n, i) => Number.isInteger(n) && n >= 30 && n <= Math.round(row.hr_max) &&
+        (i === 0 || n > starts[i - 1]))) patch.hr_zones = { custom: starts };
+  }
+  return patch;
+}
+
+function settingsMatch(row, saved) {
+  return (row.appearance === undefined || (saved.appearance && saved.appearance.sex === row.appearance.sex))
+    && (row.hr_zones === undefined || JSON.stringify(row.hr_zones) === JSON.stringify(saved.hr_zones));
+}
+
 /** For the unit tests: a fake supabase-js client. */
 export function useClientForTests(fake) {
   clientSource = () => fake;
@@ -85,14 +117,28 @@ export const profil = {
     if (!uid) return refuse("no_account", "pas de compte : profil local seulement");
     if (mode === "dev") return ok(devRows.get(uid) ?? null);
     try {
-      const { data, error, status } = await client()
-        .from(TABLE)
-        .select("*")
-        .eq("user_id", uid)
-        .maybeSingle();
+      const read = () => client().from(TABLE).select("*").eq("user_id", uid).maybeSingle();
+      let { data, error, status } = await read();
       if (error) return fail(error, status);
-      if (data !== null && !confirmed(data, uid))
+      if (data === null) return ok(null);
+      if (!confirmed(data, uid))
         return refuse("invalid_profile", "Impossible de vérifier la fiche du compte.");
+      const patch = legacySettings(data);
+      if (Object.keys(patch).length) {
+        // Never insert on login. A concurrent change or revoked consent wins.
+        const result = await client().from(TABLE).update(patch).eq("user_id", uid)
+          .eq("updated_at", data.updated_at).select().maybeSingle();
+        if (result.error) return ok(data);
+        if (!result.data) {
+          ({ data, error, status } = await read());
+          if (error) return fail(error, status);
+          if (data === null) return ok(null);
+        } else {
+          data = result.data;
+        }
+        if (!confirmed(data, uid))
+          return refuse("invalid_profile", "Impossible de vérifier la fiche du compte.");
+      }
       return ok(data);
     } catch (error) {
       return fail(error);
@@ -127,7 +173,7 @@ export const profil = {
       if (expected && !error && !data)
         return refuse("stale_profile", "Fiche modifiée ailleurs. Rechargez la page avant de réessayer.");
       if (error) return fail(error, status);
-      if (!confirmed(data, row.user_id) || Date.parse(data.consent_at) !== Date.parse(row.consent_at))
+      if (!confirmed(data, row.user_id) || !settingsMatch(row, data) || Date.parse(data.consent_at) !== Date.parse(row.consent_at))
         return refuse("unconfirmed_save", "La base n’a pas confirmé la sauvegarde.");
       return ok(data);
     } catch (error) {

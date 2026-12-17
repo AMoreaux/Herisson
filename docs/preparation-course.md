@@ -22,6 +22,8 @@ Sous la frise, **Sudation et estimations** affiche ta VO₂max en altitude et te
 
 À l’étape **Alimentation**, choisis ta réserve de glucides au départ. Le choix s’applique à la prévision et à la simulation de cette course. À la prochaine préparation, tu retrouves la valeur initiale de ton profil. Les vivres dans le sac se règlent séparément.
 
+Avec ton accord, le compte synchronise aussi le sexe et les zones cardiaques. Les modes **Réserve**, **% FC max** et **Personnalisées** sont conservés avec les cinq limites en bpm pour le dernier mode. Pour reprendre d’anciens réglages locaux, ouvre la fiche sur l’appareil qui les possède. Les valeurs déjà enregistrées sur le compte restent prioritaires, y compris « Non renseigné » et « Réserve ». Ces données restent privées et ne figurent pas sur le dossard.
+
 Le portrait et le personnage 3D sont déterminés automatiquement par le champ facultatif « Sexe », sans effet sur la simulation. « Non renseigné » conserve les apparences par défaut. Le jeu ignore les anciens réglages manuels. Dans la fiche Athlète, le pseudo et l’avatar de compétition sont modifiables à tout moment. Le compte Supabase les synchronise sur les appareils connectés. Si le compte ne possède encore aucun choix, la connexion depuis l’ancien appareil reprend le pseudo et l’avatar locaux. Chaque nouveau dossard reprend ce choix à l’inscription et le conserve dans le classement. L’avatar illustré est indépendant du personnage 3D.
 
 La migration `20261216210000_athlete_appearance.sql` ajoute les préférences d’apparence au profil privé. Sans consentement à la sauvegarde du profil ou sur une installation sans cette colonne, le choix reste local. Ces préférences ne sont pas diffusées aux autres joueurs.
