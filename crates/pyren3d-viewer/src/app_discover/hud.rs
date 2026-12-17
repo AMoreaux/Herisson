@@ -21,6 +21,10 @@ impl App {
             use pyren3d_terrain::trail_mode::keys::SubMode;
             let name = v["name"].as_str().unwrap_or_default();
             let action = match name {
+                "home" => {
+                    self.request_home();
+                    return Ok(json!({}));
+                }
                 "vol" => TrailAction::Exit,
                 "libre" => TrailAction::SetSub(SubMode::FreeRun),
                 "realiste" => TrailAction::SetSub(SubMode::Realistic),
