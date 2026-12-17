@@ -13,20 +13,6 @@ const gustChoices = {
   rest: ["S’arrêter 2 min", "Le chrono et la météo continuent. Le vent peut persister."],
 };
 
-export function weatherPolicyMarkup(policy = {}, jacket, shellDecisions = false) {
-  function options(list, selected) {
-    return Object.entries(list).map(([key, [title]]) =>
-      `<option value="${key}" ${key === selected ? "selected" : ""} ${key === "jacket" && !jacket ? "disabled" : ""}>${title}</option>`).join("");
-  }
-  return `<fieldset><legend>Imprévus météo</legend>
-    <label>En cas de pluie<select name="rainPolicy">${options(rainChoices, policy.rain)}</select></label>
-    <label>En cas de fortes rafales<select name="gustPolicy">${options(gustChoices, policy.gust)}</select></label>
-    ${shellDecisions ? `<label>À l’éclaircie<select name="clearingPolicy"${jacket ? "" : " disabled"}>${options(clearingChoices, policy.clearing)}</select></label>
-    <p>Pour enfiler une veste à l’arrivée de la pluie, prévois un imperméable. Le coupe-vent reste disponible en commande manuelle.</p>` : ""}
-    <p>Sans réponse sous 2 min, ces consignes s’appliquent même hors connexion.</p>
-  </fieldset>`;
-}
-
 export const weatherTitle = (e) => e.kind === "clearing" ? "Éclaircie" : e.kind === "storm" ? "Rafales de vent" : "Averse";
 export const weatherChoices = (e) => e.kind === "clearing" ? clearingChoices : e.kind === "storm" ? gustChoices : rainChoices;
 

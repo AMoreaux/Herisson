@@ -40,6 +40,7 @@ test("race plans exclude client-supplied athletic attributes and automatic polic
     }),
   );
   assert.deepEqual(buildPlan(values), {
+    manualDecisions: true,
     climb: 50,
     descent: 70,
     flasks: 3,

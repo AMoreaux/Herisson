@@ -1940,7 +1940,5 @@
 .hm-competitions .hm-card small { color: var(--mist); font-size: 13px; }
 
 .an-edit[open] ~ [data-leaders] { display: none; }
-.tl-editor [data-incidents] { margin-top: 12px; }
-.tl-editor [data-incidents] summary { padding: 12px 0; cursor: pointer; font-weight: 700; }
 .tl-omitted { filter: grayscale(1); opacity: .65; }
 .tl-log .tl-omitted { text-decoration: line-through; }

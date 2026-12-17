@@ -87,7 +87,7 @@ function lighting(p, enabled) {
     grams: lamp.masse_g + spares * product(lamp.spare).masse_g,
     spares,
     mode: range(p.lampMode ?? 1, 0, 2),
-    auto: flag(p.autoSwap ?? false),
+    auto: p.manualDecisions === true ? false : flag(p.autoSwap ?? false),
   };
 }
 function weatherPolicy(policy = {}, bag, shellDecisions) {
@@ -102,6 +102,15 @@ function weatherPolicy(policy = {}, bag, shellDecisions) {
     return { rain, gust, clearing };
   }
   return { rain, gust };
+}
+function applyPolicies(result, p, eventConfig) {
+  if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
+  if (eventConfig?.injuryDecisions) {
+    result.injuryPolicy = injuryChoice(p.injuryPolicy === undefined ? "slow" : p.injuryPolicy);
+    if (eventConfig.injuryRules)
+      result.blisterPolicy = injuryChoice(p.blisterPolicy === undefined ? result.injuryPolicy : p.blisterPolicy);
+  }
+  if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result, eventConfig.shellDecisions);
 }
 function plan(p, { route = "aneto", eventConfig }) {
   check(p && typeof p === "object");
@@ -127,13 +136,8 @@ function plan(p, { route = "aneto", eventConfig }) {
     if (p[k] !== undefined) result[k] = flag(p[k]);
   const light = lighting(p, eventConfig?.lighting);
   if (light) result.light = light;
-  if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
-  if (eventConfig?.injuryDecisions) {
-    result.injuryPolicy = injuryChoice(p.injuryPolicy === undefined ? "slow" : p.injuryPolicy);
-    if (eventConfig.injuryRules)
-      result.blisterPolicy = injuryChoice(p.blisterPolicy === undefined ? result.injuryPolicy : p.blisterPolicy);
-  }
-  if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result, eventConfig.shellDecisions);
+  if (p.manualDecisions === true && eventConfig) result.manualDecisions = true;
+  else applyPolicies(result, p, eventConfig);
   if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
   check(!result.banana || course.banana, "Pas de banane à ce ravito.");
@@ -199,7 +203,13 @@ function register(room, body, key, verified) {
 }
 
 // Only the internal worker uses stock indices. The journal stores stable product IDs.
-function workerPlan(plan, ids) {
+function workerPlan(plan, ids, eventConfig) {
+  // The worker uses the presence of each policy to enable that family of
+  // incidents. In manual mode it never schedules the corresponding fallback.
+  if (plan.manualDecisions) {
+    plan = { ...plan };
+    applyPolicies(plan, {}, eventConfig);
+  }
   if (!plan.kit || !plan.timeline) return plan;
 
   const events = plan.timeline.events.map((e) =>
@@ -257,7 +267,7 @@ function worker() {
           JSON.stringify({
             entry: {
               id,
-              plan: workerPlan(plan, ids),
+              plan: workerPlan(plan, ids, eventConfig),
               ability,
               evolving,
               eventConfig,
@@ -396,7 +406,12 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       id: "forecast", forecast: true, commands: [], plan: draft,
       route: room.route, evolving: room.evolving,
       weather: room.weather === "variable" ? "storm" : room.weather,
-      eventConfig: room.eventConfig && { mode: "realiste", seed: 0, bib: 0 },
+      eventConfig: room.eventConfig && {
+        mode: "realiste", seed: 0, bib: 0,
+        decisions: room.eventConfig.decisions,
+        weatherDecisions: room.eventConfig.weatherDecisions,
+        shellDecisions: room.eventConfig.shellDecisions,
+      },
       ability,
     }, 43200, room.dark);
   }

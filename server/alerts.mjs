@@ -58,7 +58,8 @@ export function alertsDue(r, level) {
   for (const e of s.raceEvents ?? []) {
     const prompt = e.digestion ?? e.weather ?? e.injury;
     if (e.end || !prompt || prompt.decision) continue;
-    const left = prompt.deadline - elapsed;
+    // Manual decisions stay open with the episode. Keep the push itself short-lived.
+    const left = prompt.deadline == null ? 120 : prompt.deadline - elapsed;
     if (left > 0) events.push(["decision" + e.id, "Une décision de course t’attend. Ouvre ton dossard.", left]);
   }
   const low = s.raceEvents?.find((e) => !e.end && e.headlamp && e.headlamp.swapAt == null);

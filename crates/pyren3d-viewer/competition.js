@@ -9,7 +9,6 @@ import {
   massLabel,
   suppliesOf,
   kitFields,
-  rainShell,
   product,
   kitIssue,
   raceNameIssue,
@@ -17,8 +16,7 @@ import {
 import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
-import { weatherPolicyMarkup } from "./race-weather.js";
-import { injuryPolicyMarkup, policyMarkup, updateDeadline } from "./race-decisions.js";
+import { updateDeadline } from "./race-decisions.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
@@ -228,15 +226,9 @@ export function mountCompetitions(root, routes, elevation) {
 }
 
 export function buildPlan(data) {
-  const p = {};
+  const p = { manualDecisions: true };
   for (const [k, v] of Object.entries(initial))
     p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k) ?? 0);
-  if (data.has("rainPolicy"))
-    p.weatherPolicy = { rain: data.get("rainPolicy"), gust: data.get("gustPolicy") };
-  if (p.weatherPolicy && data.has("clearingPolicy")) p.weatherPolicy.clearing = data.get("clearingPolicy");
-  if (data.has("blisterPolicy")) p.blisterPolicy = data.get("blisterPolicy");
-  if (data.has("injuryPolicy")) p.injuryPolicy = data.get("injuryPolicy");
-  if (data.has("digestPolicy")) p.digestPolicy = data.get("digestPolicy");
   if (data.get("heightCm")) p.heightCm = Number(data.get("heightCm"));
   if (data.has("kit")) Object.assign(p, kitFields(JSON.parse(data.get("kit"))));
   return p;
@@ -318,12 +310,6 @@ function preparation(r, course, rematch) {
  ${course.banana ? checkbox("banana", "Manger une banane · 20 g de glucides · 30 s", p.banana) : ""}
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
- ${r.digestDecisions || r.injuryDecisions || r.weatherDecisions ? `<details data-incidents>
- <summary>Consignes en cas d’imprévu</summary>
- ${r.digestDecisions ? policyMarkup(saved?.digestPolicy) : ""}
- ${r.injuryDecisions ? injuryPolicyMarkup(saved?.injuryPolicy, r.injuryRules, saved?.blisterPolicy) : ""}
- ${r.weatherDecisions ? weatherPolicyMarkup(saved?.weatherPolicy, rainShell(p, r.shellDecisions), r.shellDecisions) : ""}
- </details>` : ""}
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
@@ -750,17 +736,6 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       weatherSelection(form.elements);
       Object.assign(draft, Object.fromEntries(new FormData(form)));
       return showWeather(form.elements.weather.value);
-    }
-    if (form.classList.contains("an-prep") && e.target.closest("[data-bag]")) {
-      const p = buildPlan(new FormData(form));
-      const rain = form.elements.rainPolicy;
-      if (rain) {
-        const clearing = form.elements.clearingPolicy;
-        const shell = rainShell(p, !!clearing);
-        if (clearing) clearing.disabled = !shell;
-        rain.querySelector('[value="jacket"]').disabled = !shell;
-        if (!shell && rain.value === "jacket") rain.value = "continue";
-      }
     }
   });
   root.addEventListener("submit", (e) => {

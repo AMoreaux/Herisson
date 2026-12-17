@@ -1039,6 +1039,26 @@ test("rain choices respect the real jacket, replay once and remain private", asy
   assert.doesNotMatch(JSON.stringify(await send("read", 3)), /weatherPolicy|fallback|deadline|raceEvents|seed/);
 });
 
+test("manual competition plans wait for a live choice even after a worker restart", async t => {
+  const { read, save, answer, restart } = await weatherRace(t);
+  const entry = await save({ rain: "jacket" }, {
+    manualDecisions: true, digestPolicy: "rest", injuryPolicy: "steady", blisterPolicy: "slow",
+  });
+  assert.equal(entry.me.plan.manualDecisions, true);
+  assert.ok(!Object.keys(entry.me.plan).some(k => k.endsWith("Policy")));
+  const rain = (await read(1020)).raceEvents[0];
+  assert.equal(rain.kind, "precipitation");
+  assert.deepEqual(rain.weather, {});
+  restart();
+  const waiting = await read(1250);
+  assert.equal(waiting.wearing, false);
+  assert.deepEqual(waiting.raceEvents[0].weather, {});
+  const changed = (await answer(rain.id, "jacket")).me.state;
+  assert.equal(changed.wearing, true);
+  assert.deepEqual(changed.raceEvents[0].weather.decision, { choice: "jacket", at: 1250, automatic: false });
+  await assert.rejects(answer(rain.id, "slow", 1));
+});
+
 test("an automatic jacket choice respects an earlier scheduled change", async (t) => {
   const { read, save } = await weatherRace(t);
   const efforts = raceProfile("aneto").sectors.map(({ start }) => ({ m: start, pace: 65 }));

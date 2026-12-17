@@ -145,6 +145,8 @@ struct Pick {
 
 #[derive(Deserialize, PartialEq, Clone)]
 struct Plan {
+    #[serde(default, rename = "manualDecisions")]
+    manual_decisions: bool,
     light: Option<race_events::LightPlan>,
     #[serde(rename = "weatherPolicy")]
     weather_policy: Option<race_events::WeatherPolicy>,
@@ -527,7 +529,9 @@ impl Runner {
                     .d
             }),
             battery: plan.light.map(race_events::Headlamp::new),
-            incidents: entry.event_config.map(Engine::new),
+            incidents: entry
+                .event_config
+                .map(|config| Engine::new(config).with_manual_decisions(plan.manual_decisions)),
             entry,
             final_km: route.pts.last().unwrap().d - 1000.,
             next_effort: 0,

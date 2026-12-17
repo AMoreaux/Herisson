@@ -1,23 +1,15 @@
-import { weatherRecap, weatherPolicyMarkup } from "./race-weather.js";
+import { weatherRecap } from "./race-weather.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lampRecap, lampStatus } from "./race-light.js";
 import { buildPlan } from "./competition.js";
 import { decisionTarget } from "./race-alerts.js";
-import { decisionMarkup, digestiveRecap, injuryPolicyMarkup, injuryRecap, policyMarkup, remaining } from "./race-decisions.js";
+import { decisionMarkup, digestiveRecap, injuryRecap, remaining } from "./race-decisions.js";
 
 const event = {
   id: 3, start: { at: 240, m: 1250 },
   digestion: { fallback: "hold", deadline: 360, skipped: 0 },
 };
-
-test("preparation saves only an explicit digestive policy and offers all four responses", () => {
-  assert.equal(buildPlan(new Map()).digestPolicy, undefined);
-  assert.equal(buildPlan(new Map([["digestPolicy", "rest"]])).digestPolicy, "rest");
-  assert.match(policyMarkup("rest"), /value="rest" selected/);
-  assert.match(policyMarkup(), /value="slow" selected/);
-  assert.equal(policyMarkup("rest").match(/<option/g).length, 4);
-});
 
 test("decision links target just one episode, with no action from an alert", () => {
   assert.equal(decisionTarget("decision3"), '[data-decision="3"]');
@@ -82,13 +74,7 @@ test("weather responses reflect the actual pack and do not replace a digestive p
   assert.equal(decisionMarkup([{ ...rain, end: { at: 1010 } }]), "");
 });
 
-test("weather plans and recap keep rain, gusts and their separate responses", () => {
-  const policy = { rain: "jacket", gust: "rest" };
-  assert.deepEqual(buildPlan(new Map([["rainPolicy", "jacket"], ["gustPolicy", "rest"]])).weatherPolicy, policy);
-  assert.equal(buildPlan(new Map()).weatherPolicy, undefined);
-  const html = weatherPolicyMarkup(policy, true);
-  assert.match(html, /value="jacket" selected/);
-  assert.match(html, /value="rest" selected/);
+test("weather recap keeps earlier automatic responses", () => {
   const answer = { choice: "slow", at: 6008, automatic: true };
   const answered = { ...wind, weather: { ...wind.weather, decision: answer } };
   assert.doesNotMatch(decisionMarkup([answered]), /data-choice/);
@@ -104,8 +90,6 @@ test("a private injury can be answered alongside another pending decision", () =
   assert.match(markup, /Chute/);
   assert.match(markup, /data-race-act="injury" data-episode="9" data-choice="rest"/);
   assert.equal(markup.match(/data-deadline=/g).length, 3);
-  assert.equal(buildPlan(new Map([["injuryPolicy", "steady"]])).injuryPolicy, "steady");
-  assert.equal(buildPlan(new Map()).injuryPolicy, undefined);
   injury.injury.decision = { at: 4010, choice: "slow", automatic: false, until: 4490 };
   assert.doesNotMatch(decisionMarkup([injury]), /data-choice/);
   assert.match(decisionMarkup([injury]), /45 %/);
@@ -129,20 +113,13 @@ test("injury choices reflect the race settings and preserve legacy labels", () =
   assert.match(html, /52 % pendant 12 min/);
   assert.match(html, /35 s/);
   assert.doesNotMatch(html, /25 min|S’arrêter 2 min/);
-  const plan = buildPlan(new Map([["injuryPolicy", "slow"], ["blisterPolicy", "rest"]]));
-  assert.equal(plan.injuryPolicy, "slow");
-  assert.equal(plan.blisterPolicy, "rest");
 });
 
-test("preparation separates automatic responses and the recap uses the original settings", () => {
+test("the recap uses the original injury settings", () => {
   const rules = {
     fall: { slow: { cap: 42, seconds: 360 }, steady: { cap: 52, seconds: 1080 }, restSeconds: 50 },
     blister: { slow: { cap: 45, seconds: 240 }, steady: { cap: 51, seconds: 720 }, restSeconds: 30 },
   };
-  const form = injuryPolicyMarkup("steady", rules, "rest");
-  assert.match(form, /value="steady" selected>Limiter l’effort à 52 % pendant 18 min/);
-  assert.match(form, /value="rest" selected>S’arrêter 30 s/);
-  assert.doesNotMatch(injuryPolicyMarkup(), /blisterPolicy/);
   const event = { kind: "fall", start: { m: 5140 }, injury: {
     options: rules.fall, decision: { choice: "rest", automatic: true },
   } };
@@ -151,15 +128,28 @@ test("preparation separates automatic responses and the recap uses the original 
   assert.match(decisionMarkup([{ ...event, injury: { options: rules.blister, fallback: "rest" }, kind: "blister" }]), /chaussure/);
 });
 
-test("clearing offers keep or remove and preserves the chosen fallback", () => {
+test("clearing offers keep or remove during the race", () => {
   const e = { kind:"clearing", id:3, start:{at:11800,m:7200}, weather:{deadline:11920,fallback:"remove"} };
   const markup = decisionMarkup([e], { wearing:true });
   assert.match(markup,/Éclaircie/);
   assert.match(markup,/data-choice="remove"/);
   assert.doesNotMatch(markup,/data-choice="(jacket|slow)"/);
-  assert.equal(buildPlan(new Map([["rainPolicy","jacket"],["gustPolicy","slow"],
-    ["clearingPolicy","remove"]])).weatherPolicy.clearing, "remove");
-  assert.match(weatherPolicyMarkup({clearing:"remove"}, true, true), /value="remove" selected/);
-  assert.doesNotMatch(weatherPolicyMarkup({}, true), /clearingPolicy/);
-  assert.match(weatherPolicyMarkup({}, false, true), /name="clearingPolicy" disabled/);
+});
+
+test("competition plans omit incident presets and live choices have no automatic countdown", () => {
+  const values = new Map([
+    ["digestPolicy", "rest"], ["injuryPolicy", "slow"], ["blisterPolicy", "steady"],
+    ["rainPolicy", "jacket"], ["gustPolicy", "rest"], ["clearingPolicy", "remove"],
+  ]);
+  const plan = buildPlan(values);
+  assert.equal(plan.manualDecisions, true);
+  assert.deepEqual(plan, buildPlan(new Map()));
+  assert.ok(!Object.keys(plan).some(k => k.endsWith("Policy")));
+  const html = decisionMarkup([
+    { ...event, digestion: {} }, { ...rain, weather: {} },
+    { id: 8, start: event.start, kind: "blister", injury: {} },
+  ]);
+  for (const action of ["digestion", "weather", "injury"])
+    assert.ok(html.includes('data-race-act="' + action + '"'));
+  assert.doesNotMatch(html, /automatique|data-deadline|undefined/);
 });

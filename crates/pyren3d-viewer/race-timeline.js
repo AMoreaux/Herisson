@@ -248,8 +248,6 @@ export function mountTimeline(form, race, route, saved, board) {
     <h3>Feuille de route</h3>
     <ol class="tl-log" aria-label="Feuille de route"></ol></div></div>
     <p data-omitted role="status" hidden></p>`;
-  const incidents = q("[data-incidents]");
-  if (incidents) q(".tl-editor").append(incidents);
   const slider = q("[data-cursor]");
   const settings = q(".tl-sectors");
 
