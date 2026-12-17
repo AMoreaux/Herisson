@@ -3,7 +3,8 @@ name = "pyren3d-viewer"
 description = "Browser viewer for the Pyrénées 3D Maladeta terrain"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 rust-version.workspace = true
 
 [lib]

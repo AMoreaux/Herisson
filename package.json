@@ -1,5 +1,6 @@
 {
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "catalogue:verifier": "node tools/catalogue-verifier.mjs",
