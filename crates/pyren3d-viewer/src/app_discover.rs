@@ -21,6 +21,7 @@ use pyren3d_terrain::fold_name;
 use pyren3d_terrain::physio::model::{Engine, Surface};
 use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::physio::points_eau::{route_water, RouteWater};
+use pyren3d_terrain::weather::{openmeteo::CellValues, Source};
 use pyren3d_terrain::{
     ground_height, hex_to_linear_rgba, push_trail_segments, CameraMode, Difficulty, OsmAreas,
     TrailSegment, RIBBON_LIFT_M,
@@ -55,6 +56,67 @@ struct RouteStart {
     line: Vec<[f64; 2]>,
 }
 
+#[derive(PartialEq)]
+struct RouteKey {
+    start: Start,
+    via: Vec<usize>,
+    back: bool,
+    profile_version: u64,
+    has_profile: bool,
+    // Live and cached sources include a continuously changing age. Only
+    // physical values affect the route estimates across successive slices.
+    weather: Option<CellValues>,
+    kit_version: u64,
+    water_version: u64,
+}
+
+/// Keep partial results separate so a filter, a hook or a late weather
+/// response can never read a mixture of two different route selections.
+struct RouteBatch {
+    key: RouteKey,
+    node: Option<usize>,
+    routes: Vec<Route>,
+    water: Vec<RouteWater>,
+    gear: Vec<pyren3d_terrain::physio::materiel::RouteNeed>,
+    refuges: Vec<pyren3d_terrain::ravitaillement::proximite::RouteRefuges>,
+    departure: f64,
+    sites: usize,
+    compute_ms: f64,
+    gear_ms: f64,
+}
+
+/// Use the same initial time for the nutrition plan in the catalogue and
+/// at launch, even when the runner has just changed the contents of the bag.
+fn route_estimator(
+    profile: Option<pyren3d_terrain::physio::profile::Profile>,
+    conditions: Option<(CellValues, Source)>,
+) -> impl Fn(&pyren3d_terrain::discover::Graph, &mut Route) {
+    use pyren3d_terrain::discover::routes::{estimate_all_with, race_times};
+    let engine = profile
+        .as_ref()
+        .map(|p| Engine::new(p.athlete(Params::v1())));
+    let kit = profile
+        .as_ref()
+        .map(|_| (crate::sac::current(), crate::sac::materiel()));
+    let weather = conditions.map(|(v, _)| v);
+    let grip = pyren3d_terrain::weather::grip_signature(
+        pyren3d_terrain::weather::MeteoParams::v1(),
+        weather.as_ref(),
+    );
+    move |graph, route| {
+        let slice = std::slice::from_mut(route);
+        estimate_all_with(
+            graph,
+            slice,
+            engine.as_ref(),
+            weather.as_ref().filter(|_| grip != 0),
+        );
+        if let (Some(pr), Some((bag, gear))) = (&profile, &kit) {
+            race_times(graph, slice, pr, bag, gear, conditions, 65);
+        }
+    }
+}
+
 pub(super) struct DiscoverState {
     pub open: bool,
     pub(super) planning: bool,
@@ -72,15 +134,8 @@ pub(super) struct DiscoverState {
     wanted: Option<String>,
     start_node: Option<usize>,
     routes: Vec<Route>,
-    /// Recompute when the start, profile, weather, whole kit or water data changes.
-    routes_key: Option<(
-        Start,
-        u64,
-        bool,
-        Option<pyren3d_terrain::weather::openmeteo::CellValues>,
-        u64,
-        u64,
-    )>,
+    routes_key: Option<RouteKey>,
+    preparing: Option<RouteBatch>,
     /// US-29: water points within 15 m of each route (`water[i]` for
     /// `routes[i]`); the times and badges never depend on them (v1).
     water: Vec<RouteWater>,
@@ -144,6 +199,7 @@ impl DiscoverState {
             start_node: None,
             routes: Vec::new(),
             routes_key: None,
+            preparing: None,
             water: Vec::new(),
             refuges: Vec::new(),
             refuges_sig: (0, 0, 0),
@@ -412,9 +468,11 @@ impl App {
             }
         };
         self.discover.start = start;
-        // Choosing a start again computes again (« position actuelle »
-        // follows the camera or the runner only then).
-        self.discover.routes_key = None;
+        // Only a position start can move without changing its identifier.
+        if self.discover.start == Start::Position {
+            self.discover.routes_key = None;
+            self.discover.preparing = None;
+        }
         self.discover.controls_dirty = true;
     }
 
@@ -559,135 +617,155 @@ impl App {
 
     /// The routes of the start, with the profile's times (or Tobler's).
     fn discover_ensure_routes(&mut self) {
-        if self.discover.net.is_none() {
-            return;
-        }
-        let profile = crate::profil::active_profile();
-        // US-30: the same grip as the Réaliste (wet rock and scree, fresh
-        // snow above the isotherm), per segment from its altitude.
-        let weather = self.weather.resolved.map(|r| r.values);
-        let grip_sig = pyren3d_terrain::weather::grip_signature(
-            pyren3d_terrain::weather::MeteoParams::v1(),
-            weather.as_ref(),
-        );
-        let conditions = self.weather.resolved.map(|r| (r.values, r.source));
-        let key = (
-            self.discover.start.clone(),
-            crate::profil::version(),
-            profile.is_some(),
-            weather,
-            crate::sac::version(),
-            self.water.version,
-        );
-        if self.discover.routes_key.as_ref() == Some(&key) {
-            return;
-        }
+        self.prepare_routes(None);
+    }
+
+    /// The desktop planner yields between slices. The synchronous discovery
+    /// panel and existing callers can still request the complete list.
+    fn prepare_routes(&mut self, budget_ms: Option<f64>) -> bool {
+        use pyren3d_terrain::discover::routes::{generate, via};
+        use pyren3d_terrain::ravitaillement::proximite::route_refuges_of_line;
         let t0 = now_ms();
+        let profile = crate::profil::active_profile();
+        let conditions = self.weather.resolved.map(|r| (r.values, r.source));
+        let key = RouteKey {
+            start: self.discover.start.clone(),
+            via: self.discover.via.clone(),
+            back: self.discover.back,
+            profile_version: crate::profil::version(),
+            has_profile: profile.is_some(),
+            weather: conditions.map(|(values, _)| values),
+            kit_version: crate::sac::version(),
+            water_version: self.water.version,
+        };
+        if self.discover.routes_key.as_ref() == Some(&key) {
+            self.discover.preparing = None;
+            return true;
+        }
         let position = self.discover_position();
+        let departure = self
+            .refuge_start_override()
+            .unwrap_or(self.scene_unix_ms() / 1000.);
         let d = &mut self.discover;
         let Some(net) = d.net.as_mut() else {
-            return;
+            return true;
         };
-        let node = match d.start {
-            Start::None => None,
-            Start::Place(i) => net.node_of(i),
-            Start::Position => net.anchor_point(position),
-        };
-        // The visitor's profile stays in the page: the estimate runs here.
-        let engine = profile
-            .as_ref()
-            .map(|p| Engine::new(p.athlete(Params::v1())));
-        d.source = if engine.is_some() {
+        let pending = d.preparing.take().filter(|batch| batch.key == key);
+        let mut batch = pending.unwrap_or_else(|| {
+            let node = match d.start {
+                Start::None => None,
+                Start::Place(i) => net.node_of(i),
+                Start::Position => net.anchor_point(position),
+            };
+            let mut routes = Vec::new();
+            if let Some(n) = node {
+                // A new kit, forecast or custom leg leaves the base paths intact.
+                if d.start_node == node && d.start != Start::Position {
+                    routes.extend(d.routes.iter().filter(|r| r.id != usize::MAX).cloned());
+                } else {
+                    routes = generate(&net.graph, n, &net.destinations, &Limits::default());
+                }
+                if let Some(mut custom) = via(&net.graph, n, &net.destinations, &d.via, d.back) {
+                    custom.id = usize::MAX;
+                    routes.push(custom);
+                }
+            }
+            RouteBatch {
+                key,
+                node,
+                routes,
+                water: Vec::new(),
+                gear: Vec::new(),
+                refuges: Vec::new(),
+                departure,
+                sites: self.ravit.sites.len(),
+                compute_ms: 0.,
+                gear_ms: 0.,
+            }
+        });
+        let params = Params::v1();
+        let source = if profile.is_some() {
             TimeSource::Profile
         } else {
             TimeSource::Tobler
         };
-        d.start_node = node;
-        d.routes = node
-            .map(|n| {
-                let w = weather.as_ref().filter(|_| grip_sig != 0);
-                let mut routes = net.routes_with(n, engine.as_ref(), &Limits::default(), w);
-                if let Some(mut custom) = pyren3d_terrain::discover::routes::via(
-                    &net.graph,
-                    n,
-                    &net.destinations,
-                    &d.via,
-                    d.back,
-                ) {
-                    custom.id = usize::MAX;
-                    pyren3d_terrain::discover::routes::estimate_all_with(
-                        &net.graph,
-                        std::slice::from_mut(&mut custom),
-                        engine.as_ref(),
-                        w,
-                    );
-                    routes.push(custom);
-                }
-                if let Some(profile) = profile.as_ref() {
-                    pyren3d_terrain::discover::routes::race_times(
-                        &net.graph,
-                        &mut routes,
-                        profile,
-                        &crate::sac::current(),
-                        &crate::sac::materiel(),
-                        conditions,
-                        65,
-                    );
-                }
-                routes
-            })
-            .unwrap_or_default();
-        // US-29: « Point d'eau sur le parcours » (15 m, any potability).
-        let radius = Params::v1().hydratation.remplir_m;
-        d.water = d
-            .routes
-            .iter()
-            .map(|r| {
-                let line = net.graph.legs_line(&r.legs);
-                route_water(&line, &self.water.local, &self.water.potable, radius)
-            })
-            .collect();
-        // US-34: the gear each route asks (badge, filter, amber line).
-        let t1 = now_ms();
-        let w = weather.as_ref();
+        let estimate = route_estimator(profile, conditions);
+        let weather = conditions.map(|(v, _)| v);
         let layout = &self.layout;
         let heights = &self.heights;
-        let areas = self.trail_state.areas.clone();
-        d.gear = d
-            .routes
-            .iter()
-            .map(|r| {
-                let mut pts = Vec::new();
-                for leg in &r.legs {
-                    let edge = &net.graph.edges[leg.edge];
-                    let sampled = d.gear_edges.entry(leg.edge).or_insert_with(|| {
-                        super::app_materiel::sample_edge(
-                            &edge.line,
-                            &edge.surface,
-                            edge.step_m,
-                            &|x, y| ground_height(layout, heights, x, y).map(f64::from),
-                            &|x, y| {
-                                areas
-                                    .as_deref()
-                                    .map(|a| a.flags_at(x, y))
-                                    .unwrap_or_default()
-                            },
-                        )
-                    });
-                    pts.extend_from_slice(sampled);
-                }
-                pyren3d_terrain::physio::materiel::route_need(&pts, w)
-            })
-            .collect();
-        d.gear_ms = now_ms() - t1;
-        d.refuges_sig = (0, 0, 0);
-        d.routes_key = Some(key);
+        let areas = &self.trail_state.areas;
+        while let Some(r) = batch.routes.get_mut(batch.water.len()) {
+            estimate(&net.graph, r);
+            let line = net.graph.legs_line(&r.legs);
+            batch.water.push(route_water(
+                &line,
+                &self.water.local,
+                &self.water.potable,
+                params.hydratation.remplir_m,
+            ));
+            batch.refuges.push(route_refuges_of_line(
+                &params.refuges,
+                &line,
+                &self.ravit.sites,
+                batch.departure,
+                r.time.seconds,
+            ));
+            let t1 = now_ms();
+            let mut pts = Vec::new();
+            for leg in &r.legs {
+                let edge = &net.graph.edges[leg.edge];
+                let sampled = d.gear_edges.entry(leg.edge).or_insert_with(|| {
+                    super::app_materiel::sample_edge(
+                        &edge.line,
+                        &edge.surface,
+                        edge.step_m,
+                        &|x, y| ground_height(layout, heights, x, y).map(f64::from),
+                        &|x, y| {
+                            areas
+                                .as_deref()
+                                .map(|a| a.flags_at(x, y))
+                                .unwrap_or_default()
+                        },
+                    )
+                });
+                pts.extend_from_slice(sampled);
+            }
+            batch
+                .gear
+                .push(pyren3d_terrain::physio::materiel::route_need(
+                    &pts,
+                    weather.as_ref(),
+                ));
+            let now = now_ms();
+            batch.gear_ms += now - t1;
+            if budget_ms.is_some_and(|budget| now - t0 >= budget)
+                && batch.water.len() < batch.routes.len()
+            {
+                batch.compute_ms += now - t0;
+                d.preparing = Some(batch);
+                return false;
+            }
+        }
+        d.source = source;
+        d.start_node = batch.node;
+        d.routes = batch.routes;
+        d.gear = batch.gear;
+        d.water = batch.water;
+        d.refuges = batch.refuges;
+        d.refuges_sig = (
+            d.routes.len(),
+            batch.sites,
+            (batch.departure / 60.).floor() as i64,
+        );
+        d.gear_ms = batch.gear_ms;
+        d.routes_key = Some(batch.key);
         d.hover = None;
         d.selected = None;
         d.dirty = true;
         d.controls_dirty = true;
         d.info_dirty = true;
-        d.compute_ms = now_ms() - t0;
+        d.compute_ms = batch.compute_ms + now_ms() - t0;
+        true
     }
 
     /// US-34, `pyren3dMaterielInfo().discover`: the gear of each computed
@@ -1126,7 +1204,6 @@ impl App {
             return;
         }
         self.discover_ensure_routes();
-        self.discover_refuges_update();
         let Some(index) = self
             .discover
             .routes
@@ -1141,6 +1218,10 @@ impl App {
             );
             return;
         };
+        self.start_selected_route(index, self.discover.routes[index].time.seconds);
+    }
+
+    fn start_selected_route(&mut self, index: usize, duration: f64) {
         let Some(RouteStart {
             pose: (x, y, heading),
             line,
@@ -1148,9 +1229,26 @@ impl App {
         else {
             return;
         };
-        let seconds = Some(self.discover.routes[index].time.seconds);
-        let water = self.discover.water.get(index).copied();
-        let refuges = self.discover.refuges.get(index).cloned();
+        let seconds = Some(duration);
+        let params = Params::v1();
+        let water = Some(route_water(
+            &line,
+            &self.water.local,
+            &self.water.potable,
+            params.hydratation.remplir_m,
+        ));
+        let departure = self
+            .refuge_start_override()
+            .unwrap_or(self.scene_unix_ms() / 1000.);
+        let refuges = Some(
+            pyren3d_terrain::ravitaillement::proximite::route_refuges_of_line(
+                &params.refuges,
+                &line,
+                &self.ravit.sites,
+                departure,
+                duration,
+            ),
+        );
         let Some((key, name, p)) = self.discover_profile_at(index) else {
             return;
         };

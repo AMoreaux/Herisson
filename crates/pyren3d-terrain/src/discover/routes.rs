@@ -425,8 +425,7 @@ pub fn via(
         if next == node || next >= graph.nodes.len() {
             return None;
         }
-        let tree = graph.shortest(node, limits.max_total_m, |_| 1.);
-        legs.extend(graph.path(&tree, next)?);
+        legs.extend(graph.shortest_path(node, next, limits.max_total_m, |_| 1.)?);
         node = next;
     }
     let out = legs.len();
@@ -487,6 +486,7 @@ pub fn generate(graph: &Graph, start: usize, dests: &[Destination], limits: &Lim
         *n <= limits.per_kind
     });
     let mut routes = Vec::new();
+    let mut outbound = vec![false; graph.edges.len()];
     for i in chosen {
         let d = &dests[i];
         let Some(out) = graph.path(&tree, d.node) else {
@@ -514,16 +514,18 @@ pub fn generate(graph: &Graph, start: usize, dests: &[Destination], limits: &Lim
             ));
         }
         // The way back, avoiding the way out.
-        let used: Vec<usize> = out.iter().map(|l| l.edge).collect();
+        outbound.fill(false);
+        for leg in &out {
+            outbound[leg.edge] = true;
+        }
         let budget = (limits.max_total_m - out_len).max(0.0);
-        let back_tree = graph.shortest(d.node, budget * limits.loop_penalty, |e| {
-            if used.contains(&e) {
+        let Some(back) = graph.shortest_path(d.node, start, budget * limits.loop_penalty, |e| {
+            if outbound[e] {
                 limits.loop_penalty
             } else {
                 1.0
             }
-        });
-        let Some(back) = graph.path(&back_tree, start) else {
+        }) else {
             continue;
         };
         let back_len = legs_length(graph, &back);
@@ -532,7 +534,7 @@ pub fn generate(graph: &Graph, start: usize, dests: &[Destination], limits: &Lim
         }
         let shared: f64 = back
             .iter()
-            .filter(|l| used.contains(&l.edge))
+            .filter(|l| outbound[l.edge])
             .map(|l| graph.edges[l.edge].length_m)
             .sum();
         if shared / back_len > limits.loop_max_overlap {

@@ -117,3 +117,18 @@ test("offline with storage disabled keeps a stable in-memory choice", async t =>
   assert.deepEqual(await choose(day), first);
   assert.equal(request.mock.callCount(), 1);
 });
+
+test("the seasonal preview is immediate and becomes the weather choice without another request", async t => {
+  storage(t);
+  let resolve;
+  const response = new Promise(done => { resolve = done; });
+  const request = t.mock.method(globalThis, "fetch", () => response);
+  const daily = dailyRotation(routes, grid);
+  assert.deepEqual(daily.preview(day), { ...pickRoute(routes, day, null), pending: true });
+  const pending = daily(day);
+  resolve({ ok: true, json: () => forecast(day) });
+  const selection = await pending;
+  assert.deepEqual(daily.preview(day), selection);
+  assert.deepEqual(dailyRotation(routes, grid).preview(day), selection);
+  assert.equal(request.mock.callCount(), 1);
+});

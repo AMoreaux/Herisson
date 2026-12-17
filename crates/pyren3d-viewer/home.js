@@ -96,7 +96,7 @@ export function courseForHash(routes, hash, todayId) {
   return loop ? { ...selection, id, name: loop.name, daily: id === todayId } : selection;
 }
 
-export function hero({ route: r, day, weather }) {
+export function hero({ route: r, day, weather, pending }) {
   return `<main class="hm-hero">
     <div class="hm-info">
       <div class="hm-today">${dateLabel(new Date(day))}</div>
@@ -105,7 +105,7 @@ export function hero({ route: r, day, weather }) {
         <h1><a href="#course/${r.id}" aria-label="Parcours du jour · ${r.name} · Choisir la météo">${r.name}</a></h1>
         <div class="hm-meta">${r.from} · Boucle</div>
         ${stats(r)}
-        ${forecastLine(r, weather)}
+        ${pending ? '<div class="hm-forecast">Météo en cours de chargement…</div>' : forecastLine(r, weather)}
         <div class="hm-estimate">
           <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
           <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
@@ -375,11 +375,21 @@ export async function mountHome(mobile, loadViewer) {
     let selection;
     if (page === "accueil" || (page === "explorer" && !featured)) {
       const day = localDay();
-      root.className = "hm-landing";
-      root.innerHTML = navigation(page) + '<main class="hm-hero"><span role="status">Sélection du parcours du jour…</span></main>';
-      selection = await daily(day);
-      if (current !== revision) return;
-      if (day !== localDay()) return render();
+      selection = daily.preview(day);
+      if (selection.pending) {
+        daily(day).then((pick) => {
+          if (current !== revision || location.hash !== hash) return;
+          if (day !== localDay()) return refresh();
+          const line = root.querySelector(".hm-forecast");
+          if (pick.route.id !== selection.route.id) {
+            // Do not change the destination under a pointer or keyboard focus.
+            if (!root.querySelector(".hm-hero a:is(:hover, :focus)")) return refresh();
+            if (line) line.textContent = "Sélection de saison";
+          } else if (line) {
+            line.outerHTML = forecastLine(pick.route, pick.weather);
+          }
+        });
+      }
       displayedDay = day;
       todayId = selection.route.id;
     }

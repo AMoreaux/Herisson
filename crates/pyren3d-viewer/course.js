@@ -297,8 +297,30 @@ function planner(root, inventory, exit, featured) {
     previousWeather = "";
   const atlas = document.body.dataset.habillage === "cretes";
   const map = courseMap(root, addStop, { atlas });
-  function refresh(start) {
-    const result = ask("routes", { start, via: custom ? via : [], back: custom && back });
+  let revision = 0;
+  async function refresh(start) {
+    const request = ++revision;
+    cancelAnimationFrame(nextFrame);
+    const space = find(".rc-space");
+    const nav = find(".rc-head nav");
+    space.inert = nav.inert = true;
+    if (!data) fields.innerHTML = '<p role="status">Calcul des itinéraires…</p>';
+    // Yield to input and paint without accumulating nested timer delays.
+    let action = "routes";
+    while (true) {
+      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      else await new Promise((resolve) => setTimeout(resolve, 0));
+      if (revision !== request) return;
+      const result = ask(action, { start, via: custom ? via : [], back: custom && back, incremental: true });
+      if (!result.waiting) {
+        space.inert = nav.inert = false;
+        applyRoutes(result, start);
+        return;
+      }
+      action = "routes-next";
+    }
+  }
+  function applyRoutes(result, start) {
     if (result.error) {
       error(result.error);
       return;
@@ -1153,6 +1175,7 @@ function planner(root, inventory, exit, featured) {
   const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
   previousWeather = weatherStamp(weather());
   const poll = setInterval(() => {
+    if (find(".rc-space").inert) return;
     const p = profile();
     if (p.open) return;
     const signature = identity(p);
@@ -1181,6 +1204,7 @@ function planner(root, inventory, exit, featured) {
     }
   }, 400);
   return (launched) => {
+    revision++;
     cancelAnimationFrame(nextFrame);
     clearInterval(poll);
     map.destroy(launched);

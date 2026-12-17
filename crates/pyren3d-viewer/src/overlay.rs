@@ -448,7 +448,12 @@ pub fn sync_card(peaks: &[Peak], id: Option<u64>) {
     let _ = host.remove_attribute("hidden");
 }
 
-pub fn sync(placed: &[PlacedLabel], selected: Option<u64>, nodes: &mut HashMap<u64, Element>) {
+pub fn sync(
+    placed: &[PlacedLabel],
+    selected: Option<u64>,
+    nodes: &mut HashMap<u64, Element>,
+    (width, height): (i32, i32),
+) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
     };
@@ -481,10 +486,9 @@ pub fn sync(placed: &[PlacedLabel], selected: Option<u64>, nodes: &mut HashMap<u
         }
     });
     if let Some(leaders) = document.get_element_by_id("leaders") {
-        let (width, height) = css_size(&document);
-        let _ = leaders.set_attribute("width", &width.to_string());
-        let _ = leaders.set_attribute("height", &height.to_string());
-        let _ = leaders.set_attribute("viewBox", &format!("0 0 {width} {height}"));
+        set_changed(&leaders, "width", &width.to_string());
+        set_changed(&leaders, "height", &height.to_string());
+        set_changed(&leaders, "viewBox", &format!("0 0 {width} {height}"));
         leaders.set_inner_html(&svg);
     }
     let ready = placed
@@ -492,7 +496,7 @@ pub fn sync(placed: &[PlacedLabel], selected: Option<u64>, nodes: &mut HashMap<u
         .any(|label| matches!(label.mode, LabelMode::Label | LabelMode::Ghost));
     if ready {
         if let Some(body) = document.body() {
-            let _ = body.set_attribute("data-labels", "ready");
+            set_changed(&body, "data-labels", "ready");
         }
     }
 }
@@ -508,6 +512,12 @@ pub fn publish(peaks: &[Peak], id: Option<u64>) {
     init.set_detail(&JsValue::from_str(&json));
     if let Ok(event) = CustomEvent::new_with_event_init_dict("pyren3d-peak-selected", &init) {
         let _ = window.dispatch_event(&event);
+    }
+}
+
+fn set_changed(el: &Element, key: &str, value: &str) {
+    if el.get_attribute(key).as_deref() != Some(value) {
+        let _ = el.set_attribute(key, value);
     }
 }
 
@@ -537,8 +547,8 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
     if label.members.len() > 1 {
         class.push_str(" stack");
     }
-    let _ = el.set_attribute("class", &class);
-    let _ = el.set_attribute(
+    set_changed(el, "class", &class);
+    set_changed(el,
         "style",
         &format!(
             "opacity:{:.3};--x:{:.1}px;--y:{:.1}px;--d:{:.1}px;--name:{:.1}px;--alt:{:.1}px;--local:{:.1}px",
@@ -552,7 +562,7 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
         ),
     );
     if let Some(dot) = el.query_selector(".dot").ok().flatten() {
-        let _ = dot.set_attribute("data-id", &label.anchor_id.to_string());
+        set_changed(&dot, "data-id", &label.anchor_id.to_string());
     }
     let sig = signature(label, selected);
     let prev = el.get_attribute("data-sig").unwrap_or_default();
@@ -560,7 +570,7 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
         if let Some(card) = el.query_selector(".card").ok().flatten() {
             card.set_inner_html(&card_html(label, selected));
         }
-        let _ = el.set_attribute("data-sig", &sig);
+        set_changed(el, "data-sig", &sig);
     }
     if let Some(card) = el.query_selector(".card").ok().flatten() {
         let style = if matches!(label.mode, LabelMode::Label | LabelMode::Ghost) {
@@ -576,7 +586,7 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
                 label.x, label.y
             )
         };
-        let _ = card.set_attribute("style", &style);
+        set_changed(&card, "style", &style);
     }
 }
 
@@ -926,19 +936,6 @@ fn selection_json(peak: Option<&Peak>) -> String {
         js_string(&peak.name_es),
         peak.tier.as_str()
     )
-}
-
-fn css_size(document: &Document) -> (u32, u32) {
-    document
-        .get_element_by_id("viewport")
-        .and_then(|el| el.dyn_into::<web_sys::HtmlCanvasElement>().ok())
-        .map(|canvas| {
-            (
-                canvas.client_width().max(1) as u32,
-                canvas.client_height().max(1) as u32,
-            )
-        })
-        .unwrap_or((1280, 720))
 }
 
 fn esc(text: &str) -> String {

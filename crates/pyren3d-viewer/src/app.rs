@@ -134,10 +134,20 @@ struct Camera {
     fov_y_deg: f32,
 }
 
+#[derive(PartialEq)]
+struct LabelView {
+    matrix: Mat4,
+    size: (i32, i32),
+    hover: Option<u64>,
+    selected: Option<u64>,
+    blocked: Vec<[f32; 4]>,
+}
+
 struct App {
     nav: app_navigation::Navigation,
     race: Option<app_race::Broadcast>,
     canvas: HtmlCanvasElement,
+    render_ratio: f64,
     gpu: Gpu,
     layout: QuadtreeLayout,
     camera: Camera,
@@ -156,6 +166,7 @@ struct App {
     peaks: Vec<Peak>,
     anchors: Vec<f32>,
     label_layout: LabelLayout,
+    label_view: Option<LabelView>,
     label_nodes: HashMap<u64, web_sys::Element>,
     pointer_moved: bool,
     press_x: f32,
@@ -250,9 +261,15 @@ async fn boot() -> Result<(), String> {
     }
     let canvas = canvas()?;
     set_status("Démarrage de WebGL2…");
-    let gpu = gpu::init(canvas.clone()).await?;
+    let pack_url = format!("terrain-v1.bin?v={TERRAIN_REVISION}");
+    let (index, packed, gpu) = futures_util::join!(
+        load_index(),
+        fetch_bytes(&pack_url),
+        gpu::init(canvas.clone())
+    );
+    let gpu = gpu?;
+    let index = index?;
     set_status("Chargement de la Maladeta…");
-    let index = load_index().await?;
     if index.format != FORMAT_NAME || index.format_version != FORMAT_VERSION {
         return Err(format!(
             "unsupported tile index {} v{}",
@@ -271,6 +288,7 @@ async fn boot() -> Result<(), String> {
         index.samples,
         relief_state.base_max(),
         relief_state.stride(),
+        packed.ok(),
     )
     .await?;
     let mut home = initial_camera(&layout);
@@ -331,6 +349,7 @@ async fn boot() -> Result<(), String> {
         waterways: Default::default(),
         fauna: app_fauna::Fauna::new(&layout.projection),
         canvas,
+        render_ratio: 1.,
         gpu,
         layout,
         camera: home,
@@ -349,6 +368,7 @@ async fn boot() -> Result<(), String> {
         peaks,
         anchors,
         label_layout: LabelLayout::new(),
+        label_view: None,
         label_nodes: HashMap::new(),
         pointer_moved: false,
         press_x: 0.0,
@@ -450,6 +470,7 @@ fn occlusion_matters(tier: Tier, distance: f32) -> bool {
 fn start_loop(app: App) {
     let state = Rc::new(RefCell::new(app));
     app_discover::wire_course(&state);
+    app_materiel::wire(&state);
     listen(&state);
     app_multiplayer::install_background(&state);
 
@@ -1095,18 +1116,26 @@ impl App {
             overlay::publish(&self.peaks, id);
             overlay::sync_card(&self.peaks, id);
         }
+        if !self.tile_changes.is_empty() {
+            self.label_view = None;
+        }
         self.redrape_frame();
         self.tracks_frame();
         self.account_frame();
         self.profil_frame();
-        let hover = overlay::hover();
-        self.place_labels(view_proj, hover);
+        let hidden = self.discover.planning || self.canvas.has_attribute("data-home");
+        self.track_state.view_proj = view_proj;
+        if hidden {
+            self.label_view = None;
+        } else {
+            self.place_labels(view_proj, overlay::hover());
+            self.place_track_markers(view_proj);
+        }
         overlay::sync_search_eye(
             self.camera.position.x,
             self.camera.position.z,
             &self.layout.projection,
         );
-        self.place_track_markers(view_proj);
         self.trails_frame(view_proj);
         self.refuges_frame(view_proj);
         self.water_frame(view_proj);
@@ -1124,7 +1153,7 @@ impl App {
         self.ux_frame();
         // The full-screen planner still needs the terrain data, profile
         // and weather. Skip the hidden 3D draw once the world is ready.
-        if self.presented && (self.discover.planning || self.canvas.has_attribute("data-home")) {
+        if self.presented && hidden {
             return;
         }
         if crate::ortho::illustrated() {
@@ -1189,7 +1218,7 @@ impl App {
             self.camera.position,
             &meshes,
             ring,
-            device_pixel_ratio(),
+            self.render_ratio as f32,
         ) && !self.presented
         {
             self.presented = true;
@@ -1238,24 +1267,23 @@ impl App {
     }
 
     fn resize_if_needed(&mut self) {
-        let (width, height) = pixel_size(&self.canvas);
-        self.canvas.set_width(width);
-        self.canvas.set_height(height);
-        // Gpu stores the configured size. Reconfigure when the canvas changes.
-        // Reading it back would need a getter; compare against the canvas and
-        // always configure when the attribute we just wrote differs from the
-        // last size kept on the canvas dataset.
-        let key = format!("{width}x{height}");
-        let previous = self.canvas.dataset().get("px").unwrap_or_default();
-        if previous != key {
-            self.gpu.resize(width, height);
-            let _ = self.canvas.dataset().set("px", &key);
+        let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
+        self.render_ratio = self.relief.quality.render_ratio(native, self.relief.level);
+        let width =
+            ((f64::from(self.canvas.client_width()) * self.render_ratio).round() as u32).max(1);
+        let height =
+            ((f64::from(self.canvas.client_height()) * self.render_ratio).round() as u32).max(1);
+        if self.canvas.width() != width {
+            self.canvas.set_width(width);
         }
+        if self.canvas.height() != height {
+            self.canvas.set_height(height);
+        }
+        self.gpu.resize(width, height);
     }
 
     fn gpu_aspect(&self) -> f32 {
-        let (w, h) = pixel_size(&self.canvas);
-        w as f32 / h.max(1) as f32
+        self.canvas.width() as f32 / self.canvas.height().max(1) as f32
     }
 
     fn start_summit_flight(&mut self, id: u64) {
@@ -1633,8 +1661,20 @@ impl App {
     }
 
     fn place_labels(&mut self, view_proj: Mat4, hover: Option<u64>) {
-        let css_w = self.canvas.client_width().max(1) as f32;
-        let css_h = self.canvas.client_height().max(1) as f32;
+        let view = LabelView {
+            matrix: view_proj,
+            size: (
+                self.canvas.client_width().max(1),
+                self.canvas.client_height().max(1),
+            ),
+            hover,
+            selected: self.label_layout.selected(),
+            blocked: app_map::blocked_rects(),
+        };
+        if !self.label_layout.waiting_for_text() && self.label_view.as_ref() == Some(&view) {
+            return;
+        }
+        let (css_w, css_h) = (view.size.0 as f32, view.size.1 as f32);
         let eye = self.camera.position;
         let mut inputs = Vec::with_capacity(self.peaks.len());
         for (peak, &anchor) in self.peaks.iter().zip(self.anchors.iter()) {
@@ -1659,12 +1699,13 @@ impl App {
             ));
         }
         // Keep clear of every open panel, card, banner and control.
-        self.label_layout.set_blocked(&app_map::blocked_rects());
+        self.label_layout.set_blocked(&view.blocked);
         let placed = self
             .label_layout
             .place(&inputs, (css_w, css_h), now_ms() as f32, hover);
         let selected = self.label_layout.selected();
-        overlay::sync(&placed, selected, &mut self.label_nodes);
+        overlay::sync(&placed, selected, &mut self.label_nodes, view.size);
+        self.label_view = Some(view);
     }
 
     fn selection_ring(&self) -> [f32; 4] {
@@ -1723,6 +1764,7 @@ async fn load_tiles(
     samples: u32,
     base_max: u32,
     stride: u32,
+    packed: Option<Vec<u8>>,
 ) -> Result<(HashMap<TileId, Vec<u16>>, HashMap<TileId, GpuMesh>), String> {
     // Only the GLO-30 base is loaded up front; the fine levels come on demand.
     let ids: Vec<TileId> = layout
@@ -1732,26 +1774,54 @@ async fn load_tiles(
         .collect();
     let total = ids.len();
     let mut heights = HashMap::with_capacity(total);
-    let mut done = 0usize;
-    for chunk in ids.chunks(24) {
-        let sample_count = (samples * samples) as usize;
-        let futs = chunk.iter().copied().map(|id| async move {
-            let url = tile_url(id);
-            let bytes = fetch_bytes(&url).await?;
-            let decoded =
-                decode_u16_le(&bytes, sample_count).map_err(|err| format!("{url}: {err}"))?;
-            Ok::<_, String>((id, decoded))
-        });
-        for item in join_all(futs).await {
-            let (id, decoded) = item?;
-            heights.insert(id, decoded);
+    let sample_count = (samples * samples) as usize;
+    let tile_bytes = sample_count * 2;
+    if let Some(bytes) = packed.filter(|b| b.len() == total * tile_bytes) {
+        for (&id, chunk) in ids.iter().zip(bytes.chunks_exact(tile_bytes)) {
+            heights.insert(
+                id,
+                decode_u16_le(chunk, sample_count).map_err(|e| e.to_string())?,
+            );
         }
-        done += chunk.len();
-        set_status(&format!("Chargement du relief {done}/{total}"));
+    } else {
+        // Support a missing or truncated pack and old, unpacked sites.
+        let mut done = 0usize;
+        for chunk in ids.chunks(24) {
+            let futs = chunk.iter().copied().map(|id| async move {
+                let url = tile_url(id);
+                let bytes = fetch_bytes(&url).await?;
+                let decoded =
+                    decode_u16_le(&bytes, sample_count).map_err(|err| format!("{url}: {err}"))?;
+                Ok::<_, String>((id, decoded))
+            });
+            for item in join_all(futs).await {
+                let (id, decoded) = item?;
+                heights.insert(id, decoded);
+            }
+            done += chunk.len();
+            set_status(&format!("Chargement du relief {done}/{total}"));
+        }
     }
     set_status("Construction du relief…");
     let mut meshes = HashMap::with_capacity(total);
+    let mut slice_start = now_ms();
     for id in &ids {
+        if now_ms() - slice_start > 10. {
+            // Give the browser a chance to paint progress and handle input.
+            let next_task = js_sys::Promise::new(&mut |resolve, _| {
+                if let Some(window) = web_sys::window() {
+                    if window
+                        .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 0)
+                        .is_ok()
+                    {
+                        return;
+                    }
+                }
+                let _ = resolve.call0(&JsValue::UNDEFINED);
+            });
+            let _ = wasm_bindgen_futures::JsFuture::from(next_task).await;
+            slice_start = now_ms();
+        }
         let tile = heights
             .get(id)
             .ok_or_else(|| format!("missing tile {id}"))?;
@@ -1809,21 +1879,6 @@ fn canvas() -> Result<HtmlCanvasElement, String> {
     element
         .dyn_into::<HtmlCanvasElement>()
         .map_err(|_| "#viewport is not a canvas".to_string())
-}
-
-fn device_pixel_ratio() -> f32 {
-    web_sys::window()
-        .map(|window| window.device_pixel_ratio() as f32)
-        .unwrap_or(1.0)
-}
-
-fn pixel_size(canvas: &HtmlCanvasElement) -> (u32, u32) {
-    let dpr = web_sys::window()
-        .map(|window| window.device_pixel_ratio())
-        .unwrap_or(1.0);
-    let width = (canvas.client_width() as f64 * dpr).round() as u32;
-    let height = (canvas.client_height() as f64 * dpr).round() as u32;
-    (width.max(1), height.max(1))
 }
 
 fn now_ms() -> f64 {

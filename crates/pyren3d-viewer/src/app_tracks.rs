@@ -656,9 +656,6 @@ impl App {
 
     /// Start, end and profile-cursor markers of the open track, each frame.
     pub(super) fn place_track_markers(&mut self, view_proj: Mat4) {
-        self.track_state.view_proj = view_proj;
-        let css_w = self.canvas.client_width().max(1) as f32;
-        let css_h = self.canvas.client_height().max(1) as f32;
         let Some(track) = self
             .track_state
             .selected_track()
@@ -669,6 +666,8 @@ impl App {
             }
             return;
         };
+        let css_w = self.canvas.client_width().max(1) as f32;
+        let css_h = self.canvas.client_height().max(1) as f32;
         let color = track.stored.color.clone();
         let first = track.world.first().and_then(|part| part.first()).copied();
         let last = track.world.last().and_then(|part| part.last()).copied();

@@ -628,6 +628,28 @@ impl Graph {
     /// Dijkstra on the path length, up to `max_m`. `penalty(edge)` scales
     /// the cost of an edge (1 for none).
     pub fn shortest(&self, source: usize, max_m: f64, penalty: impl Fn(usize) -> f64) -> Tree {
+        self.search(source, None, max_m, penalty)
+    }
+
+    /// The return leg has a single target. Stop once its cost is final,
+    /// without exposing tentative distances for any other node.
+    pub(super) fn shortest_path(
+        &self,
+        source: usize,
+        target: usize,
+        max_m: f64,
+        penalty: impl Fn(usize) -> f64,
+    ) -> Option<Vec<Leg>> {
+        self.path(&self.search(source, Some(target), max_m, penalty), target)
+    }
+
+    fn search(
+        &self,
+        source: usize,
+        target: Option<usize>,
+        max_m: f64,
+        penalty: impl Fn(usize) -> f64,
+    ) -> Tree {
         let mut cost = vec![f64::INFINITY; self.nodes.len()];
         let mut via: Vec<Option<Leg>> = vec![None; self.nodes.len()];
         let mut heap = BinaryHeap::new();
@@ -638,6 +660,9 @@ impl Graph {
         while let Some(Item(c, u)) = heap.pop() {
             if c > cost[u] {
                 continue;
+            }
+            if Some(u) == target {
+                break;
             }
             for &e in self.edges_of(u) {
                 let Some((v, leg)) = self.across(e, u) else {
@@ -903,6 +928,19 @@ pub(crate) mod tests {
                 1.0
             }
         });
+        assert_eq!(g.shortest_path(a, d, 900.0, |_| 1.0), None);
+        for target in 0..g.nodes.len() {
+            assert_eq!(
+                g.shortest_path(a, target, f64::INFINITY, |edge| {
+                    if g.edges[edge].way == 0 {
+                        10.0
+                    } else {
+                        1.0
+                    }
+                }),
+                g.path(&penalised, target)
+            );
+        }
         let legs = g.path(&penalised, e).unwrap();
         assert!(legs.iter().all(|l| g.edges[l.edge].way != 0));
     }

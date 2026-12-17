@@ -18,7 +18,13 @@ stage = "post_build"
 command = "sh"
 command_arguments = [
   "-c",
-  "tiles=\"${TRUNK_SOURCE_DIR}/../../data/tiles/maladeta\"; if [ -d \"$tiles\" ]; then rm -rf \"$TRUNK_STAGING_DIR/tiles\" && cp -a \"$tiles\" \"$TRUNK_STAGING_DIR/tiles\"; fi",
+  '''tiles="$TRUNK_SOURCE_DIR/../../data/tiles/maladeta"
+if [ -d "$tiles" ]; then
+  rm -rf "$TRUNK_STAGING_DIR/tiles" && cp -a "$tiles" "$TRUNK_STAGING_DIR/tiles" || exit 1
+  if command -v node >/dev/null; then
+    node "$TRUNK_SOURCE_DIR/../../scripts/pack-terrain.mjs" "$TRUNK_STAGING_DIR"
+  fi
+fi''',
 ]
 
 # Keep personal race QR codes on-device. Solo builds do not need npm.

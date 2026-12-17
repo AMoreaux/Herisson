@@ -124,6 +124,7 @@ The renderer uses four internal steps to choose when a tile splits and how dense
 
 - The viewer stores the preset under `pyren3d.graphicsQuality`. Old `pyren3d.reliefDetail` values 0 and 3 select Économie and Haute. Intermediate values and new visits use Automatique.
 - Automatique starts at Économe for software rendering, Équilibré for integrated or unknown GPUs and Détaillé for discrete GPUs. When frames average over 45 ms for 3 s, it drops one step. The two fixed presets keep their terrain detail.
+- On high-density screens, Économe caps the 3D canvas at 1.5 device pixels per CSS pixel. Automatique uses native resolution at levels 2 and 3 and caps the ratio at 1.5 at level 1 and 1 at level 0. HTML controls and labels always use the screen resolution.
 - Levels 5 and 6 are fetched tile by tile only near the camera (at most 10 requests at a time), kept up to 420 tiles, and dropped when the quality drops below them. A fine tile is drawn only when its four siblings are loaded, and a missing or failed tile leaves its GLO-30 parent in place, so reducing detail or a slow network never opens a hole. A tileset without a `detail` block uses the Équilibré terrain resolution for both upper steps.
 
 Dev hooks, for screenshots: `window.pyren3dSetReliefDetail(level)` (0 to 3, session only), `window.pyren3dReliefDetail()` (the current step) and `window.pyren3dReliefInfo()` (JSON: step, deepest level, mesh stride, fine tiles loaded / drawn / wanted / pending / failed, renderer string, GPU class). In a software-rendered browser the default is Économe: call `pyren3dSetReliefDetail(3)` to see level 6.
@@ -245,6 +246,8 @@ trunk serve
 ```
 
 Open the URL Trunk prints. A `post_build` hook copies `data/tiles/maladeta` to `dist/tiles` when that directory exists, so `trunk build` still succeeds before any tiles have been generated. Without them the page reports that `tiles/index.json` is missing.
+
+With Node on PATH the hook also packs the base tiles into `dist/terrain-v1.bin` in level, row, column order. The viewer downloads it alongside the index and falls back to individual tiles if the pack is missing or has the wrong length. Fine tiles still load on demand. The Vercel packaging step checks the pack against the source tiles byte for byte.
 
 ```sh
 trunk build --release
