@@ -72,6 +72,8 @@ pub struct Episode {
     pub start: Point,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<Point>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub digestion: Option<Digestion>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -126,6 +128,7 @@ impl Engine {
                 kind,
                 start: now,
                 end: None,
+                truncated: false,
                 digestion: None,
                 headlamp: None,
                 weather: None,
@@ -137,8 +140,19 @@ impl Engine {
     /// The end of an exposure can also be the runner leaving the course.
     pub fn finish(&mut self, now: Point) {
         for episode in &mut self.journal {
-            episode.end.get_or_insert(now);
+            if episode.end.is_none() {
+                episode.end = Some(now);
+                episode.truncated = true;
+            }
         }
+    }
+
+    pub fn active_id(&self, kind: Kind) -> Option<usize> {
+        self.journal
+            .iter()
+            .rev()
+            .find(|e| e.kind == kind && e.end.is_none())
+            .map(|e| e.id)
     }
 
     pub fn journal(&self) -> &[Episode] {

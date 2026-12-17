@@ -27,6 +27,8 @@ pub struct Digestion {
     pub deadline: u32,
     pub fallback: Choice,
     pub vomited: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vomit: Option<Point>,
     pub skipped: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<Decision>,
@@ -55,10 +57,14 @@ impl Engine {
             deadline: now.at + RESPONSE_SECONDS,
             fallback,
             vomited: false,
+            vomit: None,
             skipped: 0,
             decision: None,
         });
-        detail.vomited |= gut.gut_state == GutState::Vomiting;
+        if gut.gut_state == GutState::Vomiting {
+            detail.vomited = true;
+            detail.vomit.get_or_insert(now);
+        }
         if detail.decision.is_none() && now.at >= detail.deadline {
             detail.decision = Some(Decision {
                 at: now.at,

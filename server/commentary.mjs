@@ -106,7 +106,7 @@ function positions(runners, feed, personal) {
 const newestFirst = (a, b) => b.at - a.at;
 
 export function raceJournal(players, cheers = [], course = {}) {
-  // The worker emits only completed actions. Older terminal snapshots have
+  // The worker timestamps actions and observed effects. Older snapshots have
   // no actions. Keep the saved arrays intact when adding ranks and gaps.
   const personal = players.map(({ state }, i) => (state?.feed ?? []).map((action) => ({
     ...action, id: `action:${i + 1}:${action.id}`, bib: i + 1,

@@ -51,6 +51,13 @@ En compétition, la consultation ne suspend jamais le chrono.
 - **Moi** regroupe les événements publics qui me concernent, les actions
   réalisées et les changements de classement de `me.state.feed`, ainsi que
   mes épisodes de `me.state.raceEvents` quand les imprévus sont actifs.
+- **Actions** détaille les changements d’effort, de mode d’éclairage et de
+  consignes au ravito, les boissons, les aliments, l’équipement et les arrêts.
+  Une prise suspendue sur consigne digestive se distingue d’une action impossible.
+- **Décisions** regroupe chaque épisode, la réponse manuelle ou automatique et
+  sa fin. Une alerte de frontale donne accès aux commandes tant qu’elle reste
+  active. Charge faible, panne, début et fin du remplacement ont chacun leur
+  entrée, même si la panne et le remplacement surviennent à la même seconde.
 - **Rivaux** permet de suivre un dossard. Les positions sont échantillonnées
   toutes les 15 secondes. Les écarts ne sont connus qu’après le passage des
   deux coureurs au même point de contrôle. Un `gapS` positif indique un retard.
@@ -65,6 +72,29 @@ le contenu réel du sac et restent proposés pendant deux minutes simulées au
 maximum après une alerte. Le bilan permet de retrouver les événements conservés
 sur le profil de la sortie, au point de mesure disponible à partir de leur heure.
 
+## Bilan personnel en compétition
+
+Le bilan réunit les choix du dossard et leurs conséquences observées. Le moteur
+reconstruit les compteurs privés de `me.state.impact` au rejeu des commandes.
+Les anciennes arrivées sans ces compteurs conservent leurs récapitulatifs.
+
+| Champ | Mesure en secondes simulées |
+| --- | --- |
+| `stoppedS` | Immobilité tous motifs confondus, ravitaillement inclus |
+| `cappedS` | Temps en mouvement où un imprévu abaisse effectivement la cible d’effort |
+| `unlitS` | Temps en mouvement dans l’obscurité sans éclairage, même si la frontale est éteinte volontairement |
+| `episodes[id]` | Détail par épisode, absent si aucun compteur ne progresse |
+
+Dans le détail, `pendingS` isole la limitation avant réponse à une blessure.
+Le total `cappedS` additionne les `pendingS` et les `cappedS` des épisodes.
+Le plafond le plus strict prime, puis le plus ancien en cas d’égalité.
+Les arrêts simultanés sont attribués à la première demande active. Un arrêt
+interrompu compte jusqu’à la dernière seconde effectivement simulée.
+Seules les secondes de nuit avec une frontale demandée mais indisponible
+sont attribuées à une panne. Le déplacement sans éclairage peut coïncider
+avec un effort limité. Ces durées ne permettent pas de déduire une perte
+de temps à l’arrivée.
+
 ## Journal du dossard
 
 Chaque participant retrouve ses propres épisodes dans `me.state.raceEvents`.
@@ -74,6 +104,7 @@ liste ni la graine.
 
 | Champ | Sens |
 | --- | --- |
+| `truncated` | Vrai si la fin de course a fermé un épisode encore actif |
 | `id` | Numéro de l’épisode dans le journal du dossard, à partir de 1 |
 | `kind` | Type de l’épisode, `precipitation`, `storm`, `digestion`, `blister`, `fall` ou `headlamp` |
 | `start.at`, `start.m` | Seconde depuis le départ et distance en mètres au début |

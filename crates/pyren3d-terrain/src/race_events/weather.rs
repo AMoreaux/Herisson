@@ -125,16 +125,17 @@ impl Engine {
     }
 
     pub fn weather_cap(&self) -> Option<u8> {
+        self.weather_limit().map(|(cap, _)| cap)
+    }
+
+    pub fn weather_limit(&self) -> Option<(u8, usize)> {
         self.journal
             .iter()
             .filter(|e| e.end.is_none())
             .filter_map(|e| {
                 let choice = e.weather.as_ref()?.decision.as_ref()?.choice;
-                (choice == WeatherChoice::Slow).then_some(if e.kind == Kind::Storm {
-                    50
-                } else {
-                    60
-                })
+                (choice == WeatherChoice::Slow)
+                    .then_some((if e.kind == Kind::Storm { 50 } else { 60 }, e.id))
             })
             .min()
     }

@@ -262,6 +262,54 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   scrollbar-width: thin;
   scrollbar-color: #466481 #0c1928;
 }
+.tv-impact dl {
+  background: #08172888;
+  padding: 6px 12px;
+  border-radius: 10px;
+  margin: 0 0 8px;
+}
+.tv-impact dl div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 7px 0;
+  font-size: 14px;
+}
+.tv-impact dl div + div { border-top: 1px solid var(--line); }
+.tv-impact dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tv-impact ol {
+  margin: 0 0 0 4px;
+  padding: 0;
+  list-style: none;
+  border-left: 1px solid var(--line);
+}
+.tv-impact li {
+  position: relative;
+  padding: 0 0 16px 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ice);
+}
+.tv-impact li:last-child { padding-bottom: 0; }
+.tv-impact li::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+.tv-impact b, .tv-impact strong { display: block; color: white; }
+.tv-impact b { font-size: 16px; }
+.tv-impact strong { margin-top: 3px; }
 .tv-rail p {
   font-size: 14px;
   line-height: 1.45;

@@ -1,9 +1,10 @@
-import { weatherSummary } from "./race-weather.js";
+import { lampModes } from "./race-catalog.js";
+import { weatherSummary, weatherTitle } from "./race-weather.js";
 import { decisionSummary, injurySummary, injuryTitle } from "./race-decisions.js";
 
 // The race snapshot (including after a reconnect) is authoritative.
 // Never reconstruct passes or private actions by comparing two polls.
-const filters = { all: "Tous", me: "Moi", race: "Course", rivals: "Rivaux", weather: "Météo" };
+const filters = { all: "Tous", me: "Moi", race: "Course", rivals: "Rivaux", weather: "Météo", actions: "Actions", decisions: "Décisions" };
 const place = (n) => (n === 1 ? "1er" : n + "e");
 const stamp = (t) =>
   [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
@@ -44,16 +45,33 @@ function publicMoment(e, name, mine) {
   };
 }
 
+const aid = { refill: "Plein d’eau", cup: "Gobelet", rest: "Pause", banana: "Banane" };
+const missed = { drink: "Boisson", eat: "Prise alimentaire", layer: "Changement de tenue" };
+const alerts = {
+  cold: "Coup de froid", reserves: "Réserves basses", dehydrated: "Déshydratation",
+  breath: "Souffle épuisé", freeze: "Sol gelé", gut: "Digestion chargée",
+};
+
 function privateMoment(e, name) {
+  if (Object.hasOwn(alerts, e.kind)) {
+    return { tags: ["me"], tone: "warning", text: alerts[e.kind],
+      detail: e.kind === "gut" ? e.grams + " g en digestion" : undefined };
+  }
   const action = {
     drink: ["Tu as bu " + e.ml + " ml", "L’eau est absorbée progressivement."],
     eat: [e.name, e.carbsG + " g de glucides"],
     mix: ["Préparation · " + e.name, e.ml + " ml"],
+    pace: ["Effort demandé · " + e.value + " %", e.planned ? "Selon le plan" : "Réglage manuel"],
+    lampMode: ["Frontale · " + (lampModes[e.value] ?? "Changement de mode")],
+    aidPlan: [(e.on ? "Ajout au ravito · " : "Retrait au ravito · ") + aid[e.action]],
+    halt: ["Arrêt · " + duration(e.seconds)],
+    skipped: [e.name ? e.name + " non consommée" : "Prise suspendue", "Consigne digestive"],
+    missed: [missed[e.action] + " · action prévue impossible"],
     equipment: [(e.on ? "Équipé · " : "Au sac · ") + e.name],
   };
   if (Object.hasOwn(action, e.kind)) {
     const [text, detail] = action[e.kind];
-    return { tags: ["me"], tone: "personal", text, detail };
+    return { tags: ["me", "actions"], tone: e.kind === "missed" ? "warning" : "personal", text, detail };
   }
   const tags = ["me", "rivals"];
   if (e.kind === "rank") {
@@ -78,12 +96,27 @@ function privateMoment(e, name) {
   }
 }
 
+function swapComplete(event) {
+  return event.headlamp.swapAt != null && !event.truncated && event.end?.at >= event.headlamp.swapAt + 30;
+}
+
 function episodes(event, active) {
   const id = "episode-" + event.id;
   const out = [];
   const add = (point, suffix, text, props) => {
     if (point) out.push({ id: id + suffix, at: point.at, m: point.m, tags: ["me"], text, ...props });
   };
+  if (event.headlamp) {
+    const h = event.headlamp;
+    const lamp = active && !event.end && h.swapAt == null;
+    add(event.start, "-start", "Frontale · charge faible", { tone: "warning", lamp: lamp && h.emptyAt == null });
+    // With automatic replacement the outage and swap have the same timestamp.
+    if (h.swapAt != null) add({ at: h.swapAt, m: h.swapM }, "-swap",
+      h.automatic ? "Remplacement automatique" : "Remplacement manuel", { tone: "personal" });
+    if (h.emptyAt != null) add({ at: h.emptyAt, m: h.emptyM }, "-flat", "Frontale déchargée",
+      { tone: lamp ? "critical" : "warning", lamp });
+    if (swapComplete(event)) add(event.end, "-end", "Remplacement terminé", { tone: "personal" });
+  }
   if (event.kind === "precipitation" || event.kind === "storm") {
     const gust = event.kind === "storm";
     const props = { tone: "weather", tags: ["me", "weather"] };
@@ -91,12 +124,14 @@ function episodes(event, active) {
     add(event.start, "-start", gust ? "Fortes rafales" : "Début des précipitations",
       pending ? { ...props, tone: "decision", pending, episode: event.id } : props);
     if (event.weather?.decision) add(event.weather.decision, "-choice", weatherSummary(event), props);
-    add(event.end, "-end", gust ? "Fin des fortes rafales" : "Fin de l’exposition aux précipitations", props);
+    add(event.end, "-end", event.truncated ? "Exposition jusqu’à la fin de course" : gust ? "Fin des fortes rafales" : "Fin de l’exposition aux précipitations", props);
   }
   const d = event.digestion ?? event.injury;
   if (d) {
     const pending = active && !event.end && !d.decision;
-    const title = event.injury ? injuryTitle(event) : d.vomited ? "Vomissement" : "Nausées";
+    const later = d.vomit?.at > event.start.at;
+    const title = event.injury ? injuryTitle(event) : d.vomited && !later ? "Vomissement" : "Nausées";
+    if (later) add(d.vomit, "-vomit", "Vomissement", { tone: "warning" });
     add(event.start, "-start", title, {
       tone: pending ? "decision" : "warning",
       pending,
@@ -105,9 +140,85 @@ function episodes(event, active) {
     if (d.decision) {
       add(d.decision, "-choice", event.injury ? injurySummary(d) : decisionSummary(d), { tone: "personal" });
     }
-    add(event.end, "-end", event.injury ? "Fin de l’épisode de blessure" : "Fin de l’épisode digestif", { tone: "personal" });
+    const end = event.injury ? "Fin de l’épisode de blessure" : "Fin de l’épisode digestif";
+    add(event.end, "-end", event.truncated ? title + " · épisode en cours à l’arrivée ou à l’arrêt" : end, { tone: "personal" });
   }
-  return out;
+  return out.map(e => ({ ...e, tags: [...e.tags, "decisions"] }));
+}
+
+function duration(seconds) {
+  if (seconds < 60) return seconds + " s";
+  if (seconds >= 3600) return stamp(seconds);
+  return Math.floor(seconds / 60) + " min" + (seconds % 60 ? " " + seconds % 60 + " s" : "");
+}
+
+function reportRow(event, effect) {
+  const { injury, digestion, weather, headlamp, start } = event;
+  const decision = (injury ?? digestion ?? weather)?.decision;
+  const facts = [];
+  let title, summary;
+  if (headlamp) {
+    title = "Frontale · charge faible";
+    summary = headlamp.emptyAt != null ? "Panne à " + stamp(headlamp.emptyAt) : "Charge restante ≤ 20 %";
+    if (headlamp.swapAt != null) {
+      const swap = headlamp.automatic ? "Remplacement automatique" : "Remplacement manuel";
+      summary = headlamp.emptyAt != null ? summary + " · " + swap : swap + " avant la panne";
+      facts.push(swapComplete(event) ? "Rechange installé" : "Remplacement interrompu");
+    }
+  } else if (injury) {
+    title = injuryTitle(event);
+    summary = injurySummary(injury);
+  } else if (digestion) {
+    title = digestion.vomited ? "Vomissement" : "Nausées";
+    summary = decisionSummary(digestion);
+  } else {
+    title = weatherTitle(event);
+    summary = weatherSummary(event);
+    if (weather.peakGustKmh) title += " · " + weather.peakGustKmh + " km/h";
+  }
+  if (effect?.unlitS) facts.push(duration(effect.unlitS) + " de nuit sans éclairage");
+  if (effect?.pendingS) {
+    const wait = decision && !decision.automatic ? " avant ta réponse" : " en attente de réponse";
+    facts.push("Effort limité " + duration(effect.pendingS) + wait);
+  }
+  if (effect?.stoppedS) facts.push(duration(effect.stoppedS) + " d’arrêt");
+  else if (decision?.choice === "jacket") facts.push("Aucun arrêt supplémentaire");
+  if (effect?.cappedS) facts.push(duration(effect.cappedS) + " d’effort limité");
+  else if (["slow", "steady"].includes(decision?.choice)) facts.push("Aucune réduction supplémentaire");
+  if (event.truncated && !headlamp) facts.push("Épisode actif en fin de course");
+  return `<li><small>${stamp(start.at)} · ${distance(start.m)}</small>
+    <b>${escape(title)}</b>${escape(summary)}
+    ${facts.length ? `<strong>${escape(facts.join(" · "))}</strong>` : ""}</li>`;
+}
+
+// Old final snapshots have summaries but no measured durations.
+export function decisionReport(state) {
+  if (!state?.impact) return "";
+  const { stoppedS, cappedS, unlitS, episodes } = state.impact;
+  const events = (state.raceEvents ?? []).filter(e => e.injury || e.weather || e.digestion || e.headlamp);
+  const responses = events.map(e => e.headlamp?.swapAt != null ? e.headlamp :
+    (e.injury ?? e.weather ?? e.digestion)?.decision).filter(Boolean);
+  const automatic = responses.filter(d => d.automatic).length;
+  const manual = responses.length - automatic;
+  const stops = Object.values(episodes).reduce((sum, e) => sum + e.stoppedS, 0);
+  const choices = [
+    manual && manual + (manual === 1 ? " choix manuel" : " choix manuels"),
+    automatic && automatic + (manual ? "" : " choix") + (automatic === 1 ? " automatique" : " automatiques"),
+  ].filter(Boolean);
+  const totals = [
+    ["À l’arrêt", stoppedS],
+    ["Effort limité", cappedS],
+    ["De nuit sans éclairage", unlitS],
+  ];
+  return `<section class="tv-impact" aria-label="Bilan personnel">
+    <h3>Ta course en chiffres</h3>
+    <dl>${totals.map(([label, seconds]) => `<div><dt>${label}</dt><dd>${duration(seconds)}</dd></div>`).join("")}</dl>
+    <small>Les arrêts incluent le ravito${stops ? " et " + duration(stops) + " pour tes décisions" : ""}.
+    ${cappedS ? "L’effort limité compte le temps en mouvement où un imprévu a réduit ta cible." : ""}</small>
+    ${events.length ? `<h3>Tes décisions</h3>
+      <p>${choices.join(" · ") || "Aucune intervention"}</p>
+      <ol>${events.map(e => reportRow(e, episodes[e.id])).join("")}</ol>` : ""}
+  </section>`;
 }
 
 export function competitionJournal(r) {

@@ -20,7 +20,11 @@ pub struct LowCharge {
     #[serde(skip_serializing_if = "Option::is_none")]
     empty_at: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    empty_m: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     swap_at: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    swap_m: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     automatic: Option<bool>,
 }
@@ -94,6 +98,7 @@ impl Headlamp {
         }
         let event = engine.low_charge(now);
         event.swap_at = Some(now.at);
+        event.swap_m = Some(now.m);
         event.automatic = Some(automatic);
         self.plan.spares -= 1;
         self.swapping = SWAP_SECONDS;
@@ -115,7 +120,9 @@ impl Headlamp {
                 engine.low_charge(now);
             }
             if self.charge == 0 {
-                engine.low_charge(now).empty_at = Some(now.at);
+                let event = engine.low_charge(now);
+                event.empty_at = Some(now.at);
+                event.empty_m = Some(now.m);
                 if running && self.plan.auto && self.plan.spares > 0 {
                     return self
                         .swap(engine, now, true)
