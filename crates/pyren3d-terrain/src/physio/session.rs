@@ -771,8 +771,11 @@ impl Realiste {
         let reference = self.reference_speed(effort, at, mods);
         self.last_load = self.performance(effort, at, &mut mods);
         let effort = self.last_load.demand();
-        let used_before = self.state.carbs_used_g;
-        let oxidized_before = self.state.dietary.oxidized_g;
+        let fuel_before = (
+            self.state.glycogen_g,
+            self.state.carb_demand_g - self.state.carbs_used_g,
+            self.state.fat_used_g,
+        );
         let mut readout = self
             .engine
             .step(&mut self.state, effort, at, &mods, input.dt);
@@ -822,8 +825,16 @@ impl Realiste {
             input.dt,
         );
         if self.control.intensity.is_some() {
-            let net_g = (self.state.carbs_used_g - used_before)
-                - (self.state.dietary.oxidized_g - oxidized_before);
+            // Equivalent strain, never booked as carbohydrate use. Substitution
+            // remains taxing near the lipid ceiling, but eases at walking pace.
+            let (stores, gap, fat) = fuel_before;
+            let substituted = (self.state.carb_demand_g - self.state.carbs_used_g - gap).max(0.);
+            let lipid_work = (self.state.fat_used_g - fat)
+                * self.engine.params.glycogen.fat_energy_kj_per_g
+                * 1000.;
+            let utilization =
+                (lipid_work / (input.dt * self.engine.fat_capacity_w()).max(1e-9)).clamp(0., 1.);
+            let net_g = stores - self.state.glycogen_g + substituted * utilization;
             self.accumulate(at, &readout, input.dt, mods.additional_kg(), net_g);
         }
         // US-34: the gesture in progress, the time in crampons.

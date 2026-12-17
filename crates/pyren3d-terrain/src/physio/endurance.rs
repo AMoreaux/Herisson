@@ -10,7 +10,7 @@ pub struct Endurance {
 }
 
 /// Realized work for one step. Fuel rate is the fraction of starting
-/// glycogen demanded per hour, net of dietary oxidation.
+/// glycogen-equivalent strain per hour, including lipid substitution load.
 pub(super) struct Work {
     pub intensity: f64,
     pub legs: f64,

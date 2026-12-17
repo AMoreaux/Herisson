@@ -131,6 +131,18 @@ def replay(root, read):
         lines.append(f"\nContrôle Western States 2021, 2025 et 2026, {metric} {before:.2f} → {after:.2f} %.")
         if i < 2 and after >= before:
             failures.append(f"Allure de contrôle, {metric}")
+    lines.extend(["", "## Bilan énergétique des simulations", "",
+                  "Moyennes par édition, trois niveaux aérobies et trois scores d’endurance. "
+                  "Les grammes sont des sorties du modèle. Chaque rejeu vérifie la conservation de l’énergie.", "",
+                  "| Édition | kJ | Glycogène (g) | Apports oxydés (g) | Lipides (g) |",
+                  "|---|---:|---:|---:|---:|"])
+    for key, label in EDITIONS.items():
+        runs = [r for suffix in ("", "/30", "/70") for r in results[key+suffix]]
+        require(len(runs) == 9 and all(0 < r["carbs_g"] <= r["demand_g"] + 1e-6
+                                      and r["fat_g"] > 0 for r in runs), "Bilan métabolique")
+        cells = " | ".join(f"{mean(r[field] for r in runs):.1f}"
+                           for field in ("energy_kj", "stores_g", "dietary_g", "fat_g"))
+        lines.append(f"| {label} | {cells} |")
     observations = dict(read("durability.json"), hr26=stations["2026"]["durability"])
     paired = durability.report(data, held, observations, read("durability_before.json"),
                                results, errors, moving_clock)

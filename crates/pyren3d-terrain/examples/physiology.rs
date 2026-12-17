@@ -121,6 +121,34 @@ fn nutrition(
     (r.state.dietary.oxidized_g - initial) * 60. / (to - from) as f64
 }
 
+// Rauch et al., table 1. Only the first two hours are common to
+// all protocols. Use the reported group means, not individual records.
+fn substrates() -> [f64; 2] {
+    let mut total = [0.; 2];
+    for (count, mass, vo2, grams) in [
+        (13., 76.3, 58.9, 30.),
+        (7., 75.9, 54.9, 25.),
+        (8., 75.3, 59.2, 45.),
+    ] {
+        let mut r = runner(mass, vo2, 190.);
+        let effort = Effort {
+            vo2r: reserve(vo2, 0.60),
+        };
+        let a = &r.engine.params.alimentation;
+        let interval = if grams == 45. { 1800 } else { 1200 };
+        for sec in 0..7200 {
+            if sec % interval == 0 {
+                r.fuel.eat_grams(a, grams, CarbKind::GlucoseFructose);
+            }
+            r.mods.carb_intake_g_per_h = r.fuel.tick(a, 1.);
+            r.engine.step(&mut r.state, effort, FLAT, &r.mods, 1.);
+        }
+        total[0] += count * r.state.carbs_used_g / (28. * 120.);
+        total[1] += count * r.state.fat_used_g / (28. * 120.);
+    }
+    total
+}
+
 fn main() {
     let points: Vec<[f64; 2]> = serde_json::from_reader(std::io::stdin()).unwrap();
     let hr: Vec<_> = points.into_iter().map(pulse).collect();
@@ -153,6 +181,6 @@ fn main() {
     );
     println!(
         "{}",
-        json!({"hr":hr,"heat":heat,"humidity":humidity,"preload":preload,"glucose":glucose,"blend":blend})
+        json!({"substrates":substrates(),"hr":hr,"heat":heat,"humidity":humidity,"preload":preload,"glucose":glucose,"blend":blend})
     );
 }

@@ -697,21 +697,22 @@ pub struct DietaryFuel {
 }
 
 impl DietaryFuel {
+    const TAU_S: f64 = 50. * 60.;
+    const MAX_SHARE: f64 = 0.70;
+
     pub(super) fn step(&mut self, absorbed_g: f64, demand_g: f64, dt: f64) -> f64 {
         if dt <= 0. {
             return 0.;
         }
         // Shared effective lag for uptake into working muscle. See
         // scripts/validation for the two running tracer protocols.
-        const TAU_S: f64 = 50. * 60.;
-        const MAX_SHARE: f64 = 0.70;
         // Exact solution with a constant inflow over this interval.
-        let release = -(-dt / TAU_S).exp_m1();
-        let potential = self.available_g * release + absorbed_g * (1. - release * TAU_S / dt);
+        let release = -(-dt / Self::TAU_S).exp_m1();
+        let potential = self.available_g * release + absorbed_g * (1. - release * Self::TAU_S / dt);
         self.available_g += absorbed_g;
         let used = potential
             .clamp(0., self.available_g)
-            .min(demand_g.max(0.) * MAX_SHARE);
+            .min(demand_g.max(0.) * Self::MAX_SHARE);
         self.available_g -= used;
         self.oxidized_g += used;
         used
@@ -725,7 +726,11 @@ pub struct PhysioState {
     /// Exercise time (drift).
     pub moving_s: f64,
     pub glycogen_g: f64,
-    /// Total metabolic carbohydrate demand, before dietary sparing.
+    /// Fat oxidation including substitution for scarce carbohydrate.
+    pub fat_used_g: f64,
+    /// Preferred carbohydrate use before substrate substitution.
+    pub carb_demand_g: f64,
+    /// Actual carbohydrate use from muscle/liver stores and dietary oxidation.
     pub carbs_used_g: f64,
     pub dietary: DietaryFuel,
     /// Souffle, 0 … 1.
@@ -852,6 +857,8 @@ impl Engine {
             elapsed_s: 0.0,
             moving_s: 0.0,
             glycogen_g: self.athlete.glycogen0_g,
+            fat_used_g: 0.,
+            carb_demand_g: 0.,
             carbs_used_g: 0.,
             dietary: DietaryFuel::default(),
             souffle: 1.0,
@@ -945,6 +952,35 @@ impl Engine {
             .clamp(0.54, 0.88)
     }
 
+    /// Gross aerobic power that can be sustained from lipids alone.
+    pub fn fat_capacity_w(&self) -> f64 {
+        power_w_per_kg(self.params, self.athlete.vo2max)
+            * self.athlete.mass_kg
+            * self.params.glycogen.fat_power_fraction
+    }
+
+    /// Power available from fat, endogenous stores and the already absorbed
+    /// pool. Do not spend a planned feeding in a movement probe. Use a
+    /// conservative release rate valid for steps up to 60 s. The dietary
+    /// share bound uses the lowest crossover in the constrained range.
+    fn substrate_cap(&self, state: &PhysioState, alt: f64) -> f64 {
+        let p = self.params;
+        let g = &p.glycogen;
+        let a = &self.athlete;
+        let watts_per_vo2 = power_w_per_kg(p, 1.) * a.mass_kg;
+        let fat_vo2 = g.fat_power_fraction * a.vo2max;
+        let grams_to_vo2 = g.carb_energy_kj_per_g * 1000. / watts_per_vo2;
+        let stores = state.glycogen_g / g.glycogen_release_s * grams_to_vo2;
+        let base = fat_vo2 + stores;
+        if base >= alt {
+            return 1.;
+        }
+        let release = state.dietary.available_g / (DietaryFuel::TAU_S + 60.) * grams_to_vo2;
+        let share = DietaryFuel::MAX_SHARE * f_cho(p, base / alt);
+        let supplied = (base + release).min(base / (1. - share));
+        ((supplied - p.vo2_rest_ml_kg_min) / (alt - p.vo2_rest_ml_kg_min).max(1e-9)).clamp(0., 1.)
+    }
+
     /// The instant for `state` (pure: nothing advances).
     pub fn instant(
         &self,
@@ -972,7 +1008,7 @@ impl Engine {
                 f = available;
                 limit = Some(Limit::Endurance);
             }
-            let cap = low_reserve_cap(p, g_frac);
+            let cap = low_reserve_cap(p, g_frac).min(self.substrate_cap(state, alt));
             if f > cap {
                 f = cap;
                 limit = Some(Limit::LowReserve);
@@ -1219,15 +1255,25 @@ impl Engine {
             state.stopped = Some((f0, t + dt));
         }
         state.vo2r = r.vo2r;
-        // Dietary oxidation covers part of demand without refilling glycogen.
-        let used = r.power_w * f_cho(p, r.vo2 / r.vo2max_alt.max(1e-9))
-            / (p.glycogen.carb_energy_kj_per_g * 1_000.0)
-            * dt;
-        state.carbs_used_g += used;
-        let spared = state
-            .dietary
-            .step(mods.carb_intake_g_per_h.max(0.0) * dt / 3_600.0, used, dt);
-        state.glycogen_g = (state.glycogen_g - (used - spared).max(0.0)).max(0.0);
+        // Allocate the realized work once. As the mobilizable glycogen
+        // flow falls, fat supplies the remainder within the power envelope
+        // used by instant(). No dietary gram is credited before oxidation.
+        let energy_kj = r.power_w * dt / 1000.;
+        let g = &p.glycogen;
+        let preferred =
+            energy_kj * f_cho(p, r.vo2 / r.vo2max_alt.max(1e-9)) / g.carb_energy_kj_per_g;
+        let dietary =
+            state
+                .dietary
+                .step(mods.carb_intake_g_per_h.max(0.) * dt / 3600., preferred, dt);
+        let mobilizable = state.glycogen_g * (dt / g.glycogen_release_s).min(1.);
+        let endogenous = (preferred - dietary).max(0.).min(mobilizable);
+        let carbs = endogenous + dietary;
+        state.glycogen_g -= endogenous;
+        state.carb_demand_g += preferred;
+        state.carbs_used_g += carbs;
+        state.fat_used_g +=
+            (energy_kj - carbs * g.carb_energy_kj_per_g).max(0.) / g.fat_energy_kj_per_g;
         // W′-like balance in equivalent full-power seconds. Above the
         // sustainable fraction, integrate only excess demand. At the cap
         // there is no free recharge while the slider stays pinned.
@@ -1631,7 +1677,8 @@ pub(crate) mod tests {
         assert!(s.glycogen_g < 0.5, "{}", s.glycogen_g);
         let r = e.instant(&s, Effort { vo2r: 0.9 }, flat(1_000.0, true), &m);
         assert_eq!(r.limit, Some(Limit::LowReserve));
-        assert!((r.vo2r - 0.5).abs() < 0.01);
+        assert!(r.vo2r < 0.5);
+        assert!((r.power_w - e.fat_capacity_w()).abs() < 0.01);
         // Only oxidized carbohydrate offsets glycogen use.
         let mut a = e.start();
         let mut b = e.start();
@@ -1647,6 +1694,72 @@ pub(crate) mod tests {
         assert!((fuel.available_g + fuel.oxidized_g - 60.).abs() < 1e-8);
         assert!(fuel.oxidized_g > 0. && fuel.oxidized_g < 60.);
         assert!((b.glycogen_g - a.glycogen_g - fuel.oxidized_g).abs() < 0.5);
+    }
+
+    #[test]
+    fn empty_stores_cannot_spend_unabsorbed_food_or_exceed_lipid_power() {
+        let e = Engine::new(athlete());
+        let mut s = e.start();
+        s.glycogen_g = 0.;
+        let effort = Effort { vo2r: 0.85 };
+        let at = flat(0., true);
+        let m = Modifiers {
+            carb_intake_g_per_h: 60.,
+            ..Default::default()
+        };
+        let initial = e.instant(&s, effort, at, &m);
+        assert_eq!(initial, e.instant(&s, effort, at, &Modifiers::default()));
+        assert!((initial.power_w - e.fat_capacity_w()).abs() < 1e-9);
+        let mut work = 0.;
+        for _ in 0..3600 {
+            let previous = s.fat_used_g;
+            let r = e.step(&mut s, effort, at, &m, 1.);
+            work += r.power_w / 1000.;
+            let fat_w = (s.fat_used_g - previous) * p().glycogen.fat_energy_kj_per_g * 1000.;
+            assert!(fat_w <= e.fat_capacity_w() + 1e-6);
+            assert_eq!(s.glycogen_g, 0.);
+        }
+        let fed = e.instant(&s, effort, at, &m);
+        assert!(fed.speed_mps > initial.speed_mps);
+        assert!(fed.vo2r <= p().glycogen.low_reserve_cap_vo2r);
+        assert_eq!(s.carbs_used_g, s.dietary.oxidized_g);
+        assert!(s.carb_demand_g > s.carbs_used_g);
+        assert!((s.carbs_used_g + s.dietary.available_g - 60.).abs() < 1e-7);
+        let g = &p().glycogen;
+        assert!(
+            (work - s.fat_used_g * g.fat_energy_kj_per_g - s.carbs_used_g * g.carb_energy_kj_per_g)
+                .abs()
+                < 1e-7
+        );
+    }
+
+    #[test]
+    fn depleted_fuel_balance_survives_stops_altitude_and_step_size() {
+        let e = Engine::new(athlete());
+        let simulate = |dt: usize| {
+            let mut s = e.start();
+            s.glycogen_g = 12.;
+            let mut work = 0.;
+            for t in (0..7200).step_by(dt) {
+                let at = flat(
+                    if t < 3600 { 1800. } else { 0. },
+                    !(3300..3600).contains(&t),
+                );
+                let r = e.step(
+                    &mut s,
+                    Effort { vo2r: 0.75 },
+                    at,
+                    &Modifiers::default(),
+                    dt as f64,
+                );
+                work += r.power_w * dt as f64 / 1000.;
+                assert!(s.glycogen_g >= 0.);
+            }
+            assert!((s.carbs_used_g + s.glycogen_g - 12.).abs() < 1e-7);
+            assert!((work - s.fat_used_g * 40.8 - s.carbs_used_g * 17.).abs() < 1e-7);
+            work
+        };
+        assert!((simulate(5) / simulate(1) - 1.).abs() < 0.001);
     }
 
     /// Passe réalisme: standing, the VO2 returns to rest exponentially
@@ -1734,7 +1847,7 @@ pub(crate) mod tests {
         low.glycogen_g = 0.0;
         let r = e.instant(&low, full, flat(0.0, true), &dry);
         assert_eq!(r.limit, Some(Limit::LowReserve));
-        assert!((r.vo2r - 0.5).abs() < 1e-12);
+        assert!((r.power_w - e.fat_capacity_w()).abs() < 1e-9);
     }
 
     #[test]
