@@ -103,7 +103,11 @@ La fiche Athlète enregistre le pseudo et l’identifiant d’avatar dans
 servent uniquement à l’affichage. Elles ne donnent aucun droit d’accès.
 La connexion vérifiée récupère le choix du compte. En son absence, elle
 reprend une identité locale existante pour le même compte. Un pseudo
-effacé volontairement reste vide, même en présence d’une ancienne copie.
+effacé volontairement reste vide dans les métadonnées, même en présence
+d’une ancienne copie. Sans pseudo personnalisé, le jeu calcule un nom
+stable à partir de l’identifiant du compte, sans utiliser l’adresse e-mail
+ni modifier le compte. En cas de doublon, le numéro du pseudo automatique
+change uniquement pour le dossard de cette compétition.
 Le jeu relit les métadonnées à l’ouverture de la fiche et de la compétition.
 Le dossard conserve le choix fait à l’inscription.
 

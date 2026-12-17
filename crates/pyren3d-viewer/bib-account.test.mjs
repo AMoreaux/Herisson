@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bibWarning, currentBib, openBibAccount, refreshBib, saveBib } from "./bib-account.js";
+import { raceNameIssue } from "./race-catalog.js";
+import { bibWarning, currentBib, defaultBibName, openBibAccount, raceBib, refreshBib, saveBib } from "./bib-account.js";
 
 function fixture(bib) {
   const user = { id: "ana", user_metadata: { other: true, pyrenees3d_bib: bib } };
@@ -90,4 +91,39 @@ test("wrong sessions and unconfirmed writes cannot replace a saved bib", async (
     assert.deepEqual(currentBib(user.id), first);
   }
   assert.equal(writes.length, 0);
+});
+
+test("a new athlete can enter immediately with a stable name and no account write", async () => {
+  const { auth, user, writes } = fixture();
+  await openBibAccount(auth, user, { getItem: () => null });
+  const bib = raceBib(user.id);
+  assert.deepEqual(bib, { name: "Ours 4392", badge: "sommet" });
+  assert.equal(raceNameIssue(bib.name), "");
+  assert.equal(bib.name, defaultBibName(user.id));
+  assert.notEqual(bib.name, defaultBibName("another"));
+  assert.equal(raceBib("another"), null);
+  assert.equal(raceBib(null), null);
+  await openBibAccount(auth, { ...user, email: "private@example.org" }, { getItem: () => { throw Error(); } });
+  assert.deepEqual(raceBib(user.id), bib);
+  assert.equal(writes.length, 0);
+});
+
+test("only automatic names adapt to occupied bibs, without changing the athlete's profile", async () => {
+  const { auth, user, writes } = fixture({ name: "", badge: "isard" });
+  await openBibAccount(auth, user, legacy);
+  const runners = [];
+  for (let i = 0; i < 10; i++) {
+    const bib = raceBib(user.id, runners);
+    assert.equal(raceNameIssue(bib.name, runners), "");
+    assert.equal(bib.badge, "isard");
+    runners.push({ name: bib.name.toUpperCase() });
+  }
+  assert.equal(raceBib(user.id).name, defaultBibName(user.id));
+  assert.equal(writes.length, 0);
+  await saveBib(auth, user.id, second.name, second.badge);
+  assert.deepEqual(raceBib(user.id, [second]), second);
+  await saveBib(auth, user.id, "", "ours");
+  await refreshBib(auth, user.id);
+  assert.deepEqual(raceBib(user.id), { name: defaultBibName(user.id), badge: "ours" });
+  assert.equal(currentBib(user.id).name, "");
 });

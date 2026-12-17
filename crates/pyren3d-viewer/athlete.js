@@ -1,5 +1,5 @@
 import { accountId } from "./access.js";
-import { bibWarning } from "./bib-account.js";
+import { bibWarning, defaultBibName } from "./bib-account.js";
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { raceNameIssue } from "./race-catalog.js";
 import { avatars, avatarId, avatarIcon } from "./race-avatar.js";
@@ -50,16 +50,25 @@ function identity(root, avatar, raceId) {
   const box = root.querySelector("#runner-identity");
   box.innerHTML = identityMarkup(avatar.appearance.sex, avatar.badge);
   const alias = box.querySelector("#runner-name");
-  alias.value = avatar.alias;
+  const fallback = defaultBibName(accountId());
+  alias.value = avatar.alias || fallback;
+  if (fallback) alias.placeholder = fallback;
   const hint = box.querySelector("#runner-name-hint");
   const back = box.querySelector(".runner-return");
   if (raceId) back.href = "#competition/" + raceId;
-  function validateName() {
+  function draftName() {
     const name = alias.value.trim().normalize("NFC");
+    // Editing another field must not turn a suggestion into a custom name.
+    return !avatar.alias && name === fallback ? "" : name;
+  }
+  function validateName() {
+    const name = draftName();
     const issue = name ? raceNameIssue(name) : "";
     alias.setAttribute("aria-invalid", String(!!issue));
     hint.textContent = issue || bibWarning(accountId()) ||
-      "Ton compte conserve ce pseudo et cet avatar pour tes prochains dossards.";
+      (!name && fallback
+        ? "Pseudo automatique. Tu peux le modifier ici."
+        : "Ton compte conserve ce pseudo et cet avatar pour tes prochains dossards.");
   }
   validateName();
   const preview = (look) => root.classList.toggle("summit", portrait(look) === "male");
@@ -71,7 +80,7 @@ function identity(root, avatar, raceId) {
     box.querySelector(".runner-avatars legend span").textContent = avatars[badge];
     const appearance = { sex };
     preview(appearance);
-    writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim().normalize("NFC"), badge, appearance });
+    writeDraft(box.querySelector("#pf-avatar"), { alias: draftName(), badge, appearance });
   }
   alias.oninput = change;
   box.querySelector(".runner-avatars").onchange = change;
