@@ -7,7 +7,7 @@
 use super::model::{Conditions, Engine, Modifiers};
 
 /// One piece of route.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Segment {
     pub length_m: f64,
     /// tan of the slope (rise / horizontal run).

@@ -6,6 +6,8 @@
 
 use std::collections::HashMap;
 
+pub mod preview;
+
 use super::graph::{Graph, Leg};
 use super::places::PlaceKind;
 use crate::physio::estimate::{estimate, estimate_with_intake, Segment};
@@ -111,7 +113,7 @@ impl Default for Limits {
 }
 
 /// Where the time comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TimeSource {
     /// US-25 engine, the visitor's or the account's profile, Z2.
     Profile,
@@ -129,7 +131,7 @@ impl TimeSource {
 }
 
 /// The estimated moving time of a route.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RouteTime {
     pub seconds: f64,
     pub source: TimeSource,
@@ -263,24 +265,51 @@ pub fn race_estimator<'a>(
     weather: Option<(CellValues, crate::weather::Source)>,
     intensity: u8,
 ) -> impl FnMut(&mut Route) + 'a {
+    let mut estimate = segment_estimator(
+        move |legs: &[Leg]| route_segments_with(graph, legs, weather.as_ref().map(|(v, _)| v)),
+        profile,
+        bag,
+        gear,
+        weather,
+        intensity,
+    );
+    move |route| {
+        route.time = estimate(
+            &route.legs,
+            route.kind == RouteKind::OneWay,
+            route.time.seconds,
+        );
+    }
+}
+
+// Both the in-page and worker paths use the same simulation. K identifies
+// a directed leg in the graph or in the compact table sent to the worker.
+fn segment_estimator<'a, K: Clone + Eq + 'a>(
+    segments: impl Fn(&[K]) -> Vec<Segment> + 'a,
+    profile: &crate::physio::profile::Profile,
+    bag: &crate::physio::sac::Sac,
+    gear: &crate::physio::materiel::MaterielSac,
+    weather: Option<(CellValues, crate::weather::Source)>,
+    intensity: u8,
+) -> impl FnMut(&[K], bool, f64) -> RouteTime + 'a {
     use crate::physio::{model::Conditions, session::StepInput, thermique::ThermalWeather};
     use crate::sortie::sim::{realiste_for_with, Setup, Sortie};
     let mut runner = realiste_for_with(profile, bag, gear);
     runner.control.set_intensity(intensity);
     let carbs = bag.carbs_g();
     let multi = bag.has_multi();
-    let mut outbound: Option<(Vec<Leg>, Sortie, RouteTime, f64)> = None;
-    move |route| {
+    let mut outbound: Option<(Vec<K>, Sortie, RouteTime, f64)> = None;
+    move |legs, one_way, seconds| {
         let plan_g_h = crate::physio::sac::autoplay_plan_g_h(
             &runner.engine.params.alimentation,
             carbs,
-            Some(route.time.seconds / 3600.),
+            Some(seconds / 3600.),
             multi,
         );
         // A different total duration can change refuelling from the first
         // kilometre. Only reuse an identical plan and directed prefix.
-        let prior = outbound.as_ref().filter(|(legs, sim, _, _)| {
-            sim.setup.plan_g_h == plan_g_h && route.legs.starts_with(legs)
+        let prior = outbound.as_ref().filter(|(prefix, sim, _, _)| {
+            sim.setup.plan_g_h == plan_g_h && legs.starts_with(prefix)
         });
         let (mut sim, mut time, mut distance, start) = match prior {
             Some((legs, sim, time, distance)) => (sim.clone(), *time, *distance, legs.len()),
@@ -296,12 +325,7 @@ pub fn race_estimator<'a>(
                 (Sortie::new(runner.clone(), None, setup), time, 0., 0)
             }
         };
-        let pieces = route_segments_with(
-            graph,
-            &route.legs[start..],
-            weather.as_ref().map(|(v, _)| v),
-        );
-        for seg in pieces {
+        for seg in segments(&legs[start..]) {
             let at = Conditions {
                 slope: seg.slope,
                 altitude_m: seg.altitude_m,
@@ -339,10 +363,10 @@ pub fn race_estimator<'a>(
             }
             sim.forecast_supplies();
         }
-        route.time = time;
-        if route.kind == RouteKind::OneWay {
-            outbound = Some((route.legs.clone(), sim, time, distance));
+        if one_way {
+            outbound = Some((legs.to_vec(), sim, time, distance));
         }
+        time
     }
 }
 
@@ -1471,6 +1495,29 @@ mod tests {
                 );
             }
             assert_eq!(together, separate);
+
+            use crate::weather::{ScenarioId, Source};
+            let rain = ScenarioId::Pluie;
+            let engine = Engine::new(profile.athlete(Params::v1()));
+            for weather in [None, Some((rain.scenario().values, Source::Scenario(rain)))] {
+                let mut expected = routes.clone();
+                estimate_all_with(
+                    &graph,
+                    &mut expected,
+                    Some(&engine),
+                    weather.as_ref().map(|(v, _)| v),
+                );
+                race_times(&graph, &mut expected, &profile, &bag, &gear, weather, 65);
+                let job = preview::Preview::new(
+                    &graph,
+                    &routes,
+                    profile.clone(),
+                    bag.clone(),
+                    gear.clone(),
+                    weather,
+                );
+                assert_eq!(job.run(), expected.map(|r| r.time));
+            }
         }
     }
 

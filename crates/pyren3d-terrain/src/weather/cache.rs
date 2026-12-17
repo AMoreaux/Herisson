@@ -249,7 +249,7 @@ impl Choice {
 }
 
 /// Where the values in use come from.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Source {
     /// The cell's answer, younger than 1 h.
     Live {

@@ -198,6 +198,16 @@ impl App {
                 .unwrap_or(SortKey::Time);
             return Ok(json!({"indices":self.discover.filtered(&filters, sort)}));
         }
+        if action == "routes-geometry" {
+            let Some(mut batch) = self.discover.preparing.take() else {
+                return Ok(json!({"waiting":false}));
+            };
+            let t0 = now_ms();
+            let ready = self.prepare_route_geometry(&mut batch, Some(t0 + 8.));
+            batch.compute_ms += now_ms() - t0;
+            self.discover.preparing = Some(batch);
+            return Ok(json!({"waiting":!ready}));
+        }
         if action == "routes" {
             if let Some(key) = v["start"].as_str() {
                 self.discover_set_start(key);
@@ -211,8 +221,18 @@ impl App {
             self.discover.back = back;
         }
         if matches!(action, "routes" | "routes-next") {
-            if !self.prepare_routes((v["incremental"] == true).then_some(8.)) {
-                return Ok(json!({"waiting":true}));
+            let incremental = v["incremental"] == true;
+            if !self.prepare_routes(
+                incremental.then_some(8.),
+                incremental && v["worker"] == true,
+                v["times"].as_str(),
+            ) {
+                let job = self
+                    .discover
+                    .preparing
+                    .as_mut()
+                    .and_then(|b| b.preview_job.take());
+                return Ok(json!({"waiting":true, "job":job}));
             }
             self.discover_refuges_update();
             return self.course_routes();

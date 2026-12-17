@@ -78,27 +78,26 @@ mod waterways_gpu;
 mod weather;
 
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen(start)]
-pub fn start() {
+pub fn start_viewer() {
     console_error_panic_hook::set_once();
-    // Mobile reuses the same session, profile consent and provider dialogs.
-    // It never starts the GPU, terrain or track downloads.
-    if let Some(document) = web_sys::window().and_then(|w| w.document()).filter(|d| {
-        d.body()
-            .is_some_and(|body| body.has_attribute("data-athlete-only"))
-    }) {
+    wasm_bindgen_futures::spawn_local(app::run());
+}
+
+/// Account and profile only. Linking a separate binary keeps the GPU,
+/// the terrain catalogue and the animation loop out of the athlete sheet.
+#[cfg(target_arch = "wasm32")]
+pub fn start_athlete() {
+    console_error_panic_hook::set_once();
+    if let Some(document) = web_sys::window().and_then(|w| w.document()) {
         account::wire(&document);
         profil::wire(&document);
         wasm_bindgen_futures::spawn_local(account::boot_athlete());
-    } else {
-        wasm_bindgen_futures::spawn_local(app::run());
     }
 }
 
 /// JSON for the selected summit, or `{"id":null}`. The same payload is the
 /// `detail` of the `pyren3d-peak-selected` event on `window`.
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen(js_name = selectedPeak)]
 pub fn selected_peak() -> String {
     overlay::selected_json()
 }

@@ -1,4 +1,4 @@
-//! WebGL2 device, terrain pipeline, and one draw of the selected tiles, then
+//! Graphics device, terrain pipeline, and one draw of the selected tiles, then
 //! the OSM trails (US-19, `trails_gpu`) and the imported tracks as
 //! screen-space ribbons.
 
@@ -164,29 +164,18 @@ pub struct Gpu {
     swimmer: [f32; 4],
 }
 
-pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
-    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    // The MVP renders through WebGL2. Leaving the WebGPU backend out of the
-    // instance keeps a browser that advertises `navigator.gpu` on the same path.
-    descriptor.backends = wgpu::Backends::GL;
-    let instance = wgpu::Instance::new(descriptor);
+pub fn webgpu_requested() -> bool {
+    cfg!(feature = "webgpu")
+        && web_sys::window()
+            .and_then(|w| w.location().search().ok())
+            .and_then(|s| web_sys::UrlSearchParams::new_with_str(&s).ok())
+            .and_then(|p| p.get("gpu"))
+            .as_deref()
+            == Some("webgpu")
+}
 
-    let surface = instance
-        .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
-        .map_err(|err| format!("WebGL2 surface: {err}"))?;
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: Some(&surface),
-            force_fallback_adapter: false,
-            apply_limit_buckets: false,
-        })
-        .await
-        .map_err(|err| {
-            format!("WebGL2 is unavailable ({err}). Update the browser or enable hardware acceleration.")
-        })?;
-
-    let (device, queue) = adapter
+async fn device_for(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), String> {
+    adapter
         .request_device(&wgpu::DeviceDescriptor {
             label: Some("pyren3d"),
             required_features: wgpu::Features::empty(),
@@ -197,14 +186,77 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             trace: wgpu::Trace::Off,
         })
         .await
-        .map_err(|err| format!("WebGL2 device: {err}"))?;
+        .map_err(|err| err.to_string())
+}
 
+async fn open_surface(
+    canvas: &web_sys::HtmlCanvasElement,
+    webgpu: bool,
+) -> Result<
+    (
+        wgpu::Surface<'static>,
+        wgpu::Adapter,
+        wgpu::Device,
+        wgpu::Queue,
+    ),
+    String,
+> {
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = if webgpu {
+        wgpu::Backends::BROWSER_WEBGPU
+    } else {
+        wgpu::Backends::GL
+    };
+    let instance = wgpu::Instance::new(descriptor);
+    let surface = || {
+        instance
+            .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
+            .map_err(|err| err.to_string())
+    };
+    // WebGL requires a compatible surface. For WebGPU, delay taking the
+    // canvas context until we have a device so WebGL can still acquire it.
+    let gl = if webgpu { None } else { Some(surface()?) };
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: gl.as_ref(),
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        })
+        .await
+        .map_err(|err| err.to_string())?;
+    let (device, queue) = device_for(&adapter).await?;
+    let surface = match gl {
+        Some(s) => s,
+        None => surface()?,
+    };
+    Ok((surface, adapter, device, queue))
+}
+
+pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
+    let candidate = if webgpu_requested() && wgpu::util::is_browser_webgpu_supported().await {
+        open_surface(&canvas, true).await.ok()
+    } else {
+        None
+    };
+    let (surface, adapter, device, queue) = match candidate {
+        Some(gpu) => gpu,
+        None => open_surface(&canvas, false)
+            .await
+            .map_err(|err| format!("WebGL2: {err}"))?,
+    };
+    let backend = if adapter.get_info().backend == wgpu::Backend::BrowserWebGpu {
+        "webgpu"
+    } else {
+        "webgl2"
+    };
+    let _ = canvas.set_attribute("data-backend", backend);
     let caps = surface.get_capabilities(&adapter);
     let surface_format = caps
         .formats
         .first()
         .copied()
-        .ok_or_else(|| "WebGL2 surface has no texture format".to_string())?;
+        .ok_or_else(|| "Surface has no texture format".to_string())?;
     let view_format = surface_format.add_srgb_suffix();
     let (width, height) = canvas_size_fallback();
     let config = wgpu::SurfaceConfiguration {

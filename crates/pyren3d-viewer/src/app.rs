@@ -254,7 +254,7 @@ pub async fn run() {
 }
 
 async fn boot() -> Result<(), String> {
-    if !webgl2_available() {
+    if !gpu::webgpu_requested() && !webgl2_available() {
         return Err(
             "WebGL2 n’est pas disponible dans ce navigateur. Pyrénées 3D en a besoin : mettez le navigateur à jour ou activez l’accélération matérielle.".into(),
         );
@@ -270,7 +270,7 @@ async fn boot() -> Result<(), String> {
         trails::load();
         refuges::load();
     }
-    set_status("Démarrage de WebGL2…");
+    set_status("Démarrage du moteur 3D…");
     let pack_url = format!("terrain-v2.bin?v={TERRAIN_REVISION}");
     let (index, packed, gpu) = futures_util::join!(
         load_index(),

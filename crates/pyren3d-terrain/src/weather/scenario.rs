@@ -27,7 +27,7 @@ pub const SCENARIO_ELEVATION_M: f64 = 2_810.0;
 /// US-35: elevation of the Renclusa cell (query `elevation=2342`).
 pub const DYNAMIC_ELEVATION_M: f64 = 2_342.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum ScenarioId {
     BeauFroid,
     Chaud,

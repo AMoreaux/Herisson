@@ -22,15 +22,17 @@ export async function start(jsUrl, wasmUrl) {
   }
   const bib = bibRoute(location.hash);
   if (bib) return openBib(bib, competition);
-  let viewer;
   if (!(await requireAccount())) {
     if (installed && mobile) offerMobilePairing(document.getElementById("home"));
     return;
   }
   try {
-    const load = () => (viewer ??= loadViewer(jsUrl, wasmUrl, mobile));
-
-    await mountHome(mobile, load);
+    const { world, profile } = loaders(
+      () => loadViewer(jsUrl, wasmUrl, false),
+      () => loadViewer("./athlete-profile.js", "./athlete-profile_bg.wasm", true),
+      () => location.reload(),
+    );
+    await mountHome(mobile, mobile ? profile : world, profile);
   } catch (error) {
     document.body.classList.remove("home-mode");
     document.getElementById("home").hidden = true;
@@ -41,15 +43,45 @@ export async function start(jsUrl, wasmUrl) {
   }
 }
 
-async function loadViewer(jsUrl, wasmUrl, mobile) {
+// Both entry points own account listeners and profile state. Start just
+// one per document. When leaving a lightweight session for the 3D world,
+// the destination is already in the URL. A fresh document releases the
+// smaller instance and restores the saved profile without duplicate hooks.
+export function loaders(startWorld, startProfile, restart) {
+  let world, profile;
+  return {
+    profile: () => (world ?? (profile ??= startProfile())),
+    world() {
+      if (profile) {
+        restart();
+        return Promise.resolve(false);
+      }
+      return (world ??= startWorld());
+    },
+  };
+}
+
+async function loadViewer(jsUrl, wasmUrl, profileOnly) {
   try {
+    // Only the world consumes these resources. Match the URLs and fetch
+    // credentials used by app.rs so the browser can reuse in-flight loads.
+    if (!profileOnly) {
+      for (const href of ["tiles/index.json?v=4275", "terrain-v2.bin?v=4275"]) {
+        const link = document.createElement("link");
+        link.rel = "preload";
+        link.as = "fetch";
+        link.crossOrigin = "anonymous";
+        link.href = href;
+        document.head.append(link);
+      }
+    }
     const [bindings, response] = await Promise.all([
       import(jsUrl),
       fetch(wasmUrl),
       import("./auth.js"),
       import("./feedback.js"),
       import("./profil.js"),
-      ...(mobile
+      ...(profileOnly
         ? []
         : [
             import("./multiplayer.js"),
@@ -61,10 +93,10 @@ async function loadViewer(jsUrl, wasmUrl, mobile) {
             import("./faune.js"),
           ]),
     ]);
-    if (mobile) document.body.setAttribute("data-athlete-only", "");
+    if (profileOnly) document.body.setAttribute("data-athlete-only", "");
     const wasm = await bindings.default({ module_or_path: response });
     window.wasmBindings = bindings;
-    if (!mobile) dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
+    if (!profileOnly) dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
   } catch (error) {
     const fatal = document.getElementById("fatal");
     fatal.querySelector("p").textContent = "Chargement impossible. Rechargez la page pour réessayer.";

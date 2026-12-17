@@ -1,4 +1,5 @@
 import { showPreview, soloPreview } from "./race-preparation.js";
+import { routeWorker } from "./route-worker.js";
 import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
 import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
 import { courseMap, distances } from "./course-map.js";
@@ -253,7 +254,7 @@ export function selectedRoute(data, selection) {
     (selection.destId ? r.destId === selection.destId : r.dest === selection.dest));
 }
 
-function planner(root, inventory, exit, featured) {
+function planner(root, inventory, exit, featured, worker) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
   let baseline;
@@ -311,11 +312,29 @@ function planner(root, inventory, exit, featured) {
     if (!data) fields.innerHTML = '<p role="status">Calcul des itinéraires…</p>';
     // Yield to input and paint without accumulating nested timer delays.
     let action = "routes";
+    let times;
+    const offload = hasProfile && worker.available();
+    const yieldToPage = () => globalThis.scheduler?.yield?.() ??
+      new Promise((resolve) => setTimeout(resolve, 0));
     while (true) {
-      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
-      else await new Promise((resolve) => setTimeout(resolve, 0));
+      await yieldToPage();
       if (revision !== request) return;
-      const result = ask(action, { start, via: custom ? via : [], back: custom && back, incremental: true });
+      const result = ask(action, {
+        start, via: custom ? via : [], back: custom && back, incremental: true,
+        worker: offload && action === "routes", times,
+      });
+      times = undefined;
+      if (result.job) {
+        const reply = worker.estimate(result.job);
+        // Only refuge stop times depend on the ETA. Keep preparing the
+        // route geometry in short slices while the worker is busy.
+        do {
+          await yieldToPage();
+          if (revision !== request) return;
+        } while (ask("routes-geometry").waiting);
+        times = await reply;
+        if (revision !== request) return;
+      }
       if (!result.waiting) {
         space.inert = nav.inert = false;
         applyRoutes(result, start);
@@ -1250,13 +1269,15 @@ function wire() {
   open.onclick = () => {
     location.hash = "course/from/";
   };
-  let stop, timer, opened, featured, activeHash, terrainDeadline;
+  let stop, timer, opened, featured, activeHash, terrainDeadline, worker;
   function returnPage() {
     if (location.hash.startsWith("#course/from/")) return "explorer";
     return "courses";
   }
   function exit(launched, target) {
     cancelAnimationFrame(timer);
+    worker?.cancel();
+    worker = undefined;
     if (stop) stop(launched);
     else if (window.pyren3dCourse) ask("close");
     stop = null;
@@ -1277,6 +1298,11 @@ function wire() {
     // Let the first fine tiles settle before sampling the graph. Keep the
     // base terrain fallback when a detail request is slow or stalled.
     if (window.pyren3dCourse) terrainDeadline ??= performance.now() + 250;
+    // Fetch and compile the worker during the existing terrain wait.
+    if (!worker && window.pyren3dProfilInfo && profile().profile) {
+      worker = routeWorker();
+      worker.available();
+    }
     const inv = window.pyren3dCourse && ask("open", { waitForTerrain: performance.now() < terrainDeadline });
     if (!inv || inv.waiting) {
       if (performance.now() - opened > 45000) {
@@ -1296,7 +1322,8 @@ function wire() {
     window.pyren3dWelcome?.(false);
     root.innerHTML = frame();
     root.querySelector('[data-do="exit"]').innerHTML = icon("back") + backLabel();
-    stop = planner(root, inv, exit, featured);
+    worker ??= routeWorker();
+    stop = planner(root, inv, exit, featured, worker);
   }
   function sync() {
     if (location.hash !== "#course" && !location.hash.startsWith("#course/")) {

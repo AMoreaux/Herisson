@@ -253,7 +253,11 @@ With Node on PATH the hook also packs the base tiles into `dist/terrain-v2.bin` 
 trunk build --release
 ```
 
-The viewer forces the wgpu GL backend, so the page uses WebGL2 even when the browser also exposes WebGPU. If WebGL2 cannot be created, the page shows that message instead of a black canvas. The Copernicus credit is in the page from the start:
+The athlete sheet and account controls can start with just the `athlete-profile` WebAssembly module. Opening the world from this session reloads the destination once to release the account listeners. An already running viewer serves the sheet itself. The planner uses a dedicated `route-times` worker for profile estimates and falls back to incremental work on the page if the worker fails. Deploy the three modules and their matching JavaScript loaders together.
+
+The default build uses WebGL2. To compare the experimental backend locally, run `trunk serve --release --features webgpu` in the viewer crate and open `/?gpu=webgpu#explorer`. Check `document.querySelector("#viewport").dataset.backend` in the console. The viewer tries WebGL2 if a WebGPU adapter or device is unavailable. Omit the query parameter to compare with WebGL2 on the same build.
+
+The Copernicus credit is in the page from the start.
 
 > Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved.
 

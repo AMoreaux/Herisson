@@ -266,7 +266,7 @@ verify_dist() {
   local max_level samples expected level side actual_bytes expected_bytes
   local wasm_files js_files tile_files
   shopt -s nullglob
-  wasm_files=("${DIST}"/*_bg.wasm)
+  wasm_files=("${DIST}"/pyren3d-viewer-*_bg.wasm)
   js_files=("${DIST}"/*.js)
   shopt -u nullglob
 
