@@ -18,7 +18,8 @@ import { raceStream, newer, refreshDelay } from "./race-stream.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
-import { athleteIdentity, avatarIcon } from "./race-avatar.js";
+import { currentBib } from "./bib-account.js";
+import { avatarIcon } from "./race-avatar.js";
 import { confirmRealEntry } from "./sport-import.js";
 import { courseMap, distances } from "./course-map.js";
 import { loadRaceRoute } from "./race-routes.js";
@@ -478,7 +479,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   function updateIdentity() {
     const form = q("form[data-op=join]");
     if (!form) return;
-    const identity = athleteIdentity(uid);
+    const identity = currentBib(uid) ?? { name: "", badge: "sommet" };
     const { name, badge } = identity;
     const issue = raceNameIssue(name, r.rows);
     const note = form.querySelector("[data-name-issue]");
@@ -495,7 +496,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     label.parentElement.hidden = !!issue;
     return issue ? null : identity;
   }
-  window.addEventListener("storage", updateIdentity, { signal: abort.signal });
+
   function updateTime() {
     if (r?.phase === "live" && (!r.me || r.me.state?.status === "running")) {
       const elapsed = q("[data-elapsed]");

@@ -1,3 +1,5 @@
+import { accountId } from "./access.js";
+import { bibWarning } from "./bib-account.js";
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { raceNameIssue } from "./race-catalog.js";
 import { avatars, avatarId, avatarIcon } from "./race-avatar.js";
@@ -56,7 +58,8 @@ function identity(root, avatar, raceId) {
     const name = alias.value.trim().normalize("NFC");
     const issue = name ? raceNameIssue(name) : "";
     alias.setAttribute("aria-invalid", String(!!issue));
-    hint.textContent = issue || "Pseudo et avatar enregistrés sur cet appareil pour tes prochains dossards.";
+    hint.textContent = issue || bibWarning(accountId()) ||
+      "Ton compte conserve ce pseudo et cet avatar pour tes prochains dossards.";
   }
   validateName();
   const preview = (look) => root.classList.toggle("summit", portrait(look) === "male");

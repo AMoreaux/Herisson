@@ -1,3 +1,6 @@
+import { accountId } from "./access.js";
+import { currentClient } from "./auth.js";
+import { refreshBib } from "./bib-account.js";
 import { catalogue, showCatalogue, routeSelection, types, escape, icon, distance, climb } from "./itineraries.js";
 import { courseMap, distances } from "./course-map.js";
 import { dailyRotation, localDay, peakOf, season, timeZone } from "./daily-route.js";
@@ -338,6 +341,10 @@ export async function mountHome(mobile, loadViewer) {
       root.className = "hm-race";
       root.innerHTML = navigation(page) + '<main class="aneto"></main><div role="status"></div>';
       root.scrollTop = 0;
+      if (id) {
+        await refreshBib(currentClient().auth, accountId());
+        if (revision !== current) return;
+      }
       destroy = competition(root.querySelector(".aneto"), {
         id,
         trace,
@@ -384,6 +391,8 @@ export async function mountHome(mobile, loadViewer) {
         <main class="runner"><p>Chargement de la fiche…</p></main>
         <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
       root.scrollTop = 0;
+      await refreshBib(currentClient().auth, accountId());
+      if (revision !== current) return;
       destroy = mountAthlete(root, { loadViewer, notify, raceId: raceDraft?.id });
       return;
     }

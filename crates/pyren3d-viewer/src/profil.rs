@@ -44,6 +44,10 @@ extern "C" {
     fn activity_panel(reset: bool, uid: &str, sync: &str, provider: &str);
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = configure, catch)]
     fn js_configure(mode: &str) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = bib, catch)]
+    fn js_bib() -> Result<String, JsValue>;
+    #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = saveBib, catch)]
+    async fn js_save_bib(uid: &str, alias: &str, badge: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = load, catch)]
     async fn js_load(uid: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = pyren3dProfil, js_name = save, catch)]
@@ -503,6 +507,15 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
     activity_panel(true, "", "", "");
     let first = st(|s| !s.open);
     if first {
+        // Only hydrate an opening sheet. Repaints must preserve the draft.
+        if let Some(bib) = js_bib().ok().and_then(|json| Avatar::from_local(&json)) {
+            st(|s| {
+                s.avatar.alias = bib.alias;
+                s.avatar.badge = bib.badge;
+            });
+        }
+    }
+    if first {
         let active = document().and_then(|d| d.active_element());
         st(|s| s.prev_focus = active);
     }
@@ -655,6 +668,9 @@ fn sync_status(s: &State) -> &'static str {
 fn refresh_storage() {
     if let Some(status) = element("pf-sync") {
         status.set_text_content(Some(st(|s| sync_status(s))));
+    }
+    if inline() {
+        return;
     }
     if let Some(input) = element("pf-consent").and_then(|el| el.dyn_into::<HtmlInputElement>().ok())
     {
@@ -815,6 +831,47 @@ fn save_profile(automatic: bool) {
     }
     read_fields();
     let avatar = st(|s| s.editing_avatar.clone());
+    let changed =
+        st(|s| !s.dev && (s.avatar.alias != avatar.alias || s.avatar.badge != avatar.badge));
+    if inline() && changed {
+        let (uid, scope) = st(|s| {
+            s.saving = true;
+            s.message = None;
+            (s.uid.clone().unwrap_or_default(), s.scope)
+        });
+        paint();
+        wasm_bindgen_futures::spawn_local(async move {
+            let result = parsed(js_save_bib(&uid, &avatar.alias, &avatar.badge).await);
+            if st(|s| s.scope != scope || !s.open || !s.saving || s.editing_avatar != avatar) {
+                return;
+            }
+            st(|s| s.saving = false);
+            match result {
+                Ok(serde_json::Value::Bool(true)) => {
+                    // A later health validation error must not roll back a confirmed bib.
+                    st(|s| {
+                        s.avatar.alias.clone_from(&avatar.alias);
+                        s.avatar.badge.clone_from(&avatar.badge);
+                    });
+                    save_fields(avatar, automatic);
+                }
+                failure => {
+                    let message = if matches!(failure, Ok(serde_json::Value::Bool(false))) {
+                        "Ton pseudo ou ton avatar a changé sur un autre appareil. Recharge la fiche avant de modifier ton compte."
+                    } else {
+                        "Pseudo et avatar non enregistrés. Vérifie ta connexion et réessaie."
+                    };
+                    st(|s| s.message = Some(message.into()));
+                    paint();
+                }
+            }
+        });
+        return;
+    }
+    save_fields(avatar, automatic);
+}
+
+fn save_fields(avatar: Avatar, automatic: bool) {
     let appearance_changed = st(|s| s.avatar.appearance != avatar.appearance);
     // A nickname, or a local look, never requires filling out or uploading health fields.
     let avatar_only = inline() && st(|s| !profile_changed(s));

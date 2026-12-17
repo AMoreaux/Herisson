@@ -1,3 +1,4 @@
+import { openBibAccount } from "./bib-account.js";
 import { backend, currentClient } from "./auth.js";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
@@ -32,7 +33,7 @@ export function otpRequest(email, signup, origin) {
   return { email: email.trim(), options: { shouldCreateUser: signup, emailRedirectTo: origin + "/" } };
 }
 
-export async function verifiedAccount(auth) {
+export async function verifiedUser(auth) {
   const { data, error } = await auth.getSession();
   if (error || !data?.session?.access_token) return null;
   const { data: verified, error: failure } = await auth.getUser(data.session.access_token);
@@ -46,7 +47,7 @@ export async function verifiedAccount(auth) {
     user.id !== data.session.user?.id
   )
     return null;
-  return user.id;
+  return user;
 }
 
 function lock(clearAlerts = true) {
@@ -212,7 +213,8 @@ export async function requireAccount() {
       if (!result?.ok) message = "Ce lien est invalide ou expiré. Demande un nouveau lien.";
     }
     const auth = currentClient().auth;
-    uid = await verifiedAccount(auth);
+    const user = await verifiedUser(auth);
+    uid = user?.id;
     // Session changes also arrive from the tab that opened the email.
     auth.onAuthStateChange((event, session) => {
       if (event === "INITIAL_SESSION") return;
@@ -227,6 +229,8 @@ export async function requireAccount() {
     });
     if (uid) {
       window.addEventListener("pyren3d-signout", lock, { once: true });
+      await openBibAccount(auth, user);
+      if (locked || uid !== user.id) return false;
       document.body.dataset.account = uid;
       window.addEventListener("pageshow", (event) => {
         if (event.persisted) lock(false);

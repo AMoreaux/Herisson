@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accessMarkup, otpRequest, verifiedAccount, linkPayload } from "./access.js";
+import { accessMarkup, otpRequest, verifiedUser, linkPayload } from "./access.js";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
 test("the login page offers explicit registration but no guest action", () => {
@@ -39,7 +39,7 @@ test("a cached session alone cannot open the game", async () => {
       return { data: { user } };
     },
   };
-  assert.equal(await verifiedAccount(auth), user.id);
+  assert.equal(await verifiedUser(auth), user);
   for (const candidate of [
     null,
     { ...user, id: "another" },
@@ -47,17 +47,17 @@ test("a cached session alone cannot open the game", async () => {
     { id: "account" },
   ]) {
     assert.equal(
-      await verifiedAccount({ ...auth, getUser: async () => ({ data: { user: candidate } }) }),
+      await verifiedUser({ ...auth, getUser: async () => ({ data: { user: candidate } }) }),
       null,
     );
   }
   assert.equal(
-    await verifiedAccount({ ...auth, getSession: async () => ({ data: { session: null } }) }),
+    await verifiedUser({ ...auth, getSession: async () => ({ data: { session: null } }) }),
     null,
   );
-  assert.equal(await verifiedAccount({ ...auth, getUser: async () => ({ error: { status: 401 } }) }), null);
+  assert.equal(await verifiedUser({ ...auth, getUser: async () => ({ error: { status: 401 } }) }), null);
   await assert.rejects(
-    verifiedAccount({
+    verifiedUser({
       ...auth,
       getUser: async () => {
         throw new Error("offline");

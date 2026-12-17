@@ -32,7 +32,7 @@ impl Appearance {
 #[derive(Default, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Avatar {
-    // Stored per account on this device. Only these two values go on a race bib.
+    // Only these two values are shared between the account and a race bib.
     pub alias: String,
     pub badge: String,
     pub appearance: Appearance,
