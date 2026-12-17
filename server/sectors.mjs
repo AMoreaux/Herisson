@@ -43,7 +43,7 @@ const lookup = raceAtlas(catalogueEntries(asset("itineraries")), asset("home-rou
 
 // Use the official rounded length for both the metre profile and the map.
 // Heights are centimetres and the central grade is in parts per thousand.
-function sample({ points, grades, m }) {
+function sample({ points, grades, m }, original) {
   const d = distances(points);
   const step = d.at(-1) / m;
   let i = 1;
@@ -52,9 +52,10 @@ function sample({ points, grades, m }) {
     while (i < d.length - 1 && d[i] < target) i++;
     const t = (target - d[i - 1]) / (d[i] - d[i - 1]);
     const h = points[i - 1][2] * (1 - t) + points[i][2] * t;
-    return [Math.round(h * 100), 0, grades[i]];
+    const xy = [0, 1].map((k) => Math.round(10 * (points[i - 1][k] * (1 - t) + points[i][k] * t)));
+    return [...(original ? original[x] : [Math.round(h * 100), 0, grades[i]]), ...xy];
   });
-  rows.forEach((row, x) => {
+  if (!original) rows.forEach((row, x) => {
     const a = Math.max(0, x - 13), b = Math.min(m, x + 13);
     row[1] = Math.round(((rows[b][0] - rows[a][0]) * 10) / (b - a));
   });
@@ -62,16 +63,17 @@ function sample({ points, grades, m }) {
 }
 
 // Only expand selected paths. Bound memory independently of the number of
-// competitions and keep the original two worker profiles byte-for-byte.
+// competitions and preserve the official heights and grades of both original races.
 const cache = new Map();
 export function raceProfile(id = "aneto") {
   if (cache.has(id)) return cache.get(id);
   const course = lookup(id);
   if (!course) return;
   const legacy = Object.hasOwn(courses, course.id);
-  const rows = legacy
+  const original = legacy
     ? JSON.parse(readFileSync(new URL(course.id + ".json", import.meta.url)))
-    : sample(course);
+    : undefined;
+  const rows = sample(course, original);
   const difficultyChanges = rows.flatMap((row, m) =>
     m < course.m && row[2] !== rows[m - 1]?.[2] ? [[m, row[2]]] : [],
   );
@@ -79,7 +81,7 @@ export function raceProfile(id = "aneto") {
     ...part,
     difficulty: rows.slice(part.start, part.end).reduce((max, row) => Math.max(max, row[2]), 0),
   }));
-  const profile = { course, sectors, difficultyChanges, rows: legacy ? undefined : rows };
+  const profile = { course, sectors, difficultyChanges, rows };
   if (cache.size >= 12) cache.delete(cache.keys().next().value);
   cache.set(id, profile);
   return profile;

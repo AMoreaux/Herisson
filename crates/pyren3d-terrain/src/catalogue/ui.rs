@@ -82,16 +82,7 @@ pub fn glucides_text(b: &super::BlocAlimentation) -> String {
 }
 
 fn clo_type_text(t: &str) -> String {
-    let v = &Params::v1().vetements;
-    crate::physio::thermique::TypeCouche::parse(t)
-        .map(|tc| {
-            let clo = tc
-                .default_clo(v)
-                .map(|c| format!(" (clo du type {})", comma(c, 2)))
-                .unwrap_or_default();
-            format!("{}{clo}", tc.label())
-        })
-        .unwrap_or_else(|| type_label(t))
+    crate::physio::thermique::TypeCouche::parse(t).map_or_else(|| t.into(), |tc| tc.label().into())
 }
 
 /// The key values of a result row: « 40 g · 25 g de glucides · glucose +
@@ -125,7 +116,10 @@ pub fn valeurs(e: &Entree) -> String {
     }
     if let Some(b) = &e.alpinisme {
         v.push(type_label(&b.type_materiel).replace("batons", "bâtons"));
-        if let Some(u) = e.usages() {
+        if let Some(u) = e
+            .usages()
+            .filter(|_| !b.usages.iter().any(|u| u == "trail"))
+        {
             v.push(u.text());
         }
     }
@@ -154,13 +148,10 @@ pub fn infobulle(e: &Entree) -> String {
             ));
         }
         if let Some(s) = b.sodium_mg {
-            l.push(format!("Sodium : {}\u{202f}mg (affiché seulement)", num(s)));
+            l.push(format!("Sodium : {}\u{202f}mg", num(s)));
         }
         if let Some(c) = b.cafeine_mg {
-            l.push(format!(
-                "Caféine : {}\u{202f}mg (affichée seulement)",
-                num(c)
-            ));
+            l.push(format!("Caféine : {}\u{202f}mg", num(c)));
         }
     }
     if let Some(b) = &e.hydratation {
@@ -185,7 +176,14 @@ pub fn infobulle(e: &Entree) -> String {
         ));
         match (b.clo, &b.clo_origine) {
             (Some(c), Some(o)) => l.push(format!("Clo : {} ({o})", comma(c, 2))),
-            _ => l.push("Clo : celui du type ISO 9920".into()),
+            _ => {
+                if let Some(layer) = e.to_couche("simulation") {
+                    l.push(format!(
+                        "Isolation estimée · {} clo",
+                        comma(layer.clo_used(&Params::v1().vetements), 2)
+                    ));
+                }
+            }
         }
         l.push(format!(
             "Imperméable : {} · coupe-vent : {}",
@@ -198,7 +196,10 @@ pub fn infobulle(e: &Entree) -> String {
             "Type : {}",
             type_label(&b.type_materiel).replace("batons", "bâtons")
         ));
-        if let Some(u) = e.usages() {
+        if let Some(u) = e
+            .usages()
+            .filter(|_| !b.usages.iter().any(|u| u == "trail"))
+        {
             l.push(format!("Usages : {}", u.text()));
         }
         if let Some(m) = &b.materiau {
@@ -206,6 +207,15 @@ pub fn infobulle(e: &Entree) -> String {
         }
         if let Some(x) = b.longueur_cm {
             l.push(format!("Longueur : {}\u{202f}cm", num(x)));
+        }
+        if let Some(x) = b.volume_l {
+            l.push(format!("Volume {} L", num(x)));
+        }
+        if let Some(x) = b.relief_mm {
+            l.push(format!("Relief de semelle {} mm", num(x)));
+        }
+        if let Some(x) = b.avant_pied_mm {
+            l.push(format!("Hauteur sous l’avant-pied {} mm", num(x)));
         }
         if let Some(f) = &b.fixation {
             l.push(format!("Fixation : {f}"));

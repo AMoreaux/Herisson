@@ -224,6 +224,7 @@ export function buildPlan(data) {
   const p = {};
   for (const [k, v] of Object.entries(initial))
     p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k) ?? 0);
+  if (data.get("heightCm")) p.heightCm = Number(data.get("heightCm"));
   if (data.has("kit")) Object.assign(p, kitFields(JSON.parse(data.get("kit"))));
   return p;
 }
@@ -266,6 +267,7 @@ function preparation(r, course, rematch) {
     if (typeof saved?.[k] === typeof value && (typeof value === "boolean" || Number.isInteger(saved[k])))
       p[k] = saved[k];
   }
+  if (useCatalogue && saved?.heightCm) p.heightCm = saved.heightCm;
   if (useCatalogue) Object.assign(p, kitFields(kitIssue(saved?.kit, false) ? [] : saved.kit));
   return `<form data-op="${edit ? "prepare" : "join"}" class="an-prep">
  <div class="an-steps"><span aria-current="step">1 · Mon sac</span><span>2 · Ma stratégie</span></div>
@@ -275,12 +277,13 @@ function preparation(r, course, rematch) {
  ${real ? eligibilityMarkup(true) : ""}
  ${
    useCatalogue
-     ? packMarkup(p, course)
+     ? packMarkup(p, course, r.requirements)
      : `<div data-legacy><h3>Équipement</h3>
  <div class="an-grid an-kit">${Object.entries(equipment)
    .filter(([, g]) => g.g)
    .map(([k, g]) => checkbox(k, g.label + " · " + g.g + " g", p[k]))
    .join("")}</div>
+ <p>Sur les parcours enneigés, l’ancien sac inclut le poids des crampons et du piolet standard.</p>
  <p>De 20 h à 7 h, heure des Pyrénées, ton coureur marche si sa frontale est éteinte ou absente.</p>
  <h3>Eau et alimentation</h3>
  <div class="an-grid">${number("flasks", "Flasques de 500 ml", p.flasks, 1, 4)}${Object.values(genericFoods)
@@ -369,7 +372,7 @@ function leaders(r) {
      (p) => `<div class="an-row ${p.me ? "an-self" : ""}">
  <b>${p.rank ? ordinal(p.rank) : "#" + p.bib}</b><span>${escape(p.name)}${p.me ? " · toi" : ""}
  ${waiting ? "" : `<small>Dossard ${p.bib} · ${p.aid ? "Ravito " + timer(p.aid) : "En course"}${p.summit ? " · Point haut " + timer(p.summit) : ""}</small>`}</span>
- <strong>${waiting ? "Inscrit" : p.status === "out" ? "Hors délai" : p.status === "finished" ? timer(p.time) : km(p.m)}<small>${gap(p, r.rows[0])}</small></strong></div>`,
+ <strong>${waiting ? "Inscrit" : p.status === "out" ? (p.blocked ? "Passage bloqué" : "Hors délai") : p.status === "finished" ? timer(p.time) : km(p.m)}<small>${gap(p, r.rows[0])}</small></strong></div>`,
    )
    .join("")}`;
 }
@@ -527,7 +530,7 @@ export function competition(root, { id, trace, draft = {}, routes, grid, mobile,
       if (upgrade)
         upgrade.onclick = () => {
           const { lamp, gloves } = buildPlan(new FormData(prep));
-          upgrade.closest("[data-legacy]").outerHTML = packMarkup({ kit: [], lamp, gloves }, route);
+          upgrade.closest("[data-legacy]").outerHTML = packMarkup({ kit: [], lamp, gloves }, route, r.requirements);
           mountPack(prep);
           prep.elements.kit.dispatchEvent(new Event("input", { bubbles: true }));
           prep.querySelector("[data-open-pack]").click();

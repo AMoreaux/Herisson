@@ -34,7 +34,7 @@ function standings(rows, clock, done) {
     .map(
       (p) => `<div class="tv-row ${p.me ? "my-row" : ""}">
   <b>${tag(p.rank)}</b><button data-follow="${p.bib}" title="Suivre ce dossard"><strong>${esc(p.name)}${p.me ? " · toi" : ""}</strong>
-  <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? "Hors délai" : p.aid ? "Après le ravito" : "En course"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
+  <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? (p.blocked ? "Passage bloqué" : "Hors délai") : p.aid ? "Après le ravito" : "En course"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
   <span>${p.status === "finished" ? clock(p.time) : fmt(p.m)}<small>${p.rank === 1 ? "En tête" : p.status === "finished" ? "+" + clock(p.time - rows[0].time) : "−" + fmt(rows[0].m - p.m)}</small></span>
   ${!done && !p.me && p.status === "running" ? `<button data-cheer="${p.bib}" aria-label="Encourager ${esc(p.name)}">♡</button>` : ""}</div>`,
     )
@@ -116,10 +116,10 @@ function vitals(q, r, clock, course) {
   const metric = (label, value, f) =>
     `<div>${label}<b>${value}</b><i style="--v:${Math.max(0, Math.min(f, 100))}%"></i></div>`;
   q("[data-vitals]").innerHTML =
-    `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : "Hors délai"}</span></div>
+    `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
  <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", s.water / (waterCapacity(r.me.plan) / 100))}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
- <div class="tv-heart">${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "En course"}</div>
+ <div class="tv-heart">${s.mixedMl ? s.mixedMl + " ml préparés · " : ""}${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "En course"}</div>
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
   if (!active) return;
@@ -240,7 +240,7 @@ function finish(r, clock, phone, course) {
       record = `<p>${!best || mine.time <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil"} · ${clock(Math.min(mine.time, best || mine.time))}</p>`;
     } catch {}
   }
-  return `<h2>${winners.length ? "Podium" : "Hors délai"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
+  return `<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
  ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
  ${rival ? `<h3>Ton duel avec ${esc(rival.name)}</h3><p>Jusqu’au point haut · ${delta(rival.climb)}<br>Après le point haut · ${delta(rival.descent)}</p>` : ""}
  <h3>Meilleurs secteurs</h3>${sectors

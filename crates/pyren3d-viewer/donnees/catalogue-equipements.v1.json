@@ -1,7 +1,7 @@
 {
   "$schema": "./catalogue-equipements.v1.schema.json",
   "version_schema": 1,
-  "revision": "2026-12-15",
+  "revision": "2026-12-17",
   "avertissement": "Marques citées à titre descriptif · ni prix, ni lien, ni classement · valeurs relevées sur les fiches fabricant",
   "articles": [
     {
@@ -76,6 +76,7 @@
       "notes": "Masse dérivée : 86 kcal ÷ 144 kcal/100 g ≈ 60 g (portion fabricant 60 ml) ; maltodextrine → glucose seul. Deux pages fabricant consultées (page produit Italie et page gamme UE).",
       "x_energie_kcal": 86,
       "alimentation": {
+        "sodium_mg": 4,
         "forme": "gel",
         "glucides_g": 22,
         "type_glucides": "glucose_seul",
@@ -133,6 +134,7 @@
       "notes": "Par barre de 68 g : 1 085 kJ / 258 kcal, 38 g de glucides, sel 0,31 g (UE) ; type de glucides non précisé.",
       "x_energie_kcal": 258,
       "alimentation": {
+        "sodium_mg": 124,
         "forme": "barre",
         "glucides_g": 38,
         "type_glucides": "non_precise"
@@ -215,6 +217,7 @@
         "type": "flasque_filtrante",
         "volume_ml": 600,
         "filtration": {
+          "debit_l_min": 2,
           "retient": ["bactéries", "kystes (protozoaires)", "sédiments"],
           "ne_traite_pas": ["virus", "produits chimiques"]
         }
@@ -236,6 +239,7 @@
         "type": "flasque_filtrante",
         "volume_ml": 1000,
         "filtration": {
+          "debit_l_min": 2,
           "retient": ["bactéries", "kystes (protozoaires)", "sédiments"],
           "ne_traite_pas": ["virus", "produits chimiques"]
         }
@@ -252,6 +256,7 @@
       "source": { "type": "fiche_fabricant", "url": "https://www.patagonia.com/product/mens-houdini-windbreaker-jacket/24142.html", "consulte_le": "2026-12-12" },
       "notes": "Masse 105 g ; nylon ripstop déperlant (DWR), pas imperméable ; windbreaker.",
       "vetement": {
+        "textile": "deperlant",
         "couche": "externe",
         "zone": "haut",
         "type_iso9920": "veste",
@@ -271,6 +276,7 @@
       "source": { "type": "fiche_fabricant", "url": "https://www.patagonia.com/product/mens-nano-puff-insulated-jacket/84213.html", "consulte_le": "2026-12-12" },
       "notes": "Masse 369 g ; isolation PrimaLoft Gold Insulation Eco, enveloppe déperlante (DWR).",
       "vetement": {
+        "textile": "deperlant",
         "couche": "isolante",
         "zone": "haut",
         "type_iso9920": "veste_isolante",
@@ -310,6 +316,7 @@
       "source": { "type": "fiche_fabricant", "url": "https://arcteryx.com/us/en/shop/mens/beta-sl-jacket-0553", "consulte_le": "2026-12-12" },
       "notes": "Masse 340 g ; GORE-TEX ePE : imperméable, coupe-vent, respirant.",
       "vetement": {
+        "textile": "membrane",
         "couche": "externe",
         "zone": "haut",
         "type_iso9920": "veste",
@@ -349,6 +356,7 @@
       "source": { "type": "fiche_fabricant", "url": "https://ap.icebreaker.com/en-nz/products/men-merino-200-oasis-long-sleeve-crew-thermal-top-ib104365401", "consulte_le": "2026-12-12" },
       "notes": "Masse en taille M : 217 g ; 100 % mérinos, sous-couche (base layers).",
       "vetement": {
+        "textile": "merinos",
         "couche": "base",
         "zone": "haut",
         "type_iso9920": "maillot_long",
@@ -958,14 +966,15 @@
       "variante": "paire avec anti-neige",
       "masse_g": 975,
       "alias": ["decathlon", "8523071", "crampons", "semi-automatique"],
-      "verification": {"statut": "verifie", "le": "2026-12-15"},
-      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-15"},
-      "notes": "Même paire Makalu à fixation interchangeable. Usages indicatifs du simulateur.",
+      "verification": {"statut": "verifie", "le": "2026-12-17"},
+      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-17"},
+      "notes": "Même paire Makalu à fixation interchangeable. Usage technique selon https://support.decathlon.fr/crampons-makalu-semi-automatiques-automatiques, traduit par pente raide dans le simulateur.",
       "alpinisme": {
         "type": "crampons",
         "usages": [
           "neve",
-          "glacier"
+          "glacier",
+          "pente_raide"
         ],
         "materiau": "acier",
         "fixation": "semi-automatique"
@@ -979,14 +988,15 @@
       "variante": "paire avec anti-neige",
       "masse_g": 935,
       "alias": ["decathlon", "8523071", "crampons", "automatique"],
-      "verification": {"statut": "verifie", "le": "2026-12-15"},
-      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-15"},
-      "notes": "Même paire Makalu à fixation interchangeable. Usages indicatifs du simulateur.",
+      "verification": {"statut": "verifie", "le": "2026-12-17"},
+      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-17"},
+      "notes": "Même paire Makalu à fixation interchangeable. Usage technique selon https://support.decathlon.fr/crampons-makalu-semi-automatiques-automatiques, traduit par pente raide dans le simulateur.",
       "alpinisme": {
         "type": "crampons",
         "usages": [
           "neve",
-          "glacier"
+          "glacier",
+          "pente_raide"
         ],
         "materiau": "acier",
         "fixation": "automatique"
@@ -1167,6 +1177,158 @@
         ],
         "materiau": "aluminium",
         "longueur_cm": 130
+      }
+    },
+    {
+      "id": "maurten-gel-100-caf-100",
+      "categorie": "alimentation",
+      "marque": "Maurten",
+      "produit": "Gel 100 Caf 100",
+      "variante": "40 g · 100 mg de caféine",
+      "masse_g": 40,
+      "alias": [
+        "gel",
+        "caféine"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.maurten.com/products/ca/gel-100-caf-100-box",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Une portion apporte 25 g de glucides et 100 mg de caféine.",
+      "alimentation": {
+        "forme": "gel",
+        "glucides_g": 25,
+        "type_glucides": "glucose_fructose",
+        "ratio_glucose_fructose": {
+          "glucose": 1,
+          "fructose": 0.8
+        },
+        "cafeine_mg": 100
+      }
+    },
+    {
+      "id": "salomon-s-lab-pulsar-4",
+      "categorie": "alpinisme",
+      "marque": "Salomon",
+      "produit": "S/LAB Pulsar 4",
+      "variante": "Paire · 3,5 mm · 250 g par pied",
+      "masse_g": 500,
+      "alias": [
+        "chaussures",
+        "trail"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.salomon.com/fr-fr/product/s-lab-pulsar-4-li8091",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Masse des deux chaussures. Hauteur sous l’avant-pied et protection selon Salomon.",
+      "alpinisme": {
+        "type": "chaussures",
+        "usages": [
+          "trail"
+        ],
+        "relief_mm": 3.5,
+        "avant_pied_mm": 28,
+        "protection": "legere"
+      }
+    },
+    {
+      "id": "salomon-speedcross-6",
+      "categorie": "alpinisme",
+      "marque": "Salomon",
+      "produit": "Speedcross 6",
+      "variante": "Paire · 5 mm · 298 g par pied",
+      "masse_g": 596,
+      "alias": [
+        "chaussures",
+        "trail"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.salomon.com/fr-fr/product/speedcross-6-lg9212/L49225100",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Masse des deux chaussures. Hauteur sous l’avant-pied et protection selon Salomon.",
+      "alpinisme": {
+        "type": "chaussures",
+        "usages": [
+          "trail"
+        ],
+        "relief_mm": 5,
+        "avant_pied_mm": 22,
+        "protection": "elevee"
+      }
+    },
+    {
+      "id": "salomon-adv-skin-5",
+      "categorie": "alpinisme",
+      "marque": "Salomon",
+      "produit": "ADV Skin 5",
+      "variante": "5 L · sans accessoires",
+      "masse_g": 203,
+      "alias": [
+        "sac",
+        "gilet"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.salomon.com/fr-fr/product/adv-skin-5-lc13270/LC2464900",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Poids hors accessoires. Ajouter les flasques séparément.",
+      "alpinisme": {
+        "type": "sac",
+        "usages": [
+          "trail"
+        ],
+        "volume_l": 5
+      }
+    },
+    {
+      "id": "salomon-adv-skin-12",
+      "categorie": "alpinisme",
+      "marque": "Salomon",
+      "produit": "ADV Skin 12",
+      "variante": "12 L · sans accessoires",
+      "masse_g": 247,
+      "alias": [
+        "sac",
+        "gilet"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.salomon.com/fr-fr/product/adv-skin-12-lc13267/LC2854400",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Poids hors accessoires. Ajouter les flasques séparément.",
+      "alpinisme": {
+        "type": "sac",
+        "usages": [
+          "trail"
+        ],
+        "volume_l": 12
       }
     }
   ]

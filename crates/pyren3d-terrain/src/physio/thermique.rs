@@ -66,7 +66,7 @@
 //! CORia under 0,6 clo; `I_cl,r = I_T CORtot − CORia × 0,111 / f_cl`.
 //!
 //! **State.** Raw: Froid when `I_cl,r < IREQ_min` (domain only), Chaud when
-//! `I_cl,r > max(IREQ_neutral, 0,2 clo)`, else Confort. A change of state
+//! `I_cl,r > max(IREQ_neutral, 0.15 to 0.20 clo)`, else Confort. A change of state
 //! must last 30 s (`maintien_s`) to be retained (no flicker). Effects (page
 //! US-31, « volontairement doux »): Froid → HR and intensity cap unchanged,
 //! the Souffle recharges 30 % slower (`Modifiers::souffle_refill_scale`),
@@ -277,11 +277,42 @@ impl Couche {
         self.errors().is_empty()
     }
 
-    /// The clo the model uses: typed, else the default of the type.
+    fn textile(&self) -> Option<&'static str> {
+        let r = self
+            .copie
+            .reference
+            .as_ref()
+            .filter(|_| !self.copie.modifie)?;
+        crate::catalogue::bundled()
+            .get(&r.id)?
+            .vetement
+            .as_ref()?
+            .textile
+            .as_deref()
+    }
+
+    /// User-entered insulation wins. Unlined shells receive less than the generic jacket.
     pub fn clo_used(&self, v: &VParams) -> f64 {
-        self.clo
-            .or_else(|| self.type_couche.default_clo(v))
-            .unwrap_or(0.0)
+        self.clo.unwrap_or_else(|| {
+            let base = self.type_couche.default_clo(v).unwrap_or_default();
+            if self.copie.reference.is_none() || self.copie.modifie {
+                return base;
+            }
+            // Bounded sensitivity within comparable categories only. No
+            // manufacturer specifies measured clo for these garments.
+            match self.type_couche {
+                TypeCouche::Veste => {
+                    if self.impermeable {
+                        0.20
+                    } else {
+                        0.12
+                    }
+                }
+                TypeCouche::Polaire => base * (self.masse_g / 300.).sqrt().clamp(0.9, 1.1),
+                TypeCouche::MaillotLong if self.textile() == Some("merinos") => base * 1.1,
+                _ => base,
+            }
+        })
     }
 
     /// The clo is the type's default (not typed).
@@ -532,6 +563,7 @@ pub fn ireq_clo(x: &IreqInput, kind: Ireq) -> f64 {
 /// One worn layer as the balance sees it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WornLayer {
+    pub windproof: bool,
     pub clo: f64,
     pub impermeable: bool,
 }
@@ -671,7 +703,27 @@ pub fn balance(
     let v_ar = relative_air_mps(v, w.wind_mps, speed_mps);
     let dry = worn.iter().map(|l| l.clo.max(0.)).sum();
     let (wet, wetted) = worn_basic_clo(v, worn, w.precip_mm_h);
-    balance_at(v, w, m_w_m2, speed_mps, v_ar, dry, (wet, wetted))
+    balance_at(
+        v,
+        w,
+        m_w_m2,
+        speed_mps,
+        v_ar,
+        dry,
+        (
+            wet,
+            wetted,
+            clothing_air(v_ar, worn.iter().any(|l| l.windproof)),
+        ),
+    )
+}
+
+fn clothing_air(air: f64, windproof: bool) -> f64 {
+    if windproof {
+        air - 0.35 * (air - 0.4).max(0.)
+    } else {
+        air
+    }
 }
 
 fn balance_at(
@@ -681,7 +733,7 @@ fn balance_at(
     speed_mps: f64,
     v_ar: f64,
     worn_clo: f64,
-    (wet_clo, wetted): (f64, bool),
+    (wet_clo, wetted, air_inside): (f64, bool, f64),
 ) -> Balance {
     let x = IreqInput {
         m_w_m2,
@@ -694,8 +746,11 @@ fn balance_at(
     let ireq_min_clo = ireq_clo(&x, Ireq::Min);
     let ireq_neutral_clo = ireq_clo(&x, Ireq::Neutral).max(ireq_min_clo);
     let in_domain = w.t_c <= v.domaine_t_max_c;
-    let effective_clo = resultant_clo(wet_clo, v_ar, speed_mps);
-    let hot_at = ireq_neutral_clo.max(v.chaud_plancher_neutre_clo);
+    let effective_clo = resultant_clo(wet_clo, air_inside, speed_mps);
+    // Taper the running allowance beyond the cold domain. A light
+    // top stays neutral even when the cold model returns zero.
+    let warm = ((w.t_c - v.domaine_t_max_c) / 10.).clamp(0., 1.);
+    let hot_at = ireq_neutral_clo.max(v.chaud_plancher_neutre_clo * (1. - 0.25 * warm));
     let excess_clo = (effective_clo - hot_at).max(0.0);
     let raw = if in_domain && effective_clo < ireq_min_clo {
         ThermalState::Froid
@@ -787,6 +842,8 @@ pub struct RunLayer {
     pub masse_g: f64,
     pub impermeable: bool,
     pub worn: bool,
+    pub windproof: bool,
+    textile: Option<&'static str>,
     worn_at_start: bool,
     wetness: f64,
 }
@@ -843,6 +900,8 @@ pub struct Thermal {
     cold_message_clock_s: f64,
     /// Time the balance was active (layers and weather), s.
     pub active_s: f64,
+    /// Slow component of exposure, seconds at equivalent full strain.
+    pub(crate) dose_s: f64,
 }
 
 impl Thermal {
@@ -866,6 +925,7 @@ impl Thermal {
             cold_message_due: false,
             cold_message_clock_s: 0.0,
             active_s: 0.0,
+            dose_s: 0.,
         }
     }
 
@@ -880,6 +940,8 @@ impl Thermal {
                 masse_g: c.masse_g,
                 impermeable: c.impermeable,
                 worn: c.portee_au_depart,
+                windproof: c.coupe_vent,
+                textile: c.textile(),
                 worn_at_start: c.portee_au_depart,
                 wetness: 0.,
             })
@@ -945,10 +1007,32 @@ impl Thermal {
             .iter()
             .filter(|l| l.worn)
             .map(|l| WornLayer {
+                windproof: l.windproof,
                 clo: l.clo,
                 impermeable: l.impermeable,
             })
             .collect()
+    }
+
+    /// Continuous clothing load above the neutral band. The 0.35 clo
+    /// saturation scale and shell factor are sensitivity assumptions.
+    pub(super) fn overheat(&self) -> f64 {
+        if self.state() != ThermalState::Chaud {
+            return 0.;
+        }
+        let resistance = if self
+            .layers
+            .iter()
+            .any(|l| l.worn && l.impermeable && l.textile == Some("membrane"))
+        {
+            1.08
+        } else if self.layers.iter().any(|l| l.worn && l.impermeable) {
+            1.15
+        } else {
+            1.
+        };
+        self.last
+            .map_or(0., |b| (resistance * b.excess_clo / 0.35).clamp(0., 1.))
     }
 
     /// Residual cooling of wet layers. The magnitude is a bounded assumption.
@@ -1042,20 +1126,33 @@ impl Thermal {
         // Simulation time constants, not measured textile properties.
         // A shell stops new ingress without instantly drying the layers.
         let soak_s = 600. / w.precip_mm_h.clamp(0.25, 5.);
+        let repellent = self
+            .layers
+            .iter()
+            .any(|l| l.worn && l.textile == Some("deperlant"));
+        let soak_s = if repellent { 1.5 * soak_s } else { soak_s };
         for l in &mut self.layers {
+            let wool = l.textile == Some("merinos");
             if !l.impermeable {
                 if rain && l.worn {
                     l.wetness += (1. - l.wetness) * (-(-dt / soak_s).exp_m1());
                 } else {
                     let drying_s = if !l.worn || protected { 5400. } else { 1800. };
-                    l.wetness *= (-dt / drying_s).exp();
+                    l.wetness *= (-dt / (drying_s * if wool { 1.3 } else { 1. })).exp();
                 }
             }
             if l.worn {
                 dry += l.clo;
-                insulated += l.clo * (1. - l.wetness * v.mouillage_perte.clamp(0., 1.));
+                insulated += l.clo
+                    * (1.
+                        - l.wetness
+                            * v.mouillage_perte.clamp(0., 1.)
+                            * if wool { 0.8 } else { 1. });
             }
         }
+        // The shell limits ventilation inside the clothing, not the
+        // actual wind acting on the body (drag and IREQ are unchanged).
+        let air_inside = clothing_air(air, self.layers.iter().any(|l| l.worn && l.windproof));
         let b = balance_at(
             v,
             &w,
@@ -1063,7 +1160,7 @@ impl Thermal {
             speed_mps,
             air,
             dry,
-            (insulated, dry - insulated > 1e-6),
+            (insulated, dry - insulated > 1e-6, air_inside),
         );
         self.last = Some(b);
         self.active_s += dt;
@@ -1398,14 +1495,17 @@ pub(crate) mod tests {
     fn worn_sum_wetting_and_shell() {
         let v = vp();
         let fleece = WornLayer {
+            windproof: false,
             clo: 0.25,
             impermeable: false,
         };
         let shirt = WornLayer {
+            windproof: false,
             clo: 0.20,
             impermeable: false,
         };
         let shell = WornLayer {
+            windproof: false,
             clo: 0.36,
             impermeable: true,
         };
@@ -1440,19 +1540,23 @@ pub(crate) mod tests {
     fn states_domain_and_g_v() {
         let v = vp();
         let tee = [WornLayer {
+            windproof: false,
             clo: 0.08,
             impermeable: false,
         }];
         let heavy = [
             WornLayer {
+                windproof: false,
                 clo: 0.44,
                 impermeable: false,
             },
             WornLayer {
+                windproof: false,
                 clo: 0.25,
                 impermeable: false,
             },
             WornLayer {
+                windproof: false,
                 clo: 0.20,
                 impermeable: false,
             },
@@ -1477,10 +1581,12 @@ pub(crate) mod tests {
         // A light running kit never counts as too warm (floor 0,2 clo).
         let kit = [
             WornLayer {
+                windproof: false,
                 clo: 0.08,
                 impermeable: false,
             },
             WornLayer {
+                windproof: false,
                 clo: 0.06,
                 impermeable: false,
             },
@@ -1489,6 +1595,7 @@ pub(crate) mod tests {
         assert_eq!(summer.raw, ThermalState::Confort);
         // Rain wets the fleece: the effective insulation drops.
         let fleece = [WornLayer {
+            windproof: false,
             clo: 0.25,
             impermeable: false,
         }];
@@ -1501,6 +1608,34 @@ pub(crate) mod tests {
         let mut t = Thermal::new(1.85);
         t.load(vp(), layers);
         t
+    }
+
+    #[test]
+    fn shell_reduces_internal_ventilation_and_small_excess_is_proportional() {
+        let c = crate::catalogue::bundled();
+        let shell = c
+            .get("patagonia-houdini-homme")
+            .unwrap()
+            .to_couche(&c.revision)
+            .unwrap();
+        assert_eq!(shell.clo_used(vp()), 0.12);
+        let mut t = run_with(&[shell]);
+        let mut layers = t.worn();
+        let wx = cold(5., 4., 0.);
+        let shield = balance(vp(), &layers, &wx, 250., 1.);
+        layers[0].windproof = false;
+        let open = balance(vp(), &layers, &wx, 250., 1.);
+        assert!(shield.effective_clo > open.effective_clo);
+        assert_eq!(shield.ireq_min_clo, open.ireq_min_clo);
+        t.weather = Some(wx);
+        t.state = ThermalState::Chaud;
+        t.last = Some(Balance {
+            excess_clo: 0.001,
+            ..shield
+        });
+        assert!(t.overheat() > 0. && t.overheat() < 0.01);
+        t.last.as_mut().unwrap().excess_clo = 0.4;
+        assert_eq!(t.overheat(), 1.);
     }
 
     #[test]
@@ -1637,6 +1772,7 @@ pub(crate) mod tests {
     fn most_demanding_hour_for_the_sac_bar() {
         let v = vp();
         let worn = [WornLayer {
+            windproof: false,
             clo: 0.2,
             impermeable: false,
         }];

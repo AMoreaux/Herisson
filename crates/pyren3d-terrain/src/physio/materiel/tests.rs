@@ -609,3 +609,36 @@ fn matrix_evaluation_fits_the_step_budget() {
     // is reported separately.
     assert!(per_step_ms < 0.03, "{per_step_ms} ms");
 }
+
+#[test]
+fn footwear_load_and_fit_are_contextual_and_survive_storage() {
+    let c = crate::catalogue::bundled();
+    let run = |shoe, pack| {
+        let mut bag = MaterielSac::default();
+        for id in [shoe, pack, "kiprun-trail-carbone-120"] {
+            let (slot, item) = c.get(id).unwrap().to_item_sac(&c.revision).unwrap();
+            *bag.get_mut(slot) = item;
+        }
+        bag.batons.taille_cm = Some(176.);
+        let again = MaterielSac::from_value(&serde_json::to_value(&bag).unwrap());
+        assert_eq!(bag, again);
+        GearRun::new(again)
+    };
+    let mut trail = run("salomon-speedcross-6", "salomon-adv-skin-5");
+    let light = run("salomon-s-lab-pulsar-4", "salomon-adv-skin-12");
+    assert!(
+        trail.ground_cost(Surface::Scree, true, 22., false)
+            < light.ground_cost(Surface::Scree, true, 22., false)
+    );
+    assert_eq!(trail.ground_cost(Surface::Glacier, true, 35., true), 0.);
+    assert!(light.cushioning(1.) > trail.cushioning(1.));
+    assert!(trail.economy(7., 1., 0.5) < trail.economy(2., 1., 0.5));
+    let fit = trail.pole_fit(0.);
+    trail.sac.batons.taille_cm = Some(150.);
+    assert!(trail.pole_fit(0.) < fit);
+    trail.equip.crampons = true;
+    assert!(
+        trail.ground_cost(Surface::Rock, false, 35., false)
+            > trail.ground_cost(Surface::Glacier, true, 35., true)
+    );
+}

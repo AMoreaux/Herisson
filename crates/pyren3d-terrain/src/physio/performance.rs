@@ -111,24 +111,19 @@ impl Realiste {
         // A separate metabolic cost already grows with thermal fatigue.
         // Taper the additional stride penalty at the comfort boundary
         // and saturate it during prolonged climbs in the heat.
-        let hot = self
-            .thermal
-            .as_ref()
-            .is_some_and(|t| t.state() == ThermalState::Chaud);
-        let penalty = if hot {
-            // Overdressing can trap heat even on a cold day.
-            0.10 * q.thermal
-        } else {
-            let exposure = self.mods.apparent_c.map_or(0., |t| {
-                ((t - self.engine.params.fc_chaleur.seuil_ressenti_c) / 5.).clamp(0., 1.)
-            });
-            exposure * 0.04 * (q.thermal / 0.4).tanh()
-        };
+        let overload = self.thermal.as_ref().map_or(0., |t| t.overheat());
+        let exposure = self.mods.apparent_c.map_or(0., |t| {
+            ((t - self.engine.params.fc_chaleur.seuil_ressenti_c) / 5.).clamp(0., 1.)
+        });
+        let penalty = (overload * 0.10 * q.thermal).max(exposure * 0.04 * (q.thermal / 0.4).tanh());
         let heat = penalty * (1. - 0.75 * b(skills.heat));
         let recovery = 0.105 * (1. - self.state.souffle) * (1. - 0.75 * b(skills.recovery));
         // Saturate smoothly so stacking specialities cannot erase the
         // physical costs of a steep, hot, technical high-altitude course.
-        let sum = slope + poles + terrain + endurance - gut - heat - recovery;
+        // Bounded sensitivity, never extrapolate a linear stimulant boost.
+        let dose = self.fuel.caffeine_mg / self.engine.athlete.mass_kg.max(1.);
+        let caffeine = 0.012 * (dose / 3.).clamp(0., 1.) * ((6. - dose) / 2.).clamp(0., 1.);
+        let sum = caffeine + slope + poles + terrain + endurance - gut - heat - recovery;
         const MAX: f64 = 0.24;
         MAX * (sum / MAX).tanh()
     }
@@ -252,7 +247,11 @@ impl Realiste {
             // A small residual for time on feet. Most of the loss now
             // follows the work history, including recovery during stops.
             let late = ((self.state.moving_s - 10800.) / 36000.).clamp(0., 1.);
-            let durability = 0.006 * late + self.endurance.stride_loss();
+            let residual = self
+                .thermal
+                .as_ref()
+                .map_or(0., |t| 0.05 * (t.dose_s / 7200.).clamp(0., 1.));
+            let durability = 0.006 * late + self.endurance.stride_loss() + residual;
             let factor = (1. - control) * (1. - durability);
             if factor < 1. {
                 mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
@@ -266,15 +265,22 @@ impl Realiste {
                 mods.braking = (1. - (1. - mods.braking) * (1. + descent)).clamp(0., 0.8);
             }
         }
+        if let Some(g) = self.gear.as_ref().filter(|_| !mods.swimming) {
+            mods.stride_delta += g.economy(mods.carried_kg, down, tech);
+            l.leg_relief = g.cushioning(down);
+        }
         if l.using_poles {
             // Swinging on the flat costs a little. Tired arms progressively
             // lose leverage. The mass is already included even when stowed.
-            let leverage = (1. - 0.8 * q.arms) * (1. + 0.30 * b(skills.poles));
+            let leverage = self.gear.as_ref().map_or(1., |g| g.pole_fit(at.slope))
+                * (1. - 0.8 * q.arms)
+                * (1. + 0.30 * b(skills.poles));
             // Poles mainly unload legs. Small economy gain on steep climbs.
             let steep = (at.slope / 0.48).clamp(0., 1.);
             l.poles_cost =
                 0.012 * (1. - up) * (1. - down) - leverage * (0.024 * steep + down * 0.008 * tech);
-            l.leg_relief = leverage * (0.26 * up + down * (0.20 + 0.18 * tech));
+            l.leg_relief +=
+                (1. - l.leg_relief) * leverage * (0.26 * up + down * (0.20 + 0.18 * tech));
         }
         if mods.swimming {
             l.leg_relief = 0.45;
@@ -379,7 +385,9 @@ impl Realiste {
                     let gap = (b.ireq_min_clo - b.effective_clo) / b.ireq_min_clo.max(0.5);
                     0.20 + 0.75 * gap.clamp(0., 1.)
                 }),
-            ThermalState::Chaud => 0.55 + 0.45 * f,
+            ThermalState::Chaud => {
+                (0.55 + 0.45 * f) * self.thermal.as_ref().map_or(0., |t| t.overheat())
+            }
         };
         let stress = clothing.max(heat * (0.50 + 0.50 * f));
         let stress = if state == ThermalState::Froid {
@@ -487,6 +495,18 @@ impl Realiste {
             900.
         };
         update(&mut q.thermal, stress, onset, 540.);
+        if let Some(t) = self.thermal.as_mut() {
+            // Exponential memory of repeated cold exposure on long outings.
+            // Comfortable intervals reduce it, even at a standstill.
+            let tau = 12. * 3600.;
+            t.dose_s +=
+                (tau * if state == ThermalState::Froid {
+                    stress
+                } else {
+                    0.
+                } - t.dose_s)
+                    * (-(-dt / tau).exp_m1());
+        }
     }
 }
 

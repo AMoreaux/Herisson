@@ -478,6 +478,7 @@ pub fn combined_drift_scale(weather: Option<f64>, fluid: f64) -> Option<f64> {
 /// One container line of the run (the run's stock, not the preparation).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StockContenant {
+    flow_l_min: Option<f64>,
     pub nom: String,
     pub contenance_l: f64,
     pub masse_vide_g: f64,
@@ -491,6 +492,14 @@ pub struct StockContenant {
 impl StockContenant {
     fn of(c: &Contenant) -> Self {
         Self {
+            flow_l_min: c
+                .copie
+                .reference
+                .as_ref()
+                .filter(|_| c.filtre && !c.copie.modifie)
+                .and_then(|r| crate::catalogue::bundled().get(&r.id))
+                .and_then(|a| a.hydratation.as_ref()?.filtration.as_ref()?.debit_l_min)
+                .filter(|flow| *flow > 0.),
             nom: c.nom.clone(),
             contenance_l: c.contenance_l,
             masse_vide_g: c.masse_vide_g.unwrap_or(0.0),
@@ -813,7 +822,19 @@ impl Hydration {
         if !self.has_filter() {
             return Err(ERR_NO_FILTER);
         }
-        let wait = self.refill(h)?;
+        let volume = (self.capacity_l() - self.water_left_l()).max(0.);
+        let flow = self
+            .stock
+            .iter()
+            .filter_map(|s| s.flow_l_min)
+            .reduce(f64::max);
+        let mut wait = self.refill(h)?;
+        if let Some(rate) = flow {
+            // One filter at a time, in addition to handling the bottles.
+            let seconds = 60. * volume / rate;
+            wait += seconds;
+            self.refill_left_s += seconds;
+        }
         self.filtree = true;
         self.filtered_refills += 1;
         Ok(wait)

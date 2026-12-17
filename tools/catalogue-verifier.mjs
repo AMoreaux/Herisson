@@ -24,8 +24,8 @@ const TYPES_ISO9920 = [
   "polaire", "veste", "veste_isolante", "autre",
 ];
 const COUCHES = ["base", "intermediaire", "isolante", "externe"];
-const TYPES_ALPINISME = ["crampons", "piolet", "batons"];
-const USAGES = ["neve", "glacier", "pente_raide"];
+const TYPES_ALPINISME = ["crampons", "piolet", "batons", "chaussures", "sac"];
+const USAGES = ["neve", "glacier", "pente_raide", "trail"];
 
 function estNombre(v) {
   return typeof v === "number" && Number.isFinite(v);
@@ -75,6 +75,7 @@ function verifierBloc(article, prefixe, errs) {
       }
     }
   } else if (article.categorie === "vetement") {
+    if (bloc.textile != null) req("textile", ["merinos", "membrane", "deperlant"].includes(bloc.textile), "textile");
     req("couche", COUCHES.includes(bloc.couche), "couche (base, intermediaire, isolante ou externe)");
     req("zone", estTexte(bloc.zone) && bloc.zone.length > 0, "texte");
     req("type_iso9920", TYPES_ISO9920.includes(bloc.type_iso9920), "type ISO 9920 de l'appli");
@@ -90,6 +91,12 @@ function verifierBloc(article, prefixe, errs) {
       && bloc.usages.every((u) => USAGES.includes(u))
       && new Set(bloc.usages).size === bloc.usages.length,
     "liste non vide de usages ⊂ neve, glacier, pente_raide");
+    if (bloc.type === "chaussures") {
+      req("relief_mm", positif(bloc.relief_mm), "relief de la semelle");
+      req("avant_pied_mm", positif(bloc.avant_pied_mm), "hauteur de semelle");
+      req("protection", ["legere", "elevee"].includes(bloc.protection), "protection");
+    }
+    if (bloc.type === "sac") req("volume_l", positif(bloc.volume_l), "volume du sac");
     if (bloc.materiau !== undefined) req("materiau", estTexte(bloc.materiau) && bloc.materiau.length > 0, "texte");
     if (bloc.longueur_cm !== undefined) req("longueur_cm", positif(bloc.longueur_cm), "nombre > 0");
     if (bloc.fixation !== undefined) req("fixation", estTexte(bloc.fixation) && bloc.fixation.length > 0, "texte");
@@ -101,8 +108,8 @@ function verifierBloc(article, prefixe, errs) {
       const connus = {
         alimentation: ["forme", "glucides_g", "type_glucides", "ratio_glucose_fructose", "dilution_ml", "sodium_mg", "cafeine_mg"],
         hydratation: ["type", "volume_ml", "filtration"],
-        vetement: ["couche", "zone", "type_iso9920", "clo", "clo_origine", "impermeable", "coupe_vent"],
-        alpinisme: ["type", "usages", "materiau", "longueur_cm", "fixation"],
+        vetement: ["textile", "couche", "zone", "type_iso9920", "clo", "clo_origine", "impermeable", "coupe_vent"],
+        alpinisme: ["type", "usages", "materiau", "longueur_cm", "fixation", "relief_mm", "avant_pied_mm", "protection", "volume_l"],
       }[article.categorie];
       if (!connus.includes(k)) errs.push(`${p}.${k} : champ inconnu (les champs libres x_… vivent au niveau de l'article)`);
     }

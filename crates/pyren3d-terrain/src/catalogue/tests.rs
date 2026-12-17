@@ -236,7 +236,7 @@ fn search_folds_case_accents_and_punctuation_with_and_of_word_starts() {
         c.get(&r[0]).unwrap().nom_copie(),
         "Salomon Soft Flask 500 ml"
     );
-    assert!(find(&c, &idx, "salomon", Chip::Tout).len() == 2);
+    assert!(find(&c, &idx, "salomon", Chip::Tout).len() == 6);
     assert!(find(&c, &idx, "salomon gel", Chip::Tout).is_empty(), "AND");
     // Word start only: « lomon » is not a start.
     assert!(find(&c, &idx, "lomon", Chip::Tout).is_empty());
@@ -322,7 +322,14 @@ fn category_single_brands_or_and_with_the_rest_and_exact_counter() {
     );
     assert_eq!(
         idx.marques(Chip::Categorie(Categorie::Alpinisme), &[]),
-        vec!["Black Diamond", "Decathlon", "Kiprun", "Petzl", "Simond"]
+        vec![
+            "Black Diamond",
+            "Decathlon",
+            "Kiprun",
+            "Petzl",
+            "Salomon",
+            "Simond"
+        ]
     );
     let s = synthetic();
     assert_eq!(
@@ -627,7 +634,7 @@ fn copies_are_stored_and_identical_after_reload_old_sacs_still_load() {
     let local = sac.to_local_json();
     assert!(local.contains(r#""origine":"catalogue""#));
     assert!(local.contains(
-        r#""reference":{"id":"maurten-gel-100","revision":"2026-12-15","statut":"verifie"}"#
+        r#""reference":{"id":"maurten-gel-100","revision":"2026-12-17","statut":"verifie"}"#
     ));
     let mback =
         crate::physio::materiel::MaterielSac::from_local_json(&mat.to_local_json()).unwrap();
@@ -869,11 +876,11 @@ fn drawer_is_neutral_and_complete() {
     }
     let html = drawer(&c, false, &sac, "gel");
     assert!(html.contains(
-        "Catalogue</p><p class=\"cat-sub\">rév. 2026-12-15 · 64 articles · marques sans logo"
+        "Catalogue</p><p class=\"cat-sub\">rév. 2026-12-17 · 69 articles · marques sans logo"
     ));
     assert!(html.contains(r#"id="cat-q""#) && html.contains(r#"value="gel""#));
     assert!(
-        html.contains("6 résultats"),
+        html.contains("7 résultats"),
         "gels of the shipped catalogue"
     );
     for chip in [

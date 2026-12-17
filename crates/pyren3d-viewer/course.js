@@ -10,7 +10,7 @@ const titles = [
   "Prévoir les vivres",
   "Stratégie de course",
 ];
-const equipment = { batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
+const equipment = { chaussures: "Chaussures", sac: "Sac de trail", batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
 // A route requiring a piolet also checks the crampons for steep terrain.
 // Legacy and manually entered items have no usage restrictions.
 export function steepMismatch(needs, key, item) {
@@ -462,9 +462,10 @@ function planner(root, inventory, exit, featured) {
       <p>Chaque kit inclut deux flasques de 500 ml.</p>
       ${button("kit:light", "Coupe-vent et 3 gels")}${button("kit:mountain", "Veste de pluie et 6 gels")}
       <p role="status">${esc(packMessage || "Les articles déjà présents restent inchangés. Vérifie les besoins du parcours.")}</p>
-    </div>${message}<h3>Matériel technique</h3>${Object.entries(equipment)
+    </div>${message}<h3>Matériel technique</h3>
+    ${gear.batons?.emporte ? `<label class="rc-control">Taille du coureur (cm) · facultatif<input type="number" min="100" max="230" data-field="stature" value="${Number(gear.batons.taille_cm) || ""}"></label>` : ""}${Object.entries(equipment)
       .map(([k, name]) => {
-        const g = gear[k],
+        const g = gear[k] ?? {},
           required = route?.needs?.includes(k);
         const opts = inventory.catalog.filter((e) => e.gear?.[0] === k && (!fullCatalog.has("layer") || visibleProduct(e)));
         return `<label class="rc-control">${name} ${required ? "<em>Signalé sur ce tracé</em>" : ""}<select data-field="gear:${k}">
@@ -1121,6 +1122,9 @@ function planner(root, inventory, exit, featured) {
       case "back":
         back = el.checked;
         return refresh();
+      case "stature":
+        if (gear.batons) gear.batons.taille_cm = el.validity.valid && el.value ? +el.value : null;
+        break;
       case "gear":
         gear[i] = el.value
           ? { ...catalog.find((r) => r.id === el.value).gear[1] }

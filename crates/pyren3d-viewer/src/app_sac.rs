@@ -250,7 +250,6 @@ impl App {
     /// « Manger »: one portion of the run's stock (not of the preparation).
     /// Not in pause.
     fn sac_eat(&mut self, i: usize) {
-        let a = &Params::v1().alimentation;
         let Some(rt) = self.trail_realiste_mut() else {
             return;
         };
@@ -263,7 +262,7 @@ impl App {
             .get(i)
             .map(|s| s.nom.clone())
             .unwrap_or_default();
-        match rt.fuel.eat(a, i) {
+        match rt.take_portion(i) {
             Err(e) => ui::show_pill(e, 3.0, false, now_s()),
             Ok(g) => {
                 if let Some(run) = self.trail_run_mut() {

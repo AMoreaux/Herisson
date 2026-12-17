@@ -62,3 +62,8 @@ kiprun-trail-carbone-130
 kiprun-trail-aluminium-110
 kiprun-trail-aluminium-120
 kiprun-trail-aluminium-130
+maurten-gel-100-caf-100
+salomon-s-lab-pulsar-4
+salomon-speedcross-6
+salomon-adv-skin-5
+salomon-adv-skin-12
