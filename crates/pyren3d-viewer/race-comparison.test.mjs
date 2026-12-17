@@ -60,3 +60,9 @@ test("incomplete or misaligned splits keep the overall result without comparing 
     assert.doesNotMatch(html, /Temps par secteur|NaN/);
   }
 });
+
+test("the journal anchors use actual passage seconds, not the forecast or rounded distance", () => {
+  const actual = { seconds: 610, splits: [{ m: 1250, at: 330 }, { m: 2045, at: 610 }] };
+  const html = planComparison({ planned: reference, actual });
+  assert.deepEqual([...html.matchAll(/data-passage-s="(\d+)"/g)].map(m => Number(m[1])), [330, 610]);
+});

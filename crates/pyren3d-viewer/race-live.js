@@ -13,7 +13,7 @@ import {
 import { avatarIcon } from "./race-avatar.js";
 import { liveWeather, weatherRecap } from "./race-weather.js";
 import { decisionMarkup, digestiveRecap, injuryRecap } from "./race-decisions.js";
-import { competitionJournal, decisionReport, mountJournal } from "./race-journal.js";
+import { competitionJournal, decisionReport, mountJournal, mountSectorJournals } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
 import { lampControls, lampRecap, updateLamp } from "./race-light.js";
 import { broadcast } from "./broadcast.js";
@@ -331,6 +331,7 @@ export function createLive(opts, r) {
       if (e.follow) q('[data-follow="' + Number(e.follow) + '"]')?.click();
     },
   });
+  let showSectorJournal = done && !!r.me?.state?.comparison;
   function placeJournal() {
     (narrow.matches ? q(".tv-rail") : q(".tv-stage")).append(log);
     journal.resize(narrow.matches ? "full" : done ? "mini" : "compact");
@@ -415,7 +416,18 @@ export function createLive(opts, r) {
           }
       }
       q(".tv-duel").innerHTML = duel(r, other, clock);
-      journal.update(competitionJournal(r));
+      const entries = competitionJournal(r);
+      journal.update(entries);
+      if (showSectorJournal) {
+        showSectorJournal = false;
+        mountSectorJournals(root, entries, replay ? {
+          label: "Revoir ce moment",
+          activate(e) {
+            scene.seek(e.at);
+            if (narrow.matches) pane("map");
+          },
+        } : null);
+      }
     },
     destroy: scene.destroy,
   };
