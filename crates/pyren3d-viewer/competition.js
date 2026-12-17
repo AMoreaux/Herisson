@@ -17,7 +17,7 @@ import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
 import { weatherPolicyMarkup } from "./race-weather.js";
-import { policyMarkup, updateDeadline } from "./race-decisions.js";
+import { injuryPolicyMarkup, policyMarkup, updateDeadline } from "./race-decisions.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
@@ -236,6 +236,7 @@ export function buildPlan(data) {
   }
   if (data.has("rainPolicy"))
     p.weatherPolicy = { rain: data.get("rainPolicy"), gust: data.get("gustPolicy") };
+  if (data.has("injuryPolicy")) p.injuryPolicy = data.get("injuryPolicy");
   if (data.has("digestPolicy")) p.digestPolicy = data.get("digestPolicy");
   if (data.get("heightCm")) p.heightCm = Number(data.get("heightCm"));
   if (data.has("kit")) Object.assign(p, kitFields(JSON.parse(data.get("kit"))));
@@ -260,7 +261,7 @@ function organize(route, options) {
  <option value="off">Désactivés</option>
  <option value="realiste" ${options.eventMode === "realiste" ? "selected" : ""}>Réaliste</option>
  <option value="aventure" ${options.eventMode === "aventure" ? "selected" : ""}>Aventure</option></select></label>
- <p>Réaliste et Aventure activent les décisions météo, les troubles digestifs et la gestion de la frontale.</p>
+ <p>Réaliste et Aventure activent les décisions météo, les troubles digestifs, la gestion de la frontale et les blessures légères. Les ampoules et les chutes sont plus fréquentes en Aventure.</p>
  <label>Météo simulée<select name="weather">${weather}</select></label>
  <p data-forecast aria-live="polite"></p>
  <h3>Mode de jeu</h3>
@@ -328,6 +329,7 @@ function preparation(r, course, rematch) {
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
  ${r.digestDecisions ? policyMarkup(saved?.digestPolicy) : ""}
+ ${r.injuryDecisions ? injuryPolicyMarkup(saved?.injuryPolicy) : ""}
  ${r.weatherDecisions ? weatherPolicyMarkup(saved?.weatherPolicy, p.jacket) : ""}
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
@@ -727,7 +729,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
           : error.message;
       if (writing) {
         if (op === "join") stage(entry, false);
-        if (fields.action === "digestion" || fields.action === "weather") refreshPending = true;
+        if (["digestion", "weather", "injury"].includes(fields.action)) refreshPending = true;
         notify(message);
       } else {
         network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");

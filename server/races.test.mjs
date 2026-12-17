@@ -27,9 +27,10 @@ const plan = {
 };
 const ability = { vo2: 63, climb: 4, descent: 4, technique: 3, endurance: 5, consent: true };
 const start = 200000;
-async function race(t, mode = "strategie", path = ":memory:", route = "aneto", eventMode, weather) {
+async function race(t, mode = "strategie", path = ":memory:", route = "aneto", eventMode, weather, seed = 1) {
   let now = 0;
-  let store = races(path, () => now);
+  // Pin random incidents independently of the server clock and request order.
+  let store = races(path, () => now, undefined, () => seed);
   t.after(() => store.close());
   const result = await store.request(
     {
@@ -786,9 +787,11 @@ test("an observation-only race from before decisions retains its original replay
   }, "host");
   delete saved.room.eventConfig.decisions;
   delete saved.room.eventConfig.weatherDecisions;
+  delete saved.room.eventConfig.injuryDecisions;
   for (const name of ["Ana", "Max"]) {
     const entry = await store.request({ op: "join", id, name, plan: { ...loadedPlan, digestPolicy: "rest" } }, name);
     assert.equal(entry.me.plan.digestPolicy, undefined);
+    assert.equal(entry.me.plan.injuryPolicy, undefined);
   }
   now = start + 4620000;
   const race = await store.request({ op: "read", id }, "Ana");
@@ -1044,7 +1047,9 @@ test("a shared variable shower follows the physical weather and the offline plan
   const paused = await read(stop);
   assert.ok(paused.standing);
   assert.equal((await read(stop + 119)).m, paused.m);
-  assert.ok((await read(stop + 130)).m > paused.m);
+  // A separate equipment stop can begin on the first step after the pause.
+  assert.equal((await read(stop + 120)).standing, false);
+  assert.ok((await read(stop + 300)).m > paused.m);
 });
 
 test("missing jackets, disabled events and fixed dry forecasts cannot be bypassed", async (t) => {
@@ -1058,4 +1063,102 @@ test("missing jackets, disabled events and fixed dry forecasts cannot be bypasse
     assert.ok(!s.raceEvents?.some((e) => e.weather));
     await assert.rejects(answer(1, "slow"));
   }
+});
+
+test("only new races with incidents accept a validated injury policy", async (t) => {
+  const active = await race(t, "strategie", ":memory:", "aneto", "aventure");
+  const save = injuryPolicy => active.send("prepare", 1, { revision: 0, plan: { ...plan, injuryPolicy } });
+  assert.equal((await active.send("read", 1)).me.plan.injuryPolicy, "slow");
+  await assert.rejects(save("hold"), /blessure/);
+  await assert.rejects(save(null), /blessure/);
+  assert.equal((await save("steady")).me.plan.injuryPolicy, "steady");
+  const legacy = await race(t);
+  const old = await legacy.send("prepare", 1, { revision: 0, plan: { ...plan, injuryPolicy: "rest" } });
+  assert.equal(old.me.plan.injuryPolicy, undefined);
+  await legacy.join(2);
+  legacy.at(301);
+  await assert.rejects(legacy.send("act", 1, { revision: 0, action: "injury", episode: 1, choice: "rest" }));
+});
+
+async function injuryRace(t, seed, injuryPolicy) {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "aneto-injury-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const r = await race(t, "strategie", pathJoin(dir, "db"), "aneto", "aventure", "storm", seed);
+  await r.join(2);
+  await r.send("prepare", 1, {
+    revision: 0, plan: { ...plan, injuryPolicy, weatherPolicy: { gust: "slow" } },
+  });
+  return {
+    ...r,
+    read: async (time) => {
+      r.at(time);
+      return (await r.send("read", 1)).me.state;
+    },
+    answer: (episode, choice, revision = 0, action = "injury") =>
+      r.send("act", 1, { revision, action, episode, choice }),
+  };
+}
+
+test("a fall has one private response and recovery restores the latest effort", async (t) => {
+  const { read, send, answer, restart } = await injuryRace(t, 3, "rest");
+  const live = await read(11250);
+  const event = live.raceEvents.find(e => e.injury);
+  assert.equal(event.kind, "fall");
+  assert.equal(event.injury.deadline, event.start.at + 120);
+  assert.equal(live.paceCap, 50); // A gust is already limiting effort.
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /"injury"|injuryPolicy|injuryChoice|fall|blister|raceEvents|seed/i);
+  await assert.rejects(answer(event.id, "hold"));
+  await assert.rejects(answer(event.id, "slow", 0, "weather"));
+  await assert.rejects(answer(1, "slow"));
+  const state = (await answer(event.id, "slow")).me.state;
+  const decision = state.raceEvents.find(e => e.injury).injury.decision;
+  assert.deepEqual(decision, { at: 11250, choice: "slow", automatic: false, until: 11730 });
+  assert.equal(state.paceCap, 45);
+  await read(11251);
+  await assert.rejects(answer(event.id, "rest", 1));
+  await send("act", 1, { action: "pace", value: 72, revision: 1 });
+  const recovering = await read(11729);
+  assert.equal(recovering.paceCap, 45);
+  restart();
+  assert.deepEqual(await read(11729), recovering);
+  const recovered = await read(11730);
+  assert.equal(recovered.paceCap, undefined);
+  assert.equal(recovered.pace, 72);
+  assert.equal(recovered.raceEvents.find(e => e.injury).end.at, 11730);
+  const final = await read(43200);
+  assert.equal(final.raceEvents.filter(e => e.injury).length, 1);
+  restart();
+  assert.deepEqual(await read(43200), final);
+});
+
+test("a blister can trigger an offline stop and a late choice cannot replace it", async (t) => {
+  const { read, answer, restart } = await injuryRace(t, 4, "rest");
+  const live = await read(12580);
+  const event = live.raceEvents.find(e => e.injury);
+  assert.equal(event.kind, "blister");
+  assert.ok(event.start.m >= 3000);
+  const at = event.injury.deadline;
+  restart();
+  const stopped = await read(at);
+  assert.ok(stopped.standing);
+  assert.deepEqual(stopped.raceEvents.find(e => e.injury).injury.decision,
+    { at, until: at + 120, automatic: true, choice: "rest" });
+  await assert.rejects(answer(event.id, "steady"));
+  assert.equal((await read(at + 119)).m, stopped.m);
+  assert.equal((await read(at + 120)).standing, false);
+  assert.ok((await read(at + 140)).m > stopped.m);
+});
+
+test("steady limits effort for 25 minutes and leaves a lower live target intact", async (t) => {
+  const { read, answer, send } = await injuryRace(t, 3, "slow");
+  const live = await read(11250);
+  await answer(live.raceEvents.find(e => e.injury).id, "steady");
+  await read(11560);
+  await send("act", 1, { revision: 1, action: "pace", value: 40 });
+  const slow = await read(12749);
+  assert.equal(slow.paceCap, 60);
+  assert.equal(slow.pace, 40);
+  const resumed = await read(12750);
+  assert.equal(resumed.paceCap, undefined);
+  assert.equal(resumed.pace, 40);
 });

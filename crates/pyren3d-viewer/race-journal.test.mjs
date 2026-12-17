@@ -181,3 +181,19 @@ test("weather prompts and responses survive a journal rebuild and stay private",
   assert.match(history[2].text, /Ton choix.*50 %/);
   assert.deepEqual(select(competitionJournal({ ...snapshot, me: undefined }), "weather"), []);
 });
+
+test("only the runner sees injury decisions and their recovery in the journal", () => {
+  const injury = { id: 8, kind: "blister", start: { at: 5400, m: 4431 }, injury: { deadline: 5520 } };
+  const snapshot = race([], [injury]);
+  const pending = competitionJournal(snapshot).find(e => e.pending);
+  assert.equal(pending.episode, 8);
+  assert.match(pending.text, /Ampoule/);
+  injury.injury.decision = { at: 5520, choice: "slow", automatic: true, until: 6000 };
+  injury.end = { at: 6000, m: 4543 };
+  const list = competitionJournal(snapshot);
+  assert.ok(list.every(e => !e.pending));
+  assert.match(list[1].text, /automatique.*45 %/);
+  assert.equal(list[0].at, 6000);
+  assert.equal(select(list, "weather").length, 0);
+  assert.ok(competitionJournal({ ...snapshot, me: undefined }).every(e => !e.id.startsWith("episode-")));
+});

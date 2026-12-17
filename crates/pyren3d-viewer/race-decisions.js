@@ -9,6 +9,28 @@ const choices = {
   continue: ["Garder le plan", "Effort et ravitaillement inchangés."],
 };
 
+const injuryChoices = {
+  slow: ["Limiter l’effort à 45 % pendant 8 min", "Tu continues à avancer avec un effort réduit."],
+  steady: ["Limiter l’effort à 60 % pendant 25 min", "Tu avances plus vite avec une limite plus longue."],
+  rest: ["S’arrêter 2 min", "Le chrono continue. La pause lève la limite liée à la blessure."],
+};
+
+export function injuryPolicyMarkup(policy = "slow") {
+  return `<label>En cas de blessure légère<select name="injuryPolicy">${Object.entries(injuryChoices)
+    .map(([key, [title]]) => `<option value="${key}" ${key === policy ? "selected" : ""}>${title}</option>`)
+    .join("")}</select></label>
+    <p>En cas d’ampoule ou de chute légère, ton effort reste plafonné à 60 % en attendant ta réponse. Après 2 min, cette consigne s’applique même hors connexion.</p>`;
+}
+
+export const injuryTitle = (event) => event.kind === "fall" ? "Chute légère" : "Ampoule au pied";
+export const injurySummary = (detail) => decisionSummary(detail, injuryChoices);
+
+export function injuryRecap(events = []) {
+  const event = events.find(e => e.injury);
+  if (!event) return "";
+  return `<h3>Ta blessure en course</h3><p><b>${distance(event.start.m)} · ${injuryTitle(event)}</b><br>${injurySummary(event.injury)}</p>`;
+}
+
 export function policyMarkup(policy = "slow") {
   return `<label>En cas de nausées<select name="digestPolicy">${Object.entries(choices)
     .map(([key, [title]]) => `<option value="${key}" ${key === policy ? "selected" : ""}>${title}</option>`)
@@ -17,11 +39,11 @@ export function policyMarkup(policy = "slow") {
 }
 
 const distance = (m) => (m / 1000).toFixed(2).replace(".", ",") + " km";
-export function decisionSummary({ decision, skipped }) {
+export function decisionSummary({ decision, skipped }, list = choices) {
   if (!decision) return "Aucune intervention";
   const origin = decision.automatic ? "Consigne automatique" : "Ton choix";
   const missed = skipped ? ` · ${skipped} ${skipped === 1 ? "prise ignorée" : "prises ignorées"}` : "";
-  return `${origin} · ${choices[decision.choice]?.[0] ?? "Décision enregistrée"}${missed}`;
+  return `${origin} · ${list[decision.choice]?.[0] ?? "Décision enregistrée"}${missed}`;
 }
 
 export function digestiveRecap(events = []) {
@@ -54,12 +76,22 @@ function digestiveMarkup(events) {
   return prompt(event, "digestion", header, choices);
 }
 
-export function decisionMarkup(events = [], { jacket, wearing } = {}) {
+function injuryMarkup(events, paceCap = 60) {
+  const event = events.find(e => e.injury && !e.end);
+  if (!event) return "";
+  const header = `<strong>${injuryTitle(event)}</strong> · depuis ${distance(event.start.m)}`;
+  const decision = event.injury.decision;
+  if (decision) return `<div class="tv-incident">${header}<p>${injurySummary(event.injury)}<br>
+    Temps restant · <b data-recovery="${decision.until}" role="timer" aria-live="off"></b></p></div>`;
+  return prompt(event, "injury", header + `<br>Effort limité à ${Number(paceCap)} % en attendant ton choix.`, injuryChoices);
+}
+
+export function decisionMarkup(events = [], { jacket, wearing, paceCap } = {}) {
   const weather = events.filter((e) => e.weather && !e.weather.decision && !e.end).map((e) => {
     const header = `<strong>${weatherTitle(e)}</strong> · depuis ${distance(e.start.m)}`;
     return prompt(e, "weather", header, weatherChoices(e), jacket && !wearing);
   }).join("");
-  return weather + digestiveMarkup(events);
+  return injuryMarkup(events, paceCap) + weather + digestiveMarkup(events);
 }
 
 export function remaining(deadline, elapsed) {
@@ -70,6 +102,8 @@ export function remaining(deadline, elapsed) {
 // Keep the buttons (and keyboard focus) across live updates. The server alone
 // resolves timeouts. Never send a choice from this countdown.
 export function updateDeadline(root, elapsed) {
+  for (const timer of root.querySelectorAll("[data-recovery]"))
+    timer.textContent = remaining(Number(timer.dataset.recovery), elapsed);
   for (const timer of root.querySelectorAll("[data-deadline]")) {
     const deadline = Number(timer.dataset.deadline);
     const text = remaining(deadline, elapsed);
