@@ -1,5 +1,4 @@
-//! The account inside the app (US-13): the view saved while the magic link
-//! is on its way, and restored when it comes back.
+//! Capture and restore the view when reconnecting to the game.
 //!
 //! Child module of `app`, so it reads and sets the camera directly. The
 //! pure parts (the saved record, its one-hour lifetime) are
@@ -49,8 +48,7 @@ impl App {
         }
     }
 
-    /// Camera, mode, panel and open card, as the request for the link saw
-    /// them.
+    /// Camera, mode, panel and open card before sign-in.
     fn capture_view(&self) -> SavedView {
         let card = if let Some(id) = self.label_layout.selected() {
             Some(SavedCard {

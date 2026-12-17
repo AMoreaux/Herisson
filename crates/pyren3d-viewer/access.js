@@ -6,7 +6,6 @@ let userAccount, linkMessage = "";
 let uid,
   locked = false;
 const sportKey = "pyrenees3d.sport";
-const destinationKey = "pyrenees3d.login.return";
 export const accountId = () => uid;
 
 export function accountReturn(search, hash) {
@@ -24,22 +23,10 @@ export function linkPayload(search, hash) {
   const query = new URLSearchParams(search);
   const fragment = new URLSearchParams(hash.replace(/^#/, ""));
   if (["error", "error_code"].some((key) => query.has(key) || fragment.has(key))) return null;
-  if (query.has("code")) {
-    const code = query.get("code");
-    if (!code || query.getAll("code").length !== 1 || query.has("token_hash") ||
-        fragment.has("access_token") || fragment.has("refresh_token")) return null;
-    return { code };
-  }
-  const type = query.get("type");
-  const token_hash = query.get("token_hash");
-  if (token_hash && ["email", "magiclink", "signup"].includes(type)) return { token_hash, type };
-  const access_token = fragment.get("access_token"),
-    refresh_token = fragment.get("refresh_token");
-  return access_token && refresh_token ? { access_token, refresh_token } : null;
-}
-
-export function otpRequest(email, signup, origin) {
-  return { email: email.trim(), options: { shouldCreateUser: signup, emailRedirectTo: origin + "/" } };
+  const code = query.get("code");
+  if (!code || query.getAll("code").length !== 1 || query.has("token_hash") ||
+      fragment.has("access_token") || fragment.has("refresh_token")) return null;
+  return { code };
 }
 
 export async function verifiedUser(auth) {
@@ -120,15 +107,14 @@ export async function sportRedirect(auth, provider, origin, link, request = fetc
 
 async function startSport(provider, link) {
   const url = await sportRedirect(currentClient().auth, provider, location.origin, link);
-  // A sport login returns to this tab. Email links can open a different one.
   sessionStorage.setItem(sportKey, JSON.stringify({ provider, link, uid, next: destination(location.hash) }));
   location.assign(url);
 }
 
 function sportButtons() {
   return Object.entries(sportProviders).map(([provider, name]) =>
-    `<button type="button" disabled data-sport="${provider}" aria-label="${name} Connect">
-      <img src="assets/${name === "Strava" ? "strava.svg" : "coros.png"}" alt="${name}">Connect
+    `<button type="button" disabled data-sport="${provider}" aria-label="${name}">
+      <img src="assets/${name === "Strava" ? "strava.svg" : "coros.png"}" alt="">
     </button>`).join("");
 }
 
@@ -136,7 +122,7 @@ export function mountSignIns(box, dirty) {
   const user = userAccount;
   if (!user || user.id !== uid) return;
   box.innerHTML = `<h2>Connexion au jeu</h2>
-    <p>Associe un service pour te connecter sans e-mail. Tes activités restent séparées.</p>
+    <p>Associe un deuxième service pour retrouver le même compte.</p>
     <div class="entry-sports">${sportButtons()}</div><p role="status"></p>`;
   const status = box.querySelector("[role=status]");
   status.textContent = linkMessage;
@@ -145,8 +131,8 @@ export function mountSignIns(box, dirty) {
   for (const button of buttons) {
     const provider = button.dataset.sport;
     if (sportIdentity(user, provider)) {
-      button.textContent = sportProviders[provider] + " associé";
       button.removeAttribute("aria-label");
+      button.textContent = sportProviders[provider] + " associé";
       continue;
     }
     button.disabled = false;
@@ -175,118 +161,34 @@ export function accessMarkup() {
       <div class="hm-kicker">Trail en temps réel</div>
       <h1>Rejoins la course</h1>
       <p>Prépare ton sac, retrouve tes amis et prends le départ dans les Pyrénées.</p>
-      <form>
-        <div class="entry-sports">${sportButtons()}</div>
-        <p class="entry-hint">Déjà inscrit par e-mail ? Associe d’abord Strava ou COROS depuis ta fiche Athlète.</p>
-        <div class="entry-divider">ou par e-mail</div>
-        <div class="entry-choice" role="group" aria-label="Accès au compte">
-          <button type="button" aria-pressed="true" data-login>Me connecter</button>
-          <button type="button" aria-pressed="false" data-create>Créer mon compte</button>
-        </div>
-        <label for="entry-email">Adresse e-mail</label>
-        <input type="email" required autocomplete="email" placeholder="toi@exemple.fr" id="entry-email" maxlength="254">
-        <button class="hm-primary" type="submit" disabled>Recevoir mon lien de connexion</button>
-        <p role="status">Vérification de ta session…</p>
-      </form>
+      <div class="entry-sports" role="group" aria-label="Se connecter avec">${sportButtons()}</div>
+      <p role="status">Vérification de ta session…</p>
     </div>
   </main>`;
 }
 
-function showForm(root, message) {
-  const form = root.querySelector("form");
-  const email = form.querySelector("input");
-  const send = form.querySelector('[type="submit"]');
-  const login = form.querySelector("[data-login]");
-  const create = form.querySelector("[data-create]");
-  const status = form.querySelector("[role=status]");
-  const sports = form.querySelectorAll("[data-sport]");
-  let opening = false,
-    signup = false,
-    waiting = false,
-    retryAt = 0;
-  function paint() {
-    const seconds = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
-    send.disabled = waiting || opening || seconds > 0;
-    for (const button of sports) button.disabled = waiting || opening;
-    login.disabled = create.disabled = email.disabled = waiting || opening;
-    send.textContent = waiting
-      ? "Envoi…"
-      : seconds
-        ? "Renvoyer dans " + seconds + " s"
-        : signup
-          ? "Recevoir mon lien d’inscription"
-          : "Recevoir mon lien de connexion";
-    login.setAttribute("aria-pressed", String(!signup));
-    create.setAttribute("aria-pressed", String(signup));
-  }
-  function select(createAccount) {
-    signup = createAccount;
-    status.textContent = signup
-      ? "Confirme ton adresse par e-mail pour créer ton compte Pyrénées 3D."
-      : "Un lien à usage unique, sans mot de passe.";
-    paint();
-  }
-  for (const button of sports) {
+function showProviders(root, message) {
+  const status = root.querySelector("[role=status]");
+  status.textContent = message;
+  const buttons = root.querySelectorAll("[data-sport]");
+  for (const button of buttons) {
+    button.disabled = false;
     button.onclick = async () => {
-      if (opening || waiting) return;
       const provider = button.dataset.sport;
       const name = sportProviders[provider];
-      opening = true;
-      paint();
+      for (const b of buttons) b.disabled = true;
       status.textContent = "Ouverture de " + name + "…";
       try {
         await startSport(provider, false);
       } catch {
-        opening = false;
-        paint();
-        status.textContent = name + " est indisponible. Tu peux te connecter par e-mail.";
+        for (const b of buttons) b.disabled = false;
+        status.textContent = name + " est indisponible. Réessaie dans un instant.";
       }
     };
   }
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted && opening) location.reload();
+    if (event.persisted) location.reload();
   });
-  login.onclick = () => select(false);
-  create.onclick = () => select(true);
-  select(false);
-  if (message) status.textContent = message;
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    if (send.disabled) return;
-    const request = otpRequest(email.value, signup, location.origin);
-    waiting = true;
-    paint();
-    try {
-      try {
-        sessionStorage.removeItem(sportKey);
-        localStorage.setItem(destinationKey, destination(location.hash));
-      } catch {}
-      const result = JSON.parse(await backend.requestOtp(JSON.stringify(request)));
-      if (
-        !result.ok &&
-        !(!signup && ["otp_disabled", "user_not_found", "signup_disabled"].includes(result.code))
-      ) {
-        status.textContent =
-          result.status === 429
-            ? "Trop de demandes. Réessaie dans quelques minutes."
-            : ["signup_disabled", "otp_disabled"].includes(result.code)
-              ? "Les inscriptions sont fermées pour le moment."
-              : "Envoi impossible. Vérifie ton adresse et réessaie.";
-        return;
-      }
-      status.textContent = signup
-        ? "Vérifie tes e-mails et ouvre le lien pour terminer ton inscription."
-        : "Si ton compte existe, tu vas recevoir un lien. Pour une première visite, choisis « Créer mon compte ».";
-      retryAt = Date.now() + 60000;
-      const timer = setInterval(() => {
-        paint();
-        if (Date.now() >= retryAt) clearInterval(timer);
-      }, 1000);
-    } finally {
-      waiting = false;
-      paint();
-    }
-  };
 }
 
 export async function requireAccount() {
@@ -297,8 +199,8 @@ export async function requireAccount() {
   document.body.classList.add("home-mode");
   document.body.hidden = false;
   if (globalThis.isSecureContext === false) {
-    root.querySelector("form").innerHTML =
-      '<p role="status">Pour protéger ton compte, ouvre le jeu en HTTPS ou sur localhost.</p>';
+    root.querySelector("[role=status]").textContent =
+      "Pour protéger ton compte, ouvre le jeu en HTTPS ou sur localhost.";
     return false;
   }
   const returning = accountReturn(location.search, location.hash);
@@ -308,20 +210,13 @@ export async function requireAccount() {
     if (!init.ok) throw new Error("auth");
     if (returning) {
       const payload = linkPayload(location.search, location.hash);
-      let next;
       try {
-        if (payload?.code || !payload) sport = JSON.parse(sessionStorage.getItem(sportKey));
+        sport = JSON.parse(sessionStorage.getItem(sportKey));
         sessionStorage.removeItem(sportKey);
-        if (!sport) {
-          next = localStorage.getItem(destinationKey);
-          localStorage.removeItem(destinationKey);
-        }
       } catch {}
-      history.replaceState(null, "", location.pathname + destination(sport?.next || next));
+      history.replaceState(null, "", location.pathname + destination(sport?.next));
       const result = payload && JSON.parse(await backend.completeLink(JSON.stringify(payload)));
-      if (!result?.ok) message = sport || payload?.code
-        ? "Connexion annulée ou expirée. Réessaie ou utilise ton e-mail."
-        : "Ce lien est invalide ou expiré. Demande un nouveau lien.";
+      if (!result?.ok) message = "Connexion annulée ou expirée. Réessaie.";
     }
     const auth = currentClient().auth;
     const user = await verifiedUser(auth);
@@ -332,10 +227,9 @@ export async function requireAccount() {
         ? sportProviders[sport.provider] + " est associé à ton compte."
         : "Association non effectuée. Vérifie que le service n’est pas déjà lié à un autre compte.";
     }
-    // Session changes also arrive from the tab that opened the email.
     auth.onAuthStateChange((event, session) => {
       if (event === "INITIAL_SESSION") return;
-      if (uid && (event === "SIGNED_OUT" || session?.user?.id !== uid || session?.user?.is_anonymous)) lock();
+      if (uid && (event === "SIGNED_OUT" || session?.user?.id !== uid || !member(session?.user))) lock();
       else if (!uid && event === "SIGNED_IN" && member(session?.user)) location.reload();
     });
     if (uid) {
@@ -349,16 +243,15 @@ export async function requireAccount() {
       root.replaceChildren();
       return true;
     }
-    showForm(root, message);
+    showProviders(root, message);
   } catch {
     const status = root.querySelector("[role=status]");
     status.textContent = "Connexion indisponible. Vérifie ton réseau puis réessaie.";
-    const retry = root.querySelector('[type="submit"]');
-    retry.type = "button";
+    const retry = document.createElement("button");
+    retry.className = "hm-primary";
     retry.textContent = "Réessayer";
-    retry.disabled = false;
     retry.onclick = () => location.reload();
-    root.querySelector("form").onsubmit = (e) => e.preventDefault();
+    root.querySelector(".entry-sports").replaceChildren(retry);
   }
   return false;
 }

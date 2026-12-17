@@ -8,10 +8,10 @@ import { identity } from "../../supabase/functions/strava-identity/service.js";
 const origin = "https://game.example";
 const providers = ["custom:strava", "custom:coros"];
 
-test("the two sports logins do not submit the email form or request activity scopes", async () => {
+test("both logo buttons start OAuth without requesting activity scopes", async () => {
   const page = accessMarkup();
   for (const name of ["Strava", "COROS"]) {
-    assert.match(page, new RegExp('type="button"[^>]+aria-label="' + name + ' Connect"'));
+    assert.match(page, new RegExp(`<button type="button" disabled data-sport="custom:${name.toLowerCase()}" aria-label="${name}">\\s*<img [^>]+alt="">\\s*</button>`));
   }
   for (const provider of providers) {
     const url = SUPABASE_URL + "/auth/v1/authorize?provider=" + encodeURIComponent(provider);

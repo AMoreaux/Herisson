@@ -4,7 +4,7 @@ import { LoginRequired, verifier } from "./session.mjs";
 import { races } from "./races.mjs";
 
 const header = "Bearer test." + Buffer.from(JSON.stringify({ exp: 20 })).toString("base64url") + ".signature";
-const user = { id: "user", email_confirmed_at: "2026-12-01" };
+const user = { id: "user", identities: [{ user_id: "user", provider: "custom:strava", id: "42" }] };
 test("race actions always need a verified account, including reads", async (t) => {
   const store = races(":memory:");
   t.after(() => store.close());
@@ -18,7 +18,7 @@ test("the API refuses missing, invalid, unconfirmed and anonymous sessions", asy
   );
   for (const input of [undefined, "", "Bearer invalid", header])
     await assert.rejects(reject(input), LoginRequired);
-  for (const invalid of [{}, { id: "existing" }, { ...user, is_anonymous: true }]) {
+  for (const invalid of [{}, { id: "existing" }, { id: "user", email_confirmed_at: "2026-12-01" }, { ...user, is_anonymous: true }]) {
     const verify = verifier(
       async () => Response.json(invalid),
       () => 0,

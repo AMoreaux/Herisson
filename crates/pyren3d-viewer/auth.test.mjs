@@ -23,55 +23,27 @@ test("an HTTP error keeps its status and code", () => {
   });
 });
 
-test("requestOtp passes the options through unchanged", async () => {
-  let seen = null;
-  useClientForTests({
-    auth: {
-      signInWithOtp: async (args) => {
-        seen = args;
-        return { error: null };
-      },
-    },
-  });
-  const options = {
-    email: "a@exemple.fr",
-    options: { shouldCreateUser: true, emailRedirectTo: "http://localhost:8080/" },
-  };
-  const reply = JSON.parse(await backend.requestOtp(JSON.stringify(options)));
-  assert.equal(reply.ok, true);
-  assert.deepEqual(seen, options);
-  assert.equal(seen.options.shouldCreateUser, true);
-});
-
-test("a refused request comes back as a failure object, never a throw", async () => {
-  useClientForTests({
-    auth: {
-      signInWithOtp: async () => ({
-        error: { status: 422, code: "otp_disabled", message: "Signups not allowed for otp" },
-      }),
-    },
-  });
-  const reply = JSON.parse(await backend.requestOtp('{"email":"x@y.fr"}'));
-  assert.equal(reply.ok, false);
-  assert.equal(reply.code, "otp_disabled");
-});
-
-test("verifyOtp is used for token_hash links, setSession for fragments", async () => {
+test("the bridge rejects legacy email payloads and never creates an email session", async () => {
+  assert.equal(backend.requestOtp, undefined);
   const calls = [];
-  const session = { user: { id: "u1", email: "a@exemple.fr" }, expires_at: 1 };
-  useClientForTests({
-    auth: {
-      verifyOtp: async (a) => (calls.push(["verify", a]), { data: { session }, error: null }),
-      setSession: async (a) => (calls.push(["set", a]), { data: { session }, error: null }),
-    },
-  });
-  const one = JSON.parse(await backend.completeLink('{"token_hash":"h","type":"email"}'));
-  assert.deepEqual(one.data, { uid: "u1", email: "a@exemple.fr", expires_at: 1 });
-  await backend.completeLink('{"access_token":"a","refresh_token":"r"}');
-  assert.deepEqual(calls, [
-    ["verify", { token_hash: "h", type: "email" }],
-    ["set", { access_token: "a", refresh_token: "r" }],
-  ]);
+  useClientForTests({ auth: {
+    verifyOtp: () => calls.push("email"),
+    setSession: () => calls.push("session"),
+    exchangeCodeForSession: () => calls.push("pkce"),
+  } });
+  for (const payload of [{ token_hash: "h", type: "email" }, { access_token: "a", refresh_token: "r" }]) {
+    assert.equal(JSON.parse(await backend.completeLink(JSON.stringify(payload))).ok, false);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("a rejected OAuth code returns a failure without a session", async () => {
+  useClientForTests({ auth: {
+    exchangeCodeForSession: async () => ({ error: { status: 400, code: "invalid_grant" } }),
+  } });
+  const result = JSON.parse(await backend.completeLink('{"code":"expired"}'));
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid_grant");
 });
 
 test("sign-out removes the stored session even when the API fails", async () => {

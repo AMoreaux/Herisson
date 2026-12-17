@@ -108,32 +108,13 @@ export const backend = {
     });
   },
 
-  /** `signInWithOtp({ email, options: { shouldCreateUser, emailRedirectTo } })`. */
-  async requestOtp(optionsJson) {
-    try {
-      const { error } = await client.auth.signInWithOtp(JSON.parse(optionsJson));
-      return error ? fail(error) : ok(true);
-    } catch (error) {
-      return fail(error);
-    }
-  },
-
-  /** PKCE code, email token hash or legacy email session fragment. */
+  /** Exchange the OAuth authorization code using the locally stored PKCE verifier. */
   async completeLink(payloadJson) {
     try {
-      const payload = JSON.parse(payloadJson);
-      if (payload.code) {
-        const { data, error } = await client.auth.exchangeCodeForSession(payload.code);
-        return error ? fail(error) : ok(sessionInfo(data.session));
-      }
-      const { data, error } = payload.token_hash
-        ? await client.auth.verifyOtp({ token_hash: payload.token_hash, type: payload.type })
-        : await client.auth.setSession({
-            access_token: payload.access_token,
-            refresh_token: payload.refresh_token,
-          });
-      if (error) return fail(error);
-      return ok(sessionInfo(data.session));
+      const { code } = JSON.parse(payloadJson);
+      if (!code) return fail("Missing authorization code");
+      const { data, error } = await client.auth.exchangeCodeForSession(code);
+      return error ? fail(error) : ok(sessionInfo(data.session));
     } catch (error) {
       return fail(error);
     }

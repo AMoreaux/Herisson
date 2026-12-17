@@ -51,11 +51,10 @@ pub mod waterways;
 pub mod weather;
 
 pub use account::{
-    can_modify, classify_otp_failure, last_write_wins, parse_timestamp_ms, plan_sign_out,
-    pull_decision, read_link_return, redirect_url, removed_on_server, resend_label, restore_view,
-    should_offer_sync, validate_email, AuthFailure, LinkReturn, OtpOutcome, OtpRequest, PullAction,
-    SavedCard, SavedView, SignOutPlan, Winner, AUTH_EMAIL_KEY, LAST_SYNC_KEY, RESEND_SECONDS,
-    SYNC_LATER_KEY, SYNC_LATER_MS, VIEW_KEY, VIEW_TTL_MS,
+    can_modify, last_write_wins, parse_timestamp_ms, plan_sign_out, pull_decision,
+    removed_on_server, restore_view, should_offer_sync, AuthFailure, PullAction, SavedCard,
+    SavedView, SignOutPlan, Winner, LAST_SYNC_KEY, SYNC_LATER_KEY, SYNC_LATER_MS, VIEW_KEY,
+    VIEW_TTL_MS,
 };
 pub use account_ui::{
     account_row_markup, ago, dialog_markup, foot_markup, import_counts, initials,

@@ -1,26 +1,16 @@
-//! The account in the page (US-13): session, sign-in window, sign-out,
-//! the account row and sync offer in the panel, the « l'espace en ligne ne
-//! répond pas » banner, and the screenshot hooks.
-//!
-//! Like `tracks`, this module never touches the app state. It keeps its own
-//! state, paints `#auth-dialog` and `#service-banner` itself, hands the
-//! panel the markup of its top block (`panel`), and exchanges three small
-//! things with the frame loop: a dirty flag, the view to save while the mail
-//! is on its way (`publish_view`) and the view to restore after it
-//! (`take_restore`). The magic-link logic and the wording are in
-//! `pyren3d_terrain` (`account.rs`, `account_ui.rs`) and are unit-tested.
+//! Account session, sign-out and sync for the viewer. The entry page handles
+//! sports sign-in and verifies the user before the viewer starts.
 
 use std::cell::RefCell;
 
 use pyren3d_terrain::{
-    account_row_markup, ago, classify_otp_failure, dialog_markup, read_link_return, restore_view,
-    service_banner_markup, should_offer_sync, sync_error_markup, sync_offer_markup, validate_email,
-    AccountLine, AccountPanel, AuthFailure, DialogView, LinkReturn, OtpOutcome, OtpRequest,
-    SavedView, SyncStatus, AUTH_EMAIL_KEY, LAST_SYNC_KEY, RESEND_SECONDS, SYNC_LATER_KEY, VIEW_KEY,
+    account_row_markup, ago, dialog_markup, restore_view, service_banner_markup, should_offer_sync,
+    sync_error_markup, sync_offer_markup, AccountLine, AccountPanel, AuthFailure, DialogView,
+    SavedView, SyncStatus, LAST_SYNC_KEY, SYNC_LATER_KEY, VIEW_KEY,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::{Element, Event, HtmlElement, HtmlInputElement, KeyboardEvent, MouseEvent};
+use web_sys::{Element, Event, HtmlElement, KeyboardEvent, MouseEvent};
 
 use crate::backend::{self, SessionInfo};
 use crate::sync;
@@ -30,27 +20,6 @@ use crate::tracks::{toast_error, toast_ok};
 enum Auth {
     SignedOut,
     SignedIn(SessionInfo),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-enum Dialog {
-    Form {
-        email: String,
-        error: Option<String>,
-        sending: bool,
-    },
-    Sent {
-        email: String,
-        until_ms: f64,
-    },
-    Expired,
-    Invalid,
-    RateLimited {
-        until_ms: Option<f64>,
-    },
-    Pause,
-    Failed,
-    ConfirmSignOut,
 }
 
 /// Screenshot-only fake account (`window.pyren3dDebugAuth`). Never a session.
@@ -66,7 +35,7 @@ struct Debug {
 struct State {
     auth: Option<Auth>,
     athlete_only: bool,
-    dialog: Option<Dialog>,
+    confirm_signout: bool,
     service_down: bool,
     menu_open: bool,
     syncing: Option<(usize, usize)>,
@@ -74,7 +43,7 @@ struct State {
     dirty: bool,
     debug: Option<Debug>,
     restore: Option<SavedView>,
-    view: Option<SavedView>,
+    reconnecting: bool,
     backend_ready: bool,
     local_imports: usize,
     prev_focus: Option<Element>,
@@ -309,7 +278,7 @@ pub fn panel_click(action: &str, button: &Element) -> bool {
         }
         "acct-signout" => {
             st(|s| s.menu_open = false);
-            open_dialog(Dialog::ConfirmSignOut);
+            confirm_signout();
             mark_dirty();
         }
         "acct-later" => {
@@ -346,62 +315,61 @@ fn start_sync(only_failed: bool) {
 }
 
 // ---------------------------------------------------------------------------
-// View saved while the mail is on its way
+// Re-enter through the same provider screen as a fresh visit. In the 3D
+// viewer, capture the camera once on the next frame before leaving.
 
-/// The frame loop publishes the view while the window is open, so that the
-/// click on « Recevoir le lien » can save it.
+fn open_signin() {
+    if st(|s| s.athlete_only) {
+        reload();
+    } else {
+        st(|s| s.reconnecting = true);
+    }
+}
+
+fn reload() {
+    if let Some(window) = window() {
+        let _ = window.location().reload();
+    }
+}
+
 pub fn wants_view() -> bool {
-    st(|s| s.dialog.is_some())
+    st(|s| s.reconnecting)
 }
 
 pub fn publish_view(view: SavedView) {
-    st(|s| s.view = Some(view));
+    st(|s| s.reconnecting = false);
+    if let Some(storage) = window().and_then(|w| w.session_storage().ok().flatten()) {
+        let _ = storage.set_item(VIEW_KEY, &view.to_json());
+    }
+    reload();
 }
 
-/// The view saved by the request this link answers, once.
 pub fn take_restore() -> Option<SavedView> {
     st(|s| s.restore.take())
 }
 
-fn save_view() {
-    let Some(mut view) = st(|s| s.view.clone()) else {
-        return;
-    };
-    view.saved_at_ms = now();
-    storage_set(VIEW_KEY, &view.to_json());
-}
-
 fn read_saved_view() -> Option<SavedView> {
-    let json = storage_get(VIEW_KEY)?;
-    storage_remove(VIEW_KEY);
+    let storage = window()?.session_storage().ok().flatten()?;
+    let json = storage.get_item(VIEW_KEY).ok().flatten()?;
+    let _ = storage.remove_item(VIEW_KEY);
     restore_view(&json, now())
 }
 
-// ---------------------------------------------------------------------------
-// Sign-in window
+// Sign-out confirmation
 
-fn open_signin() {
-    let email = storage_get(AUTH_EMAIL_KEY).unwrap_or_default();
-    open_dialog(Dialog::Form {
-        email,
-        error: None,
-        sending: false,
-    });
-}
-
-fn open_dialog(dialog: Dialog) {
-    let first = st(|s| s.dialog.is_none());
+fn confirm_signout() {
+    let first = st(|s| !s.confirm_signout);
     if first {
         let active = document().and_then(|d| d.active_element());
         st(|s| s.prev_focus = active);
     }
-    st(|s| s.dialog = Some(dialog));
+    st(|s| s.confirm_signout = true);
     paint_dialog();
 }
 
 fn close_dialog() {
     let prev = st(|s| {
-        s.dialog = None;
+        s.confirm_signout = false;
         s.prev_focus.take()
     });
     paint_dialog();
@@ -410,164 +378,26 @@ fn close_dialog() {
     }
 }
 
-fn dialog_view(dialog: &Dialog) -> DialogView {
-    let at = now();
-    let secs = |until: f64| ((until - at) / 1000.0).ceil().max(0.0) as u32;
-    match dialog {
-        Dialog::Form {
-            email,
-            error,
-            sending,
-        } => DialogView::Form {
-            email: email.clone(),
-            error: error.clone(),
-            sending: *sending,
-        },
-        Dialog::Sent { email, until_ms } => DialogView::Sent {
-            email: email.clone(),
-            resend_in_s: secs(*until_ms),
-        },
-        Dialog::Expired => DialogView::Expired,
-        Dialog::Invalid => DialogView::Invalid,
-        Dialog::RateLimited { until_ms } => DialogView::RateLimited {
-            wait_s: until_ms.map(secs),
-        },
-        Dialog::Pause => DialogView::Pause,
-        Dialog::Failed => DialogView::Failed,
-        Dialog::ConfirmSignOut => DialogView::ConfirmSignOut {
-            local_imports: st(|s| s.local_imports),
-        },
-    }
-}
-
 fn paint_dialog() {
     let Some(host) = element("auth-dialog") else {
         return;
     };
-    let dialog = st(|s| s.dialog.clone());
-    let Some(dialog) = dialog else {
+    if !st(|s| s.confirm_signout) {
         let _ = host.set_attribute("hidden", "");
         host.set_inner_html("");
         return;
-    };
-    host.set_inner_html(&dialog_markup(&dialog_view(&dialog)));
+    }
+    host.set_inner_html(&dialog_markup(&DialogView::ConfirmSignOut {
+        local_imports: st(|s| s.local_imports),
+    }));
     let _ = host.remove_attribute("hidden");
-    let focus = if matches!(dialog, Dialog::Form { .. }) {
-        host.query_selector("#ad-email")
-    } else {
-        host.query_selector(".ad-primary:not([disabled]), .ad-secondary:not([disabled]), .ad-card")
-    };
+    let focus = host.query_selector(".ad-secondary");
     if let Some(html) = focus
         .ok()
         .flatten()
         .and_then(|el| el.dyn_into::<HtmlElement>().ok())
     {
         let _ = html.focus();
-        if let Some(input) = html.dyn_ref::<HtmlInputElement>() {
-            let end = input.value().len() as u32;
-            let _ = input.set_selection_range(end, end);
-        }
-    }
-}
-
-/// Once a second: the countdown of « Renvoyer » and « Réessayer dans … ».
-fn tick_countdown() {
-    let dialog = st(|s| s.dialog.clone());
-    match dialog {
-        Some(Dialog::Sent { email, until_ms }) => {
-            let view = dialog_view(&Dialog::Sent { email, until_ms });
-            if let (DialogView::Sent { resend_in_s, .. }, Some(button)) =
-                (view, element("ad-resend"))
-            {
-                button.set_text_content(Some(&pyren3d_terrain::resend_label(resend_in_s)));
-                if resend_in_s == 0 {
-                    let _ = button.remove_attribute("disabled");
-                }
-            }
-        }
-        Some(Dialog::RateLimited {
-            until_ms: Some(until),
-        }) => {
-            if until - now() <= 0.0 {
-                paint_dialog();
-            } else if let Some(text) = element("ad-wait-text") {
-                let s = ((until - now()) / 1000.0).ceil() as u32;
-                text.set_text_content(Some(&format!(
-                    "Un nouveau lien pourra être demandé dans {s}\u{a0}s. Pensez à vérifier le dossier des indésirables."
-                )));
-                if let Some(button) = element("ad-retry") {
-                    button.set_text_content(Some(&format!("Réessayer dans {s}\u{a0}s")));
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
-fn submit(raw: String) {
-    let email = match validate_email(&raw) {
-        Ok(email) => email,
-        Err(message) => {
-            open_dialog(Dialog::Form {
-                email: raw,
-                error: Some(message.to_string()),
-                sending: false,
-            });
-            return;
-        }
-    };
-    save_view();
-    storage_set(AUTH_EMAIL_KEY, &email);
-    // The button reads « Envoi… » and stays disabled until the answer.
-    open_dialog(Dialog::Form {
-        email: email.clone(),
-        error: None,
-        sending: true,
-    });
-    wasm_bindgen_futures::spawn_local(async move {
-        let outcome = request_link(&email).await;
-        // The window may have been closed while the request was in flight.
-        if st(|s| s.dialog.is_none()) {
-            return;
-        }
-        let dialog = match outcome {
-            OtpOutcome::Sent => Dialog::Sent {
-                email,
-                until_ms: now() + f64::from(RESEND_SECONDS) * 1000.0,
-            },
-            OtpOutcome::WaitSeconds(s) => Dialog::RateLimited {
-                until_ms: Some(now() + f64::from(s) * 1000.0),
-            },
-            OtpOutcome::HourlyLimit => Dialog::RateLimited { until_ms: None },
-            OtpOutcome::Unreachable => Dialog::Pause,
-            OtpOutcome::Failed => Dialog::Failed,
-        };
-        open_dialog(dialog);
-    });
-}
-
-async fn request_link(email: &str) -> OtpOutcome {
-    // Screenshot hook: no network.
-    if st(|s| s.debug.is_some()) {
-        return OtpOutcome::Sent;
-    }
-    if let Err(failure) = ensure_backend().await {
-        report_failure(&failure);
-        return OtpOutcome::Unreachable;
-    }
-    let origin = window()
-        .and_then(|w| w.location().origin().ok())
-        .unwrap_or_default();
-    let request = OtpRequest::new(email, &origin);
-    match backend::request_otp(&request.to_json()).await {
-        Ok(()) => OtpOutcome::Sent,
-        Err(failure) => {
-            let outcome = classify_otp_failure(&failure);
-            if outcome == OtpOutcome::Unreachable {
-                report_failure(&failure);
-            }
-            outcome
-        }
     }
 }
 
@@ -590,14 +420,7 @@ fn wire_dialog(document: &web_sys::Document) {
             return;
         };
         match button.get_attribute("data-action").as_deref() {
-            Some("auth-close") => close_dialog(),
-            Some("auth-resend") => {
-                if let Some(Dialog::Sent { email, .. }) = st(|s| s.dialog.clone()) {
-                    submit(email);
-                }
-            }
-            Some("auth-change") | Some("auth-new") => open_signin(),
-            Some("auth-signout-cancel") => close_dialog(),
+            Some("auth-close" | "auth-signout-cancel") => close_dialog(),
             Some("auth-signout-confirm") => {
                 close_dialog();
                 sign_out();
@@ -605,21 +428,10 @@ fn wire_dialog(document: &web_sys::Document) {
             _ => {}
         }
     });
-    listen(&host, "submit", |event: Event| {
-        event.prevent_default();
-        event.stop_propagation();
-        let value = element("ad-email")
-            .and_then(|el| el.dyn_into::<HtmlInputElement>().ok())
-            .map(|input| input.value())
-            .unwrap_or_default();
-        submit(value);
-    });
-    // While the window is open, the camera keys must not fly the camera
-    // behind it. Capture phase on `window`, before the viewer's handler;
-    // typing and Enter still reach the field (those are default actions).
+    // Keep the camera still while the confirmation is open.
     if let Some(window) = window() {
         let handler = Closure::<dyn FnMut(KeyboardEvent)>::new(|event: KeyboardEvent| {
-            if st(|s| s.dialog.is_none()) {
+            if !st(|s| s.confirm_signout) {
                 return;
             }
             event.stop_propagation();
@@ -716,8 +528,7 @@ fn retry_service() {
 // ---------------------------------------------------------------------------
 // Session
 
-/// Loads supabase-js once and listens to auth changes (including from
-/// another tab: the link opened there signs this one in too).
+/// Listen for session changes, including in other tabs.
 async fn ensure_backend() -> Result<(), AuthFailure> {
     if st(|s| s.backend_ready) {
         return Ok(());
@@ -738,7 +549,7 @@ async fn ensure_backend() -> Result<(), AuthFailure> {
         match (event, session) {
             ("SIGNED_IN", Some(session)) => {
                 if st(|s| s.auth != Some(Auth::SignedIn(session.clone()))) {
-                    wasm_bindgen_futures::spawn_local(signed_in_now(session, false));
+                    wasm_bindgen_futures::spawn_local(signed_in_now(session));
                 }
             }
             ("SIGNED_OUT", _) if st(|s| matches!(s.auth, Some(Auth::SignedIn(_)))) => {
@@ -765,28 +576,23 @@ fn stored_session() -> Option<SessionInfo> {
             let user = value.get("user")?;
             return Some(SessionInfo {
                 uid: user.get("id")?.as_str()?.to_string(),
-                email: user.get("email")?.as_str()?.to_string(),
+                email: user
+                    .get("email")
+                    .and_then(|e| e.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
             });
         }
     }
     None
 }
 
-async fn signed_in_now(session: SessionInfo, from_link: bool) {
+async fn signed_in_now(session: SessionInfo) {
     st(|s| {
         s.auth = Some(Auth::SignedIn(session));
-        if !matches!(s.dialog, Some(Dialog::ConfirmSignOut)) {
-            s.dialog = None;
-        }
         s.dirty = true;
     });
     paint_dialog();
-    if from_link {
-        let view = read_saved_view();
-        let detail = if view.is_some() { "vue restaurée" } else { "" };
-        st(|s| s.restore = view);
-        toast_ok("Connecté", detail, None);
-    }
     resume().await;
 }
 
@@ -824,7 +630,7 @@ async fn reconnect() {
         return;
     }
     match backend::session().await {
-        Ok(Some(session)) => signed_in_now(session, false).await,
+        Ok(Some(session)) => signed_in_now(session).await,
         Ok(None) => st(|s| {
             s.auth = Some(Auth::SignedOut);
             s.dirty = true;
@@ -875,15 +681,8 @@ pub async fn boot_athlete() {
     crate::profil::frame(None, serde_json::Value::Null, "");
 }
 
-/// Page load: finish a returning link, restore the session, pull.
+/// Restore the session already verified by the entry page.
 pub async fn boot() {
-    let (search, hash) = window()
-        .map(|w| {
-            let l = w.location();
-            (l.search().unwrap_or_default(), l.hash().unwrap_or_default())
-        })
-        .unwrap_or_default();
-    let link = read_link_return(&search, &hash);
     let stored = stored_session();
     st(|s| {
         s.auth = Some(match &stored {
@@ -900,103 +699,24 @@ pub async fn boot() {
         crate::profil::frame(None, serde_json::Value::Null, "");
     }
     if let Err(failure) = ensure_backend().await {
-        if link != LinkReturn::None {
-            open_dialog(Dialog::Pause);
-        }
-        if stored.is_some() || link != LinkReturn::None {
+        if stored.is_some() {
             report_failure(&failure);
         }
         return;
     }
-    match link {
-        LinkReturn::None => match backend::session().await {
-            Ok(Some(session)) => signed_in_now(session, false).await,
-            Ok(None) => {
-                st(|s| {
-                    s.auth = Some(Auth::SignedOut);
-                    s.dirty = true;
-                });
+    match backend::session().await {
+        Ok(Some(session)) => {
+            if !st(|s| s.athlete_only) {
+                let view = read_saved_view();
+                st(|s| s.restore = view);
             }
-            Err(failure) => {
-                report_failure(&failure);
-            }
-        },
-        LinkReturn::Expired => {
-            clean_address();
-            open_dialog(Dialog::Expired);
+            signed_in_now(session).await;
         }
-        LinkReturn::Invalid => {
-            clean_address();
-            open_dialog(Dialog::Invalid);
-        }
-        LinkReturn::TokenHash { token_hash, kind } => {
-            let payload = serde_json::json!({ "token_hash": token_hash, "type": kind });
-            complete_link(payload).await;
-        }
-        LinkReturn::Session {
-            access_token,
-            refresh_token,
-        } => {
-            let payload =
-                serde_json::json!({ "access_token": access_token, "refresh_token": refresh_token });
-            complete_link(payload).await;
-        }
-    }
-}
-
-async fn complete_link(payload: serde_json::Value) {
-    let result = backend::complete_link(&payload.to_string()).await;
-    clean_address();
-    match result {
-        Ok(Some(session)) => signed_in_now(session, true).await,
-        Ok(None) => open_dialog(Dialog::Expired),
-        Err(failure) if failure.network => {
-            report_failure(&failure);
-            open_dialog(Dialog::Pause);
-        }
-        // Used, expired or altered: the same screen.
-        Err(_) => open_dialog(Dialog::Expired),
-    }
-}
-
-/// Removes the link's parameters from the address bar, keeps the rest
-/// (`#cam=…` in particular).
-fn clean_address() {
-    let Some(window) = window() else {
-        return;
-    };
-    let location = window.location();
-    let pathname = location.pathname().unwrap_or_else(|_| "/".into());
-    let search = location.search().unwrap_or_default();
-    let hash = location.hash().unwrap_or_default();
-    let kept: Vec<&str> = search
-        .trim_start_matches('?')
-        .split('&')
-        .filter(|pair| {
-            let key = pair.split('=').next().unwrap_or("");
-            !pair.is_empty()
-                && !matches!(
-                    key,
-                    "token_hash" | "type" | "error" | "error_code" | "error_description"
-                )
-        })
-        .collect();
-    let search = if kept.is_empty() {
-        String::new()
-    } else {
-        format!("?{}", kept.join("&"))
-    };
-    let hash = if hash.starts_with("#cam=") {
-        hash
-    } else {
-        String::new()
-    };
-    if let Ok(history) = window.history() {
-        let _ = history.replace_state_with_url(
-            &JsValue::NULL,
-            "",
-            Some(&format!("{pathname}{search}{hash}")),
-        );
+        Ok(None) => st(|s| {
+            s.auth = Some(Auth::SignedOut);
+            s.dirty = true;
+        }),
+        Err(failure) => report_failure(&failure),
     }
 }
 
@@ -1040,7 +760,6 @@ pub fn wire(document: &web_sys::Document) {
         });
         listen(window.as_ref(), "offline", |_: Event| mark_dirty());
         let tick = Closure::<dyn FnMut()>::new(|| {
-            tick_countdown();
             if st(|s| s.athlete_only) {
                 crate::profil::frame(None, serde_json::Value::Null, "");
             }
@@ -1064,7 +783,7 @@ pub fn wire(document: &web_sys::Document) {
     paint_banner();
 }
 
-/// `window.pyren3dOpenAuth()` opens the sign-in window;
+/// `window.pyren3dOpenAuth()` returns to the sign-in screen;
 /// `window.pyren3dAuthState()` returns the state as JSON;
 /// `window.pyren3dDebugAuth({...})` fakes an account **for screenshots**
 /// (see the README). Nothing here reaches the network or `localStorage`.
@@ -1072,7 +791,7 @@ fn expose_hooks(window: &web_sys::Window) {
     let open = Closure::<dyn FnMut()>::new(open_signin);
     let _ = js_sys::Reflect::set(window, &"pyren3dOpenAuth".into(), open.as_ref());
     open.forget();
-    let logout = Closure::<dyn FnMut()>::new(|| open_dialog(Dialog::ConfirmSignOut));
+    let logout = Closure::<dyn FnMut()>::new(confirm_signout);
     let _ = js_sys::Reflect::set(window, &"pyren3dConfirmLogout".into(), logout.as_ref());
     logout.forget();
     let state = Closure::<dyn FnMut() -> String>::new(state_json);
@@ -1095,22 +814,17 @@ fn expose_hooks(window: &web_sys::Window) {
 
 fn state_json() -> String {
     let at = now();
+    let saved = window()
+        .and_then(|w| w.session_storage().ok().flatten())
+        .and_then(|s| s.get_item(VIEW_KEY).ok().flatten())
+        .is_some();
     st(|s| {
         let auth = match &s.auth {
             Some(Auth::SignedIn(_)) => "signed_in",
             Some(Auth::SignedOut) => "signed_out",
             None => "checking",
         };
-        let dialog = s.dialog.as_ref().map(|d| match d {
-            Dialog::Form { .. } => "form",
-            Dialog::Sent { .. } => "sent",
-            Dialog::Expired => "expired",
-            Dialog::Invalid => "invalid",
-            Dialog::RateLimited { .. } => "rate_limited",
-            Dialog::Pause => "pause",
-            Dialog::Failed => "failed",
-            Dialog::ConfirmSignOut => "confirm_sign_out",
-        });
+        let dialog = s.confirm_signout.then_some("confirm_sign_out");
         let email = match (&s.debug, &s.auth) {
             (Some(d), _) => Some(d.email.clone()),
             (None, Some(Auth::SignedIn(session))) => Some(session.email.clone()),
@@ -1127,7 +841,7 @@ fn state_json() -> String {
             "syncing": s.syncing.map(|(done, total)| serde_json::json!({"done": done, "total": total})),
             "lastSyncAgoS": s.last_sync_ms.map(|t| ((at - t) / 1000.0).round()),
             "localImports": s.local_imports,
-            "viewSaved": storage_get(VIEW_KEY).is_some(),
+            "viewSaved": saved,
         })
         .to_string()
     })
@@ -1137,13 +851,12 @@ fn state_json() -> String {
 /// `email` (default `antoine.moreaux@exemple.fr`), `sync` (`synced`, `local`,
 /// `pending`, `error`, `mixed`: the badges of every row), `agoS` (« il y a »,
 /// default 60), `offer` (`{tracks}`: shows the sync offer),
-/// `serviceDown` (the banner), `dialog` (`form`, `sent`, `expired`,
-/// `invalid`, `rate`, `hour`, `pause`, `failed`, `confirm`).
+/// `serviceDown` (the banner), `dialog` (`confirm`).
 fn debug_auth(options: JsValue) {
     if options.is_null() || options.is_undefined() {
         st(|s| {
             s.debug = None;
-            s.dialog = None;
+            s.confirm_signout = false;
             s.service_down = false;
             s.dirty = true;
         });
@@ -1176,27 +889,8 @@ fn debug_auth(options: JsValue) {
             .unwrap_or(false);
         s.dirty = true;
     });
-    let at = now();
-    match get("dialog").as_deref() {
-        Some("form") => open_dialog(Dialog::Form {
-            email: String::new(),
-            error: None,
-            sending: false,
-        }),
-        Some("sent") => open_dialog(Dialog::Sent {
-            email: get("email").unwrap_or_else(|| "antoine.moreaux@exemple.fr".into()),
-            until_ms: at + 42_000.0,
-        }),
-        Some("expired") => open_dialog(Dialog::Expired),
-        Some("invalid") => open_dialog(Dialog::Invalid),
-        Some("rate") => open_dialog(Dialog::RateLimited {
-            until_ms: Some(at + 42_000.0),
-        }),
-        Some("hour") => open_dialog(Dialog::RateLimited { until_ms: None }),
-        Some("pause") => open_dialog(Dialog::Pause),
-        Some("failed") => open_dialog(Dialog::Failed),
-        Some("confirm") => open_dialog(Dialog::ConfirmSignOut),
-        _ => {}
+    if get("dialog").as_deref() == Some("confirm") {
+        confirm_signout();
     }
     paint_banner();
 }

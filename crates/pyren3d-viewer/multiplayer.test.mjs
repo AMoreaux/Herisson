@@ -64,7 +64,7 @@ async function joined(role, session) {
 
 const account = {
   access_token: "jwt",
-  user: { id: "sub-1", email_confirmed_at: "2026-01-01", email: "antoine@exemple.fr", user_metadata: { first_name: "Antoine" } },
+  user: { id: "sub-1", identities: [{ user_id: "sub-1", provider: "custom:strava", id: "42" }], email: "antoine@exemple.fr", user_metadata: { first_name: "Antoine" } },
 };
 
 test("the channel is private, monde-maladeta, with the session's JWT", async () => {
@@ -104,7 +104,7 @@ test("only confirmed accounts can open a multiplayer channel", async () => {
   for (const [session, role] of [
     [null, "account"],
     [account, "visitor"],
-    [{ ...account, user: { ...account.user, email_confirmed_at: null } }, "account"],
+    [{ ...account, user: { ...account.user, identities: [], email_confirmed_at: "2026-01-01" } }, "account"],
     [{ ...account, user: { ...account.user, is_anonymous: true } }, "account"],
   ]) {
     const fake = fakeClient(session);

@@ -188,7 +188,7 @@ struct App {
     tile_changes: Vec<TileChange>,
     /// Counters of the incremental re-drape, for the debug hook (US-23).
     redrape: RedrapeCounters,
-    /// Card of the view restored after a magic link, waiting for its item.
+    /// Card of the view restored after sign-in, waiting for its item.
     restore: Option<app_account::PendingRestore>,
     /// Map gestures, inertia, compass (US-16).
     map: MapState,
@@ -420,7 +420,7 @@ async fn boot() -> Result<(), String> {
         trails::load();
         refuges::load();
     }
-    // Session, returning magic link, pull of the account's data.
+    // Restore the verified session and pull the account's data.
     wasm_bindgen_futures::spawn_local(account::boot());
     Ok(())
 }
