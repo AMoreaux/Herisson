@@ -8,6 +8,9 @@ const duration = seconds => {
   return Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + String(minutes % 60).padStart(2, "0") : "");
 };
 
+// Match the solo finish clock. Battery shortages still round up for packing.
+const elapsed = seconds => seconds < 60 ? "moins de 1 min" : duration(Math.round(seconds / 60) * 60);
+
 const overlap = (a, b, start, end) => Math.max(0, Math.min(b, end) - Math.max(a, start));
 
 // Keep draft requests separate from registration, live updates and their retry loop.
@@ -74,6 +77,7 @@ export function soloPreview(projection, settings, layers, pace, water) {
   const p = projection?.preparation;
   return {
     ...p, night: projection?.arrived ? p?.night : null, pace, water,
+    solo: !!settings, unlitS: projection?.arrived ? p?.unlitS : null,
     lighting: !!settings, lamp: !!settings?.light, light: settings?.light,
     steep: settings && p?.steep, shell: layers.some(v => v.impermeable),
     windproof: layers.some(v => v.coupe_vent),
@@ -82,21 +86,26 @@ export function soloPreview(projection, settings, layers, pace, water) {
 }
 
 // Compare the full stock with the whole night, including missing on markers.
-export function lightMargin({ light, night, dayLit = 0 }) {
+const lightDemand = ({ night, dayLit = 0, swapNightS = 0 }) => night + dayLit - swapNightS;
+
+export function lightMargin(preview) {
+  const { light, night } = preview;
   if (!light || night == null) return null;
-  return light.hours[light.mode] * 3600 * (1 + light.spares) - night - dayLit;
+  return light.hours[light.mode] * 3600 * (1 + light.spares) - lightDemand(preview);
 }
 
 export function advice(p) {
   const tips = [];
   if (p.lighting && p.night > 0 && !p.lamp)
     tips.push("Sans frontale, tu marcheras de nuit. Ajoute une frontale au sac.");
+  if (p.unlitS > 0)
+    tips.push("Prévois " + elapsed(p.unlitS) + " de marche sans éclairage.");
   if (p.lamp && p.unplanned > 0)
     tips.push("Programme l’allumage dans « Ma stratégie ». Il reste " + duration(p.unplanned) + " de nuit sans éclairage prévu.");
   if (p.light && p.night != null) {
     const { hours, mode, spares, auto } = p.light;
     const perSet = hours[mode] * 3600;
-    const need = p.night + (p.dayLit ?? 0);
+    const need = lightDemand(p);
     const missing = -lightMargin(p);
     if (p.dayLit) tips.push("L’allumage de jour consomme " + duration(p.dayLit) + " d’autonomie.");
     if (missing > 0) {
@@ -137,12 +146,12 @@ export function showPreview(node, preview) {
   if (preview.status === "incomplete") parts.push("Simulation interrompue avant l’arrivée.");
   if (preview.status === "error") parts.push(preview.error || "Prévision indisponible.");
   if (night == null && lighting && !preview.status) parts.push("Durée de nuit inconnue");
-  if (night > 0) parts.push("Nuit estimée à " + duration(night));
+  if (night > 0) parts.push("Nuit estimée à " + (seconds ? duration(night) : elapsed(night)));
   if (night === 0) parts.push("Trajet de jour estimé");
   if (light && (night || preview.dayLit)) {
     const hours = light.hours[light.mode] * (1 + light.spares);
     parts.push(hours + " h d’autonomie en mode " + lampModes[light.mode]);
-    if (seconds) {
+    if (seconds || (preview.solo && night != null && !preview.unlitS)) {
       const margin = lightMargin(preview);
       if (margin >= 0) parts.push(margin < 60 ? "Moins de 1 min de marge" :
         duration(Math.floor(margin / 60) * 60) + " de marge");
@@ -158,6 +167,12 @@ export function showPreview(node, preview) {
       list.append(row);
     }
     node.append(list);
+  }
+  if (preview.solo) {
+    const note = document.createElement("small");
+    note.textContent = "La simulation applique tes consignes automatiques, sans blessure ni intervention manuelle."
+      + (light?.spares && !light.auto ? " Le chrono suppose que tu ne changes pas les piles." : "");
+    node.append(note);
   }
   if (seconds) {
     const note = document.createElement("small");

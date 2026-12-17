@@ -1,4 +1,5 @@
 import { showPreview, soloPreview } from "./race-preparation.js";
+import { forecastRoadbook } from "./race-journal.js";
 import { routeWorker } from "./route-worker.js";
 import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
 import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
@@ -709,8 +710,11 @@ function planner(root, inventory, exit, featured, worker) {
     if (result.error) {
       road.innerHTML = note(esc(result.error), true);
       summary.textContent = "Projection indisponible";
+      find(".rc-stats > div:last-child strong").textContent = "Indisponible";
+      find(".rc-bounds").textContent = "";
       return;
     }
+    result.events = forecastRoadbook(result.events, result.preparation?.raceEvents);
     projection = result;
     updatePreparation();
     const { events, seconds, arrived, distance, energy, water, mean, zone, plan } = result;
@@ -772,6 +776,8 @@ function planner(root, inventory, exit, featured, worker) {
           `<small>${icon("watch")}${route.source === "profile" ? `Estim. ${step ? intensity : 65} %` : "Estim. marche"}</small><strong>${duration(step ? estimate.seconds ?? route.seconds : route.seconds)}</strong>`;
       return;
     }
+    find(".rc-stats > div:last-child").innerHTML = `<small>${icon("watch")}Simulation</small><strong>…</strong>`;
+    find(".rc-plan").textContent = "";
     find(".rc-bounds").textContent = "Simulation de l’effort…";
     showChrono(null);
     find(".rc-projection").textContent = "Calcul en cours…";
@@ -785,6 +791,7 @@ function planner(root, inventory, exit, featured, worker) {
             key: route.key,
             bag: inventory.bag,
             gear: inventory.gear,
+            incidents: soloSettings(incidents),
             personal: selectedAdjustments(),
             reserve,
             intensity,
@@ -1144,7 +1151,7 @@ function planner(root, inventory, exit, featured, worker) {
   root.onchange = (e) => {
     const el = e.target;
     if (incidents.contains(el)) {
-      updatePreparation();
+      if (hasProfile) forecast();
       find(".rc-summary b").textContent = fmt(totals(inventory).kg + extraKg(), 2) + " kg";
       return;
     }

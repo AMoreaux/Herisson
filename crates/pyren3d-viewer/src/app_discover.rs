@@ -100,13 +100,25 @@ fn route_estimator(
     profile: Option<pyren3d_terrain::physio::profile::Profile>,
     conditions: Option<(CellValues, Source)>,
 ) -> impl FnMut(&mut Route) + '_ {
+    let kit = profile
+        .as_ref()
+        .map(|_| (crate::sac::current(), crate::sac::materiel()));
+    route_estimator_with_kit(graph, profile, conditions, kit)
+}
+
+fn route_estimator_with_kit(
+    graph: &pyren3d_terrain::discover::Graph,
+    profile: Option<pyren3d_terrain::physio::profile::Profile>,
+    conditions: Option<(CellValues, Source)>,
+    kit: Option<(
+        pyren3d_terrain::physio::sac::Sac,
+        pyren3d_terrain::physio::materiel::MaterielSac,
+    )>,
+) -> impl FnMut(&mut Route) + '_ {
     use pyren3d_terrain::discover::routes::{estimate_all_with, race_estimator};
     let engine = profile
         .as_ref()
         .map(|p| Engine::new(p.athlete(Params::v1())));
-    let kit = profile
-        .as_ref()
-        .map(|_| (crate::sac::current(), crate::sac::materiel()));
     // The profile preview replaces the first estimate. Only a carbohydrate
     // plan uses its duration, so skip that pass for an empty food bag.
     let need_duration = kit.as_ref().is_none_or(|(bag, _)| bag.carbs_g() > 0.);
