@@ -1,5 +1,6 @@
 """Integrity checks and negative controls for the GitHub gate."""
 import unittest
+import equipment
 import mountain_weather
 import physiology
 import replays
@@ -11,6 +12,43 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_equipment_laboratory_controls(self):
+        obs = read("equipment_data.json")
+        old = read("equipment_lab_before.json")
+        # Artificial readings reproduce the experimental targets.
+        run = dict(old, shoes=[100, 101.11, 103.33], feet=[100, 103.96],
+                   load=[13.18, 13.49, 13.62, 13.69], pre=[100, 100],
+                   post=[102.5, 100], steep=[[100, x] for x in (97.45, 97.21, 98)],
+                   transition=[1.945, 1.775, 1.62, 1.465])
+        score = lambda r: equipment.laboratory(obs, old, r)[1]
+        self.assertFalse(score(run))
+        for key in ("shoes", "feet", "load", "post", "transition"):
+            self.assertTrue(score({**run, key: [1.] * len(run[key])}), key)
+        self.assertTrue(score(dict(run, pre=[105, 100])))
+        self.assertTrue(score(dict(run, steep=[[1, 1]] * 3)))
+        with self.assertRaises(ValueError):
+            score(dict(run, feet=[100, float("nan")]))
+        with self.assertRaises(ValueError):
+            score(dict(run, duration=0))
+
+    def test_equipment_replays_are_paired_and_blind(self):
+        data, endurance = read("races.json"), read("endurance.json")
+        old = read("equipment_before.json")
+        request = equipment.race_inputs(data, endurance)
+        self.assertEqual(set(request), {"courses", "days", "kits"})
+        self.assertEqual(len(request["kits"]), 36)
+        self.assertEqual(set(old), set(request["kits"]))
+        self.assertTrue(all(set(d) == {"start", "cells"} for d in request["days"].values()))
+        self.assertFalse(equipment.field(data, endurance, old, old)[1])
+        with self.assertRaises(ValueError):
+            equipment.field(data, endurance, old, {})
+        bad = read("equipment_before.json")
+        for key, profiles in bad.items():
+            if key.startswith("ws21/"):
+                for r in profiles:
+                    r["times"] = [2 * t for t in r["times"]]
+        self.assertEqual(len(equipment.field(data, endurance, old, bad)[1]), 1)
 
     def test_lab_protocols(self):
         cohorts = read("malaga.json")

@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import mean, median
 import subprocess
 
+import equipment
 import mountain_weather
 import physiology
 import replays
@@ -121,6 +122,9 @@ def main():
     runs, issues = replays.replay(HERE.parents[1], read("races.json"), read("races_before.json"),
                                   read("races_f83851f.json"), read("endurance.json"))
     text += "\n" + runs
+    failures.extend(issues)
+    gear, issues = equipment.replay(HERE.parents[1], read)
+    text += "\n" + gear
     failures.extend(issues)
     print(text)
     if os.getenv("GITHUB_STEP_SUMMARY"):
