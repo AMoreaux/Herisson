@@ -96,6 +96,17 @@ Désactiver **Allow public access** dans Realtime. La migration retire les deux
 politiques anonymes du canal `monde-maladeta`. Tester avec deux comptes confirmés
 et vérifier qu’une connexion sans session est refusée.
 
+### Pseudo et avatar de compétition
+
+La fiche Athlète enregistre le pseudo et l’identifiant d’avatar dans
+`user_metadata.pyrenees3d_bib` du compte Supabase Auth. Ces deux valeurs
+servent uniquement à l’affichage. Elles ne donnent aucun droit d’accès.
+La connexion vérifiée récupère le choix du compte. En son absence, elle
+reprend une identité locale existante pour le même compte. Un pseudo
+effacé volontairement reste vide, même en présence d’une ancienne copie.
+Le jeu relit les métadonnées à l’ouverture de la fiche et de la compétition.
+Le dossard conserve le choix fait à l’inscription.
+
 ## 9. Profil coureur (US-25) : table `profil_physio`, consentement santé
 
 Le profil physiologique (masse, VO2max, FC max, FC de repos, âge, seuil,
@@ -105,7 +116,7 @@ art. 9) : rien n’est envoyé sans consentement explicite.
 
 - À la création de la fiche **Athlète**, une case décochée sous l’identité
   demande l’accord pour enregistrer les données de santé dans le compte.
-  **Enregistrer ici** conserve la fiche sur l’appareil. L’utilisateur peut
+  Sans accord, **Enregistrer** conserve les mesures sur l’appareil. L’utilisateur peut
   cocher la case plus tard et enregistrer sans ressaisir ses mesures.
 - Après accord, le jeu écrit une ligne privée dans `public.profil_physio`.
   **Synchronisé avec ton compte** apparaît après confirmation de la ligne

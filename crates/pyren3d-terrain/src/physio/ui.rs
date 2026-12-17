@@ -686,7 +686,7 @@ fn storage_markup(v: &FormView<'_>) -> String {
         } => format!(
             r#"<div class="pf-consent">
             <label class="pf-check"><input type="checkbox" id="pf-consent" aria-describedby="pf-privacy"{checked}/>J’accepte d’enregistrer mes données de santé dans mon compte</label>
-            <p class="pf-ctext" id="pf-privacy">Ta fréquence cardiaque, ta VO₂max et tes aptitudes restent privées. Sans accord, ta fiche reste sur cet appareil. Tu peux retirer ton accord à tout moment.</p></div>"#,
+            <p class="pf-ctext" id="pf-privacy">Ta fréquence cardiaque, ta VO₂max et tes aptitudes restent privées. Sans accord, tes données de santé restent sur cet appareil. Tu peux retirer ton accord à tout moment.</p></div>"#,
             checked = if v.consent_checked { " checked" } else { "" },
         ),
         Role::Account {

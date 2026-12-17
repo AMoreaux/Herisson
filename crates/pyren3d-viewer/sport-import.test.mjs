@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  athleteAlias,
   athleteSources,
   confirmRealEntry,
   requirement,
@@ -31,12 +30,7 @@ test("verified fractional levels display as whole points", () => {
   assert.match(label, /Montée 73\/100 · Descente 3\/100 · Endurance 0\/100/);
 });
 
-test("only the current athlete supplies a nickname and a live synchronization preference", () => {
-  const storage = { getItem: (key) => (key === "pyrenees3d.avatar.v1.a" ? '{"alias":"Ana"}' : null) };
-  assert.equal(athleteAlias("a", storage), "Ana");
-  assert.equal(athleteAlias("b", storage), "");
-  assert.equal(athleteAlias("a", { getItem: () => JSON.stringify({ alias: "  Mae\u0308l  " }) }), "Maël");
-  assert.equal(athleteAlias(null, { getItem: () => '{"alias":"Autre"}' }), "");
+test("only the current connection supplies a synchronization preference", () => {
   const statuses = {
     coros: { link: "first", lastRead: "2026-01-03" },
     strava: { link: "second", lastRead: "2026-01-02" },

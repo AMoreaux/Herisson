@@ -11,6 +11,7 @@ import {
   foods,
   equipment,
 } from "../crates/pyren3d-viewer/race-catalog.js";
+import { avatarId } from "../crates/pyren3d-viewer/race-avatar.js";
 import { moments } from "./commentary.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -147,6 +148,7 @@ function register(room, body, key, verified) {
     id: random(),
     owner: key,
     name,
+    badge: avatarId(body.badge),
     plan: plan(body.plan, room),
     commands: [],
   };
@@ -239,9 +241,10 @@ function worker() {
 
 function standings(room) {
   const order = { finished: 0, running: 1, out: 2 };
-  const rows = room.players.map(({ name, state }, i) => ({
+  const rows = room.players.map(({ name, badge, state }, i) => ({
     bib: i + 1,
     name,
+    badge: avatarId(badge),
     me: false,
     status: state?.status || "waiting",
     ...(state?.blocked ? { blocked: true } : {}),

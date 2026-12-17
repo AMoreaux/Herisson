@@ -444,6 +444,8 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   overflow: hidden;
   padding: 0;
 }
+.tv-row .bib-avatar { float: left; margin: 2px 7px 0 0; }
+.tv-podium .bib-avatar { display: block; margin: 6px auto; }
 .tv-row strong,
 .tv-row small {
   white-space: nowrap;

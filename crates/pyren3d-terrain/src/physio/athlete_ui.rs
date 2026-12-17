@@ -32,8 +32,9 @@ impl Appearance {
 #[derive(Default, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Avatar {
-    // The existing nickname remains device-only.
+    // Only these two values are shared between the account and a race bib.
     pub alias: String,
+    pub badge: String,
     pub appearance: Appearance,
 }
 
@@ -194,6 +195,18 @@ pub(super) fn sliders(a: Aptitudes) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bib_identity_survives_edits_without_becoming_a_health_field() {
+        let mut avatar =
+            Avatar::from_local(r#"{"alias":"Ana","appearance":{"sex":"male"}}"#).unwrap();
+        assert!(avatar.badge.is_empty());
+        avatar.badge = "isard".into();
+        avatar.alias = "Ana42".into();
+        let value = serde_json::to_value(&avatar).unwrap();
+        assert_eq!(value["appearance"], serde_json::json!({"sex":"male"}));
+        assert_eq!(Avatar::from_local(&value.to_string()), Some(avatar));
+    }
+
     #[test]
     fn legacy_avatar_choices_are_ignored_and_never_saved_again() {
         let avatar = Avatar::from_local(r#"{"alias":"Camille","summit":true}"#).unwrap();

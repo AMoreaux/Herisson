@@ -42,6 +42,8 @@ for (const file of [
   "race-catalog.js",
   "race-routes.js",
   "assets/race-trails.json",
+  "bib-account.js",
+  "race-avatar.js",
   "race-pack.js",
   "donnees/catalogue-equipements.v1.json",
   "race-timeline.js",
@@ -67,6 +69,7 @@ for (const file of [
   "assets/home-mobile.webp",
   "assets/home-desktop.webp",
   "assets/navigation.svg",
+  "assets/race-avatars.svg",
   "assets/race-pack.svg",
   "chrono.js",
   "course.js",
@@ -149,7 +152,7 @@ if (process.env.ANETO_CLOUD === "1") {
     cpSync("server/" + file, join(fn, "server/" + file));
   }
   for (const file of [
-    "project.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
+    "project.js", "race-avatar.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
     "race-routes.js", "itineraries.js", "course-map.js",
     "assets/race-trails.json", "assets/itineraries.json", "assets/home-routes.json",
   ]) {

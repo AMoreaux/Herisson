@@ -62,6 +62,22 @@ async function race(t, mode = "strategie", path = ":memory:", route = "aneto", e
   };
 }
 
+test("only a catalogue avatar is shared on a bib, including after a restart", async (t) => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "race-avatar-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { send, at, restart } = await race(t, "strategie", pathJoin(dir, "db"));
+  await send("join", 2, { name: "Lou", badge: "renard", plan, appearance: { sex: "male" } });
+  await send("join", 3, { name: "Sam", badge: "https://example.org/pixel", plan });
+  await send("prepare", 2, { name: "Autre", badge: "ours", plan, revision: 0 });
+  restart();
+  at(60);
+  const { rows } = await send("read", 1);
+  assert.equal(rows.find(p => p.name === "Lou").badge, "renard");
+  assert.equal(rows.find(p => p.name === "Sam").badge, "sommet");
+  assert.equal(rows.find(p => p.name === "Ana").badge, "sommet");
+  assert.ok(!JSON.stringify(rows).includes("appearance"));
+});
+
 test("official clock, private bib, unique nicknames and exactly ten places under concurrent joins", async (t) => {
   const { send, join, at } = await race(t);
   await assert.rejects(send("join", 11, { name: "Ana", plan }), /pris/);

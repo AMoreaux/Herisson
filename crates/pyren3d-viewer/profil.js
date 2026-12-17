@@ -17,6 +17,8 @@
 // account, for headless screenshots of the consent flow), and Supabase is
 // never contacted. Off by default.
 
+import { currentBib, saveBib } from "./bib-account.js";
+import { accountId } from "./access.js";
 import { calibrationPanel, clearCalibration } from "./calibration-panel.js";
 import { activityPanel, courseSamples } from "./coros.js";
 import { currentClient, normalizeError } from "./auth.js";
@@ -61,6 +63,21 @@ export const profil = {
   configure(which) {
     mode = which === "dev" ? "dev" : "supabase";
     return ok(mode);
+  },
+
+  // Independent of the optional health profile and its consent.
+  bib() {
+    const bib = mode === "supabase" && currentBib(accountId());
+    return bib ? JSON.stringify({ alias: bib.name, badge: bib.badge }) : "";
+  },
+
+  async saveBib(uid, alias, badge) {
+    if (mode !== "supabase" || !uid || uid !== accountId()) return refuse("no_account", "Compte indisponible.");
+    try {
+      return ok(await saveBib(client().auth, uid, alias, badge));
+    } catch (error) {
+      return fail(error);
+    }
   },
 
   /** The account's row, or null. */
