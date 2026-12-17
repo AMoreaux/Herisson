@@ -696,6 +696,8 @@ pub struct Sortie {
     /// Optional race instructions. None keeps the solo policy, zero disables automatic drinking.
     pub drink_interval_s: Option<u32>,
     pub manual_layers: bool,
+    /// External race scripts supply their own targets and hard caps.
+    pub scripted_pace: bool,
     /// A competition may request a pole position, subject to technical terrain.
     pub planned_poles: Option<bool>,
     /// Race lighting rules. Solo runs keep the ordinary terrain limits.
@@ -759,6 +761,7 @@ impl Sortie {
             weather_frozen: false,
             drink_interval_s: None,
             manual_layers: false,
+            scripted_pace: false,
             planned_poles: None,
             unlit: false,
             lamp_kg: 0.,
@@ -1451,6 +1454,18 @@ impl Sortie {
         if let Some(t) = self.rt.thermal.as_mut() {
             t.weather = weather.as_ref().map(ThermalWeather::of);
         }
+        // Adjust the effective effort for this step only. Both the motion
+        // probe and the physiological update must use the same demand.
+        let requested = self.rt.control.intensity;
+        if self.auto
+            && !self.scripted_pace
+            && self.setup.gestion == Gestion::Auto
+            && !boost
+            && matches!(motion, Motion::Route)
+        {
+            let distance = self.route.as_ref().expect("route").total_m();
+            self.rt.control.intensity = self.rt.paced_intensity(distance, self.cursor_d, slope);
+        }
         // The movement of this second.
         let mut refused: Option<Impact> = None;
         let (pos, moved, speed) = match motion {
@@ -1518,6 +1533,7 @@ impl Sortie {
             moved_m: moved,
             dt,
         });
+        self.rt.control.intensity = requested;
         self.clock_s += 1;
         self.trace.record(&self.rt, frame.readout.hr, moving);
         self.last_readout = Some(frame.readout);
@@ -2096,6 +2112,8 @@ impl Sortie {
         self.watch.steep = false;
         self.arrived = false;
         self.refuges.done = 0;
+        self.refuges.route_start_s = self.rt.state.moving_s;
+        self.refuges.previous_stop_m = 0.;
     }
 
     /// US-37 « Boire » of the action panel: the sweat loss since the last

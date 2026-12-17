@@ -41,6 +41,8 @@ pub struct RefugeRun {
     pub near: Proximity,
     /// Route passages already played.
     pub done: usize,
+    pub(super) previous_stop_m: f64,
+    pub(super) route_start_s: f64,
     /// Guarded refuges passed while usable, and those used (names).
     pub passed: Vec<String>,
     pub used: Vec<String>,
@@ -266,7 +268,7 @@ impl Sortie {
             }
         }
         let name = self.refuges.sites[site].name.clone();
-        let stop = RefugeStop::new(
+        let mut stop = RefugeStop::new(
             self.params,
             (site, &name),
             self.clock_s,
@@ -274,6 +276,23 @@ impl Sortie {
             articles,
             auto,
         );
+        if let Some(route) = self
+            .route
+            .as_ref()
+            .filter(|_| auto && !self.scripted_pace && self.rt.control.intensity.is_some())
+        {
+            let budget = self.rt.planned_stop_s(
+                route.total_m(),
+                self.cursor_d,
+                self.cursor_d - self.refuges.previous_stop_m,
+                self.refuges.route_start_s,
+                !stop.articles.is_empty(),
+            );
+            self.refuges.previous_stop_m = self.cursor_d;
+            // Keep the transaction timings intact. Any extra rest precedes
+            // service, so an interrupted stop cannot grant an early refill.
+            stop.access_s += (budget - stop.total_s()).max(0.);
+        }
         let total = stop.total_s();
         self.refuges.reserved = planned;
         self.rt.refuge = Some(stop);

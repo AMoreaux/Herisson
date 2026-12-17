@@ -562,3 +562,98 @@ durant la génération. Seuls le parcours et la météo sont fournis au simulate
 ## Calibration expérimentale du matériel
 
 Voir le [banc des équipements](validation-equipements.md) pour les protocoles, les données ouvertes et les comparaisons par scénario.
+
+## Allure des ultras, arrêts et endurance individuelle
+
+L’[analyse des Western States de 2006 à 2023](https://www.nature.com/articles/s41598-025-92141-2)
+motive une comparaison des rythmes selon la progression et le niveau.
+Une [étude de 90 minutes chez des trailers](https://pubmed.ncbi.nlm.nih.gov/41130463/)
+montre aussi que la perte de performance dépend du terrain. Les coefficients
+ci-dessous sont des hypothèses de simulation ajustées sur les passages.
+Aucune de ces études ne mesure directement ces coefficients sur 160 km.
+
+### Ce que décide le moteur
+
+* En pilotage automatique sur itinéraire, l'ajustement est nul jusqu’à
+  30 km et croît linéairement jusqu’à 80 km. À chaque seconde, la consigne
+  effective part du curseur. La modulation maximale au départ vaut +4 points
+  sur le plat et −8 à 20 % de pente. Le surcroît initial disparaît à 35 %
+  du parcours. La retenue en montée décroît avec la distance restante.
+  La charge neuromusculaire et métabolique retire jusqu’à un point.
+  Le stress thermique ou digestif retire jusqu’à quatre points et limite
+  la relance progressive des 10 derniers pour cent (+8 au maximum).
+  Les plafonds physiologiques s'appliquent ensuite.
+* La modulation s'atténue au voisinage de la marche et du maximum. Le
+  curseur reste intact. Le pilotage manuel, « Me demander », la relance
+  explicite, la nage, les anciens fantômes par zone et les consignes
+  de compétition gardent la main. Les fantômes automatiques à intensité
+  continue utilisent la même politique que la sortie solo.
+* En refuge ouvert, seuls les arrêts automatiques déjà nécessaires sont
+  concernés. Le temps simulé est le maximum du service et du budget, avec
+  l'attente avant le service. Le budget, borné à 30 minutes, dépend du
+  rythme moyen en mouvement depuis le début de l’itinéraire, de la distance
+  depuis le dernier poste utilisé, de la progression, du type d’achat et
+  de l’aptitude de récupération. Un changement d'itinéraire recale les
+  distances et le temps de référence. Une pause du jeu fige le moteur.
+* À un arrêt réel de la simulation, la fraction des indices central et
+  périphérique supérieure à 0,30 décroît avec une constante de temps de
+  7,5 minutes à récupération nominale, en plus de la récupération lente.
+  Un déficit d’isolation au froid réduit cette récupération rapide.
+  Ce mécanisme évite de surestimer le bénéfice des arrêts hivernaux.
+  Les dommages excentriques restent acquis et le glycogène ne remonte pas.
+* Soit b = (endurance − 50)/50. À profil sans correction historique,
+  l’effet sur la foulée atteint 0,05 b à trois heures puis 0,11 b à vingt
+  heures de mouvement. Auparavant le maximum s'appliquait dès trois heures.
+  La perte de foulée liée à la fatigue lente est multipliée par 1 − 0,35 b.
+  Ces deux changements s’atténuent linéairement avec la valeur absolue de
+  la correction personnelle tardive, jusqu'à s'annuler pour ±10 %.
+  L’endurance ne se déduit pas de la VO₂max.
+
+### Protocole reproductible
+
+Les commandes habituelles de validation exécutent aussi `pacing.py`.
+`pacing_before.json` conserve les passages de `race_replay` à db77adf,
+intensité 48, sans arrêt imposé. On conserve les trois profils, leur
+endurance neutre à 50, les mêmes GPX, l'alimentation et la météo horaire.
+Les passages et les durées réelles ne sont pas fournis au moteur.
+Chaque poste intermédiaire est une occasion d’arrêt dans ce scénario
+organisé. À la Hardrock, Telluride, Ouray, Grouse et Sherman sont modélisés
+comme des ravitaillements importants. Les autres sont des arrêts simples.
+Les services commerciaux des refuges du jeu ne sont pas imposés aux postes
+de course. Aucun arrêt n’est ajouté après la ligne.
+
+Les arrivées incluent tous les arrêts. Les tronçons Hardrock retranchent
+l’arrêt au poste précédent pour respecter le format entrée/sortie.
+Western States ne sépare pas les deux horloges. Chaque édition et chaque
+groupe ont le même poids. Le dernier tiers débute au poste le plus proche
+des deux tiers de la distance. Western States 2024 et Hardrock 2026 ont
+été examinées pendant le développement. Les éditions Western States
+2021, 2025 et 2026 contrôlent le réglage sur le même parcours. Les tests
+exigent un gain moyen à l’arrivée et sur les tronçons de contrôle et
+refusent une dégradation de plus de 0,50 point par édition et par mesure.
+Cette tolérance pratique ne constitue pas un test de significativité.
+
+Les pointages publics de la Hardrock proviennent d’OpenSplitTime
+([2024](https://www.opensplittime.org/events/hardrock-100-2024/spread),
+[2025](https://www.opensplittime.org/events/hardrock-100-2025/spread),
+[2026](https://www.opensplittime.org/events/hardrock-100-2026/spread)).
+Pour reconstruire `stops.json`, conserver les trois pages dans un cache
+externe sous les noms `hr2024.html`, `hr2025.html`, `hr2026.html`, puis lancer
+`python3 -B scripts/validation/stop_data.py "$CACHE" > scripts/validation/stops.json`.
+Seuls les agrégats des arrivants aux pointages complets et monotones sont
+versionnés. Les entrées et sorties sont à la minute près.
+
+1. Pour isoler la durée d’arrêt, on fournit au modèle le temps médian déjà
+   passé en mouvement à l’entrée de chaque poste. Les groupes sont les
+   tiers du classement au troisième poste. La référence constante est la
+   médiane des médianes de poste de 2024. Le parcours de 2025 est inversé.
+   Cette mesure conditionnelle évalue une décision en cours de route.
+2. Pour l’endurance, en sens horaire uniquement, on rapporte le temps de
+   mouvement de Burrows à l’arrivée à celui du départ à Telluride, par
+   arrivant. On compare l’écart interquartile divisé par la médiane dans
+   chaque groupe de passage à Telluride (avant 8 h, de 8 h à 9 h 30,
+   puis au-delà) à la variation entre les aptitudes 30 et 70 divisée par
+   la simulation à 50, à VO₂max identique. Ce contrôle vérifie la sensibilité.
+   Les scores individuels sont inconnus et les différences observées
+   comprennent aussi le terrain, la météo, la stratégie et les incidents.
+   Les abandons ne sont pas représentés.

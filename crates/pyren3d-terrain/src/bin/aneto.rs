@@ -469,6 +469,7 @@ impl Runner {
         // None would enable the solo simulator's drink and pole policies.
         run.drink_interval_s = Some(0);
         run.manual_layers = true;
+        run.scripted_pace = true;
         run.planned_poles = Some(false);
         run.start(true, [0., 0., route.pts[0].h]);
         run.rt.control.set_intensity(plan.climb);

@@ -8,6 +8,7 @@ import subprocess
 
 import equipment
 import mountain_weather
+import pacing
 import physiology
 import replays
 
@@ -125,6 +126,9 @@ def main():
     failures.extend(issues)
     gear, issues = equipment.replay(HERE.parents[1], read)
     text += "\n" + gear
+    failures.extend(issues)
+    strategy, issues = pacing.replay(HERE.parents[1], read)
+    text += "\n" + strategy
     failures.extend(issues)
     print(text)
     if os.getenv("GITHUB_STEP_SUMMARY"):

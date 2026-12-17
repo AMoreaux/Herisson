@@ -124,8 +124,12 @@ fn replay(
     vo2: u8,
     stops: &[u32],
     kit: Option<&Kit>,
+    plan: Option<&Plan>,
 ) -> serde_json::Value {
     let mut r = runner(vo2);
+    if let Some(plan) = plan {
+        r.profile.as_mut().unwrap().aptitudes.endurance = plan.endurance;
+    }
     r.gear = kit.map(Kit::gear);
     let series = day.series();
     let p = MeteoParams::v1();
@@ -133,6 +137,7 @@ fn replay(
     let mut last_cell = None;
     let (mut t, mut feed, mut pause) = (0_f64, 1200., 0.);
     let (mut lo, mut hi, mut rain, mut wind) = (100_f64, -100_f64, 0., 0.);
+    let mut breaks = vec![];
     let mut times = vec![];
     let mut hourly = vec![];
     let end = course.samples.last().unwrap().0;
@@ -201,6 +206,11 @@ fn replay(
                 m_tech: 1.15 + p.grip.wet_extra * wx.ground_h,
                 moving: pause <= 0.,
             };
+            let control = r.control;
+            if plan.is_some() {
+                r.control.intensity =
+                    r.paced_intensity(end as f64 / 100., start as f64 / 100. + x, slope);
+            }
             let speed = r.speed(r.effort(false).0, at);
             let dt = if at.moving {
                 assert!(speed.is_finite() && speed > 0.);
@@ -219,6 +229,7 @@ fn replay(
                 moved_m,
                 pos: [start as f64 / 100. + x, 0., altitude],
             });
+            r.control = control;
             t += dt;
             lo = lo.min(wx.t_c);
             hi = hi.max(wx.t_c);
@@ -226,11 +237,30 @@ fn replay(
             wind += wx.wind_kmh() * dt;
         }
         if course.stops[times.len()].0 == i + 1 {
-            pause = stops.get(times.len()).copied().unwrap_or_default() as f64;
+            let previous = times
+                .len()
+                .checked_sub(1)
+                .map_or(0, |j| course.samples[course.stops[j].0].0);
+            pause = if let Some(plan) = plan {
+                assert!(stops.is_empty());
+                r.planned_stop_s(
+                    end as f64 / 100.,
+                    pair[1].0 as f64 / 100.,
+                    (pair[1].0 - previous) as f64 / 100.,
+                    0.,
+                    plan.major.contains(&times.len()),
+                )
+            } else {
+                stops.get(times.len()).copied().unwrap_or_default() as f64
+            };
+            breaks.push(pause as u32);
             times.push(t.round() as u32);
         }
     }
     assert_eq!(times.len(), course.stops.len());
+    if plan.is_some() {
+        return json!({"times":times,"breaks":breaks});
+    }
     if kit.is_some() {
         return json!({"times":times});
     }
@@ -238,7 +268,15 @@ fn replay(
 }
 
 #[derive(Deserialize)]
+struct Plan {
+    major: Vec<usize>,
+    endurance: u8,
+}
+
+#[derive(Deserialize)]
 struct Input {
+    #[serde(default)]
+    plans: BTreeMap<String, Plan>,
     courses: BTreeMap<String, Course>,
     days: BTreeMap<String, Day>,
     #[serde(default)]
@@ -257,7 +295,14 @@ fn main() {
             .enumerate()
             .map(|(i, vo2)| {
                 let pauses = input.stops.get(&key).map_or(&[][..], |s| s[i].as_slice());
-                replay(c, &day, vo2, pauses, input.kits.get(&key))
+                replay(
+                    c,
+                    &day,
+                    vo2,
+                    pauses,
+                    input.kits.get(&key),
+                    input.plans.get(&key),
+                )
             })
             .collect();
         results.insert(key, runs);
