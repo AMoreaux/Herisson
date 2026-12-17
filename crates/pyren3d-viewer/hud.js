@@ -388,7 +388,7 @@ const markup = () => `
   ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options de course"')}
   </nav>
   <div id="rh-options" class="rh-pop rh-glass" hidden>
-  ${press("home", icon("back") + "Retour à l’accueil")}
+  ${press("home", "Retour à l’accueil")}
   <small class="rh-course">Décisions en course</small>
   <div class="rh-course">${press("auto", "Auto")}${press("ask", "Me demander")}</div>
   ${press("pilot", "Passer en manuel · Y", 'id="rh-pilot"')}
