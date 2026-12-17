@@ -147,3 +147,66 @@ fn decision_at_deadline_is_automatic_once_and_recovery_can_cancel_it() {
         .decision
         .is_none());
 }
+
+#[test]
+fn the_variable_shower_is_shared_across_bibs_and_varies_between_races() {
+    let a = config(1);
+    let b = config(10);
+    assert_eq!(a.shower_delay(), b.shower_delay());
+    assert!((0..=1800).contains(&a.shower_delay()));
+    assert_ne!(
+        a.shower_delay(),
+        Config { seed: 912346, ..a }.shower_delay()
+    );
+}
+
+#[test]
+fn gusts_have_hysteresis_and_a_separate_deadline_from_rain() {
+    use WeatherChoice::*;
+    let mut engine = Engine::new(config(1));
+    let policy = WeatherPolicy {
+        rain: Jacket,
+        gust: Slow,
+    };
+    engine.weather(point(1), true, 29., policy);
+    engine.weather(point(4), true, 30., policy);
+    engine.weather(point(5), true, 29., policy);
+    assert_eq!(engine.journal().len(), 2);
+    assert!(engine.answer_weather(2, 6, Jacket).is_err());
+    assert!(engine.answer_weather(1, 6, Rest).is_err());
+    engine.answer_weather(1, 7, Slow).unwrap();
+    assert!(engine.answer_weather(1, 8, Continue).is_err());
+    assert_eq!(engine.weather_cap(), Some(60));
+    assert_eq!(engine.weather(point(121), true, 29., policy), [None, None]);
+    assert_eq!(
+        engine.weather(point(124), true, 29., policy),
+        [None, Some(Slow)]
+    );
+    assert!(engine.answer_weather(2, 124, Continue).is_err());
+    assert_eq!(engine.weather_cap(), Some(50));
+    engine.weather(point(125), true, 25., policy);
+    assert_eq!(engine.weather_cap(), Some(60));
+    engine.weather(point(126), false, 29., policy);
+    assert_eq!(engine.weather_cap(), None);
+    assert_eq!(engine.journal()[1].end, Some(point(125)));
+}
+
+#[test]
+fn a_short_shower_ends_without_applying_a_stale_response() {
+    use WeatherChoice::*;
+    let mut engine = Engine::new(config(1));
+    let policy = WeatherPolicy {
+        rain: Jacket,
+        gust: Rest,
+    };
+    engine.weather(point(1), true, 0., policy);
+    engine.weather(point(10), false, 0., policy);
+    assert!(engine.answer_weather(1, 11, Jacket).is_err());
+    assert_eq!(engine.weather(point(121), false, 0., policy), [None, None]);
+    assert!(engine.journal()[0]
+        .weather
+        .as_ref()
+        .unwrap()
+        .decision
+        .is_none());
+}

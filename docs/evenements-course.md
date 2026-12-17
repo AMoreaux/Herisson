@@ -1,8 +1,8 @@
 # Moteur d’événements de course
 
-Le moteur observe la compétition à chaque seconde simulée. La première règle
-consigne les précipitations du scénario météo existant. Cette observation ne
-change ni l’allure, ni le matériel, ni les consignes, ni le classement.
+Le moteur observe la compétition à chaque seconde simulée. La simulation
+calcule les effets physiques du terrain et de la météo. Les épisodes donnent
+au coureur la possibilité d’adapter son effort, son équipement ou ses prises.
 
 ## Configuration
 
@@ -54,7 +54,7 @@ En compétition, la consultation ne suspend jamais le chrono.
 - **Rivaux** permet de suivre un dossard. Les positions sont échantillonnées
   toutes les 15 secondes. Les écarts ne sont connus qu’après le passage des
   deux coureurs au même point de contrôle. Un `gapS` positif indique un retard.
-- **Météo** regroupe les épisodes de précipitations du dossard.
+- **Météo** regroupe les averses, les rafales et les décisions du dossard.
 
 Après reconnexion, le client remplace sa liste par le journal du serveur.
 Les anciennes courses terminées peuvent manquer d’actions privées. Si les
@@ -75,7 +75,7 @@ liste ni la graine.
 | Champ | Sens |
 | --- | --- |
 | `id` | Numéro de l’épisode dans le journal du dossard, à partir de 1 |
-| `kind` | Type de l’épisode, `precipitation`, `digestion` ou `headlamp` |
+| `kind` | Type de l’épisode, `precipitation`, `storm`, `digestion` ou `headlamp` |
 | `start.at`, `start.m` | Seconde depuis le départ et distance en mètres au début |
 | `end.at`, `end.m` | Fin de l’exposition ou de la course, absente tant que l’épisode est actif |
 
@@ -83,6 +83,35 @@ La pluie peut commencer en même temps pour deux dossards à des distances
 différentes. Les actions planifiées par kilomètre restent dans `plan.timeline.events`.
 Le journal personnel est reconstruit avec les commandes lors d’une reprise,
 puis conservé dans l’état final quand le serveur retire les commandes.
+
+## Réagir à la météo
+
+Les nouvelles compétitions avec imprévus actifs et météo évolutive renvoient
+`weatherDecisions: true`. **Averse orageuse** (`storm`) garde son horaire.
+**Averse à horaire variable** (`variable`) décale toute la série météo de
+0 à 30 min selon la graine de course. La pluie commence alors entre la 17e et
+la 47e minute environ. Le briefing, les dossards et le rejeu partagent le même
+décalage. Les scénarios secs et les anciennes courses gardent leurs règles.
+
+Dans **Ma stratégie**, `plan.weatherPolicy` contient deux consignes indépendantes.
+Chacune vaut `continue` par défaut, ce qui conserve le plan du coureur.
+
+| Consigne | Déclencheur | Autres réponses |
+| --- | --- | --- |
+| `rain` | Début des précipitations | `slow` plafonne l’effort à 60 % jusqu’à l’éclaircie. `jacket` enfile la veste du sac et la garde après la pluie. |
+| `gust` | Rafales à partir de 30 km/h | `slow` plafonne l’effort à 50 % jusqu’au retour sous 26 km/h. `rest` arrête le coureur 120 s pendant que le chrono et la météo avancent. |
+
+Le changement de veste prend le même temps que dans le plan et attend la fin
+d’un éventuel arrêt. Une veste déjà portée ne provoque aucun arrêt supplémentaire.
+Si plusieurs plafonds se chevauchent, y compris en cas de nausées, le plus bas
+s’applique. Le coureur retrouve ensuite sa dernière cible d’effort.
+
+Un épisode `precipitation` ou `storm` propose un choix pendant 120 s au maximum.
+Envoyer `action: "weather"` avec `episode`, `choice` et la révision courante.
+À `weather.deadline`, le moteur applique `weather.fallback` si l’épisode est
+toujours actif et sans réponse, y compris hors connexion. Le journal privé
+conserve `weather.decision` avec `at`, `choice` et `automatic`. Pour les rafales,
+`weather.peakGustKmh` indique le maximum observé pendant l’épisode.
 
 ## Réagir aux troubles digestifs
 

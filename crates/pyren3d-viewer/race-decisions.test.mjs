@@ -1,3 +1,4 @@
+import { weatherRecap, weatherPolicyMarkup } from "./race-weather.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lampRecap, lampStatus } from "./race-light.js";
@@ -57,4 +58,41 @@ test("lamp warnings lead to the private controls and the recap distinguishes swa
   assert.match(lampRecap([{ start, headlamp: { emptyAt: 3600 } }]), /Panne/);
   assert.match(lampStatus({ percent: 10, remainingS: 360, spares: 2 }), /6 min/);
   assert.match(lampStatus({ swappingS: 16 }), /16 s/);
+});
+
+const rain = {
+  id: 7, kind: "precipitation", start: { at: 995, m: 625 },
+  weather: { deadline: 1115, fallback: "continue" },
+};
+const wind = {
+  id: 8, kind: "storm", start: { at: 5888, m: 3200 },
+  weather: { deadline: 6008, fallback: "slow", peakGustKmh: 31 },
+};
+
+test("weather responses reflect the actual pack and do not replace a digestive prompt", () => {
+  const html = decisionMarkup([event, rain], { jacket: true });
+  assert.match(html, /data-decision="3"/);
+  assert.match(html, /data-decision="7"/);
+  assert.match(html, /data-race-act="weather".*data-choice="jacket"/);
+  assert.doesNotMatch(decisionMarkup([rain], { jacket: false }), /data-choice="jacket"/);
+  assert.doesNotMatch(decisionMarkup([rain], { jacket: true, wearing: true }), /data-choice="jacket"/);
+  assert.match(decisionMarkup([wind]), /Rafales/);
+  assert.match(decisionMarkup([wind]), /data-choice="rest"/);
+  assert.doesNotMatch(decisionMarkup([wind]), /data-choice="jacket"/);
+  assert.equal(decisionMarkup([{ ...rain, end: { at: 1010 } }]), "");
+});
+
+test("weather plans and recap keep rain, gusts and their separate responses", () => {
+  const policy = { rain: "jacket", gust: "rest" };
+  assert.deepEqual(buildPlan(new Map([["rainPolicy", "jacket"], ["gustPolicy", "rest"]])).weatherPolicy, policy);
+  assert.equal(buildPlan(new Map()).weatherPolicy, undefined);
+  const html = weatherPolicyMarkup(policy, true);
+  assert.match(html, /value="jacket" selected/);
+  assert.match(html, /value="rest" selected/);
+  const answer = { choice: "slow", at: 6008, automatic: true };
+  const answered = { ...wind, weather: { ...wind.weather, decision: answer } };
+  assert.doesNotMatch(decisionMarkup([answered]), /data-choice/);
+  assert.match(weatherRecap([answered]), /50 %/);
+  assert.match(weatherRecap([answered]), /automatique/);
+  assert.equal(weatherRecap([event]), "");
 });

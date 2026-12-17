@@ -1,3 +1,5 @@
+import { weatherChoices, weatherTitle } from "./race-weather.js";
+
 // Only the owner's bib has these episodes. Labels come from the client, never
 // from arbitrary text in a notification or a strategy saved in local storage.
 const choices = {
@@ -30,19 +32,34 @@ export function digestiveRecap(events = []) {
   ).join("")}`;
 }
 
-export function decisionMarkup(events = []) {
+function prompt(event, action, header, list, jacket = false) {
+  const detail = event[action];
+  return `<section class="tv-incident" data-decision="${event.id}" tabindex="-1" aria-label="Décision de course">
+    <div>${header}</div>
+    <p>Choix automatique dans <b data-deadline="${detail.deadline}" role="timer" aria-live="off"></b><br>${list[detail.fallback][0]}</p>
+    <div class="tv-responses">${Object.entries(list)
+      .filter(([key]) => key !== "jacket" || jacket)
+      .map(([key, [label, info]]) =>
+        `<button data-race-act="${action}" data-episode="${event.id}" data-choice="${key}">${label}<small>${info}</small></button>`).join("")}</div></section>`;
+}
+
+function digestiveMarkup(events) {
   const event = events.find((e) => e.digestion && !e.end);
   if (!event) return "";
   const d = event.digestion;
   const title = d.vomited ? "Après un vomissement" : "Nausées";
   const header = `<strong>${title}</strong> · depuis ${distance(event.start.m)}`;
   if (d.decision) return `<div class="tv-incident">${header}<p>${decisionSummary(d)}</p></div>`;
-  return `<section class="tv-incident" data-decision="${event.id}" tabindex="-1" aria-label="Décision de course">
-    <div>${header}</div>
-    <p>Choix automatique dans <b data-deadline="${d.deadline}" role="timer" aria-live="off"></b><br>${choices[d.fallback][0]}</p>
-    <div class="tv-responses">${Object.entries(choices).map(([key, [title, detail]]) =>
-      `<button data-race-act="digestion" data-episode="${event.id}" data-choice="${key}">${title}<small>${detail}</small></button>`,
-    ).join("")}</div></section>`;
+
+  return prompt(event, "digestion", header, choices);
+}
+
+export function decisionMarkup(events = [], { jacket, wearing } = {}) {
+  const weather = events.filter((e) => e.weather && !e.weather.decision && !e.end).map((e) => {
+    const header = `<strong>${weatherTitle(e)}</strong> · depuis ${distance(e.start.m)}`;
+    return prompt(e, "weather", header, weatherChoices(e), jacket && !wearing);
+  }).join("");
+  return weather + digestiveMarkup(events);
 }
 
 export function remaining(deadline, elapsed) {
@@ -53,11 +70,12 @@ export function remaining(deadline, elapsed) {
 // Keep the buttons (and keyboard focus) across live updates. The server alone
 // resolves timeouts. Never send a choice from this countdown.
 export function updateDeadline(root, elapsed) {
-  const timer = root.querySelector("[data-deadline]");
-  if (!timer) return;
-  const deadline = Number(timer.dataset.deadline);
-  const text = remaining(deadline, elapsed);
-  if (timer.textContent === text) return;
-  timer.textContent = text;
-  for (const button of root.querySelectorAll("[data-choice]")) button.disabled = elapsed >= deadline;
+  for (const timer of root.querySelectorAll("[data-deadline]")) {
+    const deadline = Number(timer.dataset.deadline);
+    const text = remaining(deadline, elapsed);
+    if (timer.textContent === text) continue;
+    timer.textContent = text;
+    for (const button of timer.closest("[data-decision]").querySelectorAll("[data-choice]"))
+      button.disabled = elapsed >= deadline;
+  }
 }

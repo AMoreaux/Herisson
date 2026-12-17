@@ -27,7 +27,7 @@ const plan = {
 };
 const ability = { vo2: 63, climb: 4, descent: 4, technique: 3, endurance: 5, consent: true };
 const start = 200000;
-async function race(t, mode = "strategie", path = ":memory:", route = "aneto", eventMode) {
+async function race(t, mode = "strategie", path = ":memory:", route = "aneto", eventMode, weather) {
   let now = 0;
   let store = races(path, () => now);
   t.after(() => store.close());
@@ -38,6 +38,7 @@ async function race(t, mode = "strategie", path = ":memory:", route = "aneto", e
       route,
       mode,
       eventMode,
+      weather,
       plan,
       consent: true,
       start,
@@ -784,6 +785,7 @@ test("an observation-only race from before decisions retains its original replay
     op: "create", mode: "strategie", route: "aneto", weather: "storm", start, eventMode: "realiste",
   }, "host");
   delete saved.room.eventConfig.decisions;
+  delete saved.room.eventConfig.weatherDecisions;
   for (const name of ["Ana", "Max"]) {
     const entry = await store.request({ op: "join", id, name, plan: { ...loadedPlan, digestPolicy: "rest" } }, name);
     assert.equal(entry.me.plan.digestPolicy, undefined);
@@ -792,6 +794,7 @@ test("an observation-only race from before decisions retains its original replay
   const race = await store.request({ op: "read", id }, "Ana");
   assert.deepEqual(race.me.state.raceEvents.map((e) => e.kind), ["precipitation"]);
   assert.equal(race.digestDecisions, false);
+  assert.equal(race.me.state.raceEvents[0].weather, undefined);
 });
 
 const compact = pick("frontale-compacte"), endurance = pick("frontale-endurance");
@@ -939,4 +942,120 @@ test("a preventive swap avoids an outage and retains its mode and episode at the
   assert.equal(lampEvents(end).at(-1).end.at, end.time);
   restart();
   assert.deepEqual(await read(43200), end);
+});
+
+async function weatherRace(t, weather = "storm", mode = "realiste") {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "aneto-weather-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const r = await race(t, "strategie", pathJoin(dir, "db"), "aneto", mode, weather);
+  await r.join(2);
+  return {
+    ...r,
+    save: (policy, extra = {}) => r.send("prepare", 1, {
+      revision: 0, plan: { ...plan, ...extra, weatherPolicy: policy },
+    }),
+    read: async (time, bib = 1) => {
+      r.at(time);
+      return (await r.send("read", bib)).me.state;
+    },
+    answer: (episode, choice, revision = 0) =>
+      r.send("act", 1, { revision, action: "weather", episode, choice }),
+  };
+}
+
+test("rain choices respect the real jacket, replay once and remain private", async (t) => {
+  const { read, save, answer, send, restart } = await weatherRace(t);
+  await assert.rejects(save({ rain: "rest" }));
+  await assert.rejects(save({ gust: "jacket" }));
+  await assert.rejects(save({ rain: "jacket" }, { kit: [] }), /veste/i);
+  await save({ rain: "slow" });
+  const first = await read(1020);
+  const [rain] = first.raceEvents;
+  assert.equal(rain.weather.deadline, rain.start.at + 120);
+  assert.equal(rain.weather.fallback, "slow");
+  await assert.rejects(send("act", 1, { revision: 0, action: "digestion", episode: rain.id, choice: "slow" }));
+  await assert.rejects(answer(rain.id, "rest"));
+  await assert.rejects(answer(rain.id, "unknown"));
+  await assert.rejects(answer(rain.id + 1, "jacket"));
+  const changed = (await answer(rain.id, "jacket")).me.state;
+  assert.ok(changed.wearing && changed.standing);
+  assert.deepEqual(changed.raceEvents[0].weather.decision, { choice: "jacket", at: 1020, automatic: false });
+  await read(1021);
+  await assert.rejects(answer(rain.id, "slow", 1));
+  assert.equal((await read(1090, 2)).raceEvents[0].weather.decision, undefined);
+  const resumed = await read(1300);
+  assert.ok(resumed.wearing && !resumed.standing);
+  restart();
+  assert.deepEqual(await read(1300), resumed);
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /weatherPolicy|fallback|deadline|raceEvents|seed/);
+});
+
+test("an automatic jacket choice respects an earlier scheduled change", async (t) => {
+  const { read, save } = await weatherRace(t);
+  const efforts = raceProfile("aneto").sectors.map(({ start }) => ({ m: start, pace: 65 }));
+  await save({ rain: "jacket" }, { timeline: { efforts, events: [{ m: 0, kind: "jacketOn" }] } });
+  const first = await read(1020);
+  assert.ok(first.wearing);
+  const state = await read(first.raceEvents[0].weather.deadline + 1);
+  assert.ok(state.wearing && !state.standing);
+  assert.equal(state.raceEvents[0].weather.decision.choice, "jacket");
+});
+
+test("wet and windy periods apply distinct caps without losing the target pace", async (t) => {
+  const { read, save, answer, send, restart } = await weatherRace(t);
+  await save({ rain: "slow", gust: "slow" });
+  const [rain] = (await read(1020)).raceEvents;
+  const deadline = rain.weather.deadline;
+  assert.equal((await read(deadline)).paceCap, 60);
+  await assert.rejects(answer(rain.id, "continue"));
+  const peak = await read(6500);
+  const wind = peak.raceEvents.find((e) => e.kind === "storm");
+  assert.ok(wind.weather.peakGustKmh >= 30);
+  assert.equal(wind.weather.decision.at, wind.start.at + 120);
+  assert.equal(peak.paceCap, 50);
+  await send("act", 1, { action: "pace", value: 79, revision: 0 });
+  assert.equal((await read(6501)).pace, 79);
+  restart();
+  const calm = await read(11500);
+  assert.equal(calm.paceCap, 60);
+  const clear = await read(12000);
+  assert.equal(clear.paceCap, undefined);
+  assert.equal(clear.raceEvents.filter((e) => e.kind === "storm").length, 1);
+  const end = await read(43200);
+  restart();
+  assert.deepEqual(await read(43200), end);
+});
+
+test("a shared variable shower follows the physical weather and the offline plan", async (t) => {
+  const { save, read, restart } = await weatherRace(t, "variable", "aventure");
+  await save({ rain: "jacket", gust: "rest" });
+  const live = await read(3300);
+  assert.ok(live.wearing && live.weather.rain);
+  const [rain] = live.raceEvents;
+  assert.ok(rain.start.at >= 995 && rain.start.at <= 2795);
+  assert.equal(rain.weather.decision.at, rain.start.at + 120);
+  assert.equal(rain.weather.decision.automatic, true);
+  assert.equal((await read(3300, 2)).raceEvents[0].start.at, rain.start.at);
+  restart();
+  assert.deepEqual(await read(3300), live);
+  const wind = (await read(8400)).raceEvents.find((e) => e.kind === "storm");
+  const stop = wind.weather.decision.at;
+  restart();
+  const paused = await read(stop);
+  assert.ok(paused.standing);
+  assert.equal((await read(stop + 119)).m, paused.m);
+  assert.ok((await read(stop + 130)).m > paused.m);
+});
+
+test("missing jackets, disabled events and fixed dry forecasts cannot be bypassed", async (t) => {
+  const wet = await weatherRace(t);
+  await wet.save({ rain: "continue" }, { jacket: false });
+  await wet.read(1020);
+  await assert.rejects(wet.answer(1, "jacket"), /veste/i);
+  for (const [weather, mode] of [["storm", "off"], ["cold", "realiste"], ["heat", "aventure"]]) {
+    const { read, answer } = await weatherRace(t, weather, mode);
+    const s = await read(7200);
+    assert.ok(!s.raceEvents?.some((e) => e.weather));
+    await assert.rejects(answer(1, "slow"));
+  }
 });
