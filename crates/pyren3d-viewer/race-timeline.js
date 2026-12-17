@@ -152,10 +152,11 @@ export function actionsAt(events, cursor, kit, course) {
   return options;
 }
 
-export function mountTimeline(form, race, route, saved, board) {
+export function mountTimeline(form, race, route, saved, board, onPlan = () => {}) {
   const course = route;
   let sectors, panels, bands;
   const plan = makeTimeline(race.sectors, saved, course);
+  const updatePreview = () => onPlan(plan);
   const { efforts, events } = plan;
   const suggestion = makeTimeline(race.sectors, null, course).efforts;
   const isDefault = () =>
@@ -400,6 +401,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if (!level.matches("[data-intensity]")) return;
     const i = +level.dataset.intensity;
     efforts[i].pace = level.valueAsNumber;
+    updatePreview();
     q("[data-default-cuts]").disabled = isDefault();
     const label = level.value + " %";
     panels[i].querySelector("strong").textContent = label;
@@ -617,6 +619,7 @@ export function mountTimeline(form, race, route, saved, board) {
     q("[data-ranges]").innerHTML = rows.join("");
   }
   function redraw() {
+    updatePreview();
     pins();
     // Stable ordering at a shared distance matches the course clock.
     const list = [
@@ -869,6 +872,7 @@ export function mountTimeline(form, race, route, saved, board) {
   redraw();
   return {
     plan,
+    updatePreview,
     validate,
     focusMap,
     refresh(active) {

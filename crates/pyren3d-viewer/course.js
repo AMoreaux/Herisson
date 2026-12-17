@@ -1,3 +1,4 @@
+import { showPreview, soloPreview } from "./race-preparation.js";
 import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
 import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
 import { courseMap, distances } from "./course-map.js";
@@ -676,6 +677,13 @@ function planner(root, inventory, exit, featured) {
       <br>${button("chrono-clear", "Retirer les chronos")}</details>`;
   }
 
+  function updatePreparation() {
+    const node = find("[data-preparation]");
+    if (!node) return;
+    showPreview(node, projection && soloPreview(projection, soloSettings(incidents),
+      inventory.bag.vetements, intensity, totals(inventory).litres));
+  }
+
   function showPlan(result) {
     showChrono(result);
     const summary = find(".rc-projection");
@@ -685,6 +693,7 @@ function planner(root, inventory, exit, featured) {
       return;
     }
     projection = result;
+    updatePreparation();
     const { events, seconds, arrived, distance, energy, water, mean, zone, plan } = result;
     const time = arrived ? duration(seconds) : "Incomplet";
     find(".rc-stats > div:last-child").innerHTML =
@@ -736,6 +745,7 @@ function planner(root, inventory, exit, featured) {
     road.hidden = !active;
     map.events([], -1);
     projection = null;
+    updatePreparation();
     updateComparison();
     if (!active) {
       if (route)
@@ -822,6 +832,7 @@ function planner(root, inventory, exit, featured) {
       <h3>Décisions en course</h3>
       <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
       <div data-incidents></div>
+      <div data-preparation aria-live="polite" hidden></div>
       <h3>Vitesse de simulation</h3>
       <div class="rc-tabs">${[1, 2, 5, 10, 20, 50].map((n) => choice("speed:" + n, "×" + n, n === speed)).join("")}</div>
       ${issues.length ? note(issues.join(" · "), true) : ""}
@@ -1114,6 +1125,7 @@ function planner(root, inventory, exit, featured) {
   root.onchange = (e) => {
     const el = e.target;
     if (incidents.contains(el)) {
+      updatePreparation();
       find(".rc-summary b").textContent = fmt(totals(inventory).kg + extraKg(), 2) + " kg";
       return;
     }

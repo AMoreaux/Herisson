@@ -133,6 +133,21 @@ export function validEfforts(efforts, course) {
     )
   );
 }
+// All entrants share the same simulated darkness, including across clock changes.
+export function darkHours(start) {
+  const hour = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    hourCycle: "h23",
+    hour: "2-digit",
+  });
+  const next = 3600 - (Math.floor(start / 1000) % 3600);
+  const dark = [];
+  for (let t = 0; t < 43200; t = t ? t + 3600 : next) {
+    const h = Number(hour.formatToParts(start + t * 1000).find((part) => part.type === "hour").value);
+    if (h < 7 || h >= 20) dark.push([t, t ? t + 3600 : next]);
+  }
+  return dark;
+}
 export const conditions = {
   storm: {
     name: "Averse orageuse",

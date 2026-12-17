@@ -43,6 +43,23 @@ pub fn sun_times(ms: f64, lat: f64, lon: f64) -> Option<(f64, f64)> {
     ))
 }
 
+/// Seconds outside daylight on a mountain route, including multi-day outings.
+/// Clip each solar day to the outing before subtracting its daylight.
+pub fn night_seconds(start_s: f64, duration_s: u32, lat: f64, lon: f64) -> Option<f64> {
+    let duration_s = f64::from(duration_s);
+    let start = start_s * 1000.;
+    let end = start + duration_s * 1000.;
+    let day = 24. * HOUR_MS;
+    let mut at = (start / day).floor() * day;
+    let mut daylight = 0.;
+    while at < end {
+        let (rise, set) = sun_times(at, lat, lon)?;
+        daylight += (end.min(set) - start.max(rise)).max(0.);
+        at += day;
+    }
+    Some((duration_s - daylight / 1000.).max(0.).round())
+}
+
 /// The instant to light the replay with: `ms` clamped to
 /// [sunrise + 1 h, sunset − 1 h].
 pub fn daylight_clamp(ms: f64, lat: f64, lon: f64) -> f64 {
@@ -70,6 +87,19 @@ mod tests {
 
     fn ms(text: &str) -> f64 {
         parse_iso8601(text).unwrap() * 1_000.0
+    }
+
+    #[test]
+    fn night_budget_clips_each_solar_day() {
+        let start = ms("2024-07-12T12:00:00Z");
+        let (rise, set) = sun_times(start, LAT, LON).unwrap();
+        let (tomorrow, _) = sun_times(start + 24. * HOUR_MS, LAT, LON).unwrap();
+        let night = |ms, hours: u32| night_seconds(ms / 1000., hours * 3600, LAT, LON).unwrap();
+        assert_eq!(night(start, 2), 0.);
+        assert_eq!(night(rise - HOUR_MS, 2), 3600.);
+        assert_eq!(night(set - HOUR_MS, 2), 3600.);
+        assert_eq!(night(set + HOUR_MS, 6), 21600.);
+        assert_eq!(night(start, 24), ((tomorrow - set) / 1000.).round());
     }
 
     #[test]

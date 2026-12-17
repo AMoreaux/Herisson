@@ -1,5 +1,6 @@
 import { raceProfile } from "./sectors.mjs";
 import {
+  darkHours,
   validEfforts,
   raceNameIssue,
   conditions,
@@ -54,21 +55,6 @@ function range(n, min, max) {
 function flag(b) {
   check(typeof b === "boolean");
   return b;
-}
-// All entrants share the same simulated darkness, including across clock changes.
-function darkHours(start) {
-  const hour = new Intl.DateTimeFormat("fr-FR", {
-    timeZone: "Europe/Paris",
-    hourCycle: "h23",
-    hour: "2-digit",
-  });
-  const next = 3600 - (Math.floor(start / 1000) % 3600);
-  const dark = [];
-  for (let t = 0; t < 43200; t = t ? t + 3600 : next) {
-    const h = Number(hour.formatToParts(start + t * 1000).find((part) => part.type === "hour").value);
-    if (h < 7 || h >= 20) dark.push([t, t ? t + 3600 : next]);
-  }
-  return dark;
 }
 // Snapshot at creation so later tuning cannot alter a replay or a pending choice.
 const injuryRules = {
