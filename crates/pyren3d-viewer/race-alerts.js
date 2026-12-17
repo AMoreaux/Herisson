@@ -1,6 +1,6 @@
 import { accountToken, accountId } from "./access.js";
 const levels = {
-  key: ["Essentiel", "Départ, ravito, sommet, dernier kilomètre et arrivée."],
+  key: ["Essentiel", "Décisions de course, départ, ravito, sommet, dernier kilomètre et arrivée."],
   all: ["Immersif", "Les moments essentiels, la pluie, la fatigue et les dépassements."],
   off: ["Silencieux", "Aucune alerte automatique. Ton plan reste actif."],
 };
@@ -30,6 +30,7 @@ export function needsInstallation(nav, standalone) {
 // a control. The player must still confirm the decision in the current race.
 let incoming = new URLSearchParams(globalThis.location?.search).get("decision");
 export function decisionTarget(key) {
+  if (/^decision[0-9]+$/.test(key)) return `[data-decision="${key.slice(8)}"]`;
   if (key === "aid") return "[data-race-act=refill]:not([hidden]), [data-race-act=cup]";
   if (key === "rain") return "[data-race-act=jacket]";
   if (key === "tired")

@@ -1,0 +1,111 @@
+//! Interactive responses to the nutrition model. No second probability or
+//! physiological penalty is applied here.
+use super::{Engine, Episode, Kind, Point};
+use crate::physio::nutrition::{GutState, Nutrition};
+use serde::{Deserialize, Serialize};
+
+const RESPONSE_SECONDS: u32 = 120;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Choice {
+    Slow,
+    Hold,
+    Rest,
+    Continue,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Decision {
+    pub at: u32,
+    pub choice: Choice,
+    pub automatic: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Digestion {
+    pub deadline: u32,
+    pub fallback: Choice,
+    pub vomited: bool,
+    pub skipped: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision: Option<Decision>,
+}
+
+impl Engine {
+    fn active_digestive_episode(&mut self) -> Option<&mut Episode> {
+        self.journal
+            .iter_mut()
+            .rev()
+            .find(|e| e.kind == Kind::Digestion && e.end.is_none())
+    }
+
+    /// Keep recovery in the same episode. The lower hold_food threshold
+    /// prevents a new prompt on every fluctuation around the nausea threshold.
+    /// Return a newly applied automatic action only once.
+    pub fn digest(&mut self, now: Point, gut: &Nutrition, fallback: Choice) -> Option<Choice> {
+        let acute = matches!(gut.gut_state, GutState::Nausea | GutState::Vomiting);
+        let recovering = gut.gut_state == GutState::Recovering || gut.hold_food();
+        if !acute && self.active_digestive_episode().is_none() {
+            return None;
+        }
+        self.observe(now, Kind::Digestion, acute || recovering, 0);
+        let episode = self.active_digestive_episode()?;
+        let detail = episode.digestion.get_or_insert(Digestion {
+            deadline: now.at + RESPONSE_SECONDS,
+            fallback,
+            vomited: false,
+            skipped: 0,
+            decision: None,
+        });
+        detail.vomited |= gut.gut_state == GutState::Vomiting;
+        if detail.decision.is_none() && now.at >= detail.deadline {
+            detail.decision = Some(Decision {
+                at: now.at,
+                choice: detail.fallback,
+                automatic: true,
+            });
+            return Some(detail.fallback);
+        }
+        None
+    }
+
+    pub fn answer(&mut self, id: usize, at: u32, choice: Choice) -> Result<(), &'static str> {
+        let detail = self
+            .active_digestive_episode()
+            .filter(|e| e.id == id && e.start.at <= at)
+            .and_then(|e| e.digestion.as_mut())
+            .filter(|d| d.decision.is_none() && at < d.deadline)
+            .ok_or("Décision expirée ou déjà prise. Actualise le direct.")?;
+        detail.decision = Some(Decision {
+            at,
+            choice,
+            automatic: false,
+        });
+        Ok(())
+    }
+
+    pub fn active_choice(&self) -> Option<Choice> {
+        self.journal
+            .iter()
+            .rev()
+            .find(|e| e.kind == Kind::Digestion && e.end.is_none())?
+            .digestion
+            .as_ref()?
+            .decision
+            .map(|d| d.choice)
+    }
+
+    /// A skipped marker advances the plan but does not touch the bag.
+    pub fn skip_food(&mut self) -> bool {
+        if let Some(detail) = self
+            .active_digestive_episode()
+            .and_then(|e| e.digestion.as_mut())
+            .filter(|d| d.decision.is_some_and(|d| d.choice == Choice::Hold))
+        {
+            detail.skipped += 1;
+            return true;
+        }
+        false
+    }
+}

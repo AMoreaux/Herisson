@@ -12,7 +12,7 @@ use pyren3d_terrain::{
         sac::{Article, CarbKind, Sac},
         thermique::{Couche, TypeCouche},
     },
-    race_events::{self, Engine, Point},
+    race_events::{self, Choice, Engine, Point},
     sortie::{
         route::{ProfilePoint, RouteProfile},
         sim::{realiste_for_with, Motion, Setup, SimWeather, Sortie},
@@ -137,6 +137,8 @@ struct Pick {
 
 #[derive(Deserialize, PartialEq, Clone)]
 struct Plan {
+    #[serde(rename = "digestPolicy")]
+    digest_policy: Option<Choice>,
     #[serde(rename = "heightCm")]
     height_cm: Option<f64>,
     kit: Option<Vec<Pick>>,
@@ -302,6 +304,8 @@ struct Decision {
     at: u32,
     action: String,
     value: u8,
+    episode: Option<usize>,
+    choice: Option<Choice>,
 }
 #[derive(Deserialize)]
 struct Request {
@@ -335,6 +339,15 @@ struct Runner {
     stop: u32,
     error: Option<&'static str>,
 }
+
+const SLOW_CAP: u8 = 55;
+fn apply_response(run: &mut Sortie, choice: Choice) {
+    if choice == Choice::Rest {
+        // The same clock as the station stop keeps weather and digestion moving.
+        run.rt.hydration.as_mut().unwrap().refill_left_s += 300.;
+    }
+}
+
 fn race_point(run: &Sortie) -> Point {
     Point {
         at: run.clock_s,
@@ -473,6 +486,11 @@ impl Runner {
         }
         while let Some(e) = timeline.events.get(self.next_event).filter(|e| e.m <= m) {
             self.next_event += 1;
+            if matches!(e.kind, Kind::Eat | Kind::Bar | Kind::Puree | Kind::Portion)
+                && self.incidents.as_mut().is_some_and(Engine::skip_food)
+            {
+                continue;
+            }
             match e.kind {
                 Kind::Drink => self.missed += usize::from(s.drink_sip().is_err()),
                 Kind::Portion => self.missed += usize::from(s.eat_by_hand(e.index).is_err()),
@@ -517,12 +535,25 @@ impl Runner {
             .any(|[a, b]| (*a..*b).contains(&self.run.clock_s))
     }
 
+    fn slowing(&self) -> bool {
+        self.incidents.as_ref().and_then(Engine::active_choice) == Some(Choice::Slow)
+    }
+
     fn advance(&mut self, until: u32) {
         while self.run.clock_s < until.min(LIMIT) && !self.run.arrived && !self.run.partial {
             self.run.unlit = self.dark() && !self.lamp;
+            let slowing = self.slowing();
             let s = &mut self.run;
             let previous = s.cursor_d;
+            // Keep the latest live or sector target intact for recovery.
+            let target = s.rt.control;
+            if slowing && target.intensity.is_some_and(|v| v > SLOW_CAP) {
+                s.rt.control.set_intensity(SLOW_CAP);
+            }
             let out = s.step(Motion::Route);
+            if slowing {
+                s.rt.control = target;
+            }
             // Route motion uses only the last sample. Retain the public
             // 15-second splits instead of hours of per-second telemetry.
             if let Some(last) = s.samples.last().copied() {
@@ -545,6 +576,16 @@ impl Runner {
                     s.meteo.conditions.is_some_and(|c| c.precipitating),
                     0,
                 );
+                if let Some(policy) = self
+                    .entry
+                    .plan
+                    .digest_policy
+                    .filter(|_| !s.arrived && s.clock_s < LIMIT)
+                {
+                    if let Some(choice) = engine.digest(race_point(s), &s.rt.nutrition, policy) {
+                        apply_response(s, choice);
+                    }
+                }
             }
             if self.aid.is_none()
                 && s.cursor_d >= self.entry.aid.unwrap_or(3500) as f64
@@ -557,7 +598,8 @@ impl Runner {
                 if self.cup {
                     s.drink_at_station(0.2);
                 }
-                if self.banana {
+                let banana = self.banana && !self.incidents.as_mut().is_some_and(Engine::skip_food);
+                if banana {
                     s.rt.fuel.ingest(
                         20.,
                         CarbKind::GlucoseFructose,
@@ -567,9 +609,8 @@ impl Runner {
                         },
                     );
                 }
-                let extra = 10 * u32::from(self.cup)
-                    + 30 * u32::from(self.banana)
-                    + 120 * u32::from(self.rest);
+                let extra =
+                    10 * u32::from(self.cup) + 30 * u32::from(banana) + 120 * u32::from(self.rest);
                 // Use the same stationary clock as a refill so metabolism and weather continue.
                 s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(extra);
                 self.stop += extra;
@@ -595,6 +636,15 @@ impl Runner {
             return Err("Course terminée.");
         }
         match d.action.as_str() {
+            "digestion" => {
+                let (Some(engine), Some(id), Some(choice)) =
+                    (&mut self.incidents, d.episode, d.choice)
+                else {
+                    return Err("Décision digestive indisponible.");
+                };
+                engine.answer(id, s.clock_s, choice)?;
+                apply_response(s, choice);
+            }
             "pace" => s.rt.control.set_intensity(d.value),
             "refill" if self.aid.is_none() => self.refill = d.value != 0,
             "cup" if self.aid.is_none() => self.cup = d.value != 0,
@@ -694,6 +744,9 @@ impl Runner {
         if let Some(engine) = &mut self.incidents {
             if status != "running" {
                 engine.finish(race_point(s));
+            }
+            if engine.active_choice() == Some(Choice::Slow) {
+                result["paceCap"] = json!(SLOW_CAP);
             }
             result["raceEvents"] = json!(engine.journal());
         }
