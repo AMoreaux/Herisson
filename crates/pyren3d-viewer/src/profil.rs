@@ -208,6 +208,48 @@ fn inline() -> bool {
     element("profil-dialog").is_some_and(|host| host.has_attribute("data-inline"))
 }
 
+const COROS_ONCE: &str = "coros_once";
+const DRAFT_READY: &str = "Brouillon mis à jour. Vérifie tes valeurs avant d’enregistrer.";
+const DRAFT_INCOMPLETE: &str =
+    "Brouillon mis à jour. Complète les mesures manquantes avant d’enregistrer.";
+
+// Use exactly the same field ownership for the badges and the next save.
+// Manual edits drop their source. A field can only have one owner at a time.
+fn draft_links(s: &State) -> std::collections::BTreeMap<&'static str, ActivitySync> {
+    let mut links = s.saved_links.clone();
+    if let Some(profile) = active_of(s) {
+        let before = Draft::from_profile(&profile);
+        for selection in links.values_mut() {
+            *selection = selection.unchanged(&before, &s.draft);
+        }
+    }
+    for (&provider, (choice, before)) in &s.link_choices {
+        let selection = choice.unchanged(before, &s.draft);
+        for old in links.values_mut() {
+            old.exclude(&selection.fields);
+        }
+        links.insert(provider, selection);
+    }
+    links
+}
+
+fn field_sources(s: &State) -> std::collections::BTreeMap<String, &'static str> {
+    let mut sources = std::collections::BTreeMap::new();
+    for (provider, choice) in draft_links(s) {
+        let provider = if provider == COROS_ONCE {
+            "coros"
+        } else {
+            provider
+        };
+        for key in choice.fields {
+            if !(provider == "coros" && key == "hrmax") {
+                sources.insert(key, provider);
+            }
+        }
+    }
+    sources
+}
+
 fn profile_changed(s: &State) -> bool {
     let baseline = active_of(s)
         .as_ref()
@@ -930,6 +972,7 @@ fn save_fields(avatar: Avatar, automatic: bool) {
             remember_avatar(avatar);
             write_local(&profile);
             st(|s| {
+                s.saved_links = draft_links(s);
                 s.local = Some(profile);
                 s.version += 1;
                 s.migration = false;
@@ -962,20 +1005,7 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                         updated.hr_zones = profile.hr_zones;
                         previous.hr_zones != profile.hr_zones && updated == profile
                     });
-                let mut sync = s.saved_links.clone();
-                if let Some((profile, _)) = &s.server {
-                    let before = Draft::from_profile(profile);
-                    for selection in sync.values_mut() {
-                        *selection = selection.unchanged(&before, &s.draft);
-                    }
-                }
-                for (&provider, (choice, before)) in &s.link_choices {
-                    let selection = choice.unchanged(before, &s.draft);
-                    for old in sync.values_mut() {
-                        old.exclude(&selection.fields);
-                    }
-                    sync.insert(provider, selection);
-                }
+                let sync = draft_links(s);
                 // Never recreate a profile whose consent was revoked elsewhere.
                 (sync, s.updated_at.clone(), s.scope, zones_only)
             });
@@ -994,7 +1024,10 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                 } else {
                     let mut full = row.to_json(true);
                     for (provider, selection) in &sync {
-                        full[format!("{provider}_sync")] = serde_json::json!(selection);
+                        // One-off provenance is session-only. Never create a sync grant for it.
+                        if *provider != COROS_ONCE {
+                            full[format!("{provider}_sync")] = serde_json::json!(selection);
+                        }
                     }
                     full
                 };
@@ -1188,7 +1221,9 @@ fn revoke() {
 
 // Only selected suggestions enter the draft. The normal Save action still
 // owns validation, consent, account storage and simulation invalidation.
-fn apply_activity(link: Option<String>, automatic: bool) {
+fn apply_activity(link: Option<String>, action: &str) {
+    let automatic = action == "activity-sync";
+    let review = action == "activity-review";
     let provider = st(|s| s.tab);
     if !st(|s| s.open && matches!(provider, "coros" | "strava") && !s.saving) {
         return;
@@ -1219,6 +1254,14 @@ fn apply_activity(link: Option<String>, automatic: bool) {
     };
     let mut fields = Vec::new();
     st(|s| {
+        let origin = if link.is_none() { COROS_ONCE } else { provider };
+        // A compact review contains only the differences. Keep earlier choices
+        // from this same connection, except for fields the player edited.
+        let prior = if matches!(action, "activity-review" | "activity-merge") {
+            draft_links(s).remove(origin)
+        } else {
+            None
+        };
         for (key, field) in [
             ("mass", Field::Mass),
             ("age", Field::Age),
@@ -1256,37 +1299,52 @@ fn apply_activity(link: Option<String>, automatic: bool) {
             for (selection, _) in s.link_choices.values_mut() {
                 selection.exclude(&fields);
             }
-            if let Some(link) = link {
-                s.link_choices.insert(
-                    provider,
-                    (
-                        ActivitySync {
-                            link,
-                            fields: fields.clone(),
-                        },
-                        s.draft.clone(),
-                    ),
-                );
+            if let Some(mut choice) =
+                prior.filter(|c| c.link == link.as_deref().unwrap_or_default())
+            {
+                choice.exclude(&fields);
+                fields.extend(choice.fields);
             }
-            s.errors = s.draft.validate(true).err().unwrap_or_default();
-            s.tab = if s.errors.is_empty() {
+            s.link_choices.insert(
+                origin,
+                (
+                    ActivitySync {
+                        link: link.unwrap_or_default(),
+                        fields: fields.clone(),
+                    },
+                    s.draft.clone(),
+                ),
+            );
+            if inline()
+                && s.draft.hr_max.is_empty()
+                && provider == "coros"
+                && fields.iter().any(|key| key == "age")
+            {
+                let _ = s.draft.estimate_hr_max();
+            }
+            // Missing fields are normal while assembling a draft from two services.
+            let valid = s.draft.validate(true).is_ok();
+            s.errors = s
+                .draft
+                .validate(automatic || !inline())
+                .err()
+                .unwrap_or_default();
+            s.tab = if review {
+                provider
+            } else if valid {
                 "overview"
             } else {
                 "physio"
             };
-            s.message = Some(if provider == "coros" && s.draft.hr_max.is_empty() {
-                "Recopie ta FC maximale depuis COROS (Profil puis Zone de FC) ou estime-la à partir de ton âge."
-            } else if s.errors.is_empty() {
-                "Import appliqué au brouillon. Vérifiez les valeurs puis enregistrez la fiche."
-            } else {
-                "Import appliqué au brouillon. Complétez les champs indiqués avant d’enregistrer."
-            }.into());
+            s.message = Some(if valid { DRAFT_READY } else { DRAFT_INCOMPLETE }.into());
         }
     });
     if !fields.is_empty() {
-        activity_panel(true, "", "", "");
+        if !review {
+            activity_panel(true, "", "", "");
+        }
         paint();
-        if automatic && st(|s| s.errors.is_empty()) {
+        if automatic && st(|s| s.draft.validate(true).is_ok()) {
             save_profile(true);
         }
     }
@@ -1329,11 +1387,12 @@ fn action(name: &str, value: Option<String>) {
             // Leave an existing profile or unsaved edits in the comparison view.
             read_fields();
             if st(|s| s.tab == "coros" && s.import_from.is_none() && s.draft == Draft::default()) {
-                apply_activity(value, false);
+                apply_activity(value, name);
             }
         }
-        "activity-apply" => apply_activity(value, false),
-        "activity-sync" => apply_activity(value, true),
+        "activity-apply" | "activity-sync" | "activity-review" | "activity-merge" => {
+            apply_activity(value, name)
+        }
         "neutral" => {
             st(|s| s.draft.aptitudes = Default::default());
             for (key, _, _, score) in st(|s| s.draft.aptitudes.rows()) {
@@ -1658,6 +1717,8 @@ fn info_json() -> String {
             "version": s.version,
             "sheet": (sheet && s.open).then(|| serde_json::json!({
                 "avatar": s.editing_avatar,
+                "sources": field_sources(s),
+                "import_notice": matches!(s.message.as_deref(), Some(DRAFT_READY | DRAFT_INCOMPLETE)),
                 "dirty": profile_changed(s) || s.avatar != s.editing_avatar,
                 "saving": s.saving,
                 "zones": sheet_zones(&s.draft),

@@ -1,6 +1,6 @@
 # Ajuster son profil avec COROS
 
-Sur ordinateur ou mobile, ouvrez **Athlète → COROS**.
+Sur ordinateur ou mobile, ouvrez **Athlète → Mes services → COROS**.
 
 Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraînements), liez le service au compte puis lancez la vérification depuis l’inscription. Les notes calculées sont confirmées ensemble pour ce dossard. La fiche athlète reste inchangée.
 
@@ -11,7 +11,9 @@ Après une connexion au jeu avec COROS, **Importer mes sorties** réutilise l’
 - Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
 - Pour une lecture ponctuelle, choisissez **Importer une fois**. Cette option ne conserve aucun jeton COROS.
 
-À la connexion ou lors d’un import ponctuel, toutes les valeurs disponibles sont sélectionnées par défaut, y compris les aptitudes. Une lecture complète remplit directement un brouillon vierge. Si vous avez déjà saisi des valeurs ou si la lecture est partielle, le comparatif vous permet de décocher les champs que vous souhaitez conserver avant d’appliquer l’import. Vous gardez la main sur l’enregistrement. Si des données manquent, complétez la fiche avant de l’enregistrer.
+La case facultative **Préremplir ma première fiche Athlète** lance une lecture après connexion pour une fiche vierge. COROS fournit en priorité les mesures et les aptitudes. Si la FC maximale manque, le jeu utilise l’âge importé pour en proposer une estimation. Si les activités Strava sont déjà autorisées, elles complètent les champs disponibles et le pic observé remplace cette estimation dans le brouillon. Une lecture partielle demande une vérification.
+
+Les logos indiquent la provenance des valeurs. Le jeu garde la provenance d’un import ponctuel pendant la session. Pour les accès mémorisés, les champs choisis sont conservés avec la fiche du compte. Le préremplissage ne coche jamais la case de stockage des données de santé.
 
 La FC maximale configurée et les bornes des zones ne figurent pas dans les données documentées de COROS MCP. Reportez la FC max depuis **Profil › Zone de FC** dans **FC maximale**. Le pic observé sur plusieurs sorties reste indicatif. Il ne remplace jamais la FC maximale, même pour les connexions qui le synchronisaient auparavant. Si un ancien import avait remplacé votre maximum, corrigez-le une fois.
 
@@ -31,7 +33,7 @@ Le mode et les bornes personnalisées sont conservés dans le navigateur, sépar
 
 **Choisir les champs** ouvre le comparatif pour modifier la sélection. Une correction manuelle enregistrée retire le champ de la prochaine actualisation. Un brouillon modifié ou une réponse partielle demande une vérification avant enregistrement. Si un autre appareil a modifié la fiche, rechargez la page pour reprendre la dernière version.
 
-**Déconnecter** efface les jetons détenus par Pyrénées 3D et conserve la fiche. Une nouvelle connexion sélectionne à nouveau toutes les valeurs disponibles. Retirer le consentement au stockage de la fiche supprime aussi la connexion lors de la suppression du profil en ligne. Se déconnecter du compte Pyrénées 3D ferme la session sur cet appareil, sans supprimer la liaison COROS du compte.
+**Dissocier les activités** efface les jetons détenus par Pyrénées 3D et conserve la fiche. Une nouvelle connexion propose de compléter les champs vides. Retirer le consentement au stockage de la fiche supprime aussi la connexion lors de la suppression du profil en ligne. Se déconnecter du compte Pyrénées 3D ferme la session sur cet appareil, sans supprimer la liaison COROS du compte.
 
 ## Origine des valeurs
 

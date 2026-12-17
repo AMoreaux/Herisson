@@ -2,7 +2,15 @@ import { openBibAccount } from "./bib-account.js";
 import { backend, currentClient } from "./auth.js";
 import { member, sportIdentity, sportProviders, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
-let userAccount, linkMessage = "";
+let userAccount, linkMessage = "", prefillAccount;
+
+// Only a successful login can request this one-time read. This does not
+// authorize storing the profile or connecting another identity.
+export function takePrefill(uid) {
+  if (!uid || prefillAccount !== uid) return false;
+  prefillAccount = undefined;
+  return true;
+}
 let uid,
   locked = false;
 const sportKey = "pyrenees3d.sport";
@@ -105,9 +113,9 @@ export async function sportRedirect(auth, provider, origin, link, request = fetc
   return url.href;
 }
 
-async function startSport(provider, link) {
+async function startSport(provider, link, prefill = false) {
   const url = await sportRedirect(currentClient().auth, provider, location.origin, link);
-  sessionStorage.setItem(sportKey, JSON.stringify({ provider, link, uid, next: destination(location.hash) }));
+  sessionStorage.setItem(sportKey, JSON.stringify({ provider, link, uid, prefill, next: destination(location.hash) }));
   location.assign(url);
 }
 
@@ -121,22 +129,19 @@ function sportButtons() {
 export function mountSignIns(box, dirty) {
   const user = userAccount;
   if (!user || user.id !== uid) return;
-  box.innerHTML = `<h2>Connexion au jeu</h2>
-    <p>Associe un deuxième service pour retrouver le même compte.</p>
-    <div class="entry-sports">${sportButtons()}</div><p role="status"></p>`;
   const status = box.querySelector("[role=status]");
-  status.textContent = linkMessage;
+  if (linkMessage) status.textContent = linkMessage;
   linkMessage = "";
   const buttons = box.querySelectorAll("[data-sport]");
   for (const button of buttons) {
     const provider = button.dataset.sport;
     if (sportIdentity(user, provider)) {
-      button.removeAttribute("aria-label");
-      button.textContent = sportProviders[provider] + " associé";
+      button.disabled = true;
+      button.textContent = "Accès au jeu actif";
       continue;
     }
     button.disabled = false;
-    button.setAttribute("aria-label", "Associer " + sportProviders[provider]);
+    button.setAttribute("aria-label", "Utiliser " + sportProviders[provider] + " pour me connecter au jeu");
     button.onclick = async () => {
       if (dirty()) {
         status.textContent = "Enregistre ou annule tes modifications avant de continuer.";
@@ -162,7 +167,9 @@ export function accessMarkup() {
       <h1>Rejoins la course</h1>
       <p>Prépare ton sac, retrouve tes amis et prends le départ dans les Pyrénées.</p>
       <div class="entry-sports" role="group" aria-label="Se connecter avec">${sportButtons()}</div>
-      <p class="entry-import">Import des sorties COROS à la demande dans Athlète.</p>
+      <label class="entry-import"><input type="checkbox" id="entry-prefill">
+        <span>Préremplir ma première fiche Athlète<small>Lire mes mesures et mes sorties déjà autorisées. Je choisis ensuite ce que j’enregistre.</small></span>
+      </label>
       <p role="status">Vérification de ta session…</p>
     </div>
   </main>`;
@@ -180,7 +187,7 @@ function showProviders(root, message) {
       for (const b of buttons) b.disabled = true;
       status.textContent = "Ouverture de " + name + "…";
       try {
-        await startSport(provider, false);
+        await startSport(provider, false, root.querySelector("#entry-prefill").checked);
       } catch {
         for (const b of buttons) b.disabled = false;
         status.textContent = name + " est indisponible. Réessaie dans un instant.";
@@ -224,6 +231,11 @@ export async function requireAccount() {
     const user = await verifiedUser(auth);
     userAccount = user;
     uid = user?.id;
+    if (uid && returning && !message && sport?.prefill === true && sport.link === false &&
+        sportIdentity(user, sport.provider)) {
+      prefillAccount = uid;
+      if (location.hash === "#accueil") history.replaceState(null, "", location.pathname + "#athlete");
+    }
     if (uid && sport?.link && sport.uid === uid && Object.hasOwn(sportProviders, sport.provider)) {
       linkMessage = sportIdentity(user, sport.provider)
         ? sportProviders[sport.provider] + " est associé à ton compte."

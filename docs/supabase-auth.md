@@ -43,13 +43,16 @@ liée au compte et vérifiée par Supabase.
 Ces boutons utilisent les [fournisseurs personnalisés de Supabase Auth](https://supabase.com/docs/guides/auth/custom-oauth-providers).
 La première connexion peut créer un compte si les inscriptions sont ouvertes.
 Pour utiliser les deux services avec le même compte, se connecter avec le
-premier et associer le second dans **Athlète → Connexion au jeu**.
+premier et associer le second dans **Athlète → Mes services → Activer l’accès au jeu**.
 Activer [l’association manuelle des identités](https://supabase.com/docs/guides/auth/auth-identity-linking)
 dans Supabase pour ce parcours. Une association déjà utilisée par un autre
 joueur ne doit pas être transférée.
 
 La connexion COROS autorise un import ponctuel dans la fiche Athlète.
-La lecture commence à la demande du joueur. Le jeton reste utilisable une
+La lecture commence à la demande du joueur, depuis la fiche ou en cochant
+**Préremplir ma première fiche Athlète** avant connexion. Cette option ne
+concerne que les accès autorisés et une fiche vide. Elle est consommée une
+fois et reste indépendante du stockage en ligne. Le jeton reste utilisable une
 fois dans le même onglet pendant 15 minutes au maximum. Le jeu filtre les
 jetons des fournisseurs avant d’enregistrer la session Supabase dans le
 navigateur. La mémorisation des accès aux activités nécessite toujours un

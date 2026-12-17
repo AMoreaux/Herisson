@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { moveStart, zoneRows } from "./heart-zones.js";
 import { athleteIdentity, avatars, avatarIcon } from "./race-avatar.js";
-import { identityMarkup, mountAthlete, portrait } from "./athlete.js";
+import { canPrefill, identityMarkup, mountAthlete, portrait } from "./athlete.js";
 
 const starts = [94, 113, 140, 150, 169];
 
@@ -116,4 +116,15 @@ test("the sheet waits for the account event without polling and ignores events a
     assert.equal(opens, 1);
     opens = 0;
   }
+});
+
+test("login prefill only targets a pristine sheet for the verified account", () => {
+  const info = { active: "none", scope: 4, server_state: "loaded", sheet: { tab: "physio", dirty: false } };
+  assert.equal(canPrefill(info, 4), true);
+  assert.equal(canPrefill(info, 5), false);
+  for (const change of [
+    { active: "local" }, { active: "server" }, { server_state: "failed" },
+    { server_state: "loading" }, { sheet: null }, { sheet: { dirty: true } },
+    { sheet: { saving: true } }, { sheet: { tab: "strava" } }, { sheet: { tab: "coros" } },
+  ]) assert.equal(canPrefill({ ...info, ...change }, 4), false);
 });
