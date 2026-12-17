@@ -285,7 +285,6 @@ function preparation(r, rematch) {
  }
  <p data-supplies aria-live="polite">${supplies(p)}</p>
  <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} propose de l’eau${course.banana ? " et une banane" : ""}. Tu peux aussi t’y arrêter deux minutes.</p>
- <button type="button" class="hm-primary" data-next>Configurer ma stratégie ${icon("arrow-right")}</button>
  </div>
  <div data-strategy id="an-strategy" role="tabpanel" aria-labelledby="an-strategy-tab" hidden>
  <p data-supplies>${supplies(p)}</p>
@@ -316,7 +315,6 @@ function mountSteps(form) {
       tabs[next].click();
     };
   });
-  form.querySelector("[data-next]").onclick = () => stage(form, true);
 }
 
 function stage(form, strategy) {
@@ -710,7 +708,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     e.preventDefault();
     const form = e.target;
     const op = form.dataset.op;
-    if (form.querySelector("[data-strategy][hidden]")) return stage(form, true);
+    if (form.querySelector("[data-strategy][hidden]")) return;
     const timeline = timelines.get(form);
     if (timeline && !timeline.validate()) return;
     if (op === "prepare")
