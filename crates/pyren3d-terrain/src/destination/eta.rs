@@ -120,6 +120,7 @@ impl EtaRun {
     ) -> Self {
         let mut s = run.clone();
         s.setup.ghost = true;
+        s.solo = None;
         s.setup.gestion = Gestion::Auto;
         s.pending = None;
         if let Some(p) = profile {

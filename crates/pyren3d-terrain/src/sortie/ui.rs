@@ -352,7 +352,7 @@ fn chart(b: &StoredBilan, axis: Axis) -> String {
         Axis::Time => hms(x_max as u32),
     };
     format!(
-        r#"<div class="so-chart" data-series="{series}" data-curves="{curves}" data-endurance="{endurance}" data-events="{events}"><div class="so-chart-h"><span class="so-k">Altitude, FC et énergie</span><span class="so-legend"><i class="l-alt"></i>Altitude {lo:.0}–{hi:.0}&#8239;m <i class="l-hr"></i>FC {rlo:.0}–{rhi:.0} <i class="l-en"></i>Énergie</span><span class="so-axis" role="group" aria-label="Axe"><button type="button" data-so="axis" data-v="distance" aria-pressed="{d}">Distance</button><button type="button" data-so="axis" data-v="temps" aria-pressed="{t}">Temps</button></span></div><svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="so-svg" role="img" aria-label="Altitude, FC et énergie selon la {ax}"><path class="so-alt" d="{alt}"/>{marks}<path class="so-hr" d="{hr}"/><path class="so-en" d="{en}"/></svg><div class="so-chart-f"><span>0</span><span>{end}</span></div></div>"#,
+        r#"<div class="so-chart" data-series="{series}" data-curves="{curves}" data-endurance="{endurance}" data-events="{events}" data-incidents="{incidents}"><div class="so-chart-h"><span class="so-k">Altitude, FC et énergie</span><span class="so-legend"><i class="l-alt"></i>Altitude {lo:.0}–{hi:.0}&#8239;m <i class="l-hr"></i>FC {rlo:.0}–{rhi:.0} <i class="l-en"></i>Énergie</span><span class="so-axis" role="group" aria-label="Axe"><button type="button" data-so="axis" data-v="distance" aria-pressed="{d}">Distance</button><button type="button" data-so="axis" data-v="temps" aria-pressed="{t}">Temps</button></span></div><svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="so-svg" role="img" aria-label="Altitude, FC et énergie selon la {ax}"><path class="so-alt" d="{alt}"/>{marks}<path class="so-hr" d="{hr}"/><path class="so-en" d="{en}"/></svg><div class="so-chart-f"><span>0</span><span>{end}</span></div></div>"#,
         series = esc(&serde_json::to_string(s).unwrap_or_default()),
         endurance = esc(
             &serde_json::to_string(&b.analysis.as_ref().map(|a| &a.endurance)).unwrap_or_default()
@@ -360,6 +360,7 @@ fn chart(b: &StoredBilan, axis: Axis) -> String {
         curves = esc(
             &serde_json::to_string(&b.analysis.as_ref().map(|a| &a.curves)).unwrap_or_default()
         ),
+        incidents = esc(&serde_json::to_string(&b.incidents).unwrap_or_default()),
         events = esc(&serde_json::to_string(&b.events).unwrap_or_default()),
         lo = h_lo,
         hi = h_hi,
@@ -975,6 +976,7 @@ mod tests {
 
     fn bilan() -> StoredBilan {
         StoredBilan {
+            incidents: None,
             run_id: None,
             analysis: None,
             wildlife: [0; 7],

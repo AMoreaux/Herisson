@@ -262,6 +262,19 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   scrollbar-width: thin;
   scrollbar-color: #466481 #0c1928;
 }
+#sortie-bilan .tv-impact {
+  --line: #ffffff29;
+  --orange: #ff8a4b;
+  --ice: #c4d6e5;
+  color: #fff;
+  background: #112335;
+  padding: 16px;
+  margin: 14px 0;
+  border-radius: 12px;
+}
+#sortie-bilan .tv-impact h3 { margin: 0 0 10px; }
+#sortie-bilan .tv-impact small { color: var(--ice); }
+#sortie-bilan .tv-impact small + h3 { margin-top: 20px; }
 .tv-impact dl {
   background: #08172888;
   padding: 6px 12px;

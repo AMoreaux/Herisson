@@ -21,7 +21,7 @@ pub enum InjuryChoice {
     Rest,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct InjuryPolicy {
     pub fall: InjuryChoice,
     pub blister: InjuryChoice,
@@ -29,7 +29,7 @@ pub struct InjuryPolicy {
 
 // The server pins these values when the race is created. Missing settings
 // mean a #110 race, including replays started after a worker upgrade.
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct InjuryRules {
     adventure: u8,
     fall: Options,
@@ -50,6 +50,36 @@ struct Limit {
     seconds: u32,
 }
 
+impl InjuryRules {
+    pub fn solo() -> Self {
+        Self {
+            adventure: 3,
+            fall: Options {
+                slow: Limit {
+                    cap: 42,
+                    seconds: 360,
+                },
+                steady: Limit {
+                    cap: 52,
+                    seconds: 1080,
+                },
+                rest_seconds: 50,
+            },
+            blister: Options {
+                slow: Limit {
+                    cap: 45,
+                    seconds: 240,
+                },
+                steady: Limit {
+                    cap: 51,
+                    seconds: 720,
+                },
+                rest_seconds: 30,
+            },
+        }
+    }
+}
+
 const LEGACY: Options = Options {
     slow: Limit {
         cap: 45,
@@ -62,7 +92,7 @@ const LEGACY: Options = Options {
     rest_seconds: 120,
 };
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Decision {
     at: u32,
     choice: InjuryChoice,
@@ -70,7 +100,7 @@ pub struct Decision {
     until: u32,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Injury {
     deadline: u32,
     fallback: InjuryChoice,

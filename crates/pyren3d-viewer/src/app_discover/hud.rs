@@ -85,7 +85,16 @@ impl App {
             .filter(|s| {
                 matches!(s.phase, Phase::Running | Phase::Paused)
                     || (s.phase == Phase::Ready
-                        && matches!(cmd, "now" | "intensity" | "route" | "athlete" | "effort"))
+                        && matches!(
+                            cmd,
+                            "now"
+                                | "intensity"
+                                | "route"
+                                | "athlete"
+                                | "effort"
+                                | "incidents"
+                                | "enable-events"
+                        ))
             })
             .ok_or("Pas de sortie en cours.")?;
         let clock = run.clock_s;
@@ -102,6 +111,19 @@ impl App {
                 .ok_or("Fiche athlète indisponible."),
             "effort" => Ok(explain(run)),
             "journal" => Ok(journal(run)),
+            "incidents" => Ok(run.solo_snapshot(false).unwrap_or(Value::Null)),
+            "enable-events" | "decide" if free => {
+                let physio = self.trail.physio.as_mut().ok_or("Sortie indisponible.")?;
+                if v["runId"].as_str() != Some(&physio.run_id) {
+                    return Err("Cette sortie est terminée.");
+                }
+                if cmd == "enable-events" {
+                    self.enable_solo_events(v["settings"].clone().try_into()?)?;
+                } else {
+                    physio.run.solo_decide(v["decision"].clone())?;
+                }
+                Ok(json!({}))
+            }
             "now" => {
                 let water = run.rt.hydration.as_ref();
                 let carbs = run
@@ -150,6 +172,8 @@ impl App {
                     "comfort":run.rt.thermal.as_ref().filter(|t|t.active() && t.last.is_some()).map(|t|t.state().key()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
                 });
+                state["runId"] = json!(self.trail.physio.as_ref().map(|p| &p.run_id));
+                state["incidents"] = json!(run.solo.is_some());
                 state["camera"] = json!(self.nav_camera());
                 state["following"] = json!(self.nav.following);
                 Ok(state)

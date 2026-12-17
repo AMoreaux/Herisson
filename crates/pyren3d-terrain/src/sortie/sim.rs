@@ -700,7 +700,9 @@ pub struct Sortie {
     pub scripted_pace: bool,
     /// A competition may request a pole position, subject to technical terrain.
     pub planned_poles: Option<bool>,
-    /// Race lighting rules. Solo runs keep the ordinary terrain limits.
+    /// Absent for legacy outings, projections and competition workers.
+    pub solo: Option<Box<crate::race_events::solo::Solo>>,
+    /// Race lighting rules.
     pub unlit: bool,
     pub lamp_kg: f64,
     pub light_cap_mps: Option<f64>,
@@ -763,6 +765,7 @@ impl Sortie {
             manual_layers: false,
             scripted_pace: false,
             planned_poles: None,
+            solo: None,
             unlit: false,
             lamp_kg: 0.,
             light_cap_mps: None,
@@ -777,6 +780,22 @@ impl Sortie {
 
     pub fn started(&self) -> bool {
         self.phase != Phase::Ready
+    }
+
+    /// Apply to fresh weather and terrain modifiers in both motion paths.
+    pub fn apply_lighting(&mut self) {
+        self.rt.mods.carried_kg += self.lamp_kg;
+        if self.unlit {
+            self.rt.mods.walk_only = true;
+        }
+        let light_cap = if self.unlit {
+            Some(1.5)
+        } else {
+            self.light_cap_mps
+        };
+        if let Some(cap) = light_cap {
+            self.rt.mods.v_max_mps = Some(self.rt.mods.v_max_mps.unwrap_or(cap).min(cap));
+        }
     }
 
     /// Unix second of the scene now (start + simulated time).
@@ -835,6 +854,7 @@ impl Sortie {
             auto: autoplay,
         });
         self.push(EventKind::Start { autoplay });
+        self.prepare_solo();
         self.watch.drink_mark_l = 0.0;
         // US-36: started inside a refuge's radius: the departure.
         self.refuge_start_at([pos[0], pos[1]]);
@@ -884,6 +904,7 @@ impl Sortie {
         self.phase = Phase::Running;
         self.rt.paused = false;
         self.push(EventKind::Resume);
+        self.prepare_solo();
     }
 
     /// Y: the autoplay (from a pause too), or the hand back at ×1.
@@ -1164,7 +1185,7 @@ impl Sortie {
     /// Passe réalisme: the plan is capped at the absorption caps (60 g/h,
     /// 90 g/h after 2,5 h with glucose + fructose portions left), and
     /// nothing is eaten while the digestion is loaded.
-    fn eat_due(&self) -> Option<Result<usize, ()>> {
+    fn eat_due(&mut self) -> Option<Result<usize, ()>> {
         let a = &self.params.alimentation;
         let plan = self.setup.plan_g_h.filter(|g| *g > 0.0)?;
         if self.rt.fuel.digestion_loaded(a) {
@@ -1192,7 +1213,16 @@ impl Sortie {
             return Some(Err(()));
         }
         let spacing = f64::from(self.rt.strategy.food_interval_s.max(60));
-        if status.hold_food() || fuel.since_intake_s < spacing {
+        // An explicit suspension still advances the plan. Evaluate the due
+        // portion, then log it below without asking or consuming inventory.
+        let hold = self.solo.as_ref().is_some_and(|e| e.hold_food());
+        if (status.hold_food() && !hold)
+            || self
+                .solo
+                .as_ref()
+                .is_some_and(|e| self.clock_s < e.next_food)
+            || fuel.since_intake_s < spacing
+        {
             return None;
         }
         let effort = self.last_readout.as_ref().map_or(0., |r| r.vo2r);
@@ -1203,7 +1233,7 @@ impl Sortie {
         // Advance the next portion by at most two minutes before a climb.
         // Never skip the minimum spacing or catch up several portions at once.
         let margin = if approaching { early / 30. } else { 0. };
-        let due = due_g + margin - fuel.eaten_g;
+        let due = due_g + margin - fuel.eaten_g - self.solo.as_ref().map_or(0., |s| s.skipped_g);
         let loaded = status.gut_load >= 0.22 || effort > 0.85;
         let target = (plan.min(a.plafond_multi_g_h) * spacing / 3600.).max(15.);
         let choice = fuel
@@ -1238,7 +1268,18 @@ impl Sortie {
                 (i, (s.glucides_g - target).abs() + heavy - salt)
             })
             .min_by(|a, b| a.1.total_cmp(&b.1));
-        choice.map(|(i, _)| Ok(i))
+        let (index, _) = choice?;
+        if hold {
+            let now = crate::race_events::Point {
+                at: self.clock_s,
+                m: self.samples.last().map_or(0, |p| p.d as u32),
+            };
+            self.solo
+                .as_mut()?
+                .skip_portion(now, fuel.stock[index].glucides_g, spacing as u32);
+            return None;
+        }
+        Some(Ok(index))
     }
 
     /// The layer the policy would change now: `(index, worn after)`.
@@ -1436,18 +1477,7 @@ impl Sortie {
             self.rt.mods.v_max_mps = i.v_max;
             self.rt.mods.walk_only = i.walk_only;
         }
-        self.rt.mods.carried_kg += self.lamp_kg;
-        if self.unlit {
-            self.rt.mods.walk_only = true;
-        }
-        let light_cap = if self.unlit {
-            Some(1.5)
-        } else {
-            self.light_cap_mps
-        };
-        if let Some(cap) = light_cap {
-            self.rt.mods.v_max_mps = Some(self.rt.mods.v_max_mps.unwrap_or(cap).min(cap));
-        }
+        self.apply_lighting();
         if let Some(h) = self.rt.hydration.as_mut() {
             h.apparent_c = weather.map(|c| c.apparent_c);
         }
@@ -1466,6 +1496,14 @@ impl Sortie {
             let distance = self.route.as_ref().expect("route").total_m();
             self.rt.pace_step(distance, self.cursor_d, slope);
         }
+        let clipped = self
+            .solo_limit()
+            .filter(|(cap, ..)| self.rt.effort(boost).0.vo2r > f64::from(*cap) / 100.);
+        let boost = boost && clipped.is_none();
+        if let Some((cap, ..)) = clipped {
+            self.rt.control.set_intensity(cap);
+        }
+        let effort = self.rt.control.intensity;
         // The movement of this second.
         let mut refused: Option<Impact> = None;
         let (pos, moved, speed) = match motion {
@@ -1692,6 +1730,7 @@ impl Sortie {
         if !raining {
             self.watch.shell_offered = false;
         } else if self.auto
+            && self.solo.is_none()
             && self.setup.gestion == Gestion::Ask
             && self.phase == Phase::Running
             && !self.watch.shell_offered
@@ -1712,6 +1751,23 @@ impl Sortie {
         if self.setup.ghost && f64::from(self.clock_s) >= p.fantome.duree_max_s && !out.arrived {
             self.partial = true;
             out.stopped = true;
+        }
+        if let Some(mut solo) = self.solo.take() {
+            let exposure = crate::race_events::Exposure {
+                metres: moved,
+                slope,
+                legs: self.rt.fatigue.legs,
+                effort,
+                rain: raining,
+                unlit: self.unlit,
+            };
+            solo.observe_step(
+                self,
+                exposure,
+                weather.map_or(0., |c| c.gust_mps * 3.6),
+                clipped,
+            );
+            self.solo = Some(solo);
         }
         out
     }
@@ -2242,6 +2298,10 @@ impl Sortie {
     /// poured is kept), a stop at a refuge ends like an interruption (US-36).
     /// The time already stood stays counted. Returns what was cancelled.
     pub fn cancel_stop(&mut self) -> Option<&'static str> {
+        // The refill clock also carries committed incident pauses.
+        if self.incident_stop().is_some() {
+            return None;
+        }
         if self.rt.refuge.is_some() {
             self.refuge_interrupt();
             return Some("refuge");

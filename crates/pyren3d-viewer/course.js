@@ -1,3 +1,4 @@
+import { soloForm, soloSettings } from "./solo-events.js";
 import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
 import { courseMap, distances } from "./course-map.js";
 
@@ -288,6 +289,8 @@ function planner(root, inventory, exit, featured) {
     featuredLoop;
   let refills = [],
     loaded = false;
+  const incidents = soloForm(true);
+  const extraKg = () => (soloSettings(incidents)?.light?.grams ?? 0) / 1000;
   let estimate = {},
     speed = 10,
     intensity = 65,
@@ -818,6 +821,7 @@ function planner(root, inventory, exit, featured) {
       ${hasProfile ? personalPanel() : ""}
       <h3>Décisions en course</h3>
       <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
+      <div data-incidents></div>
       <h3>Vitesse de simulation</h3>
       <div class="rc-tabs">${[1, 2, 5, 10, 20, 50].map((n) => choice("speed:" + n, "×" + n, n === speed)).join("")}</div>
       ${issues.length ? note(issues.join(" · "), true) : ""}
@@ -861,6 +865,7 @@ function planner(root, inventory, exit, featured) {
         ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
         : "") +
       [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
+    if (step === 5) find("[data-incidents]").append(incidents);
     forecast();
     fields.scrollTop = scroll;
     if (active?.type === "search" && step === 0 && !custom) {
@@ -871,7 +876,7 @@ function planner(root, inventory, exit, featured) {
       find(`[data-field="${active.dataset.field}"]`)?.focus({ preventScroll: true });
     }
     find(".rc-summary").innerHTML =
-      `${icon("bag")} Charge totale <b>${fmt(t.kg, 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
+      `${icon("bag")} Charge totale <b>${fmt(t.kg + extraKg(), 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
     const last = step === 5;
     const explore = !step && document.body.dataset.mode !== "trail";
     find(".rc-actions").innerHTML =
@@ -1047,6 +1052,7 @@ function planner(root, inventory, exit, featured) {
           reserve,
           intensity,
           ask: askStops,
+          incidents: soloSettings(incidents),
           forecastSeconds: projection?.arrived ? projection.seconds : null,
           forecastEnergy: projection?.arrived ? projection.energy : null,
         });
@@ -1104,6 +1110,10 @@ function planner(root, inventory, exit, featured) {
   };
   root.onchange = (e) => {
     const el = e.target;
+    if (incidents.contains(el)) {
+      find(".rc-summary b").textContent = fmt(totals(inventory).kg + extraKg(), 2) + " kg";
+      return;
+    }
     if (el.id === "rc-intent" || el.dataset.field === "extendedStops") {
       if (el.id === "rc-intent") intent = el.value;
       else extendedStops = el.checked;

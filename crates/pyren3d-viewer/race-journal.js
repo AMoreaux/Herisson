@@ -58,6 +58,7 @@ function privateMoment(e, name) {
       detail: e.kind === "gut" ? e.grams + " g en digestion" : undefined };
   }
   const action = {
+    enabled: ["Imprévus activés · " + (e.adventure ? "Aventure" : "Réaliste")],
     drink: ["Tu as bu " + e.ml + " ml", "L’eau est absorbée progressivement."],
     eat: [e.name, e.carbsG + " g de glucides"],
     mix: ["Préparation · " + e.name, e.ml + " ml"],
@@ -65,7 +66,7 @@ function privateMoment(e, name) {
     lampMode: ["Frontale · " + (lampModes[e.value] ?? "Changement de mode")],
     aidPlan: [(e.on ? "Ajout au ravito · " : "Retrait au ravito · ") + aid[e.action]],
     halt: ["Arrêt · " + duration(e.seconds)],
-    skipped: [e.name ? e.name + " non consommée" : "Prise suspendue", "Consigne digestive"],
+    skipped: [e.name ? e.name + " non consommée" : "Prise suspendue", e.carbsG ? e.carbsG + " g de glucides · consigne digestive" : "Consigne digestive"],
     missed: [missed[e.action] + " · action prévue impossible"],
     equipment: [(e.on ? "Équipé · " : "Au sac · ") + e.name],
   };
@@ -205,6 +206,7 @@ export function decisionReport(state) {
     manual && manual + (manual === 1 ? " choix manuel" : " choix manuels"),
     automatic && automatic + (manual ? "" : " choix") + (automatic === 1 ? " automatique" : " automatiques"),
   ].filter(Boolean);
+  const activation = state.feed?.find(e => e.kind === "enabled");
   const totals = [
     ["À l’arrêt", stoppedS],
     ["Effort limité", cappedS],
@@ -212,6 +214,7 @@ export function decisionReport(state) {
   ];
   return `<section class="tv-impact" aria-label="Bilan personnel">
     <h3>Ta course en chiffres</h3>
+    ${activation?.at ? `<small>Mesures depuis l’activation à ${stamp(activation.at)}</small>` : ""}
     <dl>${totals.map(([label, seconds]) => `<div><dt>${label}</dt><dd>${duration(seconds)}</dd></div>`).join("")}</dl>
     <small>Les arrêts incluent le ravito${stops ? " et " + duration(stops) + " pour tes décisions" : ""}.
     ${cappedS ? "L’effort limité compte le temps en mouvement où un imprévu a réduit ta cible." : ""}</small>
@@ -316,8 +319,11 @@ export function reportEvents(events) {
   return merged;
 }
 
-export function soloJournal(events) {
-  return events
+const soloActions = new Set(["boire", "manger", "remplir", "couche", "geste", "decision",
+  "refuge-eau", "refuge-ravitaillement", "manuel"]);
+
+export function soloJournal(events, incidents, active = false) {
+  const local = events
     .map(({ t_s: at, m, key, label, detail }, index) => {
       const category = weather.has(key) ? "weather" : milestones.has(key) ? "race" : "me";
       const tone = critical.has(key)
@@ -333,13 +339,23 @@ export function soloJournal(events) {
         at,
         m,
         key,
-        tags: [category],
+        tags: soloActions.has(key) ? [category, "actions"] : [category],
         tone,
         text: label,
         detail: detail ?? (!label.includes("?") ? impacts[key] : undefined),
       };
     })
     .reverse();
+  if (!incidents) return local;
+  const moments = (incidents.raceEvents ?? []).flatMap(event => episodes(event, active));
+  const rain = new Set(moments.filter(e => e.tags.includes("weather")).map(e => e.at));
+  for (const e of incidents.feed ?? []) {
+    const entry = privateMoment(e);
+    if (entry) moments.push({ id: "action-" + e.id, at: e.at, m: e.m, ...entry });
+  }
+  // The simulator also records the start and end of precipitation.
+  const native = local.filter(e => !rain.has(e.at) || !["debut-pluie", "debut-neige", "fin-precipitations"].includes(e.key));
+  return [...moments, ...native].sort((a,b) => b.at - a.at);
 }
 
 // Events arrive newest first. Suppress an earlier suggestion once the

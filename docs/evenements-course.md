@@ -1,6 +1,6 @@
 # Moteur d’événements de course
 
-Le moteur observe la compétition à chaque seconde simulée. La simulation
+Le moteur observe la compétition et les sorties solo activées à chaque seconde simulée. La simulation
 calcule les effets physiques du terrain et de la météo. Les épisodes donnent
 au coureur la possibilité d’adapter son effort, son équipement ou ses prises.
 
@@ -71,6 +71,42 @@ En solo, le journal se trouve au-dessus des mesures. Les raccourcis utilisent
 le contenu réel du sac et restent proposés pendant deux minutes simulées au
 maximum après une alerte. Le bilan permet de retrouver les événements conservés
 sur le profil de la sortie, au point de mesure disponible à partir de leur heure.
+
+## Sortie solo
+
+À l’étape **Départ**, choisir **Imprévus** puis **Réaliste** ou **Aventure**.
+Le réglage par défaut est **Désactivés** pour chaque nouvelle sortie. En
+mode Course, on peut aussi ouvrir **Options de course > Imprévus de course**
+avant de partir ou après le départ. Les mesures commencent à l’activation.
+Les consignes, le niveau de risque et le matériel restent fixés pour la sortie.
+
+- En **Automatique**, ouvrir la décision depuis le journal ou le bouton
+  d’alerte. Sans intervention, la consigne s’applique après 120 secondes
+  simulées, quelle que soit la vitesse de lecture.
+- Avec **Me demander**, le panneau s’ouvre quand une décision est disponible.
+  Le chrono s’arrête pendant la consultation. Fermer le panneau reprend
+  uniquement une sortie que le panneau a lui-même mise en pause.
+- La météo de la sortie, l’état digestif, la pente et les mètres réellement
+  parcourus alimentent les règles communes. Le pilotage manuel et le suivi
+  d’itinéraire utilisent la même horloge. Les blessures légères reprennent
+  les seuils de la compétition. La veste dépend des couches imperméables
+  présentes dans le sac.
+- Le plan alimentaire solo calcule les portions dues à partir de la cible
+  en g/h. Suspendre les prises déduit les portions sautées de cette cible
+  cumulée sans toucher au stock. L’eau reste disponible.
+- Choisir une frontale du catalogue et jusqu’à trois rechanges compatibles.
+  Leur masse s’ajoute à la charge de la sortie. La lampe s’allume au
+  crépuscule et s’éteint à l’aube selon l’heure simulée et la position
+  du massif. **Imprévus et frontale** permet aussi de régler le mode,
+  d’allumer, d’éteindre ou de remplacer les piles. Sans éclairage de nuit,
+  le coureur marche. La prévision d’avant-course ne simule pas ces incidents.
+
+Le journal rassemble les actions habituelles et les épisodes. Le bilan
+conserve les choix et les compteurs dans le champ facultatif `incidents`
+de `StoredBilan`. Une sauvegarde intermédiaire marque les épisodes en cours
+comme interrompus dans la copie, sans les fermer dans le moteur. Le bouton
+**Voir sur le profil** sélectionne la première mesure disponible à partir de
+l’heure de l’événement. Les anciennes sorties restent lisibles.
 
 ## Bilan personnel en compétition
 
@@ -195,7 +231,7 @@ Le bilan des épisodes reste réservé au titulaire du dossard.
 
 Les nouvelles compétitions avec imprévus activés renvoient `lighting: true`.
 Sans ce champ, la frontale classique de 90 g conserve son autonomie illimitée.
-Les sorties solo conservent leurs règles. Les références Crêtes du
+Les références Crêtes du
 [catalogue de compétition](../crates/pyren3d-viewer/race-catalog.js) sont
 fictives. Leurs valeurs servent uniquement au jeu.
 
@@ -238,7 +274,7 @@ depuis le départ. L’épisode se termine à la reprise ou à la fin de course.
 
 Avec les imprévus activés, les nouvelles compétitions renvoient
 `injuryDecisions: true`. Chaque dossard peut connaître au maximum une blessure
-par course. Les anciennes compétitions et les sorties solo restent inchangées.
+par course. Les anciennes compétitions conservent leurs réglages.
 
 Le moteur fait un tirage par seconde de déplacement. Il utilise la distance
 parcourue pendant cette seconde, la graine de course, le dossard et le type

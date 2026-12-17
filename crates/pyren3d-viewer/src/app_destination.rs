@@ -1902,7 +1902,7 @@ impl App {
                 total_s: total,
                 left_s: (total - s.elapsed_s).max(0.0),
             })
-        } else if let Some(h) = h.filter(|h| h.refilling()) {
+        } else if let Some(h) = h.filter(|h| h.refilling() && run.incident_stop().is_none()) {
             let total = (h.refill_left_s / p().hydratation.remplissage_s_par_contenant).ceil()
                 * p().hydratation.remplissage_s_par_contenant;
             Some(StopNow {

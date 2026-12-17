@@ -26,9 +26,7 @@ use std::collections::{hash_map::RandomState, HashMap};
 use std::hash::BuildHasher;
 use std::io::{self, BufRead};
 
-#[path = "aneto/history.rs"]
-mod history;
-use history::History;
+use race_events::history::History;
 use race_events::Kind as Incident;
 
 const LIMIT: u32 = 12 * 3600;
@@ -362,7 +360,6 @@ struct Runner {
     error: Option<&'static str>,
 }
 
-const SLOW_CAP: u8 = 55;
 fn apply_response(history: &mut History, run: &mut Sortie, choice: Choice, id: usize) {
     if choice == Choice::Rest {
         // The same clock as the station stop keeps weather and digestion moving.
@@ -636,16 +633,7 @@ impl Runner {
     }
 
     fn pace_limit(&self) -> Option<(u8, usize, bool)> {
-        let engine = self.incidents.as_ref()?;
-        // Ties go to the oldest active episode. A second only counts once.
-        let gut = engine
-            .active_id(Incident::Digestion)
-            .filter(|_| engine.active_choice() == Some(Choice::Slow))
-            .map(|id| (SLOW_CAP, id, false));
-        gut.into_iter()
-            .chain(engine.weather_limit().map(|(cap, id)| (cap, id, false)))
-            .chain(engine.injury_limit())
-            .min()
+        self.incidents.as_ref()?.pace_limit()
     }
 
     fn advance(&mut self, until: u32) {

@@ -12,7 +12,7 @@ impl Config {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct WeatherPolicy {
     pub rain: WeatherChoice,
     pub gust: WeatherChoice,
@@ -27,14 +27,14 @@ pub enum WeatherChoice {
     Rest,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(super) struct Decision {
     at: u32,
     choice: WeatherChoice,
     automatic: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WeatherDetail {
     deadline: u32,

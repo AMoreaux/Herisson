@@ -259,3 +259,26 @@ test("actions and decisions have separate filters and preserve the time of worse
   assert.match(list.find(e => e.at === 50).text, /Nausées/);
   assert.doesNotMatch(JSON.stringify(list), /undefined|NaN/);
 });
+
+test("solo merges incidents, local gestures and pauses once, including in an interrupted report", () => {
+  const events = [{ t_s: 0, key: "depart", label: "Départ" },
+    { t_s: 10, key: "debut-pluie", label: "Pluie" },
+    { t_s: 14, key: "boire", label: "Gorgée" }];
+  const incidents = {
+    feed: [{kind:"lampMode", value:0, id:"log:0", at:13}, {kind:"halt", seconds:3, id:"halt:0", at:14}],
+    raceEvents: [{ id:1, kind:"precipitation", start:{at:10, m:55}, weather:{deadline:130} }],
+  };
+  const list = soloJournal(events, incidents, true);
+  assert.deepEqual(list.map(e => e.at), [14,14,13,10,0]);
+  assert.equal(select(list,"actions").length, 3);
+  assert.equal(select(list,"decisions")[0].pending, true);
+  assert.equal(shownEntries(list,"mini","all")[0].episode, 1);
+  assert.deepEqual(soloJournal(events, incidents, true), list);
+  assert.equal(soloJournal(events,incidents).some(e=>e.pending),false);
+  incidents.raceEvents[0].weather.decision = {at:13, choice:"slow", automatic:false};
+  const replay = soloJournal(events,incidents);
+  assert.equal(select(replay,"weather").length, 2);
+  assert.equal(replay.filter(e=>e.at===13).length,2);
+  assert.match(select(replay,"decisions")[0].text,/Ton choix/);
+  assert.equal(soloJournal(events).length,3);
+});

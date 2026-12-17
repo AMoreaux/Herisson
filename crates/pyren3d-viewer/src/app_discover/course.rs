@@ -10,6 +10,7 @@ use pyren3d_terrain::{
         profile::{Carbs, Profile},
         sac::Sac,
     },
+    race_events::solo::Settings as SoloSettings,
     sortie::{clock::multiplier_index, sim::Gestion},
     sortie::{
         sim::{realiste_for_with, EventKind, Setup},
@@ -95,6 +96,19 @@ fn read_pack(request: &Value) -> Result<(Sac, MaterielSac), &'static str> {
 }
 
 impl App {
+    fn enable_solo_events(&mut self, settings: SoloSettings) -> Result<(), &'static str> {
+        let location = [
+            self.layout.projection.center_lat_deg,
+            self.layout.projection.center_lon_deg,
+        ];
+        let physio = self.trail.physio.as_mut().ok_or("Sortie indisponible.")?;
+        let seed = physio
+            .run_id
+            .bytes()
+            .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
+        physio.run.enable_solo(settings, seed, location)
+    }
+
     fn course_close(&mut self) {
         self.discover.planning = false;
         self.discover.forecast = None;
@@ -381,6 +395,12 @@ impl App {
         if self.discover_route_start(index).is_none() || self.discover_profile_at(index).is_none() {
             return Err("Le relief est encore en chargement.");
         }
+        let incidents = v
+            .get("incidents")
+            .filter(|s| !s.is_null())
+            .cloned()
+            .map(SoloSettings::try_from)
+            .transpose()?;
         let speed = v["speed"].as_f64().unwrap_or(10.);
         let net = self.discover.net.as_ref().ok_or("Réseau indisponible.")?;
         crate::sac::pack_course(bag, gear);
@@ -415,6 +435,9 @@ impl App {
             run.trace.forecast_energy = v["forecastEnergy"]
                 .as_f64()
                 .filter(|e| (0. ..=100.).contains(e));
+        }
+        if let Some(settings) = incidents {
+            self.enable_solo_events(settings)?;
         }
         self.course_close();
         if crate::ortho::illustrated() {
