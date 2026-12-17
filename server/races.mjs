@@ -195,7 +195,7 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing }, elapsed, dark) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, eventConfig }, elapsed, dark) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
       const { course, rows } = raceProfile(route);
@@ -211,6 +211,7 @@ function worker() {
               plan: workerPlan(plan, ids),
               ability,
               evolving,
+              eventConfig,
               dark,
               route,
               weather,
@@ -365,7 +366,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     if (op === "create") {
       check(["strategie", "realiste"].includes(body.mode));
       validateStart(body.start, now);
-      const { route = "aneto", weather = "storm" } = body;
+      const { route = "aneto", weather = "storm", eventMode = "off" } = body;
+      check(["off", "realiste", "aventure"].includes(eventMode), "Mode d’imprévus inconnu.");
       const selected = typeof route === "string" && raceProfile(route);
       check(selected, "Itinéraire inconnu.");
       check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
@@ -379,6 +381,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         mode: body.mode,
         players: [],
       };
+      // Persist once in the private room. Replays never get a new seed.
+      if (eventMode !== "off") room.eventConfig = { mode: eventMode, seed: randomBytes(4).readUInt32BE() };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
         id: room.id, route: room.route, weather, evolving: room.evolving,
@@ -491,9 +495,12 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     // A missed tick never loses time. Actions always use the current server second.
     if (phase === "live") {
       const alreadyFinished = room.players.every((p) => p.state);
-      for (const player of room.players) {
+      for (const [index, player] of room.players.entries()) {
         if (player.state) continue;
-        player.state = await simulate(player, elapsed, room.dark);
+        const entry = room.eventConfig
+          ? { ...player, eventConfig: { ...room.eventConfig, bib: index + 1 } }
+          : player;
+        player.state = await simulate(entry, elapsed, room.dark);
         check(!player.state.error, player.state.error);
         if (player.state.status !== "running") {
           dirty = true;
@@ -541,6 +548,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       requirements: room.requirements,
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
+      ...(room.eventConfig && { eventMode: room.eventConfig.mode }),
       start: room.start,
       phase,
       now,

@@ -12,6 +12,7 @@ use pyren3d_terrain::{
         sac::{Article, CarbKind, Sac},
         thermique::{Couche, TypeCouche},
     },
+    race_events::{self, Engine, Point},
     sortie::{
         route::{ProfilePoint, RouteProfile},
         sim::{realiste_for_with, Motion, Setup, SimWeather, Sortie},
@@ -285,6 +286,8 @@ struct Entry {
     id: String,
     route: Option<String>,
     weather: Option<String>,
+    #[serde(rename = "eventConfig")]
+    event_config: Option<race_events::Config>,
     aid: Option<u32>,
     summit: Option<u32>,
     #[serde(default)]
@@ -313,6 +316,7 @@ struct Request {
 struct Runner {
     entry: Entry,
     run: Sortie,
+    incidents: Option<Engine>,
     commands: Vec<Decision>,
     trace: Vec<u32>,
     refill: bool,
@@ -331,6 +335,13 @@ struct Runner {
     stop: u32,
     error: Option<&'static str>,
 }
+fn race_point(run: &Sortie) -> Point {
+    Point {
+        at: run.clock_s,
+        m: run.cursor_d.floor() as u32,
+    }
+}
+
 fn race_weather(entry: &Entry) -> SimWeather {
     let id = match entry.weather.as_deref() {
         Some("heat") => ScenarioId::Chaud,
@@ -433,6 +444,7 @@ impl Runner {
                     .unwrap()
                     .d
             }),
+            incidents: entry.event_config.map(Engine::new),
             entry,
             final_km: route.pts.last().unwrap().d - 1000.,
             next_effort: 0,
@@ -523,6 +535,16 @@ impl Runner {
             if out.stopped || out.frame.is_none() {
                 s.partial = true;
                 break;
+            }
+            if let Some(engine) = &mut self.incidents {
+                // Both fixed scenarios are dry. Use the same observation as the
+                // live weather display for the evolving scenario.
+                engine.observe(
+                    race_point(s),
+                    race_events::Kind::Precipitation,
+                    s.meteo.conditions.is_some_and(|c| c.precipitating),
+                    0,
+                );
             }
             if self.aid.is_none()
                 && s.cursor_d >= self.entry.aid.unwrap_or(3500) as f64
@@ -669,6 +691,12 @@ impl Runner {
             "cup":self.cup, "banana":self.banana, "rest":self.rest,
             "insulated":self.entry.plan.worn(s,3),
             "standing":s.rt.standing_still(), "error":self.error});
+        if let Some(engine) = &mut self.incidents {
+            if status != "running" {
+                engine.finish(race_point(s));
+            }
+            result["raceEvents"] = json!(engine.journal());
+        }
         if self.entry.plan.kit.is_some() {
             result["portions"] = json!(fuel.stock.iter().map(|a| a.left).collect::<Vec<_>>());
         } else {

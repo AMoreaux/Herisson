@@ -27,7 +27,7 @@ const plan = {
 };
 const ability = { vo2: 63, climb: 4, descent: 4, technique: 3, endurance: 5, consent: true };
 const start = 200000;
-async function race(t, mode = "strategie", path = ":memory:", route = "aneto") {
+async function race(t, mode = "strategie", path = ":memory:", route = "aneto", eventMode) {
   let now = 0;
   let store = races(path, () => now);
   t.after(() => store.close());
@@ -37,6 +37,7 @@ async function race(t, mode = "strategie", path = ":memory:", route = "aneto") {
       name: "Ana",
       route,
       mode,
+      eventMode,
       plan,
       consent: true,
       start,
@@ -50,6 +51,7 @@ async function race(t, mode = "strategie", path = ":memory:", route = "aneto") {
   return {
     send,
     join,
+    tick: () => store.tick(),
     at: (s) => {
       now = start + 1000 * s;
     },
@@ -561,4 +563,73 @@ test("dilution cannot create water or consume a second dose prematurely", () => 
   assert.match(inventory([dose], bag, courses.aneto, 499).issue, /500 ml/);
   assert.match(inventory([dose, { ...dose, m: 11 }], bag, courses.aneto).issue, /Termine/);
   assert.equal(inventory([dose], bag, courses.aneto).issue, "");
+});
+
+test("race events are opt-in, validated independently of athlete mode and fixed at creation", async (t) => {
+  const store = races(":memory:", () => 0);
+  t.after(() => store.close());
+  const create = { op: "create", mode: "realiste", start, route: "aneto", weather: "cold" };
+  for (const eventMode of ["unknown", null, 1, ["realiste"]])
+    await assert.rejects(store.request({ ...create, eventMode }, "host"), /imprévus/);
+  const room = await store.request({ ...create, eventMode: "aventure", seed: 1 }, "host");
+  assert.equal(room.eventMode, "aventure");
+  const guest = await store.request({ op: "read", id: room.id, eventMode: "off" }, "guest");
+  assert.equal(guest.eventMode, "aventure");
+  assert.doesNotMatch(JSON.stringify(guest), /seed/i);
+});
+
+test("race event journal follows simulation time, survives cold replay and remains private", async (t) => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "events-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { send, join, at, restart, tick } = await race(t, "strategie", pathJoin(dir, "db"), "aneto", "realiste");
+  await join(2);
+  at(0);
+  assert.deepEqual((await send("read", 1)).me.state.raceEvents, []);
+  at(120);
+  await send("act", 1, { revision: 0, action: "pace", value: 76 });
+  at(4620);
+  await tick();
+  const live = await send("read", 1);
+  assert.equal(live.eventMode, "realiste");
+  assert.equal(live.me.state.raceEvents.length, 1);
+  const [rain] = live.me.state.raceEvents;
+  assert.equal(rain.kind, "precipitation");
+  assert.ok(rain.start.at > 0 && rain.start.at <= 4620);
+  assert.ok(rain.start.m > 0);
+  assert.equal(rain.end, undefined);
+  const other = await send("read", 2);
+  assert.equal(other.me.state.raceEvents[0].start.at, rain.start.at);
+  assert.notEqual(other.me.state.raceEvents[0].start.m, rain.start.m);
+  assert.doesNotMatch(JSON.stringify(live), /seed/i);
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /seed|raceEvents|precipitation/i);
+  restart();
+  const replay = await send("read", 1);
+  assert.deepEqual(replay.me.state, live.me.state);
+  assert.deepEqual(replay.rows, live.rows);
+  at(43200);
+  const final = await send("read", 1);
+  const [episode] = final.me.state.raceEvents;
+  assert.deepEqual(episode.start, rain.start);
+  assert.equal(episode.id, rain.id);
+  assert.ok(Number.isInteger(episode.id));
+  assert.ok(episode.end.at > 4620 && episode.end.at <= final.me.state.time);
+  restart();
+  assert.deepEqual(await send("read", 1), final);
+  assert.doesNotMatch(JSON.stringify(await send("read", 3)), /seed|raceEvents|precipitation/i);
+});
+
+test("event observation preserves the complete legacy simulation, including explicit off", async (t) => {
+  const states = [];
+  for (const mode of [undefined, "off", "aventure"]) {
+    const { send, join, at } = await race(t, "strategie", ":memory:", "aneto", mode);
+    await join(2);
+    at(43200);
+    const { me, rows } = await send("read", 1);
+    const { raceEvents, ...state } = me.state;
+    if (mode === "aventure") assert.ok(raceEvents?.length);
+    else assert.equal(raceEvents, undefined);
+    states.push({ rows, state });
+  }
+  assert.deepEqual(states[0], states[1]);
+  assert.deepEqual(states[0], states[2]);
 });
