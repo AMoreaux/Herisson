@@ -1093,6 +1093,7 @@ function planner(root, inventory, exit, featured, worker) {
           intensity,
           ask: askStops,
           incidents: soloSettings(incidents),
+          forecastMetrics: projection?.arrived ? projection.metrics : null,
           forecastSeconds: projection?.arrived ? projection.seconds : null,
           forecastEnergy: projection?.arrived ? projection.energy : null,
         });

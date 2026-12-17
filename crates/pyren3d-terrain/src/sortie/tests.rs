@@ -1790,3 +1790,40 @@ fn solo_forecast_from_pause_excludes_future_falls_but_keeps_an_existing_injury()
     assert_eq!(after.sortie.solo_limit().unwrap().0, 42);
     assert_eq!(run.solo_limit().unwrap().0, 60);
 }
+
+#[test]
+fn solo_comparison_is_frozen_at_launch_and_only_compares_finished_runs() {
+    use serde_json::json;
+    let route = line(5000., 0.);
+    let setup = setup(Gestion::Auto, Some(40.));
+    let mut runner = rt(&full_sac());
+    runner.control.set_intensity(65);
+    let mut ghost = GhostRun::new(runner.clone(), route.clone(), setup.clone());
+    ghost.run_all();
+    let planned = ghost.sortie.solo_metrics();
+    let mut run = Sortie::new(runner, Some(route), setup);
+    run.trace.planned = Some(planned);
+    run.start(true, [0., 0., 1500.]);
+    run.step(Motion::Route);
+    let save = || build(&run, &BilanContext::default()).unwrap();
+    assert!(json!(save())["analysis"]["comparison"].is_null());
+    run.rt.control.set_intensity(45);
+    autoplay(&mut run, 50., 60., false, 20000);
+    let saved = build(&run, &BilanContext::default()).unwrap();
+    let restored = StoredBilan::from_json(&saved.to_json()).unwrap();
+    let mut old = json!(restored);
+    let comparison = &old["analysis"]["comparison"];
+    assert_eq!(comparison["planned"]["seconds"], ghost.sortie.clock_s);
+    assert_eq!(comparison["actual"]["seconds"], run.clock_s);
+    assert_ne!(
+        comparison["actual"]["seconds"],
+        comparison["planned"]["seconds"]
+    );
+    assert_eq!(comparison["actual"]["portions"], run.rt.fuel.portions);
+    assert!(comparison["actual"]["chargePct"].is_null());
+    old["analysis"]
+        .as_object_mut()
+        .unwrap()
+        .remove("comparison");
+    assert!(StoredBilan::from_json(&old.to_string()).is_some());
+}

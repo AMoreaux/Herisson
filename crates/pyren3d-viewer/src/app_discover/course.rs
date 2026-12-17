@@ -480,6 +480,11 @@ impl App {
                 .as_u64()
                 .filter(|s| (1..=86400).contains(s))
                 .map(|s| s as u32);
+            run.trace.planned = serde_json::from_value::<
+                pyren3d_terrain::sortie::analysis::RunMetrics,
+            >(v["forecastMetrics"].clone())
+            .ok()
+            .filter(|m| Some(m.seconds) == run.trace.forecast_s);
             run.trace.forecast_energy = v["forecastEnergy"]
                 .as_f64()
                 .filter(|e| (0. ..=100.).contains(e));
@@ -588,7 +593,8 @@ impl App {
             summary["heat"] = json!(heat);
             summary
         });
-        let reply = json!({"preparation":preparation,"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
+        let metrics = (from.is_none() && s.arrived && !s.partial).then(|| s.solo_metrics());
+        let reply = json!({"metrics":metrics,"preparation":preparation,"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
             "distance":s.cursor_d, "plan":s.setup.plan_g_h,
             "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
             "energy":q.map_or(100.,|q|q.glycogen_frac*100.),

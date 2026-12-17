@@ -1593,7 +1593,7 @@ impl Sortie {
         self.rt.mods.finish_drive = 0.;
         self.rt.mods.trail_rhythm = 0.;
         self.clock_s += 1;
-        self.trace.record(&self.rt, frame.readout.hr, moving);
+        self.trace.record(&self.rt, frame.readout.hr, moving, moved);
         self.last_readout = Some(frame.readout);
         let plan = self.plan_target_g_h();
         self.physio.track(&self.rt, &frame.readout, plan);

@@ -530,7 +530,7 @@ fn strategy(b: &StoredBilan) -> String {
             .map_or("Sans objectif".into(), |g| format!("{g:.0} g/h")),
         format!("{:.0} g/h ingérés", n.rate_g_h),
     );
-    if let Some(time) = a.forecast_s {
+    if let Some(time) = a.forecast_s.filter(|_| a.comparison.is_none()) {
         row(
             "Temps total",
             hms(time),
@@ -582,8 +582,16 @@ fn strategy(b: &StoredBilan) -> String {
         .dietary_used_g
         .map(|g| format!(" dont {g:.0} g issus des apports"))
         .unwrap_or_default();
+    let comparison = a
+        .comparison
+        .as_ref()
+        .map(|metrics| {
+            let data = esc(&serde_json::to_string(metrics).unwrap_or_default());
+            format!(r#"<div data-plan-comparison="{data}"></div>"#)
+        })
+        .unwrap_or_default();
     format!(
-        r#"<section class="db-plan"><table><thead><tr><th>Stratégie</th><th>Prévu</th><th>Réalisé</th></tr></thead><tbody>{rows}</tbody></table>
+        r#"{comparison}<section class="db-plan"><table><thead><tr><th>Stratégie</th><th>Prévu</th><th>Réalisé</th></tr></thead><tbody>{rows}</tbody></table>
         <p>Intensité et effort moyens en mouvement · Effort mesuré en % de réserve cardiaque</p>
         <div class="db-carbs">Glucides <b>{:.0} g ingérés</b> <b>{:.0} g absorbés</b> <b>{:.0} g consommés</b>{detail}</div>
         </section><details class="db-more"><summary>Arrêts et montées · {} d’arrêt</summary>

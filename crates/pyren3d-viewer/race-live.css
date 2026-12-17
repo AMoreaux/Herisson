@@ -831,3 +831,40 @@ body.race-tv #aneto-labels {
   color: #102235;
   background: var(--orange);
 }
+
+/* Private plan comparison in the solo dialog and the competition rail. */
+.plan-comparison {
+  container-type: inline-size;
+  margin: 16px 0;
+  padding: 14px;
+  color: #eef6ff;
+  background: #0c1c2f;
+  border: 1px solid #c5ddff24;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.plan-comparison h3, .tv-rail .plan-comparison h3 { margin: 0 0 4px; font-size: 16px; }
+.plan-comparison > strong { color: #ffb385; font-size: 15px; }
+.plan-comparison table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 14px;
+  margin: 12px 0 8px;
+}
+.plan-comparison :is(th, td) { padding: 7px 0 7px 6px; border-bottom: 1px solid #c5ddff20; }
+.plan-comparison th:first-child { text-align: left; padding-left: 0; }
+.plan-comparison th, .plan-comparison td:last-child { color: #bbcede; font-weight: 500; }
+.plan-comparison td { white-space: nowrap; }
+.plan-comparison td.changed { color: #ffb385; font-weight: 650; }
+.plan-comparison tbody tr:first-child { font-weight: 700; }
+.plan-comparison small { display: block; color: #bbcede; font-size: 12px; line-height: 1.45; }
+@container (max-width: 375px) {
+  .plan-comparison table { font-size: 12px; }
+  .plan-comparison :is(th, td) { padding-inline-start: 4px; }
+}
+@container (max-width: 275px) {
+  .plan-comparison tr { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .plan-comparison th:first-child { grid-column: 1 / -1; border: 0; padding-bottom: 0; }
+  .plan-comparison thead th:first-child { display: none; }
+}

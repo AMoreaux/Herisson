@@ -382,6 +382,32 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     );
     return job;
   }
+  function forecast(room, strategy, ability) {
+    const draft = { ...strategy };
+    // Keep the automatic weather and digestion policies, but never run a
+    // private injury draw or use the real start time of a variable shower.
+    delete draft.injuryPolicy;
+    delete draft.blisterPolicy;
+    return simulate({
+      id: "forecast", forecast: true, commands: [], plan: draft,
+      route: room.route, evolving: room.evolving,
+      weather: room.weather === "variable" ? "storm" : room.weather,
+      eventConfig: room.eventConfig && { mode: "realiste", seed: 0, bib: 0 },
+      ability,
+    }, 43200, room.dark);
+  }
+  // Save the last validated strategy with the registered ability, regardless
+  // of whether a client ever opened a preview. An unavailable forecast must
+  // neither block entry nor leave a previous strategy as the reference.
+  async function rememberPlan(room, player) {
+    delete player.prediction;
+    try {
+      const result = await forecast(room, player.plan, player.ability);
+      if (result.status === "finished") player.prediction = result.metrics;
+    } catch {
+      // The race can still run when the simulation worker recovers.
+    }
+  }
   // Separate the public leaderboard from the private bib at the last boundary.
   function project({ shared, personal }, key, phone) {
     const own = personal[key];
@@ -472,17 +498,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     if (op === "forecast") {
       check(before, "Départ donné, la préparation est figée.");
       const draft = plan(body.plan, room);
-      // Keep the automatic weather and digestion policies, but never run a
-      // private injury draw or use the real start time of a variable shower.
-      delete draft.injuryPolicy;
-      delete draft.blisterPolicy;
-      const result = await simulate({
-        id: "forecast", forecast: true, commands: [], plan: draft,
-        route: room.route, evolving: room.evolving,
-        weather: room.weather === "variable" ? "storm" : room.weather,
-        eventConfig: room.eventConfig && { mode: "realiste", seed: 0, bib: 0 },
-        ability: me?.ability,
-      }, 43200, room.dark);
+      const result = await forecast(room, draft, me?.ability);
       const { status, seconds, night, unplanned, dayLit } = result;
       const personal = !!me?.ability;
       if (status !== "finished") return { status, personal };
@@ -500,6 +516,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       check(before, "Les inscriptions sont closes.");
       check(!me, "Tu as déjà un dossard.");
       me = register(room, body, key, verified);
+      await rememberPlan(room, me);
     } else if (op === "cheer") {
       const bib = range(body.bib, 1, room.players.length);
       check(
@@ -534,6 +551,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           "Préparation modifiée depuis un autre appareil. Recharge la page.",
         );
         me.plan = plan(body.plan, room);
+        await rememberPlan(room, me);
         me.revision = (me.revision || 0) + 1;
       } else if (op === "act") {
         check(!before && room.players.length >= 2, "Course inactive.");
@@ -590,10 +608,14 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         const entry = room.eventConfig
           ? { ...player, eventConfig: { ...room.eventConfig, bib: index + 1 } }
           : player;
-        player.state = await simulate(entry, elapsed, room.dark);
+        const { metrics, ...state } = await simulate(entry, elapsed, room.dark);
+        player.state = state;
         check(!player.state.error, player.state.error);
         if (player.state.status !== "running") {
           dirty = true;
+          if (state.status === "finished" && player.prediction && metrics)
+            state.comparison = { planned: player.prediction, actual: metrics };
+          delete player.prediction;
           delete player.ability;
           player.commands = [];
         }
@@ -602,7 +624,10 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (claimed && alreadyFinished) dirty = true;
     }
     if (phase === "cancelled" && (claimed || room.players[0]?.ability)) {
-      for (const player of room.players) delete player.ability;
+      for (const player of room.players) {
+        delete player.ability;
+        delete player.prediction;
+      }
       dirty = true;
     }
     if (op === "cheer") check(phase === "live", "Course terminée.");

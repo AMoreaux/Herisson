@@ -15,8 +15,8 @@ fn race_point(run: &Sortie) -> Point {
 #[serde(rename_all = "camelCase")]
 pub struct Impact {
     stopped_s: u32,
-    capped_s: u32,
-    pub(super) unlit_s: u32,
+    pub(crate) capped_s: u32,
+    pub(crate) unlit_s: u32,
     episodes: BTreeMap<usize, Effect>,
 }
 

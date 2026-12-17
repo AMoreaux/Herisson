@@ -4,6 +4,7 @@ use super::{
     sim::{Sample, Sortie},
 };
 use crate::physio::session::Realiste;
+use crate::race_events::{history::Impact, Headlamp};
 use serde::{Deserialize, Serialize};
 
 /// Each second is charged once, even if several actions overlap.
@@ -16,14 +17,69 @@ pub const CAUSES: [&str; 6] = [
     "Autres arrêts ou progression lente",
 ];
 
+/// Only aggregate finish measurements travel with the plan. No samples, seed or profile.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunMetrics {
+    pub seconds: u32,
+    stopped_s: u32,
+    unlit_s: Option<u32>,
+    capped_s: Option<u32>,
+    charge_pct: Option<u32>,
+    spares: Option<u8>,
+    energy_pct: u32,
+    drunk_ml: Option<u32>,
+    carbs_g: u32,
+    portions: u32,
+    gels: Option<u32>,
+}
+
+impl Sortie {
+    pub fn metrics(&self, impact: Option<&Impact>, battery: Option<&Headlamp>) -> RunMetrics {
+        let rt = &self.rt;
+        // Only catalogue entries with a known form can be counted as gels.
+        let gels = rt
+            .fuel
+            .stock
+            .iter()
+            .filter(|item| item.portion.form == crate::physio::nutrition::Form::Gel)
+            .map(|item| item.packed.saturating_sub(item.left))
+            .reduce(|total, count| total + count);
+        RunMetrics {
+            gels,
+            seconds: self.clock_s,
+            stopped_s: self.trace.stationary_s,
+            unlit_s: impact.map(|i| i.unlit_s),
+            capped_s: impact.map(|i| i.capped_s),
+            charge_pct: battery.map(Headlamp::charge_percent),
+            spares: battery.map(Headlamp::spares),
+            energy_pct: (100. * self.samples.last().map_or(1., |p| p.glycogen_frac)).round() as u32,
+            drunk_ml: rt
+                .hydration
+                .as_ref()
+                .map(|h| (h.drunk_l * 1000.).round() as u32),
+            carbs_g: rt.fuel.eaten_g.round() as u32,
+            portions: rt.fuel.portions,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlanComparison {
+    planned: RunMetrics,
+    actual: RunMetrics,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Trace {
+    pub planned: Option<RunMetrics>,
     pub initial: Option<u8>,
     pub forecast_s: Option<u32>,
     pub forecast_energy: Option<f64>,
     pub stops: [u32; 6],
     rows: Vec<[u8; 9]>,
     endurance: Vec<[u8; 3]>,
+    stationary_s: u32,
     moving: u32,
     requested: u32,
     actual: f64,
@@ -47,7 +103,12 @@ impl Trace {
         self.stops[cause] += 1;
     }
 
-    pub(super) fn record(&mut self, rt: &Realiste, hr: f64, moving: bool) {
+    pub(super) fn record(&mut self, rt: &Realiste, hr: f64, moving: bool, metres: f64) {
+        // The journal only counts immobility. A slow climb below the
+        // physiological movement threshold still covers ground.
+        if metres <= 0. {
+            self.stationary_s += 1;
+        }
         let Some(request) = rt.control.intensity else {
             return;
         };
@@ -79,6 +140,8 @@ impl Trace {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Analysis {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comparison: Option<PlanComparison>,
     pub initial: Option<u8>,
     pub forecast_s: Option<u32>,
     pub forecast_energy: Option<f64>,
@@ -145,6 +208,13 @@ pub(super) fn summarize(s: &Sortie, max: usize) -> Analysis {
     let n = f64::from(t.moving);
     let completed = s.arrived && !s.partial && s.partial_reason().is_none();
     Analysis {
+        comparison: t
+            .planned
+            .filter(|_| completed)
+            .map(|planned| PlanComparison {
+                planned,
+                actual: s.solo_metrics(),
+            }),
         initial: t.initial,
         forecast_s: t.forecast_s,
         forecast_energy: t.forecast_energy,
