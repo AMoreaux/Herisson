@@ -15,6 +15,7 @@ import {
 import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
+import { policyMarkup, updateDeadline } from "./race-decisions.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
@@ -227,6 +228,7 @@ export function buildPlan(data) {
   const p = {};
   for (const [k, v] of Object.entries(initial))
     p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k) ?? 0);
+  if (data.has("digestPolicy")) p.digestPolicy = data.get("digestPolicy");
   if (data.get("heightCm")) p.heightCm = Number(data.get("heightCm"));
   if (data.has("kit")) Object.assign(p, kitFields(JSON.parse(data.get("kit"))));
   return p;
@@ -248,6 +250,11 @@ function organize(route, options) {
  <label>Départ · heure locale<input type="datetime-local" name="start" value="${options.start ?? dateInput()}" aria-describedby="start-error" required><span data-start-error id="start-error" role="alert"></span></label>
  <label>Météo simulée<select name="weather">${weather}</select></label>
  <p data-forecast aria-live="polite"></p>
+ <label>Imprévus de course<select name="eventMode">
+ <option value="off">Désactivés</option>
+ <option value="realiste" ${options.eventMode === "realiste" ? "selected" : ""}>Réaliste</option>
+ <option value="aventure" ${options.eventMode === "aventure" ? "selected" : ""}>Aventure</option></select></label>
+ <p>En cas de nausées, tu pourras adapter ta stratégie. Pour l’instant, Réaliste et Aventure proposent les mêmes imprévus.</p>
  <h3>Mode de jeu</h3>
  <div class="an-modes">
  <label><input type="radio" name="mode" value="strategie" ${options.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
@@ -307,6 +314,7 @@ function preparation(r, course, rematch) {
  ${course.banana ? checkbox("banana", "Manger une banane · 20 g de glucides · 30 s", p.banana) : ""}
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
+ ${r.digestDecisions ? policyMarkup(saved?.digestPolicy) : ""}
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
@@ -500,6 +508,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   function updateTime() {
     if (r?.phase === "live" && (!r.me || r.me.state?.status === "running")) {
       const elapsed = q("[data-elapsed]");
+      updateDeadline(root, Math.floor((r.now - r.start + performance.now() - lastSync) / 1000));
       if (elapsed)
         elapsed.textContent = timer(
           Math.floor((r.now - r.start + Math.min(10000, performance.now() - lastSync)) / 1000),
@@ -575,7 +584,8 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         edit.ontoggle = () =>
           timelines.get(prep)?.focusMap(edit.open && !prep.querySelector("[data-strategy]").hidden);
       }
-      q("[data-mode]").textContent = "· " + modes[r.mode];
+      q("[data-mode]").textContent = "· " + modes[r.mode] +
+        (r.digestDecisions ? " · Imprévus " + (r.eventMode === "aventure" ? "aventure" : "réalistes") : "");
       q("[data-start]").textContent = "Départ · " + fmt.format(r.start);
     }
     if (!r) return;
@@ -697,6 +707,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
           : error.message;
       if (writing) {
         if (op === "join") stage(entry, false);
+        if (fields.action === "digestion") refreshPending = true;
         notify(message);
       } else {
         network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");
@@ -749,6 +760,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         mode: form.elements.mode.value,
         route: route.id,
         weather: form.elements.weather.value,
+        eventMode: form.elements.eventMode.value,
       });
     }
     if (!updateIdentity()) return;
@@ -801,6 +813,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     if (b.dataset.raceAct)
       request("act", {
         action: b.dataset.raceAct,
+        ...(b.dataset.choice && { episode: Number(b.dataset.episode), choice: b.dataset.choice }),
         value: Number(b.dataset.value || 0),
         revision: r.me.revision,
       });

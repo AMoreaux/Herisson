@@ -79,3 +79,71 @@ fn the_mode_selects_the_risk_threshold_without_rerolling() {
     assert!(!adventure.check_risk(Kind::Fall, 12, 1.0, 0.0));
     assert!(normal.check_risk(Kind::Fall, 12, 1.0, 0.0));
 }
+
+use crate::physio::nutrition::{GutState, Nutrition};
+
+fn gut(state: GutState) -> Nutrition {
+    Nutrition {
+        gut_state: state,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn one_decision_per_episode_even_during_vomiting_and_recovery() {
+    let mut engine = Engine::new(config(1));
+    let mut step = |at, state| engine.digest(point(at), &gut(state), Choice::Slow);
+    step(1, GutState::Bloating);
+    step(2, GutState::Nausea);
+    step(3, GutState::Vomiting);
+    step(4, GutState::Recovering);
+    assert_eq!(engine.journal().len(), 1);
+    let episode = &engine.journal()[0];
+    assert_eq!(episode.start, point(2));
+    let d = episode.digestion.as_ref().unwrap();
+    assert_eq!(d.deadline, 122);
+    assert!(d.vomited);
+    assert!(d.decision.is_none());
+    assert!(engine.answer(2, 5, Choice::Rest).is_err());
+    engine.answer(1, 5, Choice::Slow).unwrap();
+    assert!(engine.answer(1, 6, Choice::Rest).is_err());
+    assert_eq!(engine.active_choice(), Some(Choice::Slow));
+    assert_eq!(
+        engine.digest(point(122), &gut(GutState::Nausea), Choice::Slow),
+        None
+    );
+    engine.digest(point(123), &gut(GutState::Comfortable), Choice::Slow);
+    assert_eq!(engine.active_choice(), None);
+    assert_eq!(engine.journal()[0].end, Some(point(123)));
+}
+
+#[test]
+fn decision_at_deadline_is_automatic_once_and_recovery_can_cancel_it() {
+    let mut engine = Engine::new(config(2));
+    let sick = gut(GutState::Nausea);
+    engine.digest(point(10), &sick, Choice::Rest);
+    engine.digest(point(12), &gut(GutState::Comfortable), Choice::Rest);
+    assert!(engine.answer(1, 13, Choice::Slow).is_err());
+    engine.digest(point(20), &sick, Choice::Rest);
+    assert_eq!(engine.digest(point(139), &sick, Choice::Rest), None);
+    assert!(engine.answer(2, 140, Choice::Slow).is_err());
+    assert_eq!(
+        engine.digest(point(140), &sick, Choice::Rest),
+        Some(Choice::Rest)
+    );
+    assert_eq!(engine.digest(point(141), &sick, Choice::Rest), None);
+    let d = engine.journal()[1]
+        .digestion
+        .as_ref()
+        .unwrap()
+        .decision
+        .unwrap();
+    assert!(d.automatic);
+    assert_eq!(d.at, 140);
+    assert!(engine.journal()[0]
+        .digestion
+        .as_ref()
+        .unwrap()
+        .decision
+        .is_none());
+}

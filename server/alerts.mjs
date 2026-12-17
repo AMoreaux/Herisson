@@ -53,6 +53,13 @@ export function alertsDue(r, level) {
     ];
   const { course } = raceProfile(r.route);
   const events = [];
+  // The lock screen must not expose the runner’s symptoms or response.
+  const pending = s.raceEvents?.find((e) => !e.end && e.digestion && !e.digestion.decision);
+  if (pending) {
+    const elapsed = r.serverNow ? Math.floor((r.serverNow - r.start) / 1000) : s.time;
+    const left = pending.digestion.deadline - elapsed;
+    if (left > 0) events.push(["decision" + pending.id, "Une décision de course t’attend. Ouvre ton dossard.", left]);
+  }
   if (s.time < 90) events.push(["go", "Le départ est donné !"]);
   if (!s.aid && s.m < course.aid && s.m > 0 && s.speed > 0 && (course.aid - s.m) / (s.speed / 3.6) <= 300)
     events.push(["aid", "Ravito à moins de 5 minutes à cette allure. Vérifie ta consigne."]);
@@ -118,10 +125,10 @@ function localAlerts(path) {
 
 export function alerts(path, store, send = webpush.sendNotification, backend = localAlerts(path)) {
   const { keys } = backend;
-  async function deliver(subscription, id, key, text, mobile) {
+  async function deliver(subscription, id, key, text, mobile, ttl = 90) {
     // Never put credentials or a user-controlled URL in the push payload.
     await send(subscription, JSON.stringify({ id, text, key, mobile }), {
-      TTL: key === "test" ? 30 : 90,
+      TTL: key === "test" ? 30 : Math.min(ttl, 90),
       timeout: 6000,
       urgency: "high",
       vapidDetails: {
@@ -142,8 +149,9 @@ export function alerts(path, store, send = webpush.sendNotification, backend = l
           const sent = JSON.parse(entry.sent);
           const due = alertsDue(r, entry.level).filter(([key]) => !sent.includes(key));
           if (due.length) {
-            await deliver(JSON.parse(entry.data), id, ...due[0], owner.startsWith("phone:"));
-            await backend.sent(id, owner, endpoint, [...sent, due[0][0]]);
+            const [key, text, ttl] = due[0];
+            await deliver(JSON.parse(entry.data), id, key, text, owner.startsWith("phone:"), ttl);
+            await backend.sent(id, owner, endpoint, [...sent, key]);
           }
           if (
             ["finished", "cancelled"].includes(r.phase) ||

@@ -66,7 +66,11 @@ function darkHours(start) {
   }
   return dark;
 }
-function plan(p, route = "aneto") {
+function digestChoice(choice) {
+  check(["slow", "hold", "rest", "continue"].includes(choice), "Réponse digestive inconnue.");
+  return choice;
+}
+function plan(p, { route = "aneto", eventConfig }) {
   check(p && typeof p === "object");
   if (p.kit !== undefined) {
     const issue = kitIssue(p.kit);
@@ -88,6 +92,7 @@ function plan(p, route = "aneto") {
   for (const k of ["bars", "purees"]) if (p[k] !== undefined) result[k] = range(p[k], 0, 14);
   for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest"])
     if (p[k] !== undefined) result[k] = flag(p[k]);
+  if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
   if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
   check(!result.banana || course.banana, "Pas de banane à ce ravito.");
@@ -144,7 +149,7 @@ function register(room, body, key, verified) {
     owner: key,
     name,
     badge: avatarId(body.badge),
-    plan: plan(body.plan, room.route),
+    plan: plan(body.plan, room),
     commands: [],
   };
   if (room.mode === "realiste") player.ability = ability(body, verified);
@@ -382,7 +387,9 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         players: [],
       };
       // Persist once in the private room. Replays never get a new seed.
-      if (eventMode !== "off") room.eventConfig = { mode: eventMode, seed: randomBytes(4).readUInt32BE() };
+      // Observation-only rooms created before decisions keep their original replay.
+      if (eventMode !== "off")
+        room.eventConfig = { mode: eventMode, seed: randomBytes(4).readUInt32BE(), decisions: true };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
         id: room.id, route: room.route, weather, evolving: room.evolving,
@@ -459,7 +466,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           body.revision === (me.revision || 0),
           "Préparation modifiée depuis un autre appareil. Recharge la page.",
         );
-        me.plan = plan(body.plan, room.route);
+        me.plan = plan(body.plan, room);
         me.revision = (me.revision || 0) + 1;
       } else if (op === "act") {
         check(!before && room.players.length >= 2, "Course inactive.");
@@ -471,10 +478,11 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           me.commands.length < 1500 && (!me.commands.length || me.commands.at(-1).at < elapsed),
           "Attends une seconde avant de réessayer.",
         );
+        const response = body.action === "digestion" && room.eventConfig?.decisions;
         const aidAction = ["refill", "cup", "banana", "rest"].includes(body.action);
         check(
           typeof body.action === "string" &&
-            (aidAction ||
+            (response || aidAction ||
               ["drink", "pace"].includes(body.action) ||
               Object.hasOwn(foods, body.action) ||
               Object.hasOwn(equipment, body.action)),
@@ -488,7 +496,12 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         const value =
           body.action === "pace" ? range(body.value, 30, 95) : aidAction ? range(body.value, 0, 1) : 0;
         check(!me.state, "Course terminée.");
-        me.commands.push({ at: elapsed, action: body.action, value });
+        const command = { at: elapsed, action: body.action, value };
+        if (response) {
+          command.episode = range(body.episode, 1, Number.MAX_SAFE_INTEGER);
+          command.choice = digestChoice(body.choice);
+        }
+        me.commands.push(command);
       }
     }
     let phase = before ? "waiting" : room.players.length < 2 ? "cancelled" : "live";
@@ -548,7 +561,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       requirements: room.requirements,
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
-      ...(room.eventConfig && { eventMode: room.eventConfig.mode }),
+      ...(room.eventConfig && { eventMode: room.eventConfig.mode, digestDecisions: !!room.eventConfig.decisions }),
       start: room.start,
       phase,
       now,

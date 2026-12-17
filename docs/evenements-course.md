@@ -7,7 +7,7 @@ change ni l’allure, ni le matériel, ni les consignes, ni le classement.
 ## Configuration
 
 À la création d’une compétition, le champ facultatif `eventMode` est indépendant
-du mode de jeu `mode`. Il se règle encore uniquement dans l’API.
+du mode de jeu `mode`. Le sélecteur **Imprévus de course** le règle avant le départ.
 
 | Valeur | Comportement |
 | --- | --- |
@@ -15,9 +15,11 @@ du mode de jeu `mode`. Il se règle encore uniquement dans l’API.
 | `realiste` | Journal actif et seuils de risque du mode réaliste |
 | `aventure` | Journal actif et seuils de risque du mode aventure |
 
-Les précipitations suivent la météo dans les deux modes actifs. Les prochaines
-règles pourront fournir des probabilités différentes selon le mode. Aucun
-incident aléatoire ni choix de réaction n’est activé à ce stade.
+Les deux modes actifs suivent la même météo et la même physiologie digestive.
+Seules les futures règles probabilistes pourront les distinguer. La réponse
+`digestDecisions` indique si la compétition propose les décisions digestives.
+Les courses créées avec le premier journal météo conservent leurs règles
+d’origine, même si on les rejoint avec une nouvelle version du jeu.
 
 Exemple de requête de création, avec `start` exprimé en millisecondes Unix.
 
@@ -46,7 +48,7 @@ liste ni la graine.
 | Champ | Sens |
 | --- | --- |
 | `id` | Numéro de l’épisode dans le journal du dossard, à partir de 1 |
-| `kind` | Type de l’épisode, actuellement `precipitation` |
+| `kind` | Type de l’épisode, `precipitation` ou `digestion` |
 | `start.at`, `start.m` | Seconde depuis le départ et distance en mètres au début |
 | `end.at`, `end.m` | Fin de l’exposition ou de la course, absente tant que l’épisode est actif |
 
@@ -54,6 +56,53 @@ La pluie peut commencer en même temps pour deux dossards à des distances
 différentes. Les actions planifiées par kilomètre restent dans `plan.timeline.events`.
 Le journal personnel est reconstruit avec les commandes lors d’une reprise,
 puis conservé dans l’état final quand le serveur retire les commandes.
+
+## Réagir aux troubles digestifs
+
+Le premier état de nausée ou de vomissement ouvre un épisode. Un simple
+ballonnement ne le déclenche pas. Pendant la récupération et tant que
+`Nutrition::hold_food()` est vrai, le moteur conserve le même épisode.
+Il se termine quand la gêne repasse sous ce seuil ou quand la course se
+termine. La physiologie calcule déjà la gêne et les pertes éventuelles.
+Le moteur d’événements ne les applique jamais une seconde fois.
+
+Dans **Ma stratégie**, choisir une consigne `plan.digestPolicy`. Sans
+consigne explicite, le jeu utilise `slow`. Les valeurs sont des règles de jeu.
+
+| Choix | Effet dans la simulation |
+| --- | --- |
+| `slow` | Limite l’effort à 55 % sans relever une cible inférieure. Les changements de secteur et d’effort continuent de mettre à jour la cible. La limite disparaît à la fin de l’épisode. |
+| `hold` | Ignore les aliments et les préparations de poudre programmés, y compris la banane du ravito. Les stocks du sac restent disponibles. Les boissons et les prises manuelles restent possibles. Aucune prise ignorée n’est rattrapée automatiquement. |
+| `rest` | Ajoute 300 secondes d’arrêt, avec poursuite du métabolisme et du chrono. Cet arrêt est indépendant de la durée du trouble. |
+| `continue` | Conserve le plan en cours. |
+
+À l’apparition du panneau sur ordinateur ou téléphone, le délai est de
+120 secondes **depuis le début de l’épisode**. Le serveur accepte une
+réponse pour le dossard connecté, avec la révision courante, avant la
+seconde `digestion.deadline`. Exemple de commande pour maintenir le plan.
+
+```js
+const response = {
+  op: "act",
+  id: race.id,
+  revision: race.me.revision,
+  action: "digestion",
+  episode: event.id,
+  choice: "continue",
+};
+```
+
+Si le problème disparaît avant la réponse, le panneau se ferme. Sinon,
+à l’échéance, le moteur applique une seule fois la consigne `digestion.fallback`,
+même lors d’un rejeu après déconnexion. Une réponse manuelle reçue à cette
+seconde est déjà trop tardive. Le journal conserve la réponse
+`digestion.decision` avec `at`, `choice` et `automatic`, la présence d’un
+vomissement dans `vomited` et le nombre de prises ignorées dans `skipped`.
+La cible `pace` reste modifiable pendant le plafonnement `paceCap`.
+
+En mode Essentiel ou Immersif, une notification générique peut signaler une
+décision en attente. Elle ouvre le panneau correspondant sans faire de choix.
+Le bilan des épisodes reste réservé au titulaire du dossard.
 
 ## Ajouter une règle
 
@@ -73,5 +122,5 @@ lecture, ni l’ajout d’un tirage pour une autre règle ne décalent la séque
 ```sh
 cargo test -p pyren3d-terrain --lib race_events
 cargo build --release --bin aneto
-node --test server/races.test.mjs
+node --test server/*.test.mjs crates/pyren3d-viewer/*.test.mjs
 ```

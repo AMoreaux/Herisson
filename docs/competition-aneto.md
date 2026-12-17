@@ -63,7 +63,15 @@ Activer, tester ou préparer l’installation depuis un QR permet aussi de rouvr
 
 Après le dernier coureur, le bilan partage le podium, les meilleurs secteurs, les consignes d’effort, les consommations et les arrêts. Le rejeu interpole la distance toutes les 15 secondes. Il ne restitue pas les changements de tenue intermédiaires. Le record est local, par compte et par mode. Une revanche utilise le pseudo actuel de la fiche Athlète, reprend la préparation et demande une nouvelle vérification en Réaliste.
 
-Voir aussi le [moteur d’événements de course](evenements-course.md) pour activer le journal privé des précipitations via l’API.
+## Imprévus de course
+
+À la création, choisir **Réaliste** ou **Aventure** dans **Imprévus de course**.
+Les deux proposent pour le moment les mêmes incidents. Dans **Ma stratégie**,
+choisir la réaction automatique en cas de nausées. Le panneau **Mon coureur**
+ou **Course** sur mobile laisse deux minutes pour changer de décision.
+Les alertes Essentiel et Immersif signalent la décision sans divulguer le
+symptôme. Le bilan privé rappelle les choix et les prises ignorées.
+Voir les [effets des quatre réactions](evenements-course.md#réagir-aux-troubles-digestifs).
 
 ## Lancer le serveur
 
