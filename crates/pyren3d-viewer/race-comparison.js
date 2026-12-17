@@ -87,7 +87,7 @@ export function planComparison(comparison) {
     <h3>Ton plan de départ</h3><strong>${title}</strong>
     <table><thead><tr><th scope="col">Mesure</th><th scope="col">Prévu</th><th scope="col">Réalisé</th><th scope="col">Écart</th></tr></thead>
     <tbody>${rows.join("")}</tbody></table>
-    <small>Écart = réalisé − prévu. La prévision suit les consignes automatiques, sans nouvelle blessure. Les durées peuvent se chevaucher.</small>
+    <small>Écart = réalisé − prévu. La prévision exclut les nouvelles blessures et crampes. Les durées peuvent se chevaucher.</small>
     ${sectorTable(planned, actual)}
   </section>`;
 }

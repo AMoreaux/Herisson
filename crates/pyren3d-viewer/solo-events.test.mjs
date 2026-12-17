@@ -19,3 +19,11 @@ test("solo notifies once per pending episode and clears resolved prompts", () =>
   state.raceEvents.at(-1).headlamp.swapAt=39;
   assert.equal(nextIncident(state),undefined);
 });
+
+test("a cramp prompts only until answered, even during recovery", () => {
+  const event = { id: 2, kind: "cramp", cramp: { deadline: 1500 } };
+  const state = { raceEvents: [event] };
+  assert.equal(nextIncident(state), event);
+  event.cramp.decision = { choice: "walk", until: 1490 };
+  assert.equal(nextIncident(state), undefined);
+});

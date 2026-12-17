@@ -16,7 +16,7 @@ du mode de jeu `mode`. Le sélecteur **Imprévus de course** le règle avant le 
 | `aventure` | Épisodes actifs et seuils de risque du mode aventure |
 
 Les deux modes actifs suivent la même météo et la même physiologie digestive.
-Le mode Aventure augmente le risque de blessure légère. La réponse
+Le mode Aventure augmente les risques de blessure légère et de crampe. La réponse
 `digestDecisions` indique si la compétition propose les décisions digestives.
 Les courses créées avec le premier journal météo conservent leurs règles
 d’origine, même si on les rejoint avec une nouvelle version du jeu.
@@ -120,8 +120,8 @@ massif, les changements d’allure, les arrêts, la météo et la digestion. Le
 **Déroulé simulé** situe les alertes de batterie et les réponses automatiques
 à l’heure et à la distance où elles surviennent. Même avec **Me demander**,
 la prévision suppose que tu laisses les consignes s’appliquer. Elle ne tire
-aucune nouvelle blessure. Une projection lancée en pause conserve toutefois
-la blessure déjà survenue.
+aucune nouvelle blessure ni crampe. Une projection lancée en pause conserve toutefois
+les épisodes déjà survenus.
 
 La marge compare la nuit à couvrir avec toutes les piles du sac. Un changement
 automatique prend 30 s sur le chrono, sans consommer de charge pendant ces
@@ -157,7 +157,7 @@ Les durées sont affichées en minutes et secondes ou en heures, minutes et
 secondes. Les arrêts comptent les secondes sans déplacement. Une progression
 lente reste du mouvement. Les durées d’effort limité et de déplacement sans
 éclairage peuvent se chevaucher. La prévision suit les consignes automatiques,
-sans tirage de blessure. Ces mesures ne suffisent donc pas à attribuer un
+sans tirage de blessure ou de crampe. Ces mesures ne suffisent donc pas à attribuer un
 retard à une décision précise.
 
 La charge de la pile installée et le glycogène restant se comparent en points
@@ -234,7 +234,7 @@ Les anciennes arrivées sans ces compteurs conservent leurs récapitulatifs.
 | `unlitS` | Temps en mouvement dans l’obscurité sans éclairage, même si la frontale est éteinte volontairement |
 | `episodes[id]` | Détail par épisode, absent si aucun compteur ne progresse |
 
-Dans le détail, `pendingS` isole la limitation avant réponse à une blessure.
+Dans le détail, `pendingS` isole la limitation avant réponse à une blessure ou à une crampe.
 Le total `cappedS` additionne les `pendingS` et les `cappedS` des épisodes.
 Le plafond le plus strict prime, puis le plus ancien en cas d’égalité.
 Les arrêts simultanés sont attribués à la première demande active. Un arrêt
@@ -255,7 +255,7 @@ liste ni la graine.
 | --- | --- |
 | `truncated` | Vrai si la fin de course a fermé un épisode encore actif |
 | `id` | Numéro de l’épisode dans le journal du dossard, à partir de 1 |
-| `kind` | Type de l’épisode, `precipitation`, `clearing`, `storm`, `digestion`, `blister`, `fall` ou `headlamp` |
+| `kind` | Type de l’épisode, `precipitation`, `clearing`, `storm`, `digestion`, `blister`, `fall`, `cramp` ou `headlamp` |
 | `start.at`, `start.m` | Seconde depuis le départ et distance en mètres au début |
 | `end.at`, `end.m` | Fin de l’exposition ou de la course, absente tant que l’épisode est actif |
 
@@ -436,6 +436,59 @@ l’éclairage reprend si l’interrupteur est resté allumé.
 Le détail de l’épisode contient `emptyAt` en cas de panne, puis `swapAt`
 et `automatic` si un remplacement commence. Ces temps sont en secondes
 depuis le départ. L’épisode se termine à la reprise ou à la fin de course.
+
+## Réagir à une crampe musculaire
+
+Une crampe peut survenir en solo et dans les nouvelles compétitions avec
+imprévus (`crampDecisions: true`). Une ancienne compétition conserve son
+déroulement. Avant le départ, les simulations ne tirent aucune crampe.
+Seul le coureur concerné voit le détail de l’épisode.
+
+Le moteur fait un tirage par seconde de déplacement à partir de 20 minutes
+de course et de 3 km parcourus. Le risque dépend des mètres parcourus, de
+la fatigue des jambes, de la pente en montée comme en descente, de l’effort
+et de l’endurance du profil. Aventure multiplie le risque par trois.
+Une crampe est indépendante du quota de chutes et d’ampoules.
+
+En attendant la réponse, l’effort est plafonné à 55 %. Le plan de compétition
+actuel utilise `manualDecisions: true`. La réponse reste possible après
+reconnexion, jusqu’à la fin de la course. Le chrono continue et aucune
+consigne automatique ne prend la main. En solo, la consigne `cramp` s’applique
+au bout de 120 secondes simulées sans réponse. Par défaut, le coureur ralentit.
+Les clients de compétition sans décisions manuelles utilisent `plan.crampPolicy`
+avec le même délai.
+
+| Choix | Effet à partir de la réponse | Facteur de risque pour la récidive |
+| --- | --- | --- |
+| Ralentir (`slow`) | Effort limité à 45 % pendant 4 min | × 2 |
+| Marcher (`walk`) | Marche uniquement pendant 1 min 30 s, au plus 2 m/s | × 1 |
+| S’arrêter (`rest`) | Arrêt de 1 min, chrono en marche | × 0,5 |
+| Continuer (`continue`) | Effort limité à 65 % pendant 6 min | × 8 |
+
+Chaque plafond respecte les limites plus strictes déjà en vigueur. La dernière
+cible d’effort est conservée. Après récupération, le moteur attend 10 minutes
+avant qu’une seule récidive soit possible. Ces valeurs servent à équilibrer le jeu.
+
+En compétition, la commande `act` utilise `action: "cramp"`, `episode` et
+`choice`. Le journal personnel conserve le début, la réponse et la fin. Le
+bilan sépare les secondes réellement limitées avant et après le choix des
+secondes d’arrêt. Les secteurs traversés permettent de retrouver l’épisode
+sans lui attribuer tout l’écart au plan.
+
+Pour vérifier l’équilibrage, lancer `node scripts/validation/race-events.mjs --cramps`
+après `cargo build --release --bin aneto`. Le test compare les mêmes 120 graines
+dans chaque mode sur l’Aneto de jour par temps froid, à 62 % en montée et 68 %
+en descente. Il rejoue chaque première crampe avec les quatre réponses une
+seconde après le début de l’épisode.
+
+Sur cet échantillon, 14 courses sur 120 en Réaliste et 41 sur 120 en
+Aventure présentent une première crampe. Les 220 rejeux donnent les résultats
+suivants. Ces fréquences dépendent du parcours et du profil d’effort.
+
+| Mode | Récidives après ralentissement | Après marche | Après arrêt | En continuant |
+| --- | --- | --- | --- | --- |
+| Réaliste | 3 sur 14 | 1 sur 14 | 0 sur 14 | 6 sur 14 |
+| Aventure | 12 sur 41 | 10 sur 41 | 6 sur 41 | 26 sur 41 |
 
 ## Réagir à une blessure légère
 

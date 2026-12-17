@@ -123,7 +123,7 @@ function vitals(q, r, clock, course) {
   if (!active) return;
   const p = r.me.plan;
   q("[data-pace]").textContent = s.pace + " %";
-  q(".tv-effort small").textContent = s.paceCap ? "Cible · limitée à " + s.paceCap + " %" : "Effort cible";
+  q(".tv-effort small").textContent = s.paceCap === 20 ? "Marche uniquement" : s.paceCap ? "Cible · limitée à " + s.paceCap + " %" : "Effort cible";
   for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
     b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
   q('[data-adjust="-5"]').disabled = s.pace <= 30;

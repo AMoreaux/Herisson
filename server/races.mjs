@@ -66,6 +66,10 @@ function injuryChoice(choice) {
   check(["slow", "steady", "rest"].includes(choice), "Réponse à la blessure inconnue.");
   return choice;
 }
+function crampChoice(choice) {
+  check(["slow", "walk", "rest", "continue"].includes(choice), "Réponse à la crampe inconnue.");
+  return choice;
+}
 function digestChoice(choice) {
   check(["slow", "hold", "rest", "continue"].includes(choice), "Réponse digestive inconnue.");
   return choice;
@@ -104,6 +108,8 @@ function weatherPolicy(policy = {}, bag, shellDecisions) {
   return { rain, gust };
 }
 function applyPolicies(result, p, eventConfig) {
+  if (eventConfig?.crampDecisions)
+    result.crampPolicy = crampChoice(p.crampPolicy === undefined ? "slow" : p.crampPolicy);
   if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
   if (eventConfig?.injuryDecisions) {
     result.injuryPolicy = injuryChoice(p.injuryPolicy === undefined ? "slow" : p.injuryPolicy);
@@ -400,6 +406,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     const draft = { ...strategy };
     // Keep the automatic weather and digestion policies, but never run a
     // private injury draw or use the real start time of a variable shower.
+    delete draft.crampPolicy;
     delete draft.injuryPolicy;
     delete draft.blisterPolicy;
     return simulate({
@@ -480,7 +487,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (eventMode !== "off")
         room.eventConfig = {
           mode: eventMode, seed: nextSeed(), decisions: true, lighting: true,
-          weatherDecisions: room.evolving, shellDecisions: room.evolving, injuryDecisions: true, injuryRules,
+          weatherDecisions: room.evolving, shellDecisions: room.evolving, injuryDecisions: true, injuryRules, crampDecisions: true,
         };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
@@ -583,13 +590,14 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           "Attends une seconde avant de réessayer.",
         );
         const response = body.action === "digestion" && room.eventConfig?.decisions;
+        const crampResponse = body.action === "cramp" && room.eventConfig?.crampDecisions;
         const injuryResponse = body.action === "injury" && room.eventConfig?.injuryDecisions;
         const weatherResponse = body.action === "weather" && room.eventConfig?.weatherDecisions;
         const lightAction = me.plan.light && ["lampMode", "swapBattery"].includes(body.action);
         const aidAction = ["refill", "cup", "banana", "rest"].includes(body.action);
         check(
           typeof body.action === "string" &&
-            (response || weatherResponse || injuryResponse || lightAction || aidAction ||
+            (response || crampResponse || weatherResponse || injuryResponse || lightAction || aidAction ||
               ["drink", "pace"].includes(body.action) ||
               Object.hasOwn(foods, body.action) ||
               Object.hasOwn(equipment, body.action)),
@@ -606,8 +614,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         else if (aidAction) value = range(body.value, 0, 1);
         check(!me.state, "Course terminée.");
         const command = { at: elapsed, action: body.action, value };
-        if (response || weatherResponse || injuryResponse)
+        if (response || crampResponse || weatherResponse || injuryResponse)
           command.episode = range(body.episode, 1, Number.MAX_SAFE_INTEGER);
+        if (crampResponse) command.crampChoice = crampChoice(body.choice);
         if (injuryResponse) command.injuryChoice = injuryChoice(body.choice);
         if (response) command.choice = digestChoice(body.choice);
         if (weatherResponse) {
@@ -684,6 +693,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       mode: room.mode,
       ...(room.eventConfig && { eventMode: room.eventConfig.mode, digestDecisions: !!room.eventConfig.decisions }),
       ...(room.eventConfig?.lighting ? { lighting: true } : {}),
+      ...(room.eventConfig?.crampDecisions ? { crampDecisions: true } : {}),
       ...(room.eventConfig?.injuryDecisions ? { injuryDecisions: true } : {}),
       ...(before && room.eventConfig?.injuryRules ? { injuryRules: room.eventConfig.injuryRules } : {}),
       ...(room.eventConfig?.shellDecisions ? { shellDecisions: true } : {}),

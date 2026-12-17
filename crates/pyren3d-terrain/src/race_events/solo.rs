@@ -18,6 +18,7 @@ pub struct Settings {
     gust: Option<WeatherChoice>,
     fall: Option<InjuryChoice>,
     blister: Option<InjuryChoice>,
+    cramp: Option<CrampChoice>,
 }
 
 #[derive(Deserialize)]
@@ -30,6 +31,10 @@ enum Action {
     Weather {
         episode: usize,
         choice: WeatherChoice,
+    },
+    Cramp {
+        episode: usize,
+        choice: CrampChoice,
     },
     Injury {
         episode: usize,
@@ -56,6 +61,7 @@ pub struct Solo {
     digest: Choice,
     weather: WeatherPolicy,
     injury: InjuryPolicy,
+    cramp: CrampChoice,
     previous_target: Option<u8>,
     pub(crate) skipped_g: f64,
     pub(crate) next_food: u32,
@@ -142,6 +148,7 @@ impl Sortie {
                 rain: cfg.rain.unwrap_or(WeatherChoice::Continue),
                 gust: cfg.gust.unwrap_or(WeatherChoice::Slow),
             },
+            cramp: cfg.cramp.unwrap_or(CrampChoice::Slow),
             injury: InjuryPolicy {
                 fall: cfg.fall.unwrap_or(InjuryChoice::Slow),
                 blister: cfg.blister.unwrap_or(InjuryChoice::Slow),
@@ -238,6 +245,25 @@ impl Sortie {
         self.solo.as_ref()?.engine.pace_limit()
     }
 
+    /// Apply to one motion probe or simulation step. Restore the player's
+    /// control afterwards. Walking also caps downhill speed via mods_now().
+    pub fn apply_solo_limit(&mut self, boost: bool) -> Option<(u8, usize, bool)> {
+        let limit @ (cap, ..) = self.solo_limit()?;
+        let target = self.rt.control.intensity;
+        let clipped = if cap == 20 {
+            target.is_none_or(|i| i > cap) || boost
+        } else {
+            self.rt.effort(boost).0.vo2r > f64::from(cap) / 100.
+        };
+        if !clipped {
+            return None;
+        }
+        self.rt
+            .control
+            .set_intensity(target.map_or(cap, |i| i.min(cap)));
+        Some(limit)
+    }
+
     pub fn incident_stop(&self) -> Option<u32> {
         self.solo.as_ref()?.history.remaining(self.clock_s)
     }
@@ -298,6 +324,12 @@ impl Solo {
                 self.engine.answer_weather(episode, now.at, choice)?;
                 self.weather_effect(run, episode, choice);
                 self.apply_jacket(run);
+            }
+            Action::Cramp { episode, choice } => {
+                let seconds = self.engine.answer_cramp(episode, now, choice)?;
+                if seconds > 0 {
+                    self.history.pause(run, seconds, episode);
+                }
             }
             Action::Injury { episode, choice } => {
                 let seconds = self.engine.answer_injury(episode, now.at, choice)?;
@@ -443,6 +475,10 @@ impl Solo {
                 .or_else(|| self.engine.active_id(Kind::Blister))
                 .unwrap();
             self.history.pause(run, pause, id);
+        }
+        let fallback = (!run.setup.ghost).then_some(self.cramp);
+        if let Some((id, seconds)) = self.engine.cramp(now, step, fallback) {
+            self.history.pause(run, seconds, id);
         }
         let mut policy = self.weather;
         if policy.rain == WeatherChoice::Jacket && jacket(run).is_none() {

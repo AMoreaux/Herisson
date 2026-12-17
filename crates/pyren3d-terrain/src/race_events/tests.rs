@@ -493,3 +493,66 @@ fn manual_decisions_wait_for_the_runner_or_the_end_of_the_episode() {
         .answer_weather(5, 4500, WeatherChoice::Remove)
         .unwrap();
 }
+
+fn cramp_step() -> Exposure {
+    Exposure {
+        metres: 1_000_000.,
+        effort: Some(80),
+        legs: 0.6,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn cramps_have_a_private_deadline_and_four_distinct_recoveries() {
+    use CrampChoice::*;
+    for (choice, duration, cap) in [
+        (Slow, 240, Some(45)),
+        (Walk, 90, Some(20)),
+        (Rest, 60, None),
+        (Continue, 360, Some(65)),
+    ] {
+        let mut engine = Engine::new(config(1));
+        engine.cramp(point(2000), cramp_step(), Some(Slow));
+        assert_eq!(engine.pace_limit(), Some((55, 1, true)));
+        assert!(engine.answer_cramp(2, point(2001), choice).is_err());
+        assert!(engine.answer_cramp(1, point(2120), choice).is_err());
+        assert_eq!(
+            engine.answer_cramp(1, point(2001), choice),
+            Ok(if choice == Rest { 60 } else { 0 })
+        );
+        assert!(engine.answer_cramp(1, point(2002), Slow).is_err());
+        assert_eq!(engine.pace_limit(), cap.map(|c| (c, 1, false)));
+        engine.cramp(point(2001 + duration), cramp_step(), None);
+        assert_eq!(engine.journal()[0].end, Some(point(2001 + duration)));
+        assert_eq!(engine.pace_limit(), None);
+    }
+}
+
+#[test]
+fn cramps_require_live_motion_and_allow_only_one_relapse_after_recovery() {
+    let mut engine = Engine::new(config(1));
+    let policy = Some(CrampChoice::Rest);
+    engine.cramp(point(100), cramp_step(), policy);
+    engine.cramp(point(2000), Exposure::default(), policy);
+    engine.cramp(point(2001), cramp_step(), None);
+    assert!(engine.journal().is_empty());
+    engine.cramp(point(2002), cramp_step(), policy);
+    assert_eq!(
+        engine.cramp(point(2122), Exposure::default(), None),
+        Some((1, 60))
+    );
+    assert_eq!(engine.cramp(point(2123), Exposure::default(), policy), None);
+    engine.cramp(point(2182), Exposure::default(), policy);
+    engine.cramp(point(2781), cramp_step(), policy);
+    assert_eq!(engine.journal().len(), 1);
+    engine.cramp(point(2782), cramp_step(), policy);
+    assert_eq!(
+        serde_json::json!(engine.journal()[1])["cramp"]["relapse"],
+        true
+    );
+    engine.cramp(point(2902), cramp_step(), policy);
+    engine.cramp(point(2962), cramp_step(), policy);
+    engine.cramp(point(4000), cramp_step(), policy);
+    assert_eq!(engine.journal().len(), 2);
+}

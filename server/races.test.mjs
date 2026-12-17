@@ -798,6 +798,7 @@ test("an observation-only race from before decisions retains its original replay
   delete saved.room.eventConfig.weatherDecisions;
   delete saved.room.eventConfig.injuryDecisions;
   delete saved.room.eventConfig.injuryRules;
+  delete saved.room.eventConfig.crampDecisions;
   for (const name of ["Ana", "Max"]) {
     const entry = await store.request({ op: "join", id, name, plan: { ...loadedPlan, digestPolicy: "rest" } }, name);
     assert.equal(entry.me.plan.digestPolicy, undefined);
@@ -1275,11 +1276,13 @@ test("pre-balance rooms keep their original injury risk and duration after a res
     op: "create", start, route: "aneto", weather: "storm", mode: "strategie", eventMode: "aventure",
   }, "host");
   delete saved.room.eventConfig.injuryRules;
+  delete saved.room.eventConfig.crampDecisions;
   for (const name of ["Ana", "Max"]) {
     const { me } = await store.request({
-      op: "join", id, name, plan: { ...plan, injuryPolicy: "rest", blisterPolicy: "slow", weatherPolicy: { gust: "slow" } },
+      op: "join", id, name, plan: { ...plan, injuryPolicy: "rest", blisterPolicy: "slow", crampPolicy: "rest", weatherPolicy: { gust: "slow" } },
     }, name);
     assert.equal(me.plan.blisterPolicy, undefined);
+    assert.equal(me.plan.crampPolicy, undefined);
   }
   now = start + 11250000;
   const read = async () => (await store.request({ op: "read", id }, "Ana")).me.state;
@@ -1495,4 +1498,89 @@ test("legacy plans use course sectors and record the actual summit second privat
   assert.equal(actual.splits.find(s => s.m === courses.aneto.summit).at, me.state.summit);
   assert.notDeepEqual(actual.splits, planned.splits);
   assert.doesNotMatch(JSON.stringify(await r.send("read")), /"splits"/);
+});
+
+test("cramp instructions are validated, private and excluded from forecasts", async t => {
+  const r = await race(t, "strategie", ":memory:", "aneto", "aventure", "cold", 10);
+  const save = crampPolicy => r.send("prepare", 1, { revision: 0, plan: { ...plan, crampPolicy } });
+  await assert.rejects(save("steady"), /crampe/);
+  const saved = await save("walk");
+  assert.equal(saved.me.plan.crampPolicy, "walk");
+  assert.equal(saved.crampDecisions, true);
+  assert.doesNotMatch(JSON.stringify(await r.send("read")), /crampPolicy|seed/);
+  const predict = crampPolicy => r.send("forecast", 1, { plan: { ...plan, crampPolicy } });
+  assert.deepEqual(await predict("walk"), await predict("rest"));
+  const off = await race(t);
+  const old = await off.send("prepare", 1, { revision: 0, plan: { ...plan, crampPolicy: "walk" } });
+  assert.equal(old.me.plan.crampPolicy, undefined);
+  assert.equal(old.crampDecisions, undefined);
+});
+
+test("a cramp is private, replayable and respects decisions and changing targets", async t => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "aneto-cramp-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const r = await race(t, "strategie", pathJoin(dir, "db"), "aneto", "aventure", "cold", 2);
+  await r.join(2);
+  const read = async time => {
+    r.at(time);
+    return (await r.send("read", 1)).me.state;
+  };
+  const act = (episode, choice, revision = 0) => r.send("act", 1, { revision, action: "cramp", episode, choice });
+  assert.equal((await read(13991)).raceEvents.length, 0);
+  const live = await read(13992);
+  const event = live.raceEvents.find(e => e.cramp);
+  assert.equal(event.cramp.deadline, 14112);
+  assert.equal(live.paceCap, 55);
+  assert.doesNotMatch(JSON.stringify(await r.send("read")), /"cramp"|crampPolicy|crampChoice|raceEvents|seed/i);
+  await assert.rejects(act(event.id, "steady"), /crampe/);
+  await assert.rejects(act(event.id + 1, "walk"), /crampe/);
+  r.at(14000);
+  const next = (await act(event.id, "walk")).me.state;
+  assert.equal(next.paceCap, 20);
+  assert.equal(next.raceEvents[0].cramp.decision.automatic, false);
+  r.at(14001);
+  await assert.rejects(act(event.id, "rest", 1), /crampe/);
+  await r.send("act", 1, { revision: 1, action: "pace", value: 77 });
+  const walking = await read(14040);
+  assert.ok(walking.speed <= 7.2);
+  r.restart();
+  assert.deepEqual((await read(14040)).raceEvents, walking.raceEvents);
+  const recovered = await read(14090);
+  assert.equal(recovered.pace, 77);
+  assert.equal(recovered.paceCap, undefined);
+  assert.equal(recovered.raceEvents[0].end.at, 14090);
+  assert.equal(recovered.impact.episodes[event.id].cappedS, 90);
+  assert.equal(recovered.impact.episodes[event.id].pendingS, 8);
+});
+
+test("offline cramp rest takes 60 seconds exactly once and cannot be changed late", async t => {
+  const r = await race(t, "strategie", ":memory:", "aneto", "aventure", "cold", 2);
+  await r.join(2);
+  await r.send("prepare", 1, { revision: 0, plan: { ...plan, crampPolicy: "rest" } });
+  r.at(14112);
+  const start = (await r.send("read", 1)).me.state;
+  assert.equal(start.raceEvents[0].cramp.decision.automatic, true);
+  await assert.rejects(r.send("act", 1, { revision: 0, action: "cramp", episode: 1, choice: "slow" }), /crampe/);
+  r.at(14172);
+  const end = (await r.send("read", 1)).me.state;
+  assert.equal(end.m, start.m);
+  assert.equal(end.impact.episodes[1].stoppedS, 60);
+  assert.equal(end.raceEvents[0].end.at, 14172);
+});
+
+test("live competition leaves a cramp open without choosing for the runner", async t => {
+  const r = await race(t, "strategie", ":memory:", "aneto", "aventure", "cold", 2);
+  await r.join(2);
+  const saved = await r.send("prepare", 1, {
+    revision: 0, plan: { ...plan, manualDecisions: true, crampPolicy: "rest" },
+  });
+  assert.equal(saved.me.plan.crampPolicy, undefined);
+  r.at(14120);
+  const { me } = await r.send("read", 1);
+  const event = me.state.raceEvents.find(e => e.cramp);
+  assert.deepEqual(event.cramp, { relapse: false });
+  assert.equal(me.state.paceCap, 55);
+  const result = await r.send("act", 1, { revision: 0, action: "cramp", episode: event.id, choice: "slow" });
+  assert.equal(result.me.state.paceCap, 45);
+  assert.equal(result.me.state.raceEvents[0].cramp.decision.automatic, false);
 });

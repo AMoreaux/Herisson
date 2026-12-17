@@ -1517,13 +1517,8 @@ impl Sortie {
                 },
             );
         }
-        let clipped = self
-            .solo_limit()
-            .filter(|(cap, ..)| self.rt.effort(boost).0.vo2r > f64::from(*cap) / 100.);
+        let clipped = self.apply_solo_limit(boost);
         let boost = boost && clipped.is_none();
-        if let Some((cap, ..)) = clipped {
-            self.rt.control.set_intensity(cap);
-        }
         let effort = self.rt.control.intensity;
         // The movement of this second.
         let mut refused: Option<Impact> = None;
@@ -1782,6 +1777,7 @@ impl Sortie {
                 metres: moved,
                 slope,
                 legs: self.rt.fatigue.legs,
+                endurance: self.rt.profile.as_ref().map(|p| p.aptitudes.endurance),
                 effort,
                 rain: raining,
                 unlit: self.unlit,

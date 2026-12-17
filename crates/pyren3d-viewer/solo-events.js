@@ -1,6 +1,6 @@
 import { incidentHelp } from "./race-preparation.js";
 import { lampModes, lightingProducts, product } from "./race-catalog.js";
-import { decisionMarkup, injuryTitle, updateDeadline } from "./race-decisions.js";
+import { crampPolicyMarkup, crampTitle, decisionMarkup, injuryTitle, updateDeadline } from "./race-decisions.js";
 import { weatherTitle } from "./race-weather.js";
 import { lampControls, updateLamp } from "./race-light.js";
 
@@ -13,12 +13,13 @@ export function soloLight(id, spares, mode, auto) {
 
 export function nextIncident(state) {
   const events = state?.raceEvents ?? [];
-  return events.find(e => !e.end && !e.headlamp && !(e.injury ?? e.weather ?? e.digestion)?.decision)
+  return events.find(e => !e.end && !e.headlamp && !(e.cramp ?? e.injury ?? e.weather ?? e.digestion)?.decision)
     ?? events.find(e => !e.end && e.headlamp && e.headlamp.swapAt == null);
 }
 
 function title(e) {
   if (e.headlamp) return e.headlamp.emptyAt != null ? "Frontale déchargée" : "Charge faible";
+  if (e.cramp) return crampTitle(e.cramp);
   if (e.injury) return injuryTitle(e);
   return e.weather ? weatherTitle(e) : "Troubles digestifs";
 }
@@ -32,7 +33,7 @@ function setup(planning) {
   return `${planning ? "" : "<p>Les réglages s’appliquent à partir de maintenant et restent fixes jusqu’au bilan.</p>"}
     <label>Imprévus<select name="mode">
       ${planning ? '<option value="">Désactivés</option>' : ""}
-      <option value="realiste">Réaliste</option><option value="aventure">Aventure · blessures plus fréquentes</option>
+      <option value="realiste">Réaliste</option><option value="aventure">Aventure · blessures et crampes plus fréquentes</option>
     </select></label>
     <p>${incidentHelp}</p>
     <div data-settings>
@@ -52,6 +53,7 @@ function setup(planning) {
       <p data-shell-note hidden>Ajoute une veste imperméable pour pouvoir l’enfiler sous la pluie. Un coupe-vent seul ne suffit pas.</p>
       <label>À l’éclaircie<select name="clearing">${options({continue:"Garder la veste",remove:"Retirer la veste"})}</select></label>
       <label>Rafales<select name="gust">${options({slow:"Ralentir",continue:"Garder le plan",rest:"Pause de 2 min"})}</select></label>
+      ${crampPolicyMarkup()}
       <label>Chute<select name="fall">${injury}</select></label>
       <label>Ampoule<select name="blister">${injury}</select></label>
     </details>
@@ -90,8 +92,8 @@ export function soloSettings(form) {
 }
 
 function read(form) {
-  const { mode, model, spares, beam, swap, rain, clearing, gust, digest, fall, blister } = Object.fromEntries(new FormData(form));
-  return { mode, rain, clearing, gust, digest, fall, blister, light: soloLight(model, +spares, +beam, !!swap) };
+  const { mode, model, spares, beam, swap, rain, clearing, gust, digest, cramp, fall, blister } = Object.fromEntries(new FormData(form));
+  return { mode, rain, clearing, gust, digest, cramp, fall, blister, light: soloLight(model, +spares, +beam, !!swap) };
 }
 
 // Opening the panel borrows the normal pause. Never resume a manually
@@ -120,7 +122,7 @@ export function soloPanel(root, call, tick) {
     const choices = decisionMarkup(state.raceEvents, state);
     content.innerHTML = `<p>${s.ready ? "Prêt au départ" : "Sortie en pause"} · ${state.mode === "aventure" ? "Aventure" : "Réaliste"}</p>
       ${choices || "<p>Aucune décision en attente.</p>"}
-      ${state.paceCap ? `<p>Effort plafonné à ${state.paceCap} %</p>` : ""}
+      ${state.paceCap === 20 ? "<p>Marche uniquement</p>" : state.paceCap ? `<p>Effort plafonné à ${state.paceCap} %</p>` : ""}
       ${state.headlamp ? lampControls() : "<p>Sans frontale, tu marches de nuit.</p>"}
       <button class="se-primary" data-back>Retour à la sortie</button>`;
     updateDeadline(content,s.time);

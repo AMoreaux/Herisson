@@ -153,3 +153,19 @@ test("competition plans omit incident presets and live choices have no automatic
     assert.ok(html.includes('data-race-act="' + action + '"'));
   assert.doesNotMatch(html, /automatique|data-deadline|undefined/);
 });
+
+test("cramps offer four decisions and show recovery only after a response", () => {
+  const cramp = { deadline: 4120, fallback: "walk" };
+  const entry = { id: 9, kind: "cramp", start: { at: 4000, m: 3480 }, cramp };
+  const html = decisionMarkup([entry]);
+  assert.match(html, /Crampe musculaire/);
+  assert.equal(html.match(/data-race-act="cramp" data-episode="9"/g)?.length, 4);
+  assert.match(html, /Marcher.*1 min 30 s/);
+  assert.equal(buildPlan(new Map([["crampPolicy", "walk"]])).crampPolicy, undefined);
+  assert.doesNotMatch(decisionMarkup([{ ...entry, cramp: {} }]), /data-deadline|automatique/);
+  cramp.decision = { at: 4020, choice: "rest", automatic: false, until: 4080 };
+  assert.match(decisionMarkup([entry]), /Ton choix.*arrêter.*data-recovery="4080"/s);
+  assert.doesNotMatch(decisionMarkup([entry]), /data-choice/);
+  entry.end = { at: 4080 };
+  assert.equal(decisionMarkup([entry]), "");
+});
