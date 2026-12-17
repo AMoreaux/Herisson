@@ -54,11 +54,12 @@ export function alertsDue(r, level) {
   const { course } = raceProfile(r.route);
   const events = [];
   // The lock screen must not expose the runner’s symptoms or response.
-  const pending = s.raceEvents?.find((e) => !e.end && e.digestion && !e.digestion.decision);
-  if (pending) {
-    const elapsed = r.serverNow ? Math.floor((r.serverNow - r.start) / 1000) : s.time;
-    const left = pending.digestion.deadline - elapsed;
-    if (left > 0) events.push(["decision" + pending.id, "Une décision de course t’attend. Ouvre ton dossard.", left]);
+  const elapsed = r.serverNow ? Math.floor((r.serverNow - r.start) / 1000) : s.time;
+  for (const e of s.raceEvents ?? []) {
+    const prompt = e.digestion ?? e.weather;
+    if (e.end || !prompt || prompt.decision) continue;
+    const left = prompt.deadline - elapsed;
+    if (left > 0) events.push(["decision" + e.id, "Une décision de course t’attend. Ouvre ton dossard.", left]);
   }
   const low = s.raceEvents?.find((e) => !e.end && e.headlamp && e.headlamp.swapAt == null);
   if (low) events.push(["lamp" + low.id, "Vérifie ton équipement sur ton dossard.", 120]);
@@ -69,7 +70,7 @@ export function alertsDue(r, level) {
     events.push(["summit", "Point haut atteint. Vérifie ton effort pour la suite."]);
   if (s.m >= course.m - 1000) events.push(["last", "Dernier kilomètre ! Vérifie ton effort."]);
   if (level === "all") {
-    if (s.weather?.rain) events.push(["rain", "L’averse arrive. Vérifie ta veste."]);
+    if (s.weather?.rain && !r.weatherDecisions) events.push(["rain", "L’averse arrive. Vérifie ta veste."]);
     if (s.reserve < 25 || s.energy < 25)
       events.push(["tired", "Les réserves de ton coureur diminuent. Vérifie son effort."]);
     const pass = r.feed.find((e) => e.kind === "pass" && e.other === me.bib && s.time - e.at < 60);

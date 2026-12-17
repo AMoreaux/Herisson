@@ -9,12 +9,13 @@ import {
   quantity,
 } from "./race-catalog.js";
 import { avatarIcon } from "./race-avatar.js";
+import { liveWeather, weatherRecap } from "./race-weather.js";
 import { decisionMarkup, digestiveRecap } from "./race-decisions.js";
 import { competitionJournal, mountJournal } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
 import { lampControls, lampRecap, updateLamp } from "./race-light.js";
 import { broadcast } from "./broadcast.js";
-import { alertsMarkup, wireAlerts } from "./race-alerts.js";
+import { alertsMarkup, decisionTarget, wireAlerts } from "./race-alerts.js";
 import { accountId } from "./access.js";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const fmt = (m) => (m >= 1000 ? (m / 1000).toFixed(2).replace(".", ",") + " km" : Math.round(m) + " m");
@@ -115,6 +116,7 @@ function vitals(q, r, clock, course) {
  <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", capacity ? (100 * s.water) / capacity : 0)}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
  <div class="tv-heart">${s.mixedMl ? s.mixedMl + " ml préparés · " : ""}${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "En course"}</div>
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
+ ${liveWeather(s.raceEvents, s.time)}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
   if (!active) return;
   const p = r.me.plan;
@@ -246,6 +248,7 @@ function finish(r, clock, phone, course) {
    .join("")}
  ${digestiveRecap(r.me?.state?.raceEvents)}
  ${lampRecap(r.me?.state?.raceEvents)}
+ ${weatherRecap(r.me?.state?.raceEvents)}
  <h3>Stratégies</h3>
  ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · Ravito ${p.tactics.stop ? "avec arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
  ${phone ? "" : `<a class="rematch" href="#competition/nouveau/${esc(r.route ?? "aneto")}" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
@@ -308,14 +311,14 @@ export function createLive(opts, r) {
   const journal = mountJournal(log, {
     categories: r.me ? ["me", "race", "rivals", "weather"] : ["race"],
     actionFor(e, full) {
-      if (e.pending && q("[data-decision]")?.dataset.decision === String(e.episode)) return { label: "Prendre une décision", decision: true };
+      if (e.pending && q(decisionTarget("decision" + e.episode))) return { label: "Prendre une décision", decision: true };
       if (full && replay) return { label: "Revoir ce moment", replay: true };
       if (full && e.follow && r.rows.some(p => p.bib === e.follow && !p.me)) return { label: "Suivre ce dossard" };
     },
     activate(e, action) {
       if (action.decision) {
         pane("run");
-        q("[data-decision]")?.focus();
+        q(decisionTarget("decision" + e.episode))?.focus();
         return;
       }
       if (action.replay) scene.seek(e.at);
@@ -388,7 +391,7 @@ export function createLive(opts, r) {
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
         : courseStats(opts.route);
       if (!done && s) {
-        const markup = decisionMarkup(s.raceEvents);
+        const markup = decisionMarkup(s.raceEvents, { jacket: r.me.plan.jacket, wearing: s.wearing });
         if (previousIncident !== markup) {
           previousIncident = markup;
           q("[data-incident]").innerHTML = markup;

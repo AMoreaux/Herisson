@@ -16,6 +16,7 @@ import {
 import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
+import { weatherPolicyMarkup } from "./race-weather.js";
 import { policyMarkup, updateDeadline } from "./race-decisions.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
@@ -233,6 +234,8 @@ export function buildPlan(data) {
     p.lampMode = Number(data.get("lampMode"));
     p.autoSwap = data.has("autoSwap");
   }
+  if (data.has("rainPolicy"))
+    p.weatherPolicy = { rain: data.get("rainPolicy"), gust: data.get("gustPolicy") };
   if (data.has("digestPolicy")) p.digestPolicy = data.get("digestPolicy");
   if (data.get("heightCm")) p.heightCm = Number(data.get("heightCm"));
   if (data.has("kit")) Object.assign(p, kitFields(JSON.parse(data.get("kit"))));
@@ -253,13 +256,13 @@ function organize(route, options) {
  <div class="an-selected"><strong>${escape(route.name)}</strong>
  <a class="an-link" href="#competition">${icon("route")} Changer de tracé</a></div>
  <label>Départ · heure locale<input type="datetime-local" name="start" value="${options.start ?? dateInput()}" aria-describedby="start-error" required><span data-start-error id="start-error" role="alert"></span></label>
- <label>Météo simulée<select name="weather">${weather}</select></label>
- <p data-forecast aria-live="polite"></p>
  <label>Imprévus de course<select name="eventMode">
  <option value="off">Désactivés</option>
  <option value="realiste" ${options.eventMode === "realiste" ? "selected" : ""}>Réaliste</option>
  <option value="aventure" ${options.eventMode === "aventure" ? "selected" : ""}>Aventure</option></select></label>
- <p>Réaliste et Aventure activent les troubles digestifs et la gestion de la frontale. Choisis ton éclairage et tes rechanges dans le catalogue.</p>
+ <p>Réaliste et Aventure activent les décisions météo, les troubles digestifs et la gestion de la frontale.</p>
+ <label>Météo simulée<select name="weather">${weather}</select></label>
+ <p data-forecast aria-live="polite"></p>
  <h3>Mode de jeu</h3>
  <div class="an-modes">
  <label><input type="radio" name="mode" value="strategie" ${options.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
@@ -325,6 +328,7 @@ function preparation(r, course, rematch) {
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
  ${r.digestDecisions ? policyMarkup(saved?.digestPolicy) : ""}
+ ${r.weatherDecisions ? weatherPolicyMarkup(saved?.weatherPolicy, p.jacket) : ""}
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
@@ -445,6 +449,12 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   const body = q("[data-body]");
   const board = courseMap(root, null, { preview: true, atlas: true });
   let route, d;
+  function weatherSelection(elements) {
+    const disabled = elements.eventMode.value === "off";
+    elements.weather.querySelector('[value="variable"]').disabled = disabled;
+    if (disabled && elements.weather.value === "variable") elements.weather.value = "storm";
+    return elements.weather.value;
+  }
   function showWeather(weather) {
     const sky = conditions[weather];
     if (q("[data-forecast]")) q("[data-forecast]").textContent = sky.detail;
@@ -569,7 +579,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       q("[data-resume]").hidden = true;
       if (!r) {
         const { elements } = body.querySelector("form");
-        return showWeather(elements.weather.value);
+        return showWeather(weatherSelection(elements));
       }
       const prep = body.querySelector(".an-prep");
       if (prep?.elements.kit) mountPack(prep);
@@ -717,7 +727,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
           : error.message;
       if (writing) {
         if (op === "join") stage(entry, false);
-        if (fields.action === "digestion") refreshPending = true;
+        if (fields.action === "digestion" || fields.action === "weather") refreshPending = true;
         notify(message);
       } else {
         network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");
@@ -741,11 +751,17 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     if (!form) return;
     if (e.target.name === "start") startError(form);
     if (form.dataset.op === "create") {
+      weatherSelection(form.elements);
       Object.assign(draft, Object.fromEntries(new FormData(form)));
       return showWeather(form.elements.weather.value);
     }
     if (form.classList.contains("an-prep") && e.target.closest("[data-bag]")) {
       const p = buildPlan(new FormData(form));
+      const rain = form.elements.rainPolicy;
+      if (rain) {
+        rain.querySelector('[value="jacket"]').disabled = !p.jacket;
+        if (!p.jacket && rain.value === "jacket") rain.value = "continue";
+      }
       for (const el of form.querySelectorAll("[data-supplies]")) el.textContent = supplies(p);
     }
   });

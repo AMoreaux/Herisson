@@ -12,7 +12,7 @@ use pyren3d_terrain::{
         sac::{Article, CarbKind, Sac},
         thermique::{Couche, TypeCouche},
     },
-    race_events::{self, Choice, Engine, Point},
+    race_events::{self, Choice, Engine, Point, WeatherChoice},
     sortie::{
         route::{ProfilePoint, RouteProfile},
         sim::{realiste_for_with, Motion, Setup, SimWeather, Sortie},
@@ -138,6 +138,8 @@ struct Pick {
 #[derive(Deserialize, PartialEq, Clone)]
 struct Plan {
     light: Option<race_events::LightPlan>,
+    #[serde(rename = "weatherPolicy")]
+    weather_policy: Option<race_events::WeatherPolicy>,
     #[serde(rename = "digestPolicy")]
     digest_policy: Option<Choice>,
     #[serde(rename = "heightCm")]
@@ -307,6 +309,8 @@ struct Decision {
     value: u8,
     episode: Option<usize>,
     choice: Option<Choice>,
+    #[serde(rename = "weatherChoice")]
+    weather_choice: Option<WeatherChoice>,
 }
 #[derive(Deserialize)]
 struct Request {
@@ -352,6 +356,14 @@ fn apply_response(run: &mut Sortie, choice: Choice) {
     }
 }
 
+fn weather_response(run: &mut Sortie, jacket: &mut Option<bool>, choice: WeatherChoice) {
+    match choice {
+        WeatherChoice::Jacket => *jacket = Some(true),
+        WeatherChoice::Rest => run.rt.hydration.as_mut().unwrap().refill_left_s += 120.,
+        WeatherChoice::Continue | WeatherChoice::Slow => {}
+    }
+}
+
 fn race_point(run: &Sortie) -> Point {
     Point {
         at: run.clock_s,
@@ -365,10 +377,19 @@ fn race_weather(entry: &Entry) -> SimWeather {
         _ => ScenarioId::BeauFroid,
     };
 
-    // Equal weather for the entire field. Replay the archived shower
-    // from 11:15 local scenario time, independently of race start time.
+    // Shift the actual archive for every bib and for the briefing. Historical
+    // races keep the original 11:15 start in the archived scenario.
     if entry.evolving {
-        SimWeather::Series(WeatherSeries::scenario(ScenarioId::AverseOrageuse, -40500).into())
+        let delay = if entry.weather.as_deref() == Some("variable") {
+            entry
+                .event_config
+                .map_or(0, race_events::Config::shower_delay)
+        } else {
+            0
+        };
+        SimWeather::Series(
+            WeatherSeries::scenario(ScenarioId::AverseOrageuse, -40500 + delay).into(),
+        )
     } else {
         SimWeather::Fixed {
             values: id.scenario().values,
@@ -487,7 +508,7 @@ impl Runner {
     // the next marker of that kind. A busy runner changes layers after the stop.
     fn follow_plan(&mut self) {
         let Some(timeline) = &self.entry.plan.timeline else {
-            return;
+            return self.apply_layers();
         };
         let s = &mut self.run;
         let m = s.cursor_d as u32;
@@ -530,7 +551,12 @@ impl Runner {
                 }
             }
         }
-        // Several garments at one marker require successive timed changes.
+        self.apply_layers();
+    }
+
+    fn apply_layers(&mut self) {
+        let s = &mut self.run;
+        // A jacket requested during a stop uses the same queue as the plan.
         for (slot, pending) in self.pending_layers.iter_mut().enumerate() {
             if s.rt.standing_still() {
                 break;
@@ -562,8 +588,10 @@ impl Runner {
             .any(|[a, b]| (*a..*b).contains(&self.run.clock_s))
     }
 
-    fn slowing(&self) -> bool {
-        self.incidents.as_ref().and_then(Engine::active_choice) == Some(Choice::Slow)
+    fn pace_cap(&self) -> Option<u8> {
+        let engine = self.incidents.as_ref()?;
+        let gut = (engine.active_choice() == Some(Choice::Slow)).then_some(SLOW_CAP);
+        gut.into_iter().chain(engine.weather_cap()).min()
     }
 
     fn advance(&mut self, until: u32) {
@@ -577,16 +605,16 @@ impl Runner {
             } else {
                 None
             };
-            let slowing = self.slowing();
+            let cap = self.pace_cap();
             let s = &mut self.run;
             let previous = s.cursor_d;
             // Keep the latest live or sector target intact for recovery.
             let target = s.rt.control;
-            if slowing && target.intensity.is_some_and(|v| v > SLOW_CAP) {
-                s.rt.control.set_intensity(SLOW_CAP);
+            if let Some(limit) = cap.filter(|limit| target.intensity.is_some_and(|v| v > *limit)) {
+                s.rt.control.set_intensity(limit);
             }
             let out = s.step(Motion::Route);
-            if slowing {
+            if cap.is_some() {
                 s.rt.control = target;
             }
             // Route motion uses only the last sample. Retain the public
@@ -614,14 +642,21 @@ impl Runner {
                         s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
                     }
                 }
-                // Both fixed scenarios are dry. Use the same observation as the
-                // live weather display for the evolving scenario.
-                engine.observe(
-                    race_point(s),
-                    race_events::Kind::Precipitation,
-                    s.meteo.conditions.is_some_and(|c| c.precipitating),
-                    0,
-                );
+                let rain = s.meteo.conditions.is_some_and(|c| c.precipitating);
+                if let Some(policy) = self.entry.plan.weather_policy {
+                    if !s.arrived && s.clock_s < LIMIT {
+                        let gust = s.meteo.conditions.map_or(0., |c| c.gust_mps * 3.6);
+                        for choice in engine
+                            .weather(race_point(s), rain, gust, policy)
+                            .into_iter()
+                            .flatten()
+                        {
+                            weather_response(s, &mut self.pending_layers[0], choice);
+                        }
+                    }
+                } else {
+                    engine.observe(race_point(s), race_events::Kind::Precipitation, rain, 0);
+                }
                 if let Some(policy) = self
                     .entry
                     .plan
@@ -683,6 +718,19 @@ impl Runner {
             return Err("Course terminée.");
         }
         match d.action.as_str() {
+            "weather" => {
+                let (Some(engine), Some(id), Some(choice)) =
+                    (&mut self.incidents, d.episode, d.weather_choice)
+                else {
+                    return Err("Décision météo indisponible.");
+                };
+                if choice == WeatherChoice::Jacket && !self.entry.plan.jacket {
+                    return Err("Aucune veste dans le sac.");
+                }
+                engine.answer_weather(id, s.clock_s, choice)?;
+                weather_response(s, &mut self.pending_layers[0], choice);
+                self.apply_layers();
+            }
             "digestion" => {
                 let (Some(engine), Some(id), Some(choice)) =
                     (&mut self.incidents, d.episode, d.choice)
@@ -809,10 +857,10 @@ impl Runner {
             if status != "running" {
                 engine.finish(race_point(s));
             }
-            if engine.active_choice() == Some(Choice::Slow) {
-                result["paceCap"] = json!(SLOW_CAP);
-            }
             result["raceEvents"] = json!(engine.journal());
+        }
+        if let Some(limit) = self.pace_cap() {
+            result["paceCap"] = json!(limit);
         }
         if let Some(battery) = &self.battery {
             result["headlamp"] = battery.state();

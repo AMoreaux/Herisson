@@ -130,6 +130,10 @@ export const conditions = {
     detail:
       "20 °C au départ. Pluie après environ 17 min, rafales jusqu’à 32 km/h. Éclaircies vers 3 h 15 de course.",
   },
+  variable: {
+    name: "Averse à horaire variable",
+    detail: "Pluie entre 17 et 47 min après le départ, puis rafales jusqu’à 32 km/h. L’horaire est commun à toute la course.",
+  },
   cold: {
     name: "Beau et froid",
     detail: "−2 °C au départ. Ciel dégagé, −6 °C et vent de 8 km/h à 2 810 m.",

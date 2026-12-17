@@ -163,3 +163,21 @@ test("report pairs manual markers one-to-one without losing simultaneous actions
   assert.equal(list[0].label, sip.label);
   assert.equal(list[1].label, marker.label);
 });
+
+test("weather prompts and responses survive a journal rebuild and stay private", () => {
+  const rain = { id: 4, kind: "precipitation", start: { at: 60, m: 231 }, weather: { deadline: 180 } };
+  const gust = { id: 5, kind: "storm", start: { at: 75, m: 270 }, weather: { deadline: 195 } };
+  const snapshot = race([], [rain, gust]);
+  const pending = select(competitionJournal(snapshot), "weather");
+  assert.deepEqual(pending.filter(e => e.pending).map(e => e.episode), [5, 4]);
+  gust.weather.decision = { at: 90, choice: "slow", automatic: false };
+  rain.weather.decision = { at: 180, choice: "jacket", automatic: true };
+  gust.end = { at: 200, m: 490 };
+  const history = select(competitionJournal(snapshot), "weather");
+  assert.equal(history.length, 5);
+  assert.ok(history.every(e => !e.pending));
+  assert.match(history[0].text, /rafales/);
+  assert.match(history[1].text, /automatique.*veste/);
+  assert.match(history[2].text, /Ton choix.*50 %/);
+  assert.deepEqual(select(competitionJournal({ ...snapshot, me: undefined }), "weather"), []);
+});

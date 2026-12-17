@@ -150,3 +150,17 @@ test("a private charge warning is keyed by episode and stops when the swap start
   r.me.state.raceEvents[0].headlamp.swapAt = 3600;
   assert.equal(warning(), undefined);
 });
+
+test("weather and digestion have independent private alerts without duplicate rain pushes", () => {
+  const r = race();
+  r.weatherDecisions = true;
+  const rain = { id: 4, weather: { deadline: 3650 } };
+  r.me.state.raceEvents = [rain, { id: 5, digestion: { deadline: 3670 } }];
+  const due = alertsDue(r, "all");
+  assert.deepEqual(due.slice(0, 2).map(([key,, ttl]) => [key, ttl]), [["decision4", 50], ["decision5", 70]]);
+  assert.ok(!due.some(([key]) => key === "rain"));
+  rain.weather.decision = { choice: "jacket" };
+  assert.equal(alertsDue(r, "key")[0][0], "decision5");
+  r.serverNow = r.start + 3670000;
+  assert.ok(!alertsDue(r, "all").some(([key]) => key.startsWith("decision")));
+});

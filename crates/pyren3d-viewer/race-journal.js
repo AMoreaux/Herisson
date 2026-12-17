@@ -1,3 +1,4 @@
+import { weatherSummary } from "./race-weather.js";
 import { decisionSummary } from "./race-decisions.js";
 
 // The race snapshot (including after a reconnect) is authoritative.
@@ -83,10 +84,14 @@ function episodes(event, active) {
   const add = (point, suffix, text, props) => {
     if (point) out.push({ id: id + suffix, at: point.at, m: point.m, tags: ["me"], text, ...props });
   };
-  if (event.kind === "precipitation") {
+  if (event.kind === "precipitation" || event.kind === "storm") {
+    const gust = event.kind === "storm";
     const props = { tone: "weather", tags: ["me", "weather"] };
-    add(event.start, "-start", "Début des précipitations", props);
-    add(event.end, "-end", "Fin de l’exposition aux précipitations", props);
+    const pending = active && !event.end && event.weather && !event.weather.decision;
+    add(event.start, "-start", gust ? "Fortes rafales" : "Début des précipitations",
+      pending ? { ...props, tone: "decision", pending, episode: event.id } : props);
+    if (event.weather?.decision) add(event.weather.decision, "-choice", weatherSummary(event), props);
+    add(event.end, "-end", gust ? "Fin des fortes rafales" : "Fin de l’exposition aux précipitations", props);
   }
   const d = event.digestion;
   if (d) {

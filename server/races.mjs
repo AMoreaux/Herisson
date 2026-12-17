@@ -93,6 +93,14 @@ function lighting(p, enabled) {
     auto: flag(p.autoSwap ?? false),
   };
 }
+function weatherPolicy(policy = {}, jacket) {
+  check(policy && typeof policy === "object" && !Array.isArray(policy), "Consigne météo invalide.");
+  const { rain = "continue", gust = "continue" } = policy;
+  check(["slow", "continue", "jacket"].includes(rain), "Consigne de pluie invalide.");
+  check(["slow", "continue", "rest"].includes(gust), "Consigne de rafales invalide.");
+  check(rain !== "jacket" || jacket, "Ajoute une veste au sac ou change la consigne de pluie.");
+  return { rain, gust };
+}
 function plan(p, { route = "aneto", eventConfig }) {
   check(p && typeof p === "object");
   if (p.kit !== undefined) {
@@ -118,6 +126,7 @@ function plan(p, { route = "aneto", eventConfig }) {
   const light = lighting(p, eventConfig?.lighting);
   if (light) result.light = light;
   if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
+  if (eventConfig?.weatherDecisions) result.weatherPolicy = weatherPolicy(p.weatherPolicy, result.jacket);
   if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
   check(!result.banana || course.banana, "Pas de banane à ce ravito.");
@@ -401,10 +410,11 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       const selected = typeof route === "string" && raceProfile(route);
       check(selected, "Itinéraire inconnu.");
       check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
+      check(weather !== "variable" || eventMode !== "off", "Active les imprévus pour une averse à horaire variable.");
       room = {
         route: selected.course.id,
         weather,
-        evolving: weather === "storm",
+        evolving: weather === "storm" || weather === "variable",
         id: random(),
         start: body.start,
         dark: darkHours(body.start),
@@ -414,10 +424,14 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       // Persist once in the private room. Replays never get a new seed.
       // Observation-only rooms created before decisions keep their original replay.
       if (eventMode !== "off")
-        room.eventConfig = { mode: eventMode, seed: randomBytes(4).readUInt32BE(), decisions: true, lighting: true };
+        room.eventConfig = {
+          mode: eventMode, seed: randomBytes(4).readUInt32BE(), decisions: true, lighting: true,
+          weatherDecisions: room.evolving,
+        };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
         id: room.id, route: room.route, weather, evolving: room.evolving,
+        eventConfig: room.eventConfig && { ...room.eventConfig, bib: 0 },
         briefing: true, commands: [],
         plan: { flasks: 1, gels: 0, jacket: false, poles: false, refill: false, climb: 50, descent: 50 },
       }, 0, room.dark);
@@ -504,11 +518,12 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           "Attends une seconde avant de réessayer.",
         );
         const response = body.action === "digestion" && room.eventConfig?.decisions;
+        const weatherResponse = body.action === "weather" && room.eventConfig?.weatherDecisions;
         const lightAction = me.plan.light && ["lampMode", "swapBattery"].includes(body.action);
         const aidAction = ["refill", "cup", "banana", "rest"].includes(body.action);
         check(
           typeof body.action === "string" &&
-            (response || lightAction || aidAction ||
+            (response || weatherResponse || lightAction || aidAction ||
               ["drink", "pace"].includes(body.action) ||
               Object.hasOwn(foods, body.action) ||
               Object.hasOwn(equipment, body.action)),
@@ -525,9 +540,13 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         else if (aidAction) value = range(body.value, 0, 1);
         check(!me.state, "Course terminée.");
         const command = { at: elapsed, action: body.action, value };
-        if (response) {
+        if (response || weatherResponse)
           command.episode = range(body.episode, 1, Number.MAX_SAFE_INTEGER);
-          command.choice = digestChoice(body.choice);
+        if (response) command.choice = digestChoice(body.choice);
+        if (weatherResponse) {
+          check(["continue", "slow", "jacket", "rest"].includes(body.choice), "Choix météo inconnu.");
+          check(body.choice !== "jacket" || me.plan.jacket, "Aucune veste dans le sac.");
+          command.weatherChoice = body.choice;
         }
         me.commands.push(command);
       }
@@ -591,6 +610,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       mode: room.mode,
       ...(room.eventConfig && { eventMode: room.eventConfig.mode, digestDecisions: !!room.eventConfig.decisions }),
       ...(room.eventConfig?.lighting ? { lighting: true } : {}),
+      ...(room.eventConfig?.weatherDecisions ? { weatherDecisions: true } : {}),
       start: room.start,
       phase,
       now,
