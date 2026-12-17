@@ -543,3 +543,31 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 .hm-valley .hm-relief { height: max(320px, 100svh - 194px - var(--nav-clearance, 0px)); border-radius: 14px; }
 .hm-valley .race-map { touch-action: none; }
 .hm-valley .race-scale { bottom: 36px; }
+
+.entry-sports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#home .entry-sports button {
+  justify-content: center;
+  min-height: 46px;
+  padding: 8px;
+  gap: 7px;
+  color: #15283b;
+  background: #fff;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.entry-sports img { width: min(45%, 78px); }
+#home .entry-sports button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--orange); }
+.entry .entry-hint, .runner-signins p { font-size: 13px; color: var(--mist); margin: 10px 0; }
+.entry-divider { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--mist); margin-top: 16px; }
+.entry-divider::before, .entry-divider::after { content: ""; height: 1px; background: #ffffff42; flex: 1; }
+.runner-signins { max-width: 410px; margin-top: 16px; }
+#home .runner-signins button:disabled { background: #d7eaff12; color: var(--mist); cursor: default; }
+@media (max-width: 380px) {
+  #home .entry-sports button { gap: 4px; padding: 6px 3px; font-size: 13px; }
+}
+@media (max-height: 850px) {
+  .entry { gap: 24px; padding-block: 22px; }
+  .entry form { margin-top: 20px; }
+  .entry-choice { margin-bottom: 14px; }
+}

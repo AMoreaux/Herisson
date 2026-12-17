@@ -1,4 +1,4 @@
-import { accountId } from "./access.js";
+import { accountId, mountSignIns } from "./access.js";
 import { bibWarning, defaultBibName } from "./bib-account.js";
 import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { raceNameIssue } from "./race-catalog.js";
@@ -96,6 +96,9 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
   host.before(anchor);
   host.setAttribute("data-inline", "");
   main.append(host);
+  const signIns = document.createElement("section");
+  signIns.className = "runner-signins";
+  main.append(signIns);
   const controller = new AbortController();
   const { signal } = controller;
   const read = () => JSON.parse(window.pyren3dProfilInfo());
@@ -116,6 +119,12 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
     if (!info.sheet || !host.querySelector("#runner-identity")) {
       window.pyren3dProfilOpen();
       return;
+    }
+    if (!signIns.hasChildNodes() && info.role !== "visitor") {
+      mountSignIns(signIns, () => {
+        const sheet = read().sheet;
+        return !sheet || sheet.dirty || sheet.saving;
+      });
     }
     const { avatar, zones, saving, tab } = info.sheet;
     const status = host.querySelector("#pf-sync");

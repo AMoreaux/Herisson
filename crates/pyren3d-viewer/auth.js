@@ -35,6 +35,7 @@ async function load(url, key) {
         auth: {
           persistSession: true, // localStorage, restored on reload
           autoRefreshToken: true,
+          flowType: "pkce",
           detectSessionInUrl: false, // the page reads the link itself
         },
       });
@@ -117,10 +118,14 @@ export const backend = {
     }
   },
 
-  /** `{token_hash, type}` for verifyOtp, or `{access_token, refresh_token}`. */
+  /** PKCE code, email token hash or legacy email session fragment. */
   async completeLink(payloadJson) {
     try {
       const payload = JSON.parse(payloadJson);
+      if (payload.code) {
+        const { data, error } = await client.auth.exchangeCodeForSession(payload.code);
+        return error ? fail(error) : ok(sessionInfo(data.session));
+      }
       const { data, error } = payload.token_hash
         ? await client.auth.verifyOtp({ token_hash: payload.token_hash, type: payload.type })
         : await client.auth.setSession({

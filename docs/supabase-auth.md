@@ -38,8 +38,54 @@ Configurer le SMTP et les deux modèles de message avant de permettre les inscri
 Activer Email et la confirmation de l’adresse. Désactiver les connexions anonymes.
 À l’ouverture des inscriptions, activer **Allow new users to sign up**. L’action
 **Créer mon compte** autorise la création (`shouldCreateUser: true`). L’action
-**Me connecter** demande un lien pour un compte existant. Dans les deux cas,
+**Me connecter** demande un lien pour un compte existant. Pour un compte e-mail seul,
 `access.js` vérifie la session et l’adresse confirmée avant de montrer le jeu.
+
+### Strava Connect et COROS Connect
+
+Ces boutons utilisent les [fournisseurs personnalisés de Supabase Auth](https://supabase.com/docs/guides/auth/custom-oauth-providers).
+La première connexion peut créer un compte si les inscriptions sont ouvertes.
+Pour garder un compte e-mail existant, se connecter d’abord avec ce compte,
+puis choisir **Athlète → Connexion au jeu**.
+Activer [l’association manuelle des identités](https://supabase.com/docs/guides/auth/auth-identity-linking)
+dans Supabase pour ce parcours. Une association déjà utilisée par un autre
+joueur ne doit pas être transférée.
+
+Les connexions d’import de la fiche ne constituent aucune preuve d’identité.
+Aucun import ni lecture des sorties au moment de se connecter. Les identités
+de connexion et les autorisations de lecture ont des cycles de vie distincts.
+Déconnecter un import ne supprime pas la méthode de connexion.
+
+Configurer séparément les deux fournisseurs et autoriser leur rappel vers
+`https://<référence>.supabase.co/auth/v1/callback`. Garder PKCE activé.
+Autoriser les utilisateurs sans adresse e-mail (`email_optional`).
+Les identités sociales sont validées par Supabase et rattachées à son
+identifiant de compte. Ne jamais utiliser un pseudo ou des métadonnées
+modifiables pour retrouver le propriétaire.
+
+| Identifiant dans Supabase | Type | Configuration |
+| --- | --- | --- |
+| `custom:strava` | OAuth2 | Application [Strava](https://developers.strava.com/docs/authentication/) dédiée au login, domaine de rappel `<référence>.supabase.co`, scope `read`, autorisation `https://www.strava.com/oauth/authorize`, jetons `https://www.strava.com/oauth/token`, UserInfo `https://<référence>.supabase.co/functions/v1/strava-identity`. |
+| `custom:coros` | OIDC | Client confidentiel enregistré pour le rappel Supabase auprès de l’[émetteur COROS Europe](https://mcpeu.coros.com/.well-known/openid-configuration), issuer `https://mcpeu.coros.com`, scope `openid`. Vérifier l’émission effective d’un ID token signé avec un `sub` stable. |
+
+Stocker les secrets OAuth uniquement dans les paramètres des fournisseurs
+Supabase. Le client public COROS créé pour l’import dans le navigateur
+ne convient pas. Valider le client confidentiel avec COROS avant activation.
+Ne pas changer d’émetteur pour un identifiant de fournisseur déjà utilisé.
+
+Déployer la nouvelle fonction avec
+`supabase functions deploy strava-identity --project-ref <référence> --no-verify-jwt`.
+Cette exception concerne uniquement cet adaptateur UserInfo. Il reçoit un
+jeton Strava avant que le joueur ait une session Supabase. Il consulte
+[l’athlète authentifié](https://developers.strava.com/docs/reference/#api-Athletes-getLoggedInAthlete)
+et renvoie uniquement son identifiant sous forme de `sub`. Les fonctions
+d’import `strava` et `coros` conservent leur vérification JWT.
+
+Avant ouverture, tester avec chaque service sur un projet de test la création,
+la reconnexion, le refus, la reprise d’une invitation et l’association à un
+compte e-mail. Vérifier que le même identifiant de compte est conservé après
+association et que les activités restent inaccessibles sans autorisation
+d’import distincte.
 
 ## 4. Authentication → Email Templates → Confirm signup et Magic Link
 

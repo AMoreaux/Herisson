@@ -48,3 +48,13 @@ test("only verified tokens are cached, for at most 15 seconds and never past exp
   now = 20000;
   await assert.rejects(verify(header), LoginRequired);
 });
+
+test("race sessions accept verified sports identities without relying on editable metadata", async () => {
+  for (const provider of ["custom:coros", "custom:strava"]) {
+    const identities = [{ user_id: "player", provider, id: "external-id" }];
+    const check = (profile) => verifier(async () => Response.json({ id: "player", ...profile }), () => 0)(header);
+    assert.equal(await check({ identities }), "player");
+    await assert.rejects(check({ user_metadata: { identities } }), LoginRequired);
+    await assert.rejects(check({ identities, is_anonymous: true }), LoginRequired);
+  }
+});

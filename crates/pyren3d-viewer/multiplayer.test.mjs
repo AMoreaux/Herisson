@@ -241,3 +241,10 @@ test("sharing opens the social drawer without leaking a session or route", async
   const { worldLink } = await import("./multiplayer.js");
   assert.equal(worldLink("https://example.org/path?depart=run#access_token=abc"), "https://example.org/?ensemble=1");
 });
+
+test("a sports account without email joins with its game id", async () => {
+  const user = { id: "player", identities: [{ user_id: "player", provider: "custom:coros", id: "athlete" }] };
+  const { events } = await joined("account", { ...account, user });
+  assert.deepEqual(events[0], { type: "identity", sub: "player", email: "", meta: {} });
+  await multiplayer.disconnect(null);
+});

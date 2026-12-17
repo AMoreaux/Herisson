@@ -19,6 +19,7 @@
 // emulates Presence and Broadcast (`&mp_as=<prénom>` sets the name).
 // It never talks to Supabase and is off by default.
 
+import { member } from "./project.js";
 import { currentClient } from "./auth.js";
 
 export const CHANNEL = "monde-maladeta";
@@ -68,7 +69,7 @@ async function supabaseTransport() {
   const { data } = await client.auth.getSession();
   const session = data && data.session;
   const identity = identityOf(session);
-  if (!identity.sub || !session?.user?.email_confirmed_at || session.user.is_anonymous || !session.access_token) {
+  if (!member(session?.user) || !session.access_token) {
     throw new Error("Compte requis");
   }
   emit(identity);
