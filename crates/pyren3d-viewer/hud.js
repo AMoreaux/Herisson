@@ -391,11 +391,11 @@ const markup = () => `
   ${press("home", "Retour à l’accueil")}
   <small class="rh-course">Décisions en course</small>
   <div class="rh-course">${press("auto", "Auto")}${press("ask", "Me demander")}</div>
-  ${press("pilot", "Passer en manuel · Y", 'id="rh-pilot"')}
-  ${press("online", "Courir ensemble · P")}
+  ${press("pilot", "Passer en manuel", 'id="rh-pilot"')}
+  ${press("online", "Courir ensemble")}
   ${press("snap", "", 'id="rh-course-snap" class="rh-course"')}
   ${press("last", "Dernière sortie", 'id="rh-last"')}
-  ${press("search", "Rechercher un lieu · /")}
+  ${press("search", "Rechercher un lieu")}
 
   ${press("rejeu", "Rejouer une trace", 'id="rh-replay"')}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
@@ -1210,7 +1210,7 @@ function init() {
       by(id).hidden = !snapAvailable;
       by(id).setAttribute("aria-pressed", on);
     }
-    set("rh-course-snap", on ? "Désactiver l’accrochage · I" : "Suivre les sentiers · I");
+    set("rh-course-snap", on ? "Désactiver l’accrochage" : "Suivre les sentiers");
     const w = s.weather;
     const sky = by("rh-sky"), symbol = weatherIcon(w?.label);
     if (sky.dataset.symbol !== symbol) {
