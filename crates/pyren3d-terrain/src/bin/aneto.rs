@@ -22,6 +22,8 @@ use pyren3d_terrain::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::{hash_map::RandomState, HashMap};
+use std::hash::BuildHasher;
 use std::io::{self, BufRead};
 
 const LIMIT: u32 = 12 * 3600;
@@ -974,39 +976,42 @@ impl Runner {
 }
 
 #[derive(Default)]
-struct Cache(Vec<Runner>);
-impl Cache {
+struct Cache<const CAPACITY: usize> {
+    runners: HashMap<String, Runner>,
+    eviction: RandomState,
+}
+impl<const CAPACITY: usize> Cache<CAPACITY> {
     fn answer(&mut self, route: &RouteProfile, req: Request) -> Value {
         // Never reuse speculative state from a rejected command or failed write.
-        let cached = self
-            .0
-            .iter()
-            .position(|r| r.entry.id == req.entry.id)
-            .map(|i| self.0.remove(i))
-            .filter(|r| {
-                r.entry == req.entry
-                    && r.run.clock_s <= req.elapsed
-                    && req.commands.starts_with(&r.commands)
-                    && req
-                        .commands
-                        .get(r.commands.len())
-                        .is_none_or(|d| d.at >= r.run.clock_s)
-            });
+        let cached = self.runners.remove(&req.entry.id).filter(|r| {
+            r.entry == req.entry
+                && r.run.clock_s <= req.elapsed
+                && req.commands.starts_with(&r.commands)
+                && req
+                    .commands
+                    .get(r.commands.len())
+                    .is_none_or(|d| d.at >= r.run.clock_s)
+        });
         let mut runner = cached.unwrap_or_else(|| Runner::new(route, req.entry.clone()));
         let result = runner.query(req);
         if result["status"] != "running" || runner.error.is_some() {
             return result;
         }
-        if self.0.len() >= 1024 {
-            self.0.remove(0);
+        if self.runners.len() >= CAPACITY {
+            // Polling visits rooms in a cycle. FIFO evicts the very next
+            // runner on every miss once the working set exceeds capacity.
+            // Randomise only eviction, never the deterministic replay.
+            let slot = self.eviction.hash_one(&runner.entry.id) as usize % CAPACITY;
+            let victim = self.runners.keys().nth(slot).unwrap().clone();
+            self.runners.remove(&victim);
         }
-        self.0.push(runner);
+        self.runners.insert(runner.entry.id.clone(), runner);
         result
     }
 }
 fn main() {
     let mut selected: Option<(String, RouteProfile)> = None;
-    let mut cache = Cache::default();
+    let mut cache = Cache::<1024>::default();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         match serde_json::from_str::<Request>(&line) {
             Ok(mut req) => {
@@ -1029,6 +1034,44 @@ fn main() {
             }
             Err(_) => println!("null"),
         }
+    }
+}
+
+#[test]
+fn cache_eviction_and_rewind_match_cold_replay() {
+    use pyren3d_terrain::{physio::params::Params, sortie::route::RouteInput};
+    let route = RouteProfile::build(
+        &Params::v1().sortie,
+        &RouteInput {
+            name: None,
+            parts: &[vec![[0., 0.], [500., 0.]]],
+            ground: &|_, _| Some(1800.),
+            tech: &|_, _, _| (Some(Difficulty::T1), Surface::Normal),
+            water: &[],
+            potable: &[],
+            water_radius_m: 15.,
+            is_loop: false,
+        },
+    );
+    let request = |id: &str, elapsed: u32| {
+        serde_json::from_value(json!({
+            "entry": {"id":id, "plan":{"flasks":1, "gels":0, "climb":60, "descent":60,
+                "refill":false, "poles":false, "jacket":false}},
+            "elapsed":elapsed, "commands":[]
+        }))
+        .unwrap()
+    };
+    let mut cache = Cache::<2>::default();
+    for elapsed in [10, 20, 5] {
+        for id in ["a", "b", "c"] {
+            let result = cache.answer(&route, request(id, elapsed));
+            assert_eq!(
+                result,
+                Cache::<2>::default().answer(&route, request(id, elapsed))
+            );
+            assert!(cache.runners.contains_key(id));
+        }
+        assert_eq!(cache.runners.len(), 2);
     }
 }
 

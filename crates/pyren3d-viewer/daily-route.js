@@ -92,7 +92,7 @@ export function pickRoute(routes, day, weather, yesterday) {
 // One selection per browser and Paris calendar day, including offline.
 // A shared promise also covers quick tab changes and blocked local storage.
 export function dailyRotation(routes, grid) {
-  let activeDay, pending, last;
+  let activeDay, pending, last, preview;
   async function select(day) {
     try {
       last = JSON.parse(localStorage.getItem(key)) ?? last;
@@ -101,14 +101,17 @@ export function dailyRotation(routes, grid) {
     }
     const route = routes.find((r) => r.id === last?.id);
     if (last?.day === day && route && (last.weather === null || valid(last.weather))) {
-      return { day, route, weather: last.weather };
+      preview = { day, route, weather: last.weather };
+      return preview;
     }
-    const weather = await forecast(routes, grid, day);
     const previous = route && typeof last.day === "string" && dayNumber(day) - dayNumber(last.day) === 1
       ? route.id
       : null;
+    preview = { ...pickRoute(routes, day, null, previous), pending: true };
+    const weather = await forecast(routes, grid, day);
     const pick = pickRoute(routes, day, weather, previous);
     if (activeDay === day) {
+      preview = pick;
       last = { day, id: pick.route.id, weather: pick.weather };
       try {
         localStorage.setItem(key, JSON.stringify(last));
@@ -118,11 +121,16 @@ export function dailyRotation(routes, grid) {
     }
     return pick;
   }
-  return (day) => {
+  function daily(day) {
     if (activeDay !== day) {
       activeDay = day;
       pending = select(day);
     }
     return pending;
+  }
+  daily.preview = (day) => {
+    daily(day);
+    return preview;
   };
+  return daily;
 }

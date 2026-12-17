@@ -42,7 +42,6 @@ thread_local! {
     /// Clicks on `[data-mat]` and `pyren3dMaterielSet` (JSON), for the
     /// next frame.
     static ACTIONS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
-    static INFO: RefCell<String> = RefCell::new(String::from("{}"));
     /// Metres of the last `walk` hook.
     static WALKED: Cell<f64> = const { Cell::new(0.0) };
     /// Last route profile enrichment: (ms, metres).
@@ -121,7 +120,6 @@ pub(super) struct GearAppState {
     pub forced: Option<CellValues>,
     /// Per-frame cost of the matrix by hand, µs (last frame).
     pub frame_us: f64,
-    wired: bool,
     /// DEM tiles loaded when the cache was filled (new tiles: resampled).
     tiles: usize,
 }
@@ -195,13 +193,8 @@ impl App {
         Some(hint)
     }
 
-    /// Once per frame, after the Trail: clicks and hooks, the pills, the
-    /// info.
+    /// Once per frame, after the Trail: clicks and hooks, and the pills.
     pub(super) fn gear_frame(&mut self) {
-        if !self.gear.wired {
-            self.gear.wired = true;
-            wire();
-        }
         // Finer DEM tiles arrived: the cells sampled before are resampled.
         if self.heights.len() != self.gear.tiles {
             self.gear.tiles = self.heights.len();
@@ -221,7 +214,6 @@ impl App {
             }
         }
         self.gear_pill();
-        self.gear_publish();
     }
 
     /// The impact at the runner this frame (by hand) or this step.
@@ -473,7 +465,7 @@ impl App {
         best.map(|b| b.1)
     }
 
-    fn gear_publish(&self) {
+    fn gear_info(&self) -> String {
         let run = self.trail_run();
         let gear = run.and_then(|r| r.rt.gear.as_ref());
         let here = self.gear_here();
@@ -534,13 +526,13 @@ impl App {
             "position": [self.trail.free.x, self.trail.free.y],
             "discover": self.discover_gear_report(),
         });
-        INFO.with(|i| *i.borrow_mut() = json.to_string());
+        json.to_string()
     }
 }
 
 /// `[data-mat]` clicks (pills, the ghost's « Ajouter au Sac ») in the
 /// capture phase, and the hooks.
-fn wire() {
+pub(super) fn wire(app: &std::rc::Rc<RefCell<App>>) {
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -570,7 +562,12 @@ fn wire() {
         true,
     );
     click.forget();
-    let info = Closure::<dyn FnMut() -> String>::new(|| INFO.with(|i| i.borrow().clone()));
+    // This report traverses every route. Only build it when a caller asks.
+    let app = std::rc::Rc::clone(app);
+    let info = Closure::<dyn FnMut() -> String>::new(move || {
+        app.try_borrow()
+            .map_or_else(|_| "{}".into(), |app| app.gear_info())
+    });
     let _ = js_sys::Reflect::set(&window, &"pyren3dMaterielInfo".into(), info.as_ref());
     info.forget();
     let set = Closure::<dyn FnMut(JsValue)>::new(|value: JsValue| {

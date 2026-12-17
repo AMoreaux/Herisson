@@ -196,7 +196,7 @@ impl App {
             .collect();
         if self
             .gpu
-            .render(vp, inv, eye, &meshes, [0.; 4], super::device_pixel_ratio())
+            .render(vp, inv, eye, &meshes, [0.; 4], self.render_ratio as f32)
             && self.gpu.runner.loaded()
             && !self.canvas.has_attribute("data-filming")
         {

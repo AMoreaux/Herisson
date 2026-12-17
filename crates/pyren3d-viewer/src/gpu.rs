@@ -694,6 +694,9 @@ impl Gpu {
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
+        if (width, height) == (self.config.width, self.config.height) {
+            return;
+        }
         self.config.width = width.max(1);
         self.config.height = height.max(1);
         self.surface.configure(&self.device, &self.config);
@@ -1045,8 +1048,13 @@ impl Gpu {
             pass.set_pipeline(&self.sky);
             pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.terrain);
+            // Keep the full set for the shadow pass above. Mesh bounds
+            // include skirts so tile borders stay covered at grazing angles.
+            let matrix = view_proj.to_cols_array_2d();
             for (id, mesh) in meshes {
-                if mesh.index_count == 0 {
+                if mesh.index_count == 0
+                    || !pyren3d_terrain::box_in_frustum(&matrix, mesh.lo, mesh.hi)
+                {
                     continue;
                 }
                 pass.set_bind_group(1, self.ortho.bind_group(*id), &[]);

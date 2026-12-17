@@ -452,6 +452,10 @@ fn alimentation() -> &'static pyren3d_terrain::physio::params::Alimentation {
 
 /// Commit a verified course draft using the normal local and account sync path.
 pub fn pack_course(sac: Sac, gear: MaterielSac) {
+    // An unchanged draft needs neither another sync nor a new route estimate.
+    if st(|s| s.sac == sac && s.materiel == gear) {
+        return;
+    }
     st(|s| {
         s.sac = sac;
         s.materiel = gear;

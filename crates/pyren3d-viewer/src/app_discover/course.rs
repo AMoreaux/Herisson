@@ -99,7 +99,7 @@ impl App {
         self.discover.planning = false;
         self.discover.forecast = None;
         self.discover.via.clear();
-        self.discover.routes_key = None;
+        self.discover.preparing = None;
     }
 
     fn course(&mut self, v: &Value) -> Reply {
@@ -186,12 +186,13 @@ impl App {
             }
             let via: Vec<usize> = serde_json::from_value(v["via"].clone()).unwrap_or_default();
             let back = v["back"].as_bool().unwrap_or(false);
-            if via != self.discover.via || back != self.discover.back {
-                self.discover.via = via;
-                self.discover.back = back;
-                self.discover.routes_key = None;
+            self.discover.via = via;
+            self.discover.back = back;
+        }
+        if matches!(action, "routes" | "routes-next") {
+            if !self.prepare_routes((v["incremental"] == true).then_some(8.)) {
+                return Ok(json!({"waiting":true}));
             }
-            self.discover_ensure_routes();
             self.discover_refuges_update();
             return self.course_routes();
         }
@@ -376,12 +377,19 @@ impl App {
             return Err("Votre sac a changé. Rechargez-le avant de partir.");
         }
         let (bag, gear) = read_pack(v)?;
+        let mut selected = route.clone();
         if self.discover_route_start(index).is_none() || self.discover_profile_at(index).is_none() {
             return Err("Le relief est encore en chargement.");
         }
         let speed = v["speed"].as_f64().unwrap_or(10.);
+        let net = self.discover.net.as_ref().ok_or("Réseau indisponible.")?;
         crate::sac::pack_course(bag, gear);
-        self.discover_resume(key);
+        // Keep the catalogue tied to its original pack version. On departure
+        // we only need the selected route, even if the draft has changed.
+        let conditions = self.weather.resolved.map(|r| (r.values, r.source));
+        let estimate = route_estimator(crate::profil::active_profile(), conditions);
+        estimate(&net.graph, &mut selected);
+        self.start_selected_route(index, selected.time.seconds);
         if !self.trail_realiste_active() {
             return Err("Départ impossible. Vérifiez le profil.");
         }
@@ -392,7 +400,7 @@ impl App {
             Gestion::Auto
         };
         if let Some(run) = self.trail_run_mut() {
-            // discover_resume starts from the saved profile. Recreate the runner
+            // start_selected_route starts from the saved profile. Recreate the runner
             // before the first tick so the engine, session and report agree.
             if v["reserve"].is_string() {
                 run.rt =

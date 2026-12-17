@@ -35,6 +35,15 @@ impl Quality {
         }
     }
 
+    /// Only the 3D framebuffer uses this ratio. Labels and controls stay in CSS pixels.
+    pub fn render_ratio(self, native: f64, level: u8) -> f64 {
+        match (self, level) {
+            (Self::Eco, _) | (Self::Auto, 1) => native.min(1.5),
+            (Self::Auto, 0) => native.min(1.0),
+            _ => native,
+        }
+    }
+
     pub fn level(self, class: GpuClass) -> u8 {
         match self {
             Self::Auto => default_level(class),
@@ -63,6 +72,17 @@ mod tests {
         for key in ["relief", "mix", "mix:60", "unknown"] {
             assert_eq!(style(key), None);
         }
+    }
+
+    #[test]
+    fn render_density_tracks_quality_without_supersampling() {
+        use Quality::*;
+        assert_eq!(Eco.render_ratio(2., 0), 1.5);
+        assert_eq!(High.render_ratio(3., 3), 3.);
+        assert_eq!(Auto.render_ratio(2., 2), 2.);
+        assert_eq!(Auto.render_ratio(2., 1), 1.5);
+        assert_eq!(Auto.render_ratio(2., 0), 1.);
+        assert_eq!(Eco.render_ratio(1., 0), 1.);
     }
 
     #[test]

@@ -95,6 +95,18 @@ assert.deepEqual(
   index.detail.levels.map((entry) => entry.level),
   [5, 6],
 );
+const base = readFileSync(join(dist, "terrain-v1.bin"));
+let offset = 0;
+for (let level = 0; level < index.detail.min_level; level++) {
+  for (let y = 0; y < 2 ** level; y++) {
+    for (let x = 0; x < 2 ** level; x++) {
+      const tile = readFileSync(join(tiles, String(level), String(x), y + ".u16"));
+      assert(base.subarray(offset, offset + tile.length).equals(tile), "Mismatched base terrain");
+      offset += tile.length;
+    }
+  }
+}
+assert.equal(base.length, offset);
 let count = 0;
 for (let level = 0; level <= index.max_level; level++) {
   const edge = 2 ** level - 1;
@@ -117,7 +129,7 @@ assert(count >= 4501, "Reduced terrain coverage");
 const config = JSON.parse(readFileSync("vercel.json", "utf8"));
 // Convert the current named path patterns to Build Output regular expressions.
 const routes = config.headers.map(({ source, headers }) => {
-  const pattern = source === "/tiles/index.json" ? "/tiles/index\\.json" : source.replace(/:\w+\(/g, "(");
+  const pattern = source.replace(/\.(json|bin)$/, "\\.$1").replace(/:\w+\(/g, "(");
   assert(!pattern.includes(":"), "Unsupported Vercel route: " + source);
   const src = "^" + pattern + "$";
   new RegExp(src);
