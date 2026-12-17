@@ -1,6 +1,5 @@
 import {
   actions,
-  courses,
   courseStats,
   equipment,
   foods,
@@ -23,7 +22,7 @@ export function describe(e, rows) {
     refill: "fait le plein au ravito",
     stop: "s’arrête au ravito",
     skip: "passe le ravito sans arrêt",
-    summit: "atteint le sommet",
+    summit: "atteint le point haut",
     pass: "dépasse " + name(e.other),
     finished: "franchit la ligne",
     out: "termine hors délai",
@@ -35,7 +34,7 @@ function standings(rows, clock, done) {
     .map(
       (p) => `<div class="tv-row ${p.me ? "my-row" : ""}">
   <b>${tag(p.rank)}</b><button data-follow="${p.bib}" title="Suivre ce dossard"><strong>${esc(p.name)}${p.me ? " · toi" : ""}</strong>
-  <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? "Hors délai" : p.summit ? "Descente" : "Montée"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
+  <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? (p.blocked ? "Passage bloqué" : "Hors délai") : p.aid ? "Après le ravito" : "En course"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
   <span>${p.status === "finished" ? clock(p.time) : fmt(p.m)}<small>${p.rank === 1 ? "En tête" : p.status === "finished" ? "+" + clock(p.time - rows[0].time) : "−" + fmt(rows[0].m - p.m)}</small></span>
   ${!done && !p.me && p.status === "running" ? `<button data-cheer="${p.bib}" aria-label="Encourager ${esc(p.name)}">♡</button>` : ""}</div>`,
     )
@@ -52,7 +51,7 @@ function duel(r, bib, clock) {
         : clock(Math.abs(x - y)) + (x < y ? " devant" : " derrière");
   return `<strong>${esc(a.name)} face à ${esc(b.name)}</strong>
  <p>${a.m === b.m ? "Même distance" : fmt(Math.abs(a.m - b.m)) + (a.m > b.m ? " devant" : " derrière")}</p>
- <p>Ravito · ${text(a.aid, b.aid)}<br>Sommet · ${text(a.summit, b.summit)}<br>Arrivée · ${text(a.status === "finished" ? a.time : null, b.status === "finished" ? b.time : null)}</p>`;
+ <p>Ravito · ${text(a.aid, b.aid)}<br>Point haut · ${text(a.summit, b.summit)}<br>Arrivée · ${text(a.status === "finished" ? a.time : null, b.status === "finished" ? b.time : null)}</p>`;
 }
 function controls() {
   return `<section class="tv-stats" data-vitals></section>
@@ -107,7 +106,7 @@ export function nextInstruction(plan, s, course) {
     (s.missed ? " · " + s.missed + (s.missed === 1 ? " action manquée" : " actions manquées") : "")
   );
 }
-function vitals(q, r, clock) {
+function vitals(q, r, clock, course) {
   const mine = r.rows.find((x) => x.me),
     s = r.me?.state;
   if (!s) return;
@@ -118,15 +117,14 @@ function vitals(q, r, clock) {
   const metric = (label, value, f) =>
     `<div>${label}<b>${value}</b><i style="--v:${Math.max(0, Math.min(f, 100))}%"></i></div>`;
   q("[data-vitals]").innerHTML =
-    `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : "Hors délai"}</span></div>
+    `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
  <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", capacity ? (100 * s.water) / capacity : 0)}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
- <div class="tv-heart">${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.summit ? "Descente" : "Montée"}</div>
+ <div class="tv-heart">${s.mixedMl ? s.mixedMl + " ml préparés · " : ""}${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "En course"}</div>
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && r.me.plan.jacket ? " · Veste dans le sac" : ""}</div>` : ""}`;
   if (!active) return;
   const p = r.me.plan;
-  const course = courses[r.route ?? "aneto"];
   q("[data-pace]").textContent = s.pace + " %";
   for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
     b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
@@ -186,7 +184,7 @@ function vitals(q, r, clock) {
     !s.aid && (s.summit || course.aid < course.summit)
       ? "Ravito dans " + fmt(course.aid - s.m) + " · " + stationChoice(s)
       : !s.summit
-        ? "Au sommet, effort à " + p.descent + " %."
+        ? "Au point haut, effort à " + p.descent + " %."
         : p.finish && s.m < course.m - 1000
           ? "Dernier kilomètre à " + p.finish + " %."
           : "Arrivée dans " + fmt(course.m - s.m) + ".";
@@ -194,8 +192,8 @@ function vitals(q, r, clock) {
 export function sectorLeaders(rows) {
   return [
     ["Ravito", (p) => p.aid],
-    ["Ascension", (p) => p.summit],
-    ["Descente", (p) => (p.status === "finished" && p.summit ? p.time - p.summit : null)],
+    ["Jusqu’au point haut", (p) => p.summit],
+    ["Après le point haut", (p) => (p.status === "finished" && p.summit ? p.time - p.summit : null)],
   ].map(([label, time]) => {
     const valid = rows.filter((p) => time(p) != null);
     const best = Math.min(...valid.map(time));
@@ -225,11 +223,12 @@ function strategyLabel(tactics) {
       .join("  /  ");
   return `${tactics.climb} % ↗ ${tactics.descent} % ↘${tactics.finish ? " · final " + tactics.finish + " %" : ""}`;
 }
-function finish(r, clock, phone) {
+function finish(r, clock, phone, course) {
   const mine = r.rows.find((x) => x.me),
     winners = r.rows.filter((p) => p.status === "finished" && p.rank <= 3);
-  const sectors = sectorLeaders(r.rows);
-  const rival = comparison(r.rows);
+  const split = course.summit > 0 && course.summit < course.m;
+  const sectors = sectorLeaders(r.rows).filter((_, i) => split || !i);
+  const rival = split && comparison(r.rows);
   const delta = (s) => (s === 0 ? "à égalité" : (s < 0 ? "gain de " : "perte de ") + clock(Math.abs(s)));
   const awards = mine
     ? sectors.filter((x) => x.names.includes(mine.name)).map((x) => x.label.toLowerCase())
@@ -243,16 +242,16 @@ function finish(r, clock, phone) {
       record = `<p>${!best || mine.time <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil"} · ${clock(Math.min(mine.time, best || mine.time))}</p>`;
     } catch {}
   }
-  return `<h2>${winners.length ? "Podium" : "Hors délai"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
+  return `<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
  ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
- ${rival ? `<h3>Ton duel avec ${esc(rival.name)}</h3><p>Montée · ${delta(rival.climb)}<br>Descente · ${delta(rival.descent)}</p>` : ""}
+ ${rival ? `<h3>Ton duel avec ${esc(rival.name)}</h3><p>Jusqu’au point haut · ${delta(rival.climb)}<br>Après le point haut · ${delta(rival.descent)}</p>` : ""}
  <h3>Meilleurs secteurs</h3>${sectors
    .filter((x) => x.names.length)
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
  <h3>Stratégies</h3>
  ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · ${p.tactics.stop ? "arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
- ${phone ? "" : `<a class="rematch" href="#competition" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
+ ${phone ? "" : `<a class="rematch" href="#competition/nouveau/${esc(r.route ?? "aneto")}" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
 }
 
 export function createLive(opts, r) {
@@ -278,7 +277,7 @@ export function createLive(opts, r) {
   const duration = Math.max(...r.rows.map((p) => p.time));
   const replay = done && r.rows.every((p) => p.trace?.length);
   root.innerHTML = `<header class="tv-title">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
- <div><h1>${courses[r.route ?? "aneto"].name}</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
+ <div><h1>${esc(opts.route.name)}</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
  <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
  <section class="tv-stage">
  <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
@@ -288,7 +287,7 @@ export function createLive(opts, r) {
  </section>
  <aside class="tv-rail">
  <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>
- <div class="tv-run">${done ? finish(r, clock, phone) : r.me ? controls() : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
+ <div class="tv-run">${done ? finish(r, clock, phone, opts.route) : r.me ? controls() : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
  <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div></div>
  ${r.me && !done ? alertsMarkup() : ""}
  <section class="tv-news"><h3>Fil de course</h3><div data-news></div></section>
@@ -358,8 +357,8 @@ export function createLive(opts, r) {
       const w = s?.weather;
       q("[data-weather]").textContent = w
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
-        : courseStats(courses[r.route ?? "aneto"]);
-      if (!done) vitals(q, r, clock);
+        : courseStats(opts.route);
+      if (!done) vitals(q, r, clock, opts.route);
       const board = q("[data-standings]");
       const focused = board.contains(document.activeElement) ? document.activeElement.dataset : null;
       const html = standings(r.rows, clock, done);

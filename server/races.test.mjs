@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sectors } from "./sectors.mjs";
+import { raceProfile } from "./sectors.mjs";
 import {
   courses,
   products,
@@ -27,7 +27,7 @@ const plan = {
 };
 const ability = { vo2: 63, climb: 4, descent: 4, technique: 3, endurance: 5, consent: true };
 const start = 200000;
-async function race(t, mode = "strategie", path = ":memory:") {
+async function race(t, mode = "strategie", path = ":memory:", route = "aneto") {
   let now = 0;
   let store = races(path, () => now);
   t.after(() => store.close());
@@ -35,6 +35,7 @@ async function race(t, mode = "strategie", path = ":memory:") {
     {
       op: "create",
       name: "Ana",
+      route,
       mode,
       plan,
       consent: true,
@@ -162,7 +163,10 @@ test("decisions are timestamped, bounded, and replayed after restarts even with 
   assert.notEqual(view.rows[0].m, view.rows[1].m);
   restart();
   assert.deepEqual(await send("read", 1), view);
+  // Check the position, not an assumed pace across the glacier.
   at(7500);
+  for (let second=7800; !(await send("read",1)).me.state.aid && second<43200; second+=300) at(second);
+  assert.ok((await send("read",1)).me.state.aid);
   await assert.rejects(act("refill", 5, 1), /déjà passé/);
   assert.equal((await send("read", 1)).me.revision, 5);
   restart();
@@ -333,7 +337,7 @@ test("the pre-race briefing agrees with the frozen metre profiles and map", () =
 const pick = (id, qty = 1) => ({ id, qty });
 const flask = pick("salomon-soft-flask-250-28");
 test("all catalogue variants are packable, with full water, exact mass and carbohydrate values", () => {
-  assert.equal(products.length, 64);
+  assert.equal(products.length, 69);
   for (const a of products) {
     const kit = [pick(a.id)];
     assert.equal(kitIssue(kit), "", a.id);
@@ -375,12 +379,14 @@ test("race bags reject invalid IDs, duplicates, incompatible layers, excess quan
   assert.equal(view.me.plan.jacket, false);
 });
 test("starting empty needs no container and still allows drinking at the aid station", async (t) => {
-  const { send, at } = await race(t);
+  // On Aneto, ice stops a runner without crampons before the aid station.
+  const route = "paderna";
+  const { send, at } = await race(t, "strategie", ":memory:", route);
   const efforts = [
     { m: 0, pace: 65 },
     { m: 2500, pace: 70 },
   ];
-  const empty = { ...plan, kit: [], timeline: { efforts, events: [] }, cup: true };
+  const empty = { ...plan, kit: [], timeline: { route, efforts, events: [] }, cup: true };
   const joined = await send("join", 2, { name: "Sam", plan: empty });
   assert.deepEqual(joined.me.plan.kit, []);
   assert.equal(joined.me.plan.refill, false);
@@ -389,7 +395,7 @@ test("starting empty needs no container and still allows drinking at the aid sta
   await assert.rejects(
     send("prepare", 2, {
       revision: 0,
-      plan: { ...empty, timeline: { efforts, events: [{ m: 0, kind: "drink" }] } },
+      plan: { ...empty, timeline: { route, efforts, events: [{ m: 0, kind: "drink" }] } },
     }),
     /Eau/,
   );
@@ -424,7 +430,7 @@ test("private stock by reference survives timed instructions, live decisions and
     pick("patagonia-r1-air-crew-homme"),
     pick("kiprun-run-900-pluie-h"),
   ];
-  const efforts = sectors.aneto.map(({ start }) => ({ m: start, pace: 65 }));
+  const efforts = raceProfile("aneto").sectors.map(({ start }) => ({ m: start, pace: 65 }));
   const save = (events) =>
     send("prepare", 1, {
       revision: 0,
@@ -453,4 +459,90 @@ test("private stock by reference survives timed instructions, live decisions and
   assert.doesNotMatch(JSON.stringify(await send("read", 3)), /maurten|salomon|portions/);
   restart();
   assert.deepEqual(await send("read", 1), live);
+});
+
+test("catalogue races lock the route for both bibs and finish at the selected distance", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  const create = { op: "create", start, mode: "strategie", weather: "heat" };
+  const path = "refuge-way-701745128--sommet-1250035066--aller-simple";
+  await assert.rejects(store.request({ ...create, route: path + "-fake" }, "host"), /Itinéraire/);
+  const runs = [];
+  for (const route of [path, "villamuerta", "venasque", path.replace("simple", "retour")]) {
+    const { course, rows } = raceProfile(route);
+    const race = await store.request({ ...create, route, profile: [[1, 0, 0]], m: 1 }, "host");
+    assert.equal(race.route, route);
+    assert.equal(race.sectors.at(-1).end, course.m);
+    assert.equal(rows.length, course.m + 1);
+    assert.ok(race.difficultyChanges.length);
+    const timeline = { route, events: [], efforts: [{ m: 0, pace: 65 }] };
+    const join = {
+      op: "join", id: race.id, route: "aneto", name: "Alex", plan: { ...plan, timeline },
+    };
+    await assert.rejects(store.request({
+      ...join, plan: { ...plan, timeline: { ...timeline, route: "aneto" } },
+    }, "guest"), /Parcours différent/);
+    await store.request(join, "guest");
+    const joined = await store.request({ ...join, name: "Jo" }, "host");
+    assert.equal(joined.route, route);
+    assert.equal(joined.me.plan.timeline.route, route);
+    runs.push({ id: race.id, course });
+  }
+  now = start;
+  for (const { id, course } of runs) {
+    const live = await store.request({ op: "read", id }, "guest");
+    assert.equal(live.me.state.alt, Math.round(course.points[0][2]));
+  }
+  now += 43200000;
+  for (const { id, course } of runs) {
+    const done = await store.request({ op: "read", id }, "host");
+    assert.equal(done.phase, "finished");
+    assert.equal(done.rows.length, 2);
+    assert.ok(done.rows.every((row) => row.m === course.m && row.status === "finished"), course.id);
+    assert.equal(done.rows[0].time, done.rows[1].time);
+    assert.ok(done.me.state.aid > 0);
+    assert.equal(done.me.state.alt, Math.round(course.points.at(-1)[2]));
+  }
+});
+
+test("the official Aneto briefing and worker enforce the same crossing after restart", async (t) => {
+  let now = 0;
+  const dir = mkdtempSync(pathJoin(tmpdir(), "aneto-ice-"));
+  const file = pathJoin(dir, "db");
+  let store = races(file, () => now);
+  t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  const result = await store.request({ op: "create", start, mode: "strategie", route: "aneto", weather: "cold" }, "host");
+  assert.deepEqual(result.requirements, { crampons: true, piolet: true });
+  const enter = (name, ids) => store.request({
+    op: "join", id: result.id, name,
+    plan: { ...plan, heightCm: 176, kit: [flask, ...ids.map((id) => pick(id))] },
+  }, name);
+  await enter("Alex", []);
+  await enter("Dom", ["petzl-irvis-leverlock-fil", "petzl-gully-45-panne"]);
+  await enter("Cam", ["simond-makalu-12-semi-auto", "petzl-gully-45-panne"]);
+  await enter("Lou", ["simond-makalu-12-auto", "petzl-gully-45-panne"]);
+  await enter("Sam", ["simond-makalu-12-auto", "simond-ocelot-hyperlight-60"]);
+  now = start + 43200000;
+  const read = () => store.request({ op: "read", id: result.id }, "Alex");
+  const frame = await read();
+  assert.equal(frame.me.state.status, "out");
+  assert.match(frame.me.state.blocked, /crampons/);
+  assert.ok(frame.me.state.m > 0 && frame.me.state.m < courses.aneto.summit);
+  assert.equal(frame.rows.filter((r) => r.status === "finished").length, 3);
+  const mismatch = await store.request({ op: "read", id: result.id }, "Sam");
+  assert.match(mismatch.me.state.blocked, /Piolet.*pente raide/);
+  assert.equal(JSON.stringify(frame.rows).includes("heightCm"), false);
+  store.close();
+  store = races(file, () => now);
+  assert.deepEqual((await read()).rows, frame.rows);
+});
+
+test("dilution cannot create water or consume a second dose prematurely", () => {
+  const powder = "decathlon-iso-plus-orange";
+  const bag = kitFields([pick("salomon-soft-flask-500-42"), pick(powder, 2)]);
+  const dose = { kind: "food-" + powder, m: 10 };
+  assert.match(inventory([dose], bag, courses.aneto, 499).issue, /500 ml/);
+  assert.match(inventory([dose, { ...dose, m: 11 }], bag, courses.aneto).issue, /Termine/);
+  assert.equal(inventory([dose], bag, courses.aneto).issue, "");
 });

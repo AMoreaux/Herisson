@@ -93,7 +93,6 @@ enum MaskLayer {
     Water = 1,
     Route = 2,
     Network = 3,
-    LocalWear = 4,
 }
 
 pub struct GpuMesh {
@@ -1004,12 +1003,7 @@ impl Gpu {
                         o[0] as f32,
                         o[1] as f32,
                         1. / MASK_SPAN as f32,
-                        // Same cached pixels for exploration and course guidance.
-                        if self.trails.exploring && self.mask_layer != MaskLayer::Water {
-                            MaskLayer::LocalWear as u8 as f32
-                        } else {
-                            self.mask_layer as u8 as f32
-                        },
+                        self.mask_layer as u8 as f32,
                     ]
                 }),
             swimmer: self.swimmer,

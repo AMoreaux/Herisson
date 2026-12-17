@@ -144,8 +144,8 @@ fn by_hand_remplir_et_filtrer_needs_a_filter() {
         with.drink().unwrap();
     }
     let stand = with.refill_filtered().unwrap();
-    // 20 s per container to fill (the US-32 game hypothesis).
-    assert_eq!(stand, p().hydratation.remplissage_s_par_contenant);
+    // Three 150 ml sips replaced at 2 L/min + one bottle handled.
+    assert!((stand - p().hydratation.remplissage_s_par_contenant - 13.5).abs() < 1e-8);
     let h = with.hydration.as_ref().unwrap();
     assert!(h.filtree, "the water is « filtrée »");
     assert_eq!(h.filtered_refills, 1);

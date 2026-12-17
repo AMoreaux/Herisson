@@ -52,6 +52,8 @@ mod app_lighting;
 mod app_map;
 #[path = "app_multiplayer.rs"]
 mod app_multiplayer;
+#[path = "app_navigation.rs"]
+mod app_navigation;
 #[path = "app_ortho.rs"]
 mod app_ortho;
 #[path = "app_race.rs"]
@@ -133,6 +135,7 @@ struct Camera {
 }
 
 struct App {
+    nav: app_navigation::Navigation,
     race: Option<app_race::Broadcast>,
     canvas: HtmlCanvasElement,
     gpu: Gpu,
@@ -323,6 +326,7 @@ async fn boot() -> Result<(), String> {
         }
     }
     let app = App {
+        nav: Default::default(),
         race: None,
         waterways: Default::default(),
         fauna: app_fauna::Fauna::new(&layout.projection),
@@ -576,7 +580,11 @@ fn listen(state: &Rc<RefCell<App>>) {
         if plain && event.key().eq_ignore_ascii_case("m") {
             if !event.repeat() {
                 event.prevent_default();
-                crate::ortho::compare();
+                if event.shift_key() {
+                    crate::ortho::compare();
+                } else {
+                    keys.borrow_mut().pending_mode = Some(ModeCommand::Cycle);
+                }
             }
             return;
         }
@@ -635,6 +643,14 @@ fn listen(state: &Rc<RefCell<App>>) {
             (app.mode == CameraMode::Trail).then_some(app.trail.sub)
         };
         if let Some(sub) = trail_sub.filter(|_| plain) {
+            if code == "Space" && sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun {
+                let mut app = keys.borrow_mut();
+                if app.trail.free.target.is_some() && !event.repeat() {
+                    event.prevent_default();
+                    app.nav.paused = !app.nav.paused;
+                }
+                return;
+            }
             use pyren3d_terrain::trail_mode::keys::{trail_key, TrailKey};
             match trail_key(&code, sub) {
                 Some(TrailKey::Move) => {
@@ -766,9 +782,14 @@ fn listen(state: &Rc<RefCell<App>>) {
         // Middle button: no autoscroll on the canvas.
         if button == 1 {
             event.prevent_default();
-            return;
+            let mut app = pointer.borrow_mut();
+            if app.mode == CameraMode::Trail && app.trail.sub.keyboard() && !app.nav.detached() {
+                app.nav_select("free");
+            } else if !app.nav.detached() {
+                return;
+            }
         }
-        if button != 0 && button != 2 {
+        if !matches!(button, 0..=2) {
             return;
         }
         if button == 2 {
@@ -994,15 +1015,15 @@ impl App {
         }
         // US-32: during a run, leaving asks first (after the bilan).
         if let Some(command) = self.pending_mode.take() {
-            let target = apply_mode_command(self.mode, command);
-            if target == self.mode || !self.sortie_guard(app_sortie::Deferred::Mode(target)) {
-                self.switch_mode(target);
-            }
+            let view = if self.nav.overview() {
+                CameraMode::Flight
+            } else {
+                self.mode
+            };
+            self.request_view(apply_mode_command(view, command));
         }
         if let Some(mode) = overlay::take_mode_request() {
-            if mode == self.mode || !self.sortie_guard(app_sortie::Deferred::Mode(mode)) {
-                self.switch_mode(mode);
-            }
+            self.request_view(mode);
         }
         // US-28: the Sac's changes reach the run before anything ticks it.
         self.sac_follow_changes();
@@ -1013,6 +1034,9 @@ impl App {
             if !self.sortie_guard(app_sortie::Deferred::Fly(id)) {
                 self.start_summit_flight(id);
             }
+        }
+        if let Some(to) = self.nav.destination.take() {
+            self.camera = to;
         }
         self.nav_frame();
         self.mp_flight_frame();
@@ -1029,13 +1053,27 @@ impl App {
                 }
                 CameraMode::Ground => self.walk(dt),
                 // US-37: « Choisir sur la carte » uses the US-16 gestures.
-                CameraMode::Trail if self.dest_choosing() && self.flight.is_none() => {
+                CameraMode::Trail
+                    if (self.nav.detached() || self.dest_choosing()) && self.flight.is_none() =>
+                {
                     self.map_frame(dt)
                 }
                 CameraMode::Trail => {}
             }
         }
+        let previous = self.trail.feet;
         self.trail_frame(dt, changing_mode);
+        if self.mode == CameraMode::Trail {
+            if self.nav.following && self.nav.overview() {
+                let [x, y, z] = self.trail.feet;
+                self.camera.position += Vec3::new(
+                    (x - previous[0]) as f32,
+                    (y - previous[1]) as f32,
+                    (z - previous[2]) as f32,
+                );
+            }
+            self.blend_view(dt);
+        }
         self.descend_to_runner(dt);
         if self.mode == CameraMode::Ground {
             self.update_ground_hud();
@@ -1098,14 +1136,17 @@ impl App {
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         let [east, _, north] = self.trail.feet;
-        // Keep the layer preference and snap index intact while exploring on foot.
-        self.gpu.trails.exploring = self.mode == CameraMode::Trail
+        // On foot, paint all local ways even when an itinerary is selected.
+        let exploring = self.mode == CameraMode::Trail
+            && !self.nav.overview()
             && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
             && !self.discover.open
             && !self.dest_choosing();
+        self.gpu.trails.exploring = exploring;
+        let illustrated = crate::ortho::illustrated();
         let path = if self.mode == CameraMode::Trail
             && self.trail.sub.keyboard()
-            && crate::ortho::illustrated()
+            && (illustrated || exploring)
             && !self.dest_active()
             && !self.dest_choosing()
         {
@@ -1115,12 +1156,17 @@ impl App {
                 .as_ref()
                 .filter(|_| self.trail_state.toggle.visible)
                 .map(|(_, index)| index);
-            crate::illustration::GroundPath::select(&self.discover.guide, network)
+            let guide = if exploring {
+                &[][..]
+            } else {
+                self.discover.guide.as_slice()
+            };
+            crate::illustration::GroundPath::select(guide, network)
         } else {
             None
         };
         // The illustrated ground shader already paints the runner's shadow.
-        self.gpu.runner.shadow_on &= path.is_none();
+        self.gpu.runner.shadow_on &= !illustrated || path.is_none();
         self.gpu.ground_mask(
             path,
             if self.mode == CameraMode::Trail {

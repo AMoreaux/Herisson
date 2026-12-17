@@ -112,10 +112,15 @@ impl Entree {
         Some((
             item,
             ItemSac {
+                taille_cm: None,
                 emporte: true,
                 masse_kg: kg,
                 nom: Some(self.nom_copie()),
-                usages: self.usages(),
+                usages: if matches!(item, Item::Chaussures | Item::Sac) {
+                    None
+                } else {
+                    self.usages()
+                },
                 copie: self.copie(revision),
             },
         ))

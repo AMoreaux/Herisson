@@ -30,7 +30,7 @@ pub struct TrailsGpu {
     destination: Option<(wgpu::Buffer, u32)>,
     /// « Sentiers » on or off.
     pub visible: bool,
-    /// Découverte leaves only local wear on the ground and explicit destinations.
+    /// Découverte keeps the trail network but hides map selection highlights.
     pub exploring: bool,
 }
 
@@ -166,6 +166,11 @@ impl TrailsGpu {
                     pass.draw(0..6, 0..*count);
                 }
             }
+        }
+        if self.exploring {
+            return;
+        }
+        if self.visible {
             if let Some((buffer, count)) = &self.selected {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 for pipeline in [&self.halo, &self.casing, &self.line] {
@@ -193,9 +198,7 @@ impl TrailsGpu {
 
     /// After the terrain, before the GPX ribbons (frame bind group set).
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        if !self.exploring {
-            self.draw_map(pass);
-        }
+        self.draw_map(pass);
         // US-37: casing #0B1018 and the accent line (2 draw calls).
         if let Some((buffer, count)) = &self.destination {
             pass.set_vertex_buffer(0, buffer.slice(..));

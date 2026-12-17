@@ -412,3 +412,92 @@ fn strategy_defers_food_then_spaces_portions_and_prefers_declared_sodium() {
     sim.forecast_supplies();
     assert_eq!(sim.rt.fuel.stock[0].left, 0);
 }
+
+#[test]
+fn dissolved_powder_follows_only_flask_sips_and_conserves_mass() {
+    let c = crate::catalogue::bundled();
+    let mut f = Fuel::default();
+    let mut a = c
+        .get("decathlon-iso-plus-orange")
+        .unwrap()
+        .to_article(&c.revision)
+        .unwrap();
+    a.quantite = 2;
+    f.load(&Sac {
+        articles: vec![a],
+        ..Default::default()
+    });
+    let mass = f.carried_g();
+    assert!(f.prepare(0, 0.499).is_err());
+    assert_eq!(f.stock[0].left, 2);
+    f.prepare(0, 0.5).unwrap();
+    assert_eq!(f.carried_g(), mass);
+    assert!(f.prepare(0, 1.).is_err());
+    assert_eq!(f.eaten_g, 0.);
+    f.sip_mix(0.15);
+    assert!((f.eaten_g - 9.9).abs() < 1e-8);
+    assert!((f.mix_left_l() - 0.35).abs() < 1e-8);
+    f.sip_mix(0.50);
+    assert_eq!(f.mix_left_l(), 0.);
+    assert!((f.eaten_g - 33.).abs() < 1e-8);
+    assert_eq!(f.portions, 1);
+    assert_eq!(f.carried_g(), mass / 2.);
+    for _ in 0..3600 {
+        f.tick(&Params::v1().alimentation, 1.);
+    }
+    assert!((f.minerals_absorbed.sodium_mg - 285.).abs() < 1e-6);
+    f.reset();
+    assert_eq!(f.carried_g(), mass);
+}
+
+#[test]
+fn catalogue_caffeine_is_delayed_eliminated_and_reset() {
+    let c = crate::catalogue::bundled();
+    let item = c
+        .get("maurten-gel-100-caf-100")
+        .unwrap()
+        .to_article(&c.revision)
+        .unwrap();
+    let mut f = Fuel::default();
+    f.load(&Sac {
+        articles: vec![item],
+        ..Default::default()
+    });
+    let a = &Params::v1().alimentation;
+    f.eat(a, 0).unwrap();
+    assert_eq!((f.caffeine_ingested_mg, f.caffeine_mg), (100., 0.));
+    for _ in 0..3600 {
+        f.tick(a, 1.);
+    }
+    let peak = f.caffeine_mg;
+    assert!((80.0..100.).contains(&peak));
+    f.tick(a, 18000.);
+    assert!((f.caffeine_mg - peak / 2.).abs() < 1e-8);
+    f.reset();
+    assert_eq!(f.caffeine_mg, 0.);
+}
+
+#[test]
+fn labelled_mixtures_share_the_glucose_budget() {
+    let a = &Params::v1().alimentation;
+    let absorb = |ratio| {
+        let mut f = Fuel::default();
+        for _ in 0..4 {
+            f.ingest(
+                40.,
+                CarbKind::GlucoseFructose,
+                Portion {
+                    glucose_fraction: Some(ratio),
+                    ..Default::default()
+                },
+            );
+        }
+        for _ in 0..3600 {
+            f.tick(a, 1.);
+        }
+        assert!((f.absorbed_g + f.pending_g() - 160.).abs() < 1e-7);
+        f.absorbed_g
+    };
+    assert!(absorb(0.9) < absorb(0.6));
+    assert!(absorb(0.6) <= a.plafond_multi_g_h + 1e-9);
+}

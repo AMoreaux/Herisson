@@ -42,7 +42,7 @@ struct Frame {
     // x, y wind toward east and north (m/s), z fall speed (m/s),
     // w visibility extinction σ beyond the clear reference (Koschmieder, m⁻¹, US-35).
     wind: vec4<f32>,
-    // w: 0 no mask, 1 water, 2 route, 3 nearby trails, 4 local wear only.
+    // w: 0 no mask, 1 water, 2 route, 3 nearby trails.
     lake: vec4<f32>,
     swimmer: vec4<f32>,
     rivers: vec4<f32>,
@@ -550,16 +550,9 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let uv = (world.xz-frame.lake.xy)*frame.lake.z;
         let mask = textureSampleLevel(lake_mask,ortho_sampler,uv,0.0).rg;
         let wear = mask.g + 0.12*grain + 0.08*mottle;
-        if frame.lake.w > 3.5 {
-            // Découverte: a scuff in the existing turf, fading into rock and snow.
-            let worn = smoothstep(0.32,0.96,wear)*(1.0-smoothstep(6.0,32.0,r));
-            let tint = vec3<f32>(1.32,0.94,0.78);
-            ground *= mix(vec3<f32>(1.0),tint,worn*(1.0-rock)*(1.0-snow));
-        } else {
-            let edge = smoothstep(0.26,0.65,wear);
-            let path = ridge_path(world.y,light)*(0.72+0.25*edge+0.11*grain);
-            ground = mix(ground,path,smoothstep(0.35,0.43,wear)*(1.0-smoothstep(58.0,90.0,r)));
-        }
+        let edge = smoothstep(0.26,0.65,wear);
+        let path = ridge_path(world.y,light)*(0.72+0.25*edge+0.11*grain);
+        ground = mix(ground,path,smoothstep(0.35,0.43,wear)*(1.0-smoothstep(58.0,90.0,r)));
         if frame.lake.w > 1.5 && r < 24.0 {
             // Small, fixed flecks along the path provide a speed cue, without
             // additional geometry or photo textures. Fade before subpixel size.
@@ -772,7 +765,14 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     let radius = length(delta);
     if (frame.lake.w > 0.0 && radius < 93.0) {
         let uv = (in.world.xz - frame.lake.xy) * frame.lake.z;
-        let coverage = textureSampleLevel(lake_mask, ortho_sampler, uv, 0.0).r;
+        let mask = textureSampleLevel(lake_mask, ortho_sampler, uv, 0.0).rg;
+        if frame.lake.w == 3.0 && mask.g > 0.0 {
+            // Keep the orthophoto texture and cast shadows in the tread.
+            let wear = mask.g + 0.12*ridge_noise(in.world.xz*0.79 + in.world.y*0.35);
+            let path = ridge_path(in.world.y, direct_lit) * cast_ratio;
+            lit = mix(lit, path, 0.62*smoothstep(0.26,0.58,wear)*(1.0-smoothstep(58.0,90.0,radius)));
+        }
+        let coverage = mask.r;
         if (coverage > 0.0) {
             let time = frame.params.x;
             let p = in.world.xz;

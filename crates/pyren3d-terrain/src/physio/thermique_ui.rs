@@ -232,6 +232,7 @@ fn worn_of(v: &VParams, couches: &[Couche]) -> Vec<WornLayer> {
         .iter()
         .filter(|c| c.portee_au_depart)
         .map(|c| WornLayer {
+            windproof: c.coupe_vent,
             clo: c.clo_used(v),
             impermeable: c.impermeable,
         })

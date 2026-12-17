@@ -53,7 +53,7 @@ export const distance = (m) => (m / 1000).toFixed(1).replace(".", ",") + " km";
 export const climb = (m) => Math.round(m).toLocaleString("fr-FR") + " m D+";
 
 const pageSize = 24;
-export function showCatalogue(root, entries, state) {
+export function showCatalogue(root, entries, state, prefix = "#course/") {
   const starts = new Map(entries.map((r) => [r.start, r.from]));
   const options = (values) => [...values].map(([value, name]) =>
     `<option value="${escape(value)}">${escape(name)}</option>`).join("");
@@ -82,7 +82,7 @@ export function showCatalogue(root, entries, state) {
     const offset = state.page * pageSize;
     root.querySelector("h2 span").textContent = matches.length.toLocaleString("fr-FR");
     results.innerHTML = matches.slice(offset, offset + pageSize).map((r) =>
-      `<a href="#course/${escape(r.id)}">
+      `<a href="${prefix}${escape(r.id)}">
         <span class="hm-place">${icon(r.kind === "boucle" ? "route" : "flag-3")}</span>
         <span><strong>${escape(r.dest)}</strong> <small>${types[r.kind]} · Depuis ${escape(r.from)}</small></span>
         <span class="hm-measures">${distance(r.m)} <small>${climb(r.up)} · ${escape(r.grade)}</small></span>

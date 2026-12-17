@@ -1,4 +1,7 @@
 import { readFileSync } from "node:fs";
+import { catalogueEntries } from "../crates/pyren3d-viewer/itineraries.js";
+import { raceAtlas } from "../crates/pyren3d-viewer/race-routes.js";
+import { distances } from "../crates/pyren3d-viewer/course-map.js";
 import { courses, MAX_SECTORS } from "../crates/pyren3d-viewer/race-catalog.js";
 
 // Split the frozen elevation profile at the largest changes in grade. Pin the
@@ -34,23 +37,52 @@ export function splitCourse(course, elevation) {
   });
 }
 
-// Only grade transitions are needed to describe a runner's custom interval.
-export const difficultyChanges = {};
-export const sectors = Object.fromEntries(
-  Object.entries(courses).map(([id, course]) => {
-    const rows = JSON.parse(readFileSync(new URL(id + ".json", import.meta.url)));
-    difficultyChanges[id] = rows.flatMap((row, m) =>
-      m < course.m && row[2] !== rows[m - 1]?.[2] ? [[m, row[2]]] : [],
-    );
-    return [
-      id,
-      splitCourse(
-        course,
-        rows.map(([h]) => h / 100),
-      ).map((part) => ({
-        ...part,
-        difficulty: rows.slice(part.start, part.end).reduce((max, row) => Math.max(max, row[2]), 0),
-      })),
-    ];
-  }),
-);
+const asset = (name) =>
+  JSON.parse(readFileSync(new URL("../crates/pyren3d-viewer/assets/" + name + ".json", import.meta.url)));
+const lookup = raceAtlas(catalogueEntries(asset("itineraries")), asset("home-routes").routes, asset("race-trails"));
+
+// Use the official rounded length for both the metre profile and the map.
+// Heights are centimetres and the central grade is in parts per thousand.
+function sample({ points, grades, m }, original) {
+  const d = distances(points);
+  const step = d.at(-1) / m;
+  let i = 1;
+  const rows = Array.from({ length: m + 1 }, (_, x) => {
+    const target = x * step;
+    while (i < d.length - 1 && d[i] < target) i++;
+    const t = (target - d[i - 1]) / (d[i] - d[i - 1]);
+    const h = points[i - 1][2] * (1 - t) + points[i][2] * t;
+    const xy = [0, 1].map((k) => Math.round(10 * (points[i - 1][k] * (1 - t) + points[i][k] * t)));
+    return [...(original ? original[x] : [Math.round(h * 100), 0, grades[i]]), ...xy];
+  });
+  if (!original) rows.forEach((row, x) => {
+    const a = Math.max(0, x - 13), b = Math.min(m, x + 13);
+    row[1] = Math.round(((rows[b][0] - rows[a][0]) * 10) / (b - a));
+  });
+  return rows;
+}
+
+// Only expand selected paths. Bound memory independently of the number of
+// competitions and preserve the official heights and grades of both original races.
+const cache = new Map();
+export function raceProfile(id = "aneto") {
+  if (cache.has(id)) return cache.get(id);
+  const course = lookup(id);
+  if (!course) return;
+  const legacy = Object.hasOwn(courses, course.id);
+  const original = legacy
+    ? JSON.parse(readFileSync(new URL(course.id + ".json", import.meta.url)))
+    : undefined;
+  const rows = sample(course, original);
+  const difficultyChanges = rows.flatMap((row, m) =>
+    m < course.m && row[2] !== rows[m - 1]?.[2] ? [[m, row[2]]] : [],
+  );
+  const sectors = splitCourse(course, rows.map(([h]) => h / 100)).map((part) => ({
+    ...part,
+    difficulty: rows.slice(part.start, part.end).reduce((max, row) => Math.max(max, row[2]), 0),
+  }));
+  const profile = { course, sectors, difficultyChanges, rows };
+  if (cache.size >= 12) cache.delete(cache.keys().next().value);
+  cache.set(id, profile);
+  return profile;
+}

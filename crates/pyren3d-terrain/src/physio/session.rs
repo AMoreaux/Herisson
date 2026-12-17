@@ -62,9 +62,7 @@
 
 use super::hydratation::{combined_drift_scale, Hydration, HydrationBilan};
 use super::materiel::GearRun;
-use super::model::{
-    drift, thermal_hr_bpm, Conditions, Effort, Engine, Modifiers, PhysioState, Readout,
-};
+use super::model::{drift, Conditions, Effort, Engine, Modifiers, PhysioState, Readout};
 use super::sac::Fuel;
 use super::thermique::{Thermal, ThermalBilan};
 use crate::track::ELEVATION_THRESHOLD_M;
@@ -232,7 +230,7 @@ pub fn effort_for_zone(engine: &Engine, zone: u8, drift_s: f64, mods: &Modifiers
     let vo2r = engine.zones.middle(usize::from(zone));
     let target_hr = a.hr_rest + vo2r * hrr;
     let d = drift(engine.params, drift_s) * mods.drift_scale.unwrap_or(1.0);
-    let heat = thermal_hr_bpm(engine.params, mods.apparent_c, mods.chaud);
+    let heat = mods.thermal_bpm(engine.params);
     let f = (((target_hr - heat) / (1.0 + d) - a.hr_rest) / hrr).clamp(0.0, 1.0);
     Effort { vo2r: f }
 }
@@ -530,6 +528,7 @@ impl Realiste {
             .is_some_and(|t| t.state() == super::thermique::ThermalState::Chaud)
         {
             m.chaud = true;
+            m.clothing_heat = self.thermal.as_ref().map(Thermal::overheat);
         }
         m
     }
@@ -626,15 +625,35 @@ impl Realiste {
     }
 
     /// US-29 « Boire » (a Sac button): one gorgée. Not in pause.
+    pub fn take_portion(&mut self, i: usize) -> Result<f64, &'static str> {
+        if self.paused {
+            return Err(super::hydratation::ERR_PAUSED);
+        }
+        if self
+            .fuel
+            .stock
+            .get(i)
+            .is_some_and(|s| s.portion.dilution_l > 0.)
+        {
+            self.fuel
+                .prepare(i, self.hydration.as_ref().map_or(0., |h| h.water_left_l()))?;
+            return Ok(0.);
+        }
+        self.fuel.eat(&self.engine.params.alimentation, i)
+    }
+
     pub fn drink(&mut self) -> Result<f64, &'static str> {
         if self.paused {
             return Err(super::hydratation::ERR_PAUSED);
         }
         let h = &self.engine.params.hydratation;
-        self.hydration
+        let l = self
+            .hydration
             .as_mut()
             .ok_or(super::hydratation::ERR_NO_CONTAINER)?
-            .drink(h)
+            .drink(h)?;
+        self.fuel.sip_mix(l);
+        Ok(l)
     }
 
     /// US-29 « Remplir » (a Sac button), the viewer having checked the

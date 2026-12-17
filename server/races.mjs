@@ -1,6 +1,5 @@
-import { sectors, difficultyChanges } from "./sectors.mjs";
+import { raceProfile } from "./sectors.mjs";
 import {
-  courses,
   validEfforts,
   raceNameIssue,
   conditions,
@@ -74,6 +73,7 @@ function plan(p, route = "aneto") {
     p = { ...p, ...kitFields(p.kit.map(({ id, qty }) => ({ id, qty }))) };
   }
   const result = {
+    ...(p.heightCm == null ? {} : { heightCm: range(p.heightCm, 100, 230) }),
     ...(p.kit ? { kit: p.kit, insulated: p.insulated } : {}),
     finish: p.finish == null || p.finish === 0 ? 0 : range(p.finish, 30, 95),
     flasks: range(p.flasks, 0, 4),
@@ -88,14 +88,14 @@ function plan(p, route = "aneto") {
   for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest"])
     if (p[k] !== undefined) result[k] = flag(p[k]);
   if (!result.flasks) result.refill = false;
-  check(!result.banana || courses[route].banana, "Pas de banane à ce ravito.");
+  const { course } = raceProfile(route);
+  check(!result.banana || course.banana, "Pas de banane à ce ravito.");
   if (p.timeline === undefined) {
     result.climb = range(p.climb, 30, 95);
     result.descent = range(p.descent, 30, 95);
     return result;
   }
   const { efforts, events } = p.timeline ?? {};
-  const course = courses[route];
   check(
     p.timeline?.route === undefined || p.timeline.route === route,
     "Parcours différent de la compétition.",
@@ -164,8 +164,9 @@ function workerPlan(plan, ids) {
 // so a failed process can simply be restarted on the next request.
 function worker() {
   let child;
-  let pending;
+  let pending, loadedRoute;
   function start() {
+    loadedRoute = undefined;
     const proc = spawn(fileURLToPath(new URL("../target/release/aneto", import.meta.url)), [], {
       stdio: ["pipe", "pipe", "inherit"],
     });
@@ -192,9 +193,13 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather }, elapsed, dark) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing }, elapsed, dark) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
+      const { course, rows } = raceProfile(route);
+      // One profile transfer per change of course, including worker restarts.
+      const profile = loadedRoute === route ? undefined : rows;
+      if (profile) loadedRoute = route;
       return new Promise((resolve, reject) => {
         pending = { resolve, reject };
         child.stdin.write(
@@ -207,8 +212,11 @@ function worker() {
               dark,
               route,
               weather,
-              aid: courses[route].aid,
+              aid: course.aid,
+              summit: course.summit,
             },
+            profile,
+            briefing,
             elapsed,
             commands: commands.map((d) =>
               foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
@@ -230,6 +238,7 @@ function standings(room) {
     name,
     me: false,
     status: state?.status || "waiting",
+    ...(state?.blocked ? { blocked: true } : {}),
     m: state?.m ?? 0,
     time: state?.time ?? 0,
     summit: state?.summit,
@@ -354,10 +363,11 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       check(["strategie", "realiste"].includes(body.mode));
       validateStart(body.start, now);
       const { route = "aneto", weather = "storm" } = body;
-      check(typeof route === "string" && Object.hasOwn(courses, route), "Itinéraire inconnu.");
+      const selected = typeof route === "string" && raceProfile(route);
+      check(selected, "Itinéraire inconnu.");
       check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
       room = {
-        route,
+        route: selected.course.id,
         weather,
         evolving: weather === "storm",
         id: random(),
@@ -366,6 +376,12 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         mode: body.mode,
         players: [],
       };
+      // Single terrain scan per room. It contains no athlete or participant kit.
+      room.requirements = await simulate({
+        id: room.id, route: room.route, weather, evolving: room.evolving,
+        briefing: true, commands: [],
+        plan: { flasks: 1, gels: 0, jacket: false, poles: false, refill: false, climb: 50, descent: 50 },
+      }, 0, room.dark);
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
@@ -457,7 +473,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
               Object.hasOwn(equipment, body.action)),
         );
         check(
-          body.action !== "banana" || courses[room.route ?? "aneto"].banana,
+          body.action !== "banana" || raceProfile(room.route).course.banana,
           "Pas de banane à ce ravito.",
         );
         if (body.action === "refill") check(me.plan.flasks, "Aucun contenant à remplir.");
@@ -510,14 +526,16 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         };
       }
     }
+    const { sectors, difficultyChanges } = raceProfile(room.route);
     const shared = {
       version: version + Number(dirty),
       id: room.id,
       feed,
       evolving: !!room.evolving,
       route: room.route ?? "aneto",
-      sectors: sectors[room.route ?? "aneto"],
-      difficultyChanges: difficultyChanges[room.route ?? "aneto"],
+      sectors,
+      difficultyChanges,
+      requirements: room.requirements,
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
       start: room.start,

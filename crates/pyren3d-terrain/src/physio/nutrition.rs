@@ -43,6 +43,9 @@ impl Form {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Portion {
+    pub caffeine_mg: f64,
+    pub dilution_l: f64,
+    pub glucose_fraction: Option<f64>,
     pub form: Form,
     pub minerals: Minerals,
 }
@@ -51,25 +54,23 @@ impl Portion {
     // Look up only exact, unmodified snapshots. Unknown food has no credited
     // minerals. A powder contributes no water unless a flask is actually used.
     pub(super) fn of(a: &Article) -> Self {
-        use crate::catalogue::Catalogue;
-        use std::sync::OnceLock;
-        static CATALOGUE: OnceLock<Catalogue> = OnceLock::new();
         let Some(reference) = a.copie.reference.as_ref().filter(|_| !a.copie.modifie) else {
             return Self::default();
         };
-        let cat = CATALOGUE.get_or_init(|| {
-            Catalogue::parse(include_str!(
-                "../../../pyren3d-viewer/donnees/catalogue-equipements.v1.json"
-            ))
-            .expect("shipped catalogue")
-        });
+        let cat = crate::catalogue::bundled();
         let Some(item) = cat.get(&reference.id) else {
             return Self::default();
         };
         let Some(food) = item.alimentation.as_ref() else {
             return Self::default();
         };
-        if cat.revision != reference.revision
+        // The Dec 15 food snapshots have identical mass, form and carbs.
+        // Do not disable their existing sodium/dilution after this upgrade.
+        let compatible = reference.revision == cat.revision
+            || (reference.revision == "2026-12-15"
+                && cat.revision == "2026-12-17"
+                && food.cafeine_mg.unwrap_or_default() == 0.);
+        if !compatible
             || a.glucides_g_par_portion != food.glucides_g
             || a.kind != food.type_glucides.kind()
             || a.masse_g_par_portion != item.masse_g
@@ -77,6 +78,11 @@ impl Portion {
             return Self::default();
         }
         Self {
+            caffeine_mg: food.cafeine_mg.unwrap_or_default(),
+            dilution_l: food.dilution_ml.unwrap_or_default() / 1000.,
+            glucose_fraction: food
+                .ratio_glucose_fructose
+                .map(|r| r.glucose / (r.glucose + r.fructose)),
             form: match food.forme.as_str() {
                 "boisson" => Form::Drink,
                 "gel" => Form::Gel,

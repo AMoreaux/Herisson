@@ -200,6 +200,16 @@ impl App {
         let (near, in_reach) = self.water_near();
         // US-38 (38.1 A): a source without a potability tag with a filter
         // in the Sac: « Remplir et filtrer » (the source keeps its label).
+        if self.water.river_m.is_some()
+            && self.trail_run().is_none_or(|run| {
+                run.phase != pyren3d_terrain::sortie::sim::Phase::Running
+                    || run.arrived
+                    || run.pending.is_some()
+                    || run.rt.standing_still()
+            })
+        {
+            return;
+        }
         let unsure = near.as_ref().is_some_and(|n| !n.potable);
         let Some(rt) = self.trail_realiste_mut() else {
             return;
@@ -240,7 +250,6 @@ impl App {
     /// « Manger »: one portion of the run's stock (not of the preparation).
     /// Not in pause.
     fn sac_eat(&mut self, i: usize) {
-        let a = &Params::v1().alimentation;
         let Some(rt) = self.trail_realiste_mut() else {
             return;
         };
@@ -253,7 +262,7 @@ impl App {
             .get(i)
             .map(|s| s.nom.clone())
             .unwrap_or_default();
-        match rt.fuel.eat(a, i) {
+        match rt.take_portion(i) {
             Err(e) => ui::show_pill(e, 3.0, false, now_s()),
             Ok(g) => {
                 if let Some(run) = self.trail_run_mut() {
@@ -376,9 +385,9 @@ impl App {
                     dehydrated: (d > p.hydratation.seuil_deshydratation).then(|| (d, h.cap(p))),
                     near: near
                         .as_ref()
-                        .filter(|_| in_reach && !h.refilling())
+                        .filter(|_| in_reach && !h.refilling() && self.water.river_m.is_none())
                         .map(|n| n.potable),
-                    empty: !h.refilling() && h.all_empty(),
+                    empty: !h.refilling() && h.all_empty() && self.water.river_m.is_none(),
                     filter: h.has_filter(),
                 })
             });
@@ -469,7 +478,7 @@ impl App {
             .water
             .nearest
             .map(|(i, _)| i)
-            .filter(|_| near.is_some());
+            .filter(|_| near.is_some() && self.water.river_m.is_none());
         let water = self.trail_realiste_ref().and_then(|rt| {
             let h = rt.hydration.as_ref()?;
             let hp = &rt.engine.params.hydratation;

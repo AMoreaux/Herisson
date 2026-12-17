@@ -27,6 +27,8 @@ const kinds = {
   crampons: "Crampons",
   piolet: "Piolet",
   batons: "Bâtons",
+  chaussures: "Chaussures",
+  sac: "Sac de trail",
 };
 // These two generic items are stored as flags in saved plans and by the simulation.
 const accessories = [
@@ -51,6 +53,9 @@ const clean = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").tri
 const details = (a) =>
   [
     kinds[slot(a)],
+    a.alimentation?.dilution_ml && a.alimentation.dilution_ml + " ml d’eau nécessaires",
+    a.alimentation?.cafeine_mg > 0 && a.alimentation.cafeine_mg + " mg de caféine",
+    a.alpinisme?.usages.includes("pente_raide") && "Pente raide",
     a.variante,
     a.vetement?.impermeable ? "Imperméable" : a.vetement?.coupe_vent ? "Coupe-vent" : "",
     a.alimentation && a.alimentation.glucides_g + " g de glucides",
@@ -79,15 +84,18 @@ export function packInventory(bag, activeId) {
   return { count, html: `<div class="rp-slots">${tiles.join("")}</div>`, selected };
 }
 
-export function packMarkup(p, course) {
+export function packMarkup(p, course, requirements) {
   return `<input type="hidden" name="kit" value="${esc(JSON.stringify(p.kit))}">
  ${accessories.map(({ id }) => `<input type="checkbox" hidden name="${id}" ${p[id] ? "checked" : ""}>`).join("")}
  <h3>Mon sac <span data-pack-count></span></h3>
  <div data-packed></div>
  <button type="button" data-open-pack>+ Choisir dans le catalogue · ${packProducts.length} réf.</button>
+ <label data-stature hidden>Taille du coureur pour les bâtons (cm, facultatif)
+ <input type="number" name="heightCm" min="100" max="230" value="${Number(p.heightCm) || ""}"></label>
+ <p data-terrain="${requirements?.piolet ? "steep" : requirements?.crampons ? "ice" : ""}" role="status"></p>
  <dialog class="rp" aria-labelledby="rp-title">
    <div class="rp-frame">
-    <div class="rp-head"><div><small>${course.name} · ${courseStats(course)}</small><h2 id="rp-title">Composer mon sac</h2></div>
+    <div class="rp-head"><div><small>${esc(course.name)} · ${courseStats(course)}</small><h2 id="rp-title">Composer mon sac</h2></div>
     <button type="button" data-close-pack aria-label="Fermer">×</button></div>
     <div class="rp-switch"><button type="button" data-pane="catalogue" aria-pressed="true">Catalogue</button><button type="button" data-pane="bag" aria-pressed="false">Mon sac <span data-pack-count></span></button></div>
     <div class="rp-body">
@@ -163,6 +171,21 @@ export function mountPack(form) {
   function refresh() {
     const bag = { ...kitFields(kit), gloves: form.elements.gloves.checked, lamp: form.elements.lamp.checked };
     bottles = bag.flasks;
+    const stature = q("[data-stature]");
+    if (stature) {
+      stature.hidden = !bag.poles;
+      form.elements.heightCm.disabled = !bag.poles;
+    }
+    const hint = q("[data-terrain]");
+    if (hint) {
+      const steep = hint.dataset.terrain === "steep";
+      const required = steep ? ["crampons", "piolet"] : hint.dataset.terrain ? ["crampons"] : [];
+      const missing = required.filter((k) => !kit.some(({ id }) =>
+        slot(product(id)) === k && (!steep || product(id).alpinisme.usages.includes("pente_raide"))));
+      hint.textContent = missing.length ? "Risque de blocage. Ajoute " + missing.map((k) => k === "piolet" ? "un piolet" : "des crampons").join(" et ") +
+          (steep ? " avec l’usage « pente raide »." : ".")
+        : required.length ? "Matériel adapté aux conditions de départ. La météo peut évoluer." : "";
+    }
     const { grams, carbs } = suppliesOf(bag);
     const { count: n, html, selected } = packInventory(bag, activeId);
     for (const el of form.querySelectorAll("[data-pack-count]"))

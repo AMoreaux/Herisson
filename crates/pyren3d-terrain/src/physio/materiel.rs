@@ -62,22 +62,33 @@ fn mp() -> &'static MParams {
 // ---------------------------------------------------------------------------
 // The Sac's rows
 
-/// One of the three fixed rows.
+mod effects;
+/// An equipment slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Item {
     Crampons,
     Piolet,
     Batons,
+    Chaussures,
+    Sac,
 }
 
 impl Item {
-    pub const ALL: [Item; 3] = [Item::Crampons, Item::Piolet, Item::Batons];
+    pub const ALL: [Item; 5] = [
+        Item::Crampons,
+        Item::Piolet,
+        Item::Batons,
+        Item::Chaussures,
+        Item::Sac,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
             Item::Crampons => "crampons",
             Item::Piolet => "piolet",
             Item::Batons => "batons",
+            Item::Chaussures => "chaussures",
+            Item::Sac => "sac",
         }
     }
 
@@ -91,6 +102,8 @@ impl Item {
             Item::Crampons => "Crampons (paire)",
             Item::Piolet => "Piolet",
             Item::Batons => "Bâtons (paire)",
+            Item::Chaussures => "Chaussures (paire)",
+            Item::Sac => "Sac de trail",
         }
     }
 
@@ -100,6 +113,8 @@ impl Item {
             Item::Crampons => "crampons",
             Item::Piolet => "piolet",
             Item::Batons => "bâtons",
+            Item::Chaussures => "chaussures",
+            Item::Sac => "sac",
         }
     }
 
@@ -109,6 +124,8 @@ impl Item {
             Item::Crampons => m.crampons,
             Item::Piolet => m.piolet,
             Item::Batons => m.batons,
+            Item::Chaussures => 0.56,
+            Item::Sac => 0.22,
         }
     }
 }
@@ -116,6 +133,8 @@ impl Item {
 /// « Emporté » and the mass typed by the user.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ItemSac {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taille_cm: Option<f64>,
     pub emporte: bool,
     pub masse_kg: f64,
     /// US-38: the product name of a catalogue copy (« Petzl Leopard »).
@@ -213,7 +232,10 @@ pub struct GearUsages {
 
 /// The « Matériel technique » section of the Sac.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MaterielSac {
+    pub chaussures: ItemSac,
+    pub sac: ItemSac,
     pub crampons: ItemSac,
     pub piolet: ItemSac,
     pub batons: ItemSac,
@@ -222,6 +244,7 @@ pub struct MaterielSac {
 impl Default for MaterielSac {
     fn default() -> Self {
         let row = |i: Item| ItemSac {
+            taille_cm: None,
             emporte: false,
             masse_kg: i.default_kg(),
             nom: None,
@@ -232,6 +255,8 @@ impl Default for MaterielSac {
             crampons: row(Item::Crampons),
             piolet: row(Item::Piolet),
             batons: row(Item::Batons),
+            chaussures: row(Item::Chaussures),
+            sac: row(Item::Sac),
         }
     }
 }
@@ -265,6 +290,8 @@ impl MaterielSac {
             Item::Crampons => &self.crampons,
             Item::Piolet => &self.piolet,
             Item::Batons => &self.batons,
+            Item::Chaussures => &self.chaussures,
+            Item::Sac => &self.sac,
         }
     }
 
@@ -281,6 +308,8 @@ impl MaterielSac {
             Item::Crampons => &mut self.crampons,
             Item::Piolet => &mut self.piolet,
             Item::Batons => &mut self.batons,
+            Item::Chaussures => &mut self.chaussures,
+            Item::Sac => &mut self.sac,
         }
     }
 
@@ -341,6 +370,12 @@ impl MaterielSac {
                         r.masse_kg = m;
                     }
                     // US-38: the copy of a catalogue entry (optional).
+                    if i == Item::Batons {
+                        r.taille_cm = row
+                            .get("taille_cm")
+                            .and_then(|x| x.as_f64())
+                            .filter(|x| (100.0..=230.).contains(x));
+                    }
                     r.nom = row
                         .get("nom")
                         .and_then(|x| x.as_str())
@@ -1031,6 +1066,7 @@ pub struct GestureLog {
 /// gesture in progress and the ones queued, the counters of the bilan.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GearRun {
+    pub properties: effects::Properties,
     pub sac: MaterielSac,
     pub equip: Equip,
     /// The gesture in progress and the seconds left.
@@ -1050,6 +1086,7 @@ impl GearRun {
             ..Equip::default()
         };
         Self {
+            properties: effects::Properties::from_bag(&sac),
             sac,
             equip,
             ..Self::default()
@@ -1102,6 +1139,7 @@ impl GearRun {
             self.equip.batons = false;
         }
         self.equip.usages = sac.usages();
+        self.properties = effects::Properties::from_bag(&sac);
         self.sac = sac;
     }
 
@@ -1173,6 +1211,8 @@ impl GearRun {
             Item::Crampons if self.equip.crampons => "aux pieds",
             Item::Piolet if self.equip.piolet => "en main",
             Item::Batons if self.equip.batons => "en main",
+            Item::Chaussures => "aux pieds",
+            Item::Sac => "sur le dos",
             _ => "au sac",
         }
     }

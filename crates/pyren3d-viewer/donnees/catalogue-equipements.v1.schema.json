@@ -137,6 +137,7 @@
           "required": ["retient", "ne_traite_pas"],
           "additionalProperties": false,
           "properties": {
+            "debit_l_min": { "type": "number", "exclusiveMinimum": 0 },
             "retient": { "type": "array", "items": { "type": "string" } },
             "ne_traite_pas": { "type": "array", "items": { "type": "string" } }
           }
@@ -148,6 +149,7 @@
       "required": ["couche", "zone", "type_iso9920", "clo", "impermeable", "coupe_vent"],
       "additionalProperties": false,
       "properties": {
+        "textile": { "enum": ["merinos", "membrane", "deperlant"] },
         "couche": { "enum": ["base", "intermediaire", "isolante", "externe"] },
         "zone": { "type": "string", "minLength": 1 },
         "type_iso9920": {
@@ -181,15 +183,19 @@
       "required": ["type", "usages"],
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["crampons", "piolet", "batons"] },
+        "type": { "enum": ["crampons", "piolet", "batons", "chaussures", "sac"] },
         "usages": {
           "type": "array",
-          "items": { "enum": ["neve", "glacier", "pente_raide"] },
+          "items": { "enum": ["neve", "glacier", "pente_raide", "trail"] },
           "minItems": 1,
           "uniqueItems": true
         },
         "materiau": { "type": "string", "minLength": 1 },
         "longueur_cm": { "type": "number", "exclusiveMinimum": 0 },
+        "volume_l": { "type": "number", "exclusiveMinimum": 0 },
+        "relief_mm": { "type": "number", "exclusiveMinimum": 0 },
+        "avant_pied_mm": { "type": "number", "exclusiveMinimum": 0 },
+        "protection": { "enum": ["legere", "elevee"] },
         "fixation": { "type": "string", "minLength": 1 }
       }
     }

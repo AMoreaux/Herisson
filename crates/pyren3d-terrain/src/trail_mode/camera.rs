@@ -219,7 +219,10 @@ impl ChaseCamera {
             }
             _ => {}
         }
-        if !self.initialised {
+        if recentre == Recentre::Orbit {
+            // The bearing belongs to the player. A bend only moves the pivot.
+            self.heading_velocity = 0.;
+        } else if !self.initialised {
             self.heading = runner_heading;
         } else if matches!(recentre, Recentre::Manual { .. }) {
             // Shortest arc, without angular momentum after a change of mind.
@@ -235,7 +238,12 @@ impl ChaseCamera {
                 dt,
             );
         }
-        if let Recentre::Manual {
+        if recentre == Recentre::Orbit {
+            self.eye = self.target_eye(feet, self.heading, sample);
+            self.offset = [0, 1, 2].map(|i| self.eye[i] - feet[i]);
+            self.velocity = [0.; 3];
+            self.initialised = true;
+        } else if let Recentre::Manual {
             speed, grade_deg, ..
         } = recentre
         {
@@ -302,6 +310,8 @@ impl ChaseCamera {
 /// Which recentring rule applies this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Recentre {
+    /// Follow the runner's position without inheriting their rotation.
+    Orbit,
     /// Rejeu playing: after 3 s without mouse action.
     Replay,
     /// Manual steering, with a pause after looking around.
@@ -317,6 +327,21 @@ pub enum Recentre {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orbit_preserves_world_bearing_when_runner_turns_or_stops() {
+        let mut camera = ChaseCamera::new(false, Some(7.));
+        camera.heading = 45.;
+        camera.orbit(75., 5.);
+        for (x, facing) in [(0., 0.), (1., 180.), (4., 270.), (4., 90.)] {
+            let (eye, heading, _) =
+                camera.update([x, 0., 0.], facing, Recentre::Orbit, false, 4., &|_, _| {
+                    Some(0.)
+                });
+            assert!((heading - 120.).abs() < 1e-6);
+            assert!(eye[1] >= CAMERA_CLEARANCE_M);
+        }
+    }
 
     #[test]
     fn manual_orbit_keeps_distance_in_a_hairpin_and_waits_after_drag() {

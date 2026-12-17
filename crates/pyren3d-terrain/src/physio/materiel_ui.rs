@@ -42,7 +42,7 @@ fn row(item: Item, sac: &MaterielSac, run: Option<&GearRun>, paused: bool) -> St
             Item::Piolet if g.equip.piolet => (Gesture::RangerPiolet { batons: false }, "Ranger"),
             Item::Piolet => (Gesture::SortirPiolet, "Sortir"),
             Item::Batons if g.equip.batons => (Gesture::RangerBatons, "Ranger"),
-            Item::Batons => (Gesture::SortirBatons, "Sortir"),
+            Item::Batons => (Gesture::SortirBatons, "Sortir"),Item::Sac|Item::Chaussures=>return String::new(),
         };
         let off = paused || g.busy() || g.check(gs).is_err();
         let title = if paused {
