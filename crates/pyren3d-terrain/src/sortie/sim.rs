@@ -1503,7 +1503,16 @@ impl Sortie {
             && matches!(motion, Motion::Route)
         {
             let distance = self.route.as_ref().expect("route").total_m();
-            self.rt.pace_step(distance, self.cursor_d, slope);
+            self.rt.pace_step(
+                distance,
+                self.cursor_d,
+                AtConditions {
+                    slope,
+                    altitude_m: altitude,
+                    m_tech: tech,
+                    moving: true,
+                },
+            );
         }
         let clipped = self
             .solo_limit()
@@ -1582,6 +1591,7 @@ impl Sortie {
         });
         self.rt.control.intensity = requested;
         self.rt.mods.finish_drive = 0.;
+        self.rt.mods.trail_rhythm = 0.;
         self.clock_s += 1;
         self.trace.record(&self.rt, frame.readout.hr, moving);
         self.last_readout = Some(frame.readout);
