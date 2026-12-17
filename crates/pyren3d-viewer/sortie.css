@@ -526,7 +526,6 @@ kbd {
 .db-pin:hover::before,.db-pin:focus-visible::before {background:white;}
 .db-scrub { display:block; width:100%; margin:0; accent-color:#ff8c51; height:12px; cursor:pointer; }
 .db-read { margin:6px 0; color:#ceddea; font-size:12px; font-variant-numeric:tabular-nums; }
-.db-events { max-width:100%; }
 .db-plan { margin:12px 0; padding:10px 14px; background:#192534; border-radius:10px; }
 .db-plan table { border-collapse:collapse; width:100%; text-align:left; font-variant-numeric:tabular-nums; }
 .db-plan th,.db-plan td { padding:3px 8px 3px 0; }

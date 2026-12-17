@@ -15,18 +15,18 @@ export function policyMarkup(policy = "slow") {
 }
 
 const distance = (m) => (m / 1000).toFixed(2).replace(".", ",") + " km";
-function summary({ decision, skipped }) {
+export function decisionSummary({ decision, skipped }) {
   if (!decision) return "Aucune intervention";
   const origin = decision.automatic ? "Consigne automatique" : "Ton choix";
   const missed = skipped ? ` · ${skipped} ${skipped === 1 ? "prise ignorée" : "prises ignorées"}` : "";
-  return `${origin} · ${choices[decision.choice][0]}${missed}`;
+  return `${origin} · ${choices[decision.choice]?.[0] ?? "Décision enregistrée"}${missed}`;
 }
 
 export function digestiveRecap(events = []) {
   const rows = events.filter((e) => e.digestion);
   if (!rows.length) return "";
   return `<h3>Tes incidents digestifs</h3>${rows.map(({ start, digestion }) =>
-    `<p><b>${distance(start.m)} · ${digestion.vomited ? "Vomissement" : "Nausées"}</b><br>${summary(digestion)}</p>`,
+    `<p><b>${distance(start.m)} · ${digestion.vomited ? "Vomissement" : "Nausées"}</b><br>${decisionSummary(digestion)}</p>`,
   ).join("")}`;
 }
 
@@ -36,7 +36,7 @@ export function decisionMarkup(events = []) {
   const d = event.digestion;
   const title = d.vomited ? "Après un vomissement" : "Nausées";
   const header = `<strong>${title}</strong> · depuis ${distance(event.start.m)}`;
-  if (d.decision) return `<div class="tv-incident">${header}<p>${summary(d)}</p></div>`;
+  if (d.decision) return `<div class="tv-incident">${header}<p>${decisionSummary(d)}</p></div>`;
   return `<section class="tv-incident" data-decision="${event.id}" tabindex="-1" aria-label="Décision de course">
     <div>${header}</div>
     <p>Choix automatique dans <b data-deadline="${d.deadline}" role="timer" aria-live="off"></b><br>${choices[d.fallback][0]}</p>

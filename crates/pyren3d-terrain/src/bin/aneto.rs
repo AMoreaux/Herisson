@@ -334,6 +334,8 @@ struct Runner {
     next_event: usize,
     pending_layers: [Option<bool>; 4],
     lamp: bool,
+    lamp_changes: Vec<(u32, bool)>,
+    banana_at: Option<u32>,
     cup: bool,
     banana: bool,
     rest: bool,
@@ -471,6 +473,8 @@ impl Runner {
             next_event: 0,
             pending_layers: [None; 4],
             lamp: false,
+            lamp_changes: Vec::new(),
+            banana_at: None,
             missed: 0,
             stop: 0,
             error: None,
@@ -507,7 +511,13 @@ impl Runner {
                 Kind::Eat => self.missed += usize::from(s.eat_by_hand(0).is_err()),
                 Kind::Bar => self.missed += usize::from(s.eat_by_hand(1).is_err()),
                 Kind::Puree => self.missed += usize::from(s.eat_by_hand(2).is_err()),
-                Kind::LampOn | Kind::LampOff => self.lamp = matches!(e.kind, Kind::LampOn),
+                Kind::LampOn | Kind::LampOff => {
+                    let on = matches!(e.kind, Kind::LampOn);
+                    if self.lamp != on {
+                        self.lamp = on;
+                        self.lamp_changes.push((s.clock_s, on));
+                    }
+                }
                 Kind::FleeceOn | Kind::FleeceOff => {
                     self.pending_layers[1] = Some(e.kind == Kind::FleeceOn)
                 }
@@ -644,6 +654,7 @@ impl Runner {
                             ..Default::default()
                         },
                     );
+                    self.banana_at = Some(s.clock_s);
                 }
                 let extra =
                     10 * u32::from(self.cup) + 30 * u32::from(banana) + 120 * u32::from(self.rest);
@@ -721,7 +732,10 @@ impl Runner {
             "puree" => {
                 s.eat_by_hand(2)?;
             }
-            "lamp" if self.entry.plan.lamp => self.lamp = !self.lamp,
+            "lamp" if self.entry.plan.lamp => {
+                self.lamp = !self.lamp;
+                self.lamp_changes.push((s.clock_s, self.lamp));
+            }
             "jacket" | "fleece" | "gloves" | "insulated" => {
                 let slot = match d.action.as_str() {
                     "jacket" => 0,
@@ -810,7 +824,69 @@ impl Runner {
                 result[*key] = json!(stock.left);
             }
         }
+        result["feed"] = Value::Array(self.actions());
         result
+    }
+
+    // Only successful actions belong in the private feed. Planned markers can
+    // be missed and a queued gear sequence can extend beyond the current clock.
+    fn actions(&self) -> Vec<Value> {
+        use pyren3d_terrain::{physio::materiel::Equip, sortie::sim::EventKind};
+        let ml = |l: f64| (l * 1000.).round() as u32;
+        let equipment = |at: u32, name: &str, on: bool| json!({"kind":"equipment", "at":at, "name":name, "on":on});
+        let mut actions = Vec::new();
+        let mut gear = Equip::default();
+        // Source indices are stable even if a command arrives in the same
+        // second as a scheduled action, or a queued gesture becomes visible.
+        for (index, event) in self.run.events.iter().enumerate() {
+            let at = event.t_s;
+            if at > self.run.clock_s {
+                continue;
+            }
+            let mut action = match &event.kind {
+                EventKind::Drink { l, .. } => json!({"kind":"drink", "at":at, "ml":ml(*l)}),
+                EventKind::Eat { item, name, g, .. } => {
+                    let dilution = self.run.rt.fuel.stock[*item].portion.dilution_l;
+                    if dilution > 0. {
+                        json!({"kind":"mix", "at":at, "name":name, "ml":ml(dilution)})
+                    } else {
+                        json!({"kind":"eat", "at":at, "name":name, "carbsG":g})
+                    }
+                }
+                EventKind::Layer { name, worn, .. } => equipment(at, name, *worn),
+                EventKind::Gesture { gesture, .. } => {
+                    // Switching between poles and ice axe can change both at once.
+                    let old = gear;
+                    gesture.apply(&mut gear);
+                    for (name, before, on) in [
+                        ("Crampons", old.crampons, gear.crampons),
+                        ("Piolet", old.piolet, gear.piolet),
+                        ("Bâtons", old.batons, gear.batons),
+                    ] {
+                        if before != on {
+                            let mut change = equipment(at, name, on);
+                            change["id"] = json!(format!("{index}:{name}"));
+                            actions.push(change);
+                        }
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
+            action["id"] = json!(index);
+            actions.push(action);
+        }
+        // The race worker handles the lamp and station food outside Sortie.
+        for (index, &(at, on)) in self.lamp_changes.iter().enumerate() {
+            let mut change = equipment(at, "Frontale", on);
+            change["id"] = json!(format!("lamp:{index}"));
+            actions.push(change);
+        }
+        if let Some(at) = self.banana_at {
+            actions
+                .push(json!({"id":"banana", "kind":"eat", "at":at, "name":"Banane", "carbsG":20}));
+        }
+        actions
     }
 }
 

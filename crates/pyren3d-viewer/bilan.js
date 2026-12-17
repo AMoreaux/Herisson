@@ -1,3 +1,5 @@
+import { mountJournal, reportEvents, soloJournal } from "./race-journal.js";
+
 // The Rust view owns the dialog and its axes. Reattach after an axis change.
 const root = document.getElementById("sortie-bilan");
 const labels = ["Intensité demandée", "Effort", "Réserve intense", "Cardio", "Jambes", "Bras", "Mental", "Digestion", "Thermique", "Centrale", "Périphérique", "Métabolique"];
@@ -12,7 +14,7 @@ function enhance(chart) {
   const endurance = JSON.parse(chart.dataset.endurance || "null");
   const longRun = endurance?.length > 0 && endurance.length === curves?.length;
   if (longRun) curves.forEach((row, i) => row.push(...endurance[i]));
-  const events = JSON.parse(chart.dataset.events);
+  const events = reportEvents(JSON.parse(chart.dataset.events));
   const byTime = chart.querySelector('[data-v="temps"]').ariaPressed === "true";
   const axis = byTime ? 1 : 0;
   const max = Math.max(series.at(-1)[axis], 1);
@@ -98,24 +100,27 @@ function enhance(chart) {
     show(i);
   };
   if (events.length) {
-    const list = document.createElement("select");
-    list.setAttribute("aria-label","Événements du parcours");
-    list.className = "db-events";
-    list.add(new Option("Explorer les événements ("+events.length+")",""));
+    const log = document.createElement("section");
+    log.className = "db-journal";
+    chart.after(log);
+    const fallback = root.querySelector(".so-events");
+    if (fallback) {
+      fallback.hidden = true;
+      fallback.closest("details").querySelector("summary").textContent = "Comparaison des traces";
+    }
     const jump = k => {
       const t = events[k].t_s;
       const i = series.findIndex(r=>r[1]>=t);
       show(i<0 ? series.length-1 : i);
-      list.value = k;
-      list.title = events[k].label;
+      slider.focus({ preventScroll: true });
+      chart.scrollIntoView({ block: "nearest" });
     };
     let last = -1;
     events.forEach((event,k) => {
       const i = series.findIndex(r=>r[1]>=event.t_s);
       const at = x(i<0 ? series.length-1 : i);
       const label = stamp(event.t_s) + " · " + event.label;
-      list.add(new Option(label,k));
-      // Keep every event in the list, including coincident stops.
+      // Keep every event in the journal, including coincident stops.
       if (at-last < 0.026) return;
       last = at;
       const button = document.createElement("button");
@@ -127,8 +132,13 @@ function enhance(chart) {
       button.onclick = () => jump(k);
       plot.append(button);
     });
-    list.onchange = () => { if (list.value) jump(+list.value); };
-    chart.append(list);
+    const journal = mountJournal(log, {
+      categories: ["me", "race", "weather"],
+      initial: "mini",
+      actionFor: () => ({ label: "Voir sur le profil" }),
+      activate: e => jump(e.index),
+    });
+    journal.update(soloJournal(events));
   }
   draw();
 }

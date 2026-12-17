@@ -15,7 +15,7 @@ import {
   equipment,
 } from "../crates/pyren3d-viewer/race-catalog.js";
 import { avatarId } from "../crates/pyren3d-viewer/race-avatar.js";
-import { moments } from "./commentary.mjs";
+import { raceJournal } from "./commentary.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
@@ -560,7 +560,8 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
     if (credential)
       check(phase === "waiting" || (phase === "live" && me.state.status === "running"), "Course terminée.");
     const rows = standings(room);
-    const feed = moments(room.players, room.cheers);
+    const { course, sectors, difficultyChanges } = raceProfile(room.route);
+    const { feed, personal: bibFeeds } = raceJournal(room.players, room.cheers, course);
     if (phase === "finished") {
       for (const row of rows) {
         const { state, plan } = room.players[row.bib - 1];
@@ -577,7 +578,6 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         };
       }
     }
-    const { sectors, difficultyChanges } = raceProfile(room.route);
     const shared = {
       version: version + Number(dirty),
       id: room.id,
@@ -604,7 +604,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           me: {
             plan: p.plan,
             phoneUntil: p.phone && !p.phone.pending && p.phone.until > now ? p.phone.until : undefined,
-            state: p.state && { ...p.state, trace: undefined },
+            state: p.state && { ...p.state, trace: undefined, feed: bibFeeds[i] },
             revision: before ? p.revision || 0 : p.commands.length,
           },
         },

@@ -11,9 +11,9 @@ du mode de jeu `mode`. Le sélecteur **Imprévus de course** le règle avant le 
 
 | Valeur | Comportement |
 | --- | --- |
-| `off` ou champ absent | Simulation historique, sans journal d’événements |
-| `realiste` | Journal actif et seuils de risque du mode réaliste |
-| `aventure` | Journal actif et seuils de risque du mode aventure |
+| `off` ou champ absent | Simulation sans épisodes météo ou digestifs |
+| `realiste` | Épisodes actifs et seuils de risque du mode réaliste |
+| `aventure` | Épisodes actifs et seuils de risque du mode aventure |
 
 Les deux modes actifs suivent la même météo et la même physiologie digestive.
 Seules les futures règles probabilistes pourront les distinguer. La réponse
@@ -37,6 +37,33 @@ const course = {
 Le serveur renvoie le mode actif dans `eventMode`. Il génère une graine une
 seule fois et la conserve dans le journal privé de la compétition. Une
 inscription ou un changement de stratégie ne peut pas la remplacer.
+
+## Journal en course
+
+Le journal reste disponible même avec les imprévus désactivés. Il se réduit
+à une entrée ou affiche les quatre dernières, avec priorité aux décisions
+en attente et aux alertes critiques. L’ouvrir permet de filtrer l’historique.
+En compétition, la consultation ne suspend jamais le chrono.
+
+- **Course** réunit les événements publics de `feed`, dont le départ,
+  les dépassements, les ravitaillements, les encouragements et les arrivées.
+  Les spectateurs voient uniquement ce fil.
+- **Moi** regroupe les événements publics qui me concernent, les actions
+  réalisées et les changements de classement de `me.state.feed`, ainsi que
+  mes épisodes de `me.state.raceEvents` quand les imprévus sont actifs.
+- **Rivaux** permet de suivre un dossard. Les positions sont échantillonnées
+  toutes les 15 secondes. Les écarts ne sont connus qu’après le passage des
+  deux coureurs au même point de contrôle. Un `gapS` positif indique un retard.
+- **Météo** regroupe les épisodes de précipitations du dossard.
+
+Après reconnexion, le client remplace sa liste par le journal du serveur.
+Les anciennes courses terminées peuvent manquer d’actions privées. Si les
+traces sont disponibles, le journal permet de revenir à un moment du rejeu.
+
+En solo, le journal se trouve au-dessus des mesures. Les raccourcis utilisent
+le contenu réel du sac et restent proposés pendant deux minutes simulées au
+maximum après une alerte. Le bilan permet de retrouver les événements conservés
+sur le profil de la sortie, au point de mesure disponible à partir de leur heure.
 
 ## Journal du dossard
 

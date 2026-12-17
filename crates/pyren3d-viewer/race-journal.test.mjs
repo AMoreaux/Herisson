@@ -1,0 +1,165 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  competitionJournal,
+  entryMarkup,
+  recentAlerts,
+  reportEvents,
+  shownEntries,
+  soloJournal,
+  soloShortcut,
+} from "./race-journal.js";
+
+const rows = [
+  { bib: 1, name: "Moi", me: true },
+  { bib: 2, name: "Mireia" },
+];
+const race = (feed = [], raceEvents = []) => ({
+  phase: "live",
+  rows,
+  feed: [{ kind: "pass", id: "pass", bib: 2, other: 1, at: 15 }],
+  me: { state: { status: "running", feed, raceEvents } },
+});
+const select = (list, filter) => shownEntries(list, "full", filter);
+
+test("rebuilds public and private history without duplicating events or leaking other bibs", () => {
+  const snapshot = race([
+    { kind: "drink", id: "pass", bib: 1, at: 16, ml: 150 },
+    { kind: "eat", id: "other", bib: 2, at: 17, name: "secret", carbsG: 20 },
+  ]);
+  snapshot.feed.push({ ...snapshot.feed[0] }, { kind: "unknown", at: 20, bib: 1 });
+  const list = competitionJournal(snapshot);
+  assert.deepEqual(list, competitionJournal(snapshot));
+  assert.deepEqual(
+    list.map((e) => e.text),
+    ["Tu as bu 150 ml", "Mireia te dépasse", "Départ de la course"],
+  );
+  assert.equal(select(list, "me").length, 2);
+  assert.equal(select(list, "race").length, 2);
+  assert.equal(select(list, "rivals")[0].follow, 2);
+  assert.equal(select(list, "rivals").length, 1);
+  const viewer = competitionJournal({ ...snapshot, me: undefined });
+  assert.equal(select(viewer, "me").length, 0);
+  assert.deepEqual(
+    viewer.map((e) => e.text),
+    ["Mireia dépasse Moi", "Départ de la course"],
+  );
+  assert.equal(competitionJournal({ rows, feed: [{ kind: "start", at: 0, bib: 0 }] }).length, 1);
+});
+
+test("interprets signed checkpoint gaps and ranks from the runner's perspective", () => {
+  const list = competitionJournal(
+    race([
+      { kind: "rank", bib: 1, rank: 3, at: 1 },
+      { kind: "rank", bib: 1, previousRank: 3, rank: 1, at: 30 },
+      { kind: "gap", bib: 1, other: 2, gapS: 8, checkpoint: "aid", at: 60 },
+      { kind: "gap", bib: 1, other: 2, gapS: -10, checkpoint: "summit", at: 100 },
+      { kind: "gap", bib: 1, other: 2, gapS: 0, checkpoint: "finish", at: 200 },
+    ]),
+  );
+  assert.deepEqual(
+    select(list, "rivals").map((e) => e.text),
+    [
+      "À égalité avec Mireia",
+      "10 s devant Mireia",
+      "8 s derrière Mireia",
+      "Tu gagnes 2 places",
+      "Mireia te dépasse",
+      "Tu es 3e",
+    ],
+  );
+  assert.equal(list[2].detail, "Au ravito");
+});
+
+test("renders real amounts and escapes runner-controlled text in the journal", () => {
+  const list = competitionJournal(
+    race([
+      { kind: "eat", bib: 1, at: 90, name: "<img onerror='x'>", carbsG: 27, m: 2300 },
+      { kind: "mix", bib: 1, at: 91, name: "Poudre", ml: 450 },
+      { kind: "equipment", bib: 1, at: 92, name: "Bâtons", on: false },
+    ]),
+  );
+  assert.equal(list[0].text, "Au sac · Bâtons");
+  assert.equal(list[1].detail, "450 ml");
+  const html = entryMarkup(list[2], { label: "<manger>" }, true);
+  assert.doesNotMatch(html, /<img|<manger>/);
+  assert.match(html, /0:01:30/);
+  assert.match(html, /2,3 km · 27 g de glucides/);
+});
+
+test("keeps decisions pinned only while actionable and shows the confirmed response", () => {
+  const rain = { kind: "precipitation", id: 2, start: { at: 21, m: 55 }, end: { at: 70, m: 250 } };
+  const episode = { kind: "digestion", id: 1, start: { at: 10, m: 12 }, digestion: { deadline: 130 } };
+  const snapshot = race([], [episode, rain]);
+  const list = competitionJournal(snapshot);
+  assert.deepEqual(
+    select(list, "weather").map((e) => e.at),
+    [70, 21],
+  );
+  assert.equal(shownEntries(list, "compact")[0].episode, 1);
+  assert.equal(shownEntries(list, "mini")[0].pending, true);
+  assert.ok(!competitionJournal({ ...snapshot, phase: "finished" }).some((e) => e.pending));
+  episode.digestion.decision = { at: 130, choice: "hold", automatic: true };
+  episode.digestion.skipped = 2;
+  const resolved = competitionJournal(snapshot);
+  assert.ok(!resolved.some((e) => e.pending));
+  assert.match(resolved[0].text, /automatique.*Suspendre.*2 prises ignorées/);
+  assert.equal(resolved[0].at, 130);
+});
+
+test("solo filters preserve chronology and compact mode keeps an unread critical event", () => {
+  const list = soloJournal(
+    ["depart", "orage", "boire", "pause", "reprise", "debut-pluie"].map((key, t_s) => ({
+      key,
+      t_s,
+      label: key,
+    })),
+  );
+  assert.deepEqual(
+    select(list, "race").map((e) => e.index),
+    [4, 3, 0],
+  );
+  assert.deepEqual(
+    select(list, "weather").map((e) => e.index),
+    [5, 1],
+  );
+  assert.deepEqual(
+    shownEntries(list, "compact").map((e) => e.index),
+    [1, 5, 4, 3],
+  );
+  list[4].read = true;
+  assert.equal(shownEntries(list, "mini")[0].index, 5);
+  assert.equal(shownEntries([], "compact").length, 0);
+});
+
+test("only proposes a recent, enabled shortcut for an unresolved alert", () => {
+  const item = { key: "deshydratation", at: 1 };
+  const state = { free: true, time: 100, hydrationLimit: 0.02, deficit: 0.025 };
+  const slots = { water: { enabled: true, label: "Boire 150 ml" } };
+  assert.equal(soloShortcut(item, state, slots).key, "water");
+  for (const patch of [{ paused: true }, { time: 122 }, { finished: true }, { free: false }, { deficit: 0 }])
+    assert.equal(soloShortcut(item, { ...state, ...patch }, slots), undefined);
+  assert.equal(soloShortcut(item, state, { water: { enabled: false } }), undefined);
+  assert.deepEqual(recentAlerts([{ key: "boire" }, item]), []);
+  assert.deepEqual(recentAlerts([item, item]), [item]);
+  assert.equal(
+    soloShortcut(
+      { key: "froid", at: 10 },
+      { ...state, comfort: "froid", quick: { layers: [{ index: 2, worn: false }] } },
+      { "layer-2": { enabled: true } },
+    ).key,
+    "layer-2",
+  );
+});
+
+test("report pairs manual markers one-to-one without losing simultaneous actions", () => {
+  const sip = { key: "boire", t_s: 10, label: "Boire · 0,15 L" };
+  const marker = { ...sip, key: "manuel", label: sip.label + " (manuel)" };
+  const list = reportEvents([sip, sip, marker, { ...marker, t_s: 11 }]);
+  assert.deepEqual(
+    list.map((e) => e.key),
+    ["boire", "boire", "manuel"],
+  );
+  assert.equal(list[0].label, sip.label);
+  assert.equal(list[1].label, marker.label);
+});

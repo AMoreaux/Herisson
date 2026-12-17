@@ -97,6 +97,7 @@ impl App {
                 .map(|p| json!({"html":pyren3d_terrain::physio::athlete_ui::card(p)}))
                 .ok_or("Fiche athlète indisponible."),
             "effort" => Ok(explain(run)),
+            "journal" => Ok(journal(run)),
             "now" => {
                 let water = run.rt.hydration.as_ref();
                 let carbs = run
@@ -280,6 +281,41 @@ pub(super) fn forecast_weather(s: &Sortie, start: u32) -> Vec<Value> {
         }
     }
     values
+}
+
+// Pulled only when the number of events changes, including in accelerated play.
+// Never use the current pack or current position to describe a past action.
+fn journal(run: &Sortie) -> Value {
+    use pyren3d_terrain::sortie::{
+        bilan::event_key,
+        sim::EventKind,
+        text::{alert_question, event_label},
+    };
+    Value::Array(
+        run.events
+            .iter()
+            .map(|event| {
+                let t = event.t_s;
+                let m = t
+                    .checked_sub(1)
+                    .and_then(|i| run.samples.get(i as usize))
+                    .map_or(0., |s| s.d);
+                let label = match &event.kind {
+                    EventKind::Start { .. } => "Départ de la course".into(),
+                    EventKind::Pause => "Course en pause".into(),
+                    EventKind::Resume => "Reprise de la course".into(),
+                    EventKind::Alert(kind) => alert_question(*kind).into(),
+                    EventKind::Drink { l, auto } => format!(
+                        "Tu as bu {:.0} ml{}",
+                        l * 1000.,
+                        if *auto { " (auto)" } else { "" }
+                    ),
+                    k => event_label(k).unwrap_or_default(),
+                };
+                json!({"t_s":t, "m":m, "key":event_key(&event.kind), "label":label})
+            })
+            .collect(),
+    )
 }
 
 /// Use the same indexes as the full inventory without computing a thermal
