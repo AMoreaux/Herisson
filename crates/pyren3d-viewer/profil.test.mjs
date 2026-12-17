@@ -2,7 +2,7 @@
 // No network: supabase-js is replaced by a fake client that records calls.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { profil, useClientForTests, resetForTests, TABLE } from "./profil.js";
+import { profil, legacySettings, useClientForTests, resetForTests, TABLE } from "./profil.js";
 
 function fakeClient(answer = { data: null, error: null, status: 200 }) {
   const calls = [];
@@ -155,4 +155,67 @@ test("only a confirmed row for the active account can restore consent", async ()
   }
   useClientForTests(fakeClient());
   assert.equal(JSON.parse(await profil.load(row.user_id)).data, null);
+});
+
+test("local settings are eligible only for a consented profile with uninitialized columns", () => {
+  const local = {
+    "pyrenees3d.avatar.v1.u1": { alias: "Lou", badge: "ours", appearance: { sex: "female", runner: "male" } },
+    "pyren3d.hr_zones.v1.u1": { custom: [80, 110, 125, 145, 180] },
+  };
+  const storage = { getItem: key => JSON.stringify(local[key]) };
+  const profile = { ...row, appearance: null, hr_zones: null };
+  assert.deepEqual(legacySettings(profile, storage), {
+    appearance: { sex: "female" }, hr_zones: { custom: [80, 110, 125, 145, 180] },
+  });
+  for (const other of [null, row, { ...profile, user_id: "another" }, { ...profile, consent_at: null },
+    { ...profile, appearance: { sex: null }, hr_zones: "reserve" }]) {
+    assert.deepEqual(legacySettings(other, storage), {});
+  }
+  for (const custom of [[90, 90, 100, 110, 120], [90, 100, 115, 145, 187], [90, 110], [80, 100.5, 120, 140, 160]]) {
+    local["pyren3d.hr_zones.v1.u1"] = { custom };
+    assert.deepEqual(legacySettings(profile, storage), { appearance: { sex: "female" } });
+  }
+  local["pyren3d.hr_zones.v1.u1"] = "max";
+  assert.deepEqual(legacySettings({ ...profile, appearance: { sex: "male" } }, storage), { hr_zones: "max" });
+});
+
+test("migration only patches the version read and honors a concurrent reset or revocation", async (t) => {
+  resetForTests();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true, value: { getItem: key => key === "pyren3d.hr_zones.v1.u1" ? '"max"' : null },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  });
+  for (const next of [null, { ...row, hr_zones: "reserve" }]) {
+    const calls = [];
+    const replies = [{ ...row, hr_zones: null }, null, next];
+    const query = {
+      from: () => query, select: () => query,
+      eq: (...args) => { calls.push(args); return query; },
+      update: fields => { calls.push(fields); return query; },
+      maybeSingle: async () => ({ data: replies.shift() }),
+    };
+    useClientForTests(query);
+    const result = JSON.parse(await profil.load(row.user_id));
+    assert.deepEqual(result.data, next);
+    assert.deepEqual(calls, [
+      ["user_id", "u1"], { hr_zones: "max" }, ["user_id", "u1"],
+      ["updated_at", row.updated_at], ["user_id", "u1"],
+    ]);
+  }
+});
+
+test("health settings require confirmation of the values that were sent", async () => {
+  resetForTests();
+  const update = { ...row, appearance: { sex: null }, hr_zones: { custom: [85, 100, 125, 150, 178] } };
+  for (const data of [row, { ...update, appearance: null }, { ...update, hr_zones: "reserve" }]) {
+    useClientForTests(fakeClient({ data, error: null }));
+    const result = JSON.parse(await profil.save(JSON.stringify(update)));
+    assert.equal(result.code, "unconfirmed_save");
+  }
+  useClientForTests(fakeClient({ data: update, error: null }));
+  assert.equal(JSON.parse(await profil.save(JSON.stringify(update))).ok, true);
 });

@@ -72,7 +72,7 @@ struct State {
     scope: u32,
     uid: Option<String>,
     server_state: Server,
-    partial_sync: bool,
+    partial_sync: Option<String>,
     local: Option<Profile>,
     server: Option<(Profile, f64)>,
     open: bool,
@@ -109,7 +109,7 @@ impl Default for State {
             scope: 0,
             uid: None,
             server_state: Server::Unknown,
-            partial_sync: false,
+            partial_sync: None,
             local: None,
             server: None,
             open: false,
@@ -332,7 +332,7 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
             s.updated_at.clear();
             s.server = None;
             s.server_state = Server::Unknown;
-            s.partial_sync = false;
+            s.partial_sync = None;
             s.consent_checked = false;
             s.confirm_revoke = false;
             s.migration = false;
@@ -377,7 +377,7 @@ fn skills_key(uid: &str) -> String {
     format!("pyren3d.aptitudes.v1.{uid}")
 }
 
-// Scoped to the account on this device. Guests use the normal local profile.
+// Legacy key. The server takes precedence, including an explicit reset.
 fn zones_key(uid: &str) -> String {
     format!("pyren3d.hr_zones.v1.{uid}")
 }
@@ -405,13 +405,19 @@ async fn load_server(uid: String, scope: u32) {
             // of this device's copy (written when the account could not
             // take it) completes the account's profile.
             let no_sweat_columns = !value.is_null() && value.get("sweat_rate_l_h").is_none();
+            let mut zones_local = false;
             let row = row.map(|(mut p, at)| {
                 if let Some(mode) = storage()
                     .and_then(|store| store.get_item(&zones_key(&uid)).ok().flatten())
                     .and_then(|text| serde_json::from_str::<HrZones>(&text).ok())
-                    .filter(|mode| mode.valid_for(p.hr_max))
+                    .filter(|mode| value["hr_zones"].is_null() && mode.valid_for(p.hr_max))
                 {
                     p.hr_zones = mode;
+                    zones_local = true;
+                } else if !value["hr_zones"].is_null() {
+                    if let Some(store) = storage() {
+                        let _ = store.remove_item(&zones_key(&uid));
+                    }
                 }
                 if value
                     .get("aptitudes")
@@ -448,11 +454,12 @@ async fn load_server(uid: String, scope: u32) {
                     }
                 }
                 s.updated_at = value["updated_at"].as_str().unwrap_or_default().into();
-                s.partial_sync = row.is_some()
-                    && (no_sweat_columns
-                        || value.get("aptitudes").is_none()
-                        || (value.get("appearance").is_none()
-                            && s.avatar.appearance != Default::default()));
+                s.partial_sync = local_settings(
+                    value["appearance"].is_null() && s.avatar.appearance.sex.is_some(),
+                    zones_local,
+                    row.is_some() && value.get("aptitudes").is_none(),
+                    no_sweat_columns,
+                );
                 s.server = row;
                 s.server_state = Server::Loaded;
                 s.version += 1;
@@ -649,15 +656,28 @@ fn apply_tab() {
     }
 }
 
-fn sync_status(s: &State) -> &'static str {
+fn local_settings(sex: bool, zones: bool, skills: bool, sweat: bool) -> Option<String> {
+    let labels = [
+        (sex, "sexe"),
+        (zones, "zones cardiaques"),
+        (skills, "aptitudes"),
+        (sweat, "sudation"),
+    ]
+    .into_iter()
+    .filter_map(|(local, name)| local.then_some(name))
+    .collect::<Vec<_>>();
+    (!labels.is_empty()).then(|| format!("Sur cet appareil uniquement · {}", labels.join(", ")))
+}
+
+fn sync_status(s: &State) -> &str {
     if s.saving {
         "Enregistrement…"
     } else if s.server.is_none() || s.server_state != Server::Loaded {
         ""
     } else if profile_changed(s) || s.avatar != s.editing_avatar {
         "Modifications non enregistrées"
-    } else if s.partial_sync {
-        "Synchronisation partielle · certains réglages restent sur cet appareil"
+    } else if let Some(message) = &s.partial_sync {
+        message
     } else if s.dev {
         "Compte de démonstration · sauvegarde temporaire"
     } else {
@@ -667,7 +687,7 @@ fn sync_status(s: &State) -> &'static str {
 
 fn refresh_storage() {
     if let Some(status) = element("pf-sync") {
-        status.set_text_content(Some(st(|s| sync_status(s))));
+        st(|s| status.set_text_content(Some(sync_status(s))));
     }
     if inline() {
         return;
@@ -929,7 +949,16 @@ fn save_fields(avatar: Avatar, automatic: bool) {
             if let Some(provider) = source {
                 row.source = provider.into();
             }
-            let (sync, expected, scope) = st(|s| {
+            let (sync, expected, scope, zones_only) = st(|s| {
+                // Editing zone boundaries must not relabel an imported profile as manual.
+                let zones_only = source.is_none()
+                    && s.link_choices.is_empty()
+                    && !s.updated_at.is_empty()
+                    && s.server.as_ref().is_some_and(|(previous, _)| {
+                        let mut updated = previous.clone();
+                        updated.hr_zones = profile.hr_zones;
+                        previous.hr_zones != profile.hr_zones && updated == profile
+                    });
                 let mut sync = s.saved_links.clone();
                 if let Some((profile, _)) = &s.server {
                     let before = Draft::from_profile(profile);
@@ -945,16 +974,20 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                     sync.insert(provider, selection);
                 }
                 // Never recreate a profile whose consent was revoked elsewhere.
-                (sync, s.updated_at.clone(), s.scope)
+                (sync, s.updated_at.clone(), s.scope, zones_only)
             });
             wasm_bindgen_futures::spawn_local(async move {
                 // Older account tables may lack either extension. Drop each
                 // unsupported group at most once, never retry unrelated failures.
                 use pyren3d_terrain::physio::{profile::SWEAT_COLUMNS, sac::missing_column};
-                // Only patch appearance on an existing, versioned row. Avoid
-                // rewriting measurements, source or import links for a visual edit.
-                let mut payload = if avatar_only {
-                    serde_json::json!({"user_id": uid, "consent_at": row.to_json(true)["consent_at"]})
+                // Only patch these settings on an existing, versioned row.
+                let mut payload = if avatar_only || zones_only {
+                    let mut patch =
+                        serde_json::json!({"user_id": uid, "consent_at": row.consent_at});
+                    if zones_only {
+                        patch["hr_zones"] = serde_json::json!(profile.hr_zones);
+                    }
+                    patch
                 } else {
                     let mut full = row.to_json(true);
                     for (provider, selection) in &sync {
@@ -962,7 +995,9 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                     }
                     full
                 };
-                if appearance_changed || (consent && avatar.appearance != Default::default()) {
+                if appearance_changed
+                    || (!avatar_only && !zones_only && avatar.appearance.sex.is_some())
+                {
                     payload["appearance"] = serde_json::json!(avatar.appearance);
                 }
 
@@ -980,7 +1015,7 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                         if avatar_only {
                             remember_avatar(avatar);
                             st(|s| {
-                                s.partial_sync = true;
+                                s.partial_sync = local_settings(true, false, false, false);
                                 s.saving = false;
                             });
                             close();
@@ -1005,6 +1040,12 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                         remember_avatar(avatar);
                         st(|s| {
                             s.updated_at = saved["updated_at"].as_str().unwrap_or_default().into();
+                            s.partial_sync = local_settings(
+                                false,
+                                saved["hr_zones"].is_null() && profile.hr_zones != HrZones::Reserve,
+                                saved.get("aptitudes").is_none(),
+                                saved.get("sweat_rate_l_h").is_none(),
+                            );
                             s.saving = false;
                         });
                         close();
@@ -1012,19 +1053,9 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                     }
                 }
                 let mut cached = false;
-                let mut zones_saved = profile.hr_zones == HrZones::Reserve;
                 if reply.is_ok() {
                     if let Some(store) = storage() {
-                        zones_saved = if profile.hr_zones == HrZones::Reserve {
-                            store.remove_item(&zones_key(&uid)).is_ok()
-                        } else {
-                            store
-                                .set_item(
-                                    &zones_key(&uid),
-                                    &serde_json::json!(profile.hr_zones).to_string(),
-                                )
-                                .is_ok()
-                        };
+                        let _ = store.remove_item(&zones_key(&uid));
                         let key = skills_key(&uid);
                         if skills_local {
                             cached = store
@@ -1044,11 +1075,14 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                         st(|s| {
                             s.updated_at = saved["updated_at"].as_str().unwrap_or_default().into();
                             s.saved_links = sync;
-                            s.partial_sync = appearance_local
-                                || skills_local
-                                || sweat_kept_local
-                                || (saved.get("appearance").is_none()
-                                    && s.avatar.appearance != Default::default());
+                            s.partial_sync = local_settings(
+                                appearance_local
+                                    || (saved["appearance"].is_null()
+                                        && s.avatar.appearance.sex.is_some()),
+                                false,
+                                skills_local || saved.get("aptitudes").is_none(),
+                                sweat_kept_local || saved.get("sweat_rate_l_h").is_none(),
+                            );
                             s.server = Some((profile, consent_at_ms));
                             s.server_state = Server::Loaded;
                             s.version += 1;
@@ -1061,7 +1095,6 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                             "Profil coureur",
                             if automatic && source == Some("strava") {"actualisé depuis Strava"} else if automatic {"actualisé depuis COROS"} else {"enregistré dans votre compte"},
                             match (skills_local,cached,sweat_kept_local) {
-                                _ if !zones_saved => Some("Zones de FC non enregistrées. Stockage local indisponible."),
                                 (true,false,_)=>Some("Aptitudes non enregistrées. Stockage local indisponible."),
                                 (true,true,true)=>Some("Aptitudes et sudation enregistrées uniquement sur cet appareil."),
                                 (true,true,false)=>Some("Aptitudes enregistrées uniquement sur cet appareil."),
@@ -1118,7 +1151,7 @@ fn revoke() {
                     s.link_choices.clear();
                     s.updated_at.clear();
                     s.server = None;
-                    s.partial_sync = false;
+                    s.partial_sync = None;
                     s.consent_checked = false;
                     s.saving = false;
                     s.confirm_revoke = false;

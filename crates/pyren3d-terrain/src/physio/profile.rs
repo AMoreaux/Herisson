@@ -816,6 +816,9 @@ pub const SWEAT_COLUMNS: [&str; 3] = ["sweat_rate_l_h", "sweat_ref_temp_c", "swe
 /// consent (`consent_at`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProfilPhysioRow {
+    // NULL on accounts created before sync. An explicit reset is "reserve".
+    #[serde(default)]
+    pub hr_zones: Option<HrZones>,
     #[serde(default)]
     pub aptitudes: super::aptitudes::Aptitudes,
     #[serde(default)]
@@ -863,6 +866,7 @@ pub fn iso_utc(ms: f64) -> String {
 impl ProfilPhysioRow {
     pub fn new(user_id: &str, p: &Profile, consent_at_ms: f64) -> Self {
         Self {
+            hr_zones: Some(p.hr_zones),
             aptitudes: p.aptitudes,
             efficiency: p.efficiency.checked(),
             user_id: user_id.to_string(),
@@ -906,7 +910,7 @@ impl ProfilPhysioRow {
         let row: ProfilPhysioRow = serde_json::from_value(value.clone()).ok()?;
         let consent = crate::account::parse_timestamp_ms(&row.consent_at)?;
         let profile = Profile {
-            hr_zones: HrZones::default(),
+            hr_zones: row.hr_zones.unwrap_or_default(),
             aptitudes: row.aptitudes,
             efficiency: row.efficiency.checked(),
             mass_kg: row.mass_kg,
@@ -1369,6 +1373,40 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn account_zones_round_trip_and_reject_invalid_limits() {
+        let mut p = draft().validate(true).unwrap();
+        for mode in [
+            HrZones::Reserve,
+            HrZones::Max,
+            HrZones::Custom([90, 110, 125, 150, 186]),
+        ] {
+            p.hr_zones = mode;
+            let value = ProfilPhysioRow::new("runner", &p, 1_796_479_380_000.0).to_json(true);
+            assert_eq!(value["hr_zones"], serde_json::json!(mode));
+            assert_eq!(ProfilPhysioRow::from_json(&value).unwrap().0.hr_zones, mode);
+        }
+        let mut v = ProfilPhysioRow::new("runner", &p, 1_796_479_380_000.0).to_json(true);
+        for bad in [
+            [29, 90, 130, 140, 180],
+            [85, 110, 110, 150, 180],
+            [85, 110, 130, 150, 187],
+        ] {
+            v["hr_zones"] = serde_json::json!({"custom": bad});
+            assert!(ProfilPhysioRow::from_json(&v).is_none());
+        }
+        v["hr_zones"] = serde_json::Value::Null;
+        assert_eq!(
+            ProfilPhysioRow::from_json(&v).unwrap().0.hr_zones,
+            HrZones::Reserve
+        );
+        v.as_object_mut().unwrap().remove("hr_zones");
+        assert_eq!(
+            ProfilPhysioRow::from_json(&v).unwrap().0.hr_zones,
+            HrZones::Reserve
+        );
+    }
+
+    #[test]
     fn row_matches_the_migration_columns() {
         let prof = draft().validate(true).unwrap();
         let row = ProfilPhysioRow::new("u1", &prof, 1_796_479_380_000.0);
@@ -1378,7 +1416,8 @@ pub(crate) mod tests {
             include_str!("../../../../supabase/migrations/20261205110000_profil_physio.sql"),
             include_str!("../../../../supabase/migrations/20261211200000_hydratation.sql"),
             include_str!("../../../../supabase/migrations/20261215190000_aptitudes_trail.sql"),
-            include_str!("../../../../supabase/migrations/20261216200000_efficiency.sql")
+            include_str!("../../../../supabase/migrations/20261216200000_efficiency.sql"),
+            include_str!("../../../../supabase/migrations/20261217150000_heart_rate_zones.sql")
         );
         for key in value.as_object().unwrap().keys() {
             assert!(
