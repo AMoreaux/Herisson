@@ -3,7 +3,8 @@ name = "pyren3d-terrain"
 description = "Heightmap quadtree, local projection, and terrain meshes for Pyrénées 3D"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]

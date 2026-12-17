@@ -8,6 +8,15 @@ On desktop, choose **Parcours** then **Tous les itinéraires** to [prepare a tra
 
 For private multiplayer races on the Aneto loop, see [Compétitions entre amis](docs/competition-aneto.md). The race server runs alongside the local viewer and uses the native Rust simulation.
 
+## License
+
+Copyright © 2026 Antoine Moreaux. All rights reserved.
+
+Pyrénées 3D is proprietary. Reusing the code, in whole or in part, requires
+prior written permission from Antoine Moreaux, including for non-commercial
+projects. See [LICENSE](LICENSE) for the full terms and exceptions, and
+[asset credits](crates/pyren3d-viewer/assets/CREDITS.md) for third-party licenses.
+
 ## Illustré
 
 Illustré is the default on first visit. Press **Shift + M** to compare Illustré and Photo from the same viewpoint. The viewer remembers your choice. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
