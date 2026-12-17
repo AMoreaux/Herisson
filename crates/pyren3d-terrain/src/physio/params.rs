@@ -68,6 +68,9 @@ pub struct Presets {
 pub struct Glycogen {
     pub presets_g: Presets,
     pub carb_energy_kj_per_g: f64,
+    pub fat_energy_kj_per_g: f64,
+    pub fat_power_fraction: f64,
+    pub glycogen_release_s: f64,
     pub crossover: Crossover,
     /// Below this share of G₀ the intensity cap starts to fall.
     pub low_reserve_from: f64,

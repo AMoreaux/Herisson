@@ -127,6 +127,7 @@ fn replay(
     plan: Option<&Plan>,
 ) -> serde_json::Value {
     let mut r = runner(vo2);
+    let mut total_kj = 0.;
     if let Some(plan) = plan {
         r.profile.as_mut().unwrap().aptitudes.endurance = plan.endurance;
     }
@@ -221,13 +222,14 @@ fn replay(
             x += moved_m;
             pause = (pause - dt).max(0.);
             ground.advance(&p.evolution, time, dt, wx.t_c, wx.precip_mm_h);
-            r.step(StepInput {
+            let step = r.step(StepInput {
                 at,
                 boost: false,
                 dt,
                 moved_m,
                 pos: [start as f64 / 100. + x, 0., altitude],
             });
+            total_kj += step.readout.power_w * dt / 1000.;
             r.control = control;
             t += dt;
             lo = lo.min(wx.t_c);
@@ -257,8 +259,21 @@ fn replay(
         }
     }
     assert_eq!(times.len(), course.stops.len());
+    let state = r.state;
+    let g = &r.engine.params.glycogen;
+    let accounted =
+        state.fat_used_g * g.fat_energy_kj_per_g + state.carbs_used_g * g.carb_energy_kj_per_g;
+    let stores = r.engine.athlete.glycogen0_g - state.glycogen_g;
+    assert!((accounted - total_kj).abs() < 1e-5);
+    assert!((state.carbs_used_g - stores - state.dietary.oxidized_g).abs() < 1e-6);
+    assert!(state.dietary.oxidized_g <= r.fuel.absorbed_g + 1e-6);
     if plan.is_some() {
-        return json!({"times":times,"breaks":breaks});
+        return json!({
+            "times": times, "breaks": breaks, "energy_kj": total_kj,
+            "fat_g": state.fat_used_g, "carbs_g": state.carbs_used_g,
+            "demand_g": state.carb_demand_g, "dietary_g": state.dietary.oxidized_g,
+            "stores_g": stores,
+        });
     }
     if kit.is_some() {
         return json!({"times":times});

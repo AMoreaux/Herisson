@@ -97,6 +97,7 @@ class BenchmarkTests(unittest.TestCase):
         cohorts = read("malaga.json")
         self.assertEqual([cohorts[k]["people"] for k in ("dev", "test")], [422, 238])
         result = {k: v[2] for k, v in physiology.PROTOCOLS.items()}
+        result["substrates"] = [2.16, 0.58]
         result["hr"] = [b["hr"] for key in ("dev", "test") for b in cohorts[key]["bands"]]
         self.assertFalse(physiology.evaluate(result, cohorts)[1])
         for key in result:

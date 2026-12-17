@@ -30,6 +30,9 @@
   "glycogen": {
     "presets_g": { "low": 293.0, "normal": 540.0, "high": 639.0 },
     "carb_energy_kj_per_g": 17.0,
+    "fat_energy_kj_per_g": 40.8,
+    "fat_power_fraction": 0.41,
+    "glycogen_release_s": 900.0,
     "crossover": {
       "anchors_vo2max": [0.0, 0.25, 0.65, 0.85, 1.0],
       "f_cho": [0.25, 0.25, 0.6, 0.8, 0.95]
@@ -269,6 +272,9 @@
     "threshold_bounds_fcr": "Hypothèse designer : un seuil saisi remplace la borne Z3 / Z4 (80 % FCR) ; il est borné entre 71 % et 89 % de FCR pour garder cinq zones non vides.",
     "reference_zone": "Hypothèse designer : intensité de référence = milieu de la zone 2 (temps estimés, Réaliste US-25).",
     "technicity": "Hypothèse designer : aucune formule publiée ne convertit sac_scale. T1–T2 × 1,00, T3 × 1,10, T4 × 1,25, T5–T6 × 1,40 ; malus de surface gravel +0,03, rock +0,05, scree +0,10, snow +0,15, glacier +0,20. Non coté et hors sentier : × 1,00.",
+    "fat_power_fraction": "Hypothèse de simulation. Plafond lipidique prolongé de 41 % de la puissance aérobie maximale au niveau de la mer, soit 0,81 g/min pour 70 kg et VO₂max 55. Voir Rauch et al. 2022 et Volek et al. 2016.",
+    "fat_energy_kj_per_g": "Équivalent énergétique arrondi de 9,75 kcal/g de lipides oxydés.",
+    "glycogen_release_s": "Hypothèse de simulation. Quand le stock est faible, le débit mobilisable est limité au stock restant divisé par 900 s.",
     "glycogen_presets": "Préréglages dérivés d'Areta et Hopkins 2018 (pas une constante universelle) : Bas 293 g, Normal 540 g, Élevé 639 g.",
     "carb_energy_kj_per_g": "Publiée : FAO 2003, 17 kJ/g.",
     "crossover": "Hypothèse designer, à confirmer : part des glucides f_CHO interpolée linéairement selon %VO2max (concept du crossover, Brooks et Mercier 1994 ; Romijn et al. 1993). Les ancres numériques ne sont pas extraites des articles.",

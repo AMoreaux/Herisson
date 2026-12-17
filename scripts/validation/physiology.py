@@ -55,6 +55,13 @@ def evaluate(result, cohorts):
         check(*protocol, result[key])
     if result["glucose"][0] <= result["glucose"][1]:
         failures.append("Ordre des prises de glucose")
+    # Rauch et al. (2022), first two hours. Absolute group means, g/min.
+    carbs, fat = result["substrates"]
+    lines.extend(["", "Oxydation sur tapis à 60 % de VO₂max, deux premières heures (28 coureurs)."])
+    for label, measured, value in (("Glucides", 2.16, carbs), ("Lipides", 0.58, fat)):
+        if not math.isfinite(value) or abs(value / measured - 1) > 0.20:
+            failures.append(label)
+        lines.append(f"* {label} observés {measured:.2f} g/min, simulés {value:.2f} g/min.")
     return "\n".join(lines), failures
 
 

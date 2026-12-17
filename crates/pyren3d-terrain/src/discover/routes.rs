@@ -994,13 +994,16 @@ mod tests {
             dest(&g, 0, PlaceKind::Peak, "Pic D", 0.0, 1_000.0),
             dest(&g, 1, PlaceKind::Lake, "Lac E", 600.0, 500.0),
         ];
-        // A tiny stock so the 19 min loop needs refuelling near its end
-        // (≈ 33 g used at Z2); food helps only after the 15 min delay.
+        // Repeat the short loop to cross the refuelling threshold after
+        // the absorption delay, before the lipid ceiling takes over.
         let engine = Engine::new(Athlete {
-            glycogen0_g: 42.0,
+            glycogen0_g: 126.0,
             ..athlete()
         });
         let mut routes = generate(&g, a, &dests, &Limits::default());
+        for route in &mut routes {
+            route.legs = route.legs.repeat(3);
+        }
         estimate_all(&g, &mut routes, Some(&engine));
         assert!(routes.iter().any(|r| r.time.refuel_needed));
         let plain = routes.clone();

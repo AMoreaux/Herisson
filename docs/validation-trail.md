@@ -735,3 +735,5 @@ utilisé pour des versions antérieures du moteur. À la Hardrock, la largeur
 simulée reste de 8,67 % contre 14,72 % observés. On ne peut pas attribuer
 toute la dispersion réelle à la résistance à la fatigue, ni en déduire
 qu’un chrono personnel progressera dans les mêmes proportions.
+
+Le [bilan glucidique et lipidique](metabolisme-ultra.md) détaille les équations, le contrôle sur tapis et la comparaison avant et après sur cinq éditions.
