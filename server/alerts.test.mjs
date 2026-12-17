@@ -123,6 +123,17 @@ test("the pending decision takes priority, stays discreet and expires", () => {
   assert.equal(alertsDue(r, "key")[0][0], "aid");
 });
 
+test("an open manual incident can notify without a fallback deadline", () => {
+  const r = race();
+  const event = { id: 8, weather: {} };
+  r.me.state.raceEvents = [event];
+  const [key, , ttl] = alertsDue(r, "key")[0];
+  assert.equal(key, "decision8");
+  assert.equal(ttl, 120);
+  event.end = { at: 3599 };
+  assert.ok(!alertsDue(r, "key").some(([name]) => name === key));
+});
+
 test("a cached frame cannot send an expired prompt and push TTL respects the remaining time", async (t) => {
   const r = race();
   r.now = r.start + 3600000;

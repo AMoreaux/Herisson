@@ -50,17 +50,19 @@ test("every competition article has an illustration in the shipped sprite", () =
   for (const id of new Set(["empty", ...icons])) assert.ok(svg.includes('<symbol id="' + id + '"'), id);
 });
 
-test("the lighting pack saves a mode and matching spare without double counting a generic lamp", () => {
+test("the pack counts lighting equipment without setting the beam or automatic replacement", () => {
   const kit = [{ id: "frontale-compacte", qty: 1 }, { id: "piles-aaa", qty: 2 }];
   const bag = buildPlan(new Map([["kit", JSON.stringify(kit)], ["lampMode", "0"], ["autoSwap", "on"]]));
-  assert.equal(bag.lampMode, 0);
-  assert.equal(bag.autoSwap, true);
+  assert.equal(bag.lampMode, undefined);
+  assert.equal(bag.autoSwap, undefined);
   assert.equal(bag.lamp, true);
   assert.equal(suppliesOf(bag).grams, 162);
   const { count, html } = packInventory(bag);
   assert.equal(count, 3);
   assert.match(html, /race-pack.svg#battery/);
   assert.doesNotMatch(html, /data-item="lamp"/);
-  assert.match(packMarkup(bag, courses.aneto, {}, true), /Éclairage/);
+  const markup = packMarkup(bag, courses.aneto, true);
+  assert.match(markup, /data-category="eclairage"/);
+  assert.doesNotMatch(markup, /data-terrain|data-light-plan|lampMode|autoSwap/);
   assert.doesNotMatch(packMarkup({ kit: [] }, courses.aneto), /data-category="eclairage"/);
 });

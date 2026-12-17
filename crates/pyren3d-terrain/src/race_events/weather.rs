@@ -2,8 +2,6 @@
 use super::{Config, Engine, Kind, Point};
 use serde::{Deserialize, Serialize};
 
-const RESPONSE_SECONDS: u32 = 120;
-
 impl Config {
     /// Shift the archived weather itself, including the terrain briefing.
     /// The storm draw uses the race seed only, never the bib or wall clock.
@@ -40,8 +38,8 @@ pub(super) struct Decision {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WeatherDetail {
-    deadline: u32,
-    fallback: WeatherChoice,
+    #[serde(flatten)]
+    response: super::Response<WeatherChoice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     peak_gust_kmh: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -95,8 +93,7 @@ impl Engine {
                 .rev()
                 .find(|e| e.kind == kind && e.end.is_none())?;
             let detail = episode.weather.get_or_insert(WeatherDetail {
-                deadline: now.at + RESPONSE_SECONDS,
-                fallback,
+                response: super::Response::new(now, fallback, self.manual_decisions),
                 peak_gust_kmh: None,
                 decision: None,
             });
@@ -104,9 +101,10 @@ impl Engine {
                 let peak = detail.peak_gust_kmh.get_or_insert(0);
                 *peak = (*peak).max(gust_kmh.round() as u32);
             }
-            if detail.decision.is_some() || now.at < detail.deadline {
+            if detail.decision.is_some() {
                 return None;
             }
+            let fallback = detail.response.due(now.at)?;
             detail.decision = Some(Decision {
                 at: now.at,
                 choice: fallback,
@@ -133,7 +131,7 @@ impl Engine {
         let detail = event
             .weather
             .as_mut()
-            .filter(|d| d.decision.is_none() && at < d.deadline)
+            .filter(|d| d.decision.is_none() && d.response.due(at).is_none())
             .ok_or("Décision météo expirée ou déjà prise.")?;
         use WeatherChoice::*;
         if !matches!(

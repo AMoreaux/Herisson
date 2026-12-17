@@ -117,6 +117,7 @@ export const courses = {
 };
 // Each effort starts a contiguous sector. The finish is implicit.
 export const MAX_SECTORS = 30;
+export const MAX_ACTIONS = 64;
 export function validEfforts(efforts, course) {
   return (
     Array.isArray(efforts) &&
@@ -190,7 +191,11 @@ export const equipment = {
   gloves: { label: "Gants", g: 50, on: "Mettre les gants", off: "Retirer les gants" },
   lamp: { label: "Frontale", g: 90, on: "Allumer la frontale", off: "Éteindre la frontale" },
 };
+// An explicit beam marker also switches on the lamp. The old lampOn
+// marker still means "use the current mode" for existing race replays.
+export const beamActions = ["lampEcoOn", "lampStandardOn", "lampPowerOn"];
 export const actions = {
+  ...Object.fromEntries(beamActions.map((kind, i) => [kind, "Frontale · " + lampModes[i]])),
   drink: "Boire une gorgée",
   ...Object.fromEntries(Object.entries(foods).map(([k, f]) => [k, f.title])),
   ...Object.fromEntries(
@@ -200,7 +205,7 @@ export const actions = {
     ]),
   ),
 };
-export const gearKey = (kind) => kind.replace(/(On|Off)$/, "");
+export const gearKey = (kind) => beamActions.includes(kind) ? "lamp" : kind.replace(/(On|Off)$/, "");
 export const packed = (bag, kind) =>
   foods[kind] ? quantity(bag, foods[kind]) > 0 : !!bag[kind === "drink" ? "flasks" : gearKey(kind)];
 export function suppliesOf(bag) {
@@ -235,7 +240,7 @@ export function inventory(events, bag, course, initialWater) {
     last = -1;
   const seen = new Set();
   function check() {
-    if (!Array.isArray(events) || events.length > 64) return "Prévois au maximum 64 actions.";
+    if (!Array.isArray(events) || events.length > MAX_ACTIONS) return `Prévois au maximum ${MAX_ACTIONS} actions.`;
     for (const event of events) {
       const { m, kind } = event ?? {};
       if (
@@ -253,6 +258,8 @@ export function inventory(events, bag, course, initialWater) {
       if (seen.has(item)) return "Une seule consigne par équipement ou aliment au même endroit.";
       seen.add(item);
       last = m;
+      if (beamActions.includes(kind) && !lampIn(bag.kit ?? []))
+        return "Mode indisponible avec cette frontale.";
       if (equipment[item] && !bag[item])
         return "Ajoute l’article au sac ou retire la consigne « " + actions[kind] + " ».";
       if (foods[kind] && (counts[kind] = (counts[kind] ?? 0) + 1) > quantity(bag, foods[kind]))

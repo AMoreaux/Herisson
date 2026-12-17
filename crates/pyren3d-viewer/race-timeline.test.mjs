@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { courses, kitFields, scheduleIssue, inventory, packed, suppliesOf } from "./race-catalog.js";
-import { actionsAt, makeTimeline, drawSector, sectorInfo, markerPositions } from "./race-timeline.js";
+import { actionsAt, availableEvents, makeTimeline, drawSector, sectorInfo, markerPositions } from "./race-timeline.js";
 import { nextInstruction } from "./race-live.js";
 
 const route = courses.aneto;
@@ -211,4 +211,28 @@ test("actions and the aid station share one accessible row even at the event lim
       assert.ok(positions.every((x, i) => !i || x - positions[i - 1] >= spacing));
     }
   }
+});
+
+test("a lighter bag or a skipped refill never blocks a plan or erases draft markers", () => {
+  const events = [
+    { m: 0, kind: "polesOn" },
+    ...[1, 2, 3, 4, route.aid].map(m => ({ m, kind: "drink" })),
+    { m: 5000, kind: "eat" },
+  ];
+  assert.deepEqual(availableEvents(events, kitFields([]), route), []);
+  const reduced = { ...kit, refill: false, poles: false };
+  assert.deepEqual(availableEvents(events, reduced, route), [...events.slice(1, 5), events.at(-1)]);
+  assert.equal(availableEvents(events, kit, route).length, 7);
+});
+
+test("frontale modes are distance actions and remain editable between on and off markers", () => {
+  const bag = kitFields([{ id: "frontale-compacte", qty: 1 }]);
+  const options = events => actionsAt(events, 100, bag, route).map(e => e.kind);
+  assert.deepEqual(options([]), ["lampEcoOn", "lampStandardOn", "lampPowerOn"]);
+  const eco = [{ m: 0, kind: "lampEcoOn" }];
+  assert.deepEqual(options(eco), ["lampStandardOn", "lampPowerOn", "lampOff"]);
+  assert.ok(scheduleIssue([...eco, { m: 0, kind: "lampPowerOn" }], bag, route));
+  assert.ok(scheduleIssue(eco, { lamp: true }, route));
+  const timeline = { route: "aneto", efforts: [{ m: 0, pace: 60 }], events: [{ m: 0, kind: "lampOn" }] };
+  assert.deepEqual(makeTimeline(parts, { ...bag, light: { mode: 0 }, timeline }, route).events, eco);
 });

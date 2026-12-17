@@ -27,21 +27,6 @@ function injuryChoices(options = legacyInjury, kind) {
   };
 }
 
-export function injuryPolicyMarkup(policy = "slow", rules, blisterPolicy = policy) {
-  function select(title, name, selected, options) {
-    return `<label>${title}<select name="${name}">${Object.entries(injuryChoices(options))
-      .map(([key, [label]]) => `<option value="${key}" ${key === selected ? "selected" : ""}>${label}</option>`)
-      .join("")}</select></label>`;
-  }
-  const fields = rules
-    ? select("En cas de chute légère", "injuryPolicy", policy, rules.fall)
-      + select("En cas d’ampoule", "blisterPolicy", blisterPolicy, rules.blister)
-    : select("En cas de blessure légère", "injuryPolicy", policy);
-  return `<fieldset><legend>Blessures</legend>${fields}
-    <p>Ton effort reste plafonné à 60 % en attendant ta réponse. Sans réponse sous 2 min, la consigne s’applique même hors connexion.</p>
-    ${rules ? "<p>En descente raide, réduire ton effort diminue le risque de chute.</p>" : ""}</fieldset>`;
-}
-
 export const injuryTitle = (event) => event.kind === "fall" ? "Chute légère" : "Ampoule au pied";
 export const injurySummary = (detail) => decisionSummary(detail, injuryChoices(detail.options));
 
@@ -49,13 +34,6 @@ export function injuryRecap(events = []) {
   const event = events.find(e => e.injury);
   if (!event) return "";
   return `<h3>Ta blessure en course</h3><p><b>${distance(event.start.m)} · ${injuryTitle(event)}</b><br>${injurySummary(event.injury)}</p>`;
-}
-
-export function policyMarkup(policy = "slow") {
-  return `<label>En cas de nausées<select name="digestPolicy">${Object.entries(choices)
-    .map(([key, [title]]) => `<option value="${key}" ${key === policy ? "selected" : ""}>${title}</option>`)
-    .join("")}</select></label>
-    <p>Tu auras 2 min pour réagir. Sans réponse, ton coureur suivra cette consigne, même hors connexion.</p>`;
 }
 
 const distance = (m) => (m / 1000).toFixed(2).replace(".", ",") + " km";
@@ -78,7 +56,7 @@ function prompt(event, action, header, list, jacket = false) {
   const detail = event[action];
   return `<section class="tv-incident" data-decision="${event.id}" tabindex="-1" aria-label="Décision de course">
     <div>${header}</div>
-    <p>Choix automatique dans <b data-deadline="${detail.deadline}" role="timer" aria-live="off"></b><br>${list[detail.fallback][0]}</p>
+    ${detail.deadline == null ? "" : `<p>Choix automatique dans <b data-deadline="${detail.deadline}" role="timer" aria-live="off"></b><br>${list[detail.fallback][0]}</p>`}
     <div class="tv-responses">${Object.entries(list)
       .filter(([key]) => key !== "jacket" || jacket)
       .map(([key, [label, info]]) =>

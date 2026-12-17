@@ -87,8 +87,33 @@ pub struct Episode {
     pub injury: Option<Injury>,
 }
 
+// Solo sessions and existing competition plans retain their recorded timeout.
+// New competition plans keep choices open only while the incident is active.
+#[derive(Clone, Copy, Debug, Serialize)]
+struct Response<T> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deadline: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fallback: Option<T>,
+}
+
+impl<T: Copy> Response<T> {
+    fn new(now: Point, fallback: T, manual: bool) -> Self {
+        Self {
+            deadline: (!manual).then_some(now.at + 120),
+            fallback: (!manual).then_some(fallback),
+        }
+    }
+
+    fn due(self, at: u32) -> Option<T> {
+        self.fallback
+            .filter(|_| self.deadline.is_some_and(|d| at >= d))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Engine {
+    manual_decisions: bool,
     config: Config,
     journal: Vec<Episode>,
 }
@@ -98,7 +123,13 @@ impl Engine {
         Self {
             config,
             journal: Vec::new(),
+            manual_decisions: false,
         }
+    }
+
+    pub fn with_manual_decisions(mut self, manual: bool) -> Self {
+        self.manual_decisions = manual;
+        self
     }
 
     /// Check a per-second probability for the current mode. A rule can use

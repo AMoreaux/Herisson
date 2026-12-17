@@ -4,8 +4,6 @@ use super::{Engine, Episode, Kind, Point};
 use crate::physio::nutrition::{GutState, Nutrition};
 use serde::{Deserialize, Serialize};
 
-const RESPONSE_SECONDS: u32 = 120;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Choice {
@@ -24,8 +22,8 @@ pub struct Decision {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Digestion {
-    pub deadline: u32,
-    pub fallback: Choice,
+    #[serde(flatten)]
+    response: super::Response<Choice>,
     pub vomited: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vomit: Option<Point>,
@@ -52,10 +50,10 @@ impl Engine {
             return None;
         }
         self.observe(now, Kind::Digestion, acute || recovering, 0);
+        let response = super::Response::new(now, fallback, self.manual_decisions);
         let episode = self.active_digestive_episode()?;
         let detail = episode.digestion.get_or_insert(Digestion {
-            deadline: now.at + RESPONSE_SECONDS,
-            fallback,
+            response,
             vomited: false,
             vomit: None,
             skipped: 0,
@@ -65,13 +63,14 @@ impl Engine {
             detail.vomited = true;
             detail.vomit.get_or_insert(now);
         }
-        if detail.decision.is_none() && now.at >= detail.deadline {
+        if detail.decision.is_none() {
+            let choice = detail.response.due(now.at)?;
             detail.decision = Some(Decision {
                 at: now.at,
-                choice: detail.fallback,
+                choice,
                 automatic: true,
             });
-            return Some(detail.fallback);
+            return Some(choice);
         }
         None
     }
@@ -81,7 +80,7 @@ impl Engine {
             .active_digestive_episode()
             .filter(|e| e.id == id && e.start.at <= at)
             .and_then(|e| e.digestion.as_mut())
-            .filter(|d| d.decision.is_none() && at < d.deadline)
+            .filter(|d| d.decision.is_none() && d.response.due(at).is_none())
             .ok_or("Décision expirée ou déjà prise. Actualise le direct.")?;
         detail.decision = Some(Decision {
             at,
