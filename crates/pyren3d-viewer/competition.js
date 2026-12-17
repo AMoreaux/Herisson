@@ -296,7 +296,7 @@ function preparation(r, rematch) {
  </fieldset>
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
- <button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
+ <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
  ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo <b data-bib-name></b> et tes temps. Résultats disponibles 30 jours.</p>"}
  </div></form>`;
 }
@@ -650,7 +650,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
       accept(data, op === "prepare");
       if (["join", "prepare"].includes(op)) root.parentElement.scrollTop = 0;
       if (op === "cheer") notify("Encouragement envoyé");
-      if (op === "prepare") notify("Plan enregistré");
+      if (op === "prepare") notify("Plan sauvegardé");
       if (op === "act") notify("Consigne appliquée");
     } catch (error) {
       if (stopped || pending !== task) return;
