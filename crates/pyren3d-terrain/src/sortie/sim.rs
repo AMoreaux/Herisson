@@ -356,6 +356,26 @@ pub enum EventKind {
 }
 
 impl EventKind {
+    /// Keep route logistics in a projection, without timing the weather,
+    /// symptoms or automatic clothing changes that reveal an incident.
+    pub fn reveals_incident(&self) -> bool {
+        matches!(
+            self,
+            Self::Meteo(_)
+                | Self::Cold
+                | Self::Layer { .. }
+                | Self::Alert(
+                    AlertKind::Storm { .. }
+                        | AlertKind::AskShell { .. }
+                        | AlertKind::AskLayer { .. }
+                        | AlertKind::ColdNoLayer
+                        | AlertKind::GroundFreezes { .. }
+                        | AlertKind::Dehydrated
+                        | AlertKind::SouffleTwice
+                )
+        )
+    }
+
     /// Simulation events are identical at ×1 and ×50; game events record
     /// how it was played.
     pub fn is_simulation(&self) -> bool {

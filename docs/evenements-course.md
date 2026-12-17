@@ -117,8 +117,10 @@ la projection classique.
 
 Avec les imprévus actifs, le moteur simule la charge portée, la lumière du
 massif, les changements d’allure, les arrêts, la météo et la digestion. Le
-**Déroulé simulé** situe les alertes de batterie et les réponses automatiques
-à l’heure et à la distance où elles surviennent. Même avec **Me demander**,
+**Déroulé simulé** conserve les ravitaillements, les alertes de stock et le
+matériel requis. Les symptômes, les alertes de batterie et les décisions ne
+sont révélés qu’en course. En pause, la météo indique une tendance sans heure
+ni distance. Même avec **Me demander**,
 la prévision suppose que tu laisses les consignes s’appliquer. Elle ne tire
 aucune nouvelle blessure ni crampe. Une projection lancée en pause conserve toutefois
 les épisodes déjà survenus.

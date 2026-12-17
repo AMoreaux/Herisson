@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   competitionJournal,
-  forecastRoadbook,
   decisionReport,
   entryMarkup,
   recentAlerts,
@@ -294,26 +293,6 @@ test("clearing can be answered from either journal and reports the measured stop
   assert.match(decisionReport(state), /Éclaircie.*Retirer.*12 s d’arrêt/s);
 });
 
-test("the solo forecast orders automatic actions and battery warnings with the route", () => {
-  const route = [{ seconds: 200, kind: "water" }, { seconds: 500, kind: "finish" }];
-  const incidents = [
-    { id: 1, start: { at: 1, m: 2 }, kind: "precipitation", weather: { decision: { at: 121, m: 231, automatic: true, choice: "slow" } } },
-    { id: 2, start: { at: 130, m: 250 }, kind: "headlamp", headlamp: { emptyAt: 350, emptyM: 654, swapAt: 350, swapM: 654, automatic: true }, end: { at: 380, m: 654 } },
-    { id: 3, start: { at: 210, m: 420 }, kind: "digestion", digestion: { decision: { at: 330, m: 640, automatic: true, choice: "hold" } } },
-  ];
-  const entries = forecastRoadbook(route, incidents);
-  assert.deepEqual(entries.map(e => e.seconds), [121, 130, 200, 210, 330, 350, 350, 380, 500]);
-  assert.match(entries[0].text, /60 %/);
-  assert.equal(entries[0].m, 231);
-  assert.match(entries[3].text, /Nausées/);
-  assert.match(entries[4].text, /Suspendre/);
-  assert.equal(entries[4].m, 640);
-  assert.equal(entries[5].m, 654);
-  assert.match(entries[5].text, /déchargée/);
-  assert.match(entries[6].text, /Remplacement automatique/);
-  assert.deepEqual(forecastRoadbook(route), route);
-});
-
 test("sector journals use the bib's own timeline, preserving simultaneous choices and a crossing", () => {
   const snapshot = race([
     { kind: "pace", id: 1, bib: 1, at: 0, value: 65, planned: true },
@@ -416,6 +395,5 @@ test("a recurring cramp is private and its observed effects reach the report and
   assert.match(logs[0].events[0].text, /crampe/i);
   assert.match(logs[1].events[0].text, /automatique.*Marcher/);
   assert.equal(logs[1].ongoing.length,1);
-  assert.equal(forecastRoadbook([], [event]).length,0);
   assert.match(decisionReport(state), /[Rr]écidive.*Marcher.*15 s.*1 min 30 s/s);
 });

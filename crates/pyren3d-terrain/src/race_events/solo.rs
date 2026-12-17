@@ -194,25 +194,10 @@ impl Sortie {
     /// Forecast only. The history and remaining stock stay on the simulated copy.
     pub fn solo_forecast(&self) -> Option<Value> {
         let solo = self.solo.as_ref()?;
-        // The journal timestamps decisions. Locate them on the simulated route
-        // without changing the saved journal or the competition protocol.
-        let mut events = json!(solo.engine.journal());
-        for event in events.as_array_mut().unwrap() {
-            for key in ["weather", "digestion"] {
-                if let Some(decision) = event.get_mut(key).and_then(|e| e.get_mut("decision")) {
-                    let sample = decision["at"]
-                        .as_u64()
-                        .and_then(|at| self.samples.get(at.saturating_sub(1) as usize));
-                    if let Some(sample) = sample {
-                        decision["m"] = json!(sample.d as u32);
-                    }
-                }
-            }
-        }
+        // A projection may use the effects but never expose their timeline.
         Some(json!({
             "night": solo.night_s, "swapNightS": solo.swap_night_s,
             "unlitS": solo.history.impact.unlit_s,
-            "raceEvents": events,
         }))
     }
 

@@ -474,7 +474,7 @@ function renderPlan(live, plan) {
   by("rh-weather-row").innerHTML = (plan.weather || [])
     .map(
       (w) =>
-        `<div><small>${local(w.at)} · ${km(w.m)}</small><b>${icon(weatherIcon(w.label))}${num(w.temp)} °C</b><span>${esc(w.label)} · ${num(w.wind)} km/h</span></div>`,
+        `<div><small>${w.at == null ? "Tendance" : local(w.at) + " · " + km(w.m)}</small><b>${icon(weatherIcon(w.label))}${num(w.temp)} °C</b><span>${esc(w.label)} · ${num(w.wind)} km/h</span></div>`,
     )
     .join("");
   by("rh-events").innerHTML =
