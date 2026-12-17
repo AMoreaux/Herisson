@@ -8,6 +8,7 @@ import mountain_weather
 import pacing
 import physiology
 import replays
+import sleep
 from score import read, report, scores
 
 
@@ -70,6 +71,30 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(len(failed), 2)
         self.assertTrue(any("dernier tiers" in m for m in failed))
         self.assertTrue(any("dispersion" in m for m in failed))
+
+    def test_sleep_window_uses_observed_local_time_and_excludes_finish(self):
+        # 05:00 departure. Exclude 20 h exactly and the 06:00 passage.
+        actual = [3600*h for h in (5, 20, 21, 25, 45)]
+        group = dict(elapsed=actual, splits=[3600*h for h in (5, 15, 1, 4, 20)])
+        run = dict(times=[3600*h for h in (5, 20, 24, 26, 45)])
+        count, err, _, _ = sleep.metrics([group]*3, [run]*3, range(5), 5, pacing.moving_clock)
+        self.assertEqual(count, 3)
+        self.assertAlmostEqual(err, 100*3/21)
+        with self.assertRaises(ValueError):
+            sleep.metrics([group]*3, [run]*3, range(5), 10, pacing.moving_clock)
+
+    def test_sleep_gate_requires_progress_and_a_real_awake_control(self):
+        before = read("sleep_before.json")
+        runs = dict(before)
+        runs["hr26/awake"] = [dict(r, sleep_s=0, naps=0) for r in before["hr26"]]
+        runs["hr26"] = [dict(r, sleep_s=600, naps=1) for r in before["hr26"]]
+        def check():
+            return sleep.report(read("races.json"), read("endurance.json")["holdout"],
+                                before, runs, pacing.moving_clock)[1]
+        self.assertEqual(check(), ["Pointages de nuit"])
+        runs["hr26/awake"][0]["sleep_s"] = 600
+        with self.assertRaises(ValueError):
+            check()
 
     def test_arrival_and_departure_clocks(self):
         run = dict(times=[100, 220, 350], breaks=[20, 30, 0])

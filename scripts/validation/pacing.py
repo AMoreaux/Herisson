@@ -4,6 +4,7 @@ from statistics import mean, median
 import durability
 import levels
 import long_efforts
+import sleep
 from equipment import EDITIONS, execute
 from replays import inputs, long_errors, require
 
@@ -108,6 +109,8 @@ def replay(root, read):
             tag = f"{key}/{score}"
             request["days"][tag] = request["days"][key]
             request["plans"][tag] = dict(major=major, endurance=score)
+    request["days"]["hr26/awake"] = request["days"]["hr26"]
+    request["plans"]["hr26/awake"] = dict(request["plans"]["hr26"], no_naps=True)
     results = execute(root, "race_replay", request)
     failures = []
     lines = ["", "## Allure et arrêts prévus", "",
@@ -151,7 +154,9 @@ def replay(root, read):
     stratified = levels.report(data, held, read("levels_before.json"), results)
     late = long_efforts.report(data, held, read("long_efforts.json"),
                                read("long_efforts_before.json"), results, moving_clock)
-    for extra, issues in (station_check(root, stations), spread_check(stations, results), paired, stratified, late):
+    night = sleep.report(data, held, read("sleep_before.json"), results, moving_clock)
+    for extra, issues in (station_check(root, stations), spread_check(stations, results),
+                          paired, stratified, late, night):
         lines.extend(extra)
         failures.extend(issues)
     return "\n".join(lines), failures

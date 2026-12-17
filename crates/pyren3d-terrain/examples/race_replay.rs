@@ -125,8 +125,10 @@ fn replay(
     stops: &[u32],
     kit: Option<&Kit>,
     plan: Option<&Plan>,
+    local_hour: f64,
 ) -> serde_json::Value {
     let mut r = runner(vo2);
+    r.sleep = pyren3d_terrain::physio::sleep::Sleep::starting_at(local_hour);
     let mut total_kj = 0.;
     if let Some(plan) = plan {
         r.profile.as_mut().unwrap().aptitudes.endurance = plan.endurance;
@@ -193,7 +195,7 @@ fn replay(
             }
             r.mods.wind_alignment = Some(wx.wind_alignment(bearing as f64 / 10.));
             r.thermal.as_mut().unwrap().weather = Some(ThermalWeather::of(&wx));
-            if t >= feed {
+            if t >= feed && !r.sleep.sleeping() {
                 r.fuel.eat_grams(
                     &r.engine.params.alimentation,
                     20.,
@@ -254,6 +256,13 @@ fn replay(
             } else {
                 stops.get(times.len()).copied().unwrap_or_default() as f64
             };
+            if plan.is_some_and(|p| p.major.contains(&times.len()) && !p.no_naps)
+                && r.sleep.proposed_s(t, (end - pair[1].0) as f64 / 100.) > 0.
+            {
+                let nap = r.sleep.begin(t);
+                // Reserve ten minutes for non-sleep services at a major aid station.
+                pause = pause.max(600. + nap);
+            }
             breaks.push(pause as u32);
             times.push(t.round() as u32);
         }
@@ -269,6 +278,7 @@ fn replay(
     assert!(state.dietary.oxidized_g <= r.fuel.absorbed_g + 1e-6);
     if plan.is_some() {
         return json!({
+            "sleep_s": r.sleep.slept_s, "naps": r.sleep.naps,
             "times": times, "breaks": breaks, "energy_kj": total_kj,
             "fat_g": state.fat_used_g, "carbs_g": state.carbs_used_g,
             "demand_g": state.carb_demand_g, "dietary_g": state.dietary.oxidized_g,
@@ -283,6 +293,8 @@ fn replay(
 
 #[derive(Deserialize)]
 struct Plan {
+    #[serde(default)]
+    no_naps: bool,
     major: Vec<usize>,
     endurance: u8,
 }
@@ -316,6 +328,8 @@ fn main() {
                     pauses,
                     input.kits.get(&key),
                     input.plans.get(&key),
+                    // Summer Pacific time at Western States, Mountain at Hardrock.
+                    day.start as f64 / 3600. - if key.starts_with("hr") { 6. } else { 7. },
                 )
             })
             .collect();

@@ -377,6 +377,7 @@ fn cabane_card_has_no_action_and_points_to_the_source() {
         source: Some(("Source".into(), 60.0, false)),
         water_s: 160.0,
         supply_s: 640.0,
+        nap_s: 0.,
         paused: false,
     });
     assert_eq!(card_kind(&s, &e), "non-garde");

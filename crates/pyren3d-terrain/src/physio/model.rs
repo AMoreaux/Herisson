@@ -560,6 +560,7 @@ pub struct Modifiers {
     /// Proximity to a known finish in automatic pacing, 0..1. Only the
     /// reversible part of central fatigue can be mobilised.
     pub finish_drive: f64,
+    pub evening_alertness: f64,
     /// Fraction of trail-related stride loss avoided by automatic pacing.
     pub trail_rhythm: f64,
     /// Dry ground classification, independent of rain or equipment.

@@ -222,6 +222,42 @@ impl Sortie {
         Ok(s)
     }
 
+    pub fn manual_nap_s(&self) -> f64 {
+        if self.auto
+            || self.scripted_pace
+            || self.rt.control.intensity.is_none()
+            || self.rt.standing_still()
+            || !self
+                .refuge_view()
+                .is_some_and(|v| !v.handled && matches!(v.etat, Etat::Ouvert { .. }))
+        {
+            return 0.;
+        }
+        self.rt.sleep.opportunity_s(self.rt.state.elapsed_s)
+    }
+
+    pub fn refuge_nap(&mut self) -> Result<f64, &'static str> {
+        let site = self.refuge_in_reach()?;
+        if self.manual_nap_s() == 0. {
+            return Err(ERR_NOTHING);
+        }
+        // No purchase or water transaction. Keep the card available for
+        // supplies after waking, while the cooldown blocks a second nap.
+        self.refuge_stop(site, 0, Vec::new(), false)
+    }
+
+    pub(super) fn auto_nap_s(&self, remaining_m: f64) -> f64 {
+        if self.scripted_pace
+            || self.rt.control.intensity.is_none()
+            || self.setup.gestion != Gestion::Auto
+        {
+            return 0.;
+        }
+        self.rt
+            .sleep
+            .proposed_s(self.rt.state.elapsed_s, remaining_m)
+    }
+
     /// « Ignorer » (Échap): nothing until the runner leaves the radius.
     pub fn refuge_ignore(&mut self) {
         if self.refuges.near.current.is_some() {
@@ -276,11 +312,23 @@ impl Sortie {
             articles,
             auto,
         );
+        let rest_only = units == 0 && stop.articles.is_empty();
+        if rest_only {
+            stop.access_s = 0.;
+        }
+        if !auto && rest_only {
+            stop.nap_s = self.rt.sleep.begin(self.rt.state.elapsed_s);
+            stop.access_s = stop.nap_s;
+        }
         if let Some(route) = self
             .route
             .as_ref()
             .filter(|_| auto && !self.scripted_pace && self.rt.control.intensity.is_some())
         {
+            if self.auto_nap_s(route.total_m() - self.cursor_d) > 0. {
+                stop.nap_s = self.rt.sleep.begin(self.rt.state.elapsed_s);
+                stop.access_s += stop.nap_s;
+            }
             let budget = self.rt.planned_stop_s(
                 route.total_m(),
                 self.cursor_d,
@@ -291,7 +339,9 @@ impl Sortie {
             self.refuges.previous_stop_m = self.cursor_d;
             // Keep the transaction timings intact. Any extra rest precedes
             // service, so an interrupted stop cannot grant an early refill.
-            stop.access_s += (budget - stop.total_s()).max(0.);
+            if !rest_only {
+                stop.access_s += (budget - stop.total_s()).max(0.);
+            }
         }
         let total = stop.total_s();
         self.refuges.reserved = planned;
@@ -323,6 +373,17 @@ impl Sortie {
         };
         let reserved = std::mem::take(&mut self.refuges.reserved);
         let mut acts = Vec::new();
+        if stop.nap_s > 0. {
+            self.rt.sleep.wake(self.rt.state.elapsed_s);
+            let slept_s = stop.elapsed_s.min(stop.nap_s);
+            if slept_s > 0. {
+                acts.push(EventKind::Nap {
+                    refuge: stop.name.clone(),
+                    slept_s,
+                    auto: stop.auto,
+                });
+            }
+        }
         if stop.filled > 0 {
             let stand = if interrupted {
                 stop.elapsed_s.min(stop.water_part_s())
@@ -332,7 +393,7 @@ impl Sortie {
             acts.push(EventKind::RefugeWater {
                 refuge: stop.name.clone(),
                 units: stop.filled,
-                stand_s: stand,
+                stand_s: (stand - stop.nap_s).max(0.),
                 auto: stop.auto,
             });
         }
@@ -437,13 +498,20 @@ impl Sortie {
             match etat {
                 Etat::Ouvert { .. } => {
                     self.refuges.note_passed(&site.name);
-                    if !water && planned.is_empty() {
+                    if !water
+                        && planned.is_empty()
+                        && self.auto_nap_s(route.total_m() - self.cursor_d) == 0.
+                    {
                         continue;
                     }
                     if self.setup.gestion == Gestion::Ask && !self.setup.ghost {
                         self.alert(AlertKind::AskRefuge { at }, out);
                     } else {
-                        let units = self.units_to_fill();
+                        let units = if water || !planned.is_empty() {
+                            self.units_to_fill()
+                        } else {
+                            0
+                        };
                         let _ = self.refuge_stop(i, units, planned, true);
                     }
                 }

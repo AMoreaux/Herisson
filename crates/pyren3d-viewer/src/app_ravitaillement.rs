@@ -131,11 +131,13 @@ impl App {
 
     fn ravit_action(&mut self, kind: &str, value: &str) {
         match kind {
-            "water" | "supply" => {
+            "water" | "supply" | "nap" => {
                 let Some(run) = self.trail_run_mut() else {
                     return;
                 };
-                let r = if kind == "water" {
+                let r = if kind == "nap" {
+                    run.refuge_nap()
+                } else if kind == "water" {
                     run.refuge_water()
                 } else {
                     run.refuge_supply()
@@ -261,6 +263,7 @@ impl App {
                     source,
                     water_s: water_s(p, units as u32),
                     supply_s: supply_s(p, units as u32),
+                    nap_s: run.manual_nap_s(),
                     paused: run.phase == Phase::Paused,
                 });
                 kind = card_kind(site, &v.etat);
