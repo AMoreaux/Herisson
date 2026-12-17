@@ -3,15 +3,14 @@ import assert from "node:assert/strict";
 import {
   athleteAlias,
   athleteSources,
-  eligibilityMarkup,
+  confirmRealEntry,
   requirement,
   resolveAthlete,
 } from "./sport-import.js";
-test("no numeric athletic fields or one-off import in a race entry", () => {
-  const html = eligibilityMarkup(true);
-  assert.doesNotMatch(html, /type="number"|data-provider|data-import|data-check|Vérifier (Strava|COROS)/);
-  assert.match(html, /name="consent" required disabled/);
-  assert.match(eligibilityMarkup(false), /hidden disabled/);
+test("a closed registration or an existing confirmation cannot start another analysis", () => {
+  const neverJoin = () => assert.fail("unexpected race entry");
+  confirmRealEntry(null, AbortSignal.abort(), neverJoin);
+  confirmRealEntry({ querySelector: () => ({}) }, new AbortController().signal, neverJoin);
 });
 test("eligibility explains missing data without inventing counts", () => {
   assert.match(requirement({ linked: false }), /Athlète/);

@@ -18,7 +18,7 @@ import { raceStream, newer, refreshDelay } from "./race-stream.js";
 import { createLive } from "./race-live.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
-import { eligibilityMarkup, bindAthlete, athleteAlias } from "./sport-import.js";
+import { confirmRealEntry, athleteAlias } from "./sport-import.js";
 import { courseMap, distances } from "./course-map.js";
 import { distance, climb } from "./itineraries.js";
 
@@ -250,7 +250,6 @@ function supplies(p) {
 
 function preparation(r, rematch) {
   const edit = !!r.me;
-  const real = !edit && r.mode === "realiste";
   const course = courses[r.route ?? "aneto"];
   const p = { ...initial };
   const saved = r.me?.plan ?? rematch?.plan;
@@ -265,7 +264,6 @@ function preparation(r, rematch) {
  <button type="button" class="an-review" data-review>${icon("map")} Revoir le tracé et la météo</button>
  <div data-bag>
  ${edit ? "" : `<label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || athleteAlias(accountId()))}" required></label>`}
- ${real ? eligibilityMarkup(true) : ""}
  ${
    useCatalogue
      ? packMarkup(p, course)
@@ -284,7 +282,7 @@ function preparation(r, rematch) {
  }
  <p data-supplies aria-live="polite">${supplies(p)}</p>
  <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} propose de l’eau${course.banana ? " et une banane" : ""}. Tu peux aussi t’y arrêter deux minutes.</p>
- <button type="button" class="hm-primary" data-next ${real ? "disabled" : ""}>Configurer ma stratégie ${icon("arrow-right")}</button>
+ <button type="button" class="hm-primary" data-next>Configurer ma stratégie ${icon("arrow-right")}</button>
  </div>
  <div data-strategy hidden>
  <button type="button" class="an-link" data-prev>${icon("arrow-left")} Modifier mon sac</button>
@@ -302,7 +300,7 @@ function preparation(r, rematch) {
 }
 
 function stage(form, strategy) {
-  if (strategy && (form.querySelector("[data-next]").disabled || !form.reportValidity())) return;
+  if (strategy && !form.reportValidity()) return;
   if (strategy && form.elements.kit) {
     const issue = kitIssue(JSON.parse(form.elements.kit.value));
     if (issue) {
@@ -376,8 +374,7 @@ function content(r, phone, rematch) {
  ${waiting && r.me ? `<details class="an-edit"><summary>Modifier ma préparation · ${mass(r.me.plan)}</summary>${preparation(r)}</details>` : ""}
  ${r.me && waiting ? alertsMarkup() : ""}
  ${waiting && !r.me && r.rows.length < 10 ? preparation(r, rematch) : ""}
- <div data-leaders></div>
- ${phone ? "" : '<a class="an-link" href="#competition">Créer une autre compétition</a>'}`;
+ <div data-leaders></div>`;
 }
 
 function takeRematch(id) {
@@ -472,7 +469,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
         Math.max(0, Math.ceil((r.start - r.now - performance.now() + lastSync) / 1000)),
       );
   }
-  let live, liveSignal, athlete;
+  let live, liveSignal;
   function paint(force = false) {
     if (r && !route) showCourse(r.route ?? "aneto", r.weather ?? (r.evolving ? "storm" : "cold"));
     if (r && ["live", "finished"].includes(r.phase)) {
@@ -529,8 +526,6 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
           prep.querySelector("[data-open-pack]").click();
         };
       if (prep) timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
-      const entry = body.querySelector("form[data-op=join]");
-      athlete = entry && bindAthlete(entry, abort.signal);
       wireAlerts(root, r, notify, abort.signal, phone);
       if (q(".an-edit")) {
         const edit = q(".an-edit");
@@ -595,7 +590,6 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     let retry = true;
     const writing = op !== "read";
     const entry = ["create", "join"].includes(op) && body.querySelector("form");
-    const profile = athlete;
     if (entry) entry.inert = true;
     if (writing) body.setAttribute("aria-busy", "true");
     try {
@@ -654,7 +648,6 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
           : error.message;
       if (writing) {
         if (op === "join") stage(entry, false);
-        if (fields.ticket) profile?.consumed();
         notify(message);
       } else {
         network.textContent = message + (retry ? " Nouvelle tentative automatique." : "");
@@ -684,7 +677,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
       for (const el of form.querySelectorAll("[data-supplies]")) el.textContent = supplies(p);
     }
   });
-  root.addEventListener("submit", async (e) => {
+  root.addEventListener("submit", (e) => {
     e.preventDefault();
     const form = e.target;
     const op = form.dataset.op;
@@ -707,17 +700,17 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
         weather: form.elements.weather.value,
       });
     }
-    const real = r.mode === "realiste";
-    const ticket = real ? await athlete?.ticket() : undefined;
-    if (!form.isConnected) return;
-    if (real && !ticket) return stage(form, false);
-    const data = new FormData(form);
-    request(op, {
-      plan: { ...buildPlan(data), timeline: timeline.plan },
-      name: data.get("name"),
-      ticket,
-      consent: real && data.has("consent"),
-    });
+    const join = (ticket) => {
+      const data = new FormData(form);
+      return request("join", {
+        plan: { ...buildPlan(data), timeline: timeline.plan },
+        name: data.get("name"),
+        ticket,
+        consent: !!ticket,
+      });
+    };
+    if (r.mode === "realiste") return confirmRealEntry(form, abort.signal, join);
+    return join();
   });
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
