@@ -261,9 +261,12 @@ function preparation(r, rematch) {
   }
   if (useCatalogue) Object.assign(p, kitFields(kitIssue(saved?.kit) ? [] : saved.kit));
   return `<form data-op="${edit ? "prepare" : "join"}" class="an-prep">
- <div class="an-steps"><span aria-current="step">1 · Mon sac</span><span>2 · Ma stratégie</span></div>
+ <div class="an-steps" role="tablist" aria-label="Préparation de la course">
+   <button type="button" role="tab" id="an-bag-tab" aria-controls="an-bag" aria-selected="true">1 · Mon sac</button>
+   <button type="button" role="tab" id="an-strategy-tab" aria-controls="an-strategy" aria-selected="false" tabindex="-1">2 · Ma stratégie</button>
+ </div>
  <button type="button" class="an-review" data-review>${icon("map")} Revoir le tracé et la météo</button>
- <div data-bag>
+ <div data-bag id="an-bag" role="tabpanel" aria-labelledby="an-bag-tab">
  ${
    useCatalogue
      ? packMarkup(p, course)
@@ -284,8 +287,7 @@ function preparation(r, rematch) {
  <p>Le ravito au km ${(course.aid / 1000).toLocaleString("fr-FR")} propose de l’eau${course.banana ? " et une banane" : ""}. Tu peux aussi t’y arrêter deux minutes.</p>
  <button type="button" class="hm-primary" data-next>Configurer ma stratégie ${icon("arrow-right")}</button>
  </div>
- <div data-strategy hidden>
- <button type="button" class="an-link" data-prev>${icon("arrow-left")} Modifier mon sac</button>
+ <div data-strategy id="an-strategy" role="tabpanel" aria-labelledby="an-strategy-tab" hidden>
  <p data-supplies>${supplies(p)}</p>
  <div data-timeline></div>
  <fieldset data-station hidden><legend>Au ravito</legend>
@@ -301,21 +303,33 @@ function preparation(r, rematch) {
  </div></form>`;
 }
 
+function mountSteps(form) {
+  const tabs = form.querySelectorAll(".an-steps button");
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => {
+      if (tab.getAttribute("aria-selected") !== "true") stage(form, i === 1);
+    };
+    tab.onkeydown = (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - i;
+      tabs[next].click();
+    };
+  });
+  form.querySelector("[data-next]").onclick = () => stage(form, true);
+}
+
 function stage(form, strategy) {
   form.querySelector("[data-bag]").hidden = strategy;
   form.querySelector("[data-strategy]").hidden = !strategy;
-  form.querySelectorAll(".an-steps span").forEach((el, i) => {
-    if (i === Number(strategy)) el.setAttribute("aria-current", "step");
-    else el.removeAttribute("aria-current");
+  const tabs = form.querySelectorAll(".an-steps button");
+  tabs.forEach((tab, i) => {
+    const active = i === Number(strategy);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
   });
   timelines.get(form)?.refresh(strategy);
-  form
-    .querySelector(
-      strategy
-        ? "[data-prev]"
-        : "[data-bag] :is([data-open-pack],input[type=checkbox]:not([hidden])):not(:disabled)",
-    )
-    ?.focus({ preventScroll: true });
+  tabs[Number(strategy)].focus({ preventScroll: true });
   form.scrollIntoView({ block: "start" });
 }
 export function validStart(start, now = Date.now()) {
@@ -535,7 +549,10 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
           prep.elements.kit.dispatchEvent(new Event("input", { bubbles: true }));
           prep.querySelector("[data-open-pack]").click();
         };
-      if (prep) timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
+      if (prep) {
+        mountSteps(prep);
+        timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
+      }
       if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, true);
       wireAlerts(root, r, notify, abort.signal, phone);
       if (q(".an-edit")) {
@@ -744,7 +761,6 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
       back?.focus({ preventScroll: true });
       return q(".an-prep").scrollIntoView({ block: "start" });
     }
-    if (b.matches("[data-next], [data-prev]")) return stage(b.form, b.hasAttribute("data-next"));
     if (phone && b.hasAttribute("data-phone-exit")) return phone.exit();
     if (!phone && b.hasAttribute("data-phone")) return pairingDialog(id, () => r, accept, abort.signal);
     if (!phone && b.hasAttribute("data-share")) {

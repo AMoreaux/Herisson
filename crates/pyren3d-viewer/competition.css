@@ -635,15 +635,18 @@
   gap: 6px;
   margin: 16px 0;
 }
-.an-steps span {
+#home .an-steps button {
   flex: 1;
+  min-height: 44px;
+  text-align: left;
   border-bottom: 3px solid #d5dadf;
   padding: 6px 0 10px;
   font-size: 15px;
   font-weight: 700;
   color: #536171;
 }
-.an-steps [aria-current] {
+#home .an-steps button[aria-selected="true"],
+#home .an-steps button:hover {
   border-color: #db5b20;
   color: #993912;
 }
@@ -729,15 +732,6 @@
     }
     & .an-course h1 {
       font-size: clamp(30px, 3vw, 54px);
-    }
-    & [data-strategy] {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      align-items: center;
-    }
-    & [data-timeline], & .tl-confirm, & [data-strategy] > p:not([data-supplies]) {
-      grid-column: 1 / -1;
-      min-width: 0;
     }
     & [data-supplies] {
       margin: 0;
