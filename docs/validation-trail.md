@@ -741,3 +741,8 @@ qu’un chrono personnel progressera dans les mêmes proportions.
 Le [bilan glucidique et lipidique](metabolisme-ultra.md) détaille les équations, le contrôle sur tapis et la comparaison avant et après sur cinq éditions.
 
 Le [contrôle de l’allure par niveau](allure-individuelle.md) compare séparément les profils rapides, intermédiaires et plus lents au troisième poste et à l’arrivée.
+
+## Vigilance en ultra-trail
+
+La [validation du sommeil et du rythme circadien](sommeil-ultra.md) détaille les
+mesures nocturnes, les scénarios avec et sans sieste et les limites des pointages.

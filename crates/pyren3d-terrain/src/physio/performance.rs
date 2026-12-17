@@ -221,7 +221,7 @@ impl Realiste {
         // independent charge for the same hours. Never change muscle state.
         if !mods.swimming && (vigilance.exposure > 0. || mods.evening_alertness > 0.) {
             q.mental = (q.mental * (1. - 0.50 * vigilance.exposure.max(mods.evening_alertness))
-                + 0.60 * vigilance.impairment)
+                + 0.40 * vigilance.impairment)
                 .min(1.);
         }
         mods.strain = (0.36 * q.cardio
