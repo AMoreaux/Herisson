@@ -2,6 +2,16 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Start both module graphs while the browser discovers the app.
+      // Only the normal startup path initializes the client and the editor.
+      if (location.hash === "#athlete") {
+        Promise.all([
+          import("./auth.js").then(({ SUPABASE_JS_URL }) => import(SUPABASE_JS_URL)),
+          import("./profil.js"),
+        ]).catch(() => {}); // The normal imports handle failures.
+      }
+    </script>
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pyrénées 3D — Maladeta</title>

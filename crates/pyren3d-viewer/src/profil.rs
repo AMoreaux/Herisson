@@ -396,7 +396,7 @@ async fn load_server(uid: String, scope: u32) {
             };
             if !value.is_null() && row.is_none() {
                 st(|s| s.server_state = Server::Failed);
-                if is_open() {
+                if is_open() || inline() {
                     paint();
                 }
                 return;
@@ -481,7 +481,7 @@ async fn load_server(uid: String, scope: u32) {
                     }
                 }
                 SignIn::UseServer | SignIn::Nothing => {
-                    if is_open() {
+                    if is_open() || inline() {
                         paint();
                     }
                 }
@@ -490,7 +490,7 @@ async fn load_server(uid: String, scope: u32) {
         Err(failure) => {
             web_sys::console::warn_1(&format!("profil : {}", failure.message).into());
             st(|s| s.server_state = Server::Failed);
-            if is_open() {
+            if is_open() || inline() {
                 paint();
             }
         }
@@ -708,6 +708,8 @@ fn paint() {
     let Some(host) = element("profil-dialog") else {
         return;
     };
+    // A closed inline sheet still needs the render event after the server
+    // answers. Its listener opens the editor with the resolved draft.
     let render = if inline() { sheet_markup } else { form_markup };
     let html = st(|s| {
         if !s.open {

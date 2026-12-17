@@ -1,5 +1,4 @@
 import { bibRoute, openBib, offerMobilePairing } from "./race-phone.js";
-import { competition } from "./competition.js";
 import { requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
 import { mountHome } from "./home.js";
@@ -16,20 +15,26 @@ export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, tou
 export async function start(jsUrl, wasmUrl) {
   const mobile = isMobileDevice(navigator, matchMedia("(pointer: coarse) and (hover: none)").matches);
   const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  let bib = bibRoute(location.hash);
   if (location.hash === "#courses" && installed) {
     const last = document.cookie.match(/(?:^|; )anetoLast=([a-f0-9]{32})(?:;|$)/);
-    if (last) return openBib({ id: last[1] }, competition);
+    if (last) bib = { id: last[1] };
   }
-  const bib = bibRoute(location.hash);
-  if (bib) return openBib(bib, competition);
+  if (bib) {
+    const { competition } = await import("./competition.js");
+    return openBib(bib, competition);
+  }
   if (!(await requireAccount())) {
     if (installed && mobile) offerMobilePairing(document.getElementById("home"));
     return;
   }
   try {
+    // Fetch the profile binary alongside the home catalogue, only after
+    // account verification. Instantiate it only if the route still needs it.
+    if (location.hash === "#athlete") preload(profileWasm);
     const { world, profile } = loaders(
       () => loadViewer(jsUrl, wasmUrl, false),
-      () => loadViewer("./athlete-profile.js", "./athlete-profile_bg.wasm", true),
+      () => loadViewer("./athlete-profile.js", profileWasm, true),
       () => location.reload(),
     );
     await mountHome(mobile, mobile ? profile : world, profile);
@@ -61,19 +66,24 @@ export function loaders(startWorld, startProfile, restart) {
   };
 }
 
+const profileWasm = "./athlete-profile_bg.wasm";
+
+function preload(href) {
+  const link = document.createElement("link");
+  link.rel = "preload";
+  link.as = "fetch";
+  link.crossOrigin = "anonymous";
+  link.href = href;
+  document.head.append(link);
+}
+
 async function loadViewer(jsUrl, wasmUrl, profileOnly) {
   try {
     // Only the world consumes these resources. Match the URLs and fetch
     // credentials used by app.rs so the browser can reuse in-flight loads.
     if (!profileOnly) {
-      for (const href of ["tiles/index.json?v=4275", "terrain-v2.bin?v=4275"]) {
-        const link = document.createElement("link");
-        link.rel = "preload";
-        link.as = "fetch";
-        link.crossOrigin = "anonymous";
-        link.href = href;
-        document.head.append(link);
-      }
+      preload("tiles/index.json?v=4275");
+      preload("terrain-v2.bin?v=4275");
     }
     const [bindings, response] = await Promise.all([
       import(jsUrl),
