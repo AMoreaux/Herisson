@@ -868,3 +868,9 @@ body.race-tv #aneto-labels {
   .plan-comparison th:first-child { grid-column: 1 / -1; border: 0; padding-bottom: 0; }
   .plan-comparison thead th:first-child { display: none; }
 }
+
+.plan-sectors { margin-top: 14px; border-top: 1px solid #c5ddff24; }
+.plan-sectors summary { padding-top: 12px; font-size: 15px; font-weight: 650; cursor: pointer; }
+.plan-sectors td.gain { color: #7de4c2; font-weight: 650; }
+.plan-sectors td small { margin-top: 2px; font-size: 11px; font-weight: 400; }
+.plan-sectors tbody tr:first-child { font-weight: inherit; }

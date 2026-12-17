@@ -837,6 +837,9 @@ impl Sortie {
         }
         let hr = self.rt.engine.athlete.hr_rest;
         self.trace.initial = self.rt.control.intensity;
+        if let Some(route) = &self.route {
+            self.trace.solo_sectors(route.total_m());
+        }
         self.phase = Phase::Running;
         self.auto = autoplay;
         self.rt.paused = false;
@@ -1524,6 +1527,7 @@ impl Sortie {
         let effort = self.rt.control.intensity;
         // The movement of this second.
         let mut refused: Option<Impact> = None;
+        let previous_d = self.cursor_d;
         let (pos, moved, speed) = match motion {
             Motion::Route => {
                 let route = self.route.as_ref().expect("route");
@@ -1674,6 +1678,8 @@ impl Sortie {
                 .copied()
                 .collect();
             let end = self.cursor_d >= route.total_m() - 1e-9;
+            self.trace
+                .passage(previous_d, self.cursor_d, self.clock_s, end);
             let partial = route.partial.is_some();
             if steep && !self.watch.steep {
                 self.alert(
@@ -2182,6 +2188,9 @@ impl Sortie {
     /// watch and the arrival start again; the run's clock, samples and
     /// physiology go on (no teleport: the route starts at the runner).
     pub fn follow_route(&mut self, route: Option<RouteProfile>) {
+        if self.started() {
+            self.trace.set_sector_ends(Vec::new());
+        }
         self.route = route;
         self.cursor_d = 0.0;
         self.watch.water_done = 0;

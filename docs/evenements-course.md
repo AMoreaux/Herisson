@@ -169,6 +169,31 @@ Seules les mesures disponibles des deux côtés apparaissent. Une préparation
 sans projection complète, une sortie interrompue ou un ancien bilan sans
 référence conserve son récapitulatif habituel.
 
+### Temps par secteur
+
+Dans **Ton plan de départ**, ouvre **Temps par secteur** pour comparer les
+durées entre deux repères. **Écart** mesure le gain (−) ou le retard (+)
+sur ce seul secteur. **Cumul** compare les temps de passage depuis le départ.
+Par exemple, après 5 min 31 s de retard, reprendre 4 min 33 s sur le secteur
+suivant ramène le retard à 58 s. Le dernier cumul correspond à l’écart final.
+
+En compétition, les repères suivent les limites d’effort de la préparation
+enregistrée, y compris si deux secteurs ont la même intensité. Sans découpage
+personnel, le moteur reprend les secteurs du parcours. En solo, un repère
+marque chaque kilomètre. Au-delà de 30 km, le pas augmente par kilomètres
+entiers pour garder au plus 30 secteurs. L’arrivée clôt le dernier secteur,
+même si sa longueur est inférieure au pas.
+
+Le moteur enregistre la seconde du premier franchissement et la distance
+en mètres dans les tableaux privés `planned.splits` et `actual.splits`
+(`{ m, at }`). Les arrêts comptent dans le secteur en cours. Un arrêt après
+le franchissement fait donc partie du secteur suivant. Le dernier passage
+utilise le chrono d’arrivée, même si la distance affichée est arrondie.
+
+Le détail nécessite au moins deux secteurs identiques des deux côtés.
+Un changement de parcours en solo, un repère sauté lors d’un détour manuel
+ou un ancien bilan sans passages laisse le bilan global disponible.
+
 ## Bilan personnel en compétition
 
 Le bilan réunit les choix du dossard et leurs conséquences observées. Le moteur

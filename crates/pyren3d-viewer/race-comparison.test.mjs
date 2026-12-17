@@ -39,3 +39,24 @@ test("an earlier finish shows time saved and counts zero gels without guessing m
   assert.match(html, /Dont gels du sac.*<td>1<\/td><td>0<\/td>.*−1<\/td>/);
   assert.doesNotMatch(html, /Glucides ingérés|Charge de la frontale/);
 });
+
+const reference = { seconds: 600, splits: [{ m: 1250, at: 300 }, { m: 2045, at: 600 }] };
+
+test("sector times distinguish a gain on a leg from the delay still remaining at its end", () => {
+  const actual = { seconds: 610, splits: [{ m: 1250, at: 330 }, { m: 2045, at: 610 }] };
+  const html = planComparison({ planned: reference, actual });
+  assert.match(html, /Temps par secteur/);
+  assert.match(html, /0 à 1,25 km.*5:00.*5:30.*\+0:30/s);
+  assert.match(html, /1,25 à 2,045 km.*5:00.*4:40.*−0:20.*Cumul \+0:10/s);
+});
+
+test("incomplete or misaligned splits keep the overall result without comparing different sectors", () => {
+  for (const splits of [undefined, [], [null, null], [{ m: 2045, at: 600 }],
+    [{ m: 1251, at: 300 }, { m: 2045, at: 600 }],
+    [{ m: 1250, at: 300 }, { m: 2045, at: 598 }],
+    [{ m: 1250, at: 601 }, { m: 2045, at: 600 }]]) {
+    const html = planComparison({ planned: reference, actual: { seconds: 600, splits } });
+    assert.match(html, /Même chrono/);
+    assert.doesNotMatch(html, /Temps par secteur|NaN/);
+  }
+});

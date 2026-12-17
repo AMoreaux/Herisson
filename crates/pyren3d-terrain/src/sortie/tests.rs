@@ -1812,13 +1812,23 @@ fn solo_comparison_is_frozen_at_launch_and_only_compares_finished_runs() {
     let saved = build(&run, &BilanContext::default()).unwrap();
     let restored = StoredBilan::from_json(&saved.to_json()).unwrap();
     let mut old = json!(restored);
-    let comparison = &old["analysis"]["comparison"];
+    let comparison = old["analysis"]["comparison"].clone();
     assert_eq!(comparison["planned"]["seconds"], ghost.sortie.clock_s);
     assert_eq!(comparison["actual"]["seconds"], run.clock_s);
     assert_ne!(
         comparison["actual"]["seconds"],
         comparison["planned"]["seconds"]
     );
+    for side in ["planned", "actual"] {
+        let splits = comparison[side]["splits"].as_array().unwrap();
+        assert_eq!(splits.len(), 5);
+        assert_eq!(splits[4]["at"], comparison[side]["seconds"]);
+        old["analysis"]["comparison"][side]
+            .as_object_mut()
+            .unwrap()
+            .remove("splits");
+    }
+    assert!(StoredBilan::from_json(&old.to_string()).is_some());
     assert_eq!(comparison["actual"]["portions"], run.rt.fuel.portions);
     assert!(comparison["actual"]["chargePct"].is_null());
     old["analysis"]
@@ -1826,4 +1836,50 @@ fn solo_comparison_is_frozen_at_launch_and_only_compares_finished_runs() {
         .unwrap()
         .remove("comparison");
     assert!(StoredBilan::from_json(&old.to_string()).is_some());
+}
+
+#[test]
+fn solo_splits_use_first_crossings_and_the_exact_finish() {
+    use serde_json::json;
+    let route = line(2350.3, 0.);
+    let mut run = Sortie::new(rt(&full_sac()), Some(route), setup(Gestion::Auto, None));
+    run.start(true, [0., 0., 1500.]);
+    let mut first = None;
+    for _ in 0..10000 {
+        if run.arrived {
+            break;
+        }
+        run.step(Motion::Route);
+        if run.cursor_d >= 1000. && first.is_none() {
+            first = Some(run.clock_s);
+            assert!(json!(run.solo_metrics()).get("splits").is_none());
+        }
+    }
+    assert!(run.arrived);
+    let metrics = json!(run.solo_metrics());
+    let splits = metrics["splits"].as_array().unwrap();
+    assert_eq!(splits.len(), 3);
+    assert_eq!(splits[0], json!({"m":1000, "at":first.unwrap()}));
+    assert_eq!(splits[1]["m"], 2000);
+    assert_eq!(splits[2], json!({"m":2350, "at":run.clock_s}));
+}
+
+#[test]
+fn solo_splits_do_not_guess_a_passage_after_a_detour_or_route_change() {
+    for rerouted in [false, true] {
+        let route = line(2250., 0.);
+        let mut run = Sortie::new(rt(&full_sac()), Some(route), setup(Gestion::Auto, None));
+        run.start(true, [0., 0., 1500.]);
+        run.step(Motion::Route);
+        if rerouted {
+            run.follow_route(Some(line(2320., 0.)));
+        } else {
+            run.cursor_d = 1100.;
+        }
+        autoplay(&mut run, 50., 60., false, 10000);
+        assert!(run.arrived);
+        assert!(serde_json::json!(run.solo_metrics())
+            .get("splits")
+            .is_none());
+    }
 }

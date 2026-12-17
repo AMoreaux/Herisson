@@ -1389,8 +1389,10 @@ test("the private finish compares the last saved preparation, ignoring drafts an
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const r = await race(t, "strategie", pathJoin(dir, "db"), "aneto", "realiste", "storm", 2);
   await r.join(2);
-  const expected = await r.send("forecast", 2, { plan: forecastPlan });
-  await r.send("prepare", 2, { plan: forecastPlan, revision: 0, prediction: { seconds: 1 } });
+  const efforts = [0, 1000, 5100].map(m => ({ m, pace: 75 }));
+  const saved = { ...forecastPlan, timeline: { ...forecastPlan.timeline, efforts } };
+  const expected = await r.send("forecast", 2, { plan: saved });
+  await r.send("prepare", 2, { plan: saved, revision: 0, prediction: { seconds: 1 } });
   await r.send("forecast", 2, { plan: { ...forecastPlan, rest: true } });
   r.restart();
   r.at(600);
@@ -1402,6 +1404,8 @@ test("the private finish compares the last saved preparation, ignoring drafts an
   const { me, rows } = await r.send("read", 2);
   const { planned, actual } = me.state.comparison;
   assert.equal(planned.seconds, expected.seconds);
+  for (const result of [planned, actual])
+    assert.deepEqual(result.splits.map(s => s.m), [1000, 5100, courses.aneto.m]);
   assert.notEqual(planned.seconds, actual.seconds);
   assert.equal(actual.seconds, me.state.time);
   assert.equal(actual.unlitS, me.state.impact.unlitS);
@@ -1428,4 +1432,21 @@ test("an unchanged plan uses the registered athlete, not the pre-entry reference
   const { planned, actual } = (await r.send("read", 2)).me.state.comparison;
   assert.equal(planned.seconds, own.seconds);
   assert.deepEqual(planned, actual);
+});
+
+test("legacy plans use course sectors and record the actual summit second privately", async t => {
+  const r = await race(t);
+  await r.join(2);
+  r.at(600);
+  await r.send("act", 2, { action: "pace", value: 42, revision: 0 });
+  r.at(43200);
+  const { me, sectors } = await r.send("read", 2);
+  const { planned, actual } = me.state.comparison;
+  for (const result of [planned, actual]) {
+    assert.deepEqual(result.splits.map(s => s.m), sectors.map(s => s.end));
+    assert.equal(result.splits.at(-1).at, result.seconds);
+  }
+  assert.equal(actual.splits.find(s => s.m === courses.aneto.summit).at, me.state.summit);
+  assert.notDeepEqual(actual.splits, planned.splits);
+  assert.doesNotMatch(JSON.stringify(await r.send("read")), /"splits"/);
 });
