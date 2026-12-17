@@ -48,7 +48,7 @@ liste ni la graine.
 | Champ | Sens |
 | --- | --- |
 | `id` | Numéro de l’épisode dans le journal du dossard, à partir de 1 |
-| `kind` | Type de l’épisode, `precipitation` ou `digestion` |
+| `kind` | Type de l’épisode, `precipitation`, `digestion` ou `headlamp` |
 | `start.at`, `start.m` | Seconde depuis le départ et distance en mètres au début |
 | `end.at`, `end.m` | Fin de l’exposition ou de la course, absente tant que l’épisode est actif |
 
@@ -103,6 +103,49 @@ La cible `pace` reste modifiable pendant le plafonnement `paceCap`.
 En mode Essentiel ou Immersif, une notification générique peut signaler une
 décision en attente. Elle ouvre le panneau correspondant sans faire de choix.
 Le bilan des épisodes reste réservé au titulaire du dossard.
+
+## Gérer la frontale
+
+Les nouvelles compétitions avec imprévus activés renvoient `lighting: true`.
+Sans ce champ, la frontale classique de 90 g conserve son autonomie illimitée.
+Les sorties solo conservent leurs règles. Les références Crêtes du
+[catalogue de compétition](../crates/pyren3d-viewer/race-catalog.js) sont
+fictives. Leurs valeurs servent uniquement au jeu.
+
+| Frontale chargée | Éco | Standard | Puissant | Rechange compatible |
+| --- | ---: | ---: | ---: | --- |
+| Compacte, 90 g | 12 h | 4 h | 1 h | Jeu de 3 piles AAA, 36 g |
+| Endurance, 125 g | 24 h | 8 h | 2 h | Batterie Endurance, 55 g |
+
+Le sac contient une seule frontale et jusqu’à trois rechanges compatibles.
+La première charge est incluse. Le coureur garde le poids des piles usagées.
+Le serveur conserve les caractéristiques du modèle dans `me.plan.light`
+à l’inscription ou à la dernière modification du sac. Le plan du joueur
+indique `lampMode` (0, 1 par défaut, 2) et `autoSwap` (désactivé par défaut).
+Le serveur déduit la masse, les autonomies et le stock des références du sac.
+
+La frontale démarre éteinte. Les consignes `lampOn` et `lampOff` ou l’action
+`lamp` commandent l’interrupteur. Chaque seconde allumée consomme de la charge,
+y compris le jour et pendant un arrêt. Une seconde en Standard consomme trois
+secondes d’Éco, une seconde en Puissant en consomme douze. L’action
+`lampMode` choisit le mode par `value` sans remettre la charge à zéro.
+
+De 20 h à 7 h, heure des Pyrénées, la vitesse maximale vaut 1,8 m/s en Éco
+et 3 m/s en Standard. Puissant conserve la vitesse que permet le terrain.
+Sans lumière, le coureur marche à 1,5 m/s au maximum. Les restrictions plus
+sévères du terrain restent prioritaires. Le jour, le mode ne limite pas la vitesse.
+
+Le dossard affiche `me.state.headlamp` avec `percent`, `remainingS` au mode
+courant, `mode`, `spares`, `auto` et `swappingS`. À 20 % de charge restante,
+un épisode privé `headlamp` s’ouvre. L’action `swapBattery` consomme un
+rechange et immobilise le coureur 30 s. La charge résiduelle est perdue.
+À zéro, l’éclairage s’éteint. Avec `autoSwap` et un rechange, le remplacement
+démarre aussi hors connexion. Après les 30 s, le mode reste sélectionné et
+l’éclairage reprend si l’interrupteur est resté allumé.
+
+Le détail de l’épisode contient `emptyAt` en cas de panne, puis `swapAt`
+et `automatic` si un remplacement commence. Ces temps sont en secondes
+depuis le départ. L’épisode se termine à la reprise ou à la fin de course.
 
 ## Ajouter une règle
 

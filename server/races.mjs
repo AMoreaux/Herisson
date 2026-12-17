@@ -5,6 +5,9 @@ import {
   conditions,
   scheduleIssue,
   kitFields,
+  product,
+  lampIn,
+  defaultLamp,
   kitIssue,
   portionIds,
   packed,
@@ -69,6 +72,26 @@ function digestChoice(choice) {
   check(["slow", "hold", "rest", "continue"].includes(choice), "Réponse digestive inconnue.");
   return choice;
 }
+// Snapshot the server catalogue at registration so a later revision cannot
+// change either the mass or the charge of a runner already on the course.
+function lighting(p, enabled) {
+  const kit = p.kit ?? [];
+  const selected = lampIn(kit);
+  if (!enabled) {
+    check(!selected, "Cette course utilise la frontale classique.");
+    return;
+  }
+  if (!p.lamp) return;
+  const lamp = selected ?? product(defaultLamp);
+  const spares = kit.find(({ id }) => id === lamp.spare)?.qty ?? 0;
+  return {
+    hours: lamp.hours,
+    grams: lamp.masse_g + spares * product(lamp.spare).masse_g,
+    spares,
+    mode: range(p.lampMode ?? 1, 0, 2),
+    auto: flag(p.autoSwap ?? false),
+  };
+}
 function plan(p, { route = "aneto", eventConfig }) {
   check(p && typeof p === "object");
   if (p.kit !== undefined) {
@@ -91,6 +114,8 @@ function plan(p, { route = "aneto", eventConfig }) {
   for (const k of ["bars", "purees"]) if (p[k] !== undefined) result[k] = range(p[k], 0, 14);
   for (const k of ["fleece", "gloves", "lamp", "cup", "banana", "rest"])
     if (p[k] !== undefined) result[k] = flag(p[k]);
+  const light = lighting(p, eventConfig?.lighting);
+  if (light) result.light = light;
   if (eventConfig?.decisions) result.digestPolicy = digestChoice(p.digestPolicy === undefined ? "slow" : p.digestPolicy);
   if (!result.flasks) result.refill = false;
   const { course } = raceProfile(route);
@@ -386,7 +411,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       // Persist once in the private room. Replays never get a new seed.
       // Observation-only rooms created before decisions keep their original replay.
       if (eventMode !== "off")
-        room.eventConfig = { mode: eventMode, seed: randomBytes(4).readUInt32BE(), decisions: true };
+        room.eventConfig = { mode: eventMode, seed: randomBytes(4).readUInt32BE(), decisions: true, lighting: true };
       // Single terrain scan per room. It contains no athlete or participant kit.
       room.requirements = await simulate({
         id: room.id, route: room.route, weather, evolving: room.evolving,
@@ -476,10 +501,11 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
           "Attends une seconde avant de réessayer.",
         );
         const response = body.action === "digestion" && room.eventConfig?.decisions;
+        const lightAction = me.plan.light && ["lampMode", "swapBattery"].includes(body.action);
         const aidAction = ["refill", "cup", "banana", "rest"].includes(body.action);
         check(
           typeof body.action === "string" &&
-            (response || aidAction ||
+            (response || lightAction || aidAction ||
               ["drink", "pace"].includes(body.action) ||
               Object.hasOwn(foods, body.action) ||
               Object.hasOwn(equipment, body.action)),
@@ -490,8 +516,10 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
         );
         if (body.action === "refill") check(me.plan.flasks, "Aucun contenant à remplir.");
         if (foods[body.action]) check(packed(me.plan, body.action), "Aliment absent du sac.");
-        const value =
-          body.action === "pace" ? range(body.value, 30, 95) : aidAction ? range(body.value, 0, 1) : 0;
+        let value = 0;
+        if (body.action === "lampMode") value = range(body.value, 0, 2);
+        else if (body.action === "pace") value = range(body.value, 30, 95);
+        else if (aidAction) value = range(body.value, 0, 1);
         check(!me.state, "Course terminée.");
         const command = { at: elapsed, action: body.action, value };
         if (response) {
@@ -559,6 +587,7 @@ export function races(path, clock = Date.now, journal = localJournal(path)) {
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
       ...(room.eventConfig && { eventMode: room.eventConfig.mode, digestDecisions: !!room.eventConfig.decisions }),
+      ...(room.eventConfig?.lighting ? { lighting: true } : {}),
       start: room.start,
       phase,
       now,

@@ -748,3 +748,33 @@ body.race-tv #aneto-labels {
   color: var(--orange);
   box-shadow: inset 0 3px var(--orange);
 }
+
+.tv-light {
+  margin-top: 14px;
+  padding: 12px;
+  background: #192f46;
+  border: 1px solid #56718c70;
+  border-radius: 14px;
+  font-size: 14px;
+  scroll-margin-top: 70px;
+}
+.tv-light.is-low {
+  border-color: var(--orange);
+}
+.tv-light.is-low strong {
+  color: var(--orange);
+}
+.tv-light [data-charge] {
+  margin: 4px 0 9px;
+  font-variant-numeric: tabular-nums;
+}
+.tv-light .tv-actions {
+  margin-top: 6px;
+}
+#home .tv-light button {
+  padding: 6px;
+}
+#home .tv-light [data-race-act="swapBattery"] {
+  color: #102235;
+  background: var(--orange);
+}

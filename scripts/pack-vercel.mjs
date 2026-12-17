@@ -43,6 +43,7 @@ for (const file of [
   "race-routes.js",
   "assets/race-trails.json",
   "race-pack.js",
+  "race-light.js",
   "donnees/catalogue-equipements.v1.json",
   "race-timeline.js",
   "race-stream.js",

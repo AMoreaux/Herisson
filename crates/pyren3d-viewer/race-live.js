@@ -10,6 +10,7 @@ import {
 } from "./race-catalog.js";
 import { decisionMarkup, digestiveRecap } from "./race-decisions.js";
 import { phoneButton } from "./race-phone.js";
+import { lampControls, lampRecap, updateLamp } from "./race-light.js";
 import { broadcast } from "./broadcast.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId } from "./access.js";
@@ -54,16 +55,17 @@ function duel(r, bib, clock) {
  <p>${a.m === b.m ? "Même distance" : fmt(Math.abs(a.m - b.m)) + (a.m > b.m ? " devant" : " derrière")}</p>
  <p>Ravito · ${text(a.aid, b.aid)}<br>Point haut · ${text(a.summit, b.summit)}<br>Arrivée · ${text(a.status === "finished" ? a.time : null, b.status === "finished" ? b.time : null)}</p>`;
 }
-function controls() {
+function controls(lighting) {
   return `<div data-incident aria-live="polite"></div>
  <section class="tv-stats" data-vitals></section>
  <div data-drive>
  <div class="tv-effort"><button data-adjust="-5" aria-label="Réduire l’effort">−</button>
  <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
  <div class="tv-presets"><button data-pace-set="50">Économiser</button><button data-pace-set="68">Relancer</button><button data-pace-set="85">Attaquer</button></div>
+ ${lighting ? lampControls() : ""}
  <div class="tv-actions">
  <button data-race-act="drink">Boire une gorgée</button>
- ${[...Object.keys(foods), ...Object.keys(equipment)].map((k) => `<button data-race-act="${k}" hidden></button>`).join("")}</div>
+ ${[...Object.keys(foods), ...Object.keys(equipment)].filter((k) => !lighting || k !== "lamp").map((k) => `<button data-race-act="${k}" hidden></button>`).join("")}</div>
  <p data-shortage aria-live="polite" hidden></p>
  <details data-live-station><summary>Ravito</summary><div class="tv-actions">
  ${["refill", "cup", "banana", "rest"].map((k) => `<button data-race-act="${k}"></button>`).join("")}</div></details>
@@ -162,6 +164,7 @@ function vitals(q, r, clock, course) {
     const on = key === "jacket" ? s.wearing : s[key];
     b.textContent = on ? gear.off : gear.on;
   }
+  if (s.headlamp) updateLamp(q, s);
   const poles = q("[data-race-act=poles]");
   poles.textContent =
     s.plannedPoles && !s.poles
@@ -253,6 +256,7 @@ function finish(r, clock, phone, course) {
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
  ${digestiveRecap(r.me?.state?.raceEvents)}
+ ${lampRecap(r.me?.state?.raceEvents)}
  <h3>Stratégies</h3>
  ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · Ravito ${p.tactics.stop ? "avec arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
  ${phone ? "" : `<a class="rematch" href="#competition/nouveau/${esc(r.route ?? "aneto")}" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
@@ -292,7 +296,7 @@ export function createLive(opts, r) {
  </section>
  <aside class="tv-rail">
  <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>
- <div class="tv-run">${done ? finish(r, clock, phone, opts.route) : r.me ? controls() : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
+ <div class="tv-run">${done ? finish(r, clock, phone, opts.route) : r.me ? controls(!!r.me.state?.headlamp) : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
  <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div></div>
  ${r.me && !done ? alertsMarkup() : ""}
  <section class="tv-news"><h3>Fil de course</h3><div data-news></div></section>

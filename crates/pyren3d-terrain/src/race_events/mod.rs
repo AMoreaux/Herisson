@@ -2,7 +2,9 @@
 //! Rules report conditions once per simulated second, never per client request.
 
 mod digestion;
+mod headlamp;
 pub use digestion::{Choice, Digestion};
+pub use headlamp::{Headlamp, LightPlan, LowCharge};
 
 use crate::vegetation::mix64;
 use serde::{Deserialize, Serialize};
@@ -66,6 +68,8 @@ pub struct Episode {
     pub end: Option<Point>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub digestion: Option<Digestion>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headlamp: Option<LowCharge>,
 }
 
 pub struct Engine {
@@ -113,6 +117,7 @@ impl Engine {
                 start: now,
                 end: None,
                 digestion: None,
+                headlamp: None,
             });
         }
     }

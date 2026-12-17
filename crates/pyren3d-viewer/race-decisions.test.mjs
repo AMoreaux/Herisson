@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { lampRecap, lampStatus } from "./race-light.js";
 import { buildPlan } from "./competition.js";
 import { decisionTarget } from "./race-alerts.js";
 import { decisionMarkup, digestiveRecap, policyMarkup, remaining } from "./race-decisions.js";
@@ -43,4 +44,17 @@ test("a confirmed choice replaces the prompt and the private recap includes miss
   assert.match(recap, /vomissement/i);
   assert.match(recap, /2 prises ignorées/);
   assert.equal(digestiveRecap([{ kind: "precipitation" }]), "");
+});
+
+test("lamp warnings lead to the private controls and the recap distinguishes swaps from outages", () => {
+  assert.equal(decisionTarget("lamp4"), "[data-light]");
+  assert.equal(decisionTarget("lamp4]"), undefined);
+  assert.equal(lampRecap([event]), "");
+  const start = { at: 2880, m: 1250 };
+  const full = { start, headlamp: { swapAt: 2881, automatic: false }, end: { at: 2911 } };
+  assert.match(lampRecap([full]), /manuel/);
+  assert.doesNotMatch(lampRecap([full]), /Panne/);
+  assert.match(lampRecap([{ start, headlamp: { emptyAt: 3600 } }]), /Panne/);
+  assert.match(lampStatus({ percent: 10, remainingS: 360, spares: 2 }), /6 min/);
+  assert.match(lampStatus({ swappingS: 16 }), /16 s/);
 });

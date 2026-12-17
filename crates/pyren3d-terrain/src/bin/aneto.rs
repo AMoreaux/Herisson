@@ -137,6 +137,7 @@ struct Pick {
 
 #[derive(Deserialize, PartialEq, Clone)]
 struct Plan {
+    light: Option<race_events::LightPlan>,
     #[serde(rename = "digestPolicy")]
     digest_policy: Option<Choice>,
     #[serde(rename = "heightCm")]
@@ -321,6 +322,7 @@ struct Runner {
     entry: Entry,
     run: Sortie,
     incidents: Option<Engine>,
+    battery: Option<race_events::Headlamp>,
     commands: Vec<Decision>,
     trace: Vec<u32>,
     refill: bool,
@@ -420,7 +422,11 @@ impl Runner {
             ..Setup::default()
         };
         let mut run = Sortie::new(rt, Some(route.clone()), setup);
-        run.lamp_kg = if plan.lamp { 0.09 } else { 0. };
+        run.lamp_kg = match plan.light {
+            Some(light) => f64::from(light.grams) / 1000.,
+            None if plan.lamp => 0.09,
+            None => 0.,
+        };
         if plan.kit.is_none() {
             for (item, form) in
                 run.rt
@@ -457,6 +463,7 @@ impl Runner {
                     .unwrap()
                     .d
             }),
+            battery: plan.light.map(race_events::Headlamp::new),
             incidents: entry.event_config.map(Engine::new),
             entry,
             final_km: route.pts.last().unwrap().d - 1000.,
@@ -528,6 +535,16 @@ impl Runner {
         }
     }
 
+    // Keep the requested switch position while the cells are flat or being
+    // replaced. A distance marker can still switch it off during a stop.
+    fn lit(&self) -> bool {
+        self.lamp
+            && self
+                .battery
+                .as_ref()
+                .is_none_or(race_events::Headlamp::available)
+    }
+
     fn dark(&self) -> bool {
         self.entry
             .dark
@@ -541,7 +558,15 @@ impl Runner {
 
     fn advance(&mut self, until: u32) {
         while self.run.clock_s < until.min(LIMIT) && !self.run.arrived && !self.run.partial {
-            self.run.unlit = self.dark() && !self.lamp;
+            let dark = self.dark();
+            self.run.unlit = dark && !self.lit();
+            self.run.light_cap_mps = if dark && self.lit() {
+                self.battery
+                    .as_ref()
+                    .and_then(race_events::Headlamp::night_cap)
+            } else {
+                None
+            };
             let slowing = self.slowing();
             let s = &mut self.run;
             let previous = s.cursor_d;
@@ -568,6 +593,17 @@ impl Runner {
                 break;
             }
             if let Some(engine) = &mut self.incidents {
+                if let Some(battery) = &mut self.battery {
+                    let pause = battery.tick(
+                        engine,
+                        race_point(s),
+                        self.lamp,
+                        !s.arrived && s.clock_s < LIMIT,
+                    );
+                    if pause > 0 {
+                        s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
+                    }
+                }
                 // Both fixed scenarios are dry. Use the same observation as the
                 // live weather display for the evolving scenario.
                 engine.observe(
@@ -644,6 +680,20 @@ impl Runner {
                 };
                 engine.answer(id, s.clock_s, choice)?;
                 apply_response(s, choice);
+            }
+            "lampMode" => self
+                .battery
+                .as_mut()
+                .ok_or("Frontale absente.")?
+                .set_mode(d.value)?,
+            "swapBattery" => {
+                let engine = self.incidents.as_mut().ok_or("Éclairage indisponible.")?;
+                let battery = self.battery.as_mut().ok_or("Frontale absente.")?;
+                let pause = battery.swap(engine, race_point(s), false)?;
+                s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(pause);
+            }
+            "lamp" if self.battery.as_ref().is_some_and(|b| !b.available()) => {
+                return Err("Frontale déchargée ou remplacement en cours.");
             }
             "pace" => s.rt.control.set_intensity(d.value),
             "refill" if self.aid.is_none() => self.refill = d.value != 0,
@@ -737,7 +787,7 @@ impl Runner {
             "eaten":fuel.eaten_g,"energy":(last.map_or(1.,|p|p.glycogen_frac)*100.).round(),
             "alt":altitude.round(),"speed":last.map_or(0.,|p|(p.speed_mps*36.).round()/10.),
             "wearing":self.entry.plan.worn(s,0), "fleece":self.entry.plan.worn(s,1), "gloves":self.entry.plan.worn(s,2),
-            "lamp":self.lamp,"dark":self.dark(),
+            "lamp":self.lit(),"dark":self.dark(),
             "cup":self.cup, "banana":self.banana, "rest":self.rest,
             "insulated":self.entry.plan.worn(s,3),
             "standing":s.rt.standing_still(), "error":self.error});
@@ -749,6 +799,9 @@ impl Runner {
                 result["paceCap"] = json!(SLOW_CAP);
             }
             result["raceEvents"] = json!(engine.journal());
+        }
+        if let Some(battery) = &self.battery {
+            result["headlamp"] = battery.state();
         }
         if self.entry.plan.kit.is_some() {
             result["portions"] = json!(fuel.stock.iter().map(|a| a.left).collect::<Vec<_>>());

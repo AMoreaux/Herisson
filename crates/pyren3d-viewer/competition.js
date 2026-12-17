@@ -8,6 +8,7 @@ import {
   massLabel,
   suppliesOf,
   kitFields,
+  product,
   kitIssue,
   waterCapacity,
   raceNameIssue,
@@ -226,6 +227,10 @@ export function buildPlan(data) {
   const p = {};
   for (const [k, v] of Object.entries(initial))
     p[k] = typeof v === "boolean" ? data.has(k) : Number(data.get(k) ?? 0);
+  if (data.has("lampMode")) {
+    p.lampMode = Number(data.get("lampMode"));
+    p.autoSwap = data.has("autoSwap");
+  }
   if (data.has("digestPolicy")) p.digestPolicy = data.get("digestPolicy");
   if (data.get("heightCm")) p.heightCm = Number(data.get("heightCm"));
   if (data.has("kit")) Object.assign(p, kitFields(JSON.parse(data.get("kit"))));
@@ -252,7 +257,7 @@ function organize(route, options) {
  <option value="off">Désactivés</option>
  <option value="realiste" ${options.eventMode === "realiste" ? "selected" : ""}>Réaliste</option>
  <option value="aventure" ${options.eventMode === "aventure" ? "selected" : ""}>Aventure</option></select></label>
- <p>En cas de nausées, tu pourras adapter ta stratégie. Pour l’instant, Réaliste et Aventure proposent les mêmes imprévus.</p>
+ <p>Réaliste et Aventure activent les troubles digestifs et la gestion de la frontale. Choisis ton éclairage et tes rechanges dans le catalogue.</p>
  <h3>Mode de jeu</h3>
  <div class="an-modes">
  <label><input type="radio" name="mode" value="strategie" ${options.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
@@ -275,7 +280,12 @@ function preparation(r, course, rematch) {
       p[k] = saved[k];
   }
   if (useCatalogue && saved?.heightCm) p.heightCm = saved.heightCm;
-  if (useCatalogue) Object.assign(p, kitFields(kitIssue(saved?.kit) ? [] : saved.kit));
+  if (useCatalogue) {
+    const kit = kitIssue(saved?.kit) ? [] : saved.kit;
+    Object.assign(p, kitFields(r.lighting ? kit : kit.filter(({ id }) => product(id).categorie !== "eclairage")));
+    p.lampMode = saved?.light?.mode ?? saved?.lampMode;
+    p.autoSwap = saved?.light?.auto ?? saved?.autoSwap;
+  }
   return `<form data-op="${edit ? "prepare" : "join"}" class="an-prep">
  <div class="an-steps" role="tablist" aria-label="Préparation de la course">
    <button type="button" role="tab" id="an-bag-tab" aria-controls="an-bag" aria-selected="true">1 · Mon sac</button>
@@ -285,7 +295,7 @@ function preparation(r, course, rematch) {
  <div data-bag id="an-bag" role="tabpanel" aria-labelledby="an-bag-tab">
  ${
    useCatalogue
-     ? packMarkup(p, course, r.requirements)
+     ? packMarkup(p, course, r.requirements, r.lighting)
      : `<div data-legacy><h3>Équipement</h3>
  <div class="an-grid an-kit">${Object.entries(equipment)
    .filter(([, g]) => g.g)
@@ -559,7 +569,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       if (upgrade)
         upgrade.onclick = () => {
           const { lamp, gloves } = buildPlan(new FormData(prep));
-          upgrade.closest("[data-legacy]").outerHTML = packMarkup({ kit: [], lamp, gloves }, route, r.requirements);
+          upgrade.closest("[data-legacy]").outerHTML = packMarkup({ kit: [], lamp, gloves }, route, r.requirements, r.lighting);
           mountPack(prep);
           prep.elements.kit.dispatchEvent(new Event("input", { bubbles: true }));
           prep.querySelector("[data-open-pack]").click();

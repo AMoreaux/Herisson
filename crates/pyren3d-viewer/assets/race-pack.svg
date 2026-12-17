@@ -123,4 +123,12 @@
     <path fill="#ff9c51" d="m8 30 9 3v17H8zm48 0-9 3v17h9z"/>
     <path stroke="#d4f1fb" stroke-width="2" d="m22 28 20 9-20 9m20-18-20 9 20 9"/>
   </symbol>
+  <symbol id="battery" viewBox="0 0 64 64">
+    <g transform="rotate(18 32 32)" stroke="#142d42" stroke-width="2.5">
+      <path d="M25 12V6h14v6" fill="#a5ced4"/>
+      <rect x="17" y="12" width="30" height="46" rx="6" fill="#315671"/>
+      <path d="M18 23v-5q0-5 5-5h18q5 0 5 5v5" fill="#ff994e"/>
+      <path d="M35 26 24 41h7l-2 11 12-16h-8z" fill="#fff1bc" stroke="none"/>
+    </g>
+  </symbol>
 </svg>

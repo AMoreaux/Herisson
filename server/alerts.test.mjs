@@ -140,3 +140,13 @@ test("a cached frame cannot send an expired prompt and push TTL respects the rem
   await service.tick();
   assert.deepEqual(sent, [["decision2", 4], ["aid", 90]]);
 });
+
+test("a private charge warning is keyed by episode and stops when the swap starts", () => {
+  const r = race();
+  r.me.state.raceEvents = [{ id: 4, headlamp: {} }];
+  const warning = () => alertsDue(r, "key").find(([key]) => key === "lamp4");
+  assert.ok(warning());
+  assert.doesNotMatch(warning()[1], /piles|frontale|batterie|%/i);
+  r.me.state.raceEvents[0].headlamp.swapAt = 3600;
+  assert.equal(warning(), undefined);
+});
