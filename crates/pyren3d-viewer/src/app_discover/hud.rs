@@ -214,6 +214,10 @@ impl App {
                     "water" => {
                         run.drink_unit(index)?;
                     }
+                    "river" => {
+                        self.dest_rail_action("ravitailler", "river");
+                        return Ok(json!({}));
+                    }
                     "crampons" | "piolet" | "batons" | "ravitailler" | "cancel-stop" => {
                         self.dest_rail_action(key, "");
                         return Ok(json!({}));

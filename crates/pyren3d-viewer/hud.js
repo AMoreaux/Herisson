@@ -152,10 +152,19 @@ const quickArt = {
   crampons: `<path fill="currentColor" d="M4 5h10l2 7 6 4 6 1 2 5H3zM2 24h28l-3 6-2-4h-5l-2 4-2-4H9l-2 4-2-4H2Z"/>
     <path stroke="#40345f" stroke-width="2" d="m10 11 5-2m-4 6 6-3m-2 6 6-4M4 19h7"/>`,
 };
+export function riverAction(s, buttons) {
+  if (!s.free || !s.quick || s.discovery || s.ready || s.finished || s.paused || s.quick.busy) return "";
+  const refill = buttons.find(b => b.key === "ravitailler");
+  if (!refill?.enabled || !refill.river || buttons.some(b => b.progress != null)) return "";
+  const action = refill.river.filter ? "Remplir et filtrer" : "Remplir les flasques";
+  return action + " · arrêt " + num(refill.river.seconds) + " s";
+}
+
 function quickBar() {
   return `<div id="rh-quick" role="group" aria-label="Actions rapides" hidden>
     ${press("follow", '<span></span>Auto', 'id="rh-follow" hidden')}
     <div id="rh-slots"></div>
+    ${press("river", icon("drop") + '<span><b id="rh-river-action"></b><small>Rivière · potabilité non garantie</small></span>', 'id="rh-river" hidden')}
   </div>`;
 }
 
@@ -645,6 +654,9 @@ function init() {
   }
   let slotLayout = "";
   function paintQuick(s, buttons) {
+    const river = riverAction(s, buttons);
+    by("rh-river").hidden = !river;
+    if (river) set("rh-river-action", river);
     const bar = by("rh-quick");
     const follow = followAction(s);
     const slots = Object.entries(quickActions(s, buttons));
@@ -878,6 +890,11 @@ function init() {
     closeStrategy();
   };
   function activate(action) {
+    if (action === "river") {
+      if (dialog.open || raceMenuBlocked(live.free) || !riverAction(live, packActions())) return;
+      call("use", undefined, { kind: "river" });
+      return tick();
+    }
     if (action === "follow" || action.startsWith("quick:")) return runQuick(action);
     if (action === "bag" && (live.discovery || live.ready)) {
       panel();

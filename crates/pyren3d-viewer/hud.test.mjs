@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gaugeReadings, quickActions, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
+import { gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
 
 const runner = {
   energy: 0.7, deficit: 0.005, hydrationLimit: 0.02,
@@ -64,6 +64,21 @@ const running = {
   },
 };
 const spikes = { key: "crampons", enabled: true, label: "Crampons · chausser", state: "arrêt 2 min" };
+
+test("river refill is optional and shows the actual stop and filter only in a live solo run", () => {
+  const refill = { key: "ravitailler", enabled: true, river: { seconds: 40, filter: false } };
+  assert.equal(riverAction(running, [refill]), "Remplir les flasques · arrêt 40 s");
+  assert.equal(riverAction({ ...running, auto: true }, [{ ...refill, river: { seconds: 20, filter: true } }]),
+    "Remplir et filtrer · arrêt 20 s");
+  for (const state of [{ paused: true }, { ready: true }, { free: false }, { finished: true },
+    { discovery: true }, { quick: { busy: true } }]) {
+    assert.equal(riverAction({ ...running, ...state }, [refill]), "");
+  }
+  for (const buttons of [[], [{ ...refill, enabled: false }], [{ ...refill, river: null }],
+    [refill, { key: "vetement", progress: 0 }]]) {
+    assert.equal(riverAction(running, buttons), "");
+  }
+});
 
 test("shortcuts target the live pack and show remaining water, portions and equipment", () => {
   const slots = quickActions(running, [spikes]);

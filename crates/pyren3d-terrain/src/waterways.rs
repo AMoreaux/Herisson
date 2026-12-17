@@ -1,5 +1,5 @@
-//! Visual and acoustic watercourses. Deliberately separate from swim polygons,
-//! navigability, and the water points used for refilling flasks.
+//! Watercourses for rendering, sound and manual refills. Separate from swim
+//! polygons, navigability and the automatic supply plan.
 use crate::LocalProjection;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use serde::Deserialize;
@@ -27,12 +27,16 @@ struct Segment {
 }
 impl Segment {
     fn nearest(self, p: Vec2) -> Vec2 {
-        let d = self.b - self.a;
-        if d == Vec2::ZERO {
-            return self.a;
-        }
-        self.a + d * ((p - self.a).dot(d) / d.length_squared()).clamp(0., 1.)
+        closest_point(self.a, self.b, p)
     }
+}
+
+fn closest_point(a: Vec2, b: Vec2, p: Vec2) -> Vec2 {
+    let d = b - a;
+    if d == Vec2::ZERO {
+        return a;
+    }
+    a + d * ((p - a).dot(d) / d.length_squared()).clamp(0., 1.)
 }
 
 struct DropSite {
@@ -45,6 +49,7 @@ pub const SIDE: usize = 1024;
 pub const CELL: f32 = 0.5;
 pub const SPAN: f32 = SIDE as f32 * CELL;
 pub const ATLAS: usize = 2048;
+const CHANNEL_EXTENT: f32 = 35.;
 
 #[derive(Default)]
 pub struct Waterways {
@@ -149,6 +154,76 @@ impl Waterways {
         pixels
     }
 
+    /// Distance from the runner to a reachable bank. A river just below a
+    /// cliff must not be a refill point. Use the same terrain for both ends,
+    /// independently of the camera position and the graphics settings.
+    pub fn refill_distance(
+        &self,
+        runner: Vec2,
+        reach: f32,
+        channels: &crate::OsmAreas,
+        height: impl Fn(Vec2) -> Option<f32>,
+    ) -> Option<f32> {
+        const MAX_RISE: f32 = 3.;
+        let level = height(runner)?;
+        let accessible = |bank: Vec2| {
+            let d = runner.distance(bank);
+            (d <= reach && (height(bank)? - level).abs() <= MAX_RISE).then_some(d)
+        };
+        // Use the cached segment list only if it covers the whole search.
+        let margin = reach + CHANNEL_EXTENT;
+        let cached = self
+            .origin
+            .is_some_and(|o| (runner - o - SPAN * 0.5).abs().max_element() + margin < SPAN * 0.5);
+        let segments = (0..if cached {
+            self.nearby.len()
+        } else {
+            self.segments.len()
+        })
+            .map(|i| self.segments[if cached { self.nearby[i] } else { i }]);
+        let mut best = None;
+        let mut nearby_flow = false;
+        for seg in segments.clone() {
+            let centre = seg.nearest(runner);
+            let d = runner.distance(centre);
+            if d > margin {
+                continue;
+            }
+            nearby_flow = true;
+            if d <= seg.radius + reach {
+                let edge = centre + (runner - centre).normalize_or_zero() * d.min(seg.radius);
+                if let Some(distance) = accessible(edge) {
+                    best = Some(distance.min(best.unwrap_or(reach)));
+                }
+            }
+        }
+        // Some broad channels extend beyond the estimated line width. Only
+        // accept mapped banks within the same extent as the visible current.
+        if nearby_flow {
+            let pos = runner.as_dvec2().to_array();
+            for area in channels.polygons_near(crate::AreaKind::Water, pos, pos, reach as f64) {
+                for ring in &area.rings {
+                    for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+                        let edge = closest_point(
+                            glam::DVec2::from_array(*a).as_vec2(),
+                            glam::DVec2::from_array(*b).as_vec2(),
+                            runner,
+                        );
+                        if let Some(distance) = accessible(edge) {
+                            if segments
+                                .clone()
+                                .any(|seg| seg.nearest(edge).distance(edge) <= CHANNEL_EXTENT)
+                            {
+                                best = Some(distance.min(best.unwrap_or(reach)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        best
+    }
+
     pub fn invalidate(&mut self) {
         self.origin = None;
     }
@@ -212,7 +287,7 @@ impl Waterways {
                     continue;
                 }
                 let p = origin + (Vec2::new((i % SIDE) as f32, (i / SIDE) as f32) + 0.5) * CELL;
-                let mut best = 35. * 35.;
+                let mut best = CHANNEL_EXTENT * CHANNEL_EXTENT;
                 for &j in &self.nearby {
                     let s = self.segments[j];
                     let d = s.nearest(p).distance_squared(p);
@@ -387,6 +462,25 @@ mod tests {
     }
 
     #[test]
+    fn refill_uses_the_bank_not_vertices_or_camera_and_rejects_cliffs() {
+        let mut network = water();
+        let areas = crate::OsmAreas::default();
+        let p = Vec2::new(50., 16.5);
+        let flat = |_| Some(2000.);
+        assert_eq!(network.refill_distance(p, 15., &areas, flat), Some(15.));
+        assert_eq!(
+            network.refill_distance(p + Vec2::Y, 15., &areas, flat),
+            None
+        );
+        assert_eq!(network.refill_distance(p, 15., &areas, |q| Some(q.y)), None);
+        assert_eq!(network.refill_distance(p, 15., &areas, |_| None), None);
+        network.refresh(Vec2::splat(900.), &areas);
+        assert_eq!(network.refill_distance(p, 15., &areas, flat), Some(15.));
+        network.refresh(Vec2::ZERO, &areas);
+        assert_eq!(network.refill_distance(p, 15., &areas, flat), Some(15.));
+    }
+
+    #[test]
     fn current_follows_osm_and_stays_fixed_when_the_cache_shifts() {
         let mut network = water();
         let areas = crate::OsmAreas::default();
@@ -413,6 +507,14 @@ mod tests {
         areas.polygons.retain(|a| a.flowing);
         let mut network = water();
         network.refresh(Vec2::ZERO, &crate::OsmAreas::default());
+        let flat = |_| Some(2000.);
+        let channels = areas.project(&p);
+        assert!(network
+            .refill_distance(Vec2::Y * 20., 15., &channels, flat)
+            .is_some());
+        assert!(network
+            .refill_distance(-Vec2::Y * 20., 15., &channels, flat)
+            .is_none());
         network.invalidate();
         let (_, map) = network.refresh(Vec2::ZERO, &areas.project(&p)).unwrap();
         let centre = SIDE / 2 * SIDE + SIDE / 2;

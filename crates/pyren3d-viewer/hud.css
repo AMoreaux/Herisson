@@ -656,7 +656,18 @@ body.rh-live
   padding: 0;
   color: #e4edf5;
 }
-#rh-quick button:is(:hover, :focus-visible)::after {
+#race-hud #rh-quick #rh-river {
+  --accent: #62caff;
+  flex-direction: row;
+  gap: 7px;
+  padding: 4px 10px;
+  width: auto;
+  text-align: left;
+  font-size: 12px;
+}
+#race-hud #rh-river svg { width: 20px; stroke: currentColor; }
+#race-hud #rh-river small { display: block; color: #ffcd91; font-weight: 500; }
+#rh-quick button[aria-label]:is(:hover, :focus-visible)::after {
   content: attr(aria-label);
   position: absolute;
   bottom: calc(100% + 6px);

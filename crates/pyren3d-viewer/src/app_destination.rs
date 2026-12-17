@@ -1942,6 +1942,16 @@ impl App {
         let Some(b) = buttons.iter().find(|b| b.key == k) else {
             return;
         };
+        // The runner may have left the bank between painting and clicking.
+        // Never redirect that click to a refuge, a map pin or an active stop.
+        if value == "river"
+            && (self.water.river_m.is_none()
+                || !b.enabled
+                || b.progress.is_some()
+                || input.supply.refuge.as_ref().is_some_and(|r| r.1))
+        {
+            return;
+        }
         if b.progress.is_some() {
             // The stop in progress: « Annuler » to confirm.
             self.dest.confirm = true;
@@ -2407,6 +2417,8 @@ impl App {
         INFO.with(|i| *i.borrow_mut() = json.to_string());
         let rail_json = self.dest_rail_input().map(|input| {
             let buttons = rail(&input);
+            let river = self.water.river_m.is_some()
+                && !input.supply.refuge.as_ref().is_some_and(|r| r.1);
             let e = run.map(|r| Effort {
                 target: r.rt.control.target,
                 relance: r.relance,
@@ -2430,6 +2442,10 @@ impl App {
                     "progress": b.progress,
                     "amber": b.amber,
                     "pinsWater": b.pins_water,
+                    "river": (river && b.key == Key::Ravitailler && b.enabled && b.progress.is_none()).then(|| serde_json::json!({
+                        "seconds": input.supply.refill_s,
+                        "filter": run.is_some_and(|r| r.rt.has_filter()),
+                    })),
                 })).collect::<Vec<_>>(),
             })
         });
