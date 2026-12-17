@@ -72,6 +72,24 @@ le contenu réel du sac et restent proposés pendant deux minutes simulées au
 maximum après une alerte. Le bilan permet de retrouver les événements conservés
 sur le profil de la sortie, au point de mesure disponible à partir de leur heure.
 
+### Incidents simultanés
+
+Les plans de compétition créés dans l’interface utilisent `manualDecisions: true`.
+Une question reste ouverte pendant l’épisode, sans réponse automatique.
+Les plans à consignes de secours et les sorties solo conservent le délai de
+120 secondes simulées. La reconnexion ne le relance pas.
+
+Si des incidents se chevauchent, les décisions avec une échéance passent
+en premier, puis les autres dans l’ordre du journal. Les raccourcis donnent
+accès aux réponses et aux commandes de frontale. Les décisions déjà prises
+restent consultables dans le journal.
+
+Dans l’état privé, `paceCapEpisode` identifie la source du plafond le plus
+strict. À plafond égal, le premier épisode prévaut. La cible du joueur reste
+inchangée. À l’arrêt, `stopEpisode` donne la priorité à la première demande
+couvrant la seconde en cours. Un arrêt en file d’attente n’est pas encore
+actif. Le bilan ne compte chaque seconde d’arrêt qu’une seule fois.
+
 ## Sortie solo
 
 À l’étape **Départ**, choisir **Imprévus** puis **Réaliste** ou **Aventure**.
@@ -275,8 +293,8 @@ Les nouvelles compétitions avec imprévus actifs et météo évolutive renvoien
 la 47e minute environ. Le briefing, les dossards et le rejeu partagent le même
 décalage. Les scénarios secs et les anciennes courses gardent leurs règles.
 
-Dans **Ma stratégie**, les nouvelles courses à météo évolutive avec imprévus
-proposent trois consignes indépendantes dans `plan.weatherPolicy`. Par défaut,
+En course, les décisions météo sont indépendantes. Les anciens plans
+à consignes automatiques utilisent `plan.weatherPolicy`. Par défaut,
 `continue` conserve le plan et la tenue. Les sorties solo avec imprévus ont
 les mêmes choix dans **Consignes automatiques**. En solo, la consigne initiale
 pour les rafales est de ralentir.
@@ -301,9 +319,9 @@ minutes après la décision avant de proposer un autre changement.
 Si plusieurs plafonds se chevauchent, y compris en cas de nausées, le plus bas
 s’applique. Le coureur retrouve ensuite sa dernière cible d’effort.
 
-Un épisode `precipitation`, `clearing` ou `storm` propose un choix pendant 120 s au maximum.
+Pour `precipitation`, `clearing` ou `storm`, répondre tant que l’épisode est actif.
 Envoyer `action: "weather"` avec `episode`, `choice` et la révision courante.
-À `weather.deadline`, le moteur applique `weather.fallback` si l’épisode est
+Si une échéance `weather.deadline` existe, le moteur y applique `weather.fallback` si l’épisode est
 toujours actif et sans réponse, y compris hors connexion. Le journal privé
 conserve `weather.decision` avec `at`, `choice` et `automatic`. Pour les rafales,
 `weather.peakGustKmh` indique le maximum observé pendant l’épisode.
@@ -358,8 +376,8 @@ Il se termine quand la gêne repasse sous ce seuil ou quand la course se
 termine. La physiologie calcule déjà la gêne et les pertes éventuelles.
 Le moteur d’événements ne les applique jamais une seconde fois.
 
-Dans **Ma stratégie**, choisir une consigne `plan.digestPolicy`. Sans
-consigne explicite, le jeu utilise `slow`. Les valeurs sont des règles de jeu.
+Les anciens plans à consigne automatique utilisent `plan.digestPolicy`
+avec `slow` par défaut. Les choix sont disponibles en course.
 
 | Choix | Effet dans la simulation |
 | --- | --- |
@@ -368,10 +386,9 @@ consigne explicite, le jeu utilise `slow`. Les valeurs sont des règles de jeu.
 | `rest` | Ajoute 300 secondes d’arrêt, avec poursuite du métabolisme et du chrono. Cet arrêt est indépendant de la durée du trouble. |
 | `continue` | Conserve le plan en cours. |
 
-À l’apparition du panneau sur ordinateur ou téléphone, le délai est de
-120 secondes **depuis le début de l’épisode**. Le serveur accepte une
-réponse pour le dossard connecté, avec la révision courante, avant la
-seconde `digestion.deadline`. Exemple de commande pour maintenir le plan.
+Le serveur accepte une réponse pour le dossard connecté, avec la révision
+courante, tant que l’épisode est actif et avant `digestion.deadline` si
+cette échéance existe. Exemple de commande pour maintenir le plan.
 
 ```js
 const response = {
@@ -384,8 +401,8 @@ const response = {
 };
 ```
 
-Si le problème disparaît avant la réponse, le panneau se ferme. Sinon,
-à l’échéance, le moteur applique une seule fois la consigne `digestion.fallback`,
+Si le problème disparaît avant la réponse, le panneau se ferme. Avec une
+consigne automatique, à l’échéance, le moteur applique une seule fois la consigne `digestion.fallback`,
 même lors d’un rejeu après déconnexion. Une réponse manuelle reçue à cette
 seconde est déjà trop tardive. Le journal conserve la réponse
 `digestion.decision` avec `at`, `choice` et `automatic`, la présence d’un
@@ -515,8 +532,8 @@ coefficients de jeu retenus pour cette version.
   un facteur de 1 à 2. Aventure multiplie les probabilités par 3. La chute
   est évaluée en premier si les deux incidents sont possibles.
 
-L’effort est plafonné à 60 % pendant les deux minutes de réponse. Dans
-**Ma stratégie**, `plan.injuryPolicy` fixe la consigne pour une chute et
+L’effort est plafonné à 60 % en attendant la réponse. Pour les anciens
+plans à consigne automatique, `plan.injuryPolicy` fixe la consigne pour une chute et
 `plan.blisterPolicy` celle pour une ampoule. Le choix initial est `slow`.
 Si le client omet `blisterPolicy`, la consigne de chute vaut aussi pour les ampoules.
 À `injury.deadline`, le serveur applique la consigne en l’absence de réponse,
@@ -529,15 +546,15 @@ y compris hors connexion.
 | `rest` | Arrêt de 50 s | Arrêt de 30 s |
 
 Le serveur enregistre les réglages `injuryRules` à la création de la course.
-Ils sont visibles pendant la préparation. Les options de la blessure figurent
-ensuite dans `injury.options` pour le direct, le journal et le bilan.
+Les options de la blessure figurent dans `injury.options` pour le direct, le journal et le bilan.
 Les compétitions créées sous #110 sans ces réglages gardent le facteur
 Aventure de 4, un risque indépendant de la cible d’effort et les anciens choix
 (45 % pendant 8 min, 60 % pendant 25 min ou arrêt de 2 min).
 
 Seul le titulaire du dossard peut envoyer `action: "injury"` avec `episode`,
-`choice` et la révision courante. Une seule réponse est acceptée avant
-l’échéance. Le journal privé conserve `injury.fallback` et la réponse dans
+`choice` et la révision courante. Une seule réponse est acceptée par épisode actif, avant
+l’échéance éventuelle. Le journal privé conserve la consigne de secours si
+elle existe et la réponse dans
 `injury.decision` avec `at`, `choice`, `automatic` et `until` (fin prévue en
 secondes depuis le départ). Le chrono avance pendant les arrêts. Le plus
 bas des plafonds actifs prévaut et la cible du joueur reste modifiable.

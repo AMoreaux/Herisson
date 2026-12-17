@@ -216,11 +216,14 @@ impl Sortie {
                 }
             }
         }
+        let limit = solo.engine.pace_limit();
         Some(json!({
             "mode": if solo.engine.config.mode==Mode::Aventure {"aventure"} else {"realiste"},
             "prompt": solo.prompt, "stopS":self.incident_stop(),
             "raceEvents": events, "feed":feed, "impact":solo.history.impact,
-            "paceCap":solo.engine.pace_limit().map(|limit|limit.0),
+            "paceCap":limit.map(|limit|limit.0),
+            "paceCapEpisode":limit.map(|limit|limit.1),
+            "stopEpisode":solo.history.stop_episode(self.clock_s),
             "lamp":solo.lamp && solo.battery.as_ref().is_some_and(Headlamp::available),
             "headlamp":solo.battery.as_ref().map(Headlamp::state),
             "jacket":jacket(self).is_some(), "dark":solo.dark,

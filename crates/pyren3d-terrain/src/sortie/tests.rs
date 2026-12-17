@@ -1923,9 +1923,12 @@ fn solo_cramp_is_a_surprise_and_ask_pauses_before_the_fallback() {
     assert_eq!(state["prompt"], true);
     assert_eq!(state["raceEvents"][0]["kind"], "cramp");
     assert_eq!(state["raceEvents"][0]["cramp"]["deadline"], 4616);
+    assert_eq!(state["paceCapEpisode"], 1);
+    assert_eq!(state["paceCap"], 40);
     let mut after = GhostRun::from_pause(&run, 2).unwrap();
     after.run(125);
     assert_eq!(after.sortie.incident_stop(), Some(40));
+    assert_eq!(after.sortie.solo_snapshot(false).unwrap()["stopEpisode"], 1);
     assert_eq!(run.incident_stop(), None);
     let answer = json!({"kind":"cramp","episode":1,"choice":"walk"});
     run.solo_decide(answer.clone()).unwrap();

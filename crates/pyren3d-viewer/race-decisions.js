@@ -85,47 +85,75 @@ function prompt(event, action, header, list, jacket = false) {
         `<button data-race-act="${action}" data-episode="${event.id}" data-choice="${key}">${label}<small>${info}</small></button>`).join("")}</div></section>`;
 }
 
-function digestiveMarkup(events) {
-  const event = events.find((e) => e.digestion && !e.end);
-  if (!event) return "";
-  const d = event.digestion;
-  const title = d.vomited ? "Après un vomissement" : "Nausées";
-  const header = `<strong>${title}</strong> · depuis ${distance(event.start.m)}`;
-  if (d.decision) return `<div class="tv-incident">${header}<p>${decisionSummary(d)}</p></div>`;
+const detail = e => e.cramp ?? e.injury ?? e.weather ?? e.digestion;
+const deadline = e => detail(e).deadline ?? Infinity;
 
-  return prompt(event, "digestion", header, choices);
+export function incidentTitle(e) {
+  if (e.headlamp) return e.headlamp.emptyAt != null ? "Frontale déchargée" : "Charge faible";
+  if (e.cramp) return crampTitle(e.cramp);
+  if (e.injury) return injuryTitle(e);
+  if (e.weather) return weatherTitle(e);
+  return e.digestion?.vomited ? "Après un vomissement" : "Nausées";
 }
 
-function injuryMarkup(events, paceCap = 60) {
-  const event = events.find(e => e.injury && !e.end);
-  if (!event) return "";
-  const header = `<strong>${injuryTitle(event)}</strong> · depuis ${distance(event.start.m)}`;
-  const decision = event.injury.decision;
-  if (decision) return `<div class="tv-incident">${header}<p>${injurySummary(event.injury)}<br>
-    Temps restant · <b data-recovery="${decision.until}" role="timer" aria-live="off"></b></p></div>`;
-  return prompt(event, "injury", header + `<br>Effort limité à ${Number(paceCap)} % en attendant ton choix.`, injuryChoices(event.injury.options, event.kind));
+// Keep the chronological journal intact. Timed decisions come first and
+// manual prompts stay in arrival order. Lamp controls are always separate.
+export function pendingIncidents(events = []) {
+  return events.filter(e => !e.end && detail(e) && !detail(e).decision)
+    .sort((a, b) => deadline(a) - deadline(b) || a.id - b.id);
 }
 
-function crampMarkup(events, paceCap) {
-  const event = events.find(e => e.cramp && !e.end);
-  if (!event) return "";
-  const { cramp } = event;
-  const header = `<strong>${crampTitle(cramp)}</strong> · depuis ${distance(event.start.m)}`;
-  if (cramp.decision) return `<div class="tv-incident">${header}<p>${crampSummary(cramp)}<br>
-    Temps restant · <b data-recovery="${cramp.decision.until}" role="timer" aria-live="off"></b></p></div>`;
-  const cap = paceCap ?? cramp.rules?.pendingCap ?? legacyCramp.pendingCap;
+export const pendingLamp = events => events.find(e => !e.end && e.headlamp && e.headlamp.swapAt == null);
+
+function incidentCard(event, state, showLimit) {
+  const { cramp, injury, weather, digestion } = event;
+  const header = `<strong>${incidentTitle(event)}</strong> · depuis ${distance(event.start.m)}`;
+  const { decision } = detail(event);
+  if (decision) {
+    if (weather) return "";
+    const summary = cramp ? crampSummary(cramp) : injury ? injurySummary(injury) : decisionSummary(digestion);
+    const timer = decision.until == null ? "" :
+      `<br>Temps restant · <b data-recovery="${decision.until}" role="timer" aria-live="off"></b>`;
+    return `<div class="tv-incident">${header}<p>${summary}${timer}</p></div>`;
+  }
+  if (weather) return prompt(event, "weather", header, weatherChoices(event), state.jacket && !state.wearing);
+  if (digestion) return prompt(event, "digestion", header, choices);
+  const cap = state.paceCap ?? (injury ? 60 : cramp.rules?.pendingCap ?? legacyCramp.pendingCap);
+  const limit = showLimit ? `<br>Effort limité à ${Number(cap)} % en attendant ton choix.` : "";
+  if (injury) return prompt(event, "injury", header + limit, injuryChoices(injury.options, event.kind));
   const recovery = cramp.rules && cramp.deadline == null
     ? `<br>Sans réponse, fin de la gêne dans <b data-recovery="${event.start.at + cramp.rules.recoverySeconds}" role="timer" aria-live="off"></b>.`
     : "";
-  return prompt(event, "cramp", header + `<br>Effort limité à ${Number(cap)} % en attendant ton choix.` + recovery, crampChoices(cramp));
+  return prompt(event, "cramp", header + limit + recovery, crampChoices(cramp));
 }
 
-export function decisionMarkup(events = [], { jacket, wearing, paceCap } = {}) {
-  const weather = events.filter((e) => e.weather && !e.weather.decision && !e.end).map((e) => {
-    const header = `<strong>${weatherTitle(e)}</strong> · depuis ${distance(e.start.m)}`;
-    return prompt(e, "weather", header, weatherChoices(e), jacket && !wearing);
-  }).join("");
-  return crampMarkup(events, paceCap) + injuryMarkup(events, paceCap) + weather + digestiveMarkup(events);
+export function decisionMarkup(events = [], state = {}) {
+  const pending = pendingIncidents(events);
+  const lamp = pendingLamp(events);
+  const answered = events.filter(e => !e.end && detail(e)?.decision);
+  const active = [...pending, ...answered];
+  const stop = events.find(e => e.id === state.stopEpisode);
+  const source = stop ?? active.find(e => e.id === state.paceCapEpisode);
+  const multiple = active.length > 1 || (active.length === 1 && (lamp || (stop && !active.includes(stop))));
+  let overview = "";
+  if (multiple) {
+    const effect = stop ? "arrêt en cours" : state.paceCap === 20 ? "marche uniquement" :
+      state.paceCap ? "effort limité à " + Number(state.paceCap) + " %" : "";
+    const constraint = source && effect ? `<strong>${incidentTitle(source)} · ${effect}</strong>` : "";
+    const count = pending.length;
+    const links = lamp ? [...pending, lamp] : count > 1 ? pending : [];
+    const jumps = links.map(e =>
+      `<button type="button" data-jump-incident="${e.headlamp ? "light" : Number(e.id)}">${incidentTitle(e)}</button>`).join("");
+    const label = count > 1 ? `${count} décisions en attente` : count ? "1 décision en attente" : "";
+    if (constraint || jumps) overview = `<div class="tv-overview">${constraint}${label ? `<span>${label}</span>` : ""}${jumps}</div>`;
+  }
+  return overview + active.map(e => incidentCard(e, state, !overview || !source)).join("");
+}
+
+export function jumpToIncident(root, id) {
+  const target = root.querySelector(id === "light" ? "[data-light]" : `[data-decision="${Number(id)}"]`);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "nearest" });
 }
 
 export function remaining(deadline, elapsed) {
