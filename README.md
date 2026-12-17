@@ -247,7 +247,7 @@ trunk serve
 
 Open the URL Trunk prints. A `post_build` hook copies `data/tiles/maladeta` to `dist/tiles` when that directory exists, so `trunk build` still succeeds before any tiles have been generated. Without them the page reports that `tiles/index.json` is missing.
 
-With Node on PATH the hook also packs the base tiles into `dist/terrain-v1.bin` in level, row, column order. The viewer downloads it alongside the index and falls back to individual tiles if the pack is missing or has the wrong length. Fine tiles still load on demand. The Vercel packaging step checks the pack against the source tiles byte for byte.
+With Node on PATH the hook also packs the base tiles into `dist/terrain-v2.bin` in level, row, column order. After the `PYR2` header, each tile stores lossless two-dimensional differences as zigzag-encoded 16-bit integers, low bytes then high bytes for HTTP compression. The viewer downloads it alongside the index and falls back to individual tiles if the pack is missing or has the wrong header or length. Fine tiles still load on demand. The Vercel packaging step checks the pack against the source tiles byte for byte.
 
 ```sh
 trunk build --release

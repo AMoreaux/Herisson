@@ -139,7 +139,11 @@
       <img src="assets/favicon.svg" alt="" width="32" height="32">Accueil
     </a>
     <canvas id="viewport"></canvas>
-    <svg id="leaders" xmlns="http://www.w3.org/2000/svg"></svg>
+    <svg id="leaders" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
+         fill="none" stroke="#f3f5f7" stroke-width="1.2" stroke-linecap="round">
+      <path id="leaders-solid" />
+      <path id="leaders-dashed" stroke-dasharray="3 3" />
+    </svg>
     <div id="labels"></div>
     <div id="refuge-markers" lang="fr"></div>
     <div id="water-markers" lang="fr" aria-hidden="true"></div>

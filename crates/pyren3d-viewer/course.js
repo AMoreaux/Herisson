@@ -1235,13 +1235,13 @@ function wire() {
   open.onclick = () => {
     location.hash = "course/from/";
   };
-  let stop, timer, opened, featured, activeHash;
+  let stop, timer, opened, featured, activeHash, terrainDeadline;
   function returnPage() {
     if (location.hash.startsWith("#course/from/")) return "explorer";
     return "courses";
   }
   function exit(launched, target) {
-    clearTimeout(timer);
+    cancelAnimationFrame(timer);
     if (stop) stop(launched);
     else if (window.pyren3dCourse) ask("close");
     stop = null;
@@ -1259,7 +1259,10 @@ function wire() {
   }
   function init() {
     if (root.hidden) return;
-    const inv = window.pyren3dCourse && ask("open");
+    // Let the first fine tiles settle before sampling the graph. Keep the
+    // base terrain fallback when a detail request is slow or stalled.
+    if (window.pyren3dCourse) terrainDeadline ??= performance.now() + 250;
+    const inv = window.pyren3dCourse && ask("open", { waitForTerrain: performance.now() < terrainDeadline });
     if (!inv || inv.waiting) {
       if (performance.now() - opened > 45000) {
         root.querySelector("p").textContent =
@@ -1267,7 +1270,8 @@ function wire() {
         return;
       }
       if (!document.getElementById("fatal").hidden) return exit(false);
-      timer = setTimeout(init, 160);
+      // The viewer consumes the trail and place extracts on animation frames.
+      timer = requestAnimationFrame(init);
       return;
     }
     if (inv.error) {
@@ -1290,6 +1294,7 @@ function wire() {
     featured = document.getElementById("home")?.courseForHash?.(activeHash);
     document.body.classList.add("course-mode");
     opened = performance.now();
+    terrainDeadline = undefined;
     root.hidden = false;
     root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
     root.querySelector("button").textContent = backLabel();

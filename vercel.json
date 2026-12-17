@@ -49,7 +49,7 @@
       ]
     },
     {
-      "source": "/terrain-v1.bin",
+      "source": "/terrain-v2.bin",
       "headers": [
         {
           "key": "Cache-Control",

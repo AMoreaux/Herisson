@@ -249,28 +249,58 @@ pub fn race_times(
     weather: Option<(CellValues, crate::weather::Source)>,
     intensity: u8,
 ) {
+    let estimate = race_estimator(graph, profile, bag, gear, weather, intensity);
+    routes.iter_mut().for_each(estimate);
+}
+
+/// A catalogue slice shares one graph, runner and forecast. Keep only the
+/// last one-way simulation so matching returns and loops can resume it.
+pub fn race_estimator<'a>(
+    graph: &'a Graph,
+    profile: &crate::physio::profile::Profile,
+    bag: &crate::physio::sac::Sac,
+    gear: &crate::physio::materiel::MaterielSac,
+    weather: Option<(CellValues, crate::weather::Source)>,
+    intensity: u8,
+) -> impl FnMut(&mut Route) + 'a {
     use crate::physio::{model::Conditions, session::StepInput, thermique::ThermalWeather};
     use crate::sortie::sim::{realiste_for_with, Setup, Sortie};
     let mut runner = realiste_for_with(profile, bag, gear);
     runner.control.set_intensity(intensity);
-    for route in routes {
-        let pieces = route_segments_with(graph, &route.legs, weather.as_ref().map(|(v, _)| v));
-        let hours = route.time.seconds / 3600.;
-        let setup = Setup {
-            plan_g_h: crate::physio::sac::autoplay_plan_g_h(
-                &runner.engine.params.alimentation,
-                bag.carbs_g(),
-                Some(hours),
-                bag.has_multi(),
-            ),
-            ..Setup::default()
+    let carbs = bag.carbs_g();
+    let multi = bag.has_multi();
+    let mut outbound: Option<(Vec<Leg>, Sortie, RouteTime, f64)> = None;
+    move |route| {
+        let plan_g_h = crate::physio::sac::autoplay_plan_g_h(
+            &runner.engine.params.alimentation,
+            carbs,
+            Some(route.time.seconds / 3600.),
+            multi,
+        );
+        // A different total duration can change refuelling from the first
+        // kilometre. Only reuse an identical plan and directed prefix.
+        let prior = outbound.as_ref().filter(|(legs, sim, _, _)| {
+            sim.setup.plan_g_h == plan_g_h && route.legs.starts_with(legs)
+        });
+        let (mut sim, mut time, mut distance, start) = match prior {
+            Some((legs, sim, time, distance)) => (sim.clone(), *time, *distance, legs.len()),
+            None => {
+                let setup = Setup {
+                    plan_g_h,
+                    ..Setup::default()
+                };
+                let time = RouteTime {
+                    source: TimeSource::Profile,
+                    ..RouteTime::default()
+                };
+                (Sortie::new(runner.clone(), None, setup), time, 0., 0)
+            }
         };
-        let mut sim = Sortie::new(runner.clone(), None, setup);
-        let mut time = RouteTime {
-            source: TimeSource::Profile,
-            ..RouteTime::default()
-        };
-        let mut distance = 0.;
+        let pieces = route_segments_with(
+            graph,
+            &route.legs[start..],
+            weather.as_ref().map(|(v, _)| v),
+        );
         for seg in pieces {
             let at = Conditions {
                 slope: seg.slope,
@@ -310,6 +340,9 @@ pub fn race_times(
             sim.forecast_supplies();
         }
         route.time = time;
+        if route.kind == RouteKind::OneWay {
+            outbound = Some((route.legs.clone(), sim, time, distance));
+        }
     }
 }
 
@@ -1383,6 +1416,59 @@ mod tests {
         assert!(gap(&segments).abs() < 0.05);
         let twice: Vec<Segment> = segments.iter().chain(&segments).copied().collect();
         assert!(gap(&twice).abs() < 0.05);
+    }
+
+    #[test]
+    fn shared_outbound_matches_independent_previews() {
+        let (graph, legs) = synthetic_route();
+        let profile = crate::physio::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        use crate::physio::sac::{Article, CarbKind, Sac};
+        let mut packed = Sac::default();
+        packed.articles.push(Article {
+            nom: "Gel".into(),
+            glucides_g_par_portion: 25.,
+            kind: CarbKind::GlucoseFructose,
+            masse_g_par_portion: 32.,
+            quantite: 4,
+            copie: Default::default(),
+        });
+        let gear = Default::default();
+        let mut one = route(
+            RouteKind::OneWay,
+            "Test",
+            3600.,
+            5000.,
+            400.,
+            2000.,
+            Difficulty::T3,
+        );
+        one.legs = legs[..1].to_vec();
+        let mut both = one.clone();
+        both.kind = RouteKind::OutAndBack;
+        both.legs = legs;
+        both.time.seconds = 10800.;
+        let mut reverse = both.clone();
+        reverse.legs.reverse();
+        let routes = [one, both, reverse];
+        for bag in [Sac::default(), packed] {
+            let mut together = routes.clone();
+            let mut separate = together.clone();
+            race_times(&graph, &mut together, &profile, &bag, &gear, None, 65);
+            for r in &mut separate {
+                race_times(
+                    &graph,
+                    std::slice::from_mut(r),
+                    &profile,
+                    &bag,
+                    &gear,
+                    None,
+                    65,
+                );
+            }
+            assert_eq!(together, separate);
+        }
     }
 
     #[test]

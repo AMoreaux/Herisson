@@ -141,6 +141,13 @@ impl App {
         if action == "open" {
             self.discover_set_open(false);
             self.discover.planning = true;
+            if self.discover.net.is_none()
+                && v["waitForTerrain"] == true
+                && self.relief_in_flight() > 0
+            {
+                crate::discover::load();
+                return Ok(json!({"waiting":true}));
+            }
             self.discover_ensure_network();
             if self.discover.net.is_none() {
                 return Ok(json!({"waiting":true}));
@@ -407,8 +414,7 @@ impl App {
         // Keep the catalogue tied to its original pack version. On departure
         // we only need the selected route, even if the draft has changed.
         let conditions = self.weather.resolved.map(|r| (r.values, r.source));
-        let estimate = route_estimator(crate::profil::active_profile(), conditions);
-        estimate(&net.graph, &mut selected);
+        route_estimator(&net.graph, crate::profil::active_profile(), conditions)(&mut selected);
         self.start_selected_route(index, selected.time.seconds);
         if !self.trail_realiste_active() {
             return Err("Départ impossible. Vérifiez le profil.");
