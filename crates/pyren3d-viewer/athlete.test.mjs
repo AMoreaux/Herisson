@@ -31,9 +31,11 @@ test("only the optional declaration sets the portrait, even for legacy profiles"
 
 test("the athlete sheet keeps the alias and optional sex without avatar controls", () => {
   const html = identityMarkup();
-  for (const label of ["Sexe", "facultatif", "Non renseigné", "Femme", "Homme", "Prénom ou pseudo"]) {
+  for (const label of ["Sexe", "facultatif", "Non renseigné", "Femme", "Homme", "Pseudo en compétition"]) {
     assert.ok(html.includes(label));
   }
+  assert.match(html, /for="runner-name"/);
+  assert.match(html, /maxlength="24" autocomplete="nickname"/);
   assert.doesNotMatch(html, /Personnaliser mon avatar|Portrait|Personnage 3D|<details|<select/);
   assert.doesNotMatch(html, /required|équipement|itinéraire|sac|sortie|#course|Camille/i);
 });

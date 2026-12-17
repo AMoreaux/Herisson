@@ -1,4 +1,5 @@
 import { zonesMarkup, mountZones } from "./heart-zones.js";
+import { raceNameIssue } from "./race-catalog.js";
 import { sportButtons } from "./sport-import.js";
 
 const sexChoices = [
@@ -13,7 +14,10 @@ export function identityMarkup(sex) {
     <svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}
   </label>`).join("");
   return `<div class="hm-kicker">Fiche coureur</div>
-    <h1><input aria-label="Prénom ou pseudo" maxlength="24" autocomplete="off" placeholder="Mon athlète" id="runner-name"></h1>
+    <h1><label for="runner-name">Pseudo en compétition</label>
+      <input maxlength="24" autocomplete="nickname" placeholder="Choisir mon pseudo" id="runner-name" aria-describedby="runner-name-hint"></h1>
+    <small id="runner-name-hint" aria-live="polite"></small>
+    <a class="runner-return" hidden>Retour à la compétition</a>
     <input type="hidden" id="pf-avatar">
     <fieldset class="runner-sex">
       <legend>Sexe <small>facultatif</small></legend>
@@ -30,18 +34,29 @@ function writeDraft(input, value) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-function identity(root, avatar) {
+function identity(root, avatar, raceId) {
   const box = root.querySelector("#runner-identity");
   box.innerHTML = identityMarkup(avatar.appearance.sex);
   const alias = box.querySelector("#runner-name");
   alias.value = avatar.alias;
+  const hint = box.querySelector("#runner-name-hint");
+  const back = box.querySelector(".runner-return");
+  if (raceId) back.href = "#competition/" + raceId;
+  function validateName() {
+    const name = alias.value.trim().normalize("NFC");
+    const issue = name ? raceNameIssue(name) : "";
+    alias.setAttribute("aria-invalid", String(!!issue));
+    hint.textContent = issue || "Visible sur tes prochains dossards. Enregistré sur cet appareil.";
+  }
+  validateName();
   const preview = (look) => root.classList.toggle("summit", portrait(look) === "male");
   preview(avatar.appearance);
   function change() {
+    validateName();
     const sex = box.querySelector('input[name="sex"]:checked').value || null;
     const appearance = { sex };
     preview(appearance);
-    writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim(), appearance });
+    writeDraft(box.querySelector("#pf-avatar"), { alias: alias.value.trim().normalize("NFC"), appearance });
   }
   alias.oninput = change;
   box.querySelector(".runner-sex").onchange = change;
@@ -49,7 +64,7 @@ function identity(root, avatar) {
 
 // Keep the real editor mounted so validation, calibration, imports and consent
 // all work against a single draft. Only the in-game HUD uses the modal layout.
-export function mountAthlete(root, { loadViewer, notify }) {
+export function mountAthlete(root, { loadViewer, notify, raceId }) {
   const main = root.querySelector("main");
   const host = document.getElementById("profil-dialog");
   const anchor = document.createComment("profil-dialog");
@@ -84,7 +99,7 @@ export function mountAthlete(root, { loadViewer, notify }) {
       if (bounds.bottom < 0 || bounds.top >= root.clientHeight) notify(status.textContent);
     }
     pendingSave = saving && !info.confirm_revoke;
-    identity(root, avatar);
+    identity(root, avatar, raceId);
     const heart = host.querySelector("#runner-heart");
     heart.innerHTML = zonesMarkup();
     const updateZones = mountZones(heart, zones, value => writeDraft(heart.querySelector("#pf-zones"), value));
@@ -112,6 +127,9 @@ export function mountAthlete(root, { loadViewer, notify }) {
     host.inert = saving;
     function buttons(state) {
       actions.hidden = !info.confirm_revoke && !state.saving && !state.dirty;
+      host.querySelector(".runner-return").hidden = !raceId || !actions.hidden;
+      const save = host.querySelector("#pf-save");
+      if (save && !state.saving) save.disabled = host.querySelector("#runner-name").getAttribute("aria-invalid") === "true";
     }
     buttons(info.sheet);
     host.oninput = (event) => {

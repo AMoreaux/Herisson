@@ -333,7 +333,6 @@ export function createLive(opts, r) {
           sessionStorage.setItem(
             "aneto.rematch." + accountId(),
             JSON.stringify({
-              name: r.rows.find((x) => x.me)?.name,
               mode: r.mode,
               route: r.route,
               weather: r.weather,

@@ -2,6 +2,7 @@ import { sectors, difficultyChanges } from "./sectors.mjs";
 import {
   courses,
   validEfforts,
+  raceNameIssue,
   conditions,
   scheduleIssue,
   kitFields,
@@ -131,11 +132,8 @@ function ability(body, verified) {
 function register(room, body, key, verified) {
   check(room.players.length < 10, "Les dix dossards sont attribués.");
   const name = typeof body.name === "string" && body.name.trim().normalize("NFC");
-  check(
-    name && /^[\p{L}\p{M}\p{N} ._’-]{1,24}$/u.test(name),
-    "Choisis un pseudo de 1 à 24 lettres ou chiffres.",
-  );
-  check(!room.players.some((p) => p.name.toLowerCase() === name.toLowerCase()), "Ce pseudo est déjà pris.");
+  const issue = raceNameIssue(name, room.players);
+  check(!issue, issue);
   const player = {
     evolving: room.evolving,
     route: room.route,

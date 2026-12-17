@@ -35,6 +35,8 @@ test("only the current athlete supplies a nickname and a live synchronization pr
   const storage = { getItem: (key) => (key === "pyrenees3d.avatar.v1.a" ? '{"alias":"Ana"}' : null) };
   assert.equal(athleteAlias("a", storage), "Ana");
   assert.equal(athleteAlias("b", storage), "");
+  assert.equal(athleteAlias("a", { getItem: () => JSON.stringify({ alias: "  Mae\u0308l  " }) }), "Maël");
+  assert.equal(athleteAlias(null, { getItem: () => '{"alias":"Autre"}' }), "");
   const statuses = {
     coros: { link: "first", lastRead: "2026-01-03" },
     strava: { link: "second", lastRead: "2026-01-02" },

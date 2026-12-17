@@ -30,9 +30,10 @@ const labels = { coros: "COROS", strava: "Strava" };
 const metrics = ["climb", "descent", "endurance"];
 
 export function athleteAlias(uid, storage) {
+  if (!uid) return "";
   try {
     const { alias } = JSON.parse((storage ?? localStorage).getItem("pyrenees3d.avatar.v1." + uid));
-    return typeof alias === "string" ? alias.trim().slice(0, 24) : "";
+    return typeof alias === "string" ? alias.trim().normalize("NFC") : "";
   } catch {
     return "";
   }

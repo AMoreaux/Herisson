@@ -415,8 +415,7 @@
   .an-modes label {
     padding: 10px;
   }
-  .an-panel .an-grid label:has(input[name="start"]),
-  .an-panel .an-grid label:has(input[name="name"]) {
+  .an-panel .an-grid label:has(input[name="start"]) {
     grid-column: 1/-1;
   }
   .aneto:has(.an-cockpit) .an-course {

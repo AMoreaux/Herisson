@@ -11,6 +11,7 @@ import {
   kitFields,
   kitIssue,
   waterCapacity,
+  raceNameIssue,
 } from "./race-catalog.js";
 import { pairingDialog, phoneButton } from "./race-phone.js";
 import { currentClient } from "./auth.js";
@@ -263,7 +264,7 @@ function preparation(r, rematch) {
  <div class="an-steps"><span aria-current="step">1 · Mon sac</span><span>2 · Ma stratégie</span></div>
  <button type="button" class="an-review" data-review>${icon("map")} Revoir le tracé et la météo</button>
  <div data-bag>
- ${edit ? "" : `<label>Ton pseudo<input name="name" maxlength="24" autocomplete="nickname" placeholder="Ton nom de course" value="${escape(rematch?.name || athleteAlias(accountId()))}" required></label>`}
+ ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  ${
    useCatalogue
      ? packMarkup(p, course)
@@ -295,12 +296,12 @@ function preparation(r, rematch) {
  ${checkbox("rest", "Faire une pause · 2 min", p.rest)}
  </fieldset>
  <div class="tl-confirm"><button class="hm-primary">${edit ? "Enregistrer mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
- ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo et tes temps. Résultats disponibles 30 jours.</p>"}
+ ${edit ? "" : "<p>Les personnes qui ont le lien voient ton pseudo <b data-bib-name></b> et tes temps. Résultats disponibles 30 jours.</p>"}
  </div></form>`;
 }
 
 function stage(form, strategy) {
-  if (strategy && !form.reportValidity()) return;
+  if (strategy && (form.querySelector("[data-next]").disabled || !form.reportValidity())) return;
   if (strategy && form.elements.kit) {
     const issue = kitIssue(JSON.parse(form.elements.kit.value));
     if (issue) {
@@ -320,7 +321,7 @@ function stage(form, strategy) {
     .querySelector(
       strategy
         ? "[data-prev]"
-        : "[data-bag] :is(input[name=name], [data-open-pack],input[type=checkbox]):not(:disabled)",
+        : "[data-bag] :is([data-open-pack],input[type=checkbox]):not(:disabled)",
     )
     ?.focus({ preventScroll: true });
   form.scrollIntoView({ block: "start" });
@@ -388,7 +389,7 @@ function takeRematch(id) {
   } catch {}
 }
 
-export function competition(root, { id, routes, grid, mobile, loadViewer, notify, phone }) {
+export function competition(root, { id, routes, grid, mobile, loadViewer, notify, phone, draft, saveDraft }) {
   root.innerHTML = `<section class="an-course">
  ${phone ? '<button class="an-back" data-phone-exit>Déconnecter ce téléphone</button>' : `<a href="#competitions" class="an-back">${icon("arrow-left")} Compétitions</a>`}
  <div class="an-kicker">Compétition privée <span data-mode></span></div>
@@ -444,7 +445,9 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
       )
       .join("");
   }
-  const rematch = takeRematch(id || undefined);
+  const uid = accountId();
+  const resume = draft?.id === id && draft?.uid === uid && !phone ? draft : null;
+  const rematch = resume ?? takeRematch(id || undefined);
   let r,
     timerHandle,
     lastSync = 0,
@@ -455,6 +458,20 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
   const abort = new AbortController();
   const network = q("[data-network]");
   const url = () => location.origin + location.pathname + "#competition/" + id;
+  function updateName() {
+    const form = q("form[data-op=join]");
+    if (!form) return;
+    const name = athleteAlias(uid);
+    const issue = raceNameIssue(name, r.rows);
+    const note = form.querySelector("[data-name-issue]");
+    note.hidden = !issue;
+    note.querySelector("span").textContent = issue;
+    form.querySelector("[data-next]").disabled = !!issue;
+    form.querySelector("[data-bib-name]").textContent = name;
+    if (issue && !form.querySelector("[data-strategy]").hidden) stage(form, false);
+    return issue ? "" : name;
+  }
+  window.addEventListener("storage", updateName, { signal: abort.signal });
   function updateTime() {
     if (r?.phase === "live" && (!r.me || r.me.state?.status === "running")) {
       const elapsed = q("[data-elapsed]");
@@ -526,6 +543,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
           prep.querySelector("[data-open-pack]").click();
         };
       if (prep) timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
+      if (prep?.dataset.op === "join" && resume?.strategy && updateName()) stage(prep, true);
       wireAlerts(root, r, notify, abort.signal, phone);
       if (q(".an-edit")) {
         const edit = q(".an-edit");
@@ -549,6 +567,7 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
           ? (r.rows.length ? "Un dossard pris" : "Inscriptions ouvertes") +
             " · Deux dossards minimum pour le départ."
           : r.rows.length + " inscrits · Le départ sera donné automatiquement.";
+    updateName();
     q("[data-leaders]").innerHTML = leaders(r);
   }
   function schedule() {
@@ -700,11 +719,14 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
         weather: form.elements.weather.value,
       });
     }
+    if (!updateName()) return;
     const join = (ticket) => {
+      const name = updateName();
+      if (!name || accountId() !== uid) return;
       const data = new FormData(form);
       return request("join", {
         plan: { ...buildPlan(data), timeline: timeline.plan },
-        name: data.get("name"),
+        name,
         ticket,
         consent: !!ticket,
       });
@@ -768,6 +790,15 @@ export function competition(root, { id, routes, grid, mobile, loadViewer, notify
     { signal: abort.signal },
   );
   return () => {
+    const entry = q("form[data-op=join]");
+    if (entry && saveDraft && location.hash === "#athlete") {
+      saveDraft({
+        id,
+        uid,
+        strategy: !entry.querySelector("[data-strategy]").hidden,
+        plan: { ...buildPlan(new FormData(entry)), timeline: timelines.get(entry).plan },
+      });
+    }
     stopped = true;
     stream.close();
     liveSignal?.abort();
