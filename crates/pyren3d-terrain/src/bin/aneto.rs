@@ -83,6 +83,7 @@ fn from_rows(name: &str, rows: Vec<[i32; 5]>, is_loop: bool) -> RouteProfile {
     RouteProfile {
         name: Some(name.into()),
         pts,
+        vertices: vec![],
         water: vec![],
         refuges: vec![],
         links: vec![],

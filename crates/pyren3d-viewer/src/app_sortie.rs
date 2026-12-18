@@ -124,6 +124,8 @@ struct GhostUi {
 
 pub(super) struct SortieState {
     acc: Accumulator,
+    render_from_m: Option<f64>,
+    pub camera_heading: Option<f64>,
     /// Remembered autoplay preference. The current solo speed lives on the run.
     pub mult_index: usize,
     pub gestion: Gestion,
@@ -156,6 +158,12 @@ pub(super) struct SortieState {
 }
 
 impl SortieState {
+    fn reset_clock(&mut self) {
+        self.acc.reset();
+        self.render_from_m = None;
+        self.camera_heading = None;
+    }
+
     pub fn new() -> Self {
         let p = sp();
         let ready_due = false;
@@ -164,6 +172,8 @@ impl SortieState {
         let interrupted = bilan.as_ref().is_some_and(|b| b.interrupted);
         Self {
             acc: Accumulator::default(),
+            render_from_m: None,
+            camera_heading: None,
             mult_index: multiplier_index(p, mult),
             gestion: page::load_gestion()
                 .as_deref()
@@ -507,7 +517,7 @@ impl App {
                 }
                 self.trail.reset_runner(q.x, q.y, heading);
                 self.trail.heading = heading;
-                self.sortie.acc.reset();
+                self.sortie.reset_clock();
                 self.sortie.far = None;
                 self.sortie.hold_weather = true;
             }
@@ -559,7 +569,7 @@ impl App {
         }
         self.trail.reset_runner(pos[0], pos[1], heading);
         self.trail.heading = heading;
-        self.sortie.acc.reset();
+        self.sortie.reset_clock();
         self.sortie.far = None;
         self.sortie.auto_paused = false;
         self.sortie.resume_at = None;
@@ -612,7 +622,7 @@ impl App {
                 run.resume(false);
             }
         }
-        self.sortie.acc.reset();
+        self.sortie.reset_clock();
         self.sortie.hold_weather = false;
         let [x, _, z] = self.trail.feet;
         self.trail.reset_runner(x, z, self.trail.heading);
@@ -1014,7 +1024,7 @@ impl App {
     pub(super) fn sortie_entered(&mut self) {
         let now = now_s();
         self.sortie.entered = true;
-        self.sortie.acc.reset();
+        self.sortie.reset_clock();
         let _ = now;
         // Shown at the end of this frame (after the Trail's own pills).
         self.sortie.ready_due = true;
@@ -1049,29 +1059,31 @@ impl App {
         let now = now_s();
         let running = self.trail_run().is_some_and(|r| r.phase == Phase::Running);
         let held = self.sortie.guard.is_some() || self.sortie.bilan_open;
-        let mut alpha = 1.0;
-        if running && !held {
-            let f = self.sortie_frame_steps(dt);
-            alpha = f.alpha;
-            for _ in 0..f.steps {
-                let Some(physio) = self.trail.physio.as_mut() else {
-                    break;
-                };
-                let out = physio.run.step(Motion::Route);
-                if let Some(frame) = out.frame {
-                    physio.frame = Some(frame);
-                }
-                let running = physio.run.phase == Phase::Running;
-                self.sortie_step_pills(&out, now);
-                if !running {
-                    break;
-                }
+        if !running || held {
+            // Preserve the fraction of the current stride across a pause.
+            self.trail.speed = 0.0;
+            return true;
+        }
+        let f = self.sortie_frame_steps(dt);
+        for _ in 0..f.steps {
+            let Some(physio) = self.trail.physio.as_mut() else {
+                break;
+            };
+            self.sortie.render_from_m = Some(physio.run.cursor_d);
+            let out = physio.run.step(Motion::Route);
+            if let Some(frame) = out.frame {
+                physio.frame = Some(frame);
             }
-            if let Some(run) = self.trail_run_mut() {
-                run.real_played_s += dt;
+            let running = physio.run.phase == Phase::Running;
+            self.sortie_step_pills(&out, now);
+            if !running {
+                break;
             }
         }
-        self.sortie_place_interpolated(alpha);
+        if let Some(run) = self.trail_run_mut() {
+            run.real_played_s += dt;
+        }
+        self.sortie_place_interpolated(f.alpha);
         true
     }
 
@@ -1138,33 +1150,34 @@ impl App {
         let Some(run) = self.trail_run() else {
             return;
         };
-        let n = run.samples.len();
-        let (a, b) = match n {
-            0 => match run.origin {
-                Some(o) => (o, o),
-                None => return,
-            },
-            1 => (run.origin.unwrap_or(run.samples[0]), run.samples[0]),
-            _ => (run.samples[n - 2], run.samples[n - 1]),
+        let Some(b) = run.samples.last().copied().or(run.origin) else {
+            return;
         };
-        let u = if run.phase == Phase::Running {
-            alpha
-        } else {
-            1.0
-        };
-        let x = a.x + (b.x - a.x) * u;
-        let y = a.y + (b.y - a.y) * u;
-        let d = a.d + (b.d - a.d) * u;
-        let heading = run
-            .route
-            .as_ref()
-            .map_or(self.trail.heading, |r| r.heading_at(d.min(r.total_m())));
+        let ([x, y], heading, camera_heading) =
+            if let Some(route) = run.route.as_ref().filter(|_| run.auto) {
+                // The route cursor is local to this track. Sample distances
+                // also count manual kilometres and any previous destinations.
+                let from = self.sortie.render_from_m.unwrap_or(run.cursor_d);
+                let d = if run.phase == Phase::Running {
+                    from + (run.cursor_d - from) * alpha
+                } else {
+                    run.cursor_d
+                };
+                route.render_pose(d)
+            } else {
+                ([b.x, b.y], self.trail.heading, self.trail.heading)
+            };
+        let settled = alpha >= 1.0 || run.phase != Phase::Running;
         let speed = if run.phase == Phase::Running {
             b.speed_mps
         } else {
             0.0
         };
         let slope = b.slope.atan().to_degrees();
+        if settled {
+            self.sortie.render_from_m = None;
+        }
+        self.sortie.camera_heading = Some(camera_heading);
         let h = self.trail_ground_at(x, y);
         self.trail.feet = [x, h, y];
         self.trail.heading = heading;
@@ -1451,7 +1464,7 @@ impl App {
         // US-37: the destination ends with the run.
         self.dest_reset();
         self.sortie.sun_frozen = false;
-        self.sortie.acc.reset();
+        self.sortie.reset_clock();
         self.trail.sun = None;
         self.trail.card = Card::Hidden;
     }

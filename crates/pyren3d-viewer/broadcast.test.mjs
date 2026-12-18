@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { locate, replayAt } from "./broadcast.js";
+import { liveMotion, locate, replayAt } from "./broadcast.js";
 import { comparison, sectorLeaders } from "./race-live.js";
 test("camera clamps to the route and follows the projected course orientation", () => {
   const at = (m) =>
@@ -14,9 +14,72 @@ test("camera clamps to the route and follows the projected course orientation", 
       m,
     );
   assert.equal(at(-1).x, 0);
-  assert.deepEqual(at(5351), { x: 10, z: 1, alt: 120, heading: 90 });
+  assert.deepEqual(at(5351), { x: 10, z: 1, alt: 120, heading: 90, cameraHeading: 90 });
   assert.equal(at(10750).alt, 140);
 });
+test("a hairpin turns progressively and the camera anticipates it earlier", () => {
+  const at = (m) =>
+    locate(
+      [
+        [0, 0, 0],
+        [0, 10, 0],
+        [0, 10, 0],
+        [0, 0, 0],
+      ],
+      [0, 10, 10, 20],
+      m,
+      20,
+    );
+  assert.equal(at(10).z, 10);
+  assert.equal(at(11).z, 9);
+  assert.ok(at(8.5).cameraHeading > at(8.5).heading);
+  let prev = at(7).heading;
+  for (let i = 71; i <= 130; i++) {
+    const next = at(i / 10).heading;
+    assert.ok(next >= prev && next - prev < 7);
+    prev = next;
+  }
+  assert.equal(prev, 180);
+  const north = locate(
+    [
+      [1, 0, 0],
+      [0, 10, 0],
+      [1, 20, 0],
+    ],
+    [0, 10, 20],
+    10,
+    20,
+  );
+  assert.ok(north.heading < 2 && north.cameraHeading < 2);
+});
+
+test("server corrections change forward speed without jumping or reversing", () => {
+  const row = { status: "running", m: 160, speed: 3.6 };
+  for (const hz of [3, 60, 120]) {
+    for (const start of [158, 162]) {
+      let m = start;
+      for (let i = 1; i <= 9 * hz; i++) {
+        const next = liveMotion(m, row, (i * 1000) / hz, 1 / hz, 500);
+        assert.ok(next.m > m && next.m - m <= 1.81 / hz);
+        assert.ok(next.speed > 0);
+        m = next.m;
+      }
+      assert.ok(Math.abs(m - 169) < 0.02);
+    }
+  }
+  assert.equal(row.m, 160);
+});
+
+test("live motion respects a stop, stale data and the official finish", () => {
+  const row = { status: "running", m: 100, speed: 7.2 };
+  assert.deepEqual(liveMotion(102, { ...row, speed: 0 }, 0, 0.1, 120), { m: 102, speed: 0 });
+  assert.deepEqual(liveMotion(118, row, 10000, 0.1, 120), { m: 118, speed: 0 });
+  assert.deepEqual(liveMotion(10, row, 0, 0.1, 120, true), { m: 100, speed: 7.2 });
+  assert.ok(liveMotion(102, row, 0, 0.1, 120, true).m > 102);
+  assert.ok(liveMotion(119.95, row, 9999, 0.1, 120).m < 120);
+  assert.deepEqual(liveMotion(119, { status: "finished", m: 120 }, 0, 0.1, 120), { m: 120, speed: 0 });
+});
+
 test("replay includes stops and the last fractional interval", () => {
   const row = { time: 33, m: 19, trace: [0, 0, 16] };
   assert.deepEqual(replayAt(row, 12), { m: 0, speed: 0 });

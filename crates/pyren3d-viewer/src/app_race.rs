@@ -23,6 +23,8 @@ pub(super) struct Rider {
 pub(super) struct Broadcast {
     pub riders: Vec<Rider>,
     pub drone: bool,
+    #[serde(rename = "cameraHeading")]
+    camera_heading: Option<f32>,
     pub ceremony: bool,
     #[serde(skip)]
     guide: Vec<[f64; 2]>,
@@ -119,7 +121,7 @@ impl App {
         };
         let previous = self.camera;
         let target = Vec3::new(focus.x, self.ground_at(focus.x, focus.z) + 1.15, focus.z);
-        let heading = focus.heading
+        let heading = scene.camera_heading.unwrap_or(focus.heading)
             + if scene.ceremony {
                 180.
             } else if scene.drone {
