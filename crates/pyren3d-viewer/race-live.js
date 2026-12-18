@@ -7,6 +7,7 @@ import {
   equipment,
   foods,
   inventory,
+  lampModes,
   waterCapacity,
   portionIds,
   product,
@@ -59,6 +60,46 @@ function actionTile(key, art, label, title = label) {
     <span>${esc(label)}</span></button>`;
 }
 
+function gearTile(key, settings = false) {
+  const control = settings ? 'data-light aria-controls="tv-lamp" aria-haspopup="dialog"' : `data-race-act="${key}"`;
+  return `<button type="button" data-gear="${key}" ${control} hidden>
+    <svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#${gearArt[key] ?? key}"/></svg>
+    <b>${equipment[key].label}</b><small></small></button>`;
+}
+
+export function gearState(key, state, windbreaker = false) {
+  const gear = equipment[key];
+  const on = key === "jacket" ? state.wearing : state[key];
+  const name = windbreaker ? "Coupe-vent" : gear.label;
+  let action = on ? gear.off : gear.on;
+  let status = "Dans le sac";
+  if (on) status = key === "gloves" ? "Portés" : "Portée";
+  if (windbreaker) {
+    if (on) status = "Porté";
+    action = on ? "Retirer le coupe-vent" : "Enfiler le coupe-vent";
+  }
+  if (key === "poles") {
+    if (state.plannedPoles != null && state.plannedPoles !== on) {
+      status = on ? "Rangement prévu" : "Sortie prévue";
+      action = on ? "Annuler le rangement des bâtons" : "Annuler la sortie des bâtons";
+    } else if (on) status = "En main";
+  }
+  if (key === "lamp") {
+    const light = state.headlamp;
+    status = on ? "Allumée" : "Éteinte";
+    if (light) {
+      action = "Régler la frontale";
+      if (light.swappingS) status = light.swappingS + " s";
+      else if (!light.percent) status = "Déchargée";
+      else {
+        if (on) status = lampModes[light.mode];
+        if (light.percent <= 20) status += " · " + light.percent + " %";
+      }
+    }
+  }
+  return { name, on, status, action };
+}
+
 export function bagActions(lighting) {
   const portions = Object.entries(foods).map(([key, food]) => {
     const item = food.id && product(food.id);
@@ -69,10 +110,9 @@ export function bagActions(lighting) {
   const gear = Object.keys(equipment).filter((key) => key !== "lamp");
   return `<div class="tv-actions" role="group" aria-label="Actions du sac">
     ${actionTile("drink", "flask", "Boire une gorgée")}
-    ${actionTile("lamp", "lamp", "")}
-    ${lighting ? actionTile("swapBattery", "battery", "Remplacer · 30 s") : ""}
+    ${gearTile("lamp", lighting)}
     ${portions.join("")}
-    ${gear.map((key) => actionTile(key, gearArt[key] ?? key, "")).join("")}</div>`;
+    ${gear.map((key) => gearTile(key)).join("")}</div>`;
 }
 
 function controls(lighting) {
@@ -89,8 +129,8 @@ function controls(lighting) {
  <input id="tv-pace" data-pace-slider type="range" min="30" max="95" step="1">
  <span>95 %</span></div></div>
  <div class="tv-bag"><b>${icon("backpack")} Mon sac</b><span data-stock></span></div>
- ${lighting ? lampControls() : ""}
  ${bagActions(lighting)}
+ ${lighting ? lampControls({ dialog: true }) : ""}
  <p data-shortage aria-live="polite" hidden></p>
  <section data-live-station aria-label="Ravitaillement">
  <div class="tv-bag"><b>${icon("flag-3")} Ravito</b><span data-station-distance></span></div>
@@ -218,7 +258,10 @@ function vitals(q, r, clock, course) {
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${liveWeather(s.raceEvents, s.time)}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions) ? " · Veste dans le sac" : ""}</div>` : ""}`;
-  if (!active) return;
+  if (!active) {
+    q("#tv-lamp[open]")?.close();
+    return;
+  }
   const p = r.me.plan;
   q("[data-stock]").textContent = [
     s.water + " ml",
@@ -251,22 +294,19 @@ function vitals(q, r, clock, course) {
   warning.textContent = short.length
     ? "Stock insuffisant pour les prises restantes (" + short.join(", ") + ")."
     : "";
-  for (const [key, gear] of Object.entries(equipment)) {
-    const b = q("[data-race-act=" + key + "]");
+  for (const key of Object.keys(equipment)) {
+    const b = q("[data-gear=" + key + "]");
     b.hidden = !p[key];
-    b.disabled = s.standing && key !== "lamp";
     if (b.hidden) continue;
-    const on = key === "jacket" ? s.wearing : s[key];
-    let label = on ? gear.off : gear.on;
-    if (key === "jacket" && !rainShell(p, r.shellDecisions))
-      label = on ? "Retirer le coupe-vent" : "Enfiler le coupe-vent";
-    if (key === "poles" && s.plannedPoles != null) {
-      label = s.plannedPoles ? gear.off : gear.on;
-      if (s.plannedPoles && !s.poles) label = "Annuler la sortie des bâtons";
-    }
-    if (b.title !== label) {
-      b.title = label;
-      b.querySelector("span").textContent = label;
+    const { name, on, status, action } = gearState(key, s, key === "jacket" && !rainShell(p, r.shellDecisions));
+    b.disabled = s.standing && key !== "lamp";
+    b.classList.toggle("is-equipped", !!on);
+    if (!b.hasAttribute("data-light")) b.setAttribute("aria-pressed", String(!!on));
+    if (b.title !== action || b.querySelector("small").textContent !== status) {
+      b.title = action;
+      b.setAttribute("aria-label", name + ", " + status + ". " + action);
+      b.querySelector("b").textContent = name;
+      b.querySelector("small").textContent = status;
     }
   }
   if (s.headlamp) updateLamp(q, s);
@@ -406,6 +446,7 @@ export function createLive(opts, r) {
   const scene = broadcast(opts);
   let other, previousIncident;
   const pane = (key) => {
+    if (key !== "run") q("#tv-lamp[open]")?.close();
     root.dataset.screen = key;
     root
       .querySelectorAll("[data-pane]")
@@ -463,6 +504,9 @@ export function createLive(opts, r) {
     (e) => {
       const b = e.target.closest("button,a");
       if (!b) return;
+      if (b.hasAttribute("data-light")) return q("#tv-lamp").showModal();
+      if (b.hasAttribute("data-close-light") || ["lamp", "swapBattery"].includes(b.dataset.raceAct))
+        q("#tv-lamp[open]")?.close();
       if (b.dataset.jumpIncident) return jumpToIncident(root, b.dataset.jumpIncident);
       if (b.dataset.pane) pane(b.dataset.pane);
       if (b.dataset.follow) {

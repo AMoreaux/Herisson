@@ -91,10 +91,14 @@ Voir les [effets des quatre réactions](evenements-course.md#réagir-aux-trouble
 
 Avec les imprévus activés, ouvre **Mon sac** puis la catégorie **Éclairage**.
 Choisis une frontale et, si tu le souhaites, jusqu’à trois jeux de piles ou
-batteries compatibles. Règle le mode et le remplacement automatique dans le sac.
-Dans **Ma stratégie**, place l’allumage sur le parcours, par exemple au km 0
-pour un départ de nuit. En direct, surveille l’autonomie, change de mode
-ou remplace la charge à partir de 20 % restants. Le remplacement prend 30 s.
+batteries compatibles. Dans **Ma stratégie**, place l’allumage et la puissance sur
+le parcours, par exemple au km 0 pour un départ de nuit.
+
+En course, une coche distingue les objets équipés de ceux qui restent dans le sac.
+Touche un vêtement pour le mettre ou le retirer. Touche **Frontale** pour voir
+l’autonomie et choisir la puissance. Allumer et éteindre restent des actions
+distinctes du réglage de la puissance. À 20 % de charge ou moins, tu peux
+remplacer la batterie si tu as un rechange. Le remplacement prend 30 s.
 Voir les [autonomies et limites de vitesse](evenements-course.md#gérer-la-frontale).
 
 ### Vérifier le plan avant de rejoindre la course

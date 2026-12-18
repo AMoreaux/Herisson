@@ -717,6 +717,29 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
 }
 #home .tv-actions [data-race-act="insulated"] svg { color: #a6a4ff; }
 #home .tv-actions [data-race-act="fleece"] svg { color: #7ed1ba; }
+#home .tv-actions [data-gear] small {
+  font-size: 12px;
+  font-weight: 500;
+  color: #c1d4e4;
+}
+#home .tv-actions [data-gear].is-equipped {
+  color: white;
+  border-color: #69dbb5;
+  background: #153d3f;
+}
+#home .tv-actions [data-gear].is-equipped small { color: #89edc9; }
+.tv-actions .is-equipped::before, .tv-actions [data-light]::after {
+  position: absolute;
+  top: 4px;
+  font-size: 14px;
+}
+.tv-actions .is-equipped::before {
+  content: "✓";
+  left: 6px;
+  color: #89edc9;
+}
+.tv-actions [data-light]::after { content: "⋯"; right: 6px; }
+#home .tv-actions [data-light].is-low small { color: #ffba83; }
 .tv-actions [data-count]::after {
   content: "×" attr(data-count);
   position: absolute;
@@ -1175,12 +1198,53 @@ body.race-tv #aneto-labels {
   margin: 4px 0 9px;
   font-variant-numeric: tabular-nums;
 }
+#home dialog.tv-light {
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  margin: auto;
+  padding: 14px;
+  color: #fff;
+  box-shadow: 0 12px 40px #0006;
+}
+@media (min-width: 971px) {
+  #home dialog.tv-light {
+    width: calc(var(--rail) - 32px);
+    margin-right: 16px;
+  }
+}
+.tv-light::backdrop { background: #05111d66; }
+.tv-light-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+}
 #home .tv-light button {
   padding: 6px;
+  min-height: 44px;
+  justify-content: center;
+  border-radius: 10px;
 }
-#home .tv-actions [data-race-act="swapBattery"] {
+#home .tv-light-heading button {
+  width: 44px;
+  font-size: 22px;
+  background: transparent;
+  color: inherit;
+  margin: -6px -6px -6px 0;
+}
+#home .tv-light > button {
+  width: 100%;
+  margin-top: 10px;
+  font-weight: 700;
   color: #102235;
   background: var(--orange);
+}
+#home .tv-light > button:disabled { display: none; }
+#home .tv-light [data-race-act="lampMode"][aria-pressed="false"]:hover { border-color: #9fb6ca; color: white; }
+#home .tv-light [data-race-act="swapBattery"] {
+  background: transparent;
+  border: 1px solid var(--orange);
+  color: var(--orange);
 }
 
 /* Private plan comparison in the solo dialog and the competition rail. */

@@ -1479,7 +1479,7 @@
   font-size: 13px;
   margin-left: 4px;
 }
-.tv-actions [aria-pressed="true"] {
+[data-live-station] .tv-actions [aria-pressed="true"] {
   border-color: #ff8e4d !important;
   color: #ffaf74 !important;
 }
