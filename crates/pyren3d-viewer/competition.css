@@ -238,6 +238,12 @@
   border-color: #c75117;
   box-shadow: inset 0 0 0 1px #c75117;
 }
+.an-panel .an-start {
+  margin: 14px 0 16px;
+}
+.an-start legend,
+.an-game legend,
+.an-conditions legend,
 .an-speed legend {
   padding: 0;
   font-size: 14px;
@@ -260,24 +266,176 @@
 .an-speed label:has(:checked) {
   color: #983b0e;
 }
+.an-choices label:has(:focus-visible),
 .an-speed label:has(:focus-visible) {
   outline: 2px solid #144e75;
   outline-offset: 2px;
 }
+.an-choices input,
 .an-speed input {
   position: absolute;
   opacity: 0;
 }
-.an-panel .an-speed p {
-  margin-top: 0;
+.an-start legend,
+.an-speed legend {
+  width: 100%;
 }
-.an-modes span {
+.an-start legend span,
+#speed-info {
+  float: right;
+  font-size: 13px;
+  color: #46586b;
+  font-weight: 500;
+}
+.an-when, .an-delays {
+  display: grid;
+  gap: 8px;
+  margin-top: 7px;
+}
+.an-when {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.an-panel .an-when label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  margin: 0;
+  padding: 0 clamp(8px, 1vw, 14px);
+  border: 1px solid #bcc8d2;
+  background: white;
+  border-radius: 10px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.an-when svg:first-child { color: #b9410b; }
+#home .an-when svg:last-of-type {
+  margin-left: auto;
+  transform: rotate(90deg);
+  color: #46586b;
+  width: 16px;
+  height: 16px;
+}
+.an-when [data-day]::first-letter { text-transform: uppercase; }
+.an-panel .an-when input:is([type="date"], [type="time"]) {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  margin: 0;
+  padding: 0 5px;
+  border: 0;
+  height: 100%;
+  opacity: 0;
+}
+.an-when label:focus-within { outline: 2px solid #144e75; }
+#home .an-when input:focus { opacity: 1; outline: none; }
+.an-delays { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#home .an-delays button {
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #35495c;
+  background: #e9eef1;
+  border-radius: 20px;
+  min-height: 36px;
+}
+#home .an-delays button[aria-pressed="true"] {
+  color: #983b0e;
+  background: #ffedde;
+  box-shadow: inset 0 0 0 1px #c75117;
+}
+.an-when label:hover,
+#home .an-delays button:hover { box-shadow: inset 0 0 0 1px #c75117; }
+#start-error:not(:empty) {
   display: block;
+  margin-top: 8px;
+  color: #9d3213;
+  font-size: 14px;
+}
+@media (max-width: 390px) {
+  .an-panel .an-when label { font-size: 13px; gap: 5px; }
+  #home .an-delays button { font-size: 12px; }
+}
+.an-panel .an-conditions,
+.an-panel .an-game {
+  margin-top: 14px;
+}
+.an-hint {
+  display: block;
+  margin-top: 3px;
   color: #46586b;
   font-size: 13px;
-  font-weight: 500;
-  margin-top: 4px;
+  line-height: 1.4;
 }
+.an-conditions .an-check { margin: 6px 0 0; padding: 2px 0; }
+.an-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1vw, 12px);
+  margin-top: 6px;
+}
+.an-choices label {
+  position: relative;
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid #bcc8d2;
+  border-radius: 12px;
+  background: white;
+  padding-bottom: 8px;
+  text-align: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+#home .an-choices svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 7px;
+  stroke: none;
+}
+/* WebKit cannot resolve gradient references inside external SVG sprites. */
+.an-choices svg {
+  background: linear-gradient(#6ac4d7, #fff3c8);
+}
+.an-choices :is([value="aventure"], [value="heat"]) + svg {
+  background: linear-gradient(#ff9b72, #ffe2a1 76%);
+}
+.an-choices [value="cold"] + svg {
+  background: linear-gradient(#509ccd, #ddf7ff 78%);
+}
+.an-choices [value="storm"] + svg {
+  background: linear-gradient(#30355c, #9caada 85%);
+}
+.an-choices label:hover {
+  border-color: #bf511e;
+}
+.an-choices label:has(:checked) {
+  color: #983b0e;
+  background: #ffedde;
+  border-color: #c75117;
+}
+.an-choices label:has(:checked)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  border: 1px solid #c75117;
+}
+.an-choices label:has(:checked)::after {
+  content: "✓" / "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 18px;
+  line-height: 18px;
+  border-radius: 50%;
+  font-size: 13px;
+  color: white;
+  background: #b9410b;
+  box-shadow: 0 0 0 1.5px white;
+}
+.an-game .an-modes { margin-bottom: 0; }
 .an-panel fieldset {
   margin: 0;
   padding: 0;
@@ -493,9 +651,6 @@
   .an-modes label {
     padding: 10px;
   }
-  .an-panel .an-grid label:has(input[name="start"]) {
-    grid-column: 1/-1;
-  }
   .aneto:has(.an-cockpit) .an-course {
     display: contents;
   }
@@ -693,13 +848,9 @@
 .an-points small {
   margin-top: 3px;
 }
-.an-panel [data-op="create"] > label {
-  margin-top: 12px;
-}
 @media (min-width: 971px) and (max-height: 800px) {
   .an-panel:has([data-op="create"]) { padding: 20px 24px; }
   .an-panel [data-op="create"] h2 { margin-bottom: 4px; }
-  .an-panel [data-op="create"] h3 { margin-top: 12px; padding-top: 10px; }
   .an-panel [data-op="create"] p { margin: 8px 0; }
   #home .an-panel [data-op="create"] .hm-primary { margin: 8px 0 0; }
 }

@@ -1,8 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPlan, timer, gap, validStart, competitionCards } from "./competition.js";
+import { buildPlan, timer, gap, validStart, departureTime, competitionCards, raceConditions } from "./competition.js";
 import { raceNameIssue } from "./race-catalog.js";
 import { destination } from "./home.js";
+
+test("race settings show three illustrated choices per group and restore variable storms", () => {
+  const html = raceConditions({});
+  for (const group of html.matchAll(/<fieldset[^>]*>([\s\S]*?)<\/fieldset>/g)) {
+    assert.match(group[1], /<\/legend>\s*<small class="an-hint"[^>]*><\/small>\s*<div class="an-choices">/);
+  }
+  assert.equal(html.match(/name="eventMode"/g).length, 3);
+  assert.equal(html.match(/name="weather"/g).length, 3);
+  assert.equal(html.match(/race-choices.svg#/g).length, 6);
+  assert.match(html, /value="off" checked/);
+  assert.match(html, /value="storm" checked/);
+  const rematch = raceConditions({ eventMode: "realiste", weather: "variable" });
+  assert.match(rematch, /value="realiste" checked/);
+  assert.match(rematch, /value="storm" checked/);
+  assert.match(rematch, /name="variableStorm" checked/);
+});
 
 test("an invitation opens the lightweight race on desktop and phone", () => {
   for (const mobile of [true, false]) {
@@ -69,6 +85,20 @@ test("compare metres on course and real seconds after finishing", () => {
   const first = { status: "finished", time: 7600 };
   assert.equal(gap(first, first), "");
   assert.equal(gap({ ...first, time: 7673 }, first), "+00:01:13");
+});
+
+test("quick starts use time of submission and manual departure stays at the chosen local time", () => {
+  const now = new Date(2026, 11, 31, 23, 58, 42).getTime();
+  for (const delay of [5, 15, 30]) {
+    const scheduled = departureTime({ delay }, now);
+    assert.equal(scheduled - now, delay * 60000);
+    assert.equal(new Date(scheduled).getDate(), 1);
+    assert.equal(departureTime({ delay }, now + 90000), scheduled + 90000);
+  }
+  const manual = { startDay: "2027-01-01", startTime: "00:12", delay: 0 };
+  assert.equal(departureTime(manual, now), new Date(2027, 0, 1, 0, 12).getTime());
+  assert.equal(departureTime(manual, now + 90000), departureTime(manual, now));
+  assert.ok(Number.isNaN(departureTime({ ...manual, startDay: "2027-02-29" })));
 });
 
 test("the departure uses exact timestamps at both limits, including after a long preparation", () => {

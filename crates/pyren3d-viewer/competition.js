@@ -1,5 +1,3 @@
-import { circuitNote, isCircuit } from "./itineraries.js";
-import { incidentHelp } from "./race-preparation.js";
 import { packMarkup, mountPack } from "./race-pack.js";
 import { mountTimeline } from "./race-timeline.js";
 import {
@@ -29,7 +27,7 @@ import { avatarIcon } from "./race-avatar.js";
 import { confirmRealEntry } from "./sport-import.js";
 import { courseMap, distances } from "./course-map.js";
 import { loadRaceRoute } from "./race-routes.js";
-import { distance, climb, types } from "./itineraries.js";
+import { circuitNote, distance, climb, isCircuit, types } from "./itineraries.js";
 
 const timelines = new WeakMap();
 const modes = { strategie: "Stratégie", realiste: "Réaliste" };
@@ -251,35 +249,91 @@ function number(key, label, n, min, max) {
 function checkbox(key, label, on) {
   return `<label class="an-check"><input name="${key}" type="checkbox" ${on ? "checked" : ""}>${label}</label>`;
 }
+const incidentHints = {
+  off: "Pas de chutes, d’ampoules ni de crampes.",
+  realiste: "Le risque varie selon le terrain et l’effort.",
+  aventure: "Chutes, ampoules et crampes plus fréquentes.",
+};
+const weatherHints = {
+  cold: "À −2 °C au départ, ton coureur se refroidit vite.",
+  storm: "La pluie et le vent accentuent le froid.",
+  variable: "La pluie arrive entre la 17ᵉ et la 47ᵉ minute.",
+  heat: "À 25 °C, ton coureur perd plus d’eau.",
+};
+
+function choices(name, selected, items) {
+  return `<div class="an-choices">${items.map(([value, label]) =>
+    `<label>
+      <input type="radio" name="${name}" value="${value}" ${selected === value ? "checked" : ""}>
+      <svg viewBox="0 0 160 76" aria-hidden="true"><use href="assets/race-choices.svg#${value}"/></svg>
+      ${label}
+    </label>`
+  ).join("")}</div>`;
+}
+
+export function raceConditions({ eventMode = "off", weather = "storm" }) {
+  const variable = weather === "variable";
+  return `<fieldset class="an-conditions" aria-describedby="incident-hint">
+    <legend>Imprévus</legend>
+    <small class="an-hint" id="incident-hint" aria-live="polite"></small>
+    ${choices("eventMode", eventMode, [
+      ["off", "Aucun"], ["realiste", "Réaliste"], ["aventure", "Aventure"],
+    ])}
+  </fieldset>
+  <fieldset class="an-conditions" aria-describedby="weather-hint">
+    <legend>Météo</legend>
+    <small class="an-hint" id="weather-hint" aria-live="polite"></small>
+    ${choices("weather", variable ? "storm" : weather, [
+      ["cold", "Froid"], ["storm", "Orage"], ["heat", "Chaleur"],
+    ])}
+    <label class="an-check" hidden><input type="checkbox" name="variableStorm" ${variable ? "checked" : ""}>Averse à heure variable</label>
+  </fieldset>`;
+}
+
+function weatherSelection({ eventMode, weather, variableStorm }) {
+  const available = eventMode.value !== "off" && weather.value === "storm";
+  variableStorm.closest("label").hidden = !available;
+  if (!available) variableStorm.checked = false;
+  return variableStorm.checked ? "variable" : weather.value;
+}
+
 function organize(route, options) {
   const scale = Number(options.timeScale ?? 1);
-  const weather = Object.entries(conditions)
-    .map(([id, c]) => `<option value="${id}" ${options.weather === id ? "selected" : ""}>${c.name}</option>`)
-    .join("");
   return `<form data-op="create">
  <h2>Créer une compétition</h2>
  <div class="an-selected"><strong>${escape(route.name)}</strong>
  <a class="an-link" href="#competition">${icon("route")} Changer de tracé</a></div>
- <label>Départ · heure locale<input type="datetime-local" name="start" value="${options.start ?? dateInput()}" aria-describedby="start-error" required><span data-start-error id="start-error" role="alert"></span></label>
- <fieldset class="an-speed" aria-describedby="speed-info">
- <legend>Vitesse de course</legend>
+ <fieldset class="an-start" aria-describedby="start-hint">
+ <legend>Départ <span>Heure locale</span></legend>
+ <small class="an-hint" id="start-hint" aria-live="polite"></small>
+ <div class="an-when">
+   <label>${icon("calendar-event")}<span data-day></span>${icon("chevron-right")}
+     <input type="date" name="startDay" aria-label="Date de départ" aria-describedby="start-error" required>
+   </label>
+   <label>${icon("clock")}<span data-hour></span>${icon("chevron-right")}
+     <input type="time" name="startTime" aria-label="Heure de départ" aria-describedby="start-error" required>
+   </label>
+ </div>
+ <div class="an-delays">${[5, 15, 30].map(n =>
+   `<button type="button" data-delay="${n}">Dans ${n} min</button>`).join("")}</div>
+ <span id="start-error" role="alert"></span>
+ </fieldset>
+ <fieldset class="an-speed" aria-describedby="speed-hint">
+ <legend>Vitesse de course <span id="speed-info" aria-live="polite"></span></legend>
+ <small class="an-hint" id="speed-hint" aria-live="polite"></small>
  <div class="an-modes">${timeScales.map((n) =>
     `<label><input type="radio" name="timeScale" value="${n}" ${n === scale ? "checked" : ""}>×${n}</label>`
   ).join("")}</div>
- <p id="speed-info" aria-live="polite"></p>
  </fieldset>
- <label>Imprévus de course<select name="eventMode">
- <option value="off">Désactivés</option>
- <option value="realiste" ${options.eventMode === "realiste" ? "selected" : ""}>Réaliste</option>
- <option value="aventure" ${options.eventMode === "aventure" ? "selected" : ""}>Aventure</option></select></label>
- <p>Les deux niveaux d’imprévus sont indépendants du profil sportif. ${incidentHelp}</p>
- <label>Météo simulée<select name="weather">${weather}</select></label>
- <p data-forecast aria-live="polite"></p>
- <h3>Mode de jeu</h3>
+ ${raceConditions(options)}
+ <fieldset class="an-game" aria-describedby="mode-hint">
+ <legend>Mode de jeu</legend>
+ <small class="an-hint" id="mode-hint" aria-live="polite"></small>
  <div class="an-modes">
- <label><input type="radio" name="mode" value="strategie" ${options.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
- <label><input type="radio" name="mode" value="realiste" ${options.mode === "realiste" ? "checked" : ""}><b>Réaliste</b><span>Profil sportif vérifié à l’inscription</span></label></div>
- <p>Tous les membres pourront voir et rejoindre cette compétition. Chacun prépare son sac et sa stratégie avant de prendre un dossard, toi aussi.</p>
+ <label><input type="radio" name="mode" value="strategie" ${options.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b></label>
+ <label><input type="radio" name="mode" value="realiste" ${options.mode === "realiste" ? "checked" : ""}><b>Réaliste</b></label></div>
+ </fieldset>
+ <p>Compétition ouverte à tous les membres.</p>
  <button class="hm-primary">Créer la compétition ${icon("arrow-right")}</button></form>`;
 }
 
@@ -371,8 +425,8 @@ export function validStart(start, now = Date.now()) {
 }
 
 function startError(form, text = "") {
-  const input = form.elements.start;
-  form.querySelector("[data-start-error]").textContent = text;
+  const input = form.elements.startTime;
+  form.querySelector("#start-error").textContent = text;
   if (text) {
     input.setAttribute("aria-invalid", "true");
     input.focus();
@@ -380,9 +434,43 @@ function startError(form, text = "") {
   } else input.removeAttribute("aria-invalid");
 }
 
-function dateInput() {
-  const d = new Date(Date.now() + 11 * 60000);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const dayFormat = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+const localDay = d => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
+const localTime = d => pad(d.getHours()) + ":" + pad(d.getMinutes());
+
+export function departureTime({ delay, startDay, startTime }, now = Date.now()) {
+  if (delay) return now + delay * 60000;
+  const d = new Date(startDay + "T" + startTime);
+  // A local time skipped by the spring clock change must not silently roll forward.
+  return localDay(d) === startDay && localTime(d) === startTime ? d.getTime() : NaN;
+}
+
+function setHint(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function renderDeparture(form, delay, now = Date.now()) {
+  const { startDay, startTime } = form.elements;
+  setHint(form.querySelector("#start-hint"), delay
+    ? "Le décompte commence à la création."
+    : "Les inscriptions ferment à l’heure choisie.");
+  const today = new Date(now);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(today.getDate() + 1);
+  startDay.min = localDay(today);
+  startDay.max = localDay(new Date(now + 30 * 86400000));
+  if (delay) {
+    const d = new Date(departureTime({ delay }, now));
+    startDay.value = localDay(d);
+    startTime.value = localTime(d);
+  }
+  const day = startDay.value;
+  form.querySelector("[data-day]").textContent = !day ? "Date" :
+    day === startDay.min ? "Aujourd’hui" : day === localDay(tomorrow) ? "Demain" :
+    dayFormat.format(new Date(day + "T12:00"));
+  form.querySelector("[data-hour]").textContent = startTime.value || "Heure";
+  for (const button of form.querySelectorAll("[data-delay]"))
+    button.setAttribute("aria-pressed", Number(button.dataset.delay) === delay);
 }
 const ordinal = (n) => n + (n === 1 ? "<sup>er</sup>" : "<sup>e</sup>");
 export function gap(row, leader) {
@@ -442,7 +530,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
  <small>© IGN / CNIG · Copernicus · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></small>
  </div>
  <ol class="an-points" data-points aria-label="Points de passage"></ol>
- <p data-sky></p>
+ <p data-sky hidden></p>
  <button type="button" class="an-review" data-resume hidden>Reprendre ma préparation ${icon("arrow-right")}</button>
  </section>
  <section class="an-panel"><p data-network role="alert" hidden></p><div data-body>Connexion à la course…</div></section>`;
@@ -450,25 +538,20 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   const body = q("[data-body]");
   const board = courseMap(root, null, { preview: true, atlas: true });
   let route, d;
-  function showSpeed(elements) {
+  function showSettings(elements) {
+    const weather = weatherSelection(elements);
+    setHint(q("#incident-hint"), incidentHints[elements.eventMode.value]);
+    setHint(q("#weather-hint"), weatherHints[weather]);
+    setHint(q("#mode-hint"), elements.mode.value === "realiste"
+      ? "Tes sorties vérifiées fixent tes aptitudes."
+      : "Mêmes aptitudes pour tous.");
     const scale = Number(elements.timeScale.value);
     q("[data-start]").textContent = "2 à 10 joueurs · " + (scale === 1 ? "Temps réel" : "Course ×" + scale);
-    q("#speed-info").textContent = scale === 1
-      ? "Temps réel pour tous les participants."
-      : "1 h de course en " + (60 / scale) + " min pour tous." +
-        (scale === 60 ? " Reste en direct pour réagir à temps." : "");
-  }
-  function weatherSelection(elements) {
-    const disabled = elements.eventMode.value === "off";
-    elements.weather.querySelector('[value="variable"]').disabled = disabled;
-    if (disabled && elements.weather.value === "variable") elements.weather.value = "storm";
-    return elements.weather.value;
-  }
-  function showWeather(weather) {
-    const sky = conditions[weather];
-    if (q("[data-forecast]")) q("[data-forecast]").textContent = sky.detail;
-    q("[data-sky]").hidden = !id;
-    q("[data-sky]").textContent = sky.name + " · " + sky.detail;
+    setHint(q("#speed-info"), scale === 1 ? "Temps réel" : "1 h de course en " + (60 / scale) + " min");
+    setHint(q("#speed-hint"), scale === 1
+      ? "La course continue même hors ligne."
+      : `Tu as ${scale} fois moins de temps pour réagir.`);
+    return weather;
   }
   function showCourse(c) {
     route = c;
@@ -535,7 +618,15 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     return issue ? null : identity;
   }
 
+  let startMinute;
   function updateTime() {
+    if (!r && startMinute !== Math.floor(Date.now() / 60000)) {
+      const form = q("form[data-op=create]");
+      if (form && !form.inert) {
+        startMinute = Math.floor(Date.now() / 60000);
+        renderDeparture(form, draft.delay);
+      }
+    }
     if (r?.phase === "live" && (!r.me || r.me.state?.status === "running")) {
       const elapsed = q("[data-elapsed]");
       const age = performance.now() - lastSync;
@@ -586,9 +677,16 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       body.innerHTML = r ? content(r, phone, route, rematch) : organize(route, { ...rematch, ...draft });
       q("[data-resume]").hidden = true;
       if (!r) {
-        const { elements } = body.querySelector("form");
-        showSpeed(elements);
-        return showWeather(weatherSelection(elements));
+        const form = body.querySelector("form");
+        const { elements } = form;
+        draft.delay ??= 15;
+        if (!draft.delay) {
+          elements.startDay.value = draft.startDay;
+          elements.startTime.value = draft.startTime;
+        }
+        renderDeparture(form, draft.delay);
+        showSettings(elements);
+        return;
       }
       const prep = body.querySelector(".an-prep");
       if (prep?.elements.kit) mountPack(prep);
@@ -715,7 +813,9 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         const selected = await loadRaceRoute(data.route ?? "aneto", routes, { existing: true });
         if (stopped || pending !== task) return;
         showCourse(selected);
-        showWeather(data.weather ?? (data.evolving ? "storm" : "cold"));
+        const sky = conditions[data.weather ?? (data.evolving ? "storm" : "cold")];
+        q("[data-sky]").hidden = false;
+        q("[data-sky]").textContent = sky.name + " · " + sky.detail;
       }
       accept(data, op === "prepare");
       if (["join", "prepare"].includes(op)) root.parentElement.scrollTop = 0;
@@ -752,12 +852,14 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   root.addEventListener("input", (e) => {
     const form = e.target.form;
     if (!form) return;
-    if (e.target.name === "start") startError(form);
     if (form.dataset.op === "create") {
-      showSpeed(form.elements);
-      weatherSelection(form.elements);
-      Object.assign(draft, Object.fromEntries(new FormData(form)));
-      return showWeather(form.elements.weather.value);
+      if (e.target.name === "startDay" || e.target.name === "startTime") {
+        draft.delay = 0;
+        startError(form);
+        renderDeparture(form, draft.delay);
+      }
+      const weather = showSettings(form.elements);
+      Object.assign(draft, Object.fromEntries(new FormData(form)), { weather });
     }
   });
   root.addEventListener("submit", (e) => {
@@ -773,7 +875,11 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         plan: { ...buildPlan(new FormData(form)), timeline: timeline.plan },
       });
     if (op === "create") {
-      const start = new Date(form.elements.start.value).getTime();
+      const start = departureTime({
+        delay: draft.delay,
+        startDay: form.elements.startDay.value,
+        startTime: form.elements.startTime.value,
+      });
       if (!validStart(start))
         return startError(form, "Choisis un départ entre 15 secondes et 30 jours à partir de maintenant.");
       return request(op, {
@@ -781,7 +887,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         mode: form.elements.mode.value,
         timeScale: Number(form.elements.timeScale.value),
         route: route.id,
-        weather: form.elements.weather.value,
+        weather: weatherSelection(form.elements),
         eventMode: form.elements.eventMode.value,
       });
     }
@@ -801,8 +907,18 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     return join();
   });
   root.addEventListener("click", async (e) => {
+    const picker = e.target.closest(".an-when input");
+    if (picker && e.detail && picker.showPicker) {
+      try { picker.showPicker(); } catch { /* The native field remains editable. */ }
+      return;
+    }
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.delay) {
+      draft.delay = Number(b.dataset.delay);
+      startError(b.form);
+      return renderDeparture(b.form, draft.delay);
+    }
     if (b.hasAttribute("data-review")) {
       q("[data-resume]").hidden = false;
       q("[data-resume]").focus({ preventScroll: true });
