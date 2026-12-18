@@ -82,7 +82,8 @@ fn main() {
         Params::v1(),
     );
 
-    if std::env::args().any(|a| a == "--race-atlas") {
+    let archive = std::env::args().any(|a| a == "--race-archive");
+    if archive || std::env::args().any(|a| a == "--race-atlas") {
         // Freeze each shared trail once. Signed, one-based references preserve
         // direction on out-and-backs without duplicating any geometry.
         let mut edges = Vec::new();
@@ -151,7 +152,7 @@ fn main() {
                         }
                     })
                     .collect();
-                if r.distance_m < limits.min_total_m {
+                if !net.in_catalogue(i, &r) {
                     let entry = json!({
                         "from": net.places[i].name,
                         "dest": r.dest_name,
@@ -166,12 +167,15 @@ fn main() {
                 }
             }
         }
-        println!(
-            "{{\"edges\":[\n{}\n],\"paths\":{{\n{}\n}},\"retired\":{{\n{}\n}}}}",
-            edges.join(",\n"),
-            paths.join(",\n"),
-            retired.join(",\n")
-        );
+        if archive {
+            println!("{{\n{}\n}}", retired.join(",\n"));
+        } else {
+            println!(
+                "{{\"edges\":[\n{}\n],\"paths\":{{\n{}\n}}}}",
+                edges.join(",\n"),
+                paths.join(",\n")
+            );
+        }
         return;
     }
 
@@ -179,12 +183,7 @@ fn main() {
         let mut groups = vec![];
         for &i in &net.starts {
             let start = &net.places[i];
-            let routes = generate(
-                &net.graph,
-                net.node_of(i).unwrap(),
-                &net.destinations,
-                &Limits::default(),
-            );
+            let routes = net.catalogue_routes(i);
             if routes.is_empty() {
                 continue;
             }

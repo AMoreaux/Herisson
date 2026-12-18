@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { destination, courses } from "./home.js";
 import { catalogueEntries } from "./itineraries.js";
-import { raceAtlas } from "./race-routes.js";
+import { loadRaceRoute, raceAtlas } from "./race-routes.js";
 import { distances } from "./course-map.js";
 import { competitionCards } from "./competition.js";
 
@@ -48,10 +48,28 @@ test("every catalogue itinerary has a continuous, oriented race path on the same
 test("retired paths resolve only for existing competitions", () => {
   const id = "refuge-way-701745128--sommet-1250035066--aller-simple";
   assert.equal(get(id), undefined);
-  const old = get(id, { existing: true });
+  const archive = asset("race-archive");
+  for (const key of Object.keys(archive)) assert.equal(get(key), undefined);
+  const old = get(id, archive);
   assert.equal(old.m, 2548);
   assert.equal(old.retired, true);
   assert.ok(old.points.length > 1);
+});
+
+test("only existing races on a removed path need the archive", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    return { json: () => JSON.parse(readFileSync(new URL(url, import.meta.url))) };
+  });
+  const active = entries.find((r) => r.kind === "aller-simple").id;
+  const removed = "refuge-way-701745128--sommet-1250035066--aller-simple";
+  assert.equal((await loadRaceRoute(active, routes, { existing: true })).id, active);
+  await assert.rejects(loadRaceRoute(removed, routes), /introuvable/);
+  assert.ok(!calls.includes("assets/race-archive.json"));
+  assert.ok((await loadRaceRoute(removed, routes, { existing: true })).retired);
+  await assert.rejects(loadRaceRoute(removed, routes), /introuvable/);
+  assert.equal(calls.filter((url) => url === "assets/race-archive.json").length, 1);
 });
 
 test("upcoming cards distinguish routes to the same destination and retain their actual profile", () => {

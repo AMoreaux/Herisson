@@ -615,6 +615,35 @@ mod tests {
             Params::v1(),
         );
         let t_build = t1.elapsed();
+        // The live planner must offer the same paths even with a different DEM.
+        let catalogue: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../pyren3d-viewer/assets/itineraries.json"
+        ))
+        .unwrap();
+        let groups = catalogue.as_array().unwrap();
+        let starts = net
+            .starts
+            .iter()
+            .copied()
+            .filter(|&i| net.is_catalogue_start(i));
+        assert_eq!(groups.len(), starts.clone().count());
+        for start in starts {
+            let group = groups
+                .iter()
+                .find(|g| g[0] == net.places[start].id)
+                .unwrap();
+            let entries = group[2].as_array().unwrap();
+            let selected = net.catalogue_routes(start);
+            assert_eq!(selected.len(), entries.len());
+            for (i, route) in selected.iter().enumerate() {
+                assert_eq!(route.id, i);
+                let dest = &net.places[net.destinations[route.dest].place].id;
+                assert!(entries
+                    .iter()
+                    .any(|e| e[0] == *dest && e[2] == route.kind.key()));
+            }
+        }
+
         // Both approaches must join the paths on the old side of 42.71° N.
         for id in ["parking:way/34983460", "refuge:way/63820853"] {
             let place = *net

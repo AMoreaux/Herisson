@@ -21,6 +21,7 @@ pub mod graph;
 pub mod network;
 pub mod places;
 pub mod routes;
+mod selection;
 pub mod ui;
 
 pub use graph::{Anchor, Edge, Graph, Leg, Node, WayInput, STEP_M};

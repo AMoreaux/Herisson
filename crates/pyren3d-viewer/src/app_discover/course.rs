@@ -620,7 +620,7 @@ impl App {
             .map(|&i| {
                 let p = &net.places[i];
                 let n = net.graph.nodes[net.node_of(i).expect("a start is anchored")];
-                json!({"id":p.id,"name":p.name,"type":p.kind.key(),"x":n.x,"y":n.y})
+                json!({"id":p.id,"name":p.name,"catalogue":net.is_catalogue_start(i),"type":p.kind.key(),"x":n.x,"y":n.y})
             })
             .collect::<Vec<_>>();
         let [x, y] = self.discover_position();

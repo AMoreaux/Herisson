@@ -558,6 +558,7 @@ impl App {
         let p = self.discover_position();
         net.starts
             .iter()
+            .filter(|&&i| net.is_catalogue_start(i))
             .min_by(|&&i, &&j| {
                 let d = |k: usize| {
                     let q = net.place_xy[k];
@@ -626,6 +627,7 @@ impl App {
         let starts: Vec<StartOption> = net
             .starts
             .iter()
+            .filter(|&&i| net.is_catalogue_start(i))
             .map(|&i| StartOption::of(&net.places[i]))
             .collect();
         self.discover.net = Some(net);
@@ -753,10 +755,22 @@ impl App {
             let mut routes = Vec::new();
             if let Some(n) = node {
                 // A new kit, forecast or custom leg leaves the base paths intact.
-                if d.start_node == node && d.start != Start::Position {
+                if d.start_node == node
+                    && d.start != Start::Position
+                    && d.routes_key.as_ref().is_some_and(|k| k.start == d.start)
+                {
                     routes.extend(d.routes.iter().filter(|r| r.id != usize::MAX).cloned());
+                } else if let Start::Place(i) = d.start {
+                    routes = net.catalogue_routes(i);
                 } else {
+                    // A moving start is outside the catalogue. Offer one nearby
+                    // suggestion of each shape without listing the entire network.
                     routes = generate(&net.graph, n, &net.destinations, &Limits::default());
+                    let mut seen = [false; 3];
+                    routes.retain(|r| !std::mem::replace(&mut seen[r.kind.index()], true));
+                    for (i, route) in routes.iter_mut().enumerate() {
+                        route.id = i;
+                    }
                 }
                 if let Some(mut custom) = via(&net.graph, n, &net.destinations, &d.via, d.back) {
                     custom.id = usize::MAX;

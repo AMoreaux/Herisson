@@ -12,7 +12,7 @@ La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 
 
 Si les prévisions sont indisponibles ou incomplètes, la rotation suit la saison seule pour la journée. Cette suggestion concerne le jeu et ne permet pas d’évaluer la sécurité d’une sortie en montagne.
 
-Dans **Itinéraire**, les quatre cartes illustrées et le catalogue donnent directement accès aux **Conditions météo** du parcours choisi. Les tracés proposés en solo et en compétition font au moins 5 km, retour compris. Cherche un lieu, puis filtre par départ ou par type de trajet. La liste présente 24 résultats par page et conserve les filtres au retour de la préparation. Les anciens liens comme `#preparer/aneto` ouvrent maintenant `#course/aneto`.
+Dans **Itinéraire**, les quatre cartes illustrées et le catalogue donnent directement accès aux **Conditions météo** du parcours choisi. La sélection commune au solo et aux compétitions compte 150 tracés de 5 km ou plus, retour compris. Les quatre boucles illustrées en font partie. La recherche les retrouve aussi. Cherche un lieu, puis filtre par départ ou par type de trajet. La liste présente 24 résultats par page et conserve les filtres au retour de la préparation. Les anciens liens comme `#preparer/aneto` ouvrent maintenant `#course/aneto`.
 
 **Compétitions** regroupe les courses privées et le partage de parcours.
 
@@ -30,7 +30,7 @@ La migration `20261216210000_athlete_appearance.sql` ajoute les préférences d�
 
 Sur ordinateur, le sac se prépare avec l’itinéraire. Le dernier bilan disponible reste accessible depuis **Itinéraire**. Sur téléphone, choisis la météo puis copie le lien pour reprendre la préparation sur ordinateur. Les quatre boucles illustrées conservent leur carte et leur profil sans charger la 3D.
 
-Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. Pour actualiser les quatre boucles et le catalogue après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer les deux commandes suivantes.
+Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. La sélection se trouve dans `crates/pyren3d-terrain/src/discover/selection.rs`. Après une modification, régénérer aussi [les données de compétition](competition-aneto.md). Pour actualiser les quatre boucles et le catalogue après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer les deux commandes suivantes.
 
 ```sh
 cargo run -p pyren3d-terrain --example home_routes > crates/pyren3d-viewer/assets/home-routes.json

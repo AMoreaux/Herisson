@@ -10,7 +10,9 @@ const { routes } = load("home-routes");
 
 test("every catalogue entry has a unique, reversible link and matches its exact route", () => {
   assert.ok(new Set(entries.map((r) => r.start)).size >= 44);
-  assert.ok(entries.length > 8000);
+  assert.equal(entries.length, 150);
+  assert.equal(new Set(entries.map((r) => r.dest)).size, entries.length);
+  assert.deepEqual(new Set(entries.map((r) => r.kind)), new Set(["boucle", "aller-retour", "aller-simple"]));
   assert.equal(new Set(entries.map((r) => r.id)).size, entries.length);
   for (const entry of entries) {
     const { id, start, destId, kind } = entry;
@@ -40,6 +42,12 @@ test("featured links resolve to the same loop in the full catalogue, never the d
   }
   assert.equal(routeSelection("missing", routes), null);
   assert.equal(selectedRoute({ start: routes[0].start, routes: [] }, routeSelection("aneto", routes)), undefined);
+});
+
+test("illustrated loops count once in the gallery and stay searchable", () => {
+  const others = selectEntries(entries, { query: "" }, routes);
+  assert.equal(others.length + routes.length, 150);
+  assert.ok(selectEntries(entries, { query: "aneto" }, routes).some((r) => r.dest === "Pico Aneto"));
 });
 
 test("search combines accent-insensitive place names with start and shape", () => {

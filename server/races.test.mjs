@@ -610,8 +610,11 @@ test("catalogue races lock the route for both bibs and finish at the selected di
   await assert.rejects(store.request({ ...create, route: retired }, "host"), /Itinéraire/);
   const path = "parking-way-1530149422--sommet-988137858--aller-simple";
   await assert.rejects(store.request({ ...create, route: path + "-fake" }, "host"), /Itinéraire/);
+  const removed = path.replace("simple", "retour");
+  assert.ok(raceProfile(removed).course.m >= 5000);
+  await assert.rejects(store.request({ ...create, route: removed }, "host"), /Itinéraire/);
   const runs = [];
-  for (const route of [path, "villamuerta", "venasque", path.replace("simple", "retour")]) {
+  for (const route of [path, "villamuerta", "venasque", retired.replace("simple", "retour")]) {
     const { course, rows } = raceProfile(route);
     const race = await store.request({ ...create, route, profile: [[1, 0, 0]], m: 1 }, "host");
     assert.equal(race.route, route);

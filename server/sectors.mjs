@@ -65,9 +65,10 @@ function sample({ points, grades, m }, original) {
 // Only expand selected paths. Bound memory independently of the number of
 // competitions and preserve the official heights and grades of both original races.
 const cache = new Map();
+let archive;
 export function raceProfile(id = "aneto") {
   if (cache.has(id)) return cache.get(id);
-  const course = lookup(id, { existing: true });
+  const course = lookup(id) ?? lookup(id, archive ??= asset("race-archive"));
   if (!course) return;
   const legacy = Object.hasOwn(courses, course.id);
   const original = legacy

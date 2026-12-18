@@ -431,7 +431,8 @@ function planner(root, inventory, exit, featured, worker) {
     }`;
   }
   function trace() {
-    const start = `<label class="rc-control">Point de départ<select data-field="start">${data.starts.map((p) => option(p.id, p.name, p.id === data.start)).join("")}</select></label>`;
+    const starts = data.starts.filter((p) => custom || p.catalogue !== false || p.id === data.start);
+    const start = `<label class="rc-control">Point de départ<select data-field="start">${starts.map((p) => option(p.id, p.name, p.id === data.start)).join("")}</select></label>`;
     const tabs = `<div class="rc-tabs">${choice("preset", "Itinéraires", !custom)}${choice("custom", "Sur mesure", custom)}</div>`;
     if (!custom)
       return (

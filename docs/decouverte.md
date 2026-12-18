@@ -107,7 +107,9 @@ of each name, 20 per kind at most. For each:
 
 Suggested routes must cover at least 5 km before rounding. This applies to
 the complete itinerary, so a short outbound leg can still form a valid loop
-or round trip. Custom waypoint routes remain unrestricted by this minimum.
+or round trip. Named starts share a selection of 150 routes with the solo
+and competition catalogues. From the current position, the planner offers
+one nearby destination per route shape. Custom waypoint routes remain free.
 
 Metrics: distance and D+ / D− over the 25 m pieces, highest point, hardest
 grade (stretches not graded never exclude a route; « + non coté » marks a

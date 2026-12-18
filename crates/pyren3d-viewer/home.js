@@ -393,7 +393,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
         try {
           const entries = await catalogue();
           if (current !== revision) return;
-          showCatalogue(panel, entries, list.filters, choosing ? "#competition/nouveau/" : "#course/");
+          showCatalogue(panel, entries, list.filters, choosing ? "#competition/nouveau/" : "#course/", routes);
           root.scrollTop = list.scroll;
         } catch (error) {
           console.error(error);

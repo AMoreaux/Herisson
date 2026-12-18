@@ -31,7 +31,11 @@ export function catalogueEntries(groups) {
   return rows.flat();
 }
 
-export function selectEntries(entries, { start, kind, query }) {
+export function selectEntries(entries, { start, kind, query }, featured = []) {
+  if (!start && !kind && !query.trim()) {
+    return entries.filter((r) => r.kind !== "boucle" ||
+      !featured.some((card) => card.start === r.start && card.dest === r.dest));
+  }
   const words = fold(query).split(/\s+/);
   return entries.filter((r) => (!start || r.start === start) && (!kind || r.kind === kind) &&
     words.every((word) => r.search.includes(word)));
@@ -53,7 +57,7 @@ export const distance = (m) => (m / 1000).toFixed(1).replace(".", ",") + " km";
 export const climb = (m) => Math.round(m).toLocaleString("fr-FR") + " m D+";
 
 const pageSize = 24;
-export function showCatalogue(root, entries, state, prefix = "#course/") {
+export function showCatalogue(root, entries, state, prefix = "#course/", featured = []) {
   const starts = new Map(entries.map((r) => [r.start, r.from]));
   const options = (values) => [...values].map(([value, name]) =>
     `<option value="${escape(value)}">${escape(name)}</option>`).join("");
@@ -77,7 +81,7 @@ export function showCatalogue(root, entries, state, prefix = "#course/") {
   start.value = state.start;
   kind.value = state.kind;
   function paint() {
-    const matches = selectEntries(entries, state);
+    const matches = selectEntries(entries, state, featured);
     const total = Math.ceil(matches.length / pageSize);
     const offset = state.page * pageSize;
     root.querySelector("h2 span").textContent = matches.length.toLocaleString("fr-FR");
