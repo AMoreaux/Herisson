@@ -95,8 +95,6 @@ extern "C" {
 pub enum SacAction {
     /// « Manger » on the run's stock item.
     Eat(usize),
-    /// « Partir en Réaliste ».
-    Go,
     /// US-29 « Boire » (one gorgée).
     Drink,
     /// US-29 « Remplir » (within 15 m of a water point).
@@ -1401,9 +1399,6 @@ fn action(name: &str, index: Option<usize>, value: Option<String>) {
             if let Some(i) = index {
                 st(|s| s.actions.push(SacAction::Eat(i)));
             }
-        }
-        "go" => {
-            st(|s| s.actions.push(SacAction::Go));
         }
         // US-34: « Emporté » and the gestures.
         "mat-toggle" => {

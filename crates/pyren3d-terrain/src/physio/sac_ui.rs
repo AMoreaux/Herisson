@@ -762,13 +762,7 @@ pub fn panel_markup_full(
             esc(error.unwrap_or(""))
         ),
     };
-    let start = match v.start {
-        StartFrom::Running => format!(r#"<p class="sac-hint">{}</p>"#, esc(&start_hint(v.start))),
-        s => format!(
-            r#"<p class="sac-hint">{}</p><button type="button" class="sac-btn sac-primary sac-go" data-sac="go">Préparer ma course</button>"#,
-            esc(&start_hint(s))
-        ),
-    };
+    let start = format!(r#"<p class="sac-hint">{}</p>"#, esc(&start_hint(v.start)));
     let message = v
         .message
         .map(|m| format!(r#"<p class="sac-msg" role="status">{}</p>"#, esc(m)))
@@ -1058,8 +1052,6 @@ mod tests {
             "238\u{202f}g",
             "≈\u{a0}45\u{202f}g/h sur 4\u{202f}h",
             "repère publié",
-            "Préparer ma course",
-            r#"data-sac="go""#,
             r#"data-sac="close""#,
             r#"data-sac="del" data-i="1""#,
             r#"aria-checked="true""#,

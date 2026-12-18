@@ -5,7 +5,7 @@ body.home-mode > :not(#home, #profil-dialog, #sac-dialog, #auth-dialog, .app-gui
 body.home-mode :is(#profil-dialog, #sac-dialog, #auth-dialog) { z-index: 2100; }
 #home[hidden], #home-return[hidden], #home [hidden],
 body[data-trail-live] #home-return,
-body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidden]), #profil-dialog:not([hidden]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])) #home-return { display: none; }
+body:has(#sortie-bilan:not([hidden]), #trail-dock:not([hidden]), #profil-dialog:not([hidden]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])) #home-return { display: none; }
 #home-return {
   position: fixed;
   top: 16px;

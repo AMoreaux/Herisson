@@ -313,16 +313,11 @@ function paintGauges(readings) {
 
 const markup = () => `
   <section class="rh-route rh-glass" aria-label="Parcours">
-  <nav class="rh-modes" aria-label="Mode Trail">
-    ${press("libre", icon("ridge") + "Découverte", 'id="rh-libre" title="Explorer librement, sans fatigue"')}
-    ${press("realiste", icon("flag") + "Course", 'id="rh-realiste" title="Courir avec son profil et gérer son effort"')}
-  </nav>
   ${press("route",icon("trail")+'<span id="rh-route-label">Parcours</span>'+icon("arrow"),'id="rh-route" aria-label="Parcours" title="Parcours" aria-controls="rh-route-info" aria-expanded="false"')}
   <div id="rh-route-info" hidden>
   <header>${icon("trail")}<strong id="rh-name"></strong></header>
   <div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div>
   <div id="rh-eta" class="rh-between" hidden><span>Arrivée estimée</span><b id="rh-eta-time"></b></div>
-  ${press("prepare", icon("flag") + "Préparer une course", 'id="rh-prepare"')}
   </div></section>
   <div class="rh-clock rh-glass">
   ${press("pause", icon("pause"), 'id="rh-pause" aria-label="Pause" title="Pause · Espace"')}
@@ -396,13 +391,10 @@ const markup = () => `
   ${press("incidents", "Imprévus de course", 'class="rh-course" id="rh-incidents-open" aria-haspopup="dialog"')}
   <small class="rh-course">Décisions en course</small>
   <div class="rh-course">${press("auto", "Auto")}${press("ask", "Me demander")}</div>
-  ${press("pilot", "Passer en manuel", 'id="rh-pilot"')}
   ${press("online", "Courir ensemble")}
-  ${press("snap", "", 'id="rh-course-snap" class="rh-course"')}
   ${press("last", "Dernière sortie", 'id="rh-last"')}
   ${press("search", "Rechercher un lieu")}
 
-  ${press("rejeu", "Rejouer une trace", 'id="rh-replay"')}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
   </div>
   <aside class="rh-glass" id="rh-runner" hidden aria-label="Fiche athlète">
@@ -591,7 +583,7 @@ export function packRows(pack, actions) {
 // Only blocking dialogs take control of a race. Map cards and side panels
 // can stay open across HUD refreshes, including a refuge's destination preview.
 const raceDialogs = [
-  "sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog", "tour",
+  "sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog",
 ];
 export function raceMenuBlocked(free, lookup = by) {
   return !free || raceDialogs.some((id) => lookup(id)?.hidden === false);
@@ -1015,11 +1007,7 @@ function init() {
       panel();
       return kit.edit();
     }
-    if (action === "realiste" && live.discovery && body.hasAttribute("data-mobile")) {
-      location.hash = "course";
-      return;
-    }
-    if (action === "plan" && (live.discovery || live.ready)) action = "prepare";
+    if (action === "plan" && (live.discovery || live.ready)) return;
     if (action.startsWith("use:")) {
       const [, kind, index] = action.split(":");
       const reply = call("use", undefined, { kind, index: Number(index) });
@@ -1051,25 +1039,16 @@ function init() {
       case "end":
         control(action);
         break;
-      case "pilot":
-        control("manuel");
-        break;
       case "auto":
       case "ask":
         control("gestion", action === "ask" ? "demander" : "auto");
         return;
       case "pause-walk":
       case "stop-walk":
-      case "libre":
-      case "realiste":
       case "snap":
       case "reset":
-      case "rejeu":
       case "last":
         control(action);
-        break;
-      case "prepare":
-        location.hash = "course/from/position";
         break;
       case "profile":
         window.pyren3dProfilOpen();
@@ -1245,28 +1224,20 @@ function init() {
     if (preparing) bag.setAttribute("aria-haspopup", "dialog");
     else bag.removeAttribute("aria-haspopup");
     set("rh-timer", elapsed(Math.floor(s.time)));
-    by("rh-libre").setAttribute("aria-pressed", discovery);
-    by("rh-realiste").setAttribute("aria-pressed", !discovery);
-    by("rh-prepare").hidden = !preparing;
     by("rh-plan").hidden = preparing;
     by("rh-pause").hidden = discovery;
     by("rh-speed").hidden = preparing;
     if (preparing && menu === "speed") panel();
     by("rh-timer").hidden = !!s.ready;
-    set("rh-route-label", s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
+    set("rh-route-label", discovery ? "Découverte" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
-    by("rh-pilot").hidden = discovery || !s.auto || s.ready;
     if (discovery) by("rh-quick").hidden = true;
-    const { snapped: on, snapAvailable, report, replay } = s.metrics;
+    const { snapped: on, snapAvailable, report } = s.metrics;
     by("rh-last").hidden = !s.ready || !report;
-    by("rh-replay").hidden = !preparing || !replay;
     root.querySelector('[data-h="end"]').hidden = preparing;
-    for (const id of ["rh-snap", "rh-course-snap"]) {
-      by(id).hidden = !snapAvailable;
-      by(id).setAttribute("aria-pressed", on);
-    }
-    set("rh-course-snap", on ? "Désactiver l’accrochage" : "Suivre les sentiers");
+    by("rh-snap").hidden = !snapAvailable;
+    by("rh-snap").setAttribute("aria-pressed", on);
     const w = s.weather;
     const sky = by("rh-sky"), symbol = weatherIcon(w?.label);
     if (sky.dataset.symbol !== symbol) {
@@ -1308,7 +1279,7 @@ function init() {
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
     set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : s.metrics.paceOrSlope);
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
-    set("rh-move-help", "Clic pour suivre les sentiers, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
+    set("rh-move-help", body.hasAttribute("data-mobile") ? "Touche la carte pour suivre les sentiers. Glisse pour déplacer la caméra." : "Clic pour suivre les sentiers, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
   }
   function paint(s) {
     paintShared(s);

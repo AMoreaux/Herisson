@@ -227,7 +227,7 @@ export const multiplayer = {
 
   canMeet() {
     return !document.hidden && !document.body.classList.contains("course-mode") &&
-      !document.querySelector(":is(#sortie-overlay,#sortie-bilan,#profil-dialog,#sac-dialog,#auth-dialog,#help,#tour):not([hidden])");
+      !document.querySelector(":is(#sortie-overlay,#sortie-bilan,#profil-dialog,#sac-dialog,#auth-dialog,#help):not([hidden])");
   },
 
   duo(json) {

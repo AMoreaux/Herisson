@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canonicalHash, courseForHash, courses, hero, navigation, destination, shareURL } from "./home.js";
+import { canonicalHash, sessionTarget, courseForHash, courses, hero, navigation, destination, shareURL } from "./home.js";
 import { localDay } from "./daily-route.js";
 import { selectedRoute, matches } from "./course.js";
 import { distances } from "./course-map.js";
@@ -24,8 +24,8 @@ test("home routes are closed loops on the relief grid with matching chart distan
 test("home separates discovery, route selection and daily weather", () => {
   for (const route of routes) {
     const html = hero({ route, day: "2026-12-16", weather: null });
-    assert.match(html, /href="#vallee".*Rejoindre La vallée/);
-    assert.match(html, /class="hm-prepare" href="#course".*Préparer une sortie/);
+    assert.match(html, /href="#vallee".*Explorer la vallée/);
+    assert.match(html, /class="hm-prepare" href="#course".*Préparer une course/);
     assert.ok(html.includes('<h1><a href="#course/' + route.id + '"'));
     assert.ok(html.includes('class="hm-profile-link" href="#course/' + route.id + '"'));
     assert.match(html, /Parcours du jour .*Choisir la météo/);
@@ -169,4 +169,20 @@ test("explicit planner links take precedence over the daily suggestion", () => {
   for (const hash of ["#course/custom", "#course/from/position"]) {
     assert.equal(courseForHash(routes, hash, today.route.id), null);
   }
+});
+
+test("the menu is the only bridge between exploration, routes and live races", () => {
+  for (const hash of ["#course", "#course/from/position", "#preparer/aneto", "#competition/42"]) {
+    assert.equal(sessionTarget("#vallee", hash, {}, false), "#accueil");
+    assert.equal(sessionTarget("#explorer", hash, {}, false), "#accueil");
+    assert.equal(sessionTarget("#accueil", hash, {}, false), hash);
+  }
+  for (const run of [{phase:"en-cours"}, {phase:"pause"}, {guardOpen:true}, {bilanOpen:true}]) {
+    for (const hash of ["#vallee", "#accueil", "#course", "#competition/42"])
+      assert.equal(sessionTarget("#explorer", hash, run, false), "#explorer");
+  }
+  assert.equal(sessionTarget("#competition/42", "#vallee", {}, true), "#accueil");
+  assert.equal(sessionTarget("#competition/42", "#competitions", {}, true), "#competitions");
+  assert.equal(sessionTarget("#explorer", "#accueil", {}, false), "#accueil");
+  assert.equal(sessionTarget("#courses", "#course", {}, false), "#course");
 });

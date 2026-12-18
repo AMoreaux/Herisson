@@ -267,7 +267,7 @@ test("an open refuge, its destination preview and the player list do not dismiss
   const lookup = (id) => ({ hidden: !visible.has(id) });
   assert.equal(raceMenuBlocked(true, lookup), false);
   assert.equal(raceMenuBlocked(false, lookup), true);
-  for (const id of ["sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog", "tour"]) {
+  for (const id of ["sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog"]) {
     visible.add(id);
     assert.equal(raceMenuBlocked(true, lookup), true, id);
     visible.delete(id);

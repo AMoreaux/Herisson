@@ -4,36 +4,6 @@ body.course-mode > :not(#course, #profil-dialog, #feedback, #fatal) {
 body.course-mode #profil-dialog {
   z-index: 2000;
 }
-#course-open:not([hidden]) {
-  position: fixed;
-  top: 16px;
-  left: calc(50% + 6px);
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 11px 17px;
-  border: none;
-  border-radius: 22px;
-  color: #161b22;
-  background: #ff864a;
-  font:
-    600 14px Inter,
-    sans-serif;
-  cursor: pointer;
-  box-shadow: 0 3px 14px #0004;
-}
-body:has(
-    #race-hud:not([hidden]),
-    #trail-dock:not([hidden]),
-    #profil-dialog:not([hidden]),
-    #sac-dialog:not([hidden]),
-    #auth-dialog:not([hidden])
-  )
-  #course-open {
-  display: none;
-}
-#course-open svg,
 #course svg {
   width: 18px;
   height: 18px;
@@ -471,8 +441,7 @@ body:has(
   font-weight: 600;
   gap: 12px;
 }
-#course .rc-actions button.rc-primary:hover,
-#course-open:hover {
+#course .rc-actions button.rc-primary:hover {
   background: #ff9e68;
 }
 .rc-preview {
@@ -1159,14 +1128,6 @@ body:has(
 .so-alert .so-guard-b .so-primary {
   background: #ff874d;
   color: #181e25;
-}
-.so-alert .so-guard-b .so-hand {
-  flex-basis: 100%;
-  border: 0;
-  background: transparent;
-  color: #bdcbd7;
-  padding: 7px;
-  min-height: 30px;
 }
 .so-alert button:hover,
 .so-gestion button:hover {

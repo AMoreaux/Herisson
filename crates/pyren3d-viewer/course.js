@@ -928,20 +928,11 @@ function planner(root, inventory, exit, featured, worker) {
     find(".rc-summary").innerHTML =
       `${icon("bag")} Charge totale <b>${fmt(t.kg + extraKg(), 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
     const last = step === 5;
-    const explore = !step && document.body.dataset.mode !== "trail";
     find(".rc-actions").innerHTML =
-      (explore
-        ? button(
-            "explore",
-            "Explorer en 3D",
-            'class="rc-prepare" title="Explorer sans profil, à la souris ou au clavier" ' +
-              (route ? "" : "disabled"),
-          )
-        : "") +
       (step ? button("step:" + (step - 1), icon("back"), 'aria-label="Étape précédente"') : "") +
       button(
         last ? (hasProfile ? "launch" : "profile") : "step:" + (step + 1),
-        explore ? "Préparer" + icon("next") : last
+        last
           ? hasProfile
             ? "Lancer la simulation " + icon("play")
             : "Compléter mon profil " + icon("user")
@@ -976,12 +967,6 @@ function planner(root, inventory, exit, featured, worker) {
       case "clearBaseline":
         baseline = undefined;
         return updateComparison();
-      case "explore": {
-        if (!route) return;
-        const reply = ask("explore", { index: route.index, key: route.key });
-        if (reply.started) return exit(true);
-        return error(reply.error);
-      }
       case "exit":
         return exit(false);
       case "chrono-profile":
@@ -1290,18 +1275,8 @@ function planner(root, inventory, exit, featured, worker) {
 
 function wire() {
   const root = document.getElementById("course");
-  const open = document.getElementById("course-open");
   const dialog = document.getElementById("profil-dialog");
-  open.innerHTML = icon("trail") + "Parcours";
-  open.hidden = false;
-  open.onclick = () => {
-    location.hash = "course/from/";
-  };
   let stop, timer, opened, featured, activeHash, terrainDeadline, worker;
-  function returnPage() {
-    if (location.hash.startsWith("#course/from/")) return "explorer";
-    return "courses";
-  }
   function exit(launched, target) {
     cancelAnimationFrame(timer);
     worker?.cancel();
@@ -1313,13 +1288,13 @@ function wire() {
     root.hidden = true;
     document.body.classList.remove("course-mode");
     if (location.hash === activeHash) {
-      location.replace("#" + (target || (launched ? "explorer" : returnPage())));
+      location.replace("#" + (target || (launched ? "explorer" : "courses")));
     }
     featured = null;
     activeHash = null;
   }
   function backLabel() {
-    return location.hash.startsWith("#course/from/") ? "Exploration" : "Itinéraires";
+    return "Itinéraires";
   }
   function init() {
     if (root.hidden) return;
@@ -1347,7 +1322,6 @@ function wire() {
       root.querySelector("p").textContent = inv.error;
       return;
     }
-    window.pyren3dWelcome?.(false);
     root.innerHTML = frame();
     if (document.body.hasAttribute("data-mobile")) {
       const preview = document.createElement("button");

@@ -29,12 +29,10 @@ impl App {
                     self.request_home();
                     return Ok(json!({}));
                 }
-                "vol" => TrailAction::Exit,
-                "libre" => TrailAction::SetSub(SubMode::FreeRun),
-                "realiste" => TrailAction::SetSub(SubMode::Realistic),
-                "rejeu" if !self.trail_tracks().is_empty() => TrailAction::SetSub(SubMode::Replay),
-                "snap" => TrailAction::Key(TrailKey::ToggleSnap),
-                "reset" => TrailAction::ResetStats,
+                "snap" if self.trail.sub == SubMode::FreeRun => {
+                    TrailAction::Key(TrailKey::ToggleSnap)
+                }
+                "reset" if self.trail.sub == SubMode::FreeRun => TrailAction::ResetStats,
                 "camera" => {
                     self.nav_select(v["value"].as_str().unwrap_or("orbit"));
                     return Ok(json!({}));
@@ -48,7 +46,9 @@ impl App {
                     return Ok(json!({}));
                 }
                 "last" => TrailAction::ShowBilan,
-                "pause" | "end" | "autoplay" | "manuel" | "gestion" | "mult" => {
+                "pause" | "end" | "autoplay" | "gestion" | "mult"
+                    if self.trail_realiste_active() =>
+                {
                     crate::sortie::push(crate::sortie::SortieAction::Bar(
                         name.into(),
                         v["value"].as_str().unwrap_or_default().into(),

@@ -566,9 +566,7 @@ fn listen(state: &Rc<RefCell<App>>) {
                 }
             }
         }
-        // US-32: Y and X outside the Trail Réaliste: « Disponible en Trail
-        // Réaliste ».
-        if matches!(code.as_str(), "KeyY" | "KeyX") {
+        if code == "KeyX" {
             let in_text = overlay::keyboard_in_text_field(&event);
             let (ctrl, meta, alt) = (event.ctrl_key(), event.meta_key(), event.alt_key());
             let realistic = {
@@ -681,7 +679,7 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
-        // In the Trail: B, Space, J, K, ←, →, Home, I, + and −, and the
+        // In the Trail: Space, J, K, ←, →, Home, I, + and −, and the
         // keys neutralised there.
         let trail_sub = {
             let app = keys.borrow();
@@ -700,7 +698,7 @@ fn listen(state: &Rc<RefCell<App>>) {
             match trail_key(&code, sub) {
                 Some(TrailKey::Move) => {
                     event.prevent_default();
-                    // Even a tap between two frames takes back control.
+                    // Even a tap between two frames cancels a Discovery GPS target.
                     let mut app = keys.borrow_mut();
                     if !matches!(code.as_str(), "ShiftLeft" | "ShiftRight") {
                         app.trail.free.target = None;
@@ -1082,7 +1080,7 @@ impl App {
         self.sortie_actions();
         self.sac_actions();
         if let Some(id) = overlay::take_fly().filter(|_| !self.trail_realiste_active()) {
-            if !self.sortie_guard(app_sortie::Deferred::Fly(id)) {
+            if !self.sortie_guard() {
                 self.start_summit_flight(id);
             }
         }

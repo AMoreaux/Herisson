@@ -94,7 +94,6 @@ impl App {
         for action in crate::sac::take_actions() {
             match action {
                 SacAction::Eat(i) => self.sac_eat(i),
-                SacAction::Go => self.sac_go(),
                 SacAction::Drink => self.sac_drink(),
                 SacAction::Refill => self.sac_refill(),
                 SacAction::Layer(i) => self.sac_layer(i),
@@ -274,21 +273,6 @@ impl App {
                     });
                 }
             }
-        }
-    }
-
-    fn sac_go(&mut self) {
-        if self.trail_realiste_active() {
-            return;
-        }
-        crate::sac::close();
-        if let Some(window) = web_sys::window() {
-            let hash = if self.mode == CameraMode::Trail {
-                "course/from/position"
-            } else {
-                "course"
-            };
-            let _ = window.location().set_hash(hash);
         }
     }
 

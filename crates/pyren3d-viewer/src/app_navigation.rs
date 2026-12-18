@@ -291,9 +291,7 @@ impl App {
                 CameraMode::Flight if !self.nav.overview() => self.nav_select("map"),
                 _ => {}
             }
-        } else if target == self.mode
-            || !self.sortie_guard(super::app_sortie::Deferred::Mode(target))
-        {
+        } else if target == self.mode || !self.sortie_guard() {
             self.switch_mode(target);
         }
     }

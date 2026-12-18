@@ -29,7 +29,7 @@
   stroke-linejoin: round;
 }
 @media (min-width: 980px) {
-  body:not(.course-mode, .rh-live, [data-hud="off"]):has(#tour[hidden]):has(
+  body:not(.course-mode, .rh-live, [data-hud="off"]):has(
       #trail-dock[hidden]
     ):has(#discover-panel[hidden]):has(#traces-panel[hidden]):has(#mp-panel[hidden]) {
     #rh-explore {
@@ -40,10 +40,6 @@
     }
     #rh-explore[aria-expanded="true"] {
       color: #ff9b64;
-    }
-    #course-open {
-      border-radius: 13px;
-      background: #ff884b;
     }
     #summit-query {
       background: #101b26ed;
@@ -298,7 +294,6 @@ body.rh-live
 #race-hud :is(.rh-route,.rh-stats,.rh-weather):has([aria-expanded=true]) { z-index: 11; }
 #rh-route-info { top: calc(100% + 8px); left: 0; width: 100%; min-width: 272px; }
 #rh-route-info .rh-between { margin-top: 6px; }
-#race-hud #rh-prepare { margin-top: 9px; width: 100%; font-size: 13px; }
 #rh-route > svg:first-child { color: var(--rh-orange); }
 .rh-weather { top: 16px; right: var(--view-switch-side); }
 .rh-weather #rh-conditions { top: calc(100% + 8px); right: 0; display: block; width: 232px; }
@@ -1317,28 +1312,6 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
 #race-hud:not([data-view="discovery"]) .rh-discovery {
   display: none;
 }
-.rh-modes {
-  display: flex;
-  gap: 2px;
-  padding-right: 5px;
-  border-right: 1px solid var(--rh-line);
-}
-#race-hud .rh-modes button {
-  background: transparent;
-  color: var(--rh-soft);
-  font-size: 13px;
-  padding: 8px 10px;
-  height: 36px;
-}
-#race-hud .rh-modes svg { display: none; }
-#race-hud .rh-modes button[aria-pressed="true"] {
-  background: var(--rh-orange);
-  color: #141c23;
-  font-weight: 750;
-}
-#race-hud .rh-modes button:hover:not([aria-pressed="true"]) {
-  background: #ffffff17;
-}
 #race-hud [data-h="routes"],
 #race-hud .rh-discovery > [data-h="profile"] {
   width: 100%;
@@ -1356,15 +1329,15 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   font-size: 12px;
   padding: 5px 8px;
 }
-#race-hud :is(#rh-snap, #rh-course-snap)[aria-pressed="true"] {
+#race-hud #rh-snap[aria-pressed="true"] {
   color: #ffad7c;
   background: #ff8a4b22;
 }
-#race-hud :is(#rh-prepare, #rh-pause[data-label="Démarrer"]) {
+#race-hud #rh-pause[data-label="Démarrer"] {
   background: var(--rh-orange);
   color: #0c1824;
 }
-#race-hud :is(#rh-prepare, #rh-pause[data-label="Démarrer"]):hover {
+#race-hud #rh-pause[data-label="Démarrer"]:hover {
   background: #ffac78;
 }
 .rh-health.rh-discovery > div b { margin-left: auto; }
@@ -1374,7 +1347,6 @@ body.rh-live:has(#sortie-overlay:not([hidden])) .rh-clock {
   overscroll-behavior: contain;
 }
 @media (max-width: 1190px) {
-  #race-hud #rh-prepare { font-size: 13px; }
 
 }
 @media (max-width: 1080px) {
@@ -1413,7 +1385,6 @@ body.rh-live:has(#summit-search:focus-within) .rh-route { visibility: hidden; }
 }
 @media (max-width: 1130px) {
   #rh-route-label { display: none; }
-  #race-hud .rh-modes button { padding-inline: 7px; }
   #race-hud #rh-stats #rh-covered { display: none; }
 }
 @media (max-width: 1200px) {

@@ -571,11 +571,6 @@ impl App {
             }
         } else if can_replay && self.trail.autoplay {
             SubMode::Replay
-        } else if self.trail.prefs.sub_mode() == SubMode::Realistic
-            && !self.trail.autoplay
-            && crate::profil::active_profile().is_some()
-        {
-            SubMode::Realistic
         } else {
             SubMode::FreeRun
         };
@@ -897,7 +892,7 @@ impl App {
                 if sub == SubMode::Realistic && !self.trail_physio_reset() {
                     // No complete profile: the form opens; the Réaliste
                     // starts once it is saved.
-                    crate::profil::open(true);
+                    crate::profil::open();
                     return;
                 }
                 if sub == SubMode::FreeRun {
@@ -1540,15 +1535,6 @@ impl App {
         };
         let sub = if in_trail { self.trail.sub.key() } else { "" };
         crate::profil::frame(altitude, self.trail_physio_json(), sub);
-        if crate::profil::take_saved_for_realistic() {
-            if let Some(key) = self.discover.pending_start.take() {
-                self.discover_resume(key);
-            } else if in_trail {
-                self.trail_set_sub(SubMode::Realistic);
-            }
-        } else if !crate::profil::is_open() {
-            self.discover.pending_start = None;
-        }
         if in_trail && self.trail.sub == SubMode::Realistic {
             let version = crate::profil::version();
             let changed = self.trail.physio.as_ref().map(|p| p.version) != Some(version);
@@ -1580,15 +1566,14 @@ impl App {
                 self.nav_select(if self.nav.overview() { "trail" } else { "map" });
                 continue;
             }
-            // US-32: leaving the run asks first (the action runs once the
-            // bilan is closed).
-            let guarded = match &action {
-                TrailAction::Toggle | TrailAction::Exit => in_trail,
-                TrailAction::SetSub(sub) => in_trail && *sub != SubMode::Realistic,
-                TrailAction::ChooseTrack(_) | TrailAction::Replay(_) => in_trail,
-                _ => false,
-            };
-            if guarded && self.sortie_guard(super::app_sortie::Deferred::Trail(action.clone())) {
+            if in_trail
+                && self.trail.sub.keyboard()
+                && matches!(action, TrailAction::ChooseTrack(_) | TrailAction::Replay(_))
+            {
+                continue;
+            }
+            let guarded = in_trail && matches!(action, TrailAction::Exit);
+            if guarded && self.sortie_guard() {
                 continue;
             }
             match action {
@@ -1604,7 +1589,6 @@ impl App {
                     let back = self.trail.previous;
                     self.switch_mode(back);
                 }
-                TrailAction::SetSub(sub) if in_trail => self.trail_set_sub(sub),
                 TrailAction::Key(key) if in_trail => self.trail_key(key),
                 TrailAction::Seek(f) if in_trail => {
                     if let Some((_, _, tl)) = &self.trail.timeline {
@@ -1658,24 +1642,11 @@ impl App {
 
     fn trail_key(&mut self, key: TrailKey) {
         let now = now_s();
-        // US-32: Space, Y, X, and J / K in the autoplay.
+        // Space, X and J / K control the active run.
         if self.trail.sub == SubMode::Realistic && self.sortie_key(key) {
             return;
         }
         match key {
-            TrailKey::ToggleSubMode => {
-                if self.sortie_guard(super::app_sortie::Deferred::Trail(TrailAction::Key(
-                    TrailKey::ToggleSubMode,
-                ))) {
-                    return;
-                }
-                let has_track = !self.trail_tracks().is_empty();
-                let next = self.trail.sub.next(has_track);
-                if self.trail.sub == SubMode::Realistic && !has_track {
-                    ui::show_pill(NO_TRACK_MESSAGE, TOAST_NO_TRACK_S, false, now);
-                }
-                self.trail_set_sub(next);
-            }
             TrailKey::PlayPause => {
                 self.trail.playback.toggle();
                 self.trail.auto_paused = false;
@@ -1751,7 +1722,7 @@ impl App {
     }
 
     pub(super) fn trail_manual(&self) -> bool {
-        self.trail.sub.keyboard() && !self.trail_run().is_some_and(|r| r.auto)
+        self.trail.sub == SubMode::FreeRun
     }
 
     fn trail_turn(&mut self, yaw_deg: f64) {
@@ -1905,9 +1876,6 @@ impl App {
         }
         if let Some(id) = v["track"].as_str() {
             self.trail_choose_track(id.to_string());
-        }
-        if let Some(sub) = v["submode"].as_str().and_then(SubMode::parse) {
-            self.trail_set_sub(sub);
         }
         if let Some(m) = v["multiplier"].as_f64() {
             if let Some(i) = MULTIPLIERS.iter().position(|&x| (x - m).abs() < 1e-9) {
@@ -2343,6 +2311,13 @@ impl App {
 
     fn trail_free_frame(&mut self, dt: f64) {
         let realistic = self.trail.sub == SubMode::Realistic && self.trail.physio.is_some();
+        // The configured route owns movement even while paused or at the
+        // finish. Only the internal test drive simulates manual strides.
+        if realistic && self.trail.drive.is_none() {
+            self.sortie_autoplay_frame(dt);
+            self.trail.snapper.release();
+            return;
+        }
         let choosing = self.dest_choosing();
         let (mut keys, yaw) = self.trail.steering.read(
             self.keys
@@ -2353,7 +2328,6 @@ impl App {
             self.trail.snapper.fork,
             dt,
         );
-        // A turn also takes control back from autoplay, without a side step.
         let manual_input = yaw != 0. || keys.forward || keys.back || keys.left || keys.right;
         if manual_input {
             self.trail.free.target = None;
@@ -2361,10 +2335,6 @@ impl App {
         if !realistic && self.nav.paused && self.trail.free.target.is_some() {
             self.trail.free.speed = 0.;
             self.trail_place_free();
-            return;
-        }
-        if realistic && self.sortie_autoplay_frame(dt, manual_input) {
-            self.trail.snapper.release();
             return;
         }
         if yaw != 0. {

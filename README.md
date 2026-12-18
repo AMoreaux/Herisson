@@ -172,7 +172,7 @@ Choose **Trail** with **2**. In Découverte, click the terrain to run to a desti
 - Chase camera (right-drag to orbit, wheel or + / − for 3 to 15 m), trees fading around the runner, a shared Trail HUD, settings in `localStorage` (`pyrenees3d.trail`). Dev hooks: `window.pyren3dTrailInfo()`, `window.pyren3dTrailSet({...})`.
 - **Strava** can refresh selected trail skills and observed peak heart rate from recent runs. [Connection, setup and scoring](docs/strava.md).
 - **COROS** in the athlete profile supports one-off imports and an optional Supabase connection to refresh selected fields in one click. [Setup, data handling and scoring](docs/coros.md).
-- **Course** uses the athlete profile, terrain, weather and equipment to simulate performance. Set intensity from 0 to 100% with the slider or J / K. Actual effort determines the displayed zone. Open the pack with B or O in either Trail mode. Without a profile the « Mon profil » form opens (also in the account row of the Traces panel). Model, sources and every hypothesis: `crates/pyren3d-terrain/src/physio/` and `modele-physio.v1.json`; storage and consent: [`docs/supabase-auth.md`](docs/supabase-auth.md), section 9. Dev hooks: `window.pyren3dProfilInfo()`, `window.pyren3dProfilOpen()`, `window.pyren3dProfilSet({...})`, `window.pyren3dTrailSubmode(sub?)`; `?profil=dev-compte` (dev only) emulates an account with an in-memory server.
+- **Course** uses the athlete profile, terrain, weather and equipment to simulate performance. Set intensity from 0 to 100% with the slider or J / K. Actual effort determines the displayed zone. Open the pack with B or O in either Trail mode. Without a profile the « Mon profil » form opens (also in the account row of the Traces panel). Model, sources and every hypothesis: `crates/pyren3d-terrain/src/physio/` and `modele-physio.v1.json`; storage and consent: [`docs/supabase-auth.md`](docs/supabase-auth.md), section 9. Dev hooks: `window.pyren3dProfilInfo()`, `window.pyren3dProfilOpen()`, `window.pyren3dProfilSet({...})`, `window.pyren3dTrailSubmode()`; `?profil=dev-compte` (dev only) emulates an account with an in-memory server.
 - Runner: « Universal Animation Library » by Quaternius (CC0 1.0), trimmed to `assets/runner.glb` (7 136 triangles, 25 joints, 4 clips, 427 KB) by `tools/build_runner_glb.mjs`, which also adds a cap and bakes the trail outfit's colours (authored in the script; still CC0, no other asset). Credits in [`crates/pyren3d-viewer/assets/CREDITS.md`](crates/pyren3d-viewer/assets/CREDITS.md).
 
 ## Météo (US-30)
@@ -214,7 +214,7 @@ No new key: the Vêtements column of the Sac (**O**) lists the layers typed by t
 
 ## Sortie, autoplay, bilan et fantôme GPX (US-32)
 
-In Trail · Réaliste a run has a lifecycle (Prête / En cours manuel ou autoplay ×m / En pause / Terminée) and a single 1 s physiological step shared by hand, the autoplay and the ghost, so ×1 and ×50 give the same figures. **Y** launches the autoplay along the US-27 route of « Partir en Réaliste » or the active track (×1 ×2 ×5 ×10 ×20 ×50 with **J / K**, a direction key takes the hand back), **X** ends (confirmation, X twice), **Espace** pauses. Automatic policies (Sac plan, drinks ≤ loss every 15 min, refills at potable points, layers after 5 min) with pauses on alert, or « Me demander ». End-of-run bilan screen (six figures, zones, altitude / HR / energy chart, nutrition, water, thermal, events, Découvrir estimate, « Comparer à cette trace »), one `localStorage` slot (≤ 500 points), nothing in the account. « Générer un fantôme (GPX) » (Découvrir card, Sac) and « Exporter le fantôme (GPX) » (bilan) write a marked GPX 1.1 (one point per simulated second, optional `gpxtpx:hr`) for a GPS watch. Beyond ×1 the multiplayer freezes the runner (« Trail · Autoplay »). Details in [`docs/sortie.md`](docs/sortie.md) and [`docs/fantome.md`](docs/fantome.md).
+From the main menu, prepare an itinerary to start a solo race. The runner follows the route automatically. The simulation uses one-second steps at all solo speeds, from ×1 to ×50. **Space** pauses or resumes the run and **X** asks for confirmation before ending it. Closing the final report returns to the main menu. Automatic policies (Sac plan, drinks ≤ loss every 15 min, refills at potable points, layers after 5 min) with pauses on alert, or « Me demander ». End-of-run bilan screen (six figures, zones, altitude / HR / energy chart, nutrition, water, thermal, events, Découvrir estimate, « Comparer à cette trace »), one `localStorage` slot (≤ 500 points), nothing in the account. « Générer un fantôme (GPX) » (Découvrir card, Sac) and « Exporter le fantôme (GPX) » (bilan) write a marked GPX 1.1 (one point per simulated second, optional `gpxtpx:hr`) for a GPS watch. Beyond ×1 the multiplayer freezes the runner (« Trail · Autoplay »). Details in [`docs/sortie.md`](docs/sortie.md) and [`docs/fantome.md`](docs/fantome.md).
 
 ## Matériel d'alpinisme (US-34)
 
@@ -230,7 +230,7 @@ During a run (by hand, autoplay ×1 … ×50, ghost) the weather evolves hour by
 Water and carbohydrates at the US-20 refuges in the Trail Réaliste, by type, sourced guarding season (`refuges-saisons.v1.json`: Renclusa and Cap de Llauset all year, Portillon 14 May – 18 Oct 2026, Vénasque « selon conditions » → « Ouverture non vérifiée », Artiga de Lin not verified) and service hours 7 h – 21 h (designer hypothesis) at the simulated date and time. Card in the 30 m radius (40 m hysteresis): « Remplir l'eau · 2 min 40 », « Eau et ravitaillement · 10 min 40 », « Ignorer » (Échap), progress bar, immobile stops; non-guarded huts point to a source within 100 m. The Sac's « Au refuge » articles (consumed on site → US-28 absorption, carried → `carried_kg`), autoplay and ghost policies (refill under 75 %, resupply when planned, alerts for unverified or closed refuges), counters and bilans that keep sources and refuges apart, Découvrir badge « Ravitaillement possible ». Details in [`docs/refuges.md`](docs/refuges.md).
 ## Destination au clic et panneau d'actions (US-37)
 
-In Trail Réaliste a click (5 px at most; a drag turns the camera) poses a provisional pin: route on the US-19 graph weighted by the US-25 time at the current zone (A*), straight draped approach off trail to the 8 nearest graph points within 1 km (PO 37.1 A, slope 50°, lakes, gear, DEM checks; lake pins slide to the shore within 50 m), glass preview card with « ≈ » then the simulated arrival time, « Aller ici » → US-32 autoplay (PO 37.2 A, ×1 from the manual), waypoints (≤ 10), « Revenir au départ » (« Autre chemin »), « Choisir sur la carte » view, destination kept when a direction key takes the hand back. Dock effort slider (Z1–Z5 + Relance) and a rail Boire / Manger / Vêtement / Crampons / Piolet / Bâtons / Ravitailler calling the Sac's functions. No new key, nothing broadcast. Details in [`docs/destination.md`](docs/destination.md).
+In Découverte, click or tap to navigate via nearby paths. Movement keys or Escape cancel the current destination. On a prepared route or in competition, camera changes leave the runner on the course. Use the action bar for effort, supplies and equipment.
 
 ## Catalogue d'équipements et de ravitaillement (US-38)
 
@@ -312,9 +312,9 @@ python3 tools/extract_waterways.py osmmap/ > crates/pyren3d-viewer/assets/waterw
 
 ## Nager en Trail
 
-[Essayer la nage aux Boums du Port](https://pyrenees-3d.vercel.app/?sun=13#nage) ou avancer depuis une berge en Découverte ou en Course manuelle. La brasse démarre dans les surfaces d’eau cartographiées. Les flèches ou ZQSD donnent la direction, Maj accélère. Relâcher les touches pour nager sur place. L’accrochage aux sentiers reprend en sortant de l’eau.
+[Essayer la nage aux Boums du Port](https://pyrenees-3d.vercel.app/?sun=13#nage) ou avancer depuis une berge en Découverte. La brasse démarre dans les surfaces d’eau cartographiées. Les flèches ou ZQSD donnent la direction, Maj accélère. Relâcher les touches pour nager sur place. L’accrochage aux sentiers reprend en sortant de l’eau.
 
-Le mode Course affiche l’allure aux 100 m. La puissance, la charge portée et les fatigues influencent la vitesse. Les bras travaillent davantage et les bâtons ne procurent aucun avantage. Les paramètres de nage sont des hypothèses de jeu. Le modèle ne simule ni la température de l’eau, ni le courant, ni la profondeur. Les parcours automatiques ne proposent pas de traversée en nage.
+Les paramètres de nage sont des hypothèses de jeu. Le modèle ne simule ni la température de l’eau, ni le courant, ni la profondeur. Les parcours automatiques ne proposent pas de traversée en nage.
 
 ## Courir ensemble
 
@@ -329,11 +329,10 @@ Pour tester localement, ouvrir `?mp=local&mp_as=Camille` et `?mp=local&mp_as=Ale
 
 ## Navigation dans le monde ouvert
 
-Le monde s’ouvre en vue **Carte** (vol libre). Le sélecteur **Carte / Trail** reste en haut à droite dans les deux vues. Les touches physiques **1** et **2** choisissent respectivement **Carte** et **Trail**, y compris sur un clavier AZERTY. **G** ou **R** bascule entre les deux.
+En Découverte, la caméra suit le coureur en vue orbitale sur ordinateur et en vue Carte sur mobile. Le sélecteur **Carte / Trail** reste en haut à droite dans les deux vues. Les touches physiques **1** et **2** choisissent respectivement **Carte** et **Trail**, y compris sur un clavier AZERTY. **G** ou **R** bascule entre les deux.
 
-- Lancez la visite en cinq étapes à l’accueil ou via « Revoir le guide » dans les Commandes. Utilisez les flèches gauche et droite pour naviguer, Échap pour quitter.
-- Recherchez un sommet ou un refuge avec `/`, `Ctrl + K` ou `⌘ K`. En mode Course, ouvrez le menu de l’aperçu pour cadrer le lieu ou quitter le Trail et y voler.
-- En Trail, le sélecteur en haut à gauche permet de passer de Découverte à Course. Les estimations de référence compensent la dérive cardiaque. La VO₂max du profil reste prise en compte.
+- Depuis l’accueil, choisissez **Explorer la vallée** pour diriger le coureur librement. Recherchez un sommet ou un refuge avec /, Ctrl + K ou ⌘ K.
+- **Préparer une course** lance la configuration d’un itinéraire. Le coureur suit automatiquement le tracé en solo et en compétition. Revenez à l’accueil pour changer de type de sortie. Les estimations de référence compensent la dérive cardiaque. La VO₂max du profil reste prise en compte.
 
 
 | Geste | Carte | Trail |
@@ -342,7 +341,7 @@ Le monde s’ouvre en vue **Carte** (vol libre). Le sélecteur **Carte / Trail**
 | Clic droit ou Maj + glisser | Tourner autour du point saisi | |
 | Molette ou + / − | Zoomer vers le point visé | Rapprocher ou éloigner la caméra, jusqu’à hauteur des yeux |
 | C | Descendre | Basculer entre le suivi et la première personne |
-| ZQSD / WASD | Voler | Avancer en course libre ou en pilotage manuel |
+| ZQSD / WASD | Voler | Avancer en Découverte |
 | Maj + N | Ouvrir le carnet naturaliste | Ouvrir le carnet naturaliste |
 
 - **Double-clic** : vol animé (accélère puis ralentit), jamais un saut ; durée `clamp(0,8 + 0,22 × √distance_km, 0,8, 1,5)` s, soit 0,8 à 1,5 s (0,2 s avec `prefers-reduced-motion`). Le point arrive au centre, deux fois plus près. La collision (5 m, crêtes) s’applique à chaque image. Tout geste de navigation (appui, clic, molette, ZQSD, flèches, + / −, N, G, 1 / 2 / 3, H, Espace, C, Échap) arrête le vol sur place.

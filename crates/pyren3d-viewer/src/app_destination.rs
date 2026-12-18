@@ -1021,12 +1021,6 @@ impl App {
         self.dest.segs_key.clear();
     }
 
-    /// A direction key or « Manuel » during the guidance: kept.
-    pub(super) fn dest_take_back(&mut self) {
-        self.dest.guide.take_back();
-        self.dest.segs_key.clear();
-    }
-
     /// What Y / « Autoplay » follows (D37-13; D32-6: nothing → message,
     /// Découvrir not opened).
     pub(super) fn dest_follow_kind(&self) -> Follow {
@@ -2234,7 +2228,7 @@ impl App {
                 self.dest.menu_open = false;
                 if kind == "view" {
                     self.dest_choose_at(pos);
-                } else if !self.sortie_guard(super::app_sortie::Deferred::FlyTo(pos)) {
+                } else if !self.sortie_guard() {
                     self.dest_fly(pos);
                 }
             }

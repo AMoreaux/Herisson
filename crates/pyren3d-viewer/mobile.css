@@ -16,7 +16,7 @@ body[data-mobile] #course .rc-footer { padding-bottom:var(--safe); }
 body[data-mobile] #course .rc-actions button { min-height:44px; }
 body[data-mobile] #course .rc-form { overflow-x:hidden; overscroll-behavior:contain; }
 body[data-mobile] #course :is(input[type=search],select) { font-size:16px; }
-body[data-mobile].rh-live :is(#mode-switch,#rh-scenery,#rh-keys,#rh-fork,#rh-view-toggle,#rh-ridge,#rh-pilot,#rh-replay,[data-h=help],#summit-search) { display:none !important; }
+body[data-mobile].rh-live :is(#mode-switch,#rh-scenery,#rh-keys,#rh-fork,#rh-view-toggle,#rh-ridge,[data-h=help],#summit-search) { display:none !important; }
 body[data-mobile] #race-hud { --edge:10px; --bottom:calc(28px + var(--safe)); }
 body[data-mobile] #race-hud #rh-views { top:calc(var(--top) + 60px); right:10px; }
 body[data-mobile] #race-hud #rh-center { width:46px; height:48px; }
@@ -30,22 +30,20 @@ body[data-mobile].race-tv #home .tv-stage select.mobile-view {
   padding:0 6px; text-align:center; pointer-events:auto;
 }
 @media(max-width:370px) {
-  body[data-mobile] #race-hud[data-view=race] #rh-temp,
-  body[data-mobile] #race-hud[data-view=race] #rh-weather > svg { display:none; }
+  body[data-mobile] #race-hud #rh-temp,
+  body[data-mobile] #race-hud #rh-weather > svg { display:none; }
 }
 body[data-mobile] #race-hud .rh-route { top:var(--top); left:10px; display:flex; }
 body[data-mobile] #race-hud .rh-weather { top:var(--top); right:10px; display:flex; }
 body[data-mobile] #race-hud #rh-route-label,
-body[data-mobile] #race-hud #rh-hour,
-body[data-mobile] #race-hud .rh-modes svg { display:none; }
+body[data-mobile] #race-hud #rh-hour { display:none; }
 body[data-mobile] #race-hud .rh-clock { top:var(--top); left:10px; transform:none; }
 body[data-mobile] #race-hud[data-view=race] .rh-route { top:calc(var(--top) + 60px); }
 body[data-mobile] #race-hud[data-view=race] .rh-weather { top:calc(var(--top) + 60px); right:166px; }
 body[data-mobile] #race-hud[data-view=race] .rh-clock { left:50%; transform:translateX(-50%); }
-body[data-mobile] #race-hud[data-view=discovery] .rh-weather { top:calc(var(--top) + 60px); right:166px; }
-body[data-mobile] #race-hud[data-view=discovery] .rh-route { right:10px; justify-content:space-between; }
+body[data-mobile] #race-hud[data-view=discovery] .rh-weather { right:166px; }
+body[data-mobile] #race-hud[data-view=discovery] #rh-views { top:var(--top); }
 body[data-mobile] #race-hud[data-view=discovery] #rh-stop-walk:not([hidden]) { bottom:calc(var(--bottom) + 116px); width:calc(100vw - 20px); }
-body[data-mobile] #race-hud[data-view=race] .rh-modes,
 body[data-mobile] #race-hud[data-view=discovery] :is(.rh-clock,#rh-mobile-toggle,#rh-plan) { display:none; }
 body[data-mobile] #race-hud #rh-mobile {
   position:fixed; z-index:8; left:10px; right:10px; bottom:var(--bottom);

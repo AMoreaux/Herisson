@@ -19,7 +19,6 @@ pub enum TrailAction {
     Toggle,
     /// × of the dock.
     Exit,
-    SetSub(SubMode),
     Key(TrailKey),
     /// Playhead dragged or clicked, share of the duration.
     Seek(f64),
@@ -364,9 +363,6 @@ pub fn wire(document: &web_sys::Document) {
             event.stop_propagation();
             let action = match button.get_attribute("data-ta").as_deref() {
                 Some("close") => TrailAction::Exit,
-                Some("rejeu") => TrailAction::SetSub(SubMode::Replay),
-                Some("libre") => TrailAction::SetSub(SubMode::FreeRun),
-                Some("realiste") => TrailAction::SetSub(SubMode::Realistic),
                 Some("play") => TrailAction::Key(TrailKey::PlayPause),
                 Some("slower") => TrailAction::Key(TrailKey::Slower),
                 Some("faster") => TrailAction::Key(TrailKey::Faster),
@@ -489,13 +485,7 @@ pub fn wire(document: &web_sys::Document) {
     let _ = js_sys::Reflect::set(&window, &"pyren3dTrailSet".into(), set.as_ref());
     set.forget();
     // `pyren3dTrailSubmode()` → « rejeu », « libre » or « realiste »;
-    // `pyren3dTrailSubmode("realiste")` asks for that sub-mode (in the Trail).
-    let sub = Closure::<dyn FnMut(JsValue) -> String>::new(|value: JsValue| {
-        if let Some(sub) = value.as_string().as_deref().and_then(SubMode::parse) {
-            push(TrailAction::SetSub(sub));
-        }
-        SUB.with(Cell::get).key().to_string()
-    });
+    let sub = Closure::<dyn FnMut() -> String>::new(|| SUB.with(Cell::get).key().to_string());
     let _ = js_sys::Reflect::set(&window, &"pyren3dTrailSubmode".into(), sub.as_ref());
     sub.forget();
 }
