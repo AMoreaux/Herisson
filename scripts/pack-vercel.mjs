@@ -86,6 +86,7 @@ for (const file of [
   "assets/home-desktop.webp",
   "assets/navigation.svg",
   "assets/race-avatars.svg",
+  "assets/race-choices.svg",
   "assets/race-pack.svg",
   "chrono.js",
   "course.js",
