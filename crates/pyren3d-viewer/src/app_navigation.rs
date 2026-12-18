@@ -21,6 +21,8 @@ pub(super) struct Navigation {
     pub destination: Option<Camera>,
     transition: Option<(Camera, f32)>,
     pub paused: bool,
+    /// Local to this outing. Camera changes and new targets keep the rate.
+    pub speed_index: usize,
     pub route: Vec<[f64; 2]>,
     pub name: String,
     pub revision: u64,

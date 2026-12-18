@@ -230,9 +230,11 @@ impl App {
             .is_some_and(|r| matches!(r.phase, Phase::Running | Phase::Paused))
     }
 
-    /// The multiplier for the runner's animation (US-22 rules: IK off from
-    /// ×4, clip cadence ×2 at most).
-    pub(super) fn sortie_anim_multiplier(&self) -> f64 {
+    /// The current simulation rate, including local exploration.
+    pub(super) fn trail_time_multiplier(&self) -> f64 {
+        if self.discovery_active() {
+            return multiplier(self.nav.speed_index);
+        }
         match self.trail_run() {
             Some(r) if r.phase == Phase::Running => multiplier(r.mult_index),
             _ => 1.0,
@@ -241,6 +243,9 @@ impl App {
 
     /// Solo simulation beyond ×1: no position broadcast (PO 32.2).
     pub(super) fn trail_simulation_fast(&self) -> bool {
+        if self.discovery_active() {
+            return self.nav.speed_index > 0;
+        }
         self.trail_run()
             .is_some_and(|r| matches!(r.phase, Phase::Running | Phase::Paused) && r.mult_index > 0)
     }

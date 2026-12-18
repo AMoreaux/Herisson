@@ -141,8 +141,7 @@ impl App {
         // The planner can load the saved pack after leaving the valley.
         // Exploration itself neither exposes it nor accepts equipment edits.
         if matches!(action, "bag" | "save-bag")
-            && self.mode == CameraMode::Trail
-            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
+            && self.discovery_active()
             && !self.discover.planning
         {
             return Err("Pas de sac en découverte.");

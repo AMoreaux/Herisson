@@ -1435,7 +1435,8 @@ body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden])
     left: auto;
     transform: none;
   }
-  #race-hud > :is(.rh-route, .rh-clock, .rh-weather, .rh-stats, .rh-tools),
+  #race-hud .rh-clock :is(#rh-timer, [data-h="reset"]),
+  #race-hud > :is(.rh-route, .rh-weather, .rh-stats, .rh-tools),
   #labels, #leaders {
     display: none;
   }

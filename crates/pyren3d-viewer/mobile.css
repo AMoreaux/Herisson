@@ -44,7 +44,15 @@ body[data-mobile] #race-hud[data-view=race] .rh-clock { left:50%; transform:tran
 body[data-mobile] #race-hud[data-view=discovery] .rh-weather { right:166px; }
 body[data-mobile] #race-hud[data-view=discovery] #rh-views { top:var(--top); }
 body[data-mobile] #race-hud[data-view=discovery] #rh-stop-walk:not([hidden]) { bottom:calc(var(--bottom) + 68px); width:calc(100vw - 20px); }
-body[data-mobile] #race-hud[data-view=discovery] :is(.rh-clock,#rh-mobile-toggle,#rh-plan) { display:none; }
+body[data-mobile] #race-hud[data-view=discovery] :is(#rh-timer,[data-h="reset"],#rh-mobile-toggle,#rh-plan) { display:none; }
+body[data-mobile] #race-hud[data-view=discovery] .rh-clock { display:contents; }
+body[data-mobile] #race-hud[data-view=discovery] #rh-speeds {
+  position:fixed; top:auto; bottom:calc(var(--bottom) + 66px);
+  display:grid; grid-template-columns:repeat(6,1fr); width:min(480px, 100vw - 20px);
+}
+body[data-mobile] #race-hud[data-view=discovery] #rh-speeds button {
+  min-height:44px; padding:0; font-size:14px;
+}
 body[data-mobile] #race-hud #rh-mobile {
   position:fixed; z-index:8; left:10px; right:10px; bottom:var(--bottom);
   margin:auto; max-width:480px; max-height:54dvh; overflow:auto;
@@ -80,14 +88,19 @@ body[data-mobile] #race-hud #rh-mobile .rh-stats { display:flex; flex-direction:
 body[data-mobile] #race-hud #rh-mobile .rh-tools { flex-shrink:0; }
 /* Keep room for the landscape. Measurements expand below this single row. */
 body[data-mobile] #race-hud[data-view=discovery] #rh-mobile .rh-tools {
-  position:absolute; inset:6px 6px auto auto; width:46px; background:none;
+  position:absolute; inset:6px 6px auto auto; width:110px; background:none;
+}
+body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-speed {
+  flex:0 0 60px; padding:0; gap:2px;
 }
 body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-stats {
-  width:calc(100% - 50px); min-height:44px; padding-inline:2px; gap:5px;
+  width:calc(100% - 114px); min-height:44px; padding-inline:2px; gap:5px;
 }
-@media (max-width:359px) {
+@media (max-width:399px) {
   body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-stats { font-size:12px; }
-  body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-covered { display:none; }
+}
+@media (max-width:379px) {
+  body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-stats #rh-covered { display:none; }
 }
 body[data-mobile] :is(.mobile-centre,.mobile-view) { display:none; }
 body[data-mobile].race-tv .tv-stage { touch-action:none; }

@@ -140,7 +140,14 @@ technical difficulty. Access legs connect to the projected points on the
 nearest ways. Short local moves up to 40 m can go off trail. If the network
 is missing or disconnected, the runner heads directly to the chosen point.
 Rivers, lakes and steep slopes are passable. The HUD estimates remaining distance, ascent and time. Steering or
-Escape cancels navigation. Shift accelerates.
+Escape cancels navigation. Shift makes the runner sprint.
+
+The speed selector starts at ×1 for each new exploration. It accelerates
+both manual movement and GPS navigation up to ×50. The timer shows simulated
+time, while the GPS estimates how long the trip will take at the selected
+rate. Camera controls stay in real time. Changing the view or choosing a new
+destination preserves the rate. The setting is independent of solo race
+preferences and unavailable in live competitions.
 
 In Course, terrain clicks never pin or change a destination, including
 before starting. Closing the end-of-run report returns to the main menu.

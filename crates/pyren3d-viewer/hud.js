@@ -603,10 +603,10 @@ export function trailView(s) {
 
 const cameraNames = { orbit: "Orbitale", chase: "Poursuite", free: "Libre", eyes: "Immersive" };
 
-export function gpsSummary({ walkRemaining, walkProfile, walkPaused }) {
+export function gpsSummary({ walkRemaining, walkProfile, walkPaused, speed = 0 }) {
   if (walkRemaining == null) return "";
   const [up, seconds] = walkProfile;
-  const total = Math.ceil(seconds);
+  const total = Math.ceil(seconds / speeds[speed]);
   const minutes = Math.floor(total / 60);
   const eta = total < 60 ? total + " s"
     : total < 600 && total % 60 ? minutes + " min " + total % 60 + " s"
@@ -1224,8 +1224,13 @@ function init() {
     set("rh-timer", elapsed(Math.floor(s.time)));
     by("rh-plan").hidden = preparing;
     by("rh-pause").hidden = discovery;
-    by("rh-speed").hidden = preparing;
-    if (preparing && menu === "speed") panel();
+    by("rh-speed").hidden = !!s.ready;
+    if (s.ready && menu === "speed") panel();
+    if (!s.ready) {
+      set("rh-mult", "×" + speeds[s.speed]);
+      for (const b of by("rh-speeds").children)
+        b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
+    }
     by("rh-timer").hidden = !!s.ready;
     set("rh-route-label", discovery ? "Découverte" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
@@ -1317,9 +1322,6 @@ function init() {
       pause.setAttribute("aria-label", label);
       pause.innerHTML = icon(s.ready || s.paused ? "play" : "pause") + (s.ready ? "Démarrer" : "");
     }
-    set("rh-mult", "×" + speeds[s.speed]);
-    for (const b of by("rh-speeds").children)
-      b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
     for (const b of by("rh-options").querySelectorAll(":scope > div > button"))
       b.setAttribute("aria-pressed", (b.dataset.h === "ask") === s.asking);
     const near = s.auto && upcoming(route, s.cursor)[0];
@@ -1414,6 +1416,9 @@ function init() {
       root.hidden = !next;
       root.dataset.view = trailView(next);
       if (next && body.hasAttribute("data-mobile")) {
+        // Keep a single speed selector and leave the map clear on small screens.
+        if (next.discovery) by("rh-more").before(by("rh-speed"));
+        else by("rh-timer").after(by("rh-speed"));
         by("viewport").toggleAttribute("data-sheet", root.hasAttribute("data-expanded") && !next.discovery);
         if (next.camera !== "map") control("camera", "map");
       }

@@ -2354,7 +2354,7 @@ impl App {
                 };
             }
         }
-        let (step, elapsed) = if realistic {
+        if realistic {
             // The test drive repeats complete frames, including the model.
             let drive = self.trail.drive.as_ref().map(|d| d.time_scale);
             let mut total = (0., 0.);
@@ -2366,33 +2366,41 @@ impl App {
                     break;
                 }
             }
-            total
-        } else {
-            (self.trail_free_substep(keys, false, dt), dt)
-        };
-        let free = self.trail.free;
-        let h = self.trail.feet[1];
-        let paused = self
-            .trail
-            .physio
-            .as_ref()
-            .is_some_and(|p| realistic && p.run.rt.paused);
-        if !paused {
-            // Refined terrain tiles may change the drawn height at rest.
-            // Neither that nor a lake's rough DEM represents a climb.
-            if free.swimming || self.trail.stats.distance == 0. {
-                self.trail.stats.low = None;
+            if !self.trail.physio.as_ref().is_some_and(|p| p.run.rt.paused) {
+                self.record_trail_step(total.0, total.1);
             }
-            self.trail.stats.push(step, h, elapsed);
+        } else {
+            // Keep camera and steering in real time. Sample bends, water and
+            // ascent at most 100 ms apart, even at the highest speed.
+            let elapsed = dt * self.trail_time_multiplier();
+            let moving = keys.axes() != (0., 0.) || self.trail.free.target.is_some();
+            let steps = if moving {
+                (elapsed * 10.).ceil().max(1.) as usize
+            } else {
+                1
+            };
+            let interval = elapsed / steps as f64;
+            for _ in 0..steps {
+                let step = self.trail_free_substep(keys, false, interval);
+                self.record_trail_step(step, interval);
+            }
         }
         let now = now_s();
-        let blocked = free.blocked.map(Blocked::key);
+        let blocked = self.trail.free.blocked.map(Blocked::key);
         if blocked != self.trail.blocked_shown {
             self.trail.blocked_shown = blocked;
-            if let Some(b) = free.blocked {
+            if let Some(b) = self.trail.free.blocked {
                 ui::show_pill(&b.message(), TOAST_STOP_S, true, now);
             }
         }
+    }
+
+    fn record_trail_step(&mut self, step: f64, elapsed: f64) {
+        // Refined tiles at rest and the rough lake DEM do not count as climbs.
+        if self.trail.free.swimming || self.trail.stats.distance == 0. {
+            self.trail.stats.low = None;
+        }
+        self.trail.stats.push(step, self.trail.feet[1], elapsed);
     }
 
     /// One movement step of the free run; in the Réaliste, the speed of the
@@ -2655,7 +2663,7 @@ impl App {
     fn trail_pose(&mut self, rig: &Rig, dt: f64) {
         // US-32: the autoplay takes the Rejeu's rules (IK off from ×4,
         // cadence ×2 at most).
-        let auto = self.sortie_anim_multiplier();
+        let auto = self.trail_time_multiplier();
         let st = &mut self.trail;
         let replay = st.sub == SubMode::Replay;
         let multiplier = if replay {
@@ -2798,6 +2806,10 @@ impl App {
     }
 
     // --- dock and info -------------------------------------------------
+
+    pub(super) fn discovery_active(&self) -> bool {
+        self.mode == CameraMode::Trail && self.trail.sub == SubMode::FreeRun
+    }
 
     pub(super) fn discovery_metrics(&self) -> (f64, f64, f64) {
         let s = &self.trail.stats;
