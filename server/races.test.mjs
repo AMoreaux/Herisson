@@ -27,7 +27,7 @@ const plan = {
 };
 const ability = { vo2: 63, climb: 4, descent: 4, technique: 3, endurance: 5, consent: true };
 const start = 200000;
-async function race(t, mode = "strategie", path = ":memory:", route = "aneto", eventMode, weather, seed = 1) {
+async function race(t, mode = "strategie", path = ":memory:", route = "aneto", eventMode, weather, seed = 1, timeScale) {
   let now = 0;
   // Pin random incidents independently of the server clock and request order.
   let store = races(path, () => now, undefined, () => seed);
@@ -36,6 +36,7 @@ async function race(t, mode = "strategie", path = ":memory:", route = "aneto", e
     {
       op: "create",
       name: "Ana",
+      timeScale,
       route,
       mode,
       eventMode,
@@ -69,7 +70,7 @@ test("any member can discover a race, join it and replay the result until expiry
   const list = async () => (await send("list", 99)).races;
   const [raceInfo] = await list();
   const entry = {
-    id: raceInfo.id, start, route: "aneto", mode: "strategie",
+    id: raceInfo.id, start, timeScale: 1, route: "aneto", mode: "strategie",
     entrants: 1, phase: "waiting", replay: false,
   };
   assert.deepEqual(raceInfo, entry);
@@ -96,7 +97,7 @@ test("the directory excludes phone sessions and distinguishes cancelled races", 
   const { id } = await store.request({ op: "create", start, mode: "realiste", route: "aneto", weather: "storm" }, "host");
   now = start;
   assert.deepEqual((await store.request({ op: "list" }, "other")).races, [
-    { id, start, mode: "realiste", route: "aneto", entrants: 0, phase: "cancelled", replay: false },
+    { id, start, timeScale: 1, mode: "realiste", route: "aneto", entrants: 0, phase: "cancelled", replay: false },
   ]);
 });
 
@@ -1093,10 +1094,10 @@ test("a preventive swap avoids an outage and retains its mode and episode at the
   assert.deepEqual(await read(43200), end);
 });
 
-async function weatherRace(t, weather = "storm", mode = "realiste") {
+async function weatherRace(t, weather = "storm", mode = "realiste", timeScale) {
   const dir = mkdtempSync(pathJoin(tmpdir(), "aneto-weather-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const r = await race(t, "strategie", pathJoin(dir, "db"), "aneto", mode, weather);
+  const r = await race(t, "strategie", pathJoin(dir, "db"), "aneto", mode, weather, 1, timeScale);
   await r.join(2);
   return {
     ...r,
@@ -1724,4 +1725,51 @@ test("an unanswered cramp closes on the replay clock, without a fabricated answe
   assert.equal(e.cramp.decision, undefined);
   assert.equal(state.paceCap, undefined);
   await assert.rejects(r.send("act", 1, { revision: 0, action: "cramp", episode: e.id, choice: "walk" }), /crampe/);
+});
+
+test("the organizer sets one immutable race clock without moving the real start", async t => {
+  for (const mode of ["strategie", "realiste"]) {
+    let reference;
+    for (const scale of [1, 3, 6, 12, 60]) {
+      const r = await race(t, mode, ":memory:", "aneto", "off", "storm", 1, scale);
+      await r.join(2);
+      r.at(-1);
+      const waiting = await r.send("read", 1);
+      assert.equal(waiting.phase, "waiting");
+      assert.equal(waiting.start, start);
+      assert.equal((await r.send("list", 3)).races[0].timeScale, scale);
+      r.at(600 / scale);
+      const state = await r.send("read", 2, { timeScale: 99 });
+      assert.equal(state.timeScale, scale);
+      assert.equal(state.me.state.time, 600);
+      assert.deepEqual(state.rows, reference ??= state.rows);
+      r.at(43200 / scale);
+      const end = await r.send("read", 3);
+      assert.equal(end.phase, "finished");
+      assert.ok(end.rows.every(row => row.trace?.length && row.time <= 43200));
+    }
+  }
+});
+
+test("race speed rejects unsupported values without coercion", async t => {
+  const store = races(":memory:", () => 0);
+  t.after(() => store.close());
+  for (const timeScale of [0, -1, 2, 1.5, 61, "3", null, true, [6]]) {
+    await assert.rejects(store.request({ op: "create", start, mode: "strategie", timeScale }, "a"), /Vitesse/);
+  }
+  assert.deepEqual((await store.request({ op: "list" }, "a")).races, []);
+});
+
+test("a manual weather response at ×60 survives restart in simulation seconds", async t => {
+  const r = await weatherRace(t, "storm", "realiste", 60);
+  await r.save({}, { manualDecisions: true });
+  const rain = (await r.read(17)).raceEvents[0];
+  assert.equal(rain.kind, "precipitation");
+  r.restart();
+  assert.deepEqual((await r.read(21.5)).raceEvents[0].weather, {});
+  const changed = await r.answer(rain.id, "jacket");
+  assert.deepEqual(changed.me.state.raceEvents[0].weather.decision,
+    { at: 1290, choice: "jacket", automatic: false });
+  r.restart();
+  assert.equal((await r.read(22)).wearing, true);
 });

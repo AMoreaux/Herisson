@@ -1,6 +1,8 @@
 import { raceProfile } from "./sectors.mjs";
 import {
   crampRules,
+  raceSeconds,
+  timeScales,
   darkHours,
   validEfforts,
   raceNameIssue,
@@ -362,9 +364,9 @@ function localJournal(path) {
   return {
     list(now) {
       return Array.from(directory.iterate(now), ({ data }) => {
-        const { id, route = "aneto", start, mode, players } = JSON.parse(data);
+        const { id, route = "aneto", start, mode, timeScale, players } = JSON.parse(data);
         return {
-          id, route, start, mode, entrants: players.length,
+          id, route, start, mode, timeScale, entrants: players.length,
           finished: players.every((p) => p.state && p.state.status !== "running"),
           replay: players.every((p) => p.state?.trace?.length),
         };
@@ -458,6 +460,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     const own = personal[key];
     return {
       ...shared,
+      timeScale: shared.timeScale ?? 1,
       rows: shared.rows.map((row) => ({ ...row, me: row.bib === own?.bib })),
       me: own?.me,
       stream: !phone && journal.realtime ? "aneto:" + shared.id + (own ? ":" + key : "") : undefined,
@@ -479,9 +482,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (op === "list") {
         check(typeof uid === "string" && uid.length > 0, "Compte requis.");
         const entries = await journal.list(now);
-        const races = entries.map(({ id, route, mode, start, entrants, finished, replay }) => {
+        const races = entries.map(({ id, route, mode, start, timeScale = 1, entrants, finished, replay }) => {
           const phase = racePhase(now < start, entrants, finished);
-          return { id, route, mode, start, entrants, phase, replay: phase === "finished" && !!replay };
+          return { id, route, mode, start, timeScale, entrants, phase, replay: phase === "finished" && !!replay };
         });
         return { now, races };
       }
@@ -494,7 +497,8 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     if (op === "create") {
       check(["strategie", "realiste"].includes(body.mode));
       validateStart(body.start, now);
-      const { route = "aneto", weather = "storm", eventMode = "off" } = body;
+      const { route = "aneto", weather = "storm", eventMode = "off", timeScale = 1 } = body;
+      check(timeScales.includes(timeScale), "Vitesse de course inconnue.");
       check(["off", "realiste", "aventure"].includes(eventMode), "Mode d’imprévus inconnu.");
       const selected = typeof route === "string" && raceProfile(route);
       check(selected, "Itinéraire inconnu.");
@@ -508,6 +512,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         start: body.start,
         dark: darkHours(body.start),
         mode: body.mode,
+        timeScale,
         players: [],
       };
       // Persist once in the private room. Replays never get a new seed.
@@ -540,14 +545,15 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         cached?.phase === "live" &&
         cached.version === version &&
         now >= cached.now &&
-        now - cached.now < 8000
+        now - cached.now < Math.min(8000, Math.max(1500, 30000 / (room.timeScale ?? 1)))
       ) {
         return { ...project(row.frame, owner || digest(room.id + ":" + uid), phone), serverNow: now };
       }
     }
     const key = owner || digest(room.id + ":" + uid);
     const before = now < room.start;
-    const elapsed = Math.max(0, Math.floor((now - room.start) / 1000));
+    const timeScale = room.timeScale ?? 1;
+    const elapsed = raceSeconds(room, now);
     let me = room.players.find((p) => p.owner === key);
     if (op === "forecast") {
       check(before, "Départ donné, la préparation est figée.");
@@ -580,7 +586,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       );
       room.cheers ??= [];
       check(
-        room.cheers.length < 500 && !room.cheers.some((c) => c.sender === key && elapsed - c.at < 30),
+        room.cheers.length < 500 && !room.cheers.some((c) => c.sender === key && elapsed - c.at < 30 * timeScale),
         "Attends 30 s avant le prochain encouragement.",
       );
       room.cheers.push({ bib, at: elapsed, sender: key, from: me?.name ?? "Un supporter" });
@@ -614,8 +620,11 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           body.revision === me.commands.length,
           "Décision déjà traitée ou modifiée. Actualise le direct.",
         );
+        // Preserve the per-player rate limit in real seconds.
+        const lastCommand = me.commands.at(-1);
         check(
-          me.commands.length < 1500 && (!me.commands.length || me.commands.at(-1).at < elapsed),
+          me.commands.length < 1500 &&
+            (!lastCommand || Math.floor(lastCommand.at / timeScale) < Math.floor(elapsed / timeScale)),
           "Attends une seconde avant de réessayer.",
         );
         const response = body.action === "digestion" && room.eventConfig?.decisions;
@@ -720,6 +729,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       requirements: room.requirements,
       weather: room.weather ?? (room.evolving ? "storm" : "cold"),
       mode: room.mode,
+      timeScale,
       ...(room.eventConfig && { eventMode: room.eventConfig.mode, digestDecisions: !!room.eventConfig.decisions }),
       ...(room.eventConfig?.lighting ? { lighting: true } : {}),
       ...(room.eventConfig?.crampDecisions ? { crampDecisions: true } : {}),
@@ -792,6 +802,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     }
     if (frames.length) await journal.publish(frames);
     if (failed) throw Error("Simulation incomplète");
+    return batch.some(({ room }) => room.timeScale > 1);
   }
   return {
     tick() {

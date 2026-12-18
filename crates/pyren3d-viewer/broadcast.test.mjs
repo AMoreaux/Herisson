@@ -97,3 +97,9 @@ test("final split comparison honours ties and excludes non-finishers from descen
   assert.deepEqual(sectorLeaders(rows)[2].names, ["a", "c"]);
   assert.equal(comparison(rows.slice(1)), undefined);
 });
+
+test("accelerated motion scales distance without inflating the runner's speed", () => {
+  const runner = { status: "running", m: 20, speed: 7.2 };
+  assert.deepEqual(liveMotion(20, runner, 1000, 1, 1000, false, 60), { m: 140, speed: 7.2 });
+  assert.equal(liveMotion(null, runner, 1000, 1, 100, false, 60).m, 99.99);
+});

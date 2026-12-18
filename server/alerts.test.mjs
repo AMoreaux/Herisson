@@ -197,3 +197,24 @@ test("a cramp notification reveals neither the incident nor the offline response
   cramp.decision = { choice: "walk" };
   assert.equal(active(), undefined);
 });
+
+test("accelerated alerts use wall-clock lead time, expiry and a shared race clock", () => {
+  const r = { ...race(), timeScale: 60, phase: "waiting" };
+  r.now = r.start - 601000;
+  assert.deepEqual(alertsDue(r, "key"), []);
+  r.now += 1000;
+  assert.equal(alertsDue(r, "key")[0][0], "soon");
+  r.phase = "live";
+  r.serverNow = r.start + 61000;
+  r.me.state.m = 1400;
+  r.me.state.raceEvents = [{ id: 8, weather: { deadline: 3780 } }];
+  const [decision, aid] = alertsDue(r, "key");
+  assert.equal(decision[0], "decision8");
+  assert.equal(decision[2], 2);
+  assert.match(aid[1], /×60.*ravito/);
+  assert.equal(aid[2], 20);
+  r.serverNow += 2000;
+  assert.equal(alertsDue(r, "key")[0][0], "aid");
+  r.serverNow += 18000;
+  assert.deepEqual(alertsDue(r, "key"), []);
+});

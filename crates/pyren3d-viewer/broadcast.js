@@ -42,26 +42,26 @@ function turn(from, to) {
   return delta > 180 ? delta - 360 : delta;
 }
 // Limit prediction on a dropped connection. Only the server can cross the line.
-export function liveAt(row, age, length = courses.aneto.m) {
+export function liveAt(row, age, length = courses.aneto.m, scale = 1) {
   if (row.status !== "running") return { m: row.m, speed: 0 };
   const v = row.speed || 0;
   const seconds = Math.max(0, Math.min(10, age / 1000));
-  return { m: Math.min(length - 0.01, row.m + (v / 3.6) * seconds), speed: seconds < 10 ? v : 0 };
+  return { m: Math.min(length - 0.01, row.m + (v / 3.6) * seconds * scale), speed: seconds < 10 ? v : 0 };
 }
 // Live display only. Ease out prediction errors by varying forward speed,
 // never by rewinding a runner. Keep stops and the finish authoritative.
-export function liveMotion(old, row, age, dt, length, rejoining = false) {
-  const { m: goal, speed } = liveAt(row, age, length);
+export function liveMotion(old, row, age, dt, length, rejoining = false, scale = 1) {
+  const { m: goal, speed } = liveAt(row, age, length, scale);
   if (old == null || row.status === "finished") return { m: goal, speed };
   // A sleeping tab may have missed minutes. Rejoin once, without
   // spending the rest of the race behind the live pack.
   if (rejoining && goal > old) return { m: goal, speed };
   if (!speed || dt <= 0) return { m: old, speed: 0 };
-  const stride = (speed / 3.6) * dt;
+  const stride = (speed / 3.6) * dt * scale;
   const correction = (goal - old - stride) * (1 - Math.exp(-dt / 1.5));
   const advance = Math.max(0.45 * stride, Math.min(1.8 * stride, stride + correction));
   const m = Math.min(length - 0.01, old + advance);
-  return { m, speed: ((m - old) / dt) * 3.6 };
+  return { m, speed: ((m - old) / (dt * scale)) * 3.6 };
 }
 export function replayAt(row, t) {
   if (!row.trace?.length || t >= row.time) return { m: row.m, speed: 0 };
@@ -209,11 +209,11 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     const t =
       replay ??
       (race.phase === "live"
-        ? Math.max(0, (race.now - race.start + Math.min(10000, now - arrivedAt)) / 1000)
+        ? Math.max(0, (race.now - race.start + Math.min(10000, now - arrivedAt)) * (race.timeScale ?? 1) / 1000)
         : duration);
     const rows = race.rows.map((p) => {
       if (replay != null) return { ...p, ...replayAt(p, t) };
-      const motion = liveMotion(positions.get(p.bib), p, now - arrivedAt, dt, course.m, rejoining);
+      const motion = liveMotion(positions.get(p.bib), p, now - arrivedAt, dt, course.m, rejoining, race.timeScale);
       positions.set(p.bib, motion.m);
       return { ...p, ...motion };
     });

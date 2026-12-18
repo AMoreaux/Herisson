@@ -82,3 +82,11 @@ test("live movement continues between frames, freezes on outage and waits for of
   assert.ok(liveAt({ ...row, m: 10701 }, 6000).m < 10702);
   assert.deepEqual(liveAt({ ...row, status: "finished", m: 10702 }, 4000), { m: 10702, speed: 0 });
 });
+
+test("fast races bound refresh traffic and still start on wall time", () => {
+  const r = { timeScale: 60, start: 20000, now: 10000, phase: "waiting" };
+  assert.equal(refreshDelay(r, true, false, 500), 9500);
+  r.phase = "live";
+  assert.equal(refreshDelay(r, true, false, 0), 2000);
+  assert.equal(refreshDelay(r, false, false, 0), 2000);
+});

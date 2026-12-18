@@ -120,7 +120,7 @@ test("separate instances share tickets and reject stale decisions and anonymous 
   const { id } = await call(1, "one", create);
   await assert.rejects(call(0, null, { op: "list" }), /Compte/);
   assert.deepEqual(await call(0, "other", { op: "list" }), {
-    now, races: [{ id, route: "aneto", mode: "realiste", start: create.start, entrants: 1, phase: "waiting", replay: false }],
+    now, races: [{ id, route: "aneto", mode: "realiste", start: create.start, timeScale: 1, entrants: 1, phase: "waiting", replay: false }],
   });
   await assert.rejects(call(0, "one", create), /expirée/);
   await assert.rejects(call(1, null, { op: "read", id }), /Compte/);
@@ -165,11 +165,15 @@ test("only the signed simulation callback may claim a batch and publish one fram
       .digest("hex"),
   }));
   const row = { room: { id, players, start: 20000, mode: "strategie" }, version: 2 };
-  let claims = 0;
+  let claims = 0, alertChecks = 0;
   const published = [];
   const service = production(
     { secret, vapid: { privateKey: "unused", publicKey: "unused" } },
     (op, data) => {
+      if (op === "due") {
+        alertChecks++;
+        return [];
+      }
       if (op === "live_claim") {
         claims++;
         return [structuredClone(row)];
@@ -209,4 +213,10 @@ test("only the signed simulation callback may claim a batch and publish one fram
   );
   assert.equal(personal[players[1].owner].me.state.time, 6);
   assert.equal(personal[players[0].owner].bib, 1);
+  assert.equal(alertChecks, 0);
+  row.room.timeScale = 60;
+  assert.equal((await tick(key)).status, 204);
+  assert.equal(published[1].shared.timeScale, 60);
+  assert.equal(published[1].personal[players[0].owner].me.state.time, 360);
+  assert.equal(alertChecks, 1);
 });

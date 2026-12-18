@@ -163,12 +163,13 @@ export function remaining(deadline, elapsed) {
 
 // Keep the buttons (and keyboard focus) across live updates. The server alone
 // resolves timeouts. Never send a choice from this countdown.
-export function updateDeadline(root, elapsed) {
+export function updateDeadline(root, elapsed, scale = 1) {
+  const countdown = (end) => remaining(Math.ceil((end - elapsed) / scale), 0) + (scale > 1 ? " (réel)" : "");
   for (const timer of root.querySelectorAll("[data-recovery]"))
-    timer.textContent = remaining(Number(timer.dataset.recovery), elapsed);
+    timer.textContent = countdown(Number(timer.dataset.recovery));
   for (const timer of root.querySelectorAll("[data-deadline]")) {
     const deadline = Number(timer.dataset.deadline);
-    const text = remaining(deadline, elapsed);
+    const text = countdown(deadline);
     if (timer.textContent === text) continue;
     timer.textContent = text;
     for (const button of timer.closest("[data-decision]").querySelectorAll("[data-choice]"))
