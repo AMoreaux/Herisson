@@ -86,7 +86,7 @@ Le découpage chronologique et les fenêtres admises sont fixés avant le calcul
    explicitement choisie pour une course remplace le rendement de la fiche.
 
 Les deux facteurs sont conservés dans le profil local ou la colonne
-`profil_physio.efficiency` du compte. Ils ne changent pas la compétition privée.
+`profil_physio.efficiency` du compte. Ils ne changent pas la compétition.
 
 Les pertes en côte et en descente sont séparées. La tenue
 sur la durée compare les fenêtres après 90 min à celles des 45 premières minutes.

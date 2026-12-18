@@ -9,7 +9,7 @@ import { qualifications } from "./qualification.mjs";
 // deployed in Vercel. All player operations still require a verified account.
 export function exchange(secret, request = fetch) {
   return async (op, payload = {}) => {
-    const method = op.startsWith("live_") ? "aneto_live" : "aneto_exchange";
+    const method = op === "directory" ? "aneto_directory" : op.startsWith("live_") ? "aneto_live" : "aneto_exchange";
     const response = await request(SUPABASE_URL + "/rest/v1/rpc/" + method, {
       method: "POST",
       redirect: "error",
@@ -19,7 +19,7 @@ export function exchange(secret, request = fetch) {
         "x-aneto-secret": secret,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ op, payload }),
+      body: JSON.stringify(op === "directory" ? {} : { op, payload }),
     });
     if (!response.ok) throw Error("Journal indisponible");
     const text = await response.text();
@@ -33,6 +33,7 @@ export function production({ secret, vapid }, rpc = exchange(secret), options = 
   const tickKey = createHmac("sha256", secret).update("schedule").digest("hex");
   const store = races(null, options.clock, {
     realtime: true,
+    list: () => rpc("directory"),
     load: (id, _, read) => rpc("live_load", { id, read }),
     save: (room, version, frame) => rpc("live_save", { room, version, frame }),
     claim: () => rpc("live_claim"),

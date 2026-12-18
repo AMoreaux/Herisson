@@ -1,6 +1,6 @@
 # Individualisation de l’allure sur les trails longs
 
-La stratégie de course automatique utilise le profil déjà chargé en mémoire. Elle s’applique progressivement entre 30 et 80 km. Elle intervient dans la projection et dans le suivi automatique d’un itinéraire avec gestion automatique. Le mode manuel, les plans imposés des compétitions privées, la gestion « Me demander » et les distances jusqu’à 30 km conservent leurs règles. Le curseur du joueur conserve sa valeur.
+La stratégie de course automatique utilise le profil déjà chargé en mémoire. Elle s’applique progressivement entre 30 et 80 km. Elle intervient dans la projection et dans le suivi automatique d’un itinéraire avec gestion automatique. Le mode manuel, les plans imposés des compétitions, la gestion « Me demander » et les distances jusqu’à 30 km conservent leurs règles. Le curseur du joueur conserve sa valeur.
 
 ## Pourquoi séparer effort et rendement
 

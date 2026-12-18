@@ -64,6 +64,42 @@ async function race(t, mode = "strategie", path = ":memory:", route = "aneto", e
   };
 }
 
+test("any member can discover a race, join it and replay the result until expiry", async (t) => {
+  const { send, join, at } = await race(t);
+  const list = async () => (await send("list", 99)).races;
+  const [raceInfo] = await list();
+  const entry = {
+    id: raceInfo.id, start, route: "aneto", mode: "strategie",
+    entrants: 1, phase: "waiting", replay: false,
+  };
+  assert.deepEqual(raceInfo, entry);
+  await join(99);
+  at(1);
+  assert.deepEqual(await list(), [{ ...entry, phase: "live", entrants: 2 }]);
+  at(24 * 3600);
+  const result = await send("read", 1);
+  assert.equal(result.phase, "finished");
+  assert.deepEqual(await list(), [{ ...entry, entrants: 2, phase: "finished", replay: true }]);
+  const spectator = await send("read", 88);
+  assert.equal(spectator.me, undefined);
+  assert.ok(spectator.rows.every((row) => row.trace?.length));
+  at(30 * 86400);
+  assert.deepEqual(await list(), []);
+});
+
+test("the directory excludes phone sessions and distinguishes cancelled races", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  await assert.rejects(store.request({ op: "list" }, null), /Compte requis/);
+  await assert.rejects(store.forPhone({ op: "list" }, "f".repeat(64)));
+  const { id } = await store.request({ op: "create", start, mode: "realiste", route: "aneto", weather: "storm" }, "host");
+  now = start;
+  assert.deepEqual((await store.request({ op: "list" }, "other")).races, [
+    { id, start, mode: "realiste", route: "aneto", entrants: 0, phase: "cancelled", replay: false },
+  ]);
+});
+
 test("only a catalogue avatar is shared on a bib, including after a restart", async (t) => {
   const dir = mkdtempSync(pathJoin(tmpdir(), "race-avatar-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

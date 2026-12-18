@@ -267,9 +267,10 @@ export function createLive(opts, r) {
   root.removeAttribute("data-pending-decision");
   root.parentElement.scrollTop = 0;
   root.dataset.screen = "run";
+  const replay = done && r.rows.every((p) => p.trace?.length);
   const tabs = [
     ["run", "gauge", done ? "Bilan" : "Course"],
-    ["map", "map", "Carte"],
+    ["map", "map", replay ? "Replay" : "Carte"],
     ["rank", "users", "Classement"],
     ["journal", "clock", "Journal"],
   ];
@@ -280,7 +281,6 @@ export function createLive(opts, r) {
     ["map", "Tactique"],
   ];
   const duration = Math.max(...r.rows.map((p) => p.time));
-  const replay = done && r.rows.every((p) => p.trace?.length);
   root.innerHTML = `<header class="tv-title">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
  <div><h1>${esc(opts.route.name)}</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
  <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>

@@ -5,7 +5,7 @@ import { destination, courses } from "./home.js";
 import { catalogueEntries } from "./itineraries.js";
 import { raceAtlas } from "./race-routes.js";
 import { distances } from "./course-map.js";
-import { upcomingCards } from "./competition.js";
+import { competitionCards } from "./competition.js";
 
 const asset = (name) => JSON.parse(readFileSync(new URL("./assets/" + name + ".json", import.meta.url)));
 const { routes } = asset("home-routes");
@@ -47,8 +47,9 @@ test("every catalogue itinerary has a continuous, oriented race path on the same
 
 test("upcoming cards distinguish routes to the same destination and retain their actual profile", () => {
   const route = get(entries.find((r) => r.kind === "aller-simple").id);
-  const { html } = upcomingCards(
-    [{ route: route.id, mode: "strategie", start: 10000, id: "1".repeat(32) }], 0, [...routes, route],
+  const html = competitionCards(
+    [{ route: route.id, phase: "waiting", entrants: 2, mode: "strategie", start: 10000, id: "1".repeat(32) }],
+    new Map([...routes, route].map((r) => [r.id, r])),
   );
   assert.ok(html.includes('data-route="' + route.id + '"'));
   assert.ok(html.includes("Aller simple · " + route.from));

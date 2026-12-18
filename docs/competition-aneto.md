@@ -1,9 +1,13 @@
-# Compétitions privées dans la Maladeta
+# Compétitions dans la Maladeta
+
+Tous les comptes connectés peuvent consulter les compétitions en direct, à venir, terminées et annulées. Les inscriptions sont ouvertes jusqu’au départ dans la limite de dix dossards. Le mode Réaliste conserve ses conditions d’accès. Un QR code personnel donne uniquement accès à son dossard.
+
+Ouvrir une course terminée pour voir son bilan, son classement et son journal. Quand les traces sont disponibles, utiliser **Rejouer** sur ordinateur ou l’onglet **Replay** sur mobile. Le navigateur lit les positions enregistrées en ×10, ×60 ou ×180 sans relancer la simulation. Les courses expirent 30 jours après leur départ.
 
 ## Essayer la course à deux
 
 1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Choisir une carte ou rechercher un parcours du catalogue, puis régler le départ en heure locale, la météo simulée et le mode de jeu. **Changer de tracé** conserve les réglages tant que la compétition n’est pas créée. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
-2. Créer la compétition et copier le lien privé. La course existe sans dossard. L’organisateur peut rester spectateur.
+2. Créer la compétition. Tous les membres peuvent la retrouver dans **Compétitions**. La course existe sans dossard. L’organisateur peut rester spectateur.
 3. Chaque participant ouvre la même page, consulte le tracé, les altitudes, le point d’eau et la météo. Il peut partir avec un sac vide ou choisir son équipement. Sans contenant, il peut boire sur place au ravito. Un pseudo automatique permet de prendre un dossard dès la première course. Tu peux le personnaliser dans **Athlète**.
 4. Dans **Ma stratégie**, régler l’effort par secteur et placer les actions sur le profil de course. La **Feuille de route** récapitule les secteurs, les actions et le ravito en lecture seule. **Rejoindre la course** attribue un dossard. Avant le départ, modifier la préparation puis choisir **Sauvegarder mon plan** dans l’onglet **Ma stratégie**.
 5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec moins de deux inscrits, la course est annulée.
@@ -53,7 +57,7 @@ La montée, la descente et l’endurance suivent le [même calcul au point près
 
 Sur ordinateur, **Auto** alterne les angles, **Immersion** suit un coureur, **Drone** prend de la hauteur et **Tactique** affiche la carte. Le son est facultatif. Sur mobile, **Course** regroupe les réserves et les commandes, **Carte** la position de chacun et le profil, **Classement** les écarts et les duels. Cliquer sur un pseudo change le dossard suivi. Les commandes restent liées à son propre dossard.
 
-Les comptes qui ont le lien peuvent suivre la compétition et encourager un participant toutes les 30 secondes. Les autres joueurs ne voient ni les notes du profil ni les constantes simulées. Les consignes pour l’eau, les gels, la veste, le ravitaillement, le sommet et le dernier kilomètre restent actives après fermeture du jeu. Une décision manuelle nécessite une connexion et une confirmation du serveur.
+Tous les membres peuvent suivre la compétition et encourager un participant toutes les 30 secondes. Les autres joueurs ne voient ni les notes du profil ni les constantes simulées. Les consignes pour l’eau, les gels, la veste, le ravitaillement, le sommet et le dernier kilomètre restent actives après fermeture du jeu. Une décision manuelle nécessite une connexion et une confirmation du serveur.
 
 Les **Alertes de course** sont facultatives, par appareil et par course, y compris depuis le dossard QR. Ouvrir le panneau avant le départ ou pendant la course. « Silencieux » est actif par défaut. « Essentiel » prévient avant le départ, au départ, environ cinq minutes avant le ravito selon l’allure, au sommet, au dernier kilomètre et à l’arrivée. « Immersif » ajoute la pluie, la fatigue et les dépassements. Enregistrer le niveau choisi. « Tester mes notifications » envoie un vrai Web Push, même en mode silencieux, sans changer le niveau. Limite d’un test par dossard toutes les 30 secondes. Le navigateur doit autoriser les notifications. La livraison dépend du réseau et des réglages système. Le plan de course continue sans intervention.
 
@@ -146,6 +150,8 @@ Régler `RACE_ORIGIN` sur l’origine du jeu (par défaut `http://127.0.0.1:4823
 
 Le paquet de production (`ANETO_CLOUD=1`) ajoute la fonction Node `/api/aneto`, le moteur Rust statique Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
 
+Appliquer `20261218090000_aneto_directory.sql` après les migrations du journal et avant la publication du serveur. Elle indexe les courses encore conservées, y compris celles créées avant l’ouverture de la liste à tous les membres. La requête authentifiée `op: "list"` ne renvoie que des résumés. L’ouverture d’une course donne accès à la vue spectateur existante.
+
 La migration `20261216150000_aneto.sql` isole le journal dans `aneto_private`. La fonction Vercel utilise une capacité limitée à ce journal, sans clé administrateur Supabase. Configurer `ANETO_CONFIG` comme secret Vercel de production au format JSON avec `secret` (32 octets aléatoires encodés en hexadécimal) et `vapid` (paire de clés Web Push). La ligne unique de `aneto_private.config` contient le SHA-256 du texte hexadécimal dans `digest` et le HMAC-SHA256 de `schedule` avec ce texte comme clé dans `tick`, tous deux en hexadécimal. Les clés privées ne doivent pas apparaître dans Git, le site statique ou les journaux.
 
 Le serveur vérifie chaque session. Un ticket privé à usage unique lie les notes au compte pendant 15 minutes. Une écriture concurrente impose de relire la version enregistrée avant de réévaluer les règles. Le nettoyage programmé retire les enregistrements expirés. Une requête de notification est déclenchée uniquement en présence d’abonnements actifs, à partir de dix minutes avant le départ.
@@ -158,7 +164,7 @@ Toutes les six secondes, la tâche `aneto-simulation` vérifie les départs et l
 
 Appliquer ensuite `20261216181000_aneto_scheduler_history.sql`. Chaque jour à 03 h 17 UTC, la tâche `aneto-simulation-history` limite à sept jours les traces techniques des exécutions terminées de `aneto-simulation`. Les autres tâches et les données de course gardent leur durée de conservation.
 
-Le moteur calcule un classement et un fil de course par compétition. Les écrans connectés reçoivent le même état par Supabase Realtime. Un canal privé commun diffuse la vue spectateur aux comptes qui ont le lien. Chaque dossard dispose de son propre canal, accessible uniquement au compte correspondant, avec le classement et ses réserves. Les clients ne peuvent pas publier dans ces canaux. Une consigne passe toujours par le serveur, qui vérifie la révision, l’horodate et publie le résultat dès l’enregistrement. La base écarte les calculs retardés par une modification concurrente.
+Le moteur calcule un classement et un fil de course par compétition. Les écrans connectés reçoivent le même état par Supabase Realtime. Un canal privé commun diffuse la vue spectateur aux membres qui suivent la course. Chaque dossard dispose de son propre canal, accessible uniquement au compte correspondant, avec le classement et ses réserves. Les clients ne peuvent pas publier dans ces canaux. Une consigne passe toujours par le serveur, qui vérifie la révision, l’horodate et publie le résultat dès l’enregistrement. La base écarte les calculs retardés par une modification concurrente.
 
 Le navigateur anime les déplacements entre deux états pendant dix secondes au maximum. Il vérifie la course par HTTP à la reconnexion, au retour au premier plan, en cas de silence et pour charger le bilan final. Si le canal est indisponible, il consulte le serveur toutes les six secondes. L’arrivée et le classement sont toujours décidés par le serveur. Après la clôture, la tâche cesse de réserver la course.
 

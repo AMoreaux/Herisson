@@ -335,11 +335,18 @@ function standings(room) {
   return rows;
 }
 
+function racePhase(before, entrants, finished = false) {
+  if (before) return "waiting";
+  if (entrants < 2) return "cancelled";
+  return finished ? "finished" : "live";
+}
+
 function localJournal(path) {
   const db = new DatabaseSync(path);
   db.exec(
     "CREATE TABLE IF NOT EXISTS races (id TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL)",
   );
+  const directory = db.prepare("SELECT data FROM races WHERE expires>?");
   const read = db.prepare("SELECT data FROM races WHERE id=? AND expires>?");
   const write = db.prepare(`INSERT INTO races VALUES (?,?,?) ON CONFLICT(id) DO UPDATE
     SET data=excluded.data WHERE coalesce(json_extract(races.data, '$.version'), 1)=?`);
@@ -352,6 +359,16 @@ function localJournal(path) {
   const frames = new Map();
   let nextClean = 0;
   return {
+    list(now) {
+      return Array.from(directory.iterate(now), ({ data }) => {
+        const { id, route = "aneto", start, mode, players } = JSON.parse(data);
+        return {
+          id, route, start, mode, entrants: players.length,
+          finished: players.every((p) => p.state && p.state.status !== "running"),
+          replay: players.every((p) => p.state?.trace?.length),
+        };
+      });
+    },
     load(id, now) {
       if (now >= nextClean) {
         clean.run(now);
@@ -458,6 +475,15 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         throw new BibDenied();
     } else {
       check(claimed || owner || (typeof uid === "string" && uid.length > 0), "Compte requis.");
+      if (op === "list") {
+        check(typeof uid === "string" && uid.length > 0, "Compte requis.");
+        const entries = await journal.list(now);
+        const races = entries.map(({ id, route, mode, start, entrants, finished, replay }) => {
+          const phase = racePhase(now < start, entrants, finished);
+          return { id, route, mode, start, entrants, phase, replay: phase === "finished" && !!replay };
+        });
+        return { now, races };
+      }
       check(["create", "join", "read", "forecast", "prepare", "act", "cheer", "pair", "unpair"].includes(op));
     }
     let credential;
@@ -628,7 +654,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         me.commands.push(command);
       }
     }
-    let phase = before ? "waiting" : room.players.length < 2 ? "cancelled" : "live";
+    let phase = racePhase(before, room.players.length);
     // A missed tick never loses time. Actions always use the current server second.
     if (phase === "live") {
       const alreadyFinished = room.players.every((p) => p.state);

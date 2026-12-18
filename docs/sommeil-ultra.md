@@ -19,7 +19,7 @@ repos prévu peuvent donc absorber une partie du coût de la sieste.
 La digestion, le métabolisme de repos, les pertes hydriques et la météo continuent.
 La sieste ne rend ni glycogène ni eau. La récupération des jambes reste celle d’un
 arrêt de même durée. Le choix du sommeil agit sur la vigilance. Les limites existantes
-de 12 h en compétition privée et de 24 h pour les fantômes sont inchangées.
+de 12 h en compétition et de 24 h pour les fantômes sont inchangées.
 
 ## Hypothèses et recherche
 
