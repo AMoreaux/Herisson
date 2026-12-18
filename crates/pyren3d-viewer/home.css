@@ -365,7 +365,7 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 #home .entry-choice .hm-primary { width: 100%; margin-top: 16px; color: #10161f; }
 #home .entry-choice [data-single] { width: 100%; min-height: 44px; justify-content: center; margin-top: 8px; }
 .entry-choice small { display: block; color: var(--mist); text-align: center; line-height: 1.45; }
-#home .entry-choice [data-back] { color: var(--orange); font-size: 14px; min-height: 44px; }
+#home .entry-choice :is([data-back], [data-switch]) { color: var(--orange); font-size: 14px; min-height: 44px; }
 #home .entry button:disabled { cursor: wait; opacity: .8; }
 .entry [role=status] { font-size: 15px; min-height: 3em; }
 @media (max-width: 720px) {
@@ -540,6 +540,8 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   font-size: 14px;
   font-weight: 600;
 }
+#home .entry-sports button[data-action] { flex-direction: column; padding: 12px 6px 9px; }
+.entry-sports button[data-action]::after { content: attr(data-action); font-size: 12px; }
 .entry-sports img { width: min(80%, 90px); }
 .entry-sports [data-sport="custom:coros"] img { width: min(75%, 84px); }
 #home .entry-sports button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--orange); }

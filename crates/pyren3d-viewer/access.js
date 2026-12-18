@@ -17,19 +17,33 @@ const sportKey = "pyrenees3d.sport";
 const methodsKey = "pyrenees3d.signIns";
 const providers = Object.keys(sportProviders);
 
-// A UI hint for the next visit, never proof of account ownership.
-function rememberMethods(user) {
-  try {
-    localStorage.setItem(methodsKey, JSON.stringify(providers.filter(p => sportIdentity(user, p))));
-  } catch {}
+// Keep a hint across sign-out, never a credential. Only the two OAuth
+// authorizations and Auth's verified user can bind another identity.
+async function playerTag(id) {
+  const bytes = new TextEncoder().encode("pyrenees3d.signIns:" + id);
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))));
 }
 
-function knownMethods() {
+async function rememberMethods(user) {
+  const methods = providers.filter(p => sportIdentity(user, p));
+  try {
+    const tag = await playerTag(user.id);
+    localStorage.setItem(methodsKey, JSON.stringify({ methods, tag }));
+    return tag;
+  } catch {
+    // No remembered account on this browser. Never continue a pending
+    // automatic association if its original player cannot be checked.
+    return null;
+  }
+}
+
+function previousPlayer() {
   try {
     const saved = JSON.parse(localStorage.getItem(methodsKey));
-    if (Array.isArray(saved)) return providers.filter(p => saved.includes(p));
+    if (Array.isArray(saved?.methods) && typeof saved.tag === "string" && saved.tag)
+      return { methods: providers.filter(p => saved.methods.includes(p)), tag: saved.tag };
   } catch {}
-  return [];
+  return { methods: [] };
 }
 
 export const accountId = () => uid;
@@ -131,11 +145,11 @@ export async function sportRedirect(auth, provider, origin, link, request = fetc
   return url.href;
 }
 
-async function startSport(provider, { link = false, thenLink, fromLogin = false } = {}) {
+async function startSport(provider, { link = false, thenLink, expectedTag, fromLogin = false } = {}) {
   const auth = currentClient().auth;
   if (link && (!uid || (await verifiedUser(auth))?.id !== uid)) throw new Error("account");
   const url = await sportRedirect(auth, provider, location.origin, link);
-  const intent = { provider, link, uid, thenLink, fromLogin, next: destination(location.hash) };
+  const intent = { provider, link, uid, thenLink, expectedTag, fromLogin, next: destination(location.hash) };
   sessionStorage.setItem(sportKey, JSON.stringify(intent));
   location.assign(url);
 }
@@ -210,23 +224,48 @@ function showProviders(root, message) {
   status.textContent = message;
   const logos = root.querySelector(".entry-sports");
   const choice = root.querySelector(".entry-choice");
-  const known = knownMethods();
+  const previous = previousPlayer();
+  const known = previous.methods;
+  const buttons = logos.querySelectorAll("[data-sport]");
+  let original = known.length === 1 ? known[0] : null;
+  if (original) {
+    const other = providers.find(p => p !== original);
+    const first = sportProviders[original], second = sportProviders[other];
+    for (const button of buttons) {
+      const primary = button.dataset.sport === original;
+      button.dataset.action = primary ? "Me connecter" : "Associer";
+      button.setAttribute("aria-label", primary ? "Me connecter avec " + first : "Associer " + second + " à mon compte " + first);
+    }
+    choice.hidden = false;
+    choice.innerHTML = `<p>Confirme ta connexion ${first} pour ajouter ${second} à ta fiche.</p>
+      <button type="button" data-switch>Utiliser un autre compte</button>`;
+    choice.querySelector("[data-switch]").onclick = () => {
+      original = null;
+      for (const button of buttons) {
+        delete button.dataset.action;
+        button.setAttribute("aria-label", sportProviders[button.dataset.sport]);
+      }
+      choice.innerHTML = "<p>Choisis le service de l’autre compte. S’il n’est pas encore associé, un nouveau profil sera créé.</p>";
+      buttons[0].focus();
+    };
+  }
   async function connect(provider, thenLink) {
-    const buttons = root.querySelectorAll(".entry-main button");
-    for (const b of buttons) b.disabled = true;
+    const controls = root.querySelectorAll(".entry-main button");
+    for (const b of controls) b.disabled = true;
     status.textContent = "Ouverture de " + sportProviders[provider] + "…";
     try {
-      await startSport(provider, { thenLink });
+      await startSport(provider, { thenLink, expectedTag: thenLink && original ? previous.tag : undefined });
     } catch {
-      for (const b of buttons) b.disabled = false;
+      for (const b of controls) b.disabled = false;
       status.textContent = sportProviders[provider] + " est indisponible. Réessaie dans un instant.";
     }
   }
-  for (const button of logos.querySelectorAll("[data-sport]")) {
+  for (const button of buttons) {
     button.disabled = false;
     button.onclick = () => {
       const provider = button.dataset.sport;
-      if (known.includes(provider)) return connect(provider);
+      if (original && provider !== original) return connect(original, provider);
+      if (known.length) return connect(provider);
       // A regular OAuth sign-in could create a second player before we get
       // the callback. Authenticate the original account first when linking.
       const other = providers.find(p => p !== provider);
@@ -234,9 +273,7 @@ function showProviders(root, message) {
       logos.hidden = true;
       status.textContent = "";
       choice.hidden = false;
-      choice.innerHTML = `<p id="entry-question">${known.includes(other)
-        ? "Tu as utilisé " + first + " sur cet appareil."
-        : "Tu as déjà joué avec " + first + " ?"}
+      choice.innerHTML = `<p id="entry-question">Tu as déjà joué avec ${first} ?
         Pour garder ta progression, confirme d’abord ton compte ${first}, puis associe ${name}.</p>
         <button type="button" class="hm-primary" aria-describedby="entry-question">Associer ${name} via ${first}</button>
         <button type="button" data-single aria-describedby="entry-new">Continuer avec ${name}</button>
@@ -300,11 +337,14 @@ export async function requireAccount() {
     const user = await verifiedUser(auth);
     userAccount = user;
     uid = user?.id;
-    if (uid) rememberMethods(user);
+    const tag = uid && await rememberMethods(user);
     if (uid && uid === signedInUid && sportIdentity(user, sport.provider)) {
       if (location.hash === "#accueil") history.replaceState(null, "", location.pathname + "#athlete");
       const target = sport.thenLink;
-      if (!sport.link && providers.includes(target) && !sportIdentity(user, target)) {
+      const changedPlayer = sport.expectedTag && sport.expectedTag !== tag;
+      if (changedPlayer) {
+        linkMessage = "Tu as confirmé un autre compte. Aucun service n’a été associé.";
+      } else if (!sport.link && providers.includes(target) && !sportIdentity(user, target)) {
         try {
           await startSport(target, { link: true, fromLogin: true });
           return false;
@@ -312,7 +352,7 @@ export async function requireAccount() {
           linkMessage = associationResult(target, false);
         }
       }
-      prefillAccount = uid;
+      if (!changedPlayer) prefillAccount = uid;
     }
     if (uid && sport?.link && sport.uid === uid && providers.includes(sport.provider)) {
       linkMessage = associationResult(sport.provider, sportIdentity(user, sport.provider), linkError);

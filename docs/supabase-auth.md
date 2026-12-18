@@ -49,16 +49,18 @@ dans Supabase Auth.
 
 - Depuis **Athlète → Mes services**, choisir **Associer à mon compte** sous le
   second service. L’autorisation de lire les activités reste indépendante.
-- Depuis l’accueil, si le service choisi est inconnu sur cet appareil, choisir
-  **Associer** pour confirmer le service habituel puis autoriser le second
-  sur le même compte. Si les deux figurent déjà dans les identités vérifiées,
-  la première connexion suffit. **Continuer avec** ouvre une connexion
-  classique, susceptible de créer un joueur si le service est nouveau.
-- Le navigateur mémorise uniquement les noms des services de connexion du
-  dernier compte vérifié pour proposer le bon parcours. Une fois les deux
-  identités associées dans Supabase, elles fonctionnent aussi sur les autres
-  appareils. Une annulation ou un conflit ne lance aucune inscription de secours.
-  Deux comptes déjà créés restent séparés.
+- Après déconnexion sur le même navigateur, si seule une identité est liée,
+  le bouton du second service lance **Associer**. Le jeu redemande une
+  connexion avec le premier service et vérifie que le joueur est bien le même
+  avant de lancer l’association. **Utiliser un autre compte** permet de se
+  connecter séparément sur un appareil partagé.
+- Le navigateur garde les noms des services et une empreinte de l’identifiant
+  du dernier joueur. Ces indications ne donnent aucun accès au compte.
+  Les identités associées dans Supabase fonctionnent sur les autres appareils.
+- Sur un nouveau navigateur, choisir **Associer** pour confirmer le service
+  habituel et ajouter le second. **Continuer avec** peut créer un joueur
+  si le service est nouveau. Une annulation ou un conflit ne lance aucune
+  inscription de secours. Deux comptes déjà créés restent séparés.
 
 La connexion COROS autorise un import ponctuel dans la fiche Athlète.
 Après chaque connexion réussie via Strava ou COROS, le jeu préremplit
