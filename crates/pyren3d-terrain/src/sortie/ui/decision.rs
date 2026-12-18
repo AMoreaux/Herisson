@@ -129,8 +129,8 @@ pub(super) fn describe(kind: AlertKind, run: Option<&Sortie>) -> Decision {
         SouffleTwice => decision(
             "Effort", "Souffle épuisé deux fois",
             format!("Tu as vidé ta réserve de souffle deux fois en {} ou moins.", duration_text(p.sortie.souffle_fenetre_s)),
-            "Ton effort est limité au niveau soutenable",
-            format!("Pour récupérer, passe sous ce niveau. Tu pourras à nouveau le dépasser dès que ton souffle aura atteint {:.0} %.", 100. * p.souffle.release_at),
+            "Ta puissance diminue quand ta réserve baisse",
+            format!("Ralentis pour récupérer. La relance sera disponible dès que ton souffle aura atteint {:.0} %.", 100. * p.souffle.release_at),
         ),
         GearMissing { missing, in_sac, .. } => {
             let gear = run.and_then(|s| s.rt.gear.as_ref());

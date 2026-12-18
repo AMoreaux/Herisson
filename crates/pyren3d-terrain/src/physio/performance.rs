@@ -148,7 +148,8 @@ impl Realiste {
         });
         let penalty = (overload * 0.10 * q.thermal).max(exposure * 0.04 * (q.thermal / 0.4).tanh());
         let heat = penalty * (1. - 0.75 * b(skills.heat));
-        let recovery = 0.105 * (1. - self.state.souffle) * (1. - 0.75 * b(skills.recovery));
+        let recovery = (0.080 * (1. - self.state.souffle) + 0.05 * self.state.overload)
+            * (1. - 0.75 * b(skills.recovery));
         // Saturate smoothly so stacking specialities cannot erase the
         // physical costs of a steep, hot, technical high-altitude course.
         // Bounded sensitivity, never extrapolate a linear stimulant boost.
@@ -271,6 +272,9 @@ impl Realiste {
         if !mods.swimming {
             let x = ((-at.slope - 0.05) / 0.11).clamp(0., 1.);
             let steep = x * x * (3. - 2. * x);
+            // Commit more of the voluntary braking margin on a fast descent.
+            // Gear, ground and the absolute speed ceiling still apply.
+            let commitment = ((f - 0.55) / 0.45).clamp(0., 1.);
             let control = steep
                 * (0.27 + 0.08 * tech + 0.08 * q.legs + 0.06 * wear)
                 * (1. - 0.25 * b(skills.descent))
@@ -289,10 +293,14 @@ impl Realiste {
             // Recover only part of the trail surcharge. Preserve mechanical
             // speed caps, the cost of the load and all fatigue terms.
             let rhythm = 1. + 0.45 * tech.min(0.15) * mods.trail_rhythm;
-            let factor = (1. - control) * (1. - durability) * rhythm;
+            // Only half the release is an economy gain. Reaching the
+            // higher speed ceiling still requires more metabolic power.
+            let stride = control * (1. - 0.20 * commitment);
+            let braking = control * (1. - 0.40 * commitment);
+            let factor = (1. - stride) * (1. - durability) * rhythm;
             if factor != 1. {
                 mods.stride_delta = ((1. + mods.stride_delta) * factor - 1.).max(-0.5);
-                mods.braking = 1. - (1. - mods.braking) * (1. - control) * (1. - durability * down);
+                mods.braking = 1. - (1. - mods.braking) * (1. - braking) * (1. - durability * down);
             }
         }
         if !mods.swimming && mods.personal != Default::default() {
@@ -926,27 +934,69 @@ mod tests {
     fn steep_descent_limits_aerobic_demand_but_loads_the_legs() {
         let trial = |level| {
             let mut r = runner(false);
-            r.control.set_intensity(level);
-            let mut step = input(-0.2);
-            step.at.m_tech = 1.3;
-            for _ in 0..300 {
-                r.step(step);
-            }
-            let read = r.step(step).readout;
-            assert!(read.descent_capped && r.fatigue.legs > 0.05);
-            [
-                read.speed_mps,
-                read.vo2r,
-                read.hr,
-                r.state.souffle,
-                r.state.carbs_used_g,
-                r.state.ecc_m,
-                r.fatigue.legs,
-            ]
+            let seconds = section(&mut r, -0.15, 5000., level, 1.);
+            let read = r.movement_probe(r.effort(false).0, input(-0.15).at);
+            assert!(read.descent_capped && read.vo2r < read.sustainable);
+            assert_eq!(r.state.overload, 0.);
+            assert_eq!(r.state.souffle, 1.);
+            (seconds, r.state.ecc_m, r.fatigue.legs, read.vo2r)
         };
-        for (a, b) in trial(65).into_iter().zip(trial(100)) {
-            assert!((a - b).abs() < 1e-7, "{a} != {b}");
+        let mut previous = trial(65);
+        for level in [75, 90, 100] {
+            let next = trial(level);
+            assert!(next.0 < previous.0 && next.1 > previous.1);
+            assert!(
+                next.2 > previous.2 && next.3 > previous.3,
+                "{previous:?} {next:?}"
+            );
+            previous = next;
         }
+    }
+
+    #[test]
+    fn surge_and_recovery_follow_simulated_time() {
+        let run = |dt| {
+            let mut r = runner(false);
+            let surge = section(&mut r, 0.1, 2000., 100, dt);
+            let peak = r.state.overload;
+            let easy = section(&mut r, 0., 1500., 35, dt);
+            assert!(peak > r.state.overload && r.state.overload > 0.);
+            [surge, easy, peak, r.state.overload, r.state.souffle]
+        };
+        for (a, b) in run(1.).into_iter().zip(run(0.25)) {
+            assert!((a / b - 1.).abs() < 0.005, "{a} vs {b}");
+        }
+    }
+
+    #[test]
+    fn exhausted_runner_can_still_modulate_power_and_recover() {
+        let mut r = runner(false);
+        r.control.set_intensity(100);
+        for _ in 0..900 {
+            r.step(input(0.10));
+        }
+        assert!(r.state.souffle_empty && r.state.overload > 0.1);
+        let mut last = (0., 0.);
+        for level in [50, 65, 75, 90, 100] {
+            r.control.set_intensity(level);
+            let read = r.movement_probe(r.effort(false).0, input(0.10).at);
+            assert!(read.vo2r > last.0 && read.speed_mps > last.1);
+            assert!(read.vo2r <= read.sustainable + 1e-8);
+            last = (read.vo2r, read.speed_mps);
+        }
+        let mut easy = r.clone();
+        easy.control.set_intensity(30);
+        r.control.set_intensity(65);
+        let initial = r.state.overload;
+        for _ in 0..600 {
+            easy.step(input(0.));
+            r.step(input(0.));
+        }
+        assert!(easy.state.souffle > r.state.souffle && !easy.state.souffle_empty);
+        assert!(easy.state.overload < initial && easy.state.overload < r.state.overload);
+        assert!(easy.state.overload > 0.8 * initial);
+        easy.finish();
+        assert_eq!(easy.state.overload, 0.);
     }
 
     #[test]

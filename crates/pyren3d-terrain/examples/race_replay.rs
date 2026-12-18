@@ -130,6 +130,10 @@ fn replay(
     let mut r = runner(vo2);
     r.sleep = pyren3d_terrain::physio::sleep::Sleep::starting_at(local_hour);
     let mut total_kj = 0.;
+    let mut first_tenth_s = None;
+    let mut first_third_s = None;
+    let mut last_third_s = None;
+    let mut spent_s = 0.;
     if let Some(plan) = plan {
         r.profile.as_mut().unwrap().aptitudes.endurance = plan.endurance;
     }
@@ -210,8 +214,21 @@ fn replay(
                 moving: pause <= 0.,
             };
             let control = r.control;
-            if plan.is_some() {
-                r.pace_step(end as f64 / 100., start as f64 / 100. + x, at);
+            let covered = start as f64 / 100. + x;
+            let progress = covered / (end as f64 / 100.);
+            if let Some(plan) = plan {
+                r.control
+                    .set_intensity(plan.strategy.target(progress, slope));
+                r.pace_step(end as f64 / 100., covered, at);
+                if progress >= 0.1 {
+                    first_tenth_s.get_or_insert(t);
+                }
+                if progress >= 1. / 3. {
+                    first_third_s.get_or_insert(t);
+                }
+                if progress >= 2. / 3. {
+                    last_third_s.get_or_insert(t);
+                }
             }
             let speed = r.speed(r.effort(false).0, at);
             let dt = if at.moving {
@@ -220,6 +237,9 @@ fn replay(
             } else {
                 1_f64.min(pause)
             };
+            if at.moving && r.state.souffle < 0.1 {
+                spent_s += dt;
+            }
             let moved_m = dt * speed;
             x += moved_m;
             pause = (pause - dt).max(0.);
@@ -278,6 +298,8 @@ fn replay(
     assert!(state.dietary.oxidized_g <= r.fuel.absorbed_g + 1e-6);
     if plan.is_some() {
         return json!({
+            "opening_s": first_tenth_s, "first_s": first_third_s,
+            "late_s": last_third_s.map(|start| t - start), "spent_s": spent_s,
             "sleep_s": r.sleep.slept_s, "naps": r.sleep.naps,
             "times": times, "breaks": breaks, "energy_kj": total_kj,
             "fat_g": state.fat_used_g, "carbs_g": state.carbs_used_g,
@@ -291,8 +313,37 @@ fn replay(
     json!({"times":times,"hourly":hourly,"weather":[lo,hi,rain,wind/t]})
 }
 
+// Prescribed slider targets, independent of recorded splits and finish times.
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum Strategy {
+    #[default]
+    Regular,
+    Fast,
+    Attack,
+    Recover,
+    Progressive,
+    Descend,
+}
+
+impl Strategy {
+    fn target(self, progress: f64, slope: f64) -> u8 {
+        match self {
+            Self::Fast if progress < 0.10 => 75,
+            Self::Attack | Self::Recover if progress < 0.10 => 95,
+            Self::Recover if progress < 0.16 => 38,
+            Self::Progressive if progress < 0.25 => 43,
+            Self::Progressive if progress >= 0.75 => 55,
+            Self::Descend if slope <= -0.08 => 85,
+            _ => 48,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Plan {
+    #[serde(default)]
+    strategy: Strategy,
     #[serde(default)]
     no_naps: bool,
     major: Vec<usize>,
