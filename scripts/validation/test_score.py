@@ -10,6 +10,7 @@ import physiology
 import replays
 import sleep
 import strategies
+import withdrawals
 from score import read, report, scores
 
 
@@ -296,6 +297,26 @@ class BenchmarkTests(unittest.TestCase):
         self.assertNotEqual(test[0], score(True)[0])
         self.assertNotEqual(test[1], score(True)[1])
         self.assertEqual(test[2:], score(True)[2:])
+
+    def test_withdrawal_gate_rejects_all_finish_all_out_and_missing_stops(self):
+        ref = read("withdrawals.json")
+        data = read("races.json")
+        self.assertEqual(sum(sum(r["last"]) for r in ref["editions"].values()), 2191)
+        self.assertEqual(sum(sum(r["last"][:-1]) for r in ref["editions"].values()), 448)
+        self.assertEqual(sum(r["late"] for r in ref["editions"].values()), 9)
+        self.assertEqual(withdrawals.curve([0, 1, 3]), [0., 25.])
+        for completed in (False, True):
+            run = dict(times=list(range(20 if completed else 10)), time=100,
+                       cause=None if completed else "épuisement", stops=1)
+            outcomes = {withdrawals.tag(k, plan): [run]*3 for k in withdrawals.EDITIONS
+                        for plan in [*withdrawals.PLANS, withdrawals.STRESS]}
+            self.assertEqual(len(withdrawals.report(data, ref, outcomes)[1]), 7)
+        with self.assertRaises(ValueError):
+            withdrawals.histogram([dict(times=[], cause="test", stops=0)], 20)
+        with self.assertRaises(ValueError):
+            withdrawals.histogram([dict(times=[], cause=None, stops=0)], 20)
+        with self.assertRaises(ValueError):
+            withdrawals.curve([0, -1, 4])
 
     def test_invalid_times_cannot_pass(self):
         self.ref["times"][0][5] = float("nan")

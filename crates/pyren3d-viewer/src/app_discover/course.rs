@@ -550,6 +550,11 @@ impl App {
             };
             events.push(json!({"kind":category,"code":code,"text":text,"seconds":e.t_s,"m":d}));
         }
+        if let Some(reason) = s.rt.resilience.retired {
+            events.push(json!({"kind":"warning","code":"withdrawal",
+                "text":format!("Abandon simulé · {}", reason.label()),
+                "seconds":s.clock_s,"m":s.cursor_d}));
+        }
         let q = s.samples.last();
         let weather = from.map(|start| hud::forecast_weather(s, start));
         let (sum, n) = s

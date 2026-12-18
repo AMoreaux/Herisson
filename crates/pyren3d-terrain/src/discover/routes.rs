@@ -343,6 +343,25 @@ fn segment_estimator<'a, K: Clone + Eq + 'a>(
             if let Some(t) = rt.thermal.as_mut() {
                 t.weather = c.as_ref().map(ThermalWeather::of);
             }
+            // This list shows moving time only. Let an imposed recovery
+            // elapse without crediting distance or pricing it at 0.05 m/s.
+            if rt.resilience.recovery_s > 0. {
+                rt.step(StepInput {
+                    at: Conditions {
+                        moving: false,
+                        ..at
+                    },
+                    boost: false,
+                    pos: [distance, 0., seg.altitude_m],
+                    moved_m: 0.,
+                    dt: rt.resilience.recovery_s,
+                });
+            }
+            if rt.resilience.retired.is_some() {
+                // A coarse ranking estimate has no stop status. Fall back
+                // to the profile baseline; the full projection reports DNF.
+                return route_time(Some(&runner.engine), &segments(legs));
+            }
             let dt = seg.length_m / rt.speed(rt.effort(false).0, at).max(0.05);
             distance += seg.length_m;
             let r = rt

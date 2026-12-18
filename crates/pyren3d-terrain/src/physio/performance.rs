@@ -841,6 +841,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn digestion_uses_recent_realised_work_instead_of_the_slider() {
+        let absorption = |requested, realised| {
+            let mut r = runner(false);
+            r.control.set_intensity(requested);
+            r.fuel.eat_grams(
+                &r.engine.params.alimentation,
+                25.,
+                crate::physio::sac::CarbKind::GlucoseFructose,
+            );
+            for _ in 0..900 {
+                r.state.vo2r = realised;
+                r.step(input(0.));
+            }
+            r.fuel.absorbed_g
+        };
+        assert!(absorption(100, 0.95) < absorption(100, 0.45));
+        assert_eq!(absorption(100, 0.45), absorption(45, 0.45));
+    }
+
     fn section(r: &mut Realiste, slope: f64, distance: f64, intensity: u8, dt: f64) -> f64 {
         r.control.set_intensity(intensity);
         let mut step = input(slope);

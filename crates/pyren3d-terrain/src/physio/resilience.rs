@@ -30,6 +30,7 @@ pub struct Resilience {
     // Seconds of near-threshold work on a depleted reserve, with slow decay.
     debt_s: f64,
     supply_g_h: f64,
+    recent_deficit: f64,
     pub pressure: f64,
     pub recovery_s: f64,
     pub walking: bool,
@@ -145,7 +146,14 @@ impl Realiste {
             .hydration
             .as_ref()
             .map_or(0., |h| h.deficit_after_stomach());
-        let water = ramp(dry, 0.045, 0.035);
+        // A slow but improving fluid balance after a stop is different
+        // from the same deficit that continues to grow. Never give this
+        // relief to runners whose balance has only stabilised.
+        s.recent_deficit += (dry - s.recent_deficit) * -(-dt / 900.).exp_m1();
+        let improving = ramp(s.recent_deficit - dry, 0., 0.002);
+        // Moderate losses already affect pace. Give them much less
+        // weight than severe, unresolved losses in the failure model.
+        let water = ramp(dry, 0.045, 0.035).powi(2) * (1. - 0.90 * improving);
         let gut = ramp(self.nutrition.gut_load, 0.68, 0.32);
         let wear = self.fatigue.legs.max(self.endurance.peripheral);
         let exhaustion = ramp(s.debt(), 0.75, 0.25) * ramp(wear, 0.5, 0.4);

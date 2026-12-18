@@ -529,6 +529,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       const result = await forecast(room, draft, me?.ability);
       const { status, seconds, night, unplanned, dayLit } = result;
       const personal = !!me?.ability;
+      if (status === "withdrawn") return { status, personal, withdrawal: result.withdrawal };
       if (status !== "finished") return { status, personal };
       return { status, personal, seconds, night, unplanned, dayLit };
     }
