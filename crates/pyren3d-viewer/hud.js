@@ -635,7 +635,6 @@ function init() {
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     <div id="rh-views">
       ${press("view:center",icon("center"),'id="rh-center" aria-label="Recentrer sur le coureur" title="Recentrer sur le coureur"')}
-      ${body.hasAttribute("data-mobile") ? press("view:eyes", mobileView(false), 'id="rh-mobile-view"') : ""}
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
       <div id="rh-view-list" hidden role="group" aria-label="Caméras">
         ${Object.entries(cameraNames).map(([k,label])=>press("view:"+k,label)).join("")}
@@ -660,7 +659,10 @@ function init() {
     expandControls(scenery.getAttribute("aria-expanded") !== "true");
     if (event.detail) scenery.blur();
   };
-  if (body.hasAttribute("data-mobile")) {
+  const touchView = body.hasAttribute("data-mobile") ? mobileView(key => activate("view:" + key)) : null;
+  if (touchView) {
+    touchView.id = "rh-mobile-view";
+    root.querySelector("#rh-views").append(touchView);
     const toggle = document.createElement("button");
     toggle.id = "rh-mobile-toggle";
     toggle.setAttribute("aria-expanded", "false");
@@ -1222,16 +1224,8 @@ function init() {
     set("rh-view-label", s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
     for (const b of by("rh-view-list").children)
       b.setAttribute("aria-pressed", b.dataset.h === "view:" + s.camera);
-    const view = by("rh-mobile-view");
-    if (view) {
-      const eyes = s.camera === "eyes";
-      const next = eyes ? "view:map" : "view:eyes";
-      if (view.dataset.h !== next) {
-        view.dataset.h = next;
-        view.textContent = mobileView(eyes);
-      }
-    }
-    by("rh-center").hidden = !view && s.camera !== "free" && s.camera !== "map";
+    if (touchView && touchView.value !== s.camera) touchView.value = s.camera;
+    by("rh-center").hidden = !touchView && s.camera !== "free" && s.camera !== "map";
     by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;

@@ -1,4 +1,3 @@
-import { mobileView } from "./mobile.js";
 import { courses } from "./race-catalog.js";
 
 // Match the official course distance to the projected polyline. Smooth the
@@ -294,10 +293,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     document.body.classList.toggle("race-tv", canvas.hasAttribute("data-filming"));
   }
   function action(b) {
-    if (mobile3d && b.classList.contains("mobile-view")) {
-      camera = camera === "eyes" ? "overview" : "eyes";
-      b.textContent = mobileView(camera === "eyes");
-    } else if (b.dataset.camera) {
+    if (b.dataset.camera) {
       camera = b.dataset.camera;
       showCamera();
     }
@@ -331,6 +327,10 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   return {
     update,
     action,
+    setMobileCamera(view) {
+      // "map" in the broadcast is the lightweight 2D fallback.
+      if (mobile3d && !failed) camera = view === "map" ? "overview" : view;
+    },
     seek(n) {
       resetView();
       replay = Math.min(n, duration);

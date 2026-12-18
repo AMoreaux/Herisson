@@ -57,14 +57,19 @@ export function installMobile() {
   gestures(canvas, send);
 }
 
-export function mobileView(eyes) {
-  return eyes ? "Carte" : "Immersive";
+export function mobileView(onChange) {
+  const view = document.createElement("select");
+  view.className = "mobile-view";
+  view.setAttribute("aria-label", "Vue de la caméra");
+  view.add(new Option("Carte", "map"));
+  view.add(new Option("Drone", "drone"));
+  view.add(new Option("Immersive", "eyes"));
+  view.onchange = () => onChange(view.value);
+  return view;
 }
 
-export function installRaceMap(stage, signal) {
-  const view = document.createElement("button");
-  view.className = "mobile-view";
-  view.textContent = mobileView(false);
+export function installRaceMap(stage, signal, onView) {
+  const view = mobileView(onView);
   const centre = document.createElement("button");
   centre.className = "mobile-centre";
   centre.textContent = "Recentrer";

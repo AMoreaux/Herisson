@@ -8,6 +8,7 @@ pub(super) enum View {
     #[default]
     Orbit,
     Chase,
+    Drone,
     Free,
     Map,
 }
@@ -172,6 +173,7 @@ impl App {
         match self.nav.view {
             View::Orbit => "orbit",
             View::Chase => "chase",
+            View::Drone => "drone",
             View::Map => "map",
             View::Free => "free",
         }
@@ -205,6 +207,7 @@ impl App {
         }
         let next = match kind {
             "map" => View::Map,
+            "drone" if self.mobile.is_some() => View::Drone,
             "free" => View::Free,
             "orbit" => View::Orbit,
             "chase" | "eyes" => View::Chase,
@@ -218,7 +221,7 @@ impl App {
         self.flight = None;
         self.map = MapState::new();
         self.nav.view = next;
-        self.nav.following = next == View::Map;
+        self.nav.following = matches!(next, View::Map | View::Drone);
         self.nav.destination = None;
         self.discover.descent = None;
         self.nav.transition =
@@ -228,7 +231,7 @@ impl App {
             view.recenter();
         }
         let camera = &mut self.trail.camera;
-        if next == View::Chase {
+        if matches!(next, View::Chase | View::Drone) {
             camera.heading = self.trail.heading;
             camera.yaw_offset = 0.;
         } else if next == View::Orbit && prev == View::Chase {

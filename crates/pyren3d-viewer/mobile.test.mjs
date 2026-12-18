@@ -68,17 +68,17 @@ test("live camera switches keep the same bib moving without reloading the world"
   const row = { status: "running", time: 12, speed: 7.2 };
   scene.update({ phase: "live", start: 0, now: 12000, me: { plan: { flasks: 2 } },
     rows: [{ ...row, bib: 1, m: 33 }, { ...row, bib: 2, m: 24, me: true }] });
-  const button = { classList: { contains: k => k === "mobile-view" }, dataset: {}, hasAttribute: () => false };
   let x = 0, now = performance.now();
-  for (const eyes of [false, true, false]) {
+  for (const view of [null, "drone", "eyes", "drone", "map"]) {
+    if (view) scene.setMobileCamera(view);
     nextFrame(now += 250);
     const frame = JSON.parse(canvas.dataset.aneto);
-    assert.equal(frame.eyes, eyes);
-    assert.equal(frame.overview, !eyes);
+    assert.equal(frame.eyes, view === "eyes");
+    assert.equal(frame.drone, view === "drone");
+    assert.equal(frame.overview, !view || view === "map");
     assert.deepEqual(frame.riders.map(p => p.bib), [2,1]);
     assert.ok(frame.riders[0].x > x);
     x = frame.riders[0].x;
-    scene.action(button);
   }
   assert.equal(loads, 1);
   scene.destroy();

@@ -9,6 +9,7 @@ pub(super) struct MobileMap {
     tilt: f32,
     distance: f32,
     look: [f32; 2],
+    drone_zoom: f32,
 }
 
 impl Default for MobileMap {
@@ -19,35 +20,42 @@ impl Default for MobileMap {
             tilt: 60.,
             distance: 125.,
             look: [0.; 2],
+            drone_zoom: 1.,
         }
     }
 }
 
 impl MobileMap {
+    pub(super) fn drone_orbit(&self) -> (f32, f32, f32) {
+        (self.look[0], self.look[1], self.drone_zoom)
+    }
+
     pub(super) fn recenter(&mut self) {
         self.centre = None;
         self.look = [0.; 2];
+        self.drone_zoom = 1.;
     }
 }
 
 impl App {
     pub(super) fn touch_map(&mut self, v: &Value) {
         let Some(view) = &mut self.mobile else { return };
-        let (runner, eyes) = if let Some(scene) = &self.race {
+        let (runner, eyes, drone) = if let Some(scene) = &self.race {
             let Some(rider) = scene.riders.first() else {
                 return;
             };
-            if !scene.overview && !scene.eyes {
+            if !scene.overview && !scene.eyes && !scene.drone {
                 return;
             }
-            ([rider.x, rider.z], scene.eyes)
+            ([rider.x, rider.z], scene.eyes, scene.drone)
         } else {
             let eyes = self.trail.eye_pitch.is_some();
-            if self.mode != CameraMode::Trail || (!eyes && !self.nav.overview()) {
+            let drone = self.nav.view == super::app_navigation::View::Drone;
+            if self.mode != CameraMode::Trail || (!eyes && !drone && !self.nav.overview()) {
                 return;
             }
             let [x, _, z] = self.trail.feet;
-            ([x as f32, z as f32], eyes)
+            ([x as f32, z as f32], eyes, drone)
         };
         let number = |key: &str| v[key].as_f64().unwrap_or_default() as f32;
         if v["tap"] == true {
@@ -58,11 +66,19 @@ impl App {
         }
         if v["reset"] == true {
             view.recenter();
-        } else if eyes {
+        } else if drone && v["scale"].is_number() {
+            view.drone_zoom = (view.drone_zoom / number("scale").clamp(0.5, 2.)).clamp(0.4, 3.);
+            view.look[0] = (view.look[0] - number("rotation")).rem_euclid(360.);
+        } else if eyes || drone {
             // Looking around must never steer the runner or change a GPS route.
             if v["dx"].is_number() {
                 view.look[0] = (view.look[0] - number("dx") * 0.28).rem_euclid(360.);
-                view.look[1] = (view.look[1] + number("dy") * 0.2).clamp(-58., 58.);
+                let pitch = view.look[1] + number("dy") * 0.2;
+                view.look[1] = if drone {
+                    pitch.clamp(-40., 22.)
+                } else {
+                    pitch.clamp(-58., 58.)
+                };
             }
             return;
         } else if v["scale"].is_number() {

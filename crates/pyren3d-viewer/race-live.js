@@ -499,7 +499,7 @@ export function createLive(opts, r) {
   narrow.addEventListener("change", placePanels, { signal });
   placePanels();
   if (mobile && !phone && opts.loadViewer) {
-    installRaceMap(q(".tv-stage"), signal);
+    installRaceMap(q(".tv-stage"), signal, scene.setMobileCamera);
   }
   pane(mobile && !phone && !done ? "map" : "run");
   // Keep the 3D viewer's window shortcuts from consuming native dialog keys.

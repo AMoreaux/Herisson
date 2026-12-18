@@ -2081,6 +2081,12 @@ impl App {
                         fov_y_deg: GROUND_FOV_DEG,
                     }
                 }
+            } else if self.nav.view == super::app_navigation::View::Drone {
+                let [x, y, z] = self.trail.feet;
+                self.drone_camera(
+                    Vec3::new(x as f32, y as f32 + 1.15, z as f32),
+                    heading as f32,
+                )
             } else {
                 Camera {
                     position: Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32),

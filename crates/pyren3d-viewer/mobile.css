@@ -20,7 +20,15 @@ body[data-mobile].rh-live :is(#mode-switch,#rh-scenery,#rh-keys,#rh-fork,#rh-vie
 body[data-mobile] #race-hud { --edge:10px; --bottom:calc(28px + var(--safe)); }
 body[data-mobile] #race-hud #rh-views { top:calc(var(--top) + 60px); right:10px; }
 body[data-mobile] #race-hud #rh-center { width:46px; height:48px; }
-body[data-mobile] #race-hud #rh-mobile-view { width:96px; height:48px; justify-content:center; }
+body[data-mobile] #race-hud #rh-mobile-view {
+  display:block; width:96px; height:48px; border-radius:14px;
+  background-color:var(--rh-bg); border:1px solid var(--rh-line);
+}
+body[data-mobile] #race-hud #rh-mobile-view,
+body[data-mobile].race-tv #home .tv-stage select.mobile-view {
+  color:white; color-scheme:dark; font:inherit; font-weight:650; font-size:13px;
+  padding:0 6px; text-align:center; pointer-events:auto;
+}
 @media(max-width:370px) {
   body[data-mobile] #race-hud[data-view=race] #rh-temp,
   body[data-mobile] #race-hud[data-view=race] #rh-weather > svg { display:none; }
