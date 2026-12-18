@@ -4,7 +4,8 @@ Choose an activity from the main menu on desktop or mobile. Switching
 between Carte and Trail only changes the camera.
 
 - **Découverte** (internal key `libre`) supports manual steering and GPS
-  destinations without a profile or fatigue.
+  destinations without a profile, fatigue or a pack. The runner wears a light
+  outfit. Saved race equipment stays in the inventory for the next race.
 - **Itinéraire** (internal key `realiste`) starts automatically after
   preparation. The athlete follows the route while the player manages
   effort, supplies, equipment and decisions.
@@ -44,12 +45,10 @@ Leave the current activity through the menu before choosing another one.
   the end of the transition, from the profile cursor if it was being hovered.
 - Entering Trail without a configured route opens Découverte. Mapped lakes allow swimming.
 - Découverte starts at the current position or the point in the centre
-  of the view. A forbidden point (slope
-  over 50°, outside the data) moves to the nearest valid point within 50 m,
-  else to the nearest trail point.
+  of the view. Only missing terrain data requires a fallback start.
 - Entering Trail takes 1.2 s (0.4 s with `prefers-reduced-motion`). Subsequent
   camera changes take 0.55 s or are immediate with reduced motion.
-- B and O open the same pack for the current phase. Before departure
+- B and O open the pack in Course only. Before departure
   they open preparation, during a race they open the live inventory.
 
 ## Keys (`KeyboardEvent.code`)
@@ -60,7 +59,7 @@ Leave the current activity through the menu before choosing another one.
 | Select Carte / Trail | Digit1 / Digit2 | Découverte or Course |
 | Cycle runner cameras | KeyC | Découverte or Course |
 | Pause / resume GPS | Space | Découverte with an active destination |
-| Pack | KeyB / KeyO | Trail · Découverte or Course |
+| Pack | KeyB / KeyO | Trail · Course |
 | Play / pause | Space | Trail · Rejeu |
 | Multiplier −1 / +1 step | KeyJ / KeyK | Trail · Rejeu |
 | −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu |
@@ -105,18 +104,15 @@ Press **C** to toggle first person.
 
 Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
-## Limits (Course libre)
+## Terrain in Découverte
 
-- Steeper than 50° along the movement, up or down: the step is refused, the
-  runner stands and can turn; pill « Pente trop raide (58°) » or « Pente trop
-  raide (58°, descente) » with the accent border, speed 0,0 km/h and the
-  slope in orange in the dock.
-- In manual Trail, mapped lake polygons switch the runner to breaststroke
-  (0.85 m/s in Course libre, 1.25 with Shift). Islands and the far shore
+- Both manual steering and GPS can cross steep grades and ice without gear.
+- In Découverte, mapped lake polygons switch the runner to breaststroke
+  (0.85 m/s, 1.25 with Shift). Islands and the far shore
   return the runner to land. Trail snapping is suspended in water.
   Réaliste uses a cubic power law, no pole benefit, increased arm load
   and a low effort while treading. Streams mapped as lines remain passable.
-- Glaciers (`natural=glacier`): pace × 0.7, pill « Glacier · allure × 0,7 ».
+- Glaciers (`natural=glacier`) slow the runner to 70% of normal pace.
   The US-21 névés are visual only.
 - Edge of the data: « Limite de la carte ».
 - Trees and blocks: no collision (decision 16); they fade around the runner.
@@ -141,11 +137,9 @@ orange.
 In Découverte, left-clicking the terrain in either view sets or replaces the
 GPS destination. A* compares estimated travel times by direction, grade and
 technical difficulty. Access legs connect to the projected points on the
-nearest ways. Short local moves up to 40 m can go off trail. Off-trail legs
-cannot cross mapped streams. Trail crossings rely on the mapped network.
-If the goal is blocked, the viewer tries up to eight nearby trail points within
-100 m and signals the adjustment. If none works, the existing route stays
-active. The HUD estimates remaining distance, ascent and time. Steering or
+nearest ways. Short local moves up to 40 m can go off trail. If the network
+is missing or disconnected, the runner heads directly to the chosen point.
+Rivers, lakes and steep slopes are passable. The HUD estimates remaining distance, ascent and time. Steering or
 Escape cancels navigation. Shift accelerates.
 
 In Course, terrain clicks never pin or change a destination, including
@@ -588,6 +582,6 @@ cell (cached) and applies the gear matrix (malus, 0,6 / 1,2 m/s caps,
 walking in crampons); a step into a point whose gear is missing is refused
 after the US-22 checks (the 50° rule stays first), with the persistent
 pill « Crampons requis · glacier 14° » and the HUD line « glacier · 31° ·
-crampons aux pieds · piolet au sac » (θ and speed in accent). Course libre
-arcade (glacier × 0,7, 50°, névés without effect) and Rejeu are unchanged.
+crampons aux pieds · piolet au sac » (θ and speed in accent). Découverte
+and Rejeu skip these equipment checks.
 See [`materiel.md`](materiel.md).

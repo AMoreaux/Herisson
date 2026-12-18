@@ -121,6 +121,10 @@ pub fn set_active(active: bool) {
     ACTIVE.with(|a| a.set(active));
 }
 
+pub fn in_discovery() -> bool {
+    active() && SUB.with(Cell::get) == SubMode::FreeRun
+}
+
 pub fn active() -> bool {
     ACTIVE.with(Cell::get)
 }

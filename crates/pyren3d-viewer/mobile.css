@@ -43,7 +43,7 @@ body[data-mobile] #race-hud[data-view=race] .rh-weather { top:calc(var(--top) + 
 body[data-mobile] #race-hud[data-view=race] .rh-clock { left:50%; transform:translateX(-50%); }
 body[data-mobile] #race-hud[data-view=discovery] .rh-weather { right:166px; }
 body[data-mobile] #race-hud[data-view=discovery] #rh-views { top:var(--top); }
-body[data-mobile] #race-hud[data-view=discovery] #rh-stop-walk:not([hidden]) { bottom:calc(var(--bottom) + 116px); width:calc(100vw - 20px); }
+body[data-mobile] #race-hud[data-view=discovery] #rh-stop-walk:not([hidden]) { bottom:calc(var(--bottom) + 68px); width:calc(100vw - 20px); }
 body[data-mobile] #race-hud[data-view=discovery] :is(.rh-clock,#rh-mobile-toggle,#rh-plan) { display:none; }
 body[data-mobile] #race-hud #rh-mobile {
   position:fixed; z-index:8; left:10px; right:10px; bottom:var(--bottom);
@@ -78,6 +78,17 @@ body[data-mobile] #race-hud #rh-mobile #rh-stats #rh-covered { display:inline; }
 body[data-mobile] #race-hud #rh-mobile #rh-stats-info[hidden] { display:none; }
 body[data-mobile] #race-hud #rh-mobile .rh-stats { display:flex; flex-direction:column; align-items:stretch; }
 body[data-mobile] #race-hud #rh-mobile .rh-tools { flex-shrink:0; }
+/* Keep room for the landscape. Measurements expand below this single row. */
+body[data-mobile] #race-hud[data-view=discovery] #rh-mobile .rh-tools {
+  position:absolute; inset:6px 6px auto auto; width:46px; background:none;
+}
+body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-stats {
+  width:calc(100% - 50px); min-height:44px; padding-inline:2px; gap:5px;
+}
+@media (max-width:359px) {
+  body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-stats { font-size:12px; }
+  body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-covered { display:none; }
+}
 body[data-mobile] :is(.mobile-centre,.mobile-view) { display:none; }
 body[data-mobile].race-tv .tv-stage { touch-action:none; }
 body[data-mobile].race-tv #home .tv-stage :is(.mobile-centre,.mobile-view) { display:flex; position:absolute; top:70px; right:12px; min-height:44px; color:white; background:#112338; padding:10px 14px; border-radius:18px; }

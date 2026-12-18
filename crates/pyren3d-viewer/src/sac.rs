@@ -493,6 +493,9 @@ pub fn toggle() {
 }
 
 pub fn open() {
+    if crate::trail_mode::in_discovery() {
+        return;
+    }
     // All Trail entry points (including equipment prompts) use the HUD.
     // The old desktop panel is only available outside Trail on desktop.
     let trail = element("race-hud").is_some_and(|hud| !hud.has_attribute("hidden"));

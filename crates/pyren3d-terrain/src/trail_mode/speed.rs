@@ -107,15 +107,20 @@ impl Blocked {
     }
 }
 
-/// Glacier pill.
-pub const GLACIER_MESSAGE: &str = "Glacier · allure × 0,7";
-
 /// What the free run can ask the world.
 pub trait Terrain {
     fn height(&self, x: f64, y: f64) -> Option<f32>;
     fn in_bounds(&self, x: f64, y: f64) -> bool;
     fn in_water(&self, x: f64, y: f64) -> bool;
     fn in_glacier(&self, x: f64, y: f64) -> bool;
+}
+
+fn check_coverage(terrain: &impl Terrain, x: f64, y: f64) -> Result<(), Blocked> {
+    if terrain.in_bounds(x, y) && terrain.height(x, y).is_some() {
+        Ok(())
+    } else {
+        Err(Blocked::Edge)
+    }
 }
 
 /// Checks a step from `(x, y)` to `(tx, ty)` along `dir_deg`.
@@ -127,9 +132,7 @@ pub fn check_step(
     ty: f64,
     dir_deg: f64,
 ) -> Result<(), Blocked> {
-    if !terrain.in_bounds(tx, ty) || terrain.height(tx, ty).is_none() {
-        return Err(Blocked::Edge);
-    }
+    check_coverage(terrain, tx, ty)?;
     // Do not treat noise in the lake DEM as a cliff. The bank is
     // checked in both directions, including the first step onto land.
     if terrain.in_water(tx, ty) && terrain.in_water(x, y) {
@@ -374,13 +377,12 @@ pub fn free_step(
             runner.course_deg = course;
             keys.forward = true;
             if dt > 0. {
-                // Shorten the last step, including in water. Never teleport
-                // past a refused slope or oscillate around a close target.
+                // Shorten the last step to avoid oscillating around the target.
                 limit = distance / dt;
             }
         }
     }
-    let step = free_step_with(
+    let step = move_runner::<true>(
         runner,
         keys,
         course,
@@ -406,10 +408,20 @@ pub fn free_step(
     step
 }
 
-/// [`free_step`] with another speed law `speed(slope, shift, glacier,
-/// backward)`, m/s: the Réaliste sub-mode (US-25) moves with the same keys,
-/// guide and refusals, at the speed of the physiological model.
+/// Physiological movement keeps the slope limit and its own speed law.
 pub fn free_step_with(
+    runner: &mut FreeRunner,
+    keys: RunKeys,
+    course_deg: f64,
+    guide: Option<(f64, [f64; 2])>,
+    dt: f64,
+    terrain: &impl Terrain,
+    speed: impl FnMut(f64, bool, bool, bool) -> f64,
+) -> f64 {
+    move_runner::<false>(runner, keys, course_deg, guide, dt, terrain, speed)
+}
+
+fn move_runner<const DISCOVERY: bool>(
     runner: &mut FreeRunner,
     keys: RunKeys,
     course_deg: f64,
@@ -457,7 +469,12 @@ pub fn free_step_with(
     let pull = guide.map_or([0.0, 0.0], |(_, pull)| pull);
     let tx = runner.x + h.sin() * step + pull[0];
     let ty = runner.y + h.cos() * step + pull[1];
-    match check_step(terrain, runner.x, runner.y, tx, ty, dir) {
+    let allowed = if DISCOVERY {
+        check_coverage(terrain, tx, ty)
+    } else {
+        check_step(terrain, runner.x, runner.y, tx, ty, dir)
+    };
+    match allowed {
         Ok(()) => {
             let water = terrain.in_water(tx, ty);
             if water != runner.swimming {
@@ -547,8 +564,9 @@ pub(crate) mod tests {
             &Plane { deg: 0. },
         );
         assert_eq!(runner.target, None);
+        runner.y = 999.99;
         let here = [runner.x, runner.y];
-        path.start(&mut runner, vec![here, [0., 30.], [4., 30.]]);
+        path.start(&mut runner, vec![here, [0., 1002.], [4., 1002.]]);
         path.advance(&mut runner, RunKeys::default(), 0.1, &Plane { deg: 60. });
         assert!(runner.blocked.is_some() && runner.target.is_none());
     }
@@ -601,7 +619,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_click_respects_the_bank_the_slope_and_the_map_edge() {
+    fn a_click_crosses_the_bank_and_respects_the_map_edge() {
         let mut swimmer = FreeRunner::new(99.9, 0., 0.);
         swimmer.target = Some([100.4, 0.]);
         for _ in 0..10 {
@@ -616,20 +634,19 @@ pub(crate) mod tests {
         }
         assert!(swimmer.swimming && swimmer.target.is_none());
         assert!((swimmer.x - 100.4).abs() < 1e-6);
-        for (start, slope, goal) in [(0., 60., 5.), (999.99, 0., 1002.)] {
-            let mut runner = FreeRunner::new(0., start, 0.);
-            runner.target = Some([0., goal]);
-            free_step(
-                &mut runner,
-                RunKeys::default(),
-                0.,
-                None,
-                0.1,
-                &Plane { deg: slope },
-            );
-            assert!(runner.blocked.is_some() && runner.target.is_none());
-            assert_eq!(runner.y, start);
-        }
+        let mut runner = FreeRunner::new(0., 999.99, 0.);
+        runner.target = Some([0., 1002.]);
+        free_step(
+            &mut runner,
+            RunKeys::default(),
+            0.,
+            None,
+            0.1,
+            &Plane { deg: 0. },
+        );
+        assert_eq!(runner.blocked, Some(Blocked::Edge));
+        assert_eq!(runner.target, None);
+        assert_eq!(runner.y, 999.99);
     }
 
     #[test]
@@ -732,6 +749,29 @@ pub(crate) mod tests {
             t += 0.01;
         }
         assert!((v - (1.0 - (-1.0f64).exp())).abs() < 0.01, "{v}");
+    }
+
+    #[test]
+    fn discovery_crosses_steep_ice_by_keyboard_and_gps_without_changing_race_limits() {
+        let steep = Plane { deg: 65. };
+        let mut runner = FreeRunner::new(0., -150., 0.);
+        let keys = RunKeys::from_codes(["ArrowUp"]);
+        free_step_with(&mut runner, keys, 0., None, 0.1, &steep, runner_speed);
+        assert!(matches!(runner.blocked, Some(Blocked::Slope(_))));
+        assert_eq!(runner.y, -150.);
+        free_step(&mut runner, keys, 0., None, 0.1, &steep);
+        assert!(runner.y > -150. && runner.on_glacier && runner.blocked.is_none());
+        let mut path = WalkPath::default();
+        let start = [runner.x, runner.y];
+        path.start(&mut runner, vec![start, [0., -149.], [0., -151.]]);
+        for _ in 0..100 {
+            path.advance(&mut runner, RunKeys::default(), 0.1, &steep);
+            if runner.target.is_none() {
+                break;
+            }
+        }
+        assert!(runner.target.is_none() && runner.blocked.is_none());
+        assert!((runner.y + 151.).abs() < 1e-6);
     }
 
     #[test]

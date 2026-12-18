@@ -345,7 +345,6 @@ const markup = () => `
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
     <div>${icon("trail")}<span>Distance</span><b id="rh-distance"></b></div>
-    ${press("profile", icon("user") + " Mon profil " + icon("next"))}
   </div>
   <div class="rh-discovery rh-travel">
     <div class="rh-between"><b id="rh-terrain"></b>${press("snap","Sentiers · I",'id="rh-snap" aria-label="Accrochage aux sentiers"')}</div>
@@ -383,7 +382,7 @@ const markup = () => `
   <nav class="rh-tools" aria-label="Actions Trail">
   ${press("plan", icon("pulse") + "Stratégie", 'id="rh-plan" title="Stratégie · Tab"')}
   ${press("bag", icon("bag") + "Sac", 'id="rh-bag" title="Sac · B ou O" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
-  ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options de course"')}
+  ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options"')}
   </nav>
   ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
   <div id="rh-options" class="rh-pop rh-glass" hidden>
@@ -640,7 +639,7 @@ function init() {
       ${press("stop-walk",icon("close"),'aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
-    <div id="rh-keys">Clic pour rejoindre un lieu · Glisser pour regarder · C Caméra · M Carte</div>`;
+    <div id="rh-keys">Clic pour avancer · Glisser pour regarder · C Caméra · M Carte</div>`;
   by("navigation-runner").addEventListener("dblclick", () => control("camera", "center"));
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
@@ -1003,7 +1002,8 @@ function init() {
       return tick();
     }
     if (action === "follow" || action.startsWith("quick:")) return runQuick(action);
-    if (action === "bag" && (live.discovery || live.ready)) {
+    if (action === "bag" && live.discovery) return;
+    if (action === "bag" && live.ready) {
       panel();
       return kit.edit();
     }
@@ -1049,9 +1049,6 @@ function init() {
       case "reset":
       case "last":
         control(action);
-        break;
-      case "profile":
-        window.pyren3dProfilOpen();
         break;
       case "search":
         by("summit-query").focus();
@@ -1220,6 +1217,7 @@ function init() {
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;
     const bag = by("rh-bag");
+    bag.hidden = discovery;
     bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
     if (preparing) bag.setAttribute("aria-haspopup", "dialog");
     else bag.removeAttribute("aria-haspopup");
@@ -1266,7 +1264,7 @@ function init() {
     set("rh-ridge-alt", num(s.alt) + " m");
     set("rh-ridge-distance", dist(s.distance));
     set("rh-name", s.swimming ? "Nage libre" : "Exploration libre");
-    set("rh-left", "Sans fatigue simulée");
+    set("rh-left", "Choisis un point à rejoindre, même hors sentier.");
     set("rh-up", "");
     set("rh-alt", num(s.alt) + " m");
     set("rh-climb", num(s.ascent) + " m");
@@ -1279,7 +1277,7 @@ function init() {
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
     set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : s.metrics.paceOrSlope);
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
-    set("rh-move-help", body.hasAttribute("data-mobile") ? "Touche la carte pour suivre les sentiers. Glisse pour déplacer la caméra." : "Clic pour suivre les sentiers, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
+    set("rh-move-help", body.hasAttribute("data-mobile") ? "Touche le terrain pour avancer. Glisse pour déplacer la caméra." : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
   }
   function paint(s) {
     paintShared(s);

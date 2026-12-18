@@ -44,7 +44,7 @@ use pyren3d_terrain::trail_mode::snap::{SnapIndex, SnapStatus, Snapper};
 use pyren3d_terrain::trail_mode::spec::*;
 use pyren3d_terrain::trail_mode::speed::{
     find_start, free_step, free_step_with, wrap_deg, Blocked, FreeRunner, RunKeys, Terrain,
-    WalkPath, GLACIER_MESSAGE,
+    WalkPath,
 };
 use pyren3d_terrain::{
     ground_height, hex_to_linear_rgba, AreaBounds, CameraMode, DrapedPoint, OsmAreas,
@@ -275,7 +275,6 @@ pub(super) struct TrailModeState {
     pub(super) slope: f64,
     pub(super) fade: f64,
     pub(super) blocked_shown: Option<&'static str>,
-    pub(super) glacier_shown: bool,
     pub(super) resume_at: Option<f64>,
     pub(super) auto_paused: bool,
     /// Instant lighting the replay (Unix ms), decision 25.
@@ -350,7 +349,6 @@ impl TrailModeState {
             slope: 0.0,
             fade: 0.0,
             blocked_shown: None,
-            glacier_shown: false,
             resume_at: None,
             auto_paused: false,
             sun: None,
@@ -607,7 +605,11 @@ impl App {
                         f64::from(self.camera.position.z),
                     ))
                 };
-                let (x, y) = self.trail_valid_start(start);
+                let (x, y) = if sub == SubMode::FreeRun {
+                    self.bounds.clamp(start.0, start.1)
+                } else {
+                    self.trail_valid_start(start)
+                };
                 let heading = enter_at.map_or(f64::from(self.camera.heading_deg), |e| e.2);
                 self.trail.reset_runner(x, y, heading);
                 self.trail_place_free();
@@ -2391,10 +2393,6 @@ impl App {
                 ui::show_pill(&b.message(), TOAST_STOP_S, true, now);
             }
         }
-        if free.on_glacier && !self.trail.glacier_shown && free.speed > 0.0 && !realistic {
-            ui::show_pill(GLACIER_MESSAGE, TOAST_STOP_S, false, now);
-        }
-        self.trail.glacier_shown = free.on_glacier;
     }
 
     /// One movement step of the free run; in the Réaliste, the speed of the
@@ -2737,8 +2735,7 @@ impl App {
         }
         if let Some(wardrobe) = &mut st.wardrobe {
             let mut look = match st.sub {
-                SubMode::Replay => crate::outfit::Outfit::default(),
-                SubMode::FreeRun => crate::sac::outfit(),
+                SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
                 SubMode::Realistic => st.physio.as_ref().map_or_else(crate::sac::outfit, |p| {
                     crate::outfit::Outfit::current(&p.run.rt, st.swim.blend > 0.1)
                 }),

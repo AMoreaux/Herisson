@@ -640,9 +640,10 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
-        // US-28: O opens or closes the Sac, in every mode (Trail too); the
-        // « Commandes » overlay gives way.
         if code == "KeyO" {
+            if crate::trail_mode::in_discovery() {
+                return;
+            }
             let in_text = overlay::keyboard_in_text_field(&event);
             let (ctrl, meta, alt) = (event.ctrl_key(), event.meta_key(), event.alt_key());
             if pyren3d_terrain::physio::sac::key_toggles_sac(

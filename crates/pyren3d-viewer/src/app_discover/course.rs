@@ -138,6 +138,15 @@ impl App {
         }
         // The HUD can edit the same pack without opening the course planner
         // or waiting for the trail network. Never overwrite an active run.
+        // The planner can load the saved pack after leaving the valley.
+        // Exploration itself neither exposes it nor accepts equipment edits.
+        if matches!(action, "bag" | "save-bag")
+            && self.mode == CameraMode::Trail
+            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
+            && !self.discover.planning
+        {
+            return Err("Pas de sac en découverte.");
+        }
         if action == "bag" {
             return inventory();
         }

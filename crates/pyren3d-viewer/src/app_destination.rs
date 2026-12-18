@@ -517,47 +517,29 @@ impl App {
         &mut self,
         goal: [f64; 2],
     ) -> Result<(Vec<[f64; 2]>, String), &'static str> {
-        if !self.dest_ensure_graph() {
-            return Err("Sentiers indisponibles pour le moment");
+        if !self.bounds.contains(goal[0], goal[1]) || self.sampler()(goal[0], goal[1]).is_none() {
+            return Err("Limite de la carte");
         }
         let start = [self.trail.free.x, self.trail.free.y];
-        let graph = self.dest.graph.as_ref().ok_or("Sentiers indisponibles")?;
-        let radius = p().destination.rayon_hors_sentier_m;
-        let allowed = |line: &[[f64; 2]], trail: bool| self.nav_passable(line, trail);
-        let mut line = graph.gps(start, goal, radius, allowed);
-        // Keep short local moves possible away from the mapped network.
-        let direct = [start, goal];
         let length = (goal[0] - start[0]).hypot(goal[1] - start[1]);
-        if length <= 40.
-            && allowed(&direct, false)
-            && line
-                .as_ref()
-                .is_none_or(|l| l.len() > 2 && graph.nearest(start, length).is_none())
-        {
-            line = Some(direct.to_vec());
-        }
-        let line = if let Some(line) = line {
-            line
-        } else {
-            // Search accessible points in order, never teleport past an obstacle.
-            let mut candidates = graph.nearest_per_edge(goal, 100.);
-            candidates.truncate(8);
-            let alternative = candidates
-                .into_iter()
-                .map(|a| graph.point_at(a.edge, a.k))
-                .filter(|q| (q[0] - start[0]).hypot(q[1] - start[1]) > 1.)
-                .find_map(|q| graph.gps(start, q, radius, allowed))
-                .ok_or("Aucun chemin accessible. Essaie un point plus proche du sentier.")?;
-            crate::trail_mode::show_pill(
-                "Accès impossible · arrêt sur le sentier le plus proche",
-                3.,
-                false,
-                now_s(),
-            );
-            alternative
-        };
-        let name = self.dest_place_name(*line.last().unwrap_or(&goal));
-        Ok((line, name))
+        // Prefer paths, but a missing or disconnected trail never prevents
+        // exploration. Banks, rivers and steep terrain are all traversable.
+        self.dest_ensure_graph();
+        let route = self.dest.graph.as_ref().and_then(|graph| {
+            if length <= 40. && graph.nearest(start, length).is_none() {
+                return None;
+            }
+            graph.gps(
+                start,
+                goal,
+                p().destination.rayon_hors_sentier_m,
+                |line, _| line.iter().all(|&[x, y]| self.bounds.contains(x, y)),
+            )
+        });
+        Ok((
+            route.unwrap_or_else(|| vec![start, goal]),
+            self.dest_place_name(goal),
+        ))
     }
 
     /// The name of a terrain point: a toponym within 200 m, else « Point à
