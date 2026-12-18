@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bindPace } from "./race-live.js";
+import { readFileSync } from "node:fs";
+import { equipment, foods } from "./race-catalog.js";
+import { bagActions, bindPace } from "./race-live.js";
+
+test("the action grid has one illustrated tile per bag command, including catalogue portions", () => {
+  const sprite = readFileSync(new URL("./assets/race-pack.svg", import.meta.url), "utf8");
+  for (const lighting of [false, true]) {
+    const html = bagActions(lighting);
+    const commands = ["drink", ...Object.keys(foods), ...Object.keys(equipment)];
+    if (lighting) commands.push("swapBattery");
+    const keys = Array.from(html.matchAll(/data-race-act="([^"]+)"/g), (m) => m[1]);
+    assert.deepEqual(keys.sort(), commands.sort());
+    const icons = Array.from(html.matchAll(/race-pack\.svg#([^"]+)"/g), (m) => m[1]);
+    assert.equal(icons.length, commands.length);
+    for (const id of new Set(icons)) assert.ok(sprite.includes('<symbol id="' + id + '"'), id);
+  }
+});
 
 function effort() {
   const me = { state: { status: "running", pace: 62 }, revision: 1 };

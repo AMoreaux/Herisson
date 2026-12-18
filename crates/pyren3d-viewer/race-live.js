@@ -9,6 +9,7 @@ import {
   inventory,
   waterCapacity,
   portionIds,
+  product,
   quantity,
 } from "./race-catalog.js";
 import { avatarIcon } from "./race-avatar.js";
@@ -48,6 +49,32 @@ function duel(r, bib, clock) {
  <p>${a.m === b.m ? "Même distance" : fmt(Math.abs(a.m - b.m)) + (a.m > b.m ? " devant" : " derrière")}</p>
  <p>Ravito · ${text(a.aid, b.aid)}<br>Point haut · ${text(a.summit, b.summit)}<br>Arrivée · ${text(a.status === "finished" ? a.time : null, b.status === "finished" ? b.time : null)}</p>`;
 }
+const stopLabels = { refill: "Plein d’eau", cup: "Boire sur place", banana: "Banane", rest: "Pause 2 min" };
+const gearArt = { insulated: "jacket", poles: "batons", fleece: "jacket" };
+const foodArt = { eat: "gel", bar: "barre", puree: "puree" };
+
+function actionTile(key, art, label, title = label) {
+  return `<button data-race-act="${key}" title="${esc(title)}"${stopLabels[key] ? ' aria-pressed="false"' : " hidden"}>
+    <svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#${art}"/></svg>
+    <span>${esc(label)}</span></button>`;
+}
+
+export function bagActions(lighting) {
+  const portions = Object.entries(foods).map(([key, food]) => {
+    const item = food.id && product(food.id);
+    const art = item ? item.alimentation.forme : foodArt[key];
+    const label = item ? (item.alimentation.dilution_ml ? "Diluer " : "") + item.produit : food.title;
+    return actionTile(key, art, label, food.title);
+  });
+  const gear = Object.keys(equipment).filter((key) => key !== "lamp");
+  return `<div class="tv-actions" role="group" aria-label="Actions du sac">
+    ${actionTile("drink", "flask", "Boire une gorgée")}
+    ${actionTile("lamp", "lamp", "")}
+    ${lighting ? actionTile("swapBattery", "battery", "Remplacer · 30 s") : ""}
+    ${portions.join("")}
+    ${gear.map((key) => actionTile(key, gearArt[key] ?? key, "")).join("")}</div>`;
+}
+
 function controls(lighting) {
   return `<div data-incident aria-live="polite"></div>
  <section class="tv-stats" data-vitals>
@@ -63,17 +90,14 @@ function controls(lighting) {
  <span>95 %</span></div></div>
  <div class="tv-bag"><b>${icon("backpack")} Mon sac</b><span data-stock></span></div>
  ${lighting ? lampControls() : ""}
- <div class="tv-actions">
- <button data-race-act="drink">Boire une gorgée</button>
- ${[...Object.keys(foods), ...Object.keys(equipment)].filter((k) => !lighting || k !== "lamp").map((k) => `<button data-race-act="${k}" hidden></button>`).join("")}</div>
+ ${bagActions(lighting)}
  <p data-shortage aria-live="polite" hidden></p>
  <section data-live-station aria-label="Ravitaillement">
  <div class="tv-bag"><b>${icon("flag-3")} Ravito</b><span data-station-distance></span></div>
  <div class="tv-actions">
- ${Object.entries(stopLabels).map(([key, label]) => `<button data-race-act="${key}" aria-pressed="false">${label}</button>`).join("")}</div></section>
+ ${Object.entries(stopLabels).map(([key, label]) => actionTile(key, key === "refill" ? "flask" : key, label)).join("")}</div></section>
  <p data-plan></p></div>`;
 }
-const stopLabels = { refill: "Plein d’eau", cup: "Boire sur place", banana: "Banane", rest: "Pause 2 min" };
 function stationChoice(state) {
   return (
     Object.keys(stopLabels)
@@ -216,7 +240,10 @@ function vitals(q, r, clock, course) {
       : (s[food.key] ?? (kind === "eat" ? s.food : 0));
     b.hidden = !quantity(p, food);
     b.disabled = !count;
-    b.textContent = food.title + " (" + count + ")";
+    if (!b.hidden) {
+      b.dataset.count = count;
+      b.setAttribute("aria-label", food.title + " (" + count + ")");
+    }
     if (pending.filter((e) => e.kind === kind).length > count) short.push(food.label.toLowerCase());
   }
   const warning = q("[data-shortage]");
@@ -228,18 +255,21 @@ function vitals(q, r, clock, course) {
     const b = q("[data-race-act=" + key + "]");
     b.hidden = !p[key];
     b.disabled = s.standing && key !== "lamp";
+    if (b.hidden) continue;
     const on = key === "jacket" ? s.wearing : s[key];
-    const windbreaker = key === "jacket" && p.jacket && !rainShell(p, r.shellDecisions);
-    b.textContent = windbreaker ? (on ? "Retirer le coupe-vent" : "Enfiler le coupe-vent") : (on ? gear.off : gear.on);
+    let label = on ? gear.off : gear.on;
+    if (key === "jacket" && !rainShell(p, r.shellDecisions))
+      label = on ? "Retirer le coupe-vent" : "Enfiler le coupe-vent";
+    if (key === "poles" && s.plannedPoles != null) {
+      label = s.plannedPoles ? gear.off : gear.on;
+      if (s.plannedPoles && !s.poles) label = "Annuler la sortie des bâtons";
+    }
+    if (b.title !== label) {
+      b.title = label;
+      b.querySelector("span").textContent = label;
+    }
   }
   if (s.headlamp) updateLamp(q, s);
-  const poles = q("[data-race-act=poles]");
-  poles.textContent =
-    s.plannedPoles && !s.poles
-      ? "Annuler la sortie des bâtons"
-      : (s.plannedPoles ?? s.poles)
-        ? "Ranger les bâtons"
-        : "Sortir les bâtons";
   q("[data-live-station]").hidden = !!s.aid;
   q("[data-station-distance]").textContent = "Dans " + fmt(Math.max(0, course.aid - s.m));
   for (const key of Object.keys(stopLabels)) {

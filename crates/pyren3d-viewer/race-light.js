@@ -5,7 +5,6 @@ export function lampControls() {
   return `<section class="tv-light" data-light tabindex="-1" aria-label="Frontale">
  <strong data-light-title aria-live="polite"></strong><div data-charge></div>
  <div class="tv-presets">${lampModes.map((label, i) => `<button data-race-act="lampMode" data-value="${i}" title="${lampLimits[i]}">${label}</button>`).join("")}</div>
- <div class="tv-actions"><button data-race-act="lamp"></button><button data-race-act="swapBattery">Remplacer · 30 s</button></div>
  </section>`;
 }
 
@@ -24,7 +23,6 @@ export function updateLamp(q, s) {
   }
   const toggle = q("[data-race-act=lamp]");
   toggle.disabled = !light.percent;
-  toggle.textContent = s.lamp ? "Éteindre" : "Allumer";
   q("[data-race-act=swapBattery]").hidden = !low || !light.spares;
 }
 
