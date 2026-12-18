@@ -134,6 +134,10 @@ test("all races are linked, with live first, next starts and recent results", ()
   assert.match(html, /Suivre en direct.*2 \/ 10.*Rejoindre.*10 \/ 10.*Complète.*Bilan et replay.*Réaliste.*Voir le bilan.*Annulée/s);
   assert.match(html, /8,5 km.*745 m D[+]/s);
   assert.ok(html.includes(new Date(3000).toISOString()));
+  assert.doesNotMatch(html, /data-delete/);
+  const managed = competitionCards(races, routes, true);
+  assert.equal(managed.match(/data-delete=/g).length, races.length);
+  assert.match(managed, /<\/a>\s*<button[^>]+aria-label="Supprimer Pico de Paderna/);
   assert.equal(competitionCards([], routes), "");
 });
 

@@ -9,7 +9,15 @@ import { qualifications } from "./qualification.mjs";
 // deployed in Vercel. All player operations still require a verified account.
 export function exchange(secret, request = fetch) {
   return async (op, payload = {}) => {
-    const method = op === "directory" ? "aneto_directory" : op.startsWith("live_") ? "aneto_live" : "aneto_exchange";
+    let method = op.startsWith("live_") ? "aneto_live" : "aneto_exchange";
+    let args = { op, payload };
+    if (op === "directory") {
+      method = "aneto_directory";
+      args = {};
+    } else if (op === "delete") {
+      method = "aneto_delete";
+      args = { race_id: payload.id };
+    }
     const response = await request(SUPABASE_URL + "/rest/v1/rpc/" + method, {
       method: "POST",
       redirect: "error",
@@ -19,7 +27,7 @@ export function exchange(secret, request = fetch) {
         "x-aneto-secret": secret,
         "content-type": "application/json",
       },
-      body: JSON.stringify(op === "directory" ? {} : { op, payload }),
+      body: JSON.stringify(args),
     });
     if (!response.ok) throw Error("Journal indisponible");
     const text = await response.text();
@@ -34,6 +42,7 @@ export function production({ secret, vapid }, rpc = exchange(secret), options = 
   const store = races(null, options.clock, {
     realtime: true,
     list: () => rpc("directory"),
+    remove: (id) => rpc("delete", { id }),
     load: (id, _, read) => rpc("live_load", { id, read }),
     save: (room, version, frame) => rpc("live_save", { room, version, frame }),
     claim: () => rpc("live_claim"),
@@ -58,7 +67,7 @@ export function production({ secret, vapid }, rpc = exchange(secret), options = 
       if (!(await rpc("follow", entry))) throw new RaceError("Trop d’appareils.");
     },
   });
-  const dispatch = api({ store, gate, push, identify: options.identify });
+  const dispatch = api({ store, gate, push, identify: options.identify, deletionDigest: options.deletionDigest });
   return {
     async handle(req, res) {
       const token = req.headers["x-aneto-tick"];

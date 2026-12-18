@@ -311,7 +311,10 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
   host.addEventListener("sheet-render", () => queueMicrotask(refresh), { signal });
   const fail = () => {
     const text = main.querySelector(":scope > p");
-    if (text) text.textContent = "Fiche indisponible. Vérifie ta connexion puis recharge la page.";
+    if (text) {
+      text.classList.remove("hm-loading");
+      text.textContent = "Fiche indisponible. Vérifie ta connexion puis recharge la page.";
+    }
   };
   const waiting = setTimeout(fail, 10000);
   loadProfile().then(refresh).catch(fail);

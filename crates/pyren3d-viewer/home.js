@@ -189,7 +189,7 @@ export function courses(routes, mobile, today, hasReport, race = false) {
         <span>${distance(r.m)} · ${climb(r.up)}</span>
         <canvas class="hm-spark" data-route="${r.id}" aria-label="Profil altimétrique de ${r.name}"></canvas>
       </a>`).join("")}</div>
-    <section class="hm-catalogue" aria-label="Catalogue des itinéraires">Chargement des parcours…</section>
+    <section class="hm-catalogue" aria-label="Catalogue des itinéraires"><div class="hm-loading" role="status">Chargement des parcours…</div></section>
   </main>`;
 }
 
@@ -213,7 +213,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     pending,
     revision = 0;
   function notify(message) {
-    const status = root.querySelector('[role="status"]');
+    const status = root.querySelector(':scope > [role="status"]');
     if (!status) return;
     status.textContent = message;
     clearTimeout(pending);
@@ -283,7 +283,8 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     if (document.pointerLockElement) document.exitPointerLock();
     if (page === "competitions") {
       root.className = "hm-collection";
-      root.innerHTML = navigation(page) + '<main class="hm-gallery hm-competitions"></main>';
+      root.innerHTML = navigation(page) + `<main class="hm-gallery hm-competitions">
+        <div class="hm-loading" role="status">Chargement des compétitions…</div></main>`;
       root.scrollTop = 0;
       const { mountCompetitions } = await import("./competition.js");
       if (revision !== current) return;
@@ -292,7 +293,9 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     }
     if (page === "competition" && !choosing) {
       root.className = "hm-race";
-      root.innerHTML = navigation(page) + '<main class="aneto"></main><div role="status"></div>';
+      root.innerHTML = navigation(page) + `<main class="aneto">
+        <div class="hm-loading" role="status">${id ? "Chargement de la course…" : "Chargement du tracé…"}</div>
+      </main><div role="status"></div>`;
       root.scrollTop = 0;
       const [{ competition }] = await Promise.all([
         import("./competition.js"),
@@ -341,7 +344,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       root.className = "hm-athlete";
       root.innerHTML = navigation(page) + `
         <div role="status"></div>
-        <main class="runner"><p>Chargement de la fiche…</p></main>
+        <main class="runner"><p class="hm-loading" role="status">Chargement de la fiche…</p></main>
         <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
       root.scrollTop = 0;
       // requireAccount just populated the bib from the verified user.
@@ -466,9 +469,17 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     true,
   );
   function refresh() {
-    render().catch((error) => {
+    const task = render();
+    const current = revision;
+    task.catch((error) => {
       console.error(error);
-      notify("Impossible de charger cet écran. Recharge la page pour réessayer.");
+      if (current !== revision) return;
+      const message = "Impossible de charger cet écran. Recharge la page pour réessayer.";
+      const loading = root.querySelector("main > .hm-loading");
+      if (loading) {
+        loading.classList.remove("hm-loading");
+        loading.textContent = message;
+      } else notify(message);
     });
   }
   function checkDay() {

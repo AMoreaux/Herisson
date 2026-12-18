@@ -95,6 +95,9 @@ function localAlerts(path) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS follows(id TEXT, owner TEXT, endpoint TEXT, data TEXT, level TEXT, sent TEXT, expires INTEGER, PRIMARY KEY(id,endpoint)); CREATE TABLE IF NOT EXISTS vapid(id INTEGER PRIMARY KEY,keys TEXT)",
   );
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='races'").get())
+    db.exec(`CREATE TRIGGER IF NOT EXISTS remove_race_follows AFTER DELETE ON races
+      BEGIN DELETE FROM follows WHERE id=OLD.id; END`);
   const key = db.prepare("SELECT keys FROM vapid WHERE id=1").get();
   const keys = key ? JSON.parse(key.keys) : webpush.generateVAPIDKeys();
   if (!key) db.prepare("INSERT INTO vapid VALUES(1,?)").run(JSON.stringify(keys));
