@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 
 const random = (bytes = 16) => randomBytes(bytes).toString("hex");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
+const bibOwner = (id, uid) => digest(id + ":" + uid);
 export class RaceError extends Error {}
 export class InvalidStart extends RaceError {}
 function validateStart(start, now) {
@@ -369,6 +370,7 @@ function localJournal(path) {
         const { id, route = "aneto", start, mode, timeScale, players } = JSON.parse(data);
         return {
           id, route, start, mode, timeScale, entrants: players.length,
+          activeOwners: players.filter(p => !p.state || p.state.status === "running").map(p => p.owner),
           finished: players.every((p) => p.state && p.state.status !== "running"),
           replay: players.every((p) => p.state?.trace?.length),
         };
@@ -484,9 +486,13 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (op === "list") {
         check(typeof uid === "string" && uid.length > 0, "Compte requis.");
         const entries = await journal.list(now);
-        const races = entries.map(({ id, route, mode, start, timeScale = 1, entrants, finished, replay }) => {
+        const races = entries.map(({ id, route, mode, start, timeScale = 1, entrants, finished, replay, activeOwners }) => {
           const phase = racePhase(now < start, entrants, finished);
-          return { id, route, mode, start, timeScale, entrants, phase, replay: phase === "finished" && !!replay };
+          // Owner keys stay inside the journal and the race server. Only the
+          // signed-in account can see whether it has a running bib.
+          const card = { id, route, mode, start, timeScale, entrants, phase, replay: phase === "finished" && !!replay };
+          if (phase === "live" && activeOwners?.includes(bibOwner(id, uid))) card.canResume = true;
+          return card;
         });
         return { now, races };
       }
@@ -551,10 +557,10 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         now >= cached.now &&
         now - cached.now < Math.min(8000, Math.max(1500, 30000 / (room.timeScale ?? 1)))
       ) {
-        return { ...project(row.frame, owner || digest(room.id + ":" + uid), phone), serverNow: now };
+        return { ...project(row.frame, owner || bibOwner(room.id, uid), phone), serverNow: now };
       }
     }
-    const key = owner || digest(room.id + ":" + uid);
+    const key = owner || bibOwner(room.id, uid);
     const before = now < room.start;
     const timeScale = room.timeScale ?? 1;
     const elapsed = raceSeconds(room, now);

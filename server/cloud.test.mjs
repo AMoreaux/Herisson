@@ -32,7 +32,7 @@ test("separate instances share tickets and reject stale decisions and anonymous 
   let collide = false;
   const rpc = async (op, p) => {
     if (op === "directory")
-      return [...rooms.values()].map(({ room }) => ({ ...room, entrants: room.players.length }));
+      return [...rooms.values()].map(({ room }) => ({ ...room, entrants: room.players.length, activeOwners: room.players.map(p => p.owner) }));
     if (op === "issue") return tickets.set(p.ticket, p.entry);
     if (op === "take") {
       const entry = tickets.get(p.ticket);
@@ -133,6 +133,9 @@ test("separate instances share tickets and reject stale decisions and anonymous 
     ticket: (await check("two")).ticket,
   });
   now = 60000;
+  const live = { id, start: create.start, mode: "realiste", route: "aneto", entrants: 2, phase: "live", replay: false };
+  assert.deepEqual((await call(0, "one", { op: "list" })).races, [{ ...live, canResume: true }]);
+  assert.deepEqual((await call(1, "other", { op: "list", uid: "one" })).races, [live]);
   collide = true;
   await assert.rejects(call(0, "one", { op: "act", id, revision: 0, action: "pace", value: 50 }), /Décision/);
   const view = await call(1, "one", { op: "read", id });

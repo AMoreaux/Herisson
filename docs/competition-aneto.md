@@ -2,6 +2,8 @@
 
 Tous les comptes connectés peuvent consulter les compétitions en direct, à venir, terminées et annulées. Les inscriptions sont ouvertes jusqu’au départ dans la limite de dix dossards. Le mode Réaliste conserve ses conditions d’accès. Un QR code personnel donne uniquement accès à son dossard.
 
+Tes compétitions en cours apparaissent en premier. Choisis **Reprendre ma course** pour retrouver ton dossard depuis n’importe quel appareil connecté au même compte. Si tu es spectateur, si tu as terminé ou si tu as abandonné, **Suivre en direct** ouvre le classement tant que la course continue.
+
 Ouvrir une course terminée pour voir son bilan, son classement et son journal. Quand les traces sont disponibles, utiliser **Rejouer** sur ordinateur ou l’onglet **Replay** sur mobile. Le navigateur lit les positions enregistrées en ×10, ×60 ou ×180 sans relancer la simulation. Les courses expirent 30 jours après leur départ.
 
 ## Vitesse de course
@@ -170,9 +172,11 @@ Régler `RACE_ORIGIN` sur l’origine du jeu (par défaut `http://127.0.0.1:4823
 
 Le paquet de production (`ANETO_CLOUD=1`) ajoute la fonction Node `/api/aneto`, le moteur Rust statique Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
 
-Appliquer `20261218090000_aneto_directory.sql` après les migrations du journal et avant la publication du serveur. Elle indexe les courses encore conservées, y compris celles créées avant l’ouverture de la liste à tous les membres. La requête authentifiée `op: "list"` ne renvoie que des résumés. L’ouverture d’une course donne accès à la vue spectateur existante.
+Appliquer `20261218090000_aneto_directory.sql` après les migrations du journal et avant la publication du serveur. Elle indexe les courses encore conservées, y compris celles créées avant l’ouverture de la liste à tous les membres.
 
 Appliquer ensuite `20261218120000_aneto_speed.sql` avant la publication du sélecteur. La migration ajoute la vitesse aux résumés existants et adapte les échéances des notifications. Le traitement des courses accélérées utilise la tâche de simulation existante. Il vérifie les abonnements arrivés à échéance avec un délai de réservation de dix secondes pour ces courses, contre vingt-cinq en temps réel.
+
+Appliquer ensuite `20261218130000_aneto_active_bibs.sql` pour identifier les dossards actifs. La fonction protégée fournit au serveur les empreintes des dossards propres à chaque course. La réponse de `op: "list"` au navigateur ne contient que les résumés et, pour les courses que le compte peut reprendre, `canResume: true`.
 
 La migration `20261216150000_aneto.sql` isole le journal dans `aneto_private`. La fonction Vercel utilise une capacité limitée à ce journal, sans clé administrateur Supabase. Configurer `ANETO_CONFIG` comme secret Vercel de production au format JSON avec `secret` (32 octets aléatoires encodés en hexadécimal) et `vapid` (paire de clés Web Push). La ligne unique de `aneto_private.config` contient le SHA-256 du texte hexadécimal dans `digest` et le HMAC-SHA256 de `schedule` avec ce texte comme clé dans `tick`, tous deux en hexadécimal. Les clés privées ne doivent pas apparaître dans Git, le site statique ou les journaux.
 

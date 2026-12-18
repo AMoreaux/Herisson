@@ -95,7 +95,7 @@ const phases = {
 function cardAction(r) {
   switch (r.phase) {
     case "waiting": return r.entrants < 10 ? "Rejoindre" : "Complète";
-    case "live": return "Suivre en direct";
+    case "live": return r.canResume ? "Reprendre ma course" : "Suivre en direct";
     case "finished": return r.replay ? "Bilan et replay" : "Voir le bilan";
     case "cancelled": return "Annulée";
   }
@@ -104,7 +104,10 @@ function cardAction(r) {
 export function competitionCards(races, routes) {
   return Object.keys(phases).flatMap((phase) =>
     races.filter((r) => r.phase === phase && idOK(r.id) && Object.hasOwn(modes, r.mode))
-      .sort((a, b) => phase === "waiting" ? a.start - b.start : b.start - a.start)
+      .sort((a, b) => {
+        if (phase === "live" && !!a.canResume !== !!b.canResume) return a.canResume ? -1 : 1;
+        return phase === "waiting" ? a.start - b.start : b.start - a.start;
+      })
       .map((r) => {
         const route = routes.get(r.route);
         const image = !route || route.id.includes("--") ? "cretes-panorama" : "route-" + route.id;

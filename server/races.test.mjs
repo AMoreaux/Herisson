@@ -75,8 +75,11 @@ test("any member can discover a race, join it and replay the result until expiry
   };
   assert.deepEqual(raceInfo, entry);
   await join(99);
+  assert.deepEqual(await list(), [{ ...entry, entrants: 2 }]);
   at(1);
-  assert.deepEqual(await list(), [{ ...entry, phase: "live", entrants: 2 }]);
+  const live = { ...entry, phase: "live", entrants: 2 };
+  assert.deepEqual(await list(), [{ ...live, canResume: true }]);
+  assert.deepEqual((await send("list", 88, { uid: "account-99", canResume: true })).races, [live]);
   at(24 * 3600);
   const result = await send("read", 1);
   assert.equal(result.phase, "finished");
@@ -86,6 +89,27 @@ test("any member can discover a race, join it and replay the result until expiry
   assert.ok(spectator.rows.every((row) => row.trace?.length));
   at(30 * 86400);
   assert.deepEqual(await list(), []);
+});
+
+test("only the runner still on the course can resume after a restart", async t => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "race-resume-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { send, at, restart } = await race(t, "strategie", pathJoin(dir, "db"));
+  await send("join", 2, { name: "Lou", plan: { ...plan, climb: 30, descent: 30 } });
+  at(0);
+  assert.equal((await send("list", 1)).races[0].canResume, true);
+  let first;
+  for (let seconds = 7200; seconds < 43200; seconds += 900) {
+    at(seconds);
+    first = await send("read", 1);
+    if (first.me.state.status !== "running") break;
+  }
+  assert.equal(first.phase, "live");
+  assert.equal(first.me.state.status, "finished");
+  restart();
+  assert.equal((await send("list", 1)).races[0].canResume, undefined);
+  assert.equal((await send("list", 2)).races[0].canResume, true);
+  assert.equal((await send("read", 2)).me.state.status, "running");
 });
 
 test("the directory excludes phone sessions and distinguishes cancelled races", async (t) => {

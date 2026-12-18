@@ -115,3 +115,17 @@ test("older links survive a missing route and the former twenty race limit", () 
   assert.ok(html.includes("#competition/" + races[0].id));
   assert.doesNotMatch(html, /replay/);
 });
+
+test("active bibs precede newer spectator races and preserve the direct race links", () => {
+  const races = [false, true, true, false].map((canResume, i) => ({
+    id: String(i).repeat(32), phase: "live", mode: "strategie",
+    entrants: 2, start: [5000, 1000, 3000, 2000][i], canResume,
+  }));
+  const cards = competitionCards(races, new Map()).match(/<a class="hm-card"[^]*?<\/a>/g);
+  assert.deepEqual(cards.map(card => card.match(/#competition\/(\w+)/)[1]),
+    [2, 1, 0, 3].map(i => races[i].id));
+  for (const [i, card] of cards.entries()) {
+    assert.equal(card.includes("Reprendre ma course"), i < 2);
+    assert.equal(card.includes("Suivre en direct"), i >= 2);
+  }
+});
