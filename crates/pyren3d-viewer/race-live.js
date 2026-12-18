@@ -1,3 +1,4 @@
+import { installRaceMap } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -303,6 +304,9 @@ export function createLive(opts, r) {
   let other, previousIncident;
   const pane = (key) => {
     root.dataset.screen = key;
+    if (mobile && !phone && opts.loadViewer) {
+      document.getElementById("viewport").toggleAttribute("data-sheet", key !== "map" && window.innerWidth <= 970);
+    }
     root
       .querySelectorAll("[data-pane]")
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === key)));
@@ -339,7 +343,10 @@ export function createLive(opts, r) {
   }
   narrow.addEventListener("change", placeJournal, { signal });
   placeJournal();
-  pane("run");
+  if (mobile && !phone && opts.loadViewer) {
+    installRaceMap(q(".tv-stage"), signal);
+  }
+  pane(mobile && !phone && !done ? "map" : "run");
   wireAlerts(root, r, notify, signal, phone);
   root.addEventListener(
     "input",

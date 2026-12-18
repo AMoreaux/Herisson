@@ -50,6 +50,8 @@ mod app_destination;
 mod app_lighting;
 #[path = "app_map.rs"]
 mod app_map;
+#[path = "app_mobile.rs"]
+mod app_mobile;
 #[path = "app_multiplayer.rs"]
 mod app_multiplayer;
 #[path = "app_navigation.rs"]
@@ -145,6 +147,7 @@ struct LabelView {
 
 struct App {
     nav: app_navigation::Navigation,
+    mobile: Option<app_mobile::MobileMap>,
     race: Option<app_race::Broadcast>,
     canvas: HtmlCanvasElement,
     render_ratio: f64,
@@ -355,6 +358,9 @@ async fn boot() -> Result<(), String> {
     }
     let app = App {
         nav: Default::default(),
+        mobile: canvas
+            .has_attribute("data-mobile-map")
+            .then(Default::default),
         race: None,
         waterways: Default::default(),
         fauna: app_fauna::Fauna::new(&layout.projection),
@@ -1104,6 +1110,10 @@ impl App {
                 );
             }
             self.blend_view(dt);
+            if self.mobile.is_some() && self.nav.overview() {
+                let [x, _, z] = self.trail.feet;
+                self.camera = self.mobile_camera(x as f32, z as f32);
+            }
         }
         self.descend_to_runner(dt);
         if self.mode == CameraMode::Ground {
@@ -1278,6 +1288,11 @@ impl App {
 
     fn resize_if_needed(&mut self) {
         let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
+        let native = if self.mobile.is_some() {
+            native.min(if self.relief.level == 0 { 1. } else { 1.5 })
+        } else {
+            native
+        };
         self.render_ratio = self.relief.quality.render_ratio(native, self.relief.level);
         let width =
             ((f64::from(self.canvas.client_width()) * self.render_ratio).round() as u32).max(1);

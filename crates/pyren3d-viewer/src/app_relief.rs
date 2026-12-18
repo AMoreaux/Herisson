@@ -127,9 +127,14 @@ impl App {
             };
             self.set_relief_level(level);
         }
-        if self.relief.quality == Quality::Auto
+        let mobile = self.mobile.is_some();
+        if (mobile || self.relief.quality == Quality::Auto)
             && self.relief.level > 0
-            && self.relief.governor.push(frame_ms)
+            && if mobile {
+                self.relief.governor.push_with_budget(frame_ms, 1000. / 30.)
+            } else {
+                self.relief.governor.push(frame_ms)
+            }
         {
             self.set_relief_level(step_down(self.relief.level));
         }

@@ -1,0 +1,80 @@
+/* Scope touch controls to devices detected at startup, including landscape. */
+body[data-mobile] {
+  --safe: max(8px, env(safe-area-inset-bottom));
+  --top: max(10px, env(safe-area-inset-top));
+  -webkit-tap-highlight-color: transparent;
+}
+body[data-mobile] :is(button, input, select) { touch-action: manipulation; }
+body[data-mobile] #course { grid-template-rows: 58px minmax(0, 1fr); }
+body[data-mobile] #course .rc-head { display:flex; justify-content:space-between; padding: 6px 12px; }
+body[data-mobile] #course .rc-head :is(nav,.rc-brand,[data-feedback]) { display:none; }
+body[data-mobile] #course .rc-head button { min-height:44px; padding: 8px 14px; }
+body[data-mobile] #course .rc-space { grid-template-columns: minmax(0,1fr); }
+body[data-mobile] #course:not([data-preview]) .rc-preview,
+body[data-mobile] #course[data-preview] .rc-space > aside { display:none; }
+body[data-mobile] #course .rc-footer { padding-bottom:var(--safe); }
+body[data-mobile] #course .rc-actions button { min-height:44px; }
+body[data-mobile] #course .rc-form { overflow-x:hidden; overscroll-behavior:contain; }
+body[data-mobile] #course :is(input[type=search],select) { font-size:16px; }
+body[data-mobile].rh-live :is(#mode-switch,#rh-scenery,#rh-keys,#rh-fork,#rh-view-toggle,#rh-ridge,#rh-pilot,#rh-replay,[data-h=help],#summit-search) { display:none !important; }
+body[data-mobile] #race-hud { --edge:10px; --bottom:calc(28px + var(--safe)); }
+body[data-mobile] #race-hud #rh-views { top:calc(var(--top) + 60px); right:10px; }
+body[data-mobile] #race-hud #rh-center { width:46px; height:46px; }
+body[data-mobile] #race-hud .rh-route { top:var(--top); left:10px; display:flex; }
+body[data-mobile] #race-hud .rh-weather { top:var(--top); right:10px; display:flex; }
+body[data-mobile] #race-hud #rh-route-label,
+body[data-mobile] #race-hud #rh-hour,
+body[data-mobile] #race-hud .rh-modes svg { display:none; }
+body[data-mobile] #race-hud .rh-clock { top:var(--top); left:10px; transform:none; }
+body[data-mobile] #race-hud[data-view=race] .rh-route { top:calc(var(--top) + 60px); }
+body[data-mobile] #race-hud[data-view=race] .rh-weather { top:calc(var(--top) + 60px); right:66px; }
+body[data-mobile] #race-hud[data-view=race] .rh-clock { left:50%; transform:translateX(-50%); }
+body[data-mobile] #race-hud[data-view=discovery] .rh-weather { top:calc(var(--top) + 60px); right:66px; }
+body[data-mobile] #race-hud[data-view=discovery] .rh-route { right:10px; justify-content:space-between; }
+body[data-mobile] #race-hud[data-view=discovery] #rh-stop-walk:not([hidden]) { bottom:calc(var(--bottom) + 116px); width:calc(100vw - 20px); }
+body[data-mobile] #race-hud[data-view=race] .rh-modes,
+body[data-mobile] #race-hud[data-view=discovery] :is(.rh-clock,#rh-mobile-toggle,#rh-plan) { display:none; }
+body[data-mobile] #race-hud #rh-mobile {
+  position:fixed; z-index:8; left:10px; right:10px; bottom:var(--bottom);
+  margin:auto; max-width:480px; max-height:54dvh; overflow:auto;
+  border-radius:18px; background:#0e1b28f5; border:1px solid #ffffff30;
+  display:flex; flex-direction:column; padding:6px; gap:4px;
+  overscroll-behavior:contain; box-shadow:0 6px 24px #0004;
+}
+body[data-mobile] #race-hud #rh-mobile :is(.rh-stats,.rh-controls,.rh-tools,.rh-effort) {
+  position:static; width:100%; min-width:0; max-width:none; transform:none; max-height:none;
+  padding:0; margin:0; flex:none; border:none; background:none; box-shadow:none;
+}
+body[data-mobile] #race-hud #rh-mobile .rh-tools { display:flex; flex-direction:row; align-items:stretch; gap:4px; }
+body[data-mobile] #race-hud #rh-mobile .rh-tools button { flex:auto; min-width:0; min-height:44px; padding:6px; font-size:13px; }
+body[data-mobile] #race-hud #rh-mobile #rh-mobile-toggle { background:#ff8a4b; color:#14212c; font-weight:750; }
+body[data-mobile] #race-hud #rh-mobile .rh-effort { padding:6px; }
+body[data-mobile] #race-hud #rh-mobile #rh-quick { width:100%; overflow:auto; justify-content:flex-start; }
+body[data-mobile] #race-hud #rh-mobile #rh-slots { flex-wrap:nowrap; }
+body[data-mobile] #race-hud:not([data-expanded]) #rh-mobile :is(.rh-controls,#rh-journal,#rh-gauges),
+body[data-mobile] #race-hud[data-view=discovery] #rh-mobile .rh-controls { display:none; }
+body[data-mobile] #race-hud #rh-mobile #rh-stats { width:100%; min-height:40px; margin:0; }
+body[data-mobile] #race-hud #rh-mobile #rh-stats-info { position:static; width:100%; }
+body[data-mobile] #race-hud #rh-mobile #rh-gauges { grid-template-columns:1fr 1fr; gap:10px; padding:8px; }
+body[data-mobile] #race-hud #rh-mobile #rh-journal { position:static; width:100%; }
+body[data-mobile] #race-hud :is(#rh-pack,#rh-options,#rh-runner,#rh-explain,#rh-conditions,#rh-route-info) {
+  position:fixed; inset:auto 10px calc(var(--bottom) + 60px); max-height:62dvh; width:auto; overflow:auto; z-index:12;
+}
+body[data-mobile] #race-hud #navigation-runner { pointer-events:none; }
+body[data-mobile] #race-hud #rh-mobile .rh-tools { position:sticky; bottom:0; background:#0e1b28; }
+body[data-mobile] #race-hud #rh-mobile :is(#rh-stats,.rh-tools) svg { flex:none; }
+body[data-mobile] #race-hud #rh-mobile #rh-stats #rh-covered { display:inline; }
+body[data-mobile] #race-hud #rh-mobile #rh-stats-info[hidden] { display:none; }
+body[data-mobile] #race-hud #rh-mobile .rh-stats { display:flex; flex-direction:column; align-items:stretch; }
+body[data-mobile] #race-hud #rh-mobile .rh-tools { flex-shrink:0; }
+body[data-mobile] .mobile-centre { display:none; }
+body[data-mobile].race-tv .tv-stage { touch-action:none; }
+body[data-mobile].race-tv #home .tv-stage .mobile-centre { display:flex; position:absolute; top:70px; right:12px; min-height:44px; color:white; background:#112338; padding:10px 14px; border-radius:18px; }
+body[data-mobile].race-tv .tv-stage :is(.hm-zoom,.race-chart) { display:none; }
+body[data-mobile].race-tv .tv-stage .hm-relief { pointer-events:none; }
+body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
+@media(max-width:970px) {
+  body[data-mobile].race-tv > #viewport { top:68px; width:100%; height:calc(100% - 137px - env(safe-area-inset-bottom)); }
+  body[data-mobile].race-tv .is-live.aneto .tv-stage { display:block; }
+  body[data-mobile].race-tv .is-live.aneto .tv-rail { z-index:3; align-self:end; max-height:48dvh; border-radius:20px 20px 0 0; background:#101f30f7; }
+}

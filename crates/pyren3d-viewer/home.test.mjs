@@ -32,26 +32,23 @@ test("home separates discovery, route selection and daily weather", () => {
     assert.doesNotMatch(html, /Voir la carte et le profil|Partager le parcours|Tous les itinéraires|#preparer/);
   }
   assert.deepEqual(destination("#course", false), { page: "viewer", id: undefined });
-  assert.equal(destination("#course", true).page, "courses");
+  assert.equal(destination("#course", true).page, "viewer");
   assert.equal(destination("#vallee", false).page, "viewer");
-  assert.equal(destination("#vallee", true).page, "vallee");
+  assert.equal(destination("#vallee", true).page, "viewer");
   assert.equal(destination("#explorer", false).page, "viewer");
 });
 
-test("mobile never needs the desktop viewer, including shared and legacy links", () => {
+test("mobile opens 3D only for exploration and course links", () => {
   for (const hash of [
     "",
-    "#course",
-    "#course/paderna",
-    "#explorer",
     "#cam=xyz",
     "#joueurs",
     "#athlete",
   ]) {
     assert.notEqual(destination(hash, true).page, "viewer");
   }
-  assert.deepEqual(destination("#course/paderna", true), { page: "weather", id: "paderna" });
-  assert.equal(destination("#explorer", true).page, "explorer");
+  assert.deepEqual(destination("#course/paderna", true), { page: "viewer", id: "paderna" });
+  assert.equal(destination("#explorer", true).page, "viewer");
 });
 
 test("preserves viewer entry points and authentication returns on desktop", () => {
@@ -80,7 +77,7 @@ test("every shared loop opens its own preparation on desktop and mobile", () => 
   for (const route of routes) {
     const link = new URL(shareURL(new URL("https://example.org/#accueil"), route));
     for (const mobile of [false, true]) {
-      assert.deepEqual(destination(link.hash, mobile), { page: mobile ? "weather" : "viewer", id: route.id });
+      assert.deepEqual(destination(link.hash, mobile), { page: "viewer", id: route.id });
     }
   }
 });

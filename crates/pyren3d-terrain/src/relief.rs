@@ -228,6 +228,11 @@ impl FrameGovernor {
     /// Feed one frame. `true` once a window of frames averaged above
     /// [`SLOW_FRAME_MS`]: lower the step now. The window then restarts.
     pub fn push(&mut self, frame_ms: f64) -> bool {
+        self.push_with_budget(frame_ms, SLOW_FRAME_MS)
+    }
+
+    /// Use the same sampling window for devices with a different frame budget.
+    pub fn push_with_budget(&mut self, frame_ms: f64, budget_ms: f64) -> bool {
         if !frame_ms.is_finite() || frame_ms <= 0.0 || frame_ms > IGNORED_FRAME_MS {
             return false;
         }
@@ -237,7 +242,7 @@ impl FrameGovernor {
         if self.elapsed_ms < WINDOW_MS || self.frames < MIN_FRAMES {
             return false;
         }
-        let slow = self.sum_ms / f64::from(self.frames) > SLOW_FRAME_MS;
+        let slow = self.sum_ms / f64::from(self.frames) > budget_ms;
         self.reset();
         slow
     }
@@ -396,6 +401,8 @@ mod tests {
 
     #[test]
     fn a_slow_gpu_steps_down_but_a_fast_one_stays() {
+        let mut mobile = FrameGovernor::new();
+        assert!((0..180).any(|_| mobile.push_with_budget(38., 1000. / 30.)));
         let mut governor = FrameGovernor::new();
         let mut fired = false;
         for _ in 0..80 {

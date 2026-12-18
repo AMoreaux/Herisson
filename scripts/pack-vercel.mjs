@@ -27,6 +27,7 @@ for (const file of [
   "route-times.js",
   "route-times_bg.wasm",
   "startup.js",
+  "mobile.js",
   "access.js",
   "auth.js",
   "project.js",

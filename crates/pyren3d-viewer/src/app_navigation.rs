@@ -135,6 +135,9 @@ impl App {
             length += len;
             profile.push([length, climb, seconds]);
         }
+        if self.mobile.is_some() {
+            self.touch_map(&serde_json::json!({"reset":true}));
+        }
         self.nav.profile = profile;
         self.nav.name = name;
         self.nav.paused = false;
@@ -145,6 +148,13 @@ impl App {
 
     pub(super) fn nav_reset(&mut self) {
         self.nav = Navigation::default();
+        if self.mobile.is_some() && self.trail.sub.keyboard() {
+            self.mobile = Some(Default::default());
+            self.nav_select("map");
+            self.nav.transition = None;
+            self.nav.destination = None;
+            return;
+        }
         self.nav.view = if self.trail.sub == SubMode::FreeRun {
             View::Orbit
         } else {
@@ -185,6 +195,10 @@ impl App {
                 return;
             }
             kind = self.nav.back.unwrap_or("orbit");
+        }
+        if kind == "center" && self.mobile.is_some() {
+            self.touch_map(&serde_json::json!({"reset":true}));
+            return;
         }
         if kind == "center" {
             kind = if self.nav.overview() { "map" } else { "orbit" };
