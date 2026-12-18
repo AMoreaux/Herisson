@@ -111,14 +111,21 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
         : [-4300, 4300, -3500, 3500];
     cx = (l + r) / 2;
     cy = (b + t) / 2;
-    // The home preview overlays its profile on the map. Keep the loop above it.
-    const inset = preview ? chart.clientHeight + 26 : 0;
-    const padding = preview && canvas.clientHeight < 400 ? 72 : 120;
+    // In a live race the profile is centred on the map area to the right
+    // of the gauges. Leave room above and below for the cameras and bib.
+    const readings = preview && root.querySelector(".tv-stage > .tv-readings");
+    const left = readings ? 2 * chart.offsetLeft + chart.clientWidth - canvas.clientWidth : 0;
+    const top = readings ? 120 : 0;
+    const bottom = preview ? chart.clientHeight + (readings ? 108 : 26) : 0;
+    const padding = readings || (preview && canvas.clientHeight < 400) ? 72 : 120;
     s = Math.min(
-      (canvas.clientWidth - (preview ? 110 : 180)) / Math.max(900, r - l),
-      Math.max(1, canvas.clientHeight - padding - inset) / Math.max(900, t - b),
+      (canvas.clientWidth - left - (preview ? 110 : 180)) / Math.max(900, r - l),
+      Math.max(1, canvas.clientHeight - padding - top - bottom) / Math.max(900, t - b),
     );
-    if (inset && s > 0) cy -= inset / (2 * s);
+    if (s > 0) {
+      cx -= left / (2 * s);
+      cy += (top - bottom) / (2 * s);
+    }
     draw();
   }
   function zoom(f, x = 0, y = 0) {

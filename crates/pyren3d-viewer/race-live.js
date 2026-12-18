@@ -50,7 +50,11 @@ function duel(r, bib, clock) {
 }
 function controls(lighting) {
   return `<div data-incident aria-live="polite"></div>
- <section class="tv-stats" data-vitals></section>
+ <section class="tv-stats" data-vitals>
+ <div data-progress></div>
+ <div class="tv-readings"></div>
+ <div data-conditions></div>
+ </section>
  <div data-drive>
  <div class="tv-effort"><button data-adjust="-5" aria-label="Réduire l’effort">−</button>
  <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
@@ -112,10 +116,11 @@ function vitals(q, r, clock, course) {
   const capacity = waterCapacity(r.me.plan);
   q("[data-drive]").hidden = !active;
   const diff = r.rows[0].m - s.m;
-  q("[data-vitals]").innerHTML =
+  q("[data-progress]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
- <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
- ${runnerGauges(s)}
+ <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
+  q(".tv-readings").innerHTML = runnerGauges(s);
+  q("[data-conditions]").innerHTML = `
  ${s.standing || s.aid ? `<div class="tv-conditions">${s.standing ? "À l’arrêt" : "Après le ravito"}</div>` : ""}
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${liveWeather(s.raceEvents, s.time)}
@@ -337,13 +342,18 @@ export function createLive(opts, r) {
     },
   });
   let showSectorJournal = done && !!r.me?.state?.comparison;
-  function placeJournal() {
+  const readings = q(".tv-readings");
+  function placePanels() {
     (narrow.matches ? q(".tv-rail") : q(".tv-stage")).append(log);
+    if (readings) {
+      if (narrow.matches) q("[data-conditions]").before(readings);
+      else q(".tv-stage").append(readings);
+    }
     journal.resize(narrow.matches ? "full" : done ? "mini" : "compact");
     if (!narrow.matches && root.dataset.screen === "journal") pane("run");
   }
-  narrow.addEventListener("change", placeJournal, { signal });
-  placeJournal();
+  narrow.addEventListener("change", placePanels, { signal });
+  placePanels();
   pane("run");
   wireAlerts(root, r, notify, signal, phone);
   root.addEventListener(
