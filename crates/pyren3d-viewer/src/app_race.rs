@@ -25,6 +25,8 @@ pub(super) struct Broadcast {
     pub drone: bool,
     #[serde(default)]
     pub overview: bool,
+    #[serde(default)]
+    pub eyes: bool,
     #[serde(rename = "cameraHeading")]
     camera_heading: Option<f32>,
     pub ceremony: bool,
@@ -70,7 +72,7 @@ impl App {
         let h = self.canvas.client_height() as f32;
         let mut visible: Vec<(f32, f32)> = Vec::new();
         let mut style = String::new();
-        for r in &scene.riders {
+        for r in scene.riders.iter().skip(usize::from(scene.eyes)) {
             let head = Vec3::new(r.x, self.ground_at(r.x, r.z) + 1.98, r.z);
             if !scene.overview && self.camera.position.distance(head) > 95. {
                 continue;
@@ -101,6 +103,49 @@ impl App {
         }
         labels.set_attribute("style", &style).ok();
     }
+    // Use the same oblique tracking shot for broadcasts and local runners.
+    pub(super) fn drone_camera(&self, target: Vec3, heading: f32) -> Camera {
+        let (yaw, pitch, zoom) = self
+            .mobile
+            .as_ref()
+            .map_or((0., 0., 1.), |v| v.drone_orbit());
+        let (s, c) = pitch.to_radians().sin_cos();
+        let range = (36. * c + 22. * s) * zoom;
+        let lift = (22. * c - 36. * s) * zoom;
+        let shift = if self.mobile.is_some() && self.canvas.has_attribute("data-sheet") {
+            -11.
+        } else {
+            0.
+        };
+        self.follow_camera(target, heading + 34. + yaw, range, lift, shift, 51.)
+    }
+
+    fn follow_camera(
+        &self,
+        target: Vec3,
+        heading: f32,
+        range: f32,
+        lift: f32,
+        pitch: f32,
+        fov_y_deg: f32,
+    ) -> Camera {
+        let direction = crate::project::camera_forward(heading, 0.);
+        let mut eye = target - direction * range + Vec3::Y * lift;
+        // Keep the eye above intervening rock on a steep descent.
+        for i in 1..=8 {
+            let t = i as f32 / 8.;
+            let pt = target.lerp(eye, t);
+            let above = self.ground_at(pt.x, pt.z) + 0.65;
+            eye.y = eye.y.max(target.y + (above - target.y) / t);
+        }
+        Camera {
+            position: eye,
+            heading_deg: heading,
+            pitch_deg: ((target.y - eye.y) / range).atan().to_degrees() + pitch,
+            fov_y_deg,
+        }
+    }
+
     pub(super) fn broadcast_frame(&mut self, dt: f32, frame_ms: f64) -> bool {
         let Some(raw) = self.canvas.get_attribute("data-aneto") else {
             if self.race.take().is_some() {
@@ -131,51 +176,12 @@ impl App {
         };
         let previous = self.camera;
         let target = Vec3::new(focus.x, self.ground_at(focus.x, focus.z) + 1.15, focus.z);
-        let heading = scene.camera_heading.unwrap_or(focus.heading)
-            + if scene.ceremony {
-                180.
-            } else if scene.drone {
-                34.
-            } else {
-                0.
-            };
-        let direction = crate::project::camera_forward(heading, 0.);
-        let range = if scene.ceremony {
-            4.5
-        } else if scene.drone {
-            36.
-        } else {
-            5.4
-        };
-        let lift = if scene.ceremony {
-            0.6
-        } else if scene.drone {
-            22.
-        } else {
-            1.65
-        };
-        let mut eye = target - direction * range + Vec3::Y * lift;
-        // Keep the eye above intervening rock on a steep descent.
-        for i in 1..=8 {
-            let t = i as f32 / 8.;
-            let pt = target.lerp(eye, t);
-            let above = self.ground_at(pt.x, pt.z) + 0.65;
-            eye.y = eye.y.max(target.y + (above - target.y) / t);
-        }
-        self.camera = Camera {
-            position: eye,
-            heading_deg: heading,
-            pitch_deg: ((target.y - eye.y) / range).atan().to_degrees()
-                + if scene.ceremony {
-                    -6.
-                } else if scene.drone {
-                    0.
-                } else {
-                    -1.
-                },
-            fov_y_deg: if scene.drone { 51. } else { 56. },
-        };
-        if scene.overview && self.mobile.is_some() {
+        let heading = scene.camera_heading.unwrap_or(focus.heading);
+        if let Some(view) = self
+            .mobile
+            .as_mut()
+            .filter(|_| scene.overview || scene.eyes || scene.drone)
+        {
             if self
                 .race
                 .as_ref()
@@ -183,11 +189,32 @@ impl App {
                 .map(|r| r.bib)
                 != Some(focus.bib)
             {
-                self.mobile = Some(Default::default());
+                *view = Default::default();
+            } else if self
+                .race
+                .as_ref()
+                .is_some_and(|r| r.eyes != scene.eyes || r.drone != scene.drone)
+            {
+                view.recenter();
             }
-            self.camera = self.mobile_camera(focus.x, focus.z);
-            eye = self.camera.position;
         }
+        self.camera = if self.mobile.is_some() && scene.eyes {
+            let position = Vec3::new(
+                focus.x,
+                self.ground_at(focus.x, focus.z) + super::EYE_HEIGHT_M,
+                focus.z,
+            );
+            self.mobile_eyes(position, heading)
+        } else if self.mobile.is_some() && scene.overview {
+            self.mobile_camera(focus.x, focus.z)
+        } else if scene.ceremony {
+            self.follow_camera(target, heading + 180., 4.5, 0.6, -6., 56.)
+        } else if scene.drone {
+            self.drone_camera(target, heading)
+        } else {
+            self.follow_camera(target, heading, 5.4, 1.65, -1., 56.)
+        };
+        let eye = self.camera.position;
         self.race = Some(scene);
         let ground = self.ground_at(eye.x, eye.z);
         let (vp, inv) = self.camera.matrices(self.gpu_aspect(), ground);
@@ -210,7 +237,11 @@ impl App {
                 .filter(|_| crate::ortho::illustrated()),
             self.trail_state.areas.as_deref(),
             [target.x as f64, target.z as f64],
-            heading as f64,
+            if scene.overview {
+                heading
+            } else {
+                self.camera.heading_deg
+            } as f64,
             false,
             0.,
         );

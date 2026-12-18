@@ -18,9 +18,6 @@ use web_sys::{Element, Event, HtmlElement, HtmlInputElement, HtmlSelectElement, 
 /// A request from the page, handled by the next frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DiscoverAction {
-    /// Opens the panel, from this start when given (a place id or name,
-    /// or `position`).
-    Open(Option<String>),
     Close,
     SetStart(String),
     /// US-33: « Réinitialiser » (every filter and the sort back to default).
@@ -45,7 +42,6 @@ pub enum DiscoverAction {
     /// Click on a row.
     Select(usize),
     Voir(usize),
-    Realiste(usize),
     /// « Créer mon profil » (no profile: Tobler estimate).
     Profil,
     /// `pyren3dDecouvrirSet` / `pyren3dDecouvrirOpen` (JSON text).
@@ -151,7 +147,6 @@ pub fn wire(document: &web_sys::Document) {
                 (Some("close"), _) => Some(DiscoverAction::Close),
                 (Some("reset"), _) => Some(DiscoverAction::Reset),
                 (Some("voir"), Some(i)) => Some(DiscoverAction::Voir(i)),
-                (Some("realiste"), Some(i)) => Some(DiscoverAction::Realiste(i)),
                 (Some("profil"), _) => Some(DiscoverAction::Profil),
                 _ => None,
             };

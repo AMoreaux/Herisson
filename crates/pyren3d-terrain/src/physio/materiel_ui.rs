@@ -558,7 +558,7 @@ mod tests {
             in_sac: false,
         };
         let html = alert_markup(absent, 9_660);
-        assert!(html.contains("Reprendre la main"));
+        assert!(!html.contains("Reprendre la main"));
         assert!(html.contains("Terminer la sortie"));
         assert!(!html.contains("alert-continue"));
         let html = alert_markup(
@@ -572,7 +572,8 @@ mod tests {
             },
             9_660,
         );
-        assert!(html.contains("Chausser (2 min)") && html.contains("alert-continue"));
+        assert!(html.contains("Chausser (2 min)") && html.contains("Terminer la sortie"));
+        assert!(!html.contains("alert-continue") && !html.contains("alert-hand"));
         // Every gesture is a button: pills and Sac rows carry no shortcut.
         let g = gear(&[Item::Crampons, Item::Piolet]);
         for h in [

@@ -35,6 +35,18 @@ export function canonicalHash(hash) {
   return hash.replace(/^#preparer\//, "#course/");
 }
 
+// Shared links are valid on entry. Once a session has started, even browser
+// history must go through the menu before opening another type of outing.
+export function sessionTarget(previous, target, run, liveCompetition) {
+  if (["en-cours", "pause"].includes(run.phase) || run.bilanOpen || run.guardOpen)
+    return "#explorer";
+  const world = /^#(vallee|explorer|joueurs)(\/|$)/.test(previous);
+  if ((world || liveCompetition) && /^#(course|competition)(\/|$)/.test(canonicalHash(target)))
+    return "#accueil";
+  if (liveCompetition && /^#(vallee|explorer)(\/|$)/.test(target)) return "#accueil";
+  return target;
+}
+
 export function destination(hash, mobile, search = "") {
   const [page, id, trace] = canonicalHash(hash).slice(1).split("/");
   if (page === "competition" && id === "nouveau") return { page, trace };
@@ -110,8 +122,8 @@ export function hero({ route: r, day, weather, pending }) {
         </div>
       </div>
       <div class="hm-actions">
-        <a class="hm-primary" href="#vallee">${icon("compass")}Rejoindre La vallée</a>
-        <a class="hm-prepare" href="#course">${icon("route")}Préparer une sortie</a>
+        <a class="hm-primary" href="#vallee">${icon("compass")}Explorer la vallée</a>
+        <a class="hm-prepare" href="#course">${icon("route")}Préparer une course</a>
       </div>
     </div>
     <div class="hm-foot">
@@ -252,7 +264,6 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       const entering = mobile && hash === "#explorer" && !document.body.hasAttribute("data-trail-live");
       if ((await loadViewer()) === false) return;
       if ((hash === "#vallee" || entering) && current === revision) {
-        window.pyren3dWelcome?.(false);
         // WASM starts loading the terrain asynchronously. Leave normal viewer
         // navigation (especially a race launch via #explorer) untouched.
         const join = () => {
@@ -270,7 +281,6 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
         const online = document.getElementById("mp-toggle");
         const open = () => {
           if (current !== revision || online.hidden) return;
-          window.pyren3dWelcome?.(false);
           if (online.getAttribute("aria-expanded") !== "true") online.click();
           observer.disconnect();
         };
@@ -486,7 +496,13 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
   function checkDay() {
     if (displayedDay && !document.hidden && displayedDay !== localDay()) refresh();
   }
-  window.addEventListener("hashchange", refresh);
+  // Run before the planner and the competition page process the new hash.
+  window.addEventListener("hashchange", (event) => {
+    const target = sessionTarget(new URL(event.oldURL).hash, location.hash,
+      read(window.pyren3dSortieInfo), document.body.classList.contains("race-tv"));
+    if (target !== location.hash) history.replaceState(null, "", target);
+    refresh();
+  }, true);
   document.addEventListener("visibilitychange", checkDay);
   window.addEventListener("pageshow", checkDay);
   setInterval(checkDay, 60000);

@@ -151,6 +151,7 @@ struct App {
     race: Option<app_race::Broadcast>,
     canvas: HtmlCanvasElement,
     render_ratio: f64,
+    mobile_frames: crate::graphics::MobileFrames,
     gpu: Gpu,
     layout: QuadtreeLayout,
     camera: Camera,
@@ -366,6 +367,7 @@ async fn boot() -> Result<(), String> {
         fauna: app_fauna::Fauna::new(&layout.projection),
         canvas,
         render_ratio: 1.,
+        mobile_frames: Default::default(),
         gpu,
         layout,
         camera: home,
@@ -483,6 +485,12 @@ fn occlusion_matters(tier: Tier, distance: f32) -> bool {
     }
 }
 
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window, js_name = pyren3dMobileFrameDue)]
+    fn mobile_frame_due(timestamp: f64) -> bool;
+}
+
 fn start_loop(app: App) {
     let state = Rc::new(RefCell::new(app));
     app_discover::wire_course(&state);
@@ -558,9 +566,7 @@ fn listen(state: &Rc<RefCell<App>>) {
                 }
             }
         }
-        // US-32: Y and X outside the Trail Réaliste: « Disponible en Trail
-        // Réaliste ».
-        if matches!(code.as_str(), "KeyY" | "KeyX") {
+        if code == "KeyX" {
             let in_text = overlay::keyboard_in_text_field(&event);
             let (ctrl, meta, alt) = (event.ctrl_key(), event.meta_key(), event.alt_key());
             let realistic = {
@@ -634,9 +640,10 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
-        // US-28: O opens or closes the Sac, in every mode (Trail too); the
-        // « Commandes » overlay gives way.
         if code == "KeyO" {
+            if crate::trail_mode::in_discovery() {
+                return;
+            }
             let in_text = overlay::keyboard_in_text_field(&event);
             let (ctrl, meta, alt) = (event.ctrl_key(), event.meta_key(), event.alt_key());
             if pyren3d_terrain::physio::sac::key_toggles_sac(
@@ -673,7 +680,7 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
-        // In the Trail: B, Space, J, K, ←, →, Home, I, + and −, and the
+        // In the Trail: Space, J, K, ←, →, Home, I, + and −, and the
         // keys neutralised there.
         let trail_sub = {
             let app = keys.borrow();
@@ -692,7 +699,7 @@ fn listen(state: &Rc<RefCell<App>>) {
             match trail_key(&code, sub) {
                 Some(TrailKey::Move) => {
                     event.prevent_default();
-                    // Even a tap between two frames takes back control.
+                    // Even a tap between two frames cancels a Discovery GPS target.
                     let mut app = keys.borrow_mut();
                     if !matches!(code.as_str(), "ShiftLeft" | "ShiftRight") {
                         app.trail.free.target = None;
@@ -1041,10 +1048,16 @@ fn listen(state: &Rc<RefCell<App>>) {
 
 impl App {
     fn frame(&mut self, time_ms: f64) {
+        if self.mobile.is_some() && !mobile_frame_due(time_ms) {
+            return;
+        }
         let frame_ms = time_ms - self.last_time;
         let dt = (frame_ms / 1000.0).clamp(0.0, 0.1) as f32;
         self.last_time = time_ms;
         self.relief_frame_start(frame_ms);
+        if self.mobile.is_some() {
+            self.mobile_frames.observe(frame_ms, self.relief.level == 0);
+        }
         self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
         self.resize_if_needed();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
@@ -1068,7 +1081,7 @@ impl App {
         self.sortie_actions();
         self.sac_actions();
         if let Some(id) = overlay::take_fly().filter(|_| !self.trail_realiste_active()) {
-            if !self.sortie_guard(app_sortie::Deferred::Fly(id)) {
+            if !self.sortie_guard() {
                 self.start_summit_flight(id);
             }
         }
@@ -1289,7 +1302,7 @@ impl App {
     fn resize_if_needed(&mut self) {
         let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
         let native = if self.mobile.is_some() {
-            native.min(if self.relief.level == 0 { 1. } else { 1.5 })
+            self.mobile_frames.ratio(native)
         } else {
             native
         };

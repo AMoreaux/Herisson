@@ -6,14 +6,11 @@ import assert from "node:assert/strict";
 
 import {
   canEditWeather,
-  tourPosition,
-  TOUR_KEY,
   collisions,
   intersects,
   modeKeys,
   cardLeft,
   DRAWER_KEY,
-  WELCOME_KEY,
   WATCHED,
 } from "./ux.js";
 
@@ -52,7 +49,6 @@ test("collisions list visible overlapping pairs, sorted, minus allowed ones", ()
     dock: r(400, 590, 640, 196),
     credits: r(1068, 869, 360, 21),
     // Hidden: never counted.
-    welcomeCard: r(1100, 300, 300, 300, false),
   };
   assert.deepEqual(collisions(rects), [["drawer", "raceTools"]]);
   assert.deepEqual(collisions(rects, [["drawer", "raceTools"]]), []);
@@ -70,7 +66,6 @@ test("the shared camera switch pairs Carte and Trail with their keyboard shortcu
 
 test("storage keys and watched elements are the documented ones", () => {
   assert.equal(DRAWER_KEY, "pyrenees3d.reglages.ouvert");
-  assert.equal(WELCOME_KEY, "pyrenees3d.bienvenue.vue");
   for (const k of [
     "drawer",
     "drawerToggle",
@@ -83,7 +78,6 @@ test("storage keys and watched elements are the documented ones", () => {
     "weatherPill",
     "searchBox",
     "decouvrirPanel",
-    "welcomeCard",
     "profilPill",
   ]) {
     assert.ok(WATCHED[k], k);
@@ -92,7 +86,6 @@ test("storage keys and watched elements are the documented ones", () => {
 
 test("the course controls and the replay dock are measured separately", () => {
   assert.equal(WATCHED.raceTools, "#race-hud .rh-tools");
-  assert.equal(WATCHED.courseButton, "#course-open");
   assert.equal(WATCHED.dock, "#trail-dock");
 });
 
@@ -101,33 +94,4 @@ test("a card stays 8 px from the left edge and the drawer", () => {
   assert.equal(cardLeft(1000, 300, 1140), 832);
   assert.equal(cardLeft(-20, 300, 1140), 8);
   assert.equal(cardLeft(500, 300, 200), 8);
-});
-
-test("the guide tries four sides and leaves room around the HUD", () => {
-  assert.equal(TOUR_KEY, "pyrenees3d.tour.vue");
-  const a = r(480, 340, 90, 30);
-  const obstacles = [a];
-  for (const side of ["top", "left", "bottom", "right"]) {
-    const pos = tourPosition(a, obstacles, 260, 140, 1280, 800);
-    assert.equal(pos.side, side);
-    const bubble = r(pos.x, pos.y, 260, 140);
-    assert.ok(obstacles.every(o => !intersects(bubble, o)));
-    const block = {
-      top: r(480, 390, 40, 40),
-      left: r(590, 344, 40, 30),
-      bottom: r(480, 200, 40, 40),
-      right: r(340, 360, 40, 40),
-    };
-    obstacles.push(block[side]);
-  }
-  assert.equal(tourPosition(a, obstacles, 260, 140, 1280, 800).side, undefined);
-});
-
-test("a missing tour anchor centers the bubble clear of visible obstacles", () => {
-  const box = r(510, 330, 260, 140);
-  const position = () => tourPosition(null, [box], 260, 140, 1280, 800);
-  const { x, y } = position();
-  assert.ok(!intersects(box, r(x, y, 260, 140)));
-  box.visible = false;
-  assert.deepEqual(position(), { x: 510, y: 330 });
 });

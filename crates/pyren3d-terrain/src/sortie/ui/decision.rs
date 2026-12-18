@@ -140,10 +140,10 @@ pub(super) fn describe(kind: AlertKind, run: Option<&Sortie>) -> Decision {
                     stop(gestures_for(missing, g.equip).iter().map(|g| g.duration_s()).sum())
                 });
                 decision("Terrain", "Équiper le matériel ?", cause, cost,
-                    "Le matériel requis permet de franchir ce passage. Si tu refuses, tu reprends la main.")
+                    "Équipe-toi pour continuer sur le tracé ou termine la sortie ici.")
             } else {
                 decision("Terrain", "Passage bloqué", cause, "La progression automatique s’arrête ici",
-                    "Le matériel requis manque dans ton sac. Choisis un autre passage en manuel ou termine la sortie.")
+                    "Le matériel requis manque dans ton sac. Termine la sortie pour revoir ton équipement depuis l’accueil.")
             }
         }
         GroundFreezes { in_sac: true } => decision(

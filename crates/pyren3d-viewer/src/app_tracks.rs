@@ -264,7 +264,7 @@ impl App {
                 TrackAction::HideAll => true,
                 _ => false,
             });
-        if hides_followed && self.sortie_guard(super::app_sortie::Deferred::Track(action.clone())) {
+        if hides_followed && self.sortie_guard() {
             return;
         }
         let state = &mut self.track_state;

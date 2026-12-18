@@ -34,29 +34,14 @@ sunset, keep threshold 1 min / 100 m, `beforeunload` beyond 1 min moving,
 
 | State | Entry | What runs | Exit |
 | --- | --- | --- | --- |
-| Prête | entering the Réaliste (B, dock, « Partir en Réaliste ») | timers at 0, nothing recorded | first step, Space, Y |
-| En cours · manuel | start, resume, take-back | ×1 to ×50, model at 1 Hz | Space, Y, X, auto-pause |
-| En cours · autoplay ×m | Y with a route or a track | m × real time, same 1 s steps | Space, direction key (×1 by hand), X, alert, arrival |
-| En pause | Space, auto-pause, alert | clock and physiology frozen (US-26 rule) | Space (mode before), X |
-| Terminée | full arrival or confirmed end | frozen | bilan screen, then Découverte or deferred navigation |
+| Prête | configured itinerary | timers at 0 | automatic start |
+| En cours | launch or resume | route progression and physiology at 1 Hz | Space, X, alert, arrival |
+| En pause | Space, auto-pause, alert | clock and physiology frozen | resume, decision, X |
+| Terminée | arrival or confirmed end | frozen | report, then main menu |
 
-- Entering then leaving the Réaliste without moving gives no bilan and does
-  not touch the last one. Pill « Prêt · bougez, Espace ou Y (autoplay) pour
-  partir » (6 s); « Dernière sortie interrompue » instead at the next entry
-  after a hidden-tab interruption.
-- Space pauses / resumes in both modes; a direction key during a pause does
-  not resume (pill « En pause · Espace pour reprendre »).
-- Auto-pauses (US-22 rules): hidden tab (no resume; the provisional bilan is
-  written as « Interrompue »); help « Commandes » or search
-  (resume 0,5 s after they close); the Sac (O) pauses either solo mode beyond ×1
-  only. T, P and Découvrir do not pause.
-- Guard (D32-10): during a run, G, R, B, the dock's ×, another dock segment
-  or mode-pill segment, choosing a search result and hiding the followed
-  track open « Sortie en cours — 1:32:40. Quitter termine la sortie. » with
-  « Continuer la sortie » (focus, Entrée, Échap) and « Terminer et voir le
-  bilan » (X). X opens the same dialog; X twice ends. The requested action
-  runs once the bilan is closed. `beforeunload` asks the browser to confirm
-  beyond 1 min moving.
+Camera changes preserve the run. Movement keys have no effect on the route.
+X or a request to return home prompts the player to continue or end the run.
+Closing a historical report leaves the current session unchanged.
 
 **Grandeurs.** Total time = simulated seconds from start to end, game pauses
 excluded, stops (rest, refills, layer changes) included. Moving time =
@@ -77,12 +62,9 @@ fallback, arrival…) are stamped with the step. Events are split into
 *simulation* events (identical at ×1 and ×50) and *game* events (how it was
 played: start, pause / resume, decisions, multiplier changes, fallbacks).
 
-Manual and automatic solo runs share the same clock. In manual mode,
-select ×1 to ×50 beside the timer, including during a pause. Starting
-manually or taking over starts at ×1. This choice is independent of the
-saved autoplay speed. J / K still change effort. Manual movement is split
-at each simulated second, with terrain checks at most 0.1 s apart.
-The model samples only distance actually covered in that second.
+Solo runners follow the configured route. The player can set the clock
+from ×1 to ×50 beside the timer, including during a pause. The viewer
+reserves manual simulation steps for its internal test drive.
 Private competitions use server time and have no speed selector.
 
 US-35 (PO 35.1 A): by
@@ -112,31 +94,12 @@ changes how many steps a frame plays — `one_sample_per_second_and_x1_equals_x5
 checks identical samples, aggregates, simulation events and alerts with a
 fallback at ×50.
 
-## Autoplay (Y)
+## Following a configured itinerary
 
-- Route: US-37 destination clicked on the terrain first, then the US-27
-  route of « Partir en Réaliste », else the active track of the Traces
-  panel (the open card, else the Rejeu's track), in its recording
-  direction. Nothing: pill « Cliquez sur le terrain pour une destination, ou
-  choisissez un itinéraire (Découvrir) ou une trace (T) »; since the US-37
-  Découvrir no longer opens (D32-6). See [`destination.md`](destination.md).
-- Raccrochage: within 30 m the runner joins the nearest metre downstream;
-  beyond, « Itinéraire à 420 m · rejoignez-le », with « Placer au départ »
-  before the start. On resuming after manual input, prefer the part of
-  the route reachable over the distance just covered plus the snap radius.
-  This distinguishes the outgoing and returning legs of a loop.
-  No teleport during a run. The speed is always the US-25
-  engine's, never the track's timestamps.
-- A loop ends after the whole loop (the cursor runs along the profile, not
-  by proximity). At a full arrival the viewer opens the final report.
-  Closing it returns to Découverte at the finish. Closing an archived
-  report leaves the mode unchanged. An incomplete route still raises
-  its alert.
-- Multipliers ×1 … ×50, J down, K up (no wrap), clickable notches; ×10 the
-  first time, then the last one is remembered (`localStorage`
-  `pyren3d.sortie.multiplicateur`). By hand J / K stay the effort notches.
-  Any direction key during the autoplay takes the hand back at ×1 within the
-  frame.
+- The planner selects the route. The runner starts at its first point.
+- Loops finish when the runner reaches the last metre of the route.
+- The solo clock supports ×1 to ×50. Competition uses the live clock.
+
 - Scene: chase camera of the Rejeu; IK off from ×4 and clip cadence ×2 at
   most (US-22 rules). Scene time = start + simulated time in 5 min steps
   (« Heure simulée 11:02 » in the bar), clamped to 1 h before sunset
@@ -155,8 +118,7 @@ fallback at ×50.
 
 The « Décisions » controls switch between « Auto » and « Me demander ».
 In the latter mode, the runner also offers a packed waterproof layer once
-per wet spell. Enter activates the focused choice. Space resumes without
-the proposal, returning manual control when required gear is missing.
+per wet spell. Enter activates the focused choice. Space skips optional actions. Required equipment must be worn before continuing.
 Adjusting the target zone keeps the clock paused until a choice is made.
 Automatic actions give a 3 s pill, grouped from ×20. Alerts are never grouped.
 
@@ -193,7 +155,7 @@ la sortie complète n'est gardée que jusqu'au rechargement ».
 ×1 the emitter sends one last position with this mode, then no position at
 all. The account stays in Presence. Others
 see the runner frozen with « Nom · Autoplay » and « Trail · Autoplay » in
-the list P. Back to ×1, take-back or end: the next tick broadcasts again; a
+the list P. Back to ×1 or end: the next tick broadcasts again; a
 gap beyond 15 m re-syncs with the existing 150 ms fade. No HR, zone, energy
 or ghost data is ever sent. A newcomer during an accelerated solo run gets
 no position until ×1 (strict reading of « aucun paquet de position »).
@@ -203,15 +165,11 @@ no position until ×1 (strict reading of « aucun paquet de position »).
 | Action | Code | Context |
 | --- | --- | --- |
 | Pause / resume | Space | Trail · Réaliste |
-| Autoplay / take the hand back | KeyY (new) | Trail · Réaliste |
-| Take the hand back | KeyW/A/S/D, arrows | during the autoplay (×1 by hand) |
-| Multiplier −1 / +1 | KeyJ / KeyK | autoplay only (zone notches by hand) |
+| Intensity −1 / +1 | KeyJ / KeyK | Solo race HUD |
 | End the run | KeyX (new) | run in progress or paused: confirmation, X twice ends |
 | Close the bilan | Escape | bilan screen |
 
-Y and X are ignored in a text field and with Ctrl, Alt or Meta; elsewhere
-than Trail · Réaliste: pill « Disponible en Trail Réaliste ». The help
-« Commandes » has a « Trail · Réaliste » subsection.
+X is ignored in a text field and with Ctrl, Alt or Meta.
 
 ## Hooks (dev, headless tests; never broadcast)
 
@@ -221,7 +179,7 @@ than Trail · Réaliste: pill « Disponible en Trail Réaliste ». The help
   `realPlayedS`, `sceneUnixS`, `sunFrozen`, `weatherHeld`, `guardOpen`,
   `bilanOpen`, `exportReady`, `mpMode` (`trail-autoplay` beyond ×1),
   `routeChoice`, `activeTrack`, `lastFile`, `bilan`, `ghost`.
-- `pyren3dSortieSet({...})`: `autoplay`, `takeBack`, `multiplier`,
+- `pyren3dSortieSet({...})`: `autoplay`, `multiplier`,
   `advance` (N simulated seconds now; `space: true` resolves alerts by
   Space), `pause`, `end`, `confirm`, `guard` (`continue` / `end`),
   `openBilan`, `closeBilan`, `deleteBilan`, `gestion`, `hideTab`,
@@ -248,11 +206,9 @@ each metre the second would enter and stops at the last practicable one
 when gear is missing. Policy « Matériel » (Automatique): chausser / sortir
 le piolet there when the Sac holds them, bâtons out at the start, piolet
 stowed and crampons off after 150 m without need and nothing required in
-the next 300 m. Pause on alert: gear absent from the Sac (« Reprendre la
-main » / « Terminer la sortie »; Space gives the hand back at ×1 on the
-spot), « Me demander » with the gear in the Sac (the alert proposes the
-gesture), a freeze under the feet without crampons (« Le sol gèle ·
-chausser les crampons ? »). Events: `geste`, `blocage`, `gel`. Bilan
+the next 300 m. Players can equip required items or finish the run.
+If the pack lacks a required item, the only option is to finish the run.
+Events: `geste`, `blocage`, `gel`. Bilan
 grandeur « Matériel (US-34) » (`StoredBilan::materiel`, absent in bilans
 stored before). Details in [`materiel.md`](materiel.md).
 

@@ -274,7 +274,7 @@ pub fn panel_click(action: &str, button: &Element) -> bool {
         "acct-profil" => {
             st(|s| s.menu_open = false);
             mark_dirty();
-            crate::profil::open(false);
+            crate::profil::open();
         }
         "acct-signout" => {
             st(|s| s.menu_open = false);

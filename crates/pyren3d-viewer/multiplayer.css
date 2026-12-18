@@ -510,7 +510,6 @@ body.rh-live:has(#mp-duo:not([hidden])) #trail-pill { top: 165px !important; }
   body.rh-live:has(#mp-duo:not([hidden])) #trail-pill { top: 197px !important; }
   body:has(#mp-panel:not([hidden])) #mp-duo:not([hidden]) { left: 390px; transform: none; }
 }
-body:has(#mp-panel:not([hidden])) #welcome-card { visibility: hidden; }
 body[data-mode="vol"] #trail-pill { top: 122px; max-width: min(460px, 42vw); }
 body[data-mode="vol"]:has(#mp-duo:not([hidden])) #trail-pill { top: 176px; }
 @media (max-width: 1200px) {

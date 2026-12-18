@@ -141,16 +141,12 @@ pub fn bar_markup(v: &BarView<'_>) -> String {
         ""
     };
     let jk_title = if v.auto {
-        "J / K : multiplicateur · Y : reprendre la main"
+        "J / K : multiplicateur"
     } else {
         "Vitesse de simulation · J / K pour ajuster l’effort"
     };
-    let toggle = crate::destination::ui::toggle_markup(
-        v.auto && v.phase != "prete",
-        &multiplier_text(v.multipliers.get(v.mult_index).copied().unwrap_or(1.0)),
-    );
     format!(
-        r#"<div class="so-bar" role="group" aria-label="Sortie" data-phase="{phase}" data-auto="{auto}"><div class="so-row">{toggle}<span class="so-badge so-sr" id="so-badge">{badge}</span><span class="so-timer"><span class="so-k">Total</span><span class="so-v" id="so-total">{total}</span></span><span class="so-timer"><span class="so-k">En mouvement</span><span class="so-v" id="so-moving">{moving}</span></span><button type="button" class="so-btn" data-so="pause" id="so-pause" title="Pause · Espace">{pause}</button><span class="so-time" id="so-time"><span class="so-k">TEMPS</span>{jk}<span class="so-notches" role="group" aria-label="Multiplicateur" title="{jk_title}">{notches}</span></span><button type="button" class="so-btn so-end" data-so="end" title="Terminer · X">Terminer</button></div><div class="so-row so-row2">{route}{progress}<span class="so-scene" id="so-scene">{scene}</span><div class="so-gestion" role="group" aria-label="Gestion en autoplay">Décisions<button type="button" data-so="gestion" data-v="auto" aria-pressed="{ga}" title="Le coureur gère son sac et s’arrête en cas d’alerte">Auto</button><button type="button" data-so="gestion" data-v="demander" aria-pressed="{gd}" title="Valider chaque action du coureur">Me demander</button></div></div>{DEST_SLOT}</div>"#,
+        r#"<div class="so-bar" role="group" aria-label="Sortie" data-phase="{phase}" data-auto="{auto}"><div class="so-row"><span class="so-badge" id="so-badge">{badge}</span><span class="so-timer"><span class="so-k">Total</span><span class="so-v" id="so-total">{total}</span></span><span class="so-timer"><span class="so-k">En mouvement</span><span class="so-v" id="so-moving">{moving}</span></span><button type="button" class="so-btn" data-so="pause" id="so-pause" title="Pause · Espace">{pause}</button><span class="so-time" id="so-time"><span class="so-k">TEMPS</span>{jk}<span class="so-notches" role="group" aria-label="Multiplicateur" title="{jk_title}">{notches}</span></span><button type="button" class="so-btn so-end" data-so="end" title="Terminer · X">Terminer</button></div><div class="so-row so-row2">{route}{progress}<span class="so-scene" id="so-scene">{scene}</span><div class="so-gestion" role="group" aria-label="Gestion en autoplay">Décisions<button type="button" data-so="gestion" data-v="auto" aria-pressed="{ga}" title="Le coureur gère son sac et s’arrête en cas d’alerte">Auto</button><button type="button" data-so="gestion" data-v="demander" aria-pressed="{gd}" title="Valider chaque action du coureur">Me demander</button></div></div>{DEST_SLOT}</div>"#,
         phase = v.phase,
         auto = v.auto,
         badge = badge(v),
@@ -194,7 +190,7 @@ pub fn alert_markup(kind: AlertKind, at_s: u32) -> String {
 pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sortie>) -> String {
     use crate::physio::realiste_ui::zone_label;
     use AlertKind::*;
-    let blocked = matches!(kind, GearMissing { in_sac: false, .. });
+    let blocked = matches!(kind, GearMissing { in_sac: false, .. } | OffDem);
     let decision::Decision {
         category,
         title,
@@ -242,24 +238,19 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
         }
     }
     let primary=alert_action(kind).map(|label|format!(r#"<button type="button" class="so-btn so-primary" data-so="alert-apply">{}</button>"#,esc(label))).unwrap_or_default();
-    let options = if blocked {
-        r#"<button type="button" class="so-btn so-primary" data-so="alert-hand">Reprendre la main</button><button type="button" class="so-btn" data-so="end">Terminer la sortie</button>"#.to_string()
-    } else {
-        let skip = if matches!(kind, GearMissing { .. }) {
-            "Passer en manuel"
-        } else if primary.is_empty() {
-            "Reprendre la course"
-        } else {
-            "Passer cette fois"
-        };
-        let hand = if matches!(kind, GearMissing { .. }) {
-            ""
-        } else {
-            r#"<button type="button" class="so-btn so-hand" data-so="alert-hand">Reprendre la main</button>"#
-        };
+    let options = if matches!(kind, GearMissing { .. } | OffDem) {
         let main = if primary.is_empty() { "so-primary" } else { "" };
         format!(
-            r#"{primary}<button type="button" class="so-btn {main}" data-so="alert-continue">{skip}</button>{hand}"#
+            r#"{primary}<button type="button" class="so-btn {main}" data-so="end">Terminer la sortie</button>"#
+        )
+    } else {
+        let (skip, main) = if primary.is_empty() {
+            ("Reprendre la course", "so-primary")
+        } else {
+            ("Passer cette fois", "")
+        };
+        format!(
+            r#"{primary}<button type="button" class="so-btn {main}" data-so="alert-continue">{skip}</button>"#
         )
     };
     format!(
@@ -1160,6 +1151,7 @@ mod tests {
         assert!(
             html.contains("AUTOPLAY ×20") && html.contains("1:32:40") && html.contains("is-unsure")
         );
+        assert!(!html.contains("data-so=\"manuel\""));
         assert!(html.contains("Heure simulée 13:42"));
         assert!(html.contains("J / K : multiplicateur"));
         let manual = BarView {

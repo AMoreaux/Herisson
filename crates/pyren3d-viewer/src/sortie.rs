@@ -24,7 +24,7 @@ pub enum SortieAction {
     Bar(String, String),
     /// The guard: continue (`false`) or end and show the bilan (`true`).
     Guard(bool),
-    /// The pause on alert: `apply`, `continue`, `hand`.
+    /// The pause on alert: `apply` or `continue`.
     Alert(String),
     ShowBilan,
     CloseBilan,
@@ -459,7 +459,6 @@ pub fn wire(document: &web_sys::Document) {
                 "guard-end" => SortieAction::Guard(true),
                 "alert-apply" => SortieAction::Alert("apply".into()),
                 "alert-continue" => SortieAction::Alert("continue".into()),
-                "alert-hand" => SortieAction::Alert("hand".into()),
                 "show-bilan" => SortieAction::ShowBilan,
                 "close-bilan" => SortieAction::CloseBilan,
                 "delete-bilan" => SortieAction::DeleteBilan,

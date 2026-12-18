@@ -8,6 +8,7 @@ pub(super) enum View {
     #[default]
     Orbit,
     Chase,
+    Drone,
     Free,
     Map,
 }
@@ -20,6 +21,8 @@ pub(super) struct Navigation {
     pub destination: Option<Camera>,
     transition: Option<(Camera, f32)>,
     pub paused: bool,
+    /// Local to this outing. Camera changes and new targets keep the rate.
+    pub speed_index: usize,
     pub route: Vec<[f64; 2]>,
     pub name: String,
     pub revision: u64,
@@ -49,44 +52,6 @@ impl Navigation {
 }
 
 impl App {
-    pub(super) fn nav_passable(&self, line: &[[f64; 2]], trail: bool) -> bool {
-        use pyren3d_terrain::trail_mode::spec::MAX_SLOPE_DEG;
-        let point = |[x, y]: [f64; 2]| glam::Vec2::new(x as f32, y as f32);
-        line.windows(2).all(|pair| {
-            let (a, b) = (point(pair[0]), point(pair[1]));
-            let len = a.distance(b);
-            if len < 0.001 {
-                return true;
-            }
-            if !trail && self.waterways.crosses(a, b) {
-                return false;
-            }
-            let n = (len / 5.).ceil() as usize;
-            let mut last = None;
-            for k in 0..=n {
-                let q = a.lerp(b, k as f32 / n as f32);
-                let (x, y) = (q.x as f64, q.y as f64);
-                if !self.bounds.contains(x, y)
-                    || self.trail_state.areas.as_ref().is_some_and(|areas| {
-                        areas.in_water(x, y) && !(trail && self.trail_state.channels.in_water(x, y))
-                    })
-                {
-                    return false;
-                }
-                let Some(z) = self.sampler()(x, y) else {
-                    return false;
-                };
-                if last.is_some_and(|h: f32| {
-                    ((z - h).abs() * n as f32 / len).atan().to_degrees() > MAX_SLOPE_DEG as f32
-                }) {
-                    return false;
-                }
-                last = Some(z);
-            }
-            true
-        })
-    }
-
     /// Test the projected body before the terrain. A double click on the
     /// runner must not issue two tiny GPS trips or cancel the current one.
     pub(super) fn nav_hit_runner(&self, x: f32, y: f32) -> bool {
@@ -172,6 +137,7 @@ impl App {
         match self.nav.view {
             View::Orbit => "orbit",
             View::Chase => "chase",
+            View::Drone => "drone",
             View::Map => "map",
             View::Free => "free",
         }
@@ -205,6 +171,7 @@ impl App {
         }
         let next = match kind {
             "map" => View::Map,
+            "drone" if self.mobile.is_some() => View::Drone,
             "free" => View::Free,
             "orbit" => View::Orbit,
             "chase" | "eyes" => View::Chase,
@@ -218,13 +185,17 @@ impl App {
         self.flight = None;
         self.map = MapState::new();
         self.nav.view = next;
-        self.nav.following = next == View::Map;
+        self.nav.following = matches!(next, View::Map | View::Drone);
         self.nav.destination = None;
         self.discover.descent = None;
-        self.nav.transition = (!app_map::reduced_motion()).then_some((self.camera, 0.));
+        self.nav.transition =
+            (self.mobile.is_none() && !app_map::reduced_motion()).then_some((self.camera, 0.));
         self.trail.eye_pitch = (kind == "eyes").then_some(0.);
+        if let Some(view) = &mut self.mobile {
+            view.recenter();
+        }
         let camera = &mut self.trail.camera;
-        if next == View::Chase {
+        if matches!(next, View::Chase | View::Drone) {
             camera.heading = self.trail.heading;
             camera.yaw_offset = 0.;
         } else if next == View::Orbit && prev == View::Chase {
@@ -284,9 +255,7 @@ impl App {
                 CameraMode::Flight if !self.nav.overview() => self.nav_select("map"),
                 _ => {}
             }
-        } else if target == self.mode
-            || !self.sortie_guard(super::app_sortie::Deferred::Mode(target))
-        {
+        } else if target == self.mode || !self.sortie_guard() {
             self.switch_mode(target);
         }
     }

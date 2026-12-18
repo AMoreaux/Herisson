@@ -1367,9 +1367,6 @@ fn preview_card_toggle_line_slider_and_rail_markup() {
         ..v
     });
     assert!(refused.contains("Lac : passage impossible") && !refused.contains("Aller ici"));
-    let t = toggle_markup(true, "×20");
-    assert!(t.contains("AUTOPLAY ×20") && t.contains("Manuel"));
-    assert!(toggle_markup(false, "×20").contains(">Autoplay<"));
     assert_eq!(
         line_text(None, "", "", false),
         "Destination : aucune · cliquez sur le terrain"

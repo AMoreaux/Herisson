@@ -169,7 +169,7 @@ pub enum AlertKind {
     TrackHidden,
     /// US-34: the next metre asks for gear that is not on. `in_sac`: every
     /// missing item is in the Sac (« Me demander »: the alert proposes the
-    /// gesture); else « Reprendre la main » or « Terminer la sortie ».
+    /// gesture). Otherwise the route is impassable.
     /// `at_m`: distance travelled at the last practicable metre.
     GearMissing {
         missing: Missing,
@@ -919,19 +919,20 @@ impl Sortie {
         if self.phase != Phase::Paused {
             return;
         }
-        let mut hand = false;
+        // A route has no manual detour. Keep the decision open on Space,
+        // and reject a stale "equip" command if the item is absent.
+        if self.auto
+            && matches!(self.pending.as_ref().map(|a| &a.kind),
+            Some(AlertKind::GearMissing { in_sac, .. }) if !apply || !in_sac)
+        {
+            return;
+        }
         if let Some(alert) = self.pending.take() {
             if apply {
                 self.rt.paused = false;
                 self.apply(alert.kind);
             }
             self.push(EventKind::Decision { applied: apply });
-            // US-34: the autoplay cannot go on past missing gear: Space
-            // (or « Reprendre la main ») gives the hand back at ×1 here.
-            hand = !apply && matches!(alert.kind, AlertKind::GearMissing { .. });
-        }
-        if hand && self.auto {
-            self.set_auto(false, 1.);
         }
         self.phase = Phase::Running;
         self.rt.paused = false;

@@ -267,7 +267,7 @@ test("an open refuge, its destination preview and the player list do not dismiss
   const lookup = (id) => ({ hidden: !visible.has(id) });
   assert.equal(raceMenuBlocked(true, lookup), false);
   assert.equal(raceMenuBlocked(false, lookup), true);
-  for (const id of ["sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog", "tour"]) {
+  for (const id of ["sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog"]) {
     visible.add(id);
     assert.equal(raceMenuBlocked(true, lookup), true, id);
     visible.delete(id);
@@ -297,7 +297,9 @@ test("Trail only surfaces urgent reserves and clears them after recovery", () =>
 test("GPS keeps distance and ascent while paused and hides after arrival", () => {
   const trip = { walkRemaining: 1500, walkProfile: [48.3, 184] };
   assert.equal(gpsSummary(trip), "1,5 km · D+ 48 m · ≈ 3 min 4 s");
-  assert.equal(gpsSummary({ ...trip, walkPaused: true }), "1,5 km · D+ 48 m · En pause");
+  assert.equal(gpsSummary({ ...trip, speed: 3 }), "1,5 km · D+ 48 m · ≈ 19 s");
+  assert.equal(gpsSummary({ ...trip, speed: 5 }), "1,5 km · D+ 48 m · ≈ 4 s");
+  assert.equal(gpsSummary({ ...trip, speed: 3, walkPaused: true }), "1,5 km · D+ 48 m · En pause");
   assert.equal(gpsSummary({ walkRemaining: 15, walkProfile: [0, 7.6] }), "15 m · D+ 0 m · ≈ 8 s");
   assert.equal(gpsSummary({ walkRemaining: null }), "");
 });

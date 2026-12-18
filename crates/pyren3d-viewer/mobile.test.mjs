@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gestures, transform } from "./mobile.js";
+import { gestures, transform, mobileClock } from "./mobile.js";
+
+test("broadcast and renderer share steady 30 Hz deadlines across jitter and suspend", () => {
+  for (const hz of [30, 60, 75, 90, 120, 144]) {
+    const due = mobileClock();
+    let count = 0;
+    for (let i = 0; i < hz * 10; i++) {
+      const t = i * 1000 / hz + (i % 3) * .4;
+      const frame = due(t);
+      assert.equal(due(t), frame);
+      if (frame) count++;
+    }
+    assert.equal(count, 300);
+    assert.ok(due(80000));
+    assert.ok(!due(80005));
+  }
+});
 
 test("two fingers pinch, rotate across north and tilt around their centre", () => {
   const result = transform({x:0,y:0},{x:60,y:0},{x:30,y:-40},{x:30,y:80});
@@ -43,4 +59,43 @@ test("only a single stationary touch can issue a destination", () => {
     {dx:35,dy:0},
     {scale:2,rotation:0,dy:0},
   ]);
+});
+
+test("live camera switches keep the same bib moving without reloading the world", async t => {
+  const { broadcast } = await import("./broadcast.js");
+  let nextFrame, loads = 0;
+  const canvas = { dataset: {}, hasAttribute: () => false, removeAttribute() {} };
+  const globals = {
+    document: { getElementById: () => canvas, body: { classList: { toggle() {}, remove() {} } } },
+    matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+    requestAnimationFrame(fn) { nextFrame = fn; return 1; },
+    cancelAnimationFrame() {},
+  };
+  for (const [k,v] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, k);
+    t.after(() => prior ? Object.defineProperty(globalThis, k, prior) : delete globalThis[k]);
+    globalThis[k] = v;
+  }
+  const scene = broadcast({
+    mobile: true, loadViewer: async () => { loads++; },
+    root: { querySelectorAll: () => [], querySelector: () => ({}) },
+    route: { m: 100, points: [[0,0,0],[100,0,0]] }, d: [0,100], board: { events() {} },
+  });
+  const row = { status: "running", time: 12, speed: 7.2 };
+  scene.update({ phase: "live", start: 0, now: 12000, me: { plan: { flasks: 2 } },
+    rows: [{ ...row, bib: 1, m: 33 }, { ...row, bib: 2, m: 24, me: true }] });
+  let x = 0, now = performance.now();
+  for (const view of [null, "drone", "eyes", "drone", "map"]) {
+    if (view) scene.setMobileCamera(view);
+    nextFrame(now += 250);
+    const frame = JSON.parse(canvas.dataset.aneto);
+    assert.equal(frame.eyes, view === "eyes");
+    assert.equal(frame.drone, view === "drone");
+    assert.equal(frame.overview, !view || view === "map");
+    assert.deepEqual(frame.riders.map(p => p.bib), [2,1]);
+    assert.ok(frame.riders[0].x > x);
+    x = frame.riders[0].x;
+  }
+  assert.equal(loads, 1);
+  scene.destroy();
 });

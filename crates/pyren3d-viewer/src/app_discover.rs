@@ -153,7 +153,6 @@ pub(super) struct DiscoverState {
     live_eta: Option<pyren3d_terrain::destination::eta::EtaRun>,
     via: Vec<usize>,
     back: bool,
-    pub(super) pending_start: Option<String>,
     /// The extract of cols, car parks and lakes (empty when unavailable).
     places: Option<Vec<Place>>,
     places_failed: bool,
@@ -219,7 +218,6 @@ impl DiscoverState {
             live_eta: None,
             via: Vec::new(),
             back: false,
-            pending_start: None,
             places: None,
             places_failed: false,
             net: None,
@@ -379,14 +377,6 @@ impl App {
             d.info_dirty = true;
         }
         match action {
-            DiscoverAction::Open(start) => {
-                if let Some(window) = web_sys::window() {
-                    let encoded = js_sys::encode_uri_component(&start.unwrap_or_default());
-                    let _ = window
-                        .location()
-                        .set_hash(&format!("course/from/{encoded}"));
-                }
-            }
             DiscoverAction::Close => self.discover_set_open(false),
             DiscoverAction::SetStart(s) => self.discover_set_start(&s),
             DiscoverAction::Reset => {
@@ -481,8 +471,7 @@ impl App {
                 d.dirty = true;
             }
             DiscoverAction::Voir(rank) => self.discover_voir(rank),
-            DiscoverAction::Realiste(rank) => self.discover_realiste(rank),
-            DiscoverAction::Profil => crate::profil::open(false),
+            DiscoverAction::Profil => crate::profil::open(),
             DiscoverAction::Debug(json) => self.discover_debug(&json),
         }
     }
@@ -1305,41 +1294,6 @@ impl App {
         self.fly_to_point(Vec3::new(x as f32, h, y as f32));
     }
 
-    /// Ranks change when a first profile replaces the Tobler estimates.
-    /// Keep the ordered, oriented legs across both dialogs.
-    fn discover_realiste(&mut self, rank: usize) {
-        let Some(key) = self.discover_route(rank).map(route_key) else {
-            return;
-        };
-        if !self.sortie_guard(super::app_sortie::Deferred::Discover(key.clone())) {
-            self.discover_resume(key);
-        }
-    }
-
-    pub(super) fn discover_resume(&mut self, key: String) {
-        if crate::profil::active_profile().is_none() {
-            self.discover.pending_start = Some(key);
-            crate::profil::open(true);
-            return;
-        }
-        self.discover_ensure_routes();
-        let Some(index) = self
-            .discover
-            .routes
-            .iter()
-            .position(|r| route_key(r) == key)
-        else {
-            crate::trail_mode::show_pill(
-                "Itinéraire indisponible, choisissez un autre départ.",
-                4.0,
-                false,
-                now_ms() / 1000.0,
-            );
-            return;
-        };
-        self.start_selected_route(index, self.discover.routes[index].time.seconds);
-    }
-
     fn start_selected_route(&mut self, index: usize, duration: f64) {
         let Some(RouteStart {
             pose: (x, y, heading),
@@ -1522,9 +1476,6 @@ impl App {
         }
         if let Some(r) = v["voir"].as_u64() {
             self.discover_voir(r as usize);
-        }
-        if let Some(r) = v["realiste"].as_u64() {
-            self.discover_realiste(r as usize);
         }
         self.discover.info_dirty = true;
     }

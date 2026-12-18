@@ -29,12 +29,18 @@ impl App {
                     self.request_home();
                     return Ok(json!({}));
                 }
-                "vol" => TrailAction::Exit,
-                "libre" => TrailAction::SetSub(SubMode::FreeRun),
-                "realiste" => TrailAction::SetSub(SubMode::Realistic),
-                "rejeu" if !self.trail_tracks().is_empty() => TrailAction::SetSub(SubMode::Replay),
-                "snap" => TrailAction::Key(TrailKey::ToggleSnap),
-                "reset" => TrailAction::ResetStats,
+                "mult" if self.trail.sub == SubMode::FreeRun => {
+                    self.nav.speed_index = v["value"]
+                        .as_str()
+                        .and_then(|value| value.parse::<usize>().ok())
+                        .filter(|&i| i < Params::v1().sortie.multiplicateurs.len())
+                        .ok_or("Vitesse indisponible.")?;
+                    return Ok(json!({}));
+                }
+                "snap" if self.trail.sub == SubMode::FreeRun => {
+                    TrailAction::Key(TrailKey::ToggleSnap)
+                }
+                "reset" if self.trail.sub == SubMode::FreeRun => TrailAction::ResetStats,
                 "camera" => {
                     self.nav_select(v["value"].as_str().unwrap_or("orbit"));
                     return Ok(json!({}));
@@ -48,7 +54,9 @@ impl App {
                     return Ok(json!({}));
                 }
                 "last" => TrailAction::ShowBilan,
-                "pause" | "end" | "autoplay" | "manuel" | "gestion" | "mult" => {
+                "pause" | "end" | "autoplay" | "gestion" | "mult"
+                    if self.trail_realiste_active() =>
+                {
                     crate::sortie::push(crate::sortie::SortieAction::Bar(
                         name.into(),
                         v["value"].as_str().unwrap_or_default().into(),
@@ -60,10 +68,7 @@ impl App {
             crate::trail_mode::push(action);
             return Ok(json!({}));
         }
-        if cmd == "now"
-            && self.mode == CameraMode::Trail
-            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
-        {
+        if cmd == "now" && self.discovery_active() {
             let (time, distance, ascent) = self.discovery_metrics();
             let alt = self.trail.feet[1];
             let weather = self
@@ -72,7 +77,7 @@ impl App {
                 .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
             return Ok(json!({
                 "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
-                "alt":alt, "velocity":self.trail.speed,
+                "alt":alt, "velocity":self.trail.speed, "speed":self.nav.speed_index,
                 "camera":self.nav_camera(), "following":self.nav.following,
                 "walkRemaining":self.trail.walk.remaining(&self.trail.free),
                 "walkName":self.nav.name,"walkPaused":self.nav.paused,

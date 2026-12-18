@@ -91,7 +91,7 @@ impl App {
         let rate = if replay {
             self.trail.playback.multiplier()
         } else {
-            self.sortie_anim_multiplier()
+            self.trail_time_multiplier()
         };
         if speed > 0.1 && run.is_some_and(|r| r.equip().batons) {
             speed += if self.trail.physio.as_ref().is_some_and(|p| {

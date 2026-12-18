@@ -308,7 +308,7 @@ fn autoplay_with_crampons_and_piolet_reaches_the_top() {
 }
 
 #[test]
-fn autoplay_without_crampons_pauses_at_the_glacier_and_space_gives_the_hand() {
+fn missing_gear_keeps_the_route_paused_until_equipped_or_ended() {
     let mut s = Sortie::new(
         rt(&gear(&[Item::Batons])),
         Some(aneto()),
@@ -338,11 +338,14 @@ fn autoplay_without_crampons_pauses_at_the_glacier_and_space_gives_the_hand() {
     assert!(d < 1_000.0 && d > 990.0, "{d}");
     let b = s.gear_block.unwrap();
     assert_eq!(b.cause(), "crampons requis (glacier 14°)");
-    // Space: the hand back at ×1, on the spot, running.
+    let html = super::ui::alert_markup(a.kind, 20);
+    assert!(!html.contains("alert-hand") && !html.contains("alert-continue"));
+    assert!(html.contains("data-so=\"end\""));
     s.toggle_pause();
-    assert_eq!(s.phase, Phase::Running);
-    assert!(!s.auto);
-    assert!(s.events.iter().any(|e| e.kind == EventKind::TakeBack));
+    s.resume(true);
+    assert_eq!(s.phase, Phase::Paused);
+    assert!(s.auto && s.pending.is_some());
+    assert!(!s.events.iter().any(|e| e.kind == EventKind::TakeBack));
     assert!((s.samples.last().unwrap().d - d).abs() < 1e-9);
     // With the crampons in the Sac but « Me demander »: the alert proposes
     // the gesture; applying it puts them on.
@@ -360,6 +363,8 @@ fn autoplay_without_crampons_pauses_at_the_glacier_and_space_gives_the_hand() {
         AlertKind::GearMissing { in_sac: true, .. }
     ));
     assert_eq!(super::text::alert_action(a.kind), Some("Chausser (2 min)"));
+    s.toggle_pause();
+    assert!(s.auto && s.pending.is_some());
     s.resume(true);
     assert!(s.rt.gesturing() && s.auto);
 }

@@ -118,8 +118,6 @@ struct State {
     message: Option<String>,
     saving: bool,
     /// Opened by the Réaliste sub-mode: switch to it once saved.
-    for_realistic: bool,
-    saved_for_realistic: bool,
     altitude: Option<f64>,
     readout: serde_json::Value,
     trail_sub: String,
@@ -156,8 +154,6 @@ impl Default for State {
             migration: false,
             message: None,
             saving: false,
-            for_realistic: false,
-            saved_for_realistic: false,
             altitude: None,
             readout: serde_json::Value::Null,
             trail_sub: String::new(),
@@ -381,11 +377,6 @@ pub fn is_open() -> bool {
     st(|s| s.open)
 }
 
-/// True once after a save made from the Réaliste sub-mode.
-pub fn take_saved_for_realistic() -> bool {
-    st(|s| std::mem::take(&mut s.saved_for_realistic))
-}
-
 /// Once per frame: follows the account, reads its row, offers the
 /// migration. `altitude`: the ground under the runner or the camera.
 pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str) {
@@ -580,7 +571,7 @@ async fn load_server(uid: String, scope: u32) {
                 SignIn::OfferMigration => {
                     let local = st(|s| s.local.clone());
                     if let Some(local) = local {
-                        open_with(Draft::from_profile(&local), false, true);
+                        open_with(Draft::from_profile(&local), true);
                     }
                 }
                 SignIn::UseServer | SignIn::Nothing => {
@@ -604,14 +595,14 @@ async fn load_server(uid: String, scope: u32) {
 // The form
 
 /// Opens the form on the active profile (empty without one).
-pub fn open(for_realistic: bool) {
+pub fn open() {
     let draft = active_profile()
         .map(|p| Draft::from_profile(&p))
         .unwrap_or_default();
-    open_with(draft, for_realistic, false);
+    open_with(draft, false);
 }
 
-fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
+fn open_with(draft: Draft, migration: bool) {
     // US-28: the profile form and the Sac are exclusive.
     crate::sac::close();
     activity_panel(true, "", "", "");
@@ -646,7 +637,6 @@ fn open_with(draft: Draft, for_realistic: bool, migration: bool) {
         s.migration = migration;
         s.message = None;
         s.saving = false;
-        s.for_realistic = for_realistic;
     });
     paint();
     if inline() {
@@ -666,7 +656,6 @@ fn close() {
     activity_panel(true, "", "", "");
     let (prev, migration, uid) = st(|s| {
         s.open = false;
-        s.for_realistic = false;
         s.confirm_revoke = false;
         (
             s.prev_focus.take(),
@@ -1048,7 +1037,6 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                 s.local = Some(profile);
                 s.version += 1;
                 s.migration = false;
-                s.saved_for_realistic = s.for_realistic;
             });
             close();
             toast_ok("Profil coureur", "enregistré sur cet appareil", None);
@@ -1196,7 +1184,6 @@ fn save_fields(avatar: Avatar, automatic: bool) {
                             s.version += 1;
                             s.saving = false;
                             s.migration = false;
-                            s.saved_for_realistic = s.for_realistic;
                         });
                         close();
                         toast_ok(
@@ -1611,7 +1598,7 @@ pub fn wire(document: &web_sys::Document) {
             if is_open() {
                 close();
             } else {
-                open(false);
+                open();
             }
         });
     }
@@ -1880,7 +1867,7 @@ fn debug_set(options: JsValue) {
         .unwrap_or_default();
     let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
     if !is_open() {
-        open(false);
+        open();
     }
     if let Some(fields) = v.get("fields").and_then(|f| f.as_object()) {
         for (key, value) in fields {
@@ -2009,7 +1996,7 @@ fn expose_hooks(window: &web_sys::Window) {
         if inline() && is_open() {
             paint();
         } else {
-            open(false);
+            open();
         }
     });
     let _ = js_sys::Reflect::set(window, &"pyren3dProfilOpen".into(), open_hook.as_ref());

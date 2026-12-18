@@ -1,18 +1,18 @@
 # Mode Trail (US-22)
 
-Trail has two activities and a shared HUD. The selector stays in the upper
-left, with the timer in the middle and weather on the right.
+Choose an activity from the main menu on desktop or mobile. Switching
+between Carte and Trail only changes the camera.
 
-- **Découverte** (internal key `libre`, formerly Course libre) follows the
-  terrain without a profile or fatigue. The HUD shows movement, elevation
-  and distance. Nearby routes and race preparation are available here.
-- **Course** (internal key `realiste`, formerly Réaliste) uses the athlete
-  profile. Start on foot, press Space or prepare a route. Switching to
-  Découverte during a run asks for confirmation before ending it.
-- **Rejeu** remains a tool for playing a visible track from Traces or the
-  options menu. It does not take over when entering Trail normally.
+- **Découverte** (internal key `libre`) supports manual steering and GPS
+  destinations without a profile, fatigue or a pack. The runner wears a light
+  outfit. Saved race equipment stays in the inventory for the next race.
+- **Itinéraire** (internal key `realiste`) starts automatically after
+  preparation. The athlete follows the route while the player manages
+  effort, supplies, equipment and decisions.
+- **Compétition** follows the shared course and live clock.
+- **Rejeu** plays a recorded track separately from these sessions.
 
-Desktop only (decision 27): no touch, no mobile layout.
+Leave the current activity through the menu before choosing another one.
 
 ## Code map
 
@@ -43,15 +43,12 @@ Desktop only (decision 27): no touch, no mobile layout.
 - « Rejouer » ▶ on every row of the Traces panel and in the track card opens
   the Rejeu of that track, shows it if it was hidden and starts playing at
   the end of the transition, from the profile cursor if it was being hovered.
-- Trail restores Course when selected with a complete profile. Otherwise
-  it opens Découverte. Mapped lakes allow swimming.
+- Entering Trail without a configured route opens Découverte. Mapped lakes allow swimming.
 - Découverte starts at the current position or the point in the centre
-  of the view. A forbidden point (slope
-  over 50°, outside the data) moves to the nearest valid point within 50 m,
-  else to the nearest trail point.
+  of the view. Only missing terrain data requires a fallback start.
 - Entering Trail takes 1.2 s (0.4 s with `prefers-reduced-motion`). Subsequent
   camera changes take 0.55 s or are immediate with reduced motion.
-- B and O open the same pack for the current phase. Before departure
+- B and O open the pack in Course only. Before departure
   they open preparation, during a race they open the live inventory.
 
 ## Keys (`KeyboardEvent.code`)
@@ -62,7 +59,7 @@ Desktop only (decision 27): no touch, no mobile layout.
 | Select Carte / Trail | Digit1 / Digit2 | Découverte or Course |
 | Cycle runner cameras | KeyC | Découverte or Course |
 | Pause / resume GPS | Space | Découverte with an active destination |
-| Pack | KeyB / KeyO | Trail · Découverte or Course |
+| Pack | KeyB / KeyO | Trail · Course |
 | Play / pause | Space | Trail · Rejeu |
 | Multiplier −1 / +1 step | KeyJ / KeyK | Trail · Rejeu |
 | −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu |
@@ -72,12 +69,9 @@ Desktop only (decision 27): no touch, no mobile layout.
 | Run | KeyW/A/S/D (ZQSD in AZERTY), arrows, Shift | Trail · Découverte |
 | Snapping to trails | KeyI | Trail · Découverte |
 | Intensity −1 / +1 point | KeyJ / KeyK | Trail · Course (US-26) |
-| Boost (+10 points, breath permitting) | Shift held | Trail · Course |
 | Pause (physiological time frozen) | Space | Trail · Course |
 | Hide / show the gauges and the dock | KeyU | Trail · Course |
-| Autoplay / take the hand back (US-32) | KeyY | Trail · Course |
 | End the run: confirmation, X twice ends (US-32) | KeyX | Trail · Course |
-| Autoplay multiplier −1 / +1 (US-32) | KeyJ / KeyK | Trail · Course, autoplay only |
 | Camera distance | Equal / Minus, wheel | Trail |
 | Unchanged | KeyT, KeyL, KeyV, KeyN, Slash, Escape | Trail |
 | « Indisponible en mode Trail » (2 s) | KeyF, KeyH, KeyE, KeyQ, brackets | Trail |
@@ -110,18 +104,15 @@ Press **C** to toggle first person.
 
 Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
-## Limits (Course libre)
+## Terrain in Découverte
 
-- Steeper than 50° along the movement, up or down: the step is refused, the
-  runner stands and can turn; pill « Pente trop raide (58°) » or « Pente trop
-  raide (58°, descente) » with the accent border, speed 0,0 km/h and the
-  slope in orange in the dock.
-- In manual Trail, mapped lake polygons switch the runner to breaststroke
-  (0.85 m/s in Course libre, 1.25 with Shift). Islands and the far shore
+- Both manual steering and GPS can cross steep grades and ice without gear.
+- In Découverte, mapped lake polygons switch the runner to breaststroke
+  (0.85 m/s, 1.25 with Shift). Islands and the far shore
   return the runner to land. Trail snapping is suspended in water.
   Réaliste uses a cubic power law, no pole benefit, increased arm load
   and a low effort while treading. Streams mapped as lines remain passable.
-- Glaciers (`natural=glacier`): pace × 0.7, pill « Glacier · allure × 0,7 ».
+- Glaciers (`natural=glacier`) slow the runner to 70% of normal pace.
   The US-21 névés are visual only.
 - Edge of the data: « Limite de la carte ».
 - Trees and blocks: no collision (decision 16); they fade around the runner.
@@ -146,19 +137,23 @@ orange.
 In Découverte, left-clicking the terrain in either view sets or replaces the
 GPS destination. A* compares estimated travel times by direction, grade and
 technical difficulty. Access legs connect to the projected points on the
-nearest ways. Short local moves up to 40 m can go off trail. Off-trail legs
-cannot cross mapped streams. Trail crossings rely on the mapped network.
-If the goal is blocked, the viewer tries up to eight nearby trail points within
-100 m and signals the adjustment. If none works, the existing route stays
-active. The HUD estimates remaining distance, ascent and time. Steering or
-Escape cancels navigation. Shift accelerates.
+nearest ways. Short local moves up to 40 m can go off trail. If the network
+is missing or disconnected, the runner heads directly to the chosen point.
+Rivers, lakes and steep slopes are passable. The HUD estimates remaining distance, ascent and time. Steering or
+Escape cancels navigation. Shift makes the runner sprint.
+
+The speed selector starts at ×1 for each new exploration. It accelerates
+both manual movement and GPS navigation up to ×50. The timer shows simulated
+time, while the GPS estimates how long the trip will take at the selected
+rate. Camera controls stay in real time. Changing the view or choosing a new
+destination preserves the rate. The setting is independent of solo race
+preferences and unavailable in live competitions.
 
 In Course, terrain clicks never pin or change a destination, including
-before starting. Closing the end-of-run report returns to Découverte at
-the final position unless an explicit navigation action was pending.
+before starting. Closing the end-of-run report returns to the main menu.
 Reopening a saved report does not change modes.
 
-In Découverte and manual Course, **I** or the dock switch toggles trail
+In Découverte, **I** or the dock switch toggles trail
 guidance. It is enabled by default and remembered locally. Hiding Sentiers
 with **L** suspends it.
 
@@ -333,9 +328,9 @@ visible.
   `targetZone`, `askedZone`, `boost`, `paused`, `session`; never
   broadcast).
 - `window.pyren3dTrailSubmode()` → `"rejeu"`, `"libre"` or `"realiste"`;
-  with an argument, asks for that sub-mode (US-25).
+  this hook is read-only.
 - `window.pyren3dTrailSet({...})`: any of `enter: true`, `exit: true`,
-  `submode: "rejeu" | "libre" | "realiste"`, `track: id`, `multiplier: 8`, `play: bool`,
+  `track: id`, `multiplier: 8`, `play: bool`,
   `seek: 0..1`, `snap: bool`, `distance: m`, `lon` / `lat` (+ `heading`) to
   place the free runner, and `keys: ["KeyW", "ShiftLeft"], seconds: 5` to hold
   keys for a while (a headless test can make the runner run on a trail).
@@ -482,14 +477,10 @@ is in `app_trail.rs`.
   is sent. US-32: beyond ×1 the autoplay sends one packet of mode
   « autoplay » and then no position.
 
-**US-32** ([`sortie.md`](sortie.md)): the session became a run (Prête / En
-cours / En pause / Terminée) whose single 1 s step advances the model by
-hand (position every frame, model at 1 Hz) and in the autoplay (Y, ×1 to
-×50 along the US-27 route or the active track, chase camera, IK off from ×4,
-cadence ×2 at most). The 8 s bilan card is replaced by the bilan screen
-(kept until closed, « Dernière sortie » in the dock, one `localStorage`
-slot); « Comparer à cette trace » is offered from it (ghost tracks
-excluded). Leaving the Réaliste during a run asks first (guard).
+**US-32** ([`sortie.md`](sortie.md)). A configured route advances in
+one-second simulation steps at ×1 to ×50. A runner follows the route at
+all times. Confirming an early exit or crossing the finish opens the report.
+Closing it returns to the menu.
 
 Hooks (never broadcast): `pyren3dRealisteInfo()` → JSON `active`,
 `paused`, `hudHidden`, `physio` (readout plus `targetZone`, `askedZone`,
@@ -575,9 +566,8 @@ deterministic: the same source gives the same bytes. The native tests
 - **U (hide the HUD)** does not exist in the app; nothing to extend.
 - **G inside the Trail** goes to Carte (the four-mode cycle of decision 22),
   where R and × go back to the previous mode.
-- **Entry sub-mode.** A remembered « Course libre » is kept on entry even
-  with a visible track (persistence of the sub-mode); otherwise the entry
-  rule (Rejeu with a visible track) applies.
+- **Entry sub-mode.** A saved profile or a visible track cannot override
+  the activity chosen on the home screen.
 - **Track menu** is a native `<select>` (keyboard accessible) rather than a
   custom « ▾ » menu, and the card's « ▶ Rejouer » sits on its own row above
   « Cadrer la trace », « Masquer » and « Supprimer ».
@@ -588,11 +578,9 @@ deterministic: the same source gives the same bytes. The native tests
 
 ## US-37: destination by click and action panel
 
-In Trail · Réaliste a click (≤ 5 px) poses a provisional pin with its
-route and arrival time; « Aller ici » starts the guidance (a US-32
-autoplay). The dock's Zone block is the effort slider (Z1–Z5 + Relance), a
-rail of actions sits right of the dock. Rejeu and Course libre keep the
-US-22 clicks. See [`destination.md`](destination.md).
+Terrain clicks set a GPS destination in Découverte. During a solo race
+or a competition, the action bar controls effort, food, drinks and equipment
+while the runner follows the configured route.
 
 ## US-34: gear in the Réaliste
 
@@ -601,6 +589,6 @@ cell (cached) and applies the gear matrix (malus, 0,6 / 1,2 m/s caps,
 walking in crampons); a step into a point whose gear is missing is refused
 after the US-22 checks (the 50° rule stays first), with the persistent
 pill « Crampons requis · glacier 14° » and the HUD line « glacier · 31° ·
-crampons aux pieds · piolet au sac » (θ and speed in accent). Course libre
-arcade (glacier × 0,7, 50°, névés without effect) and Rejeu are unchanged.
+crampons aux pieds · piolet au sac » (θ and speed in accent). Découverte
+and Rejeu skip these equipment checks.
 See [`materiel.md`](materiel.md).

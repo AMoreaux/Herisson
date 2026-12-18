@@ -61,9 +61,103 @@ pub fn density(level: u8) -> Density {
     }
 }
 
+/// Only the 3D surface is scaled. Camera changes keep the same frame clock.
+#[derive(Default)]
+pub struct MobileFrames {
+    mean_ms: f64,
+    elapsed: f64,
+    samples: u32,
+    scale: usize,
+    stable: u8,
+}
+
+impl MobileFrames {
+    const RATIOS: [f64; 5] = [1.5, 1.25, 1., 0.875, 0.75];
+
+    pub fn observe(&mut self, ms: f64, low: bool) {
+        let best = if low { 2 } else { 0 };
+        self.scale = self.scale.max(best);
+        if !ms.is_finite() || ms <= 0. || ms > 500. {
+            self.samples = 0;
+            self.elapsed = 0.;
+            self.stable = 0;
+            return;
+        }
+        // Smooth display refresh quantisation (e.g. 2 or 3 vsyncs at 75 Hz).
+        self.mean_ms += (ms - self.mean_ms) * 0.12;
+        self.elapsed += ms;
+        self.samples += 1;
+        if self.elapsed < 2000. {
+            return;
+        }
+        let mean = self.elapsed / f64::from(self.samples);
+        self.samples = 0;
+        self.elapsed = 0.;
+        if mean > 37. {
+            self.scale = (self.scale + 1).min(Self::RATIOS.len() - 1);
+        }
+        // Require five healthy windows before trying the next resolution.
+        if mean < 34.5 && self.scale > best {
+            self.stable += 1;
+            if self.stable == 5 {
+                self.scale -= 1;
+                self.stable = 0;
+            }
+        } else {
+            self.stable = 0;
+        }
+    }
+
+    pub fn foliage_sample(&self) -> f64 {
+        // The foliage regulator is calibrated for 60 Hz.
+        self.mean_ms * 0.5
+    }
+
+    pub fn ratio(&self, native: f64) -> f64 {
+        native.min(Self::RATIOS[self.scale])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uneven_refresh_is_not_mobile_overload() {
+        let mut frames = MobileFrames::default();
+        for _ in 0..300 {
+            frames.observe(26.66, false);
+            frames.observe(40., false);
+            assert!(frames.foliage_sample() < 18.5);
+        }
+        assert_eq!(frames.ratio(3.), 1.5);
+    }
+
+    #[test]
+    fn mobile_resolution_recovers_slowly_and_respects_low_detail() {
+        let mut frames = MobileFrames::default();
+        for _ in 0..50 {
+            frames.observe(40., false);
+        }
+        assert_eq!(frames.ratio(3.), 1.25);
+        frames.observe(10_000., false);
+        for _ in 0..240 {
+            frames.observe(33.34, false);
+        }
+        assert_eq!(frames.ratio(3.), 1.25);
+        for _ in 0..60 {
+            frames.observe(33.34, false);
+        }
+        assert_eq!(frames.ratio(3.), 1.5);
+        for _ in 0..200 {
+            frames.observe(50., true);
+        }
+        assert_eq!(frames.ratio(3.), 0.75);
+        for _ in 0..1000 {
+            frames.observe(33.34, true);
+        }
+        assert_eq!(frames.ratio(3.), 1.);
+    }
 
     #[test]
     fn only_the_two_supported_styles_can_be_selected() {

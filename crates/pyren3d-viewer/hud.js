@@ -1,3 +1,5 @@
+import { packEditor } from "./pack-editor.js";
+import { mobileView } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
 import { mountJournal, recentAlerts, soloJournal, soloShortcut } from "./race-journal.js";
 import { icons, esc } from "./course.js";
@@ -311,16 +313,11 @@ function paintGauges(readings) {
 
 const markup = () => `
   <section class="rh-route rh-glass" aria-label="Parcours">
-  <nav class="rh-modes" aria-label="Mode Trail">
-    ${press("libre", icon("ridge") + "Découverte", 'id="rh-libre" title="Explorer librement, sans fatigue"')}
-    ${press("realiste", icon("flag") + "Course", 'id="rh-realiste" title="Courir avec son profil et gérer son effort"')}
-  </nav>
   ${press("route",icon("trail")+'<span id="rh-route-label">Parcours</span>'+icon("arrow"),'id="rh-route" aria-label="Parcours" title="Parcours" aria-controls="rh-route-info" aria-expanded="false"')}
   <div id="rh-route-info" hidden>
   <header>${icon("trail")}<strong id="rh-name"></strong></header>
   <div id="rh-profile"></div><div class="rh-between"><span id="rh-left"></span><span id="rh-up"></span></div>
   <div id="rh-eta" class="rh-between" hidden><span>Arrivée estimée</span><b id="rh-eta-time"></b></div>
-  ${press("prepare", icon("flag") + "Préparer une course", 'id="rh-prepare"')}
   </div></section>
   <div class="rh-clock rh-glass">
   ${press("pause", icon("pause"), 'id="rh-pause" aria-label="Pause" title="Pause · Espace"')}
@@ -348,7 +345,6 @@ const markup = () => `
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
     <div>${icon("trail")}<span>Distance</span><b id="rh-distance"></b></div>
-    ${press("profile", icon("user") + " Mon profil " + icon("next"))}
   </div>
   <div class="rh-discovery rh-travel">
     <div class="rh-between"><b id="rh-terrain"></b>${press("snap","Sentiers · I",'id="rh-snap" aria-label="Accrochage aux sentiers"')}</div>
@@ -386,7 +382,7 @@ const markup = () => `
   <nav class="rh-tools" aria-label="Actions Trail">
   ${press("plan", icon("pulse") + "Stratégie", 'id="rh-plan" title="Stratégie · Tab"')}
   ${press("bag", icon("bag") + "Sac", 'id="rh-bag" title="Sac · B ou O" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
-  ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options de course"')}
+  ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options"')}
   </nav>
   ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
   <div id="rh-options" class="rh-pop rh-glass" hidden>
@@ -394,13 +390,10 @@ const markup = () => `
   ${press("incidents", "Imprévus de course", 'class="rh-course" id="rh-incidents-open" aria-haspopup="dialog"')}
   <small class="rh-course">Décisions en course</small>
   <div class="rh-course">${press("auto", "Auto")}${press("ask", "Me demander")}</div>
-  ${press("pilot", "Passer en manuel", 'id="rh-pilot"')}
   ${press("online", "Courir ensemble")}
-  ${press("snap", "", 'id="rh-course-snap" class="rh-course"')}
   ${press("last", "Dernière sortie", 'id="rh-last"')}
   ${press("search", "Rechercher un lieu")}
 
-  ${press("rejeu", "Rejouer une trace", 'id="rh-replay"')}
   ${press("help", "Commandes")}${press("settings", "Réglages")}
   </div>
   <aside class="rh-glass" id="rh-runner" hidden aria-label="Fiche athlète">
@@ -589,7 +582,7 @@ export function packRows(pack, actions) {
 // Only blocking dialogs take control of a race. Map cards and side panels
 // can stay open across HUD refreshes, including a refuge's destination preview.
 const raceDialogs = [
-  "sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog", "tour",
+  "sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog",
 ];
 export function raceMenuBlocked(free, lookup = by) {
   return !free || raceDialogs.some((id) => lookup(id)?.hidden === false);
@@ -610,10 +603,10 @@ export function trailView(s) {
 
 const cameraNames = { orbit: "Orbitale", chase: "Poursuite", free: "Libre", eyes: "Immersive" };
 
-export function gpsSummary({ walkRemaining, walkProfile, walkPaused }) {
+export function gpsSummary({ walkRemaining, walkProfile, walkPaused, speed = 0 }) {
   if (walkRemaining == null) return "";
   const [up, seconds] = walkProfile;
-  const total = Math.ceil(seconds);
+  const total = Math.ceil(seconds / speeds[speed]);
   const minutes = Math.floor(total / 60);
   const eta = total < 60 ? total + " s"
     : total < 600 && total % 60 ? minutes + " min " + total % 60 + " s"
@@ -646,7 +639,7 @@ function init() {
       ${press("stop-walk",icon("close"),'aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
-    <div id="rh-keys">Clic pour rejoindre un lieu · Glisser pour regarder · C Caméra · M Carte</div>`;
+    <div id="rh-keys">Clic pour avancer · Glisser pour regarder · C Caméra · M Carte</div>`;
   by("navigation-runner").addEventListener("dblclick", () => control("camera", "center"));
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
@@ -658,7 +651,10 @@ function init() {
     expandControls(scenery.getAttribute("aria-expanded") !== "true");
     if (event.detail) scenery.blur();
   };
-  if (body.hasAttribute("data-mobile")) {
+  const touchView = body.hasAttribute("data-mobile") ? mobileView(key => activate("view:" + key)) : null;
+  if (touchView) {
+    touchView.id = "rh-mobile-view";
+    root.querySelector("#rh-views").append(touchView);
     const toggle = document.createElement("button");
     toggle.id = "rh-mobile-toggle";
     toggle.setAttribute("aria-expanded", "false");
@@ -679,6 +675,12 @@ function init() {
   }
   body.append(root);
   const dialog = by("rh-strategy");
+  const kit = packEditor();
+  // Rust can request a bag while it is still processing the terrain frame.
+  window.addEventListener("trail-pack-open", () => queueMicrotask(() => {
+    if (live && !root.hidden && !kit.open && !dialog.open && !raceMenuBlocked(live.free) && menu !== "bag") activate("bag");
+  }));
+  window.addEventListener("trail-pack-close", () => kit.close());
   const tools = document.createElement("button");
   tools.id = "rh-explore";
   tools.innerHTML = icon("layers") + "Outils";
@@ -1000,15 +1002,12 @@ function init() {
       return tick();
     }
     if (action === "follow" || action.startsWith("quick:")) return runQuick(action);
-    if (action === "bag" && (live.discovery || live.ready)) {
+    if (action === "bag" && live.discovery) return;
+    if (action === "bag" && live.ready) {
       panel();
-      return window.pyren3dSacOpen(by("sac-dialog").hidden);
+      return kit.edit();
     }
-    if (action === "realiste" && live.discovery && body.hasAttribute("data-mobile")) {
-      location.hash = "course";
-      return;
-    }
-    if (action === "plan" && (live.discovery || live.ready)) action = "prepare";
+    if (action === "plan" && (live.discovery || live.ready)) return;
     if (action.startsWith("use:")) {
       const [, kind, index] = action.split(":");
       const reply = call("use", undefined, { kind, index: Number(index) });
@@ -1040,28 +1039,16 @@ function init() {
       case "end":
         control(action);
         break;
-      case "pilot":
-        control("manuel");
-        break;
       case "auto":
       case "ask":
         control("gestion", action === "ask" ? "demander" : "auto");
         return;
       case "pause-walk":
       case "stop-walk":
-      case "libre":
-      case "realiste":
       case "snap":
       case "reset":
-      case "rejeu":
       case "last":
         control(action);
-        break;
-      case "prepare":
-        location.hash = "course/from/position";
-        break;
-      case "profile":
-        window.pyren3dProfilOpen();
         break;
       case "search":
         by("summit-query").focus();
@@ -1099,6 +1086,11 @@ function init() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (kit.open) {
+        e.stopImmediatePropagation();
+        if (e.code === "KeyO" || e.code === "KeyB") kit.close();
+        return;
+      }
       if (e.target.closest?.("#feedback")) return;
       if (e.key === "Escape" && !by("rh-view-list").hidden) {
         e.preventDefault();
@@ -1146,7 +1138,6 @@ function init() {
         if (inPanel) return;
         e.preventDefault();
         if (e.repeat) return;
-        if (!by("sac-dialog").hidden) return window.pyren3dSacOpen(false);
         if (raceMenuBlocked(live.free)) return;
         return activate("bag");
       }
@@ -1220,33 +1211,36 @@ function init() {
     set("rh-view-label", s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
     for (const b of by("rh-view-list").children)
       b.setAttribute("aria-pressed", b.dataset.h === "view:" + s.camera);
-    by("rh-center").hidden = s.camera !== "free" && s.camera !== "map";
+    if (touchView && touchView.value !== s.camera) touchView.value = s.camera;
+    by("rh-center").hidden = !touchView && s.camera !== "free" && s.camera !== "map";
     by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;
+    const bag = by("rh-bag");
+    bag.hidden = discovery;
+    bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
+    if (preparing) bag.setAttribute("aria-haspopup", "dialog");
+    else bag.removeAttribute("aria-haspopup");
     set("rh-timer", elapsed(Math.floor(s.time)));
-    by("rh-libre").setAttribute("aria-pressed", discovery);
-    by("rh-realiste").setAttribute("aria-pressed", !discovery);
-    by("rh-prepare").hidden = !preparing;
     by("rh-plan").hidden = preparing;
     by("rh-pause").hidden = discovery;
-    by("rh-speed").hidden = preparing;
-    if (preparing && menu === "speed") panel();
+    by("rh-speed").hidden = !!s.ready;
+    if (s.ready && menu === "speed") panel();
+    if (!s.ready) {
+      set("rh-mult", "×" + speeds[s.speed]);
+      for (const b of by("rh-speeds").children)
+        b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
+    }
     by("rh-timer").hidden = !!s.ready;
-    set("rh-route-label", s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
+    set("rh-route-label", discovery ? "Découverte" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
-    by("rh-pilot").hidden = discovery || !s.auto || s.ready;
     if (discovery) by("rh-quick").hidden = true;
-    const { snapped: on, snapAvailable, report, replay } = s.metrics;
+    const { snapped: on, snapAvailable, report } = s.metrics;
     by("rh-last").hidden = !s.ready || !report;
-    by("rh-replay").hidden = !preparing || !replay;
     root.querySelector('[data-h="end"]').hidden = preparing;
-    for (const id of ["rh-snap", "rh-course-snap"]) {
-      by(id).hidden = !snapAvailable;
-      by(id).setAttribute("aria-pressed", on);
-    }
-    set("rh-course-snap", on ? "Désactiver l’accrochage" : "Suivre les sentiers");
+    by("rh-snap").hidden = !snapAvailable;
+    by("rh-snap").setAttribute("aria-pressed", on);
     const w = s.weather;
     const sky = by("rh-sky"), symbol = weatherIcon(w?.label);
     if (sky.dataset.symbol !== symbol) {
@@ -1275,7 +1269,7 @@ function init() {
     set("rh-ridge-alt", num(s.alt) + " m");
     set("rh-ridge-distance", dist(s.distance));
     set("rh-name", s.swimming ? "Nage libre" : "Exploration libre");
-    set("rh-left", "Sans fatigue simulée");
+    set("rh-left", "Choisis un point à rejoindre, même hors sentier.");
     set("rh-up", "");
     set("rh-alt", num(s.alt) + " m");
     set("rh-climb", num(s.ascent) + " m");
@@ -1288,7 +1282,7 @@ function init() {
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
     set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : s.metrics.paceOrSlope);
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
-    set("rh-move-help", "Clic pour suivre les sentiers, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
+    set("rh-move-help", body.hasAttribute("data-mobile") ? "Touche le terrain pour avancer. Glisse pour déplacer la caméra." : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
   }
   function paint(s) {
     paintShared(s);
@@ -1328,9 +1322,6 @@ function init() {
       pause.setAttribute("aria-label", label);
       pause.innerHTML = icon(s.ready || s.paused ? "play" : "pause") + (s.ready ? "Démarrer" : "");
     }
-    set("rh-mult", "×" + speeds[s.speed]);
-    for (const b of by("rh-speeds").children)
-      b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
     for (const b of by("rh-options").querySelectorAll(":scope > div > button"))
       b.setAttribute("aria-pressed", (b.dataset.h === "ask") === s.asking);
     const near = s.auto && upcoming(route, s.cursor)[0];
@@ -1408,6 +1399,7 @@ function init() {
     if (active && state?.error && live) return;
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {
+      if (kit.open) kit.close();
       lastRun = next?.runId;
       count = -1;
       log.hidden = true;
@@ -1424,6 +1416,9 @@ function init() {
       root.hidden = !next;
       root.dataset.view = trailView(next);
       if (next && body.hasAttribute("data-mobile")) {
+        // Keep a single speed selector and leave the map clear on small screens.
+        if (next.discovery) by("rh-more").before(by("rh-speed"));
+        else by("rh-timer").after(by("rh-speed"));
         by("viewport").toggleAttribute("data-sheet", root.hasAttribute("data-expanded") && !next.discovery);
         if (next.camera !== "map") control("camera", "map");
       }

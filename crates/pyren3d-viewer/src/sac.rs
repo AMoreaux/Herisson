@@ -95,8 +95,6 @@ extern "C" {
 pub enum SacAction {
     /// « Manger » on the run's stock item.
     Eat(usize),
-    /// « Partir en Réaliste ».
-    Go,
     /// US-29 « Boire » (one gorgée).
     Drink,
     /// US-29 « Remplir » (within 15 m of a water point).
@@ -495,6 +493,19 @@ pub fn toggle() {
 }
 
 pub fn open() {
+    if crate::trail_mode::in_discovery() {
+        return;
+    }
+    // All Trail entry points (including equipment prompts) use the HUD.
+    // The old desktop panel is only available outside Trail on desktop.
+    let trail = element("race-hud").is_some_and(|hud| !hud.has_attribute("hidden"));
+    let mobile = element("viewport").is_some_and(|c| c.has_attribute("data-mobile-map"));
+    if trail || mobile {
+        if let (Some(win), Ok(event)) = (window(), web_sys::Event::new("trail-pack-open")) {
+            let _ = win.dispatch_event(&event);
+        }
+        return;
+    }
     st(|s| {
         s.open = true;
         s.form = None;
@@ -518,6 +529,11 @@ pub fn open() {
 }
 
 pub fn close() {
+    if element("rh-kit").is_some_and(|kit| kit.has_attribute("open")) {
+        if let (Some(win), Ok(event)) = (window(), web_sys::Event::new("trail-pack-close")) {
+            let _ = win.dispatch_event(&event);
+        }
+    }
     let was = st(|s| std::mem::replace(&mut s.open, false));
     if was {
         st(|s| {
@@ -1386,9 +1402,6 @@ fn action(name: &str, index: Option<usize>, value: Option<String>) {
             if let Some(i) = index {
                 st(|s| s.actions.push(SacAction::Eat(i)));
             }
-        }
-        "go" => {
-            st(|s| s.actions.push(SacAction::Go));
         }
         // US-34: « Emporté » and the gestures.
         "mat-toggle" => {

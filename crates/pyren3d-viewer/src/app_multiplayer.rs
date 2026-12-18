@@ -813,7 +813,12 @@ impl App {
         // slots available for nearby competitors, including the full podium.
         let mut lods = if self.race.is_some() && !inputs.is_empty() {
             let mut others = select_bodies(&inputs[1..]);
-            others.insert(0, BodyLod::Mesh0);
+            if self.race.as_ref().is_some_and(|race| race.eyes) {
+                self.gpu.runner.visible = false;
+                others.insert(0, BodyLod::None);
+            } else {
+                others.insert(0, BodyLod::Mesh0);
+            }
             others
         } else {
             select_bodies(&inputs)

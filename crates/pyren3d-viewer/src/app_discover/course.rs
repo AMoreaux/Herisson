@@ -125,6 +125,9 @@ impl App {
             self.course_close();
             return Ok(json!({}));
         }
+        if self.race.is_some() && matches!(action, "open" | "join-valley" | "launch") {
+            return Err("Quittez la compétition pour changer de sortie.");
+        }
         if self.trail_run().is_some_and(|r| r.started())
             || crate::sortie::bilan_open()
             || self.sortie_guard_open()
@@ -133,12 +136,45 @@ impl App {
                 "Terminez la sortie en cours et fermez son bilan pour en préparer une autre.",
             );
         }
+        // The HUD can edit the same pack without opening the course planner
+        // or waiting for the trail network. Never overwrite an active run.
+        // The planner can load the saved pack after leaving the valley.
+        // Exploration itself neither exposes it nor accepts equipment edits.
+        if matches!(action, "bag" | "save-bag")
+            && self.discovery_active()
+            && !self.discover.planning
+        {
+            return Err("Pas de sac en découverte.");
+        }
+        if action == "bag" {
+            return inventory();
+        }
+        if action == "save-bag" {
+            if self.race.is_some() || self.discover.planning || self.mode != CameraMode::Trail {
+                return Err("Le sac ne peut pas être modifié ici.");
+            }
+            if v["version"].as_u64() != Some(crate::sac::version()) {
+                return Err("Le sac a changé. Ferme et rouvre le sac pour le recharger.");
+            }
+            let (bag, gear) = read_pack(v)?;
+            crate::sac::pack_course(bag, gear);
+            self.sac_follow_changes();
+            return Ok(json!({"saved":true}));
+        }
         if action == "join-valley" {
             self.discover_set_open(false);
             self.join_valley();
             return Ok(json!({"joined":true}));
         }
         if action == "open" {
+            if !self
+                .canvas
+                .owner_document()
+                .and_then(|d| d.body())
+                .is_some_and(|body| body.class_list().contains("course-mode"))
+            {
+                return Err("Préparez votre itinéraire depuis le menu.");
+            }
             self.discover_set_open(false);
             self.discover.planning = true;
             if self.discover.net.is_none()
@@ -165,9 +201,6 @@ impl App {
         }
         if action == "forecast-next" {
             return self.forecast_step(None);
-        }
-        if action == "bag" {
-            return inventory();
         }
         if action == "filter" {
             let f = &v["filters"];
@@ -253,23 +286,6 @@ impl App {
                 .ok_or("Relief indisponible.")?;
             self.sortie_ghost_destination(profile);
             return Ok(json!({"opened":true}));
-        }
-        if action == "explore" {
-            if self.mode == CameraMode::Trail {
-                return Err("Revenez au survol pour explorer ce parcours.");
-            }
-            let start = self
-                .discover_route_start(index)
-                .ok_or("Départ introuvable.")?;
-            if start.line.len() < 2 {
-                return Err("Choisissez un itinéraire plus long.");
-            }
-            self.set_guide(start.line);
-            self.trail.enter_at = Some(start.pose);
-            self.switch_mode(CameraMode::Trail);
-            self.course_close();
-            self.start_descent();
-            return Ok(json!({"started":true}));
         }
         if action == "line" {
             let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
