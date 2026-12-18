@@ -148,8 +148,16 @@ impl Realiste {
         });
         let penalty = (overload * 0.10 * q.thermal).max(exposure * 0.04 * (q.thermal / 0.4).tanh());
         let heat = penalty * (1. - 0.75 * b(skills.heat));
-        let recovery = (0.080 * (1. - self.state.souffle) + 0.05 * self.state.overload)
-            * (1. - 0.75 * b(skills.recovery));
+        // The metabolic ceiling already drops with overload. Taper the
+        // overlapping stride charge as lasting mechanical damage takes over.
+        let overload = self.state.overload;
+        let acute = if self.mods.swimming {
+            overload
+        } else {
+            overload / (1. + 2.25 * (overload - 0.15).max(0.))
+        };
+        let recovery =
+            (0.080 * (1. - self.state.souffle) + 0.05 * acute) * (1. - 0.75 * b(skills.recovery));
         // Saturate smoothly so stacking specialities cannot erase the
         // physical costs of a steep, hot, technical high-altitude course.
         // Bounded sensitivity, never extrapolate a linear stimulant boost.
@@ -275,6 +283,7 @@ impl Realiste {
             // Commit more of the voluntary braking margin on a fast descent.
             // Gear, ground and the absolute speed ceiling still apply.
             let commitment = ((f - 0.55) / 0.45).clamp(0., 1.);
+            let wear = wear + (1. - wear) * self.resilience.damage;
             let control = steep
                 * (0.27 + 0.08 * tech + 0.08 * q.legs + 0.06 * wear)
                 * (1. - 0.25 * b(skills.descent))
@@ -476,6 +485,9 @@ impl Realiste {
         } else {
             0.
         };
+        if at.moving && !self.mods.swimming {
+            self.resilience.overload_legs(up, braking, r, dt);
+        }
         // Easy movement offloads the legs. Hard uphill efforts recruit
         // more muscle even before the aerobic reserve runs out.
         let recruitment = if self.mods.swimming {
@@ -875,6 +887,107 @@ mod tests {
             r.step(step);
         }
         r.state.elapsed_s - start
+    }
+
+    #[test]
+    fn slowing_after_a_rush_restores_digestion_before_muscle_function() {
+        let mut r = runner(false);
+        section(&mut r, 0.12, 3000., 100, 1.);
+        let initial = r.resilience;
+        assert!(initial.damage > 0. && initial.gut_drag > 0.05);
+        let mut stop = input(0.);
+        stop.at.moving = false;
+        stop.moved_m = 0.;
+        r.paused = true;
+        r.step(stop);
+        assert_eq!(r.resilience.gut_drag, initial.gut_drag);
+        r.paused = false;
+        r.control.set_intensity(48);
+        let mut clear = r.clone();
+        clear.resilience.gut_drag = 0.;
+        for trial in [&mut r, &mut clear] {
+            trial.fuel.eat_grams(
+                &trial.engine.params.alimentation,
+                25.,
+                crate::physio::sac::CarbKind::GlucoseFructose,
+            );
+            for _ in 0..900 {
+                trial.step(stop);
+            }
+        }
+        assert!(r.fuel.absorbed_g < clear.fuel.absorbed_g);
+        assert!((r.fuel.absorbed_g + r.fuel.pending_g() - 25.).abs() < 1e-6);
+        for _ in 900..1800 {
+            r.step(stop);
+        }
+        assert!(r.resilience.gut_drag < 0.10 * initial.gut_drag);
+        assert_eq!(r.resilience.damage, initial.damage);
+        let mut fresh = r.clone();
+        fresh.resilience.damage = 0.;
+        let pace = |r: &Realiste| r.speed(r.effort(false).0, input(-0.15).at);
+        assert!(pace(&r) < pace(&fresh));
+        r.finish();
+        assert_eq!(r.resilience.damage, 0.);
+        assert_eq!(r.resilience.gut_drag, 0.);
+    }
+
+    #[test]
+    fn opening_damage_requires_work_and_is_stable_across_time_steps() {
+        let trial = |level, dt| {
+            let mut r = runner(false);
+            section(&mut r, 0.12, 3000., level, dt);
+            [r.resilience.damage, r.resilience.gut_drag]
+        };
+        let easy = trial(48, 1.);
+        let hard = trial(95, 1.);
+        let fine = trial(95, 0.25);
+        for i in 0..2 {
+            assert!(hard[i] > easy[i]);
+            assert!((fine[i] / hard[i] - 1.).abs() < 0.02);
+        }
+    }
+
+    #[test]
+    fn the_same_meal_passes_more_slowly_five_minutes_after_a_surge_than_at_thirty() {
+        let mut r = runner(false);
+        section(&mut r, 0.12, 3000., 95, 1.);
+        let after = |minutes: usize| {
+            let mut probe = r.clone();
+            let mut stop = input(0.);
+            stop.at.moving = false;
+            stop.moved_m = 0.;
+            for _ in 0..minutes * 60 {
+                probe.step(stop);
+            }
+            probe.fuel.eat_grams(
+                &probe.engine.params.alimentation,
+                25.,
+                crate::physio::sac::CarbKind::GlucoseFructose,
+            );
+            for _ in 0..900 {
+                probe.step(stop);
+            }
+            probe.fuel.absorbed_g
+        };
+        let early = after(5);
+        let late = after(30);
+        assert!(early > 0. && late > early && late <= 25.);
+    }
+
+    #[test]
+    fn fast_braking_adds_lasting_damage_even_with_little_aerobic_work() {
+        let mut r = runner(false);
+        let mut frame = r.step(input(-0.15)).readout;
+        frame.vo2r = 0.4;
+        let mut load = |speed, braking| {
+            frame.speed_mps = speed;
+            let mut state = super::super::resilience::Resilience::default();
+            state.overload_legs(0., braking, &frame, 600.);
+            state.damage
+        };
+        assert_eq!(load(0., 0.4), 0.);
+        assert!(load(5., 0.4) > load(3., 0.4));
+        assert!(load(5., 0.4) > load(5., 0.2));
     }
 
     #[test]

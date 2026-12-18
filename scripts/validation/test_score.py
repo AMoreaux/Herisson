@@ -10,6 +10,7 @@ import physiology
 import replays
 import sleep
 import strategies
+import starts
 import withdrawals
 import short_trail
 from score import read, report, scores
@@ -64,6 +65,23 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(request["plans"][b]["supply"]["effort"], 100)
         self.assertEqual(request["courses"]["a5"]["samples"][-1][0],
                          request["courses"]["a2"]["samples"][-1][0] * 2)
+
+    def test_opening_requires_persistent_damage_and_real_elapsed_time(self):
+        run = dict(level=95, times=[2400, 9000], switch=[2400, 0.1, 0.15],
+                   after=[0.12, 0.02, 36], damage=0.15, late=3300)
+        starts.verify(run, 95)
+        for changes in (dict(level=48), dict(times=[2500, 9000]), dict(damage=0.09),
+                        dict(after=None), dict(after=[0.15, 1.2, 20]), dict(late=-1)):
+            with self.assertRaises(ValueError):
+                starts.verify({**run, **changes}, 95)
+
+    def test_opening_reference_uses_finishers_with_ordered_splits(self):
+        from starts_data import summarize
+        rows = [(100+i, 300+i, 600+i) for i in range(100)]
+        sample = summarize([*rows, (0, 300, 600), (200, 190, 700), (120, 330, 0)])
+        self.assertEqual(sample["n"], 100)
+        self.assertTrue(all(a < 0 and b == c == 0 for a, b, c in sample["bands_pct"]))
+        self.assertEqual(sum(r["n"] for r in read("starts.json")["races"].values()), 2592)
 
     def test_strategy_gate_rejects_indistinguishable_starts_and_regression(self):
         data = read("races.json")

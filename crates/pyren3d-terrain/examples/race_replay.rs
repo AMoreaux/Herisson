@@ -153,6 +153,8 @@ fn replay(
         }]);
         r.hydration = Some(h);
     }
+    let mut onset = None;
+    let mut recovered = None;
     let mut total_kj = 0.;
     let mut first_tenth_s = None;
     let mut first_third_s = None;
@@ -260,9 +262,27 @@ fn replay(
             let covered = start as f64 / 100. + x;
             let progress = covered / (end as f64 / 100.);
             if let Some(plan) = plan {
-                r.control.set_intensity(
-                    supply.map_or_else(|| plan.strategy.target(progress, slope), |s| s.effort),
-                );
+                let level = if let Some(opening) = plan.opening {
+                    // Prescribe the rush up to a known checkpoint, never by
+                    // a recorded time. Same target and nutrition thereafter.
+                    if times.is_empty() {
+                        opening
+                    } else {
+                        let (start_s, _, _) =
+                            *onset.get_or_insert((t, r.resilience.damage, r.resilience.gut_drag));
+                        if t - start_s >= 1800. {
+                            recovered.get_or_insert((
+                                r.resilience.damage,
+                                r.resilience.gut_drag,
+                                r.fuel.absorbed_g,
+                            ));
+                        }
+                        48
+                    }
+                } else {
+                    supply.map_or_else(|| plan.strategy.target(progress, slope), |s| s.effort)
+                };
+                r.control.set_intensity(level);
                 r.pace_step(end as f64 / 100., covered, at);
                 if progress >= 0.1 {
                     first_tenth_s.get_or_insert(t);
@@ -355,6 +375,10 @@ fn replay(
     assert!((accounted - total_kj).abs() < 1e-5);
     assert!((state.carbs_used_g - stores - state.dietary.oxidized_g).abs() < 1e-6);
     assert!(state.dietary.oxidized_g <= r.fuel.absorbed_g + 1e-6);
+    if let Some(level) = plan.and_then(|p| p.opening) {
+        return json!({"times":times, "level":level, "switch":onset, "after":recovered,
+                      "damage":r.resilience.damage,"late":last_third_s.map(|start| t - start)});
+    }
     if supply.is_some() {
         return json!({"times":times, "metres":end as f64/100., "cause":null, "time":t, "stops":r.resilience.stops, "maxdry":r.hydration.as_ref().unwrap().max_deficit});
     }
@@ -412,6 +436,7 @@ struct Supply {
 
 #[derive(Deserialize)]
 struct Plan {
+    opening: Option<u8>,
     supply: Option<Supply>,
     #[serde(default)]
     strategy: Strategy,

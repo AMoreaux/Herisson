@@ -770,8 +770,7 @@ impl Realiste {
         // Use it as a causal estimate before the current absorption step.
         let transit = if self.control.intensity.is_some() && !self.mods.swimming {
             let recent = if demand > 0. { self.state.vo2r } else { 0. };
-            let hard = ((recent - 0.78) / 0.22).clamp(0., 1.);
-            let stress = hard * (0.18 + 0.17 * self.state.overload) + 0.12 * self.resilience.debt();
+            let stress = self.gastric_restriction(recent, input.dt);
             (self.nutrition.transit(recent, heat) * (1. - stress)).max(0.30)
         } else {
             self.nutrition.transit(demand, heat)
