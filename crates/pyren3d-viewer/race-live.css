@@ -391,12 +391,16 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   margin-bottom: 16px;
   font-variant-numeric: tabular-nums;
 }
+.tv-gauge-list {
+  display: grid;
+  grid-auto-rows: 1fr;
+  row-gap: 6px;
+}
 .tv-gauge {
   display: grid;
   grid-template-columns: 21px 1fr;
   align-items: start;
   gap: 10px;
-  margin-bottom: 10px;
   --meter: #70dfb5;
 }
 .tv-gauge[data-gauge="reserve"],
@@ -432,8 +436,7 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   font-size: 14px;
 }
 .tv-trend { margin-right: 4px; font-weight: 700; }
-.tv-gauge.is-strained b, .tv-dilution { color: #ff9976; }
-.tv-dilution { font-size: 13px; margin: -4px 0 8px 31px; }
+.tv-gauge.is-strained b, [data-gauge="water"].is-strained .tv-legend { color: #ff9976; }
 .tv-track {
   position: relative;
   height: 7px;
@@ -476,6 +479,7 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
 }
 .tv-legend {
   font-size: 12px;
+  line-height: 14px;
   color: var(--ice);
   margin-top: 5px;
 }
@@ -787,14 +791,17 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
     font-size: 11px;
   }
 }
+@media (max-width: 970px) and (max-height: 760px) {
+  .tv-rail:has(.tv-meters) { padding-top: 8px; }
+}
 @media (max-height: 760px) {
-  .tv-rank strong { font-size: 27px; }
-  .tv-distance { font-size: 14px; margin: 0 0 10px; }
-  .tv-meters { padding-block: 10px; }
-  .tv-gauge { margin-bottom: 6px; }
-  .tv-caption { line-height: 18px; font-size: 14px; }
-  .tv-track { height: 6px; margin-top: 4px; }
-  .tv-legend { margin-top: 3px; }
+  .tv-rank strong { font-size: 27px; line-height: 1.1; }
+  .tv-distance { font-size: 14px; margin: 0 0 6px; }
+  .tv-meters { padding-block: 8px; }
+  .tv-gauge-list { row-gap: 3px; }
+  .tv-caption { line-height: 16px; font-size: 14px; }
+  .tv-track { height: 6px; margin-top: 3px; }
+  .tv-legend { margin-top: 2px; line-height: 12px; }
   .tv-heart { padding-top: 8px; }
   .tv-tabs { margin-bottom: 8px; }
 }

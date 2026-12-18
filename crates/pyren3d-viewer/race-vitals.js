@@ -61,10 +61,12 @@ export function runnerGauges(s) {
     gauge(key, name, percent(c[key]), trend(c[key], p?.[key]), track(c[key])),
   ).join("");
   return `<section class="tv-meters" aria-label="État du coureur">
+    <div class="tv-gauge-list">
     ${gauge("water", "Hydratation", signed(v.balanceMl) + " ml",
       trend(c.water, p?.water, ["Bilan en baisse", "Bilan en hausse"]),
-      track(500 + c.water / 2, true), ["Manque", "Équilibre", "Excès"], v.dilution > 0 || c.water <= -1000)}
-    ${v.dilution > 0 ? '<div class="tv-dilution">Risque de dilution</div>' : ""}
+      track(500 + c.water / 2, true),
+      v.dilution > 0 ? ["Manque", "Excès · Risque de dilution"] : ["Manque", "Équilibre", "Excès"],
+      v.dilution > 0 || c.water <= -1000)}
     ${gauge("carbs", "Glucides", percent(c.carbs), trend(c.carbs, p?.carbs), track(c.carbs))}
     ${gauge("gut", "Digestion", digestion[v.digestion] ?? "Indisponible", trend(c.gut, p?.gut),
       track(c.gut), [v.absorbingMl + " ml à absorber", v.digestingG + " g à digérer"], v.digestion !== "comfortable")}
@@ -74,6 +76,7 @@ export function runnerGauges(s) {
     ${gauge("fresh", "Fraîcheur", (c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
       trend(c[weak], p && p[weakest(p)]), track(c[weak]))}
     ${detail}
+    </div>
     ${heart}
   </section>`;
 }
