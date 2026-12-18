@@ -1,5 +1,6 @@
 import { connect, connectStrava } from "./coros-client.js";
 import { collect, CorosError, reader } from "../../supabase/functions/_shared/coros/data.js";
+import { ratingModel } from "../../supabase/functions/_shared/coros/ratings.js";
 import { skillScore } from "./sport-import.js";
 import { currentClient, hasCorosGrant, takeCorosGrant } from "./auth.js";
 const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
@@ -54,17 +55,12 @@ export function activityValues(data, service) {
   const rows = data.rows.flatMap((row) => {
     if (service === "coros" && row.key === "hrmax") return [];
     if (!["climb", "descent", "endurance"].includes(row.key)) return [row];
+    // Never reapply a duration-only maximum from a stale connector.
+    if (row.key === "endurance" && (row.ratingModel !== ratingModel || row.score === undefined)) return [];
     const legacy = row.score === undefined;
     if (legacy && (!Number.isInteger(row.value) || row.value < 1 || row.value > 5)) return [];
     const value = legacy ? skillScore(row.value) : row.score;
     if (!Number.isInteger(value) || value < 0 || value > 100) return [];
-    // Duration alone measures exposure, not durability. Keep the provider
-    // wire score available for old clients and verified competition profiles.
-    if (row.key === "endurance" && !legacy) {
-      const conservative = Math.round(50 + (value - 50) * 0.30);
-      return [{ ...row, value: conservative, unit: "/100",
-        why: row.why + ". Indice de durée, confiance faible. Affiner avec la calibration." }];
-    }
     return [{ ...row, value, unit: "/100" }];
   });
   const result = { ...data, rows };

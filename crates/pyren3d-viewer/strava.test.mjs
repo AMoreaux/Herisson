@@ -12,7 +12,8 @@ function run(id, overrides = {}) {
     id,
     sport_type: id === 1 ? "Run" : "TrailRun",
     moving_time: 7200,
-    start_date: new Date(Date.now() - day).toISOString(),
+    start_date: new Date(Date.now() - (1 + ((id - 1) % 12) * 7) * day).toISOString(),
+    distance: 15000,
     total_elevation_gain: 500,
     has_heartrate: true,
     max_heartrate: 180 + id,
@@ -71,13 +72,13 @@ test("only qualifying runs contribute once, with a robust HR peak and no raw dat
     hrmax: 182,
     endurance: 3,
     climb: 4,
-    descent: 4,
+    descent: 3,
   });
   assert.deepEqual(Object.fromEntries(activityValues(result, "strava").rows.map((r) => [r.key, r.value])), {
     hrmax: 182,
-    endurance: 50,
-    climb: 67,
-    descent: 63,
+    endurance: 49,
+    climb: 65,
+    descent: 59,
   });
   assert.ok(result.rows.every((r) => r.estimate));
   assert.doesNotMatch(JSON.stringify(result), /private-name|start_date|latitude|polyline/);

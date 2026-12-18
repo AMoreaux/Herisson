@@ -96,6 +96,19 @@ test("one navigation entry per section, including legacy shared links", () => {
   }
 });
 
+test("the shared header includes one accessible icon-only sign-out button", () => {
+  const sprite = readFileSync(new URL("./assets/navigation.svg", import.meta.url), "utf8");
+  assert.match(sprite, /<symbol id="logout"/);
+  for (const page of ["accueil", "courses", "competitions", "competition", "athlete"]) {
+    const header = navigation(page);
+    assert.equal(header.match(/data-action="logout"/g)?.length, 1);
+    const button = header.match(/<button [^>]*data-action="logout"[^>]*>.*?<\/button>/)?.[0];
+    assert.match(button, /aria-label="Me déconnecter"/);
+    assert.match(button, /navigation\.svg#logout/);
+    assert.equal(button.replace(/<[^>]+>/g, "").trim(), "");
+  }
+});
+
 test("Itinéraire keeps the URL, promotes only the daily loop and links every card to weather", () => {
   assert.match(navigation("courses"), /href="#courses" aria-current="page".*Itinéraire/);
   const ids = routes.map(r => r.id);

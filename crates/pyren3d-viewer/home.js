@@ -74,6 +74,7 @@ export function navigation(page) {
           `<a href="#${id}" ${active === id ? 'aria-current="page"' : ""}>${icon(symbol)}${label}</a>`,
       )
       .join("")}</nav>
+    <button class="hm-logout" type="button" data-action="logout" aria-label="Me déconnecter" title="Me déconnecter">${icon("logout")}</button>
   </header>`;
 }
 
@@ -294,7 +295,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     if (page === "competitions") {
       root.className = "hm-collection";
       root.innerHTML = navigation(page) + `<main class="hm-gallery hm-competitions">
-        <div class="hm-loading" role="status">Chargement des compétitions…</div></main>`;
+        <div class="hm-loading" role="status">Chargement des compétitions…</div></main><div role="status"></div>`;
       root.scrollTop = 0;
       const { mountCompetitions } = await import("./competition.js");
       if (revision !== current) return;
@@ -354,8 +355,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       root.className = "hm-athlete";
       root.innerHTML = navigation(page) + `
         <div role="status"></div>
-        <main class="runner"><p class="hm-loading" role="status">Chargement de la fiche…</p></main>
-        <button class="runner-logout" data-action="logout">Me déconnecter</button>`;
+        <main class="runner"><p class="hm-loading" role="status">Chargement de la fiche…</p></main>`;
       root.scrollTop = 0;
       // requireAccount just populated the bib from the verified user.
       // Later visits must pick up changes made on another device.
@@ -437,12 +437,13 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     }[service ? "profile" : action];
     if (!hook) return;
     const current = revision;
+    const unavailable = action === "logout" ? "Déconnexion indisponible." : "Fiche indisponible.";
     if (!window[hook]) {
-      notify("Chargement de la fiche…");
+      notify(action === "logout" ? "Préparation de la déconnexion…" : "Chargement de la fiche…");
       try {
         await loadProfile();
       } catch {
-        notify("Fiche indisponible. Réessaie dans un instant.");
+        if (revision === current) notify(unavailable + " Réessaie dans un instant.");
         return;
       }
       if (revision !== current || document.querySelector(modal)) return;
@@ -465,7 +466,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
         window[hook]();
         if (action === "profile") document.getElementById("pf-tab-physio")?.click();
       }
-    } else notify("Fiche indisponible. Vérifie que le simulateur peut démarrer sur cet appareil.");
+    } else notify(unavailable + " Vérifie que le simulateur peut démarrer sur cet appareil.");
   });
   window.addEventListener(
     "keydown",

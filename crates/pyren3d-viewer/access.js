@@ -212,7 +212,15 @@ export function accessMarkup() {
       <div class="hm-kicker">Trail en temps réel</div>
       <h1>Rejoins la course</h1>
       <p>Prépare ton sac, retrouve tes amis et prends le départ dans les Pyrénées.</p>
-      <div class="entry-sports" role="group" aria-label="Se connecter avec">${sportButtons()}</div>
+      <div class="entry-sports" role="group" aria-label="Accès au jeu">
+        ${sportButtons()}
+        <button type="button" data-scan-bib disabled aria-haspopup="dialog" aria-label="Scanner le QR code de mon dossard">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+            <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/>
+            <path d="M6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM13 14h4v3h4v4h-4m-3-4v5m6-8h2"/>
+          </svg>QR code
+        </button>
+      </div>
       <div class="entry-choice" hidden></div>
       <p role="status">Vérification de ta session…</p>
     </div>
@@ -234,10 +242,10 @@ function showProviders(root, message) {
     for (const button of buttons) {
       const primary = button.dataset.sport === original;
       button.dataset.action = primary ? "Me connecter" : "Associer";
-      button.setAttribute("aria-label", primary ? "Me connecter avec " + first : "Associer " + second + " à mon compte " + first);
+      button.setAttribute("aria-label", primary ? "Me connecter avec " + first : "Ajouter " + second + " à ma fiche");
     }
     choice.hidden = false;
-    choice.innerHTML = `<p>Confirme ta connexion ${first} pour ajouter ${second} à ta fiche.</p>
+    choice.innerHTML = `<p>Pour ajouter ${second} à ta fiche, reconnecte-toi d’abord avec ${first}.</p>
       <button type="button" data-switch>Utiliser un autre compte</button>`;
     choice.querySelector("[data-switch]").onclick = () => {
       original = null;
@@ -273,22 +281,21 @@ function showProviders(root, message) {
       logos.hidden = true;
       status.textContent = "";
       choice.hidden = false;
-      choice.innerHTML = `<p id="entry-question">Tu as déjà joué avec ${first} ?
-        Pour garder ta progression, confirme d’abord ton compte ${first}, puis associe ${name}.</p>
-        <button type="button" class="hm-primary" aria-describedby="entry-question">Associer ${name} via ${first}</button>
-        <button type="button" data-single aria-describedby="entry-new">Continuer avec ${name}</button>
-        <small id="entry-new">Si ${name} n’est lié à aucun profil, le jeu en créera un.</small>
+      choice.innerHTML = `<button type="button" class="hm-primary" data-single aria-describedby="entry-new">Continuer avec ${name}</button>
+        <small id="entry-new">Si ${name} n’est lié à aucun compte, le jeu en créera un.</small>
+        <p id="entry-question">Tu joues déjà avec ${first} ? Reconnecte-toi d’abord avec ${first} pour garder ta progression.</p>
+        <button type="button" data-pair aria-describedby="entry-question">Ajouter ${name} à ma fiche</button>
         <button type="button" data-back>Retour</button>`;
-      const pair = choice.querySelector(".hm-primary");
-      pair.onclick = () => connect(other, provider);
-      choice.querySelector("[data-single]").onclick = () => connect(provider);
+      choice.querySelector("[data-pair]").onclick = () => connect(other, provider);
+      const single = choice.querySelector("[data-single]");
+      single.onclick = () => connect(provider);
       choice.querySelector("[data-back]").onclick = () => {
         choice.hidden = true;
         logos.hidden = false;
         status.textContent = "";
         button.focus();
       };
-      pair.focus();
+      single.focus();
     };
   }
   window.addEventListener("pageshow", (event) => {

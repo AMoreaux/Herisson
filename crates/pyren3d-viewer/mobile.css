@@ -133,7 +133,7 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
 [data-offline] #home .app-offline { display: inline-flex; color: #ffbf93; }
 @media (max-width: 355px) {
   #home :is(.app-action, .app-offline) { padding-inline: 9px; font-size: 13px; }
-  #home .entry .hm-brand { gap: 6px; font-size: 16px; }
+  #home :is(.entry, .hm-nav) .hm-brand { gap: 6px; font-size: 16px; }
 }
 .app-guide {
   padding: 0;
@@ -149,10 +149,24 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
   overscroll-behavior: contain;
 }
 .app-guide::backdrop { background: #040e20b8; }
+.app-guide.bib-scanner { width: min(94vw, 398px); margin: auto; border-radius: 20px; }
+.bib-scanner video {
+  display: block;
+  width: min(100%, 42dvh);
+  aspect-ratio: 1;
+  object-fit: cover;
+  margin: 18px auto 12px;
+  border-radius: 14px;
+  background: #05131f;
+  outline: 1px solid #ffab7b;
+}
+.app-guide.bib-scanner h2 { margin-top: 0; }
+.app-guide.bib-scanner [role=status] { margin: 12px 0 16px; color: #fff; }
 .app-guide form {
   padding: 28px 24px max(24px, env(safe-area-inset-bottom));
   background: linear-gradient(transparent, #0c2036 126px), url("assets/cretes-panorama.webp") center top / auto 150px no-repeat;
 }
+.bib-scanner form { background: linear-gradient(160deg, #193653, #0c2036 55%); }
 .app-guide img { border-radius: 16px; display: block; box-shadow: 0 6px 24px #0a162b80; }
 .app-guide h2 { font-size: 23px; letter-spacing: -.03em; line-height: 1.2; margin: 20px 0 8px; }
 .app-guide p { color: #c9def3; margin: 0; font-size: 15px; }

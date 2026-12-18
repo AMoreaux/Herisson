@@ -208,7 +208,6 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
     }
     clearTimeout(waiting);
     main.querySelector(":scope > p")?.remove();
-    root.querySelector(".runner-logout").hidden = info.role === "visitor";
     if (!info.sheet || !host.querySelector("#runner-identity")) {
       window.pyren3dProfilOpen();
       return;
