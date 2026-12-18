@@ -1,3 +1,4 @@
+import { raceSeconds } from "../crates/pyren3d-viewer/race-catalog.js";
 import { raceProfile } from "./sectors.mjs";
 import webpush from "web-push";
 import { createHash } from "node:crypto";
@@ -54,30 +55,40 @@ export function alertsDue(r, level) {
   const { course } = raceProfile(r.route);
   const events = [];
   // The lock screen must not expose the runner’s symptoms or response.
-  const elapsed = r.serverNow ? Math.floor((r.serverNow - r.start) / 1000) : s.time;
+  const scale = r.timeScale ?? 1;
+  const elapsed = r.serverNow == null ? s.time : raceSeconds(r, r.serverNow);
+  const promptTTL = Math.max(8, Math.ceil(120 / scale));
+  // Give the scheduler a real delivery window, even for brief transitions.
+  const recent = (at, seconds) => elapsed - at < Math.max(seconds, 18 * scale);
   for (const e of s.raceEvents ?? []) {
     const prompt = e.digestion ?? e.weather ?? e.injury ?? e.cramp;
     if (e.end || !prompt || prompt.decision) continue;
     // Manual decisions stay open with the episode. Keep the push itself short-lived.
-    const left = prompt.deadline == null ? 120 : prompt.deadline - elapsed;
+    const left = prompt.deadline == null ? promptTTL : Math.floor((prompt.deadline - elapsed) / scale);
     if (left > 0) events.push(["decision" + e.id, "Une décision de course t’attend. Ouvre ton dossard.", left]);
   }
   const low = s.raceEvents?.find((e) => !e.end && e.headlamp && e.headlamp.swapAt == null);
-  if (low) events.push(["lamp" + low.id, "Vérifie ton équipement sur ton dossard.", 120]);
-  if (s.time < 90) events.push(["go", "Le départ est donné !"]);
-  if (!s.aid && s.m < course.aid && s.m > 0 && s.speed > 0 && (course.aid - s.m) / (s.speed / 3.6) <= 300)
-    events.push(["aid", "Ravito à moins de 5 minutes à cette allure. Vérifie ta consigne."]);
-  if (course.summit > 0 && course.summit < course.m && s.summit && s.time - s.summit < 120)
+  if (low) events.push(["lamp" + low.id, "Vérifie ton équipement sur ton dossard.", promptTTL]);
+  if (!s.aid && s.m < course.aid && s.m > 0 && s.speed > 0) {
+    const eta = ((course.aid - s.m) / (s.speed / 3.6) - (elapsed - s.time)) / scale;
+    if (eta >= 1 && eta <= Math.max(30, 300 / scale))
+      events.push(["aid", scale === 1
+        ? "Ravito à moins de 5 minutes à cette allure. Vérifie ta consigne."
+        : "Le ravito approche. Vérifie ta consigne.", Math.floor(eta)]);
+  }
+  if (recent(0, 90)) events.push(["go", "Le départ est donné !"]);
+  if (course.summit > 0 && course.summit < course.m && s.summit && recent(s.summit, 120))
     events.push(["summit", "Point haut atteint. Vérifie ton effort pour la suite."]);
   if (s.m >= course.m - 1000) events.push(["last", "Dernier kilomètre ! Vérifie ton effort."]);
   if (level === "all") {
     if (s.weather?.rain && !r.weatherDecisions) events.push(["rain", "L’averse arrive. Vérifie ta veste."]);
     if (s.reserve < 25 || s.energy < 25)
       events.push(["tired", "Les réserves de ton coureur diminuent. Vérifie son effort."]);
-    const pass = r.feed.find((e) => e.kind === "pass" && e.other === me.bib && s.time - e.at < 60);
+    const pass = r.feed.find((e) => e.kind === "pass" && e.other === me.bib && recent(e.at, 60));
     if (pass) events.push(["pass" + Math.floor(pass.at / 300), "Un concurrent vient de te dépasser."]);
   }
-  return events;
+  if (scale === 1) return events;
+  return events.map(([key, text, ttl]) => [key, "×" + scale + " · " + text, ttl ?? promptTTL]);
 }
 function localAlerts(path) {
   const db = new DatabaseSync(path);
@@ -172,7 +183,7 @@ export function alerts(path, store, send = webpush.sendNotification, backend = l
       busy = false;
     }
   }
-  const timer = backend.scheduled ? null : setInterval(() => tick().catch(() => {}), 30000);
+  const timer = backend.scheduled ? null : setInterval(() => tick().catch(() => {}), 12000);
   timer?.unref();
   return {
     tick,

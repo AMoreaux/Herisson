@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { lampRecap, lampStatus } from "./race-light.js";
 import { buildPlan } from "./competition.js";
 import { decisionTarget } from "./race-alerts.js";
-import { decisionMarkup, digestiveRecap, injuryRecap, remaining } from "./race-decisions.js";
+import { decisionMarkup, digestiveRecap, injuryRecap, remaining, updateDeadline } from "./race-decisions.js";
 
 const event = {
   id: 3, start: { at: 240, m: 1250 },
@@ -216,4 +216,17 @@ test("the lamp is still reachable when the only other incident is recovering", (
   const html = decisionMarkup([lamp, fall], state);
   assert.match(html, /data-jump-incident="light">Charge faible/);
   assert.doesNotMatch(html, /décision en attente/);
+});
+
+test("accelerated countdowns show real seconds and close at the simulated deadline", () => {
+  const choice = {};
+  const timer = { dataset: { deadline: 120 }, closest: () => ({ querySelectorAll: () => [choice] }) };
+  const rest = { dataset: { recovery: 240 } };
+  const root = { querySelectorAll: selector => selector === "[data-recovery]" ? [rest] : [timer] };
+  updateDeadline(root, 61, 60);
+  assert.equal(timer.textContent, "1 s (réel)");
+  assert.equal(rest.textContent, "3 s (réel)");
+  assert.equal(choice.disabled, false);
+  updateDeadline(root, 120, 60);
+  assert.equal(choice.disabled, true);
 });

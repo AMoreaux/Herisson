@@ -69,8 +69,11 @@ export function production({ secret, vapid }, rpc = exchange(secret), options = 
         timingSafeEqual(Buffer.from(token), Buffer.from(tickKey))
       ) {
         try {
-          if (req.headers["x-aneto-simulation"] === "1") await store.tick();
-          else await push.tick();
+          if (req.headers["x-aneto-simulation"] === "1") {
+            // Reuse the active race tick for accelerated races, without a new scheduler.
+            const accelerated = await store.tick();
+            if (accelerated) await push.tick();
+          } else await push.tick();
           res.statusCode = 204;
         } catch {
           res.statusCode = 503;

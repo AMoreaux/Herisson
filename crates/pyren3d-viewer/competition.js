@@ -3,6 +3,8 @@ import { packMarkup, mountPack } from "./race-pack.js";
 import { mountTimeline } from "./race-timeline.js";
 import {
   conditions,
+  raceSeconds,
+  timeScales,
   courseStats,
   equipment,
   genericFoods,
@@ -114,7 +116,7 @@ export function competitionCards(races, routes) {
     ${route?.kind ? `<small>${types[route.kind]} · ${escape(route.from)}</small>` : ""}
     ${route ? `<span class="an-stats">${icon("route")}${distance(route.m)} ${icon("mountain")}${climb(route.up)}</span>
     <canvas class="hm-spark" data-route="${escape(r.route)}" aria-label="Profil altimétrique de ${escape(route.name)}"></canvas>` : ""}
-    <span class="an-registration">${modes[r.mode]} ${icon("users")}${count}</span>
+    <span class="an-registration">${modes[r.mode]} · ×${r.timeScale ?? 1} ${icon("users")}${count}</span>
     <span class="an-card-action">${cardAction(r)} ${icon("arrow-right")}</span>
   </a>`;
       }),
@@ -245,6 +247,7 @@ function checkbox(key, label, on) {
   return `<label class="an-check"><input name="${key}" type="checkbox" ${on ? "checked" : ""}>${label}</label>`;
 }
 function organize(route, options) {
+  const scale = Number(options.timeScale ?? 1);
   const weather = Object.entries(conditions)
     .map(([id, c]) => `<option value="${id}" ${options.weather === id ? "selected" : ""}>${c.name}</option>`)
     .join("");
@@ -253,6 +256,13 @@ function organize(route, options) {
  <div class="an-selected"><strong>${escape(route.name)}</strong>
  <a class="an-link" href="#competition">${icon("route")} Changer de tracé</a></div>
  <label>Départ · heure locale<input type="datetime-local" name="start" value="${options.start ?? dateInput()}" aria-describedby="start-error" required><span data-start-error id="start-error" role="alert"></span></label>
+ <fieldset class="an-speed" aria-describedby="speed-info">
+ <legend>Vitesse de course</legend>
+ <div class="an-modes">${timeScales.map((n) =>
+    `<label><input type="radio" name="timeScale" value="${n}" ${n === scale ? "checked" : ""}>×${n}</label>`
+  ).join("")}</div>
+ <p id="speed-info" aria-live="polite"></p>
+ </fieldset>
  <label>Imprévus de course<select name="eventMode">
  <option value="off">Désactivés</option>
  <option value="realiste" ${options.eventMode === "realiste" ? "selected" : ""}>Réaliste</option>
@@ -394,7 +404,7 @@ function content(r, phone, route, rematch) {
   const waiting = r.phase === "waiting";
   const joining = waiting && !r.me && r.rows.length < 10;
   return `${r.phase === "cancelled" ? "<h2>Départ annulé</h2><p>Il fallait au moins deux inscrits au départ.</p>" : ""}
- ${waiting ? `<h2>${r.me ? "Avant le départ" : r.rows.length < 10 ? "Rejoindre la compétition" : "Course complète"}</h2><div class="an-count">Départ dans <strong data-timer></strong></div><p data-ready></p>` : ""}
+ ${waiting ? `<h2>${r.me ? "Avant le départ" : r.rows.length < 10 ? "Rejoindre la compétition" : "Course complète"}</h2><div class="an-count">×${r.timeScale ?? 1} · Départ dans <strong data-timer></strong></div><p data-ready></p>` : ""}
  ${waiting && !phone ? '<button class="an-link" data-share>' + icon("share") + ' Copier le lien d’invitation</button><input data-url readonly hidden aria-label="Lien d’invitation">' : ""}
  ${phone ? "<p>Tu pilotes uniquement ton dossard sur cette course.</p>" : r.me && waiting ? phoneButton() : ""}
  ${waiting && r.me ? `<details class="an-edit"><summary>Modifier ma préparation · ${mass(r.me.plan)}</summary>${preparation(r, route)}</details>` : ""}
@@ -435,6 +445,14 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   const body = q("[data-body]");
   const board = courseMap(root, null, { preview: true, atlas: true });
   let route, d;
+  function showSpeed(elements) {
+    const scale = Number(elements.timeScale.value);
+    q("[data-start]").textContent = "2 à 10 joueurs · " + (scale === 1 ? "Temps réel" : "Course ×" + scale);
+    q("#speed-info").textContent = scale === 1
+      ? "Temps réel pour tous les participants."
+      : "1 h de course en " + (60 / scale) + " min pour tous." +
+        (scale === 60 ? " Reste en direct pour réagir à temps." : "");
+  }
   function weatherSelection(elements) {
     const disabled = elements.eventMode.value === "off";
     elements.weather.querySelector('[value="variable"]').disabled = disabled;
@@ -514,11 +532,9 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   function updateTime() {
     if (r?.phase === "live" && (!r.me || r.me.state?.status === "running")) {
       const elapsed = q("[data-elapsed]");
-      updateDeadline(root, Math.floor((r.now - r.start + performance.now() - lastSync) / 1000));
-      if (elapsed)
-        elapsed.textContent = timer(
-          Math.floor((r.now - r.start + Math.min(10000, performance.now() - lastSync)) / 1000),
-        );
+      const age = performance.now() - lastSync;
+      updateDeadline(root, raceSeconds(r, r.now + age), r.timeScale);
+      if (elapsed) elapsed.textContent = timer(raceSeconds(r, r.now + Math.min(10000, age)));
     }
     const label = q("[data-timer]");
     if (label && r)
@@ -565,6 +581,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       q("[data-resume]").hidden = true;
       if (!r) {
         const { elements } = body.querySelector("form");
+        showSpeed(elements);
         return showWeather(weatherSelection(elements));
       }
       const prep = body.querySelector(".an-prep");
@@ -592,7 +609,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       }
       q("[data-mode]").textContent = "· " + modes[r.mode] +
         (r.digestDecisions ? " · Imprévus " + (r.eventMode === "aventure" ? "aventure" : "réalistes") : "");
-      q("[data-start]").textContent = "Départ · " + fmt.format(r.start);
+      q("[data-start]").textContent = "Départ · " + fmt.format(r.start) + " · ×" + (r.timeScale ?? 1);
     }
     if (!r) return;
     const edit = q(".an-edit");
@@ -731,6 +748,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     if (!form) return;
     if (e.target.name === "start") startError(form);
     if (form.dataset.op === "create") {
+      showSpeed(form.elements);
       weatherSelection(form.elements);
       Object.assign(draft, Object.fromEntries(new FormData(form)));
       return showWeather(form.elements.weather.value);
@@ -755,6 +773,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       return request(op, {
         start,
         mode: form.elements.mode.value,
+        timeScale: Number(form.elements.timeScale.value),
         route: route.id,
         weather: form.elements.weather.value,
         eventMode: form.elements.eventMode.value,
@@ -832,7 +851,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   else {
     request("read");
   }
-  const clock = setInterval(updateTime, 500);
+  const clock = setInterval(updateTime, 200);
   document.addEventListener(
     "visibilitychange",
     () => {

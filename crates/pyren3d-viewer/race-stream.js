@@ -57,6 +57,8 @@ export function newer(previous, next) {
 export function refreshDelay(r, connected, failed, age) {
   if (failed) return 4500;
   if (r?.phase === "waiting") return Math.max(300, Math.min(connected ? 60000 : 6000, r.start - r.now - age));
+  // Bound HTTP traffic even at ×60. Supabase broadcasts still arrive every six seconds.
+  if (r?.phase === "live" && r.timeScale > 1) return Math.max(2000, Math.min(6000, 30000 / r.timeScale));
   // Healthy streams reset the watchdog on every new frame.
   return connected ? Math.max(2000, 10000 - age) : 6000;
 }

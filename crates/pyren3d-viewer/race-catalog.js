@@ -1,5 +1,11 @@
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
 
+// Only simulation time is accelerated. Start dates, leases and credentials use wall time.
+export const timeScales = [1, 3, 6, 12, 60];
+export function raceSeconds(race, now = race.now) {
+  return Math.max(0, Math.floor(((now - race.start) * (race.timeScale ?? 1)) / 1000));
+}
+
 export const products = catalogue.articles;
 // Mirrored by CrampRules::SOLO. Competition rooms save these at creation.
 export const crampRules = {
