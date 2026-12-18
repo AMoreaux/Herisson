@@ -1089,6 +1089,12 @@ impl App {
 
     /// Pills of a step: grouped automatic actions and alerts.
     fn sortie_step_pills(&mut self, out: &pyren3d_terrain::sortie::sim::StepOut, now: f64) {
+        if let Some(run) = self.trail_run() {
+            let state = &run.rt.resilience;
+            if state.recovery_s == 300. {
+                ui::show_pill("Récupération imposée · 5 min", 5., true, now);
+            }
+        }
         if let Some(a) = out.alert {
             ui::show_pill(alert_question(a.kind), 4.0, true, now);
             if a.kind == AlertKind::Sunset {
@@ -1501,10 +1507,9 @@ impl App {
     /// the ghost, `beforeunload`, `pyren3dSortieInfo`.
     pub(super) fn sortie_paint(&mut self) {
         // Autoplay pauses on arrival. The final sample has now been placed.
-        if self
-            .trail_run()
-            .is_some_and(|r| r.arrived && !r.partial && r.pending.is_none())
-            && !self.sortie.bilan_open
+        if self.trail_run().is_some_and(|r| {
+            (r.arrived && !r.partial || r.rt.resilience.retired.is_some()) && r.pending.is_none()
+        }) && !self.sortie.bilan_open
             && self.sortie.guard.is_none()
         {
             self.finish_with_bilan(None);

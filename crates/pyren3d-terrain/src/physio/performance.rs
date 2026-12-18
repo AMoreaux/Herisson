@@ -359,6 +359,9 @@ impl Realiste {
         } else {
             0.18 * tech * b(skills.technique)
         };
+        if !mods.swimming {
+            l.costs.legs += self.resilience.extra_cost();
+        }
         let hypoxia = (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
         let rough = if mods.swimming {
             0.

@@ -206,6 +206,12 @@ pub struct Analysis {
     pub dietary_used_g: Option<f64>,
     pub stops: [u32; 6],
     pub blocked: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawal: Option<String>,
+    #[serde(default)]
+    pub forced_walk_s: u32,
+    #[serde(default)]
+    pub forced_rest_s: u32,
     /// Same indices as StoredBilan.series. Request, HR reserve, intense
     /// reserve, then the six fatigue levels, in percent.
     pub curves: Vec<[u8; 9]>,
@@ -279,6 +285,14 @@ pub(super) fn summarize(s: &Sortie, max: usize) -> Analysis {
             + s.rt.state.dietary.oxidized_g,
         dietary_used_g: Some(s.rt.state.dietary.oxidized_g),
         stops: t.stops,
+        withdrawal: s
+            .rt
+            .resilience
+            .retired
+            .filter(|_| !completed)
+            .map(|cause| cause.label().to_string()),
+        forced_walk_s: s.rt.resilience.walk_s.round() as u32,
+        forced_rest_s: s.rt.resilience.rest_s.round() as u32,
         blocked: s
             .gear_stop
             .or(s.gear_block)

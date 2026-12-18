@@ -1654,6 +1654,23 @@ impl Sortie {
             auto: self.auto,
         });
         out.frame = Some(frame);
+        // Crossing the finish on this tick takes precedence. Otherwise
+        // close the run before firing a fresh decision or aid-station action.
+        if matches!(motion, Motion::Route)
+            && self
+                .route
+                .as_ref()
+                .is_some_and(|r| self.cursor_d >= r.total_m() - 1e-9)
+        {
+            self.rt.resilience.retired = None;
+        } else if self.rt.resilience.retired.is_some() {
+            self.partial = true;
+            self.pending = None;
+            self.auto = false;
+            out.stopped = true;
+            self.end();
+            return out;
+        }
         // US-36: a stop at a refuge that ended this second; the proximity.
         self.refuge_after_step(&mut out);
         self.refuge_proximity([pos[0], pos[1]], matches!(motion, Motion::Route));

@@ -311,6 +311,7 @@ function standings(room) {
     me: false,
     status: state?.status || "waiting",
     ...(state?.blocked ? { blocked: true } : {}),
+    ...(state?.withdrawal ? { withdrawn: true } : {}),
     m: state?.m ?? 0,
     time: state?.time ?? 0,
     summit: state?.summit,
