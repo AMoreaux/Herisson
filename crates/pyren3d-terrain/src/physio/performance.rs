@@ -90,6 +90,14 @@ impl Realiste {
             .map(|p| p.efficiency.factor(mods.trail.unwrap_or(at.m_tech > 1.)))
     }
 
+    fn downhill(&self, swimming: bool) -> super::downhill::Downhill {
+        self.profile
+            .as_ref()
+            .filter(|_| !swimming)
+            .map(|p| p.downhill)
+            .unwrap_or_default()
+    }
+
     fn skills(&self) -> Aptitudes {
         self.profile
             .as_ref()
@@ -225,6 +233,8 @@ impl Realiste {
         }
         let b = Aptitudes::bias;
         let mut q = self.fatigue;
+        let downhill = self.downhill(mods.swimming);
+        q.legs = downhill.legs(q.legs, self.state.elapsed_s);
         let vigilance = self.sleep.vigilance(self.state.elapsed_s);
         // Replace part of the old generic mental burden, not a second
         // independent charge for the same hours. Never change muscle state.
@@ -348,7 +358,10 @@ impl Realiste {
             l.leg_relief = 0.45;
             mods.stride_delta = 0.;
         }
-        mods.eccentric_relief = 1. - (1. - l.leg_relief) * (1. - 0.35 * b(skills.descent) * down);
+        mods.eccentric_relief = 1.
+            - (1. - l.leg_relief)
+                * (1. - 0.35 * b(skills.descent) * down)
+                * downhill.braking_factor();
         l.costs = Fatigue {
             cardio: 0.09 * q.cardio,
             legs: (0.10 + 0.07 * up + 0.05 * down) * q.legs * (1. - l.leg_relief),
@@ -468,6 +481,7 @@ impl Realiste {
             self.fuel.pending_g() / self.engine.params.alimentation.seuil_digestion_g.max(1.);
         let reserve = self.state.glycogen_g / self.engine.athlete.glycogen0_g.max(1.);
         let generic = self.generic_durability();
+        let downhill = self.downhill(self.mods.swimming);
         let q = &mut self.fatigue;
         let technical = tech * (1. - 0.35 * b(skills.technique));
         let depleted = (0.45 - reserve).max(0.);
@@ -477,7 +491,9 @@ impl Realiste {
         // Fast, loaded descents add braking work even with a low oxygen cost.
         let braking = if at.moving && !self.mods.swimming {
             let dose = braking_dose(r.speed_mps, carried_kg, self.engine.athlete.mass_kg);
-            down * (r.speed_mps / 4.).clamp(0., 1.25)
+            downhill.braking_factor()
+                * down
+                * (r.speed_mps / 4.).clamp(0., 1.25)
                 * dose
                 * (0.40 + 0.12 * technical)
                 * (1. - 0.35 * b(skills.descent))
@@ -887,6 +903,33 @@ mod tests {
             r.step(step);
         }
         r.state.elapsed_s - start
+    }
+
+    #[test]
+    fn training_only_reduces_the_braking_load_and_is_never_saved() {
+        for dt in [1., 0.25] {
+            let mut plain = athlete_run("descent", 50);
+            let mut trained = athlete_run("descent", 50);
+            let p = trained.profile.as_mut().unwrap();
+            p.downhill =
+                crate::physio::downhill::Downhill::from_days(&[[7, 1200, 800], [14, 1200, 800]], 0)
+                    .unwrap();
+            assert_eq!(
+                serde_json::to_value(p).unwrap(),
+                serde_json::to_value(plain.profile.as_ref().unwrap()).unwrap()
+            );
+            assert_eq!(
+                section(&mut trained, 0., 500., 65, dt),
+                section(&mut plain, 0., 500., 65, dt)
+            );
+            let fast = section(&mut trained, -0.08, 6000., 100, dt);
+            assert!(fast < section(&mut plain, -0.08, 6000., 100, dt));
+            assert!((trained.state.descent_m - plain.state.descent_m).abs() < 0.01);
+            assert!(trained.state.ecc_m < plain.state.ecc_m);
+            assert!(trained.fatigue.legs < plain.fatigue.legs);
+            assert!(trained.endurance.peripheral < plain.endurance.peripheral);
+            assert!(trained.resilience.damage < plain.resilience.damage);
+        }
     }
 
     #[test]

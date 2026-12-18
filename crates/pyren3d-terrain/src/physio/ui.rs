@@ -513,6 +513,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
               <div class="runner-skill-heading"><h2>Aptitudes trail</h2><button type="button" class="pf-link" data-pf="neutral">Aptitudes à 50</button></div>
               <p class="runner-scale">50/100 correspond au niveau de référence en jeu.</p>
               {sliders}
+              <div id="pf-downhill"></div>
             </section>
           </div>
           <div id="runner-heart"></div>
@@ -854,6 +855,7 @@ mod tests {
             "pf-hrmax",
             "pf-threshold",
             "pf-skill-climb",
+            "pf-downhill",
         ] {
             assert_eq!(html.matches(&format!(r#"id="{id}""#)).count(), 1);
         }

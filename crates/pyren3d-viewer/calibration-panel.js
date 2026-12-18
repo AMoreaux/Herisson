@@ -1,6 +1,6 @@
 import { classifyOuting, setFinishHistory } from "./chrono.js";
 import { accountCall } from "./coros.js";
-import { calibrate, distinctOutings, enrich, skills } from "./calibration.js";
+import { calibrate, distinctOutings, downhillDays, enrich, skills } from "./calibration.js";
 
 let active;
 export function clearCalibration() {
@@ -264,10 +264,63 @@ export async function readActivities(uid, source, stop, progress, call = account
   return { all, warnings };
 }
 
+// Activation is independent of saving changes to the athlete profile.
+function descentControls(box, scope, signal) {
+  const active = document.createElement("div");
+  box.querySelector(".ca-actions").before(active);
+  const apply = (days) => {
+    if (signal.aborted || !box.isConnected) return false;
+    const ok = window.pyren3dDownhill(JSON.stringify([scope, days]));
+    if (ok) refresh();
+    return ok;
+  };
+  function action(label, click) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pf-secondary";
+    button.textContent = label;
+    button.onclick = click;
+    return button;
+  }
+  function refresh() {
+    active.replaceChildren();
+    const info = JSON.parse(window.pyren3dProfilInfo());
+    if (info.scope !== scope || !info.downhill) return;
+    const text = document.createElement("p");
+    text.className = "ca-info";
+    text.textContent = "Résistance en descente active · " + info.downhill.metres.toLocaleString("fr-FR") +
+      " m de D− observés, dont " + info.downhill.recent + " m sur 72 h. Prochaine simulation dans cet onglet.";
+    active.append(text, action("Désactiver le D−", () => apply([])));
+  }
+  refresh();
+  return (report, runs) => {
+    const days = downhillDays(runs);
+    const total = days.reduce((sum, d) => sum + d[1], 0);
+    const hint = document.createElement("p");
+    hint.className = "ca-info";
+    report.append(hint);
+    if (!total) {
+      hint.textContent = "Aucune descente exploitable sur les 12 dernières semaines.";
+      return;
+    }
+    hint.textContent = total.toLocaleString("fr-FR") + " m de D− observés sur " + days.length +
+      " j en 12 semaines. Échantillon partiel. Les descentes répétées protègent les jambes, les plus récentes peuvent les fatiguer. " +
+      "Cette option remplace l’historique actif dès la prochaine simulation locale. Elle expire au rechargement et ne modifie pas les classements serveur.";
+    const use = action("Utiliser ce D− dans cet onglet", () => {
+      if (apply(days)) {
+        hint.remove();
+        use.remove();
+      }
+    });
+    report.append(use);
+  };
+}
+
 export function calibrationPanel(uid) {
   const scope = JSON.parse(window.pyren3dProfilInfo()).scope;
-  const root = document.getElementById("pf-calibration");
-  if (!root || root.firstChild) return;
+  const compact = document.getElementById("pf-downhill");
+  const root = compact ?? document.getElementById("pf-calibration");
+  if (!root || root.firstChild || (compact && !uid)) return;
   clearCalibration();
   const controller = new AbortController();
   active = controller;
@@ -276,13 +329,16 @@ export function calibrationPanel(uid) {
     <p class="ca-info">Estime tes aptitudes à partir des activités de tes comptes Strava et COROS reliés.</p>
     <button type="button" class="pf-link ca-reset" hidden>Réinitialiser le rendement</button>
     </details>`;
-  const update = efficiencyEditor(root);
+  const update = compact ? null : efficiencyEditor(root);
   const box = root.querySelector(".ca-box");
   if (!uid) {
     box.querySelector(".ca-info").textContent =
       "Connecte-toi à Pyrénées 3D, puis relie Strava ou COROS sur ta fiche pour calibrer tes aptitudes.";
     return;
   }
+  const purpose = compact
+    ? "Les dénivelés et les temps servent à estimer la résistance musculaire dans cet onglet. Aucun envoi à Open-Meteo."
+    : "Les durées, distances, dénivelés et catégories de sortie servent à estimer le chrono. Les portions en descente permettent d’estimer la résistance musculaire dans cet onglet, sur activation. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.";
   box.querySelector(".ca-reset").insertAdjacentHTML("beforebegin", `
     <div class="ca-actions">
       <select aria-label="Source des sorties">
@@ -292,18 +348,23 @@ export function calibrationPanel(uid) {
       </select>
       <button type="button" class="pf-primary" disabled>Analyser</button>
     </div>
-    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture de la fréquence cardiaque et du GPS via Supabase pour 36 sorties maximum par service. Les durées, distances, dénivelés et catégories de sortie servent à estimer le chrono. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.</span></label>
+    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture de la fréquence cardiaque et du GPS via Supabase pour 36 sorties maximum par service. ${purpose}</span></label>
     <p class="ca-info">Les fichiers FIT téléchargés via COROS comptent dans son quota. Aucun tracé enregistré. Seuls les réglages appliqués puis enregistrés sont conservés.</p>
     <p role="status"></p><div class="ca-results"></div><details class="ca-notes" hidden></details>
-    <p class="ca-info">Terrain © OpenStreetMap · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo estimée par Open-Meteo</a></p>`);
+    ${compact ? "" : '<p class="ca-info">Terrain © OpenStreetMap · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo estimée par Open-Meteo</a></p>'}`);
+  if (compact) {
+    box.querySelector("summary").innerHTML = "Résistance en descente <span>12 semaines</span>";
+    box.querySelector(".ca-info").textContent = "Estime l’effet de tes descentes COROS et Strava sur les jambes.";
+  }
   const source = root.querySelector("select");
   const consent = root.querySelector("[type=checkbox]"),
     button = root.querySelector(".ca-actions button");
   const notes = root.querySelector(".ca-notes"),
     status = root.querySelector("[role=status]");
   const report = root.querySelector(".ca-results");
+  const offerDescent = descentControls(box, scope, signal);
   const evidence = [];
-  for (const key of Object.keys(skills)) {
+  for (const key of compact ? [] : Object.keys(skills)) {
     const details = document.createElement("details");
     details.hidden = true;
     details.className = "ca-evidence";
@@ -313,7 +374,7 @@ export function calibrationPanel(uid) {
   let pending;
   const title = root.querySelector("summary span");
   const clear = () => {
-    title.textContent = "12 derniers mois";
+    title.textContent = compact ? "12 semaines" : "12 derniers mois";
     pending?.abort();
     pending = null;
     notes.hidden = true;
@@ -338,7 +399,7 @@ export function calibrationPanel(uid) {
   );
   // A changed physiological draft invalidates both the neutral baseline and
   // its holdout. Never offer stale scores or auto-commit on an account change.
-  root.closest("#profil-dialog").addEventListener(
+  if (!compact) root.closest("#profil-dialog").addEventListener(
     "input",
     (event) => {
       if (!event.target.matches(".pf-input, #pf-zones, [data-hr-zone]")) return;
@@ -362,7 +423,7 @@ export function calibrationPanel(uid) {
     }
     if (!consent.checked || signal.aborted) return;
     clear();
-    if (!replay([], {})) {
+    if (!compact && !replay([], {})) {
       status.textContent = "Complète le poids, la VO₂max et les fréquences cardiaques sur ta fiche avant l’analyse.";
       return;
     }
@@ -380,6 +441,11 @@ export function calibrationPanel(uid) {
       const runs = distinctOutings(all);
       if (!runs.length) {
         progress("Aucune sortie récente avec FC, altitude et distance. " + warnings.slice(0, 2).join(" "));
+        return;
+      }
+      if (compact) {
+        offerDescent(report, runs);
+        progress(warnings.slice(0, 2).join(" "));
         return;
       }
       await enrich(runs, stop, (i, n) => progress("Terrain et météo · " + i + " / " + n));
@@ -400,6 +466,7 @@ export function calibrationPanel(uid) {
         const proposed = Object.values(ratings).filter((r) => r.score != null).length;
         title.textContent = proposed + " / 9 aptitudes estimées";
         resultPanel(report, result, update);
+        offerDescent(report, runs);
         const count = runs.filter((r) => r.finish && r.tired !== "high").length;
         if (count >= 3) {
           const use = document.createElement("button");

@@ -6,6 +6,7 @@ import levels
 import long_efforts
 import sleep
 import strategies
+import downhill
 import starts
 import withdrawals
 import short_trail
@@ -121,6 +122,7 @@ def replay(root, read):
     request["courses"] = request["courses"].copy()
     short_trail.add(request, short)
     starts.add(request)
+    downhill.add(request)
     results = execute(root, "race_replay", request)
     failures = []
     lines = ["", "## Allure et arrêts prévus", "",
@@ -168,6 +170,7 @@ def replay(root, read):
     tactics = strategies.report(data, held, read("strategies_before.json"), results)
     for extra, issues in (station_check(root, stations), spread_check(stations, results),
                           paired, stratified, late, night, tactics,
+                          downhill.report(read("downhill.json"), short, results),
                           starts.report(read("starts.json"), read("starts_before.json"), results),
                           withdrawals.report(data, read("withdrawals.json"), results),
                           short_trail.report(short, read("short_before.json"),

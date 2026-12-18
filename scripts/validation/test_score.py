@@ -1,5 +1,6 @@
 """Integrity checks and negative controls for the GitHub gate."""
 import unittest
+import downhill
 import durability
 import equipment
 import levels
@@ -21,6 +22,21 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_downhill_controls_and_course_resolution(self):
+        for key in short_trail.RACES:
+            original = short_trail.profile(key)
+            refined = downhill.refine(original)
+            def stations(course):
+                return [(course["samples"][i], label) for i, label in course["stops"]]
+            self.assertEqual(stations(original), stations(refined))
+            path = refined["samples"]
+            self.assertTrue(all(0 < b[0]-a[0] <= 2500 for a, b in zip(path, path[1:])))
+        run = dict(times=[100, 200], time=200, late=80, damage=0, loss=12, ecc=12)
+        downhill.verify(run)
+        for changes in [dict(times=[210, 200]), dict(cause="stop"), dict(loss=-5)]:
+            with self.assertRaises(ValueError):
+                downhill.verify(dict(run, **changes))
 
     def test_forecast_uses_prior_only_for_uncertainty_or_empty_signal(self):
         old = [10., 20.]

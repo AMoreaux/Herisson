@@ -1558,6 +1558,16 @@ impl App {
             if changed && !self.trail_physio_reset() {
                 self.trail_set_sub(SubMode::FreeRun);
             }
+            // A ready runner can adopt a new history. Freeze it at the start.
+            if let Some(profile) = self
+                .trail
+                .physio
+                .as_mut()
+                .filter(|p| !p.run.started())
+                .and_then(|p| p.run.rt.profile.as_mut())
+            {
+                profile.downhill = crate::profil::downhill();
+            }
         }
     }
 

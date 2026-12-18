@@ -161,7 +161,12 @@ fn replay(
     let mut last_third_s = None;
     let mut spent_s = 0.;
     if let Some(plan) = plan {
-        r.profile.as_mut().unwrap().aptitudes.endurance = plan.endurance;
+        let profile = r.profile.as_mut().unwrap();
+        profile.aptitudes.endurance = plan.endurance;
+        if let Some(days) = &plan.downhill {
+            profile.downhill = pyren3d_terrain::physio::downhill::Downhill::from_days(days, 0)
+                .expect("invalid downhill history");
+        }
     }
     r.gear = kit.map(Kit::gear);
     let series = day.series();
@@ -375,6 +380,10 @@ fn replay(
     assert!((accounted - total_kj).abs() < 1e-5);
     assert!((state.carbs_used_g - stores - state.dietary.oxidized_g).abs() < 1e-6);
     assert!(state.dietary.oxidized_g <= r.fuel.absorbed_g + 1e-6);
+    if plan.is_some_and(|p| p.downhill.is_some()) {
+        return json!({"times":times, "time":t, "loss":r.state.descent_m,"ecc":r.state.ecc_m,
+            "damage":r.resilience.damage,"late":last_third_s.map(|start| t-start)});
+    }
     if let Some(level) = plan.and_then(|p| p.opening) {
         return json!({"times":times, "level":level, "switch":onset, "after":recovered,
                       "damage":r.resilience.damage,"late":last_third_s.map(|start| t - start)});
@@ -436,6 +445,7 @@ struct Supply {
 
 #[derive(Deserialize)]
 struct Plan {
+    downhill: Option<Vec<[u32; 3]>>,
     opening: Option<u8>,
     supply: Option<Supply>,
     #[serde(default)]

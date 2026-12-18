@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calibrate, distinctOutings, terrainIndex, weatherFor } from "./calibration.js";
+import { calibrate, distinctOutings, downhillDays, terrainIndex, weatherFor } from "./calibration.js";
 import { corosHistory } from "../../supabase/functions/coros/service.js";
 import { parseResponse } from "../../supabase/functions/_shared/coros/data.js";
 import { collectStrava } from "../../supabase/functions/strava/service.js";
@@ -408,4 +408,24 @@ test("COROS retains a long timer interruption only with explicit timing consent"
   const fit = activityFit(Buffer.concat([fields.subarray(0, 35), Buffer.from([32, 191, 2, 0, 180, 0])]));
   assert.equal(fitOuting(fit).finish, undefined);
   assert.equal(fitOuting(fit, true).finish.timerOff, 600);
+});
+
+test("downhill history counts observed descent once across providers, with no route or HR", () => {
+  const now = 1800000000;
+  const t = now - 90000;
+  const a = { t, speed: 3, grade: -0.1, hr: 155, fix: [43, 0] };
+  const b = { ...a, t: t + 180, grade: -0.05 };
+  const recorded = { start: t, segments: [a, a, b] };
+  const other = { start: t, segments: [a] };
+  assert.deepEqual(downhillDays([other, recorded], now), [[1, 81, 54]]);
+  assert.deepEqual(downhillDays([recorded, other], now + 83 * 86400), []);
+});
+
+test("downhill history ignores noise, missing windows, climbs and future data", () => {
+  const now = 1800000000;
+  const rows = [0.2, 0, -0.01, NaN, -0.5, -0.02, -0.2, -0.3].map((grade, i) => ({
+    t: now - (7 - i) * 180, grade, speed: i === 5 ? 1 : 2,
+  }));
+  assert.deepEqual(downhillDays([{ start: rows[0].t, segments: rows }], now), [[0, 72, 72]]);
+  assert.deepEqual(downhillDays([], now), []);
 });
