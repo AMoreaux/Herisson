@@ -144,6 +144,9 @@ pub struct Profile {
     /// Session-only training snapshot. Never store it with the profile.
     #[serde(skip)]
     pub downhill: super::downhill::Downhill,
+    /// Optional pre-start fatigue (0..100). Never write it into a saved athlete.
+    #[serde(skip)]
+    pub initial_fatigue: u8,
     #[serde(default)]
     pub hr_zones: HrZones,
     #[serde(default)]
@@ -785,6 +788,7 @@ impl Draft {
         match (mass, vo2max, hr_max, hr_rest) {
             (Some(mass_kg), Some(vo2max), Some(hr_max), Some(hr_rest)) => Ok(Profile {
                 downhill: Default::default(),
+                initial_fatigue: 0,
                 hr_zones: self.hr_zones,
                 aptitudes: self.aptitudes.checked(),
                 efficiency: self.efficiency.checked(),
@@ -915,6 +919,7 @@ impl ProfilPhysioRow {
         let consent = crate::account::parse_timestamp_ms(&row.consent_at)?;
         let profile = Profile {
             downhill: Default::default(),
+            initial_fatigue: 0,
             hr_zones: row.hr_zones.unwrap_or_default(),
             aptitudes: row.aptitudes,
             efficiency: row.efficiency.checked(),

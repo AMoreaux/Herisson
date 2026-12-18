@@ -496,6 +496,10 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         _ => ("", storage.as_str()),
     };
     let foot = foot_markup(v, footer_note);
+    let saved = serde_json::json!(d.efficiency.checked());
+    let calibration = format!(
+        r#"<input type="hidden" id="pf-efficiency" value='{saved}'><div id="pf-calibration"></div>"#
+    );
     if inline {
         let sweat = sweat_fields(d, e, true);
         let derived = sheet_estimates(d, v.altitude_m);
@@ -513,7 +517,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
               <div class="runner-skill-heading"><h2>Aptitudes trail</h2><button type="button" class="pf-link" data-pf="neutral">Aptitudes à 50</button></div>
               <p class="runner-scale">50/100 correspond au niveau de référence en jeu.</p>
               {sliders}
-              <div id="pf-downhill"></div>
+              {calibration}
             </section>
           </div>
           <div id="runner-heart"></div>
@@ -560,10 +564,6 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         ));
     }
     left.push_str(&sweat_markup(d, e));
-    let saved = serde_json::json!(d.efficiency.checked());
-    let calibration = format!(
-        r#"<input type="hidden" id="pf-efficiency" value='{saved}'><div id="pf-calibration"></div>"#
-    );
     let sliders = super::athlete_ui::controls(d.aptitudes);
     let overview = d.validate(true).map_or_else(
         |_| String::from("<p>Complète le profil physiologique pour afficher ta fiche.</p>"),
@@ -855,7 +855,8 @@ mod tests {
             "pf-hrmax",
             "pf-threshold",
             "pf-skill-climb",
-            "pf-downhill",
+            "pf-calibration",
+            "pf-efficiency",
         ] {
             assert_eq!(html.matches(&format!(r#"id="{id}""#)).count(), 1);
         }
@@ -868,8 +869,6 @@ mod tests {
         assert!(html.contains(r#"<h2 id="runner-extra-title">Sudation et estimations</h2>"#));
         for absent in [
             ">Estimer<",
-            "pf-calibration",
-            "pf-efficiency",
             r#"<details class="runner-extra""#,
             "pf-tabs",
             "aria-modal",
@@ -905,7 +904,7 @@ mod tests {
         ] {
             assert!(html.contains(label), "{label}");
         }
-        assert!(!html.contains("pf-calibration"));
+        assert!(html.contains("pf-calibration"));
         assert!(html.contains(r#"<section class="runner-extra""#));
         let base = sheet_estimates(&d, Some(1850.0));
         assert!(!base.contains("pf-zones"));

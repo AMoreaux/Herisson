@@ -58,6 +58,13 @@ export function activityValues(data, service) {
     if (legacy && (!Number.isInteger(row.value) || row.value < 1 || row.value > 5)) return [];
     const value = legacy ? skillScore(row.value) : row.score;
     if (!Number.isInteger(value) || value < 0 || value > 100) return [];
+    // Duration alone measures exposure, not durability. Keep the provider
+    // wire score available for old clients and verified competition profiles.
+    if (row.key === "endurance" && !legacy) {
+      const conservative = Math.round(50 + (value - 50) * 0.30);
+      return [{ ...row, value: conservative, unit: "/100",
+        why: row.why + ". Indice de durée, confiance faible. Affiner avec la calibration." }];
+    }
     return [{ ...row, value, unit: "/100" }];
   });
   const result = { ...data, rows };
@@ -82,7 +89,7 @@ export function importPlan(row, old, info) {
     ((key === "hrmax" && info.draft.hr_max_estimated) ||
      (key === "vo2max" && info.draft.vo2max_estimated));
   if (!old || neutral || estimated) return "fill";
-  if (key === "threshold" && !old.includes(":")) return "review";
+  if (key === "threshold" && old.includes(":") !== String(row.value).includes(":")) return "review";
   const gap = Math.abs(comparable(old) - comparable(row.value));
   if (gap === 0) return "same";
   return gap < gaps[key] ? "minor" : "review";
@@ -227,9 +234,9 @@ function showPreview(host) {
     label.querySelector("strong").textContent = row.label;
     label.querySelector("small").textContent = row.why;
     const oldHR = row.key === "threshold" && old && !old.includes(":");
-    if (row.key === "threshold" && !oldHR)
+    if (row.key === "threshold" && !oldHR && row.unit !== "bpm")
       label.querySelector("small").textContent = "Allure estimée par COROS";
-    const unit = oldHR ? "bpm" : row.unit;
+    const unit = row.key === "threshold" ? (oldHR ? "bpm" : "/km") : row.unit;
     label.querySelector(".co-old").textContent = old ? old + " " + unit : "Non saisi";
     label.querySelector("b").textContent =
       (typeof row.value === "number" ? fmt(row.value) : row.value) + " " + row.unit;
@@ -302,7 +309,7 @@ const labels = {
   hrrest: "FC de repos",
   hrmax: "FC max",
   vo2max: "VO₂max",
-  threshold: "Allure au seuil",
+  threshold: "Seuil",
   climb: "Montée",
   descent: "Descente",
   endurance: "Endurance",

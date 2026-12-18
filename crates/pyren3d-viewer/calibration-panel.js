@@ -1,6 +1,6 @@
 import { classifyOuting, setFinishHistory } from "./chrono.js";
 import { accountCall } from "./coros.js";
-import { calibrate, distinctOutings, downhillDays, enrich, skills } from "./calibration.js";
+import { calibrate, distinctOutings, downhillDays, enrich, formOfDay, skills } from "./calibration.js";
 
 let active;
 export function clearCalibration() {
@@ -58,8 +58,14 @@ function resultPanel(report, result, update) {
     }
     <div class="ca-actions"></div><p role="status"></p>`;
   const message = report.querySelector("[role=status]");
-  if (validation && [validation, validation.road, validation.trail].some((v) => v && v.after > v.before))
-    message.textContent = "L’erreur augmente sur au moins un contrôle. Vérifie le terrain avant d’appliquer.";
+  const worse =
+    validation &&
+    [validation, validation.road, validation.trail].some(
+      (v) => v && v.after > Math.min(v.before, v.adjusted),
+    );
+  if (worse)
+    message.textContent =
+      "Les aptitudes augmentent l’erreur sur au moins un contrôle. Examine les propositions individuellement.";
   const apply = (label, withScores) => {
     const button = document.createElement("button");
     button.className = "pf-secondary";
@@ -78,7 +84,8 @@ function resultPanel(report, result, update) {
     report.querySelector(".ca-actions").append(button);
   };
   if (targets) apply("Appliquer le rendement", false);
-  if (scores.length) apply(targets ? "Appliquer rendement et aptitudes" : "Appliquer les aptitudes", true);
+  if (scores.length && !worse)
+    apply(targets ? "Appliquer rendement et aptitudes" : "Appliquer les aptitudes", true);
 }
 
 function questionnaire(container, runs, compute, profile) {
@@ -190,13 +197,21 @@ function questionnaire(container, runs, compute, profile) {
 function showRating(key, result) {
   const slider = document.getElementById("pf-skill-" + key);
   const el = slider.closest(".ath-adjust").querySelector(".ca-evidence");
-  const { score, confidence, n, dates, checked } = result;
+  const { score, range, confidence, n, dates, checked } = result;
   el.replaceChildren();
   const summary = document.createElement("summary");
   summary.textContent =
     score == null
       ? "Données insuffisantes"
-      : "Estimation " + score + "/100 · Confiance " + confidence.toLowerCase() + " · " + n + " sorties";
+      : "Estimation " +
+        score +
+        "/100 · plage " +
+        range.join(" à ") +
+        " · Confiance " +
+        confidence.toLowerCase() +
+        " · " +
+        n +
+        " sorties";
   const explanation = document.createElement("p");
   explanation.textContent =
     skills[key][1] +
@@ -204,7 +219,7 @@ function showRating(key, result) {
     (score == null
       ? "Trois jours d’observations comparables minimum."
       : checked
-        ? "Contrôle sur " + checked + (checked === 1 ? " sortie récente." : " sorties récentes.")
+        ? "Contrôle sur " + checked + (checked === 1 ? " jour récent." : " jours récents.")
         : "Sans contrôle indépendant.");
   el.append(summary, explanation);
   if (dates.length) {
@@ -232,11 +247,13 @@ function showRating(key, result) {
 
 // This is the only input path for calibration. Resolve the saved link for
 // each selected service at analysis time, never from a previous account.
-export async function readActivities(uid, source, stop, progress, call = accountCall) {
+export async function readActivities(uid, source, stop, progress, call = accountCall, options = {}) {
   const services = source === "both" ? ["coros", "strava"] : [source];
   if (!uid || services.some((service) => !["strava", "coros"].includes(service)))
     throw new Error("Choisis un compte Strava ou COROS relié à ta fiche.");
-  const all = [], warnings = [];
+  const all = [],
+    warnings = [];
+  let wellness;
   for (const service of services) {
     stop.throwIfAborted();
     const label = service === "coros" ? "COROS" : "Strava";
@@ -249,19 +266,34 @@ export async function readActivities(uid, source, stop, progress, call = account
       }
       const data = await call(
         uid,
-        { action: "calibrate", link, consent: true, extended: true, timings: true },
+        {
+          action: "calibrate",
+          link,
+          consent: true,
+          extended: true,
+          timings: true,
+          ...(options.training ? { training: true } : {}),
+          ...(options.wellness && service === "coros" ? { wellnessConsent: true } : {}),
+        },
         stop,
         service,
       );
       if (data.link !== link || !Array.isArray(data.outings)) throw Error();
+      if (service === "coros" && options.wellness) {
+        wellness = data.wellness;
+        if (!wellness || !Object.keys(wellness).length)
+          warnings.push("Sommeil et récupération COROS indisponibles.");
+      }
       for (const run of data.outings) all.push({ ...run, source: label });
+      if (data.limited || data.skipped)
+        warnings.push(label + (data.limited ? " · quota atteint." : " · délai atteint, analyse partielle."));
       if (data.failed) warnings.push(label + " · " + data.failed + " sortie(s) inexploitable(s).");
     } catch (e) {
       stop.throwIfAborted();
       warnings.push(label + " · " + (e.name === "CorosError" ? e.message : "Lecture indisponible."));
     }
   }
-  return { all, warnings };
+  return { all, warnings, ...(wellness ? { wellness } : {}) };
 }
 
 // Activation is independent of saving changes to the athlete profile.
@@ -288,9 +320,16 @@ function descentControls(box, scope, signal) {
     if (info.scope !== scope || !info.downhill) return;
     const text = document.createElement("p");
     text.className = "ca-info";
-    text.textContent = "Résistance en descente active · " + info.downhill.metres.toLocaleString("fr-FR") +
-      " m de D− observés, dont " + info.downhill.recent + " m sur 72 h. Prochaine simulation dans cet onglet.";
-    active.append(text, action("Désactiver le D−", () => apply([])));
+    text.textContent =
+      "Résistance en descente active · " +
+      info.downhill.metres.toLocaleString("fr-FR") +
+      " m de D− observés, dont " +
+      info.downhill.recent +
+      " m sur 72 h. Prochaine simulation dans cet onglet.";
+    active.append(
+      text,
+      action("Désactiver le D−", () => apply([])),
+    );
   }
   refresh();
   return (report, runs) => {
@@ -303,7 +342,10 @@ function descentControls(box, scope, signal) {
       hint.textContent = "Aucune descente exploitable sur les 12 dernières semaines.";
       return;
     }
-    hint.textContent = total.toLocaleString("fr-FR") + " m de D− observés sur " + days.length +
+    hint.textContent =
+      total.toLocaleString("fr-FR") +
+      " m de D− observés sur " +
+      days.length +
       " j en 12 semaines. Échantillon partiel. Les descentes répétées protègent les jambes, les plus récentes peuvent les fatiguer. " +
       "Cette option remplace l’historique actif dès la prochaine simulation locale. Elle expire au rechargement et ne modifie pas les classements serveur.";
     const use = action("Utiliser ce D− dans cet onglet", () => {
@@ -316,11 +358,68 @@ function descentControls(box, scope, signal) {
   };
 }
 
+function dailyControls(box, scope, signal) {
+  const panel = document.createElement("div");
+  box.querySelector(".ca-actions").before(panel);
+  const refresh = () => {
+    panel.replaceChildren();
+    const info = JSON.parse(window.pyren3dProfilInfo());
+    if (info.scope !== scope || !info.form) return;
+    const label = document.createElement("p");
+    label.className = "ca-info";
+    label.textContent =
+      "Forme du jour active · fatigue de départ " +
+      info.form[0] +
+      "/100 · jusqu’au " +
+      new Date(info.form[1]).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+    const reset = document.createElement("button");
+    reset.className = "pf-secondary";
+    reset.type = "button";
+    reset.textContent = "Revenir à la forme optimale";
+    reset.onclick = () => {
+      if (!signal.aborted && window.pyren3dForm(JSON.stringify([scope, null]))) refresh();
+    };
+    panel.append(label, reset);
+  };
+  refresh();
+  return (report, form) => {
+    const hint = document.createElement("p");
+    report.append(hint);
+    if (!form) {
+      hint.textContent = "Forme du jour indisponible · aucune mesure récente exploitable.";
+      return;
+    }
+    const names = { load: "charge observée sur 72 h", sleep: "sommeil", recovery: "récupération COROS" };
+    hint.textContent =
+      "Fatigue de départ estimée à " +
+      form.fatigue +
+      "/100 selon " +
+      Object.keys(form.sources)
+        .map((k) => names[k])
+        .join(", ") +
+      ". Indice de simulation sur données partielles. Prochains départs locaux uniquement, pendant 12 h au maximum.";
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "pf-secondary";
+    use.textContent = "Simuler avec ma forme du jour";
+    use.onclick = () => {
+      if (signal.aborted || !box.isConnected) return;
+      if (!window.pyren3dForm(JSON.stringify([scope, [form.fatigue, form.expires]]))) {
+        hint.textContent = "Estimation expirée. Actualise les sorties.";
+        return;
+      }
+      refresh();
+      use.remove();
+      hint.remove();
+    };
+    report.append(use);
+  };
+}
+
 export function calibrationPanel(uid) {
   const scope = JSON.parse(window.pyren3dProfilInfo()).scope;
-  const compact = document.getElementById("pf-downhill");
-  const root = compact ?? document.getElementById("pf-calibration");
-  if (!root || root.firstChild || (compact && !uid)) return;
+  const root = document.getElementById("pf-calibration");
+  if (!root || root.firstChild) return;
   clearCalibration();
   const controller = new AbortController();
   active = controller;
@@ -329,17 +428,16 @@ export function calibrationPanel(uid) {
     <p class="ca-info">Estime tes aptitudes à partir des activités de tes comptes Strava et COROS reliés.</p>
     <button type="button" class="pf-link ca-reset" hidden>Réinitialiser le rendement</button>
     </details>`;
-  const update = compact ? null : efficiencyEditor(root);
+  const update = efficiencyEditor(root);
   const box = root.querySelector(".ca-box");
   if (!uid) {
     box.querySelector(".ca-info").textContent =
       "Connecte-toi à Pyrénées 3D, puis relie Strava ou COROS sur ta fiche pour calibrer tes aptitudes.";
     return;
   }
-  const purpose = compact
-    ? "Les dénivelés et les temps servent à estimer la résistance musculaire dans cet onglet. Aucun envoi à Open-Meteo."
-    : "Les durées, distances, dénivelés et catégories de sortie servent à estimer le chrono. Les portions en descente permettent d’estimer la résistance musculaire dans cet onglet, sur activation. Pour la météo, le navigateur envoie à Open-Meteo les dates et une position par sortie arrondie à 0,1°.";
-  box.querySelector(".ca-reset").insertAdjacentHTML("beforebegin", `
+  box.querySelector(".ca-reset").insertAdjacentHTML(
+    "beforebegin",
+    `
     <div class="ca-actions">
       <select aria-label="Source des sorties">
         <option value="both">COROS + Strava</option>
@@ -348,14 +446,17 @@ export function calibrationPanel(uid) {
       </select>
       <button type="button" class="pf-primary" disabled>Analyser</button>
     </div>
-    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture de la fréquence cardiaque et du GPS via Supabase pour 36 sorties maximum par service. ${purpose}</span></label>
-    <p class="ca-info">Les fichiers FIT téléchargés via COROS comptent dans son quota. Aucun tracé enregistré. Seuls les réglages appliqués puis enregistrés sont conservés.</p>
+    <label class="ca-consent"><input type="checkbox"> <span>J’autorise la lecture via Supabase du GPS, de la FC et des temps pour calibrer mes aptitudes, le D− et ma forme. Jusqu’à 36 sorties par service.</span></label>
+    <label class="ca-consent"><input class="ca-deep" type="checkbox"> <span>Analyse approfondie · jusqu’à 50 sorties COROS et 60 Strava avec cadence et récupération cardiaque à 30, 60 et 120 s.</span></label>
+    <label class="ca-consent"><input class="ca-wellness" type="checkbox"> <span>J’autorise aussi la lecture de mon sommeil sur 14 jours et de ma récupération actuelle COROS pour la forme du jour.</span></label>
+    <label class="ca-consent"><input class="ca-weather" type="checkbox"> <span>Compléter la météo via Open-Meteo en envoyant les dates et une position par sortie arrondie à 0,1°.</span></label>
+    <p class="ca-info">Les fichiers FIT comptent dans le quota COROS. Pas de stockage des tracés ou de la forme sur le serveur. Les plages indiquent la sensibilité de l’estimation, sans garantie statistique.</p>
     <p role="status"></p><div class="ca-results"></div><details class="ca-notes" hidden></details>
-    ${compact ? "" : '<p class="ca-info">Terrain © OpenStreetMap · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo estimée par Open-Meteo</a></p>'}`);
-  if (compact) {
-    box.querySelector("summary").innerHTML = "Résistance en descente <span>12 semaines</span>";
-    box.querySelector(".ca-info").textContent = "Estime l’effet de tes descentes COROS et Strava sur les jambes.";
-  }
+    <p class="ca-info">Terrain © OpenStreetMap · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Météo estimée par Open-Meteo</a></p>`,
+  );
+  const deep = root.querySelector(".ca-deep"),
+    wellness = root.querySelector(".ca-wellness"),
+    weather = root.querySelector(".ca-weather");
   const source = root.querySelector("select");
   const consent = root.querySelector("[type=checkbox]"),
     button = root.querySelector(".ca-actions button");
@@ -363,8 +464,9 @@ export function calibrationPanel(uid) {
     status = root.querySelector("[role=status]");
   const report = root.querySelector(".ca-results");
   const offerDescent = descentControls(box, scope, signal);
+  const offerForm = dailyControls(box, scope, signal);
   const evidence = [];
-  for (const key of compact ? [] : Object.keys(skills)) {
+  for (const key of Object.keys(skills)) {
     const details = document.createElement("details");
     details.hidden = true;
     details.className = "ca-evidence";
@@ -374,7 +476,7 @@ export function calibrationPanel(uid) {
   let pending;
   const title = root.querySelector("summary span");
   const clear = () => {
-    title.textContent = compact ? "12 semaines" : "12 derniers mois";
+    title.textContent = "12 derniers mois";
     pending?.abort();
     pending = null;
     notes.hidden = true;
@@ -399,7 +501,7 @@ export function calibrationPanel(uid) {
   );
   // A changed physiological draft invalidates both the neutral baseline and
   // its holdout. Never offer stale scores or auto-commit on an account change.
-  if (!compact) root.closest("#profil-dialog").addEventListener(
+  root.closest("#profil-dialog").addEventListener(
     "input",
     (event) => {
       if (!event.target.matches(".pf-input, #pf-zones, [data-hr-zone]")) return;
@@ -410,7 +512,10 @@ export function calibrationPanel(uid) {
     },
     { signal },
   );
+  for (const field of [deep, wellness, weather]) field.onchange = clear;
   source.onchange = () => {
+    wellness.checked = false;
+    wellness.disabled = source.value === "strava";
     consent.checked = false;
     clear();
   };
@@ -423,8 +528,9 @@ export function calibrationPanel(uid) {
     }
     if (!consent.checked || signal.aborted) return;
     clear();
-    if (!compact && !replay([], {})) {
-      status.textContent = "Complète le poids, la VO₂max et les fréquences cardiaques sur ta fiche avant l’analyse.";
+    if (!replay([], {})) {
+      status.textContent =
+        "Complète le poids, la VO₂max et les fréquences cardiaques sur ta fiche avant l’analyse.";
       return;
     }
     const current = new AbortController();
@@ -436,23 +542,27 @@ export function calibrationPanel(uid) {
     source.disabled = true;
     button.textContent = "Annuler";
     try {
-      const { all, warnings } = await readActivities(uid, source.value, stop, progress);
+      const {
+        all,
+        warnings,
+        wellness: health,
+      } = await readActivities(uid, source.value, stop, progress, accountCall, {
+        training: deep.checked,
+        wellness: wellness.checked,
+      });
       stop.throwIfAborted();
       const runs = distinctOutings(all);
       if (!runs.length) {
+        if (health && root.isConnected) offerForm(report, formOfDay([], null, health));
         progress("Aucune sortie récente avec FC, altitude et distance. " + warnings.slice(0, 2).join(" "));
         return;
       }
-      if (compact) {
-        offerDescent(report, runs);
-        progress(warnings.slice(0, 2).join(" "));
-        return;
-      }
-      await enrich(runs, stop, (i, n) => progress("Terrain et météo · " + i + " / " + n));
+      await enrich(runs, stop, (i, n) => progress("Terrain et météo · " + i + " / " + n), weather.checked);
       stop.throwIfAborted();
       if (!root.isConnected) return;
       const { max, rest } = replay([], {}) ?? {};
       const physiology = { hr_max: max, hr_rest: rest };
+      const form = formOfDay(runs, physiology, health);
       const compute = () => {
         if (!replay([], {})) {
           clear();
@@ -466,13 +576,18 @@ export function calibrationPanel(uid) {
         const proposed = Object.values(ratings).filter((r) => r.score != null).length;
         title.textContent = proposed + " / 9 aptitudes estimées";
         resultPanel(report, result, update);
+        offerForm(report, form);
         offerDescent(report, runs);
         const count = runs.filter((r) => r.finish && r.tired !== "high").length;
-        if (count >= 3) {
+        if (
+          count >= 3 ||
+          runs.some((r) => r.finish && r.tired !== "high" && (r.intent || r.kind) === "race")
+        ) {
           const use = document.createElement("button");
           use.type = "button";
           use.className = "pf-secondary";
-          use.textContent = "Utiliser " + count + " chronos dans Course";
+          use.textContent =
+            count === 1 ? "Utiliser ce chrono dans Course" : "Utiliser " + count + " chronos dans Course";
           const hint = document.createElement("p");
           hint.className = "ca-info";
           const selected = runs.filter((r) => r.finish && r.tired !== "high");
@@ -504,7 +619,7 @@ export function calibrationPanel(uid) {
       const covered = (key) => runs.filter((r) => r.segments.some((p) => p[key])).length;
       progress(
         runs.length +
-          " sorties distinctes · Météo " +
+          (runs.length === 1 ? " sortie distincte · Météo " : " sorties distinctes · Météo ") +
           covered("weather") +
           " · Terrain cartographié " +
           covered("map") +

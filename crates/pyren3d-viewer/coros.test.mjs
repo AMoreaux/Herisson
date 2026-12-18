@@ -131,7 +131,7 @@ test("COROS imports eight values and keeps observed peaks out of the profile", a
   assert.equal(get(result.rows, "hrmax"), undefined);
   assert.equal(get(result.rows, "climb"), 73);
   assert.equal(get(result.rows, "descent"), 65);
-  assert.equal(get(result.rows, "endurance"), 38);
+  assert.equal(get(result.rows, "endurance"), 46);
   assert.equal(get(activityValues({ rows }, "strava").rows, "hrmax"), 177);
   for (const row of result.rows) {
     for (const old of ["", "3"]) {
@@ -264,6 +264,8 @@ test("compact comparisons distinguish formatting, small gaps and different thres
   assert.equal(plan("threshold", "3:59", "4:02"), "minor");
   assert.equal(plan("threshold", "3:59", "4:04"), "review");
   assert.equal(plan("threshold", "165", "2:45"), "review");
+  assert.equal(plan("threshold", "2:45", 165), "review");
+  assert.equal(plan("threshold", "165", 165), "same");
   assert.equal(plan("descent", "77", 73), "minor");
   assert.equal(plan("descent", "77", 72), "review");
   assert.equal(plan("hrrest", "49", 52), "review");

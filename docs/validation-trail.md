@@ -760,3 +760,33 @@ mesures nocturnes, les scénarios avec et sans sieste et les limites des pointag
 
 Le [contrôle de la gestion d’effort](intensite-allure.md) compare six stratégies
 sur cinq éditions, avec la même météo historique et les mêmes profils.
+
+## Forme au départ et prévisions entre éditions
+
+Le banc ajoute 54 simulations appariées, trois profils sur six épreuves
+(Pikes Peak Ascent et Marathon, Afton 25 et 50 km, Western States 2023
+et 2024). Chaque scénario change une seule variable face au témoin.
+Une fatigue initiale de 60/100 doit ralentir la médiane, cinq points
+d’endurance ou de récupération supplémentaires doivent l’accélérer.
+Les limites sur les chronos et les tronçons publics restent contrôlées
+dans `scripts/validation/readiness.py`. Ces courses ne fournissent pas
+les mesures de sommeil ou de récupération des participants.
+
+Un test distinct porte sur les temps officiels de deux éditions successives
+de [Pikes Peak Marathon](https://results.pikespeakmarathon.org/2023/PPM/)
+et de la [Western States](https://www.wser.org/splits/). La commande
+`python3 -B scripts/validation/repeat_data.py` reconstruit les agrégats
+hors CI et affiche les erreurs individuelles moyennes. Elle rapproche en
+mémoire les noms normalisés uniques, le sexe et l’âge à un an d’écart.
+Les homonymes, changements de nom et abandons limitent cette méthode.
+Les 193 paires ne correspondent pas forcément à 193 personnes différentes.
+
+La CI utilise les médianes de groupes d’au moins cinq arrivants classés
+sur le seul temps antérieur. Elle teste le repère historique de l’application
+avec la médiane du peloton précédent comme référence générique.
+L’erreur absolue relative moyenne sur les groupes de Western States 2025
+et 2026 doit diminuer en moyenne face à cette référence. Ces petits groupes
+surreprésentent les coureurs rapides. La reprise directe du chrono antérieur
+fait encore mieux sur ces parcours répétés. Ce test isole le repère historique,
+sans reconstruire la physiologie de chaque participant. Les contrôles de
+vitesse à FC connue sur la fiche restent distincts de cette prévision.

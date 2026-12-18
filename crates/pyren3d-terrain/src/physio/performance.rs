@@ -235,6 +235,17 @@ impl Realiste {
         let mut q = self.fatigue;
         let downhill = self.downhill(mods.swimming);
         q.legs = downhill.legs(q.legs, self.state.elapsed_s);
+        // An existing training/sleep debt fades while the race's own load
+        // takes over. Never accumulate the starting deficit again each step.
+        let initial = self
+            .profile
+            .as_ref()
+            .map_or(0, |p| p.initial_fatigue.min(100));
+        if initial > 0 {
+            let residual = f64::from(initial) * 0.01 * (-self.state.elapsed_s / 43200.).exp();
+            q.cardio += (1. - q.cardio) * 0.22 * residual;
+            q.mental += (1. - q.mental) * 0.25 * residual;
+        }
         let vigilance = self.sleep.vigilance(self.state.elapsed_s);
         // Replace part of the old generic mental burden, not a second
         // independent charge for the same hours. Never change muscle state.
@@ -903,6 +914,26 @@ mod tests {
             r.step(step);
         }
         r.state.elapsed_s - start
+    }
+
+    #[test]
+    fn pre_start_fatigue_is_temporary_session_only_and_not_recursive() {
+        let fresh = athlete_run("endurance", 50);
+        let mut tired = fresh.clone();
+        tired.profile.as_mut().unwrap().initial_fatigue = 70;
+        assert_eq!(
+            serde_json::to_value(&fresh.profile).unwrap(),
+            serde_json::to_value(&tired.profile).unwrap()
+        );
+        let speed = |r: &Realiste| r.speed(r.effort(false).0, input(0.06).at);
+        let initial = speed(&tired);
+        assert!(initial < speed(&fresh));
+        assert_eq!(initial, speed(&tired));
+        assert_eq!(tired.fatigue.cardio, fresh.fatigue.cardio);
+        let mut later = fresh.clone();
+        later.state.elapsed_s = 43200.;
+        tired.state.elapsed_s = 43200.;
+        assert!(speed(&later) - speed(&tired) < speed(&fresh) - initial);
     }
 
     #[test]
