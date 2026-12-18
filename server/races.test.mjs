@@ -1770,6 +1770,9 @@ test("the organizer sets one immutable race clock without moving the real start"
       assert.equal((await r.send("list", 3)).races[0].timeScale, scale);
       r.at(600 / scale);
       const state = await r.send("read", 2, { timeScale: 99 });
+      const [card] = (await r.send("list", 2)).races;
+      assert.equal(card.timeScale, scale);
+      assert.equal(card.canResume, true);
       assert.equal(state.timeScale, scale);
       assert.equal(state.me.state.time, 600);
       assert.deepEqual(state.rows, reference ??= state.rows);
