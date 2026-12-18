@@ -499,6 +499,10 @@ export function createLive(opts, r) {
     installRaceMap(q(".tv-stage"), signal);
   }
   pane(mobile && !phone && !done ? "map" : "run");
+  // Keep the 3D viewer's window shortcuts from consuming native dialog keys.
+  const lampDialog = q("#tv-lamp");
+  for (const key of ["keydown", "keyup"])
+    lampDialog?.addEventListener(key, (event) => event.stopPropagation(), { signal });
   const syncPace = bindPace(q, () => r.me, request, signal);
   wireAlerts(root, r, signal, phone);
   root.addEventListener(
