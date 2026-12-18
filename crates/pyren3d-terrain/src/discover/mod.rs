@@ -17,6 +17,7 @@
 //! nothing in the multiplayer (US-24); the visitor's profile never leaves
 //! the device (the estimate runs in the page).
 
+mod circuits;
 pub mod graph;
 pub mod network;
 pub mod places;

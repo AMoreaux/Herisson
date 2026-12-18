@@ -83,6 +83,7 @@ fn from_rows(name: &str, rows: Vec<[i32; 5]>, is_loop: bool) -> RouteProfile {
     RouteProfile {
         name: Some(name.into()),
         pts,
+        circuit: name.contains("--tour-pyrenees-"),
         vertices: vec![],
         water: vec![],
         refuges: vec![],
@@ -315,6 +316,7 @@ struct Ability {
 struct Entry {
     id: String,
     route: Option<String>,
+    limit_s: Option<u32>,
     weather: Option<String>,
     #[serde(rename = "eventConfig")]
     event_config: Option<race_events::Config>,
@@ -398,6 +400,7 @@ impl Levels {
 const TREND_SECONDS: usize = 60;
 
 struct Runner {
+    limit: u32,
     entry: Entry,
     run: Sortie,
     history: History,
@@ -546,9 +549,11 @@ impl Runner {
                 item.portion.form = form;
             }
         }
-        // Race decisions come only from distance markers and live commands.
-        // None would enable the solo simulator's drink and pole policies.
-        run.drink_interval_s = Some(0);
+        // On multi-day circuits the normal hydration policy supplements
+        // manual sips. Short races remain entirely marker-driven.
+        if !route.circuit {
+            run.drink_interval_s = Some(0);
+        }
         run.manual_layers = true;
         if let Some(t) = &mut run.rt.thermal {
             t.shell_cooling = plan.weather_policy.is_some_and(|p| p.clearing.is_some());
@@ -559,6 +564,7 @@ impl Runner {
         run.trace.set_sector_ends(entry.sector_ends.clone());
         run.rt.control.set_intensity(plan.climb);
         let mut runner = Self {
+            limit: entry.limit_s.unwrap_or(LIMIT).clamp(LIMIT, 150 * 3600),
             refill: plan.refill,
             cup: plan.cup,
             banana: plan.banana,
@@ -724,7 +730,7 @@ impl Runner {
     }
 
     fn advance(&mut self, until: u32) {
-        while self.run.clock_s < until.min(LIMIT) && !self.run.arrived && !self.run.partial {
+        while self.run.clock_s < until.min(self.limit) && !self.run.arrived && !self.run.partial {
             let dark = self.dark();
             self.run.unlit = dark && !self.lit();
             self.run.light_cap_mps = if dark && self.lit() {
@@ -787,7 +793,7 @@ impl Runner {
                         engine,
                         race_point(s),
                         self.lamp,
-                        !s.arrived && s.clock_s < LIMIT,
+                        !s.arrived && s.clock_s < self.limit,
                     );
                     if pause > 0 {
                         self.history
@@ -795,7 +801,7 @@ impl Runner {
                     }
                 }
                 let rain = s.meteo.conditions.is_some_and(|c| c.precipitating);
-                if !s.arrived && s.clock_s < LIMIT {
+                if !s.arrived && s.clock_s < self.limit {
                     let step = Exposure {
                         metres: s.cursor_d - previous,
                         slope: s.samples.last().map_or(0., |p| p.slope),
@@ -831,7 +837,7 @@ impl Runner {
                     }
                 }
                 if let Some(policy) = self.entry.plan.weather_policy {
-                    if !s.arrived && s.clock_s < LIMIT {
+                    if !s.arrived && s.clock_s < self.limit {
                         let gust = s.meteo.conditions.map_or(0., |c| c.gust_mps * 3.6);
                         if policy.clearing.is_some()
                             && self.history.jacket.is_some()
@@ -864,7 +870,7 @@ impl Runner {
                     .entry
                     .plan
                     .digest_policy
-                    .filter(|_| !s.arrived && s.clock_s < LIMIT)
+                    .filter(|_| !s.arrived && s.clock_s < self.limit)
                 {
                     if let Some(choice) = engine.digest(race_point(s), &s.rt.nutrition, policy) {
                         apply_response(
@@ -926,7 +932,7 @@ impl Runner {
     }
     fn decide(&mut self, d: &Decision) -> Result<(), &'static str> {
         let s = &mut self.run;
-        if s.arrived || s.partial || s.clock_s >= LIMIT {
+        if s.arrived || s.partial || s.clock_s >= self.limit {
             return Err("Course terminée.");
         }
         match d.action.as_str() {
@@ -1078,14 +1084,14 @@ impl Runner {
     fn forecast(mut self) -> Value {
         self.entry.plan.cramp_policy = None;
         self.entry.plan.injury_policy = None;
-        self.advance(LIMIT);
+        self.advance(self.limit);
         if !self.run.arrived {
             if let Some(reason) = self.run.rt.resilience.retired {
                 return json!({"status":"withdrawn", "withdrawal":reason.label()});
             }
             let status = if self.run.gear_stop.is_some() {
                 "blocked"
-            } else if self.run.clock_s >= LIMIT {
+            } else if self.run.clock_s >= self.limit {
                 "limit"
             } else {
                 "incomplete"
@@ -1130,7 +1136,7 @@ impl Runner {
         let last = s.samples.last();
         let status = if s.arrived {
             "finished"
-        } else if s.partial || s.clock_s >= LIMIT {
+        } else if s.partial || s.clock_s >= self.limit {
             "out"
         } else {
             "running"

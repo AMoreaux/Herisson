@@ -57,3 +57,18 @@ test("search combines accent-insensitive place names with start and shape", () =
   assert.ok(hits.every((r) => r.kind === "boucle" && r.start === hits[0].start));
   assert.equal(selectEntries(entries, { query: "zzzzzz" }).length, 0);
 });
+
+test("distance bands cover the entire selection once, from 5 km to the multi-day loop", () => {
+  const bands = ["5", "15", "40", "80", "150"].map(range => selectEntries(entries, { range, query: "" }, routes));
+  const all = bands.flat();
+  assert.equal(all.length, entries.length);
+  assert.deepEqual(new Set(all), new Set(entries));
+  assert.ok(all.every((r, i) => !i || r.m >= all[i - 1].m));
+  assert.ok(all[0].m >= 5000 && all[0].m < 5100);
+  const circuits = bands.slice(2).flat();
+  assert.ok(circuits.every(r => r.kind === "boucle" && r.destId.startsWith("tour:pyrenees/")));
+  assert.deepEqual(circuits.map(r => Math.round(r.m / 1000)), [45, 50, 60, 72, 85, 100, 120, 145, 170, 205, 250, 330]);
+  const longest = all.at(-1);
+  assert.ok(Math.abs(longest.up - 24000) < 250);
+  assert.deepEqual(selectEntries(entries, { range: "150", query: "maladeta", kind: "boucle", start: longest.start }), [longest]);
+});

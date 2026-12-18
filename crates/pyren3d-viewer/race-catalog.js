@@ -1,3 +1,4 @@
+import { isCircuit } from "./itineraries.js";
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
 
 // Only simulation time is accelerated. Start dates, leases and credentials use wall time.
@@ -145,8 +146,13 @@ export function validEfforts(efforts, course) {
     )
   );
 }
+// Only the new circuits exceed 40 km. Keep the deadline of existing races.
+export function raceLimitHours(course) {
+  return course.m > 40000 ? Math.min(150, 12 * Math.ceil(course.m / 24000)) : 12;
+}
+
 // All entrants share the same simulated darkness, including across clock changes.
-export function darkHours(start) {
+export function darkHours(start, hours = 12) {
   const hour = new Intl.DateTimeFormat("fr-FR", {
     timeZone: "Europe/Paris",
     hourCycle: "h23",
@@ -154,7 +160,7 @@ export function darkHours(start) {
   });
   const next = 3600 - (Math.floor(start / 1000) % 3600);
   const dark = [];
-  for (let t = 0; t < 43200; t = t ? t + 3600 : next) {
+  for (let t = 0; t < hours * 3600; t = t ? t + 3600 : next) {
     const h = Number(hour.formatToParts(start + t * 1000).find((part) => part.type === "hour").value);
     if (h < 7 || h >= 20) dark.push([t, t ? t + 3600 : next]);
   }
@@ -176,7 +182,7 @@ export const conditions = {
   },
   heat: {
     name: "Chaud et sec",
-    detail: "25 °C au départ. Soleil, air sec et vent faible. Le ravito est le seul point d’eau.",
+    detail: "25 °C au départ. Soleil, air sec et vent faible. Prévois de l’eau entre les ravitos.",
   },
 };
 export const courseStats = (c) =>
@@ -247,6 +253,7 @@ export function inventory(events, bag, course, initialWater) {
     bottles = volumes(bag).reverse();
   const counts = { eat: 0, bar: 0, puree: 0 };
   const water = [0, 0];
+  const segment = {};
   let mix = 0, left = initialWater ?? capacity,
     last = -1;
   const seen = new Set();
@@ -263,6 +270,10 @@ export function inventory(events, bag, course, initialWater) {
         !Object.hasOwn(actions, kind)
       )
         return "Action ou distance invalide.";
+      if (isCircuit(course) && Math.floor(Math.max(last, 0) / 5000) < Math.floor(m / 5000)) {
+        left = capacity;
+        for (const key of Object.keys(segment)) segment[key] = 0;
+      }
       if (bag.refill && last < course.aid && m >= course.aid) left = capacity;
       if (m !== last) seen.clear();
       const item = gearKey(kind);
@@ -273,7 +284,11 @@ export function inventory(events, bag, course, initialWater) {
         return "Mode indisponible avec cette frontale.";
       if (equipment[item] && !bag[item])
         return "Ajoute l’article au sac ou retire la consigne « " + actions[kind] + " ».";
-      if (foods[kind] && (counts[kind] = (counts[kind] ?? 0) + 1) > quantity(bag, foods[kind]))
+      if (foods[kind]) {
+        counts[kind] = (counts[kind] ?? 0) + 1;
+        segment[kind] = (segment[kind] ?? 0) + 1;
+      }
+      if (foods[kind] && segment[kind] > quantity(bag, foods[kind]))
         return "Pas assez de " + foods[kind].label.toLowerCase() + ". Modifie le sac ou retire une prise.";
       const dose = product(foods[kind]?.id)?.alimentation?.dilution_ml;
       if (dose) {

@@ -1,3 +1,4 @@
+import { circuitNote, isCircuit } from "./itineraries.js";
 import { incidentHelp } from "./race-preparation.js";
 import { packMarkup, mountPack } from "./race-pack.js";
 import { mountTimeline } from "./race-timeline.js";
@@ -6,6 +7,7 @@ import {
   raceSeconds,
   timeScales,
   courseStats,
+  raceLimitHours,
   equipment,
   genericFoods,
   massLabel,
@@ -468,7 +470,8 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   function showCourse(c) {
     route = c;
     q(".an-course h1").textContent = c.name;
-    q("[data-stats]").textContent = courseStats(c) + " · Limite de 12 h";
+    q("[data-stats]").textContent = courseStats(c) + ` · Limite de ${raceLimitHours(c)} h`;
+    if (isCircuit(c)) q("[data-stats]").textContent += " · " + circuitNote + " Ton athlète boit et mange automatiquement en complément de tes consignes.";
     q("[data-departure]").textContent = (types[c.kind] ?? "Boucle") + " · Depuis " + c.from;
     q(".race-chart").setAttribute("aria-label", "Profil · " + c.name);
     d = distances(route.points);

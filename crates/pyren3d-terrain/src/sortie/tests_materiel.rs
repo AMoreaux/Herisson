@@ -64,7 +64,7 @@ fn setup(weather: SimWeather) -> Setup {
 fn aneto() -> RouteProfile {
     let parts = vec![vec![[0.0, 0.0], [3_000.0, 0.0]]];
     let mut r = profile_of(&parts, &|x: f64, _| Some(2_200.0 + 0.12 * x), false);
-    for q in &mut r.pts {
+    for q in std::sync::Arc::make_mut(&mut r.pts) {
         q.difficulty = Some(Difficulty::T3);
         q.ground = match q.d {
             d if (1_000.0..2_200.0).contains(&d) => Ground {
@@ -536,7 +536,7 @@ fn regel() -> SimWeather {
 fn trail() -> RouteProfile {
     let parts = vec![vec![[0.0, 0.0], [20_000.0, 0.0]]];
     let mut r = profile_of(&parts, &|_, _| Some(2_200.0), false);
-    for q in &mut r.pts {
+    for q in std::sync::Arc::make_mut(&mut r.pts) {
         q.difficulty = Some(Difficulty::T2);
         q.surface = Surface::Rock;
         q.ground = Ground {
@@ -596,7 +596,7 @@ fn hysteresis_150_m_without_need_300_m_without_requirement() {
     // then rock to 4 000 m.
     let parts = vec![vec![[0.0, 0.0], [4_000.0, 0.0]]];
     let mut r = profile_of(&parts, &|x: f64, _| Some(2_500.0 + 0.05 * x), false);
-    for q in &mut r.pts {
+    for q in std::sync::Arc::make_mut(&mut r.pts) {
         let glacier = (800.0..1_200.0).contains(&q.d) || (1_300.0..1_600.0).contains(&q.d);
         q.ground = Ground {
             winter: if glacier {
@@ -692,7 +692,7 @@ fn poles_stow_once_before_hands_required_and_resume_after() {
     let mut runner = rt(&gear(&[Item::Batons]));
     runner.control.set_intensity(65);
     let mut route = aneto();
-    for q in &mut route.pts {
+    for q in std::sync::Arc::make_mut(&mut route.pts) {
         q.difficulty = Some(if q.d >= 80. && q.d < 140. {
             Difficulty::T5
         } else {

@@ -65,6 +65,7 @@ function sample({ points, grades, m }, original) {
 // Only expand selected paths. Bound memory independently of the number of
 // competitions and preserve the official heights and grades of both original races.
 const cache = new Map();
+let cachedMetres = 0;
 let archive;
 export function raceProfile(id = "aneto") {
   if (cache.has(id)) return cache.get(id);
@@ -83,7 +84,13 @@ export function raceProfile(id = "aneto") {
     difficulty: rows.slice(part.start, part.end).reduce((max, row) => Math.max(max, row[2]), 0),
   }));
   const profile = { course, sectors, difficultyChanges, rows };
-  if (cache.size >= 12) cache.delete(cache.keys().next().value);
+  // A single ultra can occupy as much space as a dozen short routes.
+  while (cache.size && (cache.size >= 12 || cachedMetres + rows.length > 500000)) {
+    const oldest = cache.keys().next().value;
+    cachedMetres -= cache.get(oldest).rows.length;
+    cache.delete(oldest);
+  }
+  cachedMetres += rows.length;
   cache.set(id, profile);
   return profile;
 }

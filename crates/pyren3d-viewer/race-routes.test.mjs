@@ -82,3 +82,18 @@ test("upcoming cards distinguish routes to the same destination and retain their
   assert.ok(html.includes("Aller simple · " + route.from));
   assert.doesNotMatch(html, /route-aneto/);
 });
+
+test("long races span multiple nights and only replenish packed items at stations", async () => {
+  const { darkHours, raceLimitHours, scheduleIssue } = await import("./race-catalog.js");
+  const ultra = get("parking-way-34983460--tour-pyrenees-330--boucle");
+  assert.equal(raceLimitHours(ultra), 150);
+  assert.equal(raceLimitHours(get("aneto")), 12);
+  const nights = darkHours(Date.UTC(2026, 6, 1, 0), raceLimitHours(ultra));
+  assert.ok(nights.some(([a]) => a >= 144 * 3600));
+  const bag = { gels: 1, flasks: 1 };
+  const events = [{ m: 4500, kind: "eat" }, { m: 5000, kind: "eat" }];
+  assert.equal(scheduleIssue(events, bag, ultra), "");
+  assert.ok(scheduleIssue(events, bag, get("aneto")));
+  assert.ok(scheduleIssue(events, { gels: 0 }, ultra));
+  assert.ok(scheduleIssue([...events, { m: 6000, kind: "eat" }], bag, ultra));
+});

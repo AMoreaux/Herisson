@@ -1,8 +1,8 @@
 [
 ["refuge:way/850069362","Abrigo de la Besurta",[
 ["lac:way/192728277","Ibones de Villamuerta","boucle",6573,333,"T2"],
-["lac:way/181168954","Ivons de l'Escaleta","boucle",20212,1708,"T4"],
-["lac:way/220275669","Ibonet de Remuñe","aller-retour",14522,716,"T2"]]],
+["lac:way/220275669","Ibonet de Remuñe","aller-retour",14522,716,"T2"],
+["tour:pyrenees/205","Odyssée de la Besurta","boucle",204914,15224,"T5"]]],
 ["refuge:way/983797423","Cabana de Pomero",[
 ["sommet:1060153546","Soum de l'Escalette / Tuc dera Escaleta","aller-retour",6301,698,"T2"],
 ["lac:way/333536062","Estanh dera Poriaca","boucle",16847,1644,"T2"],
@@ -13,8 +13,8 @@
 ["lac:way/210041070","Ibón de Bortonés","boucle",22893,2442,"T3"]]],
 ["refuge:way/390798950","Cabaña de Lliterola",[
 ["lac:way/390784995","Ibonet de Perdiguero","aller-retour",6583,775,"T4"],
-["sommet:2294126949","Hito Occidental del Perdiguero","boucle",13408,1802,"T4"],
-["lac:way/173202555","Ibón Chico de Perramó","boucle",22638,2178,"T3"]]],
+["lac:way/173202555","Ibón Chico de Perramó","boucle",22638,2178,"T3"],
+["tour:pyrenees/72","Haute ronde de Lliterola","boucle",71995,4412,"T4"]]],
 ["refuge:way/192747802","Cabaña de Santa Ana",[
 ["lac:way/121570345","Ibón de Escarpinosa","aller-retour",8499,603,"T2"],
 ["col:node/6789830563","Collada Plana Sastrosa","aller-retour",12093,1081,"T2"],
@@ -24,15 +24,15 @@
 ["col:node/3708330522","Còth dera Monjòia / Pas de la Mounjoye","boucle",11339,771,"T2"],
 ["sommet:3708331238","Pic de Pouylané / Tuc de Poilanèr","aller-retour",9925,862,"T2"],
 ["col:node/1241629461","Cap de Pala Barrada / Cap de Pale Barrade","aller-retour",17131,1407,"T2"],
-["col:node/3759745049","Port Vieil / Puerto Viejo","boucle",24766,2419,"T4"]]],
+["tour:pyrenees/250","Les Confins du Luchonnais","boucle",250167,17910,"T6"]]],
 ["refuge:node/11190742937","Refuge de Maupas",[
 ["lac:way/91326506","Lac Charles","aller-retour",6126,537,"T4"],
-["sommet:14107149051","Tusse de Pinata","boucle",15059,1774,"T6"],
-["lac:way/27534363","Lac Saussat","aller-retour",20867,3132,"T5"]]],
+["lac:way/27534363","Lac Saussat","aller-retour",20867,3132,"T5"],
+["tour:pyrenees/45","Balcon de Maupas","boucle",44505,3042,"T5"]]],
 ["refuge:way/1190012180","Refuge de Vénasque",[
 ["refuge:way/850069362","Abrigo de la Besurta","aller-simple",5667,244,"T2"],
 ["sommet:3708331243","Pic de la Mounjoye / Tuc dera Monjòia","boucle",15723,1340,"T2"],
-["lac:way/174100786","Lac des Grauès","boucle",21186,2341,"T3"]]],
+["tour:pyrenees/60","Traversée de Vénasque","boucle",60062,3596,"T3"]]],
 ["refuge:way/326817179","Refuge du Portillon",[
 ["lac:way/220275664","Ibones de Remuñe","aller-retour",13044,1423,"T4"],
 ["refuge:way/390798950","Cabaña de Lliterola","aller-simple",7252,516,"T5"],
@@ -49,7 +49,7 @@
 ["col:node/4146251530","Coll de Toro","aller-retour",6758,801,"T3"],
 ["col:node/7279778957","Coth de Lunfern","boucle",15162,1433,"T3"],
 ["lac:relation/14112509","Estanhòts de Molières","aller-simple",8151,1598,"T4"],
-["col:node/3208807852","Collado de Alba","boucle",26177,2732,"T5"]]],
+["tour:pyrenees/145","Les Hauts d’Artiga","boucle",144926,10069,"T4"]]],
 ["refuge:way/390374444","Refugio Cap de Llauset",[
 ["sommet:255545807","Pico de Tempestades","boucle",16042,2358,"T4"],
 ["refuge:way/374407667","Refugio de Coronas","aller-simple",6354,378,"T3"],
@@ -57,12 +57,12 @@
 ["refuge:way/374407667","Refugio de Coronas",[
 ["col:node/12390391788","Cuello Gordo","aller-retour",7899,721,"T3"],
 ["lac:way/49179030","Ibón de Cregüeña","boucle",12949,1533,"T4"],
-["col:node/3208794087","Collado de Paderna","boucle",23758,2933,"T6"]]],
+["tour:pyrenees/85","Tour de Coronas","boucle",85001,5208,"T4"]]],
 ["refuge:way/220270171","Refugio de la Renclusa",[
 ["lac:way/192728276","Ibón de Villamuerta","boucle",7381,515,"T2"],
 ["sommet:1250030223","Pico de Paderna","boucle",11611,997,"T4"],
 ["sommet:4252339778","Pico Aneto","boucle",10702,1424,"T5"],
-["lac:way/181168951","Ivon Rodó de l'Escaleta","boucle",20791,1930,"T4"]]],
+["tour:pyrenees/100","Les Cent de la Renclusa","boucle",99962,6508,"T4"]]],
 ["parking:way/710998555","Aparcament gratuït",[
 ["lac:way/188485342","Baseta de Coll de Toro","aller-retour",14942,1355,"T3"],
 ["lac:way/333536057","Bom de Poilanèr","boucle",39956,3523,"T4"],
@@ -70,7 +70,7 @@
 ["parking:way/63666668","Aparcamiento Hospital de Benasque",[
 ["lac:way/697027364","Ibonets de Plan D'Estan","boucle",5017,136,"T2"],
 ["col:node/3009370792","Pas de l'Escalette / Pas dera Escaleta","boucle",13808,931,"T2"],
-["col:node/3208913286","Collado de la Rimaya","boucle",18851,2093,"T6"]]],
+["tour:pyrenees/170","La Grande de Benasque","boucle",170010,10784,"T6"]]],
 ["parking:node/13084633111","Clot det jous",[
 ["lac:way/333536061","Estanh de Cap deth Plan","aller-retour",10144,521,"T2"],
 ["sommet:3708918165","Pic de Campsaure / Tuc de Campsaure","aller-retour",15162,970,"T2"],
@@ -83,13 +83,13 @@
 ["parking:way/436684767","Parking Llanos del Hospital",[
 ["sommet:6546095292","Turonet de Alba","boucle",7182,541,"T3"],
 ["sommet:1250023594","Punta Delmás","aller-retour",10683,1301,"T4"],
-["lac:way/96705557","Ibón Blanco de Literola","boucle",19910,2382,"T6"],
-["lac:way/91326512","Lac Bleu","aller-retour",14373,1659,"T3"]]],
+["lac:way/91326512","Lac Bleu","aller-retour",14373,1659,"T3"],
+["tour:pyrenees/120","Grand tour de Llanos","boucle",120015,7203,"T4"]]],
 ["parking:way/34983460","Parking de l’Hospice de France",[
 ["sommet:3708330524","Malh Ròi / Pic de Roye","aller-retour",8763,704,"T2"],
 ["refuge:way/1190012180","Refuge de Vénasque","boucle",14030,1477,"T3"],
 ["sommet:1060153622","Pic de Sauvegarde / Pico Salvaguardia","boucle",16684,1616,"T3"],
-["lac:way/206264934","Ibón de Gorgutes","boucle",24263,2120,"T4"]]],
+["tour:pyrenees/330","Grande ronde de la Maladeta","boucle",329979,24090,"T5"]]],
 ["parking:way/1394121791","Parking recepción",[
 ["lac:way/210041008","Ibonet de Cregüeña","aller-retour",17534,1478,"T2"],
 ["col:node/6871769035","Collada Ubaga","boucle",27339,2027,"T4"],
@@ -99,7 +99,7 @@
 ["col:node/3708918161","Pas de Vilamòs","boucle",19077,1416,"T2"],
 ["sommet:1060153541","Pic de la Montagnette / Pico de la Montañeta","aller-retour",18766,1710,"T3"],
 ["col:node/1355485677","Col de Sacroux","aller-simple",9672,1012,"T2"],
-["lac:way/91326490","Lac Célinda","boucle",32389,2716,"T4"]]],
+["tour:pyrenees/50","Tour de la Frèche","boucle",49749,2854,"T4"]]],
 ["parking:way/413264382","Uelhs deth Joeu",[
 ["lac:way/173198210","Estanhon des Pois","aller-retour",8174,751,"T2"],
 ["sommet:8247375821","Tucas de la Escaleta","aller-retour",11801,1353,"T5"],

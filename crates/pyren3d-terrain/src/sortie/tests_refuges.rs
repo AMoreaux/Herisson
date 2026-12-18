@@ -854,7 +854,10 @@ fn ac9_gpx_has_the_stop_as_immobile_timestamped_points_and_no_profile_data() {
 fn long_route_auto_preserves_slider_and_does_not_override_race_scripts() {
     fn first_step(gestion: Gestion, scripted: bool) -> f64 {
         let mut s = auto_run(paris(2026, 12, 12, 10, 0), gestion, true, vec![]);
-        s.route.as_mut().unwrap().pts.last_mut().unwrap().d = 100000.;
+        std::sync::Arc::make_mut(&mut s.route.as_mut().unwrap().pts)
+            .last_mut()
+            .unwrap()
+            .d = 100000.;
         s.rt.control.set_intensity(55);
         s.scripted_pace = scripted;
         s.start(true, [0., 0., 2000.]);
@@ -876,7 +879,10 @@ fn long_route_supply_budget_includes_service_and_is_interruptible() {
         vec![sandwich(RENCLUSA)],
     );
     let route = s.route.as_mut().unwrap();
-    route.pts.last_mut().unwrap().d = 100000.;
+    std::sync::Arc::make_mut(&mut route.pts)
+        .last_mut()
+        .unwrap()
+        .d = 100000.;
     route.refuges.truncate(1);
     route.refuges[0].d = 4500.;
     s.rt.control.set_intensity(55);
@@ -940,7 +946,10 @@ fn manual_nap_counts_only_unpaused_seconds_and_leaves_refill_available() {
 fn automatic_nap_needs_an_open_stop_and_no_purchase() {
     let mut s = auto_run(paris(2026, 12, 12, 10, 0), Gestion::Auto, true, vec![]);
     let route = s.route.as_mut().unwrap();
-    route.pts.last_mut().unwrap().d = 100000.;
+    std::sync::Arc::make_mut(&mut route.pts)
+        .last_mut()
+        .unwrap()
+        .d = 100000.;
     route.refuges.truncate(1);
     route.refuges[0].d = 4500.;
     s.rt.control.set_intensity(55);

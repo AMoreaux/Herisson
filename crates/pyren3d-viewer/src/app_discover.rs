@@ -1283,7 +1283,8 @@ impl App {
         let key = route_key(route);
         let name = route.name.clone();
         let is_loop = route.kind == RouteKind::Loop;
-        let p = self.sortie_route_profile(&key, &name, &line, &tech, is_loop)?;
+        let circuit = route.circuit.is_some();
+        let p = self.sortie_route_profile(&key, &name, &line, &tech, is_loop, circuit)?;
         Some((key, name, p))
     }
 

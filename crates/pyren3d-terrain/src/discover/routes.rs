@@ -166,6 +166,8 @@ pub struct Route {
     pub kind: RouteKind,
     /// Index in the destination list given to [`generate`].
     pub dest: usize,
+    /// A named long circuit has an identity independent of its first stop.
+    pub circuit: Option<&'static str>,
     pub dest_kind: PlaceKind,
     pub dest_name: String,
     pub name: String,
@@ -429,7 +431,7 @@ fn legs_length(graph: &Graph, legs: &[Leg]) -> f64 {
     legs.iter().map(|l| graph.edges[l.edge].length_m).sum()
 }
 
-fn make_route(
+pub(super) fn make_route(
     graph: &Graph,
     kind: RouteKind,
     dest: usize,
@@ -469,6 +471,7 @@ fn make_route(
         id: 0,
         kind,
         dest,
+        circuit: None,
         dest_kind: d.kind,
         dest_name: d.name.clone(),
         name,
@@ -922,6 +925,7 @@ mod tests {
             id: 0,
             kind,
             dest: 0,
+            circuit: None,
             dest_kind: PlaceKind::Peak,
             dest_name: name.to_string(),
             name: name.to_string(),

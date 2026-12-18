@@ -79,7 +79,7 @@ fn setup(weather: SimWeather, start_h: u32) -> Setup {
 fn rock(z: f64, len: f64) -> RouteProfile {
     let parts = vec![vec![[0.0, 0.0], [len, 0.0]]];
     let mut r = profile_of(&parts, &|_, _| Some(z), false);
-    for q in &mut r.pts {
+    for q in std::sync::Arc::make_mut(&mut r.pts) {
         q.difficulty = Some(Difficulty::T3);
         q.surface = Surface::Rock;
         q.ground = Ground {

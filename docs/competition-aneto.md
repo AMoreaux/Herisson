@@ -112,8 +112,7 @@ Voir les [autonomies et limites de vitesse](evenements-course.md#gérer-la-front
 **Mon sac** et **Ma stratégie** simulent le plan avec le moteur de la compétition.
 Changer le sac, les intensités, les actions, le ravitaillement ou les consignes
 relance le calcul. Tu peux rejoindre la course ou enregistrer ton plan pendant
-la simulation. Si un passage est bloqué ou si le coureur dépasse la limite de
-12 h, le panneau l’indique sans annoncer de temps d’arrivée.
+la simulation. Si un passage est bloqué ou si le coureur dépasse la limite indiquée sur le tracé, le panneau l’indique sans annoncer de temps d’arrivée.
 
 En **Stratégie**, le calcul utilise le profil commun. En **Réaliste**, tu vois
 une estimation de référence avant l’inscription. Une fois inscrit, ouvre
@@ -195,7 +194,9 @@ Le navigateur anime les déplacements entre deux états pendant dix secondes au 
 
 Le serveur conserve les inscriptions, les préparations et les décisions horodatées dans `data/aneto.sqlite` (variable `RACE_DB`). Utiliser une seule instance par base. Le serveur local avance chaque course toutes les six secondes, même si les joueurs ferment le jeu. Les écrans locaux lisent cet état par HTTP sans se connecter aux canaux de production. Les décisions et le rattrapage après interruption utilisent la seconde du serveur. La simulation ne nécessite aucun onglet ouvert. Les résultats sont conservés une fois calculés. Éviter de changer la version du moteur en pleine course.
 
-Le serveur applique le même scénario à tous les participants (averse évolutive à horaire fixe ou variable, beau froid ou chaleur sèche). Avec les imprévus activés, les averses et les fortes rafales proposent des [décisions météo](evenements-course.md#réagir-à-la-météo). Les [blessures légères](evenements-course.md#réagir-à-une-blessure-légère) peuvent survenir par tous les temps. Le joueur peut répondre aux incidents en direct. La boucle de l’Aneto mesure 10 702 m avec un point d’eau au km 3,5 avant le sommet. Celle de Paderna mesure 11 611 m avec un point d’eau au km 6,5 après le sommet. Les profils figés sont produits avec `cargo run --release --example home_routes -- --race=aneto` ou `--race=paderna` à partir des tuiles du jeu. Les courses existantes conservent leur itinéraire et leur météo. La limite est de 12 h de course, soit 12 minutes réelles en ×60.
+Le serveur applique le même scénario à tous les participants (averse évolutive à horaire fixe ou variable, beau froid ou chaleur sèche). Avec les imprévus activés, les averses et les fortes rafales proposent des [décisions météo](evenements-course.md#réagir-à-la-météo). Les [blessures légères](evenements-course.md#réagir-à-une-blessure-légère) peuvent survenir par tous les temps. Le joueur peut répondre aux incidents en direct. La boucle de l’Aneto mesure 10 702 m avec un point d’eau au km 3,5 avant le sommet. Celle de Paderna mesure 11 611 m avec un point d’eau au km 6,5 après le sommet. Les profils figés sont produits avec `cargo run --release --example home_routes -- --race=aneto` ou `--race=paderna` à partir des tuiles du jeu. Les courses existantes conservent leur itinéraire et leur météo. La limite est de 12 h de course jusqu’à 40 km, soit 12 minutes réelles en ×60. Pour les 12 grandes boucles, elle est de 12 h par tranche entamée de 24 km, plafonnée à 150 h. Les nuits sont calculées sur toute la durée de l’épreuve.
+
+Les grandes boucles incluent des ravitaillements virtuels tous les 5 km en plus de l’arrêt configurable à mi-course. Le jeu renouvelle les portions consommées et remplit les contenants du sac initial. Le coureur boit et mange automatiquement selon son effort, sa digestion et le stock disponible. Les consignes manuelles s’ajoutent à ces prises. L’accès sur téléphone reste limité à 24 h par association et les notifications à 13 h après le départ.
 
 ```sh
 cargo build --release --bin aneto

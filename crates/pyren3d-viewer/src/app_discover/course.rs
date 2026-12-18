@@ -476,9 +476,14 @@ impl App {
             }
             run.rt.personal = personal(v);
             run.rt.control.set_intensity(intensity(v, 65));
+            let max_s = if selected.circuit.is_some() {
+                150 * 3600
+            } else {
+                86400
+            };
             run.trace.forecast_s = v["forecastSeconds"]
                 .as_u64()
-                .filter(|s| (1..=86400).contains(s))
+                .filter(|s| (1..=max_s).contains(s))
                 .map(|s| s as u32);
             run.trace.planned = serde_json::from_value::<
                 pyren3d_terrain::sortie::analysis::RunMetrics,
@@ -603,7 +608,7 @@ impl App {
         });
         let metrics = (from.is_none() && s.arrived && !s.partial).then(|| s.solo_metrics());
         let reply = json!({"metrics":metrics,"preparation":preparation,"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
-            "distance":s.cursor_d, "plan":s.setup.plan_g_h,
+            "distance":s.cursor_d, "plan":s.food_plan(),
             "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
             "energy":q.map_or(100.,|q|q.glycogen_frac*100.),
             "mean":mean,"zone":s.rt.engine.cardiac_zone(mean_hr)});
@@ -633,7 +638,7 @@ impl App {
             let gear=d.gear.get(index);
             let refs=d.refuges.get(index);
             json!({"index":index,"key":route_key(r),"name":r.name,"dest":r.dest_name,"custom":r.id==usize::MAX,
-            "destId":net.places[net.destinations[r.dest].place].id,
+            "destId":net.route_destination_id(r),
             "kind":r.kind.key(),"type":r.kind.label(),"target":r.dest_kind.key(),
             "m":r.distance_m.round(),"up":r.ascent_m.round(),"down":r.descent_m.round(),"max":r.max_altitude_m.round(),
             "seconds":r.time.seconds.round(),"source":r.time.source.key(),"grade":r.difficulty.grade().unwrap_or("NC"),

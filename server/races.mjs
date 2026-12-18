@@ -4,6 +4,7 @@ import {
   raceSeconds,
   timeScales,
   darkHours,
+  raceLimitHours,
   validEfforts,
   raceNameIssue,
   conditions,
@@ -283,6 +284,7 @@ function worker() {
               dark,
               route,
               weather,
+              limit_s: raceLimitHours(course) * 3600,
               aid: course.aid,
               summit: course.summit,
               sectorEnds,
@@ -441,7 +443,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         shellDecisions: room.eventConfig.shellDecisions,
       },
       ability,
-    }, 43200, room.dark);
+    }, (room.limitHours ?? 12) * 3600, room.dark);
   }
   // Save the last validated strategy with the registered ability, regardless
   // of whether a client ever opened a preview. An unavailable forecast must
@@ -504,13 +506,15 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       check(selected && !selected.course.retired, "Itinéraire inconnu.");
       check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
       check(weather !== "variable" || eventMode !== "off", "Active les imprévus pour une averse à horaire variable.");
+      const limitHours = raceLimitHours(selected.course);
       room = {
+        limitHours,
         route: selected.course.id,
         weather,
         evolving: weather === "storm" || weather === "variable",
         id: random(),
         start: body.start,
-        dark: darkHours(body.start),
+        dark: darkHours(body.start, limitHours),
         mode: body.mode,
         timeScale,
         players: [],
@@ -598,7 +602,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           "Un téléphone est déjà associé. Déconnecte-le d’abord.",
         );
         const pending = op === "pair";
-        const until = Math.min(now + (pending ? 120000 : 86400000), room.start + 43200000);
+        const until = Math.min(now + (pending ? 120000 : 86400000), room.start + (room.limitHours ?? 12) * 3600000);
         check(until > now, "Course terminée.");
         const token = random(32);
         me.phone = { hash: digest(token), pending, until };

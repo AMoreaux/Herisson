@@ -637,10 +637,10 @@ mod tests {
             assert_eq!(selected.len(), entries.len());
             for (i, route) in selected.iter().enumerate() {
                 assert_eq!(route.id, i);
-                let dest = &net.places[net.destinations[route.dest].place].id;
+                let dest = net.route_destination_id(route);
                 assert!(entries
                     .iter()
-                    .any(|e| e[0] == *dest && e[2] == route.kind.key()));
+                    .any(|e| e[0] == dest && e[2] == route.kind.key()));
             }
         }
 

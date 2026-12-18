@@ -14,7 +14,7 @@ impl Network {
         let from = self.places[start].id.as_str();
         let to = self.places[self.destinations[route.dest].place].id.as_str();
         route.distance_m >= Limits::default().min_total_m
-            && SELECTION.contains(&(from, to, route.kind))
+            && (route.circuit.is_some() || SELECTION.contains(&(from, to, route.kind)))
     }
 
     /// Keep dense indices for the map and the route preview worker.
@@ -26,6 +26,7 @@ impl Network {
             &Limits::default(),
         );
         routes.retain(|route| self.in_catalogue(start, route));
+        routes.extend(self.circuit_routes(start));
         for (i, route) in routes.iter_mut().enumerate() {
             route.id = i;
         }
@@ -35,11 +36,10 @@ impl Network {
 
 // One destination per itinerary, including the four illustrated loops.
 #[rustfmt::skip]
-const SELECTION: [(&str, &str, RouteKind); 150] = [
+const SELECTION: [(&str, &str, RouteKind); 138] = [
     // Abrigo de la Besurta
     ("refuge:way/850069362", "lac:way/192728277", Loop), // Ibones de Villamuerta
     ("refuge:way/850069362", "lac:way/220275669", OutAndBack), // Ibonet de Remuñe
-    ("refuge:way/850069362", "lac:way/181168954", Loop), // Ivons de l'Escaleta
     // Cabana de Pomero
     ("refuge:way/983797423", "sommet:1060153546", OutAndBack), // Soum de l'Escalette / Tuc dera Escaleta
     ("refuge:way/983797423", "lac:way/333536062", Loop), // Estanh dera Poriaca
@@ -50,7 +50,6 @@ const SELECTION: [(&str, &str, RouteKind); 150] = [
     ("refuge:way/701745128", "lac:way/210041070", Loop), // Ibón de Bortonés
     // Cabaña de Lliterola
     ("refuge:way/390798950", "lac:way/390784995", OutAndBack), // Ibonet de Perdiguero
-    ("refuge:way/390798950", "sommet:2294126949", Loop), // Hito Occidental del Perdiguero
     ("refuge:way/390798950", "lac:way/173202555", Loop), // Ibón Chico de Perramó
     // Cabaña de Santa Ana
     ("refuge:way/192747802", "lac:way/121570345", OutAndBack), // Ibón de Escarpinosa
@@ -61,15 +60,12 @@ const SELECTION: [(&str, &str, RouteKind); 150] = [
     ("refuge:way/63820853", "sommet:3708331238", OutAndBack), // Pic de Pouylané / Tuc de Poilanèr
     ("refuge:way/63820853", "col:node/3708330522", Loop), // Còth dera Monjòia / Pas de la Mounjoye
     ("refuge:way/63820853", "col:node/1241629461", OutAndBack), // Cap de Pala Barrada / Cap de Pale Barrade
-    ("refuge:way/63820853", "col:node/3759745049", Loop), // Port Vieil / Puerto Viejo
     // Refuge de Maupas
     ("refuge:node/11190742937", "lac:way/91326506", OutAndBack), // Lac Charles
-    ("refuge:node/11190742937", "sommet:14107149051", Loop), // Tusse de Pinata
     ("refuge:node/11190742937", "lac:way/27534363", OutAndBack), // Lac Saussat
     // Refuge de Vénasque
     ("refuge:way/1190012180", "refuge:way/850069362", OneWay), // Abrigo de la Besurta
     ("refuge:way/1190012180", "sommet:3708331243", Loop), // Pic de la Mounjoye / Tuc dera Monjòia
-    ("refuge:way/1190012180", "lac:way/174100786", Loop), // Lac des Grauès
     // Refuge du Portillon
     ("refuge:way/326817179", "refuge:way/390798950", OneWay), // Cabaña de Lliterola
     ("refuge:way/326817179", "lac:way/220275664", OutAndBack), // Ibones de Remuñe
@@ -86,7 +82,6 @@ const SELECTION: [(&str, &str, RouteKind); 150] = [
     ("refuge:way/188469292", "col:node/4146251530", OutAndBack), // Coll de Toro
     ("refuge:way/188469292", "lac:relation/14112509", OneWay), // Estanhòts de Molières
     ("refuge:way/188469292", "col:node/7279778957", Loop), // Coth de Lunfern
-    ("refuge:way/188469292", "col:node/3208807852", Loop), // Collado de Alba
     // Refugio Cap de Llauset
     ("refuge:way/390374444", "refuge:way/374407667", OneWay), // Refugio de Coronas
     ("refuge:way/390374444", "sommet:255545807", Loop), // Pico de Tempestades
@@ -94,12 +89,10 @@ const SELECTION: [(&str, &str, RouteKind); 150] = [
     // Refugio de Coronas
     ("refuge:way/374407667", "col:node/12390391788", OutAndBack), // Cuello Gordo
     ("refuge:way/374407667", "lac:way/49179030", Loop), // Ibón de Cregüeña
-    ("refuge:way/374407667", "col:node/3208794087", Loop), // Collado de Paderna
     // Refugio de la Renclusa
     ("refuge:way/220270171", "lac:way/192728276", Loop), // Ibón de Villamuerta
     ("refuge:way/220270171", "sommet:4252339778", Loop), // Pico Aneto
     ("refuge:way/220270171", "sommet:1250030223", Loop), // Pico de Paderna
-    ("refuge:way/220270171", "lac:way/181168951", Loop), // Ivon Rodó de l'Escaleta
     // Aparcament gratuït
     ("parking:way/710998555", "lac:way/188485342", OutAndBack), // Baseta de Coll de Toro
     ("parking:way/710998555", "sommet:988137875", OutAndBack), // Entecada
@@ -107,7 +100,6 @@ const SELECTION: [(&str, &str, RouteKind); 150] = [
     // Aparcamiento Hospital de Benasque
     ("parking:way/63666668", "lac:way/697027364", Loop), // Ibonets de Plan D'Estan
     ("parking:way/63666668", "col:node/3009370792", Loop), // Pas de l'Escalette / Pas dera Escaleta
-    ("parking:way/63666668", "col:node/3208913286", Loop), // Collado de la Rimaya
     // Clot det jous
     ("parking:node/13084633111", "lac:way/333536061", OutAndBack), // Estanh de Cap deth Plan
     ("parking:node/13084633111", "sommet:3708918165", OutAndBack), // Pic de Campsaure / Tuc de Campsaure
@@ -121,12 +113,10 @@ const SELECTION: [(&str, &str, RouteKind); 150] = [
     ("parking:way/436684767", "sommet:6546095292", Loop), // Turonet de Alba
     ("parking:way/436684767", "sommet:1250023594", OutAndBack), // Punta Delmás
     ("parking:way/436684767", "lac:way/91326512", OutAndBack), // Lac Bleu
-    ("parking:way/436684767", "lac:way/96705557", Loop), // Ibón Blanco de Literola
     // Parking de l’Hospice de France
     ("parking:way/34983460", "sommet:3708330524", OutAndBack), // Malh Ròi / Pic de Roye
     ("parking:way/34983460", "refuge:way/1190012180", Loop), // Refuge de Vénasque
     ("parking:way/34983460", "sommet:1060153622", Loop), // Pic de Sauvegarde / Pico Salvaguardia
-    ("parking:way/34983460", "lac:way/206264934", Loop), // Ibón de Gorgutes
     // Parking recepción
     ("parking:way/1394121791", "lac:way/210041027", OneWay), // Ibonet de Literola
     ("parking:way/1394121791", "lac:way/210041008", OutAndBack), // Ibonet de Cregüeña
@@ -136,7 +126,6 @@ const SELECTION: [(&str, &str, RouteKind); 150] = [
     ("parking:node/13084626222", "col:node/1355485677", OneWay), // Col de Sacroux
     ("parking:node/13084626222", "sommet:1060153541", OutAndBack), // Pic de la Montagnette / Pico de la Montañeta
     ("parking:node/13084626222", "col:node/3708918161", Loop), // Pas de Vilamòs
-    ("parking:node/13084626222", "lac:way/91326490", Loop), // Lac Célinda
     // Uelhs deth Joeu
     ("parking:way/413264382", "lac:way/173198210", OutAndBack), // Estanhon des Pois
     ("parking:way/413264382", "sommet:8247375821", OutAndBack), // Tucas de la Escaleta

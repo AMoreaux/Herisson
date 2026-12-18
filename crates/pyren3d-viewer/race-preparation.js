@@ -1,4 +1,4 @@
-import { defaultLamp, lampIn, lampModes, maxSpares, product, rainShell } from "./race-catalog.js";
+import { raceLimitHours, defaultLamp, lampIn, lampModes, maxSpares, product, rainShell } from "./race-catalog.js";
 
 export const incidentHelp = "Réaliste utilise la fréquence de base des incidents. Aventure augmente le risque de chute, d’ampoule et de crampe. La météo, la digestion et la frontale suivent les mêmes règles.";
 
@@ -60,7 +60,7 @@ export function racePreview(race, course, bag, { efforts }, forecast) {
     descents.some(s => overlap(e.m, efforts[i + 1]?.m ?? course.m, s.start, s.end) > 0)
   ).map(e => e.pace));
   return {
-    status, personal, error: forecast.error, variable: race.weather === "variable",
+    limitHours: raceLimitHours(course), status, personal, error: forecast.error, variable: race.weather === "variable",
     individual: race.mode === "realiste",
     seconds, night, unplanned, dayLit, light, lamp: bag.lamp, lighting: true,
     // Only the public forecast window is known before departure.
@@ -143,7 +143,7 @@ export function showPreview(node, preview) {
   if (preview.status === "pending") parts.push("Simulation du plan en cours…");
   if (preview.status === "blocked") parts.push("Passage bloqué. Vérifie le matériel technique.");
   if (preview.status === "withdrawn") parts.push("Abandon simulé · " + preview.withdrawal);
-  if (preview.status === "limit") parts.push("Arrivée non atteinte en 12 h.");
+  if (preview.status === "limit") parts.push(`Arrivée non atteinte en ${preview.limitHours ?? 12} h.`);
   if (preview.status === "incomplete") parts.push("Simulation interrompue avant l’arrivée.");
   if (preview.status === "error") parts.push(preview.error || "Prévision indisponible.");
   if (night == null && lighting && !preview.status) parts.push("Durée de nuit inconnue");

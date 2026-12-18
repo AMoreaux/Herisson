@@ -1779,3 +1779,21 @@ test("a manual weather response at ×60 survives restart in simulation seconds",
   r.restart();
   assert.equal((await r.read(22)).wearing, true);
 });
+
+test("multi-day circuits continue past the old deadlines with the initial pack replenished", async t => {
+  const route = "parking-way-34983460--tour-pyrenees-330--boucle";
+  const { course } = raceProfile(route);
+  const { join, at, send } = await race(t, "strategie", ":memory:", route);
+  await join(2);
+  at(86401);
+  const during = (await send("read", 1)).me.state;
+  assert.equal(during.status, "running");
+  assert.equal(during.time, 86401);
+  assert.ok(during.drunk > 1000 && during.eaten > plan.gels * 25);
+  at(150 * 3600);
+  const final = await send("read", 1);
+  assert.equal(final.phase, "finished");
+  assert.equal(final.me.state.status, "finished");
+  assert.equal(final.me.state.m, course.m);
+  assert.equal(final.rows[0].time, final.rows[1].time);
+});
