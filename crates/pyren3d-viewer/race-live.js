@@ -1,6 +1,6 @@
 import { runnerGauges } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
-import { installRaceMap, raceSheet, stationTiles } from "./mobile.js";
+import { drinkStock, installRaceMap, raceSheet, stationTiles } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -13,6 +13,7 @@ import {
   inventory,
   lampModes,
   waterCapacity,
+  legacySips,
   portionIds,
   product,
   quantity,
@@ -278,10 +279,7 @@ function vitals(q, r, clock, course) {
   q("[data-race-act=drink]").hidden = !capacity;
   const drink = q("[data-race-act=drink]");
   drink.disabled = s.water <= 0;
-  if (drink.dataset.short) {
-    drink.dataset.short = s.water + " ml";
-    drink.setAttribute("aria-label", "Boire · " + drink.dataset.short);
-  }
+  if (drink.dataset.short) drinkStock(drink, s.water, s.sips ?? legacySips(p, s.water));
   const nextSupply = isCircuit(course) ? (Math.floor(s.m / 5000) + 1) * 5000 : Infinity;
   const pending = p.timeline?.events.slice(s.nextEvent).filter(e => e.m < nextSupply) ?? [];
   const short = [];

@@ -168,3 +168,14 @@ export function stationTiles(root) {
     b.innerHTML = `<svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#${art}"/></svg><span>${names[key]}</span>`;
   }
 }
+
+export function drinkStock(button, ml, sips) {
+  const volume = Math.round(ml) + " ml";
+  const label = "Boire · " + sips + (sips === 1 ? " gorgée" : " gorgées") + " · " + volume;
+  if (button.dataset.short !== volume) button.dataset.short = volume;
+  if (button.dataset.count !== String(sips)) button.dataset.count = sips;
+  if (button.title !== label) {
+    button.title = label;
+    button.setAttribute("aria-label", label);
+  }
+}

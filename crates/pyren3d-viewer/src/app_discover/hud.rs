@@ -464,7 +464,7 @@ fn quick_items(run: &Sortie) -> Value {
             .flat_map(|c| &c.units)
             .enumerate()
             .find(|(_, u)| **u > 1e-9)?;
-        Some(json!({"index":index, "sip":params.hydratation.gorgee_ml.min(litres * 1000.)}))
+        Some(json!({"index":index, "sips":h.remaining_sips(&params.hydratation), "sip":params.hydratation.gorgee_ml.min(litres * 1000.)}))
     });
     let stock = &rt.fuel.stock;
     let food = stock

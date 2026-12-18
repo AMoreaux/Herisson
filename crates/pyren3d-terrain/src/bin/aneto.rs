@@ -1116,7 +1116,7 @@ impl Runner {
             "poles":s.rt.gear.as_ref().is_some_and(|g|g.equip.batons),
             "status":status,"time":s.clock_s,"m":s.cursor_d.floor() as u32,
             "summit":self.summit,"aid":self.aid,"stop":self.stop,"refill":self.refill,
-            "pace":s.rt.control.intensity,"water":(h.water_left_l()*1000.).round(),
+            "pace":s.rt.control.intensity,"sips":h.remaining_sips(&s.rt.engine.params.hydratation),"water":(h.water_left_l()*1000.).round(),
             "drunk":(h.drunk_l*1000.).round(),"food":fuel.stock.iter().map(|a| a.left).sum::<u32>(),
             "eaten":fuel.eaten_g,"energy":(last.map_or(1.,|p|p.glycogen_frac)*100.).round(),
             "alt":altitude.round(),"speed":last.map_or(0.,|p|(p.speed_mps*36.).round()/10.),

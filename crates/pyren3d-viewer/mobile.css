@@ -267,9 +267,12 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
         content:attr(data-short); position:static; color:inherit; font-size:11px; line-height:1.1;
         overflow-wrap:anywhere; max-width:100%;
       }
+      & .race-kit button[data-count] svg { margin-right:6px; }
       & .race-kit button[data-key=food]::after { content:none; }
       & .race-kit button[data-count]::before {
-        content:attr(data-count); position:absolute; top:2px; right:3px; color:#ffda92;
+        content:attr(data-count); position:absolute; top:2px; right:2px;
+        min-width:14px; padding:1px 2px; border-radius:5px; background:#112338;
+        color:#ffda92; font-size:12px; font-weight:750; font-variant-numeric:tabular-nums;
       }
       & .tv-meters { padding:8px; margin-bottom:6px; }
       & .tv-gauge-list { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:auto; gap:7px 12px; }

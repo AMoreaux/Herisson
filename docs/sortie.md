@@ -130,7 +130,9 @@ sideways for more if the runner has additional supplies or equipment.
 All ten gauges share two columns above the station block. The mobile
 journal shows the whole feed without category controls. The station uses
 five columns and only shows services available on that route. Supply
-quantities live on the action tiles. Tap an equipped headlamp to change
+quantities live on the action tiles. The flask badge counts remaining
+sips, including the last partial sip of each container. Its label shows
+the total volume left in millilitres. Tap an equipped headlamp to change
 its beam, switch it on or off, or replace a low battery. The solo dialog
 preserves a manual pause. Competition time continues while it is open.
 Notification settings stay out of the mobile race panel.

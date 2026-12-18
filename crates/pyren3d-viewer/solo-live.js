@@ -1,4 +1,4 @@
-import { raceSheet, stationTiles } from "./mobile.js";
+import { drinkStock, raceSheet, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { footsteps, liveCameras } from "./broadcast.js";
@@ -224,9 +224,11 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
         const short = item.kind === "food" ? "Manger" : item.badge;
         if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
         if (item.kind === "food") b.dataset.count = item.badge === "Vide" ? "0" : item.badge.replace("×", "");
-        b.setAttribute("aria-label", item.label);
+        if (item.kind === "water") {
+          drinkStock(b, state.water * 1000, state.quick?.water?.sips ?? 0);
+        } else b.setAttribute("aria-label", item.label);
       } else if (b.textContent !== label) b.textContent = label;
-      b.title = item.label;
+      if (!mobile || item.kind !== "water") b.title = item.label;
       b.disabled = !item.enabled;
       if (item.kind !== "water" && item.kind !== "food") b.setAttribute("aria-pressed", item.worn);
     }
