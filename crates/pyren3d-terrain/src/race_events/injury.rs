@@ -148,9 +148,9 @@ impl Engine {
         if step.slope <= -0.08 {
             let visibility = if step.unlit { 2. } else { 1. };
             // Use the effective target after other incident caps. Neutral at
-            // 65%, with at most a quarter reduction or increase per metre.
+            // 65%, with a continuing increase above 80% on committed descents.
             let effort = match (rules, step.effort) {
-                (Some(_), Some(pace)) => 1. + (f64::from(pace.clamp(50, 80)) - 65.) / 60.,
+                (Some(_), Some(pace)) => 1. + (f64::from(pace.clamp(50, 100)) - 65.) / 60.,
                 _ => 1.,
             };
             if hit(Kind::Fall, exposure * visibility * effort / 250_000.) {

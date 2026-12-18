@@ -129,7 +129,28 @@ fn replay(
 ) -> serde_json::Value {
     let mut r = runner(vo2);
     r.sleep = pyren3d_terrain::physio::sleep::Sleep::starting_at(local_hour);
+    let supply = plan.and_then(|p| p.supply);
+    let mut next_drink = 900.;
+    if supply.is_some() {
+        use pyren3d_terrain::physio::hydratation::{Contenant, Hydration, SweatProfile};
+        let sweat = SweatProfile::of(r.engine.params, r.profile.as_ref(), &r.engine.zones);
+        let mut h = Hydration::new(sweat, 70.);
+        h.load(&[Contenant {
+            nom: "Flasque".into(),
+            contenance_l: 0.5,
+            quantite: 4,
+            masse_vide_g: Some(30.),
+            plein_au_depart: true,
+            filtre: false,
+            copie: Default::default(),
+        }]);
+        r.hydration = Some(h);
+    }
     let mut total_kj = 0.;
+    let mut first_tenth_s = None;
+    let mut first_third_s = None;
+    let mut last_third_s = None;
+    let mut spent_s = 0.;
     if let Some(plan) = plan {
         r.profile.as_mut().unwrap().aptitudes.endurance = plan.endurance;
     }
@@ -195,10 +216,27 @@ fn replay(
             }
             r.mods.wind_alignment = Some(wx.wind_alignment(bearing as f64 / 10.));
             r.thermal.as_mut().unwrap().weather = Some(ThermalWeather::of(&wx));
-            if t >= feed && !r.sleep.sleeping() {
+            if let Some(h) = r.hydration.as_mut() {
+                h.apparent_c = Some(wx.apparent_c);
+                if t >= next_drink {
+                    let sip = r.engine.params.hydratation.gorgee_ml / 1000.;
+                    let mut budget = r.nutrition.drink_budget(h);
+                    while budget + 1e-12 >= sip {
+                        match r.drink() {
+                            Ok(l) if l > 0. => budget -= l,
+                            _ => break,
+                        }
+                    }
+                    next_drink += 900.;
+                }
+            }
+            if t >= feed
+                && !r.sleep.sleeping()
+                && supply.is_none_or(|s| (start as f64 + x * 100.) < s.until * end as f64)
+            {
                 r.fuel.eat_grams(
                     &r.engine.params.alimentation,
-                    20.,
+                    supply.map_or(20., |s| s.carbs_g_h / 3.),
                     CarbKind::GlucoseFructose,
                 );
                 feed += 1200.;
@@ -207,19 +245,38 @@ fn replay(
                 slope,
                 altitude_m: altitude,
                 m_tech: 1.15 + p.grip.wet_extra * wx.ground_h,
-                moving: pause <= 0.,
+                moving: pause <= 0. && !r.standing_still(),
             };
             let control = r.control;
-            if plan.is_some() {
-                r.pace_step(end as f64 / 100., start as f64 / 100. + x, at);
+            let covered = start as f64 / 100. + x;
+            let progress = covered / (end as f64 / 100.);
+            if let Some(plan) = plan {
+                r.control.set_intensity(
+                    supply.map_or_else(|| plan.strategy.target(progress, slope), |s| s.effort),
+                );
+                r.pace_step(end as f64 / 100., covered, at);
+                if progress >= 0.1 {
+                    first_tenth_s.get_or_insert(t);
+                }
+                if progress >= 1. / 3. {
+                    first_third_s.get_or_insert(t);
+                }
+                if progress >= 2. / 3. {
+                    last_third_s.get_or_insert(t);
+                }
             }
             let speed = r.speed(r.effort(false).0, at);
             let dt = if at.moving {
                 assert!(speed.is_finite() && speed > 0.);
                 1_f64.min((length - x) / speed)
-            } else {
+            } else if pause > 0. {
                 1_f64.min(pause)
+            } else {
+                1.
             };
+            if at.moving && r.state.souffle < 0.1 {
+                spent_s += dt;
+            }
             let moved_m = dt * speed;
             x += moved_m;
             pause = (pause - dt).max(0.);
@@ -234,6 +291,14 @@ fn replay(
             total_kj += step.readout.power_w * dt / 1000.;
             r.control = control;
             t += dt;
+            if let Some(cause) = r
+                .resilience
+                .retired
+                .filter(|_| covered + moved_m < end as f64 / 100. - 1e-8)
+            {
+                assert!(supply.is_some(), "unplanned withdrawal at {t} s, {cause:?}");
+                return json!({"times":times, "metres":covered + moved_m, "cause":cause.label(), "time":t, "stops":r.resilience.stops,"maxdry":r.hydration.as_ref().unwrap().max_deficit});
+            }
             lo = lo.min(wx.t_c);
             hi = hi.max(wx.t_c);
             rain += wx.precip_mm_h * dt / 3600.;
@@ -263,6 +328,11 @@ fn replay(
                 // Reserve ten minutes for non-sleep services at a major aid station.
                 pause = pause.max(600. + nap);
             }
+            if supply.is_some() && pair[1].0 < end {
+                if let Ok(refill) = r.refill() {
+                    pause = pause.max(refill);
+                }
+            }
             breaks.push(pause as u32);
             times.push(t.round() as u32);
         }
@@ -276,8 +346,13 @@ fn replay(
     assert!((accounted - total_kj).abs() < 1e-5);
     assert!((state.carbs_used_g - stores - state.dietary.oxidized_g).abs() < 1e-6);
     assert!(state.dietary.oxidized_g <= r.fuel.absorbed_g + 1e-6);
+    if supply.is_some() {
+        return json!({"times":times, "metres":end as f64/100., "cause":null, "time":t, "stops":r.resilience.stops, "maxdry":r.hydration.as_ref().unwrap().max_deficit});
+    }
     if plan.is_some() {
         return json!({
+            "opening_s": first_tenth_s, "first_s": first_third_s,
+            "late_s": last_third_s.map(|start| t - start), "spent_s": spent_s,
             "sleep_s": r.sleep.slept_s, "naps": r.sleep.naps,
             "times": times, "breaks": breaks, "energy_kj": total_kj,
             "fat_g": state.fat_used_g, "carbs_g": state.carbs_used_g,
@@ -291,8 +366,45 @@ fn replay(
     json!({"times":times,"hourly":hourly,"weather":[lo,hi,rain,wind/t]})
 }
 
+// Prescribed slider targets, independent of recorded splits and finish times.
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum Strategy {
+    #[default]
+    Regular,
+    Fast,
+    Attack,
+    Recover,
+    Progressive,
+    Descend,
+}
+
+impl Strategy {
+    fn target(self, progress: f64, slope: f64) -> u8 {
+        match self {
+            Self::Fast if progress < 0.10 => 75,
+            Self::Attack | Self::Recover if progress < 0.10 => 95,
+            Self::Recover if progress < 0.16 => 38,
+            Self::Progressive if progress < 0.25 => 43,
+            Self::Progressive if progress >= 0.75 => 55,
+            Self::Descend if slope <= -0.08 => 85,
+            _ => 48,
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Copy)]
+struct Supply {
+    effort: u8,
+    carbs_g_h: f64,
+    until: f64,
+}
+
 #[derive(Deserialize)]
 struct Plan {
+    supply: Option<Supply>,
+    #[serde(default)]
+    strategy: Strategy,
     #[serde(default)]
     no_naps: bool,
     major: Vec<usize>,

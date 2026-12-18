@@ -386,7 +386,7 @@ function leaders(r) {
      (p) => `<div class="an-row ${p.me ? "an-self" : ""}">
  <b>${p.rank ? ordinal(p.rank) : "#" + p.bib}</b>${avatarIcon(p.badge)}<span>${escape(p.name)}${p.me ? " · toi" : ""}
  ${waiting ? "" : `<small>Dossard ${p.bib} · ${p.aid ? "Ravito " + timer(p.aid) : "En course"}${p.summit ? " · Point haut " + timer(p.summit) : ""}</small>`}</span>
- <strong>${waiting ? "Inscrit" : p.status === "out" ? (p.blocked ? "Passage bloqué" : "Hors délai") : p.status === "finished" ? timer(p.time) : km(p.m)}<small>${gap(p, r.rows[0])}</small></strong></div>`,
+ <strong>${waiting ? "Inscrit" : p.status === "out" ? (p.withdrawn ? "Abandon" : p.blocked ? "Passage bloqué" : "Hors délai") : p.status === "finished" ? timer(p.time) : km(p.m)}<small>${gap(p, r.rows[0])}</small></strong></div>`,
    )
    .join("")}`;
 }

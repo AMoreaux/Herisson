@@ -8,7 +8,7 @@ test("an invitation opens the lightweight race on desktop and phone", () => {
   for (const mobile of [true, false]) {
     assert.deepEqual(destination("#competition/1234", mobile), { page: "competition", id: "1234" });
     assert.equal(destination("#competition", mobile).page, "competition");
-    assert.equal(destination("#course/aneto", mobile).page, mobile ? "weather" : "viewer");
+    assert.equal(destination("#course/aneto", mobile).page, "viewer");
   }
 });
 

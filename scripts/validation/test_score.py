@@ -9,6 +9,8 @@ import pacing
 import physiology
 import replays
 import sleep
+import strategies
+import withdrawals
 from score import read, report, scores
 
 
@@ -17,6 +19,22 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_strategy_gate_rejects_indistinguishable_starts_and_regression(self):
+        data = read("races.json")
+        held = read("endurance.json")["holdout"]
+        before = read("strategies_before.json")
+        runs = {tag: [dict(opening_s=a, first_s=2*a, late_s=b, times=[finish], spent_s=0)
+                      for a, b, finish in rows] for tag, rows in before.items()}
+        for key in ("ws21", "ws25", "ws26"):
+            runs[key+"/attack"] = runs[key+"/recover"] = runs[key+"/fast"]
+        runs["ws25"][0]["times"][-1] *= 2
+        _, failures = strategies.report(data, held, before, runs)
+        self.assertTrue(any("Départs" in issue for issue in failures))
+        self.assertTrue(any("Arrivée régulière ws25" in issue for issue in failures))
+        runs["ws21"][0]["spent_s"] = -1
+        with self.assertRaises(ValueError):
+            strategies.report(data, held, before, runs)
 
     def test_late_ratio_interpolates_and_ignores_the_finish(self):
         metres = [10000, 20000, 30000, 100000, 120000, 135000, 140000]
@@ -279,6 +297,26 @@ class BenchmarkTests(unittest.TestCase):
         self.assertNotEqual(test[0], score(True)[0])
         self.assertNotEqual(test[1], score(True)[1])
         self.assertEqual(test[2:], score(True)[2:])
+
+    def test_withdrawal_gate_rejects_all_finish_all_out_and_missing_stops(self):
+        ref = read("withdrawals.json")
+        data = read("races.json")
+        self.assertEqual(sum(sum(r["last"]) for r in ref["editions"].values()), 2191)
+        self.assertEqual(sum(sum(r["last"][:-1]) for r in ref["editions"].values()), 448)
+        self.assertEqual(sum(r["late"] for r in ref["editions"].values()), 9)
+        self.assertEqual(withdrawals.curve([0, 1, 3]), [0., 25.])
+        for completed in (False, True):
+            run = dict(times=list(range(20 if completed else 10)), time=100,
+                       cause=None if completed else "épuisement", stops=1)
+            outcomes = {withdrawals.tag(k, plan): [run]*3 for k in withdrawals.EDITIONS
+                        for plan in [*withdrawals.PLANS, withdrawals.STRESS]}
+            self.assertEqual(len(withdrawals.report(data, ref, outcomes)[1]), 7)
+        with self.assertRaises(ValueError):
+            withdrawals.histogram([dict(times=[], cause="test", stops=0)], 20)
+        with self.assertRaises(ValueError):
+            withdrawals.histogram([dict(times=[], cause=None, stops=0)], 20)
+        with self.assertRaises(ValueError):
+            withdrawals.curve([0, -1, 4])
 
     def test_invalid_times_cannot_pass(self):
         self.ref["times"][0][5] = float("nan")

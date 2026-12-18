@@ -9,6 +9,10 @@ pub(super) fn effort(s: &Sortie, hr: f64) -> f64 {
 
 impl App {
     pub(super) fn hud(&mut self, cmd: &str, v: &Value) -> Reply {
+        if cmd == "touch" {
+            self.touch_map(v);
+            return Ok(json!({}));
+        }
         if cmd == "report" {
             if self.trail_run().is_some_and(|r| r.started()) || self.sortie.bilan.is_none() {
                 return Err("Bilan indisponible.");
@@ -484,7 +488,7 @@ fn explain(run: &Sortie) -> Value {
     let load = rt.last_load;
     let limit = r.limit.map(|reason| match reason {
         Limit::Endurance => "Fatigue de longue durée",
-        Limit::Souffle => "Souffle épuisé",
+        Limit::Souffle => "Réserve d’effort basse",
         Limit::LowReserve => "Réserves basses",
         Limit::Dehydration => "Déficit hydrique",
     });
@@ -501,7 +505,9 @@ fn explain(run: &Sortie) -> Value {
         "transition":(r.hr_target-steady-r.exercise_hr_bpm-heat-r.personal_hr_bpm)/reserve,
         "lag":(r.hr-r.hr_target)/reserve,
         "speed":run.samples.last().map_or(r.speed_mps,|s|s.speed_mps)*3.6,
-        "metabolic":r.vo2r,"sustainable":r.sustainable,
+        "overload":rt.state.overload,"debt":rt.resilience.debt(),
+        "walking":rt.resilience.walking,"recoveryS":rt.resilience.recovery_s,
+        "strainReason":rt.resilience.cause.map(|c|c.label()), "metabolic":r.vo2r,"sustainable":r.sustainable,
         "capped":r.descent_capped,"axe":rt.gear.as_ref().is_some_and(|g|g.equip.piolet),
         "ecc":r.muscle_fatigue,"penalty":r.economy_penalty,
         "swimming":rt.mods.swimming,"hands":rt.hands_required,

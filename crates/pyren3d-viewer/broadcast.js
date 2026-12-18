@@ -3,22 +3,43 @@ import { courses } from "./race-catalog.js";
 // Match the official course distance to the projected polyline. Smooth the
 // heading across bends without cutting corners in the official progress.
 export function locate(points, dist, m, length = courses.aneto.m) {
-  const at = (x) => {
-    const d = Math.min(1, Math.max(0, x / length)) * dist.at(-1);
+  const scale = dist.at(-1) / length;
+  const d = Math.min(length, Math.max(0, m)) * scale;
+  function segment(x) {
     let i = 1,
       j = dist.length - 1;
     while (i < j) {
       const mid = (i + j) >> 1;
-      if (dist[mid] < d) i = mid + 1;
+      if (dist[mid] < x) i = mid + 1;
       else j = mid;
     }
-    const f = (d - dist[i - 1]) / (dist[i] - dist[i - 1] || 1);
-    return points[i].map((n, k) => points[i - 1][k] + (n - points[i - 1][k]) * f);
-  };
-  const [x, z, alt] = at(m),
-    a = at(m - 6),
-    b = at(m + 8);
-  return { x, z, alt, heading: (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI };
+    return i;
+  }
+  // Integrate angles, not vectors. Opposite legs of a hairpin otherwise
+  // cancel out and flip the runner by 180 degrees in one frame.
+  function heading(behind, ahead) {
+    const lo = Math.max(0, d - behind * scale);
+    const hi = Math.min(dist.at(-1), d + ahead * scale);
+    let angle = 0,
+      sum = 0;
+    for (let i = segment(lo); i < dist.length && dist[i - 1] < hi; i++) {
+      const weight = Math.min(hi, dist[i]) - Math.max(lo, dist[i - 1]);
+      if (weight <= 0) continue;
+      const [x, z] = points[i - 1];
+      const next = (Math.atan2(points[i][0] - x, points[i][1] - z) * 180) / Math.PI;
+      angle += turn(angle, next);
+      sum += angle * weight;
+    }
+    return (sum / (hi - lo || 1) + 360) % 360;
+  }
+  const i = segment(d);
+  const f = (d - dist[i - 1]) / (dist[i] - dist[i - 1] || 1);
+  const [x, z, alt] = points[i].map((n, k) => points[i - 1][k] + (n - points[i - 1][k]) * f);
+  return { x, z, alt, heading: heading(1.2, 1.8), cameraHeading: heading(4, 6) };
+}
+function turn(from, to) {
+  const delta = (((to - from) % 360) + 360) % 360;
+  return delta > 180 ? delta - 360 : delta;
 }
 // Limit prediction on a dropped connection. Only the server can cross the line.
 export function liveAt(row, age, length = courses.aneto.m) {
@@ -26,6 +47,21 @@ export function liveAt(row, age, length = courses.aneto.m) {
   const v = row.speed || 0;
   const seconds = Math.max(0, Math.min(10, age / 1000));
   return { m: Math.min(length - 0.01, row.m + (v / 3.6) * seconds), speed: seconds < 10 ? v : 0 };
+}
+// Live display only. Ease out prediction errors by varying forward speed,
+// never by rewinding a runner. Keep stops and the finish authoritative.
+export function liveMotion(old, row, age, dt, length, rejoining = false) {
+  const { m: goal, speed } = liveAt(row, age, length);
+  if (old == null || row.status === "finished") return { m: goal, speed };
+  // A sleeping tab may have missed minutes. Rejoin once, without
+  // spending the rest of the race behind the live pack.
+  if (rejoining && goal > old) return { m: goal, speed };
+  if (!speed || dt <= 0) return { m: old, speed: 0 };
+  const stride = (speed / 3.6) * dt;
+  const correction = (goal - old - stride) * (1 - Math.exp(-dt / 1.5));
+  const advance = Math.max(0.45 * stride, Math.min(1.8 * stride, stride + correction));
+  const m = Math.min(length - 0.01, old + advance);
+  return { m, speed: ((m - old) / dt) * 3.6 };
 }
 export function replayAt(row, t) {
   if (!row.trace?.length || t >= row.time) return { m: row.m, speed: 0 };
@@ -79,6 +115,8 @@ function footsteps() {
 
 export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock }) {
   const course = route;
+  // Paired bibs intentionally run without the world loader.
+  const overview = mobile && !!loadViewer;
   const canvas = document.getElementById("viewport"),
     q = (s) => root.querySelector(s);
   const small = matchMedia("(max-width:970px)");
@@ -86,22 +124,29 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   let race,
     arrivedAt = 0,
     follow,
-    camera =
+    camera = overview ? "overview" :
       mobile || small.matches || matchMedia("(prefers-reduced-motion: reduce)").matches ? "map" : "auto";
   let raf,
     loading = false,
     failed = false,
     stopped = false,
     lastBoard = -Infinity,
+    lastSnapshot = 0,
     last = 0;
   let replay = null,
     playing = false,
     duration = 0,
     autoUntil = 0,
     priorRank,
-    smoothed,
-    positions = new Map();
+    cameraHeading;
+  const positions = new Map();
+  const lanes = new Map();
+  function resetView() {
+    cameraHeading = undefined;
+    lanes.clear();
+  }
   function stop3d() {
+    resetView();
     canvas.removeAttribute("data-aneto");
     canvas.removeAttribute("data-route");
     canvas.removeAttribute("data-filming");
@@ -111,7 +156,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     root
       .querySelectorAll("[data-camera]")
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.camera === camera)));
-    if (mobile || small.matches || camera === "map" || failed) {
+    if ((!overview && (mobile || small.matches)) || camera === "map" || failed) {
       stop3d();
       return;
     }
@@ -148,7 +193,11 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   function frame(now) {
     if (stopped) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.25, (now - last) / 1000);
+    const film = (overview || (!mobile && !small.matches)) && camera !== "map" && !failed;
+    if (!film && !playing && !audio.enabled && now - lastBoard < 360) return;
+    const rejoining = now - last > 10000 || race.now - lastSnapshot > 20000;
+    lastSnapshot = race.now;
+    const dt = Math.min(playing ? 0.25 : 0.5, (now - last) / 1000);
     last = now;
     if (playing) {
       replay = Math.min(duration, replay + dt * Number(q("[data-multiplier]").value));
@@ -157,8 +206,6 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         q("[data-replay]").textContent = "Revoir";
       }
     }
-    const film = !mobile && !small.matches && camera !== "map" && !failed;
-    if (!film && !playing && !audio.enabled && now - lastBoard < 360) return;
     const t =
       replay ??
       (race.phase === "live"
@@ -166,12 +213,9 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         : duration);
     const rows = race.rows.map((p) => {
       if (replay != null) return { ...p, ...replayAt(p, t) };
-      const { m: goal, speed } = liveAt(p, now - arrivedAt, course.m);
-      const old = positions.get(p.bib);
-      const m =
-        old == null || Math.abs(old - goal) > 10 ? goal : old + (goal - old) * (1 - Math.exp(-dt * 5));
-      positions.set(p.bib, m);
-      return { ...p, m: Math.min(course.m, m), speed };
+      const motion = liveMotion(positions.get(p.bib), p, now - arrivedAt, dt, course.m, rejoining);
+      positions.set(p.bib, motion.m);
+      return { ...p, ...motion };
     });
     const focus = rows.find((p) => p.bib === follow);
     const ceremony =
@@ -206,20 +250,22 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       !ceremony && (camera === "drone" || (camera === "auto" && (now < autoUntil || t % 90 > 75)));
     const group = ceremony
       ? rows.filter((p) => p.rank && p.rank <= 3)
-      : [focus, ...rows.filter((p) => p !== focus && Math.abs(p.m - focus.m) < 500)];
+      : [focus, ...rows.filter((p) => p !== focus && (overview || Math.abs(p.m - focus.m) < 500))];
     const riders = group.map((p, i) => {
       const pos = locate(route.points, d, p.m, course.m);
       // A runner has a lane only when riders overlap in a group.
       const offset = rows.filter((o) => o.bib < p.bib && Math.abs(o.m - p.m) < 2).length;
-      const side = ceremony
+      const lane = ceremony
         ? Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 1.25
         : Math.ceil(offset / 2) * (offset % 2 ? 1 : -1) * 0.7;
+      const previous = lanes.get(p.bib) ?? lane;
+      const side = ceremony ? lane : previous + (lane - previous) * (1 - Math.exp(-dt * 3));
+      lanes.set(p.bib, side);
       const heading = (pos.heading * Math.PI) / 180;
       if (!i && !ceremony) {
-        smoothed ??= pos.heading;
-        const turn = ((pos.heading - smoothed + 540) % 360) - 180;
-        smoothed = (smoothed + turn * (1 - Math.exp(-dt * 3)) + 360) % 360;
-        pos.heading = smoothed;
+        cameraHeading ??= pos.cameraHeading;
+        const delta = turn(cameraHeading, pos.cameraHeading);
+        cameraHeading = (cameraHeading + delta * (1 - Math.exp(-dt * 3)) + 360) % 360;
       }
       return {
         x: pos.x + side * Math.cos(heading),
@@ -234,6 +280,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     });
     canvas.dataset.aneto = JSON.stringify({
       riders,
+      overview,
+      cameraHeading: ceremony ? undefined : cameraHeading,
       ceremony,
       drone,
       at: race.start + t * 1000,
@@ -254,7 +302,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         showCamera();
       }
       follow = Number(b.dataset.follow);
-      smoothed = undefined;
+      resetView();
       autoUntil = performance.now() + 3600;
     }
     if (b.hasAttribute("data-sound"))
@@ -266,7 +314,10 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         })
         .catch(() => notify("Son indisponible."));
     if (b.hasAttribute("data-replay")) {
-      if (replay === null || replay >= duration) replay = 0;
+      if (replay === null || replay >= duration) {
+        resetView();
+        replay = 0;
+      }
       playing = !playing;
       b.textContent = playing ? "Pause" : "Reprendre";
     }
@@ -276,6 +327,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     update,
     action,
     seek(n) {
+      resetView();
       replay = Math.min(n, duration);
       playing = false;
       q("[data-replay]").textContent = "Reprendre";

@@ -1977,3 +1977,53 @@ fn forecast_keeps_stock_and_terrain_alerts_without_timing_incidents() {
         assert!(!EventKind::Alert(alert).reveals_incident());
     }
 }
+
+#[test]
+fn persistent_unreplaced_water_loss_closes_run_after_recovery_and_keeps_reason() {
+    let mut s = Sortie::new(
+        rt(&sac(vec![], vec![], vec![])),
+        Some(line(50_000., 0.)),
+        setup(Gestion::Auto, None),
+    );
+    s.rt.control.set_intensity(55);
+    s.rt.hydration.as_mut().unwrap().lost_l = 7.;
+    s.start(true, [0., 0., 1500.]);
+    for _ in 0..5000 {
+        if s.phase == Phase::Paused {
+            s.resume(true);
+        }
+        let recovering = s.rt.resilience.recovery_s > 0.;
+        let before = s.cursor_d;
+        let out = s.step(Motion::Route);
+        if recovering {
+            assert_eq!(s.cursor_d, before);
+        }
+        if out.stopped && s.partial {
+            break;
+        }
+    }
+    assert!(s.partial && !s.arrived && !s.auto);
+    assert_eq!(s.phase, Phase::Ended);
+    let elapsed = s.clock_s;
+    s.resume(true);
+    assert!(s.step(Motion::Route).frame.is_none());
+    assert_eq!(s.clock_s, elapsed);
+    let report = build(
+        &s,
+        &BilanContext {
+            name: None,
+            source: "itineraire",
+            estimated_s: None,
+            weather: None,
+            interrupted: false,
+        },
+    )
+    .unwrap();
+    let a = StoredBilan::from_json(&report.to_json())
+        .unwrap()
+        .analysis
+        .unwrap();
+    assert_eq!(a.withdrawal.as_deref(), Some("déficit hydrique persistant"));
+    assert_eq!(a.forced_rest_s, 300);
+    assert!(a.forced_walk_s > 0);
+}

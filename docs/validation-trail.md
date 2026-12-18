@@ -1,5 +1,8 @@
 # Validation du moteur de trail
 
+Le [contrôle des abandons](abandon-ultra.md) compare les derniers pointages
+de six éditions de la Western States et les scénarios à intensité maximale.
+
 À chaque push et à chaque PR, le contrôle **Public trail benchmarks** publie
 les résultats dans le résumé GitHub Actions. Un échec du job `check` bloque
 le déploiement. La CI utilise des agrégats versionnés et lance le vrai moteur
@@ -746,3 +749,8 @@ Le [contrôle de l’allure par niveau](allure-individuelle.md) compare séparé
 
 La [validation du sommeil et du rythme circadien](sommeil-ultra.md) détaille les
 mesures nocturnes, les scénarios avec et sans sieste et les limites des pointages.
+
+## Intensité et stratégie
+
+Le [contrôle de la gestion d’effort](intensite-allure.md) compare six stratégies
+sur cinq éditions, avec la même météo historique et les mêmes profils.

@@ -172,7 +172,7 @@ impl App {
     }
 
     /// A pivot, zoom focus or target brought within the margin of the tiles.
-    fn in_extent(&self, point: Vec3d) -> Vec3d {
+    pub(super) fn in_extent(&self, point: Vec3d) -> Vec3d {
         clamp_to_extent(point, &self.bounds, map_extent_margin_m(&self.bounds))
     }
 

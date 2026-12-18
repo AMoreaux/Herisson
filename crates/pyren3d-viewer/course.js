@@ -3,6 +3,7 @@ import { routeWorker } from "./route-worker.js";
 import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
 import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
 import { courseMap, distances } from "./course-map.js";
+import { shareURL } from "./home.js";
 
 const steps = ["Tracé", "Météo", "Équipement", "Hydratation", "Alimentation", "Départ"];
 const titles = [
@@ -491,7 +492,9 @@ function planner(root, inventory, exit, featured, worker) {
       <small>${esc(w.sourceLine)} · ${credit}</small></div>`;
   }
   function meteo() {
-    return `<div class="rc-condition">${currentWeather()}</div>${modes.map((k, i) => `${i === 0 ? '<h3>Conditions de départ</h3><div class="rc-choices">' : i === 6 ? '</div><h3>Scénarios évolutifs · 48 h</h3><div class="rc-choices">' : ""}${choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k)}`).join("")}</div><p>Le moteur ajuste la température selon l’altitude et l’adhérence selon les conditions du terrain.</p>`;
+    const share = document.body.hasAttribute("data-mobile") && selectedRoute(data, featured) === route
+      ? button("share", "Copier le lien du parcours") : "";
+    return `${share}<div class="rc-condition">${currentWeather()}</div>${modes.map((k, i) => `${i === 0 ? '<h3>Conditions de départ</h3><div class="rc-choices">' : i === 6 ? '</div><h3>Scénarios évolutifs · 48 h</h3><div class="rc-choices">' : ""}${choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k)}`).join("")}</div><p>Le moteur ajuste la température selon l’altitude et l’adhérence selon les conditions du terrain.</p>`;
   }
   function gearPanel() {
     const { gear } = inventory;
@@ -1036,6 +1039,16 @@ function planner(root, inventory, exit, featured, worker) {
       case "earlier":
         via.splice(+val - 1, 0, ...via.splice(+val, 1));
         return refresh();
+      case "share": {
+        const id = featured.id || location.hash.split("/")[1];
+        const link = shareURL(location, { id }, mode);
+        const copy = find('[data-do="share"]');
+        navigator.clipboard?.writeText(link).then(() => {
+          copy.textContent = "Lien copié";
+        }).catch(() => error(link));
+        if (!navigator.clipboard) error(link);
+        return;
+      }
       case "weather":
         mode = val;
         previousWeather = "";
@@ -1327,6 +1340,19 @@ function wire() {
     }
     window.pyren3dWelcome?.(false);
     root.innerHTML = frame();
+    if (document.body.hasAttribute("data-mobile")) {
+      const preview = document.createElement("button");
+      preview.textContent = "Carte";
+      preview.setAttribute("aria-expanded", "false");
+      preview.onclick = () => {
+        const open = root.toggleAttribute("data-preview");
+        preview.textContent = open ? "Préparation" : "Carte";
+        preview.setAttribute("aria-expanded", String(open));
+        window.dispatchEvent(new Event("resize"));
+      };
+      root.removeAttribute("data-preview");
+      root.querySelector(".rc-head").append(preview);
+    }
     root.querySelector('[data-do="exit"]').innerHTML = icon("back") + backLabel();
     worker ??= routeWorker();
     stop = planner(root, inv, exit, featured, worker);

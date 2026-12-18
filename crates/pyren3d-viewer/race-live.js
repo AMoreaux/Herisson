@@ -1,4 +1,5 @@
 import { runnerGauges } from "./race-vitals.js";
+import { installRaceMap } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -31,7 +32,7 @@ function standings(rows, clock, done) {
     .map(
       (p) => `<div class="tv-row ${p.me ? "my-row" : ""}">
   <b>${tag(p.rank)}</b><button data-follow="${p.bib}" title="Suivre ce dossard">${avatarIcon(p.badge)}<strong>${esc(p.name)}${p.me ? " · toi" : ""}</strong>
-  <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? (p.blocked ? "Passage bloqué" : "Hors délai") : p.aid ? "Après le ravito" : "En course"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
+  <small>№ ${p.bib} · ${p.status === "finished" ? "Arrivée" : p.status === "out" ? (p.withdrawn ? "Abandon" : p.blocked ? "Passage bloqué" : "Hors délai") : p.aid ? "Après le ravito" : "En course"}${p.cheers ? " · ♥ " + p.cheers : ""}</small></button>
   <span>${p.status === "finished" ? clock(p.time) : fmt(p.m)}<small>${p.rank === 1 ? "En tête" : p.status === "finished" ? "+" + clock(p.time - rows[0].time) : "−" + fmt(rows[0].m - p.m)}</small></span>
   ${!done && !p.me && p.status === "running" ? `<button data-cheer="${p.bib}" aria-label="Encourager ${esc(p.name)}">♡</button>` : ""}</div>`,
     )
@@ -250,11 +251,13 @@ function vitals(q, r, clock, course) {
   q("[data-drive]").hidden = !active;
   const diff = r.rows[0].m - s.m;
   q("[data-progress]").innerHTML =
-    `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
+    `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.withdrawal ? "Abandon · " + esc(s.withdrawal) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
   q(".tv-readings").innerHTML = runnerGauges(s);
+  const condition = s.recoveryS ? "Récupération · " + s.recoveryS + " s"
+    : s.forcedWalk ? "Marche imposée" : s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "";
   q("[data-conditions]").innerHTML = `
- ${s.standing || s.aid ? `<div class="tv-conditions">${s.standing ? "À l’arrêt" : "Après le ravito"}</div>` : ""}
+ ${condition ? `<div class="tv-conditions">${condition}</div>` : ""}
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${liveWeather(s.raceEvents, s.time)}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions) ? " · Veste dans le sac" : ""}</div>` : ""}`;
@@ -448,6 +451,9 @@ export function createLive(opts, r) {
   const pane = (key) => {
     if (key !== "run") q("#tv-lamp[open]")?.close();
     root.dataset.screen = key;
+    if (mobile && !phone && opts.loadViewer) {
+      document.getElementById("viewport").toggleAttribute("data-sheet", key !== "map" && window.innerWidth <= 970);
+    }
     root
       .querySelectorAll("[data-pane]")
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === key)));
@@ -489,7 +495,10 @@ export function createLive(opts, r) {
   }
   narrow.addEventListener("change", placePanels, { signal });
   placePanels();
-  pane("run");
+  if (mobile && !phone && opts.loadViewer) {
+    installRaceMap(q(".tv-stage"), signal);
+  }
+  pane(mobile && !phone && !done ? "map" : "run");
   const syncPace = bindPace(q, () => r.me, request, signal);
   wireAlerts(root, r, signal, phone);
   root.addEventListener(

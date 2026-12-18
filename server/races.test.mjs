@@ -1521,15 +1521,34 @@ test("forecast counts actual Paris daylight use before and after the night bound
 
 test("a forecast beyond the race limit does not present 12 hours as a finish", async t => {
   const route = "parking-way-710998555--lac-way-333536057--boucle";
-  const store = races(":memory:", () => 0);
+  let now = 0;
+  const store = races(":memory:", () => now, undefined, () => 1);
   t.after(() => store.close());
   const { id } = await store.request({
     op: "create", start, route, mode: "strategie", weather: "storm", eventMode: "realiste",
   }, "Ana");
   const timeline = { efforts: [{ m: 0, pace: 30 }], events: [] };
   const draft = { ...forecastPlan, timeline };
-  assert.deepEqual(await store.request({ op: "forecast", id, plan: draft }, "Ana"),
-    { status: "limit", personal: false });
+  const predict = plan => store.request({ op: "forecast", id, plan }, "Ana");
+  assert.deepEqual(await predict(draft),
+    { status: "withdrawn", personal: false, withdrawal: "déficit hydrique persistant" });
+  const kit = [...draft.kit, pick("forclaz-mt500-3l")];
+  const events = Array.from({ length: 20 }, (_, i) => ({ m: 600 * (i + 1), kind: "drink" }));
+  const supplied = { ...draft, kit, timeline: { ...timeline, events } };
+  assert.deepEqual(await predict(supplied), { status: "limit", personal: false });
+  await store.request({ op: "join", id, name: "Ana", plan: draft }, "Ana");
+  await store.request({ op: "join", id, name: "Ben", plan: supplied }, "Ben");
+  now = start + 43200 * 1000;
+  const read = who => store.request({ op: "read", id }, who);
+  const own = (await read("Ana")).me.state;
+  assert.equal(own.withdrawal, "déficit hydrique persistant");
+  assert.ok(own.time < 43200);
+  const other = await read("Ben");
+  const row = other.rows.find(p => p.name === "Ana");
+  assert.equal(row.withdrawn, true);
+  assert.equal(row.rank, null);
+  assert.equal(row.status, "out");
+  assert.ok(!JSON.stringify(other).includes(own.withdrawal));
 });
 
 test("the private finish compares the last saved preparation, ignoring drafts and later commands", async t => {

@@ -222,7 +222,9 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
     fatigue,energy:.93,pending:20,deficit:.009,comfort:"confort",
   };
   const html = effortMarkup(d);
-  assert.doesNotMatch(html, /Fatigue de longue durée/);
+  assert.doesNotMatch(html, /Fatigue de longue durée|Fatigue des efforts intenses/);
+  assert.match(effortMarkup({...d, overload: .24}), /Fatigue des efforts intenses · 24 %/);
+  assert.doesNotMatch(effortMarkup({...d, overload: .24, swimming: true}), /Fatigue des efforts intenses/);
   const extended = {...d, endurance: {central: .3, peripheral: .6, metabolic: .5}, powerLoss: .15, strideLoss: .06};
   assert.match(effortMarkup(extended), /Centrale.*30 %.*Périphérique.*60 %.*Métabolique.*50 %.*réduit de 15 %.*Foulée raccourcie de 6 %/s);
   assert.doesNotMatch(effortMarkup({...extended, swimming: true}), /Foulée raccourcie/);
@@ -232,6 +234,9 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
   assert.match(html,/Range les bâtons/);
   assert.doesNotMatch(html,/NaN|undefined/);
   const downhill = {...d, load: {...d.load, grade: -0.04}, ecc: .25, penalty: 0};
+  const crisis = {...d, debt: .32, walking: true, strainReason: "déficit hydrique persistant"};
+  assert.match(effortMarkup(crisis), /Dette d’effort prolongé · 32 %.*Marche imposée · déficit hydrique/s);
+  assert.match(effortMarkup({...crisis, recoveryS: 42.5}), /Récupération imposée · 43 s/);
   assert.match(effortMarkup(downhill), /freinage fatigue tes jambes/);
   assert.match(effortMarkup({...d, ecc: .25, penalty: .03}), /Usure musculaire 25 %.*\+3 %.*Ralentir soulage/s);
   assert.doesNotMatch(effortMarkup({...downhill, swimming: true}), /freinage fatigue/);

@@ -5,6 +5,8 @@ import durability
 import levels
 import long_efforts
 import sleep
+import strategies
+import withdrawals
 from equipment import EDITIONS, execute
 from replays import inputs, long_errors, require
 
@@ -105,12 +107,14 @@ def replay(root, read):
     for key in EDITIONS:
         major = [2, 5, 7, 9] if key == "hr26" else []
         request["plans"][key] = dict(major=major, endurance=50)
+        strategies.add_plans(request, key)
         for score in [30, 70]:
             tag = f"{key}/{score}"
             request["days"][tag] = request["days"][key]
             request["plans"][tag] = dict(major=major, endurance=score)
     request["days"]["hr26/awake"] = request["days"]["hr26"]
     request["plans"]["hr26/awake"] = dict(request["plans"]["hr26"], no_naps=True)
+    withdrawals.add_plans(request, read("withdrawals_weather.json"))
     results = execute(root, "race_replay", request)
     failures = []
     lines = ["", "## Allure et arrêts prévus", "",
@@ -155,8 +159,10 @@ def replay(root, read):
     late = long_efforts.report(data, held, read("long_efforts.json"),
                                read("long_efforts_before.json"), results, moving_clock)
     night = sleep.report(data, held, read("sleep_before.json"), results, moving_clock)
+    tactics = strategies.report(data, held, read("strategies_before.json"), results)
     for extra, issues in (station_check(root, stations), spread_check(stations, results),
-                          paired, stratified, late, night):
+                          paired, stratified, late, night, tactics,
+                          withdrawals.report(data, read("withdrawals.json"), results)):
         lines.extend(extra)
         failures.extend(issues)
     return "\n".join(lines), failures
