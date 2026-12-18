@@ -2027,3 +2027,62 @@ fn persistent_unreplaced_water_loss_closes_run_after_recovery_and_keeps_reason()
     assert_eq!(a.forced_rest_s, 300);
     assert!(a.forced_walk_s > 0);
 }
+
+#[test]
+fn live_readings_use_a_minute_of_simulation_even_at_high_speed() {
+    let mut run = Sortie::new(
+        rt(&Sac::default()),
+        Some(line(500., 0.)),
+        setup(Gestion::Auto, None),
+    );
+    run.start(true, [0., 0., 1500.]);
+    let mut values = super::vitals::Readings::default();
+    let first = values.snapshot(&run);
+    for _ in 0..60 {
+        assert!(values.snapshot(&run)["previous"].is_null());
+        values.record(&run);
+        run.step(Motion::Route);
+    }
+    assert_eq!(values.snapshot(&run)["previous"], first["current"]);
+    let second = run.clock_s;
+    run.pause();
+    assert_eq!(values.snapshot(&run)["previous"], first["current"]);
+    assert_eq!(second, 60);
+}
+
+#[test]
+fn solo_station_is_optional_and_applies_choices_once() {
+    let kit = sac(vec![], vec![flasks(2)], vec![]);
+    let mut run = Sortie::new(rt(&kit), Some(line(200., 0.)), setup(Gestion::Auto, None));
+    run.start(true, [0., 0., 1500.]);
+    assert!(run.station.is_none());
+    assert_eq!(run.station_site(), Some((100., false)));
+    assert!(run.plan_station("banana").is_err());
+    run.plan_station("cup").unwrap();
+    run.plan_station("rest").unwrap();
+    run.plan_station("refill").unwrap();
+    run.plan_station("refill").unwrap();
+    assert!(!run.station.as_ref().unwrap().refill);
+    let initial = run.rt.hydration.as_ref().unwrap().drunk_l;
+    for _ in 0..100 {
+        run.step(Motion::Route);
+        if run.station.is_none() {
+            break;
+        }
+    }
+    assert!(run.cursor_d >= 100. && run.station.is_none());
+    let h = run.rt.hydration.as_ref().unwrap();
+    assert_eq!(h.drunk_l, initial + 0.2);
+    assert_eq!(h.refill_left_s, 130.);
+    assert!(run.plan_station("cup").is_err());
+    let at = run.cursor_d;
+    run.step(Motion::Route);
+    assert_eq!(at, run.cursor_d);
+    assert_eq!(run.rt.hydration.as_ref().unwrap().drunk_l, initial + 0.2);
+    let mut featured = line(10702., 0.);
+    featured.name = Some("Boucle de l’Aneto".into());
+    run.route = Some(featured);
+    assert_eq!(run.station_site(), Some((3500., true)));
+    run.route.as_mut().unwrap().circuit = true;
+    assert_eq!(run.station_site(), None);
+}

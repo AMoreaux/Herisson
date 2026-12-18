@@ -100,10 +100,25 @@ fallback at ×50.
 - Loops finish when the runner reaches the last metre of the route.
 - The solo clock supports ×1 to ×50. Competition uses the live clock.
 
-- Scene: chase camera of the Rejeu; IK off from ×4 and clip cadence ×2 at
-  most (US-22 rules). Scene time = start + simulated time in 5 min steps
-  (« Heure simulée 11:02 » in the bar), clamped to 1 h before sunset
-  (decision 25); leaving the Réaliste restores the US-18 time.
+### Live solo view
+
+Once the run starts, solo uses the same tactical map, course profile, camera
+choices, journal and runner gauges as a competition. The local simulation owns
+the clock, actions and position. It needs no room, bib, ranking or public
+broadcast. The mobile panel has three tabs for the runner, map and journal.
+Solo alerts use the local decision policy. Pausing and changing speed stay
+available in the header.
+
+The gauges compare current readings with one minute earlier in simulated time.
+The runner keeps the history locally, so the refresh rate and acceleration do
+not affect the comparison. The effort slider updates the target immediately
+and writes a single journal entry when released.
+
+The optional aid station lets a runner plan a refill, a drink on site, a
+two-minute rest and, on the Aneto loop, a banana. No service is selected by
+default. The checkpoint follows the race atlas for the Aneto and Paderna loops
+and sits halfway along other routes. It operates independently of springs
+and refuges. Circuits retain their existing resupply every 5 km.
 
 ### Policies (PO 32.1) and alerts (D32-7, D32-8)
 

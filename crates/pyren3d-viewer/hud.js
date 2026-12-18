@@ -1,3 +1,4 @@
+import { mountSoloLive } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
@@ -381,7 +382,7 @@ const markup = () => `
   </div>
   <nav class="rh-tools" aria-label="Actions Trail">
   ${press("plan", icon("pulse") + "Stratégie", 'id="rh-plan" title="Stratégie · Tab"')}
-  ${press("bag", icon("bag") + "Sac", 'id="rh-bag" title="Sac · B ou O" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
+  ${press("bag", icon("bag") + "Mon sac", 'id="rh-bag" title="Sac · B ou O" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
   ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options"')}
   </nav>
   ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
@@ -707,7 +708,7 @@ function init() {
     return JSON.parse(window.pyren3dActionsInfo?.() || "{}").buttons || [];
   }
   const incidents = soloPanel(root, call, tick);
-  let snapshot, previousIncidents, lastRun;
+  let snapshot, previousIncidents, lastRun, solo;
   const log = by("rh-journal");
   let count = -1, lastTime = 0, alerts = [], shortcuts = new Map();
   const journal = mountJournal(log, {
@@ -843,10 +844,11 @@ function init() {
     set("rh-target", value + " %");
     updateSlider(by("rh-power"), value);
   }
-  function changeIntensity(value) {
-    if (!call("intensity", value).error) drawIntensity(value);
+  function changeIntensity(value, commit = true) {
+    if (!call("intensity", value, { commit }).error) drawIntensity(value);
   }
-  by("rh-power").oninput = (e) => changeIntensity(e.target.valueAsNumber);
+  by("rh-power").oninput = (e) => changeIntensity(e.target.valueAsNumber, false);
+  by("rh-power").onchange = (e) => changeIntensity(e.target.valueAsNumber);
   by("rh-trial").oninput = (e) => project(e.target.valueAsNumber);
   document.addEventListener("input", (e) => {
     const el = e.target;
@@ -972,7 +974,7 @@ function init() {
   function closeStrategy(apply = false, abort = false) {
     cancelAnimationFrame(planFrame);
     call("cancel");
-    if (apply) call("intensity", choice);
+    if (apply) changeIntensity(choice);
     dialog.close();
     if (resume && !abort) call("resume");
     by("rh-plan").blur();
@@ -1294,8 +1296,9 @@ function init() {
       drawn = null;
       set("rh-name", s.name || "Départ libre");
     }
-    updateEta(s);
-    if (drawn !== Math.floor(s.cursor / 10)) {
+    const showLive = !s.ready && route;
+    if (!showLive) updateEta(s);
+    if (!showLive && drawn !== Math.floor(s.cursor / 10)) {
       drawn = Math.floor(s.cursor / 10);
       by("rh-profile").innerHTML = graph(route, s.cursor);
     }
@@ -1392,6 +1395,10 @@ function init() {
       : stop?.state || limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm") || resourceWarning(s);
     by("rh-limit").hidden = !note;
     set("rh-limit", note);
+    if (showLive) {
+      solo ??= mountSoloLive({ root, route, journal, log, control, call, tick });
+      solo.update(s, actions, near);
+    }
   }
   function tick() {
     const active = body.hasAttribute("data-trail-live") && window.pyren3dCourse && !body.matches(".course-mode, .home-mode");
@@ -1403,6 +1410,8 @@ function init() {
       lastRun = next?.runId;
       count = -1;
       log.hidden = true;
+      solo?.destroy();
+      solo = null;
       journal.reset();
       by("explore-weather")?.hidePopover?.();
       if (dialog.open) closeStrategy(false, true);

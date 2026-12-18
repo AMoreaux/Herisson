@@ -315,7 +315,7 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
       disc(...path[e.index], 14, "#192534", String(selected + 1));
     }
     for (const e of events) {
-      if (e.bib && path[e.index]) disc(...path[e.index], e.me ? 14 : 10, e.color, String(e.bib));
+      if ((e.bib || e.me) && path[e.index]) disc(...path[e.index], e.me ? 14 : 10, e.color, e.bib ? String(e.bib) : "");
     }
     if (hover >= 0 && path[hover]) disc(...path[hover], 7, "#192534");
   }

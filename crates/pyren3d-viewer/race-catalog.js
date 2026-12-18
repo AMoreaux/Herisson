@@ -111,6 +111,7 @@ export function raceNameIssue(name, runners = []) {
 
 // Official distances in metres on the frozen terrain profiles. The server
 // selects the course and checkpoints, never the individual runner.
+export const stopLabels = { refill: "Plein d’eau", cup: "Boire sur place", banana: "Banane", rest: "Pause 2 min" };
 export const courses = {
   aneto: {
     name: "Boucle de l’Aneto",

@@ -62,14 +62,14 @@ export function runnerGauges(s) {
   ).join("");
   return `<section class="tv-meters" aria-label="État du coureur">
     <div class="tv-gauge-list">
-    ${gauge("water", "Hydratation", signed(v.balanceMl) + " ml",
+    ${gauge("water", "Hydratation", v.balanceMl == null ? "Indisponible" : signed(v.balanceMl) + " ml",
       trend(c.water, p?.water, ["Bilan en baisse", "Bilan en hausse"]),
       track(500 + c.water / 2, true),
       v.dilution > 0 ? ["Manque", "Excès · Risque de dilution"] : ["Manque", "Équilibre", "Excès"],
       v.dilution > 0 || c.water <= -1000)}
     ${gauge("carbs", "Glucides", percent(c.carbs), trend(c.carbs, p?.carbs), track(c.carbs))}
     ${gauge("gut", "Digestion", digestion[v.digestion] ?? "Indisponible", trend(c.gut, p?.gut),
-      track(c.gut), [v.absorbingMl + " ml à absorber", v.digestingG + " g à digérer"], v.digestion !== "comfortable")}
+      track(c.gut), [(v.absorbingMl ?? 0) + " ml à absorber", v.digestingG + " g à digérer"], v.digestion !== "comfortable")}
     ${gauge("comfort", "Thermique", temperature ?? "En attente",
       trend(position, thermal[p?.comfort], ["Plus froid", "Plus chaud"]),
       position == null ? '<div class="tv-track" aria-hidden="true"></div>' : track(position, true), ["Froid", "Confort", "Chaud"])}

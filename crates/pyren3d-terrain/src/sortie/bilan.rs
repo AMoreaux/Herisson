@@ -669,6 +669,8 @@ pub fn materiel(s: &Sortie) -> Option<crate::physio::materiel_ui::MaterielBilan>
 /// Key of an event (chart marks, debug hook).
 pub fn event_key(k: &EventKind) -> &'static str {
     match k {
+        EventKind::TargetIntensity(_) => "effort",
+        EventKind::Station(_) => "ravito",
         EventKind::Eat { .. } => "manger",
         EventKind::Drink { .. } => "boire",
         EventKind::Refill { .. } => "remplir",
