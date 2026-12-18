@@ -64,6 +64,42 @@ async function race(t, mode = "strategie", path = ":memory:", route = "aneto", e
   };
 }
 
+test("any member can discover a race, join it and replay the result until expiry", async (t) => {
+  const { send, join, at } = await race(t);
+  const list = async () => (await send("list", 99)).races;
+  const [raceInfo] = await list();
+  const entry = {
+    id: raceInfo.id, start, route: "aneto", mode: "strategie",
+    entrants: 1, phase: "waiting", replay: false,
+  };
+  assert.deepEqual(raceInfo, entry);
+  await join(99);
+  at(1);
+  assert.deepEqual(await list(), [{ ...entry, phase: "live", entrants: 2 }]);
+  at(24 * 3600);
+  const result = await send("read", 1);
+  assert.equal(result.phase, "finished");
+  assert.deepEqual(await list(), [{ ...entry, entrants: 2, phase: "finished", replay: true }]);
+  const spectator = await send("read", 88);
+  assert.equal(spectator.me, undefined);
+  assert.ok(spectator.rows.every((row) => row.trace?.length));
+  at(30 * 86400);
+  assert.deepEqual(await list(), []);
+});
+
+test("the directory excludes phone sessions and distinguishes cancelled races", async (t) => {
+  let now = 0;
+  const store = races(":memory:", () => now);
+  t.after(() => store.close());
+  await assert.rejects(store.request({ op: "list" }, null), /Compte requis/);
+  await assert.rejects(store.forPhone({ op: "list" }, "f".repeat(64)));
+  const { id } = await store.request({ op: "create", start, mode: "realiste", route: "aneto", weather: "storm" }, "host");
+  now = start;
+  assert.deepEqual((await store.request({ op: "list" }, "other")).races, [
+    { id, start, mode: "realiste", route: "aneto", entrants: 0, phase: "cancelled", replay: false },
+  ]);
+});
+
 test("only a catalogue avatar is shared on a bib, including after a restart", async (t) => {
   const dir = mkdtempSync(pathJoin(tmpdir(), "race-avatar-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -104,6 +140,63 @@ test("official clock, private bib, unique nicknames and exactly ten places under
   assert.doesNotMatch(JSON.stringify(publicView), /water|ability|ticket|owner|plan|consent|keys|vo2/);
   await assert.rejects(send("act", 42, { action: "drink", revision: 0 }), /Dossard/);
 });
+test("private vitals track one minute of simulated time across reloads and restarts", async (t) => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "race-vitals-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { send, join, at, restart } = await race(t, "strategie", pathJoin(dir, "db"));
+  await join(2);
+  at(59);
+  const early = (await send("read", 1)).me.state.vitals;
+  assert.equal(early.previous, null);
+  at(119);
+  const { me, rows } = await send("read", 1);
+  const { vitals } = me.state;
+  assert.deepEqual(vitals.previous, early.current);
+  assert.ok(vitals.balanceMl < 0 && vitals.current.water < 0);
+  assert.ok(vitals.current.carbs < early.current.carbs);
+  assert.ok(vitals.current.cardio < 1000 && vitals.current.legs < 1000);
+  assert.ok(["chaud", "froid", "confort"].includes(vitals.current.comfort));
+  assert.doesNotMatch(JSON.stringify(rows), /vitals|drift|balanceMl/);
+  const sip = (await send("act", 1, { revision: 0, action: "drink" })).me.state;
+  assert.equal(sip.water, me.state.water - 150);
+  assert.equal(sip.vitals.absorbingMl, 150);
+  assert.equal(sip.vitals.balanceMl, vitals.balanceMl);
+  at(121);
+  const gel = (await send("act", 1, { revision: 1, action: "eat" })).me.state;
+  assert.ok(gel.vitals.digestingG > 0);
+  at(900);
+  const later = (await send("read", 1)).me.state.vitals;
+  assert.ok(later.drift > 0);
+  assert.ok(later.absorbingMl < sip.vitals.absorbingMl);
+  restart();
+  assert.deepEqual((await send("read", 1)).me.state.vitals, later);
+  for (const second of [900, 43200]) {
+    at(second);
+    assert.doesNotMatch(JSON.stringify(await send("read", 3)), /vitals|balanceMl|digestingG|drift/);
+  }
+});
+
+test("excess fluid is visible even with empty flasks and no incident mode", async (t) => {
+  const { send, join, at } = await race(t, "strategie", ":memory:", "aneto", "off", "cold");
+  await join(2);
+  await send("prepare", 1, {
+    revision: 0, plan: { ...plan, climb: 30, manualDecisions: true, refill: false },
+  });
+  for (let revision = 0; revision < 8; revision++) {
+    at(revision + 1);
+    await send("act", 1, { revision, action: "drink" });
+  }
+  at(900);
+  const { water, vitals } = (await send("read", 1)).me.state;
+  assert.equal(water, 0);
+  assert.ok(vitals.absorbingMl > 0);
+  assert.equal(vitals.digestion, "bloating");
+  at(1800);
+  const later = (await send("read", 1)).me.state.vitals;
+  assert.ok(later.current.water > 0 && later.balanceMl > 0);
+  assert.ok(later.dilution > 0);
+});
+
 test("one runner cancels and credentials in the body never grant control", async (t) => {
   const { at, send } = await race(t);
   assert.equal((await send("read", 2, { uid: "account-1", ticket: "account-1" })).me, undefined);
@@ -706,6 +799,9 @@ test("digestive choices are private, tied to the open episode and replayed once"
   const { send, at, restart } = await digestiveRace(t, "slow");
   const live = await send("read", 1);
   const [event] = live.me.state.raceEvents;
+  assert.ok(live.me.state.vitals.digestingG > 0);
+  assert.ok(live.me.state.vitals.current.gut > 0);
+  assert.notEqual(live.me.state.vitals.digestion, "comfortable");
   assert.equal(event.kind, "digestion");
   assert.equal(event.digestion.deadline, event.start.at + 120);
   assert.equal(event.digestion.fallback, "slow");

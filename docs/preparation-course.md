@@ -1,6 +1,6 @@
 # Préparer une course
 
-Pour organiser une [compétition privée sur la boucle de l’Aneto](competition-aneto.md), utiliser le serveur de jeu. Le guide ci-dessous couvre la préparation en solo.
+Pour organiser une [compétition sur la boucle de l’Aneto](competition-aneto.md), utiliser le serveur de jeu. Le guide ci-dessous couvre la préparation en solo.
 
 ## Accueil et navigation
 

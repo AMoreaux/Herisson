@@ -1,3 +1,38 @@
+.hm-competitions .an-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+#home .an-filters button {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #d5eaff40;
+  border-radius: 24px;
+  background: #071629e6;
+  gap: 8px;
+  font-size: 14px;
+}
+#home .an-filters button[aria-pressed="true"] {
+  color: #0a1c30;
+  background: var(--orange);
+}
+.an-filters span { font-variant-numeric: tabular-nums; opacity: .8; }
+.an-list-status:not(:empty) { margin: 20px 0; }
+#home .an-list-status button { color: var(--orange); text-decoration: underline; }
+.hm-competitions .an-card-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #d5eaff35;
+  margin-top: 8px;
+  padding-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffac76;
+}
+.hm-competitions [data-phase="live"] .an-card-action { color: #7de6d1; }
+.hm-competitions [data-phase="cancelled"] .an-card-action { color: var(--mist); }
 .hm-competitions .hm-cards {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
 }
@@ -29,7 +64,8 @@
   cursor: not-allowed;
 }
 #home .hm-competitions .hm-card {
-  height: clamp(310px, 27vw, 385px);
+  height: auto;
+  min-height: clamp(350px, 30vw, 415px);
   padding: 18px;
 }
 .hm-competitions .hm-card::before {
@@ -49,13 +85,21 @@
   border-radius: 7px;
   font-variant-numeric: tabular-nums;
 }
-.hm-competitions .hm-card strong { max-width: none; font-size: 20px; justify-content: space-between; }
-#home .hm-competitions .hm-card strong svg { width: 18px; height: 18px; }
+.hm-competitions .hm-card strong { max-width: none; font-size: 20px; padding-top: 46px; }
 .hm-competitions .an-stats svg + svg { margin-left: 8px; }
 .hm-competitions .hm-spark { height: 54px; margin: 3px 0 6px; }
 .hm-competitions .an-registration { color: var(--mist); font-variant-numeric: tabular-nums; }
 .hm-competitions .an-registration svg { margin-left: auto; }
 .hm-competitions .hm-card svg { color: var(--orange); }
+@media (max-width: 600px) {
+  #home .hm-competitions .hm-card {
+    min-height: 288px;
+    padding: 14px;
+  }
+  .hm-competitions .hm-card strong { padding-top: 32px; }
+  .hm-competitions .hm-spark { height: 40px; margin-bottom: 0; }
+  .hm-competitions .an-filters { margin-bottom: 14px; }
+}
 #home.hm-race::before {
   background:
     linear-gradient(90deg, #061324ee, #0c1a2c6e),
@@ -1191,11 +1235,6 @@
 .tl-pages {
   display: none;
 }
-[data-live-station] summary {
-  font-weight: 700;
-  padding: 14px 0;
-  cursor: pointer;
-}
 .tl-plot {
   position: relative;
 }
@@ -1440,7 +1479,7 @@
   font-size: 13px;
   margin-left: 4px;
 }
-.tv-actions [aria-pressed="true"] {
+[data-live-station] .tv-actions [aria-pressed="true"] {
   border-color: #ff8e4d !important;
   color: #ffaf74 !important;
 }

@@ -47,7 +47,6 @@ const initial = {
   climb: 62,
   descent: 68,
 };
-const recordsKey = () => "aneto.races.v1." + accountId();
 const fmt = new Intl.DateTimeFormat("fr-FR", {
   weekday: "short",
   day: "numeric",
@@ -63,27 +62,6 @@ export const timer = (sec) =>
 const km = (m) => (m < 1000 ? m + " m" : (m / 1000).toFixed(2).replace(".", ",") + " km");
 const mass = (p) => massLabel(suppliesOf(p).grams);
 const icon = (name) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${name}"/></svg>`;
-function historyList() {
-  try {
-    return JSON.parse(localStorage.getItem(recordsKey()) || "[]").filter(
-      (x) =>
-        idOK(x?.id) &&
-        Object.hasOwn(modes, x.mode) &&
-        Number.isSafeInteger(x.start) &&
-        x.start > Date.now() - 30 * 86400000 &&
-        Number.isFinite(new Date(x.start).getTime()),
-    );
-  } catch {
-    return [];
-  }
-}
-function remember(r) {
-  const row = { route: r.route, id: r.id, start: r.start, mode: r.mode };
-  localStorage.setItem(
-    recordsKey(),
-    JSON.stringify([row, ...historyList().filter((x) => x.id !== r.id)].slice(0, 20)),
-  );
-}
 const enabled = () => !!document.querySelector('meta[name="aneto-server"]');
 
 async function raceRequest(payload, signal, authorization) {
@@ -103,73 +81,44 @@ async function raceRequest(payload, signal, authorization) {
   return { response, data: await response.json() };
 }
 
-export function upcomingCards(races, now, routes) {
-  const upcoming = races.filter((r) => r.start > now).sort((a, b) => a.start - b.start);
-  const html = upcoming
-    .map((r) => {
-      const route = routes.find((row) => row.id === (r.route ?? "aneto"));
-      if (!route) return `<a class="hm-card" href="#competition/${r.id}">${fmt.format(r.start)} · Tracé indisponible</a>`;
-      const image = route.id.includes("--") ? "cretes-panorama" : "route-" + route.id;
-      return `<a class="hm-card" href="#competition/${r.id}" data-mode="${r.mode}">
-    <img src="assets/${escape(image)}.webp" alt="" width="640" height="960">
+const phases = {
+  live: "En direct",
+  waiting: "À venir",
+  finished: "Terminées",
+  cancelled: "Annulées",
+};
+
+function cardAction(r) {
+  switch (r.phase) {
+    case "waiting": return r.entrants < 10 ? "Rejoindre" : "Complète";
+    case "live": return "Suivre en direct";
+    case "finished": return r.replay ? "Bilan et replay" : "Voir le bilan";
+    case "cancelled": return "Annulée";
+  }
+}
+
+export function competitionCards(races, routes) {
+  return Object.keys(phases).flatMap((phase) =>
+    races.filter((r) => r.phase === phase && idOK(r.id) && Object.hasOwn(modes, r.mode))
+      .sort((a, b) => phase === "waiting" ? a.start - b.start : b.start - a.start)
+      .map((r) => {
+        const route = routes.get(r.route);
+        const image = !route || route.id.includes("--") ? "cretes-panorama" : "route-" + route.id;
+        const count = phase === "waiting"
+          ? `${r.entrants} / 10`
+          : `${r.entrants} dossard${r.entrants > 1 ? "s" : ""}`;
+        return `<a class="hm-card" href="#competition/${r.id}" data-mode="${r.mode}" data-phase="${phase}">
+    <img loading="lazy" src="assets/${escape(image)}.webp" alt="" width="640" height="960">
     <time datetime="${new Date(r.start).toISOString()}">${icon("calendar-event")}${fmt.format(r.start)}</time>
-    <strong>${escape(route.name)} ${icon("arrow-right")}</strong>
-    ${route.kind ? `<small>${types[route.kind]} · ${escape(route.from)}</small>` : ""}
-    <span class="an-stats">${icon("route")}${distance(route.m)} ${icon("mountain")}${climb(route.up)}</span>
-    <canvas class="hm-spark" data-route="${escape(route.id)}" aria-label="Profil altimétrique de ${escape(route.name)}"></canvas>
-    <span class="an-registration">${modes[r.mode]} ${icon("users")}<span data-entrants="${r.id}">Inscrits…</span></span>
+    <strong>${escape(route?.name ?? "Tracé indisponible")}</strong>
+    ${route?.kind ? `<small>${types[route.kind]} · ${escape(route.from)}</small>` : ""}
+    ${route ? `<span class="an-stats">${icon("route")}${distance(route.m)} ${icon("mountain")}${climb(route.up)}</span>
+    <canvas class="hm-spark" data-route="${escape(r.route)}" aria-label="Profil altimétrique de ${escape(route.name)}"></canvas>` : ""}
+    <span class="an-registration">${modes[r.mode]} ${icon("users")}${count}</span>
+    <span class="an-card-action">${cardAction(r)} ${icon("arrow-right")}</span>
   </a>`;
-    })
-    .join("");
-  return { html: html || `<p>${icon("flag-3")}Aucune compétition à venir.</p>`, next: upcoming[0]?.start };
-}
-
-export async function updateEntrants(label, signal, request = raceRequest) {
-  const id = label.dataset.entrants;
-  let text = "Inscrits indisponibles";
-  try {
-    const { response, data } = await request({ op: "read", id }, signal);
-    if (response.ok && data.id === id && Array.isArray(data.rows)) {
-      const n = data.rows.length;
-      text = `${n} inscrit${n > 1 ? "s" : ""} sur 10`;
-    }
-  } catch {
-    // A missing count must not hide the race or suggest that nobody signed up.
-  }
-  if (!signal.aborted) label.textContent = text;
-}
-
-function watchEntrants(cards) {
-  const visible = new Set();
-  const pending = new Set();
-  const controller = new AbortController();
-  const { signal } = controller;
-  async function update(label) {
-    if (document.hidden || pending.has(label)) return;
-    pending.add(label);
-    await updateEntrants(label, signal);
-    pending.delete(label);
-  }
-  const observer = new IntersectionObserver((entries) => {
-    if (signal.aborted) return;
-    for (const { target, isIntersecting } of entries) {
-      if (isIntersecting) {
-        visible.add(target);
-        update(target);
-      } else visible.delete(target);
-    }
-  });
-  for (const label of cards.querySelectorAll("[data-entrants]")) observer.observe(label);
-  function refresh() {
-    visible.forEach(update);
-  }
-  const timer = setInterval(refresh, 30000);
-  document.addEventListener("visibilitychange", refresh, { signal });
-  return () => {
-    controller.abort();
-    observer.disconnect();
-    clearInterval(timer);
-  };
+      }),
+  ).join("");
 }
 
 export function mountCompetitions(root, routes, elevation) {
@@ -178,50 +127,106 @@ export function mountCompetitions(root, routes, elevation) {
   root.innerHTML = `<div class="hm-gallery-title">
     <h1 tabindex="-1">Compétitions</h1>
     ${available ? `<a href="#competition">${create}</a>` : `<button disabled>${create}</button>`}
-  </div><div class="hm-cards"></div>`;
+  </div>
+  <div class="an-filters" role="group" aria-label="Filtrer les compétitions" hidden>
+    ${Object.entries({all: "Toutes", ...phases}).map(([key, label]) =>
+      `<button data-filter="${key}" aria-pressed="${key === "all"}">${label} <span></span></button>`).join("")}
+  </div>
+  <div role="status" class="an-list-status"></div>
+  <div class="hm-cards"></div>`;
   root.querySelector("h1").focus({ preventScroll: true });
   const cards = root.querySelector(".hm-cards");
+  const filters = root.querySelector(".an-filters");
+  const status = root.querySelector(".an-list-status");
   if (!available) {
-    cards.innerHTML = "<p>Serveur de compétition indisponible.</p>";
+    status.textContent = "Serveur de compétition indisponible.";
     return;
   }
-  let dispose, revision = 0;
+  const controller = new AbortController();
+  const { signal } = controller;
+  const atlas = new Map(routes.map((route) => [route.id, route]));
+  const buttons = filters.querySelectorAll("button");
+  // Only keep profiles for visible cards, even when the archive spans many screens.
+  const charts = new Map();
+  const observer = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting && cards.contains(target) && !charts.has(target)) {
+        charts.set(target, elevation(target, atlas.get(target.dataset.route).points));
+      } else if (!isIntersecting) {
+        charts.get(target)?.();
+        charts.delete(target);
+      }
+    }
+  }, { rootMargin: "200px" });
+  function clearCharts() {
+    observer.disconnect();
+    charts.forEach((stop) => stop());
+    charts.clear();
+  }
+
+  let previous, timer, pending = false;
+  function filter(phase) {
+    for (const button of buttons)
+      button.setAttribute("aria-pressed", String(button.dataset.filter === phase));
+    for (const card of cards.children)
+      if (card.dataset.phase) card.hidden = phase !== "all" && phase !== card.dataset.phase;
+  }
+  for (const button of buttons)
+    button.addEventListener("click", () => filter(button.dataset.filter), { signal });
+
   async function refresh() {
-    const current = ++revision;
-    dispose?.();
-    dispose = undefined;
-    const history = historyList();
-    const ids = new Set(
-      history.filter((r) => r.start > Date.now() && typeof r.route === "string" && r.route.includes("--"))
-        .map((r) => r.route),
-    );
-    const extra = await Promise.all([...ids].map((id) => loadRaceRoute(id, routes).catch(() => null)));
-    if (current !== revision) return;
-    const availableRoutes = routes.concat(extra.filter(Boolean));
-    const { html, next } = upcomingCards(history, Date.now(), availableRoutes);
-    cards.innerHTML = html;
-    if (!next) return;
-    const charts = Array.from(cards.querySelectorAll("canvas"), (canvas) =>
-      elevation(canvas, availableRoutes.find((r) => r.id === canvas.dataset.route).points),
-    );
-    const stopCounts = watchEntrants(cards);
-    // The 30-day registration window exceeds the browser's maximum timeout.
-    const timer = setTimeout(refresh, Math.min(next - Date.now(), 2147483647));
-    dispose = () => {
-      clearTimeout(timer);
-      stopCounts();
-      charts.forEach((stop) => stop());
-    };
+    clearTimeout(timer);
+    if (pending || document.hidden || signal.aborted) return;
+    pending = true;
+    let delay = 60000;
+    try {
+      const { response, data } = await raceRequest({ op: "list" }, signal);
+      if (!response.ok || !Array.isArray(data.races)) throw new Error();
+      const { races, now } = data;
+      for (const race of races)
+        if (race.start > now) delay = Math.min(delay, race.start - now);
+      status.textContent = "";
+      const key = JSON.stringify(races);
+      if (key === previous) return;
+      const ids = new Set(races.map((r) => r.route).filter((id) => !atlas.has(id)));
+      await Promise.all([...ids].map(async (id) => {
+        const route = await loadRaceRoute(id, routes).catch(() => null);
+        if (route) atlas.set(id, route);
+      }));
+      if (signal.aborted) return;
+      const selected = filters.querySelector('[aria-pressed="true"]').dataset.filter;
+      for (const button of buttons) {
+        const phase = button.dataset.filter;
+        const count = phase === "all" ? races.length : races.filter((r) => r.phase === phase).length;
+        button.querySelector("span").textContent = count;
+        button.hidden = !count;
+      }
+      filters.hidden = !races.length;
+      const focused = document.activeElement?.getAttribute("href");
+      clearCharts();
+      cards.innerHTML = competitionCards(races, atlas) || `<p>${icon("flag-3")}Aucune compétition pour le moment.</p>`;
+      filter(races.some((r) => r.phase === selected) ? selected : "all");
+      for (const canvas of cards.querySelectorAll("canvas")) observer.observe(canvas);
+      if (focused) Array.from(cards.children).find((card) =>
+        card.getAttribute("href") === focused)?.focus({ preventScroll: true });
+      if ([...ids].every((id) => atlas.has(id))) previous = key;
+    } catch {
+      if (!signal.aborted) {
+        status.innerHTML = 'Impossible d’actualiser les compétitions. <button>Réessayer</button>';
+        status.querySelector("button").onclick = refresh;
+      }
+    } finally {
+      pending = false;
+      if (!signal.aborted && !document.hidden) timer = setTimeout(refresh, delay);
+    }
   }
-  function onStorage(event) {
-    if (event.key === recordsKey() || event.key === null) refresh();
-  }
+  status.textContent = "Chargement des compétitions…";
+  document.addEventListener("visibilitychange", refresh, { signal });
   refresh();
-  window.addEventListener("storage", onStorage);
   return () => {
-    revision++;
-    dispose?.();
-    window.removeEventListener("storage", onStorage);
+    controller.abort();
+    clearTimeout(timer);
+    clearCharts();
   };
 }
 
@@ -259,7 +264,7 @@ function organize(route, options) {
  <div class="an-modes">
  <label><input type="radio" name="mode" value="strategie" ${options.mode !== "realiste" ? "checked" : ""}><b>Stratégie</b><span>Même potentiel pour tous</span></label>
  <label><input type="radio" name="mode" value="realiste" ${options.mode === "realiste" ? "checked" : ""}><b>Réaliste</b><span>Profil sportif vérifié à l’inscription</span></label></div>
- <p>Tu obtiendras un lien privé. Chacun prépare son sac et sa stratégie avant de prendre un dossard, toi aussi.</p>
+ <p>Tous les membres pourront voir et rejoindre cette compétition. Chacun prépare son sac et sa stratégie avant de prendre un dossard, toi aussi.</p>
  <button class="hm-primary">Créer la compétition ${icon("arrow-right")}</button></form>`;
 }
 
@@ -313,7 +318,7 @@ function preparation(r, course, rematch) {
  <div class="tl-confirm">
  ${edit ? "" : `<p data-name-issue hidden><span></span> <a class="an-link" href="#athlete">Modifier mon pseudo dans Athlète</a></p>`}
  <button class="hm-primary">${edit ? "Sauvegarder mon plan" : "Rejoindre la course"} ${icon("arrow-right")}</button></div>
- ${edit ? "" : '<p><span data-bib-avatar></span> <b data-bib-name></b> · <a class="an-link" href="#athlete">Modifier dans Athlète</a><br>Ton pseudo, ton avatar et tes temps sont visibles par les personnes qui ont le lien. Résultats disponibles 30 jours.</p>'}
+ ${edit ? "" : '<p><span data-bib-avatar></span> <b data-bib-name></b> · <a class="an-link" href="#athlete">Modifier dans Athlète</a><br>Tous les membres pourront voir ton pseudo, ton avatar, tes temps et le replay pendant 30 jours après le départ.</p>'}
  </div></form>`;
 }
 
@@ -411,7 +416,7 @@ function takeRematch(id) {
 export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft, routes, grid, mobile, loadViewer, notify, phone }) {
   root.innerHTML = `<section class="an-course">
  ${phone ? '<button class="an-back" data-phone-exit>Déconnecter ce téléphone</button>' : `<a href="#competitions" class="an-back">${icon("arrow-left")} Compétitions</a>`}
- <div class="an-kicker">Compétition privée <span data-mode></span></div>
+ <div class="an-kicker">Compétition <span data-mode></span></div>
  <h1></h1>
  <div class="an-meta" data-stats></div>
  <div class="an-meta" data-departure></div>
@@ -578,7 +583,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
       }
       if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, true);
-      wireAlerts(root, r, notify, abort.signal, phone);
+      wireAlerts(root, r, abort.signal, phone);
       if (q(".an-edit")) {
         const edit = q(".an-edit");
         edit.dataset.revision = r.me.revision;
@@ -671,13 +676,6 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       }
       network.hidden = true;
 
-      if (!phone && (op === "create" || (data.me && !r?.me))) {
-        try {
-          remember(data);
-        } catch {
-          /* The account still owns the bib. */
-        }
-      }
       if (op === "create") {
         if (rematch) {
           try {
@@ -819,7 +817,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   });
   if (!enabled()) {
     body.innerHTML =
-      '<h2>Compétitions privées</h2><p>Cette adresse propose le simulateur solo. Pour courir entre amis, ouvre le lien fourni par le serveur de compétition.</p><a class="an-link" href="#courses">Préparer une sortie en solo</a>';
+      '<h2>Compétitions</h2><p>Cette adresse propose le simulateur solo. Pour courir entre amis, ouvre le lien fourni par le serveur de compétition.</p><a class="an-link" href="#courses">Préparer une sortie en solo</a>';
   } else if (!id) {
     body.textContent = "Chargement du tracé…";
     loadRaceRoute(trace, routes).then((selected) => {

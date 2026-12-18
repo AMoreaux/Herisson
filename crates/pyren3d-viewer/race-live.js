@@ -1,3 +1,4 @@
+import { runnerGauges } from "./race-vitals.js";
 import { installRaceMap } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
@@ -7,8 +8,10 @@ import {
   equipment,
   foods,
   inventory,
+  lampModes,
   waterCapacity,
   portionIds,
+  product,
   quantity,
 } from "./race-catalog.js";
 import { avatarIcon } from "./race-avatar.js";
@@ -48,23 +51,94 @@ function duel(r, bib, clock) {
  <p>${a.m === b.m ? "Même distance" : fmt(Math.abs(a.m - b.m)) + (a.m > b.m ? " devant" : " derrière")}</p>
  <p>Ravito · ${text(a.aid, b.aid)}<br>Point haut · ${text(a.summit, b.summit)}<br>Arrivée · ${text(a.status === "finished" ? a.time : null, b.status === "finished" ? b.time : null)}</p>`;
 }
+const stopLabels = { refill: "Plein d’eau", cup: "Boire sur place", banana: "Banane", rest: "Pause 2 min" };
+const gearArt = { insulated: "jacket", poles: "batons", fleece: "jacket" };
+const foodArt = { eat: "gel", bar: "barre", puree: "puree" };
+
+function actionTile(key, art, label, title = label) {
+  return `<button data-race-act="${key}" title="${esc(title)}"${stopLabels[key] ? ' aria-pressed="false"' : " hidden"}>
+    <svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#${art}"/></svg>
+    <span>${esc(label)}</span></button>`;
+}
+
+function gearTile(key, settings = false) {
+  const control = settings ? 'data-light aria-controls="tv-lamp" aria-haspopup="dialog"' : `data-race-act="${key}"`;
+  return `<button type="button" data-gear="${key}" ${control} hidden>
+    <svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#${gearArt[key] ?? key}"/></svg>
+    <b>${equipment[key].label}</b><small></small></button>`;
+}
+
+export function gearState(key, state, windbreaker = false) {
+  const gear = equipment[key];
+  const on = key === "jacket" ? state.wearing : state[key];
+  const name = windbreaker ? "Coupe-vent" : gear.label;
+  let action = on ? gear.off : gear.on;
+  let status = "Dans le sac";
+  if (on) status = key === "gloves" ? "Portés" : "Portée";
+  if (windbreaker) {
+    if (on) status = "Porté";
+    action = on ? "Retirer le coupe-vent" : "Enfiler le coupe-vent";
+  }
+  if (key === "poles") {
+    if (state.plannedPoles != null && state.plannedPoles !== on) {
+      status = on ? "Rangement prévu" : "Sortie prévue";
+      action = on ? "Annuler le rangement des bâtons" : "Annuler la sortie des bâtons";
+    } else if (on) status = "En main";
+  }
+  if (key === "lamp") {
+    const light = state.headlamp;
+    status = on ? "Allumée" : "Éteinte";
+    if (light) {
+      action = "Régler la frontale";
+      if (light.swappingS) status = light.swappingS + " s";
+      else if (!light.percent) status = "Déchargée";
+      else {
+        if (on) status = lampModes[light.mode];
+        if (light.percent <= 20) status += " · " + light.percent + " %";
+      }
+    }
+  }
+  return { name, on, status, action };
+}
+
+export function bagActions(lighting) {
+  const portions = Object.entries(foods).map(([key, food]) => {
+    const item = food.id && product(food.id);
+    const art = item ? item.alimentation.forme : foodArt[key];
+    const label = item ? (item.alimentation.dilution_ml ? "Diluer " : "") + item.produit : food.title;
+    return actionTile(key, art, label, food.title);
+  });
+  const gear = Object.keys(equipment).filter((key) => key !== "lamp");
+  return `<div class="tv-actions" role="group" aria-label="Actions du sac">
+    ${actionTile("drink", "flask", "Boire une gorgée")}
+    ${gearTile("lamp", lighting)}
+    ${portions.join("")}
+    ${gear.map((key) => gearTile(key)).join("")}</div>`;
+}
+
 function controls(lighting) {
   return `<div data-incident aria-live="polite"></div>
- <section class="tv-stats" data-vitals></section>
+ <section class="tv-stats" data-vitals>
+ <div data-progress></div>
+ <div class="tv-readings"></div>
+ <div data-conditions></div>
+ </section>
  <div data-drive>
- <div class="tv-effort"><button data-adjust="-5" aria-label="Réduire l’effort">−</button>
- <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
- <div class="tv-presets"><button data-pace-set="50">Économiser</button><button data-pace-set="68">Relancer</button><button data-pace-set="85">Attaquer</button></div>
- ${lighting ? lampControls() : ""}
- <div class="tv-actions">
- <button data-race-act="drink">Boire une gorgée</button>
- ${[...Object.keys(foods), ...Object.keys(equipment)].filter((k) => !lighting || k !== "lamp").map((k) => `<button data-race-act="${k}" hidden></button>`).join("")}</div>
+ <div class="tv-effort">
+ <div><label for="tv-pace">Effort cible</label><small data-pace-cap></small><output for="tv-pace" data-pace></output></div>
+ <div class="tv-slider"><span>30 %</span>
+ <input id="tv-pace" data-pace-slider type="range" min="30" max="95" step="1">
+ <span>95 %</span></div></div>
+ <div class="tv-bag"><b>${icon("backpack")} Mon sac</b><span data-stock></span></div>
+ ${bagActions(lighting)}
+ ${lighting ? lampControls({ dialog: true }) : ""}
  <p data-shortage aria-live="polite" hidden></p>
- <details data-live-station><summary>Ravito</summary><div class="tv-actions">
- ${["refill", "cup", "banana", "rest"].map((k) => `<button data-race-act="${k}"></button>`).join("")}</div></details>
+ <section data-live-station aria-label="Ravitaillement">
+ <div class="tv-bag"><b>${icon("flag-3")} Ravito</b><span data-station-distance></span></div>
+ <div class="tv-actions">
+ ${Object.entries(stopLabels).map(([key, label]) => actionTile(key, key === "refill" ? "flask" : key, label)).join("")}</div></section>
  <p data-plan></p></div>`;
 }
-const stopLabels = { refill: "Plein d’eau", cup: "Boire sur place", banana: "Banane", rest: "Pause 2 min" };
 function stationChoice(state) {
   return (
     Object.keys(stopLabels)
@@ -103,6 +177,71 @@ export function nextInstruction(plan, s, course) {
     (s.missed ? " · " + s.missed + (s.missed === 1 ? " action manquée" : " actions manquées") : "")
   );
 }
+// A live frame can arrive while a runner is dragging the thumb. Keep the
+// preview local until release, then restore the confirmed pace even on error.
+export function bindPace(q, current, request, signal) {
+  const slider = q("[data-pace-slider]");
+  if (!slider) return;
+  const output = q("[data-pace]");
+  let editing = false, keyboard = false, sending = false;
+  function paint() {
+    const label = slider.value + " %";
+    output.textContent = label;
+    slider.setAttribute("aria-valuetext", label);
+    slider.style.setProperty("--fill", 100 * (slider.valueAsNumber - slider.min) / (slider.max - slider.min) + "%");
+  }
+  function sync() {
+    if (editing || sending) return;
+    slider.value = current().state.pace;
+    paint();
+  }
+  function cancel() {
+    keyboard = editing = false;
+    sync();
+  }
+  async function commit() {
+    const { state, revision } = current();
+    const value = slider.valueAsNumber;
+    keyboard = editing = false;
+    if (sending || state.status !== "running" || value === state.pace) return sync();
+    sending = true;
+    slider.setAttribute("aria-busy", "true");
+    try {
+      await request("act", { action: "pace", revision, value });
+    } finally {
+      sending = false;
+      slider.removeAttribute("aria-busy");
+      sync();
+    }
+  }
+  slider.addEventListener("input", () => {
+    editing = slider.valueAsNumber !== current().state.pace;
+    paint();
+  }, { signal });
+  slider.addEventListener("keydown", (e) => {
+    if (/^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key)) keyboard = true;
+  }, { signal });
+  slider.addEventListener("change", () => {
+    if (!keyboard) commit();
+  }, { signal });
+  function finishKey() {
+    if (keyboard && editing) commit();
+    else keyboard = false;
+  }
+  slider.addEventListener("keyup", finishKey, { signal });
+  slider.addEventListener("blur", finishKey, { signal });
+  // WebKit can cancel the pointer when the native range takes over a touch.
+  slider.addEventListener("pointercancel", (e) => {
+    if (e.pointerType !== "touch") cancel();
+  }, { signal });
+  // A tap on the track can end without a native change event on iOS.
+  slider.addEventListener("touchend", () => {
+    if (editing) commit();
+  }, { signal });
+  slider.addEventListener("touchcancel", cancel, { signal });
+  return sync;
+}
+
 function vitals(q, r, clock, course) {
   const mine = r.rows.find((x) => x.me),
     s = r.me?.state;
@@ -111,24 +250,28 @@ function vitals(q, r, clock, course) {
   const capacity = waterCapacity(r.me.plan);
   q("[data-drive]").hidden = !active;
   const diff = r.rows[0].m - s.m;
-  const metric = (label, value, f) =>
-    `<div>${label}<b>${value}</b><i style="--v:${Math.max(0, Math.min(f, 100))}%"></i></div>`;
-  q("[data-vitals]").innerHTML =
+  q("[data-progress]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.withdrawal ? "Abandon · " + esc(s.withdrawal) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
- <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
- <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", capacity ? (100 * s.water) / capacity : 0)}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
- <div class="tv-heart">${s.mixedMl ? s.mixedMl + " ml préparés · " : ""}${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.recoveryS ? "Récupération · " + s.recoveryS + " s" : s.forcedWalk ? "Marche imposée" : s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "En course"}</div>
+ <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
+  q(".tv-readings").innerHTML = runnerGauges(s);
+  const condition = s.recoveryS ? "Récupération · " + s.recoveryS + " s"
+    : s.forcedWalk ? "Marche imposée" : s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "";
+  q("[data-conditions]").innerHTML = `
+ ${condition ? `<div class="tv-conditions">${condition}</div>` : ""}
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${liveWeather(s.raceEvents, s.time)}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions) ? " · Veste dans le sac" : ""}</div>` : ""}`;
-  if (!active) return;
+  if (!active) {
+    q("#tv-lamp[open]")?.close();
+    return;
+  }
   const p = r.me.plan;
-  q("[data-pace]").textContent = s.pace + " %";
-  q(".tv-effort small").textContent = s.paceCap === 20 ? "Marche uniquement" : s.paceCap ? "Cible · limitée à " + s.paceCap + " %" : "Effort cible";
-  for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
-    b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
-  q('[data-adjust="-5"]').disabled = s.pace <= 30;
-  q('[data-adjust="5"]').disabled = s.pace >= 95;
+  q("[data-stock]").textContent = [
+    s.water + " ml",
+    s.mixedMl ? s.mixedMl + " ml préparés" : "",
+    s.food + (s.food > 1 ? " portions" : " portion"),
+  ].filter(Boolean).join(" · ");
+  q("[data-pace-cap]").textContent = s.paceCap === 20 ? "Marche uniquement" : s.paceCap ? "Limité à " + s.paceCap + " %" : "";
   q("[data-race-act=drink]").hidden = !capacity;
   q("[data-race-act=drink]").disabled = s.water <= 0;
   const pending = p.timeline?.events.slice(s.nextEvent) ?? [];
@@ -143,7 +286,10 @@ function vitals(q, r, clock, course) {
       : (s[food.key] ?? (kind === "eat" ? s.food : 0));
     b.hidden = !quantity(p, food);
     b.disabled = !count;
-    b.textContent = food.title + " (" + count + ")";
+    if (!b.hidden) {
+      b.dataset.count = count;
+      b.setAttribute("aria-label", food.title + " (" + count + ")");
+    }
     if (pending.filter((e) => e.kind === kind).length > count) short.push(food.label.toLowerCase());
   }
   const warning = q("[data-shortage]");
@@ -151,44 +297,44 @@ function vitals(q, r, clock, course) {
   warning.textContent = short.length
     ? "Stock insuffisant pour les prises restantes (" + short.join(", ") + ")."
     : "";
-  for (const [key, gear] of Object.entries(equipment)) {
-    const b = q("[data-race-act=" + key + "]");
+  for (const key of Object.keys(equipment)) {
+    const b = q("[data-gear=" + key + "]");
     b.hidden = !p[key];
+    if (b.hidden) continue;
+    const { name, on, status, action } = gearState(key, s, key === "jacket" && !rainShell(p, r.shellDecisions));
     b.disabled = s.standing && key !== "lamp";
-    const on = key === "jacket" ? s.wearing : s[key];
-    const windbreaker = key === "jacket" && p.jacket && !rainShell(p, r.shellDecisions);
-    b.textContent = windbreaker ? (on ? "Retirer le coupe-vent" : "Enfiler le coupe-vent") : (on ? gear.off : gear.on);
+    b.classList.toggle("is-equipped", !!on);
+    if (!b.hasAttribute("data-light")) b.setAttribute("aria-pressed", String(!!on));
+    if (b.title !== action || b.querySelector("small").textContent !== status) {
+      b.title = action;
+      b.setAttribute("aria-label", name + ", " + status + ". " + action);
+      b.querySelector("b").textContent = name;
+      b.querySelector("small").textContent = status;
+    }
   }
   if (s.headlamp) updateLamp(q, s);
-  const poles = q("[data-race-act=poles]");
-  poles.textContent =
-    s.plannedPoles && !s.poles
-      ? "Annuler la sortie des bâtons"
-      : (s.plannedPoles ?? s.poles)
-        ? "Ranger les bâtons"
-        : "Sortir les bâtons";
   q("[data-live-station]").hidden = !!s.aid;
-  q("[data-live-station] summary").textContent = "Ravito · " + stationChoice(s);
-  for (const [key, label] of Object.entries(stopLabels)) {
+  q("[data-station-distance]").textContent = "Dans " + fmt(Math.max(0, course.aid - s.m));
+  for (const key of Object.keys(stopLabels)) {
     const b = q("[data-race-act=" + key + "]");
     b.hidden = (key === "banana" && !course.banana) || (key === "refill" && !capacity);
     b.disabled = !!s.aid;
     b.setAttribute("aria-pressed", String(!!s[key]));
-    b.textContent = (s[key] ? "✓ " : "") + label;
     b.dataset.value = Number(!s[key]);
   }
   if (p.timeline) {
     q("[data-plan]").textContent = nextInstruction(p, s, course);
     return;
   }
-  q("[data-plan]").textContent =
-    !s.aid && (s.summit || course.aid < course.summit)
-      ? "Ravito dans " + fmt(course.aid - s.m) + " · " + stationChoice(s)
-      : !s.summit
-        ? "Au point haut, effort à " + p.descent + " %."
-        : p.finish && s.m < course.m - 1000
-          ? "Dernier kilomètre à " + p.finish + " %."
-          : "Arrivée dans " + fmt(course.m - s.m) + ".";
+  if (!s.aid && (s.summit || course.aid < course.summit)) {
+    q("[data-plan]").textContent = Object.keys(stopLabels).some((key) => s[key]) ? "" : "Ravito sans arrêt";
+    return;
+  }
+  q("[data-plan]").textContent = !s.summit
+    ? "Au point haut, effort à " + p.descent + " %."
+    : p.finish && s.m < course.m - 1000
+      ? "Dernier kilomètre à " + p.finish + " %."
+      : "Arrivée dans " + fmt(course.m - s.m) + ".";
 }
 export function sectorLeaders(rows) {
   return [
@@ -259,7 +405,7 @@ function finish(r, clock, phone, course) {
 }
 
 export function createLive(opts, r) {
-  const { root, clock, request, notify, signal, mobile, phone } = opts;
+  const { root, clock, request, signal, mobile, phone } = opts;
   const done = r.phase === "finished",
     q = (s) => root.querySelector(s);
   const map = q(".hm-relief");
@@ -268,9 +414,10 @@ export function createLive(opts, r) {
   root.removeAttribute("data-pending-decision");
   root.parentElement.scrollTop = 0;
   root.dataset.screen = "run";
+  const replay = done && r.rows.every((p) => p.trace?.length);
   const tabs = [
     ["run", "gauge", done ? "Bilan" : "Course"],
-    ["map", "map", "Carte"],
+    ["map", "map", replay ? "Replay" : "Carte"],
     ["rank", "users", "Classement"],
     ["journal", "clock", "Journal"],
   ];
@@ -281,7 +428,6 @@ export function createLive(opts, r) {
     ["map", "Tactique"],
   ];
   const duration = Math.max(...r.rows.map((p) => p.time));
-  const replay = done && r.rows.every((p) => p.trace?.length);
   root.innerHTML = `<header class="tv-title">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
  <div><h1>${esc(opts.route.name)}</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
  <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
@@ -303,6 +449,7 @@ export function createLive(opts, r) {
   const scene = broadcast(opts);
   let other, previousIncident;
   const pane = (key) => {
+    if (key !== "run") q("#tv-lamp[open]")?.close();
     root.dataset.screen = key;
     if (mobile && !phone && opts.loadViewer) {
       document.getElementById("viewport").toggleAttribute("data-sheet", key !== "map" && window.innerWidth <= 970);
@@ -336,18 +483,28 @@ export function createLive(opts, r) {
     },
   });
   let showSectorJournal = done && !!r.me?.state?.comparison;
-  function placeJournal() {
+  const readings = q(".tv-readings");
+  function placePanels() {
     (narrow.matches ? q(".tv-rail") : q(".tv-stage")).append(log);
+    if (readings) {
+      if (narrow.matches) q("[data-conditions]").before(readings);
+      else q(".tv-stage").append(readings);
+    }
     journal.resize(narrow.matches ? "full" : done ? "mini" : "compact");
     if (!narrow.matches && root.dataset.screen === "journal") pane("run");
   }
-  narrow.addEventListener("change", placeJournal, { signal });
-  placeJournal();
+  narrow.addEventListener("change", placePanels, { signal });
+  placePanels();
   if (mobile && !phone && opts.loadViewer) {
     installRaceMap(q(".tv-stage"), signal);
   }
   pane(mobile && !phone && !done ? "map" : "run");
-  wireAlerts(root, r, notify, signal, phone);
+  // Keep the 3D viewer's window shortcuts from consuming native dialog keys.
+  const lampDialog = q("#tv-lamp");
+  for (const key of ["keydown", "keyup"])
+    lampDialog?.addEventListener(key, (event) => event.stopPropagation(), { signal });
+  const syncPace = bindPace(q, () => r.me, request, signal);
+  wireAlerts(root, r, signal, phone);
   root.addEventListener(
     "input",
     (e) => {
@@ -360,6 +517,9 @@ export function createLive(opts, r) {
     (e) => {
       const b = e.target.closest("button,a");
       if (!b) return;
+      if (b.hasAttribute("data-light")) return q("#tv-lamp").showModal();
+      if (b.hasAttribute("data-close-light") || ["lamp", "swapBattery"].includes(b.dataset.raceAct))
+        q("#tv-lamp[open]")?.close();
       if (b.dataset.jumpIncident) return jumpToIncident(root, b.dataset.jumpIncident);
       if (b.dataset.pane) pane(b.dataset.pane);
       if (b.dataset.follow) {
@@ -368,11 +528,6 @@ export function createLive(opts, r) {
         if (mobile || matchMedia("(max-width:970px)").matches) pane("map");
       }
       if (b.dataset.cheer) request("cheer", { bib: +b.dataset.cheer });
-      if (b.dataset.adjust || b.dataset.paceSet) {
-        const value =
-          Number(b.dataset.paceSet) || Math.max(30, Math.min(95, r.me.state.pace + Number(b.dataset.adjust)));
-        request("act", { action: "pace", revision: r.me.revision, value });
-      }
       if (b.hasAttribute("data-rematch")) {
         try {
           sessionStorage.setItem(
@@ -420,6 +575,7 @@ export function createLive(opts, r) {
           }
           root.toggleAttribute("data-pending-decision", !!q("[data-decision]"));
         }
+        syncPace?.();
         vitals(q, r, clock, opts.route);
       }
       const board = q("[data-standings]");

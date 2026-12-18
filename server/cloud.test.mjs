@@ -15,12 +15,24 @@ test("the journal receives a dedicated capability and no account token", async (
   assert.deepEqual(await rpc("load", { id: "room" }), { version: 4 });
 });
 
+test("listing uses only the protected directory RPC", async () => {
+  const rpc = exchange("sample", async (url, options) => {
+    assert.match(url, /\/rest\/v1\/rpc\/aneto_directory$/);
+    assert.equal(options.headers["x-aneto-secret"], "sample");
+    assert.deepEqual(JSON.parse(options.body), {});
+    return Response.json([]);
+  });
+  assert.deepEqual(await rpc("directory"), []);
+});
+
 test("separate instances share tickets and reject stale decisions and anonymous reads", async (t) => {
   let now = 0;
   const rooms = new Map(),
     tickets = new Map();
   let collide = false;
   const rpc = async (op, p) => {
+    if (op === "directory")
+      return [...rooms.values()].map(({ room }) => ({ ...room, entrants: room.players.length }));
     if (op === "issue") return tickets.set(p.ticket, p.entry);
     if (op === "take") {
       const entry = tickets.get(p.ticket);
@@ -106,6 +118,10 @@ test("separate instances share tickets and reject stale decisions and anonymous 
     assert.ok(tickets.has(ticket));
   }
   const { id } = await call(1, "one", create);
+  await assert.rejects(call(0, null, { op: "list" }), /Compte/);
+  assert.deepEqual(await call(0, "other", { op: "list" }), {
+    now, races: [{ id, route: "aneto", mode: "realiste", start: create.start, entrants: 1, phase: "waiting", replay: false }],
+  });
   await assert.rejects(call(0, "one", create), /expirée/);
   await assert.rejects(call(1, null, { op: "read", id }), /Compte/);
   await call(1, "two", {
