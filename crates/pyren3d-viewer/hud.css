@@ -1510,28 +1510,16 @@ body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden])
   #race-hud #rh-keys { animation: none; }
 }
 
+/* Keep the whole moving pin in one bounded layer, including the chevron.
+   A filtered pseudo-element outside the pin left trails on mobile. */
 #discovery-target {
   position: absolute;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 56px;
   pointer-events: none;
-  width: 14px;
-  height: 14px;
-  transform: translate(-50%, -50%);
-  border: 2px solid white;
-  border-radius: 50%;
-  background: #ff803f;
-  box-shadow: 0 0 0 4px #ff803f70, 0 2px 6px #17162f99;
-}
-#discovery-target::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 20px;
-  width: 10px;
-  height: 10px;
-  border: solid white;
-  border-width: 0 3px 3px 0;
-  transform: translateX(-50%) rotate(45deg);
-  filter: drop-shadow(0 1px 2px #17162f);
+  contain: paint;
 }
 #navigation-runner {
   position: absolute;

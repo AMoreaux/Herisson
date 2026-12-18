@@ -1,3 +1,4 @@
+import { mobileView } from "./mobile.js";
 import { courses } from "./race-catalog.js";
 
 // Match the official course distance to the projected polyline. Smooth the
@@ -116,7 +117,7 @@ function footsteps() {
 export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock }) {
   const course = route;
   // Paired bibs intentionally run without the world loader.
-  const overview = mobile && !!loadViewer;
+  const mobile3d = mobile && !!loadViewer;
   const canvas = document.getElementById("viewport"),
     q = (s) => root.querySelector(s);
   const small = matchMedia("(max-width:970px)");
@@ -124,7 +125,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   let race,
     arrivedAt = 0,
     follow,
-    camera = overview ? "overview" :
+    camera = mobile3d ? "overview" :
       mobile || small.matches || matchMedia("(prefers-reduced-motion: reduce)").matches ? "map" : "auto";
   let raf,
     loading = false,
@@ -156,7 +157,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     root
       .querySelectorAll("[data-camera]")
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.camera === camera)));
-    if ((!overview && (mobile || small.matches)) || camera === "map" || failed) {
+    if ((!mobile3d && (mobile || small.matches)) || camera === "map" || failed) {
       stop3d();
       return;
     }
@@ -193,7 +194,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   function frame(now) {
     if (stopped) return;
     raf = requestAnimationFrame(frame);
-    const film = (overview || (!mobile && !small.matches)) && camera !== "map" && !failed;
+    const film = (mobile3d || (!mobile && !small.matches)) && camera !== "map" && !failed;
     if (!film && !playing && !audio.enabled && now - lastBoard < 360) return;
     const rejoining = now - last > 10000 || race.now - lastSnapshot > 20000;
     lastSnapshot = race.now;
@@ -250,7 +251,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       !ceremony && (camera === "drone" || (camera === "auto" && (now < autoUntil || t % 90 > 75)));
     const group = ceremony
       ? rows.filter((p) => p.rank && p.rank <= 3)
-      : [focus, ...rows.filter((p) => p !== focus && (overview || Math.abs(p.m - focus.m) < 500))];
+      : [focus, ...rows.filter((p) => p !== focus && (mobile3d || Math.abs(p.m - focus.m) < 500))];
     const riders = group.map((p, i) => {
       const pos = locate(route.points, d, p.m, course.m);
       // A runner has a lane only when riders overlap in a group.
@@ -280,7 +281,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     });
     canvas.dataset.aneto = JSON.stringify({
       riders,
-      overview,
+      overview: camera === "overview",
+      eyes: camera === "eyes",
       cameraHeading: ceremony ? undefined : cameraHeading,
       ceremony,
       drone,
@@ -292,7 +294,10 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     document.body.classList.toggle("race-tv", canvas.hasAttribute("data-filming"));
   }
   function action(b) {
-    if (b.dataset.camera) {
+    if (mobile3d && b.classList.contains("mobile-view")) {
+      camera = camera === "eyes" ? "overview" : "eyes";
+      b.textContent = mobileView(camera === "eyes");
+    } else if (b.dataset.camera) {
       camera = b.dataset.camera;
       showCamera();
     }

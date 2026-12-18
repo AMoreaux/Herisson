@@ -25,6 +25,8 @@ pub(super) struct Broadcast {
     pub drone: bool,
     #[serde(default)]
     pub overview: bool,
+    #[serde(default)]
+    pub eyes: bool,
     #[serde(rename = "cameraHeading")]
     camera_heading: Option<f32>,
     pub ceremony: bool,
@@ -70,7 +72,7 @@ impl App {
         let h = self.canvas.client_height() as f32;
         let mut visible: Vec<(f32, f32)> = Vec::new();
         let mut style = String::new();
-        for r in &scene.riders {
+        for r in scene.riders.iter().skip(usize::from(scene.eyes)) {
             let head = Vec3::new(r.x, self.ground_at(r.x, r.z) + 1.98, r.z);
             if !scene.overview && self.camera.position.distance(head) > 95. {
                 continue;
@@ -175,7 +177,11 @@ impl App {
                 },
             fov_y_deg: if scene.drone { 51. } else { 56. },
         };
-        if scene.overview && self.mobile.is_some() {
+        if let Some(view) = self
+            .mobile
+            .as_mut()
+            .filter(|_| scene.overview || scene.eyes)
+        {
             if self
                 .race
                 .as_ref()
@@ -183,9 +189,20 @@ impl App {
                 .map(|r| r.bib)
                 != Some(focus.bib)
             {
-                self.mobile = Some(Default::default());
+                *view = Default::default();
+            } else if self.race.as_ref().is_some_and(|r| r.eyes != scene.eyes) {
+                view.recenter();
             }
-            self.camera = self.mobile_camera(focus.x, focus.z);
+            self.camera = if scene.eyes {
+                let position = Vec3::new(
+                    focus.x,
+                    self.ground_at(focus.x, focus.z) + super::EYE_HEIGHT_M,
+                    focus.z,
+                );
+                self.mobile_eyes(position, heading)
+            } else {
+                self.mobile_camera(focus.x, focus.z)
+            };
             eye = self.camera.position;
         }
         self.race = Some(scene);

@@ -1373,7 +1373,10 @@ impl App {
                 )
             });
             if let Some((x, y)) = at {
-                let _ = marker.set_attribute("style", &format!("left:{x:.1}px;top:{y:.1}px"));
+                let _ = marker.set_attribute(
+                    "style",
+                    &format!("transform:translate3d({x:.1}px,{y:.1}px,0) translate(-50%,-50%)"),
+                );
                 let _ = marker.remove_attribute("hidden");
             } else if !marker.has_attribute("hidden") {
                 let _ = marker.set_attribute("hidden", "");

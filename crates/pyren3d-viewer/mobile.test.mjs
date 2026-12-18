@@ -44,3 +44,42 @@ test("only a single stationary touch can issue a destination", () => {
     {scale:2,rotation:0,dy:0},
   ]);
 });
+
+test("live camera switches keep the same bib moving without reloading the world", async t => {
+  const { broadcast } = await import("./broadcast.js");
+  let nextFrame, loads = 0;
+  const canvas = { dataset: {}, hasAttribute: () => false, removeAttribute() {} };
+  const globals = {
+    document: { getElementById: () => canvas, body: { classList: { toggle() {}, remove() {} } } },
+    matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+    requestAnimationFrame(fn) { nextFrame = fn; return 1; },
+    cancelAnimationFrame() {},
+  };
+  for (const [k,v] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, k);
+    t.after(() => prior ? Object.defineProperty(globalThis, k, prior) : delete globalThis[k]);
+    globalThis[k] = v;
+  }
+  const scene = broadcast({
+    mobile: true, loadViewer: async () => { loads++; },
+    root: { querySelectorAll: () => [], querySelector: () => ({}) },
+    route: { m: 100, points: [[0,0,0],[100,0,0]] }, d: [0,100], board: { events() {} },
+  });
+  const row = { status: "running", time: 12, speed: 7.2 };
+  scene.update({ phase: "live", start: 0, now: 12000, me: { plan: { flasks: 2 } },
+    rows: [{ ...row, bib: 1, m: 33 }, { ...row, bib: 2, m: 24, me: true }] });
+  const button = { classList: { contains: k => k === "mobile-view" }, dataset: {}, hasAttribute: () => false };
+  let x = 0, now = performance.now();
+  for (const eyes of [false, true, false]) {
+    nextFrame(now += 250);
+    const frame = JSON.parse(canvas.dataset.aneto);
+    assert.equal(frame.eyes, eyes);
+    assert.equal(frame.overview, !eyes);
+    assert.deepEqual(frame.riders.map(p => p.bib), [2,1]);
+    assert.ok(frame.riders[0].x > x);
+    x = frame.riders[0].x;
+    scene.action(button);
+  }
+  assert.equal(loads, 1);
+  scene.destroy();
+});

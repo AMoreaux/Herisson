@@ -221,8 +221,12 @@ impl App {
         self.nav.following = next == View::Map;
         self.nav.destination = None;
         self.discover.descent = None;
-        self.nav.transition = (!app_map::reduced_motion()).then_some((self.camera, 0.));
+        self.nav.transition =
+            (self.mobile.is_none() && !app_map::reduced_motion()).then_some((self.camera, 0.));
         self.trail.eye_pitch = (kind == "eyes").then_some(0.);
+        if let Some(view) = &mut self.mobile {
+            view.recenter();
+        }
         let camera = &mut self.trail.camera;
         if next == View::Chase {
             camera.heading = self.trail.heading;

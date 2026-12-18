@@ -2062,19 +2062,24 @@ impl App {
             self.camera = if let Some(pitch_deg) = self.trail.eye_pitch {
                 self.gpu.runner.visible = false;
                 let [x, y, z] = self.trail.feet;
-                Camera {
-                    position: Vec3::new(
-                        x as f32,
-                        y as f32 + EYE_HEIGHT_M - self.trail.swim.blend * (EYE_HEIGHT_M - 0.32),
-                        z as f32,
-                    ),
-                    heading_deg: if manual {
-                        heading
-                    } else {
-                        self.trail.heading + self.trail.camera.yaw_offset
-                    } as f32,
-                    pitch_deg,
-                    fov_y_deg: GROUND_FOV_DEG,
+                let position = Vec3::new(
+                    x as f32,
+                    y as f32 + EYE_HEIGHT_M - self.trail.swim.blend * (EYE_HEIGHT_M - 0.32),
+                    z as f32,
+                );
+                if self.mobile.is_some() {
+                    self.mobile_eyes(position, heading as f32)
+                } else {
+                    Camera {
+                        position,
+                        heading_deg: if manual {
+                            heading
+                        } else {
+                            self.trail.heading + self.trail.camera.yaw_offset
+                        } as f32,
+                        pitch_deg,
+                        fov_y_deg: GROUND_FOV_DEG,
+                    }
                 }
             } else {
                 Camera {

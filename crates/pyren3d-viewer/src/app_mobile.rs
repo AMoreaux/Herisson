@@ -1,4 +1,4 @@
-//! One terrain camera for touch exploration, solo runs and live races.
+//! Touch cameras for exploration, solo runs and live races.
 use super::{App, Camera, CameraMode, Vec3};
 use pyren3d_terrain::trail_mode::keys::SubMode;
 use serde_json::Value;
@@ -8,6 +8,7 @@ pub(super) struct MobileMap {
     heading: f32,
     tilt: f32,
     distance: f32,
+    look: [f32; 2],
 }
 
 impl Default for MobileMap {
@@ -17,22 +18,37 @@ impl Default for MobileMap {
             heading: 0.,
             tilt: 60.,
             distance: 125.,
+            look: [0.; 2],
         }
+    }
+}
+
+impl MobileMap {
+    pub(super) fn recenter(&mut self) {
+        self.centre = None;
+        self.look = [0.; 2];
     }
 }
 
 impl App {
     pub(super) fn touch_map(&mut self, v: &Value) {
-        let race = self
-            .race
-            .as_ref()
-            .filter(|s| s.overview)
-            .and_then(|s| s.riders.first());
-        if self.mobile.is_none()
-            || (race.is_none() && (self.mode != CameraMode::Trail || !self.nav.overview()))
-        {
-            return;
-        }
+        let Some(view) = &mut self.mobile else { return };
+        let (runner, eyes) = if let Some(scene) = &self.race {
+            let Some(rider) = scene.riders.first() else {
+                return;
+            };
+            if !scene.overview && !scene.eyes {
+                return;
+            }
+            ([rider.x, rider.z], scene.eyes)
+        } else {
+            let eyes = self.trail.eye_pitch.is_some();
+            if self.mode != CameraMode::Trail || (!eyes && !self.nav.overview()) {
+                return;
+            }
+            let [x, _, z] = self.trail.feet;
+            ([x as f32, z as f32], eyes)
+        };
         let number = |key: &str| v[key].as_f64().unwrap_or_default() as f32;
         if v["tap"] == true {
             if self.race.is_none() && self.trail.sub == SubMode::FreeRun {
@@ -40,11 +56,15 @@ impl App {
             }
             return;
         }
-        let [x, _, z] = self.trail.feet;
-        let runner = race.map_or([x as f32, z as f32], |r| [r.x, r.z]);
-        let Some(view) = &mut self.mobile else { return };
         if v["reset"] == true {
-            view.centre = None;
+            view.recenter();
+        } else if eyes {
+            // Looking around must never steer the runner or change a GPS route.
+            if v["dx"].is_number() {
+                view.look[0] = (view.look[0] - number("dx") * 0.28).rem_euclid(360.);
+                view.look[1] = (view.look[1] + number("dy") * 0.2).clamp(-58., 58.);
+            }
+            return;
         } else if v["scale"].is_number() {
             view.distance = (view.distance / number("scale").clamp(0.5, 2.)).clamp(18., 3200.);
             view.heading = (view.heading - number("rotation")).rem_euclid(360.);
@@ -59,7 +79,19 @@ impl App {
             let [x, z] = view.centre.unwrap_or(runner);
             view.centre = Some([x + c * right + s * forward, z - s * right + c * forward]);
         }
-        self.nav.following = view.centre.is_none();
+        if self.race.is_none() {
+            self.nav.following = !eyes && view.centre.is_none();
+        }
+    }
+
+    pub(super) fn mobile_eyes(&self, position: Vec3, heading: f32) -> Camera {
+        let [yaw, pitch] = self.mobile.as_ref().expect("touch camera").look;
+        Camera {
+            position,
+            heading_deg: (heading + yaw).rem_euclid(360.),
+            pitch_deg: pitch - 9.,
+            fov_y_deg: super::GROUND_FOV_DEG,
+        }
     }
 
     pub(super) fn mobile_camera(&self, x: f32, z: f32) -> Camera {

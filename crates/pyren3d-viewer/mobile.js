@@ -57,12 +57,19 @@ export function installMobile() {
   gestures(canvas, send);
 }
 
+export function mobileView(eyes) {
+  return eyes ? "Carte" : "Immersive";
+}
+
 export function installRaceMap(stage, signal) {
+  const view = document.createElement("button");
+  view.className = "mobile-view";
+  view.textContent = mobileView(false);
   const centre = document.createElement("button");
   centre.className = "mobile-centre";
   centre.textContent = "Recentrer";
   centre.onclick = () => send({ reset: true });
-  stage.append(centre);
+  stage.append(centre, view);
   gestures(stage, (change) => {
     if (!change.tap && document.body.classList.contains("race-tv")) send(change);
   }, signal);
