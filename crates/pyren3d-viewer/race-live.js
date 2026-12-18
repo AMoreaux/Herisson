@@ -362,7 +362,7 @@ function finish(r, clock, phone, course) {
 }
 
 export function createLive(opts, r) {
-  const { root, clock, request, notify, signal, mobile, phone } = opts;
+  const { root, clock, request, signal, mobile, phone } = opts;
   const done = r.phase === "finished",
     q = (s) => root.querySelector(s);
   const map = q(".hm-relief");
@@ -450,7 +450,7 @@ export function createLive(opts, r) {
   placePanels();
   pane("run");
   const syncPace = bindPace(q, () => r.me, request, signal);
-  wireAlerts(root, r, notify, signal, phone);
+  wireAlerts(root, r, signal, phone);
   root.addEventListener(
     "input",
     (e) => {

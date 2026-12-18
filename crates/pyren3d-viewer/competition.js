@@ -583,7 +583,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
       }
       if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, true);
-      wireAlerts(root, r, notify, abort.signal, phone);
+      wireAlerts(root, r, abort.signal, phone);
       if (q(".an-edit")) {
         const edit = q(".an-edit");
         edit.dataset.revision = r.me.revision;

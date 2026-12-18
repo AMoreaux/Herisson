@@ -5,8 +5,11 @@ import { runInNewContext } from "node:vm";
 import { alertsMarkup, decisionTarget, needsInstallation } from "./race-alerts.js";
 
 test("three levels, an independent test, and Home Screen guidance only on iOS browsers", () => {
-  assert.match(alertsMarkup(), /Essentiel.*Immersif.*Silencieux/s);
-  assert.match(alertsMarkup(), /Tester mes notifications/);
+  const markup = alertsMarkup();
+  assert.doesNotMatch(markup, /<details|<summary|<select|data-save-alerts/);
+  assert.deepEqual(Array.from(markup.matchAll(/data-level="([^"]+)"/g), (m) => m[1]), ["off", "key", "all"]);
+  assert.match(markup, /Tester mes notifications/);
+  assert.equal(decisionTarget("test"), "[data-race-alerts]");
   assert.equal(needsInstallation({ userAgent: "iPhone" }, false), true);
   assert.equal(needsInstallation({ userAgent: "Macintosh", maxTouchPoints: 5 }, false), true);
   assert.equal(needsInstallation({ userAgent: "iPhone" }, true), false);

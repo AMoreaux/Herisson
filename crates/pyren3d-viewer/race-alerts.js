@@ -1,21 +1,18 @@
 import { accountToken, accountId } from "./access.js";
 const levels = {
-  key: ["Essentiel", "Décisions de course, départ, ravito, sommet, dernier kilomètre et arrivée."],
-  all: ["Immersif", "Les moments essentiels, la pluie, la fatigue et les dépassements."],
-  off: ["Silencieux", "Aucune alerte automatique. Ton plan reste actif."],
+  off: ["Silencieux", "Aucune alerte automatique."],
+  key: ["Essentiel", "Départ, décisions, ravito, sommet, dernier kilomètre et arrivée."],
+  all: ["Immersif", "Les alertes essentielles, plus la pluie, la fatigue et les dépassements."],
 };
 
 export function alertsMarkup() {
-  return `<details class="an-alert"><summary>Alertes de course <span></span></summary>
-  <div data-settings>
-  <select aria-label="Niveau des alertes">${Object.entries(levels)
-    .map(([v, [label]]) => `<option value="${v}">${label}</option>`)
-    .join("")}</select>
-  <p data-detail></p>
-  <button type="button" data-save-alerts>Activer les alertes</button>
-  <button type="button" data-test-alert>Tester mes notifications</button>
-  </div>
-  <p data-note></p><p data-alert-status aria-live="polite"></p></details>`;
+  return `<section class="an-alert" data-race-alerts tabindex="-1" aria-label="Alertes de course">
+  <div class="an-alert-heading"><b>Alertes de course</b>
+  <button type="button" data-test-alert aria-label="Tester mes notifications" title="Envoyer un test sans changer le niveau">Tester</button></div>
+  <div data-settings role="group" aria-label="Niveau des alertes">${Object.entries(levels)
+    .map(([value, [label, detail]]) => `<button type="button" data-level="${value}" title="${detail}">${label}</button>`)
+    .join("")}</div>
+  <p data-detail></p><p data-note></p><p data-alert-status aria-live="polite"></p></section>`;
 }
 
 export function needsInstallation(nav, standalone) {
@@ -38,14 +35,13 @@ export function decisionTarget(key) {
     return "[data-race-act=eat]:enabled:not([hidden]), [data-race-act=bar]:enabled:not([hidden]), [data-race-act=puree]:enabled:not([hidden])";
   if (["summit", "last"].includes(key) || /^pass\d+$/.test(key)) return "[data-pace-slider]";
   if (key === "soon") return ".an-edit summary";
-  if (key === "test") return ".an-alert summary";
+  if (key === "test") return "[data-race-alerts]";
 }
-export function wireAlerts(root, r, notify, signal, phone) {
-  const panel = root.querySelector(".an-alert");
+export function wireAlerts(root, r, signal, phone) {
+  const panel = root.querySelector("[data-race-alerts]");
   if (!panel) return;
-  const save = panel.querySelector("[data-save-alerts]"),
-    test = panel.querySelector("[data-test-alert]"),
-    choice = panel.querySelector("select"),
+  const test = panel.querySelector("[data-test-alert]"),
+    choices = panel.querySelectorAll("[data-level]"),
     note = panel.querySelector("[data-note]"),
     info = panel.querySelector("[data-alert-status]"),
     settings = panel.querySelector("[data-settings]");
@@ -57,7 +53,6 @@ export function wireAlerts(root, r, notify, signal, phone) {
     if (root.classList.contains("is-live")) root.querySelector('.tv-mobile [data-pane="run"]')?.click();
     const target = root.querySelector(selector);
     if (!target || target.disabled || target.closest("[hidden]")) return;
-    if (key === "test") panel.open = true;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "center" });
     target.classList.add("an-decision");
@@ -81,24 +76,10 @@ export function wireAlerts(root, r, notify, signal, phone) {
     if (globalThis.Notification?.permission === "granted" && (current === "key" || current === "all"))
       saved = current;
   } catch {}
-  choice.value = saved;
   function paint() {
-    panel.querySelector("summary span").textContent = levels[saved][0];
-    panel.querySelector("[data-detail]").textContent = levels[choice.value][1];
-    save.textContent =
-      choice.value === "off"
-        ? saved === "off"
-          ? "Garder le mode silencieux"
-          : "Couper les alertes"
-        : saved === "off"
-          ? "Activer les alertes"
-          : "Enregistrer le niveau";
+    for (const button of choices) button.setAttribute("aria-pressed", String(button.dataset.level === saved));
+    panel.querySelector("[data-detail]").textContent = levels[saved][1];
   }
-  paint();
-  choice.onchange = () => {
-    info.textContent = "";
-    paint();
-  };
   async function call(op, fields = {}) {
     const response = await fetch("/api/aneto", {
       method: "POST",
@@ -127,13 +108,14 @@ export function wireAlerts(root, r, notify, signal, phone) {
       "; Secure; SameSite=Strict; Path=/";
   }
   if (needsInstallation(navigator, matchMedia("(display-mode: standalone)").matches)) {
-    settings.hidden = true;
+    settings.hidden = test.hidden = true;
     note.textContent =
-      "Sur iPhone ou iPad, ajoute Pyrénées 3D à l’écran d’accueil via Partager, puis ouvre son icône pour activer les alertes.";
+      "Pour activer les alertes, ajoute le jeu à l’écran d’accueil via Partager, puis ouvre son icône.";
     if (phone) {
-      settings.hidden = false;
-      settings.replaceChildren(save);
-      save.textContent = "Préparer mon dossard pour l’installation";
+      const save = document.createElement("button");
+      save.type = "button";
+      save.textContent = "Préparer mon dossard";
+      settings.replaceWith(save);
       note.textContent =
         "Prépare ton dossard, puis choisis Partager et Sur l’écran d’accueil. Ouvre l’icône pour activer les alertes.";
       save.onclick = async () => {
@@ -141,6 +123,7 @@ export function wireAlerts(root, r, notify, signal, phone) {
         try {
           const { until } = await call("remember-phone");
           rememberLast(until);
+          note.textContent = "";
           info.textContent = "Dossard prêt. Ajoute le jeu à l’écran d’accueil depuis le menu Partager.";
         } catch {
           info.textContent = "Impossible de préparer le dossard. Réessaie.";
@@ -151,17 +134,19 @@ export function wireAlerts(root, r, notify, signal, phone) {
     return;
   }
   if (!sw || !("PushManager" in window) || !("Notification" in window)) {
-    settings.hidden = true;
+    settings.hidden = test.hidden = true;
     note.textContent = "Notifications indisponibles dans ce navigateur. Ton plan reste actif.";
     return;
   }
-  note.textContent =
-    "Le test envoie une seule notification sans modifier ton niveau." +
-    (phone ? " Activer ou tester permet de rouvrir ce dossard sur cet appareil jusqu’à expiration." : "");
-  async function apply(testing) {
-    const level = choice.value;
+  if (phone) note.textContent = "Activer ou tester permet de rouvrir ce dossard sur cet appareil jusqu’à expiration.";
+  paint();
+  function busy(value) {
+    test.disabled = value;
+    for (const button of choices) button.disabled = value;
+  }
+  async function apply(level, testing = false) {
     const silent = !testing && level === "off";
-    save.disabled = test.disabled = choice.disabled = true;
+    busy(true);
     info.textContent = testing ? "Envoi du test…" : "Enregistrement…";
     try {
       if (
@@ -192,7 +177,7 @@ export function wireAlerts(root, r, notify, signal, phone) {
           rememberLast(until);
       }
       if (testing) {
-        info.textContent = "Test envoyé. Vérifie les notifications du téléphone.";
+        info.textContent = "Test envoyé.";
         return;
       }
       saved = level;
@@ -201,17 +186,21 @@ export function wireAlerts(root, r, notify, signal, phone) {
         else localStorage.setItem(key, level);
       } catch {}
       paint();
-      info.textContent = silent ? "Alertes coupées pour cette course." : "Alertes activées sur cet appareil.";
-      if (!panel.open) notify(info.textContent);
+      info.textContent = "";
     } catch (error) {
       info.textContent =
         error.name === "Error"
           ? error.message
           : "Vérifie ta connexion et les autorisations de notification, puis réessaie.";
     } finally {
-      save.disabled = test.disabled = choice.disabled = false;
+      busy(false);
     }
   }
-  save.onclick = () => apply(false);
-  test.onclick = () => apply(true);
+  for (const button of choices) {
+    button.onclick = () => {
+      if (button.dataset.level === saved) info.textContent = "";
+      else apply(button.dataset.level);
+    };
+  }
+  test.onclick = () => apply(saved, true);
 }
