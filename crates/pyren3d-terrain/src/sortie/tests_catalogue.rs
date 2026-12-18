@@ -278,3 +278,18 @@ fn a_new_catalogue_revision_changes_no_ghost() {
     let after = write_gpx(&meta(), &points(&ghost(&s).sortie, &lonlat));
     assert_eq!(seg(&before), seg(&after), "byte for byte");
 }
+
+#[test]
+fn solo_sections_preserve_manual_changes_until_next_boundary() {
+    let mut run = Sortie::new(rt(&sac(true)), Some(route()), setup(Gestion::Auto));
+    run.plan_sections(vec![(100, 54), (200, 71)]);
+    let q = run.route.as_ref().unwrap().pts[0];
+    run.start(true, [q.x, q.y, q.h]);
+    run.step(Motion::Route);
+    for (m, expected) in [(100., 54), (150., 61), (200., 71)] {
+        run.rt.control.set_intensity(61);
+        run.cursor_d = m;
+        run.step(Motion::Route);
+        assert_eq!(run.rt.control.intensity, Some(expected));
+    }
+}

@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildPlan } from "./competition.js";
-import { courses, products, suppliesOf } from "./race-catalog.js";
-import { packInventory, packMarkup } from "./race-pack.js";
+import { courses, products, suppliesOf, kitIssue } from "./race-catalog.js";
+import { packInventory, packMarkup, quickKit } from "./race-pack.js";
 
 test("the open pack illustration returns when the last article is removed", () => {
   const values = new Map([["kit", "[]"]]);
@@ -65,4 +65,25 @@ test("the pack counts lighting equipment without setting the beam or automatic r
   assert.match(markup, /data-category="eclairage"/);
   assert.doesNotMatch(markup, /data-terrain|data-light-plan|lampMode|autoSwap/);
   assert.doesNotMatch(packMarkup({ kit: [] }, courses.aneto), /data-category="eclairage"/);
+});
+
+test("mobile inventory keeps every category accessible even with an empty bag", () => {
+  const { html, count } = packInventory({kit: []}, undefined, true);
+  assert.equal(count, 0);
+  for (const group of ["alpinisme", "vetement", "hydratation", "alimentation"])
+    assert.ok(html.includes('data-open-pack="' + group + '"'));
+});
+
+test("quick kits preserve personal quantities and never duplicate a slot", () => {
+  const original = [{id:"maurten-gel-100", qty: 1}];
+  const kit = quickKit(original, true);
+  assert.equal(kitIssue(kit), "");
+  assert.equal(kit[0].qty, 1);
+  assert.equal(original.length, 1);
+  assert.deepEqual(quickKit(kit, true), kit);
+  assert.equal(kitIssue(quickKit(kit, false)), "");
+  const bag = packInventory({kit}, undefined, true);
+  assert.equal(bag.count, 4);
+  assert.match(bag.html, /×2/);
+  assert.match(bag.html, /data-item="maurten-gel-100"/);
 });

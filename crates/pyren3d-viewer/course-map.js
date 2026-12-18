@@ -388,13 +388,15 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
       c.arc(a, b, 4, 0, Math.PI * 2);
       c.fillStyle = "white";
       c.fill();
-      const left = clamp(a - 62, 48, w - 128);
+      const label = `${(dist[hover] / 1000).toFixed(2).replace(".", ",")} km · ${Math.round(heights[hover])} m`;
+      const width = Math.min(w - 8, Math.ceil(c.measureText(label).width) + 18);
+      const left = clamp(a - width / 2, 4, w - width - 4);
       c.fillStyle = "#fff";
       c.beginPath();
-      c.roundRect(left, 0, 124, 23, 5);
+      c.roundRect(left, 0, width, 23, 5);
       c.fill();
       c.fillStyle = "#101922";
-      c.fillText(`${(dist[hover] / 1000).toFixed(2)} km · ${heights[hover]} m`, left + 62, 12);
+      c.fillText(label, left + width / 2, 12, width - 8);
     }
   }
   chart.onpointermove = (e) => {
