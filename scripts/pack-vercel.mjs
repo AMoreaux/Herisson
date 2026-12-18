@@ -87,6 +87,8 @@ for (const file of [
   "strava-return.html",
   "strava-login.html",
   "supabase/functions/_shared/coros/data.js",
+  "supabase/functions/_shared/coros/ratings.js",
+  "supabase/functions/_shared/coros/population.js",
   "assets/home-routes.json",
   "assets/home-mobile.webp",
   "assets/home-desktop.webp",

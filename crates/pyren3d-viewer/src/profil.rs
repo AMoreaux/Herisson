@@ -1379,11 +1379,17 @@ fn apply_activity(link: Option<String>, action: &str) {
             for (selection, _) in s.link_choices.values_mut() {
                 selection.exclude(&fields);
             }
+            let mut population_v2: Vec<_> = fields
+                .iter()
+                .filter(|key| matches!(key.as_str(), "climb" | "descent" | "endurance"))
+                .cloned()
+                .collect();
             if let Some(mut choice) =
                 prior.filter(|c| c.link == link.as_deref().unwrap_or_default())
             {
                 choice.exclude(&fields);
                 fields.extend(choice.fields);
+                population_v2.extend(choice.population_v2);
             }
             s.link_choices.insert(
                 origin,
@@ -1391,6 +1397,7 @@ fn apply_activity(link: Option<String>, action: &str) {
                     ActivitySync {
                         link: link.unwrap_or_default(),
                         fields: fields.clone(),
+                        population_v2,
                     },
                     s.draft.clone(),
                 ),

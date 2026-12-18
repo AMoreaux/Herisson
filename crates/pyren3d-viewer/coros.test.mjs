@@ -69,12 +69,12 @@ test("optional skills require repeated evidence and never infer unrelated traits
   assert.equal(suggestions({ laps: [sample] }).length, 0);
   const rows = suggestions({
     laps: [sample, sample, { ...sample, peak: 223 }],
-    runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
+    runs: [1, 8, 15].map(d => ({ start: Date.now()/1000 - d*86400, km: 15, minutes: 120 })),
   });
   assert.equal(get(rows, "hrmax"), 177);
   assert.equal(get(rows, "endurance"), 3);
   assert.equal(get(rows, "climb"), 4);
-  assert.equal(get(rows, "descent"), 4);
+  assert.equal(get(rows, "descent"), 3);
   assert.equal(rows.length, 4);
   assert.ok(rows.every((r) => r.estimate));
 });
@@ -122,16 +122,16 @@ test("COROS imports eight values and keeps observed peaks out of the profile", a
     fitness: "VO2max: 51\nThreshold Pace: 4:12 /km",
     rest: "2026-10-12: 55 bpm",
     laps: [sample, sample, sample],
-    runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
+    runs: [1, 8, 15].map(d => ({ start: Date.now()/1000 - d*86400, km: 15, minutes: 120 })),
   });
   assert.equal(rows.length, 9);
   const result = activityValues({ rows }, "coros");
   assert.equal(result.peak, 177);
   assert.equal(result.rows.length, 8);
   assert.equal(get(result.rows, "hrmax"), undefined);
-  assert.equal(get(result.rows, "climb"), 73);
-  assert.equal(get(result.rows, "descent"), 65);
-  assert.equal(get(result.rows, "endurance"), 46);
+  assert.equal(get(result.rows, "climb"), 66);
+  assert.equal(get(result.rows, "descent"), 60);
+  assert.equal(get(result.rows, "endurance"), 49);
   assert.equal(get(activityValues({ rows }, "strava").rows, "hrmax"), 177);
   for (const row of result.rows) {
     for (const old of ["", "3"]) {
@@ -174,19 +174,14 @@ test("one rounded observation per grade, no location or identifier", () => {
   assert.deepEqual(observation(lapData), {});
 });
 
-test("every trail score is reachable without a cliff at the former thresholds", () => {
-  const seen = { climb: new Set(), descent: new Set(), endurance: new Set() };
-  for (let n = 10; n <= 2000; n++) {
-    const rows = suggestions({
-      runs: [{ minutes: 10 }, { minutes: n }, { minutes: 2880 }],
-      laps: [{ climb: 10, descent: 10 }, { climb: n, descent: n }, { climb: 3000, descent: 3000 }],
-    });
-    for (const { key, score } of rows) seen[key].add(score);
+test("short samples vary smoothly and cannot establish extreme ratings", () => {
+  for (const key of ["climb", "descent"]) {
+    const seen = new Set();
+    for (let n = 100; n <= 2000; n++)
+      seen.add(suggestions({ laps: Array(3).fill({ [key]: n }) })[0].score);
+    assert.deepEqual([...seen], Array.from({ length: 33 }, (_, i) => i + 34));
   }
-  for (const values of Object.values(seen))
-    assert.deepEqual([...values], Array.from({ length: 101 }, (_, i) => i));
-  const climb = (n) => suggestions({ laps: Array(3).fill({ climb: n }) })[0].score;
-  assert.deepEqual([799, 800, 810, 820].map(climb), [62, 63, 64, 65]);
+  assert.deepEqual(suggestions({ runs: [600, 720, 900].map(minutes => ({ minutes })) }), []);
 });
 
 test("old imports, valid zero and incomplete or invalid evidence stay distinct", () => {
