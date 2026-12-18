@@ -281,6 +281,19 @@ impl App {
         let d = &self.discover;
         let route = d.routes.get(index).ok_or("Itinéraire introuvable.")?;
         let key = route_key(route);
+        let sections: Vec<(u32, u8)> = if v["sections"].is_null() {
+            Vec::new()
+        } else {
+            serde_json::from_value(v["sections"].clone()).map_err(|_| "Sections invalides.")?
+        };
+        if sections.len() >= 30
+            || sections
+                .iter()
+                .any(|&(m, pace)| m == 0 || f64::from(m) >= route.distance_m.round() || pace > 100)
+            || sections.windows(2).any(|w| w[0].0 >= w[1].0)
+        {
+            return Err("Vérifie les distances et intensités des sections.");
+        }
         if v["key"].as_str() != Some(&key) {
             return Err("Le parcours a changé. Sélectionnez-le à nouveau.");
         }
@@ -457,6 +470,7 @@ impl App {
                     [projection.center_lat_deg, projection.center_lon_deg],
                 )?;
             }
+            plan.sortie.plan_sections(sections);
             self.discover.forecast = Some(plan);
             return self.forecast_step(None);
         }
@@ -525,6 +539,9 @@ impl App {
             self.start_descent();
         }
         self.sortie_key(TrailKey::Autoplay);
+        if let Some(run) = self.trail_run_mut() {
+            run.plan_sections(sections);
+        }
         Ok(json!({"started":self.trail_run().is_some_and(|r|r.started())}))
     }
 

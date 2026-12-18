@@ -283,8 +283,20 @@ immobile, counted in the total time. Bilan: Hydratation refills by place,
 
 ### Parcours sur téléphone
 
-La préparation garde ses six étapes. La barre de progression situe l’étape
-courante et le bouton du bas annonce la suivante pour tenir sur une ligne.
-Le poids, l’eau et les glucides restent visibles pendant le défilement.
+La préparation comporte trois étapes pour éviter les allers-retours entre
+plusieurs écrans du sac. **Parcours** rassemble le tracé et la météo, fixés
+par l’organisateur en compétition. **Mon sac** regroupe matériel, vêtements,
+hydratation et alimentation. Les kits complètent les articles manquants et
+conservent les quantités personnalisées. Les anciens plans de compétition
+gardent leur éditeur jusqu’à la conversion volontaire du sac.
+
+Dans **Stratégie**, le même éditeur permet de tracer, scinder, fusionner et
+déplacer jusqu’à 30 secteurs. Chaque secteur a une intensité de 30 à 95 %.
+En solo, le découpage initial utilise le point haut quand il est à plus de
+100 m des deux extrémités. Changer de tracé réinitialise les secteurs.
+La simulation et la course suivent les mêmes consignes. Un ajustement en
+course reste actif jusqu’à la limite suivante. La programmation des actions
+au ravito de l’organisateur reste propre aux compétitions.
+
 Sur téléphone, le bilan et le journal utilisent toute la hauteur disponible
 entre le titre et la navigation. Le replay conserve sa vue carte.

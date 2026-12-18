@@ -75,15 +75,27 @@ const details = (a) =>
     .join(" · ");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 
-export function packInventory(bag, activeId) {
+export const inventoryGroups = { gear: "Matériel", layer: "Vêtements", water: "Hydratation", food: "Alimentation" };
+
+export function inventoryRows(rows, add) {
+  return Object.entries(inventoryGroups).map(([key, title]) =>
+    `<section class="pack-group"><h3>${title}</h3><div class="rc-slots">${rows[key].join("")}${add(key, title)}</div></section>`
+  ).join("");
+}
+
+export function foodArt(id) {
+  return product(id)?.alimentation?.forme ?? "gel";
+}
+
+export function packInventory(bag, activeId, grouped = false) {
   const lamp = lampIn(bag.kit);
   const items = [
     ...bag.kit.map(({ id, qty }) => ({ item: product(id), qty })),
     ...accessories.filter(({ id }) => bag[id] && !(id === "lamp" && lamp)).map((item) => ({ item, qty: 1 })),
   ];
-  if (!items.length) return { count: 0, html: emptyPack };
+  if (!items.length && !grouped) return { count: 0, html: emptyPack };
   const count = items.reduce((sum, r) => sum + r.qty, 0);
-  const selected = (items.find(({ item }) => item.id === activeId) ?? items[0]).item;
+  const selected = (items.find(({ item }) => item.id === activeId) ?? items[0])?.item;
   const tiles = items.map(({ item, qty }) => {
     const label = esc([itemName(item), item.variante, qty + " × " + item.masse_g + " g"].join(" · "));
     const similar = items.some(({ item: other }) => item !== other && itemType(item) === itemType(other));
@@ -93,7 +105,26 @@ export function packInventory(bag, activeId) {
         ${similar ? `<small>${esc(caption)}</small>` : ""}
       </button>`;
   });
+  if (grouped) {
+    const rows = { gear: [], layer: [], water: [], food: [] };
+    const types = { hydratation: "water", alimentation: "food", vetement: "layer" };
+    items.forEach(({item}, i) => rows[types[item.categorie] || "gear"].push(tiles[i]));
+    const filters = { gear: "alpinisme", layer: "vetement", water: "hydratation", food: "alimentation" };
+    const html = inventoryRows(rows, (key, title) =>
+      `<button type="button" data-open-pack="${filters[key]}" aria-label="Ajouter · ${title}"><span>+</span>Ajouter</button>`);
+    return { count, html, selected };
+  }
   return { count, html: `<div class="rp-slots">${tiles.join("")}</div>`, selected };
+}
+
+export function quickKit(kit, mountain) {
+  const additions = [
+    { id: "salomon-soft-flask-500-42", qty: 2 },
+    { id: "maurten-gel-100", qty: mountain ? 6 : 3 },
+    { id: mountain ? "arcteryx-beta-sl-jacket-homme" : "patagonia-houdini-homme", qty: 1 },
+  ];
+  return [...kit, ...additions.filter(a => !kit.some(b => a.id === b.id ||
+    (slot(product(a.id)) && slot(product(a.id)) === slot(product(b.id)))))];
 }
 
 export function packMarkup(p, course, lighting = false) {
@@ -105,9 +136,12 @@ export function packMarkup(p, course, lighting = false) {
     kit.push({ id: defaultLamp, qty: 1 });
   return `<input type="hidden" name="kit" value="${esc(JSON.stringify(kit))}">
  ${accessories.map(({ id }) => `<input type="checkbox" hidden name="${id}" ${p[id] ? "checked" : ""}>`).join("")}
+ <div class="rp-presets"><button type="button" data-kit="light">Kit léger</button><button type="button" data-kit="mountain">Kit montagne</button></div>
+ <small data-kit-status role="status"></small>
  <h3>Mon sac <span data-pack-count></span></h3>
+ <div data-kit-summary></div>
  <div data-packed></div>
- <button type="button" data-open-pack>+ Choisir dans le catalogue · ${packProducts.length} réf.</button>
+ <button type="button" data-open-pack>+ Ajouter</button>
  <label data-stature hidden>Taille du coureur pour les bâtons (cm, facultatif)
  <input type="number" name="heightCm" min="100" max="230" value="${Number(p.heightCm) || ""}"></label>
  <dialog class="rp" aria-labelledby="rp-title">
@@ -146,6 +180,7 @@ export function mountPack(form) {
     search = q("[data-search]"),
     results = q("[data-results]"),
     input = form.elements.kit;
+  const mobile = document.body.hasAttribute("data-mobile");
   const lighting = !!q('[data-category="eclairage"]');
   const packProducts = catalogue(lighting);
   let kit = JSON.parse(input.value),
@@ -204,8 +239,13 @@ export function mountPack(form) {
       el.textContent = n + " article" + (n === 1 ? "" : "s");
     q("[data-pack-stats]").innerHTML =
       `<div><small>Charge</small>${massLabel(grams)}</div><div><small>Eau</small>${waterCapacity(bag)} ml</div><div><small>Glucides</small>${carbs} g</div>`;
+    q("[data-kit-summary]").textContent = `${massLabel(grams)} · ${waterCapacity(bag)} ml · ${carbs} g de glucides`;
     const markup = html + (selected ? row(selected, true) : "");
     for (const el of form.querySelectorAll("[data-packed]")) {
+      if (mobile && !dialog.contains(el)) {
+        el.innerHTML = packInventory(bag, activeId, true).html;
+        continue;
+      }
       el.innerHTML = markup;
       revealActive(el);
     }
@@ -227,8 +267,23 @@ export function mountPack(form) {
   form.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.kit) {
+      const next = quickKit(kit, b.dataset.kit === "mountain");
+      const issue = kitIssue(next);
+      q("[data-kit-status]").textContent = issue || (next.length === kit.length ? "Déjà équipé" : "Sac complété");
+      if (issue) return;
+      kit = next;
+      input.value = JSON.stringify(kit);
+      refresh();
+      input.dispatchEvent(new Event("input", { bubbles:true }));
+      return;
+    }
     if (b.hasAttribute("data-open-pack")) {
       pane("catalogue");
+      if (mobile) {
+        search.value = "";
+        dialog.querySelector(`[data-category="${b.dataset.openPack || "all"}"]`).click();
+      }
       dialog.showModal();
       revealActive(dialog);
       return;
@@ -245,11 +300,17 @@ export function mountPack(form) {
     }
     if (b.dataset.item) {
       activeId = b.dataset.item;
+      const inspect = !dialog.open && document.body.hasAttribute("data-mobile");
       const selected = packProducts.find((item) => item.id === activeId);
       for (const el of form.querySelectorAll("[data-packed]")) {
-        el.querySelector(".rp-row").outerHTML = row(selected, true);
+        const details = el.querySelector(".rp-row");
+        if (details) details.outerHTML = row(selected, true);
         for (const tile of el.querySelectorAll("[data-item]"))
           tile.setAttribute("aria-pressed", String(tile.dataset.item === activeId));
+      }
+      if (inspect) {
+        dialog.showModal();
+        pane("bag");
       }
       return;
     }
@@ -291,7 +352,7 @@ export function mountPack(form) {
         ? q("[data-pane=catalogue]")
         : dialog.open
           ? search
-          : q("[data-open-pack]"));
+          : q("[data-bag] > [data-open-pack]"));
     focus.focus({ preventScroll: true });
   });
   search.addEventListener("input", (event) => {

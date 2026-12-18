@@ -176,7 +176,10 @@ export function availableEvents(events, kit, course) {
   return kept;
 }
 
-export function mountTimeline(form, race, route, saved, board) {
+// Solo shares the profile, sector tools and history. Supply decisions remain
+// with the solo simulator instead of competition aid-station commands.
+export function mountTimeline(form, race, route, saved, board, onEfforts) {
+  const solo = !!onEfforts;
   const course = route;
   let sectors, panels, bands;
   const plan = makeTimeline(race.sectors, saved, course);
@@ -265,7 +268,11 @@ export function mountTimeline(form, race, route, saved, board) {
     plot = q(".tl-plot"),
     tip = q("[data-tip]"),
     menu = q(".tl-menu");
-  q("[data-stop-options]").append(station);
+  if (solo) {
+    area.querySelectorAll("[data-ravito], .tl-markers, .tl-review, .tl-pages, .tl-sheet, .tl-menu").forEach(el => el.remove());
+    slider.removeAttribute("aria-haspopup");
+    slider.setAttribute("aria-label", "Position sur le profil en mètres");
+  } else q("[data-stop-options]").append(station);
   const services = course.banana ? "Eau · Banane · Pause" : "Eau · Pause";
   const heightLabel = (m) =>
     (m === course.aid ? course.aidAlt : Math.round(altitude(m))).toLocaleString("fr-FR") + " m";
@@ -387,7 +394,7 @@ export function mountTimeline(form, race, route, saved, board) {
   }
   function hint(message) {
     q("[data-cut-hint]").textContent =
-      message || "Appuie pour ajouter une action. Glisse pour tracer un secteur.";
+      message || (solo ? "Glisse sur le profil pour tracer un secteur." : "Appuie pour ajouter une action. Glisse pour tracer un secteur.");
   }
   function applyCuts(next, focus, remember = true) {
     if (remember) {
@@ -399,6 +406,7 @@ export function mountTimeline(form, race, route, saved, board) {
     tab("edit");
     seek(focus);
     redraw();
+    onEfforts?.(efforts);
   }
   function createSector(from, to) {
     const start = Math.min(from, to),
@@ -428,7 +436,8 @@ export function mountTimeline(form, race, route, saved, board) {
     const label = level.value + " %";
     panels[i].querySelector("strong").textContent = label;
     panels[i].querySelector("[data-effort]").textContent = label;
-    q(`[data-pace-label="${i}"]`).textContent = label;
+    if (solo) onEfforts(efforts);
+    else q(`[data-pace-label="${i}"]`).textContent = label;
   });
   function expand(i, open) {
     const panel = panels[i];
@@ -468,7 +477,7 @@ export function mountTimeline(form, race, route, saved, board) {
       handle.hidden = dense && i !== selected && i !== selected + 1;
       handle.classList.toggle("tl-right-edge", dense && i === selected + 1 && selected > 0);
     }
-    if (!q("[data-strategy]").hidden) focusMap(true);
+    if (solo || !q("[data-strategy]").hidden) focusMap(true);
   }
   function actionChoices() {
     const kit = bag();
@@ -500,6 +509,7 @@ export function mountTimeline(form, race, route, saved, board) {
   function openMenu(m, bringIntoView = false) {
     hideTip();
     seek(m);
+    if (solo) return;
     if (bringIntoView) up();
     if (editing) {
       place(editing.kind, editing);
@@ -593,6 +603,7 @@ export function mountTimeline(form, race, route, saved, board) {
   function positionPins() {
     const width = graph.clientWidth;
     if (!width || drag) return;
+    if (solo) return syncPan();
     const markers = [...q("[data-pins]").children].map((button, i) => ({ button, m: events[i].m }));
     markers.push({ button: q(".tl-aid"), m: course.aid });
     markers.sort(byDistance);
@@ -646,6 +657,7 @@ export function mountTimeline(form, race, route, saved, board) {
     q("[data-ranges]").innerHTML = rows.join("");
   }
   function redraw() {
+    if (solo) return sizeTrack();
     // Stable ordering at a shared distance matches the course clock.
     const list = [
       ...efforts.map((e, i) => ({ ...e, sector: i })),
@@ -711,10 +723,10 @@ export function mountTimeline(form, race, route, saved, board) {
     seek(sectors[index].start);
     center();
   }
-  station.oninput = () => {
+  if (!solo) station.oninput = () => {
     refreshStation();
     // Changing the refill can free water for an action at this same point.
-    if (menu.open && cursor === course.aid) actionChoices();
+    if (menu?.open && cursor === course.aid) actionChoices();
   };
   let drag, pendingPoint;
   function pointAt(x) {
@@ -779,7 +791,7 @@ export function mountTimeline(form, race, route, saved, board) {
     drag = null;
     hideTip();
     preview.hidden = true;
-    pins();
+    if (!solo) pins();
     hint();
   }
   graph.addEventListener("pointercancel", cancelDrag);
@@ -889,7 +901,7 @@ export function mountTimeline(form, race, route, saved, board) {
     if ("relocate" in a) beginMove(+a.relocate);
     if ("cancel" in a) cancelMove();
     if ("delete" in a) {
-      if (menu.open) menu.close();
+      if (menu?.open) menu.close();
       events.splice(+a.delete, 1);
       cancelMove();
     }
@@ -899,12 +911,13 @@ export function mountTimeline(form, race, route, saved, board) {
   redraw();
   return {
     get plan() {
+      if (solo) return plan;
       return { ...plan, events: availableEvents(events, bag(), course) };
     },
     validate,
     focusMap,
     refresh(active) {
-      if (menu.open) menu.close();
+      if (menu?.open) menu.close();
       hideTip();
       editing = null;
       seek(cursor);

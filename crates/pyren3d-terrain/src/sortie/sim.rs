@@ -685,6 +685,8 @@ pub struct Sortie {
     pub station: Option<Station>,
     /// Distance reached along the route, m.
     pub cursor_d: f64,
+    // Remaining solo intensity changes, last entry is next.
+    section_changes: Vec<(u32, u8)>,
     /// Simulated seconds since the start.
     pub clock_s: u32,
     /// Position before the first step (the ghost's first point).
@@ -766,6 +768,12 @@ pub struct Station {
 }
 
 impl Sortie {
+    /// Apply each change once, so an in-race override lasts to the next boundary.
+    pub fn plan_sections(&mut self, mut changes: Vec<(u32, u8)>) {
+        changes.reverse();
+        self.section_changes = changes;
+    }
+
     /// Same simulated checkpoint as the race atlas. Circuits already restock every 5 km.
     pub fn station_site(&self) -> Option<(f64, bool)> {
         let r = self.route.as_ref().filter(|r| !r.circuit)?;
@@ -876,6 +884,7 @@ impl Sortie {
             auto: false,
             route,
             cursor_d: 0.0,
+            section_changes: Vec::new(),
             clock_s: 0,
             origin: None,
             samples: Vec::new(),
@@ -1488,6 +1497,25 @@ impl Sortie {
                 let Some(route) = self.route.as_ref().filter(|r| !r.pts.is_empty()) else {
                     return out;
                 };
+                if !self.section_changes.is_empty() {
+                    if self.clock_s == 0 {
+                        self.trace.set_sector_ends(
+                            self.section_changes
+                                .iter()
+                                .rev()
+                                .map(|&(m, _)| m)
+                                .chain([route.total_m().round() as u32])
+                                .collect(),
+                        );
+                    }
+                    while let Some(&(m, effort)) = self.section_changes.last() {
+                        if self.cursor_d < f64::from(m) {
+                            break;
+                        }
+                        self.rt.control.set_intensity(effort);
+                        self.section_changes.pop();
+                    }
+                }
                 let q = route.at(self.cursor_d);
                 (
                     [q.x, q.y, q.h],
@@ -2386,6 +2414,7 @@ impl Sortie {
     /// watch and the arrival start again; the run's clock, samples and
     /// physiology go on (no teleport: the route starts at the runner).
     pub fn follow_route(&mut self, route: Option<RouteProfile>) {
+        self.section_changes.clear();
         if self.started() {
             self.trace.set_sector_ends(Vec::new());
         }

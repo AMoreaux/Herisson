@@ -1,3 +1,5 @@
+import { inventoryRows, inventoryGroups, foodArt } from "./race-pack.js";
+import { mountTimeline, sectorInfo } from "./race-timeline.js";
 import { circuitNote, isCircuit } from "./itineraries.js";
 import { showPreview, soloPreview } from "./race-preparation.js";
 import { routeWorker } from "./route-worker.js";
@@ -238,15 +240,15 @@ export function compareForecast(current, saved) {
   ].join(" · ");
 }
 
-export function reserveControl(athlete, reserve) {
+export function reserveControl(athlete, reserve, compact = false) {
   if (!athlete) return "";
   const choices = [["low", "Faible"], ["normal", "Normale"], ["high", "Élevée"]];
   if (athlete.carb_stock_g != null) choices.push(["", fmt(athlete.carb_stock_g) + " g"]);
   const selected = reserve ?? (athlete.carb_stock_g != null ? "" : athlete.carbs ?? "normal");
   return `<h3>Réserve de glucides au départ</h3>
     <div class="rc-tabs" role="group" aria-label="Réserve de glucides au départ">${choices.map(([key, label]) => choice("reserve:" + key, label, selected === key)).join("")}</div>
-    <p>Cette réserve détermine quand tu devras te ravitailler. Ton choix vaut pour cette course uniquement.</p>
-    <h3>Vivres dans le sac</h3>`;
+    ${compact ? "" : `<p>Cette réserve détermine quand tu devras te ravitailler. Ton choix vaut pour cette course uniquement.</p>
+    <h3>Vivres dans le sac</h3>`}`;
 }
 
 // A catalogue link selects one path, independently of filter and estimate order.
@@ -267,6 +269,37 @@ function planner(root, inventory, exit, featured, worker) {
   const identity = (p) => JSON.stringify([p.scope, p.profile, p.form, p.downhill]);
   let decathlonOnly = false, filters = {}, refined = false, sorted = [], packMessage = "";
   const fullCatalog = new Set();
+  const mobile = document.body.hasAttribute("data-mobile");
+  let picker = "", changingRoute = false, profilePoints = [], effortKey, effortHost;
+  let focusItem = "";
+  let efforts = [];
+  const sections = () => efforts.slice(1).map(({m, pace}) => [m, pace]);
+  function mountSections() {
+    const target = find("[data-section-host]");
+    if (!target) return;
+    if (!effortHost) {
+      effortHost = document.createElement("div");
+      effortHost.className = "rc-sections";
+      effortHost.innerHTML = '<div data-timeline></div>';
+      target.append(effortHost);
+      const points = profilePoints;
+      const dist = distances(points);
+      const peak = points.reduce((best, pt, i) => pt[2] > points[best][2] ? i : best, 0);
+      const summit = Math.round(route.m * dist[peak] / dist.at(-1));
+      const course = { id: route.key, points, m: route.m, summit };
+      const starts = [{m:0}];
+      if (summit > 100 && summit < route.m - 100) starts.push({m:summit});
+      const sectors = sectorInfo(starts, course, [], [], m =>
+        points[m === 0 ? 0 : m === route.m ? points.length-1 : peak][2]);
+      const editor = mountTimeline(effortHost, { sectors }, course, null, map, next => {
+        efforts = next;
+        intensity = efforts[0].pace;
+        if (hasProfile) forecast();
+      });
+      efforts = editor.plan.efforts;
+      intensity = efforts[0].pace;
+    } else target.append(effortHost);
+  }
   function filterData() {
     const result = ask("filter", { filters });
     sorted = result.indices?.map((i) => data.routes[i]) || [];
@@ -366,7 +399,7 @@ function planner(root, inventory, exit, featured, worker) {
       route = featuredLoop ?? selectedRoute(data, featured);
       if (route) {
         // The home planner opens on Tracé. Explicit routes go straight to weather.
-        step = location.hash === "#course" ? 0 : 1;
+        step = mobile || location.hash === "#course" ? 0 : 1;
         const scenario = location.hash.split("/")[2];
         if (modes.includes(scenario) && scenario !== mode) {
           mode = scenario;
@@ -391,6 +424,13 @@ function planner(root, inventory, exit, featured, worker) {
     if (baseline?.key !== route?.key) baseline = undefined;
     const line = route ? ask("line", { index: route.index, key: route.key }) : {};
     const points = line.points || [];
+    profilePoints = points;
+    if (effortKey !== route?.key) {
+      effortKey = route?.key;
+      effortHost = null;
+      efforts = [];
+      intensity = 65;
+    }
     loaded = !!data.waterLoaded;
     const dist = distances(points);
     // Label the first visit on routes that pass a refill point twice.
@@ -497,10 +537,46 @@ function planner(root, inventory, exit, featured, worker) {
       ${estimate.top != null ? `<p>Point haut à ${fmt(route.max)} m · ${fmt(estimate.top, 1)} °C</p>` : ""}
       <small>${esc(w.sourceLine)} · ${credit}</small></div>`;
   }
+  function mobileRoute() {
+    if (!route || changingRoute) return (route ? button("routes", "Garder ce parcours") : "") + trace();
+    return `<div class="rc-selected"><h1>${esc(route.catalogueName ?? route.name)}</h1>
+      <b>${km(route.m)} · D+ ${fmt(route.up)} m</b>${button("routes", "Modifier")}</div>
+      ${meteo()}${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"))}`;
+  }
+  function inventoryView(t) {
+    const {gear, bag} = inventory;
+
+    const tile = (key, art, label, n, index) => button("pick:" + key + ":" + index,
+      `<svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#${art}"/></svg><span>${esc(label)}</span>${n > 1 ? `<b>×${n}</b>` : ""}`);
+    const contents = picker && ({
+      gear: gearPanel,
+      layer: () => items("vetements", "layer"),
+      water: () => items("contenants", "water"),
+      food: () => items("articles", "food"),
+    })[picker]();
+    const cold = estimate.isolation;
+    const missing = (route.needs || []).filter(key => !gear[key]?.emporte).map(key => equipment[key]);
+    const issues = [missing.length && "À vérifier · " + missing.join(", "), cold?.valid && cold.effective < cold.minimum && "Risque de froid au sommet",
+      !refills.length && loaded && "Aucun point d’eau", fuelAlert()].filter(Boolean);
+    return `<div class="rc-kits">${button("kit:light", "Kit léger")}${button("kit:mountain", "Kit montagne")}</div>
+      <small role="status">${esc(packMessage)}</small>
+      ${inventoryRows({
+        gear: Object.keys(equipment).filter(k => gear[k]?.emporte).map(k => tile("gear", k, equipment[k], 1, k)),
+        layer: bag.vetements.map((v, i) => tile("layer", "jacket", v.portee_au_depart ? "Porté" : "Au sac", 1, i)),
+        water: bag.contenants.map((v, i) => tile("water", "flask", v.plein_au_depart ? fmt(v.contenance_l * 1000) + " ml" : "Vide", v.quantite, i)),
+        food: bag.articles.map((v, i) => tile("food", foodArt(v.reference?.id), fmt(v.glucides_g_par_portion) + " g", v.quantite, i)),
+      }, (key, title) => button("pick:" + key + ":all", icon("plus") + "Ajouter", `aria-label="Ajouter · ${title}"`))}
+      ${issues.length ? note(esc(issues.join(" · ")), true) : ""}
+      <p>${fmt(t.carbs * 3600 / Math.max(1, estimate.seconds ?? route.seconds))} g/h · ${count(t.portions, "portion")}</p>
+      ${toggle("remind", "Rappels de ravitaillement", bag.rappel_actif)}
+      ${reserveControl(profile().profile, reserve, true)}
+      ${picker ? `<dialog class="rc-picker" aria-label="${inventoryGroups[picker]}"><header><b>${inventoryGroups[picker]}</b>${button("done", "Terminé")}</header>
+      ${contents}${picker === "water" ? note(waterInfo()) + refills.map(w => `<p>${km(w.m)} · ${esc(w.title)} · ${w.potable ? "Eau indiquée potable" : "Potabilité non garantie"}</p>`).join("") : ""}</dialog>` : ""}`;
+  }
   function meteo() {
-    const share = document.body.hasAttribute("data-mobile") && selectedRoute(data, featured) === route
-      ? button("share", "Copier le lien du parcours") : "";
-    return `${share}<div class="rc-condition">${currentWeather()}</div>${modes.map((k, i) => `${i === 0 ? '<h3>Conditions de départ</h3><div class="rc-choices">' : i === 6 ? '</div><h3>Scénarios évolutifs · 48 h</h3><div class="rc-choices">' : ""}${choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k)}`).join("")}</div><p>Le moteur ajuste la température selon l’altitude et l’adhérence selon les conditions du terrain.</p>`;
+    const share = mobile && selectedRoute(data, featured) === route
+      ? button("share", "Copier le lien") : "";
+    return `<div class="rc-condition">${currentWeather()}</div>${modes.map((k, i) => `${i === 0 ? '<h3>Conditions de départ</h3><div class="rc-choices">' : i === 6 ? '</div><h3>Scénarios évolutifs · 48 h</h3><div class="rc-choices">' : ""}${choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k)}`).join("")}</div>${share}`;
   }
   function gearPanel() {
     const { gear } = inventory;
@@ -511,13 +587,13 @@ function planner(root, inventory, exit, featured, worker) {
           b.effective < b.minimum,
         )
       : "";
-    return `<div class="rc-kits">
+    const controls = `<div class="rc-kits">
       <h3>Compléter mon sac</h3>
       <p>Chaque kit inclut deux flasques de 500 ml.</p>
       ${button("kit:light", "Coupe-vent et 3 gels")}${button("kit:mountain", "Veste de pluie et 6 gels")}
       <p role="status">${esc(packMessage || "Les articles déjà présents restent inchangés. Vérifie les besoins du parcours.")}</p>
-    </div>${message}<h3>Matériel technique</h3>
-    ${gear.batons?.emporte ? `<label class="rc-control">Taille du coureur (cm) · facultatif<input type="number" min="100" max="230" data-field="stature" value="${Number(gear.batons.taille_cm) || ""}"></label>` : ""}${Object.entries(equipment)
+    </div>${message}<h3>Matériel technique</h3>`;
+    return (mobile ? "" : controls) + `${gear.batons?.emporte ? `<label class="rc-control">Taille du coureur (cm) · facultatif<input type="number" min="100" max="230" data-field="stature" value="${Number(gear.batons.taille_cm) || ""}"></label>` : ""}${Object.entries(equipment)
       .map(([k, name]) => {
         const g = gear[k] ?? {},
           required = route?.needs?.includes(k);
@@ -528,9 +604,7 @@ function planner(root, inventory, exit, featured, worker) {
        ${opts.map((e) => option(e.id, gearLabel(e.gear[1], name), g.emporte && e.id === g.reference?.id)).join("")}
       </select></label>${steepMismatch(route?.needs, k, g) ? note(`${name} · Choisis un modèle marqué « pente raide » pour ce tracé.`, true) : ""}`;
       })
-      .join(
-        "",
-      )}<h3>Vêtements</h3><p>Les couches portées agissent dès le départ. Celles du sac restent disponibles en course.</p>${items("vetements", "layer")}`;
+      .join("")}` + (mobile ? "" : `<h3>Vêtements</h3><p>Les couches portées agissent dès le départ. Celles du sac restent disponibles en course.</p>${items("vetements", "layer")}`);
   }
   function items(field, key) {
     const list = inventory.bag[field];
@@ -542,7 +616,7 @@ function planner(root, inventory, exit, featured, worker) {
       ...list.filter((v) => !all.some((e) => v.reference?.id === e.id)),
       ...all.map((e) => list.find((v) => v.reference?.id === e.id) || e[key]),
     ];
-    const browse = button("browse:" + key, fullCatalog.has(key) ? "Voir uniquement mon sac" : "Personnaliser dans le catalogue", 'class="rc-browse" aria-expanded="' + fullCatalog.has(key) + '"');
+    const browse = button("browse:" + key, mobile ? (fullCatalog.has(key) ? "Mon sac" : "+ Ajouter") : fullCatalog.has(key) ? "Voir uniquement mon sac" : "Personnaliser dans le catalogue", 'class="rc-browse" aria-expanded="' + fullCatalog.has(key) + '"');
     return browse + rows
       .map((v) => {
         const i = list.indexOf(v),
@@ -804,6 +878,7 @@ function planner(root, inventory, exit, featured, worker) {
             incidents: soloSettings(incidents),
             personal: selectedAdjustments(),
             reserve,
+            sections: sections(),
             intensity,
           })
         : ask("forecast-next");
@@ -859,9 +934,9 @@ function planner(root, inventory, exit, featured, worker) {
         ask === askStops,
       );
     return `${!hasProfile ? button("profile", icon("user") + "Créer mon profil pour simuler", 'class="rc-profile"') : ""}
-      <div class="rc-effort-title"><label for="rc-intensity">Intensité au départ</label><output for="rc-intensity">${intensity} %</output></div>
+      ${profilePoints.length > 1 && route.m > 0 ? '<div data-section-host></div>' : `<div class="rc-effort-title"><label for="rc-intensity">Intensité au départ</label><output for="rc-intensity">${intensity} %</output></div>
       <input id="rc-intensity" type="range" min="0" max="100" step="1" value="${intensity}">
-      <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>
+      <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>`}
       ${hasProfile ? '<span class="rc-bounds">Simulation de l’effort…</span><progress class="rc-meter" aria-label="Effort moyen simulé" max="100" value="0"></progress>' : ""}
       ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><div class="rc-chrono rc-calibration" aria-live="polite"></div><small class="rc-plan"></small><div class="rc-compare" aria-live="polite"></div>' : ""}
       ${hasProfile ? personalPanel() : ""}
@@ -885,9 +960,10 @@ function planner(root, inventory, exit, featured, worker) {
     const scroll = reset ? 0 : fields.scrollTop;
     const active = fields.contains(document.activeElement) ? document.activeElement : null;
     const position = active?.type === "search" ? active.selectionStart : null;
-    map.hydration(step === 3 ? refills : []);
+    map.hydration(step === 3 || (mobile && step === 2) ? refills : []);
+    if (step !== 5) map.section(null);
     const t = totals(inventory);
-    if (step && route)
+    if ((step || mobile) && route)
       estimate = ask("estimate", {
         reserve,
         intensity,
@@ -897,7 +973,7 @@ function planner(root, inventory, exit, featured, worker) {
         gear: inventory.gear,
       });
     if (!route) step = 0;
-    find("nav").innerHTML = steps
+    find("nav").innerHTML = mobile ? "" : steps
       .map((label, i) =>
         button(
           "step:" + i,
@@ -906,23 +982,40 @@ function planner(root, inventory, exit, featured, worker) {
         ),
       )
       .join("");
-    const mobile = document.body.hasAttribute("data-mobile");
+    const stages = [0, 2, 5];
+    const page = stages.indexOf(step);
+    const labels = ["Parcours", "Mon sac", "Stratégie"];
     const progress = mobile
-      ? `<small>Étape ${step + 1} sur ${steps.length}<progress aria-label="Préparation" value="${step + 1}" max="${steps.length}"></progress></small>`
+      ? `<div class="rc-steps">${labels.map((label, i) => button("step:" + stages[i], (i + 1) + " · " + label, i === page ? 'aria-current="step"' : !route && i ? 'disabled' : '')).join("")}</div>`
       : `<small>Étape 0${step + 1} / 06</small>`;
-    fields.innerHTML =
+    const dialogScroll = find(".rc-picker")?.scrollTop || 0;
+    fields.innerHTML = mobile ? progress + (step === 0 ? mobileRoute() : step === 2 ? inventoryView(t) : review(t)) :
       `<div class="rc-heading">${progress}${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
       (fullCatalog.has([null, null, "layer", "water", "food"][step])
         ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
         : "") +
       [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
+    const dialog = find(".rc-picker");
+    if (dialog) {
+      dialog.oncancel = event => { event.preventDefault(); click("done"); };
+      dialog.showModal();
+      dialog.scrollTop = dialogScroll;
+      if (focusItem) {
+        const target = picker === "gear"
+          ? dialog.querySelector(`[data-field="gear:${focusItem}"]`)
+          : dialog.querySelectorAll(".rc-item.packed")[Number(focusItem)];
+        target?.scrollIntoView({ block: "center" });
+        focusItem = "";
+      }
+    }
     if (step === 5) {
+      mountSections();
       setSoloShell(incidents, inventory.bag.vetements.some(v => v.impermeable));
       find("[data-incidents]").append(incidents);
     }
     forecast();
     fields.scrollTop = scroll;
-    if (active?.type === "search" && step === 0 && !custom) {
+    if (active?.type === "search" && step === 0 && !custom && (!mobile || changingRoute || !route)) {
       const search = find('input[type="search"]');
       search.focus({ preventScroll: true });
       search.setSelectionRange(position, position);
@@ -932,12 +1025,14 @@ function planner(root, inventory, exit, featured, worker) {
     find(".rc-summary").innerHTML =
       `${icon("bag")} ${mobile ? "" : "Charge totale"} <b>${fmt(t.kg + extraKg(), 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
     const last = step === 5;
+    const next = mobile ? stages[page + 1] : step + 1;
+    const previous = mobile ? stages[page - 1] : step - 1;
     find(".rc-actions").innerHTML =
-      (step ? button("step:" + (step - 1), icon("back"), 'aria-label="Étape précédente"') : "") +
+      (step ? button("step:" + previous, icon("back"), 'aria-label="Étape précédente"') : "") +
       button(
-        last ? (hasProfile ? "launch" : "profile") : "step:" + (step + 1),
+        last ? (hasProfile ? "launch" : "profile") : "step:" + next,
         mobile && !last
-          ? steps[step + 1] + icon("next")
+          ? labels[page + 1] + icon("next")
           : last
           ? hasProfile
             ? (mobile ? "Démarrer " : "Lancer la simulation ") + icon("play")
@@ -995,7 +1090,7 @@ function planner(root, inventory, exit, featured, worker) {
       case "kit": {
         const added = completePack(inventory, val === "mountain");
         if (!added) return error("Vérifie la capacité du sac et les articles disponibles.");
-        packMessage = added.length ? "Ajout au brouillon · " + added.join(", ") : "Ces articles figurent déjà dans ton sac.";
+        packMessage = mobile ? (added.length ? "Sac complété" : "Déjà dans le sac") : added.length ? "Ajout au brouillon · " + added.join(", ") : "Ces articles figurent déjà dans ton sac.";
         return render();
       }
       case "browse":
@@ -1017,10 +1112,27 @@ function planner(root, inventory, exit, featured, worker) {
         decathlonOnly = val === "decathlon";
         render(true);
         return find(`[data-do="${action}"]`).focus({ preventScroll: true });
+      case "pick":
+        picker = val;
+        focusItem = id === "all" ? "" : id;
+        if (id === "all") fullCatalog.add(val);
+        return render();
+      case "done": {
+        const previous = picker;
+        picker = "";
+        fullCatalog.clear();
+        render();
+        return find(`[data-do^="pick:${previous}"]`)?.focus({ preventScroll: true });
+      }
+      case "routes":
+        changingRoute = !changingRoute;
+        return render(true);
       case "step":
-        step = +val;
+        step = mobile ? (+val < 2 ? 0 : +val < 5 ? 2 : 5) : +val;
+        changingRoute = false;
         return render(true);
       case "route":
+        changingRoute = false;
         route = data.routes[+val];
         preferred = route.key;
         preview();
@@ -1101,6 +1213,7 @@ function planner(root, inventory, exit, featured, worker) {
           speed,
           personal: selectedAdjustments(),
           reserve,
+          sections: sections(),
           intensity,
           ask: askStops,
           incidents: soloSettings(incidents),

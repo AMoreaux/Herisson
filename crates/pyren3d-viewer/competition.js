@@ -481,34 +481,56 @@ function preparation(r, course, rematch) {
  </div></form>`;
 }
 
-function mountSteps(form) {
-  const tabs = form.querySelectorAll(".an-steps button");
+function mountSteps(form, race, route) {
+  const mobile = document.body.hasAttribute("data-mobile");
+  const bar = form.querySelector(".an-steps");
+  if (mobile) {
+    bar.children[0].textContent = "2 · Mon sac";
+    bar.children[1].textContent = "3 · Stratégie";
+    bar.insertAdjacentHTML("afterbegin", '<button type="button" role="tab" id="an-route-tab" aria-controls="an-route">1 · Parcours</button>');
+    const sky = conditions[race.weather ?? (race.evolving ? "storm" : "cold")];
+    bar.insertAdjacentHTML("afterend", `<div id="an-route" role="tabpanel" aria-labelledby="an-route-tab">
+      <h3>${escape(route.name)}</h3><p>${courseStats(route)}</p>
+      <p>${escape(sky.name)} · ${escape(sky.detail)}</p>
+      <button type="button" class="hm-primary" data-advance>Mon sac ${icon("arrow-right")}</button></div>`);
+    form.querySelector("[data-bag]").insertAdjacentHTML("beforeend",
+      `<button type="button" class="hm-primary" data-advance>Stratégie ${icon("arrow-right")}</button>`);
+    form.querySelector("[data-review]").hidden = true;
+    stage(form, "an-route", false);
+  }
+  const tabs = [...bar.children];
   tabs.forEach((tab, i) => {
-    tab.onclick = () => {
-      if (tab.getAttribute("aria-selected") !== "true") stage(form, i === 1);
-    };
+    tab.onclick = () => stage(form, tab.getAttribute("aria-controls"));
     tab.onkeydown = (event) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
-      const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - i;
+      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+        : (i + (event.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length;
       tabs[next].click();
     };
   });
+  form.querySelectorAll("[data-advance]").forEach((button, i) => {
+    button.onclick = () => tabs[i + 1].click();
+  });
 }
 
-function stage(form, strategy) {
-  if (strategy && form.elements.heightCm && !form.elements.heightCm.reportValidity()) return;
-  form.querySelector("[data-bag]").hidden = strategy;
-  form.querySelector("[data-strategy]").hidden = !strategy;
-  const tabs = form.querySelectorAll(".an-steps button");
-  tabs.forEach((tab, i) => {
-    const active = i === Number(strategy);
+function stage(form, id, focus = true) {
+  const strategy = id === "an-strategy";
+  if (strategy && form.elements.heightCm && !form.elements.heightCm.validity.valid) {
+    stage(form, "an-bag");
+    form.elements.heightCm.reportValidity();
+    return;
+  }
+  for (const tab of form.querySelectorAll(".an-steps button")) {
+    const target = tab.getAttribute("aria-controls");
+    const active = target === id;
+    form.querySelector("#" + target).hidden = !active;
     tab.setAttribute("aria-selected", String(active));
     tab.tabIndex = active ? 0 : -1;
-  });
+    if (active && focus) tab.focus({ preventScroll: true });
+  }
   timelines.get(form)?.refresh(strategy);
-  tabs[Number(strategy)].focus({ preventScroll: true });
-  form.scrollIntoView({ block: "start" });
+  if (focus) form.scrollIntoView({ block: "start" });
 }
 export function validStart(start, now = Date.now()) {
   return Number.isSafeInteger(start) && start >= now + 15000 && start <= now + 30 * 86400000;
@@ -801,10 +823,10 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
           prep.querySelector("[data-open-pack]").click();
         };
       if (prep) {
-        mountSteps(prep);
+        mountSteps(prep, r, route);
         timelines.set(prep, mountTimeline(prep, r, route, r.me?.plan ?? rematch?.plan, board));
       }
-      if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, true);
+      if (prep?.dataset.op === "join" && resume?.strategy) stage(prep, "an-strategy");
       wireAlerts(root, r, abort.signal, phone);
       if (q(".an-edit")) {
         const edit = q(".an-edit");
@@ -938,7 +960,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
           ? "Connexion interrompue."
           : error.message;
       if (writing) {
-        if (op === "join") stage(entry, false);
+        if (op === "join") stage(entry, "an-bag");
         if (["digestion", "weather", "injury", "cramp"].includes(fields.action)) refreshPending = true;
         notify(message);
       } else {
