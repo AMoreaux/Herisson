@@ -151,15 +151,20 @@ et vérifier qu’une connexion sans session est refusée.
 La fiche Athlète enregistre le pseudo et l’identifiant d’avatar dans
 `user_metadata.pyrenees3d_bib` du compte Supabase Auth. Ces deux valeurs
 servent uniquement à l’affichage. Elles ne donnent aucun droit d’accès.
-La connexion vérifiée récupère le choix du compte. En son absence, elle
-reprend une identité locale existante pour le même compte. Un pseudo
-effacé volontairement reste vide dans les métadonnées, même en présence
-d’une ancienne copie. Sans pseudo personnalisé, le jeu calcule un nom
-stable à partir de l’identifiant du compte, sans utiliser l’adresse e-mail
-ni modifier le compte. En cas de doublon, le numéro du pseudo automatique
-change uniquement pour le dossard de cette compétition.
-Le jeu relit les métadonnées à l’ouverture de la fiche et de la compétition.
-Le dossard conserve le choix fait à l’inscription.
+Le serveur vérifie le pseudo du compte à chaque nouvelle inscription.
+Les dossards déjà attribués conservent le nom choisi à l’inscription.
+
+Appliquer `20261218150000_unique_bib_names.sql` avant de publier le serveur.
+La migration réserve les pseudos existants, puis attribue aux comptes sans
+pseudo un nom disponible à partir de leur identifiant. En cas de doublon
+entre deux pseudos existants, la transaction échoue sans renommer de joueur.
+
+Un déclencheur sur `auth.users` maintient la clé unique dans `bib_private.names`.
+La comparaison ignore la casse et les espaces superflus, avec normalisation
+Unicode NFC. Les accents restent distinctifs. Effacer son pseudo attribue
+un nouveau nom automatique disponible. Changer de pseudo ou supprimer le
+compte libère le nom précédent. Après un refus d’écriture, la fonction
+`bib_name_taken` indique si un autre compte a réservé ce nom.
 
 ## 7. Profil coureur (US-25) : table `profil_physio`, consentement santé
 

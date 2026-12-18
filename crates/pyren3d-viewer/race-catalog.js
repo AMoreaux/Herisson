@@ -96,11 +96,16 @@ export const waterCapacity = (bag) => volumes(bag).reduce((a, b) => a + b, 0);
 export const quantity = (bag, food) =>
   food.id ? (bag.kit?.find((row) => row.id === food.id)?.qty ?? 0) : (bag[food.key] ?? 0);
 
+function bibKey(name) {
+  return name.trim().normalize("NFC").replace(/ +/g, " ").toLowerCase();
+}
+
 export function raceNameIssue(name, runners = []) {
   if (!name) return "Choisis un pseudo pour participer.";
   if (!/^[\p{L}\p{M}\p{N} ._’-]{1,24}$/u.test(name))
     return "Choisis un pseudo de 1 à 24 lettres ou chiffres.";
-  if (runners.some((r) => r.name.toLowerCase() === name.toLowerCase())) return "Ce pseudo est déjà pris.";
+  const key = bibKey(name);
+  if (runners.some((r) => bibKey(r.name) === key)) return "Ce pseudo est déjà pris.";
   return "";
 }
 

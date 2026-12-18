@@ -16,7 +16,6 @@ export function api({ store, gate, push, identify = authenticate }) {
       const auth = req.headers.authorization;
       let phone = /^Dossard ([0-9a-f]{64})$/.exec(auth || "")?.[1];
       const resume = auth === "Dossard appareil";
-      const uid = phone || resume ? null : await identify(auth);
       let text = "";
       req.setEncoding("utf8");
       for await (const part of req) {
@@ -24,6 +23,11 @@ export function api({ store, gate, push, identify = authenticate }) {
         if (text.length > 8192) throw new RaceError("Requête trop longue.");
       }
       const body = JSON.parse(text);
+      const registering = body?.op === "join" ||
+        (body?.op === "create" && (body.plan !== undefined || body.name !== undefined));
+      const { uid, name } = phone || resume ? { uid: null } : await identify(auth, registering);
+      if (registering && uid && (!name || name !== body.name))
+        throw new RaceError("Vérifie ton pseudo dans la fiche Athlète avant de t’inscrire.");
       const id = body?.id;
       const cookie = "__Secure-aneto-" + id;
       const remember = (until) => {

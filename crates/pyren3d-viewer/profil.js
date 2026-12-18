@@ -106,7 +106,11 @@ export const profil = {
   async saveBib(uid, alias, badge) {
     if (mode !== "supabase" || !uid || uid !== accountId()) return refuse("no_account", "Compte indisponible.");
     try {
-      return ok(await saveBib(client().auth, uid, alias, badge));
+      const db = client();
+      const saved = await saveBib(db.auth, uid, alias, badge,
+        candidate => db.rpc("bib_name_taken", { candidate }));
+      if (saved === "taken") return refuse("bib_taken", "Ce pseudo est déjà pris. Choisis-en un autre.");
+      return ok(saved);
     } catch (error) {
       return fail(error);
     }

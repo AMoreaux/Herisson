@@ -28,24 +28,20 @@ export function currentBib(uid) {
 // Keep the list and order stable so returning athletes keep the same name.
 const animals = ["Isard", "Marmotte", "Lynx", "Renard", "Aigle", "Ours", "Loup", "Gypaète"];
 
-export function defaultBibName(uid, runners = []) {
+export function defaultBibName(uid) {
   if (!uid) return "";
   let hash = 2166136261;
   for (const char of uid) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
   const animal = animals[hash % animals.length];
   const number = Math.floor(hash / animals.length) % 9000;
-  // At most ten bibs. Resolve a collision for this race only.
-  for (let offset = 0; offset <= runners.length; offset++) {
-    const name = animal + " " + (1000 + (number + offset) % 9000);
-    if (!raceNameIssue(name, runners)) return name;
-  }
-  return "";
+  return animal + " " + (1000 + number);
 }
 
-export function raceBib(uid, runners) {
+// Only a confirmed account name can be used to enter a race. Automatic
+// names, including collision resolution, are reserved by the database.
+export function raceBib(uid) {
   const bib = currentBib(uid);
-  if (!bib || bib.name) return bib;
-  return { ...bib, name: defaultBibName(uid, runners) };
+  return bib?.name && account.confirmed ? bib : null;
 }
 
 export function bibWarning(uid) {
@@ -58,13 +54,22 @@ async function read(auth, uid) {
   return remote(data.user);
 }
 
-async function write(auth, uid, bib) {
+async function write(auth, uid, bib, checkName) {
   const { data, error } = await auth.getSession();
   if (error || data?.session?.user?.id !== uid) throw new Error("Session expirée.");
   const result = await auth.updateUser({ data: { [key]: bib } });
+  if (result.error && bib.name && checkName) {
+    const { data: taken, error } = await checkName(bib.name);
+    if (!error && taken === true) return null;
+  }
   const user = result.data?.user;
-  if (result.error || user?.id !== uid || !same(remote(user), bib))
+  if (result.error || user?.id !== uid)
     throw new Error("Enregistrement du dossard non confirmé.");
+  // Auth may echo the request before the trigger has assigned a new default.
+  const confirmed = bib.name ? remote(user) : await read(auth, uid);
+  if (!confirmed?.name || confirmed.badge !== bib.badge || (bib.name && confirmed.name !== bib.name))
+    throw new Error("Enregistrement du dossard non confirmé.");
+  return confirmed;
 }
 
 // Called only after getUser has verified the signed-in account. A deliberately
@@ -74,13 +79,14 @@ export async function openBibAccount(auth, user, storage) {
   const saved = remote(user);
   const local = saved ?? athleteIdentity(uid, storage);
   const bib = identity(local.name, local.badge);
-  const state = { uid, bib, warning: "" };
+  const state = { uid, bib, confirmed: !!saved, warning: "" };
   account = state;
   if (saved || (!bib.name && bib.badge === "sommet")) return;
   try {
     const existing = await read(auth, uid);
     if (existing) state.bib = existing;
-    else await write(auth, uid, bib);
+    else state.bib = await write(auth, uid, bib);
+    state.confirmed = true;
   } catch {
     state.warning = "Pseudo et avatar encore sur cet appareil. Recharge la page pour réessayer.";
   }
@@ -92,13 +98,13 @@ export async function refreshBib(auth, uid) {
   try {
     const saved = await read(auth, uid);
     if (state !== account || !saved) return;
-    account = { uid, bib: saved, warning: "" };
+    account = { uid, bib: saved, confirmed: true, warning: "" };
   } catch {
     state.warning = "Synchronisation indisponible. Dernière version connue affichée.";
   }
 }
 
-export async function saveBib(auth, uid, name, badge) {
+export async function saveBib(auth, uid, name, badge, checkName) {
   const state = account;
   const bib = identity(name, badge);
   if (!uid || state?.uid !== uid || bib.name !== name || bib.badge !== badge)
@@ -106,8 +112,9 @@ export async function saveBib(auth, uid, name, badge) {
   const saved = await read(auth, uid);
   if (state !== account || (saved && !same(saved, state.bib) && !same(saved, bib)))
     return false;
-  if (!same(saved, bib)) await write(auth, uid, bib);
+  const confirmed = same(saved, bib) ? saved : await write(auth, uid, bib, checkName);
   if (account !== state) return false;
-  account = { uid, bib, warning: "" };
+  if (!confirmed) return "taken";
+  account = { uid, bib: confirmed, confirmed: true, warning: "" };
   return true;
 }

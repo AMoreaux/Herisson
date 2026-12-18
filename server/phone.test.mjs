@@ -26,7 +26,7 @@ test("a single-use code grants only its own bib and can be revoked while a frame
       store,
       identify: async (header) => {
         if (!["Bearer a", "Bearer b"].includes(header)) throw new LoginRequired();
-        return header.slice(7);
+        return { uid: header.slice(7), name: header === "Bearer a" ? "Ana" : "Tao" };
       },
     }),
   ).listen(0, "127.0.0.1");
@@ -45,7 +45,9 @@ test("a single-use code grants only its own bib and can be revoked while a frame
     assert.equal(res.status, status, result.error);
     return result;
   };
+  await call("Bearer a", { ...creation, name: "Tao" }, 400);
   const { id } = await call("Bearer a", creation);
+  await call("Bearer b", { op: "join", id, plan, name: "Lou" }, 400);
   const other = await call("Bearer a", creation);
   await call("Bearer b", { op: "pair", id }, 400);
   await call("Bearer b", { op: "join", id, plan, name: "Tao" });

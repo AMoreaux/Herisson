@@ -38,12 +38,12 @@ test("only verified tokens are cached, for at most 15 seconds and never past exp
     },
     () => now,
   );
-  assert.equal(await verify(header), user.id);
+  assert.equal((await verify(header)).uid, user.id);
   now = 14000;
-  assert.equal(await verify(header), user.id);
+  assert.equal((await verify(header)).uid, user.id);
   assert.equal(calls, 1);
   now = 15000;
-  assert.equal(await verify(header), user.id);
+  assert.equal((await verify(header)).uid, user.id);
   assert.equal(calls, 2);
   now = 20000;
   await assert.rejects(verify(header), LoginRequired);
@@ -53,8 +53,18 @@ test("race sessions accept verified sports identities without relying on editabl
   for (const provider of ["custom:coros", "custom:strava"]) {
     const identities = [{ user_id: "player", provider, id: "external-id" }];
     const check = (profile) => verifier(async () => Response.json({ id: "player", ...profile }), () => 0)(header);
-    assert.equal(await check({ identities }), "player");
+    assert.equal((await check({ identities })).uid, "player");
     await assert.rejects(check({ user_metadata: { identities } }), LoginRequired);
     await assert.rejects(check({ identities, is_anonymous: true }), LoginRequired);
   }
+});
+
+test("registration looks up the current reserved name even after a cached read", async () => {
+  let name = "Maël";
+  const verify = verifier(async () => Response.json({
+    ...user, user_metadata: { pyrenees3d_bib: { name } },
+  }), () => 0);
+  assert.equal((await verify(header)).uid, user.id);
+  name = "Lynx 1002";
+  assert.deepEqual(await verify(header, true), { uid: user.id, name });
 });
