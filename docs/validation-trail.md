@@ -381,6 +381,10 @@ ne représentent pas nécessairement 860 personnes distinctes.
 
 ### Lecture des erreurs
 
+Les journées indépendantes sont simulées en parallèle dans la limite des
+processeurs disponibles. Chaque journée conserve l’ordre des trois profils
+et le rapport JSON reste trié par clé pour faciliter les comparaisons.
+
 `examples/race_replay.rs` utilise les mêmes profils types que le premier
 banc Western States, une tenue de 0,26 clo et 400 g, une technicité de 1,15
 avec supplément d'adhérence dégradée selon l'humidité du sol. Le modèle

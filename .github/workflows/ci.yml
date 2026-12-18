@@ -2,51 +2,95 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
       - name: JavaScript tests
         run: node --test crates/pyren3d-viewer/*.test.mjs
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - &rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
           toolchain: stable
           components: rustfmt, clippy
-          targets: wasm32-unknown-unknown, aarch64-unknown-linux-musl
+          targets: wasm32-unknown-unknown
+      - &rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-bin: false
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+      - name: Clippy (wasm32)
+        run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
+
+  benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *rust
+      - *rust-cache
       - name: Public trail benchmarks
         run: |
           python3 -B scripts/validation/test_score.py
           python3 -B scripts/validation/score.py
+
+  competition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - *rust
+      - *rust-cache
       - name: Private competition tests
         run: |
           npm ci --ignore-scripts
           cargo build --release --bin aneto
           node --test server/*.test.mjs
+
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown, aarch64-unknown-linux-musl
+      - *rust-cache
+      - run: npm ci --ignore-scripts
       - name: Build standalone Aneto worker for Vercel
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
         run: cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto
-      - name: Clippy (wasm32)
-        run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
       - name: Install Trunk 0.22.2
         run: |
           curl -fsSL --retry 3 -o /tmp/trunk.tar.gz \
@@ -78,6 +122,17 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
+
+  check:
+    needs: [tests, benchmarks, competition, site]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: test "$RESULTS" = "success success success success"
 
   deploy:
     needs: check

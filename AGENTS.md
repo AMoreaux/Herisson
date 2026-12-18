@@ -20,7 +20,7 @@ Utiliser Rust stable avec les composants du [toolchain](rust-toolchain.toml), No
 
 ## Choisir les contrôles selon la modification
 
-Depuis la racine, reprendre les commandes du job `check` de la [CI](.github/workflows/ci.yml). Cette sélection aide à cibler les tests locaux.
+Depuis la racine, reprendre les commandes des jobs `tests`, `benchmarks`, `competition` et `site` de la [CI](.github/workflows/ci.yml). Cette sélection aide à cibler les tests locaux.
 
 | Périmètre | Commandes |
 | --- | --- |
