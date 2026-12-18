@@ -6,14 +6,14 @@ const current = {
   water: -190, carbs: 937, gut: 0, comfort: "chaud",
   cardio: 682, legs: 774, arms: 1000, mental: 930, reserve: 888,
 };
-function render(changes = {}) {
+function render(changes = {}, compact = false) {
   return runnerGauges({
     water: 850, food: 6, bpm: 173, zone: 4,
     vitals: {
       current, previous: null, absorbingMl: 150, digestingG: 25, digestion: "comfortable",
       balanceMl: -267, dilution: 0, drift: 1.1, ...changes,
     },
-  });
+  }, compact);
 }
 
 test("all gauges and freshness components are open, separate from stocks and heart rate drift", () => {
@@ -49,4 +49,11 @@ test("no fabricated temperature at the start or invented levels on old frames", 
   const old = runnerGauges({ bpm: 152, zone: 3 });
   assert.match(old, /152 bpm/);
   assert.doesNotMatch(old, /undefined|Dérive|Fraîcheur/);
+});
+
+test("compact gauges retain every reading without repeating the weakest group", () => {
+  const panel = render({}, true);
+  assert.equal(panel.match(/data-gauge=/g).length, 10);
+  assert.match(panel, /Fraîcheur<b>68 %/);
+  assert.match(panel, /Cardio<b>68 %/);
 });

@@ -47,7 +47,7 @@ function gauge(key, label, value, arrow, bar, notes = [], alert = false) {
     ${bar}${notes.length ? `<div class="tv-legend">${notes.map((n) => `<span>${n}</span>`).join("")}</div>` : ""}</div></div>`;
 }
 
-export function runnerGauges(s) {
+export function runnerGauges(s, compact = false) {
   const v = s.vitals;
   const heart = `<div class="tv-heart"><b>${icon("heart")}${s.bpm ? s.bpm + " bpm" : "Départ"}</b>
     ${s.bpm ? `<span>Z${s.zone}</span>` : ""}
@@ -73,7 +73,7 @@ export function runnerGauges(s) {
     ${gauge("comfort", "Thermique", temperature ?? "En attente",
       trend(position, thermal[p?.comfort], ["Plus froid", "Plus chaud"]),
       position == null ? '<div class="tv-track" aria-hidden="true"></div>' : track(position, true), ["Froid", "Confort", "Chaud"])}
-    ${gauge("fresh", "Fraîcheur", (c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
+    ${gauge("fresh", "Fraîcheur", (!compact && c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
       trend(c[weak], p && p[weakest(p)]), track(c[weak]))}
     ${detail}
     </div>

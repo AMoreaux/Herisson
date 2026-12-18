@@ -256,7 +256,7 @@ function vitals(q, r, clock, course) {
   q("[data-progress]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.withdrawal ? "Abandon · " + esc(s.withdrawal) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
-  q(".tv-readings").innerHTML = runnerGauges(s);
+  q(".tv-readings").innerHTML = runnerGauges(s, !!q(".race-grip"));
   const condition = s.recoveryS ? "Récupération · " + s.recoveryS + " s"
     : s.forcedWalk ? "Marche imposée" : s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "";
   q("[data-conditions]").innerHTML = `
@@ -433,8 +433,18 @@ export function createLive(opts, r) {
  ${r.me && !done ? alertsMarkup() : ""}
 
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
-  const refreshSheet = mobile && !done && r.me ? raceSheet(root, icon, signal) : null;
-  if (refreshSheet) signal.addEventListener("abort", () => delete root.dataset.panel, { once: true });
+  const refreshSheet = mobile && !done && r.me ? raceSheet(root, signal) : null;
+  if (refreshSheet) {
+    signal.addEventListener("abort", () => delete root.dataset.panel, { once: true });
+    for (const b of root.querySelectorAll(".race-kit [data-race-act]")) {
+      const key = b.dataset.raceAct;
+      const name = key === "drink" ? "Boire" : foods[key]?.label;
+      if (name) {
+        b.dataset.short = name;
+        b.setAttribute("aria-label", b.title);
+      }
+    }
+  }
   q(".tv-stage").prepend(map);
   root.append(network);
   const scene = broadcast(opts);
@@ -463,7 +473,8 @@ export function createLive(opts, r) {
     },
     activate(e, action) {
       if (action.decision || action.lamp) {
-        pane(action.lamp && refreshSheet && narrow.matches ? "bag" : "run");
+        pane("run");
+        if (refreshSheet) root.dispatchEvent(new Event("show-race-controls"));
         q(action.lamp ? "[data-light]" : decisionTarget("decision" + e.episode))?.focus();
         return;
       }

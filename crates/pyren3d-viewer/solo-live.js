@@ -76,7 +76,7 @@ const markup = () => `
   .join("")}</nav>`;
 
 // Only the local engine owns time and position. Never create a room or a synthetic bib.
-export function mountSoloLive({ root, route, journal, log, control, call, tick }) {
+export function mountSoloLive({ root, route, journal, log, control, call, tick, quickArt }) {
   const view = document.createElement("section");
   view.id = "solo-live";
   view.className = "is-live aneto";
@@ -87,7 +87,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
     rail = q(".tv-rail"),
     gauges = q(".tv-readings");
   const mobile = document.body.hasAttribute("data-mobile");
-  const refreshSheet = mobile ? raceSheet(view, icon) : null;
+  const refreshSheet = mobile ? raceSheet(view) : null;
   const small = matchMedia("(max-width:970px)");
   const canvas = document.getElementById("viewport");
   const audio = footsteps();
@@ -210,9 +210,15 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
         grid.append(b);
       }
       const label = soloActionLabel(item);
-      if (b.textContent !== label) b.textContent = label;
-      if (mobile && ["layer", "down", "fleece"].includes(item.art)) b.dataset.coat = item.badge;
-      else delete b.dataset.coat;
+      if (mobile) {
+        if (b.dataset.art !== item.art) {
+          b.dataset.art = item.art;
+          b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[item.art]}</svg><span></span>`;
+        }
+        const short = item.kind === "water" ? "Boire" : item.kind === "food" ? "Manger" : item.badge;
+        if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
+        b.setAttribute("aria-label", item.label);
+      } else if (b.textContent !== label) b.textContent = label;
       b.title = item.label;
       b.disabled = !item.enabled;
       if (item.kind !== "water" && item.kind !== "food") b.setAttribute("aria-pressed", item.worn);
@@ -268,7 +274,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
         board.events([{ m: (s.cursor / length) * meters, color: "#e94e13", me: true }], -1);
         lastPosition = s.cursor;
       }
-      const html = runnerGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual });
+      const html = runnerGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual }, mobile);
       if (html !== lastGauges) gauges.innerHTML = lastGauges = html;
       refreshSheet?.();
     },

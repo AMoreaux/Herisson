@@ -122,11 +122,13 @@ and refuges. Circuits retain their existing resupply every 5 km.
 
 ### Mobile controls
 
-Solo and competition share Course, Carte, Sac and Journal. Only competitions
+Solo and competition share Course, Carte and Journal. Only competitions
 show Classement. Tap the distance and heart rate strip or swipe it vertically
 to move between a compact strip, effort with quick actions and essential
-gauges, and the complete controls. Sac opens inventory and station choices
-directly. The shortcuts use the actual kit controls and their availability.
+gauges, and the complete controls. The kit strip fits five actions. Swipe
+sideways for more if the runner has additional supplies or equipment.
+All ten gauges share two columns above the station block. The mobile
+journal shows the whole feed without category controls.
 Solo keeps pause and speed beside the clock. Ending the outing from the
 options menu still requires confirmation.
 

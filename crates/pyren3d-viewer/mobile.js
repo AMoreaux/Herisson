@@ -104,11 +104,9 @@ export function sheetStep(current, delta) {
   return Math.max(0, Math.min(2, current + (Math.abs(delta) < 28 ? 0 : Math.sign(delta))));
 }
 
-export function raceSheet(root, icon, signal) {
+export function raceSheet(root, signal) {
   const q = selector => root.querySelector(selector);
   const nav = q(".tv-mobile");
-  const journal = nav.querySelector("[data-pane=journal]");
-  journal.insertAdjacentHTML("beforebegin", '<button data-pane="bag">' + icon("backpack") + 'Sac</button>');
   const rank = nav.querySelector("[data-pane=rank]");
   if (rank) nav.append(rank);
   const rail = q(".tv-rail");
@@ -146,12 +144,6 @@ export function raceSheet(root, icon, signal) {
   nav.querySelector("[data-pane=run]").addEventListener("click", () => {
     if (step === 0) set(1);
   });
-  const slots = [
-    ["water", "Boire", "[data-key=water],[data-race-act=drink]"],
-    ["food", "Manger", "[data-key=food],[data-race-act=eat],[data-race-act=bar],[data-race-act=puree]"],
-    ["coat", "Veste", "[data-coat],[data-gear=jacket],[data-gear=insulated],[data-gear=fleece]"],
-    ["poles", "Bâtons", "[data-key=batons],[data-gear=poles]"],
-  ];
   return () => {
     const distance = q(".tv-distance")?.textContent.split("·")[0].trim();
     const heart = q(".tv-heart b")?.textContent;
@@ -159,19 +151,8 @@ export function raceSheet(root, icon, signal) {
     const text = [distance, heart, alert].filter(Boolean).join("   ·   ");
     if (handle.textContent !== text) {
       handle.textContent = text;
-      handle.setAttribute("aria-label", ["Agrandir", "Tout afficher", "Réduire"][step] + " · " + text);
+      labelGrip();
     }
     if (root.hasAttribute("data-pending-decision") && step !== 2) set(2);
-    for (const [slot, label, selector] of slots) {
-      const items = [...grid.querySelectorAll(selector)].filter(b => !b.hidden);
-      const active = items.find(b => !b.disabled) ?? items[0];
-      const old = grid.querySelector('[data-slot="' + slot + '"]');
-      if (old === active && (!active || active.dataset.short === (active.dataset.coat || label))) continue;
-      old?.removeAttribute("data-slot");
-      if (active) {
-        active.dataset.slot = slot;
-        active.dataset.short = active.dataset.coat || label;
-      }
-    }
   };
 }

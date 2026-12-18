@@ -1396,7 +1396,7 @@ function init() {
     by("rh-limit").hidden = !note;
     set("rh-limit", note);
     if (showLive) {
-      solo ??= mountSoloLive({ root, route, journal, log, control, call, tick });
+      solo ??= mountSoloLive({ root, route, journal, log, control, call, tick, quickArt });
       solo.update(s, actions, near);
     }
   }
