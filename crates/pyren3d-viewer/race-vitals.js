@@ -6,6 +6,11 @@ const paths = {
   gut: "M9 2v5c0 3 3 5 1 7-2 2-6 1-7 6l3 2c1-3 3-3 5-2 6 3 11-2 10-8-1-5-5-5-6-4-2 1-2-2-2-6Z",
   comfort: "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 10v8m6-12h2m-2 4h2",
   fresh: "M2 12h5l3-9 4 18 3-9h5",
+  cardio: "M3 9C1 4 8 1 12 6c4-5 11-2 9 3M5 15l7 6 7-6M2 12h6l2-4 4 8 2-4h6",
+  legs: "M4 13c-1-3-2-9 2-9s5 5 4 9H4ZM5 16h5v2a2.5 2.5 0 0 1-5 0zM14 10c-1-4 0-9 4-9s3 6 2 9h-6ZM14 13h5v2a2.5 2.5 0 0 1-5 0z",
+  arms: "M7 13 9 8 7 6l2-2 3 2 2-2-4-2H6L2 14l2 5c5 3 14 2 17-2 2-4-1-8-5-7-2 0-3 1-4 3-2-1-4-1-5 0Z",
+  mental: "M12 5a4 4 0 0 0-8 1v2a5 5 0 0 0 0 8 4 4 0 0 0 8 3V5a4 4 0 0 1 8 1v2a5 5 0 0 1 0 8 4 4 0 0 1-8 3M4 8l3 1m13-1-3 1M8 14l-2 2m10-2 2 2",
+  reserve: "M3 18a10 10 0 1 1 18 0H3ZM12 14l5-6M6 12h1m5-6v1m5 5h1",
   heart: "M12 21 3 12C-2 4 8 1 12 7c4-6 14-3 9 5Z",
 };
 const icon = (key) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
@@ -53,7 +58,7 @@ export function runnerGauges(s) {
   const position = thermal[c.comfort];
   const temperature = { froid: "Froid", confort: "Confort", chaud: "Chaud" }[c.comfort];
   const detail = Object.entries({ ...groups, reserve: "Relance" }).map(([key, name]) =>
-    `<div class="tv-component" data-level="${key}"><div class="tv-caption">${name}<b>${trend(c[key], p?.[key])}${percent(c[key])}</b></div>${track(c[key])}</div>`,
+    gauge(key, name, percent(c[key]), trend(c[key], p?.[key]), track(c[key])),
   ).join("");
   return `<section class="tv-meters" aria-label="État du coureur">
     ${gauge("water", "Hydratation", signed(v.balanceMl) + " ml",
@@ -65,10 +70,10 @@ export function runnerGauges(s) {
       track(c.gut), [v.absorbingMl + " ml à absorber", v.digestingG + " g à digérer"], v.digestion !== "comfortable")}
     ${gauge("comfort", "Thermique", temperature ?? "En attente",
       trend(position, thermal[p?.comfort], ["Plus froid", "Plus chaud"]),
-      position == null ? "" : track(position, true), ["Froid", "Confort", "Chaud"])}
+      position == null ? '<div class="tv-track" aria-hidden="true"></div>' : track(position, true), ["Froid", "Confort", "Chaud"])}
     ${gauge("fresh", "Fraîcheur", (c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
       trend(c[weak], p && p[weakest(p)]), track(c[weak]))}
-    <div class="tv-components">${detail}</div>
+    ${detail}
     ${heart}
   </section>`;
 }

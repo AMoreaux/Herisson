@@ -396,14 +396,14 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   grid-template-columns: 21px 1fr;
   align-items: start;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  --meter: #70dfb5;
 }
+.tv-gauge[data-gauge="reserve"],
 .tv-gauge[data-gauge="water"] { --meter: #70ceff; }
 .tv-gauge[data-gauge="carbs"] { --meter: #ffcd67; }
 .tv-gauge[data-gauge="gut"] { --meter: #caa8ff; }
 .tv-gauge[data-gauge="comfort"] { --meter: #ff9871; }
-.tv-gauge[data-gauge="fresh"], .tv-components { --meter: #70dfb5; }
-.tv-component[data-level="reserve"] { --meter: #70ceff; grid-column: 1 / -1; }
 #home .tv-meters svg, #home .tv-heart svg {
   color: var(--meter, #ff777e);
   width: 21px;
@@ -437,7 +437,7 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
 .tv-track {
   position: relative;
   height: 7px;
-  margin-top: 5px;
+  margin-top: 6px;
   border-radius: 9px;
   background: #324252;
 }
@@ -449,7 +449,6 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   background: var(--meter);
 }
 .tv-balance {
-  margin-top: 7px;
   background: linear-gradient(90deg, #fc8462, #6cc5ed 33%, #72dbb3 45% 55%, #6cc5ed 67%, #fc8462);
 }
 [data-gauge="comfort"] .tv-balance {
@@ -480,19 +479,6 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   color: var(--ice);
   margin-top: 5px;
 }
-.tv-components {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px 16px;
-  padding: 0 0 12px;
-}
-.tv-component .tv-caption, .tv-component b {
-  font-size: 13px;
-  line-height: 1.2;
-}
-.tv-component .tv-caption { color: var(--ice); font-weight: 550; }
-.tv-component b { color: white; }
-.tv-component .tv-track { height: 4px; }
 .tv-heart, .tv-bag {
   border-top: 1px solid var(--line);
   padding-top: 12px;
@@ -504,10 +490,8 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
 .tv-bag span { color: var(--ice); }
 @media (max-width: 380px) {
   .tv-meters { padding: 11px; }
-  .tv-components { column-gap: 9px; }
   .tv-gauge { gap: 6px; }
   .tv-caption { font-size: 14px; }
-  .tv-component .tv-caption, .tv-component b, .tv-legend { font-size: 12px; }
   .tv-heart, .tv-heart > b { font-size: 13px; }
 }
 .tv-conditions {
@@ -807,8 +791,10 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   .tv-rank strong { font-size: 27px; }
   .tv-distance { font-size: 14px; margin: 0 0 10px; }
   .tv-meters { padding-block: 10px; }
-  .tv-gauge { margin-bottom: 8px; }
-  .tv-components { row-gap: 6px; padding-bottom: 9px; }
+  .tv-gauge { margin-bottom: 6px; }
+  .tv-caption { line-height: 18px; font-size: 14px; }
+  .tv-track { height: 6px; margin-top: 4px; }
+  .tv-legend { margin-top: 3px; }
   .tv-heart { padding-top: 8px; }
   .tv-tabs { margin-bottom: 8px; }
 }

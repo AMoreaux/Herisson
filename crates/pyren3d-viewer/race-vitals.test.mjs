@@ -18,9 +18,11 @@ function render(changes = {}) {
 
 test("all gauges and freshness components are open, separate from stocks and heart rate drift", () => {
   const panel = render();
-  assert.equal(panel.match(/data-gauge=/g).length, 5);
-  for (const key of ["cardio", "legs", "arms", "mental", "reserve"])
-    assert.ok(panel.includes('data-level="' + key + '"'));
+  const rows = panel.split('class="tv-gauge"').slice(1);
+  assert.deepEqual(rows.map((row) => row.match(/data-gauge="(\w+)"/)[1]), [
+    "water", "carbs", "gut", "comfort", "fresh", "cardio", "legs", "arms", "mental", "reserve",
+  ]);
+  for (const row of rows) assert.match(row, /<svg.*tv-caption.*tv-track/s);
   assert.match(panel, /Fraîcheur.*Cardio · 68 %/);
   assert.match(panel, /173 bpm.*Z4.*Dérive.*\+1,1 %/s);
   assert.match(panel, /−267 ml.*94 %.*150 ml à absorber.*25 g à digérer/s);
@@ -35,8 +37,8 @@ test("signed balances, digestive pressure and the dominant fatigue change indepe
   });
   assert.match(panel, /Bilan en hausse sur 1 min.*\+700 ml.*--v:75%.*Risque de dilution/s);
   assert.match(panel, /Digestion.*Nausées.*Plus froid.*Jambes · 42 %/s);
-  assert.match(panel, /data-level="cardio".*En hausse sur 1 min.*85 %/);
-  assert.match(panel, /data-level="legs".*En baisse sur 1 min.*42 %/);
+  assert.match(panel, /Cardio<b>.*En hausse sur 1 min.*85 %/);
+  assert.match(panel, /Jambes<b>.*En baisse sur 1 min.*42 %/);
   assert.match(panel, /Glucides<b>94 %/);
   assert.doesNotMatch(panel, /Bois|Mange|Ralentis/);
 });
