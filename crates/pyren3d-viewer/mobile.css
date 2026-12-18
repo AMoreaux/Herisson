@@ -390,3 +390,61 @@ body[data-mobile] :is(#solo-live,#home) dialog.gauge-detail {
     & footer button { width:100%; justify-content:center; }
   }
 }
+
+/* Menu, préparation et résultats sur téléphone. */
+@media (max-width: 970px) {
+  body[data-mobile] #home {
+    & .hm-nav nav a[aria-current] {
+      background: #ff894514;
+      box-shadow: inset 0 3px var(--orange);
+    }
+    & .hm-nav nav a:not([aria-current]):hover { color: var(--mist); }
+    & .hm-gallery-title { flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+    & .hm-gallery-title a { display: inline-flex; align-items: center; min-height: 44px; }
+    & :is(.an-list-status, .an-filters, .an-delays) button { min-height: 44px; }
+    & .an-filters { flex-wrap: wrap; }
+    & .runner { padding-top: clamp(72px, 16svh, 146px); }
+    &.hm-athlete::before { height: clamp(232px, 35svh, 320px); }
+  }
+  body[data-mobile] #course {
+    & .rc-form { padding: 8px 14px 20px; }
+    & .rc-heading small { display: grid; gap: 6px; flex: 1; }
+    & progress {
+      width: min(100%, 140px);
+      height: 4px;
+      border: none;
+      appearance: none;
+      background: #394553;
+      accent-color: var(--accent);
+    }
+    & progress::-webkit-progress-bar { background: #394553; }
+    & progress::-webkit-progress-value { background: var(--accent); }
+    & h1 { margin: 4px 0 12px; font-size: clamp(22px, 6vw, 26px); }
+    & .rc-footer { padding: 10px 14px max(10px, env(safe-area-inset-bottom)); }
+    & .rc-summary { margin-bottom: 8px; font-size: 13px; }
+    & .rc-actions button { min-width: 48px; }
+    & :is(input, select) { font-size: 16px; }
+  }
+  body[data-mobile].race-tv :is(#solo-results, #home .is-live:has(.tv-podium)):not([data-screen="map"]) .tv-rail {
+    box-sizing: border-box;
+    align-self: stretch;
+    max-height: 100%;
+    border-radius: 0;
+    background: #101f30;
+  }
+}
+@media (max-height: 650px) and (max-width: 970px) {
+  body[data-mobile] #home {
+    & .hm-hero { padding-top: 12px; }
+    & .hm-estimate { margin-block: 6px; }
+    & .hm-actions { gap: 8px; }
+    & .hm-primary { min-height: 48px; }
+  }
+}
+@media (max-width: 374px) {
+  body[data-mobile] #home {
+    & .hm-cards { grid-template-columns: minmax(0, 1fr); }
+    & .hm-card { height: 152px; padding: 12px; font-size: 13px; }
+    & .hm-card strong { max-width: none; font-size: 18px; }
+  }
+}

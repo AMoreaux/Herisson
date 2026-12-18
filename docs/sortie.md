@@ -280,3 +280,11 @@ immobile, counted in the total time. Bilan: Hydratation refills by place,
 « Ravitaillement au refuge », the refuge events, unused refuges
 (`StoredBilan::refuges`, read as `None` from older bilans). See
 [`refuges.md`](refuges.md).
+
+### Parcours sur téléphone
+
+La préparation garde ses six étapes. La barre de progression situe l’étape
+courante et le bouton du bas annonce la suivante pour tenir sur une ligne.
+Le poids, l’eau et les glucides restent visibles pendant le défilement.
+Sur téléphone, le bilan et le journal utilisent toute la hauteur disponible
+entre le titre et la navigation. Le replay conserve sa vue carte.

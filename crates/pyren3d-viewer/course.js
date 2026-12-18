@@ -906,8 +906,12 @@ function planner(root, inventory, exit, featured, worker) {
         ),
       )
       .join("");
+    const mobile = document.body.hasAttribute("data-mobile");
+    const progress = mobile
+      ? `<small>Étape ${step + 1} sur ${steps.length}<progress aria-label="Préparation" value="${step + 1}" max="${steps.length}"></progress></small>`
+      : `<small>Étape 0${step + 1} / 06</small>`;
     fields.innerHTML =
-      `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
+      `<div class="rc-heading">${progress}${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
       (fullCatalog.has([null, null, "layer", "water", "food"][step])
         ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
         : "") +
@@ -926,15 +930,17 @@ function planner(root, inventory, exit, featured, worker) {
       find(`[data-field="${active.dataset.field}"]`)?.focus({ preventScroll: true });
     }
     find(".rc-summary").innerHTML =
-      `${icon("bag")} Charge totale <b>${fmt(t.kg + extraKg(), 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
+      `${icon("bag")} ${mobile ? "" : "Charge totale"} <b>${fmt(t.kg + extraKg(), 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
     const last = step === 5;
     find(".rc-actions").innerHTML =
       (step ? button("step:" + (step - 1), icon("back"), 'aria-label="Étape précédente"') : "") +
       button(
         last ? (hasProfile ? "launch" : "profile") : "step:" + (step + 1),
-        last
+        mobile && !last
+          ? steps[step + 1] + icon("next")
+          : last
           ? hasProfile
-            ? "Lancer la simulation " + icon("play")
+            ? (mobile ? "Démarrer " : "Lancer la simulation ") + icon("play")
             : "Compléter mon profil " + icon("user")
           : "Continuer vers " +
               ["", "la météo", "l’équipement", "l’hydratation", "l’alimentation", "le départ"][
