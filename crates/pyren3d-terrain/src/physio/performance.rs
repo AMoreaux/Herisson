@@ -359,6 +359,9 @@ impl Realiste {
         } else {
             0.18 * tech * b(skills.technique)
         };
+        if !mods.swimming {
+            l.costs.legs += self.resilience.extra_cost();
+        }
         let hypoxia = (1. - alt / a.vo2max.max(1.)).clamp(0., 0.35);
         let rough = if mods.swimming {
             0.
@@ -836,6 +839,26 @@ mod tests {
             pos: [0.; 3],
             moved_m: 2.,
         }
+    }
+
+    #[test]
+    fn digestion_uses_recent_realised_work_instead_of_the_slider() {
+        let absorption = |requested, realised| {
+            let mut r = runner(false);
+            r.control.set_intensity(requested);
+            r.fuel.eat_grams(
+                &r.engine.params.alimentation,
+                25.,
+                crate::physio::sac::CarbKind::GlucoseFructose,
+            );
+            for _ in 0..900 {
+                r.state.vo2r = realised;
+                r.step(input(0.));
+            }
+            r.fuel.absorbed_g
+        };
+        assert!(absorption(100, 0.95) < absorption(100, 0.45));
+        assert_eq!(absorption(100, 0.45), absorption(45, 0.45));
     }
 
     fn section(r: &mut Realiste, slope: f64, distance: f64, intensity: u8, dt: f64) -> f64 {

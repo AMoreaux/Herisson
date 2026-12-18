@@ -428,6 +428,7 @@ pub struct Frame {
 /// the session since it started.
 #[derive(Clone, Debug)]
 pub struct Realiste {
+    pub resilience: super::resilience::Resilience,
     pub sleep: super::sleep::Sleep,
     pub nutrition: super::nutrition::Nutrition,
     pub strategy: super::nutrition::Strategy,
@@ -467,6 +468,7 @@ impl Realiste {
         let state = engine.start();
         Self {
             engine,
+            resilience: Default::default(),
             sleep: Default::default(),
             nutrition: Default::default(),
             strategy: Default::default(),
@@ -500,6 +502,9 @@ impl Realiste {
             let walk = 1.2 + f64::from(i) * 0.04;
             m.walk_only = true;
             m.v_max_mps = Some(m.v_max_mps.map_or(walk, |v| v.min(walk)));
+        }
+        if self.control.intensity.is_some() && !m.swimming {
+            self.resilience.constrain(&mut m);
         }
         let carried_g = self.fuel.carried_g()
             + self.hydration.as_ref().map_or(0.0, Hydration::carried_g)
@@ -583,7 +588,11 @@ impl Realiste {
     /// The runner stands for « Remplir », a layer change, a gesture or a
     /// stop at a refuge.
     pub fn standing_still(&self) -> bool {
-        self.refilling() || self.changing_layer() || self.gesturing() || self.at_refuge()
+        self.resilience.stopped()
+            || self.refilling()
+            || self.changing_layer()
+            || self.gesturing()
+            || self.at_refuge()
     }
 
     /// US-34 « Chausser », « Sortir le piolet »… (a Sac or pill button, or
@@ -730,7 +739,7 @@ impl Realiste {
     /// One frame. Paused: the instant only, nothing advances.
     pub fn step(&mut self, input: StepInput) -> Frame {
         let (effort, zone, boost_active) = self.effort(input.boost);
-        if self.paused {
+        if self.paused || self.resilience.retired.is_some() {
             let at = Conditions {
                 moving: false,
                 ..input.at
@@ -757,7 +766,16 @@ impl Realiste {
         } else {
             0.
         };
-        let transit = self.nutrition.transit(demand, heat);
+        // The last realised work rate includes terrain and resource limits.
+        // Use it as a causal estimate before the current absorption step.
+        let transit = if self.control.intensity.is_some() && !self.mods.swimming {
+            let recent = if demand > 0. { self.state.vo2r } else { 0. };
+            let hard = ((recent - 0.78) / 0.22).clamp(0., 1.);
+            let stress = hard * (0.18 + 0.17 * self.state.overload) + 0.12 * self.resilience.debt();
+            (self.nutrition.transit(recent, heat) * (1. - stress)).max(0.30)
+        } else {
+            self.nutrition.transit(demand, heat)
+        };
         self.mods.carb_intake_g_per_h =
             self.fuel
                 .tick_transit(&self.engine.params.alimentation, input.dt, transit);
@@ -844,6 +862,9 @@ impl Realiste {
                 (lipid_work / (input.dt * self.engine.fat_capacity_w()).max(1e-9)).clamp(0., 1.);
             let net_g = stores - self.state.glycogen_g + substituted * utilization;
             self.accumulate(at, &readout, input.dt, mods.additional_kg(), net_g);
+            if !mods.swimming {
+                self.sustain(&readout, travelling, input.dt);
+            }
         }
         // US-34: the gesture in progress, the time in crampons.
         if let Some(g) = self.gear.as_mut() {
@@ -946,6 +967,7 @@ impl Realiste {
         let session = std::mem::replace(&mut self.session, Session::new(fresh.glycogen_g));
         self.state = fresh;
         self.sleep = Default::default();
+        self.resilience = Default::default();
         self.fatigue = Default::default();
         self.endurance = Default::default();
         self.last_load = Default::default();

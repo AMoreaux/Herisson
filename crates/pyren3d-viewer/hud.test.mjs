@@ -234,6 +234,9 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
   assert.match(html,/Range les bâtons/);
   assert.doesNotMatch(html,/NaN|undefined/);
   const downhill = {...d, load: {...d.load, grade: -0.04}, ecc: .25, penalty: 0};
+  const crisis = {...d, debt: .32, walking: true, strainReason: "déficit hydrique persistant"};
+  assert.match(effortMarkup(crisis), /Dette d’effort prolongé · 32 %.*Marche imposée · déficit hydrique/s);
+  assert.match(effortMarkup({...crisis, recoveryS: 42.5}), /Récupération imposée · 43 s/);
   assert.match(effortMarkup(downhill), /freinage fatigue tes jambes/);
   assert.match(effortMarkup({...d, ecc: .25, penalty: .03}), /Usure musculaire 25 %.*\+3 %.*Ralentir soulage/s);
   assert.doesNotMatch(effortMarkup({...downhill, swimming: true}), /freinage fatigue/);

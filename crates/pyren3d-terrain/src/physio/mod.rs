@@ -62,6 +62,7 @@ pub mod profile;
 #[cfg(test)]
 mod realisme_tests;
 pub mod realiste_ui;
+pub mod resilience;
 pub mod sac;
 pub mod sac_ui;
 pub mod session;

@@ -1566,6 +1566,8 @@ export function effortMarkup(d) {
     ${!d.swimming && d.overload >= 0.01
       ? `<small class="rh-note">Fatigue des efforts intenses · ${pct(d.overload)}<br>Ralentis pour récupérer. Cette fatigue persiste après le retour du souffle.</small>`
       : ""}
+    ${d.debt >= 0.01 ? `<small class="rh-note">Dette d’effort prolongé · ${pct(d.debt)}</small>` : ""}
+    ${d.strainReason ? `<small class="rh-note">${d.recoveryS > 0 ? "Récupération imposée · " + Math.ceil(d.recoveryS) + " s" : d.walking ? "Marche imposée" : "Alerte"} · ${esc(d.strainReason)}</small>` : ""}
     ${enduranceMarkup(d)}
     ${d.packed ? `<p class="rh-poles">${poleLine}</p>` : ""}
     <small class="rh-note">Réserves ${pct(d.energy)} · En digestion ${num(d.pending)} g<br>${d.deficit == null ? "" : "Déficit hydrique " + pct(d.deficit, 2) + " · "}${comfortLabels[d.comfort] || ""}</small>`;

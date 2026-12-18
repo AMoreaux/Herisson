@@ -241,7 +241,9 @@ impl Nutrition {
         self.sodium_balance_mg = absorbed.sodium_mg - sweat.sodium_mg;
         self.potassium_balance_mg = absorbed.potassium_mg - sweat.potassium_mg;
 
-        let challenge = (fuel.pending_g() / 80. + water / 0.8) * (1. + 0.35 * dry + 0.25 * heat);
+        // Volume still matters, but heat and deficit already slow water
+        // transit. Amplifying the same water again creates a feedback loop.
+        let challenge = fuel.pending_g() / 80. * (1. + 0.35 * dry + 0.25 * heat) + water / 0.8;
         let strain = (challenge - 0.65 * (1. + 0.3 * tolerance)) * (0.55 + intensity * intensity)
             + 0.3 * self.dilution_risk;
         self.gut_load = approach(self.gut_load, strain, dt, 240., 600.);

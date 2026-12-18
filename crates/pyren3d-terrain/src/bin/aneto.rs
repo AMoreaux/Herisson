@@ -1032,6 +1032,9 @@ impl Runner {
         self.entry.plan.injury_policy = None;
         self.advance(LIMIT);
         if !self.run.arrived {
+            if let Some(reason) = self.run.rt.resilience.retired {
+                return json!({"status":"withdrawn", "withdrawal":reason.label()});
+            }
             let status = if self.run.gear_stop.is_some() {
                 "blocked"
             } else if self.run.clock_s >= LIMIT {
@@ -1112,6 +1115,14 @@ impl Runner {
             "cup":self.cup, "banana":self.banana, "rest":self.rest,
             "insulated":self.entry.plan.worn(s,3),
             "standing":s.rt.standing_still(), "error":self.error});
+        if let Some(reason) = s.rt.resilience.retired.filter(|_| !s.arrived) {
+            result["withdrawal"] = json!(reason.label());
+            result["speed"] = json!(0);
+        } else if s.rt.resilience.recovery_s > 0. {
+            result["recoveryS"] = json!(s.rt.resilience.recovery_s.ceil());
+        } else if s.rt.resilience.walking {
+            result["forcedWalk"] = json!(true);
+        }
         if let Some(engine) = &mut self.incidents {
             if status != "running" {
                 engine.finish(race_point(s));

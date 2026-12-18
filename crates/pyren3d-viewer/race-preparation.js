@@ -142,6 +142,7 @@ export function showPreview(node, preview) {
   if (seconds) parts.push("Durée simulée " + duration(seconds));
   if (preview.status === "pending") parts.push("Simulation du plan en cours…");
   if (preview.status === "blocked") parts.push("Passage bloqué. Vérifie le matériel technique.");
+  if (preview.status === "withdrawn") parts.push("Abandon simulé · " + preview.withdrawal);
   if (preview.status === "limit") parts.push("Arrivée non atteinte en 12 h.");
   if (preview.status === "incomplete") parts.push("Simulation interrompue avant l’arrivée.");
   if (preview.status === "error") parts.push(preview.error || "Prévision indisponible.");

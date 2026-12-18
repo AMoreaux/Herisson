@@ -461,6 +461,20 @@ fn debrief(b: &StoredBilan) -> String {
     let energy = 100. * n.glycogen_end_g / n.glycogen_start_g.max(1.);
     let z5 = 100. * f64::from(t.zone_s[5]) / f64::from(t.total_s.max(1));
     let mut highlights = Vec::new();
+    if let Some(cause) = &a.withdrawal {
+        highlights.push(format!(
+            "<span class='db-stop'>Abandon simulé · {}</span>",
+            esc(cause)
+        ));
+    }
+    for (label, seconds) in [
+        ("Marche imposée", a.forced_walk_s),
+        ("Récupération imposée", a.forced_rest_s),
+    ] {
+        if seconds > 0 {
+            highlights.push(format!("<span>{label} · {}</span>", brief_time(seconds)));
+        }
+    }
     if let Some(reason) = &a.blocked {
         highlights.push(format!(
             "<span class='db-stop'>Passage bloqué · {}</span>",
@@ -486,7 +500,9 @@ fn debrief(b: &StoredBilan) -> String {
         "<span class='{}'>{energy:.0} % de glycogène restant (estimé)</span>",
         if energy > 25. { "db-ok" } else { "db-stop" }
     ));
-    let advice = if a.blocked.is_some() {
+    let advice = if a.withdrawal.is_some() {
+        "La récupération n’a pas suffi pour poursuivre. Revois le départ et les ravitaillements du parcours."
+    } else if a.blocked.is_some() {
         "Vérifie le matériel requis sur ce passage avant de repartir."
     } else if b.souffle_empties > 0 {
         "Pour retrouver de la réserve, baisse l’intensité après les passages exigeants."
@@ -623,6 +639,8 @@ pub fn bilan_markup(
         .collect();
     let state = if b.interrupted {
         "Interrompue"
+    } else if b.analysis.as_ref().is_some_and(|a| a.withdrawal.is_some()) {
+        "Abandon simulé"
     } else if b.shortened_m.is_some() || b.analysis.as_ref().is_some_and(|a| a.blocked.is_some()) {
         "Sortie écourtée"
     } else {
