@@ -176,6 +176,77 @@ la descente et l’endurance peuvent atteindre une confiance élevée.
 Les seuils sont des hypothèses de simulation. Une note sur 100 ne garantit
 pas une précision physiologique au point près.
 
+### Barème commun aux neuf aptitudes
+
+Dans `supabase/functions/_shared/coros/ratings.js`, chaque aptitude reçoit des
+signaux journaliers bornés entre −1 et 1. Avec au moins trois jours,
+soient m leur médiane, d la médiane des écarts absolus à m et n le nombre
+de jours. Le poids vaut n/(n+3) × max(0,35, 1−d), multiplié par 0,65 si
+l’information est partielle. La note arrondie vaut 50 + 50 × m × poids
++ a priori × (1−poids), bornée à [0,100]. Pour la récupération, le signal
+est atténué de 25 % car la baisse de FC reste un indicateur indirect.
+L’intervalle affiché décrit l’incertitude du jeu. Il n’a pas de couverture statistique garantie.
+
+Les centiles 1, 10, 25, 50, 75, 90 et 99 des **résultats** servent de repères
+à 5, 25, 37, 50, 63, 75 et 95 points avant pondération. La note finale ne
+donne ni un rang de population ni un statut professionnel.
+
+| Source publique | Référence | Contrôle indépendant par édition | Grandeur utilisée |
+| --- | ---: | ---: | --- |
+| [Pikes Peak Marathon](https://results.pikespeakmarathon.org/2023/PPM/) | 616 en 2023 | 603 en 2022 | Logarithmes des vitesses verticales de montée et de descente sur 2 362 m nets. Rapport logarithmique des temps avant et après Barr Camp à la montée. |
+| [Western States](https://www.wser.org/splits/) | 326 en 2023 | 281 en 2024 | Logarithme du rapport des durées avant et après Foresthill chez les arrivants sous 30 h. |
+
+La comparaison entre éditions porte sur les distributions, sans dédoublonner
+les participants présents plusieurs années. Elle exclut les abandons.
+Le relief, les arrêts, la météo et la stratégie affectent les rapports.
+Celui de Barr Camp ne mesure pas isolément la tolérance à l’altitude.
+Celui de Foresthill renseigne sur la tenue de l’allure. Le contrôle
+automatisé vérifie l’ordre, la dispersion et la position des médianes.
+Il ne mesure pas la justesse physiologique individuelle des neuf notes.
+
+L’import rapide compare les meilleurs tours ou séquences aux vitesses
+verticales de course avec une confiance faible. L’analyse détaillée traite
+des écarts déjà corrigés par le simulateur. Elle conserve les échelles
+résiduelles du moteur (0,16 en pente, 0,10 en altitude et
+(0,14 + 0,04 × période)/0,65 pour les trois périodes d’endurance numérotées
+de 0 à 2) et applique la forme de la distribution de chaque côté de la
+médiane, jusqu’aux centiles 1 et 99. La technique, la chaleur, les bâtons,
+la digestion et la récupération gardent leurs propres observations et
+hypothèses. Les temps de passage publics ne permettent pas de les isoler.
+Sans indices suffisants, aucune note détaillée n’est proposée.
+
+Seule l’endurance reçoit un a priori de volume. Sur douze périodes de sept
+jours UTC, on limite les kilomètres observés à 50 par jour et 150 par semaine
+pour réduire le poids des épreuves isolées. Dès trois semaines actives,
+l’a priori vaut 8 × fraction de semaines actives × (km hebdomadaires moyens
+− 26,5)/(61 − 26,5), avec ce dernier rapport borné à [−1,1].
+L’import rapide n’a que cet indice, donc sa note ne dépasse pas 58.
+La fenêtre détaillée s’arrête au dernier jour d’apprentissage.
+Une sélection incomplète ou le plafond de sorties des connecteurs peut
+sous-estimer le volume. Les pondérations et les plafonds sont des choix de simulation.
+
+Les repères viennent de [coureurs loisirs](https://pmc.ncbi.nlm.nih.gov/articles/PMC7037891/)
+et des [préparations de l’UTMB et de la Western States observées par Strava](https://www.outsideonline.com/running/strava-data-utmb/)
+(environ 61 et 80 km/semaine). Les blocs spécifiques de
+[Kilian Jornet](https://mtnath.com/training2024/) (140 à 220 km/semaine
+sur deux préparations de trails courts) et de
+[Jim Walmsley](https://www.rei.com/blog/uncategorized/jim-walmsley-transforming-trail-running)
+(environ 193 km/semaine avant JFK) illustrent des périodes de pointe.
+Ces exemples individuels ne fixent aucun seuil de niveau.
+
+À la prochaine lecture d’une fiche connectée avec consentement, le client
+demande une lecture standard uniquement pour les anciens champs montée,
+descente et endurance encore rattachés à une seule liaison. Chaque champ
+effectivement recalculé est marqué dans `population_v2` de la synchronisation.
+Une modification concurrente, un lien différent, un échec du service ou
+une origine incertaine empêchent le remplacement. Une correction manuelle
+enregistrée retire la synchronisation de ce champ. L’analyse détaillée reste
+facultative. Aucun historique de course ni ticket n’est réécrit.
+
+Les agrégats et empreintes des sources se régénèrent avec
+`python3 -B scripts/validation/population_data.py`. Le test hors ligne
+`node --test crates/pyren3d-viewer/population.test.mjs` est inclus dans la CI.
+
 ## Chrono complet au départ
 
 Après l’analyse dans le profil en jeu, sous **Aptitudes trail**, clique sur **Utiliser

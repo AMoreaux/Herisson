@@ -46,17 +46,15 @@ Le simulateur demande jusqu’à 40 sorties de course en extérieur ou de trail 
 | Proposition facultative | Calcul |
 | --- | --- |
 | Pic observé (informatif) | Deuxième pic le plus élevé parmi les pics par sortie, afin d’écarter un pic isolé. Peut sous-estimer la FC maximale réelle. |
-| Endurance longue durée | Médiane des trois sorties les plus longues. Repères de 45, 90, 150 et 240 minutes. |
-| Montée | Médiane des meilleures vitesses verticales par sortie. Repères de 400, 600, 800 et 1 050 m/h. |
-| Descente | Même méthode avec des repères de 550, 850, 1 200 et 1 550 m/h. |
+| Endurance longue durée | Indice prudent de distance et de régularité sur 12 semaines, dès trois semaines actives. |
+| Montée | Meilleurs tours regroupés par jour, comparés aux vitesses verticales de Pikes Peak. |
+| Descente | Même méthode avec une distribution distincte en descente. |
 
-Chaque direction exige au moins trois sorties avec un tour de 5 à 120 minutes, un dénivelé net d’au moins 60 m dans cette direction et une vitesse verticale au plus égale à 3 000 m/h. Le relief, les pauses, les conditions et le choix d’allure influencent les résultats. Les autres aptitudes restent manuelles.
+Chaque direction exige trois jours avec un tour de 5 à 120 minutes, un dénivelé net d’au moins 60 m dans cette direction et une vitesse verticale au plus égale à 3 000 m/h.
 
 ### Calcul des aptitudes sur 100
 
-COROS et Strava utilisent le même calcul. Les quatre anciens seuils se trouvent à mi-chemin entre les cinq notes historiques, soit à 12,5, 37,5, 62,5 et 87,5 points. Le simulateur interpole entre ces repères, prolonge la première et la dernière pente jusqu’à 0 et 100 puis arrondit à l’entier le plus proche. Une montée médiane à 799 m/h donne 62/100, à 800 m/h 63/100 et à 900 m/h 73/100.
-
-Ces scores sont des estimations de jeu. Un écart d’un point peut venir de la mesure. L’aperçu indique les vitesses ou la durée utilisées pour que vous puissiez juger le résultat. Utilisez **Actualiser ma fiche** pour recalculer les champs synchronisés. Une correction manuelle enregistrée dans **Aptitudes trail** reste prioritaire.
+Les deux imports et la qualification en compétition partagent le [même barème](calibration.md#barème-commun-aux-neuf-aptitudes). Les autres aptitudes nécessitent une analyse facultative ou une saisie. **Actualiser ma fiche** reprend les champs synchronisés.
 
 ## Accès et conservation
 
@@ -84,6 +82,5 @@ deno check supabase/functions/coros/index.ts
 deno lint supabase/functions
 ```
 
-La fiche atténue les estimations d’endurance fondées sur la seule durée en
-gardant 30 % de l’écart à 50. Pour analyser la dérive de rendement, la baisse
+Pour analyser la dérive de rendement, la baisse
 de FC et la charge récente, voir [Analyse approfondie et forme du jour](calibration.md#analyse-approfondie-et-forme-du-jour).

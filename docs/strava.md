@@ -21,7 +21,7 @@ La fonction lit jusqu’à trois pages de 100 activités sur les 90 derniers jou
 | Proposition | Calcul du simulateur |
 | --- | --- |
 | FC maximale observée | Deuxième pic le plus élevé parmi les courses avec mesure valide. Cette valeur peut sous-estimer la FC maximale réelle. |
-| Endurance longue durée | Médiane des trois plus longs temps en mouvement. |
+| Endurance longue durée | Indice prudent de distance et de régularité sur 12 semaines, dès trois semaines actives. |
 | Montée et descente | Parmi les six sorties au plus fort dénivelé positif, médiane des meilleures vitesses verticales de chaque sortie. Trois sorties exploitables au minimum par direction. |
 
 Les fenêtres glissantes de 5, 10 et 15 min exigent 60 m de dénivelé net, au plus 3 000 m/h et aucun trou de mesure de plus de 30 secondes. Les [repères de calcul](coros.md#calcul-des-aptitudes-sur-100) sont communs aux deux imports. Poids, VO₂max et FC de repos restent manuels ou fournis par COROS.
@@ -42,6 +42,5 @@ L’[autorisation Strava](https://developers.strava.com/docs/authentication/) de
 
 Les tests hors ligne utilisent `node --test crates/pyren3d-viewer/*.test.mjs`, `deno check supabase/functions/strava/index.ts` et `deno lint supabase/functions`.
 
-La fiche atténue les estimations d’endurance fondées sur la seule durée en
-gardant 30 % de l’écart à 50. Pour analyser la dérive de rendement, la baisse
+Pour analyser la dérive de rendement, la baisse
 de FC et la charge récente, voir [Analyse approfondie et forme du jour](calibration.md#analyse-approfondie-et-forme-du-jour).

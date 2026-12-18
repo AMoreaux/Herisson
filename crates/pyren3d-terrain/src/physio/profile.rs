@@ -298,12 +298,17 @@ pub enum ThresholdKind {
 pub struct ActivitySync {
     pub link: String,
     pub fields: Vec<String>,
+    /// Synced fields that already used the population model. Never infer
+    /// ownership from the numeric value of a slider.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub population_v2: Vec<String>,
 }
 
 impl ActivitySync {
     /// Each metric has a single source, even if both providers report the same value.
     pub fn exclude(&mut self, taken: &[String]) {
         self.fields.retain(|key| !taken.contains(key));
+        self.population_v2.retain(|key| self.fields.contains(key));
     }
 
     pub fn unchanged(&self, before: &Draft, after: &Draft) -> Self {
@@ -321,6 +326,9 @@ impl ActivitySync {
             }
             _ => false,
         });
+        result
+            .population_v2
+            .retain(|key| result.fields.contains(key));
         result
     }
 }
@@ -951,16 +959,19 @@ pub(crate) mod tests {
     fn assigning_a_metric_to_strava_removes_it_from_coros() {
         let mut coros = ActivitySync {
             link: "watch".into(),
+            population_v2: vec!["climb".into()],
             fields: vec!["climb".into(), "mass".into()],
         };
         coros.exclude(&["climb".into(), "endurance".into()]);
         assert_eq!(coros.fields, vec!["mass"]);
+        assert!(coros.population_v2.is_empty());
     }
 
     #[test]
     fn imports_exclude_manual_changes_and_unknown_fields() {
         let sync = ActivitySync {
             link: "one".into(),
+            population_v2: vec!["climb".into()],
             fields: ["age", "hrmax", "mass", "climb", "threshold", "unknown"]
                 .map(String::from)
                 .to_vec(),

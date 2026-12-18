@@ -20,7 +20,8 @@
 import { currentBib, saveBib } from "./bib-account.js";
 import { accountId } from "./access.js";
 import { calibrationPanel, clearCalibration } from "./calibration-panel.js";
-import { activityPanel, courseSamples } from "./coros.js";
+import { ratingModel } from "../../supabase/functions/_shared/coros/ratings.js";
+import { accountCall, activityPanel, courseSamples } from "./coros.js";
 import { currentClient, normalizeError } from "./auth.js";
 
 export const TABLE = "profil_physio";
@@ -71,6 +72,65 @@ export function legacySettings(row, storage) {
 function settingsMatch(row, saved) {
   return (row.appearance === undefined || (saved.appearance && saved.appearance.sex === row.appearance.sex))
     && (row.hr_zones === undefined || JSON.stringify(row.hr_zones) === JSON.stringify(saved.hr_zones));
+}
+
+// One-time upgrade for explicitly linked, still synchronized fields only.
+// Do not use the extended GPS/health consent or persist provider observations.
+export async function populationPatch(row, call = accountCall, current = accountId) {
+  const { user_id: uid, aptitudes } = row;
+  if (!uid || !confirmed(row, uid) || !aptitudes || current() !== uid) return {};
+  const providers = ["coros_sync", "strava_sync"];
+  const owned = (key) =>
+    providers.filter((name) => Array.isArray(row[name]?.fields) && row[name].fields.includes(key));
+  const patch = {};
+  await Promise.all(
+    providers.map(async (name) => {
+      const sync = row[name];
+      if (!sync?.link || !Array.isArray(sync.fields)) return;
+      const rated = Array.isArray(sync.population_v2) ? sync.population_v2 : [];
+      const fields = ["climb", "descent", "endurance"].filter(
+        (key) =>
+          sync.fields.includes(key) &&
+          !rated.includes(key) &&
+          owned(key).length === 1 &&
+          aptitudes[key] >= 1 &&
+          aptitudes[key] <= 5 &&
+          Number.isFinite(aptitudes[key]),
+      );
+      if (!fields.length) return;
+      try {
+        const provider = name.split("_")[0];
+        const signal = AbortSignal.timeout(20000);
+        const data = await call(uid, { action: "read", link: sync.link }, signal, provider);
+        if (
+          signal.aborted ||
+          current() !== uid ||
+          data.link !== sync.link ||
+          data.failed ||
+          !Array.isArray(data.rows)
+        )
+          return;
+        const done = [];
+        for (const key of fields) {
+          const result = data.rows.find((r) => r.key === key);
+          if (
+            result?.ratingModel !== ratingModel ||
+            !Number.isInteger(result.score) ||
+            result.score < 0 ||
+            result.score > 100
+          )
+            continue;
+          patch.aptitudes ??= { ...aptitudes };
+          patch.aptitudes[key] = (25 + result.score) / 25;
+          done.push(key);
+        }
+        if (done.length) patch[name] = { ...sync, population_v2: [...rated, ...done] };
+      } catch {
+        /* Offline, expired or unlinked. Leave this provider untouched. */
+      }
+    }),
+  );
+  return current() === uid ? patch : {};
 }
 
 /** For the unit tests: a fake supabase-js client. */
@@ -127,7 +187,8 @@ export const profil = {
       if (data === null) return ok(null);
       if (!confirmed(data, uid))
         return refuse("invalid_profile", "Impossible de vérifier la fiche du compte.");
-      const patch = legacySettings(data);
+      const patch = { ...legacySettings(data), ...(await populationPatch(data)) };
+      if (patch.aptitudes && accountId() !== uid) return refuse("no_account", "Compte modifié.");
       if (Object.keys(patch).length) {
         // Never insert on login. A concurrent change or revoked consent wins.
         const result = await client().from(TABLE).update(patch).eq("user_id", uid)

@@ -107,6 +107,7 @@ export async function collectStrava(get, calibrate = false, signal, extended = f
         discipline: (a.sport_type ?? a.type) === "TrailRun" ? "trail" : "road",
         start: Date.parse(a.start_date) / 1000,
         minutes: a.moving_time / 60,
+        km: a.distance / 1000,
         // Run workout_type. Zero means untagged, not a confirmed training.
         kind: a.workout_type === 1 ? "race" : [2, 3].includes(a.workout_type) ? "training" : undefined,
         finish: timings ? finishStats(a.distance, a.total_elevation_gain, a.moving_time, a.elapsed_time) : null,

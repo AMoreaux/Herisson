@@ -1,3 +1,4 @@
+import { rate, ratingModel, trainingVolume, verticalSignal } from "./ratings.js";
 // COROS uses regional issuers and a stateless MCP tools/call endpoint.
 export const issuers = new Set([
   "https://mcp.coros.com",
@@ -105,15 +106,19 @@ const median = (values) => {
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : (sorted[mid] + sorted[mid - 1]) / 2;
 };
-// Old thresholds are halfway between neighbouring ratings (12.5, 37.5,
-// 62.5 and 87.5). Extend the first/last segment to the ends of the scale.
-// Keep the original value/unit for clients still open during deployment.
-function skill(key, label, measurement, cuts, why) {
-  const passed = cuts.filter((cut) => measurement >= cut).length;
-  const left = Math.max(0, Math.min(passed - 1, cuts.length - 2));
-  const fraction = (measurement - cuts[left]) / (cuts[left + 1] - cuts[left]);
-  const score = Math.max(0, Math.min(100, Math.round(12.5 + 25 * (left + fraction))));
-  return { key, label, value: 1 + passed, unit: "/5", score, why, estimate: true };
+// Keep the coarse field for clients still open during deployment.
+function skill(key, label, estimate, why) {
+  const { score } = estimate;
+  return {
+    key,
+    label,
+    value: 1 + Math.round(score / 25),
+    unit: "/5",
+    score,
+    ratingModel,
+    why,
+    estimate: true,
+  };
 }
 const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
@@ -126,7 +131,15 @@ export function records(text) {
     const duration = block.match(/Duration:\s*(?:(\d+):)?(\d{1,2}):([0-5]\d)\s*\|/i);
     if (!id || ![100, 102].includes(+id[2]) || !duration || +duration[2] > 59) continue;
     const minutes = Number(duration[1] || 0) * 60 + Number(duration[2]) + duration[3] / 60;
-    if (between(minutes, 10, 2880)) unique.set(id[1], { labelId: id[1], sportType: +id[2], minutes });
+    if (!between(minutes, 10, 2880)) continue;
+    const run = { labelId: id[1], sportType: +id[2], minutes };
+    const date = block.split("\n", 1)[0].match(/\b(\d{4}-\d\d-\d\d)\b/)?.[1];
+    const km = Number(block.match(/Distance:\s*([\d.]+)\s*km\b/i)?.[1]);
+    if (date && Number.isFinite(Date.parse(date)) && between(km, 0.5, 350)) {
+      run.start = Date.parse(date) / 1000;
+      run.km = km;
+    }
+    unique.set(id[1], run);
   }
   return [...unique.values()];
 }
@@ -190,7 +203,7 @@ export function observation(data) {
   return result;
 }
 
-export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
+export function suggestions({ user, fitness, rest, runs = [], laps = [], now = Date.now()/1000 }) {
   const rows = [];
   const add = (key, label, value, unit, why, estimate = false) =>
     rows.push({ key, label, value, unit, why, estimate });
@@ -245,38 +258,51 @@ export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
       "Pic atteint sur au moins 2 sorties. Peut sous-estimer votre maximum.",
       true,
     );
-  const longest = runs
-    .map((r) => r.minutes)
-    .filter((minutes) => between(minutes, 10, 2880))
-    .sort((a, b) => b - a)
-    .slice(0, 3);
-  if (longest.length === 3)
+  const volume = trainingVolume(runs, now);
+  if (volume)
     rows.push(
       skill(
         "endurance",
         "Endurance longue durée",
-        longest[1],
-        [45, 90, 150, 240],
-        fmt(longest[1]) + " min · médiane des trois sorties les plus longues",
+        rate("endurance", [], true, volume),
+        fmt(volume.km) +
+          " km/semaine retenus sur 12 semaines · " +
+          volume.active +
+          " semaines actives. Indice de volume, confiance faible. Affiner avec la calibration.",
       ),
     );
-  for (const [key, label, cuts] of [
-    ["climb", "Endurance en montée", [400, 600, 800, 1050]],
-    ["descent", "Endurance en descente", [550, 850, 1200, 1550]],
+  for (const [key, label] of [
+    ["climb", "Endurance en montée"],
+    ["descent", "Endurance en descente"],
   ]) {
-    const speeds = laps.map((l) => l[key]).filter((n) => between(n, 1, 3000));
-    if (speeds.length < 3) continue;
-    const speed = median(speeds);
-    rows.push(
-      skill(
-        key,
-        label,
-        speed,
-        cuts,
-        fmt(speed) + " m/h · médiane des meilleurs tours de " + speeds.length + " sorties",
-      ),
+    const days = new Map();
+    for (const lap of laps) {
+      if (!between(lap[key], 1, 3000)) continue;
+      const day = Number.isFinite(lap.start) ? Math.floor(lap.start / 86400) : Symbol();
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push(lap[key]);
+    }
+    const speeds = [...days.values()].map(median);
+    // Best short laps are not full mountain races. Treat them as partial.
+    const estimate = rate(
+      key,
+      speeds.map((v) => verticalSignal(key, v)),
+      true,
     );
+    if (estimate)
+      rows.push(
+        skill(
+          key,
+          label,
+          estimate,
+          fmt(median(speeds)) +
+            " m/h · médiane des meilleurs tours de " +
+            speeds.length +
+            " jours · confiance faible",
+        ),
+      );
   }
+
   return rows;
 }
 
@@ -328,14 +354,14 @@ export async function collect(read, signal, status, now = new Date()) {
         .slice(i, i + 2)
         .map(({ labelId, sportType }) => optional("queryActivityLapData", { labelId, sportType })),
     );
-    for (const entry of batch) {
+    for (const [j, entry] of batch.entries()) {
       if (!entry) continue;
-      laps.push(lapSummary(entry));
-      const sample = observation(entry);
-      if (Object.keys(sample).length) observations.push(sample);
+      laps.push({ ...lapSummary(entry), start: sample[i + j].start });
+      const obs = observation(entry);
+      if (Object.keys(obs).length) observations.push(obs);
     }
   }
-  const rows = suggestions({ user, fitness, rest, runs, laps });
+  const rows = suggestions({ user, fitness, rest, runs, laps, now: now.getTime()/1000 });
   if (!rows.length)
     throw new CorosError(
       "Aucune valeur compatible avec la fiche. Vérifiez la synchronisation de votre montre dans COROS.",

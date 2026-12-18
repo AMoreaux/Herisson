@@ -1,3 +1,4 @@
+import { rate, residualSignal, trainingVolume } from "../../supabase/functions/_shared/coros/ratings.js";
 // The map stays on the device. Match a GPS fix to an OSM segment, not a vertex.
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const median = (a) => {
@@ -288,7 +289,7 @@ export const skills = {
   digestion: ["Digestion", "Tolérance déclarée selon les glucides pris par heure sur au moins 90 min."],
 };
 
-function estimate(values, key, validation) {
+function estimate(values, key, validation, volume) {
   const n = values.length;
   const dates = values.map((v) => day(v.run.start));
   const sources = [...new Set(values.map((v) => v.run.source))];
@@ -297,12 +298,8 @@ function estimate(values, key, validation) {
   const signals = daily(values);
   const centre = median(signals);
   const spread = median(signals.map((v) => Math.abs(v - centre)));
-  // A conservative pull towards neutral for small or heterogeneous samples.
   const partial = values.filter((v) => v.partial).length > n / 2;
-  const weight = (distinct / (distinct + 3)) * Math.max(0.35, 1 - spread) * (partial ? 0.65 : 1);
-  const sensitivity = key === "endurance" ? 0.65 : key === "recovery" ? 0.75 : 1;
-  const score = Math.round(clamp(50 + 50 * centre * weight * sensitivity, 0, 100));
-  const margin = Math.ceil(clamp((25 + 60 * spread) / Math.sqrt(distinct) + (partial ? 6 : 0), 4, 35));
+  const { score, margin } = rate(key, signals, partial, volume);
   const range = [Math.max(0, score - margin), Math.min(100, score + margin)];
   const held = daily(validation);
   const check = held.length ? median(held.map((v) => Math.abs(v - centre))) : null;
@@ -340,7 +337,7 @@ function evidence(runs, controls, residualOnly = false) {
           p.terrain < 1.3,
       );
       if (slopes.length >= 2)
-        add(key, median(slopes.map((p) => p.error)) / 0.16, !slopes.some((p) => p.weather && p.known));
+        add(key, residualSignal(key, median(slopes.map((p) => p.error)), 0.16), !slopes.some((p) => p.weather && p.known));
     }
     const drops = run.drops;
     if (run.rebound) add("recovery", run.rebound.delta, run.rebound.n < 2);
@@ -399,7 +396,7 @@ function evidence(runs, controls, residualOnly = false) {
           const cadence = matches.filter((q) => q.cadence > 0).map((q) => q.cadence);
           // Exclude changes of gait or cadence units. Never reward a cadence.
           if (p.cadence && cadence.length && Math.abs(Math.log(p.cadence / median(cadence))) > 0.3) continue;
-          stages[stage].push((diff + allowance) / (scale + 0.04 * stage));
+          stages[stage].push(residualSignal(key, diff + allowance, (scale + 0.04 * stage) / 0.65));
         } else diffs.push(diff);
       }
       if (key === "endurance") {
@@ -414,7 +411,7 @@ function evidence(runs, controls, residualOnly = false) {
       }
       if (days.size < 3) return;
       if (diffs.length >= 2)
-        add(key, median(diffs) / scale, !samples.some((p) => p.weather && p.known) || key === "poles");
+        add(key, key === "altitude" ? residualSignal(key, median(diffs), scale) : median(diffs) / scale, !samples.some((p) => p.weather && p.known) || key === "poles");
     }
     contrast(
       "endurance",
@@ -537,6 +534,11 @@ export function calibrate(runs, replay) {
   const cut = days.length >= 5 ? days[days.length - Math.ceil(days.length / 5)] : null;
   const train = eligible.filter((r) => !cut || day(r.start) < cut);
   const test = eligible.filter((r) => cut && day(r.start) >= cut);
+  // A selected subset is a lower bound. Never let a held-out day set the window.
+  const volume = trainingVolume(
+    train.map((r) => ({ start: r.start, km: r.finish?.m / 1000 })),
+    Math.max(...train.map((r) => r.start)),
+  );
   const efficiency = {
     road: fitEfficiency(train, "road"),
     trail: fitEfficiency(train, "trail"),
@@ -573,7 +575,7 @@ export function calibrate(runs, replay) {
     }
   }
   const ratings = Object.fromEntries(
-    Object.keys(skills).map((key) => [key, estimate(fitted[key], key, held[key])]),
+    Object.keys(skills).map((key) => [key, estimate(fitted[key], key, held[key], volume)]),
   );
   const scores = Object.fromEntries(
     Object.entries(ratings)
