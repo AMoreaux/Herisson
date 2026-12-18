@@ -484,7 +484,7 @@ fn explain(run: &Sortie) -> Value {
     let load = rt.last_load;
     let limit = r.limit.map(|reason| match reason {
         Limit::Endurance => "Fatigue de longue durée",
-        Limit::Souffle => "Souffle épuisé",
+        Limit::Souffle => "Réserve d’effort basse",
         Limit::LowReserve => "Réserves basses",
         Limit::Dehydration => "Déficit hydrique",
     });
@@ -501,7 +501,7 @@ fn explain(run: &Sortie) -> Value {
         "transition":(r.hr_target-steady-r.exercise_hr_bpm-heat-r.personal_hr_bpm)/reserve,
         "lag":(r.hr-r.hr_target)/reserve,
         "speed":run.samples.last().map_or(r.speed_mps,|s|s.speed_mps)*3.6,
-        "metabolic":r.vo2r,"sustainable":r.sustainable,
+        "overload":rt.state.overload, "metabolic":r.vo2r,"sustainable":r.sustainable,
         "capped":r.descent_capped,"axe":rt.gear.as_ref().is_some_and(|g|g.equip.piolet),
         "ecc":r.muscle_fatigue,"penalty":r.economy_penalty,
         "swimming":rt.mods.swimming,"hands":rt.hands_required,

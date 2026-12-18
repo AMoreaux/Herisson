@@ -9,6 +9,7 @@ import pacing
 import physiology
 import replays
 import sleep
+import strategies
 from score import read, report, scores
 
 
@@ -17,6 +18,22 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_strategy_gate_rejects_indistinguishable_starts_and_regression(self):
+        data = read("races.json")
+        held = read("endurance.json")["holdout"]
+        before = read("strategies_before.json")
+        runs = {tag: [dict(opening_s=a, first_s=2*a, late_s=b, times=[finish], spent_s=0)
+                      for a, b, finish in rows] for tag, rows in before.items()}
+        for key in ("ws21", "ws25", "ws26"):
+            runs[key+"/attack"] = runs[key+"/recover"] = runs[key+"/fast"]
+        runs["ws25"][0]["times"][-1] *= 2
+        _, failures = strategies.report(data, held, before, runs)
+        self.assertTrue(any("Départs" in issue for issue in failures))
+        self.assertTrue(any("Arrivée régulière ws25" in issue for issue in failures))
+        runs["ws21"][0]["spent_s"] = -1
+        with self.assertRaises(ValueError):
+            strategies.report(data, held, before, runs)
 
     def test_late_ratio_interpolates_and_ignores_the_finish(self):
         metres = [10000, 20000, 30000, 100000, 120000, 135000, 140000]

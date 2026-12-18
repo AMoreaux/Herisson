@@ -123,7 +123,7 @@ pub fn gauges(r: &Readout, target: u8, asked: u8, boost: bool, paused: bool) -> 
         Some(super::model::Limit::Endurance) => {
             sub.push("puissance réduite sur la durée".to_string())
         }
-        Some(super::model::Limit::Souffle) => sub.push("souffle vide : seuil".to_string()),
+        Some(super::model::Limit::Souffle) => sub.push("réserve d’effort basse".to_string()),
         Some(super::model::Limit::LowReserve) => sub.push("réserves basses".to_string()),
         Some(super::model::Limit::Dehydration) => sub.push("déshydratation".to_string()),
         None => {}

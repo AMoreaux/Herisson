@@ -722,6 +722,19 @@ impl DietaryFuel {
     }
 }
 
+/// As the last part of the reserve runs out, compress the upper range
+/// of the dial. Keep easy work unchanged and preserve a positive slope
+/// even at exhaustion. At zero reserve, full effort is sustainable power.
+fn reserve_power(demand: f64, threshold: f64, reserve: f64, band: f64) -> f64 {
+    let knee = 0.82 * threshold;
+    if reserve >= band || demand <= knee {
+        return demand;
+    }
+    let fraction = (reserve / band).sqrt();
+    let ceiling = threshold + (1. - threshold) * fraction;
+    knee + (demand - knee) * (ceiling - knee) / (1. - knee)
+}
+
 /// Physiological state carried from frame to frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PhysioState {
@@ -738,7 +751,9 @@ pub struct PhysioState {
     pub dietary: DietaryFuel,
     /// Souffle, 0 … 1.
     pub souffle: f64,
-    /// Emptied: intensity at the threshold until `release_at`.
+    /// Slow carry-over of hard work. This outlasts the acute reserve.
+    pub overload: f64,
+    /// Exhaustion alert and lock on the optional boost until `release_at`.
     pub souffle_empty: bool,
     pub gait: Option<GaitKind>,
     /// Intensity of the last step, share of VO2R.
@@ -865,6 +880,7 @@ impl Engine {
             carbs_used_g: 0.,
             dietary: DietaryFuel::default(),
             souffle: 1.0,
+            overload: 0.,
             souffle_empty: false,
             gait: None,
             vo2r: 0.0,
@@ -955,8 +971,12 @@ impl Engine {
         let base = self.threshold_reserve();
         let drift_load = drift(self.params, state.drift_load_s) * mods.drift_scale.unwrap_or(1.);
         let fuel = state.glycogen_g / self.athlete.glycogen0_g.max(1.);
-        (base - 0.17 * mods.strain - 0.55 * drift_load.min(0.16) - 0.18 * (0.4 - fuel).max(0.))
-            .clamp(0.54, 0.88)
+        (base
+            - 0.06 * state.overload
+            - 0.17 * mods.strain
+            - 0.55 * drift_load.min(0.16)
+            - 0.18 * (0.4 - fuel).max(0.))
+        .clamp(0.54, 0.88)
     }
 
     /// Gross aerobic power that can be sustained from lipids alone.
@@ -1011,6 +1031,13 @@ impl Engine {
         let mut limit = None;
         let f = if at.moving {
             let mut f = effort.vo2r.clamp(0.0, 1.0);
+            if mods.continuous_gait && !mods.swimming {
+                let governed = reserve_power(f, threshold, state.souffle, p.souffle.release_at);
+                if governed < f {
+                    limit = Some(Limit::Souffle);
+                    f = governed;
+                }
+            }
             if f > available {
                 f = available;
                 limit = Some(Limit::Endurance);
@@ -1027,7 +1054,7 @@ impl Engine {
                     limit = Some(Limit::Dehydration);
                 }
             }
-            if state.souffle_empty && f > threshold {
+            if (!mods.continuous_gait || mods.swimming) && state.souffle_empty && f > threshold {
                 f = threshold;
                 limit = Some(Limit::Souffle);
             }
@@ -1287,6 +1314,23 @@ impl Engine {
         let s = &p.souffle;
         let intensity = if at.moving { r.vo2r } else { 0. };
         let margin = r.sustainable - intensity;
+        if mods.continuous_gait && !mods.swimming {
+            // Only realised work contributes, never a request blocked by terrain.
+            // A hard surge costs more than the same work just above threshold.
+            let excess = ((intensity - r.sustainable) / (1. - r.sustainable)).clamp(0., 1.);
+            // Do not count ordinary aerobic work twice when accumulated
+            // fatigue has already lowered sustainable power.
+            let heavy = ((intensity - 0.65) / 0.15).clamp(0., 1.);
+            let depleted = (1. - state.souffle).powi(3);
+            let load =
+                (excess.powi(2) / 1800. + heavy * depleted / 12000.) * (1. - mods.endurance_relief);
+            let relief = (margin / r.sustainable).clamp(0., 1.);
+            let recovery = relief * (1. + mods.recovery_bonus) * (1. - 0.65 * mods.strain) / 5400.;
+            let rate = load + recovery;
+            if rate > 0. {
+                state.overload += (load / rate - state.overload) * approach(dt, 1. / rate);
+            }
+        }
         if margin < 0. {
             let capacity = (1. - s.drain_above_vo2r) * s.full_effort_s;
             state.souffle += margin * dt / capacity.max(1.);

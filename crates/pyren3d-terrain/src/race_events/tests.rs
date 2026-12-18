@@ -349,7 +349,7 @@ fn custom_rules() -> InjuryRules {
 
 #[test]
 fn only_new_races_adjust_fall_risk_to_the_effective_effort() {
-    // This draw is 4.52 per million. At 1 m the new rules give a range of 3 to 5.
+    // This draw is 4.52 per million. At 1 m the new rules give a range of 3 to 6.33.
     let falls = |rules, effort, metres, mode| {
         let config = Config {
             seed: 58774,
@@ -371,6 +371,9 @@ fn only_new_races_adjust_fall_risk_to_the_effective_effort() {
     let rules = Some(custom_rules());
     assert!(!falls(None, 80, 1., Mode::Realiste));
     assert!(falls(rules, 80, 1., Mode::Realiste));
+    assert!(!falls(rules, 80, 0.8, Mode::Realiste));
+    assert!(falls(rules, 100, 0.8, Mode::Realiste));
+    assert!(!falls(None, 100, 0.8, Mode::Realiste));
     assert!(!falls(rules, 65, 1., Mode::Realiste));
     assert!(falls(rules, 65, 1.3, Mode::Realiste));
     assert!(!falls(rules, 50, 1.3, Mode::Realiste));

@@ -746,3 +746,8 @@ Le [contrôle de l’allure par niveau](allure-individuelle.md) compare séparé
 
 La [validation du sommeil et du rythme circadien](sommeil-ultra.md) détaille les
 mesures nocturnes, les scénarios avec et sans sieste et les limites des pointages.
+
+## Intensité et stratégie
+
+Le [contrôle de la gestion d’effort](intensite-allure.md) compare six stratégies
+sur cinq éditions, avec la même météo historique et les mêmes profils.
