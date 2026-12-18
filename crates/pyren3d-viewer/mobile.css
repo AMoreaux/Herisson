@@ -455,10 +455,11 @@ body[data-mobile] {
     min-height: 44px;
     text-align: center;
     padding: 0;
-    border-bottom: 3px solid #8794a54d;
+    border: 0;
+    font-weight: 500;
   }
-  & #course .rc-steps [aria-current] { border-color: var(--accent); color: var(--accent); }
-  & #home .an-steps [aria-selected=true] { border-color: #db5b20; }
+  & #course .rc-steps [aria-current] { font-weight: 700; color: var(--accent); }
+  & #home .an-steps [aria-selected=true] { font-weight: 700; color: #993912; }
   & #home [data-kit-summary] { display: block; font-size: 14px; font-weight: 650; }
   & #home [data-advance] { width: 100%; margin-top: 16px; }
   & #home .an-prep .rp-presets button, & #course .rc-kits button {
