@@ -139,7 +139,10 @@ Notification settings stay out of the mobile race panel. Wind, temperature
 and simulated daylight share one row. Competition uses the room’s night
 flag, solo uses the incident engine or the simulated sun when incidents
 are disabled. Missing readings display N/D.
-Solo keeps pause and speed beside the clock. Ending the outing from the
+Tap a gauge for its current value, explanation and available one-minute
+comparison. These details do not pause the run. Solo keeps pause and
+speed beside the clock. Open Stratégie from the options menu to pause
+and preview a different effort. Ending the outing from the
 options menu still requires confirmation.
 
 ### Policies (PO 32.1) and alerts (D32-7, D32-8)

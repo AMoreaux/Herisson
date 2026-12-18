@@ -2,7 +2,7 @@ import { drinkStock, raceConditions, raceSheet, stationTiles } from "./mobile.js
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { footsteps, liveCameras } from "./broadcast.js";
-import { runnerGauges } from "./race-vitals.js";
+import { mountReadings } from "./race-vitals.js";
 
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
 const number = (n) => Math.round(n).toLocaleString("fr-FR");
@@ -109,7 +109,11 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   move("#rh-power", q(".tv-slider"), q(".tv-slider").lastElementChild);
   move("#rh-limit", q(".tv-effort"));
   move("#rh-river", q(".tv-run"), q(".an-alert"));
-  move("#rh-plan", q(".solo-tools"));
+  if (mobile) {
+    const menu = root.querySelector("#rh-options");
+    move("#rh-plan", menu, menu.firstElementChild);
+    q(".solo-tools").remove();
+  } else move("#rh-plan", q(".solo-tools"));
   move("#rh-bag", q(".tv-bag"), q("[data-stock]"));
   move("#rh-journal", stage);
   log.removeAttribute("id");
@@ -158,7 +162,8 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     q("[data-headlamp]").onclick = openLamp;
   }
   const peak = route.points.reduce((a, b) => (a[2] >= b[2] ? a : b));
-  let lastPosition, lastGauges, lastConditions, state;
+  const updateGauges = mountReadings(gauges, mobile);
+  let lastPosition, lastConditions, state;
   board.set(
     route.points,
     [{ x: peak[0], y: peak[1], alt: peak[2], kind: "sommet", name: "Point haut" }],
@@ -236,6 +241,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   return {
     update(s, actions, near, snapshot) {
       if (mobile) {
+        if (!s.free) q(".gauge-detail[open]")?.close();
         const lamp = q("[data-headlamp]");
         lamp.hidden = !snapshot?.headlamp;
         lamp.setAttribute("aria-pressed", !!snapshot?.lamp);
@@ -292,8 +298,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
         board.events([{ m: (s.cursor / length) * meters, color: "#e94e13", me: true }], -1);
         lastPosition = s.cursor;
       }
-      const html = runnerGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual }, mobile);
-      if (html !== lastGauges) gauges.innerHTML = lastGauges = html;
+      updateGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
       refreshSheet?.();
     },
     destroy() {

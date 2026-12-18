@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runnerGauges } from "./race-vitals.js";
+import { runnerGauges, gaugeDetail } from "./race-vitals.js";
 
 const current = {
   water: -190, carbs: 937, gut: 0, comfort: "chaud",
@@ -56,4 +56,17 @@ test("compact gauges retain every reading without repeating the weakest group", 
   assert.equal(panel.match(/data-gauge=/g).length, 10);
   assert.match(panel, /Fraîcheur<b>68 %/);
   assert.match(panel, /Cardio<b>68 %/);
+});
+
+test("gauge details explain all ten readings and compare only recorded levels", () => {
+  const state = { bpm: 163, zone: 4, vitals: { current, absorbingMl: 125, digestingG: 23, drift: 1.5 } };
+  for (const key of [...Object.keys(current), "fresh"]) {
+    const detail = gaugeDetail(key, state);
+    assert.ok(detail.explanation);
+    assert.doesNotMatch(detail.lines.join(" "), /undefined|NaN|Il y a/);
+  }
+  assert.deepEqual(gaugeDetail("gut", state).lines.slice(0, 2), ["125 ml à absorber", "23 g à digérer"]);
+  assert.match(gaugeDetail("cardio", state).lines[0], /163 bpm · Z4 · Dérive \+1,5 %/);
+  state.vitals.previous = { ...current, cardio: 990 };
+  assert.deepEqual(gaugeDetail("fresh", state).lines, ["Cardio", "Il y a 1 min · 77 %"]);
 });

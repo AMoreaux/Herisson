@@ -468,7 +468,7 @@ function renderPlan(live, plan) {
   by("rh-weather-row").innerHTML = (plan.weather || [])
     .map(
       (w) =>
-        `<div><small>${w.at == null ? "Tendance" : local(w.at) + " · " + km(w.m)}</small><b>${icon(weatherIcon(w.label))}${num(w.temp)} °C</b><span>${esc(w.label)} · ${num(w.wind)} km/h</span></div>`,
+        `<div><small>${w.at == null ? "Tendance" : local(w.at) + " · " + km(w.m)}</small><b>${icon(weatherIcon(w.label))}${num(Math.round(w.temp) || 0)} °C</b><span>${esc(w.label)} · ${num(w.wind)} km/h</span></div>`,
     )
     .join("");
   by("rh-events").innerHTML =
@@ -1108,7 +1108,7 @@ function init() {
       if (!live || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
       const bagKey = e.code === "KeyB" || e.code === "KeyO";
       if (root.hidden) return;
-      if (dialog.open || incidents.dialog.open) {
+      if (dialog.open || incidents.dialog.open || e.target.closest?.(".gauge-detail")) {
         e.stopImmediatePropagation();
         return;
       }

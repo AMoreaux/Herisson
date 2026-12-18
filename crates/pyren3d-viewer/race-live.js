@@ -1,4 +1,4 @@
-import { runnerGauges } from "./race-vitals.js";
+import { mountReadings } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
 import { drinkStock, installRaceMap, raceConditions, raceSheet, stationTiles } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
@@ -258,7 +258,7 @@ function vitals(q, r, clock, course) {
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.withdrawal ? "Abandon · " + esc(s.withdrawal) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
   const mobile = !!q(".race-grip");
-  q(".tv-readings").innerHTML = runnerGauges(s, mobile);
+
   const condition = s.recoveryS ? "Récupération · " + s.recoveryS + " s"
     : s.forcedWalk ? "Marche imposée" : s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "";
   const rain = s.weather?.rain;
@@ -498,6 +498,7 @@ export function createLive(opts, r) {
   });
   let showSectorJournal = done && !!r.me?.state?.comparison;
   const readings = q(".tv-readings");
+  const updateGauges = readings && mountReadings(readings, !!refreshSheet);
   function placePanels() {
     (narrow.matches ? q(".tv-rail") : q(".tv-stage")).append(log);
     if (readings) {
@@ -588,9 +589,12 @@ export function createLive(opts, r) {
             if (same) same.focus({ preventScroll: true });
             else panel.querySelector("[data-decision]")?.focus();
           }
-          root.toggleAttribute("data-pending-decision", !!q("[data-decision]"));
+          const pending = !!q("[data-decision]");
+          if (pending && !root.hasAttribute("data-pending-decision")) q(".gauge-detail[open]")?.close();
+          root.toggleAttribute("data-pending-decision", pending);
         }
         syncPace?.();
+        updateGauges?.(s);
         vitals(q, r, clock, opts.route);
         refreshSheet?.();
       }
