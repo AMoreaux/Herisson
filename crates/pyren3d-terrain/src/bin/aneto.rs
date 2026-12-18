@@ -20,9 +20,9 @@ use pyren3d_terrain::{
     weather::{ScenarioId, Source, WeatherSeries},
     Difficulty,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{hash_map::RandomState, HashMap};
+use std::collections::{hash_map::RandomState, HashMap, VecDeque};
 use std::hash::BuildHasher;
 use std::io::{self, BufRead};
 
@@ -354,6 +354,48 @@ struct Request {
     commands: Vec<Decision>,
 }
 
+// A minute of private readings, independent of how often the client polls.
+// Levels are thousandths of the corresponding scale, not predictions.
+#[derive(Serialize)]
+struct Levels {
+    water: i16,
+    carbs: i16,
+    gut: i16,
+    comfort: Option<&'static str>,
+    cardio: i16,
+    legs: i16,
+    arms: i16,
+    mental: i16,
+    reserve: i16,
+}
+
+impl Levels {
+    fn read(s: &Sortie) -> Self {
+        let rt = &s.rt;
+        let h = rt.hydration.as_ref().unwrap();
+        let limit = rt.engine.params.hydratation.seuil_deshydratation;
+        let level = |x: f64| (1000. * x.clamp(0., 1.)).round() as i16;
+        let fatigue = rt.fatigue;
+        Self {
+            water: (1000. * h.balance_l() / (h.mass_kg.max(1.) * limit)).round() as i16,
+            carbs: level(s.samples.last().map_or(1., |p| p.glycogen_frac)),
+            gut: level(rt.nutrition.gut_load),
+            comfort: rt
+                .thermal
+                .as_ref()
+                .filter(|t| t.active() && t.last.is_some())
+                .map(|t| t.state().key()),
+            cardio: level(1. - fatigue.cardio),
+            legs: level(1. - fatigue.legs),
+            arms: level(1. - fatigue.arms),
+            mental: level(1. - fatigue.mental),
+            reserve: level(rt.state.souffle),
+        }
+    }
+}
+
+const TREND_SECONDS: usize = 60;
+
 struct Runner {
     entry: Entry,
     run: Sortie,
@@ -362,6 +404,7 @@ struct Runner {
     battery: Option<race_events::Headlamp>,
     commands: Vec<Decision>,
     trace: Vec<u32>,
+    readings: VecDeque<Levels>,
     refill: bool,
     aid: Option<u32>,
     summit: Option<u32>,
@@ -522,6 +565,7 @@ impl Runner {
             run,
             commands: vec![],
             trace: vec![0],
+            readings: VecDeque::with_capacity(TREND_SECONDS),
             aid: None,
             summit: None,
             summit_m: entry.summit.map(f64::from).unwrap_or_else(|| {
@@ -691,6 +735,10 @@ impl Runner {
             };
             let limit = self.pace_limit();
             let s = &mut self.run;
+            if self.readings.len() == TREND_SECONDS {
+                self.readings.pop_front();
+            }
+            self.readings.push_back(Levels::read(s));
             let previous = s.cursor_d;
             // Keep the latest live or sector target intact for recovery.
             let target = s.rt.control;
@@ -1111,6 +1159,16 @@ impl Runner {
             "cup":self.cup, "banana":self.banana, "rest":self.rest,
             "insulated":self.entry.plan.worn(s,3),
             "standing":s.rt.standing_still(), "error":self.error});
+        result["vitals"] = json!({
+            "current": Levels::read(s),
+            "previous": self.readings.front().filter(|_| self.readings.len() == TREND_SECONDS),
+            "balanceMl": (h.balance_l() * 1000.).round() as i32,
+            "absorbingMl": (h.gastric_l * 1000.).round() as u32,
+            "digestingG": fuel.pending_g().round() as u32,
+            "digestion": s.rt.nutrition.gut_state,
+            "dilution": (s.rt.nutrition.dilution_risk * 100.).round(),
+            "drift": (s.physio.drift_end * 1000.).round() / 10.,
+        });
         if let Some(engine) = &mut self.incidents {
             if status != "running" {
                 engine.finish(race_point(s));
@@ -1302,7 +1360,7 @@ fn cache_eviction_and_rewind_match_cold_replay() {
         .unwrap()
     };
     let mut cache = Cache::<2>::default();
-    for elapsed in [10, 20, 5] {
+    for elapsed in [10, 20, 60, 85, 5] {
         for id in ["a", "b", "c"] {
             let result = cache.answer(&route, request(id, elapsed));
             assert_eq!(

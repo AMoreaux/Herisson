@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runnerGauges } from "./race-vitals.js";
+
+const current = {
+  water: -190, carbs: 937, gut: 0, comfort: "chaud",
+  cardio: 682, legs: 774, arms: 1000, mental: 930, reserve: 888,
+};
+function render(changes = {}) {
+  return runnerGauges({
+    water: 850, food: 6, bpm: 173, zone: 4,
+    vitals: {
+      current, previous: null, absorbingMl: 150, digestingG: 25, digestion: "comfortable",
+      balanceMl: -267, dilution: 0, drift: 1.1, ...changes,
+    },
+  });
+}
+
+test("all gauges and freshness components are open, separate from stocks and heart rate drift", () => {
+  const panel = render();
+  assert.equal(panel.match(/data-gauge=/g).length, 5);
+  for (const key of ["cardio", "legs", "arms", "mental", "reserve"])
+    assert.ok(panel.includes('data-level="' + key + '"'));
+  assert.match(panel, /Fraîcheur.*Cardio · 68 %/);
+  assert.match(panel, /173 bpm.*Z4.*Dérive.*\+1,1 %/s);
+  assert.match(panel, /−267 ml.*94 %.*150 ml à absorber.*25 g à digérer/s);
+  assert.doesNotMatch(panel, /details|850 ml|6 portions|tv-trend|Risque de dilution/);
+});
+
+test("signed balances, digestive pressure and the dominant fatigue change independently", () => {
+  const panel = render({
+    previous: current,
+    current: { ...current, water: 500, comfort: "froid", gut: 700, legs: 420, cardio: 850 },
+    digestion: "nausea", balanceMl: 700, dilution: 8,
+  });
+  assert.match(panel, /Bilan en hausse sur 1 min.*\+700 ml.*--v:75%.*Risque de dilution/s);
+  assert.match(panel, /Digestion.*Nausées.*Plus froid.*Jambes · 42 %/s);
+  assert.match(panel, /data-level="cardio".*En hausse sur 1 min.*85 %/);
+  assert.match(panel, /data-level="legs".*En baisse sur 1 min.*42 %/);
+  assert.match(panel, /Glucides<b>94 %/);
+  assert.doesNotMatch(panel, /Bois|Mange|Ralentis/);
+});
+
+test("no fabricated temperature at the start or invented levels on old frames", () => {
+  assert.match(render({ current: { ...current, comfort: null } }), /En attente/);
+  assert.doesNotMatch(render({ previous: current }), /tv-trend/);
+  const old = runnerGauges({ bpm: 152, zone: 3 });
+  assert.match(old, /152 bpm/);
+  assert.doesNotMatch(old, /undefined|Dérive|Fraîcheur/);
+});

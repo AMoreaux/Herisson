@@ -57,6 +57,15 @@ La montée, la descente et l’endurance suivent le [même calcul au point près
 
 Sur ordinateur, **Auto** alterne les angles, **Immersion** suit un coureur, **Drone** prend de la hauteur et **Tactique** affiche la carte. Le son est facultatif. Sur mobile, **Course** regroupe les réserves et les commandes, **Carte** la position de chacun et le profil, **Classement** les écarts et les duels. Cliquer sur un pseudo change le dossard suivi. Les commandes restent liées à son propre dossard.
 
+Les jauges de **Mon coureur** sont visibles dès l’ouverture du direct. Les flèches comparent les valeurs à celles d’une minute de course plus tôt. Elles restent absentes pendant la première minute et quand le niveau varie de moins de 0,3 point.
+
+- **Hydratation** affiche le bilan signé de l’eau absorbée, des pertes et de l’élimination. Le curseur va du manque à l’excès. Le risque de dilution est signalé séparément.
+- **Glucides** indique le glycogène restant. **Digestion** montre la charge digestive et les quantités d’eau et de glucides en attente d’absorption. Les quantités encore disponibles apparaissent dans **Mon sac**.
+- **Thermique** situe le coureur entre froid, confort et chaud selon l’état retenu par le moteur. La température de l’air figure avec la météo.
+- **Fraîcheur** reprend la plus faible valeur entre cardio, jambes, bras et mental. **Relance** correspond à la réserve d’effort intense. La fréquence cardiaque, la zone et la dérive simulée sont affichées séparément.
+
+Les mesures et la référence de tendance sont réservées au dossard. La trace du replay conserve uniquement les distances.
+
 Tous les membres peuvent suivre la compétition et encourager un participant toutes les 30 secondes. Les autres joueurs ne voient ni les notes du profil ni les constantes simulées. Les consignes pour l’eau, les gels, la veste, le ravitaillement, le sommet et le dernier kilomètre restent actives après fermeture du jeu. Une décision manuelle nécessite une connexion et une confirmation du serveur.
 
 Les **Alertes de course** sont facultatives, par appareil et par course, y compris depuis le dossard QR. Ouvrir le panneau avant le départ ou pendant la course. « Silencieux » est actif par défaut. « Essentiel » prévient avant le départ, au départ, environ cinq minutes avant le ravito selon l’allure, au sommet, au dernier kilomètre et à l’arrivée. « Immersif » ajoute la pluie, la fatigue et les dépassements. Enregistrer le niveau choisi. « Tester mes notifications » envoie un vrai Web Push, même en mode silencieux, sans changer le niveau. Limite d’un test par dossard toutes les 30 secondes. Le navigateur doit autoriser les notifications. La livraison dépend du réseau et des réglages système. Le plan de course continue sans intervention.

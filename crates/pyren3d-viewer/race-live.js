@@ -1,3 +1,4 @@
+import { runnerGauges } from "./race-vitals.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -54,6 +55,7 @@ function controls(lighting) {
  <div class="tv-effort"><button data-adjust="-5" aria-label="Réduire l’effort">−</button>
  <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
  <div class="tv-presets"><button data-pace-set="50">Économiser</button><button data-pace-set="68">Relancer</button><button data-pace-set="85">Attaquer</button></div>
+ <div class="tv-bag"><b>${icon("backpack")} Mon sac</b><span data-stock></span></div>
  ${lighting ? lampControls() : ""}
  <div class="tv-actions">
  <button data-race-act="drink">Boire une gorgée</button>
@@ -110,18 +112,21 @@ function vitals(q, r, clock, course) {
   const capacity = waterCapacity(r.me.plan);
   q("[data-drive]").hidden = !active;
   const diff = r.rows[0].m - s.m;
-  const metric = (label, value, f) =>
-    `<div>${label}<b>${value}</b><i style="--v:${Math.max(0, Math.min(f, 100))}%"></i></div>`;
   q("[data-vitals]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>
- <div class="tv-gauges">${metric("Énergie", s.energy + " %", s.energy)}${metric("Eau", s.water + " ml", capacity ? (100 * s.water) / capacity : 0)}${metric("Souffle", (s.reserve ?? 0) + " %", s.reserve ?? 0)}</div>
- <div class="tv-heart">${s.mixedMl ? s.mixedMl + " ml préparés · " : ""}${s.bpm ? "♥ " + s.bpm + " bpm · Z" + s.zone : "Départ"} · ${s.food} portion${s.food > 1 ? "s" : ""} · ${s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "En course"}</div>
+ ${runnerGauges(s)}
+ ${s.standing || s.aid ? `<div class="tv-conditions">${s.standing ? "À l’arrêt" : "Après le ravito"}</div>` : ""}
  ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${liveWeather(s.raceEvents, s.time)}
  ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions) ? " · Veste dans le sac" : ""}</div>` : ""}`;
   if (!active) return;
   const p = r.me.plan;
+  q("[data-stock]").textContent = [
+    s.water + " ml",
+    s.mixedMl ? s.mixedMl + " ml préparés" : "",
+    s.food + (s.food > 1 ? " portions" : " portion"),
+  ].filter(Boolean).join(" · ");
   q("[data-pace]").textContent = s.pace + " %";
   q(".tv-effort small").textContent = s.paceCap === 20 ? "Marche uniquement" : s.paceCap ? "Cible · limitée à " + s.paceCap + " %" : "Effort cible";
   for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
