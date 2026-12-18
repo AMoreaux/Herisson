@@ -41,12 +41,26 @@ Le jeu et le serveur de compétition exigent une identité Strava ou COROS
 liée au compte et vérifiée par Supabase.
 
 Ces boutons utilisent les [fournisseurs personnalisés de Supabase Auth](https://supabase.com/docs/guides/auth/custom-oauth-providers).
-La première connexion peut créer un compte si les inscriptions sont ouvertes.
-Pour utiliser les deux services avec le même compte, se connecter avec le
-premier et associer le second dans **Athlète → Mes services → Activer l’accès au jeu**.
+Les deux identités sportives doivent appartenir au même utilisateur Supabase
+pour partager la fiche et les dossards. Strava fournit uniquement un identifiant
+`sub`. Une adresse commune vérifiée n’est donc pas disponible pour les rapprocher.
 Activer [l’association manuelle des identités](https://supabase.com/docs/guides/auth/auth-identity-linking)
-dans Supabase pour ce parcours. Une association déjà utilisée par un autre
-joueur ne doit pas être transférée.
+dans Supabase Auth.
+
+- Depuis **Athlète → Mes services**, choisir **Associer à mon compte** sous le
+  second service. L’autorisation de lire les activités reste indépendante.
+- Après déconnexion sur le même navigateur, si seule une identité est liée,
+  le bouton du second service lance **Associer**. Le jeu redemande une
+  connexion avec le premier service et vérifie que le joueur est bien le même
+  avant de lancer l’association. **Utiliser un autre compte** permet de se
+  connecter séparément sur un appareil partagé.
+- Le navigateur garde les noms des services et une empreinte de l’identifiant
+  du dernier joueur. Ces indications ne donnent aucun accès au compte.
+  Les identités associées dans Supabase fonctionnent sur les autres appareils.
+- Sur un nouveau navigateur, choisir **Associer** pour confirmer le service
+  habituel et ajouter le second. **Continuer avec** peut créer un joueur
+  si le service est nouveau. Une annulation ou un conflit ne lance aucune
+  inscription de secours. Deux comptes déjà créés restent séparés.
 
 La connexion COROS autorise un import ponctuel dans la fiche Athlète.
 Après chaque connexion réussie via Strava ou COROS, le jeu préremplit

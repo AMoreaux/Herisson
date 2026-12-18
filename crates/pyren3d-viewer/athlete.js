@@ -92,6 +92,7 @@ const services = ["coros", "strava"];
 
 function servicesMarkup(member) {
   return `<h2>Mes services</h2>
+    ${member ? `<p class="runner-account-note" aria-live="polite"></p>` : ""}
     <div class="runner-services">${services.map(service => {
       const name = service === "coros" ? "COROS" : "Strava";
       return `<div>
@@ -99,7 +100,7 @@ function servicesMarkup(member) {
           <img alt="" src="assets/${service}.${service === "coros" ? "png" : "svg"}">
           <span>Importer</span>
         </button>
-        ${member ? `<button type="button" data-sport="custom:${service}" disabled>Activer l’accès au jeu</button>` : ""}
+        ${member ? `<button type="button" data-sport="custom:${service}" disabled>Associer à mon compte</button>` : ""}
       </div>`;
     }).join("")}</div><p role="status"></p>`;
 }

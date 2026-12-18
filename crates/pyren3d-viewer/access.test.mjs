@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accessMarkup, verifiedUser, linkPayload, requireAccount, takePrefill } from "./access.js";
-import { useClientForTests } from "./auth.js";
+import { accountId, mountSignIns, accessMarkup, verifiedUser, linkPayload, requireAccount, takePrefill } from "./access.js";
+import { backend, useClientForTests } from "./auth.js";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
 test("only sports sign-in is offered on the login page", () => {
@@ -129,4 +129,157 @@ test("every verified sports login arms prefill once for its own account without 
     assert.equal(location.hash, "#accueil");
     assert.equal(takePrefill("runner"), false);
   }
+});
+
+test("switching service links the second identity to the verified player in either order", async t => {
+  const providers = ["custom:coros", "custom:strava"];
+  const next = "#competition/" + "a".repeat(32);
+  const storage = () => {
+    const data = new Map();
+    return { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
+  };
+  const button = provider => ({ dataset: { sport: provider }, focus() {}, setAttribute() {} });
+  const logos = providers.map(button);
+  const pair = button(), single = button(), back = button(), change = button(), note = {};
+  const elements = {
+    ".entry-sports": { querySelectorAll: () => logos },
+    ".entry-choice": { querySelector: sel => ({ ".hm-primary": pair, "[data-single]": single, "[data-back]": back, "[data-switch]": change })[sel] },
+    "[role=status]": {}, ".runner-account-note": note,
+  };
+  const root = {
+    replaceChildren() {}, classList: { remove() {} },
+    querySelector: sel => elements[sel], querySelectorAll: () => logos,
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ type: "opaqueredirect" });
+  globalThis.document = { getElementById: () => root, body: { classList: { add() {} }, dataset: {} } };
+  globalThis.window = new EventTarget();
+  globalThis.sessionStorage = storage();
+  const go = path => {
+    globalThis.window = new EventTarget();
+    globalThis.location = Object.assign(new URL(path, "https://game.example"), { assign() {}, reload() {} });
+  };
+  globalThis.history = { replaceState: (_, __, path) => go(path) };
+  t.after(() => {
+    useClientForTests(null);
+    globalThis.fetch = originalFetch;
+    for (const key of ["document", "window", "location", "history", "sessionStorage", "localStorage"]) delete globalThis[key];
+  });
+  const players = (uid, methods) => ({ id: uid, identities: methods.map(provider => ({ provider, user_id: uid, id: "42" })) });
+  let user, exchanges = 0;
+  const session = () => user ? { user, access_token: "game" } : null;
+  const calls = [];
+  useClientForTests({ auth: {
+    signOut: async () => { user = null; return {}; },
+    getSession: async () => ({ data: { session: session() } }),
+    getUser: async () => ({ data: { user } }),
+    onAuthStateChange() {},
+    exchangeCodeForSession: async () => { exchanges++; return { data: { session: session() } }; },
+    signInWithOAuth: async ({ provider }) => {
+      calls.push(["login", provider]);
+      return { data: { url: SUPABASE_URL + "/auth/v1/authorize?provider=" + provider } };
+    },
+    linkIdentity: async ({ provider }) => {
+      calls.push(["link", provider, user.id]);
+      return { data: { url: provider === "custom:coros" ? "https://mcpeu.coros.com/oauth2/authorize"
+        : SUPABASE_URL + "/functions/v1/sport-login/authorize" } };
+    },
+  } });
+  for (const first of providers) {
+    const second = providers.find(p => p !== first);
+    globalThis.localStorage = storage();
+    user = players("original", [first]);
+    // A real logout locks the old page, so load it in its own module.
+    const before = await import("./access.js?before-logout=" + first);
+    go("/");
+    assert.equal(await before.requireAccount(), true);
+    assert.equal(JSON.parse(await backend.signOut()).ok, true);
+    assert.equal(before.accountId(), undefined);
+    assert.equal(user, null);
+    go("/" + next);
+    assert.equal(await requireAccount(), false);
+    const add = logos.find(b => b.dataset.sport === second);
+    assert.equal(add.dataset.action, "Associer");
+    await add.onclick();
+    assert.deepEqual(calls, [["login", first]]);
+    user = players("original", [first]);
+    go("/?code=first");
+    assert.equal(await requireAccount(), false);
+    assert.deepEqual(calls.splice(0), [["login", first], ["link", second, "original"]]);
+    user = players("original", providers);
+    go("/?code=second");
+    assert.equal(await requireAccount(), true);
+    assert.equal(accountId(), "original");
+    assert.equal(location.hash, next);
+    assert.equal(takePrefill("original"), true);
+    assert.equal(sessionStorage.getItem("pyrenees3d.sport"), undefined);
+    const hint = localStorage.getItem("pyrenees3d.signIns");
+    assert.doesNotMatch(hint, /original|game|access_token/);
+    assert.deepEqual(JSON.parse(hint).methods.sort(), [...providers].sort());
+    user = null;
+    go("/");
+    await requireAccount();
+    await logos.find(b => b.dataset.sport === second).onclick();
+    assert.deepEqual(calls.splice(0), [["login", second]]);
+  }
+
+  // A different player at the original provider must never receive the link.
+  user = players("original", [providers[1]]);
+  go("/");
+  await requireAccount();
+  user = null;
+  go("/");
+  await requireAccount();
+  await logos[0].onclick();
+  user = players("someone-else", [providers[1]]);
+  go("/?code=different");
+  assert.equal(await requireAccount(), true);
+  assert.deepEqual(calls.splice(0), [["login", providers[1]]]);
+  mountSignIns(root, () => false);
+  assert.match(note.textContent, /autre compte/);
+  assert.equal(takePrefill("someone-else"), false);
+  user = null;
+  go("/");
+  await requireAccount();
+  change.onclick();
+  await logos[0].onclick();
+  assert.deepEqual(calls.splice(0), [["login", providers[0]]]);
+
+  // A new browser must offer both paths. If both methods already belong to
+  // this account, signing in with the first one needs no second redirect.
+  globalThis.localStorage = storage();
+  go("/");
+  await requireAccount();
+  await logos[1].onclick();
+  assert.deepEqual(calls, []);
+  back.onclick();
+  assert.equal(elements[".entry-sports"].hidden, false);
+  await logos[1].onclick();
+  await pair.onclick();
+  user = players("original", providers);
+  go("/?code=known");
+  assert.equal(await requireAccount(), true);
+  assert.deepEqual(calls.splice(0), [["login", providers[0]]]);
+  assert.equal(takePrefill("original"), true);
+
+  const intent = { uid: "original", provider: providers[1], link: true, fromLogin: true, next: "#athlete" };
+  const pending = () => sessionStorage.setItem("pyrenees3d.sport", JSON.stringify(intent));
+  const count = exchanges;
+  for (const error of ["access_denied", "identity_already_exists"]) {
+    pending();
+    user = players("original", [providers[0]]);
+    go("/?error=denied&error_code=" + error);
+    assert.equal(await requireAccount(), true);
+    mountSignIns(root, () => false);
+    assert.match(note.textContent, error === "access_denied" ? /non effectuée/ : /autre joueur/);
+    assert.equal(accountId(), "original");
+    assert.equal(takePrefill("original"), false);
+  }
+  pending();
+  user = players("different", providers);
+  go("/?code=stale");
+  await requireAccount();
+  assert.equal(exchanges, count);
+  assert.equal(takePrefill("different"), false);
+  assert.deepEqual(calls, []);
 });
