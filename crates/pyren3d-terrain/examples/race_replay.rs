@@ -472,31 +472,46 @@ struct Input {
     kits: BTreeMap<String, Kit>,
 }
 
+fn replay_day(input: &Input, key: &str, day: &Day) -> Vec<serde_json::Value> {
+    let c = &input.courses[&key[..2]];
+    [65, 55, 48]
+        .into_iter()
+        .enumerate()
+        .map(|(i, vo2)| {
+            let pauses = input.stops.get(key).map_or(&[][..], |s| s[i].as_slice());
+            replay(
+                c,
+                day,
+                vo2,
+                pauses,
+                input.kits.get(key),
+                input.plans.get(key),
+                // Summer Pacific time at Western States, Mountain at Hardrock.
+                day.local_hour.unwrap_or(
+                    day.start as f64 / 3600. - if key.starts_with("hr") { 6. } else { 7. },
+                ),
+            )
+        })
+        .collect()
+}
+
 fn main() {
     let input: Input = serde_json::from_reader(std::io::stdin()).unwrap();
-    let mut results = BTreeMap::new();
-    for (key, day) in input.days {
-        let c = &input.courses[&key[..2]];
-        let runs: Vec<_> = [65, 55, 48]
-            .into_iter()
-            .enumerate()
-            .map(|(i, vo2)| {
-                let pauses = input.stops.get(&key).map_or(&[][..], |s| s[i].as_slice());
-                replay(
-                    c,
-                    &day,
-                    vo2,
-                    pauses,
-                    input.kits.get(&key),
-                    input.plans.get(&key),
-                    // Summer Pacific time at Western States, Mountain at Hardrock.
-                    day.local_hour.unwrap_or(
-                        day.start as f64 / 3600. - if key.starts_with("hr") { 6. } else { 7. },
-                    ),
-                )
-            })
-            .collect();
-        results.insert(key, runs);
-    }
-    println!("{}", json!(results));
+    let workers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(input.days.len());
+    // Race lengths vary. Take the next day only when a worker finishes its current one.
+    let days = std::sync::Mutex::new(input.days.iter());
+    let results = std::sync::Mutex::new(BTreeMap::new());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let next = days.lock().unwrap().next();
+                let Some((key, day)) = next else { break };
+                let runs = replay_day(&input, key, day);
+                results.lock().unwrap().insert(key, runs);
+            });
+        }
+    });
+    println!("{}", json!(results.into_inner().unwrap()));
 }
