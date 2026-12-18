@@ -135,6 +135,9 @@ impl App {
             length += len;
             profile.push([length, climb, seconds]);
         }
+        if self.mobile.is_some() {
+            self.touch_map(&serde_json::json!({"reset":true}));
+        }
         self.nav.profile = profile;
         self.nav.name = name;
         self.nav.paused = false;

@@ -304,6 +304,9 @@ export function createLive(opts, r) {
   let other, previousIncident;
   const pane = (key) => {
     root.dataset.screen = key;
+    if (mobile && !phone && opts.loadViewer) {
+      document.getElementById("viewport").toggleAttribute("data-sheet", key !== "map" && window.innerWidth <= 970);
+    }
     root
       .querySelectorAll("[data-pane]")
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === key)));

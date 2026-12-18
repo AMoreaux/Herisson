@@ -665,6 +665,7 @@ function init() {
     toggle.textContent = "Actions";
     toggle.onclick = () => {
       const open = root.toggleAttribute("data-expanded");
+      by("viewport").toggleAttribute("data-sheet", open);
       toggle.setAttribute("aria-expanded", String(open));
       toggle.textContent = open ? "Réduire" : "Actions";
       panel();
@@ -1422,7 +1423,10 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
-      if (next && body.hasAttribute("data-mobile") && next.camera !== "map") control("camera", "map");
+      if (next && body.hasAttribute("data-mobile")) {
+        by("viewport").toggleAttribute("data-sheet", root.hasAttribute("data-expanded") && !next.discovery);
+        if (next.camera !== "map") control("camera", "map");
+      }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
       body.classList.toggle("rh-live", !!next);
     }

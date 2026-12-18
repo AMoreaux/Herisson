@@ -124,8 +124,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   let race,
     arrivedAt = 0,
     follow,
-    camera =
-      overview ? "overview" : mobile || small.matches || matchMedia("(prefers-reduced-motion: reduce)").matches ? "map" : "auto";
+    camera = overview ? "overview" :
+      mobile || small.matches || matchMedia("(prefers-reduced-motion: reduce)").matches ? "map" : "auto";
   let raf,
     loading = false,
     failed = false,

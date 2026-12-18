@@ -79,10 +79,17 @@ impl App {
                 .max(target.y + (self.ground_at(p.x, p.z) + 0.4 - target.y) / t);
         }
         let run = (eye.x - target.x).hypot(eye.z - target.z);
+        // Keep the focus above the expanded bottom sheet, without moving
+        // the eye or changing the terrain point used for picking.
+        let shift = if self.canvas.has_attribute("data-sheet") {
+            11.
+        } else {
+            0.
+        };
         Camera {
             position: eye,
             heading_deg: view.heading,
-            pitch_deg: (target.y - eye.y).atan2(run).to_degrees(),
+            pitch_deg: ((target.y - eye.y).atan2(run).to_degrees() - shift).max(-88.),
             fov_y_deg: MOBILE_FOV,
         }
     }
