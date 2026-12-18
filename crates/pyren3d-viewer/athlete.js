@@ -47,13 +47,13 @@ function writeDraft(input, value) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-function identity(root, avatar, raceId) {
+function identity(root, avatar, raceId, conflict) {
   const box = root.querySelector("#runner-identity");
   box.innerHTML = identityMarkup(avatar.appearance.sex, avatar.badge);
   const alias = box.querySelector("#runner-name");
   const fallback = defaultBibName(accountId());
   alias.value = avatar.alias || fallback;
-  if (fallback) alias.placeholder = fallback;
+  if (fallback) alias.placeholder = "Pseudo automatique";
   const hint = box.querySelector("#runner-name-hint");
   const back = box.querySelector(".runner-return");
   if (raceId) back.href = "#competition/" + raceId;
@@ -64,7 +64,7 @@ function identity(root, avatar, raceId) {
   }
   function validateName() {
     const name = draftName();
-    const issue = name ? raceNameIssue(name) : "";
+    const issue = (name === avatar.alias && conflict) || (name ? raceNameIssue(name) : "");
     alias.setAttribute("aria-invalid", String(!!issue));
     hint.textContent = issue || bibWarning(accountId()) ||
       (!name && fallback
@@ -220,7 +220,7 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
       if (bounds.bottom < 0 || bounds.top >= root.clientHeight) notify(status.textContent);
     }
     pendingSave = saving && !info.confirm_revoke;
-    identity(root, avatar, raceId);
+    identity(root, avatar, raceId, info.sheet.bib_taken && info.message);
     const heart = host.querySelector("#runner-heart");
     heart.innerHTML = zonesMarkup();
     const updateZones = mountZones(heart, zones, value => writeDraft(heart.querySelector("#pf-zones"), value));
@@ -286,7 +286,10 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
       initialized = true;
       loadServices(member, info.scope);
     }
-    if (info.errors.length) host.querySelector("[aria-invalid=true]")?.scrollIntoView({ block: "nearest" });
+    if (info.sheet.bib_taken) {
+      host.querySelector(".pf-msg")?.remove();
+      host.querySelector("#runner-name").focus();
+    } else if (info.errors.length) host.querySelector("[aria-invalid=true]")?.scrollIntoView({ block: "nearest" });
     else if (info.sheet.import_notice) {
       host.querySelector(".pf-msg")?.remove();
       const notice = links.querySelector("[role=status]");

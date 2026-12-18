@@ -237,6 +237,7 @@ fn inline() -> bool {
     element("profil-dialog").is_some_and(|host| host.has_attribute("data-inline"))
 }
 
+const BIB_TAKEN: &str = "Ce pseudo est déjà pris. Choisis-en un autre.";
 const COROS_ONCE: &str = "coros_once";
 const DRAFT_READY: &str = "Brouillon mis à jour. Vérifie tes valeurs avant d’enregistrer.";
 const DRAFT_INCOMPLETE: &str =
@@ -973,6 +974,14 @@ fn save_profile(automatic: bool) {
             st(|s| s.saving = false);
             match result {
                 Ok(serde_json::Value::Bool(true)) => {
+                    let mut avatar = avatar;
+                    if avatar.alias.is_empty() {
+                        if let Some(bib) = js_bib().ok().and_then(|json| Avatar::from_local(&json))
+                        {
+                            avatar.alias = bib.alias;
+                            st(|s| s.editing_avatar.alias.clone_from(&avatar.alias));
+                        }
+                    }
                     // A later health validation error must not roll back a confirmed bib.
                     st(|s| {
                         s.avatar.alias.clone_from(&avatar.alias);
@@ -981,7 +990,10 @@ fn save_profile(automatic: bool) {
                     save_fields(avatar, automatic);
                 }
                 failure => {
-                    let message = if matches!(failure, Ok(serde_json::Value::Bool(false))) {
+                    let message = if matches!(&failure, Err(e) if e.code.as_deref() == Some("bib_taken"))
+                    {
+                        BIB_TAKEN
+                    } else if matches!(failure, Ok(serde_json::Value::Bool(false))) {
                         "Ton pseudo ou ton avatar a changé sur un autre appareil. Recharge la fiche avant de modifier ton compte."
                     } else {
                         "Pseudo et avatar non enregistrés. Vérifie ta connexion et réessaie."
@@ -1656,7 +1668,14 @@ pub fn wire(document: &web_sys::Document) {
             }
             if input.id() == "pf-avatar" {
                 if let Some(avatar) = Avatar::from_local(&input.value()) {
-                    st(|s| s.editing_avatar = avatar);
+                    st(|s| {
+                        if s.editing_avatar.alias != avatar.alias
+                            && s.message.as_deref() == Some(BIB_TAKEN)
+                        {
+                            s.message = None;
+                        }
+                        s.editing_avatar = avatar;
+                    });
                 }
                 return;
             }
@@ -1787,6 +1806,7 @@ fn info_json() -> String {
             "version": s.version,
             "sheet": (sheet && s.open).then(|| serde_json::json!({
                 "avatar": s.editing_avatar,
+                "bib_taken": s.message.as_deref() == Some(BIB_TAKEN),
                 "sources": field_sources(s),
                 "import_notice": matches!(s.message.as_deref(), Some(DRAFT_READY | DRAFT_INCOMPLETE)),
                 "dirty": profile_changed(s) || s.avatar != s.editing_avatar,

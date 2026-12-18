@@ -600,7 +600,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   function updateIdentity() {
     const form = q("form[data-op=join]");
     if (!form) return;
-    const identity = raceBib(uid, r.rows) ?? { name: "", badge: "sommet" };
+    const identity = raceBib(uid) ?? { name: "", badge: "sommet" };
     const { name, badge } = identity;
     const issue = raceNameIssue(name, r.rows);
     const note = form.querySelector("[data-name-issue]");

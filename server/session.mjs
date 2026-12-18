@@ -11,12 +11,13 @@ export class LoginRequired extends Error {
 // never the bearer credential. A refresh produces a new cache key.
 export function verifier(request = fetch, clock = Date.now) {
   const verified = new Map();
-  return async (header) => {
+  return async (header, registering = false) => {
     const match = /^Bearer ([\w-]+\.([\w-]+)\.[\w-]+)$/.exec(header || "");
     if (!match) throw new LoginRequired();
     const hash = createHash("sha256").update(match[1]).digest("hex");
     const cached = verified.get(hash);
-    if (cached?.until > clock()) return cached.uid;
+    // Registration must see a rename immediately, even with an older token.
+    if (!registering && cached?.until > clock()) return { uid: cached.uid };
     const response = await request(SUPABASE_URL + "/auth/v1/user", {
       headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: header },
       signal: AbortSignal.timeout(6000),
@@ -37,7 +38,7 @@ export function verifier(request = fetch, clock = Date.now) {
     if (!Number.isFinite(expires) || expires <= now) throw new LoginRequired();
     if (verified.size >= 512) verified.delete(verified.keys().next().value);
     verified.set(hash, { uid: user.id, until: Math.min(now + 15000, expires) });
-    return user.id;
+    return { uid: user.id, name: user.user_metadata?.pyrenees3d_bib?.name };
   };
 }
 

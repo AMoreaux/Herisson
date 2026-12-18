@@ -57,6 +57,34 @@ grant usage on schema realtime,auth to anon,authenticated;
 grant select,insert on realtime.messages to anon,authenticated;
 create function realtime.send(jsonb,text,text,boolean) returns void language sql as $$insert into realtime.messages values($1,$2,$3,$4)$$;
 `);
+  const uid = (i) => "12345678-2222-4444-8444-00000000000" + i;
+  const name = (id) => sql(`select raw_user_meta_data #>> '{pyrenees3d_bib,name}' from auth.users where id='${id}'`);
+  const rename = (id, value) => sql(`update auth.users set raw_user_meta_data =
+    jsonb_set(raw_user_meta_data,'{pyrenees3d_bib,name}',to_jsonb('${value}'::text)) where id='${id}'`);
+  sql(`
+    create table auth.users(id uuid primary key, raw_user_meta_data jsonb, deleted_at timestamptz);
+    insert into auth.users values ('${uid(1)}','{"pyrenees3d_bib":{"name":"Ana"}}'), ('${uid(2)}',null);
+  `);
+  sql(migration("20261218150000_unique_bib_names"));
+  assert.equal(name(uid(1)), "Ana");
+  assert.ok(name(uid(2)));
+  assert.throws(() => rename(uid(2), " ANA "), /duplicate key/);
+  rename(uid(2), "Maël Trail");
+  assert.throws(() => rename(uid(1), "mae\u0308l  trail"), /duplicate key/);
+  assert.equal(name(uid(1)), "Ana");
+  assert.equal(sql(`set role authenticated; set fake.uid='${uid(1)}';
+    select public.bib_name_taken('ANA'), public.bib_name_taken('MAËL TRAIL')`), "f|t");
+  assert.throws(() => sql("set role anon; select public.bib_name_taken('Ana')"), /permission denied/);
+  assert.throws(() => sql("set role authenticated; select * from bib_private.names"), /permission denied/);
+  rename(uid(2), "Tao");
+  const auto = sql(`select bib_private.default_name('${uid(3)}',0)`);
+  sql(`insert into auth.users values ('${uid(4)}','{"pyrenees3d_bib":{"name":"${auto}"}}'), ('${uid(3)}',null)`);
+  assert.notEqual(name(uid(3)), auto);
+  sql(`delete from auth.users where id='${uid(4)}'`);
+  rename(uid(3), "");
+  assert.equal(name(uid(3)), auto);
+  sql(`update auth.users set deleted_at=now() where id='${uid(3)}'`);
+  assert.equal(sql("select count(*) from bib_private.names"), "2");
   sql(migration("20261216150000_aneto").replace(/^create extension.+$/gm, ""));
   sql(migration("20261216180000_aneto_realtime"));
   sql(migration("20261216181000_aneto_scheduler_history"));
@@ -97,12 +125,11 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
   const service = production({ secret, vapid: { privateKey: "unused", publicKey: "unused" } }, rpc, {
     clock: () => now,
     send: async (_, data) => notifications.push(JSON.parse(data)),
-    identify: async (a) => a,
+    identify: async (id, registering) => ({ uid: id, name: registering && name(id) }),
   });
   const http = createServer(service.handle).listen(0, "127.0.0.1");
   await once(http, "listening");
   const url = "http://127.0.0.1:" + http.address().port + "/api/aneto";
-  const uid = (i) => "12345678-2222-4444-8444-00000000000" + i;
   const call = async (i, p) => {
     const r = await fetch(url, {
       method: "POST",

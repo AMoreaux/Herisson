@@ -31,6 +31,7 @@ test("an invitation opens the lightweight race on desktop and phone", () => {
 test("competition aliases follow the same rules as bib registration", () => {
   for (const bad of ["", "A".repeat(25), "<tag>", "Ana!"]) assert.ok(raceNameIssue(bad));
   assert.equal(raceNameIssue("Maël-42"), "");
+  assert.match(raceNameIssue("Mae\u0308l  Trail", [{ name: "MAËL Trail" }]), /déjà pris/);
   assert.match(raceNameIssue("MAËL-42", [{ name: "Maël-42" }]), /déjà pris/);
 });
 

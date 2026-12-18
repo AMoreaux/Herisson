@@ -57,7 +57,7 @@ test("separate instances share tickets and reject stale decisions and anonymous 
   const services = [0, 1].map(() =>
     production(config, rpc, {
       clock: () => now,
-      identify: async (auth) => auth,
+      identify: async (auth) => ({ uid: auth, name: auth === "one" ? "Runner" : "Someone" }),
       sport: async (_, init) =>
         Response.json({
           link: "test",
@@ -187,7 +187,7 @@ test("only the signed simulation callback may claim a batch and publish one fram
       }
       throw Error(op);
     },
-    { clock: () => 26000, identify: async () => "Ana" },
+    { clock: () => 26000, identify: async () => ({ uid: "Ana" }) },
   );
   const server = createServer(service.handle).listen(0, "127.0.0.1");
   t.after(() => {

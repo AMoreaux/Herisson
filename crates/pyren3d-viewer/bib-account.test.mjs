@@ -11,7 +11,8 @@ function fixture(bib) {
     getSession: async () => ({ data: { session: { user } } }),
     updateUser: async ({ data }) => {
       writes.push(data);
-      Object.assign(user.user_metadata, data);
+      const bib = data.pyrenees3d_bib;
+      user.user_metadata.pyrenees3d_bib = { ...bib, name: bib.name || defaultBibName(user.id) };
       return { data: { user } };
     },
   };
@@ -39,7 +40,7 @@ test("clearing a name on the account beats an old browser copy, including at the
   await openBibAccount(auth, user, legacy);
   assert.equal(await saveBib(auth, user.id, "", "sommet"), true);
   await openBibAccount(auth, user, legacy);
-  assert.deepEqual(currentBib(user.id), { name: "", badge: "sommet" });
+  assert.deepEqual(currentBib(user.id), { name: defaultBibName(user.id), badge: "sommet" });
   assert.equal(writes.length, 1);
 });
 
@@ -93,37 +94,42 @@ test("wrong sessions and unconfirmed writes cannot replace a saved bib", async (
   assert.equal(writes.length, 0);
 });
 
-test("a new athlete can enter immediately with a stable name and no account write", async () => {
+test("only confirmed pseudos can enter a race, including automatic names", async () => {
   const { auth, user, writes } = fixture();
   await openBibAccount(auth, user, { getItem: () => null });
-  const bib = raceBib(user.id);
-  assert.deepEqual(bib, { name: "Ours 4392", badge: "sommet" });
-  assert.equal(raceNameIssue(bib.name), "");
-  assert.equal(bib.name, defaultBibName(user.id));
-  assert.notEqual(bib.name, defaultBibName("another"));
+  assert.equal(raceBib(user.id), null);
+  await openBibAccount({ ...auth, updateUser: async () => ({ error: {} }) }, user, legacy);
+  assert.equal(raceBib(user.id), null);
+  const automatic = { name: "Ours 4393", badge: "sommet" };
+  assert.equal(defaultBibName(user.id), "Ours 4392");
+  user.user_metadata.pyrenees3d_bib = automatic;
+  await openBibAccount(auth, user, legacy);
+  assert.deepEqual(raceBib(user.id), automatic);
+  assert.equal(raceNameIssue(automatic.name, [automatic]), "Ce pseudo est déjà pris.");
   assert.equal(raceBib("another"), null);
   assert.equal(raceBib(null), null);
-  await openBibAccount(auth, { ...user, email: "private@example.org" }, { getItem: () => { throw Error(); } });
-  assert.deepEqual(raceBib(user.id), bib);
   assert.equal(writes.length, 0);
 });
 
-test("only automatic names adapt to occupied bibs, without changing the athlete's profile", async () => {
-  const { auth, user, writes } = fixture({ name: "", badge: "isard" });
-  await openBibAccount(auth, user, legacy);
-  const runners = [];
-  for (let i = 0; i < 10; i++) {
-    const bib = raceBib(user.id, runners);
-    assert.equal(raceNameIssue(bib.name, runners), "");
-    assert.equal(bib.badge, "isard");
-    runners.push({ name: bib.name.toUpperCase() });
-  }
-  assert.equal(raceBib(user.id).name, defaultBibName(user.id));
-  assert.equal(writes.length, 0);
-  await saveBib(auth, user.id, second.name, second.badge);
-  assert.deepEqual(raceBib(user.id, [second]), second);
-  await saveBib(auth, user.id, "", "ours");
-  await refreshBib(auth, user.id);
-  assert.deepEqual(raceBib(user.id), { name: defaultBibName(user.id), badge: "ours" });
-  assert.equal(currentBib(user.id).name, "");
+test("clearing a pseudo reads back the reserved fallback even if Auth echoes the input", async () => {
+  const { auth, user } = fixture(first);
+  await openBibAccount(auth, user);
+  auth.updateUser = async ({ data }) => {
+    user.user_metadata.pyrenees3d_bib = { name: "Ours 4393", badge: "ours" };
+    return { data: { user: { id: user.id, user_metadata: data } } };
+  };
+  assert.equal(await saveBib(auth, user.id, "", "ours"), true);
+  assert.deepEqual(raceBib(user.id), { name: "Ours 4393", badge: "ours" });
+});
+
+test("diagnose duplicate names without replacing the saved bib or masking network failures", async () => {
+  const { auth, user } = fixture(first);
+  await openBibAccount(auth, user);
+  auth.updateUser = async () => ({ error: { status: 500 } });
+  const save = check => saveBib(auth, user.id, "Sam", "ours", check);
+  assert.equal(await save(async candidate => ({ data: candidate === "Sam" })), "taken");
+  assert.deepEqual(raceBib(user.id), first);
+  await assert.rejects(save(async () => ({ data: false })));
+  await assert.rejects(save(async () => ({ error: {} })));
+  assert.deepEqual(raceBib(user.id), first);
 });
