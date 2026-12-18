@@ -36,7 +36,7 @@ export function decisionTarget(key) {
   if (key === "rain") return "[data-race-act=jacket]";
   if (key === "tired")
     return "[data-race-act=eat]:enabled:not([hidden]), [data-race-act=bar]:enabled:not([hidden]), [data-race-act=puree]:enabled:not([hidden])";
-  if (["summit", "last"].includes(key) || /^pass\d+$/.test(key)) return "[data-pace-set]";
+  if (["summit", "last"].includes(key) || /^pass\d+$/.test(key)) return "[data-pace-slider]";
   if (key === "soon") return ".an-edit summary";
   if (key === "test") return ".an-alert summary";
 }
@@ -58,7 +58,6 @@ export function wireAlerts(root, r, notify, signal, phone) {
     const target = root.querySelector(selector);
     if (!target || target.disabled || target.closest("[hidden]")) return;
     if (key === "test") panel.open = true;
-    if (key === "aid") target.closest("details").open = true;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "center" });
     target.classList.add("an-decision");

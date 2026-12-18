@@ -13,7 +13,7 @@ test("three levels, an independent test, and Home Screen guidance only on iOS br
   assert.equal(needsInstallation({ userAgent: "Android" }, false), false);
   assert.equal(decisionTarget("aid"), "[data-race-act=refill]:not([hidden]), [data-race-act=cup]");
   assert.equal(decisionTarget("rain"), "[data-race-act=jacket]");
-  assert.equal(decisionTarget("pass42"), "[data-pace-set]");
+  for (const key of ["summit", "last", "pass42"]) assert.equal(decisionTarget(key), "[data-pace-slider]");
   assert.equal(decisionTarget("https://example.com"), undefined);
 });
 

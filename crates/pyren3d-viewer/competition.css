@@ -1235,11 +1235,6 @@
 .tl-pages {
   display: none;
 }
-[data-live-station] summary {
-  font-weight: 700;
-  padding: 14px 0;
-  cursor: pointer;
-}
 .tl-plot {
   position: relative;
 }

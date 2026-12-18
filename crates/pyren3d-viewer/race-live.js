@@ -56,17 +56,21 @@ function controls(lighting) {
  <div data-conditions></div>
  </section>
  <div data-drive>
- <div class="tv-effort"><button data-adjust="-5" aria-label="Réduire l’effort">−</button>
- <div><small>Effort cible</small><strong data-pace></strong></div><button data-adjust="5" aria-label="Augmenter l’effort">+</button></div>
- <div class="tv-presets"><button data-pace-set="50">Économiser</button><button data-pace-set="68">Relancer</button><button data-pace-set="85">Attaquer</button></div>
+ <div class="tv-effort">
+ <div><label for="tv-pace">Effort cible</label><small data-pace-cap></small><output for="tv-pace" data-pace></output></div>
+ <div class="tv-slider"><span>30 %</span>
+ <input id="tv-pace" data-pace-slider type="range" min="30" max="95" step="1">
+ <span>95 %</span></div></div>
  <div class="tv-bag"><b>${icon("backpack")} Mon sac</b><span data-stock></span></div>
  ${lighting ? lampControls() : ""}
  <div class="tv-actions">
  <button data-race-act="drink">Boire une gorgée</button>
  ${[...Object.keys(foods), ...Object.keys(equipment)].filter((k) => !lighting || k !== "lamp").map((k) => `<button data-race-act="${k}" hidden></button>`).join("")}</div>
  <p data-shortage aria-live="polite" hidden></p>
- <details data-live-station><summary>Ravito</summary><div class="tv-actions">
- ${["refill", "cup", "banana", "rest"].map((k) => `<button data-race-act="${k}"></button>`).join("")}</div></details>
+ <section data-live-station aria-label="Ravitaillement">
+ <div class="tv-bag"><b>${icon("flag-3")} Ravito</b><span data-station-distance></span></div>
+ <div class="tv-actions">
+ ${Object.entries(stopLabels).map(([key, label]) => `<button data-race-act="${key}" aria-pressed="false">${label}</button>`).join("")}</div></section>
  <p data-plan></p></div>`;
 }
 const stopLabels = { refill: "Plein d’eau", cup: "Boire sur place", banana: "Banane", rest: "Pause 2 min" };
@@ -108,6 +112,71 @@ export function nextInstruction(plan, s, course) {
     (s.missed ? " · " + s.missed + (s.missed === 1 ? " action manquée" : " actions manquées") : "")
   );
 }
+// A live frame can arrive while a runner is dragging the thumb. Keep the
+// preview local until release, then restore the confirmed pace even on error.
+export function bindPace(q, current, request, signal) {
+  const slider = q("[data-pace-slider]");
+  if (!slider) return;
+  const output = q("[data-pace]");
+  let editing = false, keyboard = false, sending = false;
+  function paint() {
+    const label = slider.value + " %";
+    output.textContent = label;
+    slider.setAttribute("aria-valuetext", label);
+    slider.style.setProperty("--fill", 100 * (slider.valueAsNumber - slider.min) / (slider.max - slider.min) + "%");
+  }
+  function sync() {
+    if (editing || sending) return;
+    slider.value = current().state.pace;
+    paint();
+  }
+  function cancel() {
+    keyboard = editing = false;
+    sync();
+  }
+  async function commit() {
+    const { state, revision } = current();
+    const value = slider.valueAsNumber;
+    keyboard = editing = false;
+    if (sending || state.status !== "running" || value === state.pace) return sync();
+    sending = true;
+    slider.setAttribute("aria-busy", "true");
+    try {
+      await request("act", { action: "pace", revision, value });
+    } finally {
+      sending = false;
+      slider.removeAttribute("aria-busy");
+      sync();
+    }
+  }
+  slider.addEventListener("input", () => {
+    editing = slider.valueAsNumber !== current().state.pace;
+    paint();
+  }, { signal });
+  slider.addEventListener("keydown", (e) => {
+    if (/^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key)) keyboard = true;
+  }, { signal });
+  slider.addEventListener("change", () => {
+    if (!keyboard) commit();
+  }, { signal });
+  function finishKey() {
+    if (keyboard && editing) commit();
+    else keyboard = false;
+  }
+  slider.addEventListener("keyup", finishKey, { signal });
+  slider.addEventListener("blur", finishKey, { signal });
+  // WebKit can cancel the pointer when the native range takes over a touch.
+  slider.addEventListener("pointercancel", (e) => {
+    if (e.pointerType !== "touch") cancel();
+  }, { signal });
+  // A tap on the track can end without a native change event on iOS.
+  slider.addEventListener("touchend", () => {
+    if (editing) commit();
+  }, { signal });
+  slider.addEventListener("touchcancel", cancel, { signal });
+  return sync;
+}
+
 function vitals(q, r, clock, course) {
   const mine = r.rows.find((x) => x.me),
     s = r.me?.state;
@@ -132,12 +201,7 @@ function vitals(q, r, clock, course) {
     s.mixedMl ? s.mixedMl + " ml préparés" : "",
     s.food + (s.food > 1 ? " portions" : " portion"),
   ].filter(Boolean).join(" · ");
-  q("[data-pace]").textContent = s.pace + " %";
-  q(".tv-effort small").textContent = s.paceCap === 20 ? "Marche uniquement" : s.paceCap ? "Cible · limitée à " + s.paceCap + " %" : "Effort cible";
-  for (const b of q("[data-drive]").querySelectorAll("[data-pace-set]"))
-    b.setAttribute("aria-pressed", String(+b.dataset.paceSet === s.pace));
-  q('[data-adjust="-5"]').disabled = s.pace <= 30;
-  q('[data-adjust="5"]').disabled = s.pace >= 95;
+  q("[data-pace-cap]").textContent = s.paceCap === 20 ? "Marche uniquement" : s.paceCap ? "Limité à " + s.paceCap + " %" : "";
   q("[data-race-act=drink]").hidden = !capacity;
   q("[data-race-act=drink]").disabled = s.water <= 0;
   const pending = p.timeline?.events.slice(s.nextEvent) ?? [];
@@ -177,27 +241,27 @@ function vitals(q, r, clock, course) {
         ? "Ranger les bâtons"
         : "Sortir les bâtons";
   q("[data-live-station]").hidden = !!s.aid;
-  q("[data-live-station] summary").textContent = "Ravito · " + stationChoice(s);
-  for (const [key, label] of Object.entries(stopLabels)) {
+  q("[data-station-distance]").textContent = "Dans " + fmt(Math.max(0, course.aid - s.m));
+  for (const key of Object.keys(stopLabels)) {
     const b = q("[data-race-act=" + key + "]");
     b.hidden = (key === "banana" && !course.banana) || (key === "refill" && !capacity);
     b.disabled = !!s.aid;
     b.setAttribute("aria-pressed", String(!!s[key]));
-    b.textContent = (s[key] ? "✓ " : "") + label;
     b.dataset.value = Number(!s[key]);
   }
   if (p.timeline) {
     q("[data-plan]").textContent = nextInstruction(p, s, course);
     return;
   }
-  q("[data-plan]").textContent =
-    !s.aid && (s.summit || course.aid < course.summit)
-      ? "Ravito dans " + fmt(course.aid - s.m) + " · " + stationChoice(s)
-      : !s.summit
-        ? "Au point haut, effort à " + p.descent + " %."
-        : p.finish && s.m < course.m - 1000
-          ? "Dernier kilomètre à " + p.finish + " %."
-          : "Arrivée dans " + fmt(course.m - s.m) + ".";
+  if (!s.aid && (s.summit || course.aid < course.summit)) {
+    q("[data-plan]").textContent = Object.keys(stopLabels).some((key) => s[key]) ? "" : "Ravito sans arrêt";
+    return;
+  }
+  q("[data-plan]").textContent = !s.summit
+    ? "Au point haut, effort à " + p.descent + " %."
+    : p.finish && s.m < course.m - 1000
+      ? "Dernier kilomètre à " + p.finish + " %."
+      : "Arrivée dans " + fmt(course.m - s.m) + ".";
 }
 export function sectorLeaders(rows) {
   return [
@@ -355,6 +419,7 @@ export function createLive(opts, r) {
   narrow.addEventListener("change", placePanels, { signal });
   placePanels();
   pane("run");
+  const syncPace = bindPace(q, () => r.me, request, signal);
   wireAlerts(root, r, notify, signal, phone);
   root.addEventListener(
     "input",
@@ -376,11 +441,6 @@ export function createLive(opts, r) {
         if (mobile || matchMedia("(max-width:970px)").matches) pane("map");
       }
       if (b.dataset.cheer) request("cheer", { bib: +b.dataset.cheer });
-      if (b.dataset.adjust || b.dataset.paceSet) {
-        const value =
-          Number(b.dataset.paceSet) || Math.max(30, Math.min(95, r.me.state.pace + Number(b.dataset.adjust)));
-        request("act", { action: "pace", revision: r.me.revision, value });
-      }
       if (b.hasAttribute("data-rematch")) {
         try {
           sessionStorage.setItem(
@@ -428,6 +488,7 @@ export function createLive(opts, r) {
           }
           root.toggleAttribute("data-pending-decision", !!q("[data-decision]"));
         }
+        syncPace?.();
         vitals(q, r, clock, opts.route);
       }
       const board = q("[data-standings]");
