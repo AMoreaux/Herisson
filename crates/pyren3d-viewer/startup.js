@@ -1,6 +1,7 @@
 import { bibRoute, openBib, offerMobilePairing } from "./race-phone.js";
 import { requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
+import { setupApp, appAction } from "./pwa.js";
 import { mountHome } from "./home.js";
 
 // Device signals stay stable across window resizing and landscape rotation.
@@ -13,18 +14,24 @@ export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, tou
 }
 
 export async function start(jsUrl, wasmUrl) {
+  try {
+    await boot(jsUrl, wasmUrl);
+  } finally {
+    delete document.documentElement.dataset.launch;
+  }
+}
+
+async function boot(jsUrl, wasmUrl) {
   const mobile = isMobileDevice(navigator, matchMedia("(pointer: coarse) and (hover: none)").matches);
   const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
-  let bib = bibRoute(location.hash);
-  if (location.hash === "#courses" && installed) {
-    const last = document.cookie.match(/(?:^|; )anetoLast=([a-f0-9]{32})(?:;|$)/);
-    if (last) bib = { id: last[1] };
-  }
+  if (mobile || installed) setupApp();
+  const bib = bibRoute(location.hash);
   if (bib) {
     const { competition } = await import("./competition.js");
     return openBib(bib, competition);
   }
   if (!(await requireAccount())) {
+    if (mobile) appAction(document.querySelector(".entry .hm-brand"));
     if (installed && mobile) offerMobilePairing(document.getElementById("home"));
     return;
   }

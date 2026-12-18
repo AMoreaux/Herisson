@@ -1,5 +1,5 @@
 /* The existing viewer keeps its size and its dialogs while the home screen is open. */
-body.home-mode > :not(#home, #profil-dialog, #sac-dialog, #auth-dialog) {
+body.home-mode > :not(#home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide) {
   visibility: hidden !important;
 }
 body.home-mode :is(#profil-dialog, #sac-dialog, #auth-dialog) { z-index: 2100; }
@@ -276,6 +276,12 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
       url("assets/home-mobile.webp") center 48% / cover no-repeat;
     height: clamp(255px, 46svh, 510px);
   }
+  #home.hm-landing::before {
+    background:
+      linear-gradient(#061224a8, transparent 33%, transparent 52%, #091422 99%),
+      var(--daily-art) center 38% / cover no-repeat;
+  }
+  #home .hm-brand img { border-radius: 22%; }
   #home .hm-nav {
     flex-direction: row;
     justify-content: space-between;
@@ -339,6 +345,23 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
   .hm-hero { padding-top: 100px; }
 }
 
+/* Keep both actions in reach above the tab bar on a rotated phone. */
+@media (min-width: 568px) and (max-width: 970px) and (max-height: 500px) {
+  #home.hm-landing::before {
+    height: 100%;
+    background:
+      linear-gradient(90deg, #041326df, #04132688 55%, #04132642),
+      var(--daily-art) center 40% / cover no-repeat;
+  }
+  .hm-hero { padding-block: 4px; }
+  .hm-info { display: grid; grid-template-columns: 1fr max(205px, 33vw); gap: 20px; align-items: center; }
+  #home .hm-info h1 { font-size: clamp(24px, 3.8vw, 32px); margin-block: 4px; }
+  .hm-meta, .hm-stats, .hm-estimate { font-size: 14px; }
+  .hm-estimate strong { font-size: 23px; }
+  .hm-mini { height: 46px; }
+  #home .hm-actions a { padding-inline: 8px; font-size: 15px; }
+}
+
 /* Account entry, sharing the illustrated home landscape. */
 #home.hm-access { padding-bottom: 0; }
 #home.hm-access::before {
@@ -371,8 +394,8 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 @media (max-width: 720px) {
   #home.hm-access::before {
     background:
-      linear-gradient(#07152866, #07152880 23%, #061328f2 63%),
-      url("assets/home-mobile.webp") center center / cover no-repeat;
+      linear-gradient(#07152899, transparent 27%, #061328cc 60%, #08182c 85%),
+      url("assets/route-paderna.webp") center center / cover no-repeat;
   }
   .entry { padding: 22px 6vw; gap: 66px; }
   .entry-main { margin: auto auto 0; max-width: 410px; }

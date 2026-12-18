@@ -1,0 +1,32 @@
+* { box-sizing: border-box; }
+html { background: #08182c; color-scheme: dark; }
+body {
+  margin: 0;
+  color: #fff;
+  background: linear-gradient(#08182c63, #08182c40 76px, #08182c 225px),
+              url("/assets/cretes-panorama.webp") 62% top / auto 240px no-repeat;
+  font: 500 16px/1.4 system-ui, sans-serif;
+}
+main {
+  padding: calc(env(safe-area-inset-top) + 18px) max(env(safe-area-inset-right), 5vw)
+           calc(env(safe-area-inset-bottom) + 20px) max(env(safe-area-inset-left), 5vw);
+  max-width: 760px;
+  margin: auto;
+}
+header, header div, article { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+header div { font-size: 17px; font-weight: 650; letter-spacing: -.03em; }
+header img { border-radius: 9px; }
+#network { border-radius: 24px; padding: 7px 10px; background: #071627e8; font-size: 12px; color: #ffc499; }
+h1 { margin: 100px 0 0; font-size: 34px; letter-spacing: -.045em; }
+p { margin: 6px 0; font-size: 15px; color: #d7e8f8; }
+a { display: inline-flex; align-items: center; min-height: 44px; color: #ffa16d; font-weight: 600; text-decoration: none; }
+.filters { margin: 14px 0 24px; display: flex; gap: 8px; }
+input, select { font: inherit; background: #142a42; border: 1px solid #bce0ff40; border-radius: 12px; color: #fff; padding: 0 10px; height: 46px; }
+input { flex: 1; min-width: 0; }
+input::placeholder { color: #b7cde4; }
+select { width: 39%; }
+h2 { font-size: 15px; color: #b7cde4; }
+article { border-top: 1px solid #bce0ff30; padding: 16px 0; }
+article div + div { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; align-self: flex-start; }
+strong { font-weight: 600; }
+small { display: block; color: #bbd5ec; margin-top: 3px; }

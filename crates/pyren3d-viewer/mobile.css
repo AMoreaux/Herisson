@@ -78,3 +78,58 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
   body[data-mobile].race-tv .is-live.aneto .tv-stage { display:block; }
   body[data-mobile].race-tv .is-live.aneto .tv-rail { z-index:3; align-self:end; max-height:48dvh; border-radius:20px 20px 0 0; background:#101f30f7; }
 }
+
+/* Home Screen installation and paired bib shortcut. */
+#home :is(.app-action, .app-offline) {
+  min-height: 44px;
+  margin-left: auto;
+  padding-inline: 13px;
+  border: 1px solid #c9e6f94d;
+  border-radius: 24px;
+  font: 600 14px/1.2 Inter, system-ui, sans-serif;
+  letter-spacing: 0;
+  color: #fff;
+  background: #08182ccb;
+  gap: 7px;
+}
+#home .app-offline, [data-offline] #home .app-action { display: none; }
+[data-offline] #home .app-offline { display: inline-flex; color: #ffbf93; }
+@media (max-width: 355px) {
+  #home :is(.app-action, .app-offline) { padding-inline: 9px; font-size: 13px; }
+  #home .entry .hm-brand { gap: 6px; font-size: 16px; }
+}
+.app-guide {
+  padding: 0;
+  border: none;
+  border-radius: 24px 24px 0 0;
+  margin: auto auto 0;
+  width: min(100%, 480px);
+  max-width: 100%;
+  max-height: 94dvh;
+  background: #0c2036;
+  color: #fff;
+  font: 400 16px/1.5 Inter, system-ui, sans-serif;
+  overscroll-behavior: contain;
+}
+.app-guide::backdrop { background: #040e20b8; }
+.app-guide form {
+  padding: 28px 24px max(24px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #0c2036 126px), url("assets/cretes-panorama.webp") center top / auto 150px no-repeat;
+}
+.app-guide img { border-radius: 16px; display: block; box-shadow: 0 6px 24px #0a162b80; }
+.app-guide h2 { font-size: 23px; letter-spacing: -.03em; line-height: 1.2; margin: 20px 0 8px; }
+.app-guide p { color: #c9def3; margin: 0; font-size: 15px; }
+.app-guide ol { padding-left: 1.35em; margin: 22px 0; }
+.app-guide li { padding-left: 5px; margin-block: 12px; }
+.app-guide li::marker { color: #ffa16d; font-weight: 600; }
+.app-guide svg { width: 18px; height: 18px; vertical-align: text-bottom; fill: none; stroke: #ffa16d; stroke-width: 1.8; }
+.app-guide button {
+  width: 100%;
+  min-height: 50px;
+  border: 0;
+  border-radius: 12px;
+  background: #ff9059;
+  color: #091829;
+  font: inherit;
+  font-weight: 600;
+}

@@ -1,3 +1,4 @@
+import { needsInstallation } from "./pwa.js";
 import { accountToken, accountId } from "./access.js";
 const levels = {
   off: ["Silencieux", "Aucune alerte automatique."],
@@ -13,14 +14,6 @@ export function alertsMarkup() {
     .map(([value, [label, detail]]) => `<button type="button" data-level="${value}" title="${detail}">${label}</button>`)
     .join("")}</div>
   <p data-detail></p><p data-note></p><p data-alert-status aria-live="polite"></p></section>`;
-}
-
-export function needsInstallation(nav, standalone) {
-  return (
-    !standalone &&
-    !nav.standalone &&
-    (/iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1))
-  );
 }
 
 // A notification can focus a running tab or launch a new one. Only highlight
