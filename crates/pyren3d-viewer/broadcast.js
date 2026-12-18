@@ -73,7 +73,14 @@ export function replayAt(row, t) {
   return { m: row.trace[i] + v * (t - 15 * i), speed: v * 3.6 };
 }
 
-function footsteps() {
+export const liveCameras = [
+  ["auto", "Auto"],
+  ["chase", "Immersion"],
+  ["drone", "Drone"],
+  ["map", "Tactique"],
+];
+
+export function footsteps() {
   let context, timer;
   return {
     enabled: false,

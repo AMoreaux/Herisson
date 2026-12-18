@@ -1,0 +1,76 @@
+//! Private runner gauges shared by local outings and the race worker.
+use super::sim::Sortie;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::VecDeque;
+
+// A minute of private readings, independent of how often the client polls.
+// Levels are thousandths of the corresponding scale, not predictions.
+#[derive(Serialize)]
+struct Levels {
+    water: i16,
+    carbs: i16,
+    gut: i16,
+    comfort: Option<&'static str>,
+    cardio: i16,
+    legs: i16,
+    arms: i16,
+    mental: i16,
+    reserve: i16,
+}
+
+impl Levels {
+    fn read(s: &Sortie) -> Self {
+        let rt = &s.rt;
+
+        let limit = rt.engine.params.hydratation.seuil_deshydratation;
+        let level = |x: f64| (1000. * x.clamp(0., 1.)).round() as i16;
+        let fatigue = rt.fatigue;
+        Self {
+            water: rt.hydration.as_ref().map_or(0, |h| {
+                (1000. * h.balance_l() / (h.mass_kg.max(1.) * limit)).round() as i16
+            }),
+            carbs: level(s.samples.last().map_or(1., |p| p.glycogen_frac)),
+            gut: level(rt.nutrition.gut_load),
+            comfort: rt
+                .thermal
+                .as_ref()
+                .filter(|t| t.active() && t.last.is_some())
+                .map(|t| t.state().key()),
+            cardio: level(1. - fatigue.cardio),
+            legs: level(1. - fatigue.legs),
+            arms: level(1. - fatigue.arms),
+            mental: level(1. - fatigue.mental),
+            reserve: level(rt.state.souffle),
+        }
+    }
+}
+
+const TREND_SECONDS: usize = 60;
+
+#[derive(Default)]
+pub struct Readings(VecDeque<Levels>);
+
+impl Readings {
+    /// Record once per simulated second, before the step, regardless of UI refresh rate.
+    pub fn record(&mut self, s: &Sortie) {
+        if self.0.len() == TREND_SECONDS {
+            self.0.pop_front();
+        }
+        self.0.push_back(Levels::read(s));
+    }
+
+    pub fn snapshot(&self, s: &Sortie) -> Value {
+        let h = s.rt.hydration.as_ref();
+        json!({
+            "current": Levels::read(s),
+            "previous": self.0.front().filter(|_| self.0.len() == TREND_SECONDS),
+            "balanceMl": h.map(|h| (h.balance_l() * 1000.).round() as i32),
+            "absorbingMl": h.map(|h| (h.gastric_l * 1000.).round() as u32),
+            "digestingG": s.rt.fuel.pending_g().round() as u32,
+            "digestion": s.rt.nutrition.gut_state,
+            "dilution": (s.rt.nutrition.dilution_risk * 100.).round(),
+            "drift": (s.physio.drift_end * 1000.).round() / 10.,
+        })
+    }
+}

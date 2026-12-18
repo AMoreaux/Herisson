@@ -66,6 +66,7 @@ for (const file of [
   "race-phone.js",
   "race-vitals.js",
   "race-live.js",
+  "solo-live.js",
   "race-decisions.js",
   "broadcast.js",
   "race-alerts.js",

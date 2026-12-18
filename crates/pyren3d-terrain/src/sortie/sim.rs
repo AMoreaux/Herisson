@@ -248,6 +248,8 @@ pub struct Alert {
 /// What happened, stamped with the simulated second.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EventKind {
+    TargetIntensity(u8),
+    Station(String),
     Eat {
         item: usize,
         name: String,
@@ -383,6 +385,7 @@ impl EventKind {
             self,
             EventKind::Start { .. }
                 | EventKind::Decision { .. }
+                | EventKind::TargetIntensity(_)
                 | EventKind::Pause
                 | EventKind::Resume
                 | EventKind::Autoplay { .. }
@@ -678,6 +681,8 @@ pub struct Sortie {
     /// Autoplay, or the mode to resume after a pause.
     pub auto: bool,
     pub route: Option<RouteProfile>,
+    /// Optional solo instructions. The competition worker owns its own checkpoint.
+    pub station: Option<Station>,
     /// Distance reached along the route, m.
     pub cursor_d: f64,
     /// Simulated seconds since the start.
@@ -750,7 +755,111 @@ fn sp(p: &Params) -> &SParams {
     &p.sortie
 }
 
+/// Additional services at a simulated solo checkpoint, independent of natural water points.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct Station {
+    pub m: f64,
+    pub refill: bool,
+    pub cup: bool,
+    pub banana: bool,
+    pub rest: bool,
+}
+
 impl Sortie {
+    /// Same simulated checkpoint as the race atlas. Circuits already restock every 5 km.
+    pub fn station_site(&self) -> Option<(f64, bool)> {
+        let r = self.route.as_ref().filter(|r| !r.circuit)?;
+        let name = r.name.as_deref().unwrap_or_default().to_lowercase();
+        let m = r.total_m();
+        Some(if name.contains("aneto") && (m - 10702.).abs() < 100. {
+            (3500., true)
+        } else if name.contains("paderna") && (m - 11611.).abs() < 100. {
+            (6500., false)
+        } else {
+            ((m / 2.).round(), false)
+        })
+    }
+
+    pub fn plan_station(&mut self, key: &str) -> Result<(), &'static str> {
+        let (m, fruit) = self.station_site().ok_or("Ravito indisponible.")?;
+        if self.rt.hydration.is_none()
+            || self.phase != Phase::Running
+            || !self.auto
+            || m <= self.cursor_d
+        {
+            return Err("Ravito indisponible.");
+        }
+        let mut plan = self.station.clone().unwrap_or(Station {
+            m,
+            ..Default::default()
+        });
+        let (choice, label) = match key {
+            "refill" => (&mut plan.refill, "Plein d’eau"),
+            "cup" => (&mut plan.cup, "Boire sur place"),
+            "banana" if fruit => (&mut plan.banana, "Banane"),
+            "rest" => (&mut plan.rest, "Pause 2 min"),
+            _ => return Err("Choix de ravito inconnu."),
+        };
+        *choice = !*choice;
+        let action = if *choice {
+            "Ajout au ravito"
+        } else {
+            "Retrait au ravito"
+        };
+        self.push(EventKind::Station(format!("{action} · {label}")));
+        self.station = Some(plan);
+        Ok(())
+    }
+
+    fn serve_station(&mut self) {
+        use crate::physio::{
+            nutrition::{Form, Portion},
+            sac::CarbKind,
+        };
+        let Some(plan) = self.station.take() else {
+            return;
+        };
+        let mut seconds = 0.;
+        if plan.refill {
+            if let Ok(stand_s) = self.rt.refill() {
+                seconds += stand_s;
+                self.push(EventKind::Refill {
+                    water: None,
+                    stand_s,
+                    auto: false,
+                    filtered: false,
+                });
+            }
+        }
+        if plan.cup {
+            self.drink_at_station(0.2);
+        }
+        let banana = plan.banana && !self.solo.as_ref().is_some_and(|s| s.hold_food());
+        if banana {
+            self.rt.fuel.ingest(
+                20.,
+                CarbKind::GlucoseFructose,
+                Portion {
+                    form: Form::Solid,
+                    ..Default::default()
+                },
+            );
+            self.push(EventKind::Station("Banane · 20 g de glucides".into()));
+        } else if plan.banana {
+            self.push(EventKind::Station("Banane écartée · digestion".into()));
+        }
+        let extra = 10 * u32::from(plan.cup) + 30 * u32::from(banana) + 120 * u32::from(plan.rest);
+        if let Some(h) = &mut self.rt.hydration {
+            h.refill_left_s += f64::from(extra);
+        }
+        seconds += f64::from(extra);
+        if seconds > 0. {
+            self.push(EventKind::Station(format!(
+                "Arrêt au ravito · {seconds:.0} s"
+            )));
+        }
+    }
+
     /// A run in « Prête » for `rt` (its Sac, water and layers loaded).
     pub fn new(rt: Realiste, route: Option<RouteProfile>, setup: Setup) -> Self {
         let params = rt.engine.params;
@@ -763,6 +872,7 @@ impl Sortie {
             rt,
             setup,
             phase: Phase::Ready,
+            station: None,
             auto: false,
             route,
             cursor_d: 0.0,
@@ -1809,6 +1919,12 @@ impl Sortie {
             // US-36: the refuges passed (before the arrival: the stops due
             // in this step start first).
             self.refuge_route(&mut out);
+            if !end
+                && !self.rt.standing_still()
+                && self.station.as_ref().is_some_and(|a| a.m <= self.cursor_d)
+            {
+                self.serve_station();
+            }
             if end && !self.arrived {
                 self.arrived = true;
                 if partial {

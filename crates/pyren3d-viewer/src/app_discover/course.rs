@@ -96,6 +96,13 @@ fn read_pack(request: &Value) -> Result<(Sac, MaterielSac), &'static str> {
 }
 
 impl App {
+    pub(super) fn course_grid(&self) -> Value {
+        let p = self.layout.projection;
+        json!({"size":self.layout.root_size_m,
+            "lon":p.center_lon_deg,"lat":p.center_lat_deg,
+            "east":p.meters_per_deg_lon,"north":p.meters_per_deg_lat})
+    }
+
     fn enable_solo_events(&mut self, settings: SoloSettings) -> Result<(), &'static str> {
         let location = [
             self.layout.projection.center_lat_deg,
@@ -668,10 +675,7 @@ impl App {
             Start::Position => dui::POSITION_START,
             _ => "",
         };
-        let p = self.layout.projection;
-        let grid = json!({"size":self.layout.root_size_m,
-            "lon":p.center_lon_deg,"lat":p.center_lat_deg,
-            "east":p.meters_per_deg_lon,"north":p.meters_per_deg_lat});
+        let grid = self.course_grid();
         Ok(
             json!({"start":start,"starts":starts,"places":places,"routes":routes,"grid":grid,"waterLoaded":self.water.loaded}),
         )

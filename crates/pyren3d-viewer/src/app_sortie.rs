@@ -990,6 +990,7 @@ impl App {
                 break;
             };
             self.sortie.render_from_m = Some(physio.run.cursor_d);
+            physio.readings.record(&physio.run);
             let out = physio.run.step(Motion::Route);
             if let Some(frame) = out.frame {
                 physio.frame = Some(frame);
@@ -1410,6 +1411,7 @@ impl App {
             let rt = physio.run.rt.clone();
             let zone = rt.control.target;
             physio.run_id = crate::tracks::new_uuid();
+            physio.readings = Default::default();
             physio.run = Sortie::new(
                 rt,
                 profile,

@@ -171,7 +171,7 @@ impl App {
         }
         let next = match kind {
             "map" => View::Map,
-            "drone" if self.mobile.is_some() => View::Drone,
+            "drone" if self.mobile.is_some() || self.trail.sub == SubMode::Realistic => View::Drone,
             "free" => View::Free,
             "orbit" => View::Orbit,
             "chase" | "eyes" => View::Chase,

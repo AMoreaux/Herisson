@@ -182,6 +182,10 @@ impl App {
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
                 });
                 state["runId"] = json!(self.trail.physio.as_ref().map(|p| &p.run_id));
+                state["vitals"] = self.trail.physio.as_ref().unwrap().readings.snapshot(run);
+                state["station"] = json!(run.station);
+                state["portions"] =
+                    json!(run.rt.fuel.stock.iter().map(|item| item.left).sum::<u32>());
                 state["incidents"] = json!(run.solo.is_some());
                 if run.solo.is_none() {
                     state["rainShell"] = json!(run
@@ -240,7 +244,17 @@ impl App {
                     .iter()
                     .map(|h| json!({"m":h.d,"name":h.name}))
                     .collect();
-                Ok(json!({"profile":profile,"water":water,"huts":huts}))
+                let stride = r.pts.len().div_ceil(4096);
+                let points: Vec<_> = r
+                    .pts
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| i % stride == 0 || *i + 1 == r.pts.len())
+                    .map(|(_, p)| [p.x, p.y, p.h])
+                    .collect();
+                Ok(
+                    json!({"profile":profile,"water":water,"huts":huts,"points":points,"grid":self.course_grid(),"aid":run.station_site().map(|(m,banana)| json!({"m":m,"banana":banana}))}),
+                )
             }
             "pause" if free => {
                 let resume = run.phase == Phase::Running;
@@ -255,6 +269,25 @@ impl App {
             }
             "intensity" if free || run.pending.is_some() => {
                 self.dest_effort(&format!("i:{setting}"));
+                // Slider input updates the simulation continuously. Log only the final value.
+                if v["commit"].as_bool() == Some(true) {
+                    if let Some(run) = self.trail_run_mut().filter(|r| r.started()) {
+                        run.note(pyren3d_terrain::sortie::sim::EventKind::TargetIntensity(
+                            setting,
+                        ));
+                    }
+                }
+                Ok(json!({}))
+            }
+            "station"
+                if free
+                    && v["runId"].as_str()
+                        == self.trail.physio.as_ref().map(|p| p.run_id.as_str()) =>
+            {
+                let key = v["kind"].as_str().ok_or("Choix manquant.")?;
+                self.trail_run_mut()
+                    .ok_or("Sortie indisponible.")?
+                    .plan_station(key)?;
                 Ok(json!({}))
             }
             "pack" if free => Ok(pack(run)),

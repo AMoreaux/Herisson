@@ -263,6 +263,8 @@ pub fn alert_action(k: AlertKind) -> Option<&'static str> {
 /// pauses).
 pub fn event_label(k: &EventKind) -> Option<String> {
     Some(match k {
+        EventKind::TargetIntensity(value) => format!("Effort demandé · {value} %"),
+        EventKind::Station(label) => label.clone(),
         EventKind::Eat { name, g, auto, .. } => format!(
             "{} · {}\u{202f}g{}",
             name,

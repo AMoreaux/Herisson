@@ -6,6 +6,7 @@ import {
   actions,
   rainShell,
   courseStats,
+  stopLabels,
   raceSeconds,
   equipment,
   foods,
@@ -22,7 +23,7 @@ import { decisionMarkup, digestiveRecap, injuryRecap, jumpToIncident } from "./r
 import { competitionJournal, decisionReport, mountJournal, mountSectorJournals } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
 import { lampControls, lampRecap, updateLamp } from "./race-light.js";
-import { broadcast } from "./broadcast.js";
+import { broadcast, liveCameras } from "./broadcast.js";
 import { alertsMarkup, decisionTarget, wireAlerts } from "./race-alerts.js";
 import { accountId } from "./access.js";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -53,7 +54,6 @@ function duel(r, bib, clock) {
  <p>${a.m === b.m ? "Même distance" : fmt(Math.abs(a.m - b.m)) + (a.m > b.m ? " devant" : " derrière")}</p>
  <p>Ravito · ${text(a.aid, b.aid)}<br>Point haut · ${text(a.summit, b.summit)}<br>Arrivée · ${text(a.status === "finished" ? a.time : null, b.status === "finished" ? b.time : null)}</p>`;
 }
-const stopLabels = { refill: "Plein d’eau", cup: "Boire sur place", banana: "Banane", rest: "Pause 2 min" };
 const gearArt = { insulated: "jacket", poles: "batons", fleece: "jacket" };
 const foodArt = { eat: "gel", bar: "barre", puree: "puree" };
 
@@ -424,19 +424,13 @@ export function createLive(opts, r) {
     ["rank", "users", "Classement"],
     ["journal", "clock", "Journal"],
   ];
-  const cameras = [
-    ["auto", "Auto"],
-    ["chase", "Immersion"],
-    ["drone", "Drone"],
-    ["map", "Tactique"],
-  ];
   const duration = Math.max(...r.rows.map((p) => p.time));
   root.innerHTML = `<header class="tv-title">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
  <div><h1>${esc(opts.route.name)}</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ×${r.timeScale ?? 1} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
  <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
  <section class="tv-stage">
  <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
- <div class="tv-cameras" ${mobile ? "hidden" : ""}>${cameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
+ <div class="tv-cameras" ${mobile ? "hidden" : ""}>${liveCameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
  <div class="tv-float"><strong data-following></strong><span data-weather></span></div>
  ${replay ? `<div class="tv-replay"><button data-replay>Rejouer</button><input type="range" min="0" max="${duration}" value="0" data-scrub aria-label="Rejeu de la course"><time data-replay-time>00:00:00</time><select aria-label="Vitesse de rejeu" data-multiplier><option value="10">×10</option><option value="60" selected>×60</option><option value="180">×180</option></select></div>` : ""}
  </section>

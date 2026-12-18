@@ -35,3 +35,4 @@ mod tests_refuges;
 pub mod text;
 pub mod ui;
 pub mod validation;
+pub mod vitals;

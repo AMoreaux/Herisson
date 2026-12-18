@@ -334,7 +334,7 @@ export function reportEvents(events) {
   return merged;
 }
 
-const soloActions = new Set(["boire", "manger", "remplir", "couche", "geste", "decision",
+const soloActions = new Set(["effort", "ravito", "boire", "manger", "remplir", "couche", "geste", "decision",
   "refuge-eau", "refuge-ravitaillement", "manuel"]);
 
 export function soloJournal(events, incidents, active = false) {
