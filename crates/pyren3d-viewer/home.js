@@ -1,3 +1,4 @@
+import { appAction } from "./pwa.js";
 import { accountId } from "./access.js";
 import { currentClient } from "./auth.js";
 import { refreshBib } from "./bib-account.js";
@@ -354,6 +355,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     }
     let contents;
     if (page === "accueil") {
+      root.style.setProperty("--daily-art", `url("assets/route-${route.id}.webp")`);
       root.className = "hm-landing";
       contents = hero(selection);
     } else {
@@ -363,6 +365,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     root.innerHTML = navigation(page) + contents +
       '<div role="status"></div><input class="hm-copy" aria-label="Lien du parcours" hidden readonly>';
     root.scrollTop = 0;
+    if (mobile && page === "accueil") appAction(root.querySelector(".hm-nav"));
     const heading = root.querySelector("h1");
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });

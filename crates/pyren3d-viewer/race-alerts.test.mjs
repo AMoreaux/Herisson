@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { alertsMarkup, decisionTarget, needsInstallation } from "./race-alerts.js";
+import { needsInstallation } from "./pwa.js";
+import { alertsMarkup, decisionTarget } from "./race-alerts.js";
 
 test("three levels, an independent test, and Home Screen guidance only on iOS browsers", () => {
   const markup = alertsMarkup();

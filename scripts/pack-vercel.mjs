@@ -1,5 +1,6 @@
 // Build Output API v3. The native worker and its server modules stay outside static/.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   chmodSync,
@@ -69,6 +70,11 @@ for (const file of [
   "broadcast.js",
   "race-alerts.js",
   "race-worker.js",
+  "pwa.js",
+  "assets/app/mark.svg",
+  "assets/app/dawn.svg",
+  "assets/app/icon-192.png",
+  "assets/app/icon-512.png",
   "race.webmanifest",
   "sport-import.js",
   "coros.js",
@@ -171,6 +177,18 @@ cpSync(dist, join(output, "static"), {
   recursive: true,
   filter: (file) => !file.split("/").pop().startsWith("."),
 });
+// Change the worker revision when its public offline resources change.
+const worker = join(output, "static", "race-worker.js");
+const source = readFileSync(worker, "utf8");
+const revision = createHash("sha256");
+for (const file of [
+  "offline.html", "offline.css", "offline.js", "itineraries.js",
+  "assets/itineraries.json", "assets/cretes-panorama.webp", "assets/app/icon-180.png",
+]) {
+  revision.update(readFileSync(join(dist, file)));
+}
+writeFileSync(worker, source.replace("catalogue-v1", revision.digest("hex").slice(0, 16)));
+
 if (process.env.ANETO_CLOUD === "1") {
   assert(existsSync(join(dist, "qrcode.js")), "Run npm ci before building the race service");
   const fn = join(output, "functions/api/aneto.func");
