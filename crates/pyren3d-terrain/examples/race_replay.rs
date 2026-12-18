@@ -28,6 +28,11 @@ struct Cell {
 #[derive(Deserialize)]
 struct Day {
     start: i64,
+    #[serde(default)]
+    offset_s: i64,
+    local_hour: Option<f64>,
+    #[serde(default)]
+    unknown_bearing: bool,
     cells: Vec<Cell>,
 }
 
@@ -41,7 +46,7 @@ impl Day {
                     let [t_c, rh_pct, precip_mm, wind_kmh, wind_dir_deg, snowfall_cm, cloud_pct] =
                         values;
                     rows.push(HourRow {
-                        time_s: self.start + (i as i64 - 12) * 3600,
+                        time_s: self.start - self.offset_s + (i as i64 - 12) * 3600,
                         t_c,
                         rh_pct,
                         precip_mm,
@@ -131,9 +136,11 @@ fn replay(
     r.sleep = pyren3d_terrain::physio::sleep::Sleep::starting_at(local_hour);
     let supply = plan.and_then(|p| p.supply);
     let mut next_drink = 900.;
-    if supply.is_some() {
+    if let Some(policy) = supply {
         use pyren3d_terrain::physio::hydratation::{Contenant, Hydration, SweatProfile};
-        let sweat = SweatProfile::of(r.engine.params, r.profile.as_ref(), &r.engine.zones);
+        let mut sweat = SweatProfile::of(r.engine.params, r.profile.as_ref(), &r.engine.zones);
+        // Population scenarios only. Keep the unmeasured-profile heat response.
+        sweat.rate_l_h *= policy.sweat_scale.unwrap_or(1.);
         let mut h = Hydration::new(sweat, 70.);
         h.load(&[Contenant {
             nom: "Flasque".into(),
@@ -214,7 +221,9 @@ fn replay(
                 // the physiological effect and keep poles packed on easier grades.
                 gear.equip.batons = gear.sac.batons.emporte && slope.abs() >= 0.12;
             }
-            r.mods.wind_alignment = Some(wx.wind_alignment(bearing as f64 / 10.));
+            // Station profiles without tracks have no known wind alignment.
+            r.mods.wind_alignment =
+                (!day.unknown_bearing).then(|| wx.wind_alignment(bearing as f64 / 10.));
             r.thermal.as_mut().unwrap().weather = Some(ThermalWeather::of(&wx));
             if let Some(h) = r.hydration.as_mut() {
                 h.apparent_c = Some(wx.apparent_c);
@@ -398,6 +407,7 @@ struct Supply {
     effort: u8,
     carbs_g_h: f64,
     until: f64,
+    sweat_scale: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -441,7 +451,9 @@ fn main() {
                     input.kits.get(&key),
                     input.plans.get(&key),
                     // Summer Pacific time at Western States, Mountain at Hardrock.
-                    day.start as f64 / 3600. - if key.starts_with("hr") { 6. } else { 7. },
+                    day.local_hour.unwrap_or(
+                        day.start as f64 / 3600. - if key.starts_with("hr") { 6. } else { 7. },
+                    ),
                 )
             })
             .collect();

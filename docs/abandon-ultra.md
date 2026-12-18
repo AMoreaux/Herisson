@@ -48,7 +48,9 @@ Ces règles concernent le trail à intensité continue. Les références histori
 - [Apports à la Western States](https://pubmed.ncbi.nlm.nih.gov/22331688/). Les apports moyens observés diffèrent entre arrivants et non-arrivants dans un petit échantillon de 16 personnes. L'arrêt de l'alimentation peut aussi être une conséquence des difficultés.
 - [Hydratation sur 161 km](https://pubmed.ncbi.nlm.nih.gov/23135369/) et [enquête Western States et Vermont](https://pubmed.ncbi.nlm.nih.gov/21487147/). Une variation de poids ne suffit pas à diagnostiquer un trouble. Le modèle ne déduit aucune concentration sanguine et ne couvre pas toutes les causes de retrait.
 
-## Validation des abandons
+## Validation des abandons dans la version d59b4bd
+
+Les chiffres ci-dessous décrivent la version initiale. La [comparaison sur dix courses](validation-intensite.md) ajoute la perte transitoire de rendement, les nouveaux scénarios de sudation et la prévision du peloton.
 
 Les [classeurs officiels](https://www.wser.org/splits/) fournissent 2 191 départs sur six éditions. On compte 448 dossards sans pointage final. Les neuf arrivées pointées en 30 h ou plus restent dans le groupe arrivé. Une absence de pointage peut aussi correspondre à une barrière horaire, une blessure, une décision personnelle ou une donnée manquante. Les fichiers ne donnent pas de motif exploitable.
 

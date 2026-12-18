@@ -1,5 +1,8 @@
 # Validation du moteur de trail
 
+Le [banc de 21 à 161 km](validation-intensite.md) compare les consignes
+de 90 et 100 %, les temps de passage et la prévision des abandons par course.
+
 Le [contrôle des abandons](abandon-ultra.md) compare les derniers pointages
 de six éditions de la Western States et les scénarios à intensité maximale.
 
