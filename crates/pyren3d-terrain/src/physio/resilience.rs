@@ -29,6 +29,8 @@ impl Cause {
 pub struct Resilience {
     // Seconds of near-threshold work on a depleted reserve, with slow decay.
     debt_s: f64,
+    // Short-term loss of economy from severe work, independent of stored fuel.
+    severe: f64,
     supply_g_h: f64,
     recent_deficit: f64,
     pub pressure: f64,
@@ -65,7 +67,9 @@ impl Resilience {
     }
 
     pub(super) fn extra_cost(&self) -> f64 {
-        0.10 * self.debt().powi(2) + 0.18 * ramp(self.pressure, 0.1, 0.9)
+        0.035 * self.severe.powi(2)
+            + 0.10 * self.debt().powi(2)
+            + 0.18 * ramp(self.pressure, 0.1, 0.9)
     }
 
     fn respond(&mut self, cause: Cause, severity: f64, tolerance: f64, recovery: f64, dt: f64) {
@@ -127,6 +131,17 @@ impl Realiste {
         let depleted = 1. - (self.state.souffle / band).clamp(0., 1.).sqrt();
         let hard = ramp(intensity, 0.90, 0.10) * ramp(f, 0.55, 0.15) * depleted.powi(2);
         let relief = (1. - intensity).clamp(0., 1.) * (1. + 0.35 * recovery);
+        // Above the critical fraction, the last available watts are
+        // disproportionately costly. Near exhaustion, headroom matters
+        // only if the runner still produces near-threshold work.
+        let excess = ramp(f, r.sustainable, 1. - r.sustainable);
+        let strain = excess.powi(6).max(hard.powi(6));
+        let tau = if strain > s.severe {
+            420. * (1. + 0.25 * endurance)
+        } else {
+            900. / (0.50 + relief)
+        };
+        s.severe += (strain - s.severe) * -(-dt / tau).exp_m1();
         s.debt_s = (s.debt_s * (-dt * relief / 14400.).exp() + dt * hard * (1. - 0.30 * endurance))
             .min(21600.);
 
@@ -193,6 +208,32 @@ mod tests {
             .engine
             .instant(&r.state, r.effort(false).0, at, &r.mods_now());
         (r, frame)
+    }
+
+    #[test]
+    fn severe_cost_tracks_realised_work_and_recovers_gradually() {
+        let (mut runner, mut frame) = sample();
+        let mut capped = runner.clone();
+        let mut steady = runner.clone();
+        let mut single = runner.clone();
+        frame.vo2r = 1.;
+        single.sustain(&frame, true, 420.);
+        for _ in 0..420 {
+            runner.sustain(&frame, true, 1.);
+        }
+        let peak = runner.resilience.severe;
+        assert!((peak - single.resilience.severe).abs() < 1e-10);
+        assert!(peak > 0.5 && peak < 1.);
+        frame.vo2r = 0.90;
+        steady.sustain(&frame, true, 420.);
+        assert!(steady.resilience.severe < peak);
+        frame.vo2r = 0.4;
+        capped.sustain(&frame, true, 420.);
+        assert_eq!(capped.resilience.severe, 0.);
+        runner.sustain(&frame, false, 300.);
+        assert!(runner.resilience.severe > 0. && runner.resilience.severe < peak);
+        runner.finish();
+        assert_eq!(runner.resilience.severe, 0.);
     }
 
     #[test]

@@ -11,6 +11,7 @@ import replays
 import sleep
 import strategies
 import withdrawals
+import short_trail
 from score import read, report, scores
 
 
@@ -19,6 +20,50 @@ class BenchmarkTests(unittest.TestCase):
         self.course = read("western.json")
         self.pulse = read("fitrec.json")
         self.ref = read("reference.json")
+
+    def test_forecast_uses_prior_only_for_uncertainty_or_empty_signal(self):
+        old = [10., 20.]
+        raw = [0., 15.]
+        self.assertEqual(short_trail.forecast([raw]*3, old), raw)
+        self.assertEqual(short_trail.forecast([[0., 0.]]*3, old), old)
+        mixed = short_trail.forecast([raw, raw, [5., 30.]], old)
+        self.assertEqual(mixed, [5., 17.5])
+        with self.assertRaises(ValueError):
+            short_trail.forecast([raw]*3, [0.])
+
+    def test_comparisons_pair_only_the_same_finishers(self):
+        before = [[100, None, 100], [101, 105, 102]]
+        after = [[100, 100, 100], [103, 101, None]]
+        rows = short_trail.gaps(before, after)
+        self.assertEqual(len(rows), 1)
+        self.assertAlmostEqual(rows[0][0], 1.)
+        self.assertAlmostEqual(rows[0][1], 3.)
+        with self.assertRaises(ValueError):
+            short_trail.gaps(before, [[100], [100]])
+
+    def test_short_trails_keep_weather_and_results_separate(self):
+        data = read("short_trail.json")
+        totals = [(r["dnf"]+r["arrivals"], r["dnf"]) for r in data["races"].values()]
+        self.assertEqual(list(map(sum, zip(*totals))), [2919, 159])
+        request = dict(days={}, plans={}, courses={})
+        weather = read("withdrawals_weather.json")
+        request["days"].update({k: weather["ws22"] for k in withdrawals.DEVELOPMENT})
+        withdrawals.add_plans(request, weather)
+        short_trail.add(request, data)
+        data["races"].clear()
+        data["history"].clear()
+        again = dict(days=request["days"].copy(), plans=request["plans"].copy(), courses={})
+        short_trail.add(again, data)
+        self.assertEqual(request, again)
+        for key in short_trail.RACES:
+            route = request["courses"][key]
+            self.assertEqual(route["stops"][-1][0], len(route["samples"])-1)
+            a, b = [withdrawals.tag(key, (n, 60, 1.)) for n in (90, 100)]
+            self.assertEqual(request["days"][a], request["days"][b])
+            self.assertEqual(request["plans"][a]["supply"]["effort"], 90)
+            self.assertEqual(request["plans"][b]["supply"]["effort"], 100)
+        self.assertEqual(request["courses"]["a5"]["samples"][-1][0],
+                         request["courses"]["a2"]["samples"][-1][0] * 2)
 
     def test_strategy_gate_rejects_indistinguishable_starts_and_regression(self):
         data = read("races.json")

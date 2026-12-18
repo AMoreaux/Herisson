@@ -761,8 +761,12 @@ test("event observation preserves the complete legacy simulation, including expl
     at(43200);
     const { me, rows } = await send("read", 1);
     const { raceEvents, ...state } = me.state;
-    if (mode === "aventure") assert.ok(raceEvents?.length);
-    else assert.equal(raceEvents, undefined);
+    if (mode === "aventure") {
+      for (const events of [raceEvents, (await send("read", 2)).me.state.raceEvents]) {
+        assert.ok(events?.length);
+        assert.ok(events.every(e => ["precipitation", "storm"].includes(e.kind)));
+      }
+    } else assert.equal(raceEvents, undefined);
     states.push({ rows, state });
   }
   assert.deepEqual(states[0], states[1]);
