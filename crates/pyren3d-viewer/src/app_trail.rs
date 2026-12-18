@@ -2028,7 +2028,9 @@ impl App {
             } else {
                 Recentre::None
             };
-            let target = if !manual {
+            let target = if autoplay {
+                self.sortie.camera_heading.unwrap_or(self.trail.heading)
+            } else if !manual {
                 self.trail.heading
             } else if reduced {
                 free.course_deg
