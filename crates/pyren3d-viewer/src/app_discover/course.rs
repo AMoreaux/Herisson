@@ -133,6 +133,23 @@ impl App {
                 "Terminez la sortie en cours et fermez son bilan pour en préparer une autre.",
             );
         }
+        // The HUD can edit the same pack without opening the course planner
+        // or waiting for the trail network. Never overwrite an active run.
+        if action == "bag" {
+            return inventory();
+        }
+        if action == "save-bag" {
+            if self.race.is_some() || self.discover.planning || self.mode != CameraMode::Trail {
+                return Err("Le sac ne peut pas être modifié ici.");
+            }
+            if v["version"].as_u64() != Some(crate::sac::version()) {
+                return Err("Le sac a changé. Ferme et rouvre le sac pour le recharger.");
+            }
+            let (bag, gear) = read_pack(v)?;
+            crate::sac::pack_course(bag, gear);
+            self.sac_follow_changes();
+            return Ok(json!({"saved":true}));
+        }
         if action == "join-valley" {
             self.discover_set_open(false);
             self.join_valley();
@@ -165,9 +182,6 @@ impl App {
         }
         if action == "forecast-next" {
             return self.forecast_step(None);
-        }
-        if action == "bag" {
-            return inventory();
         }
         if action == "filter" {
             let f = &v["filters"];

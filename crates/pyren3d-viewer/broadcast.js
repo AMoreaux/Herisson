@@ -1,3 +1,4 @@
+import { mobileFrameDue } from "./mobile.js";
 import { courses } from "./race-catalog.js";
 
 // Match the official course distance to the projected polyline. Smooth the
@@ -193,6 +194,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   function frame(now) {
     if (stopped) return;
     raf = requestAnimationFrame(frame);
+    if (mobile3d && !mobileFrameDue(now)) return;
     const film = (mobile3d || (!mobile && !small.matches)) && camera !== "map" && !failed;
     if (!film && !playing && !audio.enabled && now - lastBoard < 360) return;
     const rejoining = now - last > 10000 || race.now - lastSnapshot > 20000;

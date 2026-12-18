@@ -131,7 +131,8 @@ impl App {
         if (mobile || self.relief.quality == Quality::Auto)
             && self.relief.level > 0
             && if mobile {
-                self.relief.governor.push_with_budget(frame_ms, 1000. / 30.)
+                // Let resolution respond first. Normal 30 Hz jitter is not overload.
+                self.relief.governor.push_with_budget(frame_ms, 1000. / 25.)
             } else {
                 self.relief.governor.push(frame_ms)
             }

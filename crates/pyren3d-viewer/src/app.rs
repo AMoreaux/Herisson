@@ -151,6 +151,7 @@ struct App {
     race: Option<app_race::Broadcast>,
     canvas: HtmlCanvasElement,
     render_ratio: f64,
+    mobile_frames: crate::graphics::MobileFrames,
     gpu: Gpu,
     layout: QuadtreeLayout,
     camera: Camera,
@@ -366,6 +367,7 @@ async fn boot() -> Result<(), String> {
         fauna: app_fauna::Fauna::new(&layout.projection),
         canvas,
         render_ratio: 1.,
+        mobile_frames: Default::default(),
         gpu,
         layout,
         camera: home,
@@ -481,6 +483,12 @@ fn occlusion_matters(tier: Tier, distance: f32) -> bool {
         Tier::C => distance < 11_500.0,
         Tier::D => distance < 3_500.0,
     }
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window, js_name = pyren3dMobileFrameDue)]
+    fn mobile_frame_due(timestamp: f64) -> bool;
 }
 
 fn start_loop(app: App) {
@@ -1041,10 +1049,16 @@ fn listen(state: &Rc<RefCell<App>>) {
 
 impl App {
     fn frame(&mut self, time_ms: f64) {
+        if self.mobile.is_some() && !mobile_frame_due(time_ms) {
+            return;
+        }
         let frame_ms = time_ms - self.last_time;
         let dt = (frame_ms / 1000.0).clamp(0.0, 0.1) as f32;
         self.last_time = time_ms;
         self.relief_frame_start(frame_ms);
+        if self.mobile.is_some() {
+            self.mobile_frames.observe(frame_ms, self.relief.level == 0);
+        }
         self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
         self.resize_if_needed();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
@@ -1289,7 +1303,7 @@ impl App {
     fn resize_if_needed(&mut self) {
         let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
         let native = if self.mobile.is_some() {
-            native.min(if self.relief.level == 0 { 1. } else { 1.5 })
+            self.mobile_frames.ratio(native)
         } else {
             native
         };

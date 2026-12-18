@@ -528,7 +528,12 @@ impl App {
 
         // Regulator and tree range (decisions 18 and 19).
         let state = &mut self.vegetation;
-        if state.regulator.push(frame_ms) {
+        let sample = if self.mobile.is_some() {
+            self.mobile_frames.foliage_sample()
+        } else {
+            frame_ms
+        };
+        if state.regulator.push(sample) {
             web_sys::console::info_1(
                 &format!(
                     "Végétation : palier {} du régulateur{}",
@@ -549,8 +554,23 @@ impl App {
             state.regulator.p90(),
         );
         let deg = state.regulator.degradation();
-        let lod = lod_distances(self.mode, state.range.range_m(), &deg);
+        let immersive = self.mobile.is_some()
+            && self.race.as_ref().map_or(
+                self.mode == CameraMode::Trail && self.trail.eye_pitch.is_some(),
+                |s| s.eyes,
+            );
+        let mut lod = lod_distances(self.mode, state.range.range_m(), &deg);
+        if immersive {
+            // Keep the immediate trail intact and use fading impostors sooner.
+            lod.trees[0] = lod.trees[0].min(48.);
+            lod.trees[1] = lod.trees[1].min(150.);
+            lod.trees[2] = lod.trees[2].min(600.);
+            lod.snags = [lod.trees[0], lod.trees[1]];
+        }
         let lod_changed = state.lod != Some(lod);
+        if lod_changed {
+            state.planned_at = None;
+        }
         state.lod = Some(lod);
 
         // Habillage rule and exclusions: regenerate everything on a change.

@@ -15,7 +15,7 @@ const titles = [
   "Prévoir les vivres",
   "Stratégie de course",
 ];
-const equipment = { chaussures: "Chaussures", sac: "Sac de trail", batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
+export const equipment = { chaussures: "Chaussures", sac: "Sac de trail", batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
 // A route requiring a piolet also checks the crampons for steep terrain.
 // Legacy and manually entered items have no usage restrictions.
 export function steepMismatch(needs, key, item) {
@@ -27,7 +27,7 @@ export function steepMismatch(needs, key, item) {
   );
 }
 
-function gearLabel(item, name) {
+export function gearLabel(item, name) {
   return [item.nom || name, fmt(item.masse_kg * 1000) + " g", item.usages?.pente_raide && "pente raide"]
     .filter(Boolean)
     .join(" · ");

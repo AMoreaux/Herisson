@@ -1,3 +1,4 @@
+import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
 import { mountJournal, recentAlerts, soloJournal, soloShortcut } from "./race-journal.js";
@@ -683,6 +684,12 @@ function init() {
   }
   body.append(root);
   const dialog = by("rh-strategy");
+  const kit = packEditor();
+  // Rust can request a bag while it is still processing the terrain frame.
+  window.addEventListener("trail-pack-open", () => queueMicrotask(() => {
+    if (live && !root.hidden && !kit.open && !dialog.open && !raceMenuBlocked(live.free) && menu !== "bag") activate("bag");
+  }));
+  window.addEventListener("trail-pack-close", () => kit.close());
   const tools = document.createElement("button");
   tools.id = "rh-explore";
   tools.innerHTML = icon("layers") + "Outils";
@@ -1006,7 +1013,7 @@ function init() {
     if (action === "follow" || action.startsWith("quick:")) return runQuick(action);
     if (action === "bag" && (live.discovery || live.ready)) {
       panel();
-      return window.pyren3dSacOpen(by("sac-dialog").hidden);
+      return kit.edit();
     }
     if (action === "realiste" && live.discovery && body.hasAttribute("data-mobile")) {
       location.hash = "course";
@@ -1103,6 +1110,11 @@ function init() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (kit.open) {
+        e.stopImmediatePropagation();
+        if (e.code === "KeyO" || e.code === "KeyB") kit.close();
+        return;
+      }
       if (e.target.closest?.("#feedback")) return;
       if (e.key === "Escape" && !by("rh-view-list").hidden) {
         e.preventDefault();
@@ -1150,7 +1162,6 @@ function init() {
         if (inPanel) return;
         e.preventDefault();
         if (e.repeat) return;
-        if (!by("sac-dialog").hidden) return window.pyren3dSacOpen(false);
         if (raceMenuBlocked(live.free)) return;
         return activate("bag");
       }
@@ -1229,6 +1240,10 @@ function init() {
     by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;
+    const bag = by("rh-bag");
+    bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
+    if (preparing) bag.setAttribute("aria-haspopup", "dialog");
+    else bag.removeAttribute("aria-haspopup");
     set("rh-timer", elapsed(Math.floor(s.time)));
     by("rh-libre").setAttribute("aria-pressed", discovery);
     by("rh-realiste").setAttribute("aria-pressed", !discovery);
@@ -1413,6 +1428,7 @@ function init() {
     if (active && state?.error && live) return;
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {
+      if (kit.open) kit.close();
       lastRun = next?.runId;
       count = -1;
       log.hidden = true;

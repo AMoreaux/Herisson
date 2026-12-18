@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gestures, transform } from "./mobile.js";
+import { gestures, transform, mobileClock } from "./mobile.js";
+
+test("broadcast and renderer share steady 30 Hz deadlines across jitter and suspend", () => {
+  for (const hz of [30, 60, 75, 90, 120, 144]) {
+    const due = mobileClock();
+    let count = 0;
+    for (let i = 0; i < hz * 10; i++) {
+      const t = i * 1000 / hz + (i % 3) * .4;
+      const frame = due(t);
+      assert.equal(due(t), frame);
+      if (frame) count++;
+    }
+    assert.equal(count, 300);
+    assert.ok(due(80000));
+    assert.ok(!due(80005));
+  }
+});
 
 test("two fingers pinch, rotate across north and tilt around their centre", () => {
   const result = transform({x:0,y:0},{x:60,y:0},{x:30,y:-40},{x:30,y:80});

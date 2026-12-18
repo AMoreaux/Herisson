@@ -50,7 +50,26 @@ export function gestures(surface, issue, signal) {
     surface.addEventListener(type, pointer, { capture: true, passive: false, signal });
 }
 
+// Both the broadcast and WASM renderer get the same animation timestamp.
+// Keep one deadline so neither repeats a pose, even if callbacks swap order.
+export function mobileClock() {
+  const period = 1000 / 30;
+  let next, accepted;
+  return now => {
+    if (now === accepted) return true;
+    if (now + 2 < next) return false;
+    accepted = now;
+    // Allow normal vsync jitter. After a stall resume without a catch-up burst.
+    next = (next == null || now - next >= period / 2 ? now : next) + period;
+    return true;
+  };
+}
+
+export const mobileFrameDue = mobileClock();
+
 export function installMobile() {
+  window.pyren3dMobileFrameDue = mobileFrameDue;
+  document.getElementById("sac-dialog")?.remove();
   document.body.dataset.mobile = "";
   const canvas = document.getElementById("viewport");
   canvas.dataset.mobileMap = "";
