@@ -49,10 +49,10 @@ dans Supabase pour ce parcours. Une association déjà utilisée par un autre
 joueur ne doit pas être transférée.
 
 La connexion COROS autorise un import ponctuel dans la fiche Athlète.
-La lecture commence à la demande du joueur, depuis la fiche ou en cochant
-**Préremplir ma première fiche Athlète** avant connexion. Cette option ne
-concerne que les accès autorisés et une fiche vide. Elle est consommée une
-fois et reste indépendante du stockage en ligne. Le jeton reste utilisable une
+Après chaque connexion réussie via Strava ou COROS, le jeu préremplit
+automatiquement la fiche **Athlète** à sa première ouverture si elle est
+vierge. Seuls les accès déjà autorisés sont utilisés. Le joueur vérifie
+le brouillon et décide de l’enregistrer. Le jeton COROS reste utilisable une
 fois dans le même onglet pendant 15 minutes au maximum. Le jeu filtre les
 jetons des fournisseurs avant d’enregistrer la session Supabase dans le
 navigateur. La mémorisation des accès aux activités nécessite toujours un

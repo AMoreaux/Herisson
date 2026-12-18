@@ -164,7 +164,7 @@ export const backend = {
       if (!error && provider === "custom:coros" && user?.id &&
           user.app_metadata?.provider === provider && session.provider_token &&
           user.identities?.some(i => i.provider === provider && i.user_id === user.id)) {
-        // Only a user-initiated one-off import in this tab can use this grant.
+        // This tab can use the grant once for prefill or a manual import.
         corosGrant = { uid: user.id, token: session.provider_token, until: Date.now() + 15 * 60_000 };
       }
       return error ? fail(error) : ok(sessionInfo(data.session));

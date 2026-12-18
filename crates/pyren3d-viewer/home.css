@@ -361,12 +361,6 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 .entry .entry-sports { max-width: 410px; margin-top: 28px; }
 #home .entry-sports .hm-primary { grid-column: 1 / -1; }
 #home .entry button:disabled { cursor: wait; opacity: .8; }
-.entry .entry-import {
-  display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
-  max-width: 410px; margin-top: 20px; font-size: 14px; font-weight: 600;
-}
-.entry-import input { flex: none; width: 18px; height: 18px; margin: 1px 0; accent-color: var(--orange); }
-.entry-import small { display: block; color: #c6dded; margin-top: 4px; font-size: 13px; font-weight: 400; }
 .entry [role=status] { font-size: 15px; min-height: 3em; }
 @media (max-width: 720px) {
   #home.hm-access::before {

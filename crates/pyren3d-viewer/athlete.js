@@ -161,7 +161,6 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
   }, { signal });
 
   async function loadServices(uid, scope) {
-    const prefill = takePrefill(uid);
     await Promise.all(services.map(async service => {
       let status;
       try {
@@ -173,7 +172,8 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
       statuses[service] = status;
       paintStatus(service);
     }));
-    if (!prefill || signal.aborted || accountId() !== uid || !canPrefill(read(), scope)) return;
+    // Leaving the sheet during the status checks must not consume the login.
+    if (signal.aborted || accountId() !== uid || !canPrefill(read(), scope) || !takePrefill(uid)) return;
     // Read COROS first. Never start a new authorization or save in the background.
     autoReading = true;
     try {
