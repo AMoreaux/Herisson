@@ -642,6 +642,16 @@ impl Hydration {
         self.stock.iter().any(|s| s.filtre)
     }
 
+    /// Each container ends with its own partial sip, just as in drink_from.
+    pub fn remaining_sips(&self, h: &HParams) -> u32 {
+        let sip = h.gorgee_ml / 1_000.;
+        self.stock
+            .iter()
+            .flat_map(|s| &s.units)
+            .map(|litres| ((litres - 1e-9) / sip).ceil() as u32)
+            .sum()
+    }
+
     pub fn water_left_l(&self) -> f64 {
         // A floating-point sum over an empty stock can display as −0 L.
         self.stock.iter().fold(0., |total, c| total + c.left_l())
@@ -1130,6 +1140,7 @@ pub(crate) mod tests {
         assert_eq!(hy.drink(h()), Err(ERR_NO_CONTAINER));
         hy.load(&[flasques()]);
         assert_eq!(hy.water_left_l(), 1.0);
+        assert_eq!(hy.remaining_sips(h()), 8);
         assert!((hy.carried_g() - 1_060.0).abs() < 1e-9);
         assert_eq!(hy.drink(h()), Ok(0.15));
         assert!((hy.stock[0].units[0] - 0.35).abs() < 1e-12);
@@ -1139,11 +1150,13 @@ pub(crate) mod tests {
         }
         // The fourth gorgée took the last 0,05 L of the first flask.
         assert_eq!(hy.stock[0].units[0], 0.0);
+        assert_eq!(hy.remaining_sips(h()), 4);
         assert!((hy.drunk_l - 0.5).abs() < 1e-12);
         for _ in 0..4 {
             hy.drink(h()).unwrap();
         }
         assert!(hy.all_empty());
+        assert_eq!(hy.remaining_sips(h()), 0);
         assert_eq!(hy.drink(h()), Err(ERR_EMPTY));
         assert!((hy.drunk_l - 1.0).abs() < 1e-9);
         assert!((hy.carried_g() - 60.0).abs() < 1e-6, "empty flasks only");

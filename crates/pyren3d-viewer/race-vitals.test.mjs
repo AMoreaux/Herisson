@@ -1,19 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runnerGauges } from "./race-vitals.js";
+import { runnerGauges, gaugeDetail } from "./race-vitals.js";
 
 const current = {
   water: -190, carbs: 937, gut: 0, comfort: "chaud",
   cardio: 682, legs: 774, arms: 1000, mental: 930, reserve: 888,
 };
-function render(changes = {}) {
+function render(changes = {}, compact = false) {
   return runnerGauges({
     water: 850, food: 6, bpm: 173, zone: 4,
     vitals: {
       current, previous: null, absorbingMl: 150, digestingG: 25, digestion: "comfortable",
       balanceMl: -267, dilution: 0, drift: 1.1, ...changes,
     },
-  });
+  }, compact);
 }
 
 test("all gauges and freshness components are open, separate from stocks and heart rate drift", () => {
@@ -49,4 +49,24 @@ test("no fabricated temperature at the start or invented levels on old frames", 
   const old = runnerGauges({ bpm: 152, zone: 3 });
   assert.match(old, /152 bpm/);
   assert.doesNotMatch(old, /undefined|Dérive|Fraîcheur/);
+});
+
+test("compact gauges retain every reading without repeating the weakest group", () => {
+  const panel = render({}, true);
+  assert.equal(panel.match(/data-gauge=/g).length, 10);
+  assert.match(panel, /Fraîcheur<b>68 %/);
+  assert.match(panel, /Cardio<b>68 %/);
+});
+
+test("gauge details explain all ten readings and compare only recorded levels", () => {
+  const state = { bpm: 163, zone: 4, vitals: { current, absorbingMl: 125, digestingG: 23, drift: 1.5 } };
+  for (const key of [...Object.keys(current), "fresh"]) {
+    const detail = gaugeDetail(key, state);
+    assert.ok(detail.explanation);
+    assert.doesNotMatch(detail.lines.join(" "), /undefined|NaN|Il y a/);
+  }
+  assert.deepEqual(gaugeDetail("gut", state).lines.slice(0, 2), ["125 ml à absorber", "23 g à digérer"]);
+  assert.match(gaugeDetail("cardio", state).lines[0], /163 bpm · Z4 · Dérive \+1,5 %/);
+  state.vitals.previous = { ...current, cardio: 990 };
+  assert.deepEqual(gaugeDetail("fresh", state).lines, ["Cardio", "Il y a 1 min · 77 %"]);
 });

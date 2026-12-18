@@ -556,7 +556,7 @@ export function mountJournal(host, { categories, actionFor, activate, initial = 
     host.dataset.size = mode;
     const full = mode === "full",
       mini = mode === "mini";
-    q(".jr-tabs").hidden = !full;
+    q(".jr-tabs").hidden = !full || document.body.hasAttribute("data-mobile");
     q(".jr-title").setAttribute("aria-expanded", String(full));
     for (const [k, glyph, hint] of [
       ["mini", mini ? "plus" : "minimize", mini ? "Afficher les derniers événements" : "Réduire le journal"],

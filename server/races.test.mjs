@@ -205,6 +205,9 @@ test("private vitals track one minute of simulated time across reloads and resta
   assert.doesNotMatch(JSON.stringify(rows), /vitals|drift|balanceMl/);
   const sip = (await send("act", 1, { revision: 0, action: "drink" })).me.state;
   assert.equal(sip.water, me.state.water - 150);
+  assert.equal(me.state.sips, 8);
+  assert.equal(sip.sips, 7);
+  assert.doesNotMatch(JSON.stringify(rows), /"sips"/);
   assert.equal(sip.vitals.absorbingMl, 150);
   assert.equal(sip.vitals.balanceMl, vitals.balanceMl);
   at(121);

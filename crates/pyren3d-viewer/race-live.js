@@ -1,6 +1,6 @@
-import { runnerGauges } from "./race-vitals.js";
+import { mountReadings } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
-import { installRaceMap } from "./mobile.js";
+import { drinkStock, installRaceMap, raceConditions, raceSheet, stationTiles } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -13,17 +13,19 @@ import {
   inventory,
   lampModes,
   waterCapacity,
+  legacySips,
   portionIds,
   product,
   quantity,
 } from "./race-catalog.js";
 import { avatarIcon } from "./race-avatar.js";
-import { liveWeather, weatherRecap } from "./race-weather.js";
-import { decisionMarkup, digestiveRecap, injuryRecap, jumpToIncident } from "./race-decisions.js";
-import { competitionJournal, decisionReport, mountJournal, mountSectorJournals } from "./race-journal.js";
+import { liveWeather } from "./race-weather.js";
+import { decisionMarkup, jumpToIncident } from "./race-decisions.js";
+import { competitionJournal, mountJournal, mountSectorJournals } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
-import { lampControls, lampRecap, updateLamp } from "./race-light.js";
-import { broadcast, liveCameras } from "./broadcast.js";
+import { lampControls, updateLamp } from "./race-light.js";
+import { stageControls, personalRecord, personalImpact } from "./race-results.js";
+import { broadcast } from "./broadcast.js";
 import { alertsMarkup, decisionTarget, wireAlerts } from "./race-alerts.js";
 import { accountId } from "./access.js";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -255,14 +257,20 @@ function vitals(q, r, clock, course) {
   q("[data-progress]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.withdrawal ? "Abandon · " + esc(s.withdrawal) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
-  q(".tv-readings").innerHTML = runnerGauges(s);
+  const mobile = !!q(".race-grip");
+
   const condition = s.recoveryS ? "Récupération · " + s.recoveryS + " s"
     : s.forcedWalk ? "Marche imposée" : s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "";
-  q("[data-conditions]").innerHTML = `
+  const rain = s.weather?.rain;
+  const jacket = rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions);
+  const summary = mobile ? raceConditions(s.weather, s.dark, s.lamp) : "";
+  const readings = !mobile && s.weather ? `${s.weather.temp} °C · Vent ${s.weather.wind} km/h` : "";
+  const details = [rain && "Pluie", readings, jacket && "Veste dans le sac"].filter(Boolean).join(" · ");
+  q("[data-conditions]").innerHTML = `${summary}
  ${condition ? `<div class="tv-conditions">${condition}</div>` : ""}
- ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
+ ${!mobile && s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${liveWeather(s.raceEvents, s.time)}
- ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions) ? " · Veste dans le sac" : ""}</div>` : ""}`;
+ ${details ? `<div class="tv-conditions">${details}</div>` : ""}`;
   if (!active) {
     q("#tv-lamp[open]")?.close();
     return;
@@ -275,7 +283,9 @@ function vitals(q, r, clock, course) {
   ].filter(Boolean).join(" · ");
   q("[data-pace-cap]").textContent = s.paceCap === 20 ? "Marche uniquement" : s.paceCap ? "Limité à " + s.paceCap + " %" : "";
   q("[data-race-act=drink]").hidden = !capacity;
-  q("[data-race-act=drink]").disabled = s.water <= 0;
+  const drink = q("[data-race-act=drink]");
+  drink.disabled = s.water <= 0;
+  if (drink.dataset.short) drinkStock(drink, s.water, s.sips ?? legacySips(p, s.water));
   const nextSupply = isCircuit(course) ? (Math.floor(s.m / 5000) + 1) * 5000 : Infinity;
   const pending = p.timeline?.events.slice(s.nextEvent).filter(e => e.m < nextSupply) ?? [];
   const short = [];
@@ -383,15 +393,9 @@ function finish(r, clock, phone, course) {
   const awards = mine
     ? sectors.filter((x) => x.names.includes(mine.name)).map((x) => x.label.toLowerCase())
     : [];
-  let record = "";
-  if (mine?.status === "finished" && !phone) {
-    try {
-      const key = (r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode;
-      const best = Number(localStorage.getItem(key));
-      if (!best || mine.time < best) localStorage.setItem(key, mine.time);
-      record = `<p>${!best || mine.time <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil"} · ${clock(Math.min(mine.time, best || mine.time))}</p>`;
-    } catch {}
-  }
+  const record = mine?.status === "finished" && !phone
+    ? personalRecord((r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode, mine.time, clock)
+    : "";
   return `<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${avatarIcon(p.badge)}${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
  ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
  ${planComparison(r.me?.state?.comparison)}
@@ -400,8 +404,7 @@ function finish(r, clock, phone, course) {
    .filter((x) => x.names.length)
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
- ${decisionReport(r.me?.state) || [injuryRecap, digestiveRecap, lampRecap, weatherRecap]
-   .map(recap => recap(r.me?.state?.raceEvents)).join("")}
+ ${personalImpact(r.me?.state)}
  <h3>Stratégies</h3>
  ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · Ravito ${p.tactics.stop ? "avec arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
  ${phone || course.retired ? "" : `<a class="rematch" href="#competition/nouveau/${esc(r.route ?? "aneto")}" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
@@ -430,9 +433,7 @@ export function createLive(opts, r) {
  <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
  <section class="tv-stage">
  <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
- <div class="tv-cameras" ${mobile ? "hidden" : ""}>${liveCameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
- <div class="tv-float"><strong data-following></strong><span data-weather></span></div>
- ${replay ? `<div class="tv-replay"><button data-replay>Rejouer</button><input type="range" min="0" max="${duration}" value="0" data-scrub aria-label="Rejeu de la course"><time data-replay-time>00:00:00</time><select aria-label="Vitesse de rejeu" data-multiplier><option value="10">×10</option><option value="60" selected>×60</option><option value="180">×180</option></select></div>` : ""}
+ ${stageControls(mobile, replay ? duration : 0)}
  </section>
  <aside class="tv-rail">
  <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>
@@ -441,6 +442,19 @@ export function createLive(opts, r) {
  ${r.me && !done ? alertsMarkup() : ""}
 
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
+  const refreshSheet = mobile && !done && r.me ? raceSheet(root, signal) : null;
+  if (refreshSheet) {
+    stationTiles(root);
+    signal.addEventListener("abort", () => delete root.dataset.panel, { once: true });
+    for (const b of root.querySelectorAll(".race-kit [data-race-act]")) {
+      const key = b.dataset.raceAct;
+      const name = key === "drink" ? "Boire" : foods[key]?.label;
+      if (name) {
+        b.dataset.short = name;
+        b.setAttribute("aria-label", b.title);
+      }
+    }
+  }
   q(".tv-stage").prepend(map);
   root.append(network);
   const scene = broadcast(opts);
@@ -470,7 +484,10 @@ export function createLive(opts, r) {
     activate(e, action) {
       if (action.decision || action.lamp) {
         pane("run");
-        q(action.lamp ? "[data-light]" : decisionTarget("decision" + e.episode))?.focus();
+        if (refreshSheet) root.dispatchEvent(new Event("show-race-controls"));
+        const target = q(action.lamp ? "[data-light]" : decisionTarget("decision" + e.episode));
+        if (action.lamp && refreshSheet) target?.click();
+        else target?.focus();
         return;
       }
       if (action.replay) scene.seek(e.at);
@@ -481,6 +498,7 @@ export function createLive(opts, r) {
   });
   let showSectorJournal = done && !!r.me?.state?.comparison;
   const readings = q(".tv-readings");
+  const updateGauges = readings && mountReadings(readings, !!refreshSheet);
   function placePanels() {
     (narrow.matches ? q(".tv-rail") : q(".tv-stage")).append(log);
     if (readings) {
@@ -495,7 +513,7 @@ export function createLive(opts, r) {
   if (mobile && !phone && opts.loadViewer) {
     installRaceMap(q(".tv-stage"), signal, scene.setMobileCamera);
   }
-  pane(mobile && !phone && !done ? "map" : "run");
+  pane(mobile && !phone && !done && !r.me ? "map" : "run");
   // Keep the 3D viewer's window shortcuts from consuming native dialog keys.
   const lampDialog = q("#tv-lamp");
   for (const key of ["keydown", "keyup"])
@@ -571,10 +589,14 @@ export function createLive(opts, r) {
             if (same) same.focus({ preventScroll: true });
             else panel.querySelector("[data-decision]")?.focus();
           }
-          root.toggleAttribute("data-pending-decision", !!q("[data-decision]"));
+          const pending = !!q("[data-decision]");
+          if (pending && !root.hasAttribute("data-pending-decision")) q(".gauge-detail[open]")?.close();
+          root.toggleAttribute("data-pending-decision", pending);
         }
         syncPace?.();
+        updateGauges?.(s);
         vitals(q, r, clock, opts.route);
+        refreshSheet?.();
       }
       const board = q("[data-standings]");
       const focused = board.contains(document.activeElement) ? document.activeElement.dataset : null;

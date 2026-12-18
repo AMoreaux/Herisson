@@ -120,6 +120,31 @@ default. The checkpoint follows the race atlas for the Aneto and Paderna loops
 and sits halfway along other routes. It operates independently of springs
 and refuges. Circuits retain their existing resupply every 5 km.
 
+### Mobile controls
+
+Solo and competition share Course, Carte and Journal. Only competitions
+show Classement. Tap the distance and heart rate strip or swipe it vertically
+to move between a compact strip, effort with quick actions and essential
+gauges, and the complete controls. The kit strip fits five actions. Swipe
+sideways for more if the runner has additional supplies or equipment.
+All ten gauges share two columns above the station block. The mobile
+journal shows the whole feed without category controls. The station uses
+five columns and only shows services available on that route. Supply
+quantities live on the action tiles. The flask badge counts remaining
+sips, including the last partial sip of each container. Its label shows
+the total volume left in millilitres. Tap an equipped headlamp to change
+its beam, switch it on or off, or replace a low battery. The solo dialog
+preserves a manual pause. Competition time continues while it is open.
+Notification settings stay out of the mobile race panel. Wind, temperature
+and simulated daylight share one row. Competition uses the room’s night
+flag, solo uses the incident engine or the simulated sun when incidents
+are disabled. Missing readings display N/D.
+Tap a gauge for its current value, explanation and available one-minute
+comparison. These details do not pause the run. Solo keeps pause and
+speed beside the clock. Open Stratégie from the options menu to pause
+and preview a different effort. Ending the outing from the
+options menu still requires confirmation.
+
 ### Policies (PO 32.1) and alerts (D32-7, D32-8)
 
 | Domain | « Automatique » (default) | Pause on alert |
@@ -139,11 +164,22 @@ Automatic actions give a 3 s pill, grouped from ×20. Alerts are never grouped.
 
 ## Bilan (D32-12)
 
-Opens at the end, centred, dark glass, until ×, Échap or « Fermer »; then
-summarised in the dock « Dernière sortie (durée, distance, D+) », which
-reopens it, also after a reload. Content: header (route or « Sortie libre »,
-date, scene start, Terminée / Interrompue, modes with their simulated time,
-real time played), six figures, time per zone (duration and %), altitude /
+At the finish, the solo view shares the competition replay, profile,
+journal, plan comparison, sector links and decision report. The runner
+sees personal results without standings, a podium, duels or invitations.
+Only a complete course can set a personal best. Times are local to the
+signed-in account, the course geometry and the device. Competition records
+are separate. When the run starts before the forecast is available, only
+measured sector times appear.
+
+The replay uses a distance sample every 15 simulated seconds and the final
+distance, with the same playback speeds as a race. The recording stays in
+memory for the current outing, like the GPX export. After a reload, a saved
+report opens with its recorded chart in place of replay. Closing with
+the back arrow, Escape or « Fermer » returns to the previous flow.
+
+« Analyse détaillée » retains the date, scene start, completion status,
+modes with their simulated time, real time played, six figures, time per zone (duration and %), altitude /
 HR / energy chart by distance or time with event marks, Alimentation
 (glycogen start / lowest / end, carbs eaten, rate, per article, time under
 low reserves), Hydratation (drunk, sweat loss, balance lowest / end, refills,

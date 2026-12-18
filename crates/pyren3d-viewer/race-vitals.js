@@ -43,11 +43,11 @@ function track(level, balance = false) {
 
 function gauge(key, label, value, arrow, bar, notes = [], alert = false) {
   return `<div class="tv-gauge${alert ? " is-strained" : ""}" data-gauge="${key}">
-    ${icon(key)}<div><div class="tv-caption">${label}<b>${arrow}${value}</b></div>
+    ${icon(key)}<div class="tv-reading"><div class="tv-caption">${label}<b>${arrow}${value}</b></div>
     ${bar}${notes.length ? `<div class="tv-legend">${notes.map((n) => `<span>${n}</span>`).join("")}</div>` : ""}</div></div>`;
 }
 
-export function runnerGauges(s) {
+export function runnerGauges(s, compact = false) {
   const v = s.vitals;
   const heart = `<div class="tv-heart"><b>${icon("heart")}${s.bpm ? s.bpm + " bpm" : "Départ"}</b>
     ${s.bpm ? `<span>Z${s.zone}</span>` : ""}
@@ -73,10 +73,115 @@ export function runnerGauges(s) {
     ${gauge("comfort", "Thermique", temperature ?? "En attente",
       trend(position, thermal[p?.comfort], ["Plus froid", "Plus chaud"]),
       position == null ? '<div class="tv-track" aria-hidden="true"></div>' : track(position, true), ["Froid", "Confort", "Chaud"])}
-    ${gauge("fresh", "Fraîcheur", (c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
+    ${gauge("fresh", "Fraîcheur", (!compact && c[weak] < 995 ? groups[weak] + " · " : "") + percent(c[weak]),
       trend(c[weak], p && p[weakest(p)]), track(c[weak]))}
     ${detail}
     </div>
     ${heart}
   </section>`;
+}
+
+const explanations = {
+  water: "Le bilan compare l’eau absorbée aux pertes. Une valeur négative indique un déficit, une valeur positive un excédent.",
+  carbs: "Ces réserves de glycogène diminuent plus vite à haute intensité. Les glucides consommés doivent d’abord être digérés.",
+  gut: "La jauge monte quand les prises s’accumulent plus vite que la digestion.",
+  comfort: "Le vent, la température, les vêtements et l’effort modifient le confort thermique.",
+  fresh: "La fraîcheur reprend la plus basse des quatre jauges de fatigue.",
+  cardio: "Cette réserve diminue avec l’effort cardiovasculaire prolongé.",
+  legs: "Les montées sollicitent les jambes. En descente, le freinage musculaire les fatigue aussi.",
+  arms: "Les bâtons sollicitent les bras pour soulager les jambes.",
+  mental: "La fatigue mentale s’accumule au fil de la course. Une valeur basse indique moins de fraîcheur mentale.",
+  reserve: "Cette réserve permet les efforts intenses. Réduis l’intensité pour la reconstituer.",
+};
+
+export function gaugeDetail(key, { vitals: v, bpm, zone, weather }) {
+  const c = v.current, p = v.previous;
+  const lines = [];
+  if (key === "water" || key === "gut") lines.push((v.absorbingMl ?? 0) + " ml à absorber");
+  if (key === "water" && v.dilution > 0) lines.push("Risque de dilution");
+  if (key === "gut" || key === "carbs") lines.push(v.digestingG + " g à digérer");
+  if (key === "gut") lines.push("Charge digestive · " + percent(c.gut));
+  if (key === "comfort" && Number.isFinite(weather?.temp) && Number.isFinite(weather.wind)) {
+    lines.push(Math.round(weather.temp) + " °C · Vent " + Math.round(weather.wind) + " km/h");
+  }
+  if (key === "fresh") {
+    const lowest = c[weakest(c)];
+    lines.push(Object.keys(groups).filter(k => c[k] === lowest).map(k => groups[k]).join(", "));
+  }
+  if (key === "cardio" && bpm) lines.push(bpm + " bpm · Z" + zone + " · Dérive " + signed(v.drift) + " %");
+  if (p && !["water", "comfort", "gut"].includes(key)) {
+    lines.push("Il y a 1 min · " + percent(key === "fresh" ? p[weakest(p)] : p[key]));
+  }
+  return { explanation: explanations[key], lines };
+}
+
+export function mountReadings(host, interactive) {
+  let last, state, dialog, selected;
+  if (interactive) {
+    dialog = document.createElement("dialog");
+    dialog.className = "gauge-detail";
+    dialog.setAttribute("aria-labelledby", "gauge-title");
+    dialog.setAttribute("closedby", "any");
+    dialog.innerHTML = `<header><h2 id="gauge-title"></h2><button type="button" aria-label="Fermer">×</button></header>
+      <strong></strong><div data-facts></div><p></p>`;
+    host.after(dialog);
+    dialog.querySelector("button").onclick = () => dialog.close();
+    for (const key of ["keydown", "keyup"]) dialog.addEventListener(key, e => e.stopPropagation());
+    host.addEventListener("click", e => {
+      const gauge = e.target.closest("[data-gauge]");
+      if (!gauge) return;
+      selected = gauge.dataset.gauge;
+      showDetail();
+      dialog.showModal();
+    });
+  }
+
+  function showDetail() {
+    const caption = host.querySelector(`[data-gauge="${selected}"] .tv-caption`);
+    if (!caption) return dialog.close();
+    const { explanation, lines } = gaugeDetail(selected, state);
+    const trend = caption.querySelector(".tv-trend");
+    if (trend && ["water", "comfort", "gut"].includes(selected)) lines.push(trend.title);
+    const set = (selector, value) => {
+      const field = dialog.querySelector(selector);
+      if (field.textContent !== value) field.textContent = value;
+    };
+    set("h2", caption.firstChild.textContent);
+    set("strong", caption.querySelector("b").lastChild.textContent);
+    set("[data-facts]", lines.join("\n"));
+    set("p", explanation);
+  }
+
+  return next => {
+    state = next;
+    const html = runnerGauges(state, interactive);
+    if (html !== last) {
+      last = html;
+      if (!interactive || !state.vitals || !host.querySelector(".tv-meters")) {
+        host.innerHTML = html;
+        if (interactive) for (const gauge of host.querySelectorAll("[data-gauge]")) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "gauge-hit";
+          button.setAttribute("aria-haspopup", "dialog");
+          gauge.append(button);
+        }
+      } else {
+        // Keep the tap targets and keyboard focus stable while the simulation runs.
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        for (const gauge of template.content.querySelectorAll("[data-gauge]")) {
+          const current = host.querySelector(`[data-gauge="${gauge.dataset.gauge}"]`);
+          current.className = gauge.className;
+          current.querySelector(".tv-reading").replaceWith(gauge.querySelector(".tv-reading"));
+        }
+        host.querySelector(".tv-heart").replaceWith(template.content.querySelector(".tv-heart"));
+      }
+      for (const button of host.querySelectorAll(".gauge-hit")) {
+        const caption = button.parentElement.querySelector(".tv-caption");
+        button.setAttribute("aria-label", caption.firstChild.textContent + " · " + caption.querySelector("b").textContent);
+      }
+    }
+    if (dialog?.open) showDetail();
+  };
 }

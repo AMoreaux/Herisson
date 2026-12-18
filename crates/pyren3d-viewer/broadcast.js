@@ -121,7 +121,7 @@ export function footsteps() {
   };
 }
 
-export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock }) {
+export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock, initialCamera }) {
   const course = route;
   // Paired bibs intentionally run without the world loader.
   const mobile3d = mobile && !!loadViewer;
@@ -133,7 +133,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     arrivedAt = 0,
     follow,
     camera = mobile3d ? "overview" :
-      mobile || small.matches || matchMedia("(prefers-reduced-motion: reduce)").matches ? "map" : "auto";
+      mobile || small.matches || matchMedia("(prefers-reduced-motion: reduce)").matches ? "map" : initialCamera ?? "auto";
   let raf,
     loading = false,
     failed = false,
@@ -229,6 +229,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     const focus = rows.find((p) => p.bib === follow);
     const ceremony =
       film &&
+      !race.solo &&
       race.phase === "finished" &&
       replay === null &&
       camera === "auto" &&
@@ -289,6 +290,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     });
     canvas.dataset.aneto = JSON.stringify({
       riders,
+      solo: race.solo,
       overview: camera === "overview",
       eyes: camera === "eyes",
       cameraHeading: ceremony ? undefined : cameraHeading,
@@ -296,7 +298,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       drone,
       at: race.start + t * 1000,
       elapsed: t,
-      evolving: race.evolving,
+      evolving: race.evolving ?? false,
       weather: race.weather,
     });
     document.body.classList.toggle("race-tv", canvas.hasAttribute("data-filming"));

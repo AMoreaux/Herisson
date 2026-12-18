@@ -92,6 +92,17 @@ function volumes(bag) {
     return water ? Array(qty).fill(water.volume_ml) : [];
   });
 }
+// Older competition frames expose only total ml. The first packed flask empties first.
+export function legacySips(bag, ml) {
+  let count = 0;
+  for (const capacity of volumes(bag).reverse()) {
+    if (ml <= 0) break;
+    count += Math.ceil(Math.min(ml, capacity) / 150);
+    ml -= capacity;
+  }
+  return count;
+}
+
 export const waterCapacity = (bag) => volumes(bag).reduce((a, b) => a + b, 0);
 export const quantity = (bag, food) =>
   food.id ? (bag.kit?.find((row) => row.id === food.id)?.qty ?? 0) : (bag[food.key] ?? 0);

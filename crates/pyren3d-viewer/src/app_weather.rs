@@ -228,7 +228,20 @@ impl App {
         w.conditions = self
             .race
             .as_ref()
-            .map(|r| r.weather(w.point[2]))
+            .and_then(|r| {
+                if r.solo {
+                    let run = self.sortie.replay_run()?;
+                    let (values, source) = run.setup.weather.values_at(r.at / 1000.)?;
+                    Some(conditions_at(
+                        MeteoParams::v1(),
+                        &values,
+                        source,
+                        w.point[2],
+                    ))
+                } else {
+                    Some(r.weather(w.point[2]))
+                }
+            })
             .or(run_c)
             .or_else(|| w.at(w.point[2]));
         let render = render_params(w.conditions.as_ref());

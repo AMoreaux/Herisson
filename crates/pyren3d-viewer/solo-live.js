@@ -1,7 +1,8 @@
+import { drinkStock, raceConditions, raceSheet, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { footsteps, liveCameras } from "./broadcast.js";
-import { runnerGauges } from "./race-vitals.js";
+import { mountReadings } from "./race-vitals.js";
 
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
 const number = (n) => Math.round(n).toLocaleString("fr-FR");
@@ -75,7 +76,7 @@ const markup = () => `
   .join("")}</nav>`;
 
 // Only the local engine owns time and position. Never create a room or a synthetic bib.
-export function mountSoloLive({ root, route, journal, log, control, call, tick }) {
+export function mountSoloLive({ root, route, journal, log, control, call, tick, quickArt, openLamp }) {
   const view = document.createElement("section");
   view.id = "solo-live";
   view.className = "is-live aneto";
@@ -86,6 +87,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
     rail = q(".tv-rail"),
     gauges = q(".tv-readings");
   const mobile = document.body.hasAttribute("data-mobile");
+  const refreshSheet = mobile ? raceSheet(view) : null;
   const small = matchMedia("(max-width:970px)");
   const canvas = document.getElementById("viewport");
   const audio = footsteps();
@@ -99,11 +101,19 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
   }
   move(".rh-clock", q("header"));
   move("#rh-more", q("header"));
+  if (mobile) {
+    move('.rh-clock [data-h="end"]', root.querySelector("#rh-options"));
+    q(".an-alert").open = true;
+  }
   move("#rh-target", q(".tv-effort > div"));
   move("#rh-power", q(".tv-slider"), q(".tv-slider").lastElementChild);
   move("#rh-limit", q(".tv-effort"));
   move("#rh-river", q(".tv-run"), q(".an-alert"));
-  move("#rh-plan", q(".solo-tools"));
+  if (mobile) {
+    const menu = root.querySelector("#rh-options");
+    move("#rh-plan", menu, menu.firstElementChild);
+    q(".solo-tools").remove();
+  } else move("#rh-plan", q(".solo-tools"));
   move("#rh-bag", q(".tv-bag"), q("[data-stock]"));
   move("#rh-journal", stage);
   log.removeAttribute("id");
@@ -145,8 +155,15 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
       q("[data-stops]").append(b);
     }
   }
+  if (mobile) {
+    stationTiles(view);
+    q("[data-kit]").insertAdjacentHTML("beforeend", `<button hidden data-headlamp aria-haspopup="dialog" aria-controls="rh-incidents">
+      <svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#lamp"/></svg><span>Frontale</span></button>`);
+    q("[data-headlamp]").onclick = openLamp;
+  }
   const peak = route.points.reduce((a, b) => (a[2] >= b[2] ? a : b));
-  let lastPosition, lastGauges, state;
+  const updateGauges = mountReadings(gauges, mobile);
+  let lastPosition, lastConditions, state;
   board.set(
     route.points,
     [{ x: peak[0], y: peak[1], alt: peak[2], kind: "sommet", name: "Point haut" }],
@@ -194,24 +211,42 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
   };
   function kit(items) {
     const grid = q("[data-kit]");
-    for (const b of [...grid.children]) if (!items[b.dataset.key]) b.remove();
+    for (const b of grid.querySelectorAll("[data-key]")) if (!items[b.dataset.key]) b.remove();
     for (const [id, item] of Object.entries(items)) {
       let b = grid.querySelector('[data-key="' + id + '"]');
       if (!b) {
         b = document.createElement("button");
         b.dataset.key = id;
         b.dataset.h = "quick:" + id;
-        grid.append(b);
+        grid.insertBefore(b, grid.querySelector("[data-headlamp]"));
       }
       const label = soloActionLabel(item);
-      if (b.textContent !== label) b.textContent = label;
-      b.title = item.label;
+      if (mobile) {
+        if (b.dataset.art !== item.art) {
+          b.dataset.art = item.art;
+          b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[item.art]}</svg><span></span>`;
+        }
+        const short = item.kind === "food" ? "Manger" : item.badge;
+        if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
+        if (item.kind === "food") b.dataset.count = item.badge === "Vide" ? "0" : item.badge.replace("×", "");
+        if (item.kind === "water") {
+          drinkStock(b, state.water * 1000, state.quick?.water?.sips ?? 0);
+        } else b.setAttribute("aria-label", item.label);
+      } else if (b.textContent !== label) b.textContent = label;
+      if (!mobile || item.kind !== "water") b.title = item.label;
       b.disabled = !item.enabled;
       if (item.kind !== "water" && item.kind !== "food") b.setAttribute("aria-pressed", item.worn);
     }
   }
   return {
-    update(s, actions, near) {
+    update(s, actions, near, snapshot) {
+      if (mobile) {
+        if (!s.free) q(".gauge-detail[open]")?.close();
+        const lamp = q("[data-headlamp]");
+        lamp.hidden = !snapshot?.headlamp;
+        lamp.setAttribute("aria-pressed", !!snapshot?.lamp);
+        lamp.disabled = !s.free || s.finished;
+      }
       const first = !state;
       state = s;
       if (first) select(mode);
@@ -237,7 +272,10 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
           (s.velocity * 3.6).toFixed(1).replace(".", ",") +
           " km/h",
       );
-      put("[data-conditions]", weather);
+      if (mobile) {
+        const html = raceConditions(s.weather, snapshot?.dark ?? s.dark, snapshot?.lamp);
+        if (html !== lastConditions) q("[data-conditions]").innerHTML = lastConditions = html;
+      } else put("[data-conditions]", weather);
       put(
         "[data-stock]",
         number(s.water * 1000) + " ml · " + s.portions + (s.portions === 1 ? " portion" : " portions"),
@@ -260,8 +298,8 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
         board.events([{ m: (s.cursor / length) * meters, color: "#e94e13", me: true }], -1);
         lastPosition = s.cursor;
       }
-      const html = runnerGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual });
-      if (html !== lastGauges) gauges.innerHTML = lastGauges = html;
+      updateGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
+      refreshSheet?.();
     },
     destroy() {
       small.removeEventListener("change", narrow);
