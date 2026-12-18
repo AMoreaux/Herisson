@@ -360,6 +360,12 @@ body:has(#tour:not([hidden]), #sortie-bilan:not([hidden]), #trail-dock:not([hidd
 .entry p { line-height: 1.48; margin: 14px 0 0; color: #e6f4ff; font-size: 16px; }
 .entry .entry-sports { max-width: 410px; margin-top: 28px; }
 #home .entry-sports .hm-primary { grid-column: 1 / -1; }
+.entry-choice { max-width: 410px; margin-top: 20px; }
+.entry .entry-choice p { font-size: 15px; }
+#home .entry-choice .hm-primary { width: 100%; margin-top: 16px; color: #10161f; }
+#home .entry-choice [data-single] { width: 100%; min-height: 44px; justify-content: center; margin-top: 8px; }
+.entry-choice small { display: block; color: var(--mist); text-align: center; line-height: 1.45; }
+#home .entry-choice [data-back] { color: var(--orange); font-size: 14px; min-height: 44px; }
 #home .entry button:disabled { cursor: wait; opacity: .8; }
 .entry [role=status] { font-size: 15px; min-height: 3em; }
 @media (max-width: 720px) {

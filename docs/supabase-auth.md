@@ -41,12 +41,24 @@ Le jeu et le serveur de compétition exigent une identité Strava ou COROS
 liée au compte et vérifiée par Supabase.
 
 Ces boutons utilisent les [fournisseurs personnalisés de Supabase Auth](https://supabase.com/docs/guides/auth/custom-oauth-providers).
-La première connexion peut créer un compte si les inscriptions sont ouvertes.
-Pour utiliser les deux services avec le même compte, se connecter avec le
-premier et associer le second dans **Athlète → Mes services → Activer l’accès au jeu**.
+Les deux identités sportives doivent appartenir au même utilisateur Supabase
+pour partager la fiche et les dossards. Strava fournit uniquement un identifiant
+`sub`. Une adresse commune vérifiée n’est donc pas disponible pour les rapprocher.
 Activer [l’association manuelle des identités](https://supabase.com/docs/guides/auth/auth-identity-linking)
-dans Supabase pour ce parcours. Une association déjà utilisée par un autre
-joueur ne doit pas être transférée.
+dans Supabase Auth.
+
+- Depuis **Athlète → Mes services**, choisir **Associer à mon compte** sous le
+  second service. L’autorisation de lire les activités reste indépendante.
+- Depuis l’accueil, si le service choisi est inconnu sur cet appareil, choisir
+  **Associer** pour confirmer le service habituel puis autoriser le second
+  sur le même compte. Si les deux figurent déjà dans les identités vérifiées,
+  la première connexion suffit. **Continuer avec** ouvre une connexion
+  classique, susceptible de créer un joueur si le service est nouveau.
+- Le navigateur mémorise uniquement les noms des services de connexion du
+  dernier compte vérifié pour proposer le bon parcours. Une fois les deux
+  identités associées dans Supabase, elles fonctionnent aussi sur les autres
+  appareils. Une annulation ou un conflit ne lance aucune inscription de secours.
+  Deux comptes déjà créés restent séparés.
 
 La connexion COROS autorise un import ponctuel dans la fiche Athlète.
 Après chaque connexion réussie via Strava ou COROS, le jeu préremplit

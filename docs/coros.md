@@ -2,6 +2,8 @@
 
 Sur ordinateur ou mobile, ouvrez **Athlète → Mes services → COROS**.
 
+Pour ouvrir la même fiche avec Strava et COROS, choisissez **Associer à mon compte** sous le second service. Cette [association](supabase-auth.md) reste indépendante de l’accès aux activités.
+
 Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraînements), liez le service au compte puis lancez la vérification depuis l’inscription. Les notes calculées sont confirmées ensemble pour ce dossard. La fiche athlète reste inchangée.
 
 ## Import dans la fiche athlète
