@@ -131,10 +131,41 @@ export function competitionCards(races, routes, canDelete = false) {
   ).join("");
 }
 
+// The list is lazy-loaded. A tab opened before a deployment may still use
+// the previous home stylesheet, so ship the overlay with its markup.
+const manageStyles = `<style>
+.an-manage-card:not([hidden]) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.hm-competitions .an-manage-card time { max-width: calc(100% - 46px); }
+#home .an-manage-card .an-delete {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  border-radius: 12px;
+  background: #061529e6;
+  color: white;
+  font-size: 19px;
+}
+#home .an-delete:is(:hover, :focus-visible),
+#home .an-confirm-delete [data-confirm] { color: white; background: #a42e1e; }
+#home .an-confirm-delete footer { display: flex; gap: 8px; margin-top: 20px; }
+#home .an-confirm-delete button {
+  flex: 1;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 12px;
+  background: #e5ecf0;
+  color: #102337;
+}
+#home .an-confirm-delete [role="alert"] { color: #a42e1e; }
+</style>`;
+
 export function mountCompetitions(root, routes, elevation) {
   const available = enabled();
   const create = icon("plus") + "Créer une compétition";
-  root.innerHTML = `<div class="hm-gallery-title">
+  root.innerHTML = `${manageStyles}<div class="hm-gallery-title">
     <h1 tabindex="-1">Compétitions</h1>
     ${available ? `<a href="#competition">${create}</a>` : `<button disabled>${create}</button>`}
   </div>

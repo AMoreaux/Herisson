@@ -52,6 +52,7 @@ function installGuide() {
 // to their bib, even when they have no game session in the installed app.
 export function appAction(header) {
   if (!header) return;
+  const logout = header.querySelector(".hm-logout");
   header.querySelector("img").src = "/assets/app/icon-180.png";
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   const bib = standalone && lastBib(document.cookie);
@@ -64,13 +65,13 @@ export function appAction(header) {
       history.replaceState(null, "", "/#dossard/" + bib);
       location.reload();
     } : installGuide;
-    header.append(button);
+    header.insertBefore(button, logout);
   }
   if (navigator.serviceWorker) {
     const link = document.createElement("a");
     link.className = "app-offline";
     link.href = "/offline.html";
     link.textContent = "Hors connexion";
-    header.append(link);
+    header.insertBefore(link, logout);
   }
 }

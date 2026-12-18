@@ -68,32 +68,6 @@
   min-height: clamp(350px, 30vw, 415px);
   padding: 18px;
 }
-.an-manage-card:not([hidden]) { position: relative; display: grid; min-width: 0; }
-.hm-competitions .an-manage-card time { max-width: calc(100% - 46px); }
-#home .an-manage-card .an-delete {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 44px;
-  height: 44px;
-  justify-content: center;
-  border-radius: 12px;
-  background: #061529e6;
-  color: white;
-  font-size: 19px;
-}
-#home .an-delete:is(:hover, :focus-visible),
-#home .an-confirm-delete [data-confirm] { color: white; background: #a42e1e; }
-#home .an-confirm-delete footer { display: flex; gap: 8px; margin-top: 20px; }
-#home .an-confirm-delete button {
-  flex: 1;
-  justify-content: center;
-  min-height: 44px;
-  border-radius: 12px;
-  background: #e5ecf0;
-  color: #102337;
-}
-#home .an-confirm-delete [role="alert"] { color: #a42e1e; }
 .hm-competitions .hm-card::before {
   background: linear-gradient(transparent 27%, #061529e6 52%, #09192d 85%);
 }
