@@ -1,4 +1,4 @@
-import { bibRoute, openBib, offerMobilePairing } from "./race-phone.js";
+import { bibRoute, openBib, scanBib } from "./race-phone.js";
 import { requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
 import { setupApp, appAction } from "./pwa.js";
@@ -32,7 +32,11 @@ async function boot(jsUrl, wasmUrl) {
   }
   if (!(await requireAccount())) {
     if (mobile) appAction(document.querySelector(".entry .hm-brand"));
-    if (installed && mobile) offerMobilePairing(document.getElementById("home"));
+    const scan = document.querySelector("[data-scan-bib]");
+    if (scan) {
+      scan.disabled = false;
+      scan.onclick = scanBib;
+    }
     return;
   }
   try {

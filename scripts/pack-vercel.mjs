@@ -190,7 +190,9 @@ for (const file of [
 writeFileSync(worker, source.replace("catalogue-v1", revision.digest("hex").slice(0, 16)));
 
 if (process.env.ANETO_CLOUD === "1") {
-  assert(existsSync(join(dist, "qrcode.js")), "Run npm ci before building the race service");
+  for (const file of ["qrcode.js", "qr-scanner.min.js", "qr-scanner-worker.min.js", "qr-scanner-license.txt"]) {
+    assert(existsSync(join(dist, file)), `Missing ${file}. Run npm ci before building the race service`);
+  }
   const fn = join(output, "functions/api/aneto.func");
   const binary = "target/aarch64-unknown-linux-musl/release/aneto";
   const elf = readFileSync(binary);

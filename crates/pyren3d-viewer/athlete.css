@@ -27,7 +27,6 @@
     background: #071727;
   }
 }
-#home .runner-logout { color: var(--mist); margin: 0 var(--side) 28px; font-size: 13px; min-height: 42px; }
 .runner {
   padding: 8px var(--side) 12px;
   font-variant-numeric: tabular-nums;

@@ -6,6 +6,8 @@ Tes compétitions en cours apparaissent en premier. Choisis **Reprendre ma cours
 
 Ouvrir une course terminée pour voir son bilan, son classement et son journal. Quand les traces sont disponibles, utiliser **Rejouer** sur ordinateur ou l’onglet **Replay** sur mobile. Le navigateur lit les positions enregistrées en ×10, ×60 ou ×180 sans relancer la simulation. Les courses expirent 30 jours après leur départ.
 
+Pour les comptes autorisés, la corbeille reste en haut à droite de chaque carte, même sur mobile. Elle ouvre une confirmation distincte du lien vers la course. Confirmer supprime définitivement la compétition, les dossards et le replay pour tous les joueurs.
+
 ## Vitesse de course
 
 À la création, choisir **×1** (temps réel), **×3**, **×6**, **×12** ou **×60** sous l’heure de départ. Le départ reste à l’heure locale indiquée. La vitesse est ensuite fixe et commune à tous, en Stratégie comme en Réaliste. Une heure de course dure respectivement 60, 20, 10, 5 ou 1 minute réelle. Les anciennes compétitions restent à ×1.
@@ -23,7 +25,7 @@ Le serveur convertit le temps écoulé en secondes de course avant de simuler le
 
 **Inviter un ami.** « Copier le lien d’invitation » partage la compétition. Chaque ami se connecte avec son propre compte.
 
-**Piloter son dossard sur téléphone.** Sur l’ordinateur, ouvrir « Mon dossard sur mobile » avant le départ ou pendant la course. Scanner le QR code avec l’appareil photo du téléphone. Le code est personnel, valable deux minutes et utilisable une seule fois. La génération se fait dans le navigateur. Le téléphone rejoint directement la course sans e-mail. Il peut modifier la préparation avant le départ, donner ses consignes et encourager un autre dossard. Les autres courses, le compte, les connexions sportives restent réservés aux sessions complètes.
+**Piloter son dossard sur téléphone.** Sur l’ordinateur, ouvrir « Mon dossard sur mobile » avant le départ ou pendant la course. Sur l’écran de connexion de Pyrénées 3D, toucher **QR code** à côté de Strava et COROS. Autoriser la caméra et cadrer le code. L’application lit le code sur le téléphone et ouvre le dossard de la course. Le code est personnel, valable deux minutes et utilisable une seule fois. La génération se fait dans le navigateur. Le téléphone rejoint directement la course sans e-mail. Il peut modifier la préparation avant le départ, donner ses consignes et encourager un autre dossard. Les autres courses, le compte, les connexions sportives restent réservés aux sessions complètes.
 
 L’accès est conservé dans l’onglet du téléphone et expire au bout de 24 heures au maximum, au plus tard douze heures après le départ. Pour changer de téléphone ou rouvrir un onglet fermé sans avoir activé la reprise, choisir « Déconnecter le téléphone » sur l’ordinateur puis générer un nouveau code. On peut également se déconnecter depuis le téléphone. La course continue. Le serveur vérifie la validité de l’accès avant chaque lecture, décision et envoi programmé. Le téléphone interroge le serveur toutes les six secondes et envoie les décisions immédiatement.
 
@@ -82,7 +84,7 @@ Les **Alertes de course** sont facultatives, par appareil et par course, y compr
 
 Sur iPhone ou iPad, le bouton **Installer** de l’accueil et de la page de connexion explique les étapes dans Safari. Depuis un dossard, choisir d’abord **Préparer mon dossard** dans les alertes. Dans Safari, toucher **Partager** puis **Sur l’écran d’accueil**. Activer **Ouvrir comme app web** si l’option apparaît et toucher **Ajouter**.
 
-Ouvrir l’icône de Pyrénées 3D avec une connexion pour charger le catalogue. Le jeu démarre sur l’accueil. **Mon dossard** permet de retrouver une course mémorisée et d’y activer les alertes. Si le dossard n’a pas été transféré, choisir **Ouvrir mon dossard avec un QR code** sur la page de connexion de l’application et y coller le lien d’un nouveau QR personnel non utilisé. Ne jamais le partager.
+Ouvrir l’icône de Pyrénées 3D avec une connexion pour charger le catalogue. Le jeu démarre sur l’accueil. **Mon dossard** permet de retrouver une course mémorisée et d’y activer les alertes. Si le dossard n’a pas été transféré, toucher **QR code** sur la page de connexion et scanner un nouveau code personnel. Ne jamais le partager.
 
 Hors connexion, le catalogue local permet de chercher les itinéraires et de filtrer par distance tant que l’appareil conserve les fichiers. Le cache du jeu contient uniquement la page de consultation, ses ressources statiques et les itinéraires publics. La connexion au compte, la 3D, la météo et les courses en direct exigent le réseau.
 
