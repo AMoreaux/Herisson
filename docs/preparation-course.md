@@ -12,7 +12,7 @@ La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 
 
 Si les prévisions sont indisponibles ou incomplètes, la rotation suit la saison seule pour la journée. Cette suggestion concerne le jeu et ne permet pas d’évaluer la sécurité d’une sortie en montagne.
 
-Dans **Itinéraire**, les quatre cartes illustrées et le catalogue donnent directement accès aux **Conditions météo** du parcours choisi. Cherche un lieu, puis filtre par départ ou par type de trajet. La liste présente 24 résultats par page et conserve les filtres au retour de la préparation. Les anciens liens comme `#preparer/aneto` ouvrent maintenant `#course/aneto`.
+Dans **Itinéraire**, les quatre cartes illustrées et le catalogue donnent directement accès aux **Conditions météo** du parcours choisi. Les tracés proposés en solo et en compétition font au moins 5 km, retour compris. Cherche un lieu, puis filtre par départ ou par type de trajet. La liste présente 24 résultats par page et conserve les filtres au retour de la préparation. Les anciens liens comme `#preparer/aneto` ouvrent maintenant `#course/aneto`.
 
 **Compétitions** regroupe les courses privées et le partage de parcours.
 

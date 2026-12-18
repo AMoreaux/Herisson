@@ -605,7 +605,10 @@ test("catalogue races lock the route for both bibs and finish at the selected di
   const store = races(":memory:", () => now);
   t.after(() => store.close());
   const create = { op: "create", start, mode: "strategie", weather: "heat" };
-  const path = "refuge-way-701745128--sommet-1250035066--aller-simple";
+  const retired = "refuge-way-701745128--sommet-1250035066--aller-simple";
+  assert.equal(raceProfile(retired).course.m, 2548);
+  await assert.rejects(store.request({ ...create, route: retired }, "host"), /Itinéraire/);
+  const path = "parking-way-1530149422--sommet-988137858--aller-simple";
   await assert.rejects(store.request({ ...create, route: path + "-fake" }, "host"), /Itinéraire/);
   const runs = [];
   for (const route of [path, "villamuerta", "venasque", path.replace("simple", "retour")]) {

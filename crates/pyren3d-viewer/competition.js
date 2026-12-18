@@ -192,7 +192,7 @@ export function mountCompetitions(root, routes, elevation) {
       if (key === previous) return;
       const ids = new Set(races.map((r) => r.route).filter((id) => !atlas.has(id)));
       await Promise.all([...ids].map(async (id) => {
-        const route = await loadRaceRoute(id, routes).catch(() => null);
+        const route = await loadRaceRoute(id, routes, { existing: true }).catch(() => null);
         if (route) atlas.set(id, route);
       }));
       if (signal.aborted) return;
@@ -706,7 +706,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         return;
       }
       if (!route) {
-        const selected = await loadRaceRoute(data.route ?? "aneto", routes);
+        const selected = await loadRaceRoute(data.route ?? "aneto", routes, { existing: true });
         if (stopped || pending !== task) return;
         showCourse(selected);
         showWeather(data.weather ?? (data.evolving ? "storm" : "cold"));

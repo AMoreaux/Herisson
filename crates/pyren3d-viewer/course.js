@@ -379,7 +379,7 @@ function planner(root, inventory, exit, featured, worker) {
         ? data.routes.find((r) => r.custom)
         : retained || valid.find((r) => r.key === preferred) ||
           valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
-          valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
+          valid.find((r) => r.kind === "boucle") ||
           valid[0];
     }
     if (!custom) preferred = route?.key;

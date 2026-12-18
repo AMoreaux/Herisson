@@ -501,7 +501,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       check(timeScales.includes(timeScale), "Vitesse de course inconnue.");
       check(["off", "realiste", "aventure"].includes(eventMode), "Mode d’imprévus inconnu.");
       const selected = typeof route === "string" && raceProfile(route);
-      check(selected, "Itinéraire inconnu.");
+      check(selected && !selected.course.retired, "Itinéraire inconnu.");
       check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
       check(weather !== "variable" || eventMode !== "off", "Active les imprévus pour une averse à horaire variable.");
       room = {

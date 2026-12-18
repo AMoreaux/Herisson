@@ -45,6 +45,15 @@ test("every catalogue itinerary has a continuous, oriented race path on the same
   assert.equal(get("__proto__"), undefined);
 });
 
+test("retired paths resolve only for existing competitions", () => {
+  const id = "refuge-way-701745128--sommet-1250035066--aller-simple";
+  assert.equal(get(id), undefined);
+  const old = get(id, { existing: true });
+  assert.equal(old.m, 2548);
+  assert.equal(old.retired, true);
+  assert.ok(old.points.length > 1);
+});
+
 test("upcoming cards distinguish routes to the same destination and retain their actual profile", () => {
   const route = get(entries.find((r) => r.kind === "aller-simple").id);
   const html = competitionCards(

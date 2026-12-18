@@ -88,12 +88,19 @@ fn main() {
         let mut edges = Vec::new();
         let mut refs = HashMap::new();
         let mut paths = Vec::new();
+        // Existing rooms store only a route ID. Keep their geometry available
+        // separately from the paths eligible for new competitions.
+        let mut retired = Vec::new();
+        let limits = Limits::default();
         for &i in &net.starts {
             for r in generate(
                 &net.graph,
                 net.node_of(i).unwrap(),
                 &net.destinations,
-                &Limits::default(),
+                &Limits {
+                    min_total_m: 0.0,
+                    ..limits
+                },
             ) {
                 let slug = |id: &str| id.replace([':', '/'], "-");
                 let key = format!(
@@ -144,13 +151,26 @@ fn main() {
                         }
                     })
                     .collect();
-                paths.push(format!("{}:{}", json!(key), json!(legs)));
+                if r.distance_m < limits.min_total_m {
+                    let entry = json!({
+                        "from": net.places[i].name,
+                        "dest": r.dest_name,
+                        "kind": r.kind.key(),
+                        "m": r.distance_m.round() as u32,
+                        "up": r.ascent_m.round() as u32,
+                        "legs": legs,
+                    });
+                    retired.push(format!("{}:{}", json!(key), entry));
+                } else {
+                    paths.push(format!("{}:{}", json!(key), json!(legs)));
+                }
             }
         }
         println!(
-            "{{\"edges\":[\n{}\n],\"paths\":{{\n{}\n}}}}",
+            "{{\"edges\":[\n{}\n],\"paths\":{{\n{}\n}},\"retired\":{{\n{}\n}}}}",
             edges.join(",\n"),
-            paths.join(",\n")
+            paths.join(",\n"),
+            retired.join(",\n")
         );
         return;
     }

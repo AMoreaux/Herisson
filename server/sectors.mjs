@@ -67,7 +67,7 @@ function sample({ points, grades, m }, original) {
 const cache = new Map();
 export function raceProfile(id = "aneto") {
   if (cache.has(id)) return cache.get(id);
-  const course = lookup(id);
+  const course = lookup(id, { existing: true });
   if (!course) return;
   const legacy = Object.hasOwn(courses, course.id);
   const original = legacy

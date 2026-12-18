@@ -23,6 +23,13 @@ test("every catalogue entry has a unique, reversible link and matches its exact 
   }
 });
 
+test("every suggested route covers at least 5 km, including the return leg", () => {
+  assert.ok([...entries, ...routes].every((r) => r.m >= 5000));
+  const variants = entries.filter((r) => r.start === "refuge:way/701745128" && r.destId === "sommet:1250035066");
+  assert.ok(variants.some((r) => r.kind === "aller-retour" && r.m === 5095));
+  assert.ok(!variants.some((r) => r.kind === "aller-simple"));
+});
+
 test("featured links resolve to the same loop in the full catalogue, never the default route", () => {
   for (const loop of routes) {
     const selected = selectedRoute({ start: loop.start, routes: entries.filter((r) => r.start === loop.start) },

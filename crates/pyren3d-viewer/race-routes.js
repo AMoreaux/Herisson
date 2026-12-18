@@ -4,7 +4,7 @@ import { distances } from "./course-map.js";
 
 // The gallery and catalogue can link to the same loop. Keep a single ID
 // for invitations, personal records and plans saved before the rematch.
-export function raceAtlas(entries, featured, { edges, paths }) {
+export function raceAtlas(entries, featured, { edges, paths, retired = {} }) {
   const index = new Map(entries.map((r) => [r.id, r]));
   for (const card of featured) {
     const entry = entries.find((r) =>
@@ -14,11 +14,12 @@ export function raceAtlas(entries, featured, { edges, paths }) {
     index.set(entry.id, loop);
     index.set(card.id, loop);
   }
-  return (id) => {
-    const entry = index.get(id);
+  return (id, { existing = false } = {}) => {
+    const archive = existing && Object.hasOwn(retired, id) ? retired[id] : undefined;
+    const entry = archive ? { ...archive, id, retired: true } : index.get(id);
     if (!entry) return;
     if (Object.hasOwn(courses, entry.id)) return { ...entry, ...courses[entry.id] };
-    const legs = paths[entry.path ?? id];
+    const legs = archive?.legs ?? paths[entry.path ?? id];
     if (!legs) return;
     const points = [], grades = [];
     for (const leg of legs) {
@@ -50,7 +51,7 @@ export function raceAtlas(entries, featured, { edges, paths }) {
 }
 
 let pending;
-export async function loadRaceRoute(id, featured) {
+export async function loadRaceRoute(id, featured, options) {
   if (Object.hasOwn(courses, id)) {
     return { ...featured.find((r) => r.id === id), ...courses[id] };
   }
@@ -62,7 +63,7 @@ export async function loadRaceRoute(id, featured) {
     pending = null;
     throw error;
   });
-  const route = (await pending)(id);
+  const route = (await pending)(id, options);
   if (!route) throw new Error("Tracé de compétition introuvable.");
   return route;
 }
