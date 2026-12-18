@@ -179,3 +179,14 @@ export function drinkStock(button, ml, sips) {
     button.setAttribute("aria-label", label);
   }
 }
+
+export function raceConditions(weather, dark, lamp) {
+  const reading = (value, unit) => Number.isFinite(value) ? Math.round(value) + " " + unit : "N/D";
+  const light = dark == null ? "N/D" : dark ? "Nuit" : "Jour";
+  const note = dark && lamp != null ? (lamp ? "Frontale allumée" : "Sans éclairage") : "";
+  return `<dl class="race-conditions">
+    <div><dt>Vent</dt><dd>${reading(weather?.wind, "km/h")}</dd></div>
+    <div><dt>Température</dt><dd>${reading(weather?.temp, "°C")}</dd></div>
+    <div><dt>Luminosité</dt><dd>${light}${note ? `<small>${note}</small>` : ""}</dd></div>
+  </dl>`;
+}

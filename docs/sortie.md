@@ -135,7 +135,10 @@ sips, including the last partial sip of each container. Its label shows
 the total volume left in millilitres. Tap an equipped headlamp to change
 its beam, switch it on or off, or replace a low battery. The solo dialog
 preserves a manual pause. Competition time continues while it is open.
-Notification settings stay out of the mobile race panel.
+Notification settings stay out of the mobile race panel. Wind, temperature
+and simulated daylight share one row. Competition uses the room’s night
+flag, solo uses the incident engine or the simulated sun when incidents
+are disabled. Missing readings display N/D.
 Solo keeps pause and speed beside the clock. Ending the outing from the
 options menu still requires confirmation.
 

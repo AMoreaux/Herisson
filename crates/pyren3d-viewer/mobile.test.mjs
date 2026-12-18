@@ -1,7 +1,7 @@
 import { legacySips } from "./race-catalog.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gestures, transform, mobileClock, sheetStep, drinkStock } from "./mobile.js";
+import { gestures, transform, mobileClock, sheetStep, drinkStock, raceConditions } from "./mobile.js";
 
 test("broadcast and renderer share steady 30 Hz deadlines across jitter and suspend", () => {
   for (const hz of [30, 60, 75, 90, 120, 144]) {
@@ -120,4 +120,12 @@ test("drink tiles count each flask's last sip and update through empty and refil
     assert.equal(tile.dataset.short, ml + " ml");
     assert.equal(tile["aria-label"], "Boire · " + count + (count === 1 ? " gorgée" : " gorgées") + " · " + ml + " ml");
   }
+});
+
+test("race conditions distinguish night from lamp use and missing readings from zero", () => {
+  const night = raceConditions({ wind: 8, temp: -2 }, true, false);
+  assert.match(night, /8 km\/h.*-2 °C.*Nuit.*Sans éclairage/s);
+  assert.match(raceConditions(null, true, true), /Frontale allumée/);
+  assert.match(raceConditions({ wind: 0, temp: 0 }, false), /0 km\/h.*0 °C.*Jour/s);
+  assert.doesNotMatch(raceConditions(null), /Jour|Nuit|NaN|undefined/);
 });

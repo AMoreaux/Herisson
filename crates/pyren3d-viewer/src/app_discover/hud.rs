@@ -248,6 +248,19 @@ impl App {
                 state["portions"] =
                     json!(run.rt.fuel.stock.iter().map(|item| item.left).sum::<u32>());
                 state["incidents"] = json!(run.solo.is_some());
+                // Without incidents there is no headlamp snapshot to report daylight.
+                if run.solo.is_none() {
+                    let projection = &self.layout.projection;
+                    state["dark"] = json!(
+                        pyren3d_terrain::solar_position(
+                            scene * 1000.,
+                            projection.center_lat_deg,
+                            projection.center_lon_deg,
+                        )
+                        .elevation_deg
+                            < -0.833
+                    );
+                }
                 if run.solo.is_none() {
                     state["rainShell"] = json!(run
                         .rt

@@ -1,6 +1,6 @@
 import { runnerGauges } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
-import { drinkStock, installRaceMap, raceSheet, stationTiles } from "./mobile.js";
+import { drinkStock, installRaceMap, raceConditions, raceSheet, stationTiles } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -257,14 +257,20 @@ function vitals(q, r, clock, course) {
   q("[data-progress]").innerHTML =
     `<div class="tv-rank"><strong>${tag(mine.rank)} <em>/ ${r.rows.length}</em></strong><span>${active ? (diff ? fmt(diff) + " du leader" : "En tête") : s.status === "finished" ? "Arrivée · " + clock(s.time) : s.withdrawal ? "Abandon · " + esc(s.withdrawal) : s.blocked ? esc(s.blocked) : "Hors délai"}</span></div>
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
-  q(".tv-readings").innerHTML = runnerGauges(s, !!q(".race-grip"));
+  const mobile = !!q(".race-grip");
+  q(".tv-readings").innerHTML = runnerGauges(s, mobile);
   const condition = s.recoveryS ? "Récupération · " + s.recoveryS + " s"
     : s.forcedWalk ? "Marche imposée" : s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "";
-  q("[data-conditions]").innerHTML = `
+  const rain = s.weather?.rain;
+  const jacket = rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions);
+  const summary = mobile ? raceConditions(s.weather, s.dark, s.lamp) : "";
+  const readings = !mobile && s.weather ? `${s.weather.temp} °C · Vent ${s.weather.wind} km/h` : "";
+  const details = [rain && "Pluie", readings, jacket && "Veste dans le sac"].filter(Boolean).join(" · ");
+  q("[data-conditions]").innerHTML = `${summary}
  ${condition ? `<div class="tv-conditions">${condition}</div>` : ""}
- ${s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
+ ${!mobile && s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
  ${liveWeather(s.raceEvents, s.time)}
- ${s.weather ? `<div class="tv-conditions">${s.weather.rain ? "Pluie · " : ""}${s.weather.temp} °C · Vent ${s.weather.wind} km/h${s.weather.rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions) ? " · Veste dans le sac" : ""}</div>` : ""}`;
+ ${details ? `<div class="tv-conditions">${details}</div>` : ""}`;
   if (!active) {
     q("#tv-lamp[open]")?.close();
     return;

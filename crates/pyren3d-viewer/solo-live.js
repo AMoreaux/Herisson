@@ -1,4 +1,4 @@
-import { drinkStock, raceSheet, stationTiles } from "./mobile.js";
+import { drinkStock, raceConditions, raceSheet, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { footsteps, liveCameras } from "./broadcast.js";
@@ -158,7 +158,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     q("[data-headlamp]").onclick = openLamp;
   }
   const peak = route.points.reduce((a, b) => (a[2] >= b[2] ? a : b));
-  let lastPosition, lastGauges, state;
+  let lastPosition, lastGauges, lastConditions, state;
   board.set(
     route.points,
     [{ x: peak[0], y: peak[1], alt: peak[2], kind: "sommet", name: "Point haut" }],
@@ -266,7 +266,10 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
           (s.velocity * 3.6).toFixed(1).replace(".", ",") +
           " km/h",
       );
-      put("[data-conditions]", weather);
+      if (mobile) {
+        const html = raceConditions(s.weather, snapshot?.dark ?? s.dark, snapshot?.lamp);
+        if (html !== lastConditions) q("[data-conditions]").innerHTML = lastConditions = html;
+      } else put("[data-conditions]", weather);
       put(
         "[data-stock]",
         number(s.water * 1000) + " ml · " + s.portions + (s.portions === 1 ? " portion" : " portions"),
