@@ -1193,12 +1193,22 @@ impl Sortie {
         }
     }
 
+    // A circuit replenishes the initial pack at each virtual station. Use the
+    // normal single-source target, not one pack spread over the entire race.
+    pub fn food_plan(&self) -> Option<f64> {
+        if self.route.as_ref().is_some_and(|r| r.circuit) && !self.rt.fuel.stock.is_empty() {
+            Some(self.params.alimentation.plafond_glucose_g_h)
+        } else {
+            self.setup.plan_g_h
+        }
+    }
+
     /// Passe réalisme: the intake the policy aims at now, g/h — the Sac's
     /// plan capped at the absorption caps (60 g/h; 90 g/h after 2,5 h with
     /// glucose + fructose portions left). `None`: no plan.
     pub fn plan_target_g_h(&self) -> Option<f64> {
         let a = &self.params.alimentation;
-        let plan = self.setup.plan_g_h.filter(|g| *g > 0.0)?;
+        let plan = self.food_plan().filter(|g| *g > 0.0)?;
         let multi = f64::from(self.clock_s) >= a.seuil_multi_h * 3_600.0
             && self
                 .rt
@@ -1219,7 +1229,7 @@ impl Sortie {
     /// nothing is eaten while the digestion is loaded.
     fn eat_due(&mut self) -> Option<Result<usize, ()>> {
         let a = &self.params.alimentation;
-        let plan = self.setup.plan_g_h.filter(|g| *g > 0.0)?;
+        let plan = self.food_plan().filter(|g| *g > 0.0)?;
         if self.rt.fuel.digestion_loaded(a) {
             return None;
         }
@@ -1725,6 +1735,27 @@ impl Sortie {
             self.trace
                 .passage(previous_d, self.cursor_d, self.clock_s, end);
             let partial = route.partial.is_some();
+            // The finish is not a station. Only restock the actual pack, leaving
+            // consumption, digestion, fatigue and all elapsed times intact.
+            if route.circuit
+                && !end
+                && (previous_d / 5000.).floor() < (self.cursor_d / 5000.).floor()
+            {
+                for item in &mut self.rt.fuel.stock {
+                    item.left = item.packed;
+                }
+                self.watch.sac_empty = false;
+                if let Ok(stand_s) = self.rt.refill() {
+                    let event = EventKind::Refill {
+                        water: None,
+                        stand_s,
+                        auto: true,
+                        filtered: false,
+                    };
+                    self.push(event.clone());
+                    out.actions.push(event);
+                }
+            }
             if steep && !self.watch.steep {
                 self.alert(
                     AlertKind::SlopeOutOfModel {
@@ -1817,7 +1848,12 @@ impl Sortie {
             }
         }
         // The ghost's longest run.
-        if self.setup.ghost && f64::from(self.clock_s) >= p.fantome.duree_max_s && !out.arrived {
+        let ghost_limit = if self.route.as_ref().is_some_and(|r| r.circuit) {
+            150. * 3600.
+        } else {
+            p.fantome.duree_max_s
+        };
+        if self.setup.ghost && f64::from(self.clock_s) >= ghost_limit && !out.arrived {
             self.partial = true;
             out.stopped = true;
         }
@@ -2155,7 +2191,7 @@ impl Sortie {
         let reminder = self.rt.fuel.take_reminder();
         match self.eat_due() {
             None => {
-                if reminder && self.setup.plan_g_h.is_none_or(|g| g <= 0.0) {
+                if reminder && self.food_plan().is_none_or(|g| g <= 0.0) {
                     self.alert(AlertKind::NoPlan, out);
                 }
             }

@@ -1,3 +1,4 @@
+import { circuitNote, isCircuit } from "./itineraries.js";
 import { incidentHelp } from "./race-preparation.js";
 import { packMarkup, mountPack } from "./race-pack.js";
 import { mountTimeline } from "./race-timeline.js";
@@ -6,6 +7,7 @@ import {
   raceSeconds,
   timeScales,
   courseStats,
+  raceLimitHours,
   equipment,
   genericFoods,
   massLabel,
@@ -93,7 +95,7 @@ const phases = {
 function cardAction(r) {
   switch (r.phase) {
     case "waiting": return r.entrants < 10 ? "Rejoindre" : "Complète";
-    case "live": return "Suivre en direct";
+    case "live": return r.canResume ? "Reprendre ma course" : "Suivre en direct";
     case "finished": return r.replay ? "Bilan et replay" : "Voir le bilan";
     case "cancelled": return "Annulée";
   }
@@ -102,7 +104,10 @@ function cardAction(r) {
 export function competitionCards(races, routes) {
   return Object.keys(phases).flatMap((phase) =>
     races.filter((r) => r.phase === phase && idOK(r.id) && Object.hasOwn(modes, r.mode))
-      .sort((a, b) => phase === "waiting" ? a.start - b.start : b.start - a.start)
+      .sort((a, b) => {
+        if (phase === "live" && !!a.canResume !== !!b.canResume) return a.canResume ? -1 : 1;
+        return phase === "waiting" ? a.start - b.start : b.start - a.start;
+      })
       .map((r) => {
         const route = routes.get(r.route);
         const image = !route || route.id.includes("--") ? "cretes-panorama" : "route-" + route.id;
@@ -192,7 +197,7 @@ export function mountCompetitions(root, routes, elevation) {
       if (key === previous) return;
       const ids = new Set(races.map((r) => r.route).filter((id) => !atlas.has(id)));
       await Promise.all([...ids].map(async (id) => {
-        const route = await loadRaceRoute(id, routes).catch(() => null);
+        const route = await loadRaceRoute(id, routes, { existing: true }).catch(() => null);
         if (route) atlas.set(id, route);
       }));
       if (signal.aborted) return;
@@ -468,7 +473,8 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   function showCourse(c) {
     route = c;
     q(".an-course h1").textContent = c.name;
-    q("[data-stats]").textContent = courseStats(c) + " · Limite de 12 h";
+    q("[data-stats]").textContent = courseStats(c) + ` · Limite de ${raceLimitHours(c)} h`;
+    if (isCircuit(c)) q("[data-stats]").textContent += " · " + circuitNote + " Ton athlète boit et mange automatiquement en complément de tes consignes.";
     q("[data-departure]").textContent = (types[c.kind] ?? "Boucle") + " · Depuis " + c.from;
     q(".race-chart").setAttribute("aria-label", "Profil · " + c.name);
     d = distances(route.points);
@@ -706,7 +712,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         return;
       }
       if (!route) {
-        const selected = await loadRaceRoute(data.route ?? "aneto", routes);
+        const selected = await loadRaceRoute(data.route ?? "aneto", routes, { existing: true });
         if (stopped || pending !== task) return;
         showCourse(selected);
         showWeather(data.weather ?? (data.evolving ? "storm" : "cold"));

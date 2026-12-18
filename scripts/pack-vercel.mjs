@@ -50,6 +50,7 @@ for (const file of [
   "race-catalog.js",
   "race-routes.js",
   "assets/race-trails.json",
+  "assets/race-archive.json",
   "bib-account.js",
   "race-avatar.js",
   "race-pack.js",
@@ -193,7 +194,7 @@ if (process.env.ANETO_CLOUD === "1") {
   for (const file of [
     "project.js", "race-avatar.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
     "race-routes.js", "itineraries.js", "course-map.js",
-    "assets/race-trails.json", "assets/itineraries.json", "assets/home-routes.json",
+    "assets/race-trails.json", "assets/race-archive.json", "assets/itineraries.json", "assets/home-routes.json",
   ]) {
     const path = "crates/pyren3d-viewer/" + file;
     cpSync(path, join(fn, path));

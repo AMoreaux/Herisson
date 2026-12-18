@@ -12,7 +12,11 @@ La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 
 
 Si les prévisions sont indisponibles ou incomplètes, la rotation suit la saison seule pour la journée. Cette suggestion concerne le jeu et ne permet pas d’évaluer la sécurité d’une sortie en montagne.
 
-Dans **Itinéraire**, les quatre cartes illustrées et le catalogue donnent directement accès aux **Conditions météo** du parcours choisi. Cherche un lieu, puis filtre par départ ou par type de trajet. La liste présente 24 résultats par page et conserve les filtres au retour de la préparation. Les anciens liens comme `#preparer/aneto` ouvrent maintenant `#course/aneto`.
+Dans **Itinéraire**, les quatre cartes illustrées et le catalogue donnent directement accès aux **Conditions météo** du parcours choisi. La sélection commune au solo et aux compétitions compte 150 tracés de 5 à 330 km, retour compris. Les quatre boucles illustrées en font partie. La recherche les retrouve aussi. Cherche un lieu ou filtre par distance, départ et type de trajet. Le filtre de distance trie les résultats du plus court au plus long. La liste présente 24 résultats par page et conserve les filtres au retour de la préparation. Les anciens liens comme `#preparer/aneto` ouvrent maintenant `#course/aneto`.
+
+La sélection comprend 138 parcours de moins de 40 km et 12 grandes boucles d’environ 45, 50, 60, 72, 85, 100, 120, 145, 170, 205, 250 et 330 km. La **Grande ronde de la Maladeta** part du parking de l’Hospice de France. Elle vise la distance et le dénivelé du [TOR330](https://torxtrail.com/fr/tor330-tor-des-geants/) sur le réseau pyrénéen du jeu. Les étapes sont reliées par les sentiers du massif et le dénivelé est calculé sur le relief du jeu. Environ 107 km de la grande ronde réutilisent des tronçons déjà parcourus.
+
+Sur ces 12 boucles, le jeu remplit les contenants et remplace les portions consommées tous les 5 km. Prévois donc de l’eau et des vivres dans ton sac de départ. Le temps de remplissage compte dans le chrono. Ces ravitaillements sont fictifs. La projection en solo peut durer jusqu’à 150 h simulées. Les parcours personnalisés conservent leurs propres limites.
 
 **Compétitions** regroupe les courses privées et le partage de parcours.
 
@@ -30,7 +34,7 @@ La migration `20261216210000_athlete_appearance.sql` ajoute les préférences d�
 
 Sur ordinateur, le sac se prépare avec l’itinéraire. Le dernier bilan disponible reste accessible depuis **Itinéraire**. Sur téléphone, choisis la météo puis copie le lien pour reprendre la préparation sur ordinateur. Les quatre boucles illustrées conservent leur carte et leur profil sans charger la 3D.
 
-Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. Pour actualiser les quatre boucles et le catalogue après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer les deux commandes suivantes.
+Les aperçus utilisent le relief complet et un temps de marche indicatif. Le configurateur recalcule les données à la résolution disponible et tient compte du profil. La sélection se trouve dans `crates/pyren3d-terrain/src/discover/selection.rs`. Après une modification, régénérer aussi [les données de compétition](competition-aneto.md). Pour actualiser les quatre boucles et le catalogue après un changement de relief ou de sentiers, depuis la racine avec les tuiles Maladeta détaillées en place, lancer les deux commandes suivantes.
 
 ```sh
 cargo run -p pyren3d-terrain --example home_routes > crates/pyren3d-viewer/assets/home-routes.json

@@ -200,7 +200,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
   document.body.classList.add("home-mode");
   const { grid, routes } = await fetch("assets/home-routes.json").then((response) => response.json());
   const daily = dailyRotation(routes, grid);
-  const gallery = () => ({ filters: { start: "", kind: "", query: "", page: 0 }, scroll: 0 });
+  const gallery = () => ({ filters: { range: "", start: "", kind: "", query: "", page: 0 }, scroll: 0 });
   const solo = gallery(), races = gallery();
   let todayId, draft = {};
   // Resolve the link when the planner opens, independent of hashchange listener order.
@@ -393,7 +393,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
         try {
           const entries = await catalogue();
           if (current !== revision) return;
-          showCatalogue(panel, entries, list.filters, choosing ? "#competition/nouveau/" : "#course/");
+          showCatalogue(panel, entries, list.filters, choosing ? "#competition/nouveau/" : "#course/", routes);
           root.scrollTop = list.scroll;
         } catch (error) {
           console.error(error);

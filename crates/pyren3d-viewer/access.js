@@ -113,9 +113,9 @@ export async function sportRedirect(auth, provider, origin, link, request = fetc
   return url.href;
 }
 
-async function startSport(provider, link, prefill = false) {
+async function startSport(provider, link) {
   const url = await sportRedirect(currentClient().auth, provider, location.origin, link);
-  sessionStorage.setItem(sportKey, JSON.stringify({ provider, link, uid, prefill, next: destination(location.hash) }));
+  sessionStorage.setItem(sportKey, JSON.stringify({ provider, link, uid, next: destination(location.hash) }));
   location.assign(url);
 }
 
@@ -167,9 +167,6 @@ export function accessMarkup() {
       <h1>Rejoins la course</h1>
       <p>Prépare ton sac, retrouve tes amis et prends le départ dans les Pyrénées.</p>
       <div class="entry-sports" role="group" aria-label="Se connecter avec">${sportButtons()}</div>
-      <label class="entry-import"><input type="checkbox" id="entry-prefill">
-        <span>Préremplir ma première fiche Athlète<small>Lire mes mesures et mes sorties déjà autorisées. Je choisis ensuite ce que j’enregistre.</small></span>
-      </label>
       <p role="status">Vérification de ta session…</p>
     </div>
   </main>`;
@@ -187,7 +184,7 @@ function showProviders(root, message) {
       for (const b of buttons) b.disabled = true;
       status.textContent = "Ouverture de " + name + "…";
       try {
-        await startSport(provider, false, root.querySelector("#entry-prefill").checked);
+        await startSport(provider, false);
       } catch {
         for (const b of buttons) b.disabled = false;
         status.textContent = name + " est indisponible. Réessaie dans un instant.";
@@ -213,7 +210,7 @@ export async function requireAccount() {
     return false;
   }
   const returning = accountReturn(location.search, location.hash);
-  let message = "", sport;
+  let message = "", sport, signedInUid;
   try {
     const init = JSON.parse(await backend.init(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY));
     if (!init.ok) throw new Error("auth");
@@ -226,13 +223,13 @@ export async function requireAccount() {
       history.replaceState(null, "", location.pathname + destination(sport?.next));
       const result = payload && JSON.parse(await backend.completeLink(JSON.stringify(payload), sport?.provider));
       if (!result?.ok) message = "Connexion annulée ou expirée. Réessaie.";
+      else if (sport?.link === false) signedInUid = result.data?.uid;
     }
     const auth = currentClient().auth;
     const user = await verifiedUser(auth);
     userAccount = user;
     uid = user?.id;
-    if (uid && returning && !message && sport?.prefill === true && sport.link === false &&
-        sportIdentity(user, sport.provider)) {
+    if (uid && uid === signedInUid && sportIdentity(user, sport.provider)) {
       prefillAccount = uid;
       if (location.hash === "#accueil") history.replaceState(null, "", location.pathname + "#athlete");
     }

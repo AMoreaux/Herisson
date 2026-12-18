@@ -105,6 +105,12 @@ of each name, 20 per kind at most. For each:
   kept when at most 25 % of the way back is on the way out (a « raquette »
   is a loop) and the total is ≤ 40 km. Named « Boucle par <destination> ».
 
+Suggested routes must cover at least 5 km before rounding. This applies to
+the complete itinerary, so a short outbound leg can still form a valid loop
+or round trip. Named starts share a selection of 150 routes with the solo
+and competition catalogues. From the current position, the planner offers
+one nearby destination per route shape. Custom waypoint routes remain free.
+
 Metrics: distance and D+ / D− over the 25 m pieces, highest point, hardest
 grade (stretches not graded never exclude a route; « + non coté » marks a
 route that has some).

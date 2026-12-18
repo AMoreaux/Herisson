@@ -71,7 +71,10 @@ pub struct Link {
 pub struct RouteProfile {
     /// Name of the route or track (`None`: « Sortie libre »).
     pub name: Option<String>,
-    pub pts: Vec<ProfilePoint>,
+    /// Shared by the participants and forecasts of a race, up to 330k samples.
+    pub pts: std::sync::Arc<[ProfilePoint]>,
+    /// Multi-day circuits in the curated catalogue.
+    pub circuit: bool,
     /// Original vertices [east, north, arc metres] for display only. A
     /// metre of the simulation profile can straddle a complete hairpin.
     pub vertices: Vec<[f64; 3]>,
@@ -139,7 +142,8 @@ impl GraphTech {
 
     /// Grade and ground at distance `d` along the legs.
     pub fn at(&self, d: f64) -> (Option<Difficulty>, Surface) {
-        let span = self.spans.iter().find(|s| d < s.1).or(self.spans.last());
+        let index = self.spans.partition_point(|s| s.1 <= d);
+        let span = self.spans.get(index).or(self.spans.last());
         match span {
             Some((from, _, diff, surf, step)) => {
                 let k = (((d - from) / step).floor().max(0.0) as usize)
@@ -319,7 +323,8 @@ impl RouteProfile {
         water.sort_by(|a, b| a.d.total_cmp(&b.d));
         Self {
             name: input.name.clone(),
-            pts,
+            pts: pts.into(),
+            circuit: false,
             vertices,
             water,
             refuges: Vec::new(),
@@ -336,7 +341,7 @@ impl RouteProfile {
     /// see `physio::materiel::ground_at`). The autoplay and the ghost read
     /// only these values.
     pub fn enrich_ground(&mut self, sample: &dyn Fn(f64, f64, Surface) -> Ground) {
-        for q in &mut self.pts {
+        for q in std::sync::Arc::make_mut(&mut self.pts) {
             q.ground = sample(q.x, q.y, q.surface);
         }
     }

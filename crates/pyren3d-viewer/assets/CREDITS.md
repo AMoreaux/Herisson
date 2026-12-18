@@ -28,4 +28,4 @@ Enregistrements de Wikimedia Commons, convertis en MP3 mono avec filtre passe-ha
 
 - `home-desktop.webp` et `home-mobile.webp` sont des illustrations générées pour Pyrénées 3D.
 - `navigation.svg` reprend des icônes Tabler 3.35.0 © Paweł Kuna ([licence MIT](Tabler-LICENSE.txt)).
-- `home-routes.json`, `itineraries.json` et `race-trails.json` sont calculés avec les sentiers OpenStreetMap et le relief IGN / CNIG et Copernicus crédités ci-dessus.
+- `home-routes.json`, `itineraries.json`, `race-trails.json` et `race-archive.json` sont calculés avec les sentiers OpenStreetMap et le relief IGN / CNIG et Copernicus crédités ci-dessus.

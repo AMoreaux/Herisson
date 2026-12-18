@@ -85,6 +85,8 @@ pub struct Destination {
 /// Bounds of the search (designer choices, `docs/decouverte.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {
+    /// Minimum length of a complete suggested route, including the return.
+    pub min_total_m: f64,
     /// Longest aller simple, and longest way out of a loop, metres.
     pub max_one_way_m: f64,
     /// Longest route (aller-retour, boucle), metres.
@@ -102,6 +104,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
+            min_total_m: 5_000.0,
             max_one_way_m: 25_000.0,
             max_total_m: 40_000.0,
             per_kind: 20,
@@ -163,6 +166,8 @@ pub struct Route {
     pub kind: RouteKind,
     /// Index in the destination list given to [`generate`].
     pub dest: usize,
+    /// A named long circuit has an identity independent of its first stop.
+    pub circuit: Option<&'static str>,
     pub dest_kind: PlaceKind,
     pub dest_name: String,
     pub name: String,
@@ -426,7 +431,7 @@ fn legs_length(graph: &Graph, legs: &[Leg]) -> f64 {
     legs.iter().map(|l| graph.edges[l.edge].length_m).sum()
 }
 
-fn make_route(
+pub(super) fn make_route(
     graph: &Graph,
     kind: RouteKind,
     dest: usize,
@@ -466,6 +471,7 @@ fn make_route(
         id: 0,
         kind,
         dest,
+        circuit: None,
         dest_kind: d.kind,
         dest_name: d.name.clone(),
         name,
@@ -620,6 +626,7 @@ pub fn generate(graph: &Graph, start: usize, dests: &[Destination], limits: &Lim
         legs.extend(back);
         routes.push(make_route(graph, RouteKind::Loop, i, d, legs, out.len()));
     }
+    routes.retain(|r| r.distance_m >= limits.min_total_m);
     for (id, r) in routes.iter_mut().enumerate() {
         r.id = id;
     }
@@ -883,6 +890,14 @@ mod tests {
         }
     }
 
+    // The test network spans just over one kilometre.
+    fn short_network_limits() -> Limits {
+        Limits {
+            min_total_m: 0.0,
+            ..Limits::default()
+        }
+    }
+
     fn node(g: &Graph, x: f64, y: f64) -> usize {
         g.nodes.iter().position(|n| n.x == x && n.y == y).unwrap()
     }
@@ -910,6 +925,7 @@ mod tests {
             id: 0,
             kind,
             dest: 0,
+            circuit: None,
             dest_kind: PlaceKind::Peak,
             dest_name: name.to_string(),
             name: name.to_string(),
@@ -1043,7 +1059,7 @@ mod tests {
             glycogen0_g: 126.0,
             ..athlete()
         });
-        let mut routes = generate(&g, a, &dests, &Limits::default());
+        let mut routes = generate(&g, a, &dests, &short_network_limits());
         for route in &mut routes {
             route.legs = route.legs.repeat(3);
         }
@@ -1100,7 +1116,7 @@ mod tests {
             // A parking is never a destination.
             dest(&g, 3, PlaceKind::Parking, "Parking F", 600.0, 0.0),
         ];
-        let routes = generate(&g, a, &dests, &Limits::default());
+        let routes = generate(&g, a, &dests, &short_network_limits());
         let find = |kind: RouteKind, name: &str| {
             routes
                 .iter()
@@ -1125,7 +1141,7 @@ mod tests {
         assert!((racket.distance_m - 3_200.0).abs() < 1e-6);
         let strict = Limits {
             loop_max_overlap: 0.2,
-            ..Limits::default()
+            ..short_network_limits()
         };
         let strict_routes = generate(&g, a, &dests, &strict);
         assert!(!strict_routes
@@ -1156,6 +1172,31 @@ mod tests {
     }
 
     #[test]
+    fn minimum_applies_to_the_complete_route_before_rounding() {
+        for x in [2_499.9, 2_500.0] {
+            let g = Graph::build(
+                &[WayInput {
+                    way: 0,
+                    points: &[[0.0, 0.0], [x, 0.0]],
+                    difficulty: Difficulty::T1,
+                }],
+                |_, _| Some(1_000.0),
+                |_, _| Surface::Normal,
+                Params::v1(),
+            );
+            let lake = dest(&g, 0, PlaceKind::Lake, "Lac", x, 0.0);
+            let routes = generate(&g, node(&g, 0.0, 0.0), &[lake], &Limits::default());
+            if x < 2_500.0 {
+                assert!(routes.is_empty());
+            } else {
+                assert_eq!(routes.len(), 1);
+                assert_eq!(routes[0].kind, RouteKind::OutAndBack);
+                assert_eq!(routes[0].id, 0);
+            }
+        }
+    }
+
+    #[test]
     fn generation_respects_the_limits() {
         let g = build_network();
         let a = node(&g, 0.0, 0.0);
@@ -1167,7 +1208,7 @@ mod tests {
         let limits = Limits {
             max_one_way_m: 1_050.0,
             max_total_m: 2_000.0,
-            ..Limits::default()
+            ..short_network_limits()
         };
         let routes = generate(&g, a, &dests, &limits);
         // E (1 100 m) is beyond the one-way bound; D's aller-retour (2 000 m)
@@ -1179,7 +1220,7 @@ mod tests {
         // min_destination_m drops a destination too close.
         let near = Limits {
             min_destination_m: 600.0,
-            ..Limits::default()
+            ..short_network_limits()
         };
         let routes = generate(&g, a, &dests, &near);
         assert!(routes.iter().all(|r| r.dest_name != "Col C"));
@@ -1190,7 +1231,7 @@ mod tests {
         ];
         let one = Limits {
             per_kind: 1,
-            ..Limits::default()
+            ..short_network_limits()
         };
         let routes = generate(&g, a, &dests, &one);
         assert!(routes.iter().all(|r| r.dest_name == "Pic C"));

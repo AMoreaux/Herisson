@@ -6,7 +6,7 @@ Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraîneme
 
 ## Import dans la fiche athlète
 
-La connexion au jeu avec Strava demande une autorisation distincte pour lire les activités. Si cet accès existe déjà, l’option **Préremplir ma première fiche Athlète** peut l’utiliser après la connexion. Les mesures de COROS passent en premier. Strava complète le brouillon avec les données manquantes et peut remplacer l’estimation de FC maximale par âge avec le pic observé. La fiche reste modifiable avant enregistrement.
+La lecture des activités Strava demande une autorisation distincte de la connexion au jeu. Si cet accès existe déjà, le jeu préremplit automatiquement la première fiche **Athlète** encore vierge après chaque connexion via Strava ou COROS. Les mesures de COROS passent en premier. Strava complète le brouillon avec les données manquantes et peut remplacer l’estimation de FC maximale par âge avec le pic observé. La fiche reste modifiable avant enregistrement.
 
 Le comparatif met en avant les écarts à partir de 5 points sur 100 pour les aptitudes, 3 bpm pour la fréquence cardiaque, 5 secondes par kilomètre pour l’allure, 1 kg, 1 an ou 1 unité de VO₂max. Ces seuils servent uniquement à alléger l’affichage. **Voir toutes les valeurs** permet de vérifier les autres propositions. En cas d’écart, la valeur existante reste sélectionnée par défaut. Les champs complétés portent le logo de leur source.
 

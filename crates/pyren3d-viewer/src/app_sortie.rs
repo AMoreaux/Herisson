@@ -711,11 +711,12 @@ impl App {
         line: &[[f64; 2]],
         tech: &GraphTech,
         is_loop: bool,
+        circuit: bool,
     ) -> Option<RouteProfile> {
         if let Some((_, p)) = self.sortie.profiles.iter().find(|(k, _)| k == key) {
             return Some(p.clone());
         }
-        let p = self
+        let mut p = self
             .build_profile(
                 Some(name.to_string()),
                 &[line.to_vec()],
@@ -723,6 +724,7 @@ impl App {
                 is_loop,
             )
             .filter(|p| !p.pts.is_empty())?;
+        p.circuit = circuit;
         self.sortie.profiles.push((key.to_string(), p.clone()));
         Some(p)
     }

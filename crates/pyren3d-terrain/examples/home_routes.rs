@@ -82,76 +82,107 @@ fn main() {
         Params::v1(),
     );
 
-    if std::env::args().any(|a| a == "--race-atlas") {
+    let archive = std::env::args().any(|a| a == "--race-archive");
+    if archive || std::env::args().any(|a| a == "--race-atlas") {
         // Freeze each shared trail once. Signed, one-based references preserve
         // direction on out-and-backs without duplicating any geometry.
         let mut edges = Vec::new();
         let mut refs = HashMap::new();
         let mut paths = Vec::new();
-        for &i in &net.starts {
-            for r in generate(
+        // Existing rooms store only a route ID. Keep their geometry available
+        // separately from the paths eligible for new competitions.
+        let mut retired = Vec::new();
+        let limits = Limits::default();
+        // Append circuits last to preserve the edge indices of archived paths.
+        let ordinary = net.starts.iter().flat_map(|&i| {
+            generate(
                 &net.graph,
                 net.node_of(i).unwrap(),
                 &net.destinations,
-                &Limits::default(),
-            ) {
-                let slug = |id: &str| id.replace([':', '/'], "-");
-                let key = format!(
-                    "{}--{}--{}",
-                    slug(&net.places[i].id),
-                    slug(&net.places[net.destinations[r.dest].place].id),
-                    r.kind.key()
-                );
-                let legs: Vec<i32> = r
-                    .legs
-                    .iter()
-                    .map(|leg| {
-                        let id = *refs.entry(leg.edge).or_insert_with(|| {
-                            let edge = &net.graph.edges[leg.edge];
-                            // SAC class followed by x, y (dm), elevation (cm).
-                            let mut data = vec![edge.difficulty as i32];
-                            // Four trails extend just past the tile boundary.
-                            // Sample the nearest covered point on the edge.
-                            let limit = layout.root_size_m / 2. - 0.01;
-                            let mut push = |x: f64, y: f64| {
-                                let h =
-                                    height(x.clamp(-limit, limit), y.clamp(-limit, limit)).unwrap();
-                                data.extend([
-                                    (x * 10.).round() as i32,
-                                    (y * 10.).round() as i32,
-                                    (h * 100.).round() as i32,
-                                ]);
-                            };
-                            for pair in edge.line.windows(2) {
-                                let [x, y] = pair[0];
-                                let dx = pair[1][0] - x;
-                                let dy = pair[1][1] - y;
-                                let n = (dx.hypot(dy) / 10.).ceil() as usize;
-                                for k in 0..n {
-                                    let t = k as f64 / n as f64;
-                                    push(x + dx * t, y + dy * t);
-                                }
+                &Limits {
+                    min_total_m: 0.0,
+                    ..limits
+                },
+            )
+            .into_iter()
+            .map(move |r| (i, r))
+        });
+        let circuits = net
+            .starts
+            .iter()
+            .flat_map(|&i| net.circuit_routes(i).map(move |r| (i, r)));
+        for (i, r) in ordinary.chain(circuits) {
+            let slug = |id: &str| id.replace([':', '/'], "-");
+            let key = format!(
+                "{}--{}--{}",
+                slug(&net.places[i].id),
+                slug(net.route_destination_id(&r)),
+                r.kind.key()
+            );
+            let legs: Vec<i32> = r
+                .legs
+                .iter()
+                .map(|leg| {
+                    let id = *refs.entry(leg.edge).or_insert_with(|| {
+                        let edge = &net.graph.edges[leg.edge];
+                        // SAC class followed by x, y (dm), elevation (cm).
+                        let mut data = vec![edge.difficulty as i32];
+                        // Four trails extend just past the tile boundary.
+                        // Sample the nearest covered point on the edge.
+                        let limit = layout.root_size_m / 2. - 0.01;
+                        let mut push = |x: f64, y: f64| {
+                            let h = height(x.clamp(-limit, limit), y.clamp(-limit, limit)).unwrap();
+                            data.extend([
+                                (x * 10.).round() as i32,
+                                (y * 10.).round() as i32,
+                                (h * 100.).round() as i32,
+                            ]);
+                        };
+                        for pair in edge.line.windows(2) {
+                            let [x, y] = pair[0];
+                            let dx = pair[1][0] - x;
+                            let dy = pair[1][1] - y;
+                            let n = (dx.hypot(dy) / 10.).ceil() as usize;
+                            for k in 0..n {
+                                let t = k as f64 / n as f64;
+                                push(x + dx * t, y + dy * t);
                             }
-                            let [x, y] = *edge.line.last().unwrap();
-                            push(x, y);
-                            edges.push(json!(data).to_string());
-                            edges.len() as i32
-                        });
-                        if leg.forward {
-                            id
-                        } else {
-                            -id
                         }
-                    })
-                    .collect();
+                        let [x, y] = *edge.line.last().unwrap();
+                        push(x, y);
+                        edges.push(json!(data).to_string());
+                        edges.len() as i32
+                    });
+                    if leg.forward {
+                        id
+                    } else {
+                        -id
+                    }
+                })
+                .collect();
+            if !net.in_catalogue(i, &r) {
+                let entry = json!({
+                    "from": net.places[i].name,
+                    "dest": r.dest_name,
+                    "kind": r.kind.key(),
+                    "m": r.distance_m.round() as u32,
+                    "up": r.ascent_m.round() as u32,
+                    "legs": legs,
+                });
+                retired.push(format!("{}:{}", json!(key), entry));
+            } else {
                 paths.push(format!("{}:{}", json!(key), json!(legs)));
             }
         }
-        println!(
-            "{{\"edges\":[\n{}\n],\"paths\":{{\n{}\n}}}}",
-            edges.join(",\n"),
-            paths.join(",\n")
-        );
+        if archive {
+            println!("{{\n{}\n}}", retired.join(",\n"));
+        } else {
+            println!(
+                "{{\"edges\":[\n{}\n],\"paths\":{{\n{}\n}}}}",
+                edges.join(",\n"),
+                paths.join(",\n")
+            );
+        }
         return;
     }
 
@@ -159,12 +190,7 @@ fn main() {
         let mut groups = vec![];
         for &i in &net.starts {
             let start = &net.places[i];
-            let routes = generate(
-                &net.graph,
-                net.node_of(i).unwrap(),
-                &net.destinations,
-                &Limits::default(),
-            );
+            let routes = net.catalogue_routes(i);
             if routes.is_empty() {
                 continue;
             }
@@ -172,9 +198,8 @@ fn main() {
             let entries: Vec<_> = routes
                 .iter()
                 .map(|r| {
-                    let dest = &net.places[net.destinations[r.dest].place];
                     json!([
-                        dest.id,
+                        net.route_destination_id(r),
                         r.dest_name,
                         r.kind.key(),
                         r.distance_m.round() as u32,

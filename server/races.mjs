@@ -4,6 +4,7 @@ import {
   raceSeconds,
   timeScales,
   darkHours,
+  raceLimitHours,
   validEfforts,
   raceNameIssue,
   conditions,
@@ -29,6 +30,7 @@ import { fileURLToPath } from "node:url";
 
 const random = (bytes = 16) => randomBytes(bytes).toString("hex");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
+const bibOwner = (id, uid) => digest(id + ":" + uid);
 export class RaceError extends Error {}
 export class InvalidStart extends RaceError {}
 function validateStart(start, now) {
@@ -283,6 +285,7 @@ function worker() {
               dark,
               route,
               weather,
+              limit_s: raceLimitHours(course) * 3600,
               aid: course.aid,
               summit: course.summit,
               sectorEnds,
@@ -367,6 +370,7 @@ function localJournal(path) {
         const { id, route = "aneto", start, mode, timeScale, players } = JSON.parse(data);
         return {
           id, route, start, mode, timeScale, entrants: players.length,
+          activeOwners: players.filter(p => !p.state || p.state.status === "running").map(p => p.owner),
           finished: players.every((p) => p.state && p.state.status !== "running"),
           replay: players.every((p) => p.state?.trace?.length),
         };
@@ -441,7 +445,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         shellDecisions: room.eventConfig.shellDecisions,
       },
       ability,
-    }, 43200, room.dark);
+    }, (room.limitHours ?? 12) * 3600, room.dark);
   }
   // Save the last validated strategy with the registered ability, regardless
   // of whether a client ever opened a preview. An unavailable forecast must
@@ -482,9 +486,13 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       if (op === "list") {
         check(typeof uid === "string" && uid.length > 0, "Compte requis.");
         const entries = await journal.list(now);
-        const races = entries.map(({ id, route, mode, start, timeScale = 1, entrants, finished, replay }) => {
+        const races = entries.map(({ id, route, mode, start, timeScale = 1, entrants, finished, replay, activeOwners }) => {
           const phase = racePhase(now < start, entrants, finished);
-          return { id, route, mode, start, timeScale, entrants, phase, replay: phase === "finished" && !!replay };
+          // Owner keys stay inside the journal and the race server. Only the
+          // signed-in account can see whether it has a running bib.
+          const card = { id, route, mode, start, timeScale, entrants, phase, replay: phase === "finished" && !!replay };
+          if (phase === "live" && activeOwners?.includes(bibOwner(id, uid))) card.canResume = true;
+          return card;
         });
         return { now, races };
       }
@@ -501,16 +509,18 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       check(timeScales.includes(timeScale), "Vitesse de course inconnue.");
       check(["off", "realiste", "aventure"].includes(eventMode), "Mode d’imprévus inconnu.");
       const selected = typeof route === "string" && raceProfile(route);
-      check(selected, "Itinéraire inconnu.");
+      check(selected && !selected.course.retired, "Itinéraire inconnu.");
       check(typeof weather === "string" && Object.hasOwn(conditions, weather), "Météo inconnue.");
       check(weather !== "variable" || eventMode !== "off", "Active les imprévus pour une averse à horaire variable.");
+      const limitHours = raceLimitHours(selected.course);
       room = {
+        limitHours,
         route: selected.course.id,
         weather,
         evolving: weather === "storm" || weather === "variable",
         id: random(),
         start: body.start,
-        dark: darkHours(body.start),
+        dark: darkHours(body.start, limitHours),
         mode: body.mode,
         timeScale,
         players: [],
@@ -547,10 +557,10 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         now >= cached.now &&
         now - cached.now < Math.min(8000, Math.max(1500, 30000 / (room.timeScale ?? 1)))
       ) {
-        return { ...project(row.frame, owner || digest(room.id + ":" + uid), phone), serverNow: now };
+        return { ...project(row.frame, owner || bibOwner(room.id, uid), phone), serverNow: now };
       }
     }
-    const key = owner || digest(room.id + ":" + uid);
+    const key = owner || bibOwner(room.id, uid);
     const before = now < room.start;
     const timeScale = room.timeScale ?? 1;
     const elapsed = raceSeconds(room, now);
@@ -598,7 +608,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           "Un téléphone est déjà associé. Déconnecte-le d’abord.",
         );
         const pending = op === "pair";
-        const until = Math.min(now + (pending ? 120000 : 86400000), room.start + 43200000);
+        const until = Math.min(now + (pending ? 120000 : 86400000), room.start + (room.limitHours ?? 12) * 3600000);
         check(until > now, "Course terminée.");
         const token = random(32);
         me.phone = { hash: digest(token), pending, until };

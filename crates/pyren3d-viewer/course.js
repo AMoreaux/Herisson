@@ -1,3 +1,4 @@
+import { circuitNote, isCircuit } from "./itineraries.js";
 import { showPreview, soloPreview } from "./race-preparation.js";
 import { routeWorker } from "./route-worker.js";
 import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
@@ -379,7 +380,7 @@ function planner(root, inventory, exit, featured, worker) {
         ? data.routes.find((r) => r.custom)
         : retained || valid.find((r) => r.key === preferred) ||
           valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
-          valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
+          valid.find((r) => r.kind === "boucle") ||
           valid[0];
     }
     if (!custom) preferred = route?.key;
@@ -396,8 +397,12 @@ function planner(root, inventory, exit, featured, worker) {
     refills = (line.water || [])
       .map((w) => {
         const [x, y] = w.pos;
-        const d = points.map(([a, b]) => Math.hypot(a - x, b - y));
-        return { ...w, m: dist[d.indexOf(Math.min(...d))] };
+        let best = Infinity, m;
+        points.forEach(([a, b], i) => {
+          const d = (a - x) ** 2 + (b - y) ** 2;
+          if (d < best) { best = d; m = dist[i]; }
+        });
+        return { ...w, m };
       })
       .sort((a, b) => a.m - b.m);
     const origin = data.starts.find((p) => p.id === data.start);
@@ -431,7 +436,8 @@ function planner(root, inventory, exit, featured, worker) {
     }`;
   }
   function trace() {
-    const start = `<label class="rc-control">Point de départ<select data-field="start">${data.starts.map((p) => option(p.id, p.name, p.id === data.start)).join("")}</select></label>`;
+    const starts = data.starts.filter((p) => custom || p.catalogue !== false || p.id === data.start);
+    const start = `<label class="rc-control">Point de départ<select data-field="start">${starts.map((p) => option(p.id, p.name, p.id === data.start)).join("")}</select></label>`;
     const tabs = `<div class="rc-tabs">${choice("preset", "Itinéraires", !custom)}${choice("custom", "Sur mesure", custom)}</div>`;
     if (!custom)
       return (
@@ -585,19 +591,20 @@ function planner(root, inventory, exit, featured, worker) {
   }
   function waterPanel(t) {
     return `<div class="rc-total"><b>${fmt(t.litres, 2)} L</b> au départ · ${fmt(t.capacity, 2)} L de capacité</div>
+     ${isCircuit(route) ? note(circuitNote) : ""}
      ${note(waterInfo())}
      ${refills.map((w, i) => `<div class="rc-item"><span class="rc-index rc-water">${i + 1}</span><div><b>${esc(w.title)}</b><small>${km(w.m)} · ${w.potable ? "Eau indiquée potable" : "Potabilité non garantie"}</small></div></div>`).join("")}
      ${estimate.sweat ? `<p>${esc(estimate.sweat)} · ${credit}</p>` : ""}<h3>Flasques et réservoirs</h3>${items("contenants", "water")}`;
   }
   function fuelAlert() {
-    if (!estimate.refuel) return "";
+    if (isCircuit(route) || !estimate.refuel) return "";
     return estimate.refuelAt
       ? `Réserves basses vers le km ${fmt(estimate.refuelAt / 1000, 1)} selon le modèle.`
       : "Ravitaillement nécessaire selon le modèle.";
   }
   function foodPanel(t) {
     return `${reserveControl(profile().profile, reserve)}
-      <div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
+      <div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${isCircuit(route) ? note(circuitNote) : fuelAlert() ? note(fuelAlert(), true) : ""}
       <p>${fmt((t.carbs * 3600) / Math.max(1, estimate.seconds ?? route.seconds))} g/h en répartissant les vivres sur la durée estimée de ${duration(estimate.seconds ?? route.seconds)}.</p>
       ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
       <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
@@ -728,7 +735,7 @@ function planner(root, inventory, exit, featured, worker) {
       `Effort moyen ${fmt(mean * 100)} % · ${zone ? "Z" + zone : "Sous Z1"}`;
     find(".rc-meter").value = mean * 100;
     find(".rc-plan").textContent = plan
-      ? `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence à 65 %.`
+      ? isCircuit(route) ? `Objectif du jeu · ${fmt(plan, 1)} g/h selon les portions disponibles.` : `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence à 65 %.`
       : "Aucune prise alimentaire automatique prévue.";
     updateComparison();
     const warnings = events.filter((e) => e.kind === "warning").length;

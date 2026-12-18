@@ -2,6 +2,8 @@
 
 Tous les comptes connectés peuvent consulter les compétitions en direct, à venir, terminées et annulées. Les inscriptions sont ouvertes jusqu’au départ dans la limite de dix dossards. Le mode Réaliste conserve ses conditions d’accès. Un QR code personnel donne uniquement accès à son dossard.
 
+Tes compétitions en cours apparaissent en premier. Choisis **Reprendre ma course** pour retrouver ton dossard depuis n’importe quel appareil connecté au même compte. Si tu es spectateur, si tu as terminé ou si tu as abandonné, **Suivre en direct** ouvre le classement tant que la course continue.
+
 Ouvrir une course terminée pour voir son bilan, son classement et son journal. Quand les traces sont disponibles, utiliser **Rejouer** sur ordinateur ou l’onglet **Replay** sur mobile. Le navigateur lit les positions enregistrées en ×10, ×60 ou ×180 sans relancer la simulation. Les courses expirent 30 jours après leur départ.
 
 ## Vitesse de course
@@ -112,8 +114,7 @@ Voir les [autonomies et limites de vitesse](evenements-course.md#gérer-la-front
 **Mon sac** et **Ma stratégie** simulent le plan avec le moteur de la compétition.
 Changer le sac, les intensités, les actions, le ravitaillement ou les consignes
 relance le calcul. Tu peux rejoindre la course ou enregistrer ton plan pendant
-la simulation. Si un passage est bloqué ou si le coureur dépasse la limite de
-12 h, le panneau l’indique sans annoncer de temps d’arrivée.
+la simulation. Si un passage est bloqué ou si le coureur dépasse la limite indiquée sur le tracé, le panneau l’indique sans annoncer de temps d’arrivée.
 
 En **Stratégie**, le calcul utilise le profil commun. En **Réaliste**, tu vois
 une estimation de référence avant l’inscription. Une fois inscrit, ouvre
@@ -171,9 +172,11 @@ Régler `RACE_ORIGIN` sur l’origine du jeu (par défaut `http://127.0.0.1:4823
 
 Le paquet de production (`ANETO_CLOUD=1`) ajoute la fonction Node `/api/aneto`, le moteur Rust statique Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
 
-Appliquer `20261218090000_aneto_directory.sql` après les migrations du journal et avant la publication du serveur. Elle indexe les courses encore conservées, y compris celles créées avant l’ouverture de la liste à tous les membres. La requête authentifiée `op: "list"` ne renvoie que des résumés. L’ouverture d’une course donne accès à la vue spectateur existante.
+Appliquer `20261218090000_aneto_directory.sql` après les migrations du journal et avant la publication du serveur. Elle indexe les courses encore conservées, y compris celles créées avant l’ouverture de la liste à tous les membres.
 
 Appliquer ensuite `20261218120000_aneto_speed.sql` avant la publication du sélecteur. La migration ajoute la vitesse aux résumés existants et adapte les échéances des notifications. Le traitement des courses accélérées utilise la tâche de simulation existante. Il vérifie les abonnements arrivés à échéance avec un délai de réservation de dix secondes pour ces courses, contre vingt-cinq en temps réel.
+
+Appliquer ensuite `20261218130000_aneto_active_bibs.sql` pour identifier les dossards actifs. La fonction protégée fournit au serveur les empreintes des dossards propres à chaque course. La réponse de `op: "list"` au navigateur ne contient que les résumés et, pour les courses que le compte peut reprendre, `canResume: true`.
 
 La migration `20261216150000_aneto.sql` isole le journal dans `aneto_private`. La fonction Vercel utilise une capacité limitée à ce journal, sans clé administrateur Supabase. Configurer `ANETO_CONFIG` comme secret Vercel de production au format JSON avec `secret` (32 octets aléatoires encodés en hexadécimal) et `vapid` (paire de clés Web Push). La ligne unique de `aneto_private.config` contient le SHA-256 du texte hexadécimal dans `digest` et le HMAC-SHA256 de `schedule` avec ce texte comme clé dans `tick`, tous deux en hexadécimal. Les clés privées ne doivent pas apparaître dans Git, le site statique ou les journaux.
 
@@ -195,7 +198,9 @@ Le navigateur anime les déplacements entre deux états pendant dix secondes au 
 
 Le serveur conserve les inscriptions, les préparations et les décisions horodatées dans `data/aneto.sqlite` (variable `RACE_DB`). Utiliser une seule instance par base. Le serveur local avance chaque course toutes les six secondes, même si les joueurs ferment le jeu. Les écrans locaux lisent cet état par HTTP sans se connecter aux canaux de production. Les décisions et le rattrapage après interruption utilisent la seconde du serveur. La simulation ne nécessite aucun onglet ouvert. Les résultats sont conservés une fois calculés. Éviter de changer la version du moteur en pleine course.
 
-Le serveur applique le même scénario à tous les participants (averse évolutive à horaire fixe ou variable, beau froid ou chaleur sèche). Avec les imprévus activés, les averses et les fortes rafales proposent des [décisions météo](evenements-course.md#réagir-à-la-météo). Les [blessures légères](evenements-course.md#réagir-à-une-blessure-légère) peuvent survenir par tous les temps. Le joueur peut répondre aux incidents en direct. La boucle de l’Aneto mesure 10 702 m avec un point d’eau au km 3,5 avant le sommet. Celle de Paderna mesure 11 611 m avec un point d’eau au km 6,5 après le sommet. Les profils figés sont produits avec `cargo run --release --example home_routes -- --race=aneto` ou `--race=paderna` à partir des tuiles du jeu. Les courses existantes conservent leur itinéraire et leur météo. La limite est de 12 h de course, soit 12 minutes réelles en ×60.
+Le serveur applique le même scénario à tous les participants (averse évolutive à horaire fixe ou variable, beau froid ou chaleur sèche). Avec les imprévus activés, les averses et les fortes rafales proposent des [décisions météo](evenements-course.md#réagir-à-la-météo). Les [blessures légères](evenements-course.md#réagir-à-une-blessure-légère) peuvent survenir par tous les temps. Le joueur peut répondre aux incidents en direct. La boucle de l’Aneto mesure 10 702 m avec un point d’eau au km 3,5 avant le sommet. Celle de Paderna mesure 11 611 m avec un point d’eau au km 6,5 après le sommet. Les profils figés sont produits avec `cargo run --release --example home_routes -- --race=aneto` ou `--race=paderna` à partir des tuiles du jeu. Les courses existantes conservent leur itinéraire et leur météo. La limite est de 12 h de course jusqu’à 40 km, soit 12 minutes réelles en ×60. Pour les 12 grandes boucles, elle est de 12 h par tranche entamée de 24 km, plafonnée à 150 h. Les nuits sont calculées sur toute la durée de l’épreuve.
+
+Les grandes boucles incluent des ravitaillements virtuels tous les 5 km en plus de l’arrêt configurable à mi-course. Le jeu renouvelle les portions consommées et remplit les contenants du sac initial. Le coureur boit et mange automatiquement selon son effort, sa digestion et le stock disponible. Les consignes manuelles s’ajoutent à ces prises. L’accès sur téléphone reste limité à 24 h par association et les notifications à 13 h après le départ.
 
 ```sh
 cargo build --release --bin aneto
@@ -222,6 +227,7 @@ Pour régénérer le profil figé après une mise à jour des sentiers ou du rel
 cargo run -p pyren3d-terrain --example home_routes -- --race > server/aneto.json
 cargo run -p pyren3d-terrain --example home_routes -- --race=paderna > server/paderna.json
 cargo run --release -p pyren3d-terrain --example home_routes -- --race-atlas > crates/pyren3d-viewer/assets/race-trails.json
+cargo run --release -p pyren3d-terrain --example home_routes -- --race-archive > crates/pyren3d-viewer/assets/race-archive.json
 ```
 
-Le fichier `race-trails.json` partage les tronçons entre les itinéraires de `itineraries.json`. Les indices signés indiquent le sens de parcours. Chaque tronçon garde sa cotation et des points espacés de 10 m au maximum. Sur les quatre tronçons qui sortent légèrement des tuiles, l’altitude est celle du bord le plus proche. Le serveur interpole ensuite les altitudes au mètre, lisse la pente sur environ 25 m et transmet le profil au moteur à chaque changement de parcours. Régénérer les deux fichiers ensemble si le réseau change.
+Le fichier `race-trails.json` partage les tronçons entre les itinéraires de `itineraries.json`. Seuls les 150 tracés de la sélection figurent dans `paths`. Le fichier `race-archive.json` conserve les autres tracés pour les compétitions déjà créées. Les indices signés indiquent le sens de parcours. Chaque tronçon garde sa cotation et des points espacés de 10 m au maximum. Sur les quatre tronçons qui sortent légèrement des tuiles, l’altitude est celle du bord le plus proche. Le serveur interpole ensuite les altitudes au mètre, lisse la pente sur environ 25 m et transmet le profil au moteur à chaque changement de parcours. Régénérer les trois fichiers ensemble si le réseau ou la sélection change.

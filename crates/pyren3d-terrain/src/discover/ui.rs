@@ -567,6 +567,7 @@ mod tests {
             id: 0,
             kind: RouteKind::OutAndBack,
             dest: 0,
+            circuit: None,
             dest_kind: PlaceKind::Peak,
             dest_name: "Pico <Aneto>".into(),
             name: "Pico <Aneto>".into(),

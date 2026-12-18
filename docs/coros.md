@@ -6,12 +6,12 @@ Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraîneme
 
 ## Import dans la fiche athlète
 
-Après une connexion au jeu avec COROS, **Importer mes sorties** réutilise l’autorisation une fois pendant 15 minutes dans le même onglet, si le jeton est disponible. L’import permet de vérifier les valeurs avant d’enregistrer la fiche. Une fois ce délai passé ou après rechargement, l’import ponctuel redemande une autorisation.
+Après une connexion au jeu avec COROS, le jeu peut réutiliser l’autorisation une seule fois dans le même onglet pendant 15 minutes, pour le préremplissage ou pour **Importer mes sorties**. L’import permet de vérifier les valeurs avant d’enregistrer la fiche. Une fois ce délai passé ou après rechargement, l’import ponctuel redemande une autorisation.
 
 - Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
 - Pour une lecture ponctuelle, choisissez **Importer une fois**. Cette option ne conserve aucun jeton COROS.
 
-La case facultative **Préremplir ma première fiche Athlète** lance une lecture après connexion pour une fiche vierge. COROS fournit en priorité les mesures et les aptitudes. Si la FC maximale manque, le jeu utilise l’âge importé pour en proposer une estimation. Si les activités Strava sont déjà autorisées, elles complètent les champs disponibles et le pic observé remplace cette estimation dans le brouillon. Une lecture partielle demande une vérification.
+Après chaque connexion via COROS ou Strava, le jeu préremplit automatiquement la première fiche **Athlète** si elle est vierge et que les accès sont déjà autorisés. COROS fournit en priorité les mesures et les aptitudes. Si la FC maximale manque, le jeu utilise l’âge importé pour en proposer une estimation. Si les activités Strava sont déjà autorisées, elles complètent les champs disponibles et le pic observé remplace cette estimation dans le brouillon. Une lecture partielle demande une vérification.
 
 Les logos indiquent la provenance des valeurs. Le jeu garde la provenance d’un import ponctuel pendant la session. Pour les accès mémorisés, les champs choisis sont conservés avec la fiche du compte. Le préremplissage ne coche jamais la case de stockage des données de santé.
 
