@@ -7,11 +7,72 @@ pub(super) fn effort(s: &Sortie, hr: f64) -> f64 {
     ((hr - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.)).clamp(0., 1.)
 }
 
+fn map_points(r: &pyren3d_terrain::sortie::route::RouteProfile) -> Vec<[f64; 3]> {
+    let stride = r.pts.len().div_ceil(4096);
+    r.pts
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| i % stride == 0 || *i + 1 == r.pts.len())
+        .map(|(_, p)| [p.x, p.y, p.h])
+        .collect()
+}
+
 impl App {
+    // Requested once when the dialog opens. Do not copy the full recording
+    // into the stored report or transfer it on every animation frame.
+    fn solo_results(&self) -> Reply {
+        let b = self
+            .sortie
+            .bilan
+            .as_ref()
+            .filter(|_| crate::sortie::bilan_open())
+            .ok_or("Bilan indisponible.")?;
+        let analysis = b.analysis.as_ref().ok_or("Bilan sans analyse.")?;
+        let mut result = json!({
+            "name":b.name,"seconds":b.totals.total_s,"distance":b.totals.distance_m,
+            "ascent":b.totals.ascent_m,"moving":b.totals.moving_s,"averageHr":b.totals.hr_avg,
+            "drunk":b.water.map(|w| (w.drunk_l * 1000.).round()),"eaten":b.nutrition.eaten_g.round(),
+            "start":b.start_unix_s * 1000., "weather":b.weather,
+            "completed":analysis.completed && !b.interrupted && !b.partial && b.shortened_m.is_none(),
+            "initial":analysis.initial,"mean":analysis.mean,"comparison":analysis.comparison,
+            "reason":analysis.withdrawal.as_ref().or(analysis.blocked.as_ref()),
+            "incidents":b.incidents, "events":b.events,
+        });
+        if let Some(run) = self
+            .sortie
+            .replay_run()
+            .filter(|run| !b.interrupted && run.samples.len() == b.totals.total_s as usize)
+        {
+            if let Some(route) = run
+                .route
+                .as_ref()
+                .filter(|r| r.pts.len() > 1 && r.total_m() > 0.)
+            {
+                // Same cadence as competition replay, including the origin.
+                let trace: Vec<_> = std::iter::once(0.)
+                    .chain(run.samples.iter().skip(14).step_by(15).map(|s| s.d))
+                    .collect();
+                let flasks = run
+                    .rt
+                    .hydration
+                    .as_ref()
+                    .map_or(0, |h| h.stock.iter().map(|c| c.units.len()).sum::<usize>());
+                result["replay"] = json!({"points":map_points(route), "m":route.total_m(), "grid":self.course_grid(),
+                    "trace":trace,"flasks":flasks,"aid":run.station_site().map(|(m,_)|m)});
+                result["events"] = journal(run);
+                result["actual"] = json!(run.solo_metrics());
+            }
+        }
+        Ok(result)
+    }
+
     pub(super) fn hud(&mut self, cmd: &str, v: &Value) -> Reply {
         if cmd == "touch" {
             self.touch_map(v);
             return Ok(json!({}));
+        }
+        if cmd == "results" {
+            return self.solo_results();
         }
         if cmd == "report" {
             if self.trail_run().is_some_and(|r| r.started()) || self.sortie.bilan.is_none() {
@@ -244,14 +305,7 @@ impl App {
                     .iter()
                     .map(|h| json!({"m":h.d,"name":h.name}))
                     .collect();
-                let stride = r.pts.len().div_ceil(4096);
-                let points: Vec<_> = r
-                    .pts
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| i % stride == 0 || *i + 1 == r.pts.len())
-                    .map(|(_, p)| [p.x, p.y, p.h])
-                    .collect();
+                let points = map_points(r);
                 Ok(
                     json!({"profile":profile,"water":water,"huts":huts,"points":points,"grid":self.course_grid(),"aid":run.station_site().map(|(m,banana)| json!({"m":m,"banana":banana}))}),
                 )

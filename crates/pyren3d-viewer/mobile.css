@@ -25,7 +25,7 @@ body[data-mobile] #race-hud #rh-mobile-view {
   background-color:var(--rh-bg); border:1px solid var(--rh-line);
 }
 body[data-mobile] #race-hud #rh-mobile-view,
-body[data-mobile].race-tv #home .tv-stage select.mobile-view {
+body[data-mobile].race-tv :is(#home,#solo-results) .tv-stage select.mobile-view {
   color:white; color-scheme:dark; font:inherit; font-weight:650; font-size:13px;
   padding:0 6px; text-align:center; pointer-events:auto;
 }
@@ -104,9 +104,9 @@ body[data-mobile] #race-hud[data-view=discovery] #rh-mobile #rh-stats {
 }
 body[data-mobile] :is(.mobile-centre,.mobile-view) { display:none; }
 body[data-mobile].race-tv .tv-stage { touch-action:none; }
-body[data-mobile].race-tv #home .tv-stage :is(.mobile-centre,.mobile-view) { display:flex; position:absolute; top:70px; right:12px; min-height:44px; color:white; background:#112338; padding:10px 14px; border-radius:18px; }
-body[data-mobile].race-tv #home .tv-stage .mobile-centre { right:120px; }
-body[data-mobile].race-tv #home .tv-stage .mobile-view { width:100px; justify-content:center; }
+body[data-mobile].race-tv :is(#home,#solo-results) .tv-stage :is(.mobile-centre,.mobile-view) { display:flex; position:absolute; top:70px; right:12px; min-height:44px; color:white; background:#112338; padding:10px 14px; border-radius:18px; }
+body[data-mobile].race-tv :is(#home,#solo-results) .tv-stage .mobile-centre { right:120px; }
+body[data-mobile].race-tv :is(#home,#solo-results) .tv-stage .mobile-view { width:100px; justify-content:center; }
 body[data-mobile].race-tv .tv-stage :is(.hm-zoom,.race-chart) { display:none; }
 body[data-mobile].race-tv .tv-stage .hm-relief { pointer-events:none; }
 body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }

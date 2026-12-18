@@ -146,6 +146,14 @@ pub(super) struct SortieState {
 }
 
 impl SortieState {
+    /// The one-second recording exists only until a reload or a new outing.
+    pub fn replay_run(&self) -> Option<&Sortie> {
+        self.played
+            .as_ref()
+            .filter(|_| self.bilan_open)
+            .map(|p| &p.run)
+    }
+
     fn reset_clock(&mut self) {
         self.acc.reset();
         self.render_from_m = None;

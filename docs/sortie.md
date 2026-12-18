@@ -139,11 +139,22 @@ Automatic actions give a 3 s pill, grouped from ×20. Alerts are never grouped.
 
 ## Bilan (D32-12)
 
-Opens at the end, centred, dark glass, until ×, Échap or « Fermer »; then
-summarised in the dock « Dernière sortie (durée, distance, D+) », which
-reopens it, also after a reload. Content: header (route or « Sortie libre »,
-date, scene start, Terminée / Interrompue, modes with their simulated time,
-real time played), six figures, time per zone (duration and %), altitude /
+At the finish, the solo view shares the competition replay, profile,
+journal, plan comparison, sector links and decision report. The runner
+sees personal results without standings, a podium, duels or invitations.
+Only a complete course can set a personal best. Times are local to the
+signed-in account, the course geometry and the device. Competition records
+are separate. When the run starts before the forecast is available, only
+measured sector times appear.
+
+The replay uses a distance sample every 15 simulated seconds and the final
+distance, with the same playback speeds as a race. The recording stays in
+memory for the current outing, like the GPX export. After a reload, a saved
+report opens with its recorded chart in place of replay. Closing with
+the back arrow, Escape or « Fermer » returns to the previous flow.
+
+« Analyse détaillée » retains the date, scene start, completion status,
+modes with their simulated time, real time played, six figures, time per zone (duration and %), altitude /
 HR / energy chart by distance or time with event marks, Alimentation
 (glycogen start / lowest / end, carbs eaten, rate, per article, time under
 low reserves), Hydratation (drunk, sweat loss, balance lowest / end, refills,

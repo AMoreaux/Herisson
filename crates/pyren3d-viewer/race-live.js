@@ -18,12 +18,13 @@ import {
   quantity,
 } from "./race-catalog.js";
 import { avatarIcon } from "./race-avatar.js";
-import { liveWeather, weatherRecap } from "./race-weather.js";
-import { decisionMarkup, digestiveRecap, injuryRecap, jumpToIncident } from "./race-decisions.js";
-import { competitionJournal, decisionReport, mountJournal, mountSectorJournals } from "./race-journal.js";
+import { liveWeather } from "./race-weather.js";
+import { decisionMarkup, jumpToIncident } from "./race-decisions.js";
+import { competitionJournal, mountJournal, mountSectorJournals } from "./race-journal.js";
 import { phoneButton } from "./race-phone.js";
-import { lampControls, lampRecap, updateLamp } from "./race-light.js";
-import { broadcast, liveCameras } from "./broadcast.js";
+import { lampControls, updateLamp } from "./race-light.js";
+import { stageControls, personalRecord, personalImpact } from "./race-results.js";
+import { broadcast } from "./broadcast.js";
 import { alertsMarkup, decisionTarget, wireAlerts } from "./race-alerts.js";
 import { accountId } from "./access.js";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -383,15 +384,9 @@ function finish(r, clock, phone, course) {
   const awards = mine
     ? sectors.filter((x) => x.names.includes(mine.name)).map((x) => x.label.toLowerCase())
     : [];
-  let record = "";
-  if (mine?.status === "finished" && !phone) {
-    try {
-      const key = (r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode;
-      const best = Number(localStorage.getItem(key));
-      if (!best || mine.time < best) localStorage.setItem(key, mine.time);
-      record = `<p>${!best || mine.time <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil"} · ${clock(Math.min(mine.time, best || mine.time))}</p>`;
-    } catch {}
-  }
+  const record = mine?.status === "finished" && !phone
+    ? personalRecord((r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode, mine.time, clock)
+    : "";
   return `<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${avatarIcon(p.badge)}${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
  ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
  ${planComparison(r.me?.state?.comparison)}
@@ -400,8 +395,7 @@ function finish(r, clock, phone, course) {
    .filter((x) => x.names.length)
    .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
    .join("")}
- ${decisionReport(r.me?.state) || [injuryRecap, digestiveRecap, lampRecap, weatherRecap]
-   .map(recap => recap(r.me?.state?.raceEvents)).join("")}
+ ${personalImpact(r.me?.state)}
  <h3>Stratégies</h3>
  ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · Ravito ${p.tactics.stop ? "avec arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
  ${phone || course.retired ? "" : `<a class="rematch" href="#competition/nouveau/${esc(r.route ?? "aneto")}" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
@@ -430,9 +424,7 @@ export function createLive(opts, r) {
  <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
  <section class="tv-stage">
  <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
- <div class="tv-cameras" ${mobile ? "hidden" : ""}>${liveCameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
- <div class="tv-float"><strong data-following></strong><span data-weather></span></div>
- ${replay ? `<div class="tv-replay"><button data-replay>Rejouer</button><input type="range" min="0" max="${duration}" value="0" data-scrub aria-label="Rejeu de la course"><time data-replay-time>00:00:00</time><select aria-label="Vitesse de rejeu" data-multiplier><option value="10">×10</option><option value="60" selected>×60</option><option value="180">×180</option></select></div>` : ""}
+ ${stageControls(mobile, replay ? duration : 0)}
  </section>
  <aside class="tv-rail">
  <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>

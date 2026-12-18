@@ -1061,6 +1061,13 @@ impl App {
         self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
         self.resize_if_needed();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
+            // A solo replay borrows the broadcast camera. Keep the report
+            // responsive without advancing the simulation behind it.
+            if crate::sortie::bilan_open() {
+                self.trail_actions();
+                self.sortie_actions();
+                self.sortie_paint();
+            }
             return;
         }
         // US-32: during a run, leaving asks first (after the bilan).

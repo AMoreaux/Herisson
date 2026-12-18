@@ -35,6 +35,8 @@ pub(super) struct Broadcast {
     pub at: f64,
     pub elapsed: f64,
     pub evolving: bool,
+    #[serde(default)]
+    pub solo: bool,
     pub weather: Option<String>,
 }
 

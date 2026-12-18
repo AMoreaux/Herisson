@@ -284,3 +284,230 @@ body.rh-live:has(#solo-live) #toasts {
     font-size: 12px;
   }
 }
+
+body:has(#sortie-bilan:not([hidden]) #solo-results)
+  :is(#race-hud, #feedback-open, #labels, #mode-switch, #ground-hud, #dest-pins) {
+  display: none !important;
+}
+/* Solo finish uses the same stage, rail and mobile navigation as the broadcast. */
+#sortie-bilan:has(#solo-results) {
+  background: #0b192c;
+}
+#solo-results {
+  --rail: clamp(345px, 28vw, 440px);
+  --orange: #ff8848;
+  width: 100%;
+  color: #f7fbff;
+  font-size: 16px;
+}
+#solo-results :is(.tv-title, .tv-mobile, .tv-cameras, .tv-replay) button {
+  display: flex;
+  align-items: center;
+  font-family: inherit;
+  cursor: pointer;
+}
+#solo-results :is(.tv-title, .tv-mobile) svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#solo-results :where(.tv-cameras, .tv-mobile) button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+}
+#solo-results .tv-replay button {
+  border: 0;
+}
+#solo-results #aneto-labels[hidden] {
+  display: none;
+}
+#solo-results #aneto-labels span {
+  padding: 0;
+  width: 18px;
+  height: 18px;
+  border: 2px solid white;
+  background: var(--orange);
+  box-shadow:
+    0 0 0 5px #ff88484d,
+    0 2px 6px #0007;
+}
+#solo-results .tv-title .so-close {
+  margin: 0;
+  justify-content: center;
+  width: 40px;
+}
+#solo-results .tv-title h1 {
+  margin: 0;
+}
+#solo-results .tv-tabs {
+  display: block;
+  text-align: center;
+}
+#solo-results .tv-tabs strong {
+  display: block;
+  padding: 16px;
+  color: var(--orange);
+  border-bottom: 3px solid;
+}
+#solo-results .tv-run h2 {
+  font-size: 26px;
+}
+#solo-results [data-reason]:empty {
+  display: none;
+}
+#solo-results .tv-record {
+  color: #ffb885;
+}
+#solo-results .result-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  padding: 16px;
+  background: #0b172a80;
+  border-radius: 12px;
+}
+#solo-results .result-stats dt {
+  color: var(--ice);
+  font-size: 13px;
+}
+#solo-results .result-stats dd {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+}
+#solo-results .so-btn {
+  min-height: 42px;
+  font-size: 14px;
+}
+#solo-results button[data-analysis] {
+  width: 100%;
+  margin-top: 14px;
+}
+#solo-results .so-foot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+  padding: 12px 0;
+}
+#solo-results .so-foot button {
+  white-space: normal;
+  padding: 7px;
+}
+#solo-results .solo-analysis {
+  grid-row: 2/-1;
+  grid-column: 1/-1;
+  z-index: 5;
+  overflow: auto;
+  background: #0e1c2d;
+  padding: 18px max(16px, calc((100vw - 960px) / 2));
+  font-size: 14px;
+}
+#solo-results .solo-analysis .so-bsub {
+  margin: 12px 0;
+}
+#solo-results .so-body {
+  padding: 0;
+  overflow: visible;
+}
+#solo-results[data-analysis] :is(.tv-stage, .tv-rail, .tv-mobile) {
+  visibility: hidden;
+  pointer-events: none;
+}
+#solo-results.saved-results .tv-stage {
+  display: grid;
+  align-items: center;
+  padding: 18px;
+}
+body.race-tv:has(#sortie-bilan:not([hidden]) #solo-results) > #viewport {
+  position: fixed;
+  left: 0;
+  top: 74px;
+  width: calc(100% - clamp(345px, 28vw, 440px));
+  height: calc(100% - 74px);
+}
+body.race-tv #sortie-bilan:not([hidden]):has(#solo-results) {
+  background: transparent;
+}
+@media (max-width: 970px) {
+  #solo-results .tv-tabs {
+    display: none;
+  }
+  #solo-results .tv-mobile {
+    grid-template-columns: repeat(var(--tabs), 1fr);
+  }
+  #solo-results .tv-title > b {
+    display: none;
+  }
+  #solo-results .tv-title time {
+    flex: none;
+    margin-left: auto;
+  }
+  #solo-results .tv-replay {
+    gap: 5px;
+    left: 3%;
+    right: 3%;
+  }
+  #solo-results .tv-replay select {
+    font-size: 13px;
+    max-width: 76px;
+  }
+  #solo-results .tv-rail {
+    min-height: 0;
+  }
+  #solo-results .tv-run h2 {
+    margin-top: 4px;
+  }
+  body.race-tv:has(#sortie-bilan:not([hidden]) #solo-results) > #viewport {
+    top: 68px;
+    width: 100%;
+    height: calc(100% - 137px - env(safe-area-inset-bottom));
+  }
+  #solo-results:not([data-screen="map"]) .tv-stage > :not(.tv-journal) {
+    visibility: hidden;
+  }
+  body[data-mobile].race-tv #solo-results .tv-stage .tv-replay {
+    bottom: 16px;
+  }
+  body[data-mobile].race-tv #solo-results .tv-stage .tv-float {
+    top: 10px;
+  }
+  #solo-results .so-cols {
+    grid-template-columns: 1fr;
+  }
+  #solo-results .so-figs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #solo-results .so-chart-h,
+  #solo-results .db-carbs {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #solo-results .db-plan th {
+    white-space: nowrap;
+  }
+  #solo-results .db-plan {
+    padding: 8px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  #solo-results .so-big {
+    font-size: 16px;
+  }
+  #solo-results .solo-analysis {
+    padding-inline: 12px;
+  }
+  #solo-results .tv-title .so-close {
+    flex-shrink: 0;
+  }
+  #solo-results .tv-title small {
+    font-size: 11px;
+  }
+  #solo-results .tv-stage #aneto-labels:not([hidden]) {
+    visibility: visible;
+  }
+}

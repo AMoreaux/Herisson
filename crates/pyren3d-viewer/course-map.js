@@ -119,7 +119,8 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
     const readings = preview && root.querySelector(".tv-stage > .tv-readings");
     const left = readings ? 2 * chart.offsetLeft + chart.clientWidth - canvas.clientWidth : 0;
     const top = readings ? 120 : 0;
-    const bottom = preview ? chart.clientHeight + (readings ? 108 : 26) : 0;
+    const replay = preview && root.querySelector(".tv-replay");
+    const bottom = preview ? chart.clientHeight + (readings || replay ? 108 : 26) : 0;
     const padding = readings || (preview && canvas.clientHeight < 400) ? 72 : 120;
     s = Math.min(
       (canvas.clientWidth - left - (preview ? 110 : 180)) / Math.max(900, r - l),
