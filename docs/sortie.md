@@ -128,7 +128,12 @@ to move between a compact strip, effort with quick actions and essential
 gauges, and the complete controls. The kit strip fits five actions. Swipe
 sideways for more if the runner has additional supplies or equipment.
 All ten gauges share two columns above the station block. The mobile
-journal shows the whole feed without category controls.
+journal shows the whole feed without category controls. The station uses
+five columns and only shows services available on that route. Supply
+quantities live on the action tiles. Tap an equipped headlamp to change
+its beam, switch it on or off, or replace a low battery. The solo dialog
+preserves a manual pause. Competition time continues while it is open.
+Notification settings stay out of the mobile race panel.
 Solo keeps pause and speed beside the clock. Ending the outing from the
 options menu still requires confirmation.
 

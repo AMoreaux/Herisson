@@ -1,4 +1,4 @@
-import { raceSheet } from "./mobile.js";
+import { raceSheet, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { footsteps, liveCameras } from "./broadcast.js";
@@ -76,7 +76,7 @@ const markup = () => `
   .join("")}</nav>`;
 
 // Only the local engine owns time and position. Never create a room or a synthetic bib.
-export function mountSoloLive({ root, route, journal, log, control, call, tick, quickArt }) {
+export function mountSoloLive({ root, route, journal, log, control, call, tick, quickArt, openLamp }) {
   const view = document.createElement("section");
   view.id = "solo-live";
   view.className = "is-live aneto";
@@ -151,6 +151,12 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       q("[data-stops]").append(b);
     }
   }
+  if (mobile) {
+    stationTiles(view);
+    q("[data-kit]").insertAdjacentHTML("beforeend", `<button hidden data-headlamp aria-haspopup="dialog" aria-controls="rh-incidents">
+      <svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#lamp"/></svg><span>Frontale</span></button>`);
+    q("[data-headlamp]").onclick = openLamp;
+  }
   const peak = route.points.reduce((a, b) => (a[2] >= b[2] ? a : b));
   let lastPosition, lastGauges, state;
   board.set(
@@ -200,14 +206,14 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   };
   function kit(items) {
     const grid = q("[data-kit]");
-    for (const b of [...grid.children]) if (!items[b.dataset.key]) b.remove();
+    for (const b of grid.querySelectorAll("[data-key]")) if (!items[b.dataset.key]) b.remove();
     for (const [id, item] of Object.entries(items)) {
       let b = grid.querySelector('[data-key="' + id + '"]');
       if (!b) {
         b = document.createElement("button");
         b.dataset.key = id;
         b.dataset.h = "quick:" + id;
-        grid.append(b);
+        grid.insertBefore(b, grid.querySelector("[data-headlamp]"));
       }
       const label = soloActionLabel(item);
       if (mobile) {
@@ -215,8 +221,9 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
           b.dataset.art = item.art;
           b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[item.art]}</svg><span></span>`;
         }
-        const short = item.kind === "water" ? "Boire" : item.kind === "food" ? "Manger" : item.badge;
+        const short = item.kind === "food" ? "Manger" : item.badge;
         if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
+        if (item.kind === "food") b.dataset.count = item.badge === "Vide" ? "0" : item.badge.replace("×", "");
         b.setAttribute("aria-label", item.label);
       } else if (b.textContent !== label) b.textContent = label;
       b.title = item.label;
@@ -225,7 +232,13 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     }
   }
   return {
-    update(s, actions, near) {
+    update(s, actions, near, snapshot) {
+      if (mobile) {
+        const lamp = q("[data-headlamp]");
+        lamp.hidden = !snapshot?.headlamp;
+        lamp.setAttribute("aria-pressed", !!snapshot?.lamp);
+        lamp.disabled = !s.free || s.finished;
+      }
       const first = !state;
       state = s;
       if (first) select(mode);

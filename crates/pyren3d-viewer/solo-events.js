@@ -100,7 +100,7 @@ export function soloPanel(root, call, tick) {
   const message = dialog.querySelector('[role="status"]');
   const notice = root.querySelector("#rh-incident-now");
   const button = root.querySelector("#rh-incidents-open");
-  let session, resume = false, notified, seenLamp;
+  let session, resume = false, notified, seenLamp, lightOnly;
   function close() {
     dialog.close();
     if (resume && call("now")?.runId === session) call("resume");
@@ -110,8 +110,10 @@ export function soloPanel(root, call, tick) {
   dialog.oncancel = e => { e.preventDefault(); close(); };
   dialog.querySelector("header button").onclick = close;
   function prompt(state, s) {
-    const choices = decisionMarkup(state.raceEvents, state);
-    content.innerHTML = `<p>${s.ready ? "Prêt au départ" : "Sortie en pause"} · ${state.mode === "aventure" ? "Aventure" : "Réaliste"}</p>
+    lightOnly = lightOnly && !!state.headlamp;
+    dialog.toggleAttribute("data-lamp-only", lightOnly);
+    const choices = lightOnly ? "" : decisionMarkup(state.raceEvents, state);
+    content.innerHTML = lightOnly ? lampControls() : `<p>${s.ready ? "Prêt au départ" : "Sortie en pause"} · ${state.mode === "aventure" ? "Aventure" : "Réaliste"}</p>
       ${choices || "<p>Aucune décision en attente.</p>"}
       ${state.paceCap === 20 ? "<p>Marche uniquement</p>" : state.paceCap ? `<p>Effort plafonné à ${state.paceCap} %</p>` : ""}
       ${state.headlamp ? lampControls() : "<p>Sans frontale, tu marches de nuit.</p>"}
@@ -119,6 +121,7 @@ export function soloPanel(root, call, tick) {
     updateDeadline(content,s.time);
     if (state.headlamp) {
       updateLamp(sel => content.querySelector(sel),state);
+      if (lightOnly) dialog.querySelector("#se-title").textContent = content.querySelector("[data-light-title]").textContent;
       if (s.ready) for (const b of content.querySelectorAll("[data-race-act]")) b.disabled = true;
     }
   }
@@ -131,6 +134,9 @@ export function soloPanel(root, call, tick) {
       if (!pause.resume) return;
       resume = true;
     }
+    lightOnly = !!entry?.lamp && document.body.hasAttribute("data-mobile");
+    dialog.removeAttribute("data-lamp-only");
+    dialog.querySelector("#se-title").textContent = "Imprévus de course";
     message.textContent = "";
     if (s.incidents) {
       const current = call("incidents");
@@ -165,6 +171,7 @@ export function soloPanel(root, call, tick) {
     const result = call("decide",undefined,{runId:session,decision});
     if (result.error) { message.textContent = result.error; return; }
     const state = call("incidents");
+    if (lightOnly && kind !== "lampMode") return close();
     if (episode && !nextIncident(state)) return close();
     prompt(state,call("now"));
     message.textContent = episode ? "Décision enregistrée." : "Éclairage mis à jour.";

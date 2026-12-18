@@ -156,3 +156,15 @@ export function raceSheet(root, signal) {
     if (root.hasAttribute("data-pending-decision") && step !== 2) set(2);
   };
 }
+
+// Both engines expose the same station choices, but keep their own click handlers.
+export function stationTiles(root) {
+  const names = { refill: "Plein", cup: "Boire", banana: "Banane", rest: "2 min" };
+  for (const b of root.querySelectorAll("[data-live-station] .tv-actions button")) {
+    const key = b.dataset.stop ?? b.dataset.raceAct;
+    if (!names[key]) continue;
+    b.setAttribute("aria-label", b.textContent.trim());
+    const art = key === "refill" ? "flask" : key;
+    b.innerHTML = `<svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#${art}"/></svg><span>${names[key]}</span>`;
+  }
+}

@@ -1,6 +1,6 @@
 import { runnerGauges } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
-import { installRaceMap, raceSheet } from "./mobile.js";
+import { installRaceMap, raceSheet, stationTiles } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -276,7 +276,12 @@ function vitals(q, r, clock, course) {
   ].filter(Boolean).join(" · ");
   q("[data-pace-cap]").textContent = s.paceCap === 20 ? "Marche uniquement" : s.paceCap ? "Limité à " + s.paceCap + " %" : "";
   q("[data-race-act=drink]").hidden = !capacity;
-  q("[data-race-act=drink]").disabled = s.water <= 0;
+  const drink = q("[data-race-act=drink]");
+  drink.disabled = s.water <= 0;
+  if (drink.dataset.short) {
+    drink.dataset.short = s.water + " ml";
+    drink.setAttribute("aria-label", "Boire · " + drink.dataset.short);
+  }
   const nextSupply = isCircuit(course) ? (Math.floor(s.m / 5000) + 1) * 5000 : Infinity;
   const pending = p.timeline?.events.slice(s.nextEvent).filter(e => e.m < nextSupply) ?? [];
   const short = [];
@@ -435,6 +440,7 @@ export function createLive(opts, r) {
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
   const refreshSheet = mobile && !done && r.me ? raceSheet(root, signal) : null;
   if (refreshSheet) {
+    stationTiles(root);
     signal.addEventListener("abort", () => delete root.dataset.panel, { once: true });
     for (const b of root.querySelectorAll(".race-kit [data-race-act]")) {
       const key = b.dataset.raceAct;
@@ -475,7 +481,9 @@ export function createLive(opts, r) {
       if (action.decision || action.lamp) {
         pane("run");
         if (refreshSheet) root.dispatchEvent(new Event("show-race-controls"));
-        q(action.lamp ? "[data-light]" : decisionTarget("decision" + e.episode))?.focus();
+        const target = q(action.lamp ? "[data-light]" : decisionTarget("decision" + e.episode));
+        if (action.lamp && refreshSheet) target?.click();
+        else target?.focus();
         return;
       }
       if (action.replay) scene.seek(e.at);
