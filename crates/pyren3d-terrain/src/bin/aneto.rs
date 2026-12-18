@@ -358,6 +358,25 @@ struct Request {
     commands: Vec<Decision>,
 }
 
+// This series stays on the personal bib. Public replay positions are separate.
+type Reading = ([f64; 5], [u8; 9], [u8; 3]);
+
+fn reading(run: &Sortie) -> Option<Reading> {
+    let point = run.samples.last()?;
+    let (curves, endurance) = run.trace.latest_curves()?;
+    Some((
+        [
+            point.d.round(),
+            f64::from(run.clock_s),
+            point.h.round(),
+            point.hr.round(),
+            (point.glycogen_frac * 1000.).round() / 1000.,
+        ],
+        curves,
+        endurance,
+    ))
+}
+
 struct Runner {
     limit: u32,
     entry: Entry,
@@ -367,6 +386,7 @@ struct Runner {
     battery: Option<race_events::Headlamp>,
     commands: Vec<Decision>,
     trace: Vec<u32>,
+    measurements: Vec<Reading>,
     readings: Readings,
     refill: bool,
     aid: Option<u32>,
@@ -531,6 +551,7 @@ impl Runner {
             run,
             commands: vec![],
             trace: vec![0],
+            measurements: Vec::new(),
             readings: Readings::default(),
             aid: None,
             summit: None,
@@ -719,6 +740,16 @@ impl Runner {
             if let Some(last) = s.samples.last().copied() {
                 if s.clock_s.is_multiple_of(15) && self.trace.len() == (s.clock_s / 15) as usize {
                     self.trace.push(last.d.floor() as u32);
+                }
+                if (s.clock_s == 1 || s.clock_s.is_multiple_of(15))
+                    && self
+                        .measurements
+                        .last()
+                        .is_none_or(|r| r.0[1] < f64::from(s.clock_s))
+                {
+                    if let Some(row) = reading(s) {
+                        self.measurements.push(row);
+                    }
                 }
                 s.samples.clear();
                 s.samples.push(last);
@@ -1126,6 +1157,20 @@ impl Runner {
             "insulated":self.entry.plan.worn(s,3),
             "standing":s.rt.standing_still(), "error":self.error});
         result["vitals"] = self.readings.snapshot(s);
+        if status != "running" {
+            if let Some(last) = reading(s) {
+                // Keep both endpoints and bound the private payload even for multi-day races.
+                let n = self.measurements.len();
+                let mut points: Vec<_> = self
+                    .measurements
+                    .iter()
+                    .step_by(n.div_ceil(499).max(1))
+                    .filter(|row| row.0[1] < last.0[1])
+                    .collect();
+                points.push(&last);
+                result["measurements"] = json!(points);
+            }
+        }
         if let Some(reason) = s.rt.resilience.retired.filter(|_| !s.arrived) {
             result["withdrawal"] = json!(reason.label());
             result["speed"] = json!(0);

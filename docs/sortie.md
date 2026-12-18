@@ -305,3 +305,23 @@ au ravito de l’organisateur reste propre aux compétitions.
 
 Sur téléphone, le bilan et le journal utilisent toute la hauteur disponible
 entre le titre et la navigation. Le replay conserve sa vue carte.
+
+### Analyse détaillée à l’arrivée
+
+Dans le bilan solo ou celui de son dossard, ouvrir **Analyse détaillée**.
+Les onglets affichent la fréquence cardiaque, l’intensité demandée et
+l’effort simulé, l’énergie et les fatigues. Les autres courbes sont dans le
+sélecteur sous le graphique. Un déplacement sur la courbe ou le curseur
+donne les valeurs à cet instant. Choisir le temps pour examiner un arrêt
+pendant lequel la distance reste constante.
+
+Les courbes décrivent la simulation. Les moyennes affichées sur le graphique
+sont estimées en pondérant les échantillons par le temps écoulé, arrêts
+compris. Les statistiques calculées par le moteur sur toute la course ou
+uniquement en mouvement peuvent donc différer.
+
+En compétition, le moteur conserve la première mesure, un relevé toutes
+les 15 secondes et la dernière mesure. Il limite la série finale à 500 points
+pour borner la taille du bilan. Seul le dossard concerné reçoit cette série
+privée. Le replay public ne contient que les distances. Les courses terminées
+avant cet ajout gardent leur bilan sans reconstitution de courbes manquantes.

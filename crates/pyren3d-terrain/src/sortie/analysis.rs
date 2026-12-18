@@ -105,6 +105,11 @@ pub struct Trace {
 }
 
 impl Trace {
+    /// Same percentages and column order as a saved solo analysis.
+    pub fn latest_curves(&self) -> Option<([u8; 9], [u8; 3])> {
+        Some((*self.rows.last()?, *self.endurance.last()?))
+    }
+
     pub fn set_sector_ends(&mut self, ends: Vec<u32>) {
         self.sector_ends = ends;
         self.splits.clear();

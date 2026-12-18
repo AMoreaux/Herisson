@@ -389,6 +389,14 @@ test("supporters can cheer without a bib but cannot drive or see live tactics", 
   assert.ok(view.me.state.bpm > 0);
   at(44000);
   const recap = await send("read", 3);
+  assert.equal(view.me.state.measurements, undefined);
+  assert.doesNotMatch(JSON.stringify(recap), /measurements/);
+  const own = await send("read", 1);
+  const points = own.me.state.measurements;
+  assert.ok(points.length > 1 && points.length <= 500);
+  assert.equal(points.at(-1)[0][1], own.me.state.time);
+  assert.ok(points.every(([[, , , bpm], curves], i) =>
+    bpm > 0 && curves.length === 9 && (!i || points[i][0][1] > points[i - 1][0][1])));
   assert.ok(recap.rows.every((p) => p.trace.length > 100 && p.trace[0] === 0 && p.tactics.climb === 62));
   assert.doesNotMatch(JSON.stringify(recap), /owner|sender|ability|bpm|reserve|vo2/);
   await assert.rejects(send("cheer", 3, { bib: 2 }));

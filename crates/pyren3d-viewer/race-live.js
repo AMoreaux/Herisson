@@ -1,3 +1,4 @@
+import { mountAnalysis } from "./run-analysis.js";
 import { mountReadings } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
 import { drinkStock, installRaceMap, raceConditions, raceSheet, stationTiles } from "./mobile.js";
@@ -396,7 +397,13 @@ function finish(r, clock, phone, course) {
   const record = mine?.status === "finished" && !phone
     ? personalRecord((r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode, mine.time, clock)
     : "";
-  return `<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${avatarIcon(p.badge)}${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
+  const state = r.me?.state;
+  const personal = mine && state ? `<section class="run-finish">
+    <h2>${mine.status === "finished" ? "Arrivée" : "Course écourtée"}</h2>
+    <div><strong>${clock(mine.time)}</strong> · ${fmt(mine.m)} · ${tag(mine.rank)} / ${r.rows.length}</div>
+    ${state.measurements?.length ? '<button type="button" data-analysis>Analyse détaillée</button>' : ""}
+    </section>` : "";
+  return `${personal}<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${avatarIcon(p.badge)}${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
  ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
  ${planComparison(r.me?.state?.comparison)}
  ${rival ? `<h3>Ton duel avec ${esc(rival.name)}</h3><p>Jusqu’au point haut · ${delta(rival.climb)}<br>Après le point haut · ${delta(rival.descent)}</p>` : ""}
@@ -442,6 +449,29 @@ export function createLive(opts, r) {
  ${r.me && !done ? alertsMarkup() : ""}
 
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
+  if (done && q("[data-analysis]")) {
+    const state = r.me.state;
+    const analysis = document.createElement("dialog");
+    analysis.className = "competition-analysis";
+    analysis.setAttribute("aria-label", "Analyse détaillée de ma course");
+    analysis.innerHTML = `<header><button type="button" data-summary>Retour au bilan</button>
+      <b>${esc(opts.route.name)}</b></header>
+      <section data-graph></section>
+      <div class="run-totals">${[
+        ["Temps",clock(state.time)],["Distance",fmt(state.m)],
+        ["Énergie finale",state.energy + " %"],["Eau bue",Math.round(state.drunk) + " ml"],
+        ["Glucides",Math.round(state.eaten) + " g"],["Arrêt au ravito",clock(state.stop)]
+      ].map(([label,value]) => `<div>${label}<strong>${value}</strong></div>`).join("")}</div>
+      ${planComparison(state.comparison)}${personalImpact(state)}`;
+    root.append(analysis);
+    const entries = competitionJournal(r);
+    mountAnalysis(analysis.querySelector("[data-graph]"), state.measurements, entries);
+    q("[data-analysis]").onclick = () => analysis.showModal();
+    analysis.querySelector("[data-summary]").onclick = () => analysis.close();
+    for (const key of ["keydown","keyup","click","input"])
+      analysis.addEventListener(key, e => e.stopPropagation());
+    signal.addEventListener("abort", () => analysis.remove(), {once:true});
+  }
   const refreshSheet = mobile && !done && r.me ? raceSheet(root, signal) : null;
   if (refreshSheet) {
     stationTiles(root);
@@ -614,7 +644,7 @@ export function createLive(opts, r) {
       journal.update(entries);
       if (showSectorJournal) {
         showSectorJournal = false;
-        mountSectorJournals(root, entries, replay ? {
+        mountSectorJournals(q(".tv-run"), entries, replay ? {
           label: "Revoir ce moment",
           activate(e) {
             scene.seek(e.at);
