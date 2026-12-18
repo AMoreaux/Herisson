@@ -15,6 +15,17 @@ test("the journal receives a dedicated capability and no account token", async (
   assert.deepEqual(await rpc("load", { id: "room" }), { version: 4 });
 });
 
+test("deletion sends only the race id to the protected RPC", async () => {
+  const id = "a".repeat(32);
+  const rpc = exchange("sample", async (url, options) => {
+    assert.match(url, /\/rest\/v1\/rpc\/aneto_delete$/);
+    assert.equal(options.headers["x-aneto-secret"], "sample");
+    assert.deepEqual(JSON.parse(options.body), { race_id: id });
+    return Response.json(true);
+  });
+  assert.equal(await rpc("delete", { id, owner: "spoof" }), true);
+});
+
 test("listing uses only the protected directory RPC", async () => {
   const rpc = exchange("sample", async (url, options) => {
     assert.match(url, /\/rest\/v1\/rpc\/aneto_directory$/);

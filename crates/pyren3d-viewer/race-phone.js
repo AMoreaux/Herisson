@@ -162,7 +162,7 @@ export async function openBib({ id, code }, competition) {
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) location.reload();
   });
-  message("Ouverture de ton dossard…");
+  root.innerHTML = '<main><div class="hm-loading" role="status">Ouverture de ton dossard…</div></main>';
   if (!globalThis.isSecureContext) return message("Ouvre ton dossard avec une connexion HTTPS.");
   try {
     if (code) {
@@ -182,7 +182,7 @@ export async function openBib({ id, code }, competition) {
     root.innerHTML = '<main class="aneto"></main><div role="status"></div>';
     let toast;
     const notify = (text) => {
-      const status = root.querySelector("[role=status]");
+      const status = root.querySelector(":scope > [role=status]");
       status.textContent = text;
       clearTimeout(toast);
       toast = setTimeout(() => {

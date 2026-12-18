@@ -1,7 +1,13 @@
 import { authenticate, LoginRequired } from "./session.mjs";
-import { BibDenied, InvalidStart, RaceError } from "./races.mjs";
+import { createHash } from "node:crypto";
+import { BibDenied, InvalidStart, RaceError, RaceGone } from "./races.mjs";
 
-export function api({ store, gate, push, identify = authenticate }) {
+// Pin the verified Supabase account. Display names and race ownership confer no rights.
+const deletionAccount = "1ce8806265dcc2a87fe6492761608aa109fa850a407e2e5d0f405cb171690c21";
+
+export function api({ store, gate, push, identify = authenticate, deletionDigest = deletionAccount }) {
+  const canDelete = (uid) =>
+    typeof uid === "string" && !!uid && createHash("sha256").update(uid).digest("hex") === deletionDigest;
   return async function handle(req, res) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -65,6 +71,16 @@ export function api({ store, gate, push, identify = authenticate }) {
         res.end(JSON.stringify(result));
         return;
       }
+      if (body?.op === "delete") {
+        if (!canDelete(uid)) {
+          res.statusCode = 403;
+          res.end(JSON.stringify({ error: "Suppression non autorisée." }));
+          return;
+        }
+        await store.remove(id);
+        res.end(JSON.stringify({ deleted: true }));
+        return;
+      }
       if (body?.op === "qualify") {
         if (body.consent !== true) throw new RaceError("Confirme la lecture de tes sorties.");
         res.end(JSON.stringify(await gate.check(uid, req.headers.authorization, body.provider)));
@@ -78,6 +94,7 @@ export function api({ store, gate, push, identify = authenticate }) {
           ? await gate.verify(uid, req.headers.authorization, body.ticket)
           : undefined;
       const result = await store.request(body, uid, verified);
+      if (body.op === "list" && canDelete(uid)) result.canDelete = true;
       res.end(JSON.stringify(result));
     } catch (e) {
       res.statusCode =
@@ -88,6 +105,7 @@ export function api({ store, gate, push, identify = authenticate }) {
             : 503;
       res.end(
         JSON.stringify({
+          ...(e instanceof RaceGone && { gone: true }),
           ...(e instanceof InvalidStart && { field: "start", ticketUnused: !verified }),
           error: e instanceof LoginRequired || e instanceof RaceError ? e.message : "Course indisponible.",
         }),

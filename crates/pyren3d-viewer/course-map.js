@@ -26,6 +26,7 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
   const canvas = root.querySelector(".race-map");
   const chart = root.querySelector(".race-chart");
   const scaleBar = root.querySelector(".race-scale");
+  const loading = root.querySelector(".hm-relief .hm-loading");
   const img = new Image();
   let section = null;
   let water = [],
@@ -58,9 +59,11 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
         frame = 0;
         map();
         profile();
+        // Keep the route usable even when the background image fails.
+        if (loading?.isConnected && half && img.complete) loading.remove();
       });
   };
-  img.onload = draw;
+  img.onload = img.onerror = draw;
   img.src = atlas ? "assets/atlas.webp" : "assets/relief.webp";
   let lakes;
   async function loadLakes(grid) {
@@ -474,7 +477,7 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
     },
     destroy(launched) {
       closed = true;
-      img.onload = null;
+      img.onload = img.onerror = null;
       resize.disconnect();
       cancelAnimationFrame(frame);
       if (!atlas || !launched || !line.length || matchMedia("(prefers-reduced-motion: reduce)").matches)

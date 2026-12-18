@@ -32,6 +32,11 @@ const random = (bytes = 16) => randomBytes(bytes).toString("hex");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const bibOwner = (id, uid) => digest(id + ":" + uid);
 export class RaceError extends Error {}
+export class RaceGone extends RaceError {
+  constructor() {
+    super("Compétition supprimée ou expirée.");
+  }
+}
 export class InvalidStart extends RaceError {}
 function validateStart(start, now) {
   if (!Number.isSafeInteger(start) || start < now + 15000 || start > now + 30 * 86400000)
@@ -354,8 +359,10 @@ function localJournal(path) {
   );
   const directory = db.prepare("SELECT data FROM races WHERE expires>?");
   const read = db.prepare("SELECT data FROM races WHERE id=? AND expires>?");
-  const write = db.prepare(`INSERT INTO races VALUES (?,?,?) ON CONFLICT(id) DO UPDATE
-    SET data=excluded.data WHERE coalesce(json_extract(races.data, '$.version'), 1)=?`);
+  const insert = db.prepare("INSERT INTO races VALUES (?,?,?) ON CONFLICT(id) DO NOTHING");
+  const update = db.prepare(`UPDATE races SET data=? WHERE id=?
+    AND coalesce(json_extract(data, '$.version'), 1)=?`);
+  const remove = db.prepare("DELETE FROM races WHERE id=?");
   const active = db.prepare(`SELECT 1 FROM races WHERE id=? AND
     coalesce(json_extract(data,'$.version'),1)=? AND json_extract(data,'$.closed') IS NULL`);
   const clean = db.prepare("DELETE FROM races WHERE expires<=?");
@@ -398,11 +405,20 @@ function localJournal(path) {
         if (active.get(id, version)) frames.set(id, frame);
       }
     },
+    remove(id) {
+      const deleted = remove.run(id).changes > 0;
+      frames.delete(id);
+      return deleted;
+    },
     save(room, version, frame) {
       room.version = version + 1;
       room.closed = ["cancelled", "finished"].includes(frame.shared.phase) || undefined;
-      if (!write.run(room.id, room.start + 30 * 86400000, JSON.stringify(room), version).changes)
-        return false;
+      // A delayed simulation may update an existing race, never recreate one.
+      const data = JSON.stringify(room);
+      const result = version === 0
+        ? insert.run(room.id, room.start + 30 * 86400000, data)
+        : update.run(data, room.id, version);
+      if (!result.changes) return false;
       if (frame.shared.phase === "live") frames.set(room.id, frame);
       else frames.delete(room.id);
       return true;
@@ -542,7 +558,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
-      check(row, "Compétition inconnue ou expirée.");
+      if (!row) throw new RaceGone();
       ({ room, version = 0 } = row);
       if (phone) owner = mobileOwner(room, digest(phone), op === "scan", now);
       // A scheduled notification belongs to a specific pairing. Never let a
@@ -824,6 +840,12 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     },
     checkStart(start) {
       validateStart(start, clock());
+    },
+    remove(id) {
+      check(typeof id === "string" && /^[a-f0-9]{32}$/.test(id));
+      return enqueue(id, async () => {
+        if (!(await journal.remove(id))) throw new RaceGone();
+      });
     },
     request(body, uid, verified) {
       return enqueue(body?.id, () => handle(body, uid, verified));

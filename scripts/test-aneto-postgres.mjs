@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { production } from "../server/cloud.mjs";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 const image = "postgres:18.4-bookworm";
 const container = execFileSync(
@@ -88,6 +88,10 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
   sql(migration("20261216150000_aneto").replace(/^create extension.+$/gm, ""));
   sql(migration("20261216180000_aneto_realtime"));
   sql(migration("20261216181000_aneto_scheduler_history"));
+  sql(migration("20261218090000_aneto_directory"));
+  sql(migration("20261218120000_aneto_speed"));
+  sql(migration("20261218130000_aneto_active_bibs"));
+  sql(migration("20261218170000_aneto_delete"));
   sql(`
     insert into cron.job_run_details(jobid,end_time)
       select jobid,now()-interval '8 days' from cron.job;
@@ -115,7 +119,10 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
       sql(`
     set role anon;
     set request.headers='{"x-aneto-secret":"${secret}"}';
-    select public.${op.startsWith("live_") ? "aneto_live" : "aneto_exchange"}(${literal(op)},${literal(JSON.stringify(p))}::jsonb);
+    select public.${op === "delete" ? "aneto_delete(" + literal(p.id) + ")::text"
+      : op === "directory" ? "aneto_directory()"
+      : (op.startsWith("live_") ? "aneto_live" : "aneto_exchange") +
+        "(" + literal(op) + "," + literal(JSON.stringify(p)) + "::jsonb)"};
   `) || "null",
     );
   assert.throws(() => sql("set role anon;select public.aneto_live('live_claim','{}')"), /Access denied/);
@@ -126,18 +133,19 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     clock: () => now,
     send: async (_, data) => notifications.push(JSON.parse(data)),
     identify: async (id, registering) => ({ uid: id, name: registering && name(id) }),
+    deletionDigest: createHash("sha256").update(uid(3)).digest("hex"),
   });
   const http = createServer(service.handle).listen(0, "127.0.0.1");
   await once(http, "listening");
   const url = "http://127.0.0.1:" + http.address().port + "/api/aneto";
-  const call = async (i, p) => {
+  const call = async (i, p, status = 200) => {
     const r = await fetch(url, {
       method: "POST",
       headers: { authorization: uid(i), "content-type": "application/json" },
       body: JSON.stringify(p),
     });
     const result = await r.json();
-    assert.equal(r.status, 200, JSON.stringify(result));
+    assert.equal(r.status, status, JSON.stringify(result));
     return result;
   };
   const tick = async () => {
@@ -225,6 +233,7 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     };
     assert.equal((await onPhone(code, "push-key")).status, 401);
     assert.equal((await onPhone(device, "push-key")).status, 200);
+    assert.equal((await onPhone(device, "delete")).status, 401);
     assert.equal((await onPhone(device, "alerts", { level: "invalid", subscription })).status, 400);
     const test = await onPhone(device, "test-alert", { subscription });
     assert.equal(test.status, 200);
@@ -276,7 +285,33 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     assert.equal(sql("select count(*) from aneto_private.live"), "0");
     assert.equal((await call(1, { op: "read", id })).phase, "finished");
     assert.equal(sql("select aneto_private.simulate(); select count(*) from public.calls"), "1");
-    console.log("PASS HTTP + actual Postgres, scheduler / RLS / stale batch / mobile bib / replay");
+    assert.equal((await call(1, { op: "list" })).canDelete, undefined);
+    assert.equal((await call(3, { op: "list" })).canDelete, true);
+    await call(1, { op: "delete", id, uid: uid(3), canDelete: true }, 403);
+    await call(3, { op: "delete", id: [id] }, 400);
+    assert.throws(() => sql("set role anon; select public.aneto_delete('" + id + "')"), /Access denied/);
+    assert.throws(() => sql("set role authenticated; select public.aneto_delete('" + id + "')"), /permission denied/);
+    assert.equal((await call(1, { op: "list" })).races[0].id, id);
+
+    const other = await call(2, { op: "create", name: "Tao", mode: "strategie", plan, start: now + 30000 });
+    await call(1, { op: "join", id: other.id, name: "Ana", plan });
+    now += 35000;
+    assert.equal((await call(1, { op: "read", id: other.id })).phase, "live");
+    const stale = rpc("live_load", { id: other.id, read: true });
+    assert.ok(rpc("follow", { id: other.id, endpoint: "test", owner: "test", level: "all", start: now + 30000 }));
+    assert.equal(sql("select count(*) from aneto_private.follows"), "1");
+    assert.equal((await call(3, { op: "delete", id: other.id })).deleted, true);
+    assert.equal(visible(2, other.stream).at(-1).refresh, true);
+    assert.equal(visible(1, "aneto:" + other.id).at(-1).refresh, true);
+    assert.equal(rpc("live_save", stale), false);
+    rpc("live_publish", { frames: [stale.frame] });
+    assert.equal((await call(2, { op: "read", id: other.id }, 400)).gone, true);
+    assert.equal((await call(3, { op: "delete", id: other.id }, 400)).gone, true);
+    assert.deepEqual((await call(2, { op: "list" })).races.map(r => r.id), [id]);
+    await call(3, { op: "delete", id });
+    for (const table of ["rooms", "live", "directory", "follows"])
+      assert.equal(sql("select count(*) from aneto_private." + table), "0");
+    console.log("PASS HTTP + actual Postgres, scheduler / RLS / stale batch / mobile bib / replay / deletion");
   } finally {
     service.close();
     http.close();

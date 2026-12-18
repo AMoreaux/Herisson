@@ -65,6 +65,27 @@ async function race(t, mode = "strategie", path = ":memory:", route = "aneto", e
   };
 }
 
+test("a removed race stays gone across local restarts and stale simulation ticks", async (t) => {
+  const folder = mkdtempSync(pathJoin(tmpdir(), "aneto-delete-"));
+  const path = pathJoin(folder, "races.sqlite");
+  let store = races(path, () => 0);
+  t.after(() => {
+    store.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const { id } = await store.request({ op: "create", name: "Ana", mode: "strategie", start, plan }, "one");
+  await assert.rejects(store.request({ op: "delete", id }, "one"));
+  store.close();
+  store = races(path, () => start + 1000);
+  const tick = store.tick();
+  await store.remove(id);
+  await tick;
+  store.close();
+  store = races(path, () => start + 2000);
+  assert.deepEqual((await store.request({ op: "list" }, "one")).races, []);
+  await assert.rejects(store.request({ op: "read", id }, "one"), /supprimée/);
+});
+
 test("any member can discover a race, join it and replay the result until expiry", async (t) => {
   const { send, join, at } = await race(t);
   const list = async () => (await send("list", 99)).races;
