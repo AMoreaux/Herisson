@@ -9,6 +9,10 @@ pub(super) fn effort(s: &Sortie, hr: f64) -> f64 {
 
 impl App {
     pub(super) fn hud(&mut self, cmd: &str, v: &Value) -> Reply {
+        if cmd == "touch" {
+            self.touch_map(v);
+            return Ok(json!({}));
+        }
         if cmd == "report" {
             if self.trail_run().is_some_and(|r| r.started()) || self.sortie.bilan.is_none() {
                 return Err("Bilan indisponible.");

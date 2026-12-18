@@ -658,6 +658,24 @@ function init() {
     expandControls(scenery.getAttribute("aria-expanded") !== "true");
     if (event.detail) scenery.blur();
   };
+  if (body.hasAttribute("data-mobile")) {
+    const toggle = document.createElement("button");
+    toggle.id = "rh-mobile-toggle";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.textContent = "Actions";
+    toggle.onclick = () => {
+      const open = root.toggleAttribute("data-expanded");
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.textContent = open ? "Réduire" : "Actions";
+      panel();
+    };
+    const sheet = document.createElement("div");
+    sheet.id = "rh-mobile";
+    const tools = root.querySelector(".rh-tools");
+    tools.prepend(toggle);
+    sheet.append(root.querySelector(".rh-stats"), root.querySelector(".rh-controls"), tools);
+    root.append(sheet);
+  }
   body.append(root);
   const dialog = by("rh-strategy");
   const tools = document.createElement("button");
@@ -984,6 +1002,10 @@ function init() {
     if (action === "bag" && (live.discovery || live.ready)) {
       panel();
       return window.pyren3dSacOpen(by("sac-dialog").hidden);
+    }
+    if (action === "realiste" && live.discovery && body.hasAttribute("data-mobile")) {
+      location.hash = "course";
+      return;
     }
     if (action === "plan" && (live.discovery || live.ready)) action = "prepare";
     if (action.startsWith("use:")) {
@@ -1400,7 +1422,8 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
-      if (next?.discovery) expandControls(false);
+      if (next && body.hasAttribute("data-mobile") && next.camera !== "map") control("camera", "map");
+      if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
       body.classList.toggle("rh-live", !!next);
     }
     live = next;

@@ -1,3 +1,4 @@
+import { installRaceMap } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -339,7 +340,10 @@ export function createLive(opts, r) {
   }
   narrow.addEventListener("change", placeJournal, { signal });
   placeJournal();
-  pane("run");
+  if (mobile && !phone && opts.loadViewer) {
+    installRaceMap(q(".tv-stage"), signal);
+  }
+  pane(mobile && !phone && !done ? "map" : "run");
   wireAlerts(root, r, notify, signal, phone);
   root.addEventListener(
     "input",

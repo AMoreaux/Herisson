@@ -23,6 +23,8 @@ pub(super) struct Rider {
 pub(super) struct Broadcast {
     pub riders: Vec<Rider>,
     pub drone: bool,
+    #[serde(default)]
+    pub overview: bool,
     #[serde(rename = "cameraHeading")]
     camera_heading: Option<f32>,
     pub ceremony: bool,
@@ -70,20 +72,28 @@ impl App {
         let mut style = String::new();
         for r in &scene.riders {
             let head = Vec3::new(r.x, self.ground_at(r.x, r.z) + 1.98, r.z);
-            if self.camera.position.distance(head) > 95. {
+            if !scene.overview && self.camera.position.distance(head) > 95. {
                 continue;
             }
-            let Some((x, y)) = crate::project::project_css(vp, head, w, h) else {
+            let Some((x, mut y)) = crate::project::project_css(vp, head, w, h) else {
                 continue;
             };
-            if x < 46.
-                || x > w - 46.
-                || y < 90.
-                || y > h - 125.
-                || visible
+            let overlaps = |y: f32| {
+                visible
                     .iter()
                     .any(|(a, b)| (x - a).abs() < 102. && (y - b).abs() < 29.)
-            {
+            };
+            if scene.overview {
+                // Keep neighbouring bibs legible when the pack starts together.
+                let Some(row) = [y, y - 30., y + 30., y - 60., y + 60.]
+                    .into_iter()
+                    .find(|pos| !overlaps(*pos))
+                else {
+                    continue;
+                };
+                y = row;
+            }
+            if x < 46. || x > w - 46. || y < 90. || y > h - 125. || overlaps(y) {
                 continue;
             }
             visible.push((x, y));
@@ -165,6 +175,19 @@ impl App {
                 },
             fov_y_deg: if scene.drone { 51. } else { 56. },
         };
+        if scene.overview && self.mobile.is_some() {
+            if self
+                .race
+                .as_ref()
+                .and_then(|r| r.riders.first())
+                .map(|r| r.bib)
+                != Some(focus.bib)
+            {
+                self.mobile = Some(Default::default());
+            }
+            self.camera = self.mobile_camera(focus.x, focus.z);
+            eye = self.camera.position;
+        }
         self.race = Some(scene);
         let ground = self.ground_at(eye.x, eye.z);
         let (vp, inv) = self.camera.matrices(self.gpu_aspect(), ground);

@@ -1327,6 +1327,19 @@ function wire() {
     }
     window.pyren3dWelcome?.(false);
     root.innerHTML = frame();
+    if (document.body.hasAttribute("data-mobile")) {
+      const preview = document.createElement("button");
+      preview.textContent = "Carte";
+      preview.setAttribute("aria-expanded", "false");
+      preview.onclick = () => {
+        const open = root.toggleAttribute("data-preview");
+        preview.textContent = open ? "Préparation" : "Carte";
+        preview.setAttribute("aria-expanded", String(open));
+        window.dispatchEvent(new Event("resize"));
+      };
+      root.removeAttribute("data-preview");
+      root.querySelector(".rc-head").append(preview);
+    }
     root.querySelector('[data-do="exit"]').innerHTML = icon("back") + backLabel();
     worker ??= routeWorker();
     stop = planner(root, inv, exit, featured, worker);

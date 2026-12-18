@@ -37,7 +37,11 @@ export async function start(jsUrl, wasmUrl) {
       () => loadViewer("./athlete-profile.js", profileWasm, true),
       () => location.reload(),
     );
-    await mountHome(mobile, mobile ? profile : world, profile);
+    if (mobile) {
+      const { installMobile } = await import("./mobile.js");
+      installMobile();
+    }
+    await mountHome(mobile, world, profile);
   } catch (error) {
     document.body.classList.remove("home-mode");
     document.getElementById("home").hidden = true;
