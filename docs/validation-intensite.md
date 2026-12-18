@@ -1,5 +1,7 @@
 # Que change une consigne de 100 % au lieu de 90 % ?
 
+Le [modèle de départ rapide](depart-rapide.md) prolonge ce calcul avec deux états et remplace le surcoût transitoire décrit ci-dessous. Les chiffres de cette page documentent la version 516ce37.
+
 Deux questions appellent deux mesures. Pour le jeu, on peut comparer deux simulations du même profil dans des conditions identiques. Pour le réalisme, les classements publics renseignent les temps et les arrivées manquantes. Ils ne donnent ni la consigne du coureur ni le motif de chaque abandon.
 
 ## Effort réalisé et perte de rendement

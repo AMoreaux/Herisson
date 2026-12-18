@@ -11,21 +11,26 @@ import western
 from withdrawals_data import aggregate
 
 
-def pikes(code, year=2023):
+def pikes_rows(code, year):
     page = western.fetch(f"https://results.pikespeakmarathon.org/{year}/{code}/").decode()
     data = page.split("var resultsData = ", 1)[1]
     # The marathon also reports separate rankings on the ascent and descent.
     # Only the first oa_place of each bib is the race classification.
+    for row in re.split(r'"bib":', data)[1:]:
+        status = re.search(r'"oa_place":\s*"([^"]+)"', row)[1]
+        stamps = {int(i): western.seconds(t) for i, t in re.findall(
+            r'"split_(\d+)":\s*\{\s*"display":\s*"(\d+:\d+:\d+)"', row)}
+        yield status, stamps
+
+
+def pikes(code, year=2023):
     arrivals, barr = [], []
     dnf = late = dq = 0
     last = (5 if year == 2022 else 6) if code == "PPA" else 10
-    for row in re.split(r'"bib":', data)[1:]:
-        status = re.search(r'"oa_place":\s*"([^"]+)"', row)[1]
+    for status, stamps in pikes_rows(code, year):
         if status == "DQ":
             dq += 1
             continue
-        stamps = {int(i): western.seconds(t) for i, t in re.findall(
-            r'"split_(\d+)":\s*\{\s*"display":\s*"(\d+:\d+:\d+)"', row)}
         if status == "DNF":
             if last in stamps:
                 raise ValueError("DNF has finish time")

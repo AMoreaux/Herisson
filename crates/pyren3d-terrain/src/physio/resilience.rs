@@ -31,6 +31,10 @@ pub struct Resilience {
     debt_s: f64,
     // Short-term loss of economy from severe work, independent of stored fuel.
     severe: f64,
+    /// Persistent loss of leg function within this run, not a clinical injury.
+    pub damage: f64,
+    /// Residual fractional restriction of gastric emptying after severe work.
+    pub gut_drag: f64,
     supply_g_h: f64,
     recent_deficit: f64,
     pub pressure: f64,
@@ -67,9 +71,27 @@ impl Resilience {
     }
 
     pub(super) fn extra_cost(&self) -> f64 {
-        0.035 * self.severe.powi(2)
+        // Move part of the old immediate charge to lasting recruitment damage.
+        0.035 * self.severe.powi(3)
+            + 0.020 * self.damage
             + 0.10 * self.debt().powi(2)
             + 0.18 * ramp(self.pressure, 0.1, 0.9)
+    }
+
+    // Only the high-load part is persistent. Ordinary vertical loss is
+    // already counted as eccentric work by the energy model.
+    pub(super) fn overload_legs(&mut self, uphill: f64, braking: f64, frame: &Readout, dt: f64) {
+        if !(dt > 0. && dt.is_finite() && frame.speed_mps > 0.) {
+            return;
+        }
+        let impacts = braking * ramp(frame.speed_mps, 4., 1.5).powi(2);
+        // Brief, high-power strides can precede the slow oxygen response.
+        // On easing off, lingering strain only counts with continued work.
+        let burst = 0.5 * ramp(frame.vo2r, 0.82, 0.18).powi(2);
+        let sustained = self.severe.powi(2) * ramp(frame.vo2r, 0.35, 0.30);
+        let work = burst.max(sustained) * (0.15 + 0.25 * uphill + braking);
+        let dose = (work + impacts) * dt / 10800.;
+        self.damage += (1. - self.damage) * -(-dose).exp_m1();
     }
 
     fn respond(&mut self, cause: Cause, severity: f64, tolerance: f64, recovery: f64, dt: f64) {
@@ -105,6 +127,42 @@ impl Resilience {
 }
 
 impl Realiste {
+    /// Update before water and carbohydrate passage, with the same prior
+    /// realised work sample for both the immediate and lingering effects.
+    pub(super) fn gastric_restriction(&mut self, recent: f64, dt: f64) -> f64 {
+        let skills = self
+            .profile
+            .as_ref()
+            .map(|p| p.aptitudes)
+            .unwrap_or_default();
+        let recovery = Aptitudes::bias(skills.recovery);
+        let sensitivity = 1. - 0.25 * Aptitudes::bias(skills.digestion);
+        let dry = self
+            .hydration
+            .as_ref()
+            .map_or(0., |h| h.deficit_after_stomach());
+        let hard = ramp(recent, 0.78, 0.22);
+        let band = self.engine.params.souffle.release_at.max(1e-6);
+        let depleted = 1. - (self.state.souffle / band).clamp(0., 1.).sqrt();
+        let drive = hard.max(depleted.powi(2) * ramp(recent, 0.60, 0.22));
+        let drag = (drive
+            * sensitivity
+            * (0.25 + 0.08 * self.fatigue.thermal + 0.06 * ramp(dry, 0.01, 0.03)))
+        .min(0.45);
+        let s = &mut self.resilience;
+        let tau = if drag > s.gut_drag {
+            300.
+        } else {
+            600. / (1. - 0.5 * recent.clamp(0., 1.) + 0.15 * recovery)
+        };
+        if dt > 0. && dt.is_finite() {
+            s.gut_drag += (drag - s.gut_drag) * -(-dt / tau).exp_m1();
+        }
+        // Never add the same restriction twice as it lingers.
+        let acute = hard * (0.18 + 0.17 * self.state.overload);
+        acute.max(s.gut_drag) + 0.12 * s.debt()
+    }
+
     pub(super) fn sustain(&mut self, r: &Readout, moving: bool, dt: f64) {
         if !(dt > 0. && dt.is_finite()) || self.resilience.retired.is_some() {
             return;
