@@ -1,6 +1,6 @@
 import { runnerGauges } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
-import { installRaceMap } from "./mobile.js";
+import { installRaceMap, raceSheet } from "./mobile.js";
 import { planComparison } from "./race-comparison.js";
 import {
   actions,
@@ -433,6 +433,8 @@ export function createLive(opts, r) {
  ${r.me && !done ? alertsMarkup() : ""}
 
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
+  const refreshSheet = mobile && !done && r.me ? raceSheet(root, icon, signal) : null;
+  if (refreshSheet) signal.addEventListener("abort", () => delete root.dataset.panel, { once: true });
   q(".tv-stage").prepend(map);
   root.append(network);
   const scene = broadcast(opts);
@@ -461,7 +463,7 @@ export function createLive(opts, r) {
     },
     activate(e, action) {
       if (action.decision || action.lamp) {
-        pane("run");
+        pane(action.lamp && refreshSheet && narrow.matches ? "bag" : "run");
         q(action.lamp ? "[data-light]" : decisionTarget("decision" + e.episode))?.focus();
         return;
       }
@@ -487,7 +489,7 @@ export function createLive(opts, r) {
   if (mobile && !phone && opts.loadViewer) {
     installRaceMap(q(".tv-stage"), signal, scene.setMobileCamera);
   }
-  pane(mobile && !phone && !done ? "map" : "run");
+  pane(mobile && !phone && !done && !r.me ? "map" : "run");
   // Keep the 3D viewer's window shortcuts from consuming native dialog keys.
   const lampDialog = q("#tv-lamp");
   for (const key of ["keydown", "keyup"])
@@ -567,6 +569,7 @@ export function createLive(opts, r) {
         }
         syncPace?.();
         vitals(q, r, clock, opts.route);
+        refreshSheet?.();
       }
       const board = q("[data-standings]");
       const focused = board.contains(document.activeElement) ? document.activeElement.dataset : null;

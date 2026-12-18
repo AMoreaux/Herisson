@@ -184,3 +184,89 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
   font: inherit;
   font-weight: 600;
 }
+
+.race-grip { display:none; }
+@media (max-width:970px) {
+  body[data-mobile] :is(#home,#solo-live,#solo-results) :is(.tv-title,.tv-rail,.tv-journal,.tv-replay) :is(button,a),
+  body[data-mobile] :is(#rh-pack,#rh-options,.so-axis,.hm-filters,.so-chart) :is(button,select),
+  body[data-mobile] #home :is(.hm-filters input,summary) { min-height:44px; }
+  body[data-mobile] #course :is(.rc-filters button,.rc-heading button,summary,[data-do=ghost],[data-do=baseline],[data-do=chrono-profile]),
+  body[data-mobile] #home :is(.runner button,.hm-nav a),
+  body[data-mobile] #solo-results :is(.db-scrub,summary) { min-height:44px; }
+  body[data-mobile] #solo-results .db-plot { margin-inline:10px; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-journal .jr-tabs button { flex:1 0 29%; white-space:nowrap; padding-inline:4px; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-journal button[data-size] { display:none; }
+  body[data-mobile] #home .hm-hero { padding-top:clamp(20px, 20svh - 80px, 130px); }
+  body[data-mobile] #solo-results :is(.so-chart-h,.so-chart-f) { flex-wrap:wrap; gap:6px; }
+  body[data-mobile] #solo-results :is(.so-chart select,.so-chart svg,.so-chart canvas,.so-chart > *) { max-width:100%; min-width:0; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title {
+    display:grid; grid-template-columns:44px minmax(0,1fr) 44px;
+    grid-template-rows:24px 44px; gap:0 4px; padding:0 6px; text-align:center;
+  }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title > :first-child { grid-area:1/1/3/2; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title > div:first-of-type { grid-area:1/2; margin:0; width:100%; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title h1 { font-size:15px; line-height:22px; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title > :is(b,.an-phone), body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title small { display:none; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title > :is(time,.rh-clock) { grid-area:2/2; margin:0; justify-self:center; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title > :is(#rh-more,[data-share]) { grid-area:1/3/3/4; }
+  body[data-mobile] #race-hud:has(#solo-live) #rh-options :is([data-h=home],[data-h=search],[data-h=online],[data-h=help],[data-h=last]) { display:none; }
+  body[data-mobile] #race-hud #rh-options [data-h=end]::after { content:"Terminer la sortie"; }
+  body[data-mobile] #race-hud:has(#solo-live) #rh-options { inset:70px 10px auto; }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-mobile { grid-template-columns:initial; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
+  body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-mobile button { padding:2px; min-width:0; font-size:clamp(11px,3vw,13px); }
+  body[data-mobile] #home [data-panel] .tv-mobile { grid-auto-columns:auto; }
+
+  body[data-mobile] :is(#home,#solo-live) .tv-mobile svg { width:21px; height:21px; stroke:currentColor; fill:none; }
+  body[data-mobile] :is(#solo-live,#home .is-live)[data-panel] {
+    & .tv-rail { max-height:100%; height:100%; padding:0 14px 18px; overscroll-behavior:contain; }
+    & .tv-rail button { overflow-wrap:break-word; }
+    & .tv-conditions { margin:6px 0; }
+    & .tv-stage :is(.mobile-view,.mobile-centre) { top:10px; }
+    &[data-screen=map] .tv-stage :is(.mobile-view,.mobile-centre) { top:70px; }
+    &:not([data-screen=run]) .tv-rail { padding-top:12px; }
+    &[data-screen=bag] :is(.tv-stats,.tv-effort,.an-alert,.solo-tools,.tv-board),
+    &:not([data-screen=run]) .race-grip,
+    &[data-screen=rank] .an-alert { display:none; }
+    &[data-screen=run] {
+      & .tv-rail { background:#101f30fa; }
+      & .race-grip {
+        display:block; position:sticky; top:0; z-index:4; width:100%; padding:10px 0 0;
+        color:white; background:#101f30; font-size:14px; font-weight:650; touch-action:none;
+        cursor:ns-resize; user-select:none;
+      }
+      & .race-grip::before { content:""; position:absolute; inset:6px 0 auto; margin:auto; width:38px; height:4px; background:#849bae; border-radius:4px; }
+      & .tv-run { display:flex; flex-direction:column; }
+      & [data-drive]:not([hidden]) { display:contents; }
+      & [data-incident] { order:-4; }
+      & .tv-effort { order:-3; padding-block:4px; border:0; }
+      & .tv-slider { min-height:40px; }
+      & .tv-float, & .an-alert summary { display:none; }
+      &[data-panel=low] .tv-rail { height:48px; padding-bottom:0; }
+      &[data-panel=low] :is(.tv-run,.an-alert) { display:none; }
+      &[data-panel=mid] {
+        & .tv-rail { height:clamp(330px,49dvh,410px); }
+        & .race-kit { display:flex; order:-2; gap:6px; margin:0 0 8px; }
+        & .race-kit button[data-slot]:not([hidden]) {
+          display:flex; flex:1; justify-content:center; align-items:center; min-width:0;
+          height:46px; padding:0; font-size:0; gap:0;
+        }
+        & .race-kit button[data-slot]::after { content:attr(data-short); position:static; color:inherit; font-size:13px; font-weight:650; }
+        & .race-kit button.is-equipped::before { display:none; }
+        & .tv-meters { padding:8px 10px; }
+        & .tv-gauge-list { grid-auto-rows:auto; gap:7px; }
+        & .tv-legend { display:none; }
+        @media (max-height:700px) {
+          & .tv-gauge-list { gap:4px; }
+          & .tv-gauge { min-height:0; }
+          & .tv-caption, & .tv-caption b { font-size:13px; }
+          & .tv-rank { margin:0; }
+        }
+        & .tv-rank strong { font-size:22px; }
+        & .race-kit button[aria-pressed=true] { border-color:var(--orange); color:var(--orange); }
+        & .race-kit button:not([data-slot]), & .race-kit button > *,
+        & .tv-bag, & .an-alert, & .solo-tools, & [data-live-station], & [data-plan],
+        & .tv-distance, & .tv-heart, & .tv-gauge:not([data-gauge=water],[data-gauge=carbs],[data-gauge=comfort],[data-gauge=fresh]) { display:none; }
+      }
+    }
+  }
+}

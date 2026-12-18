@@ -1,3 +1,4 @@
+import { raceSheet } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { footsteps, liveCameras } from "./broadcast.js";
@@ -86,6 +87,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
     rail = q(".tv-rail"),
     gauges = q(".tv-readings");
   const mobile = document.body.hasAttribute("data-mobile");
+  const refreshSheet = mobile ? raceSheet(view, icon) : null;
   const small = matchMedia("(max-width:970px)");
   const canvas = document.getElementById("viewport");
   const audio = footsteps();
@@ -99,6 +101,10 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
   }
   move(".rh-clock", q("header"));
   move("#rh-more", q("header"));
+  if (mobile) {
+    move('.rh-clock [data-h="end"]', root.querySelector("#rh-options"));
+    q(".an-alert").open = true;
+  }
   move("#rh-target", q(".tv-effort > div"));
   move("#rh-power", q(".tv-slider"), q(".tv-slider").lastElementChild);
   move("#rh-limit", q(".tv-effort"));
@@ -205,6 +211,8 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
       }
       const label = soloActionLabel(item);
       if (b.textContent !== label) b.textContent = label;
+      if (mobile && ["layer", "down", "fleece"].includes(item.art)) b.dataset.coat = item.badge;
+      else delete b.dataset.coat;
       b.title = item.label;
       b.disabled = !item.enabled;
       if (item.kind !== "water" && item.kind !== "food") b.setAttribute("aria-pressed", item.worn);
@@ -262,6 +270,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick }
       }
       const html = runnerGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual });
       if (html !== lastGauges) gauges.innerHTML = lastGauges = html;
+      refreshSheet?.();
     },
     destroy() {
       small.removeEventListener("change", narrow);

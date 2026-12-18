@@ -44,6 +44,7 @@ export function wireAlerts(root, r, signal, phone) {
     const selector = decisionTarget(key);
     if (!selector || !panel.isConnected) return;
     if (root.classList.contains("is-live")) root.querySelector('.tv-mobile [data-pane="run"]')?.click();
+    root.dispatchEvent(new Event("show-race-controls"));
     const target = root.querySelector(selector);
     if (!target || target.disabled || target.closest("[hidden]")) return;
     target.focus({ preventScroll: true });

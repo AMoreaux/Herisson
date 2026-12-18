@@ -120,6 +120,16 @@ default. The checkpoint follows the race atlas for the Aneto and Paderna loops
 and sits halfway along other routes. It operates independently of springs
 and refuges. Circuits retain their existing resupply every 5 km.
 
+### Mobile controls
+
+Solo and competition share Course, Carte, Sac and Journal. Only competitions
+show Classement. Tap the distance and heart rate strip or swipe it vertically
+to move between a compact strip, effort with quick actions and essential
+gauges, and the complete controls. Sac opens inventory and station choices
+directly. The shortcuts use the actual kit controls and their availability.
+Solo keeps pause and speed beside the clock. Ending the outing from the
+options menu still requires confirmation.
+
 ### Policies (PO 32.1) and alerts (D32-7, D32-8)
 
 | Domain | « Automatique » (default) | Pause on alert |

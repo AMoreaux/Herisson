@@ -98,3 +98,80 @@ export function installRaceMap(stage, signal, onView) {
     if (!change.tap && document.body.classList.contains("race-tv")) send(change);
   }, signal);
 }
+
+// Keep the engine's own buttons, including disabled, worn and pending states.
+export function sheetStep(current, delta) {
+  return Math.max(0, Math.min(2, current + (Math.abs(delta) < 28 ? 0 : Math.sign(delta))));
+}
+
+export function raceSheet(root, icon, signal) {
+  const q = selector => root.querySelector(selector);
+  const nav = q(".tv-mobile");
+  const journal = nav.querySelector("[data-pane=journal]");
+  journal.insertAdjacentHTML("beforebegin", '<button data-pane="bag">' + icon("backpack") + 'Sac</button>');
+  const rank = nav.querySelector("[data-pane=rank]");
+  if (rank) nav.append(rank);
+  const rail = q(".tv-rail");
+  const handle = document.createElement("button");
+  handle.className = "race-grip";
+  rail.prepend(handle);
+  const grid = q("[data-kit], [data-drive] > .tv-actions");
+  grid.classList.add("race-kit");
+  let step = 1, start;
+  function labelGrip() {
+    const action = ["Agrandir", "Tout afficher", "Réduire"][step];
+    handle.setAttribute("aria-label", action + " · " + handle.textContent);
+  }
+  function set(next) {
+    step = next;
+    root.dataset.panel = ["low", "mid", "high"][step];
+    labelGrip();
+    rail.scrollTop = 0;
+  }
+  set(1);
+  handle.onpointerdown = e => {
+    if (!e.isPrimary) return;
+    start = e.clientY;
+    handle.setPointerCapture(e.pointerId);
+  };
+  handle.onpointercancel = () => { start = undefined; };
+  handle.onpointerup = e => {
+    if (start == null || !e.isPrimary) return;
+    const dy = start - e.clientY;
+    start = undefined;
+    set(Math.abs(dy) < 8 ? (step + 1) % 3 : sheetStep(step, dy));
+  };
+  handle.onclick = e => { if (!e.detail) set((step + 1) % 3); };
+  root.addEventListener("show-race-controls", () => set(2), { signal });
+  nav.querySelector("[data-pane=run]").addEventListener("click", () => {
+    if (step === 0) set(1);
+  });
+  const slots = [
+    ["water", "Boire", "[data-key=water],[data-race-act=drink]"],
+    ["food", "Manger", "[data-key=food],[data-race-act=eat],[data-race-act=bar],[data-race-act=puree]"],
+    ["coat", "Veste", "[data-coat],[data-gear=jacket],[data-gear=insulated],[data-gear=fleece]"],
+    ["poles", "Bâtons", "[data-key=batons],[data-gear=poles]"],
+  ];
+  return () => {
+    const distance = q(".tv-distance")?.textContent.split("·")[0].trim();
+    const heart = q(".tv-heart b")?.textContent;
+    const alert = q(".tv-gauge.is-strained .tv-caption")?.firstChild?.textContent;
+    const text = [distance, heart, alert].filter(Boolean).join("   ·   ");
+    if (handle.textContent !== text) {
+      handle.textContent = text;
+      handle.setAttribute("aria-label", ["Agrandir", "Tout afficher", "Réduire"][step] + " · " + text);
+    }
+    if (root.hasAttribute("data-pending-decision") && step !== 2) set(2);
+    for (const [slot, label, selector] of slots) {
+      const items = [...grid.querySelectorAll(selector)].filter(b => !b.hidden);
+      const active = items.find(b => !b.disabled) ?? items[0];
+      const old = grid.querySelector('[data-slot="' + slot + '"]');
+      if (old === active && (!active || active.dataset.short === (active.dataset.coat || label))) continue;
+      old?.removeAttribute("data-slot");
+      if (active) {
+        active.dataset.slot = slot;
+        active.dataset.short = active.dataset.coat || label;
+      }
+    }
+  };
+}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gestures, transform, mobileClock } from "./mobile.js";
+import { gestures, transform, mobileClock, sheetStep } from "./mobile.js";
 
 test("broadcast and renderer share steady 30 Hz deadlines across jitter and suspend", () => {
   for (const hz of [30, 60, 75, 90, 120, 144]) {
@@ -98,4 +98,13 @@ test("live camera switches keep the same bib moving without reloading the world"
   }
   assert.equal(loads, 1);
   scene.destroy();
+});
+
+test("race panel ignores small movements and moves one level per swipe", () => {
+  assert.equal(sheetStep(1, -12), 1);
+  assert.equal(sheetStep(1, 45), 2);
+  assert.equal(sheetStep(1, -45), 0);
+  assert.equal(sheetStep(0, 340), 1);
+  assert.equal(sheetStep(0, -50), 0);
+  assert.equal(sheetStep(2, 50), 2);
 });
