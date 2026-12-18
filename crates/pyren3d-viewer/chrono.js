@@ -53,6 +53,29 @@ export function finishRow(run, profile) {
   };
 }
 
+// With fewer than three comparable runs, only a confirmed race of
+// nearly identical distance and climb can inform a race-day estimate.
+// Elapsed-only records cannot tell us how much time was spent stationary.
+export function raceReference(history, target, elapsed) {
+  if (!target.race || target.breaks || !validRoute(target) || !(elapsed > 0)) return null;
+  const matches = history.filter((r) =>
+    r.race && !r.inferred && validRoute(r) && mountain(r) === mountain(target) &&
+    Number.isFinite(r.elapsed) && r.elapsed >= 600 && r.elapsed <= 172800 &&
+    r.elapsed > elapsed * 0.5 && r.elapsed < elapsed * 2 &&
+    Math.abs(r.m / target.m - 1) <= 0.05 &&
+    Math.abs(r.up - target.up) <= Math.max(50, target.up * 0.1) &&
+    (r.moving == null || (r.moving > 0 && r.moving <= r.elapsed && r.moving >= 0.8 * r.elapsed)));
+  if (!matches.length) return null;
+  const ratios = matches.map((r) => r.elapsed * (effortKm(target) / effortKm(r)) ** 1.06 / elapsed)
+    .sort((a,b) => a-b);
+  const mid = Math.floor(ratios.length / 2);
+  const ratio = (ratios[mid] + ratios[(ratios.length-1) >> 1]) / 2;
+  const close = matches.every((r) => Math.abs(r.m / target.m - 1) <= 0.01 &&
+    Math.abs(r.up - target.up) <= Math.max(20, target.up * 0.02));
+  const weight = close ? 0.75 : ratios.length === 1 ? 0.4 : 0.55;
+  return { elapsed: elapsed * Math.min(1.5, Math.max(0.55, ratio)) ** weight, references: ratios.length };
+}
+
 export function predictFinish(history, { m, up, trail, race = false, breaks = false }, { moving, elapsed }) {
   const target = { m, up, trail };
   if (
@@ -87,7 +110,8 @@ export function predictFinish(history, { m, up, trail, race = false, breaks = fa
     })
     .sort((a, b) => a.gap - b.gap)
     .slice(0, 3);
-  if (near.length < 3 || near[2].gap >= 2.5) return null;
+  if (near.length < 3 || near[2].gap >= 2.5)
+    return raceReference(history, { ...target, race, breaks }, elapsed);
   // Bounded modelling assumptions. A distant third neighbour reduces the
   // correction. Give more weight to the simulation outside familiar terrain.
   const support = 1 - near[2].gap / 2.5;

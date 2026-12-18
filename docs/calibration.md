@@ -1,7 +1,7 @@
 # Calibration individuelle des aptitudes
 
 Depuis **Athlète**, relie Strava ou COROS à ton compte et complète ta fiche.
-Pour l’analyse détaillée, ouvre le profil en jeu puis **Aptitudes trail**.
+Ouvre **Aptitudes trail** sur la fiche ou dans le profil en jeu.
 Dans **Calibrer avec mes sorties**, choisis Strava, COROS ou les deux.
 Les activités proviennent uniquement des services reliés.
 Lis les conditions de l’analyse et coche l’accord. Clique sur **Analyser**.
@@ -47,7 +47,7 @@ Le calcul personnel ne participe pas à la vérification des dossards privés.
   questionnaire permet de renseigner la surface dominante d’une sortie.
   Un terrain inconnu conserve un coût de référence et ne sert pas de preuve
   de technicité.
-- Pour chaque sortie géolocalisée, le navigateur envoie directement à
+- Si tu coches séparément la météo, pour chaque sortie géolocalisée, le navigateur envoie directement à
   [Open-Meteo](https://open-meteo.com/en/docs/historical-forecast-api) une zone
   arrondie à 0,1° et les jours UTC concernés. Il lit les prévisions archivées
   heure par heure. Température ajustée à l’altitude, humidité, pluie, vent,
@@ -58,6 +58,50 @@ Le calcul personnel ne participe pas à la vérification des dossards privés.
   ni trace, ni réponses au questionnaire, ni historique de calibration.
   Fermer la fiche efface les résultats détaillés. Les notes appliquées suivent
   le mode d’enregistrement de la fiche.
+
+### Analyse approfondie et forme du jour
+
+**Analyse approfondie** réserve jusqu’à 18 places aux sorties récentes et
+18 aux plus longues d’au moins 90 min parmi les autres. Le reste couvre les
+deux disciplines. Maximum de 50 FIT COROS et 60 activités Strava, en fonction
+des quotas disponibles et du délai de réponse. Les demandes de détail
+cessent après 42 secondes par service, une fois le lot en cours terminé.
+L’analyse reste possible sur un historique partiel. Les fenêtres incluent
+alors le temps actif même si la FC manquait plus tôt, et la cadence quand
+elle couvre au moins deux minutes. Aucune valeur absolue de cadence n’est
+récompensée. Une forte variation peut indiquer un changement de foulée.
+
+La case sommeil autorise séparément la lecture de 14 jours de sommeil et
+de la récupération actuelle via [COROS](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/tools.md#health).
+Seuls les totaux de sommeil reconnus et datés sont admis. La fonction renvoie
+la dernière durée récente, la médiane des autres nuits si au moins cinq sont
+lisibles, et le pourcentage de récupération disponible. Une donnée absente
+ne fournit aucun signal. Aucun accès santé n’est demandé à Strava.
+
+**Simuler avec ma forme du jour** active une fatigue initiale pour les
+prochains départs locaux. On peut revenir à la forme optimale depuis le
+même panneau. L’indice disparaît au rechargement, au changement de compte
+ou après 12 h. La course commencée garde son état initial. Ni la fiche
+enregistrée ni le classement privé ne reçoivent cet indice.
+
+- Chaque fenêtre passée de trois minutes vaut trois fois la fraction de
+  réserve cardiaque au carré. La charge des 72 dernières heures est pondérée
+  par une exponentielle de constante deux jours. On en retranche 1,55 fois
+  la charge quotidienne moyenne observée sur les 25 jours précédents ou
+  35 unités si moins de cinq jours sont représentés. L’excès entre 0 et
+  95 unités donne une pénalité de 0 à 65. L’échantillon ignore les autres sports.
+- La récupération COROS de 85 à 5 % donne une pénalité de 0 à 75. On garde
+  le maximum B entre cette pénalité et la charge pour limiter le double compte.
+- Le sommeil est comparé à la médiane personnelle bornée entre 6 et 9 h
+  ou, par défaut, à 7 h 30. Un déficit de 30 à 240 min donne S de 0 à 60.
+  La fatigue F vaut B + (1 − B/100) × S. Les pénalités sont plafonnées.
+- L’effet F/100 décroît exponentiellement en course avec une constante de
+  12 h. Il s’applique à 22 % de la marge de fatigue cardiaque restante et
+  25 % de la marge mentale, sans réaddition à chaque pas.
+
+Les travaux sur [le sommeil et l’endurance](https://pubmed.ncbi.nlm.nih.gov/36472094/)
+motivent le sens de l’effet. Les coefficients sont des hypothèses de jeu.
+La forme réelle ne se déduit pas de ces seules observations.
 
 ### Calcul et limites
 
@@ -88,12 +132,27 @@ Le découpage chronologique et les fenêtres admises sont fixés avant le calcul
 Les deux facteurs sont conservés dans le profil local ou la colonne
 `profil_physio.efficiency` du compte. Ils ne changent pas la compétition.
 
-Les pertes en côte et en descente sont séparées. La tenue
-sur la durée compare les fenêtres après 90 min à celles des 45 premières minutes.
-Les comparaisons de chaleur, altitude, technicité et bâtons rapprochent des
-portions d’effort et de pente voisins. Il faut trois jours de référence
-comparables. La récupération utilise la baisse de FC lors des ralentissements.
-Elle ne mesure pas directement la récupération musculaire.
+Les écarts de pente et d’endurance sont recalculés après avoir appliqué les
+notes disponibles de technicité, de chaleur et d’altitude. Chaque date UTC
+compte une fois. La plage autour de la note dépend de la dispersion absolue
+médiane et du nombre de jours. Elle décrit une sensibilité empirique.
+
+L’endurance compare le rendement entre les minutes 5 et 45 et trois périodes
+ultérieures, de 90 min à 4 h, de 4 à 8 h et au-delà. Il faut deux références
+comparables de la sortie et trois observations dans une période. On compare
+à effort, pente, terrain et conditions proches, avec une tolérance de dérive
+logarithmique de 0,025 par heure après 45 min, plafonnée à 0,16. La confiance
+reste prudente sans données longues. Voir les [travaux sur le découplage
+effort et vitesse](https://pubmed.ncbi.nlm.nih.gov/35511416/).
+
+Après au moins 50 s à 2 m/s ou plus et un ralentissement sous 1,4 m/s, on
+observe la chute de FC vers 30, 60 et si possible 120 s. Les deux premiers
+points sont requis. Une reprise ou une interruption de mesure invalide la
+suite. La chute est divisée par la différence entre le pic et la FC de repos.
+Les repères de jeu sont 11, 21 et 32 %. En l’absence de séquence exploitable,
+l’ancien indicateur sur une minute reste disponible avec confiance faible.
+La [récupération cardiaque](https://www.sciencedirect.com/science/article/pii/S1566070219300463)
+dépend du protocole et ne mesure pas directement la récupération musculaire.
 
 Dans **Préciser mes sorties**, renseigne le terrain, les bâtons, les glucides
 par heure, la gêne digestive et la fatigue au départ si tu les connais.
@@ -161,7 +220,14 @@ peuvent aussi concerner une compétition.
   distances en km-effort (1 km ajouté par 100 m de montée) et le D+ par km.
   Une différence d’objectif augmente la distance entre deux sorties de
   0,7 point, ou de 0,35 si la compétition est déduite de l’effort.
-  Faute de trois références assez proches, il conserve la simulation seule.
+  Faute de trois références assez proches, un objectif compétition sans
+  pause longue peut utiliser une compétition confirmée à 5 % de distance
+  et 10 % de D+ près (tolérance minimale de 50 m). Le temps est ajusté au
+  rapport des kilomètres-effort à la puissance 1,06 et combiné au temps
+  simulé par moyenne géométrique pondérée. Le poids historique est de 40 %
+  avec une référence, 55 % avec plusieurs et 75 % si toutes les distances
+  sont à 1 % et les D+ à 2 % près (minimum 20 m). Seul un temps total est
+  alors annoncé. Sans référence adéquate, la simulation reste seule.
 - Il transpose les temps en mouvement au nouveau km-effort avec un exposant
   de 1,06 et mélange leur médiane avec le temps simulé. La correction est
   bornée et pèse moins lorsque les références sont éloignées.

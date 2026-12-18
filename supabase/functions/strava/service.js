@@ -76,8 +76,9 @@ export function vertical(streams) {
   return best;
 }
 
-export async function collectStrava(get, calibrate = false, signal, extended = false, timings = false) {
+export async function collectStrava(get, calibrate = false, signal, extended = false, timings = false, detailed = false) {
   const after = Math.floor(Date.now() / 1000) - (calibrate ? 365 : 90) * 86400;
+  const deadline = Date.now() + 42000;
   const limit = calibrate ? 300 : 40;
   const runs = new Map();
   let failed = false;
@@ -126,15 +127,16 @@ export async function collectStrava(get, calibrate = false, signal, extended = f
   if (calibrate) {
     return collectDetails([...runs.values()], async ({ id, start, finish, kind }) => {
       const streams = await get(
-        "/activities/" + id + "/streams?keys=time,altitude,distance,heartrate,latlng,moving&key_by_type=true",
+        "/activities/" + id + "/streams?keys=time,altitude,distance,heartrate,latlng,moving" +
+          (detailed ? ",cadence" : "") + "&key_by_type=true",
       );
-      const run = summarize(stravaPoints(streams, start));
+      const run = summarize(stravaPoints(streams, start), false, detailed);
       if (run && finish) {
         run.finish = finish;
         if (kind) run.kind = kind;
       }
       return run;
-    }, signal, extended);
+    }, signal, extended, detailed, 60, deadline);
   }
   const records = [...runs.values()].sort((a, b) => b.gain - a.gain);
   for (const run of records.slice(0, 6)) {
@@ -179,7 +181,7 @@ export function handler(config) {
       );
       if (!res.ok) throw new Failure("revoke_failed");
     },
-    read(grant, signal, calibrate, extended, timings) {
+    read(grant, signal, calibrate, extended, timings, detailed) {
       return collectStrava(async (path) => {
         const res = await fetch(base + "/api/v3" + path, {
           headers: { Authorization: "Bearer " + grant.access },
@@ -190,7 +192,7 @@ export function handler(config) {
         if (res.status === 403) throw new Failure("scope", 403);
         if (!res.ok) throw new Failure("unavailable", res.status);
         return res.json();
-      }, calibrate, signal, extended, timings);
+      }, calibrate, signal, extended, timings, detailed);
     },
   });
 }

@@ -92,6 +92,7 @@ impl History {
 
 struct State {
     history: Option<History>,
+    form: Option<(u8, f64)>,
     started: bool,
     dev: bool,
     /// Signed-in account (or the dev one).
@@ -134,6 +135,7 @@ impl Default for State {
             dev: false,
             scope: 0,
             history: None,
+            form: None,
             uid: None,
             server_state: Server::Unknown,
             partial_sync: None,
@@ -355,13 +357,18 @@ fn active_of(s: &State) -> Option<Profile> {
 pub fn active_profile() -> Option<Profile> {
     st(|s| {
         let mut profile = active_of(s)?;
-        profile.downhill = s.history.as_ref().map(|h| h.effect).unwrap_or_default();
+        apply_snapshot(s, &mut profile);
         Some(profile)
     })
 }
 
-pub fn downhill() -> Downhill {
-    st(|s| s.history.as_ref().map(|h| h.effect).unwrap_or_default())
+fn apply_snapshot(s: &State, profile: &mut Profile) {
+    profile.downhill = s.history.as_ref().map(|h| h.effect).unwrap_or_default();
+    profile.initial_fatigue = s.form.map_or(0, |(value, _)| value);
+}
+
+pub fn refresh_snapshot(profile: &mut Profile) {
+    st(|s| apply_snapshot(s, profile));
 }
 
 /// Changes whenever the active profile does.
@@ -382,6 +389,11 @@ pub fn take_saved_for_realistic() -> bool {
 /// migration. `altitude`: the ground under the runner or the camera.
 pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str) {
     let first = st(|s| {
+        if s.form
+            .is_some_and(|(_, expiry)| js_sys::Date::now() >= expiry)
+        {
+            s.form = None;
+        }
         if let Some(h) = &mut s.history {
             let age = ((js_sys::Date::now() - h.since_ms) / 86_400_000.) as u32;
             if age > h.age {
@@ -419,6 +431,7 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
             s.link_choices.clear();
             s.updated_at.clear();
             s.server = None;
+            s.form = None;
             s.history = None;
             s.server_state = Server::Unknown;
             s.partial_sync = None;
@@ -1234,6 +1247,7 @@ fn revoke() {
                     s.link_choices.clear();
                     s.updated_at.clear();
                     s.server = None;
+                    s.form = None;
                     s.history = None;
                     s.partial_sync = None;
                     s.consent_checked = false;
@@ -1324,7 +1338,13 @@ fn apply_activity(link: Option<String>, action: &str) {
             if let Some(value) = selected(key) {
                 s.draft.set(field, &value);
                 match field {
-                    Field::Threshold => s.draft.threshold_kind = ThresholdKind::Pace,
+                    Field::Threshold => {
+                        s.draft.threshold_kind = if value.contains(':') {
+                            ThresholdKind::Pace
+                        } else {
+                            ThresholdKind::Hr
+                        }
+                    }
                     Field::Vo2max => s.draft.vo2max_estimated = true,
                     Field::HrMax => s.draft.hr_max_estimated = true,
                     _ => {}
@@ -1763,6 +1783,7 @@ fn info_json() -> String {
         serde_json::json!({
             "scope": s.scope,
             "downhill": s.history.as_ref().map(History::summary),
+            "form":s.form,
             "version": s.version,
             "sheet": (sheet && s.open).then(|| serde_json::json!({
                 "avatar": s.editing_avatar,
@@ -1893,6 +1914,26 @@ fn debug_set(options: JsValue) {
 }
 
 fn expose_hooks(window: &web_sys::Window) {
+    let form = Closure::<dyn FnMut(String) -> bool>::new(|raw: String| {
+        let Ok((scope, choice)) = serde_json::from_str::<(u32, Option<(u8, f64)>)>(&raw) else {
+            return false;
+        };
+        let now = js_sys::Date::now();
+        if choice.is_some_and(|(level, expiry)| {
+            level > 100 || expiry <= now || expiry > now + 43_200_000.
+        }) {
+            return false;
+        }
+        st(|s| {
+            if s.scope != scope || !s.open || s.uid.is_none() {
+                return false;
+            }
+            s.form = choice;
+            true
+        })
+    });
+    let _ = js_sys::Reflect::set(window, &"pyren3dForm".into(), form.as_ref());
+    form.forget();
     let apply = Closure::<dyn FnMut(String) -> bool>::new(|raw: String| {
         let Ok((scope, days)) = serde_json::from_str::<(u32, Vec<[u32; 3]>)>(&raw) else {
             return false;
@@ -1927,7 +1968,7 @@ fn expose_hooks(window: &web_sys::Window) {
         else {
             return "null".into();
         };
-        if rows.len() > 72 * 480 {
+        if rows.len() > 120 * 480 {
             return "null".into();
         }
         serde_json::json!({"rest":profile.hr_rest,"max":profile.hr_max,"predictions":reference(&profile,&rows,&scores)}).to_string()

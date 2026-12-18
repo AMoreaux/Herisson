@@ -1566,7 +1566,7 @@ impl App {
                 .filter(|p| !p.run.started())
                 .and_then(|p| p.run.rt.profile.as_mut())
             {
-                profile.downhill = crate::profil::downhill();
+                crate::profil::refresh_snapshot(profile);
             }
         }
     }

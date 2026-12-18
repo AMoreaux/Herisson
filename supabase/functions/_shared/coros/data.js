@@ -30,7 +30,7 @@ export async function request(url, signal, options) {
     referrerPolicy: "no-referrer",
     redirect: "error",
   });
-  if (res.status === 429) throw new CorosError("Trop de demandes. Réessayez dans quelques minutes.");
+  if (res.status === 429) throw new CorosError("Trop de demandes. Réessayez dans quelques minutes.", 429);
   if (!res.ok) throw new CorosError("COROS n’a pas pu répondre. Relancez la connexion.", res.status);
   return res;
 }
@@ -197,6 +197,7 @@ export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
   const mass = Number(String(user).match(/Weight:\s*(\d+(?:\.\d+)?)\s*kg/i)?.[1]);
   const age = Number(String(user).match(/\bAge:\s*(\d+)\b/i)?.[1]);
   const vo2 = Number(String(fitness).match(/VO[2₂]max:\s*(\d+(?:\.\d+)?)/i)?.[1]);
+  const threshold = Number(String(fitness).match(/(?:Lactate )?Threshold (?:Heart Rate|HR):\s*(\d{2,3})\s*bpm/i)?.[1]);
   const pace = String(fitness).match(/Threshold Pace:\s*(\d{1,2}):([0-5]\d)\s*\/km/i);
   // The daily summary also contains min/avg/max HR. Only Test RHR is
   // a resting measurement. Keep the dated legacy format for older responses.
@@ -221,7 +222,9 @@ export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
       "bpm",
       "Médiane sur " + readings.size + (readings.size === 1 ? " jour" : " jours"),
     );
-  if (pace && between(+pace[1] * 60 + Number(pace[2]), 150, 900))
+  if (between(threshold, 100, 220))
+    add("threshold", "FC au seuil", threshold, "bpm", "Seuil cardiaque estimé par COROS");
+  else if (pace && between(+pace[1] * 60 + Number(pace[2]), 150, 900))
     add(
       "threshold",
       "Allure au seuil",

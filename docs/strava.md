@@ -41,3 +41,7 @@ L’[autorisation Strava](https://developers.strava.com/docs/authentication/) de
 5. Contrôler le refus de permission, la comparaison, la sauvegarde, le rechargement, l’actualisation puis la déconnexion avec un compte de test autorisé par Strava.
 
 Les tests hors ligne utilisent `node --test crates/pyren3d-viewer/*.test.mjs`, `deno check supabase/functions/strava/index.ts` et `deno lint supabase/functions`.
+
+La fiche atténue les estimations d’endurance fondées sur la seule durée en
+gardant 30 % de l’écart à 50. Pour analyser la dérive de rendement, la baisse
+de FC et la charge récente, voir [Analyse approfondie et forme du jour](calibration.md#analyse-approfondie-et-forme-du-jour).

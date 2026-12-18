@@ -93,6 +93,7 @@ function* points(bytes, metadata, timed = false) {
       t: timestamp + 631065600,
       d: row[5] / 100,
       hr: row[3],
+      cadence: row[4],
       z: (row[78] ?? row[2]) / 5 - 500,
       lat: (row[0] * 180) / 2 ** 31,
       lon: (row[1] * 180) / 2 ** 31,
@@ -111,9 +112,9 @@ function* points(bytes, metadata, timed = false) {
   }
 }
 
-export function fitOuting(bytes, timed = false) {
+export function fitOuting(bytes, timed = false, detailed = false) {
   const metadata = {};
-  const run = summarize(points(bytes, metadata, timed), timed);
+  const run = summarize(points(bytes, metadata, timed), timed, detailed);
   return run && { ...run, ...metadata };
 }
 

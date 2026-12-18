@@ -126,6 +126,7 @@ export function distinctOutings(rows, now = Date.now() / 1000) {
       Math.abs(duplicate.finish.m - r.finish.m) <= r.finish.m * 0.05 &&
       Math.abs(duplicate.finish.elapsed - r.finish.elapsed) <= 300
     ) {
+      if ((r.recovery?.length ?? 0) > (duplicate.recovery?.length ?? 0)) duplicate.recovery = r.recovery;
       if (r.kind && !duplicate.kind) duplicate.kind = r.kind;
       if (r.source === "COROS" || r.source === "FIT") duplicate.finish = r.finish;
     }
@@ -137,7 +138,10 @@ export function distinctOutings(rows, now = Date.now() / 1000) {
 // extrapolate across gaps or assume the route ended at its starting point.
 export function downhillDays(outings, now = Date.now() / 1000) {
   const sums = new Map();
-  const runs = distinctOutings(outings.filter((r) => r?.segments?.length), now);
+  const runs = distinctOutings(
+    outings.filter((r) => r?.segments?.length),
+    now,
+  );
   for (const { segments } of runs) {
     let end = -Infinity;
     for (const { t, grade, speed } of [...segments].sort((a, b) => a.t - b.t)) {
@@ -159,7 +163,7 @@ export function downhillDays(outings, now = Date.now() / 1000) {
     .sort((a, b) => a[0] - b[0]);
 }
 
-export async function enrich(runs, signal, report) {
+export async function enrich(runs, signal, report, weather = true) {
   let locate;
   try {
     const res = await fetch("assets/trails.geojson", { signal });
@@ -173,7 +177,7 @@ export async function enrich(runs, signal, report) {
     await Promise.all(
       runs.slice(i, i + 3).map(async (run) => {
         try {
-          await weatherFor(run, signal);
+          if (weather) await weatherFor(run, signal);
         } catch {
           signal.throwIfAborted();
         }
@@ -187,16 +191,98 @@ export async function enrich(runs, signal, report) {
   }
 }
 
+// A sports watch samples time unevenly. Missing HR must not turn the
+// fourth hour into the first. On older connectors, gaps remain unknown.
+function effortTime(segment, index) {
+  return Number.isFinite(segment.active) && segment.active >= 0 ? segment.active : index * 180;
+}
+
+// A day, not a file, has one vote. The band is a sensitivity range, not a
+// clinical confidence interval. It widens with sparse or inconsistent data.
+function daily(rows) {
+  const groups = new Map();
+  for (const { run, delta } of rows) {
+    const key = day(run.start);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(delta);
+  }
+  return [...groups.values()].map(median);
+}
+
+function recoverySignal(run, base) {
+  if (!Array.isArray(run.recovery)) return null;
+  const measures = [];
+  for (const { peak, drops } of run.recovery) {
+    const effort = (peak - base.rest) / (base.max - base.rest);
+    if (
+      !Number.isFinite(effort) ||
+      effort < 0.65 ||
+      effort > 1.03 ||
+      !Array.isArray(drops) ||
+      drops.length < 2 ||
+      !drops.every((d) => Number.isFinite(d) && d >= -5 && d <= 90 && peak - d >= base.rest)
+    )
+      continue;
+    // Normalise by available recovery, not by a fixed number of beats.
+    const expected = [0.11, 0.21, 0.32];
+    const signal = drops.slice(0, 3).map((d, i) => (d / (peak - base.rest) - expected[i]) / 0.18);
+    measures.push(median(signal));
+  }
+  return measures.length ? { delta: median(measures), n: measures.length } : null;
+}
+
+// Observed running load only. A missing day is not proof of rest.
+// All inputs must precede the target. No finish time, course ID or GPS leaves here.
+export function formOfDay(outings, profile, wellness = {}, now = Date.now() / 1000) {
+  const reserve = profile?.hr_max - profile?.hr_rest;
+  let recent = 0,
+    usual = 0;
+  const dates = new Set();
+  for (const run of distinctOutings(outings, now)) {
+    if (!(reserve >= 30)) break;
+    for (const s of run.segments) {
+      const age = (now - s.t - 180) / 86400;
+      const effort = (s.hr - profile.hr_rest) / reserve;
+      if (!(age >= 0 && age < 28 && effort >= 0.25 && effort <= 1.05)) continue;
+      const load = 3 * effort ** 2;
+      if (age < 3) recent += load * Math.exp(-age / 2);
+      else {
+        usual += load;
+        dates.add(day(s.t));
+      }
+    }
+  }
+  const sources = {};
+  if (recent > 0) {
+    const typical = dates.size >= 5 ? (usual / 25) * 1.55 : 35;
+    sources.load = Math.round(65 * clamp((recent - typical) / 95, 0, 1));
+  }
+  if (Number.isFinite(wellness.sleepMin) && wellness.sleepMin >= 60 && wellness.sleepMin <= 960) {
+    const typical = Number.isFinite(wellness.usualMin) ? clamp(wellness.usualMin, 360, 540) : 450;
+    sources.sleep = Math.round(60 * clamp((typical - wellness.sleepMin - 30) / 210, 0, 1));
+  }
+  if (Number.isFinite(wellness.recovery) && wellness.recovery >= 0 && wellness.recovery <= 100)
+    sources.recovery = Math.round(75 * clamp((85 - wellness.recovery) / 80, 0, 1));
+  if (!Object.keys(sources).length) return null;
+  // EvoLab and recent training partly measure the same fatigue.
+  const burden = Math.max(sources.load ?? 0, sources.recovery ?? 0);
+  const fatigue = Math.round(burden + (1 - burden / 100) * (sources.sleep ?? 0));
+  return { fatigue, sources, expires: Math.floor((now + 43200) * 1000) };
+}
+
 export const skills = {
   climb: ["Montée", "Vitesse à FC comparable sur des pentes de 7 à 35 %."],
   descent: ["Descente", "Vitesse à FC comparable sur des descentes de 6 à 30 %."],
-  endurance: ["Endurance", "Évolution du rendement après 90 min par rapport aux 45 premières minutes."],
+  endurance: [
+    "Endurance",
+    "Rendement à effort comparable après 90 min, 4 h et 8 h, comparé aux minutes 5 à 45.",
+  ],
   technique: ["Technique", "Écart entre portions techniques et roulantes de pente et d’effort voisins."],
   heat: ["Chaleur", "Rendement à partir de 24 °C ressentis comparé à des conditions tempérées."],
   altitude: ["Altitude", "Rendement au-dessus de 1 800 m comparé à moins de 1 200 m."],
   recovery: [
     "Récupération",
-    "Baisse de FC sur environ une minute de ralentissement après un effort soutenu.",
+    "Baisse de FC en récupération après un effort soutenu, à 30, 60 et si possible 120 s. Les anciens enregistrements utilisent environ 60 s.",
   ],
   poles: ["Bâtons", "Écart en montée entre sorties déclarées avec et sans bâtons."],
   digestion: ["Digestion", "Tolérance déclarée selon les glucides pris par heure sur au moins 90 min."],
@@ -208,28 +294,33 @@ function estimate(values, key, validation) {
   const sources = [...new Set(values.map((v) => v.run.source))];
   const distinct = new Set(dates).size;
   if (distinct < 3) return { n, dates, confidence: "Insuffisant" };
-  const centre = median(values.map((v) => v.delta));
-  const spread = median(values.map((v) => Math.abs(v.delta - centre)));
+  const signals = daily(values);
+  const centre = median(signals);
+  const spread = median(signals.map((v) => Math.abs(v - centre)));
   // A conservative pull towards neutral for small or heterogeneous samples.
   const partial = values.filter((v) => v.partial).length > n / 2;
   const weight = (distinct / (distinct + 3)) * Math.max(0.35, 1 - spread) * (partial ? 0.65 : 1);
-  const score = Math.round(clamp(50 + 50 * centre * weight, 0, 100));
-  const check = validation.length ? median(validation.map((v) => Math.abs(v.delta - centre))) : null;
+  const sensitivity = key === "endurance" ? 0.65 : key === "recovery" ? 0.75 : 1;
+  const score = Math.round(clamp(50 + 50 * centre * weight * sensitivity, 0, 100));
+  const margin = Math.ceil(clamp((25 + 60 * spread) / Math.sqrt(distinct) + (partial ? 6 : 0), 4, 35));
+  const range = [Math.max(0, score - margin), Math.min(100, score + margin)];
+  const held = daily(validation);
+  const check = held.length ? median(held.map((v) => Math.abs(v - centre))) : null;
   let confidence = "Faible";
   if (distinct >= 5 && spread < 0.55 && check !== null && check < 0.6) confidence = "Moyenne";
   if (
     distinct >= 10 &&
     spread < 0.28 &&
-    validation.length >= 2 &&
+    held.length >= 2 &&
     check < 0.35 &&
     ["climb", "descent", "endurance"].includes(key)
   )
     confidence = "Élevée";
   if (partial) confidence = "Faible";
-  return { score, n, dates, sources, confidence, checked: validation.length };
+  return { score, range, n, dates, sources, confidence, checked: held.length };
 }
 
-function evidence(runs, controls) {
+function evidence(runs, controls, residualOnly = false) {
   const rows = Object.fromEntries(Object.keys(skills).map((k) => [k, []]));
   for (const run of runs) {
     const samples = run.samples;
@@ -252,7 +343,8 @@ function evidence(runs, controls) {
         add(key, median(slopes.map((p) => p.error)) / 0.16, !slopes.some((p) => p.weather && p.known));
     }
     const drops = run.drops;
-    if (drops.length) add("recovery", (median(drops) - 0.16) / 0.12, true);
+    if (run.rebound) add("recovery", run.rebound.delta, run.rebound.n < 2);
+    else if (drops.length) add("recovery", (median(drops) - 0.16) / 0.12, true);
     if (run.duration >= 5400 && run.carbs >= 20 && run.carbs <= 150 && run.gut) {
       const tolerance = { ok: 1, mild: 0, severe: -1 }[run.gut];
       add("digestion", tolerance + clamp((run.carbs - 60) / 80, -0.5, 0.5), true);
@@ -261,14 +353,25 @@ function evidence(runs, controls) {
     // except early/late comparisons which stay inside a single outing.
     function contrast(key, exposed, baseline, scale, pool = controls) {
       const diffs = [];
+      const stages = [[], [], []];
       const targets = samples.filter(exposed);
       if (targets.length < 2) return;
       const refs = pool.filter(baseline);
-      if (!refs.length) return;
+      if (refs.length < 2) return;
+      // Restrict cross-run searches to the three adjacent 45-minute bins.
+      const bins = new Map();
+      for (const q of refs) {
+        const bin = Math.floor(q.elapsed / 2700);
+        if (!bins.has(bin)) bins.set(bin, []);
+        bins.get(bin).push(q);
+      }
       const days = new Set();
       for (const p of targets) {
-        const matches = refs.filter(
+        const bin = Math.floor(p.elapsed / 2700);
+        const nearby = key === "endurance" ? refs : [bin - 1, bin, bin + 1].flatMap((k) => bins.get(k) ?? []);
+        const matches = nearby.filter(
           (q) =>
+            (key === "technique" || q.kind === p.kind) &&
             Math.abs(q.grade - p.grade) < 0.04 &&
             Math.abs(q.effort - p.effort) < 0.1 &&
             (key === "technique" || Math.abs(q.terrain - p.terrain) < 0.15) &&
@@ -285,19 +388,42 @@ function evidence(runs, controls) {
           byDay.get(q.day).push(q.error);
           days.add(q.day);
         }
-        if (byDay.size) diffs.push(p.error - median([...byDay.values()].map(median)));
+        if (!byDay.size || (key === "endurance" && matches.length < 2)) continue;
+        const diff = p.error - median([...byDay.values()].map(median));
+        if (key === "endurance") {
+          const stage = p.elapsed >= 28800 ? 2 : p.elapsed >= 14400 ? 1 : 0;
+          // Time-matched controls already include the athlete’s cardiac
+          // response through the engine. A normal drift is not a zero score.
+          const hours = p.elapsed / 3600;
+          const allowance = Math.min(0.16, 0.025 * (hours - 0.75));
+          const cadence = matches.filter((q) => q.cadence > 0).map((q) => q.cadence);
+          // Exclude changes of gait or cadence units. Never reward a cadence.
+          if (p.cadence && cadence.length && Math.abs(Math.log(p.cadence / median(cadence))) > 0.3) continue;
+          stages[stage].push((diff + allowance) / (scale + 0.04 * stage));
+        } else diffs.push(diff);
       }
-      if (key !== "endurance" && days.size < 3) return;
+      if (key === "endurance") {
+        const observed = stages.filter((v) => v.length >= 3);
+        if (observed.length)
+          add(
+            key,
+            median(observed.map(median)),
+            (stages[1].length < 3 && stages[2].length < 3) || !samples.some((p) => p.weather && p.known),
+          );
+        return;
+      }
+      if (days.size < 3) return;
       if (diffs.length >= 2)
         add(key, median(diffs) / scale, !samples.some((p) => p.weather && p.known) || key === "poles");
     }
     contrast(
       "endurance",
       (p) => p.elapsed >= 5400,
-      (p) => p.elapsed <= 2700,
+      (p) => p.elapsed >= 300 && p.elapsed <= 2700,
       0.14,
       samples,
     );
+    if (residualOnly) continue;
     contrast(
       "technique",
       (p) => p.terrain >= 1.3,
@@ -340,7 +466,12 @@ function discipline(run, segment) {
 function fitEfficiency(train, kind) {
   const days = new Map();
   for (const run of train) {
-    const points = run.samples.filter((p) => p.kind === kind && p.elapsed < 5400);
+    const early = run.samples.filter((p) => p.kind === kind && p.elapsed < 5400);
+    const steady = early.filter(
+      (p) =>
+        Math.abs(p.grade) < 0.06 && p.terrain < 1.3 && p.z < 1800 && (p.apparent == null || p.apparent < 24),
+    );
+    const points = steady.length >= 3 ? steady : early;
     if (points.length < 3) continue;
     const date = day(run.start);
     if (!days.has(date)) days.set(date, []);
@@ -363,7 +494,7 @@ export function calibrate(runs, replay) {
       grade: p.grade,
       weather: p.weather,
       terrain: r.surface || p.map || 1,
-      elapsed: j * 180,
+      elapsed: effortTime(p, j),
     })),
   );
   const base = replay(windows, {});
@@ -373,7 +504,8 @@ export function calibrate(runs, replay) {
     run.samples = [];
     const date = day(run.start);
     run.drops = [];
-    run.duration = run.segments.length * 180;
+    run.rebound = recoverySignal(run, base);
+    run.duration = run.finish?.moving ?? run.segments.length * 180;
     for (const [j, p] of run.segments.entries()) {
       const index = i++,
         ref = base.predictions[index];
@@ -394,11 +526,13 @@ export function calibrate(runs, replay) {
         poles: run.poles,
         terrain: windows[index].terrain,
         known: !!(run.surface || p.map),
-        elapsed: j * 180,
+        elapsed: effortTime(p, j),
       });
     }
   }
-  const eligible = runs.filter((r) => r.tired !== "high" && (r.samples.length || r.drops.length));
+  const eligible = runs.filter(
+    (r) => r.tired !== "high" && (r.samples.length || r.drops.length || r.rebound),
+  );
   const days = [...new Set(eligible.map((r) => day(r.start)))].sort();
   const cut = days.length >= 5 ? days[days.length - Math.ceil(days.length / 5)] : null;
   const train = eligible.filter((r) => !cut || day(r.start) < cut);
@@ -417,9 +551,27 @@ export function calibrate(runs, replay) {
   const corrected = adjusted ? replay(windows, {}) : base;
   for (const run of eligible)
     for (const p of run.samples) p.error = Math.log(p.speed / corrected.predictions[p.index][0]);
+  // Measure slope skill after accounting for terrain and environment.
+  // Never use held-out days to select coefficients or to adjust predictions.
   const controls = train.flatMap((r) => r.samples);
   const fitted = evidence(train, controls),
     held = evidence(test, controls);
+  const nuisance = {};
+  for (const k of ["technique", "heat", "altitude"]) {
+    const fit = estimate(fitted[k], k, []);
+    if (fit.score != null) nuisance[k] = fit.score;
+  }
+  if (Object.keys(nuisance).length) {
+    const residual = replay(windows, nuisance);
+    for (const run of eligible)
+      for (const p of run.samples) p.error = Math.log(p.speed / residual.predictions[p.index][0]);
+    const residualFit = evidence(train, controls, true),
+      residualHeld = evidence(test, controls, true);
+    for (const key of ["climb", "descent", "endurance"]) {
+      fitted[key] = residualFit[key];
+      held[key] = residualHeld[key];
+    }
+  }
   const ratings = Object.fromEntries(
     Object.keys(skills).map((key) => [key, estimate(fitted[key], key, held[key])]),
   );

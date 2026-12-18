@@ -39,7 +39,7 @@ Le mode et les bornes personnalisées sont conservés dans le navigateur, sépar
 
 ## Origine des valeurs
 
-Les données du profil et de la forme physique fournissent le poids en kg, l’âge, la VO₂max estimée et l’allure au seuil en min/km. Choisir cette allure remplace un éventuel seuil cardiaque. La FC de repos est la médiane arrondie des jours valides sur 14 jours.
+Les données du profil et de la forme physique fournissent le poids en kg, l’âge, la VO₂max estimée et la FC au seuil en bpm si elle est renseignée, sinon l’allure au seuil en min/km. La FC de repos est la médiane arrondie des jours valides sur 14 jours.
 
 Le simulateur demande jusqu’à 40 sorties de course en extérieur ou de trail sur les 90 derniers jours. Il écarte les doublons et les durées hors de la plage de 10 minutes à 48 heures. Six sorties au plus, en priorité les trails, servent à examiner les tours. Seul le premier groupe de tours non vide de chaque activité est utilisé.
 
@@ -83,3 +83,7 @@ node --test crates/pyren3d-viewer/coros*.test.mjs
 deno check supabase/functions/coros/index.ts
 deno lint supabase/functions
 ```
+
+La fiche atténue les estimations d’endurance fondées sur la seule durée en
+gardant 30 % de l’écart à 50. Pour analyser la dérive de rendement, la baisse
+de FC et la charge récente, voir [Analyse approfondie et forme du jour](calibration.md#analyse-approfondie-et-forme-du-jour).

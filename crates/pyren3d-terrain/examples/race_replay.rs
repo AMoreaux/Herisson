@@ -163,6 +163,8 @@ fn replay(
     if let Some(plan) = plan {
         let profile = r.profile.as_mut().unwrap();
         profile.aptitudes.endurance = plan.endurance;
+        profile.initial_fatigue = plan.initial_fatigue.unwrap_or(0);
+        profile.aptitudes.recovery = plan.recovery.unwrap_or(50);
         if let Some(days) = &plan.downhill {
             profile.downhill = pyren3d_terrain::physio::downhill::Downhill::from_days(days, 0)
                 .expect("invalid downhill history");
@@ -445,6 +447,8 @@ struct Supply {
 
 #[derive(Deserialize)]
 struct Plan {
+    initial_fatigue: Option<u8>,
+    recovery: Option<u8>,
     downhill: Option<Vec<[u32; 3]>>,
     opening: Option<u8>,
     supply: Option<Supply>,
