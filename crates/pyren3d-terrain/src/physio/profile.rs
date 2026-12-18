@@ -141,6 +141,9 @@ impl HrZones {
 /// A complete, valid profile.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
+    /// Session-only training snapshot. Never store it with the profile.
+    #[serde(skip)]
+    pub downhill: super::downhill::Downhill,
     #[serde(default)]
     pub hr_zones: HrZones,
     #[serde(default)]
@@ -781,6 +784,7 @@ impl Draft {
         }
         match (mass, vo2max, hr_max, hr_rest) {
             (Some(mass_kg), Some(vo2max), Some(hr_max), Some(hr_rest)) => Ok(Profile {
+                downhill: Default::default(),
                 hr_zones: self.hr_zones,
                 aptitudes: self.aptitudes.checked(),
                 efficiency: self.efficiency.checked(),
@@ -910,6 +914,7 @@ impl ProfilPhysioRow {
         let row: ProfilPhysioRow = serde_json::from_value(value.clone()).ok()?;
         let consent = crate::account::parse_timestamp_ms(&row.consent_at)?;
         let profile = Profile {
+            downhill: Default::default(),
             hr_zones: row.hr_zones.unwrap_or_default(),
             aptitudes: row.aptitudes,
             efficiency: row.efficiency.checked(),

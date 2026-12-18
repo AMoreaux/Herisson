@@ -17,6 +17,7 @@
 use std::cell::RefCell;
 
 use pyren3d_terrain::physio::athlete_ui::Avatar;
+use pyren3d_terrain::physio::downhill::Downhill;
 use pyren3d_terrain::physio::profile::Carbs;
 use pyren3d_terrain::physio::profile::{
     ActivitySync, Draft, Field, HrZones, ProfilPhysioRow, Profile, ThresholdKind, LOCAL_KEY,
@@ -65,7 +66,32 @@ enum Server {
     Failed,
 }
 
+// Tab only. No raw tracks, activity IDs or profile writes.
+struct History {
+    days: Vec<[u32; 3]>,
+    since_ms: f64,
+    age: u32,
+    effect: Downhill,
+}
+
+impl History {
+    fn summary(&self) -> serde_json::Value {
+        let mut metres = 0;
+        let mut recent = 0;
+        for &[day, loss, _] in &self.days {
+            if day + self.age < 84 {
+                metres += loss;
+                if day + self.age < 3 {
+                    recent += loss;
+                }
+            }
+        }
+        serde_json::json!({"metres": metres, "recent": recent})
+    }
+}
+
 struct State {
+    history: Option<History>,
     started: bool,
     dev: bool,
     /// Signed-in account (or the dev one).
@@ -107,6 +133,7 @@ impl Default for State {
             started: false,
             dev: false,
             scope: 0,
+            history: None,
             uid: None,
             server_state: Server::Unknown,
             partial_sync: None,
@@ -326,7 +353,15 @@ fn active_of(s: &State) -> Option<Profile> {
 
 /// The profile the model uses, if complete.
 pub fn active_profile() -> Option<Profile> {
-    st(|s| active_of(s))
+    st(|s| {
+        let mut profile = active_of(s)?;
+        profile.downhill = s.history.as_ref().map(|h| h.effect).unwrap_or_default();
+        Some(profile)
+    })
+}
+
+pub fn downhill() -> Downhill {
+    st(|s| s.history.as_ref().map(|h| h.effect).unwrap_or_default())
 }
 
 /// Changes whenever the active profile does.
@@ -347,6 +382,17 @@ pub fn take_saved_for_realistic() -> bool {
 /// migration. `altitude`: the ground under the runner or the camera.
 pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str) {
     let first = st(|s| {
+        if let Some(h) = &mut s.history {
+            let age = ((js_sys::Date::now() - h.since_ms) / 86_400_000.) as u32;
+            if age > h.age {
+                if age >= 84 || h.days.iter().all(|d| d[0] + age >= 84) {
+                    s.history = None;
+                } else {
+                    h.age = age;
+                    h.effect = Downhill::from_days(&h.days, age).unwrap_or_default();
+                }
+            }
+        }
         s.altitude = altitude;
         s.readout = readout;
         if s.trail_sub != trail_sub {
@@ -373,6 +419,7 @@ pub fn frame(altitude: Option<f64>, readout: serde_json::Value, trail_sub: &str)
             s.link_choices.clear();
             s.updated_at.clear();
             s.server = None;
+            s.history = None;
             s.server_state = Server::Unknown;
             s.partial_sync = None;
             s.consent_checked = false;
@@ -667,7 +714,7 @@ fn apply_tab() {
             );
         }
     }
-    if !sheet && selected == "skills" {
+    if sheet || selected == "skills" {
         let uid = st(|s| {
             s.uid
                 .clone()
@@ -1187,6 +1234,7 @@ fn revoke() {
                     s.link_choices.clear();
                     s.updated_at.clear();
                     s.server = None;
+                    s.history = None;
                     s.partial_sync = None;
                     s.consent_checked = false;
                     s.saving = false;
@@ -1714,6 +1762,7 @@ fn info_json() -> String {
         };
         serde_json::json!({
             "scope": s.scope,
+            "downhill": s.history.as_ref().map(History::summary),
             "version": s.version,
             "sheet": (sheet && s.open).then(|| serde_json::json!({
                 "avatar": s.editing_avatar,
@@ -1844,6 +1893,29 @@ fn debug_set(options: JsValue) {
 }
 
 fn expose_hooks(window: &web_sys::Window) {
+    let apply = Closure::<dyn FnMut(String) -> bool>::new(|raw: String| {
+        let Ok((scope, days)) = serde_json::from_str::<(u32, Vec<[u32; 3]>)>(&raw) else {
+            return false;
+        };
+        let Some(effect) = Downhill::from_days(&days, 0) else {
+            return false;
+        };
+        st(|s| {
+            if scope != s.scope || !s.open || s.uid.is_none() {
+                return false;
+            }
+            // Changing the profile version would end a run already underway.
+            s.history = (!days.is_empty()).then(|| History {
+                days,
+                since_ms: js_sys::Date::now(),
+                age: 0,
+                effect,
+            });
+            true
+        })
+    });
+    let _ = js_sys::Reflect::set(window, &"pyren3dDownhill".into(), apply.as_ref());
+    apply.forget();
     let replay = Closure::<dyn FnMut(String) -> String>::new(|raw: String| {
         use pyren3d_terrain::physio::calibration::{reference, Window};
         let profile = st(|s| s.open.then(|| s.draft.validate(true).ok()).flatten());

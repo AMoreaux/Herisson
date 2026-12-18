@@ -1,5 +1,8 @@
 # Validation du moteur de trail
 
+Le [banc de descente](resistance-descente.md) compare cinq historiques de D−
+sur six courses et contrôle cinq tronçons chronométrés.
+
 Le [banc de 21 à 161 km](validation-intensite.md) compare les consignes
 de 90 et 100 %, les temps de passage et la prévision des abandons par course.
 

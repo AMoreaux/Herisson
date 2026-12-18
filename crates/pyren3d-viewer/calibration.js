@@ -133,6 +133,32 @@ export function distinctOutings(rows, now = Date.now() / 1000) {
   return runs.sort((a, b) => a.start - b.start);
 }
 
+// Only the nominal 180 s windows already returned for calibration. Do not
+// extrapolate across gaps or assume the route ended at its starting point.
+export function downhillDays(outings, now = Date.now() / 1000) {
+  const sums = new Map();
+  const runs = distinctOutings(outings.filter((r) => r?.segments?.length), now);
+  for (const { segments } of runs) {
+    let end = -Infinity;
+    for (const { t, grade, speed } of [...segments].sort((a, b) => a.t - b.t)) {
+      if (![t, grade, speed].every(Number.isFinite) || t < end || t + 180 > now) continue;
+      if (speed < 0.45 || speed > 7 || grade < -0.4 || grade > -0.02) continue;
+      const loss = -grade * speed * 180;
+      const age = Math.floor((now - t - 180) / 86400);
+      if (age >= 84 || loss < 8) continue;
+      end = t + 180;
+      const row = sums.get(age) ?? [age, 0, 0];
+      row[1] += loss;
+      if (grade <= -0.1) row[2] += loss;
+      sums.set(age, row);
+    }
+  }
+  return [...sums.values()]
+    .filter(([, loss]) => loss <= 30000)
+    .map((row) => row.map(Math.round))
+    .sort((a, b) => a[0] - b[0]);
+}
+
 export async function enrich(runs, signal, report) {
   let locate;
   try {
