@@ -8,9 +8,9 @@ import { simulationFor } from "./simulation.mjs";
 const start = 36_000_000;
 const plan = { flasks: 2, gels: 6, climb: 65, descent: 64, poles: false, jacket: true, refill: true };
 const create = { op: "create", start, mode: "strategie", weather: "storm", route: "aneto", name: "Ana", plan };
-// This plan reaches the same station at three different times. Never
+// This plan reaches the same station at four different times. Never
 // advance the historical orders to the newer worker's arrival time.
-const aid140 = 6496, aid166 = 6494, aid171 = 6743;
+const aid140 = 6496, aid166 = 6494, aid171 = 6743, aid180 = 6742;
 const skip = { at: aid140 - 2, action: "refill", value: 0 };
 const pace = { at: skip.at + 10, action: "pace", value: 58 };
 
@@ -27,6 +27,12 @@ const prediction140 = {
 const prediction166 = {
   ...prediction140, energyPct: 18, seconds: 15433,
   splits: [{ at: 3947, m: 1700 }, { at: 10561, m: 5078 }, { at: 13457, m: 7850 }, { at: 15433, m: 10702 }],
+};
+
+// Captured before changing the thermal model, with the original 171 binary.
+const prediction171 = {
+  ...prediction140, energyPct: 13, seconds: 16419,
+  splits: [{ at: 4137, m: 1700 }, { at: 11329, m: 5078 }, { at: 14365, m: 7850 }, { at: 16419, m: 10702 }],
 };
 
 async function setup(t) {
@@ -51,6 +57,10 @@ async function setup(t) {
   return {
     id, send, restart, journal, row: () => row,
     at(seconds) { now = start + seconds * 1000; },
+    pin171() {
+      row.room.simulation = simulationFor("aneto", 171);
+      for (const p of row.room.players) p.prediction = structuredClone(prediction171);
+    },
     legacy() {
       delete row.room.simulation;
       delete row.room.activeWalking;
@@ -75,20 +85,20 @@ test("changes to embedded simulation data require a compatibility review", () =>
     hash.update(JSON.stringify(JSON.parse(data)));
   }
   assert.deepEqual({ engine: simulationFor("aneto").engine, inputs: hash.digest("hex") }, {
-    engine: 171, inputs: "33b58fe450d774cc53770fe929d7a20ead0c575c15248ebbdc8c85328d02f6a8",
+    engine: 180, inputs: "3e93b8f2989a926a8d2472f01ba10ac1b1e1c1e5ef7de308548469675b3fb921",
   }, "Check replay compatibility before accepting new embedded data");
 });
 
 test("the server pins the simulation privately, independent of client input and journal revisions", async t => {
   const r = await setup(t);
   const pin = structuredClone(r.row().room.simulation);
-  assert.equal(pin?.engine, 171);
+  assert.equal(pin?.engine, 180);
   assert.equal(pin.rules, 2);
   for (const k of ["rules", "catalogue", "profile"]) assert.ok(pin[k]);
   await r.send("prepare", { revision: 0, plan, simulation: { engine: 140 } });
   r.at(8200);
   const view = await r.send("act", { revision: 0, action: "pace", value: 58 });
-  assert.equal(view.me.state.aid, aid171);
+  assert.equal(view.me.state.aid, aid180);
   assert.deepEqual(r.row().room.simulation, pin);
   assert.equal(view.version, 4);
   for (const data of [view, r.row().frame, await r.send("read", {}, "guest")])
@@ -123,8 +133,8 @@ test("a persisted failure on a pinned engine stops at the first command and pres
   const r = await setup(t);
   r.at(8200);
   r.row().room.players[1].commands = [
-    { ...skip, at: aid171 },
-    { ...pace, at: aid171 + 10 },
+    { ...skip, at: aid180 },
+    { ...pace, at: aid180 + 10 },
   ];
   const snapshot = structuredClone(r.row());
   for (const op of ["read", "act"]) {
@@ -157,6 +167,7 @@ test("incompatible active rooms reject cached reads and writes, terminal results
 
 test("the first successful read pins an unmarked modern room once, even with a warm frame", async t => {
   const r = await setup(t);
+  r.pin171();
   r.at(10);
   await r.send("act", { revision: 0, action: "pace", value: 55 });
   const { version, room } = r.row();
@@ -238,12 +249,13 @@ test("a conflicting adoption reloads the winning version instead of publishing t
     r.row().version++;
     return false;
   };
-  assert.equal((await r.send("read")).me.state.aid, aid171);
+  assert.equal((await r.send("read")).me.state.aid, aid180);
   assert.deepEqual(r.row().room, modern);
 });
 
 test("the 166 passage time is still before the aid station under 171 walking rules", async t => {
   const r = await setup(t);
+  r.pin171();
   r.at(aid166);
   const view = await r.send("act", { ...skip, revision: 0 });
   assert.equal(view.me.state.refill, false);
@@ -254,9 +266,21 @@ test("the 166 passage time is still before the aid station under 171 walking rul
   assert.equal(replay.me.state.refill, false);
 });
 
+test("a pinned 171 runner can still skip the stop one second before its original arrival", async t => {
+  const r = await setup(t);
+  r.pin171();
+  r.at(aid180);
+  await r.send("act", { ...skip, revision: 0 });
+  r.restart();
+  r.at(8200);
+  const state = (await r.send("read")).me.state;
+  assert.equal(state.aid, aid171);
+  assert.equal(state.refill, false);
+});
+
 test("a new late decision cannot select a different engine or change the journal", async t => {
   const r = await setup(t);
-  r.at(aid171);
+  r.at(aid180);
   const snapshot = structuredClone(r.row());
   await assert.rejects(r.send("act", { ...skip, revision: 0, simulation: { engine: 140 } }),
     e => e instanceof RaceError && /déjà passé/.test(e.message));

@@ -12,6 +12,8 @@ La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 
 
 Si les prévisions sont indisponibles ou incomplètes, la rotation suit la saison seule pour la journée. Cette suggestion concerne le jeu et ne permet pas d’évaluer la sécurité d’une sortie en montagne.
 
+La carte météo du solo tient compte de l’heure de scène et de la position de départ. Sur les compétitions, la température dépend de l’altitude du parcours. Les scénarios secs de compétition restent fixes dans le temps. L’averse évolue pendant la course.
+
 Dans **Itinéraire**, les quatre cartes illustrées et le catalogue donnent directement accès au parcours choisi et à sa météo. La sélection commune au solo et aux compétitions compte 150 tracés de 5 à 330 km, retour compris. Les quatre boucles illustrées en font partie. La recherche les retrouve aussi. Cherche un lieu ou filtre par distance, départ et type de trajet. Le filtre de distance trie les résultats du plus court au plus long. La liste présente 24 résultats par page et conserve les filtres au retour de la préparation. Les anciens liens comme `#preparer/aneto` ouvrent maintenant `#course/aneto`.
 
 La sélection comprend 138 parcours de moins de 40 km et 12 grandes boucles d’environ 45, 50, 60, 72, 85, 100, 120, 145, 170, 205, 250 et 330 km. La **Grande ronde de la Maladeta** part du parking de l’Hospice de France. Elle vise la distance et le dénivelé du [TOR330](https://torxtrail.com/fr/tor330-tor-des-geants/) sur le réseau pyrénéen du jeu. Les étapes sont reliées par les sentiers du massif et le dénivelé est calculé sur le relief du jeu. Environ 107 km de la grande ronde réutilisent des tronçons déjà parcourus.
@@ -97,7 +99,7 @@ Pendant une pause sur alerte, la fenêtre indique le choix à faire et, si néce
 1. Choisir la pluie, une veste imperméable dans le sac sans la porter et le mode « Me demander ». Quand il pleut, vérifier la proposition d’enfiler la veste et son coût de 30 secondes. Refuser ne doit pas déclencher une nouvelle proposition à chaque seconde de la même averse.
 2. Pendant une pause, modifier la cible. Le chrono reste arrêté. Entrée active le choix sélectionné et Espace passe la proposition. En mouvement, changer la cible sur le tableau de bord.
 3. Sur une boucle assez longue avec trois gels de 25 g, accepter une portion. Vérifier qu’il reste deux gels, soit 50 g. Les réserves de glycogène et les glucides encore en sac sont deux indicateurs distincts.
-4. Dans un scénario froid, partir avec un maillot léger et sans couche de rechange. Après cinq minutes continues dans l’état « Froid », vérifier que l’alerte indique que le souffle se recharge 30 % moins vite et que cet effet disparaît à la fin de l’épisode de froid.
+4. Dans un scénario froid, partir avec un maillot léger et sans couche de rechange. Après cinq minutes continues dans l’état « Froid », vérifier que l’alerte affiche le ralentissement réel de la recharge du souffle (jusqu’à 30 %). La fatigue accumulée diminue progressivement au retour au chaud.
 
 ## Suivre une course solo sur mobile et ordinateur
 
@@ -129,8 +131,8 @@ Sur téléphone, **Carte** agrandit la vue du terrain. Sur les écrans de faible
 ### Lire les mesures et la projection
 
 - **Hydratation** compare l’eau absorbée aux pertes. Le centre correspond à l’équilibre.
-- **Glucides** suit les réserves de glycogène. Le détail montre aussi les grammes en cours de digestion.
-- **Thermique** situe le coureur entre froid et chaleur. La température indiquée dans les conditions est celle de l’air.
+- **Glucides** suit le glycogène restant. **Digestion** mesure la charge digestive. Ouvre l’une de ces deux jauges pour voir les grammes à digérer, l’eau à absorber et [comment réagir](ravitaillement-adaptatif.md#glucides-et-digestion-en-course).
+- **Thermique** suit le froid et la chaleur accumulés. La tendance compare la même charge sur une minute. Le détail indique la cause actuelle, le confort vestimentaire et les pics. Les degrés indiquent la température de l’air.
 - **Fraîcheur** reprend la valeur la plus faible entre cardio, jambes, bras et mental. Le détail identifie le ou les facteurs limitants.
 
 **Stratégie** affiche le dénivelé positif restant en mètres. La projection utilise la série météo chargée pour la sortie, le temps courant et le sac déjà entamé. Elle suppose une gestion automatique pour la suite, même si les décisions sont interactives. En manuel, l’état du sac reste disponible, sans heure d’arrivée projetée.

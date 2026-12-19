@@ -8,7 +8,7 @@ import { SimulationUnavailable } from "./simulation.mjs";
 const rows = [[10, 2, 1, 0, 0]];
 const request = { entry: { route: "aneto" }, commands: [], elapsed: 5 };
 const unavailable = { name: "SimulationUnavailable", message: new SimulationUnavailable().message };
-function setup(t, { engine = 171, timeoutMs, failFirstLaunch = false } = {}) {
+function setup(t, { engine = 180, timeoutMs, failFirstLaunch = false } = {}) {
   const processes = [];
   function spawn(path) {
     if (failFirstLaunch) {

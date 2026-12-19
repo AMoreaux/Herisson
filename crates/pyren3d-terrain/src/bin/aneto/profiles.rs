@@ -121,7 +121,7 @@ mod tests {
     fn legacy_clients_keep_only_the_selected_route() {
         let mut worker = Worker::default();
         let reply = worker.answer(request("a", None, 500)).unwrap();
-        assert_eq!(reply["workerVersion"], 171);
+        assert_eq!(reply["workerVersion"], 180);
         assert!(reply.get("retainedProfiles").is_none());
         assert_eq!(worker.answer(request("a", None, 0)).unwrap(), reply);
         worker.answer(request("b", None, 500)).unwrap();

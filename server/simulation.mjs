@@ -5,8 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import { raceProfile } from "./sectors.mjs";
 import { products, lightingProducts, raceLimitHours } from "../crates/pyren3d-viewer/race-catalog.js";
 
-const currentEngine = 171;
-const binaries = new Map([[currentEngine, "aneto"], [140, "aneto-140"]]);
+const currentEngine = 180;
+const binaries = new Map([[currentEngine, "aneto"], [171, "aneto-171"], [140, "aneto-140"]]);
 const fingerprint = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
 const catalogue = fingerprint([products, lightingProducts]);
 const profiles = new WeakMap();
@@ -36,8 +36,8 @@ export function binaryFor(engine) {
 }
 
 // #171 can run both the original walking rules and the new active walk.
-// The historical executable only supports the original rules.
-export function simulationFor(route, engine = currentEngine, activeWalking = engine === currentEngine) {
+// Only #140 predates active walking. New races use the progressive thermal model.
+export function simulationFor(route, engine = currentEngine, activeWalking = engine !== 140) {
   const data = raceProfile(route);
   if (!data || !binaries.has(engine) || (engine === 140 && activeWalking)) throw new SimulationUnavailable();
   if (!profiles.has(data)) {
@@ -52,9 +52,11 @@ export function simulationFor(route, engine = currentEngine, activeWalking = eng
 // These are optional accelerators. Invalid metadata always falls back to
 // the complete command journal. Rust checks the body and its exact prefix.
 export function checkpointOptions(room, player, elapsed) {
-  if (room.simulation.engine !== 171) return {};
+  const engine = room.simulation.engine;
+  if (engine !== 171 && engine !== currentEngine) return {};
+  const version = engine === 171 ? 1 : 2;
   const point = player.checkpoint;
-  const checkpoint = point?.version === 1 && isDeepStrictEqual(point.simulation, room.simulation)
+  const checkpoint = point?.version === version && isDeepStrictEqual(point.simulation, room.simulation)
     && Number.isSafeInteger(point.at) && point.at > 0 && point.at <= (room.limitHours ?? 12) * 3600
     && Number.isSafeInteger(point.revision) && point.revision >= 0 && point.revision <= player.commands.length
     && typeof point.data === "string" && point.data.length <= 1024 * 1024

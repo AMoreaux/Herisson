@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import model from "../pyren3d-terrain/src/physio/modele-physio.v1.json" with { type: "json" };
-import { runnerGauges, gaugeDetail } from "./race-vitals.js";
+import { runnerGauges, gaugeDetail, mountReadings } from "./race-vitals.js";
 
 const current = {
   water: -190, carbs: 937, gut: 0, comfort: "chaud",
@@ -26,7 +26,7 @@ test("all gauges and freshness components are open, separate from stocks and hea
   for (const row of rows) assert.match(row, /<svg.*tv-caption.*tv-track/s);
   assert.match(panel, /Fraîcheur.*Cardio · 68 %/);
   assert.match(panel, /173 bpm.*Z4.*Dérive.*\+1,1 %/s);
-  assert.match(panel, /−267 ml.*94 %.*150 ml à absorber.*25 g à digérer/s);
+  assert.match(panel, /−267 ml.*94 %.*Glycogène restant.*25 g à digérer.*Charge.*150 ml à absorber/s);
   assert.doesNotMatch(panel, /details|850 ml|6 portions|tv-trend|Risque de dilution/);
 });
 
@@ -60,6 +60,74 @@ test("compact gauges retain every reading without repeating the weakest group", 
   assert.match(panel, /Cardio<b>68 %/);
 });
 
+const thermalRow = panel => panel.split('data-gauge="comfort"')[1].split('data-gauge="fresh"')[0];
+
+test("the thermal gauge varies within a clothing state and keeps both exposures visible", () => {
+  const reading = (heat, cold, cause) => ({ ...current, comfort: "confort", thermal: { heat, cold, cause } });
+  const previous = reading(110, 30, "ambient");
+  const active = reading(423, 20, "ambient");
+  const row = thermalRow(render({ previous, current: active }));
+  assert.match(row, /Chaud 42,3 %/);
+  assert.match(row, /En hausse sur 1 min/);
+  assert.match(row, /Air ambiant/);
+  assert.match(row, /--heat:21.15%/);
+  assert.match(row, /--cold:1%/);
+  const cold = reading(200, 201, "wet");
+  const mixed = thermalRow(render({ previous: active, current: cold }, true));
+  assert.match(mixed, /Froid 20,1 %/);
+  assert.match(mixed, /En hausse sur 1 min/);
+  assert.doesNotMatch(mixed, /Confort/);
+  const recovering = thermalRow(render({
+    previous: cold, current: { ...reading(0, 144, "recovery"), comfort: null },
+  }));
+  assert.match(recovering, /Froid 14,4 %/);
+  assert.match(recovering, /En baisse sur 1 min/);
+  assert.match(recovering, /Récupération/);
+  const resolved = thermalRow(render({
+    previous: reading(0, 3, "recovery"), current: reading(0, 0, "neutral"),
+  }));
+  assert.match(resolved, /En baisse sur 1 min.*Confort/);
+});
+
+test("thermal detail separates clothing from fatigue, including on mobile and old frames", () => {
+  const vitals = {
+    current: { ...current, comfort: "confort", thermal: { heat: 30, cold: 530, cause: "wet" } },
+    previous: current,
+    thermalHistory: { heatS: 62, coldS: 120, heatPeak: 0.62, coldPeak: 0.71 },
+  };
+  const lines = gaugeDetail("comfort", { vitals }).lines.join(" ");
+  assert.match(lines, /Vêtements mouillés/);
+  assert.match(lines, /Tenue · Confort/);
+  assert.match(lines, /Froid 53 % · Chaud 3 %/);
+  assert.match(lines, /71 %.*62 %/);
+  assert.doesNotMatch(thermalRow(render(vitals, true)), /tv-trend/);
+  assert.doesNotMatch(thermalRow(render()), /\d+ %/);
+  vitals.current = { ...current, comfort: null, thermal: { heat: 38, cold: 0, cause: "ambient" } };
+  assert.match(thermalRow(render(vitals, true)), /Chaud 3,8 %/);
+  assert.match(gaugeDetail("comfort", { vitals }).lines[0], /Chaud 3,8 %/);
+  assert.doesNotMatch(gaugeDetail("comfort", { vitals }).lines.join(" "), /Tenue/);
+  vitals.current.thermal = { heat: 0, cold: 0, cause: "neutral" };
+  assert.match(thermalRow(render(vitals)), /Confort/);
+  vitals.current.thermal = { heat: null, cold: 22, cause: "ambient" };
+  assert.match(thermalRow(render(vitals)), /En attente/);
+});
+
+test("the desktop thermal detail shows elapsed exposure even at a stable level", () => {
+  const gauge = {}, host = {
+    addEventListener(event, fn) { this[event] = fn; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  };
+  const update = mountReadings(host, false);
+  const fixed = { ...current, thermal: { heat: 502, cold: 0, cause: "ambient" } };
+  for (const heatS of [30, 31]) {
+    update({ vitals: { current: fixed, drift: 0, thermalHistory: { heatS, heatPeak: 0.502 } } });
+    host.pointerover({ target: { closest() { return gauge; } } });
+    assert.ok(gauge.title.includes("0:00:" + heatS));
+    assert.match(gauge.title, /Chaud 50,2 %/);
+  }
+});
+
 test("gauge details explain all ten readings and compare only recorded levels", () => {
   const state = { bpm: 163, zone: 4, vitals: { current, absorbingMl: 125, digestingG: 23, drift: 1.5 } };
   for (const key of [...Object.keys(current), "fresh"]) {
@@ -67,7 +135,8 @@ test("gauge details explain all ten readings and compare only recorded levels", 
     assert.ok(detail.explanation);
     assert.doesNotMatch(detail.lines.join(" "), /undefined|NaN|Il y a/);
   }
-  assert.deepEqual(gaugeDetail("gut", state).lines.slice(0, 2), ["125 ml à absorber", "23 g à digérer"]);
+  assert.match(gaugeDetail("gut", state).lines.join(" "), /23 g de glucides à digérer.*125 ml d’eau à absorber/);
+  assert.equal(gaugeDetail("gut", state).advice, "");
   assert.match(gaugeDetail("cardio", state).lines[0], /163 bpm · Z4 · Dérive \+1,5 %/);
   state.vitals.previous = { ...current, cardio: 990 };
   assert.deepEqual(gaugeDetail("fresh", state).lines, ["Cardio", "Il y a 1 min · 77 %"]);
@@ -77,4 +146,58 @@ test("Relance explains the power limit at the threshold used by the simulation",
   const { explanation } = gaugeDetail("reserve", { vitals: { current } });
   assert.match(render({}, true), /Relance<b>/);
   assert.ok(explanation.replace(/\s+/g, " ").includes(model.souffle.release_at * 100 + " %"));
+});
+
+function nutrition(changes = {}, key = "carbs", food = 1) {
+  return gaugeDetail(key, { food, vitals: {
+    current, absorbingMl: 150, digestingG: 25, digestion: "comfortable", ...changes,
+  } });
+}
+
+test("both readings link a gel to future savings, separate from the reserve and digestive load", () => {
+  for (const key of ["carbs", "gut"]) {
+    const { lines, explanation, advice } = nutrition({}, key);
+    assert.match(lines.join(" "), /Glycogène restant · 93,7 %.*Charge digestive · 0 % · Confort.*25 g de glucides à digérer.*150 ml d’eau à absorber/);
+    assert.match(explanation, /ralentissent.*sans.*remonter/);
+    assert.match(explanation, /charge.*nulle/);
+    assert.ok(explanation.replace(/\s+/g, " ").includes(model.glycogen.low_reserve_from * 100 + " %"));
+    assert.match(advice, /prise prévue/);
+    assert.match(nutrition({ digestingG: 0 }, key).advice, /plan/);
+    assert.equal(nutrition({ digestingG: undefined }, key).advice, "");
+    assert.doesNotMatch(nutrition({ digestingG: undefined }, key).lines.join(" "), /undefined|NaN|0 g de glucides/);
+  }
+});
+
+test("a low reserve favours less effort and respects pending intake", () => {
+  const threshold = model.glycogen.low_reserve_from * 1000;
+  const low = { ...current, carbs: threshold };
+  assert.match(nutrition({ current: low }).advice, /Réduis l’effort.*digestion/);
+  assert.match(nutrition({ current: low, digestingG: 0 }).advice, /Réduis l’effort.*prochaine prise/);
+  assert.doesNotMatch(nutrition({ current: { ...low, carbs: threshold + 1 } }).advice, /Réduis/);
+  assert.match(render({ current: low }), /is-strained" data-gauge="carbs".*Réserve basse/s);
+});
+
+test("symptoms take priority even at low reserves or without food in transit", () => {
+  const low = { ...current, carbs: 180, gut: 600 };
+  for (const [digestion, pattern] of [
+    ["bloating", /espace les prises/], ["nausea", /nausées/],
+    ["vomiting", /récupération/], ["recovering", /récupération/],
+  ]) {
+    const { advice } = nutrition({ digestion, current: low, digestingG: 0 }, "gut");
+    assert.match(advice, pattern);
+    assert.doesNotMatch(advice, /prochaine prise/);
+  }
+  const limit = model.alimentation.seuil_digestion_g;
+  assert.match(nutrition({ digestingG: limit }).advice, /prise prévue/);
+  const loaded = nutrition({ digestingG: limit + 1 });
+  assert.match(loaded.lines.join(" "), /Confort/);
+  assert.match(loaded.advice, /espace les prises/);
+});
+
+test("the last portion may still be digesting when the pack is empty", () => {
+  const low = { ...current, carbs: 150 };
+  assert.match(nutrition({ current: low, digestingG: 0 }, "gut", 0).advice, /Réduis l’effort.*plus de portion/);
+  assert.match(nutrition({ current: low }, "carbs", 0).advice, /pendant la digestion/);
+  assert.doesNotMatch(nutrition({}, "carbs", 0).advice, /prise prévue/);
+  assert.doesNotMatch(nutrition({ digestingG: 0 }, "gut", 0).advice, /plan|prochaine prise/);
 });

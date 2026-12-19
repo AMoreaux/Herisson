@@ -421,8 +421,8 @@ pub fn sweat_factors_with(
 ) -> SweatFactors {
     let gt = g_t(h, apparent_c.unwrap_or(s.ref_temp_c), s.ref_temp_c);
     // Humidity increases apparent temperature even when sweat output
-    // levels off. Only soften the hot end of the population estimate.
-    let gt = if !s.measured && gt > 1.2 {
+    // levels off. The same curve applies around any measured anchor (gt = 1).
+    let gt = if gt > 1.2 {
         1.2 + 0.2 * ((gt - 1.2) / 0.2).tanh()
     } else {
         gt
@@ -734,17 +734,14 @@ impl Hydration {
             return;
         }
         self.factors = sweat_factors_with(h, &self.sweat, self.apparent_c, vo2r, self.g_v_clothing);
-        // For unmeasured profiles, cool air alone tends to underestimate
-        // sweat on long runs. Blend towards a moderate temperature factor
-        // as metabolic work is sustained. Leave measured rates untouched.
-        if !self.sweat.measured {
-            let work = ((vo2r - 0.3) / 0.25).clamp(0., 1.);
-            self.sustained += (work - self.sustained) * (1. - (-dt / 1200.).exp());
-            let f = &mut self.factors;
-            let lift = 0.6 * self.sustained * (0.7 - f.g_t).max(0.);
-            f.g_t += lift;
-            f.rate_l_h += self.sweat.rate_l_h * lift * f.g_i * f.g_v;
-        }
+        // A single measured rate changes the anchor, not the response
+        // to sustained work in the cold. The lift vanishes at the anchor.
+        let work = ((vo2r - 0.3) / 0.25).clamp(0., 1.);
+        self.sustained += (work - self.sustained) * (1. - (-dt / 1200.).exp());
+        let f = &mut self.factors;
+        let lift = 0.6 * self.sustained * (0.7 - f.g_t).max(0.);
+        f.g_t += lift;
+        f.rate_l_h += self.sweat.rate_l_h * lift * f.g_i * f.g_v;
         self.lost_l += self.factors.rate_l_h * dt / 3_600.0;
         // Passe réalisme: the stomach empties at most at 0,9 L/h (linear,
         // exact whatever dt).

@@ -366,18 +366,40 @@ impl App {
                 .ok_or("Le relief est encore en chargement.")?;
             let p = Params::v1();
             let profile = course_profile(v);
-            let current = self.weather.resolved.map(|r| (r.values, r.source));
-            let departure = self.weather.at(z);
-            let peak = self.weather.at(route.max_altitude_m);
+            // The archive title refers to a single historic hour. The run
+            // replays the series at the scene clock and the runner's location.
+            let (_, start) = self.sortie_sun();
+            let weather = self.sim_weather(None, start);
+            let current = weather.values_at_position(start, Some((x, y)));
+            let departure = weather.at_position(start, [x, y, z]);
+            let day = departure.and_then(|c| match c.source {
+                Source::Scenario(id) => Some(id.day_fr()),
+                _ => None,
+            });
+            let summit = route.legs.iter().find_map(|leg| {
+                let heights = &graph.edges[leg.edge].heights;
+                let k = heights.iter().position(|&h| h == route.max_altitude_m)?;
+                let [px, py] = graph.point_at(leg.edge, k);
+                Some((px, py))
+            });
+            let high = weather.values_at_position(start, summit);
+            let peak = high.map(|(v, source)| {
+                pyren3d_terrain::weather::conditions_at(
+                    MeteoParams::v1(),
+                    &v,
+                    source,
+                    route.max_altitude_m,
+                )
+            });
             let bar = sac_bar(
                 p,
                 MeteoParams::v1(),
                 profile.as_ref(),
                 &bag.vetements,
                 None,
-                current,
+                high,
                 route.max_altitude_m,
-                now_ms(),
+                start * 1000.,
             );
             let isolation = match bar {
                 BarView::Ready(b) => Some(json!({"effective":b.effective_clo,
@@ -408,7 +430,9 @@ impl App {
             }
             return Ok(json!({
                 "seconds":selected.time.seconds,"alt":z,"temp":departure.as_ref().map(|c|c.t_c),
-                "label":departure.as_ref().map(|c|c.label()),
+                "label":departure.map(|c|c.label()),"wind":departure.map(|c|c.wind_kmh()),
+                "precip":departure.map(|c|c.precip_mm_h),"day":day,
+                "startHour":pyren3d_terrain::sortie::meteo::hour_fr(start as i64),
                 "top":peak.map(|c|c.t_c),"sweat":sweat,"isolation":isolation,
                 "refuel":selected.time.refuel_needed,"refuelAt":selected.time.refuel_at_m,
                 "extrapolated":selected.time.altitude_extrapolated || selected.time.out_of_domain
@@ -423,12 +447,18 @@ impl App {
         if action == "forecast" {
             let profile = course_profile(v).ok_or("Complétez votre profil.")?;
             let (bag, gear) = read_pack(v)?;
+            let (sunset_unix_s, start_unix_s) = self.sortie_sun();
+            let weather = self.sim_weather(None, start_unix_s);
             // The catalogue time may still reflect the saved pack. Match launch's
             // reference duration for food without writing the draft to storage.
             let mut selected = route.clone();
             if incidents.is_some() && bag.carbs_g() > 0. {
                 let net = d.net.as_ref().ok_or("Réseau indisponible.")?;
-                let conditions = self.weather.resolved.map(|r| (r.values, r.source));
+                let xy = d
+                    .start_node
+                    .map(|id| net.graph.nodes[id])
+                    .map(|n| (n.x, n.y));
+                let conditions = weather.values_at_position(start_unix_s, xy);
                 route_estimator_with_kit(
                     &net.graph,
                     crate::profil::active_profile(),
@@ -443,11 +473,10 @@ impl App {
             let mut rt = realiste_for_with(&profile, &bag, &gear);
             rt.personal = personal(v);
             rt.control.set_intensity(intensity(v, 65));
-            let (sunset_unix_s, start_unix_s) = self.sortie_sun();
             let setup = Setup {
                 start_unix_s,
                 sunset_unix_s,
-                weather: self.sim_weather(None, start_unix_s),
+                weather,
                 plan_g_h: pyren3d_terrain::physio::sac::autoplay_plan_g_h(
                     &Params::v1().alimentation,
                     bag.carbs_g(),
@@ -485,7 +514,11 @@ impl App {
         }
         let (bag, gear) = read_pack(v)?;
         let mut selected = route.clone();
-        if self.discover_route_start(index).is_none() || self.discover_profile_at(index).is_none() {
+        let (x, y, _) = self
+            .discover_route_start(index)
+            .ok_or("Départ introuvable.")?
+            .pose;
+        if self.discover_profile_at(index).is_none() {
             return Err("Le relief est encore en chargement.");
         }
         let speed = v["speed"].as_f64().unwrap_or(10.);
@@ -493,7 +526,10 @@ impl App {
         crate::sac::pack_course(bag, gear);
         // Keep the catalogue tied to its original pack version. On departure
         // we only need the selected route, even if the draft has changed.
-        let conditions = self.weather.resolved.map(|r| (r.values, r.source));
+        let (_, start) = self.sortie_sun();
+        let conditions = self
+            .sim_weather(None, start)
+            .values_at_position(start, Some((x, y)));
         route_estimator(&net.graph, crate::profil::active_profile(), conditions)(&mut selected);
         self.start_selected_route(index, selected.time.seconds);
         if !self.trail_realiste_active() {
@@ -628,11 +664,10 @@ impl App {
             // Sample the same weather as the ghost at its actual altitude each minute.
             let (mut wet, mut wind, mut cold, mut heat) = (false, false, false, false);
             for (i, sample) in s.samples.iter().enumerate().step_by(60) {
-                if let Some(c) = s
-                    .setup
-                    .weather
-                    .at(s.setup.start_unix_s + i as f64, sample.h)
-                {
+                if let Some(c) = s.setup.weather.at_position(
+                    s.setup.start_unix_s + i as f64,
+                    [sample.x, sample.y, sample.h],
+                ) {
                     wet |= c.precipitating;
                     wind |= c.gust_mps * 3.6 >= 30. || c.wind_kmh() >= 30.;
                     cold |= c.t_c <= 0.;

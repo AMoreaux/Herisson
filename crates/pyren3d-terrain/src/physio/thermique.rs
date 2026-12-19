@@ -67,12 +67,9 @@
 //!
 //! **State.** Raw: Froid when `I_cl,r < IREQ_min` (domain only), Chaud when
 //! `I_cl,r > max(IREQ_neutral, 0.15 to 0.20 clo)`, else Confort. A change of state
-//! must last 30 s (`maintien_s`) to be retained (no flicker). Effects (page
-//! US-31, « volontairement doux »): Froid → HR and intensity cap unchanged,
-//! the Souffle recharges 30 % slower (`Modifiers::souffle_refill_scale`),
-//! « Vous avez froid »; Chaud → `g_V = min(1,5 ; 1 + 0,5 × excess clo)`
-//! feeding the US-29 sweat, hence the fluid deficit and its drift (no second
-//! drift path); `g_V = 1` in Confort and Froid.
+//! must last 30 s (`maintien_s`) to be retained for messages. The raw
+//! balance feeds continuous strain, up to 30% slower Souffle recovery
+//! and the sweat multiplier `g_V` (up to 1.5).
 //!
 //! **Carried mass.** Every layer, worn or packed, is carried: their masses
 //! add in `Sac::mass_g` and in the live carried mass (`Modifiers::carried_kg`,
@@ -83,8 +80,8 @@
 //! still 30 s (`changement_s`), one change at a time, never in pause; the
 //! layer counts at once.
 //!
-//! Without any layer typed the balance is inactive: no state, `g_V = 1`, no
-//! Souffle change, the US-29 behaviour bit for bit. Clothing is not health
+//! An empty starting outfit gets an implicit shirt and shorts. Only missing
+//! weather disables the balance after loading. Clothing is not health
 //! data (no consent step) and is never broadcast: the US-24 outfit colour
 //! stays the only visual identity (PO 6.11).
 //!
@@ -877,6 +874,9 @@ pub struct ThermalBilan {
 pub struct Thermal {
     pub body_area_m2: f64,
     pub layers: Vec<RunLayer>,
+    // No declared starting outfit: use the race base, without changing
+    // mass, inventory or the indices of recorded clothing commands.
+    base: Option<RunLayer>,
     /// The weather at the runner, set by the viewer each frame (`None`:
     /// no weather, the balance is inactive).
     pub weather: Option<ThermalWeather>,
@@ -912,6 +912,7 @@ impl Thermal {
         Self {
             body_area_m2,
             layers: Vec::new(),
+            base: None,
             weather: None,
             state: ThermalState::Confort,
             pending: None,
@@ -950,6 +951,19 @@ impl Thermal {
                 wetness: 0.,
             })
             .collect();
+        self.base = (!self.layers.iter().any(|l| l.worn)).then(|| RunLayer {
+            type_couche: TypeCouche::Autre,
+            nom: String::new(),
+            clo: TypeCouche::MaillotLong.default_clo(v).unwrap_or_default()
+                + TypeCouche::Short.default_clo(v).unwrap_or_default(),
+            masse_g: 0.,
+            impermeable: false,
+            worn: true,
+            windproof: false,
+            textile: None,
+            worn_at_start: true,
+            wetness: 0.,
+        });
         if !self.has_layers() {
             self.last = None;
             self.pending = None;
@@ -972,11 +986,13 @@ impl Thermal {
     /// A new session: layers back to their start, counters at 0.
     pub fn reset(&mut self) {
         let mut layers = std::mem::take(&mut self.layers);
-        for l in &mut layers {
+        let mut base = self.base.take();
+        for l in layers.iter_mut().chain(&mut base) {
             l.worn = l.worn_at_start;
             l.wetness = 0.;
         }
         *self = Thermal {
+            base,
             layers,
             weather: self.weather,
             shell_cooling: self.shell_cooling,
@@ -990,7 +1006,7 @@ impl Thermal {
 
     /// Layers and weather: the balance runs.
     pub fn active(&self) -> bool {
-        self.has_layers() && self.weather.is_some()
+        (self.has_layers() || self.base.is_some()) && self.weather.is_some()
     }
 
     /// The retained state (Confort when inactive).
@@ -1010,6 +1026,7 @@ impl Thermal {
     pub fn worn(&self) -> Vec<WornLayer> {
         self.layers
             .iter()
+            .chain(&self.base)
             .filter(|l| l.worn)
             .map(|l| WornLayer {
                 windproof: l.windproof,
@@ -1022,7 +1039,7 @@ impl Thermal {
     /// Continuous clothing load above the neutral band. The 0.35 clo
     /// saturation scale and shell factor are sensitivity assumptions.
     pub(super) fn overheat(&self) -> f64 {
-        if self.state() != ThermalState::Chaud {
+        if !self.active() {
             return 0.;
         }
         let resistance = if self
@@ -1051,11 +1068,14 @@ impl Thermal {
         let damp_clo: f64 = self
             .layers
             .iter()
+            .chain(&self.base)
             .filter(|l| l.worn)
             .map(|l| l.wetness * l.clo)
             .sum();
         let damp = damp_clo / b.worn_clo.max(0.1);
-        0.18 * damp * ((15. - w.t_c) / 10.).clamp(0., 1.) * (b.v_ar / 5.).clamp(0.25, 1.)
+        // Wetness already reduces insulation. Keep the extra cooling small
+        // now that it also feeds the sustained cold dose and recovery.
+        0.05 * damp * ((15. - w.t_c) / 10.).clamp(0., 1.) * (b.v_ar / 5.).clamp(0.25, 1.)
     }
 
     pub fn changing(&self) -> bool {
@@ -1065,14 +1085,29 @@ impl Thermal {
     /// `g_V` of this instant (1 when inactive or out of « Chaud »).
     pub fn g_v(&self, v: &VParams) -> f64 {
         match (&self.last, self.active()) {
-            (Some(b), true) => g_v(v, self.state, b.excess_clo),
+            (Some(b), true) => g_v(v, b.raw, b.excess_clo),
             _ => 1.0,
         }
     }
 
-    /// The Souffle recharge multiplier: `1 − 0,30` in « Froid », else none.
+    /// Shortfall from minimum insulation. Start gently when the remaining
+    /// margin is small, and taper over the last 4 °C of the IREQ range.
+    pub(super) fn insulation_strain(&self, v: &VParams) -> f64 {
+        let (Some(b), Some(w)) = (self.last, self.weather) else {
+            return 0.;
+        };
+        let margin = b.ireq_min_clo - b.effective_clo;
+        let gap = (margin / b.ireq_min_clo.max(0.5)).clamp(0., 1.);
+        let near = ((margin + 0.08) / 0.16).clamp(0., 1.);
+        let cool = ((v.domaine_t_max_c - w.t_c) / 4.).clamp(0., 1.);
+        let smooth = |x: f64| x * x * (3. - 2. * x);
+        (0.20 * smooth(near) + 0.75 * gap) * smooth(cool)
+    }
+
+    /// The dwell stabilises messages only. The recharge loss varies up to 30%.
     pub fn souffle_refill_scale(&self, v: &VParams) -> Option<f64> {
-        (self.state() == ThermalState::Froid).then_some(1.0 - v.souffle_recharge_froid)
+        let cold = self.insulation_strain(v).max(self.wet_strain());
+        (cold > 0.).then(|| 1. - v.souffle_recharge_froid * (cold / 0.70).min(1.))
     }
 
     /// « Mettre / Retirer » layer `i`: it counts at once, the runner stands
@@ -1098,6 +1133,25 @@ impl Thermal {
         Ok(v.changement_s)
     }
 
+    /// Raw balance on the first second back at the current effort and heading.
+    /// Keep the weather fixed and the real session (including wetness) intact.
+    pub fn preview_layer(
+        &self,
+        v: &VParams,
+        index: usize,
+        power_w: f64,
+        speed_mps: f64,
+        wind_alignment: Option<f64>,
+    ) -> Option<Balance> {
+        self.weather?;
+        let mut next = self.clone();
+        let stop = next.toggle(v, index).ok()?;
+        // Soaking and drying depend on time and protection, not resting power.
+        next.tick(v, 0., 0., stop);
+        next.tick_directional(v, power_w, speed_mps, 1., wind_alignment);
+        next.last
+    }
+
     /// One unpaused tick of `dt` s at whole-body metabolic power `power_w`
     /// and speed `speed_mps`. No allocation beyond the worn list.
     pub fn tick(&mut self, v: &VParams, power_w: f64, speed_mps: f64, dt: f64) {
@@ -1117,7 +1171,7 @@ impl Thermal {
         }
         self.clock_s += dt;
         self.change_left_s = (self.change_left_s - dt).max(0.0);
-        let Some(w) = self.weather.filter(|_| self.has_layers()) else {
+        let Some(w) = self.weather.filter(|_| self.active()) else {
             return;
         };
         let m = power_w.max(0.0) / self.body_area_m2.max(0.5);
@@ -1130,13 +1184,23 @@ impl Thermal {
         let mut insulated = 0.;
         // Simulation time constants, not measured textile properties.
         // A shell stops new ingress without instantly drying the layers.
-        let soak_s = 600. / w.precip_mm_h.clamp(0.25, 5.);
+        // Snow wets more slowly than liquid precipitation. Allow partial
+        // melting against the body, even below freezing.
+        let snow = if rain {
+            crate::weather::series::snow_fraction(
+                &crate::weather::MeteoParams::v1().evolution,
+                w.t_c,
+            )
+        } else {
+            0.
+        };
+        let soak_s = 600. / (w.precip_mm_h.clamp(0.25, 5.) * (1. - 0.75 * snow));
         let repellent = self
             .layers
             .iter()
             .any(|l| l.worn && l.textile.as_deref() == Some("deperlant"));
         let soak_s = if repellent { 1.5 * soak_s } else { soak_s };
-        for l in &mut self.layers {
+        for l in self.layers.iter_mut().chain(&mut self.base) {
             let wool = l.textile.as_deref() == Some("merinos");
             if !l.impermeable {
                 if rain && l.worn {
@@ -1655,6 +1719,60 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn preview_layer_keeps_wet_insulation_through_the_stop_and_resumes_in_the_same_wind() {
+        let mut fleece = polaire();
+        fleece.portee_au_depart = true;
+        let mut shell = veste();
+        shell.coupe_vent = true;
+        let mut runner = run_with(&[fleece, shell]);
+        runner.shell_cooling = true;
+        for (wind, alignment) in [(0., None), (6., Some(1.)), (6., Some(-1.))] {
+            runner.reset();
+            runner.weather = Some(ThermalWeather {
+                rh_pct: 85.,
+                ..cold(5., wind, 1.)
+            });
+            let power = 250. * runner.body_area_m2;
+            runner.tick_directional(vp(), power, 2., 600., alignment);
+            let mut actual = runner.clone();
+            let preview = runner.preview_layer(vp(), 1, power, 2., alignment).unwrap();
+            assert_eq!(runner, actual);
+            let stop = actual.toggle(vp(), 1).unwrap();
+            for _ in 0..stop as u32 {
+                actual.tick(vp(), 90., 0., 1.);
+            }
+            actual.tick_directional(vp(), power, 2., 1., alignment);
+            let resumed = actual.last.unwrap();
+            assert!(preview.wetted);
+            assert_eq!(preview.raw, resumed.raw);
+            assert_eq!(preview.v_ar, resumed.v_ar);
+            assert!((preview.effective_clo - resumed.effective_clo).abs() < 1e-10);
+            if wind == 0. {
+                assert_eq!(preview.raw, ThermalState::Froid);
+            }
+        }
+    }
+
+    #[test]
+    fn preview_layer_starts_soaking_during_removal_and_hides_unavailable_changes() {
+        let mut runner = run_with(&[maillot(), veste()]);
+        assert!(runner.preview_layer(vp(), 1, 600., 2., None).is_none());
+        runner.weather = Some(cold(8., 4., 1.));
+        let stop = runner.toggle(vp(), 1).unwrap();
+        assert!(runner.preview_layer(vp(), 1, 600., 2., None).is_none());
+        runner.tick(vp(), 90., 0., stop);
+        assert!(!runner.last.unwrap().wetted);
+        let preview = runner.preview_layer(vp(), 1, 600., 2., None).unwrap();
+        assert!(preview.wetted);
+        runner.toggle(vp(), 1).unwrap();
+        for _ in 0..stop as u32 {
+            runner.tick(vp(), 90., 0., 1.);
+        }
+        runner.tick(vp(), 600., 2., 1.);
+        assert!((preview.effective_clo - runner.last.unwrap().effective_clo).abs() < 1e-10);
+    }
+
+    #[test]
     fn moisture_survives_shelter_and_gear_changes_and_resets() {
         let mut t = run_with(&[maillot(), veste()]);
         t.weather = Some(cold(5., 6., 5.));
@@ -1715,19 +1833,71 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn inactive_without_layers_or_weather() {
+    fn implicit_base_persists_under_a_shell_but_never_replaces_removed_clothing() {
+        let v = vp();
+        let mut implicit = run_with(&[veste()]);
+        implicit.weather = Some(cold(1., 5., 2.));
+        implicit.tick(v, 90., 0., 600.);
+        let base = implicit.last.unwrap();
+        assert!(base.wetted && (base.worn_clo - 0.26).abs() < 1e-9);
+        implicit.toggle(v, 0).unwrap();
+        implicit.tick(v, 90., 0., 30.);
+        assert!(implicit.last.unwrap().wetted);
+        assert_eq!(implicit.worn().len(), 2);
+        implicit.reset();
+        implicit.weather = Some(cold(1., 5., 0.));
+        implicit.tick(v, 90., 0., 1.);
+        assert!(!implicit.last.unwrap().wetted);
+        assert_eq!(implicit.last.unwrap().worn_clo, base.worn_clo);
+        let mut explicit = run_with(&[maillot()]);
+        explicit.toggle(v, 0).unwrap();
+        assert!(explicit.worn().is_empty());
+    }
+
+    #[test]
+    fn cold_recharge_tracks_temperature_even_with_a_large_insulation_gap() {
+        let v = vp();
+        let refill = |temp| {
+            let mut t = run_with(&[maillot()]);
+            t.weather = Some(cold(temp, 6., 0.));
+            t.tick(v, 50., 0., 60.);
+            t.souffle_refill_scale(v).unwrap_or(1.)
+        };
+        assert!(refill(6.) < refill(8.) && refill(8.) < refill(9.));
+        assert!(refill(9.) < refill(10.));
+    }
+
+    #[test]
+    fn snow_soaks_more_slowly_and_cold_recharge_varies_before_the_alert() {
+        let v = vp();
+        let sample = |temp| {
+            let mut t = run_with(&[maillot()]);
+            t.weather = Some(cold(temp, 3., 1.));
+            t.tick(v, 90., 0., 10.);
+            assert_eq!(t.state(), ThermalState::Confort);
+            (t.layers[0].wetness, t.souffle_refill_scale(v).unwrap())
+        };
+        let snow = sample(-3.);
+        let mix = sample(1.);
+        let rain = sample(8.);
+        assert!(snow.0 < mix.0 && mix.0 < rain.0);
+        assert!(snow.1 < rain.1 && rain.1 < 1.);
+    }
+
+    #[test]
+    fn implicit_outfit_needs_weather_and_adds_no_inventory() {
         let v = vp();
         let mut none = run_with(&[]);
         none.weather = Some(cold(-20.0, 15.0, 5.0));
         for _ in 0..120 {
             none.tick(v, 50.0, 0.0, 1.0);
         }
-        assert!(!none.active());
-        assert_eq!(none.state(), ThermalState::Confort);
+        assert!(none.active() && !none.has_layers());
+        assert_eq!(none.state(), ThermalState::Froid);
         assert_eq!(none.g_v(v), 1.0);
-        assert_eq!(none.souffle_refill_scale(v), None);
+        assert_eq!(none.souffle_refill_scale(v), Some(0.7));
         assert_eq!(none.carried_g(), 0.0);
-        assert!(none.bilan().is_none());
+        assert!(none.bilan().unwrap().froid_s > 0.);
         let mut dry = run_with(&[maillot()]);
         for _ in 0..120 {
             dry.tick(v, 50.0, 0.0, 1.0);

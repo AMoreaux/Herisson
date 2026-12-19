@@ -241,7 +241,7 @@ function workerRequest({ id, plan, ability, commands, evolving, route = "aneto",
     ? [...plan.timeline.efforts.slice(1).map(e => e.m), course.m]
     : sectors.map(s => s.end);
   return {
-    profileKey: simulation.engine === 171 ? simulation.profile : undefined,
+    profileKey: simulation.engine === 180 ? simulation.profile : undefined,
     entry: {
       id,
       plan: workerPlan(plan, ids, eventConfig),

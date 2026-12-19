@@ -65,6 +65,14 @@ const scenarios = [
 ];
 const symbols = ["watch", "sun", "sun", "wind", "rain", "snow", "rain", "snow", "sun", "rain"];
 
+export function departureWeather(estimate, max, symbol, source) {
+  const { temp, label, alt, wind, precip, top, startHour, day } = estimate;
+  return `<div class="rc-meteo"><div>${icon(symbol)}<b>${fmt(temp, 1)} °C</b>${esc(label)}</div>
+    <p>Départ à ${esc(startHour)} · ${fmt(alt)} m · Vent ${fmt(wind, 1)} km/h · ${fmt(precip, 1)} mm/h</p>
+    ${top != null ? `<p>Point haut à ${fmt(max)} m · ${fmt(top, 1)} °C à l’heure du départ</p>` : ""}
+    <small>${esc(day ? "Archive du " + day : source)} · ${credit}</small></div>`;
+}
+
 export function matches(routes, type, query) {
   const needle = fold(query);
   return routes.filter(
@@ -457,18 +465,14 @@ function planner(root, inventory, exit, featured, worker) {
     );
   }
   function currentWeather() {
-    const w = weather(),
-      c = w.conditions;
-    if ((w.scenario || "live") !== mode || !c)
+    const w = weather();
+    if ((w.scenario || "live") !== mode || estimate.temp == null)
       return note(
         w.offline
           ? "Météo indisponible. Choisissez un scénario enregistré."
           : "Chargement des conditions…",
       );
-    return `<div class="rc-meteo"><div>${icon(symbols[modes.indexOf(mode)])}<b>${fmt(estimate.temp ?? c.tC)} °C</b>${esc(estimate.label ?? c.label)}</div>
-      <p>Départ à ${fmt(estimate.alt ?? c.altitudeM)} m · Vent ${fmt(c.windKmh)} km/h · ${fmt(w.raw?.precipMmH ?? 0, 1)} mm/h</p>
-      ${estimate.top != null ? `<p>Point haut à ${fmt(route.max)} m · ${fmt(estimate.top, 1)} °C</p>` : ""}
-      <small>${esc(w.sourceLine)} · ${credit}</small></div>`;
+    return departureWeather(estimate, route.max, symbols[modes.indexOf(mode)], w.sourceLine);
   }
   function routeView() {
     if (changingRoute) return trace();
@@ -479,10 +483,12 @@ function planner(root, inventory, exit, featured, worker) {
       <div><b>${km(route.m)} · D+ ${fmt(route.up)} m · ${esc(route.grade)}</b>${button("routes", "Modifier", 'aria-label="Modifier le parcours"')}</div>
     </div>
     <label class="rc-control">Météo de la course<select data-field="weather">
-      ${modes.map((k, i) => (i === 0 ? '<optgroup label="Conditions de départ">' : i === 6 ? '</optgroup><optgroup label="Évolution sur 48 h">' : "") +
-        option(k, scenarios[i], mode === k)).join("")}</optgroup>
+      ${option("live", scenarios[0], mode === "live")}
+      <optgroup label="Scénarios évolutifs sur 48 h">
+        ${modes.slice(1).map((k, i) => option(k, scenarios[i + 1], mode === k)).join("")}
+      </optgroup>
     </select></label>
-    ${currentWeather()}
+    <div class="rc-condition">${currentWeather()}</div>
     ${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"), 'class="rc-link"')}
     ${!hasProfile ? "<p>Pour simuler la course, renseigne ton poids, ta VO₂max et tes fréquences cardiaques au repos et maximale.</p>" : ""}
     ${selectedRoute(data, featured) === route ? button("share", "Copier le lien", 'class="rc-link"') : ""}`;
@@ -1137,8 +1143,10 @@ function planner(root, inventory, exit, featured, worker) {
   let start;
   try { start = decodeURIComponent(from); } catch { /* malformed link */ }
   refresh(featured?.start || start || new URLSearchParams(location.search).get("depart") || "Renclusa");
-  const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
-  previousWeather = weatherStamp(weather());
+  const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.fetchedAtMs, w.offline]);
+  const initialWeather = weather();
+  let sceneMinute = initialWeather.sceneMinute;
+  previousWeather = weatherStamp(initialWeather);
   const poll = setInterval(() => {
     if (find(".rc-space").inert || dialog.open) return;
     const p = profile();
@@ -1156,6 +1164,8 @@ function planner(root, inventory, exit, featured, worker) {
     const samples = window.pyren3dCourseSamples?.();
     const w = weather();
     const weatherKey = weatherStamp(w);
+    const timeChanged = sceneMinute !== w.sceneMinute;
+    sceneMinute = w.sceneMinute;
     if (
       latest !== timings || signature !== prev || samples !== observed ||
       weatherKey !== previousWeather ||
@@ -1174,6 +1184,14 @@ function planner(root, inventory, exit, featured, worker) {
       previousWeather = weatherKey;
       hasProfile = !!p.profile;
       refresh();
+    } else if (timeChanged) {
+      // Only update the departure card. Keep the selector and any separate
+      // strategy projection intact when the scene clock advances.
+      const card = find(".rc-condition");
+      if (card) {
+        estimate = estimatePack(inventory, reserve);
+        card.innerHTML = currentWeather();
+      }
     }
   }, 400);
   return (launched) => {

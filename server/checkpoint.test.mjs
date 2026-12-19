@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { anetoWorker } from "./aneto-worker.mjs";
 import { races } from "./races.mjs";
+import { simulationFor } from "./simulation.mjs";
 
 const start = 36_000_000;
 const plan = { flasks: 2, gels: 6, climb: 65, descent: 64, poles: false, jacket: true, refill: true };
@@ -63,7 +64,7 @@ test("only the private journal keeps periodic checkpoints, until the race ends",
   const { room, frame } = r.row();
   assert.deepEqual(room.players.map(p => p.checkpoint?.revision), [1, 0]);
   for (const p of room.players) {
-    assert.equal(p.checkpoint.version, 1);
+    assert.equal(p.checkpoint.version, 2);
     assert.equal(p.checkpoint.at, 300);
     assert.ok(p.checkpoint.data);
     assert.equal(p.state, undefined);
@@ -109,6 +110,30 @@ test("cold resume and invalid checkpoints agree with a full replay of the actual
   assert.deepEqual(await replay({ changed: true }), changed);
   assert.deepEqual(r.resumed, [300]);
 });
+
+for (const [engine, version] of [[171, 1], [180, 2]]) {
+  test(`engine ${engine} restores the private gauges during digestion`, async t => {
+    const r = await setup(t, { weather: "heat", eventMode: "off" });
+    r.row().room.simulation = simulationFor("aneto", engine);
+    r.at(240);
+    await r.send("act", { revision: 0, action: "eat" });
+    r.at(300);
+    await r.send("read");
+    const saved = r.row();
+    assert.equal(saved.room.players[0].checkpoint.version, version);
+    r.at(620);
+    r.restart(saved);
+    const resumed = await r.send("read");
+    assert.deepEqual(r.resumed, [300, 300]);
+    const v = resumed.me.state.vitals;
+    assert.ok(v.digestingG > 0);
+    assert.equal(!!v.current.thermal, engine === 180);
+    r.restart(saved);
+    for (const p of r.row().room.players) delete p.checkpoint;
+    assert.deepEqual(await r.send("read"), resumed);
+    assert.deepEqual(r.resumed, []);
+  });
+}
 
 test("a delayed tick cannot overwrite a checkpoint saved with a newer decision", async t => {
   const r = await setup(t);

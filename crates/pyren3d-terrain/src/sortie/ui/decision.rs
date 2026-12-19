@@ -19,6 +19,19 @@ fn stop(seconds: f64) -> String {
     format!("+{} au chrono si tu acceptes", duration_text(seconds))
 }
 
+fn cold_impact(run: Option<&Sortie>) -> String {
+    let Some(scale) = run.and_then(|s| s.rt.mods_now().souffle_refill_scale) else {
+        return "Le froid peut ralentir la récupération du souffle.".into();
+    };
+    let loss = 100. * (1. - scale);
+    let impact = if loss < 1. {
+        "Ton souffle se recharge un peu moins vite (moins de 1 %).".into()
+    } else {
+        format!("Ton souffle se recharge {loss:.0} % moins vite.")
+    };
+    format!("{impact} L’effet diminue dès que tu n’as plus froid. La fatigue se dissipe peu à peu.")
+}
+
 // Mirror Sortie::drink_policy on a copy of the flasks. A flask can end
 // with a partial sip, and thirst can allow less than the total water lost.
 fn drink_ml(s: &Sortie) -> Option<f64> {
@@ -49,7 +62,7 @@ pub(super) fn describe(kind: AlertKind, run: Option<&Sortie>) -> Decision {
         ColdNoLayer => (
             "Température", "Froid persistant",
             format!("Tu as froid depuis au moins {hold}. Aucune couche de rechange."),
-            format!("Ton souffle se recharge {:.0} % moins vite. Il revient à la normale dès que tu n’as plus froid.", 100. * p.vetements.souffle_recharge_froid),
+            cold_impact(run),
         ),
         AskLayer { index, worn } => {
             let name = layer(index).map_or("Cette couche", |l| l.nom.as_str());
@@ -71,10 +84,10 @@ pub(super) fn describe(kind: AlertKind, run: Option<&Sortie>) -> Decision {
                 Some(f) if f.portion.dilution_l > 0. => {
                     action = Some("Préparer la boisson".into());
                     ("Alimentation", "Préparer une portion ?", f.nom.clone(),
-                     format!("{} g de glucides à diluer dans {} ml d’eau", comma(f.glucides_g, 1), comma(f.portion.dilution_l * 1000., 0)))
+                     format!("{} g de glucides à diluer dans {} ml d’eau. Tu les prends à chaque gorgée.", comma(f.glucides_g, 1), comma(f.portion.dilution_l * 1000., 0)))
                 }
                 Some(f) => ("Alimentation", "Prendre une portion ?", f.nom.clone(),
-                    format!("{} g de glucides à digérer", comma(f.glucides_g, 1))),
+                    format!("{} g de glucides à digérer. Ils ralentissent la baisse de ta réserve sans la recharger.", comma(f.glucides_g, 1))),
                 None => ("Alimentation", "Prendre une portion ?", "Le plan prévoit une prise maintenant.".into(), String::new()),
             }
         }
