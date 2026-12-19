@@ -745,8 +745,8 @@ impl App {
             self.save_adventure();
             self.detach_adventure();
         }
+        self.clear_trail_controls();
         self.nav = Default::default();
-        self.trail.free.target = None;
         self.clear_guide();
         if self.trail.sub == SubMode::Realistic {
             self.trail_realiste_end();
@@ -765,7 +765,6 @@ impl App {
         self.trail.playback.playing = false;
         self.trail.auto_paused = false;
         self.trail.resume_at = None;
-        self.trail.held.clear();
         self.gpu.runner.visible = false;
         self.gpu.vegetation.runner_fade = [0.0; 4];
         self.track_state.trail_split = None;
@@ -914,7 +913,7 @@ impl App {
                 }
                 self.trail_realiste_leave();
                 self.clear_guide();
-                self.trail.free.target = None;
+                self.clear_trail_controls();
                 self.trail.sub = SubMode::Replay;
                 self.nav_reset();
                 self.trail_timeline();
@@ -934,8 +933,8 @@ impl App {
                     self.trail_realiste_leave();
                     self.trail.physio = None;
                 }
+                self.clear_trail_controls();
                 if sub == SubMode::Realistic {
-                    self.trail.free.target = None;
                     self.clear_guide();
                 }
                 let keep = self.trail.sub.keyboard();
@@ -2362,8 +2361,73 @@ impl App {
         self.trail.slope = f.slope_deg();
     }
 
+    pub(super) fn contemplative_active(&self) -> bool {
+        self.discovery_active() && self.trail.adventure.is_none() && self.race.is_none()
+    }
+
+    pub(super) fn page_hidden(&self) -> bool {
+        self.canvas.owner_document().is_some_and(|doc| doc.hidden())
+    }
+
+    fn release_trail_input(&mut self) {
+        self.keys.clear();
+        self.trail.held.clear();
+        self.trail.steering = Steering::default();
+        self.trail.free.speed = 0.;
+        self.trail.speed = 0.;
+    }
+
+    fn clear_trail_controls(&mut self) {
+        self.seat = None;
+        self.personal_camp = None;
+        self.dawn_offset_ms = None;
+        self.release_trail_input();
+        self.stop_walk();
+    }
+
+    pub(super) fn suspend_exploration(&mut self) {
+        if !self.contemplative_active() {
+            return;
+        }
+        self.nav
+            .exploration
+            .suspend(self.trail.free.target.is_some());
+        self.release_trail_input();
+    }
+
+    pub(super) fn leave_exploration(&mut self) {
+        if self.contemplative_active() {
+            self.suspend_exploration();
+            self.stand_up();
+        }
+    }
+
+    pub(super) fn stand_up(&mut self) {
+        if let Some(seat) = self.seat.take() {
+            if self.dawn_offset_ms.is_some() {
+                self.dawn_offset_ms = Some(seat.time_ms - js_sys::Date::now());
+            }
+            self.nav_select(seat.previous);
+        }
+    }
+
     fn trail_free_frame(&mut self, dt: f64) {
-        if self.seat.is_some() {
+        if self.contemplative_active() {
+            let outside = self.canvas.has_attribute("data-home")
+                || self.discover.planning
+                || self.sortie.bilan_open;
+            let hidden = outside || self.page_hidden();
+            if outside {
+                self.leave_exploration();
+            } else if hidden {
+                self.suspend_exploration();
+            }
+            if self.nav.exploration.skip_frame(hidden) {
+                return;
+            }
+        }
+        if let Some(seat) = &mut self.seat {
+            seat.time_ms += dt * 1000. * seat.rate;
             self.trail.free.speed = 0.;
             self.trail_place_free();
             return;
@@ -2387,12 +2451,12 @@ impl App {
             dt,
         );
         let manual_input = yaw != 0. || keys.forward || keys.back || keys.left || keys.right;
-        if manual_input {
-            self.trail.free.target = None;
+        if manual_input && self.trail.free.target.is_some() {
+            self.stop_walk();
         }
         if self.trail.adventure.is_none()
             && !realistic
-            && self.nav.paused
+            && self.nav.exploration.paused
             && self.trail.free.target.is_some()
         {
             self.trail.free.speed = 0.;
@@ -2435,7 +2499,8 @@ impl App {
             // Keep camera and steering in real time. Sample bends, water and
             // ascent at most 100 ms apart, even at the highest speed.
             let elapsed = dt * self.trail_time_multiplier();
-            let moving = keys.axes() != (0., 0.) || self.trail.free.target.is_some();
+            let navigating = self.trail.free.target.is_some();
+            let moving = keys.axes() != (0., 0.) || navigating;
             let steps = if moving {
                 (elapsed * 10.).ceil().max(1.) as usize
             } else {
@@ -2445,6 +2510,9 @@ impl App {
             for _ in 0..steps {
                 let step = self.trail_free_substep(keys, false, interval);
                 self.record_trail_step(step, interval);
+            }
+            if navigating && self.trail.free.target.is_none() {
+                self.stop_walk();
             }
         }
         let now = now_s();
@@ -3322,13 +3390,13 @@ impl App {
             "active": active,
             "submode": if st.adventure.is_some() { "aventure" } else { st.sub.key() },
             "previous": st.previous.as_str(),
-            "multiplier": if st.adventure.is_some() { pyren3d_terrain::aventure::SPEED } else { st.playback.multiplier() },
+            "multiplier": if self.discovery_active() { self.trail_time_multiplier() } else { st.playback.multiplier() },
             "playing": st.playback.playing,
             "ended": st.playback.ended,
             "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
             "swimming": st.sub.keyboard() && st.free.swimming,
             "target": st.free.target,
-            "view":self.nav_camera(),"gpsPaused":st.adventure.as_ref().map_or(self.nav.paused, |a| a.paused) && st.free.target.is_some(),
+            "view":self.nav_camera(),"gpsPaused":st.adventure.as_ref().map_or(self.nav.exploration.paused, |a| a.paused) && st.free.target.is_some(),
             "walkRemaining":st.walk.remaining(&st.free),
             "speedMps": st.speed,
             "slopeDeg": st.slope,

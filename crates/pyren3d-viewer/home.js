@@ -306,6 +306,9 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     const featured = routes.find((r) => r.id === id);
     displayedDay = null;
     document.body.classList.toggle("home-mode", !viewer);
+    // Back/Forward can cross the menu twice between animation frames.
+    if (!viewer || hash === "#aventure" || hash === "#bilan")
+      window.pyren3dCourse?.(JSON.stringify({ action: "suspend-exploration" }));
     viewport.toggleAttribute("data-home", !viewer);
     root.hidden = viewer;
     back.hidden = !viewer;
