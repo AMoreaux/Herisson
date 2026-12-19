@@ -267,7 +267,7 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, dark) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, { dark, thermalModel }) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
       const { course, rows, sectors } = raceProfile(route);
@@ -286,6 +286,7 @@ function worker() {
               plan: workerPlan(plan, ids, eventConfig),
               ability,
               evolving,
+              legacyThermal: thermalModel === undefined,
               eventConfig,
               dark,
               route,
@@ -435,8 +436,8 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
   // Only the child process needs global serialization. Never hold it while
   // waiting on the journal or delivering a batch to Supabase.
   let engineReady = Promise.resolve();
-  function simulate(player, elapsed, dark) {
-    const job = engineReady.then(() => engine.simulate(player, elapsed, dark));
+  function simulate(player, elapsed, room) {
+    const job = engineReady.then(() => engine.simulate(player, elapsed, room));
     engineReady = job.then(
       () => {},
       () => {},
@@ -461,7 +462,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         shellDecisions: room.eventConfig.shellDecisions,
       },
       ability,
-    }, (room.limitHours ?? 12) * 3600, room.dark);
+    }, (room.limitHours ?? 12) * 3600, room);
   }
   // Save the last validated strategy with the registered ability, regardless
   // of whether a client ever opened a preview. An unavailable forecast must
@@ -530,6 +531,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       check(weather !== "variable" || eventMode !== "off", "Active les imprévus pour une averse à horaire variable.");
       const limitHours = raceLimitHours(selected.course);
       room = {
+        // Older rooms have no version. Keep their original physics for
+        // every bib and forecast, including after a worker restart.
+        thermalModel: 2,
         limitHours,
         route: selected.course.id,
         weather,
@@ -554,7 +558,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         eventConfig: room.eventConfig && { ...room.eventConfig, bib: 0 },
         briefing: true, commands: [],
         plan: { flasks: 1, gels: 0, jacket: false, poles: false, refill: false, climb: 50, descent: 50 },
-      }, 0, room.dark);
+      }, 0, room);
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
@@ -700,7 +704,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         const entry = room.eventConfig
           ? { ...player, eventConfig: { ...room.eventConfig, bib: index + 1 } }
           : player;
-        const { metrics, ...state } = await simulate(entry, elapsed, room.dark);
+        const { metrics, ...state } = await simulate(entry, elapsed, room);
         player.state = state;
         check(!player.state.error, player.state.error);
         if (player.state.status !== "running") {

@@ -105,6 +105,14 @@ const scenarios = [
 ];
 const symbols = ["watch", "sun", "sun", "wind", "rain", "snow", "rain", "snow", "sun", "rain"];
 
+export function departureWeather(estimate, max, symbol, source) {
+  const { temp, label, alt, wind, precip, top, startHour, day } = estimate;
+  return `<div class="rc-meteo"><div>${icon(symbol)}<b>${fmt(temp, 1)} °C</b>${esc(label)}</div>
+    <p>Départ à ${esc(startHour)} · ${fmt(alt)} m · Vent ${fmt(wind, 1)} km/h · ${fmt(precip, 1)} mm/h</p>
+    ${top != null ? `<p>Point haut à ${fmt(max)} m · ${fmt(top, 1)} °C à l’heure du départ</p>` : ""}
+    <small>${esc(day ? "Archive du " + day : source)} · ${credit}</small></div>`;
+}
+
 export function totals({ bag, gear }) {
   let g = 0,
     litres = 0,
@@ -524,18 +532,14 @@ function planner(root, inventory, exit, featured, worker) {
     );
   }
   function currentWeather() {
-    const w = weather(),
-      c = w.conditions;
-    if ((w.scenario || "live") !== mode || !c)
+    const w = weather();
+    if ((w.scenario || "live") !== mode || estimate.temp == null)
       return note(
         w.offline
           ? "Météo indisponible. Choisissez un scénario enregistré."
           : "Chargement des conditions…",
       );
-    return `<div class="rc-meteo"><div>${icon(symbols[modes.indexOf(mode)])}<b>${fmt(estimate.temp ?? c.tC)} °C</b>${esc(estimate.label ?? c.label)}</div>
-      <p>Départ à ${fmt(estimate.alt ?? c.altitudeM)} m · Vent ${fmt(c.windKmh)} km/h · ${fmt(w.raw?.precipMmH ?? 0, 1)} mm/h</p>
-      ${estimate.top != null ? `<p>Point haut à ${fmt(route.max)} m · ${fmt(estimate.top, 1)} °C</p>` : ""}
-      <small>${esc(w.sourceLine)} · ${credit}</small></div>`;
+    return departureWeather(estimate, route.max, symbols[modes.indexOf(mode)], w.sourceLine);
   }
   function mobileRoute() {
     if (!route || changingRoute) return (route ? button("routes", "Garder ce parcours") : "") + trace();
@@ -576,7 +580,10 @@ function planner(root, inventory, exit, featured, worker) {
   function meteo() {
     const share = mobile && selectedRoute(data, featured) === route
       ? button("share", "Copier le lien") : "";
-    return `<div class="rc-condition">${currentWeather()}</div>${modes.map((k, i) => `${i === 0 ? '<h3>Conditions de départ</h3><div class="rc-choices">' : i === 6 ? '</div><h3>Scénarios évolutifs · 48 h</h3><div class="rc-choices">' : ""}${choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k)}`).join("")}</div>${share}`;
+    const choices = modes.map((k, i) => choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k));
+    return `<div class="rc-condition">${currentWeather()}</div>
+      <h3>Météo du jour ou scénario évolutif sur 48 h</h3>
+      <div class="rc-choices">${choices.join("")}</div>${share}`;
   }
   function gearPanel() {
     const { gear } = inventory;
@@ -1348,8 +1355,10 @@ function planner(root, inventory, exit, featured, worker) {
   let start;
   try { start = decodeURIComponent(from); } catch { /* malformed link */ }
   refresh(featured?.start || start || new URLSearchParams(location.search).get("depart") || "Renclusa");
-  const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
-  previousWeather = weatherStamp(weather());
+  const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.fetchedAtMs, w.offline]);
+  const initialWeather = weather();
+  let sceneMinute = initialWeather.sceneMinute;
+  previousWeather = weatherStamp(initialWeather);
   const poll = setInterval(() => {
     if (find(".rc-space").inert) return;
     const p = profile();
@@ -1359,6 +1368,8 @@ function planner(root, inventory, exit, featured, worker) {
     const samples = window.pyren3dCourseSamples?.();
     const w = weather();
     const weatherKey = weatherStamp(w);
+    const timeChanged = sceneMinute !== w.sceneMinute;
+    sceneMinute = w.sceneMinute;
     if (
       latest !== timings || signature !== prev || samples !== observed ||
       weatherKey !== previousWeather ||
@@ -1377,6 +1388,10 @@ function planner(root, inventory, exit, featured, worker) {
       previousWeather = weatherKey;
       hasProfile = !!p.profile;
       refresh();
+    } else if (timeChanged && find(".rc-condition")) {
+      // Keep the departure hour current without rebuilding the route list
+      // or interrupting a separate strategy projection every minute.
+      render();
     }
   }, 400);
   return (launched) => {

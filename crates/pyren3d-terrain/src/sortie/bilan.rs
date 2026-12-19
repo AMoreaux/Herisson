@@ -159,6 +159,30 @@ pub struct Thermal {
     pub changes: u32,
 }
 
+/// Time under the prevailing heat or cold source, separate from the
+/// clothing status. Residual fatigue does not extend an exposure.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThermalHistory {
+    pub heat_s: u32,
+    pub cold_s: u32,
+    /// Peak accumulated loads as fractions of the game scale.
+    pub heat_peak: f64,
+    pub cold_peak: f64,
+}
+
+impl ThermalHistory {
+    fn track(&mut self, heat: f64, cold: f64, cause: &str) {
+        self.heat_peak = self.heat_peak.max(heat);
+        self.cold_peak = self.cold_peak.max(cold);
+        match cause {
+            "ambient" | "layers" => self.heat_s += 1,
+            "insulation" | "wet" => self.cold_s += 1,
+            _ => {}
+        }
+    }
+}
+
 /// Passe réalisme: the physiology of the run (heat on the HR, drift,
 /// digestion, stomach, muscular fatigue), maxima over the run and values at
 /// the end. Tracked by the run at each step ([`Sortie::physio`]).
@@ -168,6 +192,9 @@ pub struct PhysioBilan {
     pub nutrition: crate::physio::nutrition::Nutrition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fatigue: Option<crate::physio::performance::Fatigue>,
+    /// Unavailable in earlier saves or without any thermal reading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal_history: Option<ThermalHistory>,
     /// Direct heat effect on the HR at its highest, bpm.
     pub thermal_hr_max_bpm: f64,
     /// Highest apparent temperature at the runner, °C (`None`: no weather).
@@ -204,6 +231,11 @@ impl PhysioBilan {
     ) {
         let p = rt.engine.params;
         self.nutrition = rt.nutrition;
+        if let Some(t) = rt.thermal_reading() {
+            self.thermal_history
+                .get_or_insert_default()
+                .track(t.heat, t.cold, t.cause);
+        }
         self.thermal_hr_max_bpm = self.thermal_hr_max_bpm.max(r.thermal_hr_bpm);
         self.drift_end = r.drift;
         if let Some(h) = rt.hydration.as_ref() {

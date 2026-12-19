@@ -97,3 +97,18 @@ test("finish controls and personal measurements are independent of standings", (
   assert.match(html, /70 % demandés · 75 % d’effort/);
   assert.doesNotMatch(stageControls(false, 0), /data-replay/);
 });
+
+test("solo saves and private race results show only recorded thermal exposure and fatigue", () => {
+  const thermalHistory = { heatS: 62, coldS: 120, heatPeak: 0.62, coldPeak: 0.711 };
+  const thermalSectors = [{ m: 1250, heat: 420, cold: 14 }, { m: 2000, heat: 620, cold: 711 }];
+  const vitals = { thermalHistory, thermalSectors };
+  const race = personalImpact({ vitals });
+  assert.match(race, /Chaleur.*0:01:02.*62 %/s);
+  assert.match(race, /Froid.*0:02:00.*71,1 %/s);
+  assert.match(race, /Pics par secteur.*1,25 km.*1,4 %.*42 %.*2 km.*71,1 %.*62 %/s);
+  assert.ok(soloSummary({ ...report, thermalHistory, thermalSectors }, String).includes(race));
+  assert.doesNotMatch(soloSummary({ ...report, thermalHistory }, String), /Pics par secteur/);
+  assert.doesNotMatch(soloSummary(report, String), /Thermique/);
+  assert.doesNotMatch(personalImpact({ vitals: {} }), /Thermique/);
+  assert.doesNotMatch(personalImpact({ vitals: { thermalHistory: { heatS: null } } }), /undefined|NaN|Thermique/);
+});

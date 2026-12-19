@@ -572,9 +572,17 @@ fn freeze_during_the_run_precarious_and_same_instant_at_x1_and_x50() {
     // Not frozen in place: « continuer » goes on in précarious progression.
     a.resume(false);
     let t0 = a.clock_s;
+    let mut cold_alerts = 0;
     for _ in 0..600 {
-        a.step(Motion::Route);
+        if let Some(alert) = a.step(Motion::Route).alert {
+            // Moving cautiously after the freeze reduces metabolic heat.
+            // Even an implicit base outfit now sees the cold.
+            assert_eq!(alert.kind, AlertKind::ColdNoLayer);
+            cold_alerts += 1;
+            a.resume(false);
+        }
     }
+    assert_eq!(cold_alerts, 1);
     assert!(a.auto && a.phase == Phase::Running);
     let after = &a.samples[t0 as usize..];
     assert!(after.iter().all(|q| q.speed_mps <= 0.6 + 1e-9));

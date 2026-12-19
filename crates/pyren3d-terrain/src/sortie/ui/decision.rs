@@ -47,13 +47,23 @@ pub(super) fn describe(kind: AlertKind, run: Option<&Sortie>) -> Decision {
         ColdNoLayer => decision(
             "Température", "Froid persistant",
             format!("Tu as froid depuis au moins {hold} et tu n’as plus de couche à enfiler."),
-            format!("Le souffle se recharge {:.0} % moins vite", 100. * p.vetements.souffle_recharge_froid),
-            "Il te faut plus de temps pour récupérer entre deux efforts. Cet effet disparaît dès que tu n’as plus froid.",
+            run.and_then(|s| s.rt.mods_now().souffle_refill_scale).map_or_else(
+                || "Le froid peut ralentir la récupération du souffle".into(),
+                |scale| {
+                    let loss = 100. * (1. - scale);
+                    if loss < 1. {
+                        "Le souffle se recharge légèrement moins vite (moins de 1 %)".into()
+                    } else {
+                        format!("Le souffle se recharge {loss:.0} % moins vite")
+                    }
+                },
+            ),
+            "La récupération du souffle s’améliore dès que tu n’as plus froid. La fatigue accumulée se dissipe progressivement.",
         ),
         AskLayer { index, worn } => {
             let name = layer(index).map_or("Cette couche", |l| l.nom.as_str());
             let (title, state, effect) = if worn {
-                ("Ajouter une couche ?", "froid", "La couche te tient plus chaud. Dès que tu n’as plus froid, ton souffle se recharge au rythme habituel.")
+                ("Ajouter une couche ?", "froid", "Une couche de plus limite les pertes de chaleur et aide ton souffle à récupérer.")
             } else {
                 ("Retirer une couche ?", "chaud", "Avec moins d’isolation, tu peux retrouver ton confort thermique et limiter les pertes d’eau dues à la chaleur.")
             };

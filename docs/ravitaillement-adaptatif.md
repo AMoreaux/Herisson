@@ -30,11 +30,12 @@ zéros comme des mesures historiques. Les pauses figent les compteurs.
   La dilution dépend d’un excédent persistant et peut être amplifiée par le
   déficit de sodium. Le sel ne neutralise jamais l’excès d’eau.
   Voir le [consensus sur l’hyponatrémie d’effort](https://bjsm.bmj.com/content/49/22/1432).
-- Sans mesure personnelle, un effort soutenu atténue l’effet du froid sur la
+- Pour tous les profils, un effort soutenu atténue l’effet du froid sur la
   sueur. La charge passe de 0 à 1 entre 30 et 55 % de VO₂R, avec une constante
   de temps de 20 min. Elle comble au plus 60 % de l’écart entre le facteur
-  thermique et 0,70 quand il est inférieur à cette valeur. Les mesures
-  individuelles et la chaleur conservent leurs courbes. Une [série de terrain,
+  thermique et 0,70 quand il est inférieur à cette valeur. À chaud, la hausse
+  s’atténue au-delà de 1,2 et tend vers 1,4. Ces corrections conservent le
+  facteur 1 à la température personnelle de référence. Une [série de terrain,
   tableau 3](https://www.mdpi.com/2072-6643/13/6/1807) montre des moyennes
   individuelles de 0,48 à 0,87 L/h sous 10 °C WBGT. Les disciplines sont
   mixtes et le WBGT diffère de la température ressentie du jeu.

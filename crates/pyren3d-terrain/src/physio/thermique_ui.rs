@@ -50,7 +50,7 @@ pub const BAR_TITLE: &str = "Isolation portée vs requise (ISO 11079) · à l’
 pub const OUT_OF_DOMAIN: &str = "hors domaine IREQ (> 10\u{a0}°C)";
 pub const COLD_TEXT: &str = "Vous avez froid · Sac\u{a0}: O";
 /// Help line (index.html says the same).
-pub const AIDE_VETEMENTS: &str = "Couches portées : isolation comparée à l’IREQ (ISO 11079) au métabolisme du moment. Froid : le Souffle se recharge 30 % moins vite (FC et plafond inchangés). Trop couvert : plus de sueur. Pluie : une couche non imperméable perd la moitié de son isolation sans veste imperméable portée. Mettre ou retirer une couche : 30 s d’arrêt. Les vêtements ne changent pas la couleur de tenue vue par les autres.";
+pub const AIDE_VETEMENTS: &str = "Sans couche portée au départ, le jeu suppose un maillot long et un short. La jauge suit la fatigue liée au froid et à la chaleur. Le froid ralentit la recharge du souffle jusqu’à 30 %. Trop de couches augmentent la sueur. Les vêtements mouillés perdent progressivement de leur isolation. Enfiler ou retirer une couche prend 30 s à l’arrêt. La couleur de la tenue reste inchangée.";
 
 /// « Imperméable · 320 g · 0,36 clo (défaut du type) ».
 pub fn couche_meta(v: &VParams, c: &Couche) -> String {
@@ -228,15 +228,9 @@ pub fn planned_effort(p: &Params, profile: &Profile, z: f64) -> (f64, f64) {
 }
 
 fn worn_of(v: &VParams, couches: &[Couche]) -> Vec<WornLayer> {
-    couches
-        .iter()
-        .filter(|c| c.portee_au_depart)
-        .map(|c| WornLayer {
-            windproof: c.coupe_vent,
-            clo: c.clo_used(v),
-            impermeable: c.impermeable,
-        })
-        .collect()
+    let mut outfit = super::thermique::Thermal::new(1.);
+    outfit.load(v, couches);
+    outfit.worn()
 }
 
 /// The bar of the Sac: the forecast's most demanding hour still to come at
@@ -535,7 +529,7 @@ pub fn vetements_column(v: &VParams, c: &ClothingPanel<'_>) -> String {
     let mut html = format!(r#"<p class="sac-note sac-clo-h">{CLO_HEADER}</p>"#);
     if let Some(run) = &c.run {
         if run.layers.is_empty() {
-            html.push_str(r#"<p class="sac-ph">Aucune couche dans le sac de cette sortie.</p>"#);
+            html.push_str(r#"<p class="sac-ph">Maillot long et short par défaut. Aucune couche de rechange.</p>"#);
         }
         let busy = run.change_left_s > 0.0;
         for (i, l) in run.layers.iter().enumerate() {
@@ -586,9 +580,9 @@ pub fn vetements_column(v: &VParams, c: &ClothingPanel<'_>) -> String {
             long = esc(&couche_meta(v, couche)),
         ));
     }
-    if c.couches.is_empty() && c.run.is_none() {
+    if !c.couches.iter().any(|c| c.portee_au_depart) && c.run.is_none() {
         html.push_str(
-            r#"<p class="sac-ph">Aucune couche : ajoutez ce que vous portez et emportez.</p>"#,
+            r#"<p class="sac-ph">Tenue par défaut · maillot long et short, sans masse ajoutée.</p>"#,
         );
     }
     match c.form.as_ref().filter(|f| f.editing.is_none()) {
@@ -730,6 +724,11 @@ mod tests {
         let profile = super::super::profile::tests::draft()
             .validate(true)
             .unwrap();
+        assert_eq!(
+            worn_of(&p.vetements, &[]),
+            worn_of(&p.vetements, &[veste()])
+        );
+        assert_eq!(worn_of(&p.vetements, &[])[0].clo, 0.26);
         let couches = [veste(), maillot()];
         let cold = ScenarioId::BeauFroid.scenario().values;
         let bar = sac_bar(

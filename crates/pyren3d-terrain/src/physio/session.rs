@@ -45,12 +45,12 @@
 //! **US-31 « Vêtements ».** [`Realiste::thermal`] (`None` in the US-26 tests,
 //! always set in the app) carries the run's layers and the thermal balance
 //! ([`super::thermique`]). `mods_now` adds every layer's mass (worn or
-//! packed) to `carried_kg` and, in « Froid », `souffle_refill_scale = 0,70`
-//! (HR and cap unchanged); each step ticks the balance at the step's
+//! packed) to `carried_kg` and scales Souffle recovery down to 70%
+//! depending on cold strain. Each step ticks the balance at the step's
 //! metabolic power and speed, then hands its `g_V` to the sweat before the
 //! hydration tick (« Chaud » → more sweat → the US-29 drift). « Mettre /
 //! Retirer » ([`Realiste::toggle_layer`]) stands the runner 30 s, like
-//! « Remplir ». No layer: the US-29 step bit for bit.
+//! « Remplir ». An undeclared outfit gets an implicit base when loaded.
 //!
 //! **US-34 « Matériel ».** [`Realiste::gear`] (`None` in the earlier tests)
 //! carries the run's crampons, piolet and bâtons: every carried item joins
@@ -424,6 +424,8 @@ pub struct Frame {
     pub boost_active: bool,
 }
 
+pub use super::thermal_load::ThermalReading;
+
 /// The Réaliste: engine, physiological state, effort control, pause and
 /// the session since it started.
 #[derive(Clone, Debug)]
@@ -435,6 +437,7 @@ pub struct Realiste {
     /// Immutable snapshot for the simulation and its read-only athlete panel.
     pub profile: Option<super::profile::Profile>,
     pub fatigue: super::performance::Fatigue,
+    pub(super) thermal_loads: super::thermal_load::ThermalLoads,
     pub endurance: super::endurance::Endurance,
     pub last_load: super::performance::Load,
     pub hands_required: bool,
@@ -484,6 +487,7 @@ impl Realiste {
             profile: None,
             gear: None,
             fatigue: Default::default(),
+            thermal_loads: Default::default(),
             endurance: Default::default(),
             last_load: Default::default(),
             hands_required: false,
@@ -524,7 +528,7 @@ impl Realiste {
                 h.fluid_factor(&self.engine.params.hydratation),
             );
         }
-        // US-31: the Souffle recharges 30 % slower in « Froid ».
+        // Cold can slow Souffle recovery by up to 30%.
         if let Some(k) = self
             .thermal
             .as_ref()
@@ -533,11 +537,7 @@ impl Realiste {
             m.souffle_refill_scale = Some(k);
         }
         // Passe réalisme: « Chaud » adds to the direct heat effect on the HR.
-        if self
-            .thermal
-            .as_ref()
-            .is_some_and(|t| t.state() == super::thermique::ThermalState::Chaud)
-        {
+        if self.thermal.as_ref().is_some_and(|t| t.overheat() > 0.) {
             m.chaud = true;
             m.clothing_heat = self.thermal.as_ref().map(Thermal::overheat);
         }
@@ -726,7 +726,13 @@ impl Realiste {
         if self.paused {
             return Err(super::hydratation::ERR_PAUSED);
         }
-        if self.refilling() || self.gesturing() || self.at_refuge() {
+        if self.gesturing() {
+            return Err(super::materiel::ERR_BUSY);
+        }
+        if self.at_refuge() {
+            return Err(crate::ravitaillement::ERR_BUSY);
+        }
+        if self.refilling() {
             return Err(super::thermique::ERR_BUSY);
         }
         let v = &self.engine.params.vetements;
@@ -864,6 +870,12 @@ impl Realiste {
             if !mods.swimming {
                 self.sustain(&readout, travelling, input.dt);
             }
+        } else {
+            // Fixed HR zones expose the same reading without changing the
+            // control loop's energy costs.
+            let intensity = if at.moving { readout.vo2r } else { 0. };
+            let exposure = self.exposure(intensity, self.skills());
+            self.thermal_loads.advance(exposure, input.dt, 1.);
         }
         // US-34: the gesture in progress, the time in crampons.
         if let Some(g) = self.gear.as_mut() {
@@ -968,6 +980,7 @@ impl Realiste {
         self.sleep = Default::default();
         self.resilience = Default::default();
         self.fatigue = Default::default();
+        self.thermal_loads = Default::default();
         self.endurance = Default::default();
         self.last_load = Default::default();
         self.hands_required = false;
@@ -1835,14 +1848,134 @@ mod tests {
         })
     }
 
-    /// No layer (or no weather): the US-29 step bit for bit.
+    fn thermal_trial(
+        layers: &[Couche],
+        intensity: u8,
+        air: f64,
+        apparent: f64,
+        measured: bool,
+    ) -> [(f64, f64, f64); 3] {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        hydrated(&mut r);
+        let h = r.hydration.as_mut().unwrap();
+        h.sweat.measured = measured;
+        h.apparent_c = Some(apparent);
+        r.mods.apparent_c = Some(apparent);
+        r.mods.carried_kg = if layers.is_empty() { 0.32 } else { 0. };
+        dressed(&mut r, layers, weather(air, 0.));
+        r.control.set_intensity(intensity);
+        let mut distance = 0.;
+        let mut results = [(0., 0., 0.); 3];
+        let mut prev = 0;
+        for (i, end) in [900, 1800, 3600].into_iter().enumerate() {
+            for _ in prev..end {
+                let mut step = input(true, false, 1.);
+                step.moved_m = r.speed(r.effort(false).0, step.at);
+                distance += step.moved_m;
+                r.step(step);
+            }
+            results[i] = (
+                distance,
+                r.fatigue.thermal,
+                r.hydration.as_ref().unwrap().lost_l,
+            );
+            prev = end;
+        }
+        results
+    }
+
     #[test]
-    fn empty_clothing_is_bit_for_bit() {
+    fn thermal_load_is_continuous_across_heat_and_cold_boundaries() {
+        for layers in [
+            vec![maillot()],
+            vec![Couche {
+                clo: Some(1.4),
+                ..maillot()
+            }],
+        ] {
+            let below = thermal_trial(&layers, 60, 22., 20.99, false);
+            let above = thermal_trial(&layers, 60, 22., 21.01, false);
+            for (a, b) in below.into_iter().zip(above) {
+                assert!(
+                    (a.0 - b.0).abs() < 2. && (a.1 - b.1).abs() < 0.003,
+                    "{a:?} {b:?}"
+                );
+            }
+        }
+        let a = thermal_trial(&[maillot()], 35, 10., 7., false)[2];
+        let b = thermal_trial(&[maillot()], 35, 10.01, 7., false)[2];
+        assert!(
+            (a.0 - b.0).abs() < 1. && (a.1 - b.1).abs() < 0.001,
+            "{a:?} {b:?}"
+        );
+    }
+
+    #[test]
+    fn thermal_load_distinguishes_moderate_and_extreme_heat() {
+        let run = |t| thermal_trial(&[maillot()], 60, t, t, false)[2];
+        for (a, b) in [(run(15.), run(20.)), (run(37.), run(45.))] {
+            assert!(a.1 < b.1 && a.0 > b.0, "{a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn thermal_load_still_responds_to_heat_under_insulating_layers() {
+        let kit = [Couche {
+            clo: Some(1.4),
+            ..maillot()
+        }];
+        let a = thermal_trial(&kit, 60, 22., 21., false);
+        let b = thermal_trial(&kit, 60, 30., 31., false);
+        for (mild, hot) in a.into_iter().zip(b) {
+            assert!(hot.0 < mild.0 && hot.1 > mild.1, "{mild:?} {hot:?}");
+        }
+    }
+
+    #[test]
+    fn thermal_load_identifies_heat_even_at_one_displayed_thousandth() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        r.mods.apparent_c = Some(12.5);
+        let faint = r.exposure(0.6, r.skills());
+        r.thermal_loads.advance(faint, 3600., 1.);
+        let tiny = r.thermal_reading().unwrap().heat;
+        assert!(tiny > 0. && tiny < 0.0005);
+        r.mods.apparent_c = Some(12.9);
+        let warm = r.exposure(0.6, r.skills());
+        r.thermal_loads.advance(warm, 3600., 1.);
+        let reading = r.thermal_reading().unwrap();
+        assert_eq!((reading.heat * 1000.).round(), 1.);
+        assert_eq!(reading.cause, "ambient");
+        r.mods.apparent_c = Some(10.);
+        let neutral = r.exposure(0.6, r.skills());
+        r.thermal_loads.advance(neutral, 1., 1.);
+        assert_eq!(r.thermal_reading().unwrap().cause, "recovery");
+    }
+
+    #[test]
+    fn thermal_load_does_not_depend_on_an_unworn_jacket_at_equal_mass() {
+        let a = thermal_trial(&[], 60, -10., -15., false);
+        assert!(a[2].1 > 0.);
+        assert_eq!(a, thermal_trial(&[veste()], 60, -10., -15., false));
+    }
+
+    #[test]
+    fn thermal_load_preserves_sweat_response_at_identical_reference() {
+        for t in [-10., 30.] {
+            assert_eq!(
+                thermal_trial(&[maillot()], 60, t, t, true),
+                thermal_trial(&[maillot()], 60, t, t, false)
+            );
+        }
+    }
+
+    /// Without weather, no thermal effects, with or without clothes.
+    #[test]
+    fn missing_weather_is_bit_for_bit() {
         let mut a = Realiste::new(Engine::new(athlete()));
         let mut b = Realiste::new(Engine::new(athlete()));
         hydrated(&mut a);
         hydrated(&mut b);
-        dressed(&mut a, &[], weather(-15.0, 3.0));
+        dressed(&mut a, &[], None);
         let mut c = Realiste::new(Engine::new(athlete()));
         hydrated(&mut c);
         dressed(&mut c, &[maillot()], None);
@@ -2045,6 +2178,14 @@ mod tests {
         busy.hydration.as_mut().unwrap().refill_left_s = 10.0;
         dressed(&mut busy, &[veste()], weather(0.0, 0.0));
         assert_eq!(busy.toggle_layer(0), Err(super::super::thermique::ERR_BUSY));
+        busy.hydration.as_mut().unwrap().refill_left_s = 0.;
+        let mut gear = GearRun::new(Default::default());
+        gear.current = Some((super::super::materiel::Gesture::Chausser, 5.));
+        busy.gear = Some(gear);
+        assert_eq!(busy.toggle_layer(0), Err(super::super::materiel::ERR_BUSY));
+        assert_eq!(busy.thermal.as_ref().unwrap().changes, 0);
+        busy.gear.as_mut().unwrap().tick(5.);
+        assert!(busy.toggle_layer(0).is_ok());
         let mut bare = Realiste::new(Engine::new(athlete()));
         assert_eq!(
             bare.toggle_layer(0),

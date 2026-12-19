@@ -935,6 +935,54 @@ test("continuing follows the unchanged simulation and off races reject digestive
   assert.deepEqual(other, (await off.send("read", 1)).me.state);
 });
 
+for (const legacy of [false, true]) {
+  test(`${legacy ? "legacy" : "new"} race keeps its private thermal model for forecasts and replays`, async t => {
+    const start = Date.UTC(2026, 6, 8, 7);
+    let now = start - 60000, saved;
+    const journal = {
+      load: () => structuredClone(saved),
+      save(room, version) {
+        saved = { room: structuredClone(room), version: version + 1 };
+        return true;
+      },
+    };
+    let store = races(null, () => now, journal);
+    t.after(() => store.close());
+    const created = await store.request({
+      op: "create", start, route: "paderna", weather: "heat", mode: "strategie",
+      thermalModel: 1, legacyThermal: true,
+    }, "host");
+    assert.equal(saved.room.thermalModel, 2);
+    assert.doesNotMatch(JSON.stringify(created), /thermalModel|legacyThermal/);
+    if (legacy) delete saved.room.thermalModel;
+    const spoof = { thermalModel: legacy ? 2 : 1, legacyThermal: !legacy };
+    const request = (op, name = "Ana") => store.request({
+      op, id: created.id, name, plan: { ...plan, ...spoof }, ...spoof,
+    }, name);
+    const forecast = await request("forecast");
+    assert.doesNotMatch(JSON.stringify(forecast), /thermalModel|legacyThermal/);
+    for (const name of ["Ana", "Max"]) {
+      const joined = await request("join", name);
+      assert.doesNotMatch(JSON.stringify(joined), /thermalModel|legacyThermal/);
+    }
+    assert.equal(saved.room.thermalModel, legacy ? undefined : 2);
+    now = start + 3600000;
+    const first = (await request("read")).me.state;
+    assert.equal(!!first.vitals.current.thermal, !legacy);
+    store.close();
+    store = races(null, () => now, journal);
+    assert.deepEqual((await request("read")).me.state, first);
+    now = start + 43200000;
+    const finish = (await request("read")).me.state;
+    assert.equal(finish.time, forecast.seconds);
+    // Frozen results of the pre-upgrade worker on the same daylight run.
+    if (legacy) {
+      assert.equal(first.m, 3048);
+      assert.equal(forecast.seconds, 9572);
+    }
+  });
+}
+
 test("an observation-only race from before decisions retains its original replay", async (t) => {
   let now = 0, saved;
   const store = races(null, () => now, {

@@ -63,6 +63,37 @@ fn scenario(id: ScenarioId) -> SimWeather {
     )))
 }
 
+#[test]
+fn departure_weather_uses_the_scene_hour_and_route_coordinates() {
+    use crate::weather::series::LocalGeo;
+    use crate::weather::CellKey;
+
+    let wx = scenario(ScenarioId::Chaud);
+    let morning = wx.at_position(at(7), [0., 0., 2_138.]).unwrap();
+    assert!((morning.t_c - 16.768).abs() < 1e-6);
+    assert!((morning.wind_kmh() - 2.2).abs() < 1e-6);
+    let noon = wx.at_position(at(12), [0., 0., 2_138.]).unwrap();
+    assert!((noon.t_c - 24.868).abs() < 1e-6);
+
+    // Two cached cells at the same elevation. The route starts in the
+    // eastern cell, while the camera last requested the western one.
+    let mut ws = wx.series().unwrap().clone();
+    let mut east = ws.cells[0].clone();
+    east.cell = CellKey::of(42.65, 0.75);
+    for hour in &mut east.rows {
+        hour.t_c -= 10.;
+        hour.wind_kmh += 20.;
+    }
+    ws.cells.push(east);
+    ws.geo = Some(LocalGeo::around(0., 0., &|x, y| {
+        (0.65 + x * 1e-5, 42.65 + y * 1e-5)
+    }));
+    let weather = SimWeather::Series(Arc::new(ws));
+    let local = weather.at_position(at(7), [10_000., 0., 2_138.]).unwrap();
+    assert!((local.t_c - 6.768).abs() < 1e-6);
+    assert!((local.wind_kmh() - 22.2).abs() < 1e-6);
+}
+
 fn setup(weather: SimWeather, start_h: u32) -> Setup {
     Setup {
         start_unix_s: at(start_h),

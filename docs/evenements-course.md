@@ -344,15 +344,24 @@ Après `cargo build --locked --release --bin aneto`, exécuter
 `node scripts/validation/race-weather.mjs`. Le script compare les sept
 vestes sur l’Aneto et Paderna, au froid, au chaud et sous une averse avec
 rafales. La colonne `packed` donne le chrono en secondes avec la veste dans
-le sac. Les autres colonnes indiquent l’écart en secondes, arrêts compris.
+le sac. Les colonnes de stratégie indiquent l’écart en secondes, arrêts compris.
+Pour rejouer le modèle thermique des anciennes compétitions, ajouter
+`--legacy-thermal` au script. Les courses déjà créées gardent ce modèle.
+Une nouvelle compétition enregistre `thermalModel: 2`.
 
 - `manual` enfile la couche à la première seconde au sec ou à la seconde
   1 115 pour les coupe-vent sous la pluie.
 - `legacy` et `keep` enfilent l’imperméable à la première décision automatique
-  et le gardent, avec l’ancien réglage thermique puis le nouveau.
+  et le gardent. La colonne `legacy` désactive la consigne d’éclaircie et
+  le refroidissement de la veste sous la pluie. Ce choix est indépendant
+  de la version du modèle thermique.
 - `remove` le range à l’échéance de l’éclaircie et le reprend à l’averse suivante.
 - `gusts` attend la fin du délai de réponse aux rafales pour enfiler la veste
   et la range à l’éclaircie. Sur Paderna, l’arrivée précède celle-ci.
+- `delay` mesure l’attente supplémentaire pour une action manuelle
+  (`manual` ou `gusts`) quand le coureur est déjà occupé. Sur l’Aneto,
+  les crampons décalent l’enfilage de la Kiprun pluie de 111 s avant et
+  de 112 s après la modification. L’échéance reste à 6 008 s.
 
 Les 102 simulations utilisent la graine 2, le mode Réaliste et une cible de
 62 % en montée et 68 % en descente. Elles comparent des stratégies de jeu
@@ -362,10 +371,19 @@ une perte de temps pour un autre parcours ou un autre coureur.
 Pour la Kiprun Run 900 pluie homme sous l’averse orageuse, on obtient les
 écarts suivants par rapport à la même veste laissée dans le sac.
 
-| Parcours | Anciennes règles | Garder | Retirer à l’éclaircie | Attendre les rafales puis retirer à l’éclaircie |
+| Parcours et modèle | Sans éclaircie | Garder | Retirer à l’éclaircie | Attendre les rafales puis retirer à l’éclaircie |
 | --- | ---: | ---: | ---: | ---: |
-| Aneto | +16 min 01 s | +10 min 37 s | +9 min 26 s | +24 s |
-| Paderna | +10 min 08 s | +5 min 48 s | +5 min 48 s | −8 s |
+| Aneto avant | +1 041 s | +640 s | +589 s | +28 s |
+| Aneto après | +1 034 s | +624 s | +576 s | +16 s |
+| Paderna avant | +616 s | +443 s | +443 s | +13 s |
+| Paderna après | +615 s | +445 s | +445 s | +13 s |
+
+Les références avec la veste dans le sac passent de 15 258 à 15 229 s
+sur l’Aneto et de 9 421 à 9 426 s sur Paderna. Par temps sec, le coupe-vent
+Houdini porté dès la première seconde fait gagner 97 s dans le froid sur
+l’Aneto (96 s avant), mais coûte 57 s sur Paderna (80 s avant). Dans la
+chaleur, il coûte respectivement 650 et 334 s (605 et 317 s avant).
+Le profil et la durée du parcours changent donc le résultat.
 
 ## Réagir aux troubles digestifs
 

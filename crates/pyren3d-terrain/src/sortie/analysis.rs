@@ -24,6 +24,14 @@ struct Split {
     at: u32,
 }
 
+/// Private peaks in thousandths. Never include them in the shared splits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ThermalSector {
+    m: u32,
+    heat: u16,
+    cold: u16,
+}
+
 /// Only aggregate finish measurements travel with the plan. No samples, seed or profile.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +106,8 @@ pub struct Trace {
     endurance: Vec<[u8; 3]>,
     sector_ends: Vec<u32>,
     splits: Vec<Split>,
+    current_peak: Option<ThermalSector>,
+    pub(super) thermal_sectors: Vec<ThermalSector>,
     stationary_s: u32,
     moving: u32,
     requested: u32,
@@ -108,6 +118,8 @@ impl Trace {
     pub fn set_sector_ends(&mut self, ends: Vec<u32>) {
         self.sector_ends = ends;
         self.splits.clear();
+        self.thermal_sectors.clear();
+        self.current_peak = None;
     }
 
     pub(super) fn solo_sectors(&mut self, distance: f64) {
@@ -135,6 +147,9 @@ impl Trace {
                 break;
             }
             self.splits.push(Split { m, at });
+            if let Some(peak) = self.current_peak.take() {
+                self.thermal_sectors.push(peak);
+            }
         }
     }
 
@@ -156,6 +171,17 @@ impl Trace {
     }
 
     pub(super) fn record(&mut self, rt: &Realiste, hr: f64, moving: bool, metres: f64) {
+        if let (Some(&m), Some(t)) = (
+            self.sector_ends.get(self.splits.len()),
+            rt.thermal_reading(),
+        ) {
+            let peak = self.current_peak.get_or_insert(ThermalSector {
+                m,
+                ..Default::default()
+            });
+            peak.heat = peak.heat.max((t.heat * 1000.).round() as u16);
+            peak.cold = peak.cold.max((t.cold * 1000.).round() as u16);
+        }
         // The journal only counts immobility. A slow climb below the
         // physiological movement threshold still covers ground.
         if metres <= 0. {
@@ -192,6 +218,8 @@ impl Trace {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Analysis {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub thermal_sectors: Vec<ThermalSector>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comparison: Option<PlanComparison>,
     pub initial: Option<u8>,
@@ -266,6 +294,7 @@ pub(super) fn summarize(s: &Sortie, max: usize) -> Analysis {
     let n = f64::from(t.moving);
     let completed = s.arrived && !s.partial && s.partial_reason().is_none();
     Analysis {
+        thermal_sectors: t.thermal_sectors.clone(),
         comparison: t
             .planned
             .as_ref()

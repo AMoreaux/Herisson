@@ -278,6 +278,10 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
       & .tv-gauge-list { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:auto; gap:7px 12px; }
       & .tv-gauge { display:block; min-height:0; }
       & .tv-gauge > svg, & .tv-legend { display:none; }
+      &[data-panel=high] .tv-thermal + .tv-legend {
+        display:flex; justify-content:center;
+        & span:first-child, & span:last-child { display:none; }
+      }
       &[data-panel=mid] :is(.tv-distance,.tv-heart) { display:none; }
       @media (max-height:700px) {
         & .tv-gauge-list { row-gap:4px; }
@@ -366,6 +370,8 @@ body[data-mobile] :is(#solo-live,#home) dialog.gauge-detail {
   & h2 { font-size:19px; margin:0; }
   & button { width:44px; height:44px; padding:0; border-radius:12px; color:white; background:#243c53; font-size:22px; justify-content:center; }
   & strong { display:block; margin:8px 0; color:#ff955c; font-size:28px; }
+  &[data-thermal-side=cold] strong { color:#70ceff; }
+  &[data-thermal-side=neutral] strong { color:#70dfb5; }
   & [data-facts] { white-space:pre-line; color:#c0e0ff; font-size:15px; line-height:1.55; }
   & p { margin:12px 0 0; line-height:1.45; color:#cfdae5; font-size:15px; }
 }

@@ -3,6 +3,7 @@ import { decisionReport } from "./race-journal.js";
 import { digestiveRecap, injuryRecap } from "./race-decisions.js";
 import { weatherRecap } from "./race-weather.js";
 import { lampRecap } from "./race-light.js";
+import { thermalRows } from "./race-vitals.js";
 
 export function stageControls(mobile, duration) {
   return ` <div class="tv-cameras" ${mobile ? "hidden" : ""}>${liveCameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
@@ -10,8 +11,26 @@ export function stageControls(mobile, duration) {
  ${duration ? `<div class="tv-replay"><button data-replay>Rejouer</button><input type="range" min="0" max="${duration}" value="0" data-scrub aria-label="Rejeu de la course"><time data-replay-time>00:00:00</time><select aria-label="Vitesse de rejeu" data-multiplier><option value="10">×10</option><option value="60" selected>×60</option><option value="180">×180</option></select></div>` : ""}`;
 }
 
+function thermalRecap(history, sectors) {
+  const rows = thermalRows(history);
+  if (!rows.length) return "";
+  const percent = n => (n / 10).toLocaleString("fr-FR") + " %";
+  const valid = n => Number.isInteger(n) && n >= 0 && n <= 1000;
+  const peaks = Array.isArray(sectors) ? sectors.filter(s =>
+    Number.isInteger(s?.m) && s.m > 0 && valid(s.cold) && valid(s.heat)) : [];
+  const detail = peaks.length ? `<details class="plan-sectors"><summary>Pics par secteur</summary>
+    <table aria-label="Pics de fatigue thermique"><thead><tr><th>Fin du secteur</th><th>Froid</th><th>Chaleur</th></tr></thead>
+    <tbody>${peaks.map(s => `<tr><th scope="row">${(s.m / 1000).toLocaleString("fr-FR")} km</th>
+      <td>${percent(s.cold)}</td><td>${percent(s.heat)}</td></tr>`).join("")}</tbody></table></details>` : "";
+  return `<section class="tv-impact" aria-label="Bilan thermique">
+    <h3>Thermique</h3>
+    <dl>${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
+    <small>Durée d’exposition et pic de fatigue pour chaque source.</small>${detail}
+  </section>`;
+}
+
 export function personalImpact(state) {
-  return (
+  return thermalRecap(state?.vitals?.thermalHistory, state?.vitals?.thermalSectors) + (
     decisionReport(state) ||
     [injuryRecap, digestiveRecap, lampRecap, weatherRecap].map((recap) => recap(state?.raceEvents)).join("")
   );
@@ -67,7 +86,7 @@ export function soloSummary(report, clock) {
   const fuel = [report.drunk != null && num(report.drunk) + " ml bus", num(report.eaten) + " g de glucides"];
   return `<dl class="result-stats">${stats}</dl><h3>Ta stratégie</h3>
     <p>${report.initial == null ? "" : "Départ à " + num(report.initial) + " %<br>"}${effort}</p>
-    <p>${fuel.filter(Boolean).join(" · ")}</p>`;
+    <p>${fuel.filter(Boolean).join(" · ")}</p>${thermalRecap(report.thermalHistory, report.thermalSectors)}`;
 }
 
 // A run can start before the forecast returns. Keep measured splits and

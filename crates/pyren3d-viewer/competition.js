@@ -344,12 +344,19 @@ const incidentHints = {
   realiste: "Le risque varie selon le terrain et l’effort.",
   aventure: "Chutes, ampoules et crampes plus fréquentes.",
 };
-const weatherHints = {
-  cold: "À −2 °C au départ, ton coureur se refroidit vite.",
-  storm: "La pluie et le vent accentuent le froid.",
-  variable: "La pluie arrive entre la 17ᵉ et la 47ᵉ minute.",
-  heat: "À 25 °C, ton coureur perd plus d’eau.",
-};
+
+export function raceDeparture(weather, route) {
+  const sky = conditions[weather];
+  const altitude = route.points[0][2];
+  const delta = 6.5 * (altitude - sky.elevation) / 1000;
+  const range = (values) => values.map(n => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })).join(" à ");
+  return `Départ à ${Math.round(altitude).toLocaleString("fr-FR")} m · ${range(sky.temp.map(t => t - delta))} °C · Vent ${range(sky.wind)} km/h. ${sky.detail}`;
+}
+
+function raceSky(race, route) {
+  const key = race.weather ?? (race.evolving ? "storm" : "cold");
+  return conditions[key].name + " · " + raceDeparture(key, route);
+}
 
 function choices(name, selected, items) {
   return `<div class="an-choices">${items.map(([value, label]) =>
@@ -488,10 +495,9 @@ function mountSteps(form, race, route) {
     bar.children[0].textContent = "2 · Mon sac";
     bar.children[1].textContent = "3 · Stratégie";
     bar.insertAdjacentHTML("afterbegin", '<button type="button" role="tab" id="an-route-tab" aria-controls="an-route">1 · Parcours</button>');
-    const sky = conditions[race.weather ?? (race.evolving ? "storm" : "cold")];
     bar.insertAdjacentHTML("afterend", `<div id="an-route" role="tabpanel" aria-labelledby="an-route-tab">
       <h3>${escape(route.name)}</h3><p>${courseStats(route)}</p>
-      <p>${escape(sky.name)} · ${escape(sky.detail)}</p>
+      <p>${escape(raceSky(race, route))}</p>
       <button type="button" class="hm-primary" data-advance>Mon sac ${icon("arrow-right")}</button></div>`);
     form.querySelector("[data-bag]").insertAdjacentHTML("beforeend",
       `<button type="button" class="hm-primary" data-advance>Stratégie ${icon("arrow-right")}</button>`);
@@ -661,7 +667,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
   function showSettings(elements) {
     const weather = weatherSelection(elements);
     setHint(q("#incident-hint"), incidentHints[elements.eventMode.value]);
-    setHint(q("#weather-hint"), weatherHints[weather]);
+    setHint(q("#weather-hint"), raceDeparture(weather, route));
     setHint(q("#mode-hint"), elements.mode.value === "realiste"
       ? "Tes sorties vérifiées fixent tes aptitudes."
       : "Mêmes aptitudes pour tous.");
@@ -944,9 +950,8 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         const selected = await loadRaceRoute(data.route ?? "aneto", routes, { existing: true });
         if (stopped || pending !== task) return;
         showCourse(selected);
-        const sky = conditions[data.weather ?? (data.evolving ? "storm" : "cold")];
         q("[data-sky]").hidden = false;
-        q("[data-sky]").textContent = sky.name + " · " + sky.detail;
+        q("[data-sky]").textContent = raceSky(data, selected);
       }
       accept(data, op === "prepare");
       if (["join", "prepare"].includes(op)) root.parentElement.scrollTop = 0;

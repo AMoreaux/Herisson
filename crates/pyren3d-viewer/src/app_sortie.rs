@@ -1201,6 +1201,7 @@ impl App {
         let physio = self.trail.physio.as_mut().expect("manual run");
         let moved = std::mem::take(&mut physio.pending_m);
         let boost = std::mem::take(&mut physio.boost);
+        physio.readings.record(&physio.run);
         let out = physio.run.step(Motion::Manual(ManualInput {
             pos,
             moved_m: moved,
@@ -2121,6 +2122,7 @@ impl App {
                         boost: false,
                     })
                 };
+                physio.readings.record(&physio.run);
                 let out = physio.run.step(motion);
                 if let Some(f) = out.frame {
                     physio.frame = Some(f);

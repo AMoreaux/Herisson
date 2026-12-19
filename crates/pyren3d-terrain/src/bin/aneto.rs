@@ -316,6 +316,8 @@ struct Ability {
 #[derive(Deserialize, PartialEq, Clone)]
 struct Entry {
     id: String,
+    #[serde(rename = "legacyThermal", default)]
+    legacy_thermal: bool,
     route: Option<String>,
     limit_s: Option<u32>,
     weather: Option<String>,
@@ -515,6 +517,7 @@ impl Runner {
         }
         run.manual_layers = true;
         if let Some(t) = &mut run.rt.thermal {
+            t.legacy_thermal = entry.legacy_thermal;
             t.shell_cooling = plan.weather_policy.is_some_and(|p| p.clearing.is_some());
         }
         run.scripted_pace = true;

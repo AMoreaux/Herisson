@@ -31,6 +31,8 @@ impl App {
         let mut result = json!({
             "name":b.name,"seconds":b.totals.total_s,"distance":b.totals.distance_m,
             "ascent":b.totals.ascent_m,"moving":b.totals.moving_s,"averageHr":b.totals.hr_avg,
+            "thermalHistory":b.physio.and_then(|p| p.thermal_history),
+            "thermalSectors":analysis.thermal_sectors,
             "drunk":b.water.map(|w| (w.drunk_l * 1000.).round()),"eaten":b.nutrition.eaten_g.round(),
             "start":b.start_unix_s * 1000., "weather":b.weather,
             "completed":analysis.completed && !b.interrupted && !b.partial && b.shortened_m.is_none(),
@@ -204,7 +206,8 @@ impl App {
                     .fold(0., |total, f| total + f.glucides_g * f64::from(f.left));
                 let q = run.samples.last().or(run.origin.as_ref());
                 let ready = run.phase == Phase::Ready;
-                let alt = self.trail.feet[1];
+                let [east, alt, north] = self.trail.feet;
+                let pos = q.map_or([east, north, alt], |p| [p.x, p.y, p.h]);
                 // Preview the hourly conditions at the simulated start time.
                 let scene = if ready {
                     self.scene_unix_ms() / 1000.
@@ -212,11 +215,11 @@ impl App {
                     run.scene_unix_s()
                 };
                 let conditions = if ready {
-                    self.sim_weather(None, scene).at(scene, alt)
+                    self.sim_weather(None, scene).at_position(scene, pos)
                 } else {
                     run.meteo
                         .conditions
-                        .or_else(|| run.setup.weather.at(scene, alt))
+                        .or_else(|| run.setup.weather.at_position(scene, pos))
                 }
                 .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
                 let route = run.route.as_ref();
@@ -232,7 +235,7 @@ impl App {
                     "quick":(free && !ready && !run.arrived).then(|| quick_items(run)),
                     "asking":run.setup.gestion==Gestion::Ask,"speed":run.mult_index,
                     "name":route.and_then(|r| r.name.as_deref()),"length":route.map(|r|r.total_m()),
-                    "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":q.map_or(alt,|p|p.h),
+                    "cursor":run.cursor_d,"distance":q.map_or(0.,|p|p.d),"alt":pos[2],
                     "slope":q.map_or(0.,|p|p.slope),"velocity":if self.trail.free.swimming {self.trail.speed} else {q.map_or(0.,|p|p.speed_mps)},
                     "hr":hr,"actual":actual,"weather":conditions,
                     "energy":q.map_or(1.,|p|p.glycogen_frac),"breath":run.rt.state.souffle,
@@ -419,7 +422,7 @@ pub(super) fn forecast_weather(s: &Sortie, start: u32) -> Vec<Value> {
             continue;
         };
         let unix = s.setup.start_unix_s + t as f64;
-        if let Some(c) = s.setup.weather.at(unix, q.h) {
+        if let Some(c) = s.setup.weather.at_position(unix, [q.x, q.y, q.h]) {
             let mut weather = json!({"temp":c.t_c,"label":c.label(),"wind":c.wind_kmh()});
             if s.solo.is_none() {
                 weather["at"] = json!(unix);
@@ -529,7 +532,6 @@ fn gear_items(run: &Sortie) -> Vec<Value> {
 /// A live snapshot, not the pre-race pack. Keep the indexes of consumed
 /// portions and empty flasks so a click always targets the same item.
 fn pack(run: &Sortie) -> Value {
-    use pyren3d_terrain::physio::thermique::{balance, WornLayer};
     let rt = &run.rt;
     let params = rt.engine.params;
     let mut layers = Vec::new();
@@ -539,23 +541,15 @@ fn pack(run: &Sortie) -> Value {
             comfort = Some(t.state().key());
         }
         for (index, l) in t.layers.iter().enumerate() {
-            // Compare at the same pace, power, wind and precipitation.
-            // Predict the balance, not an instantaneous change of body state.
-            let after = t.weather.zip(t.last).map(|(wx, b)| {
-                let worn: Vec<_> = t
-                    .layers
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, a)| a.worn != (*i == index))
-                    .map(|(_, a)| WornLayer {
-                        windproof: a.windproof,
-                        clo: a.clo,
-                        impermeable: a.impermeable,
-                    })
-                    .collect();
-                let speed = run.last_readout.map_or(0., |r| r.speed_mps);
-                let next = balance(&params.vetements, &worn, &wx, b.m_w_m2, speed);
-                json!({"state":next.raw.key(),"wet":next.wetted,"clo":next.effective_clo})
+            let after = run.last_readout.and_then(|r| {
+                let next = t.preview_layer(
+                    &params.vetements,
+                    index,
+                    r.power_w,
+                    r.speed_mps,
+                    rt.mods.wind_alignment,
+                )?;
+                Some(json!({"state":next.raw.key(),"wet":next.wetted,"clo":next.effective_clo}))
             });
             layers.push(json!({"index":index,"name":l.nom,"worn":l.worn,"after":after,"shell":l.impermeable,"g":l.masse_g}));
         }

@@ -12,6 +12,33 @@ const { injuryRules } = await store.request({
 }, "host").finally(() => store.close());
 assert.ok(injuryRules);
 
+const legacyThermal = process.argv.includes("--legacy-thermal");
+
+function replay(requests, rows) {
+  const input = requests.map((r, i) => JSON.stringify(i ? r : { ...r, profile: rows })).join("\n") + "\n";
+  const output = execFileSync("target/release/aneto", [], { input, encoding: "utf8", maxBuffer: 8e6 });
+  const results = output.trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(results.length, requests.length);
+  return results;
+}
+
+// A manual command cannot interrupt crampons, a refill or another change.
+// Use one-second snapshots of the same replay and report the actual delay.
+// Never retry a rejected command or silently move the weather deadline.
+function schedule(request, rows) {
+  const [command] = request.commands;
+  if (!command) return 0;
+  const snapshot = delay => ({ ...request, commands: [], elapsed: command.at + delay });
+  const [start] = replay([snapshot(0)], rows);
+  assert.equal(start.error, null);
+  if (!start.standing) return 0;
+  const frames = replay(Array.from({ length: 180 }, (_, i) => snapshot(i + 1)), rows);
+  const delay = frames.findIndex(s => !s.standing) + 1;
+  assert.ok(delay && frames[delay - 1].status === "running", "No free instant within three minutes");
+  command.at += delay;
+  return delay;
+}
+
 function compare(route, item, weather) {
   const { course, rows } = raceProfile(route);
   const kit = [{ id: "maurten-gel-100", qty: 6 }, { id: "salomon-soft-flask-500-42", qty: 2 },
@@ -23,7 +50,7 @@ function compare(route, item, weather) {
   const shell = rainShell(pack, true);
   // Dry weather has no rain prompt. Windbreakers remain manual in all weathers.
   const cases = wet && shell ? ["packed", "legacy", "keep", "remove", "gusts"] : ["packed", "manual"];
-  const requests = cases.map((name, i) => {
+  const requests = cases.map(name => {
     // The fixed storm reaches the gust threshold at 5888 s. The last
     // strategy waits until that response deadline to put the shell on.
     const gusts = name === "gusts";
@@ -31,17 +58,15 @@ function compare(route, item, weather) {
     if (name !== "legacy") policy.clearing = name === "remove" || gusts ? "remove" : "continue";
     const plan = { ...pack, refill: true, climb: 62, descent: 68, injuryPolicy: "slow", digestPolicy: "slow",
       weatherPolicy: wet ? policy : undefined };
-    const entry = { id: name, route, weather, evolving: wet, aid: course.aid, summit: course.summit, dark: [], plan,
+    const entry = { id: name, route, weather, legacyThermal, evolving: wet, aid: course.aid, summit: course.summit, dark: [], plan,
       eventConfig: { mode: "realiste", bib: 1, seed: 2, injuryRules } };
     const at = gusts ? 6008 : wet ? 1115 : 1;
     const commands = name === "manual" || gusts ? [{ at, action: "jacket", value: 0 }] : [];
-    return { entry, commands, elapsed: 43200, profile: i === 0 ? rows : undefined };
+    return { entry, commands, elapsed: 43200 };
   });
-  const input = requests.map(r => JSON.stringify(r)).join("\n") + "\n";
-  const output = execFileSync("target/release/aneto", [], { input, encoding: "utf8", maxBuffer: 8e6 });
-  const results = output.trim().split("\n").map(line => JSON.parse(line));
-  assert.equal(results.length, cases.length);
-  const summary = { route, weather, item: item.id };
+  const delay = requests.reduce((total, request) => total + schedule(request, rows), 0);
+  const results = replay(requests, rows);
+  const summary = { route, weather, item: item.id, delay };
   results.forEach((s, i) => {
     const name = cases[i];
     assert.equal(s.error, null);
