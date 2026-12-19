@@ -12,6 +12,10 @@ mod illustration;
 #[cfg(any(target_arch = "wasm32", test))]
 mod outfit;
 mod project;
+#[cfg(any(target_arch = "wasm32", test))]
+mod race_camera;
+#[cfg(any(target_arch = "wasm32", test))]
+mod race_gate;
 mod shadow_fit;
 #[cfg(any(target_arch = "wasm32", test))]
 mod terrain_pack;
@@ -44,6 +48,8 @@ mod overlay;
 mod precip_gpu;
 #[cfg(target_arch = "wasm32")]
 mod profil;
+#[cfg(target_arch = "wasm32")]
+mod race_gate_gpu;
 #[cfg(target_arch = "wasm32")]
 mod refuges;
 #[cfg(target_arch = "wasm32")]

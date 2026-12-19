@@ -220,8 +220,10 @@ impl App {
         w.resolved = w.meteo.resolve(now, cell);
         // US-35: the run's interpolated weather at the runner.
         let run_c = self
-            .trail_run()
-            .filter(|r| r.started() && r.setup.weather.series().is_some())
+            .sortie
+            .finishing_run()
+            .or_else(|| self.trail_run().filter(|r| r.started()))
+            .filter(|r| r.setup.weather.series().is_some())
             .and_then(|r| r.meteo.conditions);
         let w = &mut self.weather;
         w.from_run = run_c.is_some();

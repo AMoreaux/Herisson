@@ -20,6 +20,8 @@ import { currentClient } from "./auth.js";
 import { raceStream, newer, refreshDelay } from "./race-stream.js";
 import { updateDeadline } from "./race-decisions.js";
 import { createLive } from "./race-live.js";
+import { broadcast } from "./broadcast.js";
+import { raceShot } from "./race-shot.js";
 import { alertsMarkup, wireAlerts } from "./race-alerts.js";
 import { accountId, accountToken } from "./access.js";
 import { raceBib } from "./bib-account.js";
@@ -741,7 +743,12 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     return issue ? null : identity;
   }
 
-  let startMinute;
+  // One camera from the start pen through the results. Replacing the live
+  // controls must not lose the bib or cut off the last runner's arrival.
+  let scene, live, liveSignal, startMinute;
+  function camera() {
+    return scene ??= broadcast({ root, route, d, board, mobile, loadViewer, notify, clock: timer, shot: raceShot() });
+  }
   function updateTime() {
     if (!r && startMinute !== Math.floor(Date.now() / 60000)) {
       const form = q("form[data-op=create]");
@@ -757,18 +764,26 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       if (elapsed) elapsed.textContent = timer(raceSeconds(r, r.now + Math.min(10000, age)));
     }
     const label = q("[data-timer]");
-    if (label && r)
-      label.textContent = timer(
-        Math.max(0, Math.ceil((r.start - r.now - performance.now() + lastSync) / 1000)),
-      );
+    if (label && r) {
+      const left = r.start - r.now - performance.now() + lastSync;
+      label.textContent = timer(Math.max(0, Math.ceil(left / 1000)));
+      // Prepare behind the lobby first. The overlay waits until five
+      // seconds remain and at least two people have registered.
+      if (r.phase === "waiting" && r.me && loadViewer && left <= 15000 && left > 0)
+        camera().update(r, lastSync);
+    }
   }
-  let live, liveSignal;
   function paint(force = false) {
+    // Switching out of the athlete-only Wasm session reloads this URL.
+    // Do it before opening the plan editor, never during the countdown.
+    if (r?.phase === "waiting" && r.me && loadViewer && document.body.hasAttribute("data-athlete-only")) {
+      void loadViewer();
+      return;
+    }
     if (r && ["live", "finished"].includes(r.phase)) {
       const liveKey = r.phase + "/" + !!r.me;
       if (view !== liveKey) {
         liveSignal?.abort();
-        live?.destroy();
         liveSignal = new AbortController();
         board.section(null);
         live = createLive(
@@ -781,8 +796,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
             phone,
             loadViewer,
             route,
-            d,
-            board,
+            scene: camera(),
             signal: liveSignal.signal,
           },
           r,
@@ -790,8 +804,13 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
         view = liveKey;
       }
       live.update(r);
+      scene.update(r, lastSync);
       updateTime();
       return;
+    }
+    if (scene && r?.phase === "cancelled") {
+      scene.destroy();
+      scene = undefined;
     }
     const key = r ? [r.phase, !!r.me, !r.me && r.rows.length === 10].join("/") : "create";
     if (force || view !== key) {
@@ -1133,7 +1152,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
     stopped = true;
     stream.close();
     liveSignal?.abort();
-    live?.destroy();
+    scene?.destroy();
     clearTimeout(timerHandle);
     clearInterval(clock);
     abort.abort();

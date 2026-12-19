@@ -1136,6 +1136,7 @@ impl App {
             }
         }
         self.descend_to_runner(dt);
+        self.solo_finish_camera();
         if self.mode == CameraMode::Ground {
             self.update_ground_hud();
         }

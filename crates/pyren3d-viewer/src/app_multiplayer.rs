@@ -405,7 +405,13 @@ impl App {
             .iter()
             .map(|p| p.id.clone())
             .collect();
-        self.mp.bodies.retain(|id, _| ids.contains(id));
+        // The background heartbeat also runs during a broadcast. Its roster
+        // does not contain race bibs. Dropping those resets their pose and
+        // starts the 300 ms mesh fade again every second.
+        let broadcasting = self.race.is_some();
+        self.mp
+            .bodies
+            .retain(|id, _| (broadcasting && id.starts_with("race-")) || ids.contains(id));
     }
 
     fn mp_event(&mut self, json: &str, now: f64) {

@@ -16,6 +16,7 @@ use crate::illustration::GroundPath;
 use crate::ortho_gpu::{self, OrthoFrame, OrthoGpu};
 use crate::others_gpu::{Impostor, ImpostorGpu};
 use crate::precip_gpu::PrecipGpu;
+use crate::race_gate_gpu::GateGpu;
 use crate::runner_gpu::{RunnerGpu, RunnerUniform, RunnerVertex};
 use crate::shadow::{self, ShadowMap, ShadowQuality};
 use crate::trails_gpu::TrailsGpu;
@@ -148,6 +149,7 @@ pub struct Gpu {
     pub runner: RunnerGpu,
     pub buildings: crate::buildings::gpu::Buildings,
     pub fauna: crate::fauna_gpu::FaunaGpu,
+    race_gate: Option<GateGpu>,
     /// Other players far away: impostors (US-24).
     pub others: ImpostorGpu,
     /// Rain or snow around the camera (US-30).
@@ -558,6 +560,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         runner,
         buildings,
         fauna,
+        race_gate: None,
         others,
         precip,
         flow,
@@ -925,6 +928,20 @@ impl Gpu {
         self.fauna.set(&self.queue, parts);
     }
 
+    pub fn set_race_gate(&mut self, gate: Option<crate::race_gate::Gate>) {
+        if self.race_gate.is_none() && gate.is_some() {
+            self.race_gate = Some(GateGpu::new(
+                &self.device,
+                &self.bind_layout,
+                self.view_format,
+                terrain_source(),
+            ));
+        }
+        if let Some(renderer) = &mut self.race_gate {
+            renderer.set(&self.device, &self.queue, gate);
+        }
+    }
+
     /// Uploads the runner's LOD0 and LOD1 (US-22).
     pub fn upload_runner(
         &mut self,
@@ -1140,6 +1157,9 @@ impl Gpu {
             self.buildings.draw(&mut pass);
             self.vegetation.draw(&mut pass);
             self.fauna.draw(&mut pass);
+            if let Some(gate) = &self.race_gate {
+                gate.draw(&mut pass);
+            }
             self.runner.draw(&mut pass);
             self.others.draw(&mut pass);
             if !illustrated {

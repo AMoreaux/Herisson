@@ -162,3 +162,180 @@ test("Auto times shots in viewing seconds during fast live races and replays", (
   while (now < start + 98000) assert.equal(tick(), 78 * 180);
   assert.deepEqual(shots, [{ ms: start, drone: false }, { ms: start + 75000, drone: true }]);
 });
+
+// Exercise the actual frame loop, including the wire format consumed by Rust.
+// The clock here is wall time. Race snapshots can advance at ×60.
+function broadcastSession(t, { narrow = false, reduced = false, phone = false } = {}) {
+  let now = 1000, tick, skip;
+  const canvas = {
+    dataset: {},
+    hasAttribute(key) { return key.slice(5) in this.dataset; },
+    removeAttribute(key) { delete this.dataset[key.slice(5)]; },
+  };
+  t.after(() => scene.destroy());
+  const globals = {
+    performance: { now: () => now },
+    document: { getElementById: () => canvas, body: { classList: { toggle() {}, remove() {} } } },
+    matchMedia: (query) => ({ matches: query.includes("reduced-motion") ? reduced : narrow,
+      addEventListener() {}, removeEventListener() {} }),
+    requestAnimationFrame(fn) { tick = fn; return 1; },
+    cancelAnimationFrame() {},
+  };
+  for (const [k,v] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, k);
+    t.after(() => prior ? Object.defineProperty(globalThis, k, prior) : delete globalThis[k]);
+    globalThis[k] = v;
+  }
+  const overlays = [];
+  const scene = broadcast({
+    mobile: phone,
+    loadViewer: phone ? undefined : async () => { canvas.dataset.filming = ""; },
+    root: { querySelectorAll: () => [], querySelector: () => ({}) },
+    route: { m: 1000, up: 70, points: [[10, 5, 50], [510, 5, 120]] },
+    d: [0,500], board: { events() {} }, clock: String,
+    shot: {
+      start(n) { overlays.push(n); },
+      finish(data, onSkip) { overlays.push(data); skip = onSkip; },
+      clear() { overlays.push("clear"); },
+    },
+  });
+  return {
+    scene, overlays,
+    skip: () => skip(),
+    frame(ms) {
+      now = ms;
+      tick(now);
+      return canvas.dataset.aneto && JSON.parse(canvas.dataset.aneto);
+    },
+    update(phase, status, m, time = 0) {
+      scene.update({
+        phase, start: 20000, now: 10000, serverNow: 12000, timeScale: 60,
+        me: { plan: { flasks: 1 } },
+        rows: [
+          { bib: 1, m, status, time, rank: 1 },
+          { bib: 2, m, status, time, rank: 2, me: true },
+        ],
+      });
+    },
+  };
+}
+
+test("the registered bib stays centred under the gate over the last five real seconds", t => {
+  const { update, frame, overlays } = broadcastSession(t, { narrow: true });
+  update("waiting", "waiting", 0);
+  assert.equal(!!frame(3999)?.startShot, false);
+  assert.deepEqual(overlays, []);
+  const start = frame(4000);
+  assert.equal(start?.startShot, true);
+  assert.deepEqual(start.gate, { x: 10, z: 5, heading: 90, finish: false });
+  assert.equal(start.riders[0].bib, 2);
+  assert.equal(start.riders[0].z, 5);
+  assert.notEqual(start.riders[1].z, 5);
+  assert.equal(start.elapsed, 0);
+  frame(4500);
+  frame(8000);
+  frame(9000);
+  assert.deepEqual(overlays, [5, 1, 0]);
+  update("live", "running", 400);
+  const live = frame(9100);
+  assert.equal(live.startShot, false);
+  assert.equal(live.riders[0].x, 210);
+  assert.equal(overlays.at(-1), "clear");
+});
+
+test("a missing start response releases the lobby without simulating the race locally", t => {
+  const { update, frame, overlays } = broadcastSession(t);
+  update("waiting", "waiting", 0);
+  assert.equal(frame(4000).startShot, true);
+  assert.equal(frame(9000).elapsed, 0);
+  assert.equal(frame(10000), undefined);
+  assert.deepEqual(overlays, [5, 0, "clear"]);
+});
+
+test("even the final finisher gets four seconds before the collective podium", t => {
+  const { update, frame, overlays } = broadcastSession(t);
+  update("live", "running", 900);
+  frame(1300);
+  update("finished", "finished", 1000, 343);
+  assert.deepEqual(overlays, [{ time: 343, meters: 1000, ascent: 70 }]);
+  const finish = frame(1300);
+  assert.deepEqual(finish.gate, { x: 510, z: 5, heading: 90, finish: true });
+  assert.equal(finish.finishShot, 0);
+  assert.equal(finish.ceremony, false);
+  assert.equal(finish.riders[0].bib, 2);
+  assert.equal(finish.riders[0].z, 5);
+  assert.equal(frame(3300).finishShot, 0.5);
+  update("finished", "finished", 1000, 343);
+  const podium = frame(5300);
+  assert.equal(podium.finishShot, undefined);
+  assert.equal(podium.gate, undefined);
+  assert.equal(podium.ceremony, true);
+  assert.equal(overlays.length, 2);
+  assert.equal(overlays.at(-1), "clear");
+});
+
+test("skipping a personal finish restores the tactical map and never replays it", t => {
+  const { scene, update, frame, overlays, skip } = broadcastSession(t);
+  update("live", "running", 350);
+  assert.equal(frame(1000).gate, undefined);
+  scene.action({ dataset: { camera: "map" }, hasAttribute: () => false });
+  update("live", "running", 940);
+  frame(1100);
+  update("live", "finished", 1000, 240);
+  assert.equal(frame(2100)?.finishShot, 0.25);
+  skip();
+  assert.equal(frame(2300), undefined);
+  update("finished", "finished", 1000, 240);
+  frame(2700);
+  assert.deepEqual(overlays, [{ time: 240, meters: 1000, ascent: 70 }, "clear"]);
+});
+
+test("previous finishers leave the camera's arc clear before, during and after the shot", t => {
+  const { scene, frame } = broadcastSession(t);
+  const racers = Array.from({ length: 9 }, (_, i) =>
+    ({ name: "R" + i, bib: i + 1, m: 1000, time: 250 + i, status: "finished" }));
+  const update = (status, m) => scene.update({
+    phase: "live", start: 0, now: 290000, me: { plan: { flasks: 1 } },
+    rows: [...racers, { bib: 10, me: true, m, time: 290, status }],
+  });
+  update("running", 970);
+  const parked = frame(1100).riders.slice(1);
+  assert.equal(parked.length, 9);
+  for (const { x, z } of parked) {
+    assert.ok(x > 510);
+    assert.ok(z < 5 && z > 1.8);
+  }
+  update("finished", 1000);
+  assert.deepEqual(frame(3100).riders.slice(1), parked);
+  assert.deepEqual(frame(5100).riders.slice(1), parked);
+});
+
+test("opening a completed race goes directly to the podium", t => {
+  const { update, frame, overlays } = broadcastSession(t);
+  update("finished", "finished", 1000, 343);
+  assert.equal(frame(1100).ceremony, true);
+  assert.deepEqual(overlays, []);
+});
+
+test("withdrawal and replay never trigger an arrival", t => {
+  const { update, frame, overlays, scene } = broadcastSession(t);
+  update("live", "running", 970);
+  frame(1200);
+  update("finished", "out", 980);
+  assert.equal(frame(1300).finishShot, undefined);
+  scene.seek(20);
+  update("finished", "finished", 1000, 240);
+  assert.equal(frame(1400).finishShot, undefined);
+  assert.deepEqual(overlays, []);
+});
+
+for (const mode of ["phone", "reduced"]) {
+  test("no finish camera is forced for " + mode, t => {
+    const { update, frame, overlays } = broadcastSession(t, { [mode]: true });
+    update("live", "running", 900);
+    frame(1100);
+    update("finished", "finished", 1000, 343);
+    assert.equal(frame(1300)?.finishShot, undefined);
+    assert.deepEqual(overlays, []);
+  });
+}

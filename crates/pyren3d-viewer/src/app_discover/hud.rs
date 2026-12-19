@@ -33,7 +33,7 @@ impl App {
             "ascent":b.totals.ascent_m,"moving":b.totals.moving_s,"averageHr":b.totals.hr_avg,
             "drunk":b.water.map(|w| (w.drunk_l * 1000.).round()),"eaten":b.nutrition.eaten_g.round(),
             "start":b.start_unix_s * 1000., "weather":b.weather,
-            "completed":analysis.completed && !b.interrupted && !b.partial && b.shortened_m.is_none(),
+            "completed":b.completed(),
             "initial":analysis.initial,"mean":analysis.mean,"comparison":analysis.comparison,
             "reason":analysis.withdrawal.as_ref().or(analysis.blocked.as_ref()),
             "incidents":b.incidents, "events":b.events,

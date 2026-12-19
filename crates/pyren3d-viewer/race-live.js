@@ -26,7 +26,6 @@ import { competitionJournal, mountJournal, mountSectorJournals } from "./race-jo
 import { phoneButton } from "./race-phone.js";
 import { lampControls, updateLamp } from "./race-light.js";
 import { stageControls, personalRecord, personalImpact } from "./race-results.js";
-import { broadcast } from "./broadcast.js";
 import { alertsMarkup, decisionTarget, wireAlerts } from "./race-alerts.js";
 import { accountId } from "./access.js";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -418,7 +417,7 @@ function finish(r, clock, phone, course) {
 }
 
 export function createLive(opts, r) {
-  const { root, clock, request, signal, mobile, phone } = opts;
+  const { root, clock, request, signal, mobile, phone, scene } = opts;
   const done = r.phase === "finished",
     q = (s) => root.querySelector(s);
   const map = q(".hm-relief");
@@ -487,7 +486,6 @@ export function createLive(opts, r) {
   }
   q(".tv-stage").prepend(map);
   root.append(network);
-  const scene = broadcast(opts);
   let other, previousIncident;
   const pane = (key) => {
     if (key !== "run") q("#tv-lamp[open]")?.close();
@@ -595,7 +593,6 @@ export function createLive(opts, r) {
   return {
     update(next) {
       r = next;
-      scene.update(r);
       const s = r.me?.state;
       q("[data-elapsed]").textContent = clock(
         s?.time ?? (done ? duration : raceSeconds(r)),
@@ -653,6 +650,5 @@ export function createLive(opts, r) {
         } : null);
       }
     },
-    destroy: scene.destroy,
   };
 }

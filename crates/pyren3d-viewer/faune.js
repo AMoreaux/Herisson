@@ -399,6 +399,7 @@ function mount() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (document.body.hasAttribute("data-race-shot")) return;
       if (panel.open) {
         e.stopImmediatePropagation();
         if (e.key === "Escape" || (e.shiftKey && e.code === "KeyN")) {

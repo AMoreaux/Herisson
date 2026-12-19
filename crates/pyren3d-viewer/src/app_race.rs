@@ -1,6 +1,8 @@
 //! A remote race is read-only for the renderer. The camera, bodies and light
 //! borrow the normal terrain pipeline without moving or broadcasting a solo run.
 use super::{App, Camera};
+use crate::race_camera;
+use crate::race_gate::{Gate, GatePosition};
 use glam::Vec3;
 use pyren3d_terrain::weather::{
     conditions_at, Conditions, MeteoParams, ScenarioId, Source, WeatherSeries,
@@ -30,6 +32,11 @@ pub(super) struct Broadcast {
     #[serde(rename = "cameraHeading")]
     camera_heading: Option<f32>,
     pub ceremony: bool,
+    #[serde(default, rename = "startShot")]
+    start_shot: bool,
+    #[serde(rename = "finishShot")]
+    finish_shot: Option<f32>,
+    pub(super) gate: Option<GatePosition>,
     #[serde(skip)]
     guide: Vec<[f64; 2]>,
     pub at: f64,
@@ -122,6 +129,17 @@ impl App {
         self.follow_camera(target, heading + 34. + yaw, range, lift, shift, 51.)
     }
 
+    pub(super) fn race_shot(&self, target: Vec3, heading: f32, shot: race_camera::Shot) -> Camera {
+        self.follow_camera(
+            target,
+            heading + shot.turn,
+            shot.range,
+            shot.lift,
+            shot.tilt,
+            shot.fov,
+        )
+    }
+
     fn follow_camera(
         &self,
         target: Vec3,
@@ -153,6 +171,7 @@ impl App {
             if self.race.take().is_some() {
                 self.canvas.remove_attribute("data-filming").ok();
                 self.gpu.ground_mask(None, None, [0., 0.], 0., false, 0.);
+                self.gpu.set_race_gate(None);
                 self.gpu.runner.visible = false;
                 for o in &mut self.gpu.runner.others {
                     o.visible = false;
@@ -201,7 +220,11 @@ impl App {
                 view.recenter();
             }
         }
-        self.camera = if self.mobile.is_some() && scene.eyes {
+        self.camera = if scene.start_shot {
+            self.race_shot(target, focus.heading, race_camera::start(self.gpu_aspect()))
+        } else if let Some(t) = scene.finish_shot {
+            self.race_shot(target, focus.heading, race_camera::finish(t))
+        } else if self.mobile.is_some() && scene.eyes {
             let position = Vec3::new(focus.x, ground + super::EYE_HEIGHT_M, focus.z);
             self.mobile_eyes(position, heading)
         } else if self.mobile.is_some() && scene.overview {
@@ -231,6 +254,13 @@ impl App {
         self.flow_frame();
         self.vegetation_frame(&selected, vp, frame_ms, dt);
         let scene = self.race.as_ref().expect("broadcast");
+        let gate = scene.gate.filter(|_| !scene.solo).map(|p| {
+            Gate::new(p, |x, z| {
+                self.trail_surface(x.into(), z.into())
+                    .unwrap_or_else(|| self.ground_at(x, z))
+            })
+        });
+        self.gpu.set_race_gate(gate);
         self.race_labels(vp, scene);
         self.gpu.trails.exploring = false;
         self.gpu.ground_mask(

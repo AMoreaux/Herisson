@@ -180,6 +180,12 @@ per wet spell. Enter activates the focused choice. Space skips optional actions.
 Adjusting the target zone keeps the clock paused until a choice is made.
 Automatic actions give a 3 s pill, grouped from ×20. Alerts are never grouped.
 
+## L’arrivée en solo
+
+Au terme du parcours, le chrono s’arrête et le jeu calcule le bilan avant de lancer le plan d’arrivée. La caméra tourne autour du coureur puis recule en prenant de la hauteur. Le temps, la distance et le dénivelé positif reprennent les valeurs du bilan. Le plan dure quatre secondes réelles à toutes les vitesses de simulation, y compris à ×50.
+
+Un clic, un toucher, Entrée, Espace ou Échap passe directement au bilan. Une sortie écourtée, un abandon ou la préférence de réduction des animations donnent accès au bilan immédiatement. Consulter le dernier bilan ne relance pas le plan. Le public et les arches sont réservés aux [compétitions](competition-aneto.md).
+
 ## Bilan (D32-12)
 
 At the finish, the solo view shares the competition replay, profile,

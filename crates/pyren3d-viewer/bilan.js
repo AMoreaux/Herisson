@@ -1,6 +1,7 @@
 import { mountAnalysis } from "./run-analysis.js";
 import { accountId } from "./access.js";
 import { broadcast } from "./broadcast.js";
+import { raceShot } from "./race-shot.js";
 import { courseMap, distances } from "./course-map.js";
 import { installRaceMap } from "./mobile.js";
 import {
@@ -19,6 +20,16 @@ import {
   reportEvents,
   soloJournal,
 } from "./race-journal.js";
+
+// The renderer saves the report at the line. Removing the attribute early
+// skips the rest of the camera movement and releases the report next frame.
+const canvas = document.getElementById("viewport");
+const finish = raceShot();
+new MutationObserver(() => {
+  const result = canvas.dataset.soloFinish;
+  if (result) finish.finish(JSON.parse(result), () => delete canvas.dataset.soloFinish);
+  else finish.clear();
+}).observe(canvas, { attributeFilter: ["data-solo-finish"] });
 
 // The Rust view owns the dialog and its axes. Reattach after an axis change.
 const root = document.getElementById("sortie-bilan");

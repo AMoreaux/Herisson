@@ -74,6 +74,7 @@ for (const file of [
   "solo-live.js",
   "race-decisions.js",
   "broadcast.js",
+  "race-shot.js",
   "race-alerts.js",
   "race-worker.js",
   "pwa.js",

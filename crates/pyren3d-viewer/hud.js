@@ -1088,6 +1088,7 @@ function init() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (document.body.hasAttribute("data-race-shot")) return;
       if (kit.open) {
         e.stopImmediatePropagation();
         if (e.code === "KeyO" || e.code === "KeyB") kit.close();

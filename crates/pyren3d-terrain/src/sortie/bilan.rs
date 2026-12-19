@@ -555,6 +555,17 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
 }
 
 impl StoredBilan {
+    /// Only a complete course counts for the finish camera and personal records.
+    pub fn completed(&self) -> bool {
+        !self.interrupted
+            && !self.partial
+            && self.shortened_m.is_none()
+            && self
+                .analysis
+                .as_ref()
+                .is_some_and(|a| a.completed && a.withdrawal.is_none())
+    }
+
     /// US-37: the destination part — the header « Vers A → B » when a
     /// destination was reached, its timestamped events among the key
     /// events (in time order).
