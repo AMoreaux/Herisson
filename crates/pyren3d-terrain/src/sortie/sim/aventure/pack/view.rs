@@ -1,0 +1,111 @@
+//! Inventory, shop offers and transfer previews share the authoritative rules.
+use super::{catalog::products, mode_cost, product, shelter, Pack, Product, Slot, Sortie};
+use serde_json::{json, Value};
+
+impl Product {
+    fn summary(&self) -> Value {
+        let c = self.carrier();
+        let mut row = json!({
+            "id":self.id, "name":self.name, "kind":self.kind, "price":self.price,
+            "massG":self.g, "volumeMl":self.ml, "capacityMl":self.capacity,
+            "effect":self.effect, "exclusive":self.only.is_some(), "slots":self.slots(),
+            "consumable":self.consumable(), "spare":self.spare(), "zoom":self.zoom(),
+        });
+        if c.ml != 0 {
+            row["pockets"] = json!(c.pockets);
+            row["reservoir"] = json!(c.reservoir);
+            row["straps"] = json!(c.straps);
+            row["swayPct"] = json!(c.sway);
+        }
+        row
+    }
+}
+
+impl Pack {
+    fn moves(&self, p: &Product, run: &Sortie, hut: bool) -> Vec<Value> {
+        let h = &self.stock[p.id];
+        p.slots().iter().filter(|&&slot| {
+            (slot != h.slot || (hut && h.carried > 0 && h.total > h.carried))
+                && (hut || (h.carried > 0 && slot != Slot::Reserve))
+        }).map(|&slot| {
+            let mut next = self.clone();
+            let error = next.relocate(p, slot, hut).and_then(|_| next.check(run)).err();
+            let load = next.load();
+            json!({"slot":slot, "error":error, "excessMl":load.used.saturating_sub(load.carrier.ml),
+                "massG":load.grams,"usedMl":load.used,"capacityMl":load.carrier.ml})
+        }).collect()
+    }
+
+    /// The caller can supply a previously discovered shelter for browsing.
+    /// The live, physical shelter is checked again by apply when buying.
+    pub fn view(&self, run: &Sortie, refuge: Option<&str>, hot_meal: bool) -> Value {
+        let hut = shelter(refuge);
+        let load = self.load();
+        let shop: Vec<_> = products()
+            .iter()
+            .filter(|p| hut.is_some() && (p.only.is_none() || p.only == hut))
+            .map(|p| {
+                let mut row = p.summary();
+                let owned = !p.consumable() && self.stock.contains_key(p.id);
+                let slot = self.delivery(p, run);
+                row["defaultSlot"] = json!(slot);
+                row["deltaG"] = json!(if slot == Slot::Reserve { 0 } else { p.g });
+                row["owned"] = json!(owned);
+                row["available"] = json!(!owned && (p.kind != "meal" || hot_meal));
+                row
+            })
+            .collect();
+        let items: Vec<_> = self
+            .stock
+            .iter()
+            .filter_map(|(id, h)| {
+                let p = product(id)?;
+                let mut row = p.summary();
+                row["slot"] = json!(h.slot);
+                row["qty"] = json!(h.carried);
+                row["reserve"] = json!(h.total - h.carried);
+                row["waterMl"] = json!(h.water_ml);
+                row["moves"] = json!(self.moves(p, run, hut.is_some()));
+                if p.kind == "lamp" {
+                    let mode = if h.slot == Slot::Worn { self.light } else { 0 };
+                    let seconds = h.charge.div_ceil(mode_cost(mode));
+                    row["chargePct"] = json!((100 * h.charge).div_ceil(p.charge()));
+                    row["remainingS"] = json!(seconds);
+                    row["remainingRealS"] =
+                        json!((f64::from(seconds) / super::super::SPEED).ceil() as u32);
+                    row["low"] = json!(h.charge <= p.charge() / 5);
+                }
+                Some(row)
+            })
+            .collect();
+        let plans: Vec<_> = self
+            .configs
+            .iter()
+            .map(|(name, layout)| {
+                let missing: Vec<_> = layout
+                    .iter()
+                    .filter_map(|(id, (_, n))| {
+                        let need = n.saturating_sub(self.stock.get(id).map_or(0, |h| h.total));
+                        (need > 0).then(
+                            || json!({"id":id, "name":product(id).map(|p| &p.name), "qty":need}),
+                        )
+                    })
+                    .collect();
+                let mut proposal = self.clone();
+                let error = proposal
+                    .set_layout(layout)
+                    .and_then(|_| proposal.check(run))
+                    .err();
+                let load = proposal.load();
+                json!({"name":name, "missing":missing, "error":error, "massG":load.grams,
+                "usedMl":load.used, "capacityMl":load.carrier.ml, "items":layout})
+            })
+            .collect();
+        json!({
+            "massG":load.grams, "usedMl":load.used, "capacityMl":load.carrier.ml,
+            "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy,
+            "light":self.light(), "zoom":self.zoom(), "shop":shop, "items":items,
+            "configs":self.configs.keys().collect::<Vec<_>>(), "plans":plans,
+        })
+    }
+}

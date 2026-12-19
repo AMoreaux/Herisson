@@ -126,6 +126,27 @@ impl App {
 
     fn course(&mut self, v: &Value) -> Reply {
         let action = v["action"].as_str().unwrap_or("");
+        let local = super::super::adventure_only();
+        if local
+            && !matches!(
+                action,
+                "join-adventure"
+                    | "leave-adventure"
+                    | "save-adventure"
+                    | "new-adventure"
+                    | "validate-adventure"
+                    | "adventure"
+            )
+            && !(action.starts_with("hud-") && self.trail.adventure.is_some())
+        {
+            return Err("Cette activité nécessite une connexion au compte.");
+        }
+        if matches!(
+            action,
+            "save-adventure" | "new-adventure" | "validate-adventure" | "adventure"
+        ) {
+            return self.adventure_command(v);
+        }
         if let Some(cmd) = action.strip_prefix("hud-") {
             return self.hud(cmd, v);
         }
@@ -178,7 +199,7 @@ impl App {
         if matches!(action, "join-valley" | "join-adventure") {
             self.discover_set_open(false);
             if action == "join-adventure" {
-                self.join_adventure()?;
+                self.join_adventure(&v["avatar"])?;
             } else {
                 self.leave_adventure(false)?;
                 self.join_valley();

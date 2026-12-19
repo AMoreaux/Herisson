@@ -2108,6 +2108,15 @@ impl App {
             };
         }
         let [x, y, z] = self.trail.feet;
+        if let Some(a) = self.trail.adventure.as_mut().filter(|a| a.sight.is_some()) {
+            if self.trail.eye_pitch.is_some() && a.pack.zoom() > 0 {
+                let rad = self.camera.fov_y_deg.to_radians() * 0.5;
+                self.camera.fov_y_deg =
+                    2. * (rad.tan() / f32::from(a.pack.zoom())).atan().to_degrees();
+            } else {
+                a.sight = None;
+            }
+        }
         self.gpu.vegetation.runner_fade = [
             x as f32,
             (y + AIM_HEIGHT_M) as f32,
@@ -2455,7 +2464,13 @@ impl App {
     pub(super) fn trail_free_substep(&mut self, keys: RunKeys, realistic: bool, dt: f64) -> f64 {
         // A camera orbit or a sideways step must never rotate the input axis.
         let adventure = self.trail.adventure.is_some();
-        let gps = adventure
+        let gps = self
+            .trail
+            .adventure
+            .as_ref()
+            .is_some_and(|a| {
+                !a.party.paused() && a.pack.busy_s() == 0 && !a.journey.stopped(&a.physio.run)
+            })
             .then(|| self.trail.walk.steering(&self.trail.free))
             .flatten();
         let mut keys = keys;
@@ -2500,10 +2515,13 @@ impl App {
             areas: self.trail_state.areas.as_deref(),
         };
         let mut free = self.trail.free;
-        let physio = if let Some(a) = self.trail.adventure.as_mut() {
-            Some(&mut a.physio)
+        let (physio, conditions) = if let Some(a) = self.trail.adventure.as_mut() {
+            (
+                Some(&mut a.physio),
+                Some((&a.journey, &mut a.notice, &a.party)),
+            )
         } else {
-            self.trail.physio.as_mut().filter(|_| realistic)
+            (self.trail.physio.as_mut().filter(|_| realistic), None)
         };
         let step = match physio {
             None if !realistic && free.target.is_some() => {
@@ -2699,6 +2717,29 @@ impl App {
                         None => physio.run.note_block(None),
                     }
                 }
+                if let Some((journey, notice, party)) = conditions.filter(|_| step > 0.) {
+                    let start = [before.x, before.y];
+                    let delta = [free.x - before.x, free.y - before.y];
+                    let scale = party.scale(start, delta);
+                    free.x = before.x + delta[0] * scale;
+                    free.y = before.y + delta[1] * scale;
+                    free.speed *= scale;
+                    step *= scale;
+                    let dest = [free.x, free.y];
+                    if let Some(reason) = party
+                        .blocked(start, dest)
+                        .or_else(|| journey.blocked(&physio.run, start, dest))
+                    {
+                        free = before;
+                        free.speed = 0.;
+                        free.target = None;
+                        step = 0.;
+                        if *notice != reason || gps.is_some() {
+                            ui::show_pill(&reason, 5., true, now_s());
+                            *notice = reason;
+                        }
+                    }
+                }
                 self.gear.frame_us = (super::now_ms() - t_gear) * 1_000.0;
                 // US-32: the position integrates every frame (ZQSD stays
                 // reactive); the model advances at 1 Hz in the run's step
@@ -2854,7 +2895,25 @@ impl App {
                     crate::outfit::Outfit::current(&run.rt, st.swim.blend > 0.1)
                 }),
             };
-            look.female = st.adventure.is_none() && crate::profil::female_runner();
+            if let Some(a) = &st.adventure {
+                let v = &a.avatar;
+                look = crate::outfit::Outfit::adventure(
+                    &a.physio.run.rt,
+                    st.swim.blend > 0.1,
+                    [
+                        v.female as u8,
+                        v.skin,
+                        v.hair,
+                        v.style,
+                        v.beard as u8,
+                        v.shorts,
+                        v.cap as u8,
+                    ],
+                    &a.pack,
+                );
+            } else {
+                look.female = crate::profil::female_runner();
+            }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
             }

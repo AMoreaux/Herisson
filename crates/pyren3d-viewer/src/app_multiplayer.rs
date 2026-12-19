@@ -732,6 +732,7 @@ impl App {
         }
         self.duo_frame(now);
         self.mp_bodies(dt_ms, now);
+        self.adventure_overlays(view_proj, now / 1000.);
         self.mp_markers(view_proj, now);
         self.mp_paint(now);
     }
@@ -740,6 +741,7 @@ impl App {
         let eye = v3(self.camera.position);
         let offline = self.mp.roster.offline_since.is_some();
         struct Candidate {
+            outfit: Option<crate::outfit::Outfit>,
             id: String,
             feet: Vec3d,
             swimming: bool,
@@ -751,7 +753,39 @@ impl App {
         }
         let mut candidates = Vec::new();
         let mut inputs = Vec::new();
-        if let Some(race) = &self.race {
+        if let Some(a) = self.trail.adventure.as_ref() {
+            let bodies = a.bodies(now / 1000.);
+            self.mp
+                .bodies
+                .retain(|id, _| bodies.iter().any(|b| b.id == *id));
+            for body in bodies {
+                let [x, y] = body.point;
+                let feet = [x, self.mp_ground(x, y), y];
+                let previous = self
+                    .mp
+                    .bodies
+                    .get(&body.id)
+                    .map_or(BodyLod::None, |b| b.lod);
+                let d = distance(eye, feet);
+                inputs.push(BodyInput {
+                    distance: if body.partner && d < 70. { d * 0.28 } else { d },
+                    on_ground: true,
+                    fast: false,
+                    previous,
+                });
+                candidates.push(Candidate {
+                    id: body.id,
+                    feet,
+                    heading: body.heading,
+                    speed: body.speed,
+                    alpha: body.alpha,
+                    colour: if body.partner { 0 } else { 1 },
+                    swimming: false,
+                    desat: body.look.is_none(),
+                    outfit: body.look,
+                });
+            }
+        } else if let Some(race) = &self.race {
             for rider in &race.riders {
                 let x = f64::from(rider.x);
                 let z = f64::from(rider.z);
@@ -779,6 +813,7 @@ impl App {
                     previous,
                 });
                 candidates.push(Candidate {
+                    outfit: None,
                     id,
                     feet,
                     swimming: false,
@@ -803,6 +838,7 @@ impl App {
                     previous,
                 });
                 candidates.push(Candidate {
+                    outfit: None,
                     id: p.id.clone(),
                     feet,
                     swimming: self.mp_swimming(s.mode, s.x, s.y),
@@ -923,6 +959,12 @@ impl App {
                             if let Some(mesh) = wardrobe.update(look, &mut joints, |_, _| 0.) {
                                 self.gpu.dress_runner(&mesh);
                             }
+                        }
+                    }
+                    if focus.is_none() {
+                        if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
+                            self.gpu
+                                .dress_other_runner(slot, wardrobe, c.outfit, &mut joints);
                         }
                     }
                     let uniform = RunnerUniform {

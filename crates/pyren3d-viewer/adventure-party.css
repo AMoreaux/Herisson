@@ -1,0 +1,57 @@
+#adventure-party {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  color: #e7f2ef;
+  font:
+    500 14px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  box-sizing: border-box;
+  max-width: min(24rem, 94vw);
+  padding: 0.55rem 0.7rem;
+  background: #0d2436ec;
+  border: 1px solid #ffffff30;
+  border-radius: 14px;
+  pointer-events: auto;
+}
+#adventure-party[hidden] {
+  display: none;
+}
+#adventure-party div,
+#adventure-party details {
+  flex-basis: 100%;
+}
+#adventure-party div {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+#adventure-party strong {
+  color: #73d4f4;
+  letter-spacing: 0.025em;
+}
+#adventure-party small {
+  display: block;
+  color: #b1c8da;
+}
+#adventure-party summary {
+  cursor: pointer;
+  padding: 0.35rem 0;
+}
+#adventure-party button {
+  min-height: 44px;
+  background: #1a3b52;
+  color: #fff;
+  border: 1px solid #ffffff44;
+  border-radius: 8px;
+  padding: 0.38rem 0.63rem;
+  cursor: pointer;
+  font: inherit;
+}
+#adventure-party button:hover,
+#adventure-party button:focus-visible {
+  background: #2b5471;
+}

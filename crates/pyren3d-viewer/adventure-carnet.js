@@ -1,0 +1,954 @@
+import { esc } from "./course.js";
+
+export const names = {
+  records: "Records et fantômes",
+  people: "Rencontres",
+  passages: "État des voies",
+  book: "Carnet",
+  start: "Première sortie",
+  athlete: "Mes aptitudes",
+  pack: "Équipement",
+  shop: "Boutique",
+  refuge: "Refuge",
+  passport: "Passeport",
+  board: "Expéditions",
+  advice: "Conseils du gardien",
+  map: "Mes explorations",
+  feats: "Exploits",
+  report: "Bilan",
+  rescue: "Secours",
+  incident: "Imprévu",
+  animals: "Faune",
+};
+export const slotNames = {
+  worn: "Sur moi",
+  hand: "En main",
+  bag: "Dans le sac",
+  strap: "Fixation",
+  reserve: "Réserve",
+  pocket: "Poche",
+};
+const families = {
+  refuge: "Refuges",
+  cabane: "Cabanes",
+  gite: "Gîte",
+  sommet: "Sommets",
+  lac: "Lacs",
+  col: "Cols",
+};
+const departments = {
+  water: ["bottle", "food", "meal"],
+  gear: ["shoes", "poles", "axe", "crampons", "harness", "rope"],
+  layers: ["top", "middle", "jacket", "bag"],
+  light: ["lamp", "battery", "binoculars", "care"],
+};
+const captions = {
+  water: "Ravitaillement",
+  gear: "Technique",
+  layers: "Sacs et habits",
+  light: "Accessoires",
+};
+const num = (n, d = 0) => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });
+export const drops = (n) => num(n) + " goutte" + (n === 1 ? "" : "s");
+export const metres = (n) => (n >= 1000 ? num(n / 1000, 2) + " km" : num(n) + " m");
+export const clock = (s) =>
+  [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]
+    .slice(s >= 3600 ? 0 : 1)
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+const date = (t) =>
+  new Date(t * 1000).toLocaleDateString("fr-FR", {
+    timeZone: "Europe/Madrid",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+const litres = (ml) => num(ml / 1000, 2) + " L";
+const button = (key, label, id = "", extra = "") =>
+  `<button type="button" data-av="` +
+  key +
+  `" data-id="` +
+  esc(id) +
+  `" ` +
+  extra +
+  `>` +
+  esc(label) +
+  `</button>`;
+const main = (key, label, id) => button(key, label, id, 'class="av-primary"');
+const actions = (...a) => '<div class="av-actions">' + a.join("") + "</div>";
+const head = (k, v) => "<div><small>" + esc(k) + "</small><b>" + esc(v) + "</b></div>";
+const row = (k, v) => '<div class="av-line"><span>' + esc(k) + "</span><b>" + esc(v) + "</b></div>";
+const metric = (...a) => '<div class="av-kpis">' + a.join("") + "</div>";
+const menu = (keys) => '<div class="av-menu">' + keys.map((k) => button(k, names[k])).join("") + "</div>";
+const note = (t) => '<p class="av-note">' + esc(t) + "</p>";
+
+export function routePreview(r) {
+  if (!r) return "";
+  const limits = r.access || {};
+  return (
+    "<p>" +
+    metres(r.metres) +
+    " · D+ " +
+    num(r.up) +
+    " m · ≈ " +
+    clock(r.seconds) +
+    " à ×3,25</p>" +
+    (limits.passage
+      ? note(limits.passage + " · " + (limits.level || "") + " · " + (limits.minimum || 1) + " pers.")
+      : "") +
+    (limits.reason ? note(limits.reason) : "")
+  );
+}
+export function fact(item) {
+  return [
+    num(item.massG) + " g",
+    item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
+    item.capacityMl ? litres(item.capacityMl) + " utiles" : "",
+    item.defaultSlot ? slotNames[item.defaultSlot] : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+const loadSummary = (p) =>
+  metric(
+    head("Emporté", num(p.massG) + " g"),
+    head("Eau", num(p.waterMl) + " ml"),
+    head("Volume libre", litres(p.capacityMl - p.usedMl)),
+  ) +
+  note(
+    (p.capacityMl ? litres(p.usedMl) + " sur " + litres(p.capacityMl) : "Sans sac") +
+      " · " +
+      p.handsFree +
+      " main" +
+      (p.handsFree === 1 ? " libre" : "s libres"),
+  );
+
+export function storeRows(s, key) {
+  const list = s.pack.shop
+    .filter((i) => !key || departments[key]?.includes(i.kind))
+    .sort(
+      (a, b) =>
+        Number(b.id === "salomon-soft-flask-500-42") - Number(a.id === "salomon-soft-flask-500-42") ||
+        a.price - b.price,
+    );
+  return (
+    list
+      .map(
+        (i) =>
+          `<button class="av-item" data-av="buy" data-id="` +
+          esc(i.id) +
+          `"><span><strong>` +
+          esc(i.name) +
+          `</strong>
+    <small>` +
+          esc(fact(i)) +
+          `</small><small>` +
+          esc(
+            [i.exclusive ? "Exclusivité" : "", i.owned ? "Acquis" : "", i.available ? "" : "Indisponible"]
+              .filter(Boolean)
+              .join(" · "),
+          ) +
+          `</small></span><b>` +
+          num(i.price) +
+          ` <i>gouttes</i></b></button>`,
+      )
+      .join("") || note("Aucun article dans cette catégorie.")
+  );
+}
+function store(s, key) {
+  const shop = s.store || s.here;
+  if (!shop?.guarded) return note("Rejoins un refuge gardé pour ouvrir sa boutique.");
+  return (
+    "<h3>" +
+    esc(shop.name) +
+    "</h3>" +
+    loadSummary(s.pack) +
+    note(
+      s.store
+        ? "Catalogue à distance. Les achats se font sur place."
+        : "Achats définitifs. Touche un article pour voir son effet, son emplacement et confirmer.",
+    ) +
+    '<div class="av-actions av-tabs">' +
+    Object.entries({ all: "Tout", ...captions })
+      .map(([k, label]) => {
+        const id = k === "all" ? "" : k;
+        return button("filter", label, id, 'aria-pressed="' + (key === id) + '"');
+      })
+      .join("") +
+    '</div><div class="av-catalogue">' +
+    storeRows(s, key) +
+    "</div>"
+  );
+}
+function inventory(s) {
+  const { pack: p, here } = s;
+  const items = p.items
+    .map((i) => {
+      const cmd = (key, label) => button(key, label, i.id);
+      const ops = [];
+      if (i.qty && i.kind === "food") ops.push(cmd("eat", "Manger"));
+      if (i.qty && i.kind === "bottle" && i.waterMl > 0) ops.push(main("drink", "Boire", i.id));
+      if (i.qty && i.kind === "battery") ops.push(cmd("battery", "Remplacer la batterie"));
+      if (i.qty && i.slot === "worn" && i.kind === "lamp") {
+        ops.push(
+          ...["Éteindre", "Éco", "Standard", "Puissant"].map((label, mode) =>
+            button(
+              "light",
+              label,
+              i.id,
+              'data-mode="' + mode + '" aria-pressed="' + (p.light === mode) + '"',
+            ),
+          ),
+        );
+      }
+      const choices = (i.moves || []).filter((m) => m.slot !== "reserve" || here?.guarded);
+      const warnings = Array.from(
+        new Set(
+          choices
+            .filter((m) => m.error)
+            .map((m) => m.error + (m.excessMl ? " · " + litres(m.excessMl) + " de trop" : "")),
+        ),
+      );
+      for (const m of choices)
+        if (!m.error)
+          ops.push(
+            button(
+              "move",
+              m.slot === "reserve" ? "Déposer" : i.slot === m.slot ? "Reprendre" : "→ " + slotNames[m.slot],
+              i.id,
+              'data-slot="' + esc(m.slot) + '"',
+            ),
+          );
+      const quantity = [
+        i.qty ? i.qty + " · " + slotNames[i.slot] : "",
+        i.reserve ? i.reserve + " en réserve" : "",
+        "",
+      ]
+        .filter(Boolean)
+        .join(" / ");
+      return (
+        "<details " +
+        (i.kind === "bottle" && i.qty ? "open" : "") +
+        "><summary>" +
+        esc(i.name) +
+        "<small>" +
+        esc(quantity) +
+        "</small></summary>" +
+        note(fact(i)) +
+        (i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : "") +
+        (i.kind === "lamp"
+          ? row(
+              i.low ? "Batterie faible" : "Charge",
+              num(i.chargePct) +
+                " %" +
+                (i.remainingRealS ? " · " + clock(i.remainingRealS) + " réelles" : ""),
+            )
+          : "") +
+        actions(...ops, cmd("inspect", "Voir en 3D")) +
+        warnings.map(note).join("") +
+        "</details>"
+      );
+    })
+    .join("");
+  return (
+    loadSummary(p) +
+    (here?.guarded
+      ? actions(main("fill", "Remplir d’eau"), button("shop", "Boutique"))
+      : s.water
+        ? actions(main("fill", "Remplir · " + s.water))
+        : "") +
+    (p.zoom ? actions(button("sight", "Observer aux jumelles ×" + p.zoom)) : "") +
+    "<h3>Inventaire et réserve</h3>" +
+    (items || note("Rien pour l’instant. Rejoins un refuge gardé pour t’équiper.")) +
+    (here?.guarded
+      ? '<h3>Configurations</h3><div class="av-actions"><input id="av-config" maxlength="24" placeholder="Nom de la configuration" aria-label="Configuration">' +
+        button("save", "Mémoriser") +
+        "</div>" +
+        (p.plans || [])
+          .map(
+            (plan) =>
+              "<article><h3>" +
+              esc(plan.name) +
+              "</h3>" +
+              row(
+                "Charge prévue",
+                num(plan.massG) + " g · " + litres(plan.usedMl) + " / " + litres(plan.capacityMl),
+              ) +
+              plan.missing.map((item) => note(item.qty + " × " + item.name + " à compléter")).join("") +
+              (plan.error
+                ? note(plan.error)
+                : button("load", "Rappeler cette configuration", "", 'data-name="' + esc(plan.name) + '"')) +
+              "</article>",
+          )
+          .join("")
+      : "")
+  );
+}
+
+function hut(s) {
+  const h = s.here;
+  if (!h?.guarded) return note("Les services du jeu sont disponibles dans les six refuges gardés.");
+  return (
+    "<h3>" +
+    esc(h.name) +
+    "</h3>" +
+    note("Dans le jeu, boutique, réserve, eau et repos sont accessibles à toute heure.") +
+    actions(
+      main("shop", "Acheter du matériel"),
+      button("pack", "Ma réserve"),
+      button("fill", "Remplir d’eau"),
+    ) +
+    "<h3>Récupération gratuite</h3>" +
+    note(
+      "Le sommeil clôture la sortie, sèche tes vêtements et applique les progrès. Tes réserves d’eau et de nourriture restent à compléter.",
+    ) +
+    actions(button("nap", "Sieste · 30 s"), button("sleep", "Dormir · 2 min")) +
+    "<h3>Gardien et repas chauds</h3>" +
+    note(h.hours || "Présence non confirmée.") +
+    actions(
+      button("advice", h.meal ? "Demander conseil" : "Conseils écrits"),
+      button("board", "Tableau des expéditions"),
+      button("appearance", "Mon apparence"),
+    )
+  );
+}
+
+function trip(site, s) {
+  if (!site) return "";
+  const pinned = s.journey.pin === site.id;
+  const amount = site.visited ? 0 : Math.max(site.prize, site.kind === "refuge" ? 150 : 0);
+  return (
+    "<article><h3>" +
+    esc(site.name) +
+    '</h3><div data-preview="' +
+    esc(site.id) +
+    '"></div>' +
+    note(site.visited ? "Déjà visité" : drops(amount) + " au total si épinglé") +
+    actions(
+      main("gps", "Lancer le GPS", site.id),
+      button("identify", "Repérer", site.id),
+      site.visited ? "" : button("pin", pinned ? "Désépingler" : "Épingler", pinned ? "" : site.id),
+    ) +
+    "</article>"
+  );
+}
+
+function board(s) {
+  if (!s.offers) return note("Ouvre le tableau dans un refuge gardé.");
+  const objectives = [
+    ["isard", "Observer un isard", 75],
+    ["dplus1500", "Cumuler 1 500 m de D+ sur une sortie", 400],
+  ];
+  return (
+    actions(button("notices", "Annonces du refuge"), button("passages", "Comparer les voies")) +
+    note((s.weather || "Météo indisponible") + " · " + (s.sun < 0 ? "Nuit" : "Jour")) +
+    s.offers.map((site) => trip(site, s)).join("") +
+    objectives
+      .map(([id, label, prize]) => {
+        if (id === "isard" && s.journey.animals.some((a) => a.id === id)) return "";
+        return (
+          "<article><h3>" +
+          esc(label) +
+          "</h3>" +
+          note(drops(prize) + " au total" + (id === "isard" ? " · Rencontre non garantie" : "")) +
+          (s.journey.pin === id ? button("pin", "Désépingler") : button("pin", "Épingler", id)) +
+          "</article>"
+        );
+      })
+      .join("")
+  );
+}
+
+const specialties = {
+  "refuge:way/220270171": [
+    "au départ des sentiers",
+    "Commence par une flasque en main. Tu peux tester le poids de l’eau avant de choisir un sac.",
+  ],
+  "refuge:way/326817179": [
+    "sur le versant du Portillon",
+    "Inspecte chaque passage glaciaire et les places disponibles dans ta cordée.",
+  ],
+  "refuge:way/390374444": [
+    "à Cap de Llauset",
+    "Regarde tes réserves et la digestion en cours avant une longue marche.",
+  ],
+  "refuge:way/1190012180": [
+    "à Vénasque",
+    "Compare ton eau disponible à la durée du trajet et aux services à l’arrivée.",
+  ],
+  "refuge:node/11190742937": [
+    "au Maupas",
+    "Le poids de tes affaires compte. Dépose le surplus à la réserve avant de comparer tes temps.",
+  ],
+  "refuge:way/63820853": [
+    "à l’Hospice de France",
+    "Pense à garder une place pour la veste si tu dois la ranger après la montée.",
+  ],
+};
+function advice(s) {
+  if (!s.here?.guarded || !s.offers) return note("Rejoins un gardien pour en savoir plus.");
+  const [where, text] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
+  const tired = Math.max(...Object.values(s.fatigue)) > 0.6;
+  const easy = s.offers.find((o) => o.kind === "lac") || s.offers.find((o) => o.kind === "refuge");
+  const high = s.offers.find((o) => o.kind === "sommet");
+  const answer = (q, a) => "<details><summary>" + esc(q) + "</summary>" + a + "</details>";
+  const flask = s.pack.items.find((i) => i.kind === "bottle");
+  const last = s.journey.last;
+  return (
+    "<h3>" +
+    esc((s.here.meal ? "Bienvenue " : "Notes du gardien ") + where) +
+    "</h3><p>" +
+    esc(text) +
+    "</p>" +
+    note((s.weather || "Conditions indisponibles") + " · Conseils pour le jeu") +
+    answer(
+      "Que me conseilles-tu aujourd’hui ?",
+      tired
+        ? note("Tes fatigues sont élevées. Repose-toi avant de repartir.")
+        : trip(easy, s) || note("Aucun nouvel objectif proche."),
+    ) +
+    answer(
+      "Suis-je prêt pour un sommet ?",
+      note(
+        s.status.size > 1
+          ? "Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chaque membre."
+          : "Tu es seul. Vérifie les voies accessibles en solo.",
+      ) +
+        (trip(high, s) || note("Pas de sommet proposé aujourd’hui.")) +
+        button("passages", "Comparer les voies"),
+    ) +
+    answer(
+      "Que manque-t-il dans mon sac ?",
+      note(
+        !flask
+          ? "Une flasque te permet de boire en route."
+          : !flask.qty
+            ? "Ta flasque est dans la réserve."
+            : s.pack.waterMl === 0
+              ? "Il reste à remplir ta flasque."
+              : "Tu emportes " + num(s.pack.waterMl) + " ml et " + num(s.pack.massG) + " g au total.",
+      ) + actions(button("pack", "Équipement"), button("shop", "Boutique")),
+    ) +
+    answer(
+      "Comment progresser ?",
+      note(
+        (last ? "Dernière sortie · " + num(last.ascentM) + " m de D+. " : "") +
+          "La montée progresse avec le dénivelé réellement parcouru. Les nouveaux rangs s’appliquent après une nuit.",
+      ) + button("athlete", "Mes rangs"),
+    ) +
+    answer("Qui cherche un partenaire ?", button("notices", "Annonces du refuge")) +
+    answer(
+      "Quels animaux puis-je observer ici ?",
+      note(
+        "Cherche la marmotte dans les pelouses rocheuses et l’isard sur les éboulis. Leur présence reste incertaine.",
+      ),
+    ) +
+    actions(main("board", "Tableau des expéditions"))
+  );
+}
+
+function passages(s) {
+  const rules = s.passages || [];
+  const card = (p) => {
+    const gear = [
+      p.crampons ? "Crampons" : "",
+      p.axe ? "Piolet" : "",
+      p.light ? "Frontale · puissance " + p.light : "",
+      p.minimum > 1 ? "Corde et baudriers" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      "<article><h3>" +
+      esc(p.summit + " · " + p.name) +
+      "</h3>" +
+      row(p.level, p.minimum === 1 ? "Solo possible" : p.minimum + " personnes minimum") +
+      row(p.surface || "Surface inconnue", metres(p.crossingM) + " de traversée") +
+      note(gear || "Pas de matériel technique exigé pour ce passage.") +
+      (p.steepM
+        ? note(metres(p.steepM) + " dépassent 50° sur la trace. Utilise les lacets en manuel.")
+        : "") +
+      note(p.reason || "Conditions de passage remplies dans le jeu.") +
+      (p.estimated ? note("Données incomplètes · estimation du jeu") : "") +
+      "</article>"
+    );
+  };
+  return (
+    note("Règles du jeu uniquement · " + (s.weather || "Météo indisponible")) +
+    (rules.length ? rules.map(card).join("") : note("Chargement des voies…")) +
+    actions(button("pack", "Vérifier mon équipement"), button("people", "Trouver une cordée"))
+  );
+}
+function passport(s) {
+  const found = new Map(s.journey.stamps.map((t) => [t.id, t]));
+  const rarity = { 50: "Commun", 100: "Peu commun", 150: "Rare", 500: "Épique", 1000: "Légendaire" };
+  const collection = s.places;
+  const rank = Object.entries(rarity).map(([price, title]) => {
+    const all = collection.filter((x) => x.prize === +price || found.get(x.id)?.rarity === title);
+    return row(title, all.filter((x) => found.has(x.id)).length + " / " + all.length);
+  });
+  const groups = Object.entries(families).map(([kind, label]) => {
+    const items = collection.filter((i) => i.kind === kind);
+    const count = items.filter((i) => found.has(i.id)).length;
+    const listed = items
+      .filter((i) => i.name)
+      .sort((a, b) => a.distance - b.distance)
+      .map((site) => {
+        const stamp = found.get(site.id);
+        const best = {};
+        for (const track of s.tracks) {
+          const seconds = track.arrivals?.[site.id];
+          if (!seconds || track.assisted) continue;
+          const key = track.start || (s.avatar.approach ? "sentier" : "parking");
+          best[key] = Math.min(best[key] ?? Infinity, seconds);
+        }
+        return (
+          "<article><strong>" +
+          esc(site.name) +
+          "</strong>" +
+          note(
+            (stamp ? stamp.rarity + " · " + date(stamp.at) + " · " + stamp.visits + " visite(s)" : "Repéré") +
+              " · " +
+              metres(site.distance),
+          ) +
+          Object.entries(best)
+            .map(([start, t]) =>
+              row(
+                "Depuis " +
+                  (collection.find((c) => c.id === start)?.name ||
+                    (start === "sentier" ? "le sentier de La Rencluse" : "La Besurta")),
+                clock(t),
+              ),
+            )
+            .join("") +
+          (site.alt == null
+            ? ""
+            : row(site.estimated ? "Altitude estimée" : "Altitude", num(site.alt) + " m")) +
+          (s.journey.collective || [])
+            .filter((v) => v.summit === site.id)
+            .map((v) =>
+              row("Cordée du " + date(v.at), v.partners.length + 1 + " personnes · " + drops(v.bonus)),
+            )
+            .join("") +
+          actions(
+            button("gps", "GPS", site.id),
+            button("share", "Montrer ce lieu", site.id),
+            site.guarded && stamp ? button("shop", "Voir la boutique", site.id) : "",
+          ) +
+          "</article>"
+        );
+      });
+    const mystery = items.length - listed.length;
+    return (
+      "<details><summary>" +
+      label +
+      " · " +
+      count +
+      " / " +
+      items.length +
+      "</summary>" +
+      listed.join("") +
+      (mystery
+        ? '<div class="av-unknown" aria-label="' +
+          mystery +
+          ' lieux inconnus">' +
+          "<i></i>".repeat(mystery) +
+          "</div>"
+        : "") +
+      "</details>"
+    );
+  });
+  return (
+    "<h3>" +
+    found.size +
+    " / " +
+    collection.length +
+    " lieux</h3>" +
+    note("Un repère devient un tampon quand tu le rejoins à pied.") +
+    groups.join("") +
+    "<h3>Raretés</h3>" +
+    rank.join("")
+  );
+}
+
+export function territory(s) {
+  const visits = new Map();
+  for (const t of [...s.tracks, s.track]) {
+    for (const cell of new Set(t.cells)) visits.set(cell, (visits.get(cell) || 0) + 1);
+  }
+  return { visits, percent: (100 * visits.size) / Math.max(1, s.grid.width * s.grid.height) };
+}
+function mapView(s) {
+  const { percent, visits } = territory(s);
+  const select =
+    '<select aria-label="Expédition"><option value="">Toutes les traces</option><option value="live">En cours</option>' +
+    s.tracks
+      .map(
+        (t, i) => '<option value="' + i + '">' + date(t.end_s) + " · " + metres(t.distance_m) + "</option>",
+      )
+      .reverse()
+      .join("") +
+    "</select>";
+  const labels = {
+    paths: "Traces",
+    heat: "Fréquentation",
+    peaks: "Sommets",
+    huts: "Refuges",
+    landmarks: "Lacs et cols",
+    water: "Eau",
+    fauna: "Faune",
+  };
+  return (
+    '<div class="av-map">' +
+    metric(
+      head("Territoire", num(percent, 3) + " %"),
+      head("Secteurs", visits.size),
+      head("Passeport", num((100 * s.journey.stamps.length) / Math.max(1, s.places.length), 1) + " %"),
+    ) +
+    select +
+    '<div class="av-actions">' +
+    Object.entries(labels)
+      .map(([k, label]) => '<label><input type="checkbox" checked name="' + k + '"> ' + label + "</label>")
+      .join("") +
+    "</div>" +
+    '<canvas width="840" height="840" aria-label="Carte du massif, nord en haut"></canvas><div class="av-map-key"></div>' +
+    '<label>Rechercher un repère<input type="search" class="av-search" placeholder="Nom du lieu"></label><div class="av-results"></div></div>'
+  );
+}
+export function searchPlaces(s, value) {
+  const fold = (t) => t.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "");
+  const needle = fold(value.trim());
+  return (
+    [...s.places, ...(s.sources || [])]
+      .filter((x) => x.name && fold(x.name).includes(needle))
+      .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
+      .slice(0, 10)
+      .map(
+        (x) =>
+          "<article><strong>" +
+          esc(x.name) +
+          "</strong>" +
+          note(
+            (x.kind === "eau"
+              ? x.potable
+                ? "Eau potable dans le jeu"
+                : "Eau non garantie"
+              : x.visited
+                ? "Visité"
+                : "Identifié") +
+              (x.alt != null ? " · " + (x.estimated ? "≈ " : "") + num(x.alt) + " m" : "") +
+              (x.distance != null ? " · " + metres(x.distance) : ""),
+          ) +
+          (x.kind === "eau"
+            ? ""
+            : actions(button("gps", "GPS", x.id), button("share", "Montrer ce lieu", x.id))) +
+          "</article>",
+      )
+      .join("") || note("Aucun repère identifié sous ce nom.")
+  );
+}
+export function drawHistory(root, s) {
+  const board = root.querySelector(".av-map"),
+    canvas = board.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const grid = s.grid,
+    cell = canvas.width / Math.max(grid.width, grid.height, 1),
+    selection = board.querySelector("select").value;
+  const tracks =
+    selection === "" ? [...s.tracks, s.track] : [selection === "live" ? s.track : s.tracks[+selection]];
+  const show = (key) => board.querySelector('[name="' + key + '"]').checked;
+  const at = (x, y) => [
+    ((x - grid.origin[0]) * cell) / grid.step,
+    canvas.height - ((y - grid.origin[1]) * cell) / grid.step,
+  ];
+  ctx.fillStyle = "#112939";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#ffffff12";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < canvas.width; i += cell * 10) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, canvas.height);
+    ctx.moveTo(0, i);
+    ctx.lineTo(canvas.width, i);
+    ctx.stroke();
+  }
+  const rect = (id, spread) =>
+    ctx.fillRect(
+      ((id % grid.width) - spread) * cell,
+      canvas.height - (Math.floor(id / grid.width) + 1 + spread) * cell,
+      (2 * spread + 1) * cell,
+      (2 * spread + 1) * cell,
+    );
+  if (show("heat")) {
+    const counts = selection === "" ? territory(s).visits : new Map(tracks[0].cells.map((id) => [id, 1]));
+    for (const [id, n] of counts) {
+      ctx.fillStyle = "rgba(255,176,77," + Math.min(0.2 + n * 0.17, 0.95) + ")";
+      rect(id, 0);
+    }
+  }
+  if (show("fauna"))
+    for (const id of Object.values(grid.sectors)) {
+      ctx.fillStyle = "#7ae9b366";
+      rect(id, 2);
+    }
+  if (show("paths"))
+    for (const track of tracks) {
+      ctx.strokeStyle = track === s.track ? "#ff8b4e" : "#d4e5f4";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (const [x, y] of track.points) ctx.lineTo(...at(x / 10, y / 10));
+      ctx.stroke();
+    }
+  for (const place of [...s.places, ...(s.sources || [])]) {
+    if (!place.xy) continue;
+    const type =
+      place.kind === "sommet"
+        ? "peaks"
+        : place.kind === "eau"
+          ? "water"
+          : ["lac", "col"].includes(place.kind)
+            ? "landmarks"
+            : "huts";
+    if (!show(type)) continue;
+    const [x, y] = at(...place.xy);
+    ctx.fillStyle = ctx.strokeStyle = {
+      peaks: "#ffa554",
+      huts: "#79d7ff",
+      landmarks: "#d9adff",
+      water: "#57e6d6",
+    }[type];
+    ctx.lineWidth = 2;
+    if (place.visited) ctx.fillRect(x - 6, y - 6, 12, 12);
+    else ctx.strokeRect(x - 4, y - 4, 8, 8);
+  }
+  board.querySelector(".av-results").innerHTML = searchPlaces(s, board.querySelector(".av-search").value);
+  const here = at(...s.p);
+  ctx.beginPath();
+  ctx.arc(...here, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "white";
+  ctx.fill();
+  const t = tracks[0];
+  board.querySelector(".av-map-key").innerHTML =
+    note(
+      "Nord en haut · Position blanche · Sommets orange · Refuges bleus · Faune verte · Lacs et cols violets · Eau turquoise. Les carrés pleins indiquent les visites.",
+    ) +
+    (tracks.length === 1 && t.end_s
+      ? row(
+          t.assisted ? "Secours" : "Sans assistance",
+          metres(t.distance_m) + " · D+ " + num(t.ascent_m) + " m",
+        )
+      : "");
+}
+
+const fatigue = {
+  cardio: "Cardio",
+  legs: "Jambes",
+  arms: "Bras",
+  mental: "Mental",
+  digestive: "Digestion",
+  thermal: "Thermique",
+};
+function fatigueRows(f) {
+  return Object.entries(f || {})
+    .map(([k, v]) => row(fatigue[k] || k, num(v * 100, 1) + " %"))
+    .join("");
+}
+function report(s) {
+  const j = s.journey;
+  return (
+    metric(head("Secours", j.rescues), head("Autonomes", j.completed), head("Record", metres(j.longestM))) +
+    (s.history.length
+      ? [...s.history]
+          .reverse()
+          .map(
+            (t, i) =>
+              "<details " +
+              (!i ? "open" : "") +
+              "><summary>" +
+              date(t.at) +
+              " · " +
+              esc(t.cause) +
+              " · " +
+              metres(t.distanceM) +
+              "</summary>" +
+              row("Effort", clock(t.elapsedS) + " · D+ " + num(t.ascentM) + " m") +
+              row("Gagné", drops(t.earned)) +
+              row("Secours", drops(t.fee)) +
+              row("Charge portée", num(t.carriedKg, 2) + " kg") +
+              row("Déficit hydrique", num(t.waterDeficitL, 2) + " L") +
+              row("Glycogène", num(t.glycogenG) + " g") +
+              fatigueRows(t.fatigue) +
+              (t.incidents || [])
+                .map((ev) => row(clock(ev.at) + " · " + ev.title, ev.choice + " · " + clock(ev.duration)))
+                .join("") +
+              "</details>",
+          )
+          .join("")
+      : note("Un sommeil complet ou un secours clôture ta première sortie.")) +
+    actions(button("map", "Revoir les traces"), button("athlete", "Ma progression"))
+  );
+}
+export function renderBook(view, s, filter = "") {
+  const j = s.journey;
+  switch (view) {
+    case "records":
+      return note("Chargement des chronos…");
+    case "passages":
+      return passages(s);
+    case "start":
+      return (
+        "<h3>Rejoindre La Rencluse</h3>" +
+        note(
+          "Tu peux explorer librement. Au refuge, le premier tampon donne 50 gouttes, assez pour acheter une flasque de 500 ml.",
+        ) +
+        (s.status.goal
+          ? '<div data-preview="' +
+            esc(s.status.goal.id) +
+            '"></div>' +
+            actions(main("gps", "Suivre le GPS", s.status.goal.id))
+          : note("Destination indisponible.")) +
+        note(
+          "Règle l’intensité pour doser ton effort. Dirige-toi au clavier ou au toucher pour changer de cap. La marche et le GPS utilisent les mêmes règles.",
+        )
+      );
+    case "athlete":
+      return (
+        metric(head("VO₂ max", j.vo2max), head("Au réveil", j.nextVo2max), head("Actif", clock(j.activeS))) +
+        "<h3>Neuf aptitudes</h3>" +
+        note("Les rangs acquis s’appliquent après un sommeil complet.") +
+        j.skills
+          .map(
+            (a) =>
+              '<div class="av-skill">' +
+              row(a.name, "Rang " + a.rank + " / 5") +
+              '<progress max="5" value="' +
+              a.rank +
+              '"></progress><small>' +
+              esc(a.detail) +
+              " · " +
+              num(a.value, 1) +
+              (a.next ? " / " + num(a.next) : "") +
+              " " +
+              esc(a.unit) +
+              (a.active !== a.rank ? " · Rang actif " + a.active : "") +
+              "</small></div>",
+          )
+          .join("") +
+        "<h3>Fatigues actuelles</h3>" +
+        fatigueRows(s.fatigue)
+      );
+    case "report":
+      return report(s);
+    case "map":
+      return mapView(s);
+    case "pack":
+      return inventory(s);
+    case "refuge":
+      return hut(s);
+    case "shop":
+      return store(s, filter);
+    case "passport":
+      return passport(s);
+    case "advice":
+      return advice(s);
+    case "board":
+      return board(s);
+    case "animals":
+      return (
+        "<h3>" +
+        j.animals.length +
+        " / 7 espèces</h3>" +
+        note("Garde un animal en vue depuis le sol. La première observation rapporte 50 gouttes.") +
+        j.animals.map((a) => row(a.name, date(a.at))).join("") +
+        actions(button("map", "Secteurs observés"))
+      );
+    case "feats":
+      return (
+        "<h3>" +
+        j.achievements.length +
+        " / 30 exploits</h3>" +
+        note("Distance, dénivelé, effort, sommets, découvertes et cordées.") +
+        j.achievements.map((a) => row(a, "✓")).join("") +
+        note("La casquette se débloque après les quinze sommets légendaires.")
+      );
+    case "rescue":
+      return (
+        "<h3>Appeler les secours du jeu ?</h3>" +
+        row("Retour", j.destination?.name || (s.avatar.approach ? "Sentier de La Rencluse" : "La Besurta")) +
+        row("Gains de cette sortie", drops(j.earned)) +
+        row("Coût du secours", drops(j.rescueCost)) +
+        note(
+          "La sortie se termine. Tu conserves tes affaires et tes découvertes. Deux minutes de récupération seront nécessaires avant de repartir.",
+        ) +
+        actions(button("back", "Annuler"), main("call", "Confirmer · " + drops(j.rescueCost)))
+      );
+    case "incident": {
+      const i = s.status.incident;
+      if (!i) return note("L’imprévu est réglé.");
+      return (
+        "<h3>" +
+        esc(i.title) +
+        "</h3>" +
+        note(i.reason) +
+        actions(
+          ...i.choices.map((c) =>
+            button(
+              "decide",
+              c.label + (c.duration ? " · " + clock(c.duration) : "") + (c.item ? " · " + c.item : ""),
+              c.id,
+            ),
+          ),
+          button("rescue", "Appeler les secours"),
+        )
+      );
+    }
+    default:
+      return (
+        '<div class="av-hero"><canvas width="276" height="350" data-model aria-label="Mon personnage"></canvas><div><small>MON AVENTURE</small><h3>' +
+        esc(s.avatar.name) +
+        "</h3><span>" +
+        metres(j.distanceM) +
+        " · D+ " +
+        num(j.ascentM) +
+        " m</span><p>" +
+        esc(s.weather || "Conditions indisponibles") +
+        "</p></div></div>" +
+        (j.rest ? '<h3>Repos · <span class="av-remain">' + clock(j.rest.remaining) + "</span></h3>" : "") +
+        metric(
+          head("Cette sortie", drops(j.earned)),
+          head("Eau", num(s.pack.waterMl) + " ml"),
+          head("Charge", num(s.pack.massG) + " g"),
+        ) +
+        (s.status.incident ? main("incident", "Décision en attente") : "") +
+        (s.here?.guarded
+          ? actions(main("refuge", s.here.name), button("shop", "Boutique"))
+          : s.status.goal
+            ? actions(main("start", "Rejoindre La Rencluse"))
+            : "") +
+        (j.pin
+          ? actions(
+              button("pin", "Retirer l’objectif"),
+              j.pin.includes(":") ? button("gps", "GPS vers l’objectif", j.pin) : "",
+            )
+          : "") +
+        (s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : "") +
+        menu([
+          "pack",
+          "athlete",
+          "passport",
+          "feats",
+          "animals",
+          "map",
+          "passages",
+          "people",
+          "report",
+          "records",
+          "rescue",
+        ]) +
+        note(
+          s.status.notice || "Les gouttes de sueur récompensent ta marche, ton dénivelé et tes découvertes.",
+        )
+      );
+  }
+}

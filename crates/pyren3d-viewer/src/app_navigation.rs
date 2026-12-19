@@ -85,7 +85,7 @@ impl App {
         }
     }
 
-    fn nav_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
+    pub(super) fn nav_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
         let mut profile = vec![[0.; 3]];
         let (mut length, mut climb, mut seconds) = (0., 0., 0.);
         for pair in line.windows(2).rev() {

@@ -93,11 +93,23 @@ impl App {
             self.gpu.set_shadow_quality(lower);
         }
         if changed {
-            let base = match trail_sun {
+            let mut base = match trail_sun {
                 Some(at) => lighting(SunMode::RealTime, at, lat, lon),
                 None => lighting(mode, now, lat, lon),
             };
             // US-30: the weather dims and greys it; the hour stays master.
+            if let Some(a) = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|_| base.elevation_deg < 0.)
+            {
+                let fill =
+                    (a.journey.ambient() as f32 * 0.11 + 0.07) * (-base.elevation_deg / 6.).min(1.);
+                for (channel, tint) in base.ambient.iter_mut().zip([0.72, 0.84, 1.0]) {
+                    *channel += fill * tint;
+                }
+            }
             self.weather.base_light = Some(base);
             self.gpu.lighting =
                 pyren3d_terrain::weather::apply_to_lighting(&base, &self.weather.render);

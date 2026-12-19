@@ -97,7 +97,7 @@ impl Cramp {
     }
 }
 
-fn risk(step: Exposure) -> f64 {
+pub(crate) fn risk(step: Exposure) -> f64 {
     let fatigue = 0.25 + 2.5 * step.legs.clamp(0., 1.);
     let grade = 1. + step.slope.abs().min(0.30) * 2.;
     let effort = f64::from(step.effort.unwrap_or(65).clamp(30, 95)) / 65.;

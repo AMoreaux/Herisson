@@ -1,6 +1,6 @@
 import { raceLimitHours, defaultLamp, lampIn, lampModes, maxSpares, product, rainShell } from "./race-catalog.js";
 
-export const incidentHelp = "Réaliste utilise la fréquence de base des incidents. Aventure augmente le risque de chute, d’ampoule et de crampe. La météo, la digestion et la frontale suivent les mêmes règles.";
+export const incidentHelp = "Réaliste utilise la fréquence de base des incidents. Le réglage « Imprévus renforcés » augmente le risque de chute, d’ampoule et de crampe. La météo, la digestion et la frontale suivent les mêmes règles.";
 
 const duration = seconds => {
   const minutes = Math.ceil(seconds / 60);

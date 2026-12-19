@@ -1,5 +1,6 @@
 import { appAction } from "./pwa.js";
 import { accountId } from "./access.js";
+import { accountHasAdventure, startAdventure } from "./adventure-sync.js";
 import { currentClient } from "./auth.js";
 import { refreshBib } from "./bib-account.js";
 import { catalogue, showCatalogue, routeSelection, escape, icon, distance, climb } from "./itineraries.js";
@@ -26,6 +27,30 @@ const dateLabel = (d) =>
     year: "numeric",
   });
 const primary = (href, label) => `<a class="hm-primary" href="#${href}">${label}${icon("arrow-right")}</a>`;
+const createAvatar = async () => (await import("./adventure-avatar.js")).createAvatar();
+
+// No account shell or race router in the visitor and offline documents.
+// Always go through a fresh, verified boot before exiting this sandbox.
+export async function mountLocalAdventure(loadViewer) {
+  let session;
+  const valid = () => location.hash === "#aventure";
+  const leave = () => {
+    if (session?.close() === false) history.replaceState(null, "", "#aventure");
+    else location.replace("/#accueil");
+  };
+  window.addEventListener("hashchange", event => {
+    event.stopImmediatePropagation();
+    if (!valid()) leave();
+  }, true);
+  document.body.hidden = false;
+  document.getElementById("home-return").hidden = false;
+  await loadViewer();
+  if (!window.pyren3dCourse)
+    await new Promise(resolve => window.addEventListener("pyren3d-world-ready", resolve, { once: true }));
+  if (!valid()) return;
+  session = await startAdventure(createAvatar, valid);
+  if (!session) leave();
+}
 const stats = (r) =>
   `<div class="hm-stats"><span>${icon("route")}${distance(r.m)}</span><span>${icon("mountain")}${climb(r.up)}</span></div>`;
 const read = (hook) => JSON.parse(hook?.() || "{}");
@@ -283,28 +308,28 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       if ((adventure || hash === "#vallee" || entering) && current === revision) {
         // WASM starts loading the terrain asynchronously. Leave normal viewer
         // navigation (especially a race launch via #explorer) untouched.
-        const join = () => {
+        const join = async () => {
           if (current !== revision || location.hash !== hash) return;
-          const action = adventure ? "join-adventure" : "join-valley";
-          const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action })));
-          if (result.error) {
-            if (!adventure) return location.replace("#explorer");
-            history.replaceState(null, "", "#accueil");
-            refresh();
-            notify(result.error);
+          if (!adventure) {
+            const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "join-valley" })));
+            if (result.error) location.replace("#explorer");
             return;
           }
-          if (adventure) {
-            document.body.dataset.adventure = "";
-            destroy = () => {
-              const leave = (discard) => JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "leave-adventure", discard })));
-              const { error } = leave(false);
-              if (error) {
-                if (!window.confirm(error + "\nQuitter sans enregistrer les derniers pas ?")) return false;
-                leave(true);
-              }
-              delete document.body.dataset.adventure;
-            };
+          const valid = () => current === revision && location.hash === hash;
+          let message;
+          try {
+            const session = await startAdventure(createAvatar, valid);
+            if (session) {
+              destroy = session.close;
+              return;
+            }
+          } catch (error) {
+            message = error.message;
+          }
+          if (valid()) {
+            history.replaceState(null, "", "#accueil");
+            refresh();
+            if (message) notify(message);
           }
         };
         if (window.pyren3dCourse) join();
@@ -406,7 +431,11 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     if (page === "accueil") {
       root.style.setProperty("--daily-art", `url("assets/route-${route.id}.webp")`);
       root.className = "hm-landing";
-      contents = hero(selection, hasAdventure(accountId()));
+      const resume = hasAdventure(accountId());
+      contents = hero(selection, resume);
+      if (!resume) accountHasAdventure(accountId()).then(exists => {
+        if (exists && current === revision) root.querySelector('[href="#aventure"] small').textContent = "Reprendre";
+      }).catch(() => {});
     } else {
       root.className = "hm-collection";
       contents = courses(routes, mobile, todayId, !!run.bilan, choosing);

@@ -6,7 +6,7 @@ use crate::physio::{
     aptitudes::Aptitudes,
     endurance::Endurance,
     hydratation::Hydration,
-    materiel::MaterielSac,
+    materiel::{GearRun, MaterielSac},
     model::{Modifiers, PhysioState, Readout},
     nutrition::Nutrition,
     params::Params,
@@ -26,8 +26,12 @@ use crate::sortie::{
 use crate::weather::{series::GroundState, MeteoParams};
 use serde::{Deserialize, Serialize};
 
+mod journey;
+pub mod pack;
+pub use journey::{Journey, Party};
+
 pub const SPEED: f64 = 3.25;
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 
 /// Call only for active play. A suspended tab never supplies its absence as
 /// movement. Both keys and GPS consume the same manual intervals.
@@ -94,7 +98,11 @@ fn profile() -> Profile {
 
 /// No Course inputs, personal profile, automatic winter kit or course plan.
 pub fn start(pos: [f64; 3], unix_s: f64, weather: SimWeather) -> Sortie {
-    let mut rt = realiste_for_with(&profile(), &Sac::default(), &MaterielSac::default());
+    start_with_profile(pos, unix_s, weather, &profile())
+}
+
+fn start_with_profile(pos: [f64; 3], unix_s: f64, weather: SimWeather, player: &Profile) -> Sortie {
+    let mut rt = realiste_for_with(player, &Sac::default(), &MaterielSac::default());
     rt.control.set_intensity(65);
     let mut run = Sortie::new(
         rt,
@@ -138,13 +146,27 @@ pub fn refresh(run: &mut Sortie, unix_s: f64, weather: SimWeather) {
     run.setup.weather = weather;
 }
 
-/// Versioned local state for a manual outing with an empty inventory.
+/// Only the abilities applied at the last full sleep affect the current
+/// simulation. The rest of the profile is fixed by the save version.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Applied {
+    vo2max: u8,
+    skills: Aptitudes,
+}
+
+/// Versioned local state for a manual outing, including equipment in use.
 /// Reconstruct immutable engine parameters from the versioned profile.
 /// Session totals and breadcrumbs survive. Only the last one-second
 /// sample is needed to continue distance and wind alignment.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Checkpoint {
     version: u8,
+    #[serde(default)]
+    applied: Option<Applied>,
+    #[serde(default)]
+    gear: Option<GearRun>,
+    #[serde(default)]
+    lamp_kg: f64,
     acc: Accumulator,
     clock_s: u32,
     start_s: f64,
@@ -182,7 +204,35 @@ impl Checkpoint {
 
     fn valid(&self) -> bool {
         let elapsed = f64::from(self.clock_s);
-        self.version == VERSION
+        let inventory_valid = match self.version {
+            1 => {
+                self.gear.is_none()
+                    && self.applied.is_none()
+                    && self.fuel.stock.is_empty()
+                    && self.hydration.stock.is_empty()
+                    && self.thermal.layers.is_empty()
+            }
+            VERSION => {
+                self.gear.is_some()
+                    && self.applied.as_ref().is_some_and(|p| {
+                        (40..=55).contains(&p.vo2max)
+                            && p.skills.rows().iter().all(|r| r.3 % 25 == 0)
+                    })
+                    && self
+                        .fuel
+                        .stock
+                        .iter()
+                        .all(|f| f.left <= f.packed && f.masse_g >= 0.)
+                    && self.thermal.layers.iter().all(|l| l.masse_g >= 0.)
+                    && self.hydration.stock.iter().all(|h| {
+                        h.masse_vide_g >= 0.
+                            && h.contenance_l > 0.
+                            && h.units.iter().all(|v| (0. ..=h.contenance_l).contains(v))
+                    })
+            }
+            _ => false,
+        };
+        inventory_valid
             && self.acc.valid()
             && self.clock_s < u32::MAX - 86400
             && self.state.elapsed_s == elapsed
@@ -195,9 +245,6 @@ impl Checkpoint {
             && self.control.intensity.is_some_and(|i| i <= 100)
             && (1..=5).contains(&self.control.target)
             && self.ground.as_ref().is_none_or(GroundState::valid)
-            && self.fuel.stock.is_empty()
-            && self.hydration.stock.is_empty()
-            && self.thermal.layers.is_empty()
             && self.hydration.mass_kg == profile().mass_kg
             && self.state.glycogen_g >= 0.
             && self.state.dietary.available_g >= 0.
@@ -215,6 +262,12 @@ pub fn save(run: &Sortie, acc: &Accumulator) -> Checkpoint {
     let rt = &run.rt;
     Checkpoint {
         version: VERSION,
+        applied: rt.profile.as_ref().map(|p| Applied {
+            vo2max: p.vo2max as u8,
+            skills: p.aptitudes,
+        }),
+        gear: rt.gear.clone(),
+        lamp_kg: run.lamp_kg,
         clock_s: run.clock_s,
         start_s: run.setup.start_unix_s,
         acc: *acc,
@@ -250,11 +303,18 @@ pub fn restore(s: Checkpoint, unix_s: f64, weather: SimWeather) -> Option<Sortie
     if !s.valid() {
         return None;
     }
-    let mut run = start(
+    let mut player = profile();
+    if let Some(applied) = s.applied {
+        player.vo2max = f64::from(applied.vo2max);
+        player.aptitudes = applied.skills;
+    }
+    let mut run = start_with_profile(
         [s.origin.x, s.origin.y, s.origin.h],
         s.start_s,
         SimWeather::None,
+        &player,
     );
+    run.lamp_kg = s.lamp_kg;
     run.clock_s = s.clock_s;
     run.mode_s[0] = s.clock_s;
     run.real_played_s = s.real_played_s;
@@ -284,7 +344,11 @@ pub fn restore(s: Checkpoint, unix_s: f64, weather: SimWeather) -> Option<Sortie
     rt.hands_required = s.hands_required;
     rt.mods = s.mods;
     rt.last_load = s.last_load;
-    if let Some(gear) = &mut rt.gear {
+    if let Some(mut gear) = s.gear {
+        gear.properties = GearRun::new(gear.sac.clone()).properties;
+        gear.equip.usages = gear.sac.usages();
+        rt.gear = Some(gear);
+    } else if let Some(gear) = &mut rt.gear {
         gear.clock_s = f64::from(run.clock_s);
     }
     refresh(&mut run, unix_s, weather);

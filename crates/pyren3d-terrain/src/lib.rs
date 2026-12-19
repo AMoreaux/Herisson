@@ -5,6 +5,7 @@
 
 mod account;
 mod account_ui;
+pub mod aventure_atlas;
 mod card;
 pub mod catalogue;
 pub mod destination;

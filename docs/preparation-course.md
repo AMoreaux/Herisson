@@ -6,7 +6,7 @@ Pour organiser une [compétition sur la boucle de l’Aneto](competition-aneto.m
 
 Sur ordinateur et téléphone, choisis ton activité depuis l’accueil.
 
-- [**Aventure**](aventure-marche.md) propose « Commencer » pour partir à pied de La Besurta, puis « Reprendre » si une partie est enregistrée pour ton compte dans ce navigateur. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
+- [**Aventure**](aventure-marche.md) propose « Commencer » pour partir à pied du sentier de La Rencluse ou du parking de La Besurta. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
 - **Contemplatif** ouvre la vallée en exploration libre, sans itinéraire ni fiche athlète. Les anciens liens `#vallee` restent valables. Tu peux modifier l’heure et la vitesse sans faire avancer ton aventure.
 - **Préparer une course** ouvre la préparation avec le parcours du jour présélectionné. Clique sur le **Parcours du jour** pour passer directement à sa météo.
 
@@ -79,7 +79,7 @@ Les kits ajoutent uniquement les références absentes et conservent les quantit
 
 Avec les **Imprévus** activés, compare cette durée à l’autonomie de la frontale dans le mode choisi. Chaque rechange ajoute une charge complète. La frontale s’allume et s’éteint automatiquement au passage de la nuit et du jour. Vérifie aussi le remplacement des piles à la panne. La prévision ne tient pas compte des futurs incidents, des arrêts pour changer les piles ni des ralentissements dus à l’éclairage.
 
-Les conseils tiennent compte de la météo échantillonnée chaque minute à l’altitude du coureur simulé. Selon les conditions, vérifie l’imperméable, le coupe-vent, la couche chaude et les réserves d’eau. Les descentes à partir de 8 % méritent une attention particulière si tu prévois un effort élevé. **Réaliste** et **Aventure** proposent les mêmes décisions. Seules les chutes et les ampoules deviennent plus fréquentes en Aventure. Ces conseils laissent le départ libre.
+Les conseils tiennent compte de la météo échantillonnée chaque minute à l’altitude du coureur simulé. Selon les conditions, vérifie l’imperméable, le coupe-vent, la couche chaude et les réserves d’eau. Les descentes à partir de 8 % méritent une attention particulière si tu prévois un effort élevé. **Réaliste** et **Imprévus renforcés** proposent les mêmes décisions. Le réglage renforcé augmente la fréquence des chutes, des ampoules et des crampes. Il reste indépendant du personnage d’Aventure. Ces conseils laissent le départ libre.
 
 ## Parcours de vérification
 

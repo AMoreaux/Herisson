@@ -135,29 +135,44 @@ impl Injury {
     }
 }
 
+/// Independent per-step probabilities before any mode multiplier. Expose
+/// the same baseline to Aventure while keeping legacy race replays intact.
+pub(crate) fn injury_risks(now: Point, step: Exposure, rules: Option<InjuryRules>) -> (f64, f64) {
+    if step.metres <= 0. {
+        return (0., 0.);
+    }
+    let wet = if step.rain { 1.5 } else { 1. };
+    let exposure = step.metres * wet * (1. + step.legs.clamp(0., 1.));
+    let fall = if step.slope <= -0.08 {
+        let visibility = if step.unlit { 2. } else { 1. };
+        // Use the effective target after other incident caps. Neutral at
+        // 65%, with a continuing increase above 80% on committed descents.
+        let effort = match (rules, step.effort) {
+            (Some(_), Some(pace)) => 1. + (f64::from(pace.clamp(50, 100)) - 65.) / 60.,
+            _ => 1.,
+        };
+        exposure * visibility * effort / 250_000.
+    } else {
+        0.
+    };
+    let blister = if now.m >= 3000 {
+        exposure / 350_000.
+    } else {
+        0.
+    };
+    (fall, blister)
+}
+
 impl Engine {
     fn draw_injury(&self, now: Point, step: Exposure) -> Option<Kind> {
-        if step.metres <= 0. {
-            return None;
-        }
-        let wet = if step.rain { 1.5 } else { 1. };
-        let exposure = step.metres * wet * (1. + step.legs.clamp(0., 1.));
         let rules = self.config.injury_rules;
+        let (fall, blister) = injury_risks(now, step, rules);
         let multiplier = rules.map_or(4., |r| f64::from(r.adventure));
-        let hit = |kind, risk| self.check_risk(kind, now.at, risk, multiplier * risk);
-        if step.slope <= -0.08 {
-            let visibility = if step.unlit { 2. } else { 1. };
-            // Use the effective target after other incident caps. Neutral at
-            // 65%, with a continuing increase above 80% on committed descents.
-            let effort = match (rules, step.effort) {
-                (Some(_), Some(pace)) => 1. + (f64::from(pace.clamp(50, 100)) - 65.) / 60.,
-                _ => 1.,
-            };
-            if hit(Kind::Fall, exposure * visibility * effort / 250_000.) {
-                return Some(Kind::Fall);
-            }
+        let hit = |kind, risk| risk > 0. && self.check_risk(kind, now.at, risk, multiplier * risk);
+        if hit(Kind::Fall, fall) {
+            return Some(Kind::Fall);
         }
-        if now.m >= 3000 && hit(Kind::Blister, exposure / 350_000.) {
+        if hit(Kind::Blister, blister) {
             return Some(Kind::Blister);
         }
         None

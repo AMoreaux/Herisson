@@ -1,0 +1,79 @@
+#home .entry-main [data-adventure-visitor] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#home [data-adventure-visitor] + small {
+  display: block;
+  max-width: 360px;
+  line-height: 1.4;
+}
+body.home-mode > dialog.adventure-sync[open] {
+  visibility: visible !important;
+}
+dialog.adventure-sync {
+  color-scheme: light;
+  width: min(390px, calc(100vw - 32px));
+  box-sizing: border-box;
+  max-height: 88dvh;
+  overflow: auto;
+  border: none;
+  border-radius: 20px;
+  padding: clamp(18px, 4vw, 28px);
+  color: #142638;
+  background: #fffaf4;
+  font:
+    500 15px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  box-shadow: 0 16px 70px #08182c38;
+}
+.adventure-sync::backdrop {
+  background: #08182c99;
+}
+.adventure-sync h2 {
+  font-size: 23px;
+  line-height: 1.15;
+  margin: 0 0 16px;
+}
+.adventure-sync p {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.adventure-sync button {
+  display: block;
+  width: 100%;
+  margin: 8px 0 0;
+  min-height: 46px;
+  border: 1px solid #14263844;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font: inherit;
+  font-weight: 600;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.adventure-sync button.primary {
+  background: #142638;
+  color: white;
+}
+.adventure-sync button.danger {
+  color: #a0301c;
+}
+.adventure-sync button:hover {
+  border-color: #ef662c;
+}
+.adventure-sync button:focus-visible {
+  outline: 3px solid #ef662c;
+  outline-offset: 1px;
+}
+body[data-adventure-only] #fatal a {
+  display: block;
+  color: inherit;
+  margin-top: 16px;
+}

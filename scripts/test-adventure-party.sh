@@ -1,0 +1,311 @@
+#!/usr/bin/env bash
+# Run only against an isolated, temporary local PostgreSQL cluster. No URL,
+# credentials, Supabase instance or network listener are needed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+prefix=$(mktemp -d "${TMPDIR:-/tmp}/advsql.XXXXXX")
+unset PGHOST PGHOSTADDR PGPORT PGUSER PGDATABASE PGPASSWORD PGSERVICE PGOPTIONS
+trap 'pg_ctl -D "$prefix/db" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$prefix"' EXIT
+initdb -D "$prefix/db" -U test_admin --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
+pg_ctl -D "$prefix/db" -o "-h '' -k $prefix" -l "$prefix/server.log" -w start >/dev/null
+psql -X -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
+create role anon;
+create role authenticated;
+create schema auth;
+create table auth.users(id uuid primary key);
+create table auth.identities(user_id uuid, provider text);
+create function auth.uid() returns uuid language sql as
+  'select current_setting(''request.jwt.claim.sub'', true)::uuid';
+insert into auth.users values ('00000000-0000-0000-0000-000000000001'),
+    ('00000000-0000-0000-0000-000000000002'), ('00000000-0000-0000-0000-000000000003');
+insert into auth.identities values
+    ('00000000-0000-0000-0000-000000000001','custom:strava'),
+    ('00000000-0000-0000-0000-000000000002','custom:coros'),
+    ('00000000-0000-0000-0000-000000000003','email');
+\i supabase/migrations/20261219120000_adventure_saves.sql
+
+create schema realtime;
+create function realtime.topic() returns text language sql as 'select null::text';
+create table realtime.messages(extension text);
+\i supabase/migrations/20261219121000_adventure_presence.sql
+\i supabase/migrations/20261219122000_adventure_party.sql
+
+insert into auth.users select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
+   from generate_series(4,5) i;
+insert into auth.identities select id,'custom:coros' from auth.users;
+insert into public.adventure_seats select row_number() over () - 1,id,id::text,id,now()+interval '60 minutes' from auth.users;
+insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,payload)
+    select id,id,1,gen_random_uuid(),jsonb_build_object('avatar',jsonb_build_object('id',id),
+        'runner','{}'::jsonb,'simulation','{"seed":18446744073709551615}'::jsonb,
+        'pack',jsonb_build_object('light',1,'busy',0,'stock',
+          '{"baudrier":{"slot":"worn","carried":1,"total":1},"frontale-compacte":{"slot":"worn","carried":1,"charge":200,"total":1}}'::jsonb ||
+          case when right(id::text,1)='1' then '{
+            "corde-30":{"carried":1,"slot":"hand","total":1},
+            "clif-bar-chocolate-chip":{"carried":1,"slot":"bag","total":1},
+            "salomon-soft-flask-500-42":{"slot":"pocket","carried":1,"total":1,"water_ml":350}
+          }'::jsonb else '{"salomon-soft-flask-500-42":{"carried":1,"total":1,"water_ml":100,"slot":"pocket"}}'::jsonb end
+          ))::text from auth.users;
+
+create function public.avatar(i integer) returns uuid language sql immutable as $$
+ select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
+$$;
+create function public.step(i integer,op text default 'ping',target integer default null,
+    nonce uuid default null, revision integer default null, item text default null,
+    x float default 3300, y float default -3205, minimum integer default 1)
+returns jsonb language plpgsql as $$
+begin
+    perform set_config('request.jwt.claim.sub',avatar(i)::text,true);
+    return public.adventure_party(avatar(i),avatar(i),
+       jsonb_build_object('x',x+i,'y',y,'summit','sommet:node/4252339778','harness',true,'rope',1,'gate',jsonb_build_object('minimum',minimum)),
+       jsonb_build_object('op',op,'target',avatar(target),'nonce',nonce,'revision',revision,'item',item,'container',item));
+end $$;
+set role authenticated;
+do $$
+declare
+    invitation uuid:=gen_random_uuid();
+    offer uuid:=gen_random_uuid();
+    r jsonb;
+begin
+    perform set_config('request.jwt.claim.sub',avatar(1)::text,true);
+    begin
+        perform public.adventure_sync(avatar(1),1,avatar(1),gen_random_uuid(),
+            jsonb_build_object('avatar',jsonb_build_object('id',avatar(2)),'runner','{}'::jsonb,
+                 'simulation','{}'::jsonb)::text);
+        raise exception 'avatar swapped without replacement';
+    exception when raise_exception then
+        assert sqlerrm like 'Ce personnage%';
+    end;
+    perform step(1,'invite',2,invitation);
+    perform step(2,'accept',null,invitation);
+    assert not (step(1,'tie')->>'confirmed')::boolean;
+    assert (step(2,'tie')->>'confirmed')::boolean;
+    perform step(1,'food',2,offer,1,'clif-bar-chocolate-chip');
+    perform step(2,'accept',null,offer,1);
+    perform step(2,'accept',null,offer,1);
+    assert public.adventure_sync(avatar(2))->>'revision'='2';
+end $$;
+reset role;
+do $$
+declare
+    a uuid:=gen_random_uuid();
+    b uuid:=gen_random_uuid();
+    c uuid:=gen_random_uuid();
+    bridge uuid:=gen_random_uuid();
+    bar uuid:=gen_random_uuid();
+    water uuid:=gen_random_uuid();
+    rope uuid:=gen_random_uuid();
+    leader uuid:=gen_random_uuid();
+    r jsonb;
+    bottle text:='salomon-soft-flask-500-42';
+    stale text;
+begin
+    -- A response lost after commit cannot create a second ration. The old
+    -- client cannot undo the transaction by choosing its local checkpoint.
+    assert (select payload::jsonb#>'{pack,stock,clif-bar-chocolate-chip}' is null
+        from public.adventure_saves where owner_id=avatar(1));
+    assert (select payload::jsonb#>>'{pack,stock,clif-bar-chocolate-chip,total}'='1'
+        from public.adventure_saves where owner_id=avatar(2));
+    select payload into stale from public.adventure_saves where owner_id=avatar(1);
+    perform step(1,'food',2,bar,2,'clif-bar-chocolate-chip');
+    begin
+        perform step(2,'accept',null,bar,2);
+        raise exception 'last ration was duplicated';
+    exception when raise_exception then
+        assert sqlerrm like 'Ration indisponible%';
+    end;
+    perform step(1,'water',2,water,2,bottle);
+    begin
+        perform step(2,'accept',null,water,1,bottle);
+        raise exception 'old recipient revision';
+    exception when raise_exception then
+        assert sqlerrm like 'La partie a changé%';
+    end;
+    perform step(2,'accept',null,water,2,bottle);
+    perform step(2,'accept',null,water,2,bottle);
+    assert (select payload::jsonb#>>'{pack,stock,salomon-soft-flask-500-42,water_ml}'='200'
+        from public.adventure_saves where owner_id=avatar(1));
+    assert (select payload::jsonb#>>'{pack,stock,salomon-soft-flask-500-42,water_ml}'='250'
+        from public.adventure_saves where owner_id=avatar(2));
+    perform step(1);
+    begin
+        perform public.adventure_sync(avatar(1),3,avatar(1),gen_random_uuid(),stale);
+        raise exception 'stale client overwrite';
+    exception when raise_exception then
+        assert sqlerrm like 'Reprends la version%';
+    end;
+    perform step(1,'rope',2,rope,3,'corde-30');
+    perform step(2,'accept',null,rope,3);
+    assert (select count(*)=1 from public.adventure_saves where payload::jsonb#>>'{pack,loan}'='lent');
+    assert (select sum((payload::jsonb#>>'{pack,stock,corde-30,carried}')::int)=1
+        from public.adventure_saves);
+    assert (select payload::jsonb#>>'{simulation,seed}'='18446744073709551615'
+        from public.adventure_saves where owner_id=avatar(1));
+    begin
+        perform public.adventure_sync(avatar(2),4,gen_random_uuid(),gen_random_uuid(),stale,true);
+        raise exception 'character replaced during a loan';
+    exception when raise_exception then
+        assert sqlerrm like 'Restitue la corde%';
+    end;
+
+    perform step(1,'invite',3,a);
+    perform step(3,'accept',null,a);
+    update public.adventure_saves set payload=(payload::jsonb #- '{pack,stock,baudrier}')::text where owner_id=avatar(3);
+    begin
+        perform step(3,'tie');
+        raise exception 'claimed harness';
+    exception when raise_exception then
+        assert sqlerrm like 'Équipe un baudrier%';
+    end;
+    update public.adventure_saves set payload=jsonb_set(payload::jsonb,'{pack,stock,baudrier}',
+             '{"slot":"worn","carried":1,"total":1}')::text where owner_id=avatar(3);
+    assert (step(3,'tie')->>'confirmed')::boolean;
+    perform step(1,'invite',4,b);
+    perform step(4,'accept',null,b);
+    assert (step(4,'tie')->>'confirmed')::boolean;
+    begin
+        perform step(1,'invite',5,c);
+        raise exception 'fifth player';
+    exception when raise_exception then
+        assert sqlerrm like 'Partenaire indisponible%';
+    end;
+    perform step(1,'leader',2,leader);
+    assert step(2,'accept',null,leader)->>'leader'=avatar(2)::text;
+    update public.adventure_party_members set seen=clock_timestamp()-interval '179 seconds' where avatar=avatar(2);
+    assert (step(1)->>'paused')::boolean;
+    assert (step(2)->>'confirmed')::boolean;
+    update public.adventure_party_members set seen=clock_timestamp()-interval '180 seconds' where avatar=avatar(2);
+    r:=step(1);
+    assert not (r->>'paused')::boolean and not (r->>'confirmed')::boolean;
+    assert jsonb_array_length(r->'members')=3;
+    assert jsonb_array_length(step(2)->'members')=0;
+    assert (select payload::jsonb#>>'{pack,stock,corde-30,slot}'='reserve' from public.adventure_saves where owner_id=avatar(1));
+    assert (select payload::jsonb#>'{pack,stock,corde-30}' is null from public.adventure_saves where owner_id=avatar(2));
+    assert (select revision=5 from public.adventure_saves where owner_id=avatar(1));
+    assert (select revision=5 from public.adventure_saves where owner_id=avatar(2));
+    update public.adventure_saves set payload=(jsonb_set(payload::jsonb,
+        '{pack,stock,corde-30}','{"carried":1,"total":1,"slot":"hand"}'))::text where owner_id=avatar(1);
+    perform step(4,'leave');
+    perform step(3,'leave');
+    perform step(1,'invite',2,bridge);
+    perform step(2,'accept',null,bridge);
+    assert (step(2,'tie')->>'confirmed')::boolean;
+    assert (step(1,'ping',null,null,null,null,3300,-3205,3)->>'minimum')='3';
+    assert (step(1)->>'minimum')='1';
+end $$;
+
+-- Use the private SQL clock to exercise exactly 60 and 61 s without a real
+-- minute-long pause. No game RPC permits choosing the current time.
+do $$
+declare
+    pos integer;
+    r jsonb;
+    receipt uuid;
+begin
+    for pos in 3302..3410 by 4 loop
+        perform step(1,x=>pos);
+        perform step(2,x=>pos);
+    end loop;
+    assert (select count(*)=1 from public.adventure_party_summits where owners=members);
+    perform step(1,x=>3410);
+    assert (select count(*)=1 from public.adventure_party_summits);
+    update public.adventure_party_members set arrived='2026-01-01'::timestamptz,receipt=null;
+    update public.adventure_party_members set arrived=arrived+interval '61 seconds' where avatar=avatar(2);
+    assert step(2,x=>3410)->>'receipt' is null;
+    update public.adventure_party_members set arrived=arrived-interval '1 second' where avatar=avatar(2);
+    receipt:=(step(2,x=>3410)->>'receipt')::uuid;
+    assert receipt is not null;
+    assert (step(1,x=>3410)->>'receipt')::uuid=receipt;
+    update public.adventure_party_members set seen=clock_timestamp()-interval '5 seconds' where avatar=avatar(2);
+    assert step(1,x=>3410)->>'receipt' is null;
+    assert step(2,x=>3410)->>'receipt' is null;
+    assert (step(1,x=>3410)->>'receipt')::uuid<>receipt;
+end $$;
+
+set role authenticated;
+do $$
+begin
+    begin
+        perform 1 from public.adventure_party_summits;
+        raise exception 'direct access';
+    exception when insufficient_privilege then null;
+    end;
+    begin
+        perform set_config('request.jwt.claim.sub',avatar(1)::text,true);
+        perform public.adventure_party(avatar(2),avatar(2),'{"x":0,"y":0}');
+        raise exception 'cross-seat read';
+    exception when insufficient_privilege then null;
+    end;
+end $$;
+reset role;
+do $$
+declare
+    r record;
+    a uuid;
+    loan uuid;
+begin
+    -- Four independent server controls for day, night, winter, no gear.
+    select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
+        '2026-01-10 11:00Z',false,true);
+    assert r.required=3 and not r.allowed, row_to_json(r)::text;
+    select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
+        '2026-08-10 11:00Z',true,false);
+    assert r.required=2 and r.allowed;
+    select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
+        '2026-08-10 00:00Z',true,false);
+    assert r.required=2 and not r.allowed;
+    select * into r from public.adventure_gate(point(3070,-2879),point(3090,-2879),
+        '2026-08-10 11:00Z',false,true);
+    assert r.required=1 and not r.allowed;
+
+    -- A client claiming "solo, no gear" must neither lower the threshold
+    -- nor allow a glacier crossing without the actual saved tools.
+    perform step(1,'leave',x=>3410);
+    perform step(2,'leave',x=>3410);
+    a:=gen_random_uuid();
+    perform step(1,'invite',2,a,x=>3200,y=>-2400);
+    perform step(2,'accept',null,a,x=>3200,y=>-2400);
+    assert (select bool_and(minimum>=2 and not equipped) from public.adventure_party_members);
+    perform step(1,'leave',x=>3200,y=>-2400);
+    perform step(2,'leave',x=>3200,y=>-2400);
+
+    -- Missing, borrowed or substituted identities cannot stand in for
+    -- the two distinct saved members of the group.
+    a:=gen_random_uuid();
+    perform step(1,'invite',2,a);
+    perform step(2,'accept',null,a);
+    loan:=gen_random_uuid();
+    perform step(1,'rope',2,loan,5,'corde-30');
+    update public.adventure_party_members set avatar=avatar(3) where owner_id=avatar(1);
+    update public.adventure_party_offers set sender=avatar(3) where nonce=loan;
+    begin
+        perform step(2,'accept',null,loan,5);
+        raise exception 'reassigned sender';
+    exception when raise_exception then
+        assert sqlerrm like 'La partie a changé%';
+    end;
+    update public.adventure_party_members set avatar=avatar(1) where owner_id=avatar(1);
+    update public.adventure_party_offers set sender=avatar(1) where nonce=loan;
+    perform step(2,'accept',null,loan,5);
+
+    -- Simulate deletion of the carrier, then of the lender on another
+    -- pair. The survivor is unlocked, and an unrelated party stays live.
+    a:=gen_random_uuid();
+    perform step(3,'invite',4,a);
+    perform step(4,'accept',null,a);
+    delete from auth.users where id=avatar(2);
+    assert (select payload::jsonb#>>'{pack,stock,corde-30,slot}'='reserve' and
+            payload::jsonb#>>'{pack,loan}' is null from public.adventure_saves where owner_id=avatar(1));
+    assert (select settled is not null from public.adventure_party_offers where nonce=loan);
+    assert jsonb_array_length(step(3)->'members')=2;
+    update public.adventure_saves set payload=jsonb_set(payload::jsonb,'{pack,stock,corde-30}',
+        '{"carried":1,"slot":"hand","total":1}')::text where owner_id=avatar(3);
+    loan:=gen_random_uuid();
+    perform step(3,'rope',4,loan,1,'corde-30');
+    perform step(4,'accept',null,loan,1);
+    delete from auth.users where id=avatar(3);
+    assert (select payload::jsonb#>'{pack,stock,corde-30}' is null and
+            payload::jsonb#>>'{pack,loan}' is null from public.adventure_saves where owner_id=avatar(4));
+    assert (select settled is not null from public.adventure_party_offers where nonce=loan);
+    assert jsonb_array_length(step(1)->'members')=1;
+end $$;
+SQL

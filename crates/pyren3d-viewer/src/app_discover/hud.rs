@@ -177,6 +177,7 @@ impl App {
                 let engine = &run.rt.engine;
                 let hr = run.last_readout.map_or(engine.athlete.hr_rest, |r| r.hr);
                 state["adventure"] = json!(true);
+                state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
                 state["adventureEtaS"] = json!(self
                     .trail
                     .walk

@@ -1,3 +1,4 @@
+import { adventureDesk } from "./adventure.js";
 import { adventureHelp, adventureVitals, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
@@ -679,6 +680,7 @@ function init() {
     root.append(sheet);
   }
   body.append(root);
+  const adventure = adventureDesk();
   by("help").querySelector(".help-card").insertAdjacentHTML("beforeend", adventureHelp);
   const dialog = by("rh-strategy");
   const kit = packEditor();
@@ -1468,6 +1470,7 @@ function init() {
       body.classList.toggle("rh-live", !!next);
     }
     live = next;
+    adventure(live);
     snapshot = live?.incidents ? call("incidents") : null;
     incidents.update(live, snapshot);
     if (!live) return;

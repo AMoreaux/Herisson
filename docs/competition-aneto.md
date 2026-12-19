@@ -107,9 +107,9 @@ Après le dernier coureur, le bilan partage le podium, les meilleurs secteurs, l
 
 ## Imprévus de course
 
-À la création, choisir **Réaliste** ou **Aventure** dans **Imprévus de course**.
-Ce réglage est indépendant du choix du profil sportif. Aventure augmente
-uniquement le risque de chute et d’ampoule. Dans **Ma stratégie**,
+À la création, choisir **Réaliste** ou **Imprévus renforcés** dans **Imprévus de course**.
+Ce réglage est indépendant du choix du profil sportif. Le réglage renforcé augmente
+le risque de chute, d’ampoule et de crampe. Dans **Ma stratégie**,
 choisir la réaction automatique en cas de nausées. Le panneau **Mon coureur**
 ou **Course** sur mobile laisse deux minutes pour changer de décision.
 Les alertes Essentiel et Immersif signalent la décision sans divulguer le

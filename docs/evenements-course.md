@@ -13,10 +13,10 @@ du mode de jeu `mode`. Le sélecteur **Imprévus de course** le règle avant le 
 | --- | --- |
 | `off` ou champ absent | Simulation sans imprévus de course |
 | `realiste` | Épisodes actifs et seuils de risque du mode réaliste |
-| `aventure` | Épisodes actifs et seuils de risque du mode aventure |
+| `aventure` | Épisodes actifs avec les seuils du réglage Imprévus renforcés |
 
 Les deux modes actifs suivent la même météo et la même physiologie digestive.
-Le mode Aventure augmente les risques de blessure légère et de crampe. La réponse
+Le réglage Imprévus renforcés augmente les risques de blessure légère et de crampe. La réponse
 `digestDecisions` indique si la compétition propose les décisions digestives.
 Les courses créées avec le premier journal météo conservent leurs règles
 d’origine, même si on les rejoint avec une nouvelle version du jeu.
@@ -92,7 +92,7 @@ actif. Le bilan ne compte chaque seconde d’arrêt qu’une seule fois.
 
 ## Sortie solo
 
-À l’étape **Départ**, choisir **Imprévus** puis **Réaliste** ou **Aventure**.
+À l’étape **Départ**, choisir **Imprévus** puis **Réaliste** ou **Imprévus renforcés**. La valeur interne `aventure` reste compatible avec les replays et les courses existantes.
 Le réglage par défaut est **Désactivés** pour chaque nouvelle sortie. En
 mode Course, on peut aussi ouvrir **Options de course > Imprévus de course**
 avant de partir ou après le départ. Les mesures commencent à l’activation.
@@ -484,7 +484,7 @@ Seul le coureur concerné voit le détail de l’épisode.
 Le moteur fait un tirage par seconde de déplacement à partir de 20 minutes
 de course et de 3 km parcourus. Le risque dépend des mètres parcourus, de
 la fatigue des jambes, de la pente en montée comme en descente, de l’effort
-et de l’endurance du profil. Aventure multiplie le risque par trois.
+et de l’endurance du profil. Le réglage renforcé multiplie le risque par trois.
 Une crampe est indépendante du quota de chutes et d’ampoules.
 
 Les nouvelles courses enregistrent les paramètres `crampRules` à la création.
@@ -547,7 +547,7 @@ coefficients de jeu retenus pour cette version.
 - **Ampoule au pied** (`blister`) à partir du km 3. Le risque de base vaut
   1 sur 350 000 par mètre.
 - La pluie multiplie les deux risques par 1,5. La fatigue des jambes applique
-  un facteur de 1 à 2. Aventure multiplie les probabilités par 3. La chute
+  un facteur de 1 à 2. Le réglage renforcé multiplie les probabilités par 3. La chute
   est évaluée en premier si les deux incidents sont possibles.
 
 L’effort est plafonné à 60 % en attendant la réponse. Pour les anciens
@@ -566,7 +566,7 @@ y compris hors connexion.
 Le serveur enregistre les réglages `injuryRules` à la création de la course.
 Les options de la blessure figurent dans `injury.options` pour le direct, le journal et le bilan.
 Les compétitions créées sous #110 sans ces réglages gardent le facteur
-Aventure de 4, un risque indépendant de la cible d’effort et les anciens choix
+renforcé de 4, un risque indépendant de la cible d’effort et les anciens choix
 (45 % pendant 8 min, 60 % pendant 25 min ou arrêt de 2 min).
 
 Seul le titulaire du dossard peut envoyer `action: "injury"` avec `episode`,
@@ -604,7 +604,7 @@ réglage et 121 après. Pour isoler l’effet des réponses, les colonnes
 
 Avec le profil 62/68, le nombre de dossards touchés sur 120 évolue ainsi.
 
-| Scénario | Réaliste avant / après | Aventure avant / après |
+| Scénario | Réaliste avant / après | Imprévus renforcés avant / après |
 | --- | ---: | ---: |
 | Aneto, averse, nuit | 8 / 10 | 49 / 42 |
 | Aneto, averse, jour | 8 / 8 | 32 / 25 |

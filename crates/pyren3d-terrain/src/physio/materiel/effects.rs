@@ -5,6 +5,10 @@ use crate::{catalogue::BlocAlpinisme, physio::model::Surface};
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Properties {
+    // Aventure has measured slots and accessories outside the five Sac rows.
+    // Other simulations keep the mass-based volume estimate.
+    pub(super) accessories_g: u32,
+    packing: Option<(f64, f64)>,
     volume_l: Option<f64>,
     lugs_mm: Option<f64>,
     forefoot_mm: Option<f64>,
@@ -33,6 +37,8 @@ impl Properties {
     pub fn from_bag(s: &MaterielSac) -> Self {
         let shoes = specs(&s.chaussures);
         Self {
+            accessories_g: 0,
+            packing: None,
             volume_l: specs(&s.sac).and_then(|b| b.volume_l),
             lugs_mm: shoes.and_then(|b| b.relief_mm),
             forefoot_mm: shoes.and_then(|b| b.avant_pied_mm),
@@ -42,6 +48,11 @@ impl Properties {
     }
 }
 impl GearRun {
+    pub(crate) fn set_packing(&mut self, accessories_g: u32, fill: f64, sway: f64) {
+        self.properties.accessories_g = accessories_g;
+        self.properties.packing = Some((fill, sway));
+    }
+
     // When stature is unknown, assume a fitted pole. Never infer it from mass.
     pub fn pole_fit(&self, slope: f64) -> f64 {
         let (Some(cm), Some(height)) = (self.properties.length_cm, self.sac.batons.taille_cm)
@@ -77,6 +88,11 @@ impl GearRun {
         }
     }
     pub fn sway(&self, carried_kg: f64, down: f64, technical: f64) -> f64 {
+        let cost =
+            |fill: f64| 0.018 * ((fill - 0.8) / 0.6).clamp(0., 1.) * (0.5 + 0.5 * down + technical);
+        if let Some((fill, sway)) = self.properties.packing {
+            return cost(fill) * sway;
+        }
         // A proxy for packed bulk, not a hard inventory limit. Overfilling
         // amplifies load motion during technical descents.
         self.properties.volume_l.map_or(0., |capacity| {
@@ -89,7 +105,7 @@ impl GearRun {
                 })
             .max(0.);
             let fill = contents * 1.6 / capacity;
-            0.018 * ((fill - 0.8) / 0.6).clamp(0., 1.) * (0.5 + 0.5 * down + technical)
+            cost(fill)
         })
     }
     pub fn cushioning(&self, down: f64) -> f64 {

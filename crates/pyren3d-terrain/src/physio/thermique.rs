@@ -986,6 +986,15 @@ impl Thermal {
         }
     }
 
+    /// Sleeping at a staffed hut dries the current outfit. Leave packed
+    /// garments packed, even if they were worn on the previous departure.
+    pub(crate) fn dry_for_departure(&mut self) {
+        for layer in &mut self.layers {
+            layer.worn_at_start = layer.worn;
+        }
+        self.reset();
+    }
+
     /// A new session: layers back to their start, counters at 0.
     pub fn reset(&mut self) {
         let mut layers = std::mem::take(&mut self.layers);

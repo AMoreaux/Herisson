@@ -79,6 +79,11 @@ impl App {
         let run = self.trail_run();
         let replay = trail && !self.trail.sub.keyboard();
         let playing = !reading()
+            && self
+                .trail
+                .adventure
+                .as_ref()
+                .is_none_or(|a| !a.paused && !a.journey.resting() && !a.journey.waiting())
             && (!replay || self.trail.playback.playing)
             && run.is_none_or(|r| r.phase == Phase::Running);
         let session = run.map(|r| {
@@ -330,5 +335,12 @@ impl App {
             );
         }
         self.gpu.set_fauna(&f.batches);
+        if self.trail.adventure.is_some() {
+            for event in records {
+                if let Some(idx) = event["kind"].as_u64() {
+                    self.adventure_observe(idx as usize);
+                }
+            }
+        }
     }
 }

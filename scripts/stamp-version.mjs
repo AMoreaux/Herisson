@@ -1,7 +1,7 @@
 // Stamp the loaded document and the small network probe in the same build.
 // The offline catalogue has its own revision and can outlive a UI release.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dist = process.argv[2];
@@ -10,16 +10,46 @@ const html = readFileSync(index, "utf8");
 if (!html.includes("<head>")) throw new Error("Missing viewer <head>");
 
 const hash = createHash("sha256");
+const assets = [];
+const terrain = ["terrain-v2.bin", "tiles/index.json"];
+// Only static modules, the public map and the complete coarse terrain.
+// The finer tiles are optional detail and never part of offline readiness.
+function available(file) {
+  return /^(?!race-worker\.js$)[\w.-]+\.(?:js|css)$/.test(file)
+    || /^pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm$/.test(file)
+    || /^assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief)\.webp|(?:navigation|race-pack)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3)$/.test(file)
+    || /^supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(file)
+    || file === "donnees/catalogue-equipements.v1.json";
+}
 function include(dir) {
   for (const name of readdirSync(join(dist, dir)).sort()) {
     const file = join(dir, name);
     if (file === "tiles" || file === "terrain-v2.bin" || file.startsWith(".")) continue;
     const path = join(dist, file);
     if (statSync(path).isDirectory()) include(file);
-    else hash.update(file).update("\0").update(readFileSync(path));
+    else {
+      hash.update(file).update("\0").update(readFileSync(path));
+      if (available(file)) assets.push(file);
+    }
   }
 }
 include("");
+const complete = terrain.every(file => existsSync(join(dist, file)));
+if (complete) for (const file of terrain)
+  hash.update(file).update("\0").update(readFileSync(join(dist, file)));
 const version = hash.digest("hex").slice(0, 24);
 writeFileSync(index, html.replace("<head>", `<head><meta name="app-version" content="${version}">`));
 writeFileSync(join(dist, "version.json"), JSON.stringify({ version }));
+if (complete && assets.includes("adventure-sync.js")) {
+  const startup = readFileSync(join(dist, "startup.js"), "utf8");
+  const files = ["index.html", ...assets, ...terrain].map(file => {
+    let path = "/" + file;
+    if (terrain.includes(file)) {
+      const url = startup.match(new RegExp(file.replaceAll(".", "\\.") + "\\?v=\\d+"))?.[0];
+      if (!url) throw new Error("Missing terrain URL for " + file);
+      path = "/" + url;
+    }
+    return { path, sha: createHash("sha256").update(readFileSync(join(dist, file))).digest("hex") };
+  });
+  writeFileSync(join(dist, "adventure-cache.json"), JSON.stringify({ version, files }));
+}

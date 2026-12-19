@@ -18,23 +18,17 @@ stage = "post_build"
 command = "sh"
 command_arguments = [
   "-c",
-  '''tiles="$TRUNK_SOURCE_DIR/../../data/tiles/maladeta"
+  '''set -e
+tiles="$TRUNK_SOURCE_DIR/../../data/tiles/maladeta"
 if [ -d "$tiles" ]; then
   rm -rf "$TRUNK_STAGING_DIR/tiles" && cp -a "$tiles" "$TRUNK_STAGING_DIR/tiles" || exit 1
   if command -v node >/dev/null; then
     node "$TRUNK_SOURCE_DIR/../../scripts/pack-terrain.mjs" "$TRUNK_STAGING_DIR"
   fi
-fi''',
-]
+fi
 
-# Keep personal race QR codes on-device. Finish copying the scanner and
-# bundling styles before computing the release version (hooks run in parallel).
-[[hooks]]
-stage = "post_build"
-command = "sh"
-command_arguments = [
-  "-c",
-  '''set -e
+# Complete the terrain, scanner and styles before stamping the offline
+# bundle. Trunk runs independent post_build hooks in parallel.
 modules="$TRUNK_SOURCE_DIR/../../node_modules"
 if [ -f "$modules/qrcode-generator/dist/qrcode.mjs" ]; then
   cp "$modules/qrcode-generator/dist/qrcode.mjs" "$TRUNK_STAGING_DIR/qrcode.js"

@@ -1,0 +1,48 @@
+.av-records .ar-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 0.625rem;
+}
+.av-records label {
+  display: grid;
+  min-width: 0;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+}
+.av-records select {
+  max-width: 100%;
+  min-width: 0;
+  color: inherit;
+  background: #142533;
+  border: 1px solid #7693a780;
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.4rem;
+  font: inherit;
+}
+.av-records .ar-attempt {
+  border-top: 1px solid #8aabba40;
+  padding-block: 0.85rem;
+}
+.av-records small {
+  display: block;
+  line-height: 1.55;
+  opacity: 0.85;
+}
+.av-records .ar-rank {
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  gap: 0.6rem;
+  justify-content: space-between;
+}
+.av-records .ar-rank strong {
+  overflow-wrap: anywhere;
+}
+.av-records .ar-rank b {
+  white-space: nowrap;
+}
+.av-records .ar-route {
+  margin-block: 0.9rem;
+}
+.av-records .ar-route select {
+  font-size: 1rem;
+}

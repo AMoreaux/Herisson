@@ -267,3 +267,124 @@ fn guided_hike_resumes_with_the_aneto_gpx_elevation_profile() {
     }
     assert!(resumed.rt.session.ascent_m > 100.);
 }
+
+use crate::aventure::Journey;
+
+fn advance(journey: &mut Journey, run: &mut Sortie, m: f64) {
+    let d = run.rt.session.distance_m + m;
+    journey.step(
+        run,
+        ManualInput {
+            pos: [ORIGIN[0] + d, ORIGIN[1], ORIGIN[2] + d * 0.1],
+            moved_m: m,
+            slope: 0.1,
+            surface: Surface::Normal,
+            difficulty: None,
+            boost: false,
+        },
+    );
+}
+
+#[test]
+fn discovery_and_pinned_observation_pay_once_across_restores() {
+    let mut run = start(ORIGIN, START, SimWeather::None);
+    let mut j = Journey::default();
+    assert_eq!(
+        j.visit(&run, "hut", "Refuge", "refuge", 1934., false, true),
+        0
+    );
+    advance(&mut j, &mut run, 1.);
+    assert_eq!(
+        j.visit(&run, "hut", "Refuge", "refuge", 1934., false, true),
+        50
+    );
+    assert_eq!(
+        j.visit(&run, "hut", "Refuge", "refuge", 1934., false, true),
+        0
+    );
+    assert!(j.visited("hut"));
+    assert_eq!(j.destination(), Some("hut"));
+    let mut pinned = j.clone();
+    assert_eq!(j.observe(&run, "isard", "Isard"), 50);
+    assert!(!j.pin("isard"));
+    assert!(pinned.pin("isard"));
+    assert_eq!(pinned.observe(&run, "isard", "Isard"), 75);
+    let mut restored: Journey =
+        serde_json::from_str(&serde_json::to_string(&pinned).unwrap()).unwrap();
+    assert_eq!(restored.observe(&run, "isard", "Isard"), 0);
+    assert_eq!(restored.drops, 125);
+    advance(&mut restored, &mut run, 0.);
+    assert_eq!(
+        restored.visit(&run, "peak", "Aneto", "sommet", 3404., true, false),
+        0
+    );
+    advance(&mut restored, &mut run, 1.);
+    assert_eq!(
+        restored.visit(&run, "peak", "Aneto", "sommet", 3404., true, false),
+        1000
+    );
+    assert_eq!(restored.ui(&run)["stamps"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn nap_resumes_without_closing_the_outing_or_minting_drops() {
+    let mut run = start(ORIGIN, START, SimWeather::None);
+    let mut j = Journey::default();
+    advance(&mut j, &mut run, 1.);
+    run.rt.fatigue.mental = 0.8;
+    assert!(j.begin_rest("nap", false).is_err());
+    j.begin_rest("nap", true).unwrap();
+    assert!(!j.rest_frame(&mut run, 15.));
+    let mut j: Journey = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+    let mut run = roundtrip(&run);
+    advance(&mut j, &mut run, 1.);
+    assert!(j.rest_frame(&mut run, 15.));
+    assert!(!j.rest_frame(&mut run, 0.1));
+    assert_eq!(run.rt.session.distance_m, 1.);
+    assert!(run.rt.fatigue.mental < 0.8);
+    assert_eq!(j.drops, 0);
+    assert!(j.ui(&run)["last"].is_null());
+}
+
+#[test]
+fn lot_a_checkpoint_resumes_without_retroactive_rewards() {
+    let mut run = start(ORIGIN, START, SimWeather::None);
+    for _ in 0..151 {
+        walk(&mut run, 1.);
+    }
+    let mut old = serde_json::to_value(save(&run, &Accumulator::default())).unwrap();
+    old["version"] = 1.into();
+    old.as_object_mut().unwrap().remove("gear");
+    old.as_object_mut().unwrap().remove("applied");
+    let mut run = restore(
+        serde_json::from_value(old).unwrap(),
+        START,
+        SimWeather::None,
+    )
+    .unwrap();
+    let mut j = Journey::from_run(&run);
+    assert!(j.valid(&run));
+    assert_eq!(j.drops, 0);
+    advance(&mut j, &mut run, 1.);
+    assert_eq!(j.ui(&run)["distanceM"], 152.);
+    assert_eq!(j.drops, 0);
+}
+
+#[test]
+fn same_summit_gate_for_gps_off_trail_and_different_seasons() {
+    let proj = crate::LocalProjection::local_equirectangular(0.615, 42.66);
+    for (lon, lat) in [(0.656651, 42.631146), (0.640276, 42.646432)] {
+        let (x, y) = proj.to_local(lon, lat);
+        let path = [[x - 130., y], [x, y]];
+        let mut j = Journey::default();
+        let mut run = start(ORIGIN, START, SimWeather::None);
+        j.prepare(&mut run, 3, 1);
+        let gps = j.route_info(&run, &path);
+        assert!(gps["minimum"].as_u64().unwrap() >= 2);
+        assert!(j.blocked(&run, path[0], path[1]).is_some());
+        assert!(j.blocked(&run, path[1], path[0]).is_none());
+        assert!(j.blocked(&run, [x + 125., y], [x - 125., y]).is_some());
+        j.prepare(&mut run, 3, 4);
+        assert!(j.blocked(&run, path[0], path[1]).is_none());
+    }
+}
