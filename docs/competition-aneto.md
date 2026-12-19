@@ -165,6 +165,43 @@ absolu moyen à l’arrivée. Pour les 24 essais à horaire variable, six graine
 par tracé doivent produire la même prévision malgré des courses différentes.
 Ces contrôles mesurent la cohérence interne du jeu sur ces scénarios.
 
+### Temps de réponse des commandes en course
+
+Chaque instance du serveur lance à la demande deux processus Rust par version
+du moteur. Un processus traite les courses en direct. L’autre calcule les
+prévisions, les temps de référence à l’inscription, les besoins en matériel
+et la compatibilité des anciennes courses. Avec les deux versions actuelles,
+une instance peut donc lancer jusqu’à quatre processus.
+
+La préparation accepte un calcul en cours et huit en attente par version.
+Une inscription, une sauvegarde ou une vérification de compatibilité passe
+devant les brouillons en attente et peut en évincer un. Deux brouillons
+identiques du même compte dans la même course partagent le calcul.
+Un nouveau brouillon remplace le précédent en attente. Si le précédent
+tourne déjà, il finit sans renvoyer son résultat périmé. Une prévision
+ne bloque plus le départ. Les modifications d’une course restent ordonnées
+et soumises au contrôle de révision, y compris les inscriptions.
+
+La préparation expire après 10 s d’attente. Le délai de réponse de Rust
+est de 30 s pour un calcul de préparation et de 15 s pour un calcul en
+direct. En cas de dépassement, le serveur arrête le processus concerné
+et le relance à la demande suivante. Il ne soumet jamais automatiquement
+une seconde fois une décision en échec. La saturation et les délais dépassés
+renvoient une erreur temporaire HTTP 503. Ces limites s’appliquent à chaque
+calcul Rust. La durée totale d’une requête dépend aussi du nombre de
+coureurs à rejouer, de la file du direct et du journal.
+
+Après compilation du moteur, lancer `node scripts/bench-aneto-latency.mjs`.
+Le script alterne quatre commandes seules et quatre pendant une prévision
+de 330 km dans une autre course. Il vérifie l’effort appliqué et chaque
+révision. Comparer la durée des commandes (`commandMs`), le cumul des
+attentes du direct (`liveWaitMs`) et leur ordre d’arrivée (`commandFirst`).
+Le job `competition` exécute aussi cet essai avec SQLite en mémoire,
+sans réseau. Le canal Node
+`aneto.simulation` de `node:diagnostics_channel` publie la version du moteur,
+le type de calcul, son issue et les durées d’attente et d’exécution en
+millisecondes. Il ne contient ni identifiant de course ni donnée de coureur.
+
 ## Lancer le serveur
 
 Depuis la racine, avec Node 24, la chaîne Rust et Trunk du projet, et les tuiles pour le monde 3D, lancer les commandes suivantes.

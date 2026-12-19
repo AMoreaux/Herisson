@@ -106,6 +106,8 @@ jobs:
           cargo build --release --bin aneto
           bash scripts/build-aneto-140.sh
           node --test server/*.test.mjs
+      - name: Measure live commands during an ultra forecast
+        run: node scripts/bench-aneto-latency.mjs
 
   site:
     needs: changes

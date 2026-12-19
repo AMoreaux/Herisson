@@ -1,4 +1,5 @@
-import { binaryFor, ReplayFailure, resolveSimulation, simulationFor, SimulationUnavailable } from "./simulation.mjs";
+import { simulationQueue } from "./simulation-queue.mjs";
+import { ReplayFailure, resolveSimulation, simulationFor, SimulationUnavailable } from "./simulation.mjs";
 import { raceProfile } from "./sectors.mjs";
 import {
   crampRules,
@@ -25,9 +26,6 @@ import { avatarId } from "../crates/pyren3d-viewer/race-avatar.js";
 import { raceJournal } from "./commentary.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 
 const random = (bytes = 16) => randomBytes(bytes).toString("hex");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
@@ -235,83 +233,34 @@ function workerPlan(plan, ids, eventConfig) {
   return { ...plan, timeline: { ...plan.timeline, events } };
 }
 
-// One request in flight per worker. The persisted journal is authoritative,
-// so a failed process can simply be restarted on the next request.
-function worker(version) {
-  let child;
-  let pending, loadedRoute;
-  function start() {
-    loadedRoute = undefined;
-    const proc = spawn(fileURLToPath(binaryFor(version)), [], {
-      stdio: ["pipe", "pipe", "inherit"],
-    });
-    child = proc;
-    const failure = () => {
-      if (child !== proc) return;
-      child = null;
-      proc.kill();
-      pending?.reject(new SimulationUnavailable());
-      pending = null;
-    };
-    proc.on("error", failure).on("exit", failure);
-    proc.stdin.on("error", failure);
-    createInterface({ input: proc.stdout }).on("line", (line) => {
-      if (child !== proc || !pending) return;
-      try {
-        const result = JSON.parse(line);
-        if (result?.workerVersion !== version) return failure();
-        delete result.workerVersion;
-        pending.resolve(result);
-        pending = null;
-      } catch {
-        failure();
-      }
-    });
-  }
+function workerRequest({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, { dark, simulation }) {
+  const ids = portionIds(plan.kit ?? []);
+  const { course, sectors } = raceProfile(route);
+  const sectorEnds = plan.timeline
+    ? [...plan.timeline.efforts.slice(1).map(e => e.m), course.m]
+    : sectors.map(s => s.end);
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, { dark, simulation }) {
-      if (!child) start();
-      const ids = portionIds(plan.kit ?? []);
-      const { course, rows, sectors } = raceProfile(route);
-      const sectorEnds = plan.timeline
-        ? [...plan.timeline.efforts.slice(1).map(e => e.m), course.m]
-        : sectors.map(s => s.end);
-      // One profile transfer per change of course, including worker restarts.
-      const profile = loadedRoute === route ? undefined : rows;
-      if (profile) loadedRoute = route;
-      return new Promise((resolve, reject) => {
-        pending = { resolve, reject };
-        child.stdin.write(
-          JSON.stringify({
-            entry: {
-              id,
-              plan: workerPlan(plan, ids, eventConfig),
-              ability,
-              evolving,
-              eventConfig,
-              dark,
-              legacySlowWalk: simulation.rules === 1,
-              route,
-              weather,
-              limit_s: raceLimitHours(course) * 3600,
-              aid: course.aid,
-              summit: course.summit,
-              sectorEnds,
-            },
-            profile,
-            briefing,
-            forecast,
-            elapsed,
-            commands: commands.map((d) =>
-              foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
-            ),
-          }) + "\n",
-        );
-      });
+    entry: {
+      id,
+      plan: workerPlan(plan, ids, eventConfig),
+      ability,
+      evolving,
+      eventConfig,
+      dark,
+      legacySlowWalk: simulation.rules === 1,
+      route,
+      weather,
+      limit_s: raceLimitHours(course) * 3600,
+      aid: course.aid,
+      summit: course.summit,
+      sectorEnds,
     },
-    close() {
-      child?.kill();
-    },
+    briefing,
+    forecast,
+    elapsed,
+    commands: commands.map((d) =>
+      foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
+    ),
   };
 }
 
@@ -433,18 +382,12 @@ function localJournal(path) {
 }
 
 const drawSeed = () => randomBytes(4).readUInt32BE();
-export function races(path, clock = Date.now, journal = localJournal(path), nextSeed = drawSeed) {
-  const engines = new Map();
-  // Serialize only the calls sharing one child process, never database I/O.
-  function simulate(room, player, elapsed) {
-    const { engine } = room.simulation;
-    if (!engines.has(engine)) engines.set(engine, { process: worker(engine), ready: Promise.resolve() });
-    const slot = engines.get(engine);
-    const job = slot.ready.then(() => slot.process.simulate(player, elapsed, room));
-    slot.ready = job.then(() => {}, () => {});
-    return job;
+export function races(path, clock = Date.now, journal = localJournal(path), nextSeed = drawSeed, options = {}) {
+  const simulations = simulationQueue(options);
+  function simulate(room, player, elapsed, owner) {
+    return simulations.run(room.simulation.engine, workerRequest(player, elapsed, room), owner);
   }
-  function forecast(room, strategy, ability) {
+  function forecast(room, strategy, ability, owner) {
     const draft = { ...strategy };
     // Keep the automatic weather and digestion policies, but never run a
     // private injury draw or use the real start time of a variable shower.
@@ -462,7 +405,22 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         shellDecisions: room.eventConfig.shellDecisions,
       },
       ability,
-    }, (room.limitHours ?? 12) * 3600);
+    }, (room.limitHours ?? 12) * 3600, owner);
+  }
+  async function preview(room, draft, ability, key, phone) {
+    const result = await forecast(room, draft, ability, key);
+    const now = clock();
+    check(now < room.start, "Départ donné, la préparation est figée.");
+    if (phone) {
+      // The bib can be unpaired while the calculation is in progress.
+      const current = await journal.load(room.id, now, false);
+      if (!current || mobileOwner(current.room, digest(phone), false, now) !== key) throw new BibDenied();
+    }
+    const { status, seconds, night, unplanned, dayLit } = result;
+    const personal = !!ability;
+    if (status === "withdrawn") return { status, personal, withdrawal: result.withdrawal };
+    if (status !== "finished") return { status, personal };
+    return { status, personal, seconds, night, unplanned, dayLit };
   }
   // Save the last validated strategy with the registered ability, regardless
   // of whether a client ever opened a preview. A missing simulation version
@@ -598,12 +556,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     if (op === "forecast") {
       check(before, "Départ donné, la préparation est figée.");
       const draft = plan(body.plan, room);
-      const result = await forecast(room, draft, me?.ability);
-      const { status, seconds, night, unplanned, dayLit } = result;
-      const personal = !!me?.ability;
-      if (status === "withdrawn") return { status, personal, withdrawal: result.withdrawal };
-      if (status !== "finished") return { status, personal };
-      return { status, personal, seconds, night, unplanned, dayLit };
+      // Release the room after authorization and validation. Only the
+      // read-only forecast may finish outside the mutation queue.
+      return { preview: preview(room, draft, me?.ability, key, phone) };
     }
     if (testAlert) {
       check(me, "Dossard actif requis.");
@@ -835,6 +790,10 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     queues.set(id, tail);
     return job;
   }
+  async function dispatch(body, uid, verified, phone) {
+    const response = await enqueue(body?.id, () => handle(body, uid, verified, null, 0, null, phone));
+    return body?.op === "forecast" ? response.preview : response;
+  }
   async function advance() {
     const batch = await journal.claim(clock());
     const frames = [];
@@ -870,10 +829,10 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       });
     },
     request(body, uid, verified) {
-      return enqueue(body?.id, () => handle(body, uid, verified));
+      return dispatch(body, uid, verified);
     },
     forPhone(body, token) {
-      return enqueue(body?.id, () => handle(body, null, null, null, 0, null, token));
+      return dispatch(body, null, null, token);
     },
     reserveAlertTest(id, uid, phone) {
       // Use the journal's version check to limit tests across server instances.
@@ -883,7 +842,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       return enqueue(id, () => handle({ op: "read", id }, null, null, owner));
     },
     close() {
-      for (const slot of engines.values()) slot.process.close();
+      simulations.close();
       journal.close?.();
     },
   };
