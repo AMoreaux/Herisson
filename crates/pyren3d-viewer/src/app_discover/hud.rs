@@ -57,8 +57,10 @@ impl App {
                     .hydration
                     .as_ref()
                     .map_or(0, |h| h.stock.iter().map(|c| c.units.len()).sum::<usize>());
+                let station = run.station_site();
                 result["replay"] = json!({"points":map_points(route), "m":route.total_m(), "grid":self.course_grid(),
-                    "trace":trace,"flasks":flasks,"aid":run.station_site().map(|(m,_)|m)});
+                    "trace":trace,"flasks":flasks,"aid":station.map(|(m,_)|m),
+                    "banana":station.is_some_and(|(_,fruit)|fruit),"circuit":route.circuit});
                 result["events"] = journal(run);
                 result["actual"] = json!(run.solo_metrics());
             }

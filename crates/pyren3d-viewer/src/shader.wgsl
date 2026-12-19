@@ -48,6 +48,7 @@ struct Frame {
     rivers: vec4<f32>,
     currents: vec4<f32>,
     refuge_shadows: array<vec4<f32>,12>,
+    station_shadows: array<vec4<f32>,6>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -648,7 +649,7 @@ fn selection_ring(point: vec2<f32>) -> f32 {
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if cretes() {
         let normal=normalize(in.normal);
-        let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * refuge_shade(in.world);
+        let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world);
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
         let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
@@ -803,7 +804,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         }
     }
 
-    lit = flowing_water(lit,in.world,normalize(in.normal)) * refuge_shade(in.world);
+    lit = flowing_water(lit,in.world,normalize(in.normal)) * site_shade(in.world);
     let ring = selection_ring(in.world.xz);
     lit = mix(lit, vec3<f32>(1.0, 0.478, 0.239), clamp(ring, 0.0, 0.85));
 

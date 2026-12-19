@@ -1,12 +1,13 @@
 //! One static vertex buffer per site. Only the terrain height and cutaway
 //! change after upload. The distant draw stops before doors and windows.
-use super::{Model, Vertex};
+use super::{aid::Layout, Model, Vertex};
 use glam::{Mat4, Vec3};
 use wgpu::util::DeviceExt;
 
 pub struct Buildings {
     pipeline: wgpu::RenderPipeline,
     pub sites: Vec<Option<Site>>,
+    pub station: Option<(Layout, Site)>,
     pub shadows: [[f32; 4]; 12],
 }
 
@@ -26,12 +27,12 @@ impl Site {
         let shell = v.len() as u32;
         v.append(&mut std::mem::take(&mut model.detail));
         let vertices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("refuge mesh"),
+            label: Some("building mesh"),
             contents: bytemuck::cast_slice(&v),
             usage: wgpu::BufferUsages::VERTEX,
         });
         let placement = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("refuge placement"),
+            label: Some("building placement"),
             size: 16,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
@@ -96,8 +97,28 @@ impl Buildings {
         Self {
             pipeline,
             sites: Vec::new(),
+            station: None,
             shadows: [[0.; 4]; 12],
         }
+    }
+
+    // Keep a single batch for the closest aid stop. Gestures are animated
+    // by the vertex shader, so only a new stop or a new DEM changes the mesh.
+    pub fn set_station(&mut self, device: &wgpu::Device, layout: Option<Layout>) {
+        if self.station.as_ref().map(|(old, _)| old) == layout.as_ref() {
+            return;
+        }
+        self.station = layout.map(|a| {
+            let site = Site::new(device, a.model());
+            (a, site)
+        });
+    }
+
+    pub fn station_shadows(&self) -> [[f32; 4]; 6] {
+        self.station
+            .as_ref()
+            .filter(|(_, s)| s.count > 0 && s.last[3] == 1.)
+            .map_or([[0.; 4]; 6], |(a, s)| a.shadows(s.count == s.full))
     }
 
     pub fn prepare(
@@ -110,6 +131,25 @@ impl Buildings {
     ) {
         self.shadows.fill([0.; 4]);
         let matrix = view.to_cols_array_2d();
+        if let Some((a, site)) = &mut self.station {
+            let d = a.center.distance(eye);
+            let alpha = site
+                .model
+                .opacity(eye - a.center, runner.map(|p| p - a.center));
+            if site.last[3] != alpha {
+                site.last = a.center.extend(alpha).to_array();
+                queue.write_buffer(&site.placement, 0, bytemuck::cast_slice(&site.last));
+            }
+            site.count = if alpha == 0. {
+                0
+            } else if d < 165. {
+                site.full
+            } else if d < 310. {
+                site.shell
+            } else {
+                0
+            };
+        }
         let mut nearest = 300.;
         for (site, &anchor) in self.sites.iter_mut().zip(anchors) {
             let Some(site) = site else { continue };
@@ -157,7 +197,14 @@ impl Buildings {
     }
 
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
-        for site in self.sites.iter().flatten().filter(|s| s.count > 0) {
+        let station = self.station.iter().map(|(_, site)| site);
+        for site in self
+            .sites
+            .iter()
+            .flatten()
+            .chain(station)
+            .filter(|s| s.count > 0)
+        {
             pass.set_pipeline(&self.pipeline);
             pass.set_vertex_buffer(0, site.vertices.slice(..));
             pass.set_vertex_buffer(1, site.placement.slice(..));
