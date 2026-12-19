@@ -183,9 +183,9 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
         let shade = vec3<f32>(0.34,0.32,0.42)+vec3<f32>(0.08)*n.y;
         lit = ridge_tone(color*(shade+direct)+vec3<f32>(0.009,0.009,0.016));
         lit = ridge_haze(lit+glow,distance(in.world,frame.camera_pos.xyz));
-        return vec4<f32>(mix(lit,ridge_sky(-view),fog_amount(in.world)),1.);
+        return vec4<f32>(through_valley(mix(lit,ridge_sky(-view),fog_amount(in.world)),in.world),1.);
     }
-    return vec4<f32>(mix(lit+glow,haze_color(-view),fog_amount(in.world)),1.);
+    return vec4<f32>(through_valley(mix(lit+glow,haze_color(-view),fog_amount(in.world)),in.world),1.);
 }
 
 // Screen-sized light cores retain their true depth behind hills and trees.
@@ -207,7 +207,7 @@ fn vs_glow(@builtin(vertex_index) vi: u32, @location(0) point: vec4<f32>) -> Glo
     let radius = select(5.2,8.0,refuge) * (1.-0.42*far) * frame.params.w;
     let clip = frame.view_proj * vec4<f32>(point.xyz,1.);
     let offset = 2.*uv*radius/frame.params.yz;
-    let air = 1.-fog_amount(point.xyz);
+    let air = (1.-fog_amount(point.xyz))*(1.-valley_cloud(point.xyz).a);
     var out: GlowOut;
     out.clip = vec4<f32>(clip.xy+offset*clip.w,clip.zw);
     out.uv = uv;

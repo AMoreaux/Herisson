@@ -69,5 +69,5 @@ fn fs_fall(in:FallOut)->@location(0) vec4<f32> {
     let light = select(frame.ambient.rgb+0.62*frame.sun_light.rgb, vec3<f32>(1.), cretes());
     let color = select(froth*light,ridge_tone(froth),cretes());
     let haze = haze_color(normalize(in.world-frame.camera_pos.xyz));
-    return vec4<f32>(mix(color,haze,fog_amount(in.world)),alpha*in.fade);
+    return vec4<f32>(through_valley(mix(color,haze,fog_amount(in.world)),in.world),alpha*in.fade);
 }

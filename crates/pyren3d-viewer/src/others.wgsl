@@ -115,6 +115,6 @@ fn fs_other(in: OtherOut) -> @location(0) vec4<f32> {
     let facing = clamp(dot(normalize(vec3<f32>(view_dir.x, 0.0, view_dir.z)), vec3<f32>(sun.x, 0.0, sun.z)), -1.0, 1.0);
     let direct = max(sun.y, 0.0) * 0.4 + (facing * 0.5 + 0.5) * 0.6;
     var lit = colour * (frame.ambient.rgb + frame.sun_light.rgb * direct);
-    lit = mix(lit, haze_color(-view_dir), fog_amount(in.world));
+    lit = through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world);
     return vec4<f32>(lit, 1.0);
 }

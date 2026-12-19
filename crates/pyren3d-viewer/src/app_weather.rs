@@ -175,6 +175,10 @@ impl App {
     /// Once per frame, after `lighting_frame` (which keeps the base light).
     pub(super) fn weather_frame(&mut self) {
         let now = js_sys::Date::now();
+        let landscape = self.race.is_none()
+            && self.trail.adventure.is_none()
+            && (matches!(self.mode, CameraMode::Ground | CameraMode::Flight)
+                || (self.discovery_active() && !self.nav.overview()));
         self.weather_reference(now);
         let Some(cell) = self.weather.cell else {
             return;
@@ -324,6 +328,29 @@ impl App {
         self.gpu.cover[3] = if reduced { 0. } else { self.gpu.time_s };
         self.gpu.atmosphere =
             crate::illustration::atmosphere(w.conditions.as_ref(), &w.render, flash);
+        // Resolve humidity at a fixed valley altitude so climbing through
+        // the cloud deck does not move it with the viewer.
+        let valley = &mut self.gpu.valley;
+        if let Some(c) = w.at(1900.).filter(|_| landscape) {
+            let sun = self.gpu.lighting;
+            let [top, density] =
+                crate::illustration::valley_mist(&c, sun.elevation_deg, sun.azimuth_deg);
+            let blend = if valley[0] == 0. {
+                1.
+            } else {
+                1. - (-dt * 1.4).exp()
+            };
+            valley[0] += (top - valley[0]) * blend;
+            valley[1] += (density - valley[1]) * blend;
+            if !reduced {
+                for (offset, speed) in valley[2..].iter_mut().zip(w.render.wind) {
+                    *offset += speed * dt * 0.52;
+                }
+            }
+        } else {
+            valley[0] = 0.;
+            valley[1] = 0.;
+        }
         self.gpu.wind = [
             w.render.wind[0],
             w.render.wind[1],
@@ -639,6 +666,7 @@ impl App {
             "mode": mode,
             "scenario": scenario,
             "scenarioInfo": scenario_info,
+            "valleyMist": {"topM":self.gpu.valley[0],"extinctionPerM":self.gpu.valley[1]},
             "sceneMinute": (self.scene_unix_ms() / 60_000.).floor() as i64,
             "source": source.map_or("loading", Source::key),
             "ageS": age,

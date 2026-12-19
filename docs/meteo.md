@@ -8,6 +8,14 @@ Code: `crates/pyren3d-terrain/src/weather/` (pure, tested natively) and, in
 the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
 (frame loop), `precip_gpu.rs` / `precip.wgsl` (particles).
 
+## Brume de vallée et mer de nuages
+
+En Découverte, regarde la vallée depuis un point haut au lever du soleil. Pour une couche épaisse, choisis **Éclaircie matinale et dégel**. Avec **Beau froid**, compare le matin et le milieu de journée, ou assieds-toi et accélère le soleil. La brume se forme au fil de la nuit, puis se dissipe à mesure que le soleil monte. L’humidité et la couverture nuageuse favorisent sa persistance. Le vent déplace les bancs et, lorsqu’il souffle fort, les disperse. La préférence de réduction des animations arrête leur déplacement.
+
+Le rendu utilise une couche de hauteur variable en coordonnées du massif. L’épaisseur traversée entre la caméra et chaque point masque progressivement les versants, les arbres et les lumières. Les sommets au-dessus de la couche restent dégagés. La brume ne modifie ni les données météo, ni le calcul des courses, ni la visibilité utilisée par le moteur de simulation. Elle est absente de la vue Carte de Découverte, des courses et du mode Aventure.
+
+Les valeurs de `pyren3dMeteoInfo().valleyMist` décrivent le rendu. `topM` est l’altitude moyenne du sommet de la couche, `extinctionPerM` son coefficient d’atténuation. Ce modèle visuel ne prédit pas la présence réelle de brouillard.
+
 ## Source and credit
 
 - Open-Meteo, data under CC BY 4.0, free tier for non-commercial use

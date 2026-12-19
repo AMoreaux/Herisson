@@ -38,12 +38,12 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         let beam = frame.sun_light.rgb * ridge_visibility(in.world,n,sun);
         let tone = vec3<f32>(0.26,0.25,0.36)+0.70*beam*smoothstep(0.04,0.10,dot(n,sun));
         let fur = ridge_tone(in.dye.rgb*tone + vec3<f32>(0.012,0.012,0.028));
-        return vec4<f32>(mix(fur,ridge_sky(-view),fog_amount(in.world)),1.0);
+        return vec4<f32>(through_valley(mix(fur,ridge_sky(-view),fog_amount(in.world)),in.world),1.0);
     }
     let light = frame.ambient.rgb * (0.76 + 0.24*n.y) + frame.bounce.rgb * max(n.y,0.0)
          + frame.sun_light.rgb * (0.09+0.91*sun_visibility(in.world,n,sun)) * max(0.0,0.23+0.77*dot(n,sun));
     let rim = pow(1.0-clamp(dot(view,n),0.0,1.0),3.0);
     let coat = in.dye.rgb * (0.95+0.1*speckle);
     let lit = (coat+rim*(0.016+0.17*coat)) * light;
-    return vec4<f32>(mix(lit,haze_color(-view),fog_amount(in.world)),1.0);
+    return vec4<f32>(through_valley(mix(lit,haze_color(-view),fog_amount(in.world)),in.world),1.0);
 }
