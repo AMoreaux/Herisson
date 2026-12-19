@@ -16,7 +16,7 @@ fn milky_way(dir: vec3<f32>) -> vec3<f32> {
     let veil = (0.32*exp(-20.*b*b)+0.68*exp(-88.*b*b))*(1.-0.85*lane);
     let grain = max(0.,1.+1.45*folds+0.68*dust);
     let glow = vec3<f32>(0.022,0.033,0.062)+vec3<f32>(0.11,0.073,0.042)*pow(core,12.);
-    return glow*veil*grain*darkness*smoothstep(0.,0.23,dir.y)*(1.-smoothstep(0.65,0.99,frame.atmosphere.x));
+    return (1.-0.74*lunar_power())*glow*veil*grain*darkness*smoothstep(0.,0.23,dir.y)*(1.-smoothstep(0.65,0.99,frame.atmosphere.x));
 }
 
 struct StarOut {
@@ -37,11 +37,13 @@ fn vs_star(@location(0) data: vec4<f32>, @builtin(vertex_index) i: u32) -> StarO
     let faint = smoothstep(0.,6.5,data.z);
     let dark = 1.-smoothstep(-0.15-0.14*faint,-0.035-0.13*faint,frame.sun_dir.y);
     if dark <= 0. || dir.y <= 0. || clip.w <= 0. || any(abs(clip.xy)>vec2<f32>(clip.w*1.1)) { return out; }
+    if distance(dir,frame.moon.xyz) < lunar_radius() { return out; }
     var trans = smoothstep(0.,0.24,dir.y)*(1.-smoothstep(0.58,0.99,frame.atmosphere.x));
     if frame.atmosphere.x > 0. {
         trans *= 1.-smoothstep(-0.09,0.09,cloud_bank(frame.camera_pos.xyz,dir));
     }
     trans *= 1.-valley_cloud(frame.camera_pos.xyz+dir*30000.).a;
+    trans *= 1.-lunar_power()*(0.2+0.58*faint);
     let quad = array<vec2<f32>,6>(vec2<f32>(-1.,-1.),vec2<f32>(1.,-1.),vec2<f32>(1.,1.),
                                   vec2<f32>(-1.,-1.),vec2<f32>(1.,1.),vec2<f32>(-1.,1.));
     out.uv = quad[i];
@@ -58,4 +60,55 @@ fn fs_star(in: StarOut) -> @location(0) vec4<f32> {
     let r2 = dot(in.uv,in.uv);
     let profile = exp(-18.*r2)+0.086*exp(-4.8*r2);
     return vec4<f32>(in.color*profile,0.);
+}
+
+// Keep the true upper-limb crossing at the horizon, then give phases
+// enough pixels to read at the viewer's wide field of view.
+fn lunar_radius() -> f32 {
+    return frame.moon.w*mix(1.,3.6,smoothstep(0.,0.07,frame.moon.y));
+}
+
+// A narrow crescent contributes very little light to the landscape.
+fn lunar_power() -> f32 {
+    let fraction = frame.moon_light.w;
+    return fraction*fraction*fraction*smoothstep(0.,0.22,frame.moon.y)
+        *(1.-smoothstep(-0.15,-0.035,frame.sun_dir.y))
+        *(1.-smoothstep(0.1,0.98,frame.atmosphere.x));
+}
+
+fn lunar_sky(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let m = frame.moon.xyz;
+    let r = lunar_radius();
+    let delta = dir-m;
+    let d = length(delta);
+    if m.y < -r || dir.y < 0. || d > 0.32 || r <= 0. { return sky; }
+    let fraction = frame.moon_light.w;
+    let rise = smoothstep(-r,r,m.y);
+    let tint = mix(vec3<f32>(1.,0.58,0.28),vec3<f32>(0.87,0.93,1.),smoothstep(0.,0.24,m.y));
+    let glow = 0.24*exp(-42.*d)+0.031*exp(-12.*d)*(1.-smoothstep(0.2,0.32,d));
+    let background = sky+tint*glow*rise*fraction*fraction*night();
+    // Recover the visible lunar hemisphere. The terminator follows the
+    // real Sun even when it lies below the local horizon.
+    let edge = min(0.65,0.85/(frame.params.z*r));
+    let p = (delta-m*dot(delta,m))/r;
+    let rr = dot(p,p);
+    if rr > 3. { return background; }
+    let face = sqrt(max(0.,1.-rr));
+    let normal = p-m*face;
+    let cosine = dot(normal,frame.moon_light.xyz);
+    let lit = smoothstep(-edge,edge,cosine);
+    let maria = 0.86+0.24*noise_d(normal*4.).x+0.12*noise_d(normal*11.).x;
+    let surface = tint*maria*(0.69+0.53*max(0.,cosine));
+    let earthshine = mix(sky,vec3<f32>(0.021,0.029,0.052),0.8*night());
+    let disc = mix(earthshine,surface,lit);
+    return mix(background,disc,(1.-smoothstep(1.-edge,1.+edge,d/r))*smoothstep(0.,0.035,fraction));
+}
+
+fn moonlight(world: vec3<f32>, n: vec3<f32>, snow: f32) -> vec3<f32> {
+    let power = lunar_power();
+    let m = frame.moon.xyz;
+    let beam = power*max(0.,dot(n,m));
+    if beam < 0.0001 { return vec3<f32>(0.); }
+    let visibility = ridge_visibility(world,n,m);
+    return vec3<f32>(0.69,0.83,1.)*beam*visibility*mix(0.038,0.48,snow);
 }

@@ -12,6 +12,7 @@ webgpu = ["wgpu/webgpu"]
 
 [dependencies]
 glam = "0.30"
+lunar-position = "0.1.0"
 
 # Native tests check the map camera's closed forms against `camera_view_proj`.
 [dev-dependencies]

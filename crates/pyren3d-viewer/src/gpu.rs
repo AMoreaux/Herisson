@@ -92,6 +92,8 @@ struct FrameUniforms {
     valley: [f32; 4],
     cloud_sheet: [f32; 4],
     sky_rotation: [[f32; 4]; 4],
+    moon: [f32; 4],
+    moon_light: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -133,6 +135,8 @@ pub struct Gpu {
     stars: wgpu::RenderPipeline,
     catalog: wgpu::Buffer,
     pub sky_rotation: Mat4,
+    pub moon: crate::celestial::Moon,
+    pub moon_shadow: [f32; 3],
     terrain: wgpu::RenderPipeline,
     track: wgpu::RenderPipeline,
     ribbons: Option<wgpu::Buffer>,
@@ -587,6 +591,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         stars,
         catalog,
         sky_rotation: Mat4::IDENTITY,
+        moon: Default::default(),
+        moon_shadow: [0.; 3],
         terrain,
         track,
         ribbons: None,
@@ -1088,11 +1094,19 @@ impl Gpu {
             });
         let light = self.lighting;
         let illustrated = crate::ortho::illustrated();
+        let moonlit = light.elevation_deg < -2.
+            && self.moon_shadow[1] > 0.
+            && self.moon.light[3] > 0.2
+            && self.atmosphere[0] < 0.98;
         self.shadow.update(
             &self.queue,
             &mut encoder,
-            light.direction,
-            light.casts_shadows && (!illustrated || self.atlas < 1.0),
+            if moonlit {
+                self.moon_shadow
+            } else {
+                light.direction
+            },
+            (light.casts_shadows || moonlit) && (!illustrated || self.atlas < 1.0),
             meshes,
         );
         let sun = [
@@ -1156,6 +1170,8 @@ impl Gpu {
             valley: self.valley,
             cloud_sheet: self.cloud_sheet,
             sky_rotation: self.sky_rotation.to_cols_array_2d(),
+            moon: self.moon.disc,
+            moon_light: self.moon.light,
             atmosphere: self.atmosphere,
             cover: self.cover,
             wind: self.wind,
