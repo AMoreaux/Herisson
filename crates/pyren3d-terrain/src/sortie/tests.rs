@@ -329,6 +329,58 @@ fn ready_without_moving_gives_no_bilan() {
 }
 
 #[test]
+fn late_start_does_not_pause_for_an_already_frozen_sky() {
+    for until_sunset in [3600., 1800., -600.] {
+        let mut settings = setup(Gestion::Auto, None);
+        settings.sunset_unix_s = Some(settings.start_unix_s + until_sunset);
+        let mut run = Sortie::new(rt(&Sac::default()), Some(line(500., 0.)), settings);
+        run.start(true, [0., 0., 1500.]);
+        for _ in 0..5 {
+            run.step(Motion::Route);
+        }
+        assert_eq!(run.phase, Phase::Running);
+        assert_eq!(run.clock_s, 5);
+        assert!(run.cursor_d > 0.);
+        assert!(run.pending.is_none());
+    }
+}
+
+#[test]
+fn late_start_keeps_the_sunset_warning_in_the_forecast_and_log() {
+    let mut settings = setup(Gestion::Auto, None);
+    settings.sunset_unix_s = Some(settings.start_unix_s - 600.);
+    let route = line(100., 0.);
+    let runner = rt(&Sac::default());
+    let mut ghost = GhostRun::new(runner.clone(), route.clone(), settings.clone());
+    ghost.run_all();
+    assert_eq!(
+        summary(&ghost).vigilance[3].0,
+        crate::fantome::generate::Status::Alert
+    );
+
+    let mut run = Sortie::new(runner, Some(route), settings);
+    run.start(true, [0., 0., 1500.]);
+    assert!(run.step(Motion::Route).alert.is_none());
+    assert_eq!(run.alerts, ghost.sortie.alerts);
+}
+
+#[test]
+fn crossing_the_light_threshold_during_a_run_still_pauses_once() {
+    let mut settings = setup(Gestion::Auto, None);
+    settings.sunset_unix_s = Some(settings.start_unix_s + 3602.);
+    let mut run = Sortie::new(rt(&Sac::default()), Some(line(500., 0.)), settings);
+    run.start(true, [0., 0., 1500.]);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Running);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Paused);
+    assert_eq!(run.pending.unwrap().kind, AlertKind::Sunset);
+    run.resume(false);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Running);
+}
+
+#[test]
 fn manual_takeover_starts_at_normal_speed_and_pause_keeps_the_selected_speed() {
     let mut run = Sortie::new(
         rt(&Sac::default()),

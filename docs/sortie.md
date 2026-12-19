@@ -39,6 +39,13 @@ sunset, keep threshold 1 min / 100 m, `beforeunload` beyond 1 min moving,
 | En pause | Space, auto-pause, alert | clock and physiology frozen | resume, decision, X |
 | Terminée | arrival or confirmed end | frozen | report, then main menu |
 
+Launching a solo route starts the runner and clock immediately. Switching
+tabs during preparation has no effect on the start. Hiding the tab during
+the run still pauses it until the player resumes. If the light is already
+frozen at departure, « Fin de journée » stays in the forecast and journal
+without opening a dialog. Crossing the threshold one hour before sunset
+during the run still triggers a pause.
+
 Camera changes preserve the run. Movement keys have no effect on the route.
 X or a request to return home prompts the player to continue or end the run.
 Closing a historical report leaves the current session unchanged.
