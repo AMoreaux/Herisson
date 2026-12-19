@@ -73,6 +73,7 @@ use crate::weather::{
 pub use refuges::{RefugeNear, RefugeRun};
 use std::sync::Arc;
 
+pub mod aventure;
 mod refuges;
 
 /// Lifecycle state.
@@ -717,6 +718,8 @@ pub struct Sortie {
     section_changes: Vec<(u32, u8)>,
     /// Simulated seconds since the start.
     pub clock_s: u32,
+    /// Only Aventure follows the live sky independently of simulated effort.
+    civil: Option<aventure::Civil>,
     /// Position before the first step (the ghost's first point).
     pub origin: Option<Sample>,
     pub samples: Vec<Sample>,
@@ -920,6 +923,7 @@ impl Sortie {
             cursor_d: 0.0,
             section_changes: Vec::new(),
             clock_s: 0,
+            civil: None,
             origin: None,
             samples: Vec::new(),
             trace: Default::default(),
@@ -977,9 +981,12 @@ impl Sortie {
         }
     }
 
-    /// Unix second of the scene now (start + simulated time).
+    /// Unix second of the scene. Races and replays use simulated time.
     pub fn scene_unix_s(&self) -> f64 {
-        self.setup.start_unix_s + f64::from(self.clock_s)
+        self.civil
+            .map_or(self.setup.start_unix_s + f64::from(self.clock_s), |c| {
+                c.now_s
+            })
     }
 
     fn push(&mut self, kind: EventKind) {
@@ -1249,6 +1256,23 @@ impl Sortie {
             .weather
             .values_at(self.scene_unix_s())
             .map(|(v, _)| WxAt::Cell(v))
+    }
+
+    /// Apply the winter matrix and the active product once per terrain sample.
+    /// Both manual movement (client and verifier) and course ticks start from
+    /// the weather-adjusted terrain cost. Swimming bypasses this calculation.
+    pub fn gear_tech(&self, base: f64, impact: Impact, surface: Surface, wet: bool) -> f64 {
+        let tech = base + impact.extra_m_tech;
+        self.rt.gear.as_ref().map_or(tech, |gear| {
+            (tech
+                + gear.ground_cost(
+                    surface,
+                    wet,
+                    impact.theta_deg,
+                    impact.class != crate::physio::materiel::Class::Dry,
+                ))
+            .max(1.)
+        })
     }
 
     /// US-34: the first metre ahead along the route (within `max_m` of
@@ -1632,10 +1656,11 @@ impl Sortie {
             let ev = &mp.evolution;
             let xy = Some((here[0], here[1]));
             let sample = ws.sample(ev, t_unix, xy);
+            let ground_dt = self.civil.as_mut().map_or(dt, aventure::Civil::ground_step);
             self.meteo.ground.advance(
                 ev,
                 t_unix,
-                dt,
+                ground_dt,
                 sample.t_at(mp, altitude),
                 sample.precip_mm_h,
             );
@@ -1694,17 +1719,7 @@ impl Sortie {
             )
         });
         if let Some(i) = imp {
-            tech += i.extra_m_tech;
-            if let Some(g) = &self.rt.gear {
-                tech = (tech
-                    + g.ground_cost(
-                        surface,
-                        weather.is_some_and(|w| w.wet),
-                        ground.theta_deg,
-                        i.class != crate::physio::materiel::Class::Dry,
-                    ))
-                .max(1.);
-            }
+            tech = self.gear_tech(tech, i, surface, weather.is_some_and(|w| w.wet));
         }
         self.gear_impact = imp;
         self.rt.mods = physio_modifiers(Modifiers::default(), weather.as_ref());

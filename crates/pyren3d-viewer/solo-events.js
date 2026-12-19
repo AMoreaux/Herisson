@@ -1,13 +1,11 @@
 import { incidentHelp } from "./race-preparation.js";
-import { lampModes, lightingProducts, product } from "./race-catalog.js";
+import { lampModes, lightingProducts, lightPlan, product } from "./race-catalog.js";
 import { crampPolicyMarkup, decisionMarkup, incidentTitle, jumpToIncident, pendingIncidents, pendingLamp, updateDeadline } from "./race-decisions.js";
 import { lampControls, updateLamp } from "./race-light.js";
 
 export function soloLight(id, spares, mode, auto) {
   if (!id) return null;
-  const lamp = product(id);
-  const grams = lamp.masse_g + spares * product(lamp.spare).masse_g;
-  return { hours: lamp.hours, grams, spares, mode, auto };
+  return lightPlan(product(id), spares, mode, auto);
 }
 
 export function nextIncident(state) {
@@ -24,7 +22,7 @@ function setup(planning) {
   return `${planning ? "" : "<p>Les réglages s’appliquent à partir de maintenant et restent fixes jusqu’au bilan.</p>"}
     <label>Imprévus<select name="mode">
       ${planning ? '<option value="">Désactivés</option>' : ""}
-      <option value="realiste">Réaliste</option><option value="aventure">Aventure · blessures et crampes plus fréquentes</option>
+      <option value="realiste">Réaliste</option><option value="aventure">Imprévus renforcés</option>
     </select></label>
     <p>${incidentHelp}</p>
     <div data-settings>
@@ -113,7 +111,7 @@ export function soloPanel(root, call, tick) {
     lightOnly = lightOnly && !!state.headlamp;
     dialog.toggleAttribute("data-lamp-only", lightOnly);
     const choices = lightOnly ? "" : decisionMarkup(state.raceEvents, state);
-    content.innerHTML = lightOnly ? lampControls() : `<p>${s.ready ? "Prêt au départ" : "Sortie en pause"} · ${state.mode === "aventure" ? "Aventure" : "Réaliste"}</p>
+    content.innerHTML = lightOnly ? lampControls() : `<p>${s.ready ? "Prêt au départ" : "Sortie en pause"} · ${state.mode === "aventure" ? "Imprévus renforcés" : "Réaliste"}</p>
       ${choices || "<p>Aucune décision en attente.</p>"}
       ${state.paceCap === 20 ? "<p>Marche uniquement</p>" : state.paceCap ? `<p>Effort plafonné à ${state.paceCap} %</p>` : ""}
       ${state.headlamp ? lampControls() : "<p>Sans frontale, tu marches de nuit.</p>"}

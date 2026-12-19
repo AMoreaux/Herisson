@@ -25,6 +25,8 @@ pub mod sim;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_aventure;
+#[cfg(test)]
 mod tests_catalogue;
 #[cfg(test)]
 mod tests_materiel;

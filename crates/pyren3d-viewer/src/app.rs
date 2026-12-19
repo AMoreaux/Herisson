@@ -259,6 +259,13 @@ enum FlightKind {
     Goto,
 }
 
+fn adventure_only() -> bool {
+    web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.body())
+        .is_some_and(|b| b.has_attribute("data-adventure-only"))
+}
+
 pub async fn run() {
     if let Err(err) = boot().await {
         show_fatal(&err);
@@ -273,6 +280,7 @@ async fn boot() -> Result<(), String> {
         );
     }
     let canvas = canvas()?;
+    let solo = adventure_only();
     // On a direct planner link the trail graph is on the critical path.
     // Start its inputs alongside the terrain, leaving exploration unchanged.
     let planning = web_sys::window()
@@ -328,7 +336,11 @@ async fn boot() -> Result<(), String> {
         .collect();
     let reference = f64::from((index.elevation_min_m + index.elevation_max_m) * 0.5);
     // Tracks are kept in IndexedDB (memory only if the browser refuses it).
-    let storage = crate::store::open().await;
+    let storage = if solo {
+        Ok(())
+    } else {
+        crate::store::open().await
+    };
     set_status(&format!(
         "Maladeta · {:.0}–{:.0} m · glisser : déplacer · clic droit ou Maj : tourner · molette : zoomer · ? : commandes",
         index.elevation_min_m, index.elevation_max_m
@@ -336,28 +348,36 @@ async fn boot() -> Result<(), String> {
     let mut meteo_choice = pyren3d_terrain::weather::Choice::Live;
     if let Some(document) = web_sys::window().and_then(|window| window.document()) {
         overlay::wire(&document);
-        overlay::wire_search(&document, &peaks);
+        if !solo {
+            overlay::wire_search(&document, &peaks);
+        }
         overlay::wire_mode_switch(&document);
         overlay::sync_mode(CameraMode::Flight);
         app_map::wire(&document);
         relief::wire(&document, relief_state.quality, relief_state.level);
         crate::ortho::wire(&document);
         crate::lighting::wire(&document);
-        tracks::wire(&document);
+        if !solo {
+            tracks::wire(&document);
+        }
         trails::wire(&document);
         refuges::wire(&document);
         crate::vegetation::wire();
         meteo_choice = crate::weather::wire(&document);
         crate::trail_mode::wire(&document);
-        crate::multiplayer::wire(&document);
-        crate::discover::wire(&document);
-        account::wire(&document);
-        crate::profil::wire(&document);
+        if !solo {
+            crate::multiplayer::wire(&document);
+            crate::discover::wire(&document);
+            account::wire(&document);
+            crate::profil::wire(&document);
+            crate::sac::wire(&document);
+        }
         if let Some(window) = web_sys::window() {
             app_ux::expose_hooks(&window);
         }
-        crate::sac::wire(&document);
-        crate::sortie::wire(&document);
+        if !solo {
+            crate::sortie::wire(&document);
+        }
         if let Err(err) = storage {
             tracks::toast_error(
                 "Stockage local",
@@ -433,13 +453,17 @@ async fn boot() -> Result<(), String> {
     // US-33 (S-3b): the first visit shows the « Bienvenue » card of
     // `ux.js` (four gestures, non-modal) instead of opening the Commandes;
     // they stay one « ? » away.
-    app_tracks::load_stored();
+    if !solo {
+        app_tracks::load_stored();
+    }
     if !planning {
         trails::load();
         refuges::load();
     }
     // Restore the verified session and pull the account's data.
-    wasm_bindgen_futures::spawn_local(account::boot());
+    if !solo {
+        wasm_bindgen_futures::spawn_local(account::boot());
+    }
     Ok(())
 }
 
@@ -506,7 +530,10 @@ fn start_loop(app: App) {
     app_discover::wire_course(&state);
     app_materiel::wire(&state);
     listen(&state);
-    app_multiplayer::install_background(&state);
+    if !adventure_only() {
+        app_multiplayer::install_background(&state);
+    }
+    app_trail::adventure::listen(&state);
 
     let frame = Rc::new(RefCell::new(None::<Closure<dyn FnMut(f64)>>));
     let frame_slot = frame.clone();
@@ -549,6 +576,12 @@ fn listen(state: &Rc<RefCell<App>>) {
             return;
         }
         let code = event.code();
+        if (adventure_only() && keys.borrow().trail.adventure.is_none())
+            || (keys.borrow().trail.adventure.is_some()
+                && matches!(code.as_str(), "KeyP" | "KeyT" | "KeyO" | "KeyR" | "Slash"))
+        {
+            return;
+        }
         let plain = !event.ctrl_key() && !event.meta_key() && !event.alt_key();
         // US-16: a navigation key stops an animated flight where the camera
         // is, including the keys handled early below (N, modes, Escape).
@@ -647,7 +680,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         // US-24: P opens or closes « En ligne », in every mode (Trail too);
         // Ctrl+P stays Imprimer.
         if code == "KeyP" {
-            if !event.repeat() && plain {
+            if !event.repeat() && plain && keys.borrow().trail.adventure.is_none() {
                 event.prevent_default();
                 crate::multiplayer::push(crate::multiplayer::MpAction::TogglePanel);
             }
@@ -702,7 +735,12 @@ fn listen(state: &Rc<RefCell<App>>) {
         if let Some(sub) = trail_sub.filter(|_| plain) {
             if code == "Space" && sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun {
                 let mut app = keys.borrow_mut();
-                if app.trail.free.target.is_some() && !event.repeat() {
+                if let Some(a) = app.trail.adventure.as_mut() {
+                    event.prevent_default();
+                    if !event.repeat() {
+                        a.paused = !a.paused;
+                    }
+                } else if app.trail.free.target.is_some() && !event.repeat() {
                     event.prevent_default();
                     app.nav.paused = !app.nav.paused;
                 }
@@ -1100,7 +1138,9 @@ impl App {
         self.trail_actions();
         self.sortie_actions();
         self.sac_actions();
-        if let Some(id) = overlay::take_fly().filter(|_| !self.trail_realiste_active()) {
+        if let Some(id) = overlay::take_fly()
+            .filter(|_| !self.trail_realiste_active() && self.trail.adventure.is_none())
+        {
             if !self.sortie_guard() {
                 self.start_summit_flight(id);
             }
@@ -1185,9 +1225,12 @@ impl App {
             self.label_view = None;
         }
         self.redrape_frame();
-        self.tracks_frame();
-        self.account_frame();
-        self.profil_frame();
+        let solo = adventure_only();
+        if !solo {
+            self.tracks_frame();
+            self.account_frame();
+            self.profil_frame();
+        }
         let hidden = self.discover.planning || self.canvas.has_attribute("data-home");
         self.track_state.view_proj = view_proj;
         if hidden {
@@ -1205,14 +1248,20 @@ impl App {
         self.refuges_frame(view_proj);
         self.water_frame(view_proj);
         self.ravit_frame(view_proj);
-        self.multiplayer_frame(view_proj);
+        if !solo {
+            self.multiplayer_frame(view_proj);
+        } else if self.trail.adventure.is_some() {
+            self.mp_bodies(f64::from(dt) * 1000., now_ms());
+        }
         self.discover_frame(view_proj);
         let ring = self.selection_ring();
         self.ortho_frame(&selected, view_proj, dt);
         self.lighting_frame(frame_ms);
         self.weather_frame();
         self.gear_frame();
-        self.sac_frame();
+        if !solo {
+            self.sac_frame();
+        }
         self.dest_frame(view_proj);
         self.sortie_paint();
         self.ux_frame();
@@ -1764,6 +1813,15 @@ impl App {
         let eye = self.camera.position;
         let mut inputs = Vec::with_capacity(self.peaks.len());
         for (peak, &anchor) in self.peaks.iter().zip(self.anchors.iter()) {
+            if !peak.catalog
+                && self
+                    .trail
+                    .adventure
+                    .as_ref()
+                    .is_some_and(|a| !a.book.known.contains(&format!("sommet:node/{}", peak.id)))
+            {
+                continue;
+            }
             let (east, north) = self.layout.projection.to_local(peak.lon, peak.lat);
             let world = Vec3::new(east as f32, anchor, north as f32);
             let distance = eye.distance(world);

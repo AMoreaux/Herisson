@@ -60,7 +60,7 @@ function privateMoment(e, name) {
       detail: e.kind === "gut" ? e.grams + " g à digérer" : undefined };
   }
   const action = {
-    enabled: ["Imprévus activés · " + (e.adventure ? "Aventure" : "Réaliste")],
+    enabled: ["Imprévus activés · " + (e.adventure ? "Imprévus renforcés" : "Réaliste")],
     drink: ["Tu as bu " + e.ml + " ml", "L’eau est absorbée progressivement."],
     eat: [e.name, e.carbsG + " g de glucides"],
     mix: ["Préparation · " + e.name, e.ml + " ml"],

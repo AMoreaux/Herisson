@@ -98,7 +98,7 @@ impl App {
             self.water.version += 1;
         }
         let h = &Params::v1().hydratation;
-        let active = self.trail_realiste_active();
+        let active = self.trail_realiste_active() || self.trail.adventure.is_some();
         let feet = self.trail_feet();
         let runner = [feet[0], feet[2]];
         self.water.nearest = active.then(|| nearest(&self.water.local, runner)).flatten();
@@ -121,6 +121,13 @@ impl App {
         let visible: Vec<usize> = if active && !self.trail_realiste_hidden() {
             within(&self.water.local, runner, h.visible_m)
                 .into_iter()
+                .filter(|(i, _)| {
+                    self.trail.adventure.as_ref().is_none_or(|a| {
+                        a.book
+                            .known
+                            .contains(&format!("eau:{}", self.water.points[*i].id))
+                    })
+                })
                 .map(|(i, _)| i)
                 .collect()
         } else {

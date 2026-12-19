@@ -1,7 +1,7 @@
 import { raceProfile } from "./sectors.mjs";
 import { check, range } from "./race-rules.mjs";
 import {
-  validEfforts, scheduleIssue, kitFields, rainShell, product, lampIn, defaultLamp, kitIssue,
+  validEfforts, scheduleIssue, kitFields, rainShell, product, lampIn, lightPlan, defaultLamp, kitIssue,
 } from "../crates/pyren3d-viewer/race-catalog.js";
 
 function flag(b) {
@@ -36,13 +36,10 @@ function lighting(p, enabled) {
   if (!p.lamp) return;
   const lamp = selected ?? product(defaultLamp);
   const spares = kit.find(({ id }) => id === lamp.spare)?.qty ?? 0;
-  return {
-    hours: lamp.hours,
-    grams: lamp.masse_g + spares * product(lamp.spare).masse_g,
-    spares,
-    mode: range(p.lampMode ?? 1, 0, 2),
-    auto: p.manualDecisions === true ? false : flag(p.autoSwap ?? false),
-  };
+  return lightPlan(
+    lamp, spares, range(p.lampMode ?? 1, 0, 2),
+    p.manualDecisions === true ? false : flag(p.autoSwap ?? false),
+  );
 }
 
 function weatherPolicy(policy = {}, bag, shellDecisions) {

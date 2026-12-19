@@ -1,0 +1,149 @@
+//! Same reference elevation and atlas as the passport. Landscape data never
+//! comes from a user's uploaded route or the browser's visible LOD.
+use super::*;
+use pyren3d_terrain::discover::parse_discover_places;
+use pyren3d_terrain::{
+    physio::{materiel::ground_at, points_eau::parse_water_points},
+    *,
+};
+use std::{collections::HashMap, fs, path::Path};
+
+pub struct World {
+    layout: QuadtreeLayout,
+    dem: HashMap<TileId, Vec<u16>>,
+    areas: OsmAreas,
+    paths: trail_mode::snap::SnapIndex,
+    grades: Vec<Difficulty>,
+    bounds: AreaBounds,
+    springs: Vec<Point>,
+    pub atlas: Atlas,
+    pub parking: Point,
+}
+
+impl World {
+    pub fn load(dir: &Path) -> Result<Self, String> {
+        let read = |s: &str| fs::read(dir.join(s)).map_err(|e| e.to_string());
+        let index: TileIndex =
+            serde_json::from_slice(&read("index.json")?).map_err(|e| e.to_string())?;
+        let mut layout = index.layout();
+        layout.max_level = 4;
+        let bounds = AreaBounds::for_layout(&layout, index.bounds_wgs84);
+        let mut dem = HashMap::new();
+        for level in 0..=4 {
+            for x in 0..1 << level {
+                for y in 0..1 << level {
+                    let k = TileId { level, x, y };
+                    let raw = read(&format!("{k}.u16"))?;
+                    dem.insert(
+                        k,
+                        decode_u16_le(&raw, index.samples.pow(2) as usize)
+                            .map_err(|e| e.to_string())?,
+                    );
+                }
+            }
+        }
+        let projection = &layout.projection;
+        let local = |lon, lat| {
+            let (x, y) = projection.to_local(lon, lat);
+            [x, y]
+        };
+        let parking = local(0.64547, 42.6805);
+        let springs = parse_water_points(include_str!(
+            "../../../../pyren3d-viewer/assets/water-points.geojson"
+        ))?
+        .into_iter()
+        .filter(|s| s.potable)
+        .map(|p| local(p.lon, p.lat))
+        .collect();
+        let trails = parse_trails(include_str!(
+            "../../../../pyren3d-viewer/assets/trails.geojson"
+        ))?;
+        let grades = trails.iter().map(|t| t.difficulty).collect();
+        let lines: Vec<Vec<Point>> = trails
+            .iter()
+            .map(|t| t.coords.iter().map(|&(x, y)| local(x, y)).collect())
+            .collect();
+        let paths = trail_mode::snap::SnapIndex::new(&lines);
+        let areas = parse_osm_areas(include_str!(
+            "../../../../pyren3d-viewer/assets/osm-areas.geojson"
+        ))?
+        .project(projection);
+        let atlas = Atlas::build(
+            projection,
+            &bounds,
+            &peaks_from_geojson(include_str!("../../../../../data/peaks.geojson"))?,
+            &parse_refuges(include_str!(
+                "../../../../pyren3d-viewer/assets/refuges.geojson"
+            ))?,
+            &parse_discover_places(include_str!(
+                "../../../../pyren3d-viewer/assets/discover-places.geojson"
+            ))?,
+            |[x, y]| ground_height(&layout, &dem, x, y).map(f64::from),
+        );
+        Ok(Self {
+            dem,
+            layout,
+            bounds,
+            springs,
+            parking,
+            atlas,
+            areas,
+            paths,
+            grades,
+        })
+    }
+    pub fn height(&self, [x, y]: Point) -> Option<f64> {
+        self.bounds
+            .contains(x, y)
+            .then(|| ground_height(&self.layout, &self.dem, x, y).map(f64::from))?
+    }
+    pub fn difficulty(&self, p: Point) -> Option<Difficulty> {
+        self.paths
+            .nearest(p, 3.)
+            .and_then(|c| self.grades.get(c.way))
+            .copied()
+    }
+    pub fn z(&self, p: Point) -> Result<f64, String> {
+        self.height(p)
+            .ok_or_else(|| "Hors du terrain de référence.".into())
+    }
+    pub fn water(&self, p: Point) -> bool {
+        self.springs
+            .iter()
+            .any(|&s| super::distance(s, p) <= Params::v1().hydratation.remplir_m)
+    }
+    pub fn at(&self, [x, y]: Point) -> (Ground, Surface, bool) {
+        let flags = self.areas.flags_at(x, y);
+        let surface = if flags.water {
+            Surface::Water
+        } else if flags.glacier {
+            Surface::Glacier
+        } else if flags.scree {
+            Surface::Scree
+        } else if flags.bare_rock {
+            Surface::Rock
+        } else {
+            Surface::Normal
+        };
+        (
+            ground_at(x, y, &|a, b| self.height([a, b]), flags, false),
+            surface,
+            flags.water,
+        )
+    }
+}
+
+impl pyren3d_terrain::trail_mode::speed::Terrain for World {
+    fn height(&self, x: f64, y: f64) -> Option<f32> {
+        ground_height(&self.layout, &self.dem, x, y)
+    }
+    fn in_bounds(&self, x: f64, y: f64) -> bool {
+        self.bounds.contains(x, y)
+    }
+    fn in_water(&self, x: f64, y: f64) -> bool {
+        self.areas.flags_at(x, y).water
+    }
+    fn in_glacier(&self, x: f64, y: f64) -> bool {
+        self.areas.flags_at(x, y).glacier
+    }
+}

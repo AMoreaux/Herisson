@@ -1,0 +1,839 @@
+// Player positions are advisory. Transfers, party membership and summit
+// credit never depend on the displayed position or an invitation packet.
+import { accountId } from "./access.js";
+import { currentClient } from "./auth.js";
+import { member } from "./project.js";
+
+export const gestures = Object.freeze({
+  hello: ["Salut !", "Hi!"],
+  nice: ["Bien joué !", "Well done!"],
+  thanks: ["Merci !", "Thanks!"],
+  rope: ["On s’encorde ?", "Rope up?"],
+  wait: ["Attends-moi", "Wait for me"],
+  follow: ["Suis-moi", "Follow me"],
+  slow: ["Ralentis", "Slow down"],
+  pause: ["Faisons une pause", "Take a break"],
+  lead: ["Je prends la tête ?", "Can I lead?"],
+  back: ["Faisons demi-tour", "Turn back"],
+  danger: ["Attention, danger !", "Danger!"],
+  water: ["J’ai besoin d’eau", "I need water"],
+  food: ["Je n’ai plus de nourriture", "Out of food"],
+  tired: ["Je suis épuisé", "I’m exhausted"],
+  help: ["J’ai besoin d’aide", "I need help"],
+});
+export const translate = (key, locale) =>
+  typeof key === "string" && Object.hasOwn(gestures, key)
+    ? gestures[key][locale?.toLowerCase().startsWith("en") ? 1 : 0]
+    : null;
+const uid = (id) => typeof id === "string" && /^[a-z0-9-]{1,80}$/i.test(id);
+const text = (value, limit) =>
+  typeof value === "string" &&
+  !!value &&
+  Array.from(value).length <= limit &&
+  !/[\x00-\x1f\u202a-\u202e]/.test(value);
+const finite = (n) => Number.isFinite(n) && Math.abs(n) < 100000;
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const near = (a, b) => distance(a, b) < 30;
+const signal = (event, detail) => window.dispatchEvent(new CustomEvent(event, { detail }));
+const sample = (event, fields) => {
+  const result = JSON.parse(
+    window.pyren3dCourse(JSON.stringify({ action: "adventure", op: "presence", event, ...fields })),
+  );
+  if (result.error) throw Error(result.error);
+  return result;
+};
+
+function publicLook(look) {
+  if (
+    !Array.isArray(look?.style) ||
+    look.style.length !== 7 ||
+    !look.style.every((x) => Number.isInteger(x) && x >= 0 && x <= 5) ||
+    !Array.isArray(look.models) ||
+    look.models.length !== 14 ||
+    !look.models.every((id) => id === "" || uid(id))
+  )
+    return;
+  return {
+    style: look.style,
+    models: look.models,
+    harness: !!look.harness,
+    light: +look.light || 0,
+    top: typeof look.top === "string" ? look.top.slice(0, 30) : null,
+    zoom: +look.zoom || 0,
+  };
+}
+function publicPosition(me, profile) {
+  const look = publicLook(me?.look);
+  if (!look || !uid(me.id) || !text(me.name, 24) || ![me.x, me.y, me.heading].every(finite)) return;
+  const point = {
+    id: me.id,
+    name: me.name,
+    x: +me.x.toFixed(2),
+    y: +me.y.toFixed(2),
+    heading: Math.round(me.heading),
+    look,
+  };
+  const stats = me.profile;
+  if (
+    profile &&
+    Number.isInteger(stats?.rank) &&
+    stats.rank >= 1 &&
+    stats.rank <= 5 &&
+    Number.isInteger(stats.summits) &&
+    stats.summits >= 0
+  )
+    point.profile = { rank: stats.rank, summits: stats.summits };
+  return point;
+}
+
+export class Massif {
+  constructor(id, seat, muted = new Set()) {
+    this.id = id;
+    this.seat = seat;
+    this.muted = muted;
+    this.members = new Map();
+    this.peers = new Map();
+    this.agreed = new Map();
+    this.latest = new Map();
+    this.throttle = new Map();
+    this.reported = new Set();
+    this.sequence = 0;
+    this.sent = 0;
+    this.received = 0;
+    this.subscribers = 0;
+    this.next = 0;
+  }
+  roster(state) {
+    // Count subscriptions, not just distinct names. A replacement socket
+    // can overlap the old one during reconnect, so keep a spare listener.
+    const all = Object.values(state).flat();
+    this.subscribers = all.length;
+    const valid = all.filter(
+      (x) => uid(x?.id) && uid(x.epoch) && Number.isInteger(x.seat) && x.seat >= 0 && x.seat < 10,
+    );
+    const members = new Map(valid.map((x) => [x.id, x.epoch]));
+    if (members.size !== this.members.size || [...members].some(([id, epoch]) => this.members.get(id) !== epoch)) {
+      this.previous = null;
+      this.announcement = null;
+    }
+    for (const [id, epoch] of this.members)
+      if (members.get(id) !== epoch) {
+        this.peers.delete(id);
+        this.agreed.delete(id);
+        this.latest.delete(id);
+      }
+    this.members = members;
+  }
+  packet(kind, values) {
+    return { v: 1, kind, from: this.id, epoch: this.members.get(this.id), seq: ++this.sequence, ...values };
+  }
+  move(me, now, profile = false) {
+    const point = publicPosition(me, profile);
+    if (!point || point.id !== this.id) return;
+    this.me = point;
+    if (now < this.next || !this.members.has(this.id)) return;
+    const period = Math.max(2000, Math.ceil((1000 * 10 * (1 + this.subscribers)) / 80));
+    const offset = (period * this.seat) / 10;
+    if (!this.next) {
+      this.next = Math.ceil((now - offset) / period) * period + offset;
+      if (now < this.next) return;
+    }
+    this.next = (Math.floor((now - offset) / period) + 1) * period + offset;
+    const sees = [...this.peers.values()]
+      .filter((p) => !this.muted.has(p.id) && near(point, p))
+      .map((p) => p.id)
+      .sort();
+    const snapshot = JSON.stringify([point, sees]);
+    if (snapshot === this.previous) return;
+    this.previous = snapshot;
+    this.sent++;
+    return this.packet("move", { point, sees });
+  }
+  post(listing) {
+    if (!this.me || !this.members.has(this.id) || listing === this.announcement) return;
+    const changed = !!(this.announcement || listing);
+    this.announcement = listing;
+    if (changed) return this.packet("board", { listing });
+  }
+  receive(message, now) {
+    const from = message?.from;
+    if (
+      message?.v !== 1 ||
+      from === this.id ||
+      !this.members.has(from) ||
+      this.members.get(from) !== message.epoch ||
+      this.muted.has(from) ||
+      !Number.isSafeInteger(message.seq) ||
+      message.seq <= (this.latest.get(from) || 0)
+    )
+      return;
+    const peer = this.peers.get(from);
+    if (message.kind === "move") {
+      const point = publicPosition(message.point, true);
+      if (point?.id !== from || !Array.isArray(message.sees) || message.sees.length > 9) return;
+      const speed = peer ? Math.min(20, (distance(peer, point) * 1000) / Math.max(1, now - peer.at)) : 0;
+      this.peers.set(from, {
+        ...point,
+        speed,
+        at: now,
+        reciprocal: message.sees.includes(this.id),
+        listing: peer?.listing,
+      });
+      this.latest.set(from, message.seq);
+      this.received++;
+      return;
+    }
+    if (message.kind === "board" && peer) {
+      const posting = message.listing;
+      peer.listing =
+        text(posting?.destination, 120) &&
+        text(posting?.place, 120) &&
+        ["now", "15", "30", "60"].includes(posting.departure) &&
+        [1, 2, 3].includes(posting.spaces)
+          ? {
+              destination: posting.destination,
+              place: posting.place,
+              departure: posting.departure,
+              spaces: posting.spaces,
+            }
+          : null;
+      this.latest.set(from, message.seq);
+      return;
+    }
+    if (
+      !this.me ||
+      !peer ||
+      !near(this.me, peer) ||
+      !Array.isArray(message.to) ||
+      !message.to.includes(this.id) ||
+      message.to.length > 9 ||
+      now < (this.throttle.get(from) || 0)
+    )
+      return;
+    let action;
+    if (
+      message.kind === "gesture" &&
+      typeof message.gesture === "string" &&
+      Object.hasOwn(gestures, message.gesture)
+    )
+      action = { kind: "gesture", id: from, gesture: message.gesture };
+    if (message.kind === "invite" && uid(message.nonce))
+      action = { kind: "invite", id: from, nonce: message.nonce };
+    if (message.kind === "site" && text(message.site, 120)) action = { kind: "site", id: from, site: message.site };
+    if (action) {
+      this.throttle.set(from, now + 1600);
+      this.latest.set(from, message.seq);
+      return action;
+    }
+  }
+  meetings(now) {
+    const found = [];
+    for (const peer of this.peers.values()) {
+      if (!peer.reciprocal || this.muted.has(peer.id) || !this.me || !near(this.me, peer)) {
+        this.agreed.delete(peer.id);
+        continue;
+      }
+      if (!this.agreed.has(peer.id)) this.agreed.set(peer.id, now);
+      if (!this.reported.has(peer.id) && now - this.agreed.get(peer.id) >= 10000) {
+        this.reported.add(peer.id);
+        found.push(peer.id);
+      }
+    }
+    return found;
+  }
+}
+
+let current;
+export function people() {
+  const state = current,
+    world = state?.world;
+  const peers = world?.me
+    ? [...world.peers.values()]
+        .filter((p) => !world.muted.has(p.id))
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          x: p.x,
+          y: p.y,
+          heading: p.heading,
+          speed: p.speed,
+          distance: distance(world.me, p),
+        }))
+    : [];
+  return { self: state?.id, session: state?.session, online: !!state?.online, peers };
+}
+export function setParty(ids) {
+  if (current) current.party = new Set(ids.filter(uid).slice(0, 4));
+}
+export function sendInvite(id, nonce) {
+  if (uid(id) && uid(nonce)) return current?.send("invite", [id], { nonce });
+  return false;
+}
+const storageKey = (owner) => "pyren3d.aventure.visibility." + owner;
+const visual = "http://www.w3.org/2000/svg";
+function element(tag, parent, attrs = {}) {
+  const html = document.createElementNS(visual, tag);
+  for (const [k, v] of Object.entries(attrs)) html.setAttribute(k, v);
+  parent.append(html);
+  return html;
+}
+
+function overlay() {
+  const svg = element("svg", document.body, { id: "av-people", "aria-hidden": true });
+  element("path", svg, { id: "av-rope" });
+  for (let i = 0; i < 3; i++) element("path", svg, { id: "av-beam-" + i, opacity: 0.1 + i * 0.08 });
+  element("path", svg, { id: "av-leader", d: "M-7 -4L0 3L7 -4", transform: "translate(-999 -999)" });
+  return svg;
+}
+
+function notify(message, action) {
+  document.getElementById("av-message")?.remove();
+  const toast = document.createElement(action ? "button" : "div");
+  toast.id = "av-message";
+  toast.setAttribute("role", action ? "button" : "status");
+  toast.textContent = message;
+  if (action)
+    toast.onclick = () => {
+      toast.remove();
+      action();
+    };
+  document.body.append(toast);
+  setTimeout(() => toast.remove(), action ? 12000 : 3800);
+}
+
+function showMessage(state, from, gesture) {
+  const peer = state.world?.peers.get(from);
+  const label = translate(gesture, navigator.language);
+  if (!peer || state.muted.has(from) || !label) return;
+  notify(peer.name + " · " + label);
+}
+
+export function connectPeople(owner, lifetime, eligible) {
+  if (lifetime.aborted || owner !== accountId() || !currentClient()) return;
+  const state = {
+    owner,
+    session: crypto.randomUUID(),
+    party: new Set(),
+    members: [],
+    muted: new Set(),
+    visible: false,
+    profile: false,
+    online: false,
+    listing: null,
+    reason: "Connexion en cours…",
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey(owner)));
+    state.visible = saved?.visible ?? localStorage.getItem("pyrenees3d.multijoueur.invisible") !== "1";
+    state.profile = !!saved?.profile;
+    state.muted = new Set((saved?.muted || []).filter(uid).slice(0, 100));
+  } catch {}
+  current = state;
+  const client = currentClient(),
+    svg = overlay();
+  let channel = null,
+    renew = 0,
+    validUntil = 0,
+    joining = false,
+    next = 0,
+    throttle = 0,
+    last = "";
+  const valid = () => !lifetime.aborted && current === state && owner === accountId();
+  const wanted = () => valid() && state.visible && navigator.onLine && !document.hidden && eligible();
+  function store() {
+    try {
+      localStorage.setItem(
+        storageKey(owner),
+        JSON.stringify({ visible: state.visible, profile: state.profile, muted: [...state.muted] }),
+      );
+    } catch {}
+  }
+  function rpc(leave) {
+    return client.rpc("adventure_seat", {
+      p_owner: owner,
+      p_avatar: state.id,
+      p_session: state.session,
+      p_leave: leave,
+    });
+  }
+  function render() {
+    const world = state.world;
+    const peers = world
+      ? [...world.peers.values()]
+          .filter((p) => !state.muted.has(p.id))
+          .map((p) => {
+            const privatePosition = state.members.find((m) => m.id === p.id && !m.absent);
+            const xy =
+              privatePosition && finite(privatePosition.x) && finite(privatePosition.y)
+                ? [privatePosition.x, privatePosition.y]
+                : [p.x, p.y];
+            return {
+              id: p.id,
+              name: p.name,
+              x: xy[0],
+              y: xy[1],
+              heading: p.heading,
+              look: p.look,
+              partner: state.party.has(p.id),
+            };
+          })
+      : [];
+    const record = { peers, line: state.line || [], leader: state.leader || "" };
+    const signature = JSON.stringify(record);
+    if (signature === last) return;
+    last = signature;
+    for (const node of svg.querySelectorAll("text"))
+      if (!peers.some((p) => node.id === "av-tag-" + p.id)) node.remove();
+    for (const peer of peers) {
+      const label =
+        document.getElementById("av-tag-" + peer.id) ||
+        element("text", svg, { id: "av-tag-" + peer.id, transform: "translate(-999 -999)" });
+      if (label.textContent !== peer.name) label.textContent = peer.name;
+    }
+    try {
+      sample("move", record);
+    } catch {
+      /* The engine may have just detached. */
+    }
+    signal("adventure-people", people());
+  }
+  function disconnect(reason, leave = true) {
+    const previous = channel;
+    channel = null;
+    const online = state.online;
+    state.online = false;
+    state.reason = reason;
+    state.world = null;
+    renew = validUntil = 0;
+    state.line = state.members = [];
+    state.leader = "";
+    if (online) signal("adventure-online", { online: false });
+    if (previous) {
+      client.removeChannel(previous).catch(() => {});
+      if (leave && navigator.onLine && owner === accountId()) Promise.resolve(rpc(true)).catch(() => {});
+    }
+    render();
+  }
+  function retry(reason) {
+    next = performance.now() + 5000 + Math.random() * 2000;
+    disconnect(reason, false);
+  }
+  function broadcast(packet) {
+    const target = channel;
+    if (!target || !state.online || !wanted()) return false;
+    target
+      .send({ type: "broadcast", event: "adventure", payload: packet })
+      .then((reply) => {
+        if (target === channel && reply !== "ok") retry("Reconnexion au massif…");
+      })
+      .catch(() => {
+        if (target === channel) retry("Reconnexion au massif…");
+      });
+    return true;
+  }
+  state.send = (kind, ids, values) => {
+    const to = people()
+      .peers.filter((p) => p.distance < 30 && ids.includes(p.id))
+      .map((p) => p.id);
+    if (!to.length || !state.online || performance.now() < throttle) return false;
+    throttle = performance.now() + 1800;
+    return broadcast(state.world.packet(kind, { to, ...values }));
+  };
+  state.store = store;
+  state.render = render;
+  state.toggle = () => {
+    state.visible = !state.visible;
+    if (!state.visible) disconnect("Tu es invisible.");
+    next = 0;
+    store();
+  };
+  function subscribe(id, seat) {
+    const world = (state.world = new Massif(id, seat, state.muted));
+    const epoch = crypto.randomUUID();
+    const active = (channel = client.channel("aventure-maladeta", {
+      config: { private: true, broadcast: { self: false, ack: false }, presence: { key: id } },
+    }));
+    const check = () => active === channel && wanted();
+    active.on("presence", { event: "sync" }, () => {
+      if (!check()) return;
+      world.roster(active.presenceState());
+      render();
+    });
+    active.on("broadcast", { event: "adventure" }, ({ payload }) => {
+      if (!check()) return;
+      const action = world.receive(payload, performance.now());
+      if (action?.kind === "invite") signal("adventure-invite", { id: action.id, nonce: action.nonce });
+      if (action?.kind === "gesture") showMessage(state, action.id, action.gesture);
+      if (action?.kind === "site") {
+        try {
+          const { name } = sample("site", { id: action.site });
+          notify(world.peers.get(action.id).name + " · Découvrir « " + name + " » ?", () => {
+            if (check() && !state.muted.has(action.id)) sample("site", { id: action.site, accept: true });
+          });
+        } catch {}
+      }
+      render();
+    });
+    active.subscribe(async (status) => {
+      if (!check()) return;
+      if (status === "SUBSCRIBED") {
+        try {
+          const reply = await active.track({ id, seat, epoch });
+          if (!check()) return;
+          if (reply !== "ok") throw Error("presence");
+          state.online = true;
+          state.reason = "";
+          signal("adventure-online", { online: true });
+        } catch {
+          if (check()) retry("Reconnexion au massif…");
+        }
+      } else if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)) retry("Reconnexion au massif…");
+    });
+  }
+  async function admit(now) {
+    joining = true;
+    const id = state.id;
+    try {
+      const { data } = await client.auth.getSession();
+      if (!wanted() || data?.session?.user?.id !== owner || !member(data.session.user)) throw Error("session");
+      const { data: seat, error } = await rpc(false);
+      if (!wanted() || state.id !== id) return;
+      if (error || !Number.isInteger(seat)) throw Error("seat");
+      if (seat < 0) return retry("Massif complet ou personnage déjà en ligne. Tu continues en solo.");
+      renew = now + 12000;
+      validUntil = now + 30000;
+      if (!channel) {
+        await client.realtime.setAuth(data.session.access_token);
+        if (wanted() && state.id === id) subscribe(id, seat);
+      }
+    } catch {
+      if (valid()) retry("Connexion indisponible. Tu continues en solo.");
+    } finally {
+      joining = false;
+    }
+  }
+  function tick() {
+    if (!wanted()) {
+      if (channel) disconnect("Partie en solo.");
+      return;
+    }
+    const now = performance.now();
+    if (now < next) return;
+    let me;
+    try {
+      me = sample("self", { profile: state.profile });
+    } catch {
+      return;
+    }
+    if (!uid(me.id)) return;
+    if (state.id !== me.id) {
+      if (channel) disconnect("Nouveau personnage.");
+      state.id = me.id;
+      state.listing = null;
+      last = "";
+    }
+    if (channel && now > validUntil) return retry("Reconnexion au massif…");
+    if (!joining && now >= renew) void admit(now);
+    const world = state.world;
+    if (!state.online || !world) return;
+    const packet = world.move(me, Date.now(), state.profile);
+    if (packet) broadcast(packet);
+    if (world.previous) {
+      const posting = world.post(state.listing);
+      if (posting) broadcast(posting);
+    }
+    if (world.meetings(now).length) sample("meeting");
+  }
+  const timer = setInterval(tick, 180);
+  document.addEventListener("visibilitychange", tick, { signal: lifetime });
+  window.addEventListener("offline", tick, { signal: lifetime });
+  window.addEventListener("online", tick, { signal: lifetime });
+  window.addEventListener(
+    "adventure-private-message",
+    (e) => {
+      if (state.party.has(e.detail?.from)) showMessage(state, e.detail.from, e.detail.gesture);
+    },
+    { signal: lifetime },
+  );
+  window.addEventListener(
+    "adventure-party",
+    (e) => {
+      const { ids, members, confirmed, leader } = e.detail;
+      setParty(ids);
+      state.members = members;
+      state.line = confirmed ? members.map((m) => (m.absent ? "" : m.id)) : [];
+      state.leader = confirmed ? leader : "";
+      render();
+    },
+    { signal: lifetime },
+  );
+  lifetime.addEventListener(
+    "abort",
+    () => {
+      clearInterval(timer);
+      disconnect("");
+      if (current === state) current = null;
+      svg.remove();
+      document.getElementById("av-message")?.remove();
+      document.getElementById("av-social")?.remove();
+    },
+    { once: true },
+  );
+  tick();
+}
+
+function add(parent, tag, content) {
+  const node = document.createElement(tag);
+  if (content) node.textContent = content;
+  parent.append(node);
+  return node;
+}
+function button(parent, label, action) {
+  const node = add(parent, "button", label);
+  node.type = "button";
+  node.onclick = action;
+  return node;
+}
+function select(parent, label, entries) {
+  const select = add(add(parent, "label", label), "select");
+  for (const [id, title] of entries) select.add(new Option(title, id));
+  return select;
+}
+const departures = { now: "Maintenant", 15: "Dans 15 min", 30: "Dans 30 min", 60: "Dans une heure" };
+
+function board(dialog, state) {
+  const { huts, sites, here } = sample("board");
+  const names = new Map([...sites, ...huts].map((s) => [s.id, s.name]));
+  const listings = state.world
+    ? [...state.world.peers.values()].filter((p) => p.listing && !state.muted.has(p.id))
+    : [];
+  if (!state.online) add(dialog, "p", "Rétablis la connexion et rends-toi visible pour consulter les annonces.");
+  else if (!listings.length) add(dialog, "p", "Aucune autre annonce en ce moment.");
+  for (const { name, listing } of listings) {
+    const place = names.get(listing.place);
+    let destination;
+    try {
+      destination = sample("site", { id: listing.destination }).name;
+    } catch {
+      continue;
+    }
+    if (place)
+      add(
+        dialog,
+        "p",
+        name +
+          " · " +
+          destination +
+          " · Rendez-vous à " +
+          place +
+          " · " +
+          departures[listing.departure] +
+          " · " +
+          listing.spaces +
+          " place(s)",
+      );
+  }
+  if (state.listing)
+    button(dialog, "Retirer mon annonce", () => {
+      state.listing = null;
+      dialog.close();
+    });
+  if (!state.online || !huts.some((s) => s.id === here) || !sites.length) return;
+  add(dialog, "h3", "Chercher des partenaires");
+  const entries = (list) => list.map((x) => [x.id, x.name]);
+  const destination = select(dialog, "Destination", entries(sites));
+  const place = select(dialog, "Rendez-vous", entries(huts));
+  place.value = here;
+  const departure = select(dialog, "Départ", Object.entries(departures));
+  const spaces = select(dialog, "Places libres", [
+    [1, "1"],
+    [2, "2"],
+    [3, "3"],
+  ]);
+  add(dialog, "p", "Seuls ton nom et ces quatre choix apparaîtront au tableau pendant ta présence.");
+  button(dialog, state.listing ? "Modifier l’annonce" : "Publier mon annonce", () => {
+    state.listing = {
+      destination: destination.value,
+      place: place.value,
+      departure: departure.value,
+      spaces: +spaces.value,
+    };
+    dialog.close();
+  }).className = "av-send";
+}
+
+function wheel(dialog, state, site) {
+  const peers = people().peers.filter((p) => p.distance < 30);
+  const partners = [...state.party].filter((id) => id !== state.id);
+  if (!peers.length && (!partners.length || site)) {
+    add(dialog, "p", "Aucun aventurier visible à moins de 30 m.");
+    return;
+  }
+  const options = [];
+  if (peers.length) options.push(["all", "À proximité · " + peers.length]);
+  if (partners.length && !site) options.push(["party", "Ma cordée uniquement"]);
+  for (const peer of peers) options.push([peer.id, peer.name + " · " + Math.round(peer.distance) + " m"]);
+  const to = select(dialog, "Destinataire", options);
+  const targets = () => (to.value === "all" ? peers.map((p) => p.id) : [to.value]);
+  const send = (kind, values) => {
+    if (to.value === "party") {
+      signal("adventure-party-gesture", values);
+    } else if (!state.send(kind, targets(), values)) {
+      note.textContent = "Attends un instant ou vérifie la proximité du destinataire.";
+      return;
+    }
+    dialog.close();
+  };
+  const note = add(dialog, "p");
+  note.setAttribute("role", "status");
+  if (site) {
+    add(dialog, "p", "Repère proposé · " + sample("site", { id: site }).name);
+    button(dialog, "Partager ce repère", () => send("site", { site })).className = "av-send";
+    return;
+  }
+  const categories = {
+    Rencontres: ["hello", "nice", "thanks", "rope"],
+    Coordination: ["wait", "follow", "slow", "pause", "lead", "back", "danger"],
+    Besoins: ["water", "food", "tired", "help"],
+  };
+  const ring = add(dialog, "div");
+  ring.className = "av-wheel";
+  const choices = add(dialog, "div");
+  choices.className = "av-phrases";
+  const show = (items) => {
+    choices.replaceChildren();
+    const cancel = button(choices, "Annuler", () => dialog.close());
+    cancel.className = "av-cancel";
+    // Keep a full touch target between the two lower spokes, even when
+    // the translated labels wrap over three lines on a small phone.
+    const xs = items.length === 7 ? [50, 82, 84, 67, 33, 16, 18] : [50, 84, 50, 16];
+    const ys = items.length === 7 ? [11, 29, 60, 86, 86, 60, 29] : [13, 50, 87, 50];
+    for (const [i, gesture] of items.entries()) {
+      const b = button(choices, translate(gesture, navigator.language), () => send("gesture", { gesture }));
+      b.style.left = xs[i] + "%";
+      b.style.top = ys[i] + "%";
+    }
+  };
+  for (const [label, keys] of Object.entries(categories))
+    button(ring, label, (e) => {
+      for (const b of ring.children) b.setAttribute("aria-pressed", String(e.target === b));
+      show(keys);
+    });
+  ring.firstChild.click();
+  add(dialog, "p", "Les messages ne déclenchent aucune action de jeu.");
+}
+
+export function openPeople(view = "people", site) {
+  const state = current;
+  document.getElementById("av-social")?.remove();
+  const dialog = add(document.body, "dialog");
+  dialog.id = "av-social";
+  dialog.setAttribute("aria-label", "Rencontres");
+  dialog.addEventListener("keydown", (event) => event.stopPropagation());
+  dialog.onclose = () => dialog.remove();
+  add(dialog, "h2", view === "board" ? "Tableau des départs" : site ? "Partager un repère" : "Rencontres");
+  const refresh = () => {
+    dialog.remove();
+    openPeople(view, site);
+  };
+  if (!state) {
+    add(dialog, "p", "Les rencontres et les annonces demandent une connexion à ton compte.");
+  } else if (view === "board") {
+    board(dialog, state);
+  } else {
+    add(
+      dialog,
+      "p",
+      !state.visible
+        ? "Tu es invisible. Aucune position n’est partagée."
+        : state.online
+          ? people().peers.length + 1 + " / 10 dans le massif · G pour les gestes"
+          : state.reason,
+    );
+    if (!site)
+      button(dialog, state.visible ? "Rester invisible" : "Me rendre visible", () => {
+        state.toggle();
+        refresh();
+      });
+    if (state.visible && state.online) {
+      wheel(dialog, state, site);
+      if (!site) {
+        for (const peer of people().peers.sort((a, b) => a.distance - b.distance)) {
+          const stats = state.world.peers.get(peer.id)?.profile;
+          const row = add(dialog, "div");
+          row.className = "av-neighbour";
+          add(
+            row,
+            "span",
+            peer.name +
+              " · " +
+              Math.round(peer.distance) +
+              " m" +
+              (stats ? " · Montée " + stats.rank + " · " + stats.summits + " sommets" : ""),
+          );
+          if (peer.distance < 30 && !state.party.has(peer.id)) {
+            button(row, "Inviter", async () => {
+              dialog.close();
+              try {
+                await (await import("./adventure-party.js")).invite(peer.id);
+              } catch (error) {
+                notify(error.message);
+              }
+            });
+          }
+          button(row, "Masquer", () => {
+            state.muted.add(peer.id);
+            state.world?.agreed.delete(peer.id);
+            state.store();
+            state.render();
+            refresh();
+          });
+        }
+        button(
+          dialog,
+          state.profile ? "Masquer mon rang et mes sommets" : "Partager mon rang et mon nombre de sommets",
+          () => {
+            state.profile = !state.profile;
+            state.store();
+            refresh();
+          },
+        );
+      }
+    }
+    if (!site && state.muted.size)
+      button(dialog, "Réafficher les joueurs masqués", () => {
+        state.muted.clear();
+        state.store();
+        state.render();
+        refresh();
+      });
+    if (!site) button(dialog, "Actualiser", refresh);
+  }
+  button(dialog, "Fermer", () => dialog.close());
+  dialog.showModal();
+}
+export function shareSite(id) {
+  openPeople("people", id);
+}
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (
+        event.code !== "KeyG" ||
+        !document.body.hasAttribute("data-adventure") ||
+        event.repeat ||
+        event.altKey ||
+        event.shiftKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.target?.closest?.("input,textarea,select") ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openPeople();
+    },
+    true,
+  );

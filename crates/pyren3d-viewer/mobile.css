@@ -67,7 +67,7 @@ body[data-mobile] #race-hud #rh-mobile #rh-mobile-toggle { background:#ff8a4b; c
 body[data-mobile] #race-hud #rh-mobile .rh-effort { padding:6px; }
 body[data-mobile] #race-hud #rh-mobile #rh-quick { width:100%; overflow:auto; justify-content:flex-start; }
 body[data-mobile] #race-hud #rh-mobile #rh-slots { flex-wrap:nowrap; }
-body[data-mobile] #race-hud:not([data-expanded]) #rh-mobile :is(.rh-controls,#rh-journal,#rh-gauges),
+body[data-mobile] #race-hud:not([data-expanded], [data-view=adventure]) #rh-mobile :is(.rh-controls,#rh-journal,#rh-gauges),
 body[data-mobile] #race-hud[data-view=discovery] #rh-mobile .rh-controls { display:none; }
 body[data-mobile] #race-hud #rh-mobile #rh-stats { width:100%; min-height:40px; margin:0; }
 body[data-mobile] #race-hud #rh-mobile #rh-stats-info { position:static; width:100%; }
@@ -195,7 +195,7 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
   body[data-mobile] #solo-results :is(.db-scrub,summary) { min-height:44px; }
   body[data-mobile] #solo-results .db-plot { margin-inline:10px; }
   body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-journal button[data-size] { display:none; }
-  body[data-mobile] #home .hm-hero { padding-top:clamp(20px, 20svh - 80px, 130px); }
+  body[data-mobile] #home .hm-hero { padding-top:clamp(20px, 70svh - 410px, 226px); }
   body[data-mobile] #solo-results :is(.so-chart-h,.so-chart-f) { flex-wrap:wrap; gap:6px; }
   body[data-mobile] #solo-results :is(.so-chart select,.so-chart svg,.so-chart canvas,.so-chart > *) { max-width:100%; min-width:0; }
   body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title {

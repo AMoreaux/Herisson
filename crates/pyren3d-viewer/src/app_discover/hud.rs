@@ -76,6 +76,28 @@ impl App {
             self.touch_map(v);
             return Ok(json!({}));
         }
+        if let Some(adventure) = self.trail.adventure.as_mut() {
+            let run = &mut adventure.physio.run;
+            match cmd {
+                "intensity" => {
+                    let setting = intensity(v, run.rt.control.intensity.unwrap_or(65));
+                    run.rt.control.set_intensity(setting);
+                    self.refresh_adventure_eta();
+                    return Ok(json!({}));
+                }
+                "effort" => return Ok(explain(run)),
+                "control" => match v["name"].as_str() {
+                    Some("pause" | "pause-walk") => {
+                        adventure.paused = !adventure.paused;
+                        return Ok(json!({}));
+                    }
+                    Some("home" | "camera" | "snap" | "stop-walk") => {}
+                    _ => return Err("Commande indisponible en aventure."),
+                },
+                "now" => {}
+                _ => return Err("Commande indisponible en aventure."),
+            }
+        }
         if cmd == "results" {
             return self.solo_results();
         }
@@ -181,15 +203,40 @@ impl App {
                 .weather
                 .at(alt)
                 .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
-            return Ok(json!({
+            let mut state = json!({
                 "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
-                "alt":alt, "velocity":self.trail.speed, "speed":self.nav.speed_index,
+                "alt":alt, "velocity":self.trail.speed,
                 "camera":self.nav_camera(), "following":self.nav.following,
                 "walkRemaining":self.trail.walk.remaining(&self.trail.free),
                 "walkName":self.nav.name,"walkPaused":self.nav.paused,
                 "walkProfile":self.trail.walk.remaining(&self.trail.free).map(|d|self.nav.remaining(d)),
                 "weather":weather, "seated":self.seat.is_some(), "scene":self.seat.as_ref().map_or_else(||self.scene_unix_ms(), |s| s.time_ms)/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
-            }));
+            });
+            if let Some(adventure) = &self.trail.adventure {
+                // Read the last committed second, including after a resume.
+                let run = &adventure.physio.run;
+                let engine = &run.rt.engine;
+                let hr = run.last_readout.map_or(engine.athlete.hr_rest, |r| r.hr);
+                state["adventure"] = json!(true);
+                state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
+                state["adventureEtaS"] = json!(self
+                    .trail
+                    .walk
+                    .remaining(&self.trail.free)
+                    .map(|d| self.nav.remaining(d).1 / pyren3d_terrain::aventure::SPEED));
+                state["paused"] = json!(adventure.paused);
+                state["walkPaused"] = json!(adventure.paused);
+                state["intensity"] = json!(run.rt.control.intensity.unwrap_or(65));
+                state["fatigue"] = json!(run.rt.fatigue);
+                state["hr"] = json!(hr);
+                state["effort"] = json!(effort(run, hr));
+                state["actual"] = json!(engine.cardiac_zone(hr));
+                state["thresholds"] = json!(engine.cardiac_ticks());
+                state["zoneNames"] = json!(engine.athlete.hr_zones.labels());
+            } else {
+                state["speed"] = json!(self.nav.speed_index);
+            }
+            return Ok(state);
         }
         if cmd == "eta-clear" {
             self.discover.live_eta = None;

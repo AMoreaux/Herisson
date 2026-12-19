@@ -1,0 +1,235 @@
+use super::*;
+use crate::{
+    aventure::{restore, save, start},
+    physio::{
+        hydratation::Contenant,
+        model::Surface,
+        sac::{Article, Sac},
+    },
+    sortie::sim::SimWeather,
+};
+
+const START: [f64; 3] = [0., 0., 1900.];
+fn new() -> Sortie {
+    start(START, 1780000000., SimWeather::None)
+}
+
+fn reload(j: &Journey, r: &Sortie) -> (Journey, Sortie) {
+    let encoded = serde_json::to_string(&(j, save(r, &Default::default()))).unwrap();
+    let (progress, checkpoint): (Journey, _) = serde_json::from_str(&encoded).unwrap();
+    let run = restore(checkpoint, r.scene_unix_s(), SimWeather::None).unwrap();
+    assert!(progress.valid(&run));
+    (progress, run)
+}
+
+#[test]
+fn effort_uses_integer_parts_across_saves_and_caps_only_sweat() {
+    let mut run = new();
+    let mut j = Journey::default();
+    for _ in 0..2 {
+        let reading = |i: f64| (i * 5., i * 0.5, i * 0.0005);
+        for i in 1..=1000 {
+            j.credit(effort_units(
+                reading(f64::from(i - 1)),
+                reading(f64::from(i)),
+            ));
+        }
+        run.clock_s += 1;
+        j.outing.last_move = Some(run.clock_s);
+        j.visit(&run, "hut", "Refuge", "refuge", 2100., false, true);
+        j.visit(&run, "peak", "Pic", "sommet", 2900., false, false);
+        assert_eq!(j.drops, if run.clock_s == 1 { 400 } else { 600 });
+    }
+    assert_eq!(effort_units((0., 0., 0.), (0., 0., 10.)), DROP / 6);
+    let mut j = Journey::default();
+    for _ in 0..5 {
+        j.credit(DROP / 6);
+    }
+    let (mut j, _) = reload(&j, &new());
+    assert_eq!(j.drops, 0);
+    j.credit(DROP / 6);
+    assert_eq!(j.drops, 1);
+}
+
+#[test]
+fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
+    for (earned, balance, fee) in [(400, 400, 80), (400, 30, 30), (400, 0, 0), (4, 100, 0)] {
+        let mut j = Journey::default();
+        j.credit(earned * DROP);
+        j.drops = balance;
+        let mut run = new();
+        run.rt.fatigue.legs = 0.6;
+        run.rt.state.glycogen_g = 0.;
+        run.rt.hydration.as_mut().unwrap().lost_l = 3.;
+        assert_eq!(j.rescue_cost(), fee);
+        assert_eq!(j.drops, balance);
+        assert!(j.rescue(&mut run, START, false));
+        assert_eq!(run.rt.fatigue.legs, 0.6);
+        assert_eq!(j.drops, balance - fee);
+        let (mut j, mut run) = reload(&j, &run);
+        assert!(!j.rescue(&mut run, START, false));
+        assert_eq!(j.rescues, 1);
+        assert_eq!(j.ui(&run)["last"]["fee"], fee);
+        assert!(j.rest_frame(&mut run, 120.));
+        assert_eq!(j.drops, balance - fee);
+        assert_eq!(j.rescue_cost(), 0);
+        assert_eq!(run.rt.fatigue.sum(), 0.);
+        assert!(run.rt.state.glycogen_g > 0.);
+        assert_eq!(run.rt.hydration.as_ref().unwrap().deficit(), 0.);
+        assert_eq!(run.rt.session.distance_m, 0.);
+        assert!(j.destination().is_none());
+    }
+}
+
+#[test]
+fn abandon_carries_its_cause_and_never_credits_the_transfer() {
+    let mut j = Journey::default();
+    let mut run = new();
+    j.step(
+        &mut run,
+        ManualInput {
+            pos: [1., 0., 1900.],
+            moved_m: 1.,
+            slope: 0.,
+            difficulty: None,
+            surface: Surface::Normal,
+            boost: false,
+        },
+    );
+    j.visit(&run, "hut", "Refuge", "refuge", 1900., false, true);
+    run.rt.resilience.retired = Some(crate::physio::resilience::Cause::Energy);
+    run.end();
+    assert!(j.rescue(&mut run, [123., 0., 2100.], true));
+    assert_eq!(j.destination(), Some("hut"));
+    assert_eq!(j.drops, 40);
+    assert_eq!(j.distance_m, 1.);
+    assert_eq!(run.origin.unwrap().x, 123.);
+    assert!(j.ui(&run)["last"]["cause"]
+        .as_str()
+        .unwrap()
+        .contains("réserves"));
+}
+
+#[test]
+fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
+    let mut j = Journey::default();
+    let mut run = new();
+    let sac = Sac {
+        articles: vec![Article {
+            nom: "Barre".into(),
+            glucides_g_par_portion: 20.,
+            kind: Default::default(),
+            masse_g_par_portion: 35.,
+            quantite: 2,
+            copie: Default::default(),
+        }],
+        contenants: vec![Contenant {
+            nom: "Flasque".into(),
+            contenance_l: 0.5,
+            quantite: 1,
+            masse_vide_g: Some(30.),
+            plein_au_depart: true,
+            filtre: false,
+            copie: Default::default(),
+        }],
+        vetements: vec![crate::physio::thermique::tests::veste()],
+        ..Default::default()
+    };
+    let p = run.rt.engine.params;
+    run.rt.fuel.load(&sac);
+    run.rt.fuel.eat(&p.alimentation, 0).unwrap();
+    run.rt.hydration.as_mut().unwrap().load(&sac.contenants);
+    run.rt
+        .thermal
+        .as_mut()
+        .unwrap()
+        .load(&p.vetements, &sac.vetements);
+    run.rt.thermal.as_mut().unwrap().layers[0].worn = true;
+    run.rt.gear.as_mut().unwrap().sac.crampons.emporte = true;
+    run.rt.gear.as_mut().unwrap().equip.crampons = true;
+    run.drink_sip().unwrap();
+    let water = run.rt.hydration.as_ref().unwrap().water_left_l();
+    assert!(water > 0. && water < 0.5);
+    j.experience.add([500., 0., 0., 0., 0., 0., 0., 0., 0.]);
+    j.active_s = 3600;
+    run.rt.fatigue.legs = 0.8;
+    run.rt.state.glycogen_g = 122.;
+    j.credit(DROP / 2);
+    j.begin_rest("sleep", true).unwrap();
+    assert!(!j.rest_frame(&mut run, 60.));
+    let (mut j, mut run) = reload(&j, &run);
+    assert_eq!(run.rt.engine.athlete.vo2max, 40.);
+    assert_eq!(run.rt.profile.as_ref().unwrap().aptitudes.climb, 0);
+    assert!(j.rest_frame(&mut run, 60.));
+    assert!(!j.rest_frame(&mut run, 120.));
+    let (mut j, run) = reload(&j, &run);
+    assert_eq!(j.completed, 1);
+    assert_eq!(j.history.len(), 1);
+    assert_eq!(run.rt.engine.athlete.vo2max, 41.);
+    assert_eq!(run.rt.profile.as_ref().unwrap().aptitudes.climb, 25);
+    assert_eq!(run.rt.fatigue.sum(), 0.);
+    assert_eq!(run.rt.fuel.stock[0].left, 1);
+    assert!(run.rt.fuel.absorbed_g > 0. && run.rt.fuel.pending_g() > 0.);
+    assert!(run.rt.state.glycogen_g < 125.);
+    assert_eq!(run.rt.hydration.as_ref().unwrap().water_left_l(), water);
+    assert!(run.rt.thermal.as_ref().unwrap().layers[0].worn);
+    assert!(run.equip().crampons);
+    assert_eq!(j.drops, 0);
+    j.credit(DROP / 2);
+    assert_eq!(j.drops, 1);
+}
+
+#[test]
+fn vo2_thresholds_are_triangular_and_capped() {
+    let mut j = Journey::default();
+    for level in 1..=15u64 {
+        j.active_s = level * (level + 1) / 2 * 3600 - 1;
+        assert_eq!(j.vo2max(), 39 + level as u8);
+        j.active_s += 1;
+        assert_eq!(j.vo2max(), 40 + level as u8);
+    }
+    j.active_s = 1_000_000;
+    assert_eq!(j.vo2max(), 55);
+}
+
+#[test]
+fn return_follows_the_recorded_route_after_reconnection_lapses() {
+    let mut run = new();
+    let mut j = Journey::default();
+    let tracking = [
+        [3325., -3205.],
+        [3340., -3205.],
+        [3347., -3205.],
+        [3347., -3211.],
+    ];
+    j.prepare(&mut run, 3, 2);
+    for p in tracking {
+        j.record_path(p, &run);
+    }
+    let (mut j, mut run) = reload(&j, &run);
+    j.prepare(&mut run, 3, 1);
+    assert_eq!(j.retreat(), Some(tracking[2]));
+    assert!(j.blocked(&run, tracking[3], [3347., -3210.]).is_none());
+    assert!(j.blocked(&run, tracking[3], [3348., -3211.]).is_some());
+    j.record_path(tracking[2], &run);
+    assert_eq!(j.retreat(), Some(tracking[1]));
+    j.credit(500 * DROP);
+    assert!(j.rescue_free(&mut run, START));
+    assert_eq!(j.drops, 500);
+    assert_eq!(j.ui(&run)["last"]["fee"], 0);
+    assert!(j.retreat().is_none());
+}
+
+#[test]
+fn sleep_charges_the_lamp_for_the_last_second_of_the_old_outing() {
+    let mut run = new();
+    let mut j = Journey::default();
+    j.begin_rest("sleep", true).unwrap();
+    assert!(!j.rest_frame(&mut run, 119.9));
+    assert_eq!(j.rest_ticks(), 389);
+    assert!(j.rest_frame(&mut run, 0.2));
+    assert_eq!(j.rest_ticks(), 1);
+    assert_eq!(run.clock_s, 0);
+    assert!(!j.rest_frame(&mut run, 1.));
+    assert_eq!(j.rest_ticks(), 0);
+}

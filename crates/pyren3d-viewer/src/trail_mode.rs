@@ -488,8 +488,18 @@ pub fn wire(document: &web_sys::Document) {
     });
     let _ = js_sys::Reflect::set(&window, &"pyren3dTrailSet".into(), set.as_ref());
     set.forget();
-    // `pyren3dTrailSubmode()` → « rejeu », « libre » or « realiste »;
-    let sub = Closure::<dyn FnMut() -> String>::new(|| SUB.with(Cell::get).key().to_string());
+    // Aventure uses the same keyboard controls as libre.
+    let sub = Closure::<dyn FnMut() -> String>::new(|| {
+        if web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.body())
+            .is_some_and(|b| b.has_attribute("data-adventure"))
+        {
+            "aventure".into()
+        } else {
+            SUB.with(Cell::get).key().to_string()
+        }
+    });
     let _ = js_sys::Reflect::set(&window, &"pyren3dTrailSubmode".into(), sub.as_ref());
     sub.forget();
 }

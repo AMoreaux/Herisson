@@ -1,0 +1,485 @@
+use super::*;
+use crate::{
+    aventure::{restore, save, start},
+    physio::{
+        materiel::{step_allowed, Ground, Winter},
+        model::Surface,
+    },
+    sortie::{
+        clock::Accumulator,
+        sim::{ManualInput, Motion, SimWeather},
+    },
+};
+use serde_json::json;
+
+const RENCLUSE: &str = "refuge:way/220270171";
+const FLASK: &str = "salomon-soft-flask-500-42";
+const BAR: &str = "clif-bar-chocolate-chip";
+const BAG: &str = "salomon-adv-skin-5";
+const POLES: &str = "kiprun-trail-carbone-120";
+const JACKET: &str = "kiprun-run-900-pluie-h";
+
+struct Player {
+    pack: Pack,
+    run: Sortie,
+    drops: u64,
+}
+
+impl Player {
+    fn new() -> Self {
+        Self {
+            pack: Pack::default(),
+            run: start([0., 0., 1800.], 1_798_675_200., SimWeather::None),
+            drops: 50_000,
+        }
+    }
+    fn at(&mut self, hut: Option<&str>, cmd: Value) -> Result<()> {
+        self.pack
+            .apply(&mut self.run, &mut self.drops, hut, false, &cmd)
+    }
+    fn ok(&mut self, cmd: Value) {
+        self.at(Some(RENCLUSE), cmd.clone())
+            .unwrap_or_else(|m| panic!("{cmd}: {m}"));
+        self.mass();
+    }
+    fn buy(&mut self, id: &str) {
+        self.ok(json!({"op":"buy","id":id}));
+    }
+    fn wait(&mut self) {
+        for _ in 0..self.pack.busy_s() {
+            self.second();
+        }
+        self.mass();
+    }
+    fn second(&mut self) {
+        self.run.step(Motion::Manual(ManualInput {
+            pos: [0., 0., 1800.],
+            moved_m: 0.,
+            slope: 0.,
+            surface: Surface::Normal,
+            difficulty: None,
+            boost: false,
+        }));
+        self.pack.tick(&mut self.run);
+    }
+    fn mass(&self) {
+        let physics = (self.run.rt.mods_now().carried_kg * 1000.).round() as u32;
+        assert_eq!(physics, self.pack.mass_g(), "{:?}", self.pack);
+    }
+    fn resume(&mut self) {
+        let state = save(&self.run, &Accumulator::default());
+        let serialized = serde_json::to_string(&(state, &self.pack)).unwrap();
+        let (checkpoint, pack) = serde_json::from_str(&serialized).unwrap();
+        self.pack = pack;
+        self.run = restore(checkpoint, 1_798_680_000., SimWeather::None).unwrap();
+        self.pack.attach(&mut self.run).unwrap();
+        self.mass();
+    }
+}
+
+#[test]
+fn first_flask_empty_then_filled_and_drunk_without_a_pack() {
+    let mut p = Player::new();
+    p.drops = 50;
+    p.buy(FLASK);
+    assert_eq!(p.drops, 0);
+    assert_eq!(p.pack.mass_g(), 33);
+    assert_eq!(p.pack.visible(), vec![(FLASK, "hand")]);
+    assert_eq!(p.pack.load().carrier.ml, 0);
+    assert!(p.at(None, json!({"op":"fill"})).is_err());
+    p.ok(json!({"op":"fill"}));
+    assert_eq!(p.pack.mass_g(), 533);
+    assert_eq!(p.pack.busy_s(), 20);
+    p.second();
+    p.resume();
+    assert_eq!(p.pack.busy_s(), 19);
+    assert!(p.at(None, json!({"op":"drink"})).is_err());
+    p.wait();
+    p.ok(json!({"op":"drink","id":FLASK}));
+    assert_eq!(p.pack.mass_g(), 383);
+    assert_eq!(p.run.rt.hydration.as_ref().unwrap().gastric_l, 0.15);
+    p.ok(json!({"op":"move","id":FLASK,"slot":"reserve"}));
+    assert_eq!(p.pack.mass_g(), 0);
+    p.resume();
+    let take = json!({"op":"move","id":FLASK,"slot":"hand"});
+    assert!(p.at(None, take.clone()).is_err());
+    p.at(Some(catalog::HUTS[1]), take).unwrap();
+    assert_eq!(p.pack.mass_g(), 383);
+    p.mass();
+}
+
+#[test]
+fn all_verified_references_and_six_restricted_shops() {
+    let mut p = Player::new();
+    assert_eq!(
+        catalog::products()
+            .iter()
+            .filter(|p| p.entry.is_some())
+            .count(),
+        crate::catalogue::bundled().offered(false).count()
+    );
+    assert_eq!(p.pack.view(&p.run, None, false)["shop"], json!([]));
+    let mut common = None;
+    let mut exclusives = BTreeSet::new();
+    for hut in catalog::HUTS {
+        let view = p.pack.view(&p.run, Some(hut), false);
+        let rows = view["shop"].as_array().unwrap();
+        let mut essentials = BTreeMap::new();
+        let mut unique = 0;
+        for row in rows {
+            let id = row["id"].as_str().unwrap();
+            if row["exclusive"] == true {
+                assert!(exclusives.insert(id.to_owned()));
+                unique += 1;
+                let other = catalog::HUTS.iter().find(|h| **h != hut).unwrap();
+                assert!(p.at(Some(other), json!({"op":"buy","id":id})).is_err());
+            } else {
+                essentials.insert(id.to_owned(), row["price"].as_u64().unwrap());
+            }
+        }
+        assert_eq!(unique, 1);
+        assert_eq!(essentials[FLASK], 50);
+        assert_eq!(essentials[BAR], 10);
+        assert_eq!(essentials[BAG], 200);
+        assert_eq!(essentials["frontale-compacte"], 75);
+        assert_eq!(essentials["jumelles-12"], 900);
+        assert_eq!(
+            &essentials,
+            common.get_or_insert_with(|| essentials.clone())
+        );
+    }
+    let item = "salomon-s-lab-pulsar-4";
+    p.buy(item);
+    p.ok(json!({"op":"move","id":item,"slot":"reserve"}));
+    p.at(
+        Some(catalog::HUTS[2]),
+        json!({"op":"move","id":item,"slot":"worn"}),
+    )
+    .unwrap();
+    assert_eq!(p.run.rt.mods_now().shoe_pair_kg, Some(0.5));
+}
+
+#[test]
+fn never_charge_or_change_equipment_for_a_failed_sale() {
+    let mut p = Player::new();
+    p.buy(FLASK);
+    let initial = serde_json::to_value(&p.pack).unwrap();
+    let mut balance = p.drops;
+    for (hut, cmd) in [
+        (None, json!({"op":"buy","id":BAR})),
+        (Some("refuge:way/123"), json!({"op":"buy","id":BAR})),
+        (Some(RENCLUSE), json!({"op":"buy","id":"repas-chaud"})),
+        (Some(RENCLUSE), json!({"op":"buy","id":FLASK})),
+        (Some(RENCLUSE), json!({"op":"buy","id":"inconnu"})),
+        (Some(RENCLUSE), json!({"op":"buy","id":POLES,"slot":"hand"})),
+        (Some(RENCLUSE), json!({"op":"sell","id":FLASK})),
+    ] {
+        assert!(p.at(hut, cmd).is_err());
+        assert_eq!(p.drops, balance);
+        assert_eq!(serde_json::to_value(&p.pack).unwrap(), initial);
+    }
+    balance = 9;
+    p.drops = balance;
+    assert!(p.at(Some(RENCLUSE), json!({"op":"buy","id":BAR})).is_err());
+    assert_eq!(p.drops, balance);
+    assert_eq!(p.run.rt.fuel.eaten_g, 0.);
+    p.drops = 30;
+    p.pack
+        .apply(
+            &mut p.run,
+            &mut p.drops,
+            Some(RENCLUSE),
+            true,
+            &json!({"op":"buy","id":"repas-chaud"}),
+        )
+        .unwrap();
+    assert_eq!(p.drops, 0);
+    assert_eq!(p.run.rt.fuel.pending_g(), 60.);
+    assert_eq!(p.run.rt.fuel.absorbed_g, 0.);
+}
+
+#[test]
+fn exact_volume_sway_full_jacket_and_missing_configuration() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(JACKET);
+    assert_eq!(p.pack.busy_s(), 30);
+    assert!(!p.pack.visible().iter().any(|(id, _)| *id == JACKET));
+    p.resume();
+    p.wait();
+    assert_eq!(p.run.rt.thermal.as_ref().unwrap().worn().len(), 1);
+    let sway = |p: &Player| p.run.rt.gear.as_ref().unwrap().sway(7., 1., 0.5);
+    for _ in 0..40 {
+        p.buy(BAR);
+    }
+    assert_eq!(p.pack.load().used, 4000);
+    assert_eq!(sway(&p), 0.);
+    p.buy(BAR);
+    assert_eq!(p.pack.load().used, 4100);
+    assert!(sway(&p) > 0.);
+    for _ in 0..9 {
+        p.buy(BAR);
+    }
+    assert_eq!(p.pack.load().used, 5000);
+    let balance = p.drops;
+    assert_eq!(
+        p.at(Some(RENCLUSE), json!({"op":"buy","id":BAR,"slot":"bag"})),
+        Err(FULL)
+    );
+    assert_eq!(p.drops, balance);
+    assert_eq!(
+        p.at(None, json!({"op":"move","id":JACKET,"slot":"bag"})),
+        Err(FULL)
+    );
+    assert_eq!(p.run.rt.thermal.as_ref().unwrap().worn().len(), 1);
+    p.ok(json!({"op":"save","name":"Longue"}));
+    p.ok(json!({"op":"eat","id":BAR}));
+    let before = p.run.rt.fuel.pending_g();
+    assert!(before > 0.);
+    assert_eq!(
+        p.at(Some(RENCLUSE), json!({"op":"load","name":"Longue"})),
+        Err(MISSING)
+    );
+    assert_eq!(p.pack.count(BAR), 49);
+    assert_eq!(
+        p.pack.view(&p.run, Some(RENCLUSE), false)["plans"][0]["missing"][0]["qty"],
+        1
+    );
+    p.buy("ceinture-trail-2");
+    assert_eq!(
+        p.at(
+            Some(RENCLUSE),
+            json!({"op":"move","id":"ceinture-trail-2","slot":"worn"})
+        ),
+        Err(FULL)
+    );
+    assert_eq!(p.pack.load().carrier.ml, 5000);
+    p.resume();
+    assert_eq!(p.run.rt.fuel.pending_g(), before);
+    assert!(sway(&p) > 0.);
+}
+
+#[test]
+fn active_technique_requires_free_hands_and_the_actual_glacier_kit() {
+    let mut p = Player::new();
+    p.buy(FLASK);
+    p.buy(BAG);
+    p.buy(POLES);
+    assert_eq!(p.pack.stock[POLES].slot, Slot::Strap);
+    assert!(p
+        .at(None, json!({"op":"move","id":POLES,"slot":"hand"}))
+        .is_err());
+    p.ok(json!({"op":"move","id":FLASK,"slot":"pocket"}));
+    p.at(None, json!({"op":"move","id":POLES,"slot":"hand"}))
+        .unwrap();
+    assert_eq!(p.pack.busy_s(), 15);
+    assert!(!p.run.equip().batons);
+    p.wait();
+    assert!(p.run.equip().batons);
+    p.ok(json!({"op":"move","id":POLES,"slot":"strap"}));
+    p.wait();
+    let axe = "petzl-summit-evo-52";
+    let crampons = "petzl-irvis-leverlock-fil";
+    p.buy(axe);
+    p.wait();
+    assert!(p
+        .at(None, json!({"op":"move","id":axe,"slot":"strap"}))
+        .is_err());
+    p.buy(crampons);
+    let ice = |p: &Player| {
+        let dry = p.run.gear_eval(Ground::default(), 2800.);
+        let ice = p.run.gear_eval(
+            Ground {
+                winter: Winter::Glacier,
+                theta_deg: 40.,
+            },
+            2800.,
+        );
+        step_allowed(&dry, &ice)
+    };
+    assert!(!ice(&p));
+    assert_eq!(p.pack.busy_s(), 120);
+    p.wait();
+    assert!(ice(&p));
+    p.resume();
+    assert!(ice(&p));
+    p.at(None, json!({"op":"move","id":crampons,"slot":"bag"}))
+        .unwrap();
+    assert_eq!(p.pack.busy_s(), 60);
+    p.wait();
+    assert!(!ice(&p));
+    assert!(p.pack.visible().iter().all(|(id, _)| *id != crampons));
+}
+
+#[test]
+fn selected_container_and_dissolved_calories_survive_pack_edits() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    let other = "hydrapak-softflask-speed-500";
+    p.buy(other);
+    p.ok(json!({"op":"fill"}));
+    assert_eq!(p.pack.busy_s(), 40);
+    p.wait();
+    let powder = "maurten-drink-mix-160";
+    p.buy(powder);
+    p.ok(json!({"op":"eat","id":powder}));
+    assert_eq!(p.pack.count(powder), 0);
+    assert_eq!(p.run.rt.fuel.mix_left_l(), 0.5);
+    p.ok(json!({"op":"drink","id":FLASK}));
+    assert_eq!(p.pack.stock[FLASK].water_ml, 350);
+    assert_eq!(p.pack.stock[other].water_ml, 500);
+    p.buy(BAR);
+    p.resume();
+    assert!((p.run.rt.fuel.mix_left_l() - 0.35).abs() < 1e-8);
+    assert!(p
+        .at(
+            Some(RENCLUSE),
+            json!({"op":"move","id":other,"slot":"reserve"})
+        )
+        .is_ok());
+    assert!(p
+        .at(
+            Some(RENCLUSE),
+            json!({"op":"move","id":FLASK,"slot":"reserve"})
+        )
+        .is_err());
+    for _ in 0..3 {
+        p.ok(json!({"op":"drink"}));
+    }
+    assert_eq!(p.pack.dissolved_g, 0);
+    assert!((p.run.rt.fuel.eaten_g - 40.).abs() < 1e-8);
+}
+
+#[test]
+fn lamps_consume_exact_simulated_seconds_and_only_the_correct_spare() {
+    let mut p = Player::new();
+    let lamp = "frontale-compacte";
+    assert_eq!(p.pack.lamp_charge(), None);
+    p.buy(lamp);
+    assert_eq!(p.pack.lamp_charge(), Some(100));
+    p.buy("piles-aaa");
+    p.buy("batterie-endurance");
+    p.ok(json!({"op":"light","mode":2}));
+    for _ in 0..780 {
+        p.pack.tick(&mut p.run);
+    }
+    let remaining = 12 * 3600 - 780 * 3;
+    assert_eq!(p.pack.stock[lamp].charge, remaining);
+    p.ok(json!({"op":"light","mode":3}));
+    p.resume();
+    assert_eq!(p.pack.stock[lamp].charge, remaining);
+    assert!(p
+        .at(None, json!({"op":"battery","id":"batterie-endurance"}))
+        .is_err());
+    for _ in 0..(remaining - 12 * 3600 / 5) / 12 {
+        p.pack.tick(&mut p.run);
+    }
+    let view = p.pack.view(&p.run, None, false);
+    let item = view["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == lamp)
+        .unwrap();
+    assert_eq!(p.pack.lamp_charge(), Some(20));
+    assert_eq!(item["chargePct"], 20);
+    assert_eq!(item["low"], true);
+    for _ in 0..720 {
+        p.pack.tick(&mut p.run);
+    }
+    assert_eq!(p.pack.light(), 0);
+    assert_eq!(p.pack.lamp_charge(), Some(0));
+    p.resume();
+    assert!(p.at(None, json!({"op":"light","mode":1})).is_err());
+    p.ok(json!({"op":"battery","id":"piles-aaa"}));
+    assert_eq!(p.pack.stock[lamp].charge, 12 * 3600);
+    assert_eq!(p.pack.count("piles-aaa"), 0);
+    assert_eq!(p.pack.count("batterie-endurance"), 1);
+    p.mass();
+}
+
+#[test]
+fn configurations_restore_slots_not_water_and_remedies_are_consumable() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    p.buy("jumelles-8");
+    p.buy("pansement");
+    p.ok(json!({"op":"fill"}));
+    p.wait();
+    p.ok(json!({"op":"save","name":"Trail"}));
+    p.ok(json!({"op":"drink"}));
+    p.buy("sac-alpinisme-35");
+    p.ok(json!({"op":"move","id":"sac-alpinisme-35","slot":"worn"}));
+    p.ok(json!({"op":"move","id":"jumelles-8","slot":"bag"}));
+    p.ok(json!({"op":"save","name":"Alpi"}));
+    assert_eq!(p.pack.zoom(), 0);
+    assert_eq!(p.pack.load().carrier.ml, 35000);
+    p.resume();
+    p.ok(json!({"op":"load","name":"Trail"}));
+    assert_eq!(p.pack.load().carrier.ml, 5000);
+    assert_eq!(p.pack.zoom(), 8);
+    assert_eq!(p.pack.stock[FLASK].water_ml, 350);
+    p.pack.consume(&mut p.run, "pansement").unwrap();
+    assert!(p.pack.consume(&mut p.run, "pansement").is_err());
+    assert!(p.pack.consume(&mut p.run, FLASK).is_err());
+    p.mass();
+}
+
+#[test]
+fn rope_transfer_receipt_is_preserved_in_all_loadouts() {
+    let mut p = Player::new();
+    p.buy("corde-30");
+    p.wait();
+    p.ok(json!({"op":"save","name":"encordé"}));
+    p.ok(json!({"op":"move","id":"corde-30","slot":"reserve"}));
+    p.wait();
+    p.ok(json!({"op":"save","name":"léger"}));
+    let owned_mass = p.pack.mass_g();
+    p.pack.loan = Some(Loan::Lent);
+    p.pack.transfer_seq = 1;
+    p.resume();
+    assert_eq!(p.pack.transfer_seq(), 1);
+    assert!(p
+        .at(Some(RENCLUSE), json!({"op":"load","name":"encordé"}))
+        .is_err());
+    assert!(p
+        .at(Some(RENCLUSE), json!({"op":"buy","id":"corde-30"}))
+        .is_err());
+    p.pack.loan = None;
+    p.ok(json!({"op":"load","name":"encordé"}));
+    p.wait();
+    p.pack.loan = Some(Loan::Borrowed);
+    p.pack.transfer_seq = 2;
+    p.resume();
+    assert_eq!(p.pack.mass_g() - owned_mass, 1500);
+    assert!(p
+        .at(Some(RENCLUSE), json!({"op":"load","name":"léger"}))
+        .is_err());
+    assert!(p
+        .at(
+            Some(RENCLUSE),
+            json!({"op":"move","id":"corde-30","slot":"reserve"})
+        )
+        .is_err());
+    assert_eq!(p.pack.count("corde-30"), 1);
+}
+
+#[test]
+fn shared_terrain_effect_is_applied_once_after_equipping() {
+    let mut p = Player::new();
+    p.buy("salomon-speedcross-6");
+    p.wait();
+    let dry = p.run.gear_eval(Ground::default(), 1800.);
+    let tech = |p: &Player, s, wet| p.run.gear_tech(1.2, dry, s, wet);
+    assert!((tech(&p, Surface::Scree, false) - 1.19).abs() < 1e-10);
+    assert!((tech(&p, Surface::Normal, true) - 1.185).abs() < 1e-10);
+    assert_eq!(tech(&p, Surface::Normal, false), 1.2);
+    assert_eq!(p.run.gear_tech(1., dry, Surface::Rock, false), 1.);
+    p.buy("petzl-irvis-leverlock-fil");
+    p.wait();
+    let winter_gear = p.run.gear_eval(Ground::default(), 1800.);
+    let expected = 1.2 + winter_gear.extra_m_tech + 0.036 * 0.740 + 0.02;
+    assert!((p.run.gear_tech(1.2, winter_gear, Surface::Rock, false) - expected).abs() < 1e-10);
+}

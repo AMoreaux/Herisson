@@ -223,3 +223,118 @@ compte connecté (identifiant `dev-compte`) dont la « ligne serveur » vit en
 mémoire dans l’onglet (`profil.js`), pour capturer le parcours de
 consentement sans vraie connexion. Jamais actif sans ce paramètre ; ne
 contacte pas Supabase.
+
+## 8. Sauvegarde privée d’Aventure
+
+La [migration Aventure](../supabase/migrations/20261219120000_adventure_saves.sql)
+ajoute une ligne privée par compte et la fonction `adventure_sync`. La fonction
+vérifie l’identité sportive et compare l’identifiant du compte demandé à
+`auth.uid()`. Les rôles du navigateur n’ont aucun droit direct sur la table.
+Aucune diffusion Realtime n’est nécessaire. La partie visiteur reste dans
+le navigateur et ne crée aucun utilisateur Supabase.
+
+Le navigateur conserve la chaîne JSON produite par Rust, sans convertir les
+graines numériques, sous `pyren3d.aventure.v1.<identifiant>`. Un reçu local
+mémorise la dernière révision confirmée et l’envoi en cours. Un verrou Web
+Locks empêche deux onglets de piloter la même copie. La révision serveur
+détermine si une écriture est acceptée. Une réponse perdue peut être vérifiée
+par son identifiant d’envoi. En cas de divergence, le joueur compare les
+deux versions dans le carnet. Recommencer exige deux confirmations et un
+nouvel identifiant d’aventure confirmé par le serveur pour un compte connecté.
+Une ancienne copie ne peut plus publier le personnage précédent.
+
+Le mode visiteur et la réouverture hors ligne ouvrent uniquement Aventure.
+Pour reprendre la copie locale d’un compte, la session sportive enregistrée
+doit toujours correspondre au dernier compte vérifié sur l’appareil.
+La déconnexion retire cette possibilité et interrompt les envois. Au retour
+du réseau après réouverture, le jeu vérifie à nouveau la session avant de
+synchroniser. Sans accès au serveur, une copie connue reste jouable. Si
+aucune partie locale n’existe, le jeu attend de pouvoir vérifier le compte.
+
+Les versions de distribution contenant le terrain produisent
+`adventure-cache.json`. Le carnet indique si le service worker a pu conserver
+les fichiers publics vérifiés, dont le moteur et le terrain de base. Le
+catalogue hors connexion ne propose la reprise que si tous ces fichiers sont
+encore présents. Le navigateur peut les évincer. Les détails fins du relief,
+les réponses d’API et les identifiants de connexion sont exclus de ce cache.
+
+La sauvegarde solo reste modifiable en local. Elle ne sert pas de preuve
+pour les classements ou les échanges entre joueurs. Pour tester la migration
+sans compte ni service externe, exécuter `bash scripts/test-adventure-sync.sh`
+avec `initdb`, `pg_ctl`, `postgres` et `psql` disponibles. Le script crée un
+cluster temporaire, utilise uniquement un socket local et le supprime à la fin.
+
+## 9. Rencontres dans Aventure
+
+La [migration de présence](../supabase/migrations/20261219121000_adventure_presence.sql)
+s’applique après celle des sauvegardes. Elle autorise le canal privé
+`aventure-maladeta` pour les comptes ayant une place active. Dix places sont
+disponibles. Un compte occupe une seule place, renouvelée toutes les 12 secondes
+et libérée après 32 secondes sans renouvellement. Le mode invisible ferme
+l’abonnement. Un autre appareil du même joueur ou un onzième compte peut
+continuer en solo. Les autres modes gardent leur canal et leurs réglages.
+
+Chaque joueur visible en mouvement envoie au plus une position toutes les
+deux secondes en régime normal. Les phases d’envoi sont décalées entre joueurs.
+Les positions stables ne sont renvoyées qu’en cas de changement, par exemple
+l’arrivée d’un autre joueur. La présence diffuse le personnage et sa tenue
+extérieure. Le rang de montée et le nombre de sommets sont facultatifs.
+La touche **G** ouvre les gestes prédéfinis. Une annonce au tableau ou une
+proposition de repère est distincte du suivi de position. Une invitation ou
+un geste ne valide aucun transfert.
+
+Le test `node --test crates/pyren3d-viewer/adventure-presence.test.mjs`
+simule le trafic de dix joueurs, les croisements et le regroupement. Le script
+PostgreSQL de la section précédente vérifie aussi les politiques d’admission
+sur un schéma Realtime minimal. Pour dimensionner un déploiement, mesurer
+séparément les messages facturés, les délais de transit et le rendu sur
+les appareils visés, y compris les échanges privés des cordées.
+
+Pour reproduire une mesure avec dix connexions TCP sur la boucle locale,
+lancer `node scripts/bench-adventure-presence.mjs 72`. L’argument indique
+la durée en secondes. Le banc connecte ensemble les deux derniers clients,
+interrompt puis rétablit une connexion, rapproche les dix marcheurs et
+simule la diffusion privée de trois cordées de quatre, quatre et deux joueurs.
+Il vérifie le nombre de contacts et la réception des invitations. Les mesures
+de délai utilisent l’horloge d’un seul processus. Cet essai ne valide ni le
+réseau entre appareils, ni les coûts du fournisseur, ni le serveur de cordées.
+
+## 10. Suivi vérifié d’Aventure
+
+Le suivi est facultatif. Pour un essai isolé, le [test HTTP](../scripts/test-adventure-online.mjs) crée ses propres services sur la boucle locale. Il demande Docker, Node 24, le terrain Maladeta et le binaire `cargo build --release --bin adventure`. Le [banc réseau](aventure-reseau.md) vérifie séparément les rencontres et les cordées.
+
+### Préparer une instance de test
+
+Utiliser le même projet de test pour [la configuration publique](../crates/pyren3d-viewer/project.js), Auth, PostgREST et Realtime. Après les prérequis d’authentification ci-dessus, appliquer dans cet ordre les migrations du dossier [supabase/migrations](../supabase/migrations).
+
+1. [Sauvegardes](../supabase/migrations/20261219120000_adventure_saves.sql)
+2. [Présence](../supabase/migrations/20261219121000_adventure_presence.sql)
+3. [Cordées](../supabase/migrations/20261219122000_adventure_party.sql)
+4. [Records et consentements](../supabase/migrations/20261219123000_adventure_records.sql)
+5. [Passages](../supabase/migrations/20261219125500_adventure_passages.sql)
+6. [Journal vérifié](../supabase/migrations/20261219130000_adventure_verified.sql)
+
+Générer 32 octets aléatoires propres à cette installation et conserver leur représentation hexadécimale minuscule dans le gestionnaire de secrets du serveur, sous le nom `AVENTURE_SECRET`. Ne jamais l’inclure dans le site, le dépôt ou les journaux. Calculer localement l’empreinte des 64 caractères sans saut de ligne.
+
+```sh
+printf '%s' "$AVENTURE_SECRET" | openssl dgst -sha256 -r | cut -d' ' -f1
+```
+
+Dans une session `psql` administrateur de test, affecter à la variable `digest` cette seule empreinte. La table privée contient une ligne. Pour faire tourner la clé, remplacer l’empreinte et la valeur serveur ensemble.
+
+```sql
+insert into adventure_private.config(digest) values (:'digest')
+on conflict (singleton) do update set digest = excluded.digest;
+```
+
+### Relier le moteur
+
+Le serveur de test local utilise `npm run aneto` après compilation du moteur Aventure et du [site](aventure-recette.md#reproduire-la-première-montée). Le paquet Linux ARM construit avec `ANETO_CLOUD=1` ajoute le binaire et les tuiles d’altitude de niveaux 0 à 4 à la fonction existante. Il conserve la configuration `ANETO_CONFIG` du [serveur de compétition](competition-aneto.md). `AVENTURE_SECRET` est une variable distincte.
+
+Pour un déploiement de test sans compétition, construire le même site avec `AVENTURE_CLOUD=1 node scripts/pack-vercel.mjs` et laisser `ANETO_CLOUD` désactivé. Ce paquet requiert uniquement le moteur Linux ARM `adventure` et le secret `AVENTURE_SECRET`. Utiliser un déploiement Preview dédié, vérifier que l’adresse appartient au projet et autoriser son URL de retour exacte avec le `/` final dans la configuration Auth. Conserver l’URL principale et les retours existants. Éviter les domaines génériques. La progression suit le même compte Supabase sur les deux origines. Le cache hors ligne reste propre à chaque origine.
+
+Pour vérifier cette variante sur les services locaux, lancer `node scripts/test-adventure-online.mjs --standalone --ten`. L’appel sans session au point d’entrée Aventure doit retourner 401. Lorsque le secret manque, le serveur autonome renvoie 503.
+
+Le [service Aventure](../server/adventure.mjs) reçoit `POST /api/aneto` avec `x-aventure: 1` et le jeton du joueur. Lui seul ajoute `x-adventure-secret` lors de l’appel à PostgREST. Vérifier la transmission de cet en-tête sans en enregistrer la valeur. Le serveur vérifie l’identité sportive et la base contrôle le propriétaire et l’avatar de la dernière sauvegarde. L’identifiant de la partie peut différer de celui du personnage. Un échec laisse la progression personnelle disponible.
+
+Avec un compte de test connecté, synchroniser le personnage puis ouvrir **Carnet > Records et fantômes > Vérifier cette expédition** au départ. Vérifier la marche, l’arrêt, la reprise et la confidentialité par défaut des [résultats](aventure-records.md). En cordée, retirer l’accord d’un seul membre doit masquer le résultat pour tous les lecteurs.

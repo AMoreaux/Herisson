@@ -49,7 +49,7 @@ pub fn slope_along(
 }
 
 /// Exponential smoothing of the slope (time constant 0.5 s).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SlopeSmoother {
     value: Option<f64>,
 }
@@ -78,7 +78,7 @@ impl SlopeSmoother {
 }
 
 /// Why a step is refused.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Blocked {
     /// Steeper than 50° along the movement; degrees, negative downhill.
     Slope(f64),
@@ -250,7 +250,7 @@ pub fn turn_toward(heading: f64, target: f64, dt: f64) -> f64 {
 }
 
 /// State of the free runner.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FreeRunner {
     pub x: f64,
     pub y: f64,
@@ -318,6 +318,37 @@ impl WalkPath {
 
     pub fn remaining(&self, runner: &FreeRunner) -> Option<f64> {
         runner.target.map(|_| self.remaining)
+    }
+
+    /// Remaining GPS polyline, starting exactly at the current position.
+    pub fn resume_line(&self, runner: &FreeRunner) -> Option<Vec<[f64; 2]>> {
+        let goal = runner.target?;
+        Some(
+            std::iter::once([runner.x, runner.y])
+                .chain(self.bends.iter().rev().copied())
+                .chain(std::iter::once(goal))
+                .collect(),
+        )
+    }
+
+    /// The path supplies a direction and a distance cap, never a pace.
+    /// Apply the step only after the physical and equipment checks succeed.
+    pub fn steering(&self, runner: &FreeRunner) -> Option<(f64, f64)> {
+        let goal = runner.target?;
+        let [x, y] = self.bends.last().copied().unwrap_or(goal);
+        let (dx, dy) = (x - runner.x, y - runner.y);
+        Some((wrap_deg(dx.atan2(dy).to_degrees()), dx.hypot(dy)))
+    }
+
+    pub fn commit_step(&mut self, runner: &mut FreeRunner, moved: f64) {
+        let Some((_, distance)) = self.steering(runner) else {
+            return;
+        };
+        self.remaining = (self.remaining - moved).max(0.);
+        if runner.blocked.is_some() || (distance <= 1e-6 && self.bends.pop().is_none()) {
+            runner.target = None;
+            runner.speed = 0.;
+        }
     }
 
     pub fn advance(
@@ -523,6 +554,29 @@ pub(crate) mod tests {
         fn in_glacier(&self, _x: f64, y: f64) -> bool {
             y < -100.0
         }
+    }
+
+    #[test]
+    fn gps_with_physiological_speed_respects_bends_and_stops_at_obstacles() {
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let mut path = WalkPath::default();
+        path.start(&mut runner, vec![[0., 0.], [0., 2.], [3., 2.]]);
+        assert_eq!(path.steering(&runner), Some((0., 2.)));
+        runner.y = 2.;
+        path.commit_step(&mut runner, 2.);
+        assert_eq!(path.remaining(&runner), Some(3.));
+        assert_eq!(path.steering(&runner), Some((90., 3.)));
+        let line = path.resume_line(&runner).unwrap();
+        assert_eq!(line, vec![[0., 2.], [3., 2.]]);
+        runner.blocked = Some(Blocked::Edge);
+        path.commit_step(&mut runner, 0.);
+        assert_eq!(runner.target, None);
+        assert!(path.resume_line(&runner).is_none());
+        path.start(&mut runner, line);
+        runner.blocked = None;
+        runner.x = 3.;
+        path.commit_step(&mut runner, 3.);
+        assert_eq!(runner.target, None);
     }
 
     #[test]

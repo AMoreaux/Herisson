@@ -33,7 +33,7 @@ impl Default for ThermalReading {
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
-pub(super) struct ThermalLoads {
+pub(crate) struct ThermalLoads {
     ambient: f64,
     layers: f64,
     reading: ThermalReading,
@@ -106,7 +106,7 @@ impl Exposure {
 }
 
 impl ThermalLoads {
-    pub fn advance(&mut self, e: Exposure, dt: f64, recovery: f64) -> f64 {
+    pub(super) fn advance(&mut self, e: Exposure, dt: f64, recovery: f64) -> f64 {
         let update = |load: &mut f64, target: f64, onset: f64| {
             let tau = if target > *load {
                 onset

@@ -654,6 +654,13 @@ impl Default for GroundState {
 }
 
 impl GroundState {
+    pub(crate) fn valid(&self) -> bool {
+        self.buckets.len() == SNOW_BUCKETS
+            && (0. ..=1.).contains(&self.h)
+            && self.snow_mm >= 0.
+            && self.buckets.iter().all(|mm| *mm >= 0.)
+    }
+
     /// « Sol mouillé »: H ≥ 0,5.
     pub fn wet(&self, ev: &Evolution) -> bool {
         self.h >= ev.sol.mouille_des

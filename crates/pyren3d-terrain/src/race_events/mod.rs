@@ -8,9 +8,11 @@ pub mod history;
 mod injury;
 pub mod solo;
 mod weather;
+pub(crate) use cramp::risk as cramp_risk;
 pub use cramp::{Cramp, CrampChoice, CrampRules};
 pub use digestion::{Choice, Digestion};
 pub use headlamp::{Headlamp, LightPlan, LowCharge};
+pub(crate) use injury::injury_risks;
 pub use injury::{Exposure, Injury, InjuryChoice, InjuryPolicy, InjuryRules};
 pub use weather::{WeatherChoice, WeatherDetail, WeatherPolicy};
 

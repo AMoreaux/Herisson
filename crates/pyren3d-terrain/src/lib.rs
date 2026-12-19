@@ -5,6 +5,7 @@
 
 mod account;
 mod account_ui;
+pub mod aventure_atlas;
 mod card;
 pub mod catalogue;
 pub mod destination;
@@ -37,6 +38,7 @@ mod refuges;
 mod relief;
 mod search;
 pub mod sortie;
+pub use sortie::sim::aventure;
 mod sun;
 mod sync_plan;
 mod tileindex;

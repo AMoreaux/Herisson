@@ -94,6 +94,12 @@ pub fn valeurs(e: &Entree) -> String {
     if let Some(b) = &e.alimentation {
         v.push(format!("{} de glucides", format_grams(b.glucides_g)));
         v.push(glucides_text(b));
+        if let Some(mg) = b.cafeine_mg.filter(|mg| *mg > 0.) {
+            v.push(format!("{} mg de caféine", num(mg)));
+        }
+        if let Some(mg) = b.sodium_mg.filter(|mg| *mg > 0.) {
+            v.push(format!("{} mg de sodium", num(mg)));
+        }
         if let Some(d) = b.dilution_ml {
             v.push(format!("dans {}\u{202f}ml d’eau", num(d)));
         }
@@ -115,6 +121,28 @@ pub fn valeurs(e: &Entree) -> String {
         }
     }
     if let Some(b) = &e.alpinisme {
+        if let Some(l) = b.volume_l {
+            v.push(format!("{} L", num(l)));
+        }
+        if let Some(cm) = b.longueur_cm {
+            v.push(format!("{} cm", num(cm)));
+        }
+        if let Some(mm) = b.relief_mm {
+            v.push(format!("Relief {} mm", num(mm)));
+        }
+        if let Some(mm) = b.avant_pied_mm {
+            v.push(format!("Avant-pied {} mm", num(mm)));
+        }
+        if let Some(protection) = &b.protection {
+            v.push(format!(
+                "Protection {}",
+                match protection.as_str() {
+                    "legere" => "légère",
+                    "elevee" => "élevée",
+                    other => other,
+                }
+            ));
+        }
         v.push(type_label(&b.type_materiel).replace("batons", "bâtons"));
         if let Some(u) = e
             .usages()

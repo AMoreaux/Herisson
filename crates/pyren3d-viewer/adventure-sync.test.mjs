@@ -1,0 +1,270 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  SaveReplica,
+  confirmReplacement,
+  exchange,
+  lockSave,
+  saveKey,
+  startAdventure,
+  summary,
+  visitor,
+} from "./adventure-sync.js";
+import { offlineOwner } from "./access.js";
+import { SUPABASE_URL } from "./project.js";
+
+function memory() {
+  const values = new Map();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+}
+const character = (x, drops = 50) =>
+  '{"format":2,"avatar":{"name":"Éloïse"},"simulation":{"seed":18446744073709551615},' +
+  '"runner":{"x":' +
+  x +
+  ',"y":54},"journey":{"drops":' +
+  drops +
+  '},"stats":{"time":4200}}';
+
+function server() {
+  let row = { revision: 0 };
+  return async (request) => {
+    if (request.p_revision == null) return row;
+    if (request.p_write === row.write) return row;
+    if (
+      request.p_revision !== row.revision ||
+      (row.revision && !request.p_replace && row.id !== request.p_adventure)
+    )
+      return { ...row, conflict: true };
+    return (row = {
+      revision: row.revision + 1,
+      id: request.p_adventure,
+      payload: request.p_payload,
+      write: request.p_write,
+    });
+  };
+}
+
+test("a visitor never publishes, and replacing that character leaves all account slots intact", async () => {
+  const storage = memory();
+  const a = new SaveReplica(visitor, storage, () => assert.fail("unexpected network request"));
+  storage.setItem(saveKey("alice"), character(2));
+  await a.replace(character(25));
+  assert.equal(await a.push(), "Enregistré sur cet appareil");
+  assert.equal(a.read(), character(25));
+  assert.equal(storage.getItem(saveKey("alice")), character(2));
+  assert.match(summary(a.read()), /Éloïse.*Est 25 m.*1 h 10 min.*50 gouttes/);
+});
+
+test("checkpoint bytes and full-width seeds survive first publication, resume and clean fast-forward", async () => {
+  const request = server();
+  const a = new SaveReplica("one", memory(), request);
+  const b = new SaveReplica("one", memory(), request);
+  assert.equal((await a.inspect()).kind, "empty");
+  a.storage.setItem(a.key, character(1));
+  assert.equal(await a.push(), "Synchronisé");
+  assert.equal(await a.push(), "Synchronisé");
+  assert.equal((await request({})).revision, 1);
+  const initial = await b.inspect();
+  assert.equal(initial.kind, "remote");
+  await b.useRemote(initial.row);
+  assert.equal(b.read(), character(1));
+  a.storage.setItem(a.key, character(3));
+  await a.push();
+  const next = await b.inspect();
+  assert.equal(next.kind, "remote");
+  assert.equal(b.read(), character(1));
+  await b.useRemote(next.row);
+  assert.equal(b.read(), character(3));
+  assert.equal((await b.inspect()).kind, "same");
+});
+
+test("later writes and device clocks cannot resolve a divergence without an explicit decision", async () => {
+  const request = server();
+  const a = new SaveReplica("one", memory(), request);
+  const b = new SaveReplica("one", memory(), request);
+  a.storage.setItem(a.key, character(1));
+  await a.push();
+  await b.useRemote((await b.inspect()).row);
+  b.storage.setItem(b.key, character(4));
+  a.storage.setItem(a.key, character(3));
+  await a.push();
+  assert.equal(await b.push(), "Conflit à résoudre");
+  const result = await b.inspect();
+  assert.equal(result.kind, "conflict");
+  assert.equal(b.read(), character(4));
+  assert.equal(result.row.payload, character(3));
+  a.storage.setItem(a.key, character(6));
+  await a.push();
+  assert.equal(await b.push(result.row), "Conflit à résoudre");
+  assert.equal((await request({})).payload, character(6));
+  assert.equal(await b.push((await b.inspect()).row), "Synchronisé");
+  assert.equal((await request({})).payload, character(4));
+});
+
+test("lost response after a purchase survives reload and another offline checkpoint exactly once", async () => {
+  const request = server(),
+    storage = memory();
+  const a = new SaveReplica("one", storage, async (fields) => {
+    await request(fields);
+    throw Error("offline");
+  });
+  storage.setItem(a.key, character(2, 20));
+  await assert.rejects(a.push(), /offline/);
+  storage.setItem(a.key, character(3, 20));
+  const b = new SaveReplica("one", storage, request);
+  assert.equal((await b.inspect()).kind, "local");
+  assert.equal(b.receipt.revision, 1);
+  assert.equal(await b.push(), "Synchronisé");
+  assert.equal((await request({})).revision, 2);
+  assert.equal((await request({})).payload, character(3, 20));
+});
+
+test("a newer local save during upload never shows as synchronized", async () => {
+  const request = server(),
+    storage = memory();
+  const replica = new SaveReplica("one", storage, async (fields) => {
+    storage.setItem(saveKey("one"), character(2));
+    return request(fields);
+  });
+  storage.setItem(replica.key, character(1));
+  assert.equal(await replica.push(), "Enregistré sur cet appareil");
+  assert.equal(replica.read(), character(2));
+  assert.equal((await request({})).payload, character(1));
+});
+
+test("each cancellation preserves the character, a successful restart fences stale devices", async () => {
+  for (const [responses, expected] of [
+    [[""], false],
+    [["next", ""], false],
+    [["next", "replace"], true],
+  ]) {
+    assert.equal(
+      await confirmReplacement("Éloïse", async (_title, lines) => {
+        assert.ok(lines.includes("Éloïse"));
+        return responses.shift();
+      }),
+      expected,
+    );
+    assert.deepEqual(responses, []);
+  }
+  const request = server();
+  const a = new SaveReplica("one", memory(), request);
+  const b = new SaveReplica("one", memory(), request);
+  await a.replace(character(1), {});
+  await b.useRemote((await b.inspect()).row);
+  b.storage.setItem(b.key, character(3));
+  await a.replace(character(0, 0), a.receipt);
+  assert.equal(await b.push(), "Conflit à résoudre");
+  assert.equal((await b.inspect()).kind, "replaced");
+  await assert.rejects(b.replace(character(8), b.receipt), /changé/);
+  assert.equal(a.read(), character(0, 0));
+  assert.equal(b.read(), character(3));
+  assert.equal((await request({})).payload, character(0, 0));
+});
+
+test("sign-out invalidates an in-flight reply and missing local space preserves the last checkpoint", async () => {
+  let active = true;
+  const storage = memory(),
+    request = server();
+  const a = new SaveReplica(
+    "one",
+    storage,
+    (fields) => {
+      active = false;
+      return request(fields);
+    },
+    () => active,
+  );
+  storage.setItem(a.key, character(3));
+  storage.setItem(saveKey("two"), character(4));
+  await assert.rejects(a.replace(character(0), {}), /session/);
+  assert.equal(storage.getItem(a.key), character(3));
+  assert.equal(storage.getItem(saveKey("two")), character(4));
+  active = true;
+  storage.setItem = () => {
+    throw Error("QuotaExceededError");
+  };
+  await assert.rejects(a.useRemote(await request({})), /QuotaExceededError/);
+  assert.equal(a.read(), character(3));
+});
+
+test("offline boot requires the exact last verified sports account, and no mismatched token is sent", async () => {
+  const storage = memory();
+  const user = { id: "one", identities: [{ id: "sport", provider: "custom:coros", user_id: "one" }] };
+  const key = "sb-" + new URL(SUPABASE_URL).hostname.split(".")[0] + "-auth-token";
+  storage.setItem("pyren3d.aventure.last-account", "one");
+  assert.equal(offlineOwner(storage), undefined);
+  const session = { user, access_token: "mock" };
+  storage.setItem(key, JSON.stringify(session));
+  assert.equal(offlineOwner(storage), "one");
+  storage.setItem("pyren3d.aventure.last-account", "two");
+  assert.equal(offlineOwner(storage), undefined);
+  const auth = { getSession: async () => ({ data: { session } }) };
+  const signal = new AbortController().signal;
+  for (const id of ["two", visitor])
+    await assert.rejects(
+      exchange(id, {}, signal, auth, () => assert.fail("unexpected request")),
+      /session/,
+    );
+  const empty = await exchange("one", { p_owner: "two" }, signal, auth, async (_, options) => {
+    assert.equal(JSON.parse(options.body).p_owner, "one");
+    assert.equal(options.cache, "no-store");
+    return Response.json({ revision: 0 });
+  });
+  assert.equal(empty.revision, 0);
+});
+
+test("another tab cannot open the same writable simulator until release", async () => {
+  const held = new Set();
+  const locks = {
+    async request(key, options, run) {
+      assert.equal(options.ifAvailable, true);
+      if (held.has(key)) return run(null);
+      held.add(key);
+      await run({});
+      held.delete(key);
+    },
+  };
+  const release = await lockSave("one", locks);
+  await assert.rejects(lockSave("one", locks), /autre onglet/);
+  const other = await lockSave("two", locks);
+  other();
+  release();
+  await Promise.resolve();
+  (await lockSave("one", locks))();
+});
+
+test("Back during avatar creation cancels the dialog and releases the save lock", async t => {
+  let valid = true, released = false;
+  const locks = {
+    async request(key, options, hold) {
+      await hold({});
+      released = true;
+    },
+  };
+  const globals = {
+    window: new EventTarget(),
+    document: { body: { dataset: { account: visitor }, hasAttribute: () => true } },
+    navigator: { locks, onLine: true },
+    localStorage: memory(),
+    location: { search: "?visiteur=aventure" },
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  }
+  const session = await startAdventure(signal => {
+    valid = false;
+    window.dispatchEvent(new Event("hashchange"));
+    assert.equal(signal.aborted, true);
+    return null;
+  }, () => valid);
+  assert.equal(session, null);
+  assert.equal(released, true);
+  assert.equal(localStorage.getItem(saveKey(visitor)), null);
+});

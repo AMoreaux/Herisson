@@ -38,15 +38,17 @@ pub struct Headlamp {
 
 impl LightPlan {
     pub(super) fn valid(self) -> bool {
-        matches!(self.hours, [12, 4, 1] | [24, 8, 2])
-            && self.mode < 3
+        self.mode < 3
             && self.spares <= 3
-            && self.grams
-                == if self.hours[0] == 12 {
-                    90 + 36 * u32::from(self.spares)
-                } else {
-                    125 + 55 * u32::from(self.spares)
-                }
+            && crate::catalogue::game::products().iter().any(|lamp| {
+                lamp.hours == Some(self.hours)
+                    && lamp
+                        .spare
+                        .and_then(crate::catalogue::game::product)
+                        .is_some_and(|battery| {
+                            self.grams == lamp.g + battery.g * u32::from(self.spares)
+                        })
+            })
     }
 }
 

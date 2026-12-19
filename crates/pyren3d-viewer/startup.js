@@ -1,8 +1,9 @@
 import { bibRoute, openBib, scanBib } from "./race-phone.js";
-import { requireAccount } from "./access.js";
+import { offlineOwner, requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
 import { setupApp, appAction } from "./pwa.js";
-import { mountHome } from "./home.js";
+import { mountHome, mountLocalAdventure } from "./home.js";
+import { visitor } from "./adventure-sync.js";
 
 // Device signals stay stable across window resizing and landscape rotation.
 export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, touchOnly) {
@@ -24,6 +25,40 @@ export async function start(jsUrl, wasmUrl) {
 async function boot(jsUrl, wasmUrl) {
   const mobile = isMobileDevice(navigator, matchMedia("(pointer: coarse) and (hover: none)").matches);
   const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  const cached = /^\?aventure=[a-f0-9]{24}$/.test(location.search);
+  if (cached || location.search === "?visiteur=aventure") {
+    if (location.hash !== "#aventure") return location.replace("/#accueil");
+    const body = document.body;
+    body.dataset.adventureOnly = "";
+    const owner = cached && offlineOwner() || visitor;
+    body.dataset.account = owner;
+    if (owner !== visitor) {
+      const check = () => {
+        if (offlineOwner() === owner) return;
+        body.hidden = true;
+        window.dispatchEvent(new Event("adventure-locked"));
+        location.replace("/#accueil");
+      };
+      window.addEventListener("storage", check);
+      window.addEventListener("pageshow", check);
+    }
+    try {
+      if (mobile) (await import("./mobile.js")).installMobile();
+      await mountLocalAdventure(() => loadViewer(jsUrl, wasmUrl, false, true));
+    } catch (error) {
+      const fatal = document.getElementById("fatal");
+      fatal.querySelector("p").textContent = cached
+        ? "Reprise impossible. Reconnecte-toi pour retrouver ta partie ou recharger le terrain. La sauvegarde est conservée."
+        : error.message;
+      const back = document.createElement("a");
+      back.href = "/#accueil";
+      back.textContent = "Retour à l’accueil";
+      fatal.querySelector("p").append(" ", back);
+      body.hidden = false;
+      fatal.hidden = false;
+    }
+    return;
+  }
   if (mobile || installed) setupApp();
   const bib = bibRoute(location.hash);
   if (bib) {
@@ -92,7 +127,7 @@ function preload(href) {
   document.head.append(link);
 }
 
-async function loadViewer(jsUrl, wasmUrl, profileOnly) {
+async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
   try {
     // Only the world consumes these resources. Match the URLs and fetch
     // credentials used by app.rs so the browser can reuse in-flight loads.
@@ -103,10 +138,10 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly) {
     const [bindings, response] = await Promise.all([
       import(jsUrl),
       fetch(wasmUrl),
-      import("./auth.js"),
-      import("./feedback.js"),
-      import("./profil.js"),
-      ...(profileOnly
+      ...(adventureOnly ? [import("./hud.js"), import("./faune.js")] : [
+        import("./auth.js"), import("./feedback.js"), import("./profil.js"),
+      ]),
+      ...(profileOnly || adventureOnly
         ? []
         : [
             import("./multiplayer.js"),

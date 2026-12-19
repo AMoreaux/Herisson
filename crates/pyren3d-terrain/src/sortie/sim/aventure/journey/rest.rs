@@ -1,0 +1,304 @@
+use super::*;
+use crate::aventure::{start_with_profile, SPEED};
+use crate::physio::{model::Surface, performance::Fatigue, session::Session};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Nap,
+    Sleep,
+    Recovery,
+}
+
+#[derive(PartialEq, Eq)]
+enum Departure {
+    Transfer,
+    Sleep,
+    Recovery,
+}
+
+impl Kind {
+    fn duration(self) -> f64 {
+        match self {
+            Self::Nap => 30.,
+            Self::Sleep | Self::Recovery => 120.,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Rest {
+    kind: Kind,
+    remaining: f64,
+}
+
+impl Rest {
+    fn new(kind: Kind) -> Self {
+        Self {
+            kind,
+            remaining: kind.duration(),
+        }
+    }
+    pub(super) fn valid(&self) -> bool {
+        self.remaining > 0. && self.remaining <= self.kind.duration()
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Report {
+    at: f64,
+    distance_m: f64,
+    ascent_m: f64,
+    descent_m: f64,
+    elapsed_s: u32,
+    active_s: u64,
+    earned: u64,
+    fee: u64,
+    cause: String,
+    assisted: bool,
+    fatigue: Fatigue,
+    water_deficit_l: f64,
+    glycogen_g: f64,
+    carried_kg: f64,
+    #[serde(default)]
+    incidents: Vec<events::Record>,
+}
+
+fn position(run: &Sortie) -> [f64; 3] {
+    let point = run
+        .samples
+        .last()
+        .or(run.origin.as_ref())
+        .expect("started adventure");
+    [point.x, point.y, point.h]
+}
+
+impl Journey {
+    pub fn rest_info(&self) -> Value {
+        json!(self.rest)
+    }
+
+    pub fn resting(&self) -> bool {
+        self.rest.is_some()
+    }
+
+    pub fn begin_rest(&mut self, kind: &str, guarded: bool) -> Result<(), &'static str> {
+        if self.waiting() {
+            return Err("Choisissez une réaction avant le repos.");
+        }
+        if self.resting() {
+            return Err("Repos déjà en cours.");
+        }
+        if !guarded {
+            return Err("Rejoignez un refuge gardé pour vous reposer.");
+        }
+        let kind = match kind {
+            "nap" => Kind::Nap,
+            "sleep" => Kind::Sleep,
+            _ => return Err("Repos inconnu."),
+        };
+        self.rest = Some(Rest::new(kind));
+        self.outing.z2_s = 0;
+        self.outing.low_breath = false;
+        self.outing.last_move = None;
+        Ok(())
+    }
+
+    /// Includes the final seconds of sleep even when a fresh outing
+    /// resets the simulation clock to zero in the same frame.
+    pub fn rest_ticks(&self) -> u32 {
+        self.rest_ticks
+    }
+
+    /// The caller supplies active real seconds only. Posture and digestion
+    /// follow simulated time. Neither idle sweat nor recovery earns drops.
+    pub fn rest_frame(&mut self, run: &mut Sortie, dt: f64) -> bool {
+        self.rest_ticks = 0;
+        let Some(rest) = &mut self.rest else {
+            return false;
+        };
+        if !dt.is_finite() || dt <= 0. || run.phase != Phase::Running {
+            return false;
+        }
+        let dt = dt.min(rest.remaining);
+        rest.remaining -= dt;
+        run.real_played_s += dt;
+        self.rest_fraction += dt * SPEED;
+        let pos = position(run);
+        while self.rest_fraction >= 1. - 1e-9 {
+            self.rest_fraction = (self.rest_fraction - 1.).max(0.);
+            self.rest_ticks += 1;
+            run.step(Motion::Manual(ManualInput {
+                pos,
+                moved_m: 0.,
+                slope: 0.,
+                surface: Surface::Normal,
+                difficulty: None,
+                boost: false,
+            }));
+            if run.phase == Phase::Ended {
+                self.rest = None;
+                self.rest_fraction = 0.;
+                return true;
+            }
+        }
+        if rest.remaining > 1e-9 {
+            return false;
+        }
+        let kind = rest.kind;
+        self.rest = None;
+        match kind {
+            Kind::Nap => {
+                run.rt.fatigue.mental *= 0.5;
+                run.rt
+                    .sleep
+                    .complete_nap(f64::from(run.clock_s), kind.duration() * SPEED);
+            }
+            Kind::Sleep => {
+                self.finish(run, None, 0);
+                self.new_outing(run, pos, Departure::Sleep);
+            }
+            Kind::Recovery => self.new_outing(run, pos, Departure::Recovery),
+        }
+        true
+    }
+
+    pub fn rescue_cost(&self) -> u64 {
+        (self.outing.earned_units / (5 * DROP)).min(self.drops)
+    }
+
+    pub fn destination(&self) -> Option<&str> {
+        self.last_hut.as_deref()
+    }
+
+    /// The caller has either confirmed the quote or received a retirement.
+    /// Always commit fee, summary, position and mandatory recovery together.
+    pub fn rescue(&mut self, run: &mut Sortie, pos: [f64; 3], forced: bool) -> bool {
+        self.return_to_base(run, pos, forced, false)
+    }
+
+    pub fn rescue_free(&mut self, run: &mut Sortie, pos: [f64; 3]) -> bool {
+        self.return_to_base(run, pos, false, true)
+    }
+
+    fn return_to_base(
+        &mut self,
+        run: &mut Sortie,
+        pos: [f64; 3],
+        forced: bool,
+        free: bool,
+    ) -> bool {
+        if self.resting() || (forced && run.rt.resilience.retired.is_none()) {
+            return false;
+        }
+        let cause = run
+            .rt
+            .resilience
+            .retired
+            .map_or("Secours demandé", |why| why.label());
+        let cause = if free {
+            "Cordée interrompue · repli impossible"
+        } else {
+            cause
+        };
+        let fee = if free { 0 } else { self.rescue_cost() };
+        self.drops -= fee;
+        self.finish(run, Some(cause), fee);
+        // Keep the athlete's fatigue until the mandatory recovery ends.
+        // Transfer no distance and do not infer a visit from the arrival.
+        self.new_outing(run, pos, Departure::Transfer);
+        self.rest = Some(Rest::new(Kind::Recovery));
+        true
+    }
+
+    fn finish(&mut self, run: &Sortie, reason: Option<&str>, fee: u64) {
+        let rt = &run.rt;
+        let s = &rt.session;
+        if reason.is_some() {
+            self.rescues += 1;
+        } else {
+            self.completed += 1;
+            self.longest_m = self.longest_m.max(s.distance_m);
+        }
+        self.history.push(Report {
+            at: run.scene_unix_s(),
+            distance_m: s.distance_m,
+            ascent_m: s.ascent_m,
+            descent_m: s.descent_m,
+            elapsed_s: run.clock_s,
+            active_s: self.outing.active_s,
+            earned: self.outing.earned_units / DROP,
+            fee,
+            cause: reason.unwrap_or("Sommeil au refuge").into(),
+            assisted: reason.is_some(),
+            fatigue: rt.fatigue,
+            carried_kg: rt.mods_now().carried_kg,
+            incidents: std::mem::take(&mut self.events.log),
+            water_deficit_l: rt
+                .hydration
+                .as_ref()
+                .map_or(0., |h| (-h.balance_l()).max(0.)),
+            glycogen_g: rt.state.glycogen_g,
+        });
+        self.outing = Outing::default();
+        self.events = events::Events::default();
+        self.approval = None;
+        self.backtrack.clear();
+    }
+
+    fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {
+        let mut profile = run.rt.profile.clone().expect("Aventure profile");
+        if kind == Departure::Sleep {
+            profile.aptitudes = self.experience.applied();
+            profile.vo2max = f64::from(self.vo2max());
+        }
+        let mut next =
+            start_with_profile(pos, run.scene_unix_s(), run.setup.weather.clone(), &profile);
+        let rt = &mut next.rt;
+        rt.control = run.rt.control;
+        rt.state.glycogen_g = run.rt.state.glycogen_g;
+        rt.state.dietary = run.rt.state.dietary;
+        rt.nutrition = run.rt.nutrition;
+        rt.fuel = std::mem::take(&mut run.rt.fuel);
+        rt.hydration = run.rt.hydration.take();
+        rt.gear = run.rt.gear.take();
+        rt.thermal = run.rt.thermal.take();
+        next.lamp_kg = run.lamp_kg;
+        if let Some(g) = rt.gear.as_mut() {
+            g.clock_s = 0.;
+            g.log.clear();
+            g.crampons_s = 0.;
+            g.precarious_s = 0.;
+        }
+        match kind {
+            Departure::Transfer => {
+                rt.fatigue = run.rt.fatigue;
+                rt.sleep = run.rt.sleep;
+            }
+            Departure::Sleep => {
+                if let Some(t) = &mut rt.thermal {
+                    t.dry_for_departure();
+                }
+            }
+            Departure::Recovery => {
+                // Personal emergency aid, not inventory. Restore a reserve
+                // floor and offset the water deficit without filling bottles.
+                rt.state.glycogen_g = rt.state.glycogen_g.max(rt.engine.athlete.glycogen0_g * 0.5);
+                if let Some(h) = &mut rt.hydration {
+                    let aid = (-h.balance_l()).max(0.);
+                    h.absorbed_l += aid;
+                    h.drunk_l += aid;
+                    rt.nutrition.balance_l = h.balance_l();
+                }
+            }
+        }
+        rt.session = Session::new(rt.state.glycogen_g);
+        if let Some(origin) = &mut next.origin {
+            origin.glycogen_frac = rt.state.glycogen_g / rt.engine.athlete.glycogen0_g;
+        }
+        next.watch.drink_mark_l = rt.hydration.as_ref().map_or(0., |h| h.lost_l);
+        self.rest_fraction = 0.;
+        *run = next;
+    }
+}

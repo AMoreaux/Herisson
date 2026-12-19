@@ -11,6 +11,7 @@ use pyren3d_terrain::{
     },
     trail_mode::{glb::GlbMesh, skeleton::Rig},
 };
+mod adventure;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 enum Place {
@@ -35,6 +36,7 @@ impl Place {
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Outfit {
     pub female: bool,
+    adventure: Option<adventure::Appearance>,
     top: Option<TypeCouche>,
     bottom: Option<TypeCouche>,
     waterproof: bool,
@@ -157,6 +159,20 @@ pub struct Wardrobe {
 }
 
 impl Wardrobe {
+    pub fn for_slot(
+        &mut self,
+        slot: &mut Outfit,
+        look: Outfit,
+        joints: &mut [[f32; 16]; JOINTS],
+    ) -> Option<GlbMesh> {
+        // All players share one original skeleton, but each GPU slot has
+        // its own last look. Do not invalidate the local player's mesh.
+        std::mem::swap(&mut self.last, slot);
+        let update = self.update(look, joints, |_, _| 0.);
+        std::mem::swap(&mut self.last, slot);
+        update
+    }
+
     pub fn new(rig: &Rig, original: &GlbMesh) -> Option<Self> {
         if rig.joint_count() > LEFT {
             return None;
@@ -181,7 +197,10 @@ impl Wardrobe {
         joints: &mut [[f32; 16]; JOINTS],
         ground: impl Fn(f32, f32) -> f32,
     ) -> Option<GlbMesh> {
-        if look.poles == Place::On || look.axe == Place::On {
+        if look.poles == Place::On
+            || look.axe == Place::On
+            || look.adventure.as_ref().is_some_and(|a| a.holding())
+        {
             for (i, hand) in self.hands.iter().enumerate() {
                 let side = if i == 0 { 1. } else { -1. };
                 let palm = Mat4::from_cols_array(&joints[*hand]).transform_point3(Vec3::new(
@@ -190,9 +209,10 @@ impl Wardrobe {
                     -0.062,
                 ));
                 let roll = if look.poles == Place::On {
+                    let length = look.adventure.as_ref().map_or(1.12, |a| a.pole_drop());
                     let drop =
-                        (palm.y - ground(palm.x + side * 0.14, palm.z - 0.42)).clamp(0.5, 1.12);
-                    (drop / 1.12).acos().max(0.16)
+                        (palm.y - ground(palm.x + side * 0.14, palm.z - 0.42)).clamp(0.5, length);
+                    (drop / length).acos().max(0.16)
                 } else {
                     0.35 + palm.z.clamp(-0.2, 0.3)
                 };
@@ -220,6 +240,12 @@ impl Wardrobe {
                             - 0.09 * falloff(1.18, 0.21)
                             - 0.08 * falloff(1.43, 0.17));
             }
+        }
+        if let Some(appearance) = &look.adventure {
+            self.dress_adventure(&mut mesh, &look, appearance);
+            return Some(mesh);
+        }
+        if look.female {
             // A tied bun behind the cap, rigidly attached to the head joint.
             let mut hair = Kit {
                 mesh: &mut mesh,

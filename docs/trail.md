@@ -3,7 +3,12 @@
 Choose an activity from the main menu on desktop or mobile. Switching
 between Carte and Trail only changes the camera.
 
-- **Découverte** (internal key `libre`) supports manual steering and GPS
+- [**Aventure**](aventure-marche.md) (`#aventure`) offers a short approach to La Rencluse
+  or a start at La Besurta. Returning players resume their own expedition.
+  Steer manually or follow GPS directions. The pace and fatigue come from the
+  simulated runner at ×3.25. Sun and weather follow civil time in the massif.
+  The notebook holds supplies, equipment, discoveries and expedition history.
+- **Contemplatif** (`#vallee`, internal key `libre`) supports manual steering and GPS
   destinations without a profile, fatigue or a pack. The runner wears a light
   outfit. Saved race equipment stays in the inventory for the next race.
 - **Itinéraire** (internal key `realiste`) starts automatically after
@@ -13,6 +18,8 @@ between Carte and Trail only changes the camera.
 - **Rejeu** plays a recorded track separately from these sessions.
 
 Leave the current activity through the menu before choosing another one.
+Returning home stores the adventure on this browser. Playing Contemplatif
+preserves the adventure's position, progress and settings.
 
 ## Code map
 
@@ -36,15 +43,15 @@ Leave the current activity through the menu before choosing another one.
 ## Entering, leaving, switching
 
 - On desktop, the same Carte / Trail switch stays at the top right in
-  both views, including Découverte with its controls collapsed. Press 1
+  both views, including Contemplatif with its controls collapsed. Press 1
   for Carte or 2 for Trail. M, R and G toggle the view. While a runner is
   active, Carte is an overhead view of the same session. Leaving a running
   course still requires confirmation.
 - « Rejouer » ▶ on every row of the Traces panel and in the track card opens
   the Rejeu of that track, shows it if it was hidden and starts playing at
   the end of the transition, from the profile cursor if it was being hovered.
-- Entering Trail without a configured route opens Découverte. Mapped lakes allow swimming.
-- Découverte starts at the current position or the point in the centre
+- Entering Trail without a configured route opens Contemplatif. Mapped lakes allow swimming.
+- Contemplatif starts at the current position or the point in the centre
   of the view. Only missing terrain data requires a fallback start.
 - Entering Trail takes 1.2 s (0.4 s with `prefers-reduced-motion`). Subsequent
   camera changes take 0.55 s or are immediate with reduced motion.
@@ -55,21 +62,22 @@ Leave the current activity through the menu before choosing another one.
 
 | Action | Code | Context |
 | --- | --- | --- |
-| Switch between Carte and Trail | M, KeyR or KeyG | Découverte or Course |
-| Select Carte / Trail | Digit1 / Digit2 | Découverte or Course |
-| Cycle runner cameras | KeyC | Découverte or Course |
-| Pause / resume GPS | Space | Découverte with an active destination |
+| Switch between Carte and Trail | M, KeyR or KeyG | Contemplatif, Aventure or Course |
+| Select Carte / Trail | Digit1 / Digit2 | Contemplatif, Aventure or Course |
+| Cycle runner cameras | KeyC | Contemplatif, Aventure or Course |
+| Pause / resume GPS | Space | Contemplatif with an active destination |
 | Pack | KeyB / KeyO | Trail · Course |
 | Play / pause | Space | Trail · Rejeu |
 | Multiplier −1 / +1 step | KeyJ / KeyK | Trail · Rejeu |
 | −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu |
 | Back to the start | Home | Trail · Rejeu |
-| Go to a point | Left-click terrain | Trail · Découverte |
-| Stop the approach | Escape, movement keys or Arrêter | Trail · Découverte |
-| Run | KeyW/A/S/D (ZQSD in AZERTY), arrows, Shift | Trail · Découverte |
-| Snapping to trails | KeyI | Trail · Découverte |
-| Intensity −1 / +1 point | KeyJ / KeyK | Trail · Course (US-26) |
-| Pause (physiological time frozen) | Space | Trail · Course |
+| Go to a point | Left-click terrain | Trail · Contemplatif or Aventure |
+| Stop the approach | Escape, movement keys or Arrêter | Trail · Contemplatif or Aventure |
+| Steer | KeyW/A/S/D (ZQSD in AZERTY), arrows | Trail · Contemplatif or Aventure |
+| Run faster | Shift | Trail · Contemplatif |
+| Snapping to trails | KeyI | Trail · Contemplatif or Aventure |
+| Intensity −1 / +1 point | KeyJ / KeyK | Trail · Aventure or Course (US-26) |
+| Pause (physiological time frozen) | Space | Trail · Aventure or Course |
 | Hide / show the gauges and the dock | KeyU | Trail · Course |
 | End the run: confirmation, X twice ends (US-32) | KeyX | Trail · Course |
 | Camera distance | Equal / Minus, wheel | Trail |
@@ -104,10 +112,10 @@ Press **C** to toggle first person.
 
 Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
-## Terrain in Découverte
+## Terrain in Contemplatif
 
 - Both manual steering and GPS can cross steep grades and ice without gear.
-- In Découverte, mapped lake polygons switch the runner to breaststroke
+- In Contemplatif, mapped lake polygons switch the runner to breaststroke
   (0.85 m/s, 1.25 with Shift). Islands and the far shore
   return the runner to land. Trail snapping is suspended in water.
   Réaliste uses a cubic power law, no pole benefit, increased arm load
@@ -121,12 +129,12 @@ Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
 ## Snapping to the trails (US-19 ways)
 
-In Découverte, the visible Sentiers layer paints the local trail network
+In Contemplatif, the visible Sentiers layer paints the local trail network
 directly on the ground. Illustré uses the same dirt and packed snow as Course.
 Photo blends the tread with the aerial imagery. Distant paths continue beyond
 the local terrain mask. The GPS progress line appears only in Carte.
 
-Découverte starts in Orbitale. The camera follows the runner’s position and
+Contemplatif starts in Orbitale. The camera follows the runner’s position and
 holds its bearing through turns. Drag to rotate and scroll to zoom. Poursuite
 faces forward, Libre detaches the camera and Immersive uses eye level.
 Carte keeps the simulation running and follows the runner until you pan.
@@ -134,7 +142,7 @@ The crosshair resumes tracking. Returning to Trail restores the previous
 camera. The map shows completed travel in grey and the remaining route in
 orange.
 
-In Découverte, left-clicking the terrain in either view sets or replaces the
+In Contemplatif, left-clicking the terrain in either view sets or replaces the
 GPS destination. A* compares estimated travel times by direction, grade and
 technical difficulty. Access legs connect to the projected points on the
 nearest ways. Short local moves up to 40 m can go off trail. If the network
@@ -153,7 +161,7 @@ In Course, terrain clicks never pin or change a destination, including
 before starting. Closing the end-of-run report returns to the main menu.
 Reopening a saved report does not change modes.
 
-In Découverte, **I** or the dock switch toggles trail
+In Contemplatif, **I** or the dock switch toggles trail
 guidance. It is enabled by default and remembered locally. Hiding Sentiers
 with **L** suspends it.
 
@@ -331,8 +339,9 @@ visible.
   `glycogenFrac`, `vo2maxRatio`, `mTech`, `grade`, `surface`, flags; US-26:
   `targetZone`, `askedZone`, `boost`, `paused`, `session`; never
   broadcast).
-- `window.pyren3dTrailSubmode()` → `"rejeu"`, `"libre"` or `"realiste"`;
-  this hook is read-only.
+- `window.pyren3dTrailSubmode()` is read-only. In Aventure the
+  `submode` field of the JSON returned by `window.pyren3dTrailInfo()`
+  identifies the activity as `"aventure"`.
 - `window.pyren3dTrailSet({...})`: any of `enter: true`, `exit: true`,
   `track: id`, `multiplier: 8`, `play: bool`,
   `seek: 0..1`, `snap: bool`, `distance: m`, `lon` / `lat` (+ `heading`) to
@@ -582,7 +591,7 @@ deterministic: the same source gives the same bytes. The native tests
 
 ## US-37: destination by click and action panel
 
-Terrain clicks set a GPS destination in Découverte. During a solo race
+Terrain clicks set a GPS destination in Contemplatif and Aventure. During a solo race
 or a competition, the action bar controls effort, food, drinks and equipment
 while the runner follows the configured route.
 
@@ -593,6 +602,6 @@ cell (cached) and applies the gear matrix (malus, 0,6 / 1,2 m/s caps,
 walking in crampons); a step into a point whose gear is missing is refused
 after the US-22 checks (the 50° rule stays first), with the persistent
 pill « Crampons requis · glacier 14° » and the HUD line « glacier · 31° ·
-crampons aux pieds · piolet au sac » (θ and speed in accent). Découverte
+crampons aux pieds · piolet au sac » (θ and speed in accent). Contemplatif
 and Rejeu skip these equipment checks.
 See [`materiel.md`](materiel.md).

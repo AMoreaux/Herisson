@@ -1,5 +1,14 @@
 import { isCircuit } from "./itineraries.js";
-import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
+
+// Safari 17.0 cannot parse static JSON import attributes. The same URL is
+// part of the offline cache in the viewer and a local file on the server.
+const catalogUrl = new URL("./donnees/catalogue-equipements.v1.json", import.meta.url);
+const catalogue = catalogUrl.protocol === "file:"
+  ? (await import(catalogUrl.href, { with: { type: "json" } })).default
+  : await fetch(catalogUrl).then((response) => {
+      if (!response.ok) throw new Error("Catalogue d’équipement indisponible.");
+      return response.json();
+    });
 
 // Only simulation time is accelerated. Start dates, leases and credentials use wall time.
 export const timeScales = [1, 3, 6, 12, 60];
@@ -13,23 +22,72 @@ export const crampRules = {
   pendingCap: 40, recoverySeconds: 300, slowSeconds: 150, restSeconds: 45, continueCap: 50, continueSeconds: 300,
 };
 
-// Race-only profiles, not manufacturer ratings. A lamp includes its first set.
-// Mode order is part of the replay format. Each runtime divides the eco runtime.
+// Only lights enter the race contract. Preserve field order and omit storage
+// metadata to keep the catalogue fingerprint of existing race rooms.
 export const lampModes = ["Éco", "Standard", "Puissant"];
-export const lightingProducts = [
-  { id: "frontale-compacte", produit: "Frontale compacte", masse_g: 90, hours: [12, 4, 1],
-    spare: "piles-aaa", variante: "3 piles AAA incluses" },
-  { id: "frontale-endurance", produit: "Frontale endurance", masse_g: 125, hours: [24, 8, 2],
-    spare: "batterie-endurance", variante: "Batterie rechargeable incluse" },
-  { id: "piles-aaa", produit: "Jeu de 3 piles AAA", masse_g: 36, variante: "Pour la frontale compacte" },
-  { id: "batterie-endurance", produit: "Batterie endurance", masse_g: 55, variante: "Pour la frontale endurance" },
-].map((a) => ({ ...a, marque: "Crêtes", categorie: "eclairage", alias: ["éclairage", "nuit"] }));
+export const lightingProducts = catalogue.x_jeu
+  .filter(a => a.kind === "lamp" || a.kind === "battery")
+  .map(({id, produit, masse_g, hours, spare, variante}) => ({
+    id, produit, masse_g, ...(hours ? {hours, spare} : {}), variante,
+    marque: "Crêtes", categorie: "eclairage", alias: ["éclairage", "nuit"],
+  }));
 export const defaultLamp = "frontale-compacte";
 export const maxSpares = 3;
 export const lampLimits = ["6,5 km/h max. la nuit", "10,8 km/h max. la nuit", "Allure normale la nuit"];
 export const lampIn = (kit) => kit.map(({ id }) => product(id)).find((a) => a.hours);
 const byId = new Map([...products, ...lightingProducts].map((a) => [a.id, a]));
 export const product = (id) => byId.get(id);
+
+// Only the mode decides which settings the player can change.
+export function lightPlan(lamp, spares, mode, auto) {
+  const grams = lamp.masse_g + spares * product(lamp.spare).masse_g;
+  return { hours: lamp.hours, grams, spares, mode, auto };
+}
+
+export function kitPreset(mountain) {
+  return [
+    { id: "salomon-soft-flask-500-42", qty: 2 },
+    { id: "maurten-gel-100", qty: mountain ? 6 : 3 },
+    { id: mountain ? "arcteryx-beta-sl-jacket-homme" : "patagonia-houdini-homme", qty: 1 },
+  ];
+}
+
+// A saved custom or out-of-date copy keeps its own values.
+export const currentProduct = item =>
+  !item.modifie && item.reference?.revision === catalogue.revision ? product(item.reference.id) : undefined;
+
+const usageNames = { neve: "Névé", glacier: "Glacier", pente_raide: "Pente raide" };
+const layers = { base: "Première couche", externe: "Veste", intermediaire: "Intermédiaire", isolante: "Isolante" };
+const decimal = n => String(n).replace(".", ",");
+
+// Mass, quantity, ownership and placement are supplied by each mode.
+export function productDetails(a) {
+  if (!a) return "";
+  const { alpinisme:g, alimentation:f, vetement:v, hydratation:w } = a;
+  return [
+    g?.volume_l && decimal(g.volume_l) + " L",
+    g?.longueur_cm && g.longueur_cm + " cm",
+    g?.relief_mm && "Relief " + decimal(g.relief_mm) + " mm",
+    g?.avant_pied_mm && "Avant-pied " + decimal(g.avant_pied_mm) + " mm",
+    g?.protection && "Protection " + ({elevee:"élevée", legere:"légère"}[g.protection] ?? g.protection),
+    g?.materiau,
+    ...((g?.usages ?? []).map(key => usageNames[key])),
+    v && layers[v.couche],
+    v?.impermeable && "Imperméable",
+    v?.coupe_vent && "Coupe-vent",
+    w && w.volume_ml + " ml",
+    w?.type === "poche" && "Poche à eau",
+    ["filtre","flasque_filtrante"].includes(w?.type) && "Filtre",
+    f && decimal(f.glucides_g) + " g de glucides",
+    f?.type_glucides === "glucose_fructose" && "Glucose + fructose",
+    f?.type_glucides === "glucose_seul" && "Glucose seul",
+    f?.dilution_ml && f.dilution_ml + " ml d’eau nécessaires",
+    f?.cafeine_mg > 0 && f.cafeine_mg + " mg de caféine",
+    f?.sodium_mg > 0 && f.sodium_mg + " mg de sodium",
+    a.hours?.map((h,i) => lampModes[i] + " " + h + " h").join(" · "),
+    a.categorie === "eclairage" && a.variante,
+  ].filter(Boolean).join(" · ");
+}
 export const slot = (a) => a.vetement?.couche ?? a.alpinisme?.type ?? (a.hours ? "lamp" : undefined);
 export const massLabel = (grams) =>
   (grams / 1000).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + " kg";

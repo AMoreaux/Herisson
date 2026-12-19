@@ -1,13 +1,14 @@
 import {
   products,
   lightingProducts,
-  lampModes,
+  productDetails,
   lampIn,
   defaultLamp,
   maxSpares,
   product,
   productName,
   kitFields,
+  kitPreset,
   kitIssue,
   slot,
   suppliesOf,
@@ -25,10 +26,6 @@ const categories = {
   alpinisme: "Matériel",
 };
 const kinds = {
-  base: "Première couche",
-  externe: "Veste",
-  intermediaire: "Polaire",
-  isolante: "Doudoune",
   crampons: "Crampons",
   piolet: "Piolet",
   batons: "Bâtons",
@@ -60,19 +57,9 @@ function itemArt(a) {
 }
 const emptyPack = `<svg class="rp-empty-pack" role="img" aria-label="Sac de trail vide" viewBox="0 0 300 136"><use href="assets/race-pack.svg#empty"/></svg>`;
 const clean = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
-const details = (a) =>
-  [
-    kinds[slot(a)],
-    a.hours?.map((h, i) => lampModes[i] + " " + h + " h").join(" · "),
-    a.alimentation?.dilution_ml && a.alimentation.dilution_ml + " ml d’eau nécessaires",
-    a.alimentation?.cafeine_mg > 0 && a.alimentation.cafeine_mg + " mg de caféine",
-    a.alpinisme?.usages.includes("pente_raide") && "Pente raide",
-    a.variante,
-    a.vetement?.impermeable ? "Imperméable" : a.vetement?.coupe_vent ? "Coupe-vent" : "",
-    a.alimentation && a.alimentation.glucides_g + " g de glucides",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+const details = a => [
+  kinds[slot(a)], productDetails(a), a.categorie !== "eclairage" && a.variante,
+].filter(Boolean).join(" · ");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 
 export const inventoryGroups = { gear: "Matériel", layer: "Vêtements", water: "Hydratation", food: "Alimentation" };
@@ -118,11 +105,7 @@ export function packInventory(bag, activeId, grouped = false) {
 }
 
 export function quickKit(kit, mountain) {
-  const additions = [
-    { id: "salomon-soft-flask-500-42", qty: 2 },
-    { id: "maurten-gel-100", qty: mountain ? 6 : 3 },
-    { id: mountain ? "arcteryx-beta-sl-jacket-homme" : "patagonia-houdini-homme", qty: 1 },
-  ];
+  const additions = kitPreset(mountain);
   return [...kit, ...additions.filter(a => !kit.some(b => a.id === b.id ||
     (slot(product(a.id)) && slot(product(a.id)) === slot(product(b.id)))))];
 }

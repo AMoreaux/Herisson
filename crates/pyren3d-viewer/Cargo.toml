@@ -16,6 +16,7 @@ glam = "0.30"
 # Native tests check the map camera's closed forms against `camera_view_proj`.
 [dev-dependencies]
 pyren3d-terrain = { path = "../pyren3d-terrain" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 pyren3d-terrain = { path = "../pyren3d-terrain" }

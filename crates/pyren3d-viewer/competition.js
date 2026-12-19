@@ -381,7 +381,7 @@ export function raceConditions({ eventMode = "off", weather = "storm" }) {
     <legend>Imprévus</legend>
     <small class="an-hint" id="incident-hint" aria-live="polite"></small>
     ${choices("eventMode", eventMode, [
-      ["off", "Aucun"], ["realiste", "Réaliste"], ["aventure", "Aventure"],
+      ["off", "Aucun"], ["realiste", "Réaliste"], ["aventure", "Imprévus renforcés"],
     ])}
   </fieldset>
   <fieldset class="an-conditions" aria-describedby="weather-hint">
@@ -961,7 +961,7 @@ export function competition(root, { id, trace, draft = {}, raceDraft, saveDraft,
       }
       wireAlerts(root, r, abort.signal, phone);
       q("[data-mode]").textContent = modes[r.mode] +
-        (r.digestDecisions ? " · " + (r.eventMode === "aventure" ? "Aventure" : "Imprévus réalistes") : "");
+        (r.digestDecisions ? " · " + (r.eventMode === "aventure" ? "Imprévus renforcés" : "Imprévus réalistes") : "");
       q("[data-start]").textContent = "Départ · " + fmt.format(r.start) + " · ×" + (r.timeScale ?? 1);
     }
     if (!r) return;

@@ -1066,6 +1066,7 @@ pub struct GestureLog {
 /// gesture in progress and the ones queued, the counters of the bilan.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct GearRun {
+    #[serde(skip)]
     pub properties: effects::Properties,
     pub sac: MaterielSac,
     pub equip: Equip,
@@ -1100,7 +1101,7 @@ impl GearRun {
 
     /// Every carried item, worn or packed, g.
     pub fn carried_g(&self) -> f64 {
-        self.sac.mass_g()
+        self.sac.mass_g() + f64::from(self.properties.accessories_g)
     }
 
     pub fn busy(&self) -> bool {

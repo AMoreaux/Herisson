@@ -37,6 +37,17 @@ for (const file of [
   "project.js",
   "feedback.js",
   "home.js",
+  "adventure.js",
+  "adventure-avatar.js",
+  "adventure-hud.js",
+  "adventure-carnet.js",
+  "adventure-sync.js",
+  "adventure-cache.json",
+  "adventure-party.js",
+  "adventure-presence.js",
+  "adventure-records.js",
+  "adventure-records-board.js",
+  "adventure-verified.js",
   "itineraries.js",
   "assets/itineraries.json",
   "athlete.js",
@@ -202,12 +213,13 @@ for (const file of [
 }
 writeFileSync(worker, source.replace("catalogue-v1", revision.digest("hex").slice(0, 16)));
 
-if (process.env.ANETO_CLOUD === "1") {
+const competition = process.env.ANETO_CLOUD === "1";
+if (competition || process.env.AVENTURE_CLOUD === "1") {
   for (const file of ["qrcode.js", "qr-scanner.min.js", "qr-scanner-worker.min.js", "qr-scanner-license.txt"]) {
     assert(existsSync(join(dist, file)), `Missing ${file}. Run npm ci before building the race service`);
   }
   const fn = join(output, "functions/api/aneto.func");
-  for (const name of ["aneto", "aneto-140", "aneto-171"]) {
+  for (const name of competition ? ["aneto", "aneto-140", "aneto-171", "adventure"] : ["adventure"]) {
     const binary = join("target/aarch64-unknown-linux-musl/release", name);
     const elf = readFileSync(binary);
     assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker " + name);
@@ -215,6 +227,35 @@ if (process.env.ANETO_CLOUD === "1") {
     cpSync(binary, executable);
     chmodSync(executable, 0o755);
   }
+  // Package the reference DEM used by the headless Aventure simulation.
+  const dem = "data/tiles/maladeta";
+  cpSync(join(dem, "index.json"), join(fn, dem, "index.json"));
+  for (let level = 0; level <= 4; level++) {
+    for (let x = 0; x < 2 ** level; x++) {
+      for (let y = 0; y < 2 ** level; y++) {
+        const file = join(dem, String(level), String(x), y + ".u16");
+        cpSync(file, join(fn, file));
+      }
+    }
+  }
+  const handler = competition ? "server/cloud.mjs" : "server/adventure.mjs";
+  writeFileSync(
+    join(fn, ".vc-config.json"),
+    JSON.stringify({
+      handler,
+      runtime: "nodejs24.x",
+      architecture: "arm64",
+      launcherType: "Nodejs",
+      shouldAddHelpers: false,
+      maxDuration: 120,
+    }),
+  );
+  for (const path of ["server/adventure.mjs", "server/session.mjs", "crates/pyren3d-viewer/project.js", "package.json"])
+    cpSync(path, join(fn, path));
+  if (competition) packageCompetition(fn);
+}
+
+function packageCompetition(fn) {
   for (const name of [
     "api",
     "alerts",
@@ -232,7 +273,6 @@ if (process.env.ANETO_CLOUD === "1") {
     "race-views",
     "races",
     "sectors",
-    "session",
     "simulation",
     "aneto-worker",
     "worker-contract",
@@ -244,14 +284,13 @@ if (process.env.ANETO_CLOUD === "1") {
     cpSync("server/" + file, join(fn, "server/" + file));
   }
   for (const file of [
-    "project.js", "race-avatar.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
+    "race-avatar.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
     "race-routes.js", "itineraries.js", "course-map.js",
     "assets/race-trails.json", "assets/race-archive.json", "assets/itineraries.json", "assets/home-routes.json",
   ]) {
     const path = "crates/pyren3d-viewer/" + file;
     cpSync(path, join(fn, path));
   }
-  cpSync("package.json", join(fn, "package.json"));
   // Only dependencies in the locked production graph. Never include a local .env.
   const packages = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
   for (const [path, meta] of Object.entries(packages)) {
@@ -261,22 +300,24 @@ if (process.env.ANETO_CLOUD === "1") {
         filter: (file) => !file.split("/").pop().startsWith(".") && !file.endsWith("/node_modules"),
       });
   }
-  writeFileSync(
-    join(fn, ".vc-config.json"),
-    JSON.stringify({
-      handler: "server/cloud.mjs",
-      runtime: "nodejs24.x",
-      architecture: "arm64",
-      launcherType: "Nodejs",
-      shouldAddHelpers: false,
-      maxDuration: 120,
-    }),
-  );
   assert(html.includes("<head>"));
-  writeFileSync(
-    join(output, "static/index.html"),
-    html.replace("<head>", '<head><meta name="aneto-server" content="1">'),
-  );
+  const page = html.replace("<head>", '<head><meta name="aneto-server" content="1">');
+  writeFileSync(join(output, "static/index.html"), page);
+  // Trunk stamps the offline manifest before we add the competition flag.
+  const path = join(output, "static/adventure-cache.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  const entry = manifest.files.find(file => file.path === "/index.html");
+  assert(entry, "Missing Aventure entry point");
+  entry.sha = createHash("sha256").update(page).digest("hex");
+  writeFileSync(path, JSON.stringify(manifest));
+}
+
+// Validate the bytes the service worker will actually receive, including query-versioned terrain.
+const bundle = JSON.parse(readFileSync(join(output, "static/adventure-cache.json"), "utf8"));
+assert.equal(bundle.version, version);
+for (const { path, sha } of bundle.files) {
+  const bytes = readFileSync(join(output, "static", path.split("?")[0]));
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), sha, "Stale Aventure asset: " + path);
 }
 writeFileSync(join(output, "config.json"), JSON.stringify({ version: 3, routes }));
 console.log("Verified " + wasm[0] + " and " + count + " terrain tiles");

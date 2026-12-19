@@ -2,7 +2,7 @@
 //! a draft until we have a profile and a runnable route.
 use super::*;
 use pyren3d_terrain::{
-    catalogue::Catalogue,
+    catalogue::bundled,
     fantome::generate::GhostRun,
     physio::{
         calibration::{from_laps, Personal},
@@ -65,8 +65,7 @@ pub(super) fn wire(app: &Rc<RefCell<App>>) {
 }
 
 fn inventory() -> Reply {
-    let cat = Catalogue::parse(include_str!("../../donnees/catalogue-equipements.v1.json"))
-        .map_err(|_| "Catalogue indisponible.")?;
+    let cat = bundled();
     let rev = &cat.revision;
     let items = cat
         .offered(false)
@@ -126,6 +125,27 @@ impl App {
 
     fn course(&mut self, v: &Value) -> Reply {
         let action = v["action"].as_str().unwrap_or("");
+        let local = super::super::adventure_only();
+        if local
+            && !matches!(
+                action,
+                "join-adventure"
+                    | "leave-adventure"
+                    | "save-adventure"
+                    | "new-adventure"
+                    | "validate-adventure"
+                    | "adventure"
+            )
+            && !(action.starts_with("hud-") && self.trail.adventure.is_some())
+        {
+            return Err("Cette activité nécessite une connexion au compte.");
+        }
+        if matches!(
+            action,
+            "save-adventure" | "new-adventure" | "validate-adventure" | "adventure"
+        ) {
+            return self.adventure_command(v);
+        }
         if let Some(cmd) = action.strip_prefix("hud-") {
             return self.hud(cmd, v);
         }
@@ -133,7 +153,13 @@ impl App {
             self.course_close();
             return Ok(json!({}));
         }
-        if self.race.is_some() && matches!(action, "open" | "join-valley" | "launch") {
+        if action == "leave-adventure" {
+            self.leave_adventure(v["discard"] == true)?;
+            return Ok(json!({}));
+        }
+        if self.race.is_some()
+            && matches!(action, "open" | "join-valley" | "join-adventure" | "launch")
+        {
             return Err("Quittez la compétition pour changer de sortie.");
         }
         if self.trail_run().is_some_and(|r| r.started())
@@ -152,7 +178,7 @@ impl App {
             && self.discovery_active()
             && !self.discover.planning
         {
-            return Err("Pas de sac en découverte.");
+            return Err("Le sac de course est indisponible en exploration.");
         }
         if action == "bag" {
             return inventory();
@@ -169,9 +195,14 @@ impl App {
             self.sac_follow_changes();
             return Ok(json!({"saved":true}));
         }
-        if action == "join-valley" {
+        if matches!(action, "join-valley" | "join-adventure") {
             self.discover_set_open(false);
-            self.join_valley();
+            if action == "join-adventure" {
+                self.join_adventure(&v["avatar"])?;
+            } else {
+                self.leave_adventure(false)?;
+                self.join_valley();
+            }
             return Ok(json!({"joined":true}));
         }
         if action == "open" {

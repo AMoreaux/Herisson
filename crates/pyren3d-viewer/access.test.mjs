@@ -7,7 +7,9 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
 test("the login page offers both sports services and a separate camera button for bibs", () => {
   const page = accessMarkup();
-  assert.doesNotMatch(page, /visiteur|continuer sans|<form|e-mail|Créer mon compte|\bConnect\b/i);
+  assert.doesNotMatch(page, /continuer sans|<form|e-mail|Créer mon compte|\bConnect\b/i);
+  assert.match(page, /data-adventure-visitor href="\/\?visiteur=aventure#aventure"/);
+  assert.match(page, /Si tu effaces les données du navigateur/);
   assert.equal(page.match(/<button/g).length, 3);
   assert.equal(page.match(/data-sport=/g).length, 2);
   assert.match(page, /data-scan-bib[^>]+Scanner le QR code de mon dossard/);
@@ -124,10 +126,11 @@ test("every verified sports login arms prefill once for its own account without 
     assert.equal(takePrefill("runner"), true);
     assert.equal(takePrefill("runner"), false);
   }
-  const next = "#competition/" + "a".repeat(32);
-  await login("custom:strava", { next });
-  assert.equal(location.hash, next);
-  assert.equal(takePrefill("runner"), true);
+  for (const next of ["#competition/" + "a".repeat(32), "#aventure", "#vallee"]) {
+    await login("custom:strava", { next });
+    assert.equal(location.hash, next);
+    assert.equal(takePrefill("runner"), true);
+  }
   for (const options of [{ link: true }, { failed: true }, { callbackId: "another" }]) {
     await login("custom:coros", options);
     assert.equal(location.hash, "#accueil");

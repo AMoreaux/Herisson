@@ -1,0 +1,503 @@
+//! Actions are serialized by the game loop. Never acknowledge a purchase
+//! until the inventory and the wallet share one successful browser write.
+use super::*;
+
+const CLOSED: &str = "Aucune aventure en cours.";
+const NOT_HERE: &str = "Rejoins un refuge gardé pour cette action.";
+const UNKNOWN: &str = "Repère non identifié.";
+const BUSY: &str = "Termine d’abord l’action en cours.";
+
+impl Adventure {
+    fn shelter(&self, p: [f64; 2]) -> Option<&Site> {
+        let id = self.book.shelter.as_deref()?;
+        self.atlas
+            .get(id)
+            .filter(|s| s.hut.is_some() && distance(s.xy, p) <= Params::v1().refuges.hysteresis_m)
+    }
+    fn site_view(&self, site: &Site, p: [f64; 2]) -> Value {
+        let goal = site.target(p);
+        let direction = (goal[0] - p[0])
+            .atan2(goal[1] - p[1])
+            .to_degrees()
+            .rem_euclid(360.);
+        let at = js_sys::Date::now() / 1000.;
+        let times = site.hut.as_ref().map(|h| h.etat(at));
+        json!({"id":site.id,"name":site.name,"kind":site.family,"xy":goal,
+        "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,"distance":distance(goal,p),"bearing":direction,
+        "access":self.journey.summit_access(&self.physio.run,&site.id),
+        "guarded":site.guarded(),"visited":self.journey.visited(&site.id),
+        "prize":if self.journey.visited(&site.id){0}else{site.prize()},
+        "meal":matches!(times,Some(Etat::Ouvert{..})),
+        "hours":times.zip(site.hut.as_ref()).map(|(e,h)|e.pill(h.kind))})
+    }
+    pub(in crate::app) fn status(&self, p: [f64; 2]) -> Value {
+        let here = self.shelter(p);
+        let goal = if self.journey.destination().is_none() {
+            self.atlas.get(FIRST_HUT)
+        } else {
+            None
+        };
+        json!({"drops":self.journey.drops,"rest":self.journey.rest_info(),
+            "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),
+            "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
+            "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
+            "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
+            "rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
+    }
+    fn visible(&self, id: &str) -> bool {
+        self.atlas.known(&self.book, id) || self.journey.visited(id)
+    }
+    fn table(&self, p: [f64; 2]) -> Vec<Value> {
+        ["lac", "refuge", "sommet", "col"]
+            .into_iter()
+            .filter_map(|kind| {
+                let nearest = self
+                    .atlas
+                    .sites
+                    .iter()
+                    .filter(|s| {
+                        s.family == kind
+                            && !self.journey.visited(&s.id)
+                            && (kind != "sommet" || s.altitude.is_some_and(|h| h >= 3000.))
+                            && distance(p, s.xy) > 40.
+                    })
+                    .min_by(|a, b| distance(a.xy, p).total_cmp(&distance(b.xy, p)))?;
+                Some(self.site_view(nearest, p))
+            })
+            .collect()
+    }
+    fn info(&self, p: [f64; 2], view: &str, id: &str) -> Reply {
+        let run = &self.physio.run;
+        let here = self.shelter(p);
+        let guarded = here.filter(|h| h.guarded());
+        let local = here.map(|h| self.site_view(h, p));
+        let hot = local.as_ref().is_some_and(|h| h["meal"] == true);
+        let mut state = json!({"avatar":self.avatar,"here":local,"journey":self.journey.ui(run),
+            "status":self.status(p),"pack":self.pack.view(run,guarded.map(|s|s.id.as_str()),hot),
+            "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
+            "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.fatigue});
+        if self.party.free_rescue() {
+            state["journey"]["rescueCost"] = json!(0);
+        }
+        if view == "records" {
+            state["records"] = self.records_view();
+        }
+        if matches!(view, "board" | "advice" | "passages") {
+            let mut passages = self.journey.passages(run);
+            if let Some(routes) = passages.as_array_mut() {
+                routes.retain(|route| route["target"].as_str().is_some_and(|id| self.visible(id)));
+            }
+            state["passages"] = passages;
+        }
+        if view == "passport" || view == "map" {
+            state["places"] = Value::Array(
+                self.atlas
+                    .sites
+                    .iter()
+                    .map(|s| {
+                        if self.visible(&s.id) {
+                            self.site_view(s, p)
+                        } else {
+                            let mut hidden=json!({"kind":s.family,"prize":s.prize()});
+                            if s.family=="sommet" {
+                                let access=self.journey.summit_access(run,&s.id);
+                                // No id, location, named passage or route geometry on a silhouette.
+                                hidden["access"]=json!({"level":access["level"],"minimum":access["minimum"],
+                                    "surface":access["surface"],"closed":access["closed"],
+                                    "light":access["light"],"crampons":access["crampons"],"axe":access["axe"]});
+                            }
+                            hidden
+                        }
+                    })
+                    .collect(),
+            );
+        }
+        if view == "map" || view == "report" || view == "passport" {
+            state["grid"] = json!({"width":self.atlas.cells_wide,"height":self.atlas.cells_high,"step":CELL_M,
+                "origin":self.atlas.origin(),"sectors":self.book.sectors});
+            state["tracks"] = json!(self.book.history);
+            state["track"] = json!(self.book.current);
+            state["history"] = self.journey.history();
+        }
+        if view == "shop" && !id.is_empty() && self.journey.visited(id) {
+            let remote = self.atlas.get(id).filter(|s| s.guarded()).ok_or(UNKNOWN)?;
+            state["store"] = self.site_view(remote, p);
+            state["pack"] = self.pack.view(run, Some(id), false);
+        }
+        if matches!(view, "board" | "advice") && guarded.is_some() {
+            state["offers"] = Value::Array(self.table(p));
+        }
+        Ok(state)
+    }
+}
+
+impl App {
+    fn adventure_departures(&mut self) -> Reply {
+        let Some(hut) = self
+            .refuge_state
+            .refuges
+            .iter()
+            .find(|r| Some(r.id.as_str()) == FIRST_HUT.strip_prefix("refuge:"))
+        else {
+            return Ok(Value::Null);
+        };
+        let (x, y) = self.layout.projection.to_local(hut.lon, hut.lat);
+        let now = js_sys::Date::now() / 1000.;
+        let mut paths = json!({});
+        for (name, near) in [("near", true), ("parking", false)] {
+            let (mut run, runner) = self.adventure_start(now, self.adventure_weather(), near);
+            let start = [runner.x, runner.y];
+            let Some(line) = self.discovery_line(start, [x, y]) else {
+                continue;
+            };
+            let mut j = Journey::default();
+            j.prepare(&mut run, 0, 1);
+            let gate = j.route_info(&run, &line);
+            let outside = distance(start, [x, y]) > Params::v1().refuges.hysteresis_m;
+            paths[name] = json!({"open":outside && gate["firstBlock"].is_null() && gate["reason"].is_null(),
+                "distance":line.windows(2).map(|p|distance(p[0],p[1])).sum::<f64>(),
+                "night":j.ambient()<0.55,"reason":gate["firstBlock"]["reason"],"known":run.wx_now().is_some()});
+        }
+        Ok(paths)
+    }
+
+    fn adventure_new_save(&self, avatar: &Value) -> Reply {
+        let now = js_sys::Date::now() / 1000.;
+        let avatar = Avatar::parse(avatar)?;
+        let (run, runner) = self.adventure_start(now, self.adventure_weather(), avatar.approach);
+        let s = LocalSave {
+            format: 2,
+            rules: 1,
+            trip_id: crate::tracks::new_uuid(),
+            saved_s: now,
+            journey: Some(Journey::default()),
+            pack: Pack::default(),
+            book: Book::default(),
+            avatar,
+            simulation: aventure::save(&run, &Accumulator::default()),
+            runner,
+            stats: FreeStats::default(),
+            pending_m: 0.,
+            boost: false,
+            gps: None,
+            snap: true,
+        };
+        Ok(json!({"payload":serde_json::to_string(&s).map_err(|_|INVALID)?}))
+    }
+
+    fn adventure_validate(&self, payload: &str) -> Reply {
+        let s = serde_json::from_str::<LocalSave>(payload).map_err(|_| INVALID)?;
+        self.check_adventure(&s)?;
+        Avatar::parse(&json!(s.avatar))?;
+        let mut run = aventure::restore(
+            s.simulation,
+            js_sys::Date::now() / 1000.,
+            self.adventure_weather(),
+        )
+        .ok_or(INVALID)?;
+        if s.journey.as_ref().is_some_and(|j| !j.valid(&run)) {
+            return Err(INVALID);
+        }
+        s.pack.attach(&mut run)?;
+        Ok(json!({"valid":true}))
+    }
+
+    /// Apply identical guards to map clicks, touches and notebook routes.
+    /// Keep the old GPS and snap state until the new route has been saved.
+    pub(in crate::app) fn start_walk(
+        &mut self,
+        line: Vec<[f64; 2]>,
+        name: String,
+    ) -> Result<(), &'static str> {
+        if let Some(a) = &self.trail.adventure {
+            if a.journey.resting() || a.journey.waiting() {
+                return Err(BUSY);
+            }
+            self.persist_adventure(Some((&line, &name)))?;
+        }
+        self.trail.snapper.release();
+        self.nav_start(line, name);
+        Ok(())
+    }
+
+    pub(in crate::app) fn adventure_command(&mut self, v: &Value) -> Reply {
+        if v["op"] == "departures" {
+            return self.adventure_departures();
+        }
+        if v["op"] == "presence" {
+            return self.adventure_presence(v);
+        }
+        match v["action"].as_str() {
+            Some("new-adventure") => return self.adventure_new_save(&v["avatar"]),
+            Some("validate-adventure") => {
+                return self.adventure_validate(v["payload"].as_str().ok_or(INVALID)?)
+            }
+            Some("save-adventure") => {
+                self.write_adventure()?;
+                return Ok(json!({"ok":true}));
+            }
+            _ => {}
+        }
+        self.adventure_catalogue();
+        let id = v["id"].as_str().unwrap_or("");
+        let op = v["op"].as_str().unwrap_or("");
+        let p = [self.trail.free.x, self.trail.free.y];
+        let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "verification" {
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            let line = pyren3d_terrain::aventure_atlas::records::start_line(p).map(|(id, _)| id);
+            let mut out =
+                json!({"avatar":a.avatar.id,"position":p,"line":line,"active":a.orders.is_some()});
+            if v["avatar"] == a.avatar.id {
+                match v["command"].as_str() {
+                    Some("begin") => a.orders = Some(Vec::new()),
+                    Some("end") => a.orders = None,
+                    Some("pull") => {
+                        if let Some(orders) = a.orders.as_mut() {
+                            out["inputs"] = Value::Array(std::mem::take(orders));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            return Ok(out);
+        }
+        let source = self.adventure_water(p);
+        let here = a.shelter(p).filter(|s| s.guarded());
+        let guarded = here.map(|s| s.id.clone());
+        let hot = here
+            .and_then(|s| s.hut.as_ref())
+            .is_some_and(|h| matches!(h.etat(js_sys::Date::now() / 1000.), Etat::Ouvert { .. }));
+        let board = || here.is_some() && a.table(p).iter().any(|s| s["id"] == id);
+        match op {
+            "sight" => {
+                let previous = self.nav_camera();
+                let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+                if let Some(view) = a.sight.take() {
+                    self.nav_select(view);
+                } else {
+                    if a.pack.zoom() == 0 {
+                        return Err("Porte les jumelles pour observer.");
+                    }
+                    a.sight = Some(previous);
+                    self.nav_select("eyes");
+                }
+                return Ok(json!({"ok":true}));
+            }
+            "party-now" => {
+                let mut layout = self.layout.clone();
+                layout.max_level = self.relief.base_max();
+                let summit = a
+                    .atlas
+                    .sites
+                    .iter()
+                    .filter(|s| {
+                        s.family == "sommet"
+                            && s.reached(p, |[x, y]| {
+                                pyren3d_terrain::ground_height(&layout, &self.heights, x, y)
+                                    .map(f64::from)
+                            })
+                    })
+                    .min_by(|s, t| distance(s.xy, p).total_cmp(&distance(t.xy, p)));
+                return Ok(
+                    json!({"x":p[0],"y":p[1],"id":a.avatar.id,"summit":summit.map(|s|&s.id),"seq":a.pack.transfer_seq(),"retreat":a.journey.retreat(),"stuck":a.physio.run.gear_block.is_some(),
+                "gate":a.journey.route_info(&a.physio.run,&[p]),
+                "harness":a.pack.visible().contains(&("baudrier","worn")),
+                "rope":a.pack.count("corde-30"),"speed":self.trail.free.speed}),
+                );
+            }
+            "party" => {
+                let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+                let replay = a.party.update(&v["state"]);
+                let changed = a.party.size() >= 2 && a.journey.social("rope");
+                if replay {
+                    self.adventure_visits(true);
+                }
+                if changed {
+                    self.adventure_checkpoint();
+                }
+                return Ok(json!({"ok":true}));
+            }
+            "info" => {
+                let mut info = a.info(p, v["view"].as_str().unwrap_or(""), id)?;
+                info["weather"] = json!(self
+                    .weather
+                    .resolved
+                    .map(|r| pyren3d_terrain::weather::ui::source_line(r.source)));
+                info["sun"] = json!(self.gpu.lighting.elevation_deg);
+                if matches!(v["view"].as_str(), Some("advice" | "board")) {
+                    let (sunset, now) = self.sortie_sun();
+                    info["daylightS"] =
+                        json!(sunset.map(|end| if self.gpu.lighting.elevation_deg > 0. {
+                            (end - now).max(0.)
+                        } else {
+                            0.
+                        }));
+                }
+                info["water"] = json!(source);
+                if v["view"] == "map" {
+                    info["sources"] = self.adventure_points(a);
+                }
+                return Ok(info);
+            }
+            "preview" | "gps" => {
+                let target = a
+                    .atlas
+                    .get(id)
+                    .filter(|_| a.visible(id) || board())
+                    .ok_or(UNKNOWN)?;
+                let dest = target.target(p);
+                let name = target.name.clone();
+                let (line, _) = self.discovery_path(dest)?;
+                let length = line.windows(2).map(|w| distance(w[0], w[1])).sum::<f64>();
+                let (up, secs) = self
+                    .nav_profile(&line)
+                    .last()
+                    .map_or((0., 0.), |v| (v[1], v[2] / aventure::SPEED));
+                let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+                let access = a.journey.route_info(&a.physio.run, &line);
+                if op == "gps" {
+                    self.start_walk(line, name.clone())?;
+                }
+                return Ok(
+                    json!({"name":name,"metres":length,"seconds":secs,"up":up,"access":access}),
+                );
+            }
+            _ => {}
+        }
+        let hide_ghost = op == "ghost" && id.is_empty();
+        if a.journey.resting() && !hide_ghost {
+            return Err(BUSY);
+        }
+        if op == "rescue" {
+            if v["fee"].as_u64()
+                != Some(if a.party.free_rescue() {
+                    0
+                } else {
+                    a.journey.rescue_cost()
+                })
+                || v["destination"].as_str() != a.journey.destination()
+            {
+                return Err("Le coût ou la destination a changé. Vérifie le nouvel appel.");
+            }
+            self.adventure_rescue(false)?;
+            return Ok(json!({"ok":true}));
+        }
+        if a.journey.waiting() && op != "decide" && !hide_ghost {
+            return Err("Choisis comment réagir à l’imprévu.");
+        }
+        if a.pack.busy_s() > 0 && op != "decide" && !hide_ghost {
+            return Err(BUSY);
+        }
+        let sight = if op == "observe" {
+            Some(self.adventure_sight()?)
+        } else {
+            None
+        };
+        if op == "identify" && !board() {
+            return Err(UNKNOWN);
+        }
+        if op == "pin" && !matches!(id, "" | "isard" | "dplus1500") && !a.visible(id) && !board() {
+            return Err(UNKNOWN);
+        }
+        let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+        // Mutate a draft so a failed equipment or quota check cannot remove
+        // water, a worn item or any part of the payment.
+        let mut journey = a.journey.clone();
+        let mut pack = a.pack.clone();
+        let mut run = a.physio.run.clone();
+        let mut avatar = a.avatar.clone();
+        let mut book = a.book.clone();
+        match op {
+            "observe" => {
+                book.known.insert(
+                    sight
+                        .as_ref()
+                        .and_then(|v| v["id"].as_str())
+                        .ok_or(UNKNOWN)?
+                        .to_owned(),
+                );
+            }
+            "fill" if source.is_some() => pack.fill_at_source(&mut run)?,
+            "ghost" => book.records.select(v)?,
+            "decide" => {
+                journey.decide(&mut run, &mut pack, v["choice"].as_str().ok_or(INVALID)?)?
+            }
+            "sleep" | "nap" => journey.begin_rest(op, guarded.is_some())?,
+            "pin" => {
+                if !journey.pin(id) {
+                    return Err("Cet objectif a déjà été validé.");
+                }
+                if a.atlas.get(id).is_some() {
+                    book.known.insert(id.to_owned());
+                }
+            }
+            "identify" => {
+                book.known.insert(id.to_owned());
+            }
+            "avatar" => {
+                if guarded.is_none() {
+                    return Err(NOT_HERE);
+                }
+                avatar = Avatar::parse(&v["avatar"])?;
+                avatar.id = a.avatar.id.clone();
+                avatar.approach = a.avatar.approach;
+                if avatar.cap && journey.ui(&run)["cap"] != true {
+                    return Err("Accessoire encore verrouillé.");
+                }
+            }
+            _ => pack.apply(&mut run, &mut journey.drops, guarded.as_deref(), hot, v)?,
+        }
+        let resting = journey.resting() && !hide_ghost;
+        std::mem::swap(&mut a.journey, &mut journey);
+        std::mem::swap(&mut a.pack, &mut pack);
+        std::mem::swap(&mut a.physio.run, &mut run);
+        std::mem::swap(&mut a.avatar, &mut avatar);
+        std::mem::swap(&mut a.book, &mut book);
+        let target = self.trail.free.target;
+        if resting {
+            self.trail.free.target = None;
+        }
+        if let Err(message) = self.write_adventure() {
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            a.journey = journey;
+            a.pack = pack;
+            a.physio.run = run;
+            a.avatar = avatar;
+            a.book = book;
+            self.trail.free.target = target;
+            a.paused = true;
+            return Err(message);
+        }
+        if let Some(a) = self.trail.adventure.as_mut() {
+            a.revision = a.revision.wrapping_add(1);
+            if matches!(
+                op,
+                "decide"
+                    | "pin"
+                    | "sleep"
+                    | "nap"
+                    | "buy"
+                    | "move"
+                    | "save"
+                    | "load"
+                    | "light"
+                    | "battery"
+                    | "eat"
+                    | "drink"
+                    | "fill"
+            ) {
+                if let Some(orders) = a.orders.as_mut() {
+                    orders.push(json!({"action":v}));
+                }
+            }
+            if resting {
+                a.paused = false;
+            }
+        }
+        self.label_view = None;
+        self.refresh_adventure_eta();
+        notify("adventure-checkpoint");
+        Ok(sight.unwrap_or_else(|| json!({"ok":true})))
+    }
+}

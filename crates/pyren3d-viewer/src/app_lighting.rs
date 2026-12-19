@@ -46,6 +46,12 @@ impl App {
             .race
             .as_ref()
             .map(|race| (race.at / 60000.).floor() * 60000.)
+            .or_else(|| {
+                self.trail
+                    .adventure
+                    .as_ref()
+                    .map(|_| minute as f64 * 60_000.)
+            })
             .or(self.trail.sun)
             .or_else(|| {
                 self.seat
@@ -62,7 +68,7 @@ impl App {
                 state.trail_sun = trail_sun;
                 changed = true;
             }
-            if let Some(mode) = ui::take_request() {
+            if let Some(mode) = ui::take_request().filter(|_| self.trail.adventure.is_none()) {
                 state.mode = mode;
                 changed = true;
             }
@@ -77,7 +83,12 @@ impl App {
                 state.governor.reset();
                 false
             };
-            (changed, state.mode, slow)
+            let mode = if self.trail.adventure.is_some() {
+                SunMode::RealTime
+            } else {
+                state.mode
+            };
+            (changed, mode, slow)
         });
         if slow {
             let lower = self.gpu.shadow.quality.lower();
@@ -87,11 +98,23 @@ impl App {
             self.gpu.set_shadow_quality(lower);
         }
         if changed {
-            let base = match trail_sun {
+            let mut base = match trail_sun {
                 Some(at) => lighting(SunMode::RealTime, at, lat, lon),
                 None => lighting(mode, now, lat, lon),
             };
             // US-30: the weather dims and greys it; the hour stays master.
+            if let Some(a) = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|_| base.elevation_deg < 0.)
+            {
+                let fill =
+                    (a.journey.ambient() as f32 * 0.11 + 0.07) * (-base.elevation_deg / 6.).min(1.);
+                for (channel, tint) in base.ambient.iter_mut().zip([0.72, 0.84, 1.0]) {
+                    *channel += fill * tint;
+                }
+            }
             self.weather.base_light = Some(base);
             self.gpu.lighting =
                 pyren3d_terrain::weather::apply_to_lighting(&base, &self.weather.render);
@@ -115,6 +138,9 @@ impl App {
     /// hour slider or a preset.
     pub(super) fn scene_unix_ms(&self) -> f64 {
         let now = js_sys::Date::now();
+        if self.trail.adventure.is_some() {
+            return now;
+        }
         match STATE.with(|s| s.borrow().mode) {
             mode @ (SunMode::Hour(_) | SunMode::Preset(_)) => {
                 let h = mode.slider_hour(now);

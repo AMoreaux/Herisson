@@ -79,7 +79,13 @@ impl App {
             .is_some_and(|(u, v)| (x - u).abs() < 0.26 * scale && (y - v).abs() < 0.87 * scale)
     }
 
-    pub(super) fn nav_start(&mut self, line: Vec<[f64; 2]>, name: String) {
+    pub(super) fn refresh_adventure_eta(&mut self) {
+        if self.trail.free.target.is_some() {
+            self.nav.profile = self.nav_profile(&self.nav.route);
+        }
+    }
+
+    pub(super) fn nav_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
         let mut profile = vec![[0.; 3]];
         let (mut length, mut climb, mut seconds) = (0., 0., 0.);
         for pair in line.windows(2).rev() {
@@ -99,13 +105,44 @@ impl App {
                     .areas
                     .as_ref()
                     .is_some_and(|p| p.in_glacier(a, b));
-                seconds += ds / runner_speed(delta / ds.max(1e-6), false, ice, false);
+                let slope = delta / ds.max(1e-6);
+                let speed = if let Some(adventure) = &self.trail.adventure {
+                    // Estimate at the selected effort without advancing the athlete.
+                    // A preview never authorizes a crossing.
+                    use pyren3d_terrain::physio::model::{m_tech, Conditions, Surface};
+                    use pyren3d_terrain::physio::params::Params;
+                    let rt = &adventure.physio.run.rt;
+                    let surface = if ice {
+                        Surface::Glacier
+                    } else {
+                        Surface::Normal
+                    };
+                    let at = Conditions {
+                        slope,
+                        altitude_m: height,
+                        moving: true,
+                        m_tech: m_tech(
+                            Params::v1(),
+                            Some(pyren3d_terrain::Difficulty::Unrated),
+                            surface,
+                        ),
+                    };
+                    rt.movement_probe(rt.effort(false).0, at).speed_mps
+                } else {
+                    runner_speed(slope, false, ice, false)
+                };
+                seconds += ds / speed.max(0.01);
                 climb += delta.max(0.);
                 last = height;
             }
             length += len;
             profile.push([length, climb, seconds]);
         }
+        profile
+    }
+
+    pub(super) fn nav_start(&mut self, line: Vec<[f64; 2]>, name: String) {
+        let profile = self.nav_profile(&line);
         if self.mobile.is_some() {
             self.touch_map(&serde_json::json!({"reset":true}));
         }

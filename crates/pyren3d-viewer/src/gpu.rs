@@ -970,6 +970,17 @@ impl Gpu {
         self.runner.dress(&self.device, mesh);
     }
 
+    pub fn dress_other_runner(
+        &mut self,
+        slot: usize,
+        wardrobe: &mut crate::outfit::Wardrobe,
+        look: Option<crate::outfit::Outfit>,
+        joints: &mut [[f32; 16]; crate::runner_gpu::MAX_JOINTS],
+    ) {
+        self.runner
+            .dress_other(&self.device, slot, wardrobe, look, joints);
+    }
+
     /// This frame's runner pose, tint and shadow plane.
     pub fn write_runner(&self, uniform: &RunnerUniform) {
         self.runner.write(&self.queue, uniform);

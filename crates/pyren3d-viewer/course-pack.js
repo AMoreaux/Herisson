@@ -1,5 +1,5 @@
 import { icon, esc, fmt, fold, count, button, option, choice, toggle } from "./course-ui.js";
-import { product } from "./race-catalog.js";
+import { product, productDetails, currentProduct, kitPreset } from "./race-catalog.js";
 import { inventoryGroups, foodArt } from "./race-pack.js";
 
 export const equipment = { chaussures: "Chaussures", sac: "Sac de trail", batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
@@ -62,17 +62,17 @@ export function packRows({ bag, gear }, t) {
 // Presets only add absent items to the draft. Never replace custom gear or portions.
 export function completePack(inventory, mountain) {
   const { bag, catalog } = inventory;
-  const items = [
-    ["contenants", "water", "salomon-soft-flask-500-42", { quantite: 2, plein_au_depart: true }, 10],
-    ["articles", "food", "maurten-gel-100", { quantite: mountain ? 6 : 3 }, 30],
-    ["vetements", "layer", mountain ? "arcteryx-beta-sl-jacket-homme" : "patagonia-houdini-homme", { portee_au_depart: false }, 12],
-  ];
   const additions = [];
-  for (const [field, type, id, settings, limit] of items) {
+  for (const {id, qty} of kitPreset(mountain)) {
+    const entry = catalog.find(e => e.id === id);
+    const type = ["water", "food", "layer"].find(k => entry?.[k]);
+    if (!type) return null;
+    const {field, limit} = groups[type];
+    const settings = type === "water" ? {quantite:qty, plein_au_depart:true}
+      : type === "food" ? {quantite:qty} : {portee_au_depart:false};
     if (bag[field].some((item) => item.reference?.id === id)) continue;
-    const product = catalog.find((e) => e.id === id)?.[type];
-    if (!product || bag[field].length >= limit) return null;
-    additions.push([field, { ...product, ...settings }]);
+    if (bag[field].length >= limit) return null;
+    additions.push([field, { ...entry[type], ...settings }]);
   }
   for (const [field, item] of additions) bag[field].push(item);
   return additions.map(([, item]) => item.nom);
@@ -171,21 +171,19 @@ export function changeQuantity(draft, group, index, value) {
   return true;
 }
 
-function describe(group, v, type, meta) {
+function describe(group, v, type, meta = currentProduct(v)) {
   const grams = fmt(mass(v), 1) + " g";
+  if (meta && !v.modifie && (!v.reference?.revision || currentProduct(v) === meta)) {
+    const unit = group === "water" ? " à vide" : group === "food" ? " par portion" : "";
+    return [equipment[type], grams + unit, productDetails(meta),
+      v.clo != null && fmt(v.clo, 2) + " clo"].filter(Boolean).join(" · ");
+  }
   if (group === "water") return [fmt(v.contenance_l * 1000) + " ml",
     v.masse_vide_g != null && grams + " à vide", v.filtre && "Filtrante"].filter(Boolean).join(" · ");
-  if (group === "food") {
-    const f = meta?.alimentation;
-    return [fmt(v.glucides_g_par_portion, 1) + " g de glucides", grams + " par portion",
-      f?.dilution_ml && fmt(f.dilution_ml) + " ml à mélanger", f?.cafeine_mg > 0 && fmt(f.cafeine_mg) + " mg de caféine"].filter(Boolean).join(" · ");
-  }
+  if (group === "food") return fmt(v.glucides_g_par_portion, 1) + " g de glucides · " + grams + " par portion";
   if (group === "layer") return [grams, v.impermeable ? "Imperméable" : v.coupe_vent ? "Coupe-vent" : layers[v.type],
     v.clo != null && fmt(v.clo, 2) + " clo"].filter(Boolean).join(" · ");
-  const a = meta?.alpinisme;
-  return [equipment[type], grams, a?.volume_l && a.volume_l + " L",
-    a?.relief_mm && "Crampons " + fmt(a.relief_mm,1) + " mm",
-    a?.materiau,
+  return [equipment[type], grams,
     ["crampons","piolet"].includes(type) && v.usages && !Object.values(v.usages).some(Boolean) && "Aucun usage déclaré",
     ...Object.keys(usages).filter(k => v.usages?.[k]).map(k => usages[k])].filter(Boolean).join(" · ");
 }

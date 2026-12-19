@@ -74,6 +74,8 @@ async function setup(t) {
 test("changes to embedded simulation data require a compatibility review", () => {
   // The profile sent by Node does not include e.g. the ground type sampled
   // inside Rust. Check those inputs in CI without shipping a second copy.
+  // Moving lights into x_jeu changes the file, never the existing room pin.
+  assert.equal(simulationFor("aneto").catalogue, "c03bd556c588e0c6fd26f327d649a49c17ffca117c6cae70ba196423bbd53a76");
   const hash = createHash("sha256").update(readFileSync(new URL("./race-ground.bin", import.meta.url)));
   for (const path of [
     "pyren3d-terrain/src/physio/modele-physio.v1.json",
@@ -85,7 +87,7 @@ test("changes to embedded simulation data require a compatibility review", () =>
     hash.update(JSON.stringify(JSON.parse(data)));
   }
   assert.deepEqual({ engine: simulationFor("aneto").engine, inputs: hash.digest("hex") }, {
-    engine: 180, inputs: "3e93b8f2989a926a8d2472f01ba10ac1b1e1c1e5ef7de308548469675b3fb921",
+    engine: 180, inputs: "b782fc87838dca7c79b378caa5f4acb6e5ff259205bd6ce212d94a5703fc7684",
   }, "Check replay compatibility before accepting new embedded data");
 });
 

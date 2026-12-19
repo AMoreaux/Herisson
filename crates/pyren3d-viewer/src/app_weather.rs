@@ -181,7 +181,11 @@ impl App {
         };
         for action in page::take_actions() {
             match action {
-                MeteoAction::Choose(c) => self.weather.meteo.choice = c,
+                MeteoAction::Choose(c) => {
+                    if self.trail.adventure.is_none() {
+                        self.weather.meteo.choice = c;
+                    }
+                }
                 MeteoAction::Offline(off) => self.weather.forced_offline = off,
                 MeteoAction::ClearCache => {
                     self.weather.meteo.cache = Default::default();

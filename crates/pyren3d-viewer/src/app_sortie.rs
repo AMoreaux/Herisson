@@ -248,6 +248,9 @@ impl App {
 
     /// The current simulation rate, including local exploration.
     pub(super) fn trail_time_multiplier(&self) -> f64 {
+        if self.trail.adventure.is_some() {
+            return pyren3d_terrain::aventure::SPEED;
+        }
         if self.discovery_active() {
             return multiplier(self.nav.speed_index);
         }

@@ -48,6 +48,19 @@ function previousPlayer() {
 
 export const accountId = () => uid;
 
+// An offline re-open can only select the local namespace last verified
+// here, while that same sports session is still present. Never set uid,
+// load the client, or grant access to another feature on this basis.
+const lastAccount = "pyren3d.aventure.last-account";
+const sessionKey = "sb-" + new URL(SUPABASE_URL).hostname.split(".")[0] + "-auth-token";
+export function offlineOwner(storage = localStorage) {
+  try {
+    const session = JSON.parse(storage.getItem(sessionKey));
+    const user = session?.user;
+    if (session?.access_token && member(user) && storage.getItem(lastAccount) === user.id) return user.id;
+  } catch {}
+}
+
 export function accountReturn(search, hash) {
   const query = new URLSearchParams(search);
   const fragment = new URLSearchParams(hash.replace(/^#/, ""));
@@ -84,6 +97,11 @@ function lock(clearAlerts = true) {
   locked = true;
   const previous = uid;
   uid = undefined;
+  document.body.hidden = true;
+  window.dispatchEvent(new Event("adventure-locked"));
+  try {
+    if (localStorage.getItem(lastAccount) === previous) localStorage.removeItem(lastAccount);
+  } catch {}
   if (clearAlerts && navigator.serviceWorker) {
     try {
       for (const key of Object.keys(localStorage)) {
@@ -99,7 +117,6 @@ function lock(clearAlerts = true) {
       })
       .catch(() => {});
   }
-  document.body.hidden = true;
   location.reload();
 }
 
@@ -114,7 +131,7 @@ export async function accountToken() {
 
 function destination(hash) {
   // Only a game route may be restored, never a URL or an OAuth fragment.
-  return /^#(competitions|competition(\/[a-f0-9]{32}|\/nouveau\/[a-z0-9-]+)?|athlete|courses?|amis|explorer|vallee|preparer\/[a-z0-9-]+|course\/[a-z0-9-]+(\/[a-z-]+)?)$/.test(hash)
+  return /^#(competitions|competition(\/[a-f0-9]{32}|\/nouveau\/[a-z0-9-]+)?|athlete|courses?|amis|explorer|vallee|aventure|preparer\/[a-z0-9-]+|course\/[a-z0-9-]+(\/[a-z-]+)?)$/.test(hash)
     ? hash : "#accueil";
 }
 
@@ -223,6 +240,8 @@ export function accessMarkup() {
       </div>
       <div class="entry-choice" hidden></div>
       <p role="status">Vérification de ta session…</p>
+      <a data-adventure-visitor href="/?visiteur=aventure#aventure">Jouer à Aventure en visiteur</a>
+      <small>En solo sur cet appareil. Si tu effaces les données du navigateur, tu perdras ta partie.</small>
     </div>
   </main>`;
 }
@@ -374,6 +393,7 @@ export async function requireAccount() {
       await openBibAccount(auth, user);
       if (locked || uid !== user.id) return false;
       document.body.dataset.account = uid;
+      try { localStorage.setItem(lastAccount, uid); } catch {}
       window.addEventListener("pageshow", (event) => {
         if (event.persisted) lock(false);
       });

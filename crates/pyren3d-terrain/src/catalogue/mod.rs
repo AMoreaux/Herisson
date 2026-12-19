@@ -23,6 +23,7 @@
 //! Nothing here is broadcast (US-24).
 
 pub mod copie;
+pub(crate) mod game;
 pub mod sac;
 pub mod search;
 pub mod ui;
@@ -350,6 +351,7 @@ pub struct Catalogue {
     pub revision: String,
     pub avertissement: String,
     pub articles: Vec<Entree>,
+    pub(crate) game: Vec<game::Extra>,
     /// Entries this build could not read (left out).
     pub ignored: usize,
 }
@@ -390,6 +392,10 @@ impl Catalogue {
             revision,
             avertissement,
             articles,
+            game: o
+                .get("x_jeu")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default(),
             ignored,
         })
     }

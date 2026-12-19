@@ -116,6 +116,14 @@ impl Sleep {
         duration
     }
 
+    /// Aventure handles the wall-clock countdown and only grants relief
+    /// after a complete nap. Race sleep opportunities stay independent.
+    pub(crate) fn complete_nap(&mut self, now: f64, duration_s: f64) {
+        self.last_wake = Some((now, duration_s));
+        self.slept_s += duration_s;
+        self.naps += 1;
+    }
+
     pub fn wake(&mut self, now: f64) {
         if self.remaining_s > 0. && self.bout_s > 0. {
             self.last_wake = Some((now, self.bout_s));

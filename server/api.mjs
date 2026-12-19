@@ -2,6 +2,7 @@ import { diagnostics } from "./diagnostics.mjs";
 import { authenticate, LoginRequired } from "./session.mjs";
 import { createHash } from "node:crypto";
 import { BibDenied, InvalidStart, RaceError, RaceGone } from "./races.mjs";
+import { adventure } from "./adventure.mjs";
 
 // Pin the verified Supabase account. Display names and race ownership confer no rights.
 const deletionAccount = "1ce8806265dcc2a87fe6492761608aa109fa850a407e2e5d0f405cb171690c21";
@@ -10,6 +11,7 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
   const canDelete = (uid) =>
     typeof uid === "string" && !!uid && createHash("sha256").update(uid).digest("hex") === deletionDigest;
   return async function handle(req, res) {
+    if (req.headers["x-aventure"] === "1") return adventure(req, res);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     const begin = diagnostics && performance.now();

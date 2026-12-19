@@ -637,9 +637,12 @@ impl ThermalWeather {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThermalState {
+    #[serde(alias = "Froid")]
     Froid,
     #[default]
+    #[serde(alias = "Confort")]
     Confort,
+    #[serde(alias = "Chaud")]
     Chaud,
 }
 
@@ -971,6 +974,21 @@ impl Thermal {
         }
     }
 
+    /// Aventure starts in shorts only. Reattaching inventory after a
+    /// checkpoint never restarts exposure timers or dries the base layer.
+    pub(crate) fn load_adventure(&mut self, v: &VParams, couches: &[Couche]) {
+        let mut outfit = Self::new(self.body_area_m2);
+        outfit.load(v, couches);
+        if let Some(base) = &mut outfit.base {
+            base.clo = TypeCouche::Short.default_clo(v).unwrap_or_default();
+            if let Some(previous) = &self.base {
+                base.wetness = previous.wetness;
+            }
+        }
+        self.layers = outfit.layers;
+        self.base = outfit.base;
+    }
+
     /// No layer changed this session.
     pub fn untouched(&self) -> bool {
         self.changes == 0
@@ -981,6 +999,15 @@ impl Thermal {
         if self.untouched() {
             self.load(v, couches);
         }
+    }
+
+    /// Sleeping at a staffed hut dries the current outfit. Leave packed
+    /// garments packed, even if they were worn on the previous departure.
+    pub(crate) fn dry_for_departure(&mut self) {
+        for layer in &mut self.layers {
+            layer.worn_at_start = layer.worn;
+        }
+        self.reset();
     }
 
     /// A new session: layers back to their start, counters at 0.

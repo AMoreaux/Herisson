@@ -154,7 +154,7 @@ pub(super) struct DiscoverState {
     via: Vec<usize>,
     back: bool,
     /// The extract of cols, car parks and lakes (empty when unavailable).
-    places: Option<Vec<Place>>,
+    pub(super) places: Option<Vec<Place>>,
     places_failed: bool,
     net: Option<Network>,
     start: Start,

@@ -521,11 +521,24 @@ impl App {
             return Err("Limite de la carte");
         }
         let start = [self.trail.free.x, self.trail.free.y];
+        Ok((
+            self.discovery_line(start, goal)
+                .unwrap_or_else(|| vec![start, goal]),
+            self.dest_place_name(goal),
+        ))
+    }
+
+    /// Check an initial GPS route without changing the active runner or target.
+    pub(super) fn discovery_line(
+        &mut self,
+        start: [f64; 2],
+        goal: [f64; 2],
+    ) -> Option<Vec<[f64; 2]>> {
         let length = (goal[0] - start[0]).hypot(goal[1] - start[1]);
         // Prefer paths, but a missing or disconnected trail never prevents
         // exploration. Banks, rivers and steep terrain are all traversable.
         self.dest_ensure_graph();
-        let route = self.dest.graph.as_ref().and_then(|graph| {
+        self.dest.graph.as_ref().and_then(|graph| {
             if length <= 40. && graph.nearest(start, length).is_none() {
                 return None;
             }
@@ -535,11 +548,7 @@ impl App {
                 p().destination.rayon_hors_sentier_m,
                 |line, _| line.iter().all(|&[x, y]| self.bounds.contains(x, y)),
             )
-        });
-        Ok((
-            route.unwrap_or_else(|| vec![start, goal]),
-            self.dest_place_name(goal),
-        ))
+        })
     }
 
     /// The name of a terrain point: a toponym within 200 m, else « Point à

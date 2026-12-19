@@ -1,0 +1,578 @@
+//! Personal equipment for Aventure only. The inventory owns articles, their
+//! positions, water and batteries. The simulator owns digestion, hydration,
+//! effort and exposure. A loadout is a request, never a copy of the stock.
+use super::Sortie;
+use crate::physio::{materiel::Gesture, sac::CarbKind};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+mod catalog;
+mod simulation;
+#[cfg(test)]
+mod tests;
+mod view;
+
+use catalog::{product, shelter, Carrier, Product};
+
+type Result<T> = std::result::Result<T, &'static str>;
+const HUT: &str = "Rejoins un refuge gardé pour cette action.";
+const UNKNOWN: &str = "Référence indisponible.";
+const INVALID: &str = "Inventaire incompatible avec cette partie.";
+const BUSY: &str = "Termine l’action en cours.";
+const NOT_CARRIED: &str = "Cet article n’est pas emporté.";
+const MISSING: &str = "Articles manquants pour cette configuration.";
+const FULL: &str = "Sac trop plein. Dépose un article en réserve ou garde-le sur toi.";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Slot {
+    #[default]
+    Reserve,
+    Bag,
+    Hand,
+    Strap,
+    Worn,
+    Pocket,
+}
+
+impl Slot {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Reserve => "reserve",
+            Self::Bag => "bag",
+            Self::Hand => "hand",
+            Self::Strap => "strap",
+            Self::Worn => "worn",
+            Self::Pocket => "pocket",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Holding {
+    total: u32,
+    carried: u32,
+    slot: Slot,
+    water_ml: u32,
+    // Integer seconds at the eco setting. Other modes cost 3 or 12 units.
+    charge: u32,
+}
+
+type Layout = BTreeMap<String, (Slot, u32)>;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Pack {
+    stock: BTreeMap<String, Holding>,
+    configs: BTreeMap<String, Layout>,
+    light: u8,
+    busy: u32,
+    target: Option<Layout>,
+    dissolved_g: u32,
+    // These receipts are written by the party transaction. Keep them when
+    // changing loadouts so a stale device cannot overwrite a completed gift.
+    #[serde(default)]
+    transfer_seq: u64,
+    #[serde(default)]
+    loan: Option<Loan>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Loan {
+    Lent,
+    Borrowed,
+}
+
+#[derive(Default)]
+struct Load {
+    carrier: Carrier,
+    used: u32,
+    pockets: u32,
+    hands: u32,
+    water: u32,
+    grams: u32,
+}
+
+fn selected(cmd: &Value) -> Result<Slot> {
+    serde_json::from_value(cmd["slot"].clone()).map_err(|_| "Choisis un emplacement.")
+}
+
+impl Pack {
+    /// Resolve a visible public article without exposing a private inventory.
+    pub fn public_model(id: &str) -> Option<(&'static str, &'static str, u32)> {
+        product(id).map(|p| (p.id, p.kind, p.capacity))
+    }
+
+    fn carried(&self) -> impl Iterator<Item = (&'static Product, &Holding)> {
+        self.stock.iter().filter_map(|(id, h)| {
+            if h.carried > 0 {
+                Some((product(id)?, h))
+            } else {
+                None
+            }
+        })
+    }
+
+    fn worn(&self, kind: &str) -> Option<&'static Product> {
+        self.carried()
+            .find(|(p, h)| p.kind == kind && h.slot == Slot::Worn)
+            .map(|(p, _)| p)
+    }
+
+    /// The public appearance excludes the reserve, bag contents and battery levels.
+    pub fn visible(&self) -> Vec<(&'static str, &'static str)> {
+        self.carried()
+            .filter(|(_, h)| h.slot != Slot::Bag)
+            .map(|(p, h)| (p.id, h.slot.name()))
+            .collect()
+    }
+
+    /// Real articles visible on the local runner, for rendering without
+    /// building a shop preview or reading the player's private contents.
+    pub fn appearance(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, &'static str, &'static str, u32)> + '_ {
+        self.carried()
+            .filter(|(_, h)| h.slot != Slot::Bag)
+            .map(|(p, h)| (p.id, p.kind, h.slot.name(), p.capacity))
+    }
+
+    pub fn transfer_seq(&self) -> u64 {
+        self.transfer_seq
+    }
+
+    pub fn count(&self, id: &str) -> u32 {
+        self.stock.get(id).map_or(0, |h| h.carried)
+    }
+
+    pub fn zoom(&self) -> u8 {
+        self.worn("binoculars").map_or(0, |p| p.zoom)
+    }
+
+    pub fn lamp_charge(&self) -> Option<u32> {
+        let lamp = self.worn("lamp")?;
+        let charge = self.stock.get(lamp.id)?.charge;
+        Some((100 * charge).div_ceil(lamp.charge()))
+    }
+
+    pub fn light(&self) -> u8 {
+        self.light
+    }
+
+    pub fn busy_s(&self) -> u32 {
+        self.busy
+    }
+
+    pub fn mass_g(&self) -> u32 {
+        self.load().grams
+    }
+
+    fn load(&self) -> Load {
+        let mut load = Load {
+            grams: self.dissolved_g,
+            ..Load::default()
+        };
+        for (p, h) in self.carried() {
+            load.grams += p.g * h.carried + h.water_ml;
+            load.water += h.water_ml;
+            match h.slot {
+                Slot::Worn if p.kind == "bag" => load.carrier = p.carrier(),
+                Slot::Bag => load.used += p.ml * h.carried,
+                Slot::Hand => load.hands += if p.kind == "poles" { 2 } else { h.carried },
+                Slot::Pocket => load.pockets += 1,
+                _ => {}
+            }
+        }
+        load
+    }
+
+    fn check(&self, run: &Sortie) -> Result<()> {
+        if let Some(loan) = self.loan {
+            let rope = self.stock.get("corde-30").ok_or(INVALID)?;
+            if matches!(loan, Loan::Lent) != (rope.carried == 0) {
+                return Err("Termine le portage collectif avant de déplacer la corde.");
+            }
+        }
+        for (id, h) in &self.stock {
+            let p = product(id).ok_or(UNKNOWN)?;
+            if h.total == 0
+                || h.carried > h.total
+                || (!p.consumable() && h.total != 1)
+                || (h.carried == 0) != (h.slot == Slot::Reserve)
+                || h.water_ml > if p.kind == "bottle" { p.capacity } else { 0 }
+                || h.charge > p.charge()
+                || h.carried > 50_000
+                || !p.slots().contains(&h.slot)
+            {
+                return Err(INVALID);
+            }
+        }
+        if self.light > 3
+            || (self.light > 0
+                && !self
+                    .worn("lamp")
+                    .is_some_and(|p| self.stock[p.id].charge > 0))
+            || self.dissolved_g > 1000
+        {
+            return Err(INVALID);
+        }
+        let load = self.load();
+        if load.hands > 2 {
+            return Err("Mains occupées. Range un objet ou accroche les bâtons.");
+        }
+        if load.used > load.carrier.ml {
+            return Err(FULL);
+        }
+        if load.pockets > load.carrier.pockets {
+            return Err("Aucune poche à flasque disponible. Utilise une main ou le sac.");
+        }
+        if f64::from(load.water) + 1e-6 < run.rt.fuel.mix_left_l() * 1000. {
+            return Err("Termine la boisson préparée avant de déposer ce contenant.");
+        }
+        let mut worn = BTreeSet::new();
+        let mut straps = BTreeSet::new();
+        let mut reservoir = false;
+        for (p, h) in self.carried() {
+            if h.slot == Slot::Worn && !worn.insert(p.kind) {
+                return Err("Emplacement occupé. Range l’article déjà porté.");
+            }
+            if h.slot == Slot::Strap
+                && (!load.carrier.straps.contains(&p.kind) || !straps.insert(p.kind))
+            {
+                return Err("Fixation incompatible ou occupée. Range cet outil dans le sac.");
+            }
+            if p.reservoir() {
+                if reservoir || !load.carrier.reservoir {
+                    return Err("Aucun emplacement libre pour une poche à eau.");
+                }
+                reservoir = true;
+            }
+        }
+        Ok(())
+    }
+
+    fn layout(&self) -> Layout {
+        self.carried()
+            .map(|(p, h)| (p.id.into(), (h.slot, h.carried)))
+            .collect()
+    }
+
+    fn set_layout(&mut self, layout: &Layout) -> Result<()> {
+        for (id, &(slot, n)) in layout {
+            if n == 0 || slot == Slot::Reserve || self.stock.get(id).is_none_or(|h| h.total < n) {
+                return Err(MISSING);
+            }
+        }
+        let old_lamp = self.worn("lamp").map(|p| p.id);
+        for (id, h) in &mut self.stock {
+            (h.slot, h.carried) = layout.get(id).copied().unwrap_or_default();
+        }
+        if old_lamp != self.worn("lamp").map(|p| p.id) {
+            self.light = 0;
+        }
+        Ok(())
+    }
+
+    fn relocate(&mut self, p: &Product, slot: Slot, hut: bool) -> Result<()> {
+        if !p.slots().contains(&slot) {
+            return Err("Emplacement incompatible avec cet article.");
+        }
+        let h = self.stock.get_mut(p.id).ok_or("Article non possédé.")?;
+        if slot == Slot::Reserve || slot == h.slot || h.carried == 0 {
+            if !hut {
+                return Err(HUT);
+            }
+            if slot == Slot::Reserve {
+                h.carried = h.carried.checked_sub(1).ok_or(NOT_CARRIED)?;
+            } else if h.carried == h.total {
+                return Err("Cet article est déjà ici.");
+            } else {
+                h.carried += 1;
+            }
+        }
+        if p.kind == "lamp" && h.slot == Slot::Worn && slot != Slot::Worn {
+            self.light = 0;
+        }
+        if h.carried == 0 || slot != Slot::Reserve {
+            h.slot = slot;
+        }
+        // Swap packs at a hut in a single transaction, checking all existing
+        // inside and outside slots against the new pack before committing.
+        if p.kind == "bag" && slot == Slot::Worn && hut {
+            for (id, h) in &mut self.stock {
+                if id != p.id && product(id).is_some_and(|v| v.kind == "bag") {
+                    h.slot = Slot::Reserve;
+                    h.carried = 0;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn acquire(&mut self, p: &Product) -> Result<()> {
+        let h = self.stock.entry(p.id.into()).or_default();
+        if !p.consumable() && h.total > 0 {
+            return Err("Tu possèdes déjà cet article.");
+        }
+        h.total = h.total.checked_add(1).ok_or(INVALID)?;
+        h.charge = p.charge();
+        Ok(())
+    }
+
+    fn delivery(&self, p: &Product, run: &Sortie) -> Slot {
+        let mut test = self.clone();
+        if test.acquire(p).is_err() {
+            return Slot::Reserve;
+        }
+        for &slot in p.slots() {
+            if slot == Slot::Reserve {
+                break;
+            }
+            if self.count(p.id) != 0 && self.stock[p.id].slot != slot {
+                continue;
+            }
+            if p.kind == "bag" && self.worn("bag").is_some() {
+                continue;
+            }
+            let mut candidate = test.clone();
+            if candidate.relocate(p, slot, true).is_ok() && candidate.check(run).is_ok() {
+                return slot;
+            }
+        }
+        Slot::Reserve
+    }
+
+    fn remove_one(&mut self, id: &str) {
+        let h = self.stock.get_mut(id).expect("carried item");
+        h.carried -= 1;
+        h.total -= 1;
+        if h.total == 0 {
+            self.stock.remove(id);
+        } else if h.carried == 0 {
+            h.slot = Slot::Reserve;
+        }
+    }
+
+    fn lamp(&self) -> Result<&'static Product> {
+        self.worn("lamp").ok_or("Équipe une frontale.")
+    }
+
+    fn battery(&mut self, id: &str) -> Result<()> {
+        let lamp = self.lamp()?;
+        let spare = lamp.spare.ok_or(UNKNOWN)?;
+        if !id.is_empty() && id != lamp.id && id != spare {
+            return Err("Rechange incompatible.");
+        }
+        if self.count(spare) == 0 {
+            return Err("Emporte un rechange compatible.");
+        }
+        let h = self.stock.get_mut(lamp.id).ok_or(UNKNOWN)?;
+        if h.charge == lamp.charge() {
+            return Err("La frontale est déjà chargée.");
+        }
+        h.charge = lamp.charge();
+        self.remove_one(spare);
+        Ok(())
+    }
+
+    fn duration(&self, next: &Self, run: &Sortie) -> u32 {
+        let changes = |before: &Self, after: &Self, on: bool| {
+            before
+                .carried()
+                .filter_map(|(p, h)| {
+                    if after
+                        .stock
+                        .get(p.id)
+                        .is_some_and(|other| h.slot == other.slot)
+                    {
+                        return None;
+                    }
+                    use Gesture::*;
+                    let seconds = match (p.kind, h.slot) {
+                        ("crampons", Slot::Worn) => {
+                            if on { Chausser } else { Dechausser }.duration_s()
+                        }
+                        ("poles", Slot::Hand) => {
+                            if on { SortirBatons } else { RangerBatons }.duration_s()
+                        }
+                        ("axe", Slot::Hand) => if on {
+                            SortirPiolet
+                        } else {
+                            RangerPiolet { batons: false }
+                        }
+                        .duration_s(),
+                        ("top" | "middle" | "jacket", Slot::Worn) => {
+                            run.rt.engine.params.vetements.changement_s
+                        }
+                        _ => return None,
+                    };
+                    Some(seconds.ceil() as u32)
+                })
+                .sum::<u32>()
+        };
+        changes(self, next, false) + changes(next, self, true)
+    }
+
+    /// `refuge` must come from the viewer's live proximity check, never the
+    /// command or the remotely consulted shop. The caller persists the new
+    /// balance, pack and simulation checkpoint as one local transaction.
+    pub fn apply(
+        &mut self,
+        run: &mut Sortie,
+        drops: &mut u64,
+        refuge: Option<&str>,
+        hot_meal: bool,
+        cmd: &Value,
+    ) -> Result<()> {
+        if self.busy != 0 || run.rt.sleep.sleeping() || run.rt.paused {
+            return Err(BUSY);
+        }
+        let hut = shelter(refuge);
+        let id = cmd["id"].as_str().unwrap_or_default();
+        let mut next = self.clone();
+        let mut balance = *drops;
+        match cmd["op"].as_str() {
+            Some("buy") => {
+                let hut = hut.ok_or(HUT)?;
+                let p = product(id)
+                    .filter(|p| p.only().is_none_or(|seller| seller == hut))
+                    .ok_or(UNKNOWN)?;
+                balance = balance
+                    .checked_sub(p.price())
+                    .ok_or("Gouttes insuffisantes.")?;
+                if p.kind == "meal" {
+                    if !hot_meal {
+                        return Err("Le service des repas chauds est fermé.");
+                    }
+                    run.rt.fuel.eat_grams(
+                        &run.rt.engine.params.alimentation,
+                        60.,
+                        CarbKind::GlucoseFructose,
+                    );
+                    *drops = balance;
+                    return Ok(());
+                }
+                let dest = if cmd.get("slot").is_some() {
+                    selected(cmd)?
+                } else {
+                    self.delivery(p, run)
+                };
+                next.acquire(p)?;
+                if dest != Slot::Reserve {
+                    if self.count(id) > 0 && self.stock[id].slot != dest {
+                        return Err("Range d’abord les exemplaires déjà emportés.");
+                    }
+                    next.relocate(p, dest, true)?;
+                }
+            }
+            Some("move") => {
+                next.relocate(product(id).ok_or(UNKNOWN)?, selected(cmd)?, hut.is_some())?
+            }
+            Some("save" | "load") => {
+                hut.ok_or(HUT)?;
+                let name = cmd["name"].as_str().unwrap_or("").trim();
+                if name.is_empty()
+                    || name.chars().count() > 40
+                    || name.chars().any(char::is_control)
+                {
+                    return Err("Choisis un nom de 1 à 40 caractères.");
+                }
+                if cmd["op"] == "save" {
+                    self.configs.insert(name.into(), self.layout());
+                    return Ok(());
+                }
+                next.set_layout(self.configs.get(name).ok_or("Configuration introuvable.")?)?;
+            }
+            Some("light") => {
+                let lamp = self.lamp()?;
+                let mode = cmd["mode"]
+                    .as_u64()
+                    .filter(|n| *n <= 3)
+                    .ok_or("Puissance inconnue.")? as u8;
+                if mode != 0 && self.stock[lamp.id].charge == 0 {
+                    return Err("Remplace la batterie.");
+                }
+                self.light = mode;
+                return Ok(());
+            }
+            Some("battery") => next.battery(id)?,
+            Some("eat") => return self.eat(run, id),
+            Some("drink") => {
+                if id.is_empty() {
+                    run.rt.drink()?;
+                } else {
+                    let i = self
+                        .carried()
+                        .filter(|(p, _)| p.kind == "bottle")
+                        .position(|(p, _)| p.id == id)
+                        .ok_or(NOT_CARRIED)?;
+                    let litres = run.rt.engine.params.hydratation.gorgee_ml / 1000.;
+                    let taken = run
+                        .rt
+                        .hydration
+                        .as_mut()
+                        .ok_or(INVALID)?
+                        .drink_from(i, litres)?;
+                    run.rt.fuel.sip_mix(taken);
+                }
+                self.sync_consumables(run);
+                return Ok(());
+            }
+            Some("fill") => {
+                hut.ok_or(HUT)?;
+                return self.fill_at_source(run);
+            }
+            _ => return Err("Action inconnue."),
+        }
+        next.check(run)?;
+        let wait = self.duration(&next, run);
+        if wait > 0 {
+            let target = next.layout();
+            // The purchase is final now, but equipment effects only change
+            // when the complete gesture finishes. Keep the lamp's live charge.
+            next.set_layout(&self.layout())?;
+            next.light = self.light;
+            next.busy = wait;
+            next.target = Some(target);
+        }
+        next.install(run);
+        *self = next;
+        *drops = balance;
+        Ok(())
+    }
+
+    /// Called only after checking a guarded hut or a nearby drinking water point.
+    pub fn fill_at_source(&mut self, run: &mut Sortie) -> Result<()> {
+        if self.busy != 0 || run.rt.sleep.sleeping() || run.rt.paused {
+            return Err(BUSY);
+        }
+        self.busy = run.rt.refill()?.ceil() as u32;
+        self.sync_consumables(run);
+        Ok(())
+    }
+
+    /// Once per simulated second, including stationary play, never on pause.
+    pub fn tick(&mut self, run: &mut Sortie) {
+        if self.light != 0 {
+            if let Some(lamp) = self.worn("lamp") {
+                let h = self.stock.get_mut(lamp.id).expect("worn lamp");
+                h.charge = h.charge.saturating_sub(lamp.mode_cost(self.light));
+                if h.charge == 0 {
+                    self.light = 0;
+                }
+            }
+        }
+        if self.busy > 0 {
+            self.busy -= 1;
+            if self.busy == 0 {
+                if let Some(target) = self.target.take() {
+                    // Moves were validated before this action started.
+                    if self.set_layout(&target).is_ok() {
+                        self.install(run);
+                    }
+                }
+            }
+        }
+    }
+}

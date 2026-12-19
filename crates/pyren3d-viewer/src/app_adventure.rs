@@ -1,0 +1,831 @@
+//! Local Aventure session. Keep the Course profile, pack, run and replay
+//! independent. Movement still goes through the manual Sortie substeps.
+use super::{
+    now_s, ui, App, CameraMode, FreeRunner, FreeStats, ManualInput, Params, Physio, RunKeys,
+};
+use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
+use pyren3d_terrain::aventure_atlas::{distance, Atlas, Book, Site, CELL_M, FIRST_HUT};
+use pyren3d_terrain::ravitaillement::saisons::Etat;
+use serde_json::{json, Value};
+
+#[path = "app_adventure_actions.rs"]
+mod actions;
+#[path = "app_adventure_observe.rs"]
+mod observe;
+#[path = "app_adventure_presence.rs"]
+pub(in crate::app) mod presence;
+#[path = "app_adventure_records.rs"]
+mod records;
+
+type Reply = Result<Value, &'static str>;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(in crate::app) struct Avatar {
+    pub id: String,
+    pub name: String,
+    pub female: bool,
+    pub skin: u8,
+    pub hair: u8,
+    pub style: u8,
+    pub beard: bool,
+    pub shorts: u8,
+    pub cap: bool,
+    pub approach: bool,
+}
+
+impl Avatar {
+    fn parse(value: &Value) -> Result<Self, &'static str> {
+        let mut a: Self = if value.is_null() {
+            Self::default()
+        } else {
+            serde_json::from_value(value.clone()).map_err(|_| INVALID)?
+        };
+        if a.name.trim().is_empty() {
+            a.name = "Aventurier".to_string();
+        }
+        if a.id.is_empty() {
+            a.id = crate::tracks::new_uuid();
+        }
+        if a.id.len() > 80
+            || a.name.chars().count() > 24
+            || a.name.chars().any(|c| c.is_control())
+            || a.skin > 5
+            || a.hair > 5
+            || a.style > 3
+            || a.shorts > 5
+        {
+            return Err(INVALID);
+        }
+        Ok(a)
+    }
+}
+
+fn notify(name: &str) {
+    if let (Some(w), Ok(e)) = (web_sys::window(), web_sys::Event::new(name)) {
+        let _ = w.dispatch_event(&e);
+    }
+}
+use pyren3d_terrain::sortie::clock::Accumulator;
+use pyren3d_terrain::sortie::sim::SimWeather;
+use pyren3d_terrain::weather::{Choice, Source};
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::rc::Rc;
+use wasm_bindgen::{closure::Closure, JsCast};
+
+const STORAGE: &str = "pyren3d.aventure.v1";
+const INVALID: &str = "Sauvegarde Aventure illisible. La copie locale est conservée.";
+const UNAVAILABLE: &str =
+    "Stockage local indisponible. Autorise le stockage pour jouer en Aventure.";
+const SAVE_DELAY: f64 = 15.;
+
+pub(in crate::app) struct Adventure {
+    pub(in crate::app) physio: Physio,
+    pub(in crate::app) paused: bool,
+    pub(in crate::app) journey: Journey,
+    pub(in crate::app) pack: Pack,
+    pub(in crate::app) book: Book,
+    pub(in crate::app) avatar: Avatar,
+    atlas: Atlas,
+    pub(in crate::app) sight: Option<&'static str>,
+    pub(in crate::app) people: presence::People,
+    pub(in crate::app) party: aventure::Party,
+    trip_id: String,
+    // Ephemeral orders for an explicitly enabled, online attempt.
+    orders: Option<Vec<Value>>,
+    revision: u32,
+    pub(super) notice: String,
+    save_error: Option<&'static str>,
+    acc: Accumulator,
+    until_save: f64,
+    key: String,
+    previous: Option<String>,
+    previous_weather: Choice,
+    previous_snap: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct LocalSave {
+    #[serde(default)]
+    format: u8,
+    #[serde(default)]
+    rules: u8,
+    #[serde(default)]
+    trip_id: String,
+    #[serde(default)]
+    saved_s: f64,
+    #[serde(default)]
+    journey: Option<Journey>,
+    #[serde(default)]
+    pack: Pack,
+    #[serde(default)]
+    book: Book,
+    #[serde(default)]
+    avatar: Avatar,
+    simulation: Checkpoint,
+    runner: FreeRunner,
+    stats: FreeStats,
+    pending_m: f64,
+    boost: bool,
+    gps: Option<(Vec<[f64; 2]>, String)>,
+    snap: bool,
+}
+
+fn storage() -> Result<web_sys::Storage, &'static str> {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .ok_or(UNAVAILABLE)
+}
+
+pub(in crate::app) fn listen(state: &Rc<RefCell<App>>) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let app = Rc::clone(state);
+    let save = Closure::<dyn FnMut()>::new(move || {
+        if let Ok(mut app) = app.try_borrow_mut() {
+            if let Some(a) = app.trail.adventure.as_mut() {
+                a.paused = true;
+                app.keys.clear();
+                app.save_adventure();
+            }
+        }
+    });
+    let _ = window.add_event_listener_with_callback("pagehide", save.as_ref().unchecked_ref());
+    if let Some(document) = window.document() {
+        let _ = document
+            .add_event_listener_with_callback("visibilitychange", save.as_ref().unchecked_ref());
+    }
+    save.forget();
+}
+
+impl App {
+    fn check_adventure(&self, s: &LocalSave) -> Result<(), &'static str> {
+        if s.format > 2
+            || s.rules > 1
+            || !self.bounds.contains(s.runner.x, s.runner.y)
+            || s.pending_m < 0.
+            || s.gps.is_some() != s.runner.target.is_some()
+            || s.gps.as_ref().is_some_and(|(path, _)| {
+                path.len() < 2
+                    || path.first() != Some(&[s.runner.x, s.runner.y])
+                    || path.last() != s.runner.target.as_ref()
+                    || path.iter().any(|p| !self.bounds.contains(p[0], p[1]))
+            })
+        {
+            return Err(INVALID);
+        }
+        Ok(())
+    }
+
+    // Use the same current reading as the renderer, never a forecast advanced
+    // by the accelerated exercise clock or the previous activity's scenario.
+    fn adventure_weather(&self) -> SimWeather {
+        match self
+            .weather
+            .resolved
+            .filter(|r| !matches!(r.source, Source::Scenario(_)))
+        {
+            Some(r) => SimWeather::Fixed {
+                values: r.values,
+                source: r.source,
+            },
+            None => SimWeather::None,
+        }
+    }
+
+    fn adventure_start(
+        &self,
+        now: f64,
+        weather: SimWeather,
+        approach: bool,
+    ) -> (super::Sortie, FreeRunner) {
+        // OSM parking way/1530149422, distinct from the nearby cabin.
+        let projection = self.layout.projection;
+        let (x, y) = if approach {
+            (2964.7147, 1871.2537)
+        } else {
+            projection.to_local(0.64547, 42.6805)
+        };
+        let (u, v) = projection.to_local(
+            super::super::DEFAULT_FACING_LON,
+            super::super::DEFAULT_FACING_LAT,
+        );
+        let runner = FreeRunner::new(x, y, (u - x).atan2(v - y).to_degrees());
+        (
+            aventure::start([x, y, self.trail_ground(x, y)], now, weather),
+            runner,
+        )
+    }
+
+    pub(in crate::app) fn join_adventure(&mut self, creation: &Value) -> Result<(), &'static str> {
+        if self.trail.adventure.is_some() {
+            return Ok(());
+        }
+        let key = crate::store::account_key(STORAGE);
+        let previous = storage()?.get_item(&key).map_err(|_| UNAVAILABLE)?;
+        let saved = previous
+            .as_deref()
+            .map(serde_json::from_str::<LocalSave>)
+            .transpose()
+            .map_err(|_| INVALID)?;
+        let now = js_sys::Date::now() / 1000.;
+        let weather = self.adventure_weather();
+        let mut acc = Accumulator::default();
+        let mut stats = FreeStats::default();
+        let mut gps = None;
+        let mut pending_m = 0.;
+        let mut boost = false;
+        let mut snap = true;
+        let mut avatar = Avatar::parse(creation)?;
+        let mut trip_id = crate::tracks::new_uuid();
+        let mut journey = Journey::default();
+        let mut pack = Pack::default();
+        let mut book = Book::default();
+        let (run, runner) = if let Some(s) = saved {
+            self.check_adventure(&s)?;
+            acc = s.simulation.accumulator();
+            stats = s.stats;
+            pending_m = s.pending_m;
+            boost = s.boost;
+            gps = s.gps;
+            snap = s.snap;
+            if !s.trip_id.is_empty() {
+                trip_id = s.trip_id;
+            }
+            if !s.avatar.id.is_empty() {
+                avatar = Avatar::parse(&json!(s.avatar))?;
+            }
+            let mut run = aventure::restore(s.simulation, now, weather).ok_or(INVALID)?;
+            journey = s.journey.unwrap_or_else(|| Journey::from_run(&run));
+            if !journey.valid(&run) {
+                return Err(INVALID);
+            }
+            pack = s.pack;
+            pack.attach(&mut run)?;
+            book = s.book;
+            (run, s.runner)
+        } else {
+            self.adventure_start(now, weather, avatar.approach)
+        };
+        if self.mode == CameraMode::Trail {
+            self.set_mode(self.trail.previous);
+        }
+        self.clear_guide();
+        self.keys.clear();
+        let mut physio = Physio::from_run(0, run);
+        physio.pending_m = pending_m;
+        physio.boost = boost;
+        self.trail.adventure = Some(Adventure {
+            physio,
+            acc,
+            paused: false,
+            journey,
+            pack,
+            party: presence::restore_party(&avatar.id),
+            avatar,
+            book,
+            trip_id,
+            orders: None,
+            atlas: Atlas::default(),
+            people: presence::People::default(),
+            sight: None,
+            revision: 0,
+            notice: String::new(),
+            save_error: None,
+            key,
+            previous,
+            until_save: SAVE_DELAY,
+            previous_weather: self.weather.meteo.choice,
+            previous_snap: self.trail.snapper.enabled,
+        });
+        self.trail.snapper.enabled = snap;
+        self.weather.meteo.choice = Choice::Live;
+        self.trail.autoplay = false;
+        self.trail.enter_at = Some((runner.x, runner.y, runner.heading));
+        self.trail.enter_valley = true;
+        self.switch_mode(CameraMode::Trail);
+        self.trail.free = runner;
+        self.trail.stats = stats;
+        self.trail_place_free();
+        if let Some((line, name)) = gps {
+            self.nav_start(line, name);
+        }
+        crate::discover::load();
+        self.adventure_catalogue();
+        if let Err(error) = self.write_adventure() {
+            self.detach_adventure();
+            self.switch_mode(self.trail.previous);
+            return Err(error);
+        }
+        notify("adventure-checkpoint");
+        Ok(())
+    }
+
+    pub(in crate::app) fn leave_adventure(&mut self, discard: bool) -> Result<(), &'static str> {
+        if let Some(a) = self.trail.adventure.as_mut() {
+            a.paused = true;
+            if !discard {
+                self.write_adventure()?;
+                notify("adventure-checkpoint");
+            }
+            self.detach_adventure();
+            self.switch_mode(self.trail.previous);
+        }
+        Ok(())
+    }
+
+    pub(super) fn detach_adventure(&mut self) {
+        if let Some(a) = self.trail.adventure.take() {
+            self.weather.meteo.choice = a.previous_weather;
+            self.weather.realiste = None;
+            self.trail.snapper.enabled = a.previous_snap;
+            self.trail.stats = FreeStats::default();
+        }
+    }
+
+    pub(super) fn save_adventure(&mut self) {
+        if let Err(message) = self.write_adventure() {
+            if let Some(a) = self.trail.adventure.as_mut() {
+                a.paused = true;
+            }
+            ui::show_pill(message, 8., true, now_s());
+        }
+    }
+
+    fn write_adventure(&mut self) -> Result<(), &'static str> {
+        self.persist_adventure(None)
+    }
+
+    fn persist_adventure(
+        &mut self,
+        route: Option<(&[[f64; 2]], &str)>,
+    ) -> Result<(), &'static str> {
+        let result = self.store_adventure(route);
+        if let Some(a) = self.trail.adventure.as_mut() {
+            a.save_error = result.err();
+            if result.is_err() {
+                a.paused = true;
+                notify("adventure-unsaved");
+            }
+        }
+        result
+    }
+
+    fn store_adventure(&mut self, route: Option<(&[[f64; 2]], &str)>) -> Result<(), &'static str> {
+        let trail = &mut self.trail;
+        let Some(a) = trail.adventure.as_mut() else {
+            return Ok(());
+        };
+        let store = storage()?;
+        // Never overwrite a newer copy from a different tab.
+        if store.get_item(&a.key).map_err(|_| UNAVAILABLE)? != a.previous {
+            return Err("Partie modifiée dans un autre onglet. Rouvre Aventure pour reprendre.");
+        }
+        let mut runner = trail.free;
+        let gps = if let Some((line, name)) = route {
+            let mut walk = pyren3d_terrain::trail_mode::speed::WalkPath::default();
+            walk.start(&mut runner, line.to_vec());
+            walk.resume_line(&runner).map(|p| (p, name.to_owned()))
+        } else {
+            trail
+                .walk
+                .resume_line(&runner)
+                .map(|p| (p, self.nav.name.clone()))
+        };
+        let snapshot = LocalSave {
+            format: 2,
+            rules: 1,
+            saved_s: js_sys::Date::now() / 1000.,
+            trip_id: a.trip_id.clone(),
+            journey: Some(a.journey.clone()),
+            pack: a.pack.clone(),
+            book: a.book.clone(),
+            avatar: a.avatar.clone(),
+            simulation: aventure::save(&a.physio.run, &a.acc),
+            runner,
+            stats: trail.stats.clone(),
+            pending_m: a.physio.pending_m,
+            boost: a.physio.boost,
+            gps,
+            snap: trail.snapper.enabled,
+        };
+        let value = serde_json::to_string(&snapshot).map_err(|_| INVALID)?;
+        store
+            .set_item(&a.key, &value)
+            .map_err(|_| "Échec de la sauvegarde. Vérifie l’espace disponible.")?;
+        a.previous = Some(value);
+        a.until_save = SAVE_DELAY;
+        notify("adventure-saved");
+        Ok(())
+    }
+
+    // Resolve every visit on the shared, always-loaded terrain. Fine
+    // tiles, camera zoom and a telephone's rendering budget may all differ.
+    fn adventure_catalogue(&mut self) {
+        let Some(a) = self.trail.adventure.as_mut() else {
+            return;
+        };
+        let places = self.discover.places.as_deref().unwrap_or_default();
+        if !self.refuge_state.loaded
+            || (!a.atlas.sites.is_empty()
+                && (places.is_empty() || a.atlas.sites.iter().any(|s| s.family == "col")))
+        {
+            return;
+        }
+        let mut layout = self.layout.clone();
+        layout.max_level = self.relief.base_max();
+        a.atlas = Atlas::build(
+            &layout.projection,
+            &self.bounds,
+            &self.peaks,
+            &self.refuge_state.refuges,
+            places,
+            |[x, y]| pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from),
+        );
+        a.revision += 1;
+    }
+
+    fn adventure_checkpoint(&mut self) {
+        if let Some(a) = self.trail.adventure.as_mut() {
+            a.revision = a.revision.wrapping_add(1);
+        }
+        match self.write_adventure() {
+            Ok(()) => notify("adventure-checkpoint"),
+            Err(message) => ui::show_pill(message, 8., true, now_s()),
+        }
+    }
+
+    fn adventure_visits(&mut self, receipt: bool) {
+        let Some(a) = self.trail.adventure.as_mut() else {
+            return;
+        };
+        if a.atlas.sites.is_empty() {
+            return;
+        }
+        let mut layout = self.layout.clone();
+        layout.max_level = self.relief.base_max();
+        let p = [self.trail.free.x, self.trail.free.y];
+        let run = &a.physio.run;
+        let height = |[x, y]: [f64; 2]| {
+            pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from)
+        };
+        let mut water = false;
+        if !receipt {
+            for (&xy, site) in self.water.local.iter().zip(&self.water.points) {
+                if distance(xy, p) <= 180. {
+                    water |= a.book.known.insert(format!("eau:{}", site.id));
+                }
+            }
+        }
+        let (places, dirty) = if receipt {
+            // The final receipt can arrive while standing on a summit.
+            // Never infer another movement, discovery or visit on this path.
+            let Some(id) = a.party.approved() else { return };
+            let Some(idx) = a.atlas.sites.iter().position(|s| s.id == id) else {
+                return;
+            };
+            let site = &a.atlas.sites[idx];
+            if !site.reached(p, height) || !a.journey.approve_arrival(run, &a.party, id) {
+                return;
+            }
+            if a.book.mark_arrival(site, run.clock_s) {
+                (vec![idx], true)
+            } else {
+                // Already physically here, e.g. a delayed receipt on an
+                // optional summit or a group reconnect at the same spot.
+                let bonus = a.journey.collective(run, id, a.party.partners());
+                if bonus > 0 {
+                    a.notice = format!("{} · +{bonus} gouttes en cordée", site.name);
+                    ui::show_pill(&a.notice, 4., false, now_s());
+                }
+                (vec![], true)
+            }
+        } else {
+            a.book.walk(&a.atlas, p, run.clock_s, height, |site| {
+                if site.family == "sommet" && a.journey.strict_segment(run, p, p).is_err() {
+                    return false;
+                }
+                if a.party.ready(&site.id) {
+                    a.journey.approve_arrival(run, &a.party, &site.id)
+                } else {
+                    !a.party.required(&site.id)
+                }
+            })
+        };
+        for idx in places {
+            let site = &a.atlas.sites[idx];
+            // Complete a guided approach on entry. A route that only
+            // passes by the refuge keeps its original destination.
+            if site.guarded()
+                && self
+                    .trail
+                    .free
+                    .target
+                    .is_some_and(|dest| distance(dest, site.xy) <= 2.)
+            {
+                self.trail.free.target = None;
+                self.trail.free.speed = 0.;
+            }
+            let prize = a.journey.visit(
+                run,
+                &site.id,
+                &site.name,
+                site.family,
+                site.altitude.unwrap_or(0.),
+                site.iconic,
+                site.guarded(),
+            );
+            let prize = prize + a.journey.collective(run, &site.id, a.party.partners());
+            let extra = if prize > 0 {
+                format!(" · +{prize} gouttes")
+            } else {
+                String::new()
+            };
+            a.notice = format!("{}{}", site.name, extra);
+            ui::show_pill(&a.notice, 4., false, now_s());
+        }
+        if dirty || water {
+            self.label_view = None;
+            self.adventure_checkpoint();
+        }
+    }
+
+    pub(in crate::app) fn adventure_observe(&mut self, species: usize) {
+        let Some(a) = self.trail.adventure.as_mut() else {
+            return;
+        };
+        let Some(&(id, name)) = [
+            ("ours", "Ours brun"),
+            ("marmotte", "Marmotte des Alpes"),
+            ("isard", "Isard"),
+            ("gypaete", "Gypaète barbu"),
+            ("vautour", "Vautour fauve"),
+            ("mouton", "Mouton"),
+            ("vache", "Vache"),
+        ]
+        .get(species) else {
+            return;
+        };
+        if a.paused || a.journey.resting() || a.journey.waiting() || ui::page_hidden() {
+            return;
+        }
+        let prize = a.journey.observe(&a.physio.run, id, name);
+        a.book
+            .mark_sector(&a.atlas, id, [self.trail.free.x, self.trail.free.y]);
+        a.notice = if prize > 0 {
+            format!("{name} · +{prize} gouttes")
+        } else {
+            format!("{name} observé")
+        };
+        ui::show_pill(&a.notice, 4., false, now_s());
+        self.adventure_checkpoint();
+    }
+
+    pub(super) fn adventure_frame(&mut self, dt: f64, mut keys: RunKeys) {
+        self.adventure_catalogue();
+        let weather = self.adventure_weather();
+        let a = self.trail.adventure.as_mut().expect("active adventure");
+        let run = &mut a.physio.run;
+        let now = js_sys::Date::now() / 1000.;
+        let hidden = ui::page_hidden();
+        if !hidden {
+            aventure::refresh(run, now, weather);
+            a.journey.prepare(run, a.pack.light(), a.party.size());
+        }
+        if a.paused || a.journey.waiting() || hidden {
+            self.trail.free.speed = 0.;
+            self.trail_place_free();
+            return;
+        }
+        a.until_save -= dt;
+        if a.journey.resting() {
+            let rest = a.journey.rest_info();
+            let before = run.clock_s;
+            let totals = (run.rt.session.distance_m, run.rt.session.ascent_m);
+            if let Some(orders) = a.orders.as_mut() {
+                let elapsed = dt.min(rest["remaining"].as_f64().unwrap_or_default());
+                if let Some(prev) = orders.last_mut().filter(|v| v["rest"].is_number()) {
+                    prev["rest"] = json!(prev["rest"].as_f64().unwrap_or_default() + elapsed);
+                } else {
+                    orders.push(json!({"rest":elapsed}));
+                }
+            }
+            let finished = a.journey.rest_frame(run, dt);
+            a.book.records.rest(a.journey.rest_ticks());
+            for _ in 0..a.journey.rest_ticks() {
+                a.pack.tick(run);
+            }
+            if run.phase == pyren3d_terrain::sortie::sim::Phase::Ended {
+                self.retirement();
+                return;
+            }
+            if finished {
+                if run.clock_s < before || run.clock_s == 0 {
+                    let shelter = a.book.shelter.clone();
+                    if rest["kind"] == "sleep" {
+                        a.book.close(false, now as u64, shelter, totals.0, totals.1);
+                    }
+                    a.trip_id = crate::tracks::new_uuid();
+                    a.physio.pending_m = 0.;
+                    a.physio.boost = false;
+                    a.acc.reset();
+                    a.physio.frame = None;
+                    self.trail.stats = FreeStats::default();
+                    a.notice = "Réveil · Bilan disponible dans le carnet".to_string();
+                } else {
+                    a.notice = "Sieste terminée".to_string();
+                }
+                if let Err(message) = a.pack.attach(run) {
+                    a.paused = true;
+                    a.notice = message.to_string();
+                }
+                ui::show_pill(&a.notice, 5., false, now_s());
+                self.adventure_checkpoint();
+            } else if a.until_save <= 0. {
+                self.save_adventure();
+            }
+            self.trail.free.speed = 0.;
+            self.trail_place_free();
+            return;
+        }
+        run.real_played_s += dt;
+        if a.party.paused() || a.pack.busy_s() > 0 || a.journey.stopped(run) {
+            keys = RunKeys::default();
+        }
+        let frame = aventure::frame(&mut a.acc, dt);
+        for (elapsed, tick) in frame.manual_intervals() {
+            let count = (elapsed / Params::v1().sortie.image_max_s).ceil().max(1.) as u32;
+            let interval = elapsed / f64::from(count);
+            for _ in 0..count {
+                let step = self.trail_free_substep(keys, true, interval);
+                self.record_trail_step(step, interval);
+            }
+            if tick {
+                let [x, h, y] = self.trail.feet;
+                let a = self.trail.adventure.as_mut().expect("active adventure");
+                let p = &mut a.physio;
+                let moved_m = std::mem::take(&mut p.pending_m);
+                if let Some(orders) = a.orders.as_mut() {
+                    if orders.len() < 96 {
+                        orders.push(
+                            json!({"aim":[x,y],"effort":p.run.rt.control.intensity.unwrap_or(65),
+                            "boost":p.boost}),
+                        );
+                    } else {
+                        a.orders = None;
+                    }
+                }
+                let milestones = a.journey.milestones();
+                let out = a.journey.step(
+                    &mut p.run,
+                    ManualInput {
+                        pos: [x, y, h],
+                        moved_m,
+                        slope: p.slope,
+                        difficulty: p.difficulty,
+                        surface: p.surface,
+                        boost: std::mem::take(&mut p.boost),
+                    },
+                );
+                let before = a.pack.light();
+                a.pack.tick(&mut p.run);
+                if before != a.pack.light() {
+                    a.journey
+                        .prepare(&mut p.run, a.pack.light(), a.party.size());
+                }
+                if p.run.phase == pyren3d_terrain::sortie::sim::Phase::Ended {
+                    self.retirement();
+                    return;
+                }
+                if let Some(mut f) = out.frame {
+                    f.readout.speed_mps = self.trail.speed;
+                    p.frame = Some(f);
+                }
+                let pending = a.journey.waiting();
+                let reward = a.journey.milestones() != milestones;
+                let revision = a.revision;
+                a.record_tick([x, y], now, a.party.size() as u8);
+                if moved_m > 0. {
+                    self.adventure_visits(false);
+                }
+                // A simultaneous arrival may already have saved the reward.
+                if (reward || pending)
+                    && self
+                        .trail
+                        .adventure
+                        .as_ref()
+                        .is_some_and(|a| a.revision == revision)
+                {
+                    self.adventure_checkpoint();
+                }
+                if pending || self.trail.adventure.as_ref().is_some_and(|a| a.paused) {
+                    self.keys.clear();
+                    return;
+                }
+            }
+        }
+        if self
+            .trail
+            .adventure
+            .as_ref()
+            .is_some_and(|a| a.until_save <= 0.)
+        {
+            self.save_adventure();
+        }
+    }
+
+    fn retirement(&mut self) {
+        if let Err(message) = self.adventure_rescue(true) {
+            if let Some(a) = self.trail.adventure.as_mut() {
+                a.paused = true;
+                a.notice = message.to_string();
+            }
+            ui::show_pill(message, 8., true, now_s());
+        }
+    }
+
+    fn adventure_rescue(&mut self, forced: bool) -> Result<(), &'static str> {
+        let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
+        let destination = a.journey.destination().map(str::to_owned);
+        let point = if let Some(id) = &destination {
+            a.atlas
+                .get(id)
+                .ok_or("Refuge indisponible. Attends le chargement du massif.")?
+                .xy
+        } else if a.avatar.approach {
+            [2964.7147, 1871.2537]
+        } else {
+            let (x, y) = self.layout.projection.to_local(0.64547, 42.6805);
+            [x, y]
+        };
+        let [x, y] = point;
+        let pos = [x, y, self.trail_ground(x, y)];
+        let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
+        let mut run = a.physio.run.clone();
+        let mut journey = a.journey.clone();
+        let (distance, ascent) = (run.rt.session.distance_m, run.rt.session.ascent_m);
+        let fee = if a.party.free_rescue() {
+            0
+        } else {
+            a.journey.rescue_cost()
+        };
+        let transferred = if a.party.free_rescue() {
+            journey.rescue_free(&mut run, pos)
+        } else {
+            journey.rescue(&mut run, pos, forced)
+        };
+        if !transferred {
+            return Err("Secours indisponible pendant le repos.");
+        }
+        let mut book = a.book.clone();
+        book.close(
+            true,
+            (js_sys::Date::now() / 1000.) as u64,
+            destination,
+            distance,
+            ascent,
+        );
+        // Keep the entire old outing until the transfer has been written.
+        let old = (
+            std::mem::replace(&mut a.physio, Physio::from_run(0, run)),
+            std::mem::replace(&mut a.journey, journey),
+            std::mem::replace(&mut a.book, book),
+            std::mem::replace(&mut a.trip_id, crate::tracks::new_uuid()),
+            std::mem::take(&mut a.acc),
+            self.trail.free,
+            std::mem::take(&mut self.trail.stats),
+        );
+        self.trail.free = FreeRunner::new(x, y, old.5.heading);
+        if let Err(message) = self.write_adventure() {
+            let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
+            (
+                a.physio,
+                a.journey,
+                a.book,
+                a.trip_id,
+                a.acc,
+                self.trail.free,
+                self.trail.stats,
+            ) = old;
+            a.paused = true;
+            return Err(message);
+        }
+        let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
+        a.revision = a.revision.wrapping_add(1);
+        a.paused = false;
+        a.notice = format!("Secours · {fee} gouttes · Récupération en cours");
+        ui::show_pill(&a.notice, 6., true, now_s());
+        self.keys.clear();
+        self.trail.reset_runner(x, y, self.trail.free.heading);
+        self.trail_place_free();
+        self.nav_reset();
+        if let Some(a) = self.trail.adventure.as_mut() {
+            a.orders = None;
+        }
+        notify("adventure-rescued");
+        notify("adventure-checkpoint");
+        Ok(())
+    }
+}
