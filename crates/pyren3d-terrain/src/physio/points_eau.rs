@@ -125,6 +125,28 @@ pub fn nearest(points: &[[f64; 2]], p: [f64; 2]) -> Option<(usize, f64)> {
         .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// Shared Aventure proximity rule. Prefer a potable point over an
+/// unmarked spring in the same radius. Refilling never works in water.
+pub fn adventure_source<'a>(
+    coords: &[[f64; 2]],
+    points: &'a [WaterPoint],
+    at: [f64; 2],
+    swimming: bool,
+) -> Option<&'a WaterPoint> {
+    if swimming {
+        return None;
+    }
+    within(
+        coords,
+        at,
+        super::params::Params::v1().hydratation.remplir_m,
+    )
+    .into_iter()
+    .filter_map(|(i, _)| points.get(i))
+    .filter(|s| s.potable || s.kind == WaterKind::Source)
+    .min_by_key(|s| !s.potable)
+}
+
 /// Every point within `radius` of `p`, nearest first.
 pub fn within(points: &[[f64; 2]], p: [f64; 2], radius: f64) -> Vec<(usize, f64)> {
     let mut out: Vec<(usize, f64)> = points
@@ -233,6 +255,28 @@ mod tests {
         assert_eq!((pts[1].lon, pts[1].lat), (0.65032, 42.66912));
         assert!(parse_water_points("nope").is_err());
         assert!(parse_water_points("{}").is_err());
+    }
+
+    #[test]
+    fn adventure_prefers_potable_water_and_only_filters_nearby_springs() {
+        let mut points = parse_water_points(FIXTURE).unwrap();
+        let coords = [[0., 0.], [8., 0.]];
+        assert_eq!(
+            adventure_source(&coords, &points, [0., 0.], false)
+                .unwrap()
+                .id,
+            "node/2"
+        );
+        assert!(adventure_source(&coords, &points, [0., 0.], true).is_none());
+        assert!(adventure_source(&coords, &points, [50., 0.], false).is_none());
+        points[1].potable = false;
+        assert_eq!(
+            adventure_source(&coords, &points, [0., 0.], false)
+                .unwrap()
+                .id,
+            "node/1"
+        );
+        assert!(adventure_source(&coords, &points, [20., 0.], false).is_none());
     }
 
     #[test]

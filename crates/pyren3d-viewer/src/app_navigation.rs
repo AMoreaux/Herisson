@@ -86,6 +86,16 @@ impl App {
     }
 
     pub(super) fn nav_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
+        self.nav_profile_for(line, self.trail.adventure.as_ref().map(|a| &a.physio.run))
+    }
+
+    pub(super) fn nav_profile_for(
+        &self,
+        line: &[[f64; 2]],
+        run: Option<&pyren3d_terrain::sortie::sim::Sortie>,
+    ) -> Vec<[f64; 3]> {
+        // Only the probe's modifiers change. Keep the saved effort and fatigue.
+        let mut probe = run.cloned();
         let mut profile = vec![[0.; 3]];
         let (mut length, mut climb, mut seconds) = (0., 0., 0.);
         for pair in line.windows(2).rev() {
@@ -100,36 +110,67 @@ impl App {
                 let height = self.trail_ground_at(a, b);
                 let delta = height - last;
                 let ds = len / steps as f64;
-                let ice = self
+                let flags = self
                     .trail_state
                     .areas
                     .as_ref()
-                    .is_some_and(|p| p.in_glacier(a, b));
+                    .map(|areas| areas.flags_at(a, b))
+                    .unwrap_or_default();
                 let slope = delta / ds.max(1e-6);
-                let speed = if let Some(adventure) = &self.trail.adventure {
-                    // Estimate at the selected effort without advancing the athlete.
-                    // A preview never authorizes a crossing.
-                    use pyren3d_terrain::physio::model::{m_tech, Conditions, Surface};
-                    use pyren3d_terrain::physio::params::Params;
-                    let rt = &adventure.physio.run.rt;
-                    let surface = if ice {
+                let speed = if let Some(run) = &mut probe {
+                    use pyren3d_terrain::{
+                        physio::{
+                            materiel::ground_at,
+                            model::{m_tech, Conditions, Surface},
+                            params::Params,
+                        },
+                        weather,
+                    };
+                    let surface = if flags.glacier {
                         Surface::Glacier
+                    } else if flags.scree {
+                        Surface::Scree
+                    } else if flags.bare_rock {
+                        Surface::Rock
                     } else {
                         Surface::Normal
                     };
+                    let difficulty = self
+                        .trail
+                        .snap_index
+                        .as_ref()
+                        .and_then(|(_, index)| index.nearest([a, b], 3.))
+                        .and_then(|c| self.trail_state.trails.get(c.way))
+                        .map(|t| t.difficulty);
+                    let wx = self.weather.at(height);
+                    let base = weather::m_tech_with_grip(
+                        Params::v1(),
+                        weather::MeteoParams::v1(),
+                        difficulty,
+                        surface,
+                        wx.map(|w| w.grip()).unwrap_or_default(),
+                    );
+                    let ground =
+                        ground_at(a, b, &|x, y| Some(self.trail_ground_at(x, y)), flags, false);
+                    let impact = run.gear_eval(ground, height);
+                    run.rt.mods = weather::physio_modifiers(Default::default(), wx.as_ref());
+                    run.rt.mods.trail = Some(
+                        m_tech(Params::v1(), difficulty, surface) > 1.
+                            || !matches!(difficulty, Some(pyren3d_terrain::Difficulty::Unrated)),
+                    );
+                    run.rt.mods.v_max_mps = impact.v_max;
+                    run.rt.mods.walk_only = impact.walk_only;
+                    run.apply_lighting();
                     let at = Conditions {
                         slope,
                         altitude_m: height,
                         moving: true,
-                        m_tech: m_tech(
-                            Params::v1(),
-                            Some(pyren3d_terrain::Difficulty::Unrated),
-                            surface,
-                        ),
+                        m_tech: run.gear_tech(base, impact, surface, wx.is_some_and(|w| w.wet)),
                     };
+                    let rt = &run.rt;
                     rt.movement_probe(rt.effort(false).0, at).speed_mps
                 } else {
-                    runner_speed(slope, false, ice, false)
+                    runner_speed(slope, false, flags.glacier, false)
                 };
                 seconds += ds / speed.max(0.01);
                 climb += delta.max(0.);

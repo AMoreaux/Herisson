@@ -7,13 +7,13 @@ import { fact } from "./adventure-carnet.js";
 import { quickKit } from "./race-pack.js";
 import { packContents, completePack } from "./course-pack.js";
 
-test("the 19 game articles have unique IDs and only lighting enters a race kit", () => {
+test("the 29 game articles have unique IDs and only lighting enters a race kit", () => {
   const extra = catalogue.x_jeu;
-  assert.equal(extra.length, 19);
-  assert.equal(new Set([...products,...extra].map(a=>a.id)).size, 88);
+  assert.equal(extra.length, 29);
+  assert.equal(new Set([...products,...extra].map(a=>a.id)).size, 98);
   assert.equal(lightingProducts.length,4);
   for (const a of extra) {
-    if (!["battery","lamp"].includes(a.kind)) {
+    if (a.aventure || !["battery","lamp"].includes(a.kind)) {
       assert.ok(kitIssue([{id:a.id,qty:1}]));
       continue;
     }
@@ -62,5 +62,5 @@ test("adventure keeps storage and access constraints separate from reference val
   assert.match(pack,/5 L · 2 poches · Logement pour poche à eau · Attaches pour bâtons · Ballottement ×0,8/);
   const bottle = fact({id:"katadyn-befree-0-6l", kind:"bottle", massG:59, volumeMl:600});
   assert.match(bottle,/59 g à vide · 600 ml · Filtre/);
-  assert.match(bottle,/Mêmes points d’eau/);
+  assert.match(bottle,/filtrer les sources non balisées/);
 });

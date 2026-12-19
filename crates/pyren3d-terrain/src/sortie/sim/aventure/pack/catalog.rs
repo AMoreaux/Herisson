@@ -25,7 +25,7 @@ impl Product {
             "maurten-gel-160" => Some((2, 20)),
             "katadyn-befree-1-0l" => Some((3, 225)),
             "petzl-leopard-flexlock" => Some((4, 850)),
-            "patagonia-nano-puff-jacket-homme" => Some((5, 550)),
+            "patagonia-nano-puff-jacket-homme" => Some((5, 400)),
             _ => None,
         }
     }
@@ -58,6 +58,42 @@ impl Product {
             "creme" => 15,
             "electrolytes" => 20,
             "repas-chaud" => 30,
+            "soupe" => 15,
+            "menu-montagnard" => 40,
+            "baudrier-club" => 250,
+            "baudrier-leger" => 650,
+            "corde-club" => 600,
+            "corde-legere" => 1300,
+            "frontale-sprint" => 125,
+            "batterie-sprint" => 25,
+            "chaussures-sentier" => 65,
+            "chaussures-roche" => 130,
+            // A lighter model at equal capacity or coverage costs more.
+            "salomon-soft-flask-250-28" => 25,
+            "hydrapak-softflask-speed-500" => 35,
+            "kiprun-flasque-running-500" => 45,
+            "quechua-ecozen-500-800" => 60,
+            "quechua-ecozen-100-800" => 75,
+            "hydrapak-contour-2l" => 85,
+            "forclaz-mt500-3l" => 135,
+            "simond-makalu-12-semi-auto" => 375,
+            "simond-makalu-12-auto" => 425,
+            "petzl-vasak-leverlock-fil" => 500,
+            "simond-ocelot-hyperlight-75" => 300,
+            "simond-ocelot-hyperlight-68" => 350,
+            "simond-ocelot-hyperlight-60" => 400,
+            "petzl-ride-45" => 650,
+            "petzl-summit-evo-52" => 700,
+            "black-diamond-distance-carbon-z-120" => 350,
+            "kiprun-trail-aluminium-110"
+            | "kiprun-trail-aluminium-120"
+            | "kiprun-trail-aluminium-130" => 175,
+            "maurten-gel-100-caf-100" => 20,
+            "decathlon-pate-amande-nature" | "decathlon-pate-amande-banane" => 5,
+            "forclaz-mt100-synthetique-h" => 350,
+            "kiprun-run-100-vent-h" => 100,
+            "kiprun-run-900-wind-h" | "kiprun-coupe-vent-trail-f" => 125,
+            "patagonia-houdini-homme" => 150,
             _ => {
                 let e = self.entry.expect("priced game accessory");
                 match self.kind {

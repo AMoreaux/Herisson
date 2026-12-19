@@ -128,7 +128,7 @@ await withStack(async ({ ports, sql, key }) => {
     await send({ ...batch, nonce: randomUUID() }, 400);
     await send({ ...batch, nonce: randomUUID(), revision: 2, proofs: [] }, 400);
     assert.equal((await send({ op: "read" })).revision, 2);
-    console.log("HTTP, GoTrue, six migrations, PostgREST et simulation native validés.");
+    console.log("HTTP, GoTrue, sept migrations, PostgREST et simulation native validés.");
     if (ten) {
       // Synchronized traffic deliberately makes the ten native workers overlap.
       // Keep origin, identity and per-player state checks on every request.

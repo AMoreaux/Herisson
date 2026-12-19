@@ -205,8 +205,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         "display":{"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
             "team":b.team,"drops":s.journey.drops,"rest":s.journey.rest_info(),
             "at":s.book.shelter,"incident":s.journey.incident(),
-            "equipment":{"harness":s.pack.visible().contains(&("baudrier","worn")),
-                "rope":s.pack.count("corde-30")},"live":run.wx_now().is_some()}}),
+            "equipment":{"harness":s.pack.harness_on(),
+                "rope":u8::from(s.pack.has_rope())},"live":run.wx_now().is_some()}}),
     )
 }
 
@@ -302,7 +302,10 @@ impl State {
                 a["choice"].as_str().ok_or("Choix manquant.")?,
             )?,
             "sleep" | "nap" => self.journey.begin_rest(op, hut.is_some())?,
-            "fill" if w.water(self.at) => self.pack.fill_at_source(run)?,
+            "fill" if hut.is_none() => {
+                let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
+                self.pack.fill_at_source(run, !source.potable)?;
+            }
             "buy" | "move" | "save" | "load" | "light" | "battery" | "eat" | "drink" | "fill" => {
                 self.pack.apply(
                     run,

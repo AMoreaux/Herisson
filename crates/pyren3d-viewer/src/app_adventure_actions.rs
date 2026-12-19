@@ -124,8 +124,22 @@ impl Adventure {
             state["store"] = self.site_view(remote, p);
             state["pack"] = self.pack.view(run, Some(id), false);
         }
-        if matches!(view, "board" | "advice") && guarded.is_some() {
-            state["offers"] = Value::Array(self.table(p));
+        if view == "shop" || (matches!(view, "board" | "advice") && guarded.is_some()) {
+            let mut offers = if guarded.is_some() {
+                self.table(p)
+            } else {
+                Vec::new()
+            };
+            if let Some(pin) = state["journey"]["pin"].as_str().filter(|_| view == "shop") {
+                if let Some(site) = self
+                    .atlas
+                    .get(pin)
+                    .filter(|_| self.visible(pin) && !offers.iter().any(|o| o["id"] == pin))
+                {
+                    offers.push(self.site_view(site, p));
+                }
+            }
+            state["offers"] = Value::Array(offers);
         }
         Ok(state)
     }
@@ -270,6 +284,43 @@ impl App {
             .is_some_and(|h| matches!(h.etat(js_sys::Date::now() / 1000.), Etat::Ouvert { .. }));
         let board = || here.is_some() && a.table(p).iter().any(|s| s["id"] == id);
         match op {
+            "compare" => {
+                let hut = match v["hut"].as_str().filter(|id| !id.is_empty()) {
+                    Some(id) => a
+                        .atlas
+                        .get(id)
+                        .filter(|s| s.guarded() && a.journey.visited(id)),
+                    None => here,
+                }
+                .ok_or(NOT_HERE)?;
+                let cmd = json!({"op":"buy","id":id,"replace":v["replace"]});
+                let (pack, mut trial, wait) = a.pack.trial(&a.physio.run, &hut.id, &cmd)?;
+                let mut out = json!({"before":a.pack.comparison_stats(&a.physio.run),
+                    "after":pack.comparison_stats(&trial),"wait":wait});
+                if let Some(target) = v["target"].as_str().filter(|s| !s.is_empty()) {
+                    let dest = a
+                        .atlas
+                        .get(target)
+                        .filter(|_| {
+                            a.visible(target)
+                                || (here.is_some() && a.table(p).iter().any(|o| o["id"] == target))
+                        })
+                        .ok_or(UNKNOWN)?
+                        .target(p);
+                    let (line, _) = self.discovery_path(dest)?;
+                    let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+                    let mut journey = a.journey.clone();
+                    journey.prepare(&mut trial, pack.light(), a.party.size());
+                    let before = self.nav_profile(&line);
+                    let after = self.nav_profile_for(&line, Some(&trial));
+                    let [metres, up, secs] = *before.last().ok_or(UNKNOWN)?;
+                    out["route"] = json!({"metres":metres,"up":up,
+                        "before":secs/aventure::SPEED,"after":after.last().ok_or(UNKNOWN)?[2]/aventure::SPEED,
+                        "current":a.journey.route_info(&a.physio.run,&line),
+                        "planned":journey.route_info(&trial,&line)});
+                }
+                return Ok(out);
+            }
             "sight" => {
                 let previous = self.nav_camera();
                 let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
@@ -302,8 +353,8 @@ impl App {
                 return Ok(
                     json!({"x":p[0],"y":p[1],"id":a.avatar.id,"summit":summit.map(|s|&s.id),"seq":a.pack.transfer_seq(),"retreat":a.journey.retreat(),"stuck":a.physio.run.gear_block.is_some(),
                 "gate":a.journey.route_info(&a.physio.run,&[p]),
-                "harness":a.pack.visible().contains(&("baudrier","worn")),
-                "rope":a.pack.count("corde-30"),"speed":self.trail.free.speed}),
+                "harness":a.pack.harness_on(),
+                "rope":u8::from(a.pack.has_rope()),"speed":self.trail.free.speed}),
                 );
             }
             "party" => {
@@ -334,7 +385,9 @@ impl App {
                             0.
                         }));
                 }
-                info["water"] = json!(source);
+                info["water"] = json!(source.as_ref().map(|s| &s.0));
+                info["filteredSource"] = json!(source.as_ref().is_some_and(|s| s.1));
+                info["hasFilter"] = json!(a.physio.run.rt.has_filter());
                 if v["view"] == "map" {
                     info["sources"] = self.adventure_points(a);
                 }
@@ -418,7 +471,10 @@ impl App {
                         .to_owned(),
                 );
             }
-            "fill" if source.is_some() => pack.fill_at_source(&mut run)?,
+            "fill" if guarded.is_none() => {
+                let (_, filtered) = source.ok_or("Rejoins un point d’eau.")?;
+                pack.fill_at_source(&mut run, filtered)?;
+            }
             "ghost" => book.records.select(v)?,
             "decide" => {
                 journey.decide(&mut run, &mut pack, v["choice"].as_str().ok_or(INVALID)?)?

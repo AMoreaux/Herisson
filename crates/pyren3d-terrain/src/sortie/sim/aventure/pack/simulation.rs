@@ -54,6 +54,11 @@ impl Pack {
                     gear.sac.masse_kg = f64::from(p.g) / 1000.;
                     gear.sac.nom = Some(p.name.clone());
                 }
+                "shoes" if active && p.sole.is_some() => {
+                    gear.chaussures.emporte = true;
+                    gear.chaussures.masse_kg = f64::from(p.g) / 1000.;
+                    gear.chaussures.nom = Some(p.name.clone());
+                }
                 // Packed tools have mass but must never override the usage
                 // flags of the model actually in the player's hand or on foot.
                 "shoes" | "crampons" | "poles" | "axe" | "bag" if active => {
@@ -96,6 +101,9 @@ impl Pack {
         }
 
         let mut next = GearRun::new(gear);
+        if let Some(sole) = self.worn("shoes").and_then(|p| p.sole) {
+            next.set_game_sole(sole);
+        }
         next.equip.crampons = next.sac.crampons.emporte;
         next.equip.batons = next.sac.batons.emporte;
         next.equip.piolet = next.sac.piolet.emporte;

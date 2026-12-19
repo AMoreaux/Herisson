@@ -33,6 +33,7 @@ create table realtime.messages(extension text);
 \i supabase/migrations/20261219125500_adventure_passages.sql
 \i supabase/migrations/20261219123000_adventure_records.sql
 \i supabase/migrations/20261219130000_adventure_verified.sql
+\i supabase/migrations/20261219140000_adventure_equipment.sql
 insert into adventure_private.config(digest) values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'));
 insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,payload)
   select id,gen_random_uuid(),1,gen_random_uuid(),jsonb_build_object('avatar',jsonb_build_object('id',id,'name','Marcheur '||right(id::text,1)),

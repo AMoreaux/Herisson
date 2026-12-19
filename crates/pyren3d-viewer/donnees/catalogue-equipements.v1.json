@@ -16,13 +16,23 @@
     {"id": "jumelles-8", "produit": "Jumelles randonnée", "kind": "binoculars", "masse_g": 350, "volume_ml": 600, "zoom": 8},
     {"id": "jumelles-12", "produit": "Jumelles observation", "kind": "binoculars", "masse_g": 650, "volume_ml": 1000, "zoom": 12},
     {"id": "baudrier", "produit": "Baudrier individuel", "kind": "harness", "masse_g": 350, "volume_ml": 1000, "variante": "Encordement individuel"},
-    {"id": "corde-30", "produit": "Corde collective", "kind": "rope", "masse_g": 1500, "volume_ml": 5000, "variante": "30 m utiles pour la cordée"},
+    {"id": "corde-30", "produit": "Corde collective", "kind": "rope", "masse_g": 1500, "volume_ml": 5000, "variante": "30 m pour la cordée · portage transférable"},
     {"id": "pansement", "produit": "Pansement anti-ampoules", "kind": "care", "masse_g": 5, "volume_ml": 10, "variante": "Soin d’une ampoule"},
     {"id": "trousse", "produit": "Trousse de soins", "kind": "care", "masse_g": 150, "volume_ml": 300, "variante": "Soin après une chute"},
     {"id": "couverture", "produit": "Couverture de survie", "kind": "care", "masse_g": 60, "volume_ml": 100, "variante": "Protection temporaire contre le froid"},
     {"id": "creme", "produit": "Crème solaire", "kind": "care", "masse_g": 25, "volume_ml": 30, "variante": "Protection contre le soleil"},
     {"id": "electrolytes", "produit": "Boisson électrolytique", "kind": "care", "masse_g": 250, "volume_ml": 250, "variante": "Récupération après une crampe"},
-    {"id": "repas-chaud", "produit": "Repas chaud", "kind": "meal", "masse_g": 0, "volume_ml": 0, "variante": "60 g de glucides · sur place"}
+    {"id": "repas-chaud", "produit": "Repas chaud", "kind": "meal", "masse_g": 0, "volume_ml": 0, "glucides_g": 60},
+    {"id": "soupe", "produit": "Soupe du refuge", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 25},
+    {"id": "menu-montagnard", "produit": "Menu montagnard", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 90},
+    {"id": "baudrier-club", "produit": "Baudrier club", "kind": "harness", "masse_g": 520, "volume_ml": 1450, "aventure": true, "variante": "Encordement individuel"},
+    {"id": "baudrier-leger", "produit": "Baudrier léger", "kind": "harness", "masse_g": 235, "volume_ml": 650, "aventure": true, "variante": "Encordement individuel"},
+    {"id": "corde-club", "produit": "Corde club", "kind": "rope", "masse_g": 1960, "volume_ml": 6200, "aventure": true, "variante": "30 m pour la cordée · portage personnel"},
+    {"id": "corde-legere", "produit": "Corde légère", "kind": "rope", "masse_g": 1120, "volume_ml": 3600, "aventure": true, "variante": "30 m pour la cordée · portage personnel"},
+    {"id": "frontale-sprint", "produit": "Frontale Sprint", "kind": "lamp", "masse_g": 58, "volume_ml": 100, "aventure": true, "hours": [6, 3, 1], "spare": "batterie-sprint", "variante": "Batterie Sprint incluse"},
+    {"id": "batterie-sprint", "produit": "Batterie Sprint", "kind": "battery", "masse_g": 22, "volume_ml": 28, "aventure": true, "variante": "Pour la frontale Sprint"},
+    {"id": "chaussures-sentier", "produit": "Chaussures Sentier", "kind": "shoes", "masse_g": 540, "volume_ml": 1800, "aventure": true, "semelle": {"relief_mm": 3, "avant_pied_mm": 20, "protegee": false}},
+    {"id": "chaussures-roche", "produit": "Chaussures Roche", "kind": "shoes", "masse_g": 650, "volume_ml": 2200, "aventure": true, "semelle": {"relief_mm": 4, "avant_pied_mm": 30, "protegee": true}}
   ],
   "articles": [
     {

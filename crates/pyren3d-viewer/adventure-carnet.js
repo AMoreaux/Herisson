@@ -183,9 +183,9 @@ export function fact(item) {
     item.straps?.length && "Attaches pour " + item.straps.map(s => strapLabels[s]).join(", "),
     item.swayPct && "Ballottement ×" + String(item.swayPct / 100).replace(".", ","),
     water?.type === "poche" && "Sac compatible requis",
-    water?.type === "flasque_filtrante" && "Mêmes points d’eau que les autres flasques",
+    water?.type === "flasque_filtrante" && "Permet de filtrer les sources non balisées dans le jeu",
     item.kind === "poles" && "Deux mains",
-    item.defaultSlot && slotNames[item.defaultSlot],
+    item.kind !== "meal" && item.defaultSlot && slotNames[item.defaultSlot],
   ].filter(Boolean).join(" · ");
 }
 const loadSummary = (p) =>
@@ -202,6 +202,58 @@ const loadSummary = (p) =>
       (p.handsFree === 1 ? " libre" : "s libres"),
   );
 
+// Group only interchangeable portions. Each flavour retains its stock and purchase ID.
+function variants(list) {
+  const groups = new Map();
+  for (const i of list) {
+    const food = i.kind === "food" && product(i.id)?.alimentation;
+    const key = food
+      ? JSON.stringify([food, i.massG, i.volumeMl, i.price, i.defaultSlot, i.exclusive, i.available])
+      : i.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  }
+  return [...groups.values()];
+}
+
+export function comparison({ before, after, wait, route }, balance) {
+  const yes = (b) => b ? "Oui" : "Non";
+  const values = [
+    ["Charge", "g", n => num(n) + " g"],
+    ["Volume libre", "room", litres],
+    ["Mains libres", "hands", num],
+    ["Capacité en eau", "water", litres],
+    ["Filtration", "filter", yes],
+    ["Baudrier porté", "harness", yes],
+    ["Corde emportée", "rope", yes],
+    ["Isolation à sec", "clo", n => num(n, 2) + " clo"],
+    ["Imperméable", "rain", yes],
+    ["Coupe-vent", "wind", yes],
+    ["Bâtons en main", "poles", yes],
+    ["Piolet en main", "axe", yes],
+    ["Crampons portés", "crampons", yes],
+    ["Jumelles", "zoom", n => n ? "×" + n : "Aucune"],
+    ["Glucides en portions", "food", n => num(n, 1) + " g"],
+    ["Glucides à digérer", "carbs", n => num(n, 1) + " g"],
+    ["Frontale en mode standard", "lamp", n => n == null ? "Aucune" : clock(n)],
+  ];
+  const rows = values.filter(([, k]) => k === "g" || before[k] !== after[k])
+    .map(([label, k, fmt]) => row(label, fmt(before[k]) + " → " + fmt(after[k])));
+  rows.push(row("Solde après achat", balance < 0 ? "Il manque " + drops(-balance) : drops(balance)));
+  if (wait) rows.push(row("Manipulation", num(wait) + " s de jeu"));
+  if (route) {
+    const status = (gate) => gate.firstBlock?.reason || gate.reason || "Aucun blocage détecté";
+    const old = status(route.current), next = status(route.planned);
+    rows.push(
+      "<h4>" + metres(route.metres) + " · D+ " + metres(route.up) + "</h4>",
+      row("En mouvement", clock(Math.round(route.before)) + " → " + clock(Math.round(route.after))),
+      row("Accès", old === next ? next : old + " → " + next),
+      note("Estimation à effort constant, hors pauses. Le jeu vérifie chaque passage sur place."),
+    );
+  }
+  return rows.join("");
+}
+
 export function storeRows(s, key) {
   const list = s.pack.shop
     .filter((i) => !key || departments[key]?.includes(i.kind))
@@ -211,10 +263,15 @@ export function storeRows(s, key) {
         a.price - b.price,
     );
   return (
-    list
-      .map(
-        (i) =>
-          `<button class="av-item" data-av="buy" data-id="` +
+    variants(list)
+      .map((group) => {
+        const i = group[0];
+        if (group.length > 1) {
+          return `<div class="av-item av-flavours"><div><strong>${group.length} variantes</strong>
+            <small>${esc(fact(i))}</small>${actions(...group.map(a => button("buy", a.name, a.id)))}</div>
+            <b>${num(i.price)} <i>gouttes</i></b></div>`;
+        }
+        return `<button class="av-item" data-av="buy" data-id="` +
           esc(i.id) +
           `"><span><strong>` +
           esc(i.name) +
@@ -229,8 +286,8 @@ export function storeRows(s, key) {
           ) +
           `</small></span><b>` +
           num(i.price) +
-          ` <i>gouttes</i></b></button>`,
-      )
+          ` <i>gouttes</i></b></button>`;
+      })
       .join("") || note("Aucun article dans cette catégorie.")
   );
 }
@@ -338,7 +395,9 @@ function inventory(s) {
     (here?.guarded
       ? actions(main("fill", "Remplir d’eau"), button("shop", "Boutique"))
       : s.water
-        ? actions(main("fill", "Remplir · " + s.water))
+        ? s.filteredSource && !s.hasFilter
+          ? note("Source non balisée · Flasque filtrante requise dans le jeu.")
+          : actions(main("fill", (s.filteredSource ? "Filtrer et remplir · " : "Remplir · ") + s.water))
         : "") +
     (p.zoom ? actions(button("sight", "Observer aux jumelles ×" + p.zoom)) : "") +
     "<h3>Inventaire et réserve</h3>" +

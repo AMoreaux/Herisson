@@ -123,7 +123,7 @@ function verifierJeu(objets, ids, errs) {
     errs.push("x_jeu doit être une liste");
     return;
   }
-  const categories = ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal"];
+  const categories = ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal", "shoes"];
   const entier = (x, min = 0) => Number.isSafeInteger(x) && x >= min && x <= 0xffffffff;
   for (const [i, a] of objets.entries()) {
     const p = "x_jeu[" + i + "]";
@@ -136,13 +136,21 @@ function verifierJeu(objets, ids, errs) {
         !entier(a.masse_g, a.kind === "meal" ? 0 : 1) || !entier(a.volume_ml)) {
       errs.push(p + " type, nom, masse ou volume invalide");
     }
+    if (a.aventure != null && typeof a.aventure !== "boolean") errs.push(p + " mode invalide");
+    if (a.kind === "meal" && (!entier(a.glucides_g, 1) || a.glucides_g > 100)) errs.push(p + " portion invalide");
+    if (a.kind === "shoes") {
+      const s = a.semelle;
+      if (!s || !estNombre(s.relief_mm) || s.relief_mm < 0 || s.relief_mm > 10 ||
+          !positif(s.avant_pied_mm) || s.avant_pied_mm > 50 || typeof s.protegee !== "boolean")
+        errs.push(p + " semelle invalide");
+    }
     if (a.kind === "lamp") {
       const h = a.hours;
       if (!Array.isArray(h) || h.length !== 3 ||
           !h.every(n => entier(n, 1) && n <= 1000 && h[0] % n === 0) || !(h[0] > h[1] && h[1] > h[2])) {
         errs.push(p + " autonomies incompatibles");
       }
-      if (!objets.some(other => other?.id === a.spare && other?.kind === "battery")) {
+      if (!objets.some(other => other?.id === a.spare && other?.kind === "battery" && !!other.aventure === !!a.aventure)) {
         errs.push(p + " recharge incompatible");
       }
     } else if (a.spare != null || a.hours != null) {

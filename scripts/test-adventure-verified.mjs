@@ -1,4 +1,4 @@
-// End-to-end local proof against all six migrations. No project credentials.
+// End-to-end local proof against all adventure migrations. No project credentials.
 import { verification } from "../server/adventure.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";

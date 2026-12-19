@@ -87,7 +87,7 @@ test("changes to embedded simulation data require a compatibility review", () =>
     hash.update(JSON.stringify(JSON.parse(data)));
   }
   assert.deepEqual({ engine: simulationFor("aneto").engine, inputs: hash.digest("hex") }, {
-    engine: 180, inputs: "b782fc87838dca7c79b378caa5f4acb6e5ff259205bd6ce212d94a5703fc7684",
+    engine: 180, inputs: "edbdcbb93c8bf285beb4b8e18c0772590e46d0cb19ad6eafc03fa75bbd5c676a",
   }, "Check replay compatibility before accepting new embedded data");
 });
 

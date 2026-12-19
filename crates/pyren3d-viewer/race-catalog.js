@@ -26,7 +26,7 @@ export const crampRules = {
 // metadata to keep the catalogue fingerprint of existing race rooms.
 export const lampModes = ["Éco", "Standard", "Puissant"];
 export const lightingProducts = catalogue.x_jeu
-  .filter(a => a.kind === "lamp" || a.kind === "battery")
+  .filter(a => !a.aventure && (a.kind === "lamp" || a.kind === "battery"))
   .map(({id, produit, masse_g, hours, spare, variante}) => ({
     id, produit, masse_g, ...(hours ? {hours, spare} : {}), variante,
     marque: "Crêtes", categorie: "eclairage", alias: ["éclairage", "nuit"],

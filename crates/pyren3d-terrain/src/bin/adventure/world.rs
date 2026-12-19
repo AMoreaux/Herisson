@@ -16,6 +16,7 @@ pub struct World {
     grades: Vec<Difficulty>,
     bounds: AreaBounds,
     springs: Vec<Point>,
+    sources: Vec<physio::points_eau::WaterPoint>,
     pub atlas: Atlas,
     pub parking: Point,
 }
@@ -48,13 +49,10 @@ impl World {
             [x, y]
         };
         let parking = local(0.64547, 42.6805);
-        let springs = parse_water_points(include_str!(
+        let sources = parse_water_points(include_str!(
             "../../../../pyren3d-viewer/assets/water-points.geojson"
-        ))?
-        .into_iter()
-        .filter(|s| s.potable)
-        .map(|p| local(p.lon, p.lat))
-        .collect();
+        ))?;
+        let springs = sources.iter().map(|p| local(p.lon, p.lat)).collect();
         let trails = parse_trails(include_str!(
             "../../../../pyren3d-viewer/assets/trails.geojson"
         ))?;
@@ -85,6 +83,7 @@ impl World {
             layout,
             bounds,
             springs,
+            sources,
             parking,
             atlas,
             areas,
@@ -107,10 +106,13 @@ impl World {
         self.height(p)
             .ok_or_else(|| "Hors du terrain de référence.".into())
     }
-    pub fn water(&self, p: Point) -> bool {
-        self.springs
-            .iter()
-            .any(|&s| super::distance(s, p) <= Params::v1().hydratation.remplir_m)
+    pub fn water(&self, p: Point) -> Option<&physio::points_eau::WaterPoint> {
+        physio::points_eau::adventure_source(
+            &self.springs,
+            &self.sources,
+            p,
+            self.areas.flags_at(p[0], p[1]).water,
+        )
     }
     pub fn at(&self, [x, y]: Point) -> (Ground, Surface, bool) {
         let flags = self.areas.flags_at(x, y);
