@@ -1,8 +1,8 @@
-import { drinkStock, raceConditions, raceSheet, stationTiles } from "./mobile.js";
+import { drinkStock, raceConditions, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { autoDrone, footsteps, liveCameras } from "./broadcast.js";
-import { mountReadings } from "./race-vitals.js";
+import { digestion, mountReadings } from "./race-vitals.js";
 
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
 const number = (n) => Math.round(n).toLocaleString("fr-FR");
@@ -26,54 +26,120 @@ export function soloCamera(mode, state) {
   return autoDrone(state.realPlayedS) ? "drone" : "chase";
 }
 
+export function grade(slope) {
+  if (!Number.isFinite(slope)) return "";
+  const value = Math.round(Math.abs(slope) * 100);
+  return (value ? (slope < 0 ? "−" : "+") : "") + value + " %";
+}
+
+// Profile samples already include the climbs between them. The height difference
+// is ascent minus descent, including on routes that end above or below the start.
+export function routeProgress(profile, cursor) {
+  if (!profile?.length || !Number.isFinite(cursor)) return null;
+  const last = profile.at(-1);
+  const x = Math.max(profile[0][0], Math.min(cursor, last[0]));
+  const i = profile.findIndex(([m]) => m >= x);
+  const a = profile[Math.max(0, i - 1)], b = profile[i];
+  const t = i ? (x - a[0]) / (b[0] - a[0]) : 0;
+  const loss = ([, h, up]) => up + profile[0][1] - h;
+  function progress(start, end, total) {
+    total = Math.max(0, total);
+    const done = Math.max(0, Math.min(total, start + t * (end - start)));
+    return { done, total };
+  }
+  return { climb: progress(a[2], b[2], last[2]), descent: progress(loss(a), loss(b), loss(last)) };
+}
+
+export function elevationMeters(delta) {
+  return delta?.total >= 0.5 ? number(delta.done) + " m" : "";
+}
+
+// The detailed heart drift stays in État. The engine appends the active
+// constraint after its supporting figures (heat, drift, acceleration).
+export function courseLimit(summary) {
+  const active = summary.split(" · ").filter((entry) => !entry.startsWith("dérive ")).at(-1);
+  if (!active) return "";
+  return active.replace(/^chaleur \+(\d+)$/, "Chaleur +$1 bpm").replace(/^./, c => c.toUpperCase());
+}
+
+export function runnerNotice(vitals) {
+  if (!vitals?.current) return "";
+  if (vitals.dilution > 0) return "Risque de dilution";
+  if (vitals.current.water <= -1000) return "Déficit hydrique";
+  if (["vomiting", "nausea", "bloating"].includes(vitals.digestion)) return digestion[vitals.digestion];
+  return { froid: "Froid", chaud: "Chaud" }[vitals.current.comfort] ?? "";
+}
+
+export function nextStop(cursor, aid, near) {
+  const site = aid?.m > cursor && (!near || aid.m <= near.m) ? { m: aid.m, title: "Ravito" } : near;
+  if (!site || site.m <= cursor || site.m - cursor > 175) return "";
+  return site.title + " dans " + fmt(Math.max(1, site.m - cursor));
+}
+
 const markup = () => `
 <header class="tv-title">
   <button data-h="home" aria-label="Retour à l’accueil">${icon("arrow-left")}</button>
-  <div><h1></h1><small>Sortie solo</small></div>
-  <b data-status></b>
+  <div><h1></h1></div>
 </header>
 <section class="tv-stage">
   <div class="hm-relief">
     <canvas class="race-map" aria-label="Parcours et position du coureur"></canvas>
     <div class="hm-loading" role="status">Chargement du relief…</div>
-    <div class="race-scale"></div><canvas class="race-chart" aria-label="Profil de la course"></canvas>
+    <div class="race-scale"></div>
     <small>© IGN / CNIG · Copernicus · © OpenStreetMap</small>
   </div>
   <div class="tv-cameras">${liveCameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
-  <div class="tv-float"><strong></strong><span></span></div>
-</section>
-<aside class="tv-rail">
-  <div class="tv-tabs"><strong>Mon coureur</strong></div>
-  <div class="tv-run">
-    <section class="tv-stats">
-      <div class="tv-distance"></div>
-      <div class="tv-readings"></div>
-      <div data-conditions></div>
-    </section>
-    <div class="tv-effort">
-      <div><label for="rh-power">Effort cible</label></div>
-      <div class="tv-slider"><span>0 %</span><span>100 %</span></div>
+  <button class="solo-near" data-open-aid hidden></button>
+  <div class="solo-profile">
+    <div class="solo-elevation">
+      <span data-slope><span>Pente</span> <b></b></span>
+      <span data-completed>Parcouru</span>
+      <span data-up>D+ <b></b></span><span data-down>D− <b></b></span>
     </div>
-    <div class="tv-bag"><span data-stock></span></div>
-    <div class="tv-actions" data-kit></div>
-    <section data-live-station aria-label="Ravitaillement">
-      <div class="tv-bag"><b>${icon("flag-3")} Ravito</b><span data-next></span></div>
-      <p data-place></p><div class="tv-actions" data-stops></div>
-    </section>
-    <details class="an-alert"><summary>Alertes de course <span></span></summary>
-      <div class="tv-actions"><button data-h="auto">Automatique</button><button data-h="ask">Me demander</button></div>
-      <button data-h="incidents">Imprévus de course</button>
-    </details>
-    <div class="solo-tools"><button data-h="athlete">Fiche athlète</button><button data-h="effort">Effort réel</button></div>
+    <canvas class="race-chart" aria-label="Profil de la course"></canvas>
   </div>
-</aside>
-<nav class="tv-mobile">${[
-  ["run", "gauge", "Course"],
+</section>
+<nav class="solo-nav" aria-label="Suivi de course">${[
+  ["run", "run", "Course"],
+  ["stats", "gauge", "État"],
   ["map", "map", "Carte"],
+  ["aid", "flag-3", "Ravito"],
   ["journal", "clock", "Journal"],
 ]
   .map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`)
-  .join("")}</nav>`;
+  .join("")}</nav>
+<aside class="tv-rail">
+  <section class="tv-run" aria-label="Course">
+    <div class="solo-metrics">
+      <div>Distance<b data-distance></b><small data-length></small></div>
+      <div>Altitude<b data-altitude></b></div>
+      <div>Vitesse<b data-velocity></b></div>
+    </div>
+    <div class="tv-effort">
+      <div><label for="rh-power">Effort cible</label><span data-pulse></span></div>
+      <div class="tv-slider"><span>0 %</span><span>100 %</span></div>
+    </div>
+    <div class="tv-actions" data-kit></div>
+    <div class="solo-tools"></div>
+    <button data-h="follow" hidden>Reprendre le suivi du tracé</button>
+  </section>
+  <section class="solo-state" aria-label="État" hidden>
+    <div class="tv-readings"></div>
+    <div data-conditions></div>
+    <div class="solo-tools">
+      <button data-h="athlete" aria-expanded="false" aria-controls="rh-runner">Fiche athlète</button>
+      <button data-h="effort" aria-expanded="false" aria-controls="rh-explain">Effort réel</button>
+    </div>
+  </section>
+  <section data-live-station aria-label="Ravitaillement" hidden>
+    <h2 data-next></h2>
+    <p data-stock></p>
+    <p data-plan-note></p>
+    <div class="tv-actions" data-stops></div>
+    <p role="status" data-error></p>
+    <p data-place></p>
+  </section>
+</aside>`;
 
 // Only the local engine owns time and position. Never create a room or a synthetic bib.
 export function mountSoloLive({ root, route, journal, log, control, call, tick, quickArt, openLamp }) {
@@ -87,9 +153,9 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     rail = q(".tv-rail"),
     gauges = q(".tv-readings");
   const mobile = document.body.hasAttribute("data-mobile");
-  const refreshSheet = mobile ? raceSheet(view) : null;
+  // The solo viewport ends above the controls, unlike the free exploration sheet.
+  if (mobile) document.getElementById("viewport").removeAttribute("data-sheet");
   const small = matchMedia("(max-width:970px)");
-  const canvas = document.getElementById("viewport");
   const audio = footsteps();
   const restore = [];
   function move(selector, parent, before = null) {
@@ -101,43 +167,40 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   }
   move(".rh-clock", q("header"));
   move("#rh-more", q("header"));
-  if (mobile) {
-    move('.rh-clock [data-h="end"]', root.querySelector("#rh-options"));
-    q(".an-alert").open = true;
-  }
-  move("#rh-target", q(".tv-effort > div"));
+  if (mobile) move('.rh-clock [data-h="end"]', root.querySelector("#rh-options"));
+  move("#rh-target", q(".tv-effort > div"), q("[data-pulse]"));
   move("#rh-power", q(".tv-slider"), q(".tv-slider").lastElementChild);
   move("#rh-limit", q(".tv-effort"));
-  move("#rh-river", q(".tv-run"), q(".an-alert"));
-  if (mobile) {
-    const menu = root.querySelector("#rh-options");
-    move("#rh-plan", menu, menu.firstElementChild);
-    q(".solo-tools").remove();
-  } else move("#rh-plan", q(".solo-tools"));
-  move("#rh-bag", q(".tv-bag"), q("[data-stock]"));
-  move("#rh-journal", stage);
+  move("#rh-river", q(".tv-run"), q("[data-kit]"));
+  move("#rh-bag", q(".solo-tools"));
+  move("#rh-plan", q(".solo-tools"));
+  move("#rh-journal", rail);
   log.removeAttribute("id");
   log.classList.add("tv-journal");
+  journal.resize("full");
   if (mobile) move("#rh-views", stage);
-  const narrow = () => {
-    if (small.matches) {
-      rail.append(log);
-      q("[data-conditions]").before(gauges);
-    } else {
-      stage.append(log, gauges);
-    }
-    journal.resize(small.matches ? "full" : "compact");
-    pane("run");
-  };
+
+  const updateGauges = mountReadings(gauges, true);
+  let lastPosition, lastConditions, state;
+  function readings(s) {
+    updateGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
+  }
   function pane(key) {
     view.dataset.screen = key;
     for (const b of view.querySelectorAll("[data-pane]"))
       b.setAttribute("aria-pressed", b.dataset.pane === key);
-    canvas.toggleAttribute("data-sheet", mobile && small.matches && key !== "map");
+    q(".tv-run").hidden = key !== "run";
+    if (key !== "run") q("[data-open-aid]").hidden = true;
+    q(".solo-state").hidden = key !== "stats";
+    if (key === "stats") readings(state);
+    q("[data-live-station]").hidden = key !== "aid";
     rail.scrollTop = 0;
   }
-  narrow();
-  small.addEventListener("change", narrow);
+  const resize = () => {
+    if (!small.matches && view.dataset.screen === "map") pane("run");
+  };
+  pane("run");
+  small.addEventListener("change", resize);
 
   const board = courseMap(view, null, { preview: true, atlas: true });
   const d = distances(route.points);
@@ -155,15 +218,13 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       q("[data-stops]").append(b);
     }
   }
+  stationTiles(view, stopLabels);
   if (mobile) {
-    stationTiles(view);
     q("[data-kit]").insertAdjacentHTML("beforeend", `<button hidden data-headlamp aria-haspopup="dialog" aria-controls="rh-incidents">
       <svg aria-hidden="true" viewBox="0 0 64 64"><use href="assets/race-pack.svg#lamp"/></svg><span>Frontale</span></button>`);
     q("[data-headlamp]").onclick = openLamp;
   }
   const peak = route.points.reduce((a, b) => (a[2] >= b[2] ? a : b));
-  const updateGauges = mountReadings(gauges, mobile);
-  let lastPosition, lastConditions, state;
   board.set(
     route.points,
     [{ x: peak[0], y: peak[1], alt: peak[2], kind: "sommet", name: "Point haut" }],
@@ -190,11 +251,15 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     const b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.pane) pane(b.dataset.pane);
+    if (b.hasAttribute("data-open-aid")) {
+      pane("aid");
+      q('[data-pane="aid"]').focus();
+    }
     if (b.dataset.camera) select(b.dataset.camera);
     if (b.dataset.stop) {
       const reply = call("station", undefined, { kind: b.dataset.stop, runId: state.runId });
-      if (reply.error) put("[data-place]", reply.error);
-      else tick();
+      put("[data-error]", reply.error || "");
+      if (!reply.error) tick();
     }
     if (b.hasAttribute("data-sound")) {
       try {
@@ -220,32 +285,34 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
         b.dataset.h = "quick:" + id;
         grid.insertBefore(b, grid.querySelector("[data-headlamp]"));
       }
-      const label = soloActionLabel(item);
-      if (mobile) {
-        if (b.dataset.art !== item.art) {
-          b.dataset.art = item.art;
-          b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[item.art]}</svg><span></span>`;
-        }
-        const short = item.kind === "food" ? "Manger" : item.badge;
-        if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
+      if (b.dataset.art !== item.art) {
+        b.dataset.art = item.art;
+        b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[item.art]}</svg><span></span>`;
+      }
+      const short = item.kind === "food" ? "Manger" : item.kind === "water" ? "Boire" : item.badge;
+      if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
+      if (item.kind === "water") {
+        drinkStock(b, state.water * 1000, state.quick?.water?.sips ?? 0);
+      } else {
         if (item.kind === "food") b.dataset.count = item.badge === "Vide" ? "0" : item.badge.replace("×", "");
-        if (item.kind === "water") {
-          drinkStock(b, state.water * 1000, state.quick?.water?.sips ?? 0);
-        } else b.setAttribute("aria-label", item.label);
-      } else if (b.textContent !== label) b.textContent = label;
-      if (!mobile || item.kind !== "water") b.title = item.label;
+        b.title = item.label;
+        b.setAttribute("aria-label", item.enabled ? soloActionLabel(item) : item.label);
+      }
       b.disabled = !item.enabled;
       if (item.kind !== "water" && item.kind !== "food") b.setAttribute("aria-pressed", item.worn);
     }
   }
   return {
     update(s, actions, near, snapshot) {
+      if (!s.free) q(".gauge-detail[open]")?.close();
       if (mobile) {
-        if (!s.free) q(".gauge-detail[open]")?.close();
         const lamp = q("[data-headlamp]");
         lamp.hidden = !snapshot?.headlamp;
         lamp.setAttribute("aria-pressed", !!snapshot?.lamp);
         lamp.disabled = !s.free || s.finished;
+      }
+      if (state && !state.free && s.free && document.activeElement === document.body) {
+        q('[data-pane][aria-pressed="true"]').focus({ preventScroll: true });
       }
       const first = !state;
       state = s;
@@ -257,59 +324,71 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
         b.setAttribute("aria-pressed", b.dataset.camera === mode);
       if (!s.paused) audio.play(s.velocity * 3.6, s.breath * 100);
       put("h1", s.name || "Sortie solo");
-      put("[data-status]", s.paused ? "En pause" : "● Direct");
-      const weather = s.weather
-        ? number(s.weather.temp) + " °C · Vent " + number(s.weather.wind) + " km/h"
-        : "";
-      put(".tv-float strong", "Mon coureur · " + fmt(s.cursor));
-      put(".tv-float span", weather);
-      put(
-        ".tv-distance",
-        fmt(s.cursor) +
-          " · " +
-          number(s.alt) +
-          " m · " +
-          (s.velocity * 3.6).toFixed(1).replace(".", ",") +
-          " km/h",
-      );
-      if (mobile) {
-        const html = raceConditions(s.weather, snapshot?.dark ?? s.dark, snapshot?.lamp);
-        if (html !== lastConditions) q("[data-conditions]").innerHTML = lastConditions = html;
-      } else put("[data-conditions]", weather);
-      put(
-        "[data-stock]",
-        number(s.water * 1000) + " ml · " + s.portions + (s.portions === 1 ? " portion" : " portions"),
-      );
+      q('[data-h="follow"]').hidden = s.auto || !s.free || !s.canFollow;
+      put("[data-distance]", fmt(s.cursor));
+      if (first) put("[data-length]", "sur " + fmt(length));
+      put("[data-altitude]", number(s.alt) + " m");
+      put("[data-velocity]", (s.velocity * 3.6).toFixed(1).replace(".", ",") + " km/h");
+      put("[data-pulse]", number(s.hr) + " bpm" + (s.actual ? " · Z" + s.actual : ""));
+      const slope = grade(s.slope);
+      q("[data-slope]").hidden = !slope && !s.swimming;
+      q("[data-slope] span").hidden = s.swimming;
+      put("[data-slope] b", s.swimming ? "Nage" : slope);
+      const html = raceConditions(s.weather, snapshot?.dark ?? s.dark, snapshot?.lamp);
+      if (html !== lastConditions) q("[data-conditions]").innerHTML = lastConditions = html;
+
       const ahead = aid && aid.m > s.cursor;
-      put("[data-next]", ahead ? "Dans " + fmt(aid.m - s.cursor) : aid ? "Passé" : "Circuit · tous les 5 km");
+      const upcoming = s.auto ? nextStop(s.cursor, aid, near) : "";
+      q("[data-open-aid]").hidden =
+        !upcoming || !s.free || !q("#rh-river").hidden || view.dataset.screen !== "run";
+      put("[data-open-aid]", upcoming);
+      put("[data-next]", ahead ? "Ravito dans " + fmt(Math.max(1, aid.m - s.cursor))
+        : aid ? "Ravito passé" : "Ravito tous les 5 km");
       put("[data-place]", near ? near.title + " dans " + fmt(near.m - s.cursor) : "");
+      const water = s.capacity ? number(s.water * 1000) + " ml d’eau" : "Sans flasque";
+      const food = s.portions + (s.portions === 1 ? " portion" : " portions");
+      put("[data-stock]", "Dans le sac · " + water + " · " + food);
+      const planNote = !s.auto ? "Reprends le suivi automatique pour planifier l’arrêt."
+        : s.paused ? "Reprends la course pour modifier l’arrêt."
+        : "À faire au passage";
+      put("[data-plan-note]", ahead ? planNote : "");
       q("[data-stops]").hidden = !ahead;
+      if (!ahead) put("[data-error]", "");
       if (ahead)
         for (const b of view.querySelectorAll("[data-stop]")) {
           b.hidden = b.dataset.stop === "refill" && !s.capacity;
-          b.disabled = !s.free || s.paused;
+          b.disabled = !s.auto || !s.free || s.paused;
           b.setAttribute("aria-pressed", !!s.station?.[b.dataset.stop]);
         }
-      put("summary span", s.asking ? "Me demander" : "Automatique");
-      for (const b of view.querySelectorAll(".an-alert .tv-actions button"))
-        b.setAttribute("aria-pressed", (b.dataset.h === "ask") === s.asking);
       kit(actions);
       if (lastPosition !== s.cursor) {
+        const progress = routeProgress(route.profile, s.cursor);
+        for (const [selector, name, delta] of [
+          ["[data-up]", "Dénivelé positif parcouru", progress?.climb],
+          ["[data-down]", "Dénivelé négatif parcouru", progress?.descent],
+        ]) {
+          const field = q(selector);
+          const value = elevationMeters(delta);
+          field.hidden = !value;
+          if (value) {
+            put(selector + " b", value);
+            field.title = name + " · " + value + " sur " + number(delta.total) + " m";
+          }
+        }
+        q("[data-completed]").hidden = q("[data-up]").hidden && q("[data-down]").hidden;
         board.events([{ m: (s.cursor / length) * meters, color: "#e94e13", me: true }], -1);
         lastPosition = s.cursor;
       }
-      updateGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
-      refreshSheet?.();
+      if (view.dataset.screen === "stats") readings(s);
     },
     destroy() {
-      small.removeEventListener("change", narrow);
+      small.removeEventListener("change", resize);
       board.destroy();
       audio.destroy();
       log.id = "rh-journal";
       log.classList.remove("tv-journal");
       for (const undo of restore) undo();
       view.remove();
-      canvas.removeAttribute("data-sheet");
     },
   };
 }

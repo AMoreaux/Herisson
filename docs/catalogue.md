@@ -11,11 +11,16 @@ validation, search, copies, markup), `crates/pyren3d-viewer/src/sac/catalogue.rs
 Data: `crates/pyren3d-viewer/donnees/` (copied as `donnees/` into the site by
 Trunk, `copy-dir` in `index.html`).
 
+In [solo preparation](preparation-course.md#composer-le-sac), `course-pack.js`
+filters the articles returned by the viewer and shows the pack alongside the
+catalogue on desktop. The phone layout switches between the two views.
+Both use the same draft. The game saves it when the simulation starts.
+
 ## Files
 
 | File | Role |
 | --- | --- |
-| `donnees/catalogue-equipements.v1.json` | The catalogue (64 entries, all `verifie`, revision `2026-12-15`). |
+| `donnees/catalogue-equipements.v1.json` | The catalogue (69 entries, all `verifie`, revision `2026-12-17`). |
 | `donnees/catalogue-equipements.v1.schema.json` | JSON Schema 2020-12 (the `$schema` key lets an editor complete and validate). |
 | `donnees/catalogue-equipements.ids.txt` | Registry of every id ever published: an id never disappears. |
 | `tools/catalogue-verifier.mjs` | `npm run catalogue:verifier` (Node, no dependency, no network). |
@@ -87,7 +92,7 @@ the Sac, prefiltered on its category, the focus in the search; the left half
 becomes the compact « Dans le Sac » list. During a run every « + Ajouter » is
 hidden and the drawer closes (D38-13).
 
-* Header « Catalogue · rév. 2026-12-15 · 64 articles · marques sans logo »,
+* Header « Catalogue · rév. 2026-12-17 · 69 articles · marques sans logo »,
   search field with the exact result count and ×.
 * Search: case and accents ignored (US-08 folding), apostrophes and dots too
   (« naak » → Näak, « arcteryx » → Arc'teryx, « overstims » → Overstim.s);
@@ -182,7 +187,7 @@ Quantities: food 1–99 (was 50), containers 1–9 (was 6), to match the caps.
 Production offers only `verifie` entries (none retired). A preview build —
 the URL carries `?catalogue=apercu`, or the site is served from `localhost`
 / `127.0.0.1` — also offers the `a_verifier` ones, with the amber « à
-vérifier » pill. All 64 shipped entries are verified today.
+vérifier » pill. All 69 shipped entries are verified today.
 
 ## Performance
 

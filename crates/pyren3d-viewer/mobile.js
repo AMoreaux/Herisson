@@ -158,8 +158,7 @@ export function raceSheet(root, signal) {
 }
 
 // Both engines expose the same station choices, but keep their own click handlers.
-export function stationTiles(root) {
-  const names = { refill: "Plein", cup: "Boire", banana: "Banane", rest: "2 min" };
+export function stationTiles(root, names = { refill: "Plein", cup: "Boire", banana: "Banane", rest: "2 min" }) {
   for (const b of root.querySelectorAll("[data-live-station] .tv-actions button")) {
     const key = b.dataset.stop ?? b.dataset.raceAct;
     if (!names[key]) continue;

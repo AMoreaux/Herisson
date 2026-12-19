@@ -1064,12 +1064,13 @@ impl App {
             }
             self.sortie.grouped += out.actions.len() as u32;
             self.sortie.grouped_until = now + ACTION_PILL_S;
-            ui::show_pill(
-                &format!("{} actions automatiques", self.sortie.grouped),
-                ACTION_PILL_S,
-                false,
-                now,
-            );
+            let text = if self.sortie.grouped == 1 {
+                pyren3d_terrain::sortie::text::event_label(&out.actions[0])
+                    .unwrap_or_else(|| "1 action automatique".into())
+            } else {
+                format!("{} actions automatiques", self.sortie.grouped)
+            };
+            ui::show_pill(&text, ACTION_PILL_S, false, now);
         } else {
             // The action bar already names the active stop and counts it down.
             // Still report an unrelated action from the same simulation step.

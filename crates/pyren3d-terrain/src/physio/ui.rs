@@ -78,6 +78,8 @@ pub fn hud_pill_text(profile: Option<&super::profile::Profile>) -> String {
 pub struct FormView<'a> {
     pub draft: &'a Draft,
     pub errors: &'a [(Field, &'static str)],
+    /// First profile opened from solo preparation, before expanding the dialog.
+    pub course_setup: bool,
     pub role: Role,
     pub consent_checked: bool,
     pub account_ready: bool,
@@ -356,6 +358,7 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
     let p = Params::v1();
     let d = v.draft;
     let e = v.errors;
+    let setup = v.course_setup && !inline;
     let mut left = String::new();
     left.push_str(&field_markup(
         Field::Mass,
@@ -372,10 +375,12 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         Field::Vo2max,
         if inline {
             "VO₂max"
+        } else if setup {
+            "VO₂max (en plaine)"
         } else {
             "VO2max (mesuré en plaine)"
         },
-        if inline {
+        if inline || setup {
             "ml/kg/min"
         } else {
             "ml·kg⁻¹·min⁻¹"
@@ -417,6 +422,8 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         Field::Age,
         if inline {
             "Âge"
+        } else if setup {
+            "Âge (facultatif)"
         } else {
             "Âge (facultatif, pour estimer la FC max)"
         },
@@ -428,6 +435,28 @@ fn editor_markup(v: &FormView<'_>, inline: bool) -> String {
         "",
         None,
     ));
+    if setup {
+        let storage = storage_markup(v);
+        let foot = foot_markup(v, "");
+        return format!(
+            r#"<div class="pf-card pf-setup" role="dialog" aria-modal="true" aria-labelledby="pf-title" aria-describedby="pf-setup-intro">
+              <header class="pf-head">
+                <div>
+                  <h2 id="pf-title" class="pf-title">Fiche athlète</h2>
+                  <p class="pf-sub" id="pf-setup-intro">Quatre mesures suffisent pour simuler ta sortie.</p>
+                </div>
+                <button type="button" class="pf-close" data-pf="close" aria-label="Fermer le profil">×</button>
+              </header>
+              <form class="pf-body" id="pf-form" novalidate>
+                <p class="pf-help">Tu peux estimer ta FC maximale avec ton âge, puis ta VO₂max avec tes deux fréquences cardiaques.</p>
+                {left}
+                <button type="button" class="pf-link" data-pf="full">Ouvrir la fiche complète<span>Import COROS ou Strava et réglages avancés</span></button>
+                {storage}
+              </form>
+              {foot}
+            </div>"#
+        );
+    }
     let pace = d.threshold_kind == ThresholdKind::Pace;
     let seg = |on: bool, val: &str, label: &str, key: &str| {
         format!(
@@ -821,6 +850,7 @@ mod tests {
         FormView {
             draft: d,
             errors: &[],
+            course_setup: false,
             role,
             consent_checked: false,
             account_ready: true,
@@ -960,6 +990,77 @@ mod tests {
         assert_eq!(format_grade_pct(0.14), "+14\u{202f}%");
         assert_eq!(format_grade_pct(-0.03), "−3\u{202f}%");
         assert_eq!(format_date_fr(1_796_479_380_000.0), "5\u{a0}déc. 2026");
+    }
+
+    #[test]
+    fn course_setup_only_asks_for_the_required_measures_and_optional_age() {
+        let d = Draft::default();
+        let mut v = view(&d, Role::Visitor);
+        v.course_setup = true;
+        let html = form_markup(&v);
+        assert_eq!(html.matches(r#"class="pf-input""#).count(), 5);
+        for field in [
+            Field::Mass,
+            Field::Vo2max,
+            Field::HrMax,
+            Field::HrRest,
+            Field::Age,
+        ] {
+            assert_eq!(html.matches(&format!(r#"id="{}""#, field.id())).count(), 1);
+        }
+        assert_eq!(html.matches(r#"value="""#).count(), 5);
+        assert!(html.contains("Âge (facultatif"));
+        for action in ["est-vo2", "est-hrmax", "full", "save", "close"] {
+            assert!(html.contains(&format!(r#"data-pf="{action}""#)));
+        }
+        assert!(
+            html.contains("fiche complète") && html.contains("COROS") && html.contains("Strava")
+        );
+        assert!(html.contains("Sur cet appareil uniquement"));
+        for absent in [
+            "pf-consent",
+            "pf-tabs",
+            "pf-derived",
+            "pf-skills",
+            "pf-carbs-title",
+        ] {
+            assert!(!html.contains(absent));
+        }
+    }
+
+    #[test]
+    fn course_setup_and_full_dialog_share_draft_errors_estimates_and_consent() {
+        let mut d = Draft {
+            mass: "24".into(),
+            age: "40".into(),
+            hr_rest: "56".into(),
+            ..Draft::default()
+        };
+        d.estimate_with_note(false);
+        d.estimate_with_note(true);
+        let errors = d.validate(true).unwrap_err();
+        let mut v = view(
+            &d,
+            Role::Account {
+                consent_at_ms: None,
+            },
+        );
+        v.errors = &errors;
+        v.course_setup = true;
+        assert!(form_markup(&v).contains(r#"id="pf-consent" aria-describedby="pf-privacy"/>"#));
+        v.consent_checked = true;
+        for setup in [true, false] {
+            v.course_setup = setup;
+            let html = form_markup(&v);
+            assert!(html.contains(r#"id="pf-consent" aria-describedby="pf-privacy" checked"#));
+            assert!(html.contains(r#"value="24""#) && html.contains(r#"aria-invalid="true""#));
+            assert!(html.contains(errors[0].1));
+            assert!(html.contains(r#"id="pf-hrmax-badge">Estimée"#));
+            assert!(html.contains(r#"id="pf-vo2max-est" role="status" data-ok="true""#));
+            assert_eq!(html.contains("pf-tab-coros"), !setup);
+            assert_eq!(html.contains("pf-tab-strava"), !setup);
+            assert_eq!(html.contains("pf-threshold"), !setup);
+        }
     }
 
     #[test]

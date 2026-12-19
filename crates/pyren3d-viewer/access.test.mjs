@@ -68,6 +68,8 @@ test("the viewer has no file import, album or watch comparison entry points", ()
     "index.html",
     "calibration-panel.js",
     "course.js",
+    "course-ui.js",
+    "course-pack.js",
     "src/tracks.rs",
     "src/sortie.rs",
     "../pyren3d-terrain/src/sortie/ui.rs",
