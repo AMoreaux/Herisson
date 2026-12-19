@@ -13,7 +13,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      jobs: ${{ steps.select.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Test selection rules
+        run: python3 -B scripts/test_ci_jobs.py
+      - name: Select jobs
+        id: select
+        shell: bash
+        run: python3 -B scripts/ci_jobs.py | tee -a "$GITHUB_OUTPUT"
+
   tests:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'tests')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -49,6 +68,8 @@ jobs:
         run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
 
   benchmarks:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'benchmarks')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -61,6 +82,8 @@ jobs:
           python3 -B scripts/validation/score.py
 
   competition:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'competition')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -75,6 +98,8 @@ jobs:
           node --test server/*.test.mjs
 
   site:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'site')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -124,15 +149,29 @@ jobs:
           compression-level: 0
 
   check:
-    needs: [tests, benchmarks, competition, site]
+    needs: [changes, tests, benchmarks, competition, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require every job to pass
+      - name: Verify selected jobs
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: test "$RESULTS" = "success success success success"
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          needs = json.loads(os.environ["NEEDS"])
+          changes = needs.pop("changes")
+          if changes["result"] != "success":
+              raise SystemExit("Job selection failed")
+          selected = json.loads(changes["outputs"]["jobs"])
+          if not isinstance(selected, list) or not set(selected) <= needs.keys():
+              raise SystemExit("Invalid job selection")
+          for job, result in needs.items():
+              expected = "success" if job in selected else "skipped"
+              if result["result"] != expected:
+                  raise SystemExit(f"{job}: expected {expected}, got {result['result']}")
+          PY
 
   deploy:
     needs: check
