@@ -76,7 +76,7 @@ use std::sync::Arc;
 mod refuges;
 
 /// Lifecycle state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Phase {
     /// Timers at 0, nothing recorded.
     Ready,
@@ -124,7 +124,7 @@ impl Gestion {
 }
 
 /// An alert of the autoplay (pause) or of the ghost (listed).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum AlertKind {
     /// « Souffle vidé deux fois en 10 min » (baisser d'une zone ?).
     SouffleTwice,
@@ -239,7 +239,7 @@ impl AlertKind {
 }
 
 /// An alert at simulated second `t_s`, at distance `d_m` along the route.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Alert {
     pub t_s: u32,
     pub d_m: f64,
@@ -247,7 +247,7 @@ pub struct Alert {
 }
 
 /// What happened, stamped with the simulated second.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum EventKind {
     TargetIntensity(u8),
     Station(String),
@@ -397,14 +397,14 @@ impl EventKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Event {
     pub t_s: u32,
     pub kind: EventKind,
 }
 
 /// US-34: a refused step (the persistent pill, the bilan, the ghost).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GearBlock {
     /// Simulated second and distance travelled at the last practicable
     /// metre, its position and height.
@@ -457,7 +457,7 @@ impl GearBlock {
 }
 
 /// One simulated second, at the end of its step.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Sample {
     pub x: f64,
     pub y: f64,
@@ -639,7 +639,7 @@ impl Default for Setup {
 }
 
 /// Watches of the policies and alerts.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Watch {
     drink_mark_l: f64,
     // Preserve the plan already accrued when rates or available foods change.
@@ -679,16 +679,21 @@ struct Watch {
     drink_offset_s: u32,
 }
 
-/// The run.
-#[derive(Clone, Debug)]
+/// The run. Serde is reserved for private competition checkpoints. Static
+/// inputs (route, setup and parameters) are restored by the race worker.
+/// Solo-only state is not part of this format.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Sortie {
     pub rt: Realiste,
+    #[serde(skip)]
     pub setup: Setup,
     pub phase: Phase,
     /// Autoplay, or the mode to resume after a pause.
     pub auto: bool,
+    #[serde(skip)]
     pub route: Option<RouteProfile>,
     /// Optional solo instructions. The competition worker owns its own checkpoint.
+    #[serde(skip)]
     pub station: Option<Station>,
     /// Distance reached along the route, m.
     pub cursor_d: f64,
@@ -743,6 +748,7 @@ pub struct Sortie {
     /// A competition may request a pole position, subject to technical terrain.
     pub planned_poles: Option<bool>,
     /// Absent for legacy outings, projections and competition workers.
+    #[serde(skip)]
     pub solo: Option<Box<crate::race_events::solo::Solo>>,
     /// Race lighting rules.
     pub unlit: bool,
@@ -750,6 +756,7 @@ pub struct Sortie {
     pub light_cap_mps: Option<f64>,
     /// US-36: the refuges of the area, the Sac's « au refuge » articles,
     /// the proximity and the passages played.
+    #[serde(skip)]
     pub refuges: RefugeRun,
     /// US-37: the Relance notch of the effort slider, locked until the
     /// Souffle is empty (by hand and, as the player's explicit choice, in
@@ -760,6 +767,7 @@ pub struct Sortie {
     /// Passe réalisme: the physiology figures of the bilan (maxima, end).
     pub physio: super::bilan::PhysioBilan,
     watch: Watch,
+    #[serde(skip, default = "Params::v1")]
     params: &'static Params,
 }
 

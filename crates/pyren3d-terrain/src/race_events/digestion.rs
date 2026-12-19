@@ -13,14 +13,14 @@ pub enum Choice {
     Continue,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Decision {
     pub at: u32,
     pub choice: Choice,
     pub automatic: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Digestion {
     #[serde(flatten)]
     response: super::Response<Choice>,

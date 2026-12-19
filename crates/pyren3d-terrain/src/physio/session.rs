@@ -80,7 +80,7 @@ pub const MAX_CRUMBS: usize = 16_384;
 /// comparison agree.
 pub const ELEVATION_NOISE_M: f64 = ELEVATION_THRESHOLD_M;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Trend {
     Flat,
     Up,
@@ -88,7 +88,7 @@ enum Trend {
 }
 
 /// [`crate::elevation_gain`] fed one height at a time.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Elevation {
     up: f64,
     down: f64,
@@ -158,7 +158,7 @@ pub const MIN_SESSION_S: f64 = 1.0;
 pub const MIN_SESSION_M: f64 = 1.0;
 
 /// Target HR zone, J / K.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ZoneControl {
     /// 1 … 5.
     pub target: u8,
@@ -236,7 +236,7 @@ pub fn effort_for_zone(engine: &Engine, zone: u8, drift_s: f64, mods: &Modifiers
 }
 
 /// One breadcrumb point of the run.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Crumb {
     /// Local metres (east, north).
     pub x: f64,
@@ -250,7 +250,7 @@ pub struct Crumb {
 }
 
 /// Running totals of a session (pause excluded).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Session {
     /// Session time, stops included, pauses excluded, s.
     pub total_s: f64,
@@ -265,6 +265,8 @@ pub struct Session {
     pub zone_s: [f64; 6],
     pub glycogen_start_g: f64,
     pub glycogen_end_g: f64,
+    // The race worker keeps its own distance trace and never exports a solo map.
+    #[serde(skip)]
     pub crumbs: Vec<Crumb>,
     crumb_step_m: f64,
     /// Last position seen (for the final crumb).
@@ -426,7 +428,7 @@ pub struct Frame {
 
 /// The Réaliste: engine, physiological state, effort control, pause and
 /// the session since it started.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Realiste {
     pub resilience: super::resilience::Resilience,
     pub sleep: super::sleep::Sleep,
@@ -460,6 +462,8 @@ pub struct Realiste {
     pub gear: Option<GearRun>,
     /// US-36: the stop at a refuge in progress (water, resupply); the
     /// runner stands. Started and ended by the run (`sortie::sim`).
+    // Competition aid stops use the hydration timer, not solo refuge services.
+    #[serde(skip)]
     pub refuge: Option<crate::ravitaillement::arret::RefugeStop>,
 }
 
@@ -1839,6 +1843,48 @@ mod tests {
             wind_mps: 6.0,
             precip_mm_h: precip,
         })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn race_checkpoint_preserves_the_next_frames() {
+        let mut live = Realiste::new(Engine::new(athlete()));
+        hydrated(&mut live);
+        let cat = crate::catalogue::bundled();
+        let mut bag = flasks();
+        bag.articles.push(
+            cat.get("maurten-gel-100")
+                .unwrap()
+                .to_article(&cat.revision)
+                .unwrap(),
+        );
+        live.hydration.as_mut().unwrap().load(&bag.contenants);
+        live.fuel.load(&bag);
+        live.gear = Some(GearRun::default());
+        let jacket = cat
+            .get("arcteryx-beta-sl-jacket-homme")
+            .unwrap()
+            .to_couche(&cat.revision)
+            .unwrap();
+        dressed(&mut live, &[maillot(), jacket], weather(3., 1.));
+        live.control.set_intensity(82);
+        z2_run(&mut live, 240, true);
+        live.take_portion(0).unwrap();
+        live.drink().unwrap();
+        live.toggle_layer(1).unwrap();
+
+        let bytes = rmp_serde::to_vec_named(&live).unwrap();
+        let mut resumed: Realiste = rmp_serde::from_slice(&bytes).unwrap();
+        assert!(std::ptr::eq(live.engine.params, resumed.engine.params));
+        assert!(resumed.session.crumbs.is_empty());
+        for _ in 0..180 {
+            let frame = input(true, false, 1.);
+            assert_eq!(live.step(frame), resumed.step(frame));
+        }
+        assert_eq!(live.state, resumed.state);
+        assert_eq!(live.fuel, resumed.fuel);
+        assert_eq!(live.hydration, resumed.hydration);
+        assert_eq!(live.thermal, resumed.thermal);
     }
 
     /// No layer (or no weather): the US-29 step bit for bit.

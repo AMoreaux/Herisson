@@ -56,7 +56,7 @@ impl Grip {
 }
 
 /// The weather at one altitude. `Copy`: computed every frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Conditions {
     pub altitude_m: f64,
     /// Air temperature at the altitude, °C.

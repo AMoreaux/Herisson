@@ -22,7 +22,7 @@ use crate::weather::{Conditions, MeteoParams};
 /// What the US-34 matrix reads at an altitude: the cell values (US-30's
 /// instant rule) or, with a series, the interpolated values and the
 /// runner's ground state (wet: H ≥ 0,5; fresh snow: the 6 h rule).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WxAt {
     Cell(CellValues),
     Evolving {
@@ -64,7 +64,7 @@ pub fn source_of(origin: SeriesOrigin) -> Source {
 }
 
 /// A weather event of the run (chart marks, key events, ghost line).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum MeteoEvent {
     /// A precipitation starts at the runner (« début de pluie »).
     RainStart,
@@ -143,7 +143,7 @@ pub struct MeteoAgg {
 }
 
 /// The run's weather state (the step's).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RunMeteo {
     pub ground: GroundState,
     /// The last second, at the runner.

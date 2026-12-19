@@ -275,6 +275,50 @@ Si aucune version ne convient, si les empreintes divergent ou si une décision e
 
 La CI contrôle aussi les données compilées dans le moteur Rust, dont `server/race-ground.bin`, le modèle physiologique, la météo et le catalogue. Si ce contrôle échoue, vérifier les conséquences sur le rejeu avant d’actualiser l’empreinte de référence. Avant tout changement incompatible, attribuer un nouvel identifiant au moteur ou aux règles concernés. Conserver les exécutables, règles et données nécessaires aux courses encore actives ou tester leur migration avant de retirer une version. Vérifier la reprise après redémarrage avec `node --test server/simulation.test.mjs` après compilation des deux moteurs.
 
+### Repartir du dernier point validé
+
+Le moteur 171 conserve un seul point de reprise par dossard actif dans
+le journal privé de la course, sous `player.checkpoint`. Le serveur le
+remplace au premier calcul après cinq minutes simulées, avec au moins
+30 secondes réelles entre deux sauvegardes. À ×60, cela représente
+30 minutes simulées. Un départ sans joueur connecté, une interruption
+du planificateur ou un échec d’écriture peuvent allonger cet intervalle.
+Aucune tâche supplémentaire n’est nécessaire.
+
+Le serveur enregistre le point et les décisions dans la même écriture
+conditionnelle. Si une autre instance a modifié la course, le point
+provisoire est écarté. Une lecture plus ancienne ne peut pas faire reculer
+la sauvegarde. La révision du dossard reste le nombre de commandes acceptées.
+Le point disparaît à l’arrivée ou à l’abandon et reste absent des réponses
+HTTP et des messages en direct, y compris ceux du coureur.
+
+Si le coureur est encore en mémoire, Rust reçoit uniquement l’heure du
+point. Sinon, il demande le contenu avant de traiter la prochaine commande.
+Le [format de reprise](../crates/pyren3d-terrain/src/bin/aneto/checkpoint.rs)
+conserve la physiologie, les stocks, les gestes en cours, les incidents et
+leurs réponses, les curseurs du plan, les passages et les séries du bilan.
+Les données sont encodées en MessagePack, comprimées puis stockées en base64
+pour préserver les nombres pendant le passage par JSON et PostgreSQL.
+Le terrain et la météo initiale sont reconstruits depuis les entrées de la course.
+
+Le serveur valide la version du moteur, les règles et les empreintes.
+Rust vérifie la version du format, le dossard, son plan, le temps atteint,
+toutes les commandes déjà appliquées et la date de la prochaine commande.
+En cas de point manquant, illisible ou incompatible, il rejoue le journal
+depuis le départ. Ce repli vaut aussi pour le moteur historique 140.
+Une décision impossible à rejouer reste une erreur. Si le format change,
+incrémenter sa version dans Rust et dans [le sélecteur](../server/simulation.mjs).
+Les points de plus de 8 Mio avant compression ou 1 Mio après encodage
+sont omis. Les séries conservées grossissent avec la durée de la course et
+chaque chargement du journal transporte aussi les points des dossards actifs.
+
+Après `cargo build --locked --release --bin aneto`, lancer
+`node scripts/bench-aneto-resume.mjs`. Ce test repart à froid après deux
+heures sur l’Aneto et douze heures sur une boucle de 330 km. Il vérifie
+la seconde de reprise et compare toute la réponse à un rejeu intégral,
+y compris une commande ajoutée après la sauvegarde. Les temps mesurés
+par dossard excluent le chargement du terrain, le réseau et la base.
+
 ## Fonctionnement et tests
 
 Le serveur conserve les inscriptions, les préparations et les décisions horodatées dans `data/aneto.sqlite` (variable `RACE_DB`). Utiliser une seule instance par base. Le serveur local avance chaque course toutes les six secondes, même si les joueurs ferment le jeu. Les écrans locaux lisent cet état par HTTP sans se connecter aux canaux de production. Les décisions et le rattrapage après interruption utilisent la seconde du serveur. La simulation ne nécessite aucun onglet ouvert. Les résultats sont conservés une fois calculés.

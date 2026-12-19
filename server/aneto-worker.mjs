@@ -50,28 +50,38 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
     });
   }
 
+  async function exchange(request, rows) {
+    if (closed || pending) throw new SimulationUnavailable();
+    try {
+      if (!child) start();
+    } catch {
+      if (child) stop(child);
+      throw new SimulationUnavailable();
+    }
+    const proc = child;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => stop(proc, new WorkerTimeout()), timeoutMs);
+      pending = { resolve, reject, timer };
+      try {
+        const route = request.entry.route ?? "aneto";
+        const profile = route === loadedRoute ? undefined : rows;
+        loadedRoute = route;
+        proc.stdin.write(JSON.stringify({ ...request, profile }) + "\n");
+      } catch {
+        stop(proc);
+      }
+    });
+  }
+
   return {
     async run(request, rows) {
-      if (closed || pending) throw new SimulationUnavailable();
-      try {
-        if (!child) start();
-      } catch {
-        if (child) stop(child);
-        throw new SimulationUnavailable();
-      }
-      const proc = child;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => stop(proc, new WorkerTimeout()), timeoutMs);
-        pending = { resolve, reject, timer };
-        try {
-          const route = request.entry.route ?? "aneto";
-          const profile = route === loadedRoute ? undefined : rows;
-          loadedRoute = route;
-          proc.stdin.write(JSON.stringify({ ...request, profile }) + "\n");
-        } catch {
-          stop(proc);
-        }
-      });
+      if (!request.checkpoint) return exchange(request, rows);
+      // A warm worker can advance without transferring the private blob.
+      // Only a cache miss, before any decision is applied, asks for the body.
+      const { checkpoint, ...header } = request;
+      const result = await exchange({ ...header, checkpointAt: checkpoint.at }, rows);
+      if (result.needsCheckpoint !== true) return result;
+      return exchange(request, rows);
     },
     close() {
       closed = true;

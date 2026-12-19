@@ -224,7 +224,7 @@ impl Usages {
 
 /// US-38: the usages of the crampons and the piolet carried (read by the
 /// matrix with what is on).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GearUsages {
     pub crampons: Usages,
     pub piolet: Usages,
@@ -427,7 +427,7 @@ pub fn add_to_row(row: &mut serde_json::Value, m: &MaterielSac) {
 // Classes and θ
 
 /// The winter class fixed before the start (no weather).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Winter {
     #[default]
     None,
@@ -440,7 +440,7 @@ pub enum Winter {
 }
 
 /// What the profile carries per metre (and the cache per cell).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ground {
     pub winter: Winter,
     /// Steepest terrain slope, degrees (gradient smoothed over 25 m).
@@ -605,7 +605,7 @@ pub fn wx_at(v: &CellValues, z: f64) -> Wx {
 }
 
 /// The row of the matrix that applies.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Class {
     /// Trail, rock, scree not frozen: US-25 / US-30 unchanged.
     #[default]
@@ -638,7 +638,7 @@ impl Class {
 }
 
 /// How the class is named in the HUD and the pills.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Label {
     #[default]
     None,
@@ -699,7 +699,7 @@ pub fn classify(p: &MParams, g: Ground, wx: Option<Wx>) -> (Class, Label) {
 }
 
 /// What a point asks of a runner without gear.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Need {
     #[default]
     None,
@@ -751,7 +751,7 @@ pub fn need_at(p: &MParams, g: Ground) -> Need {
 }
 
 /// What the runner has on: crampons on the feet, piolet or bâtons in hand.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Equip {
     pub crampons: bool,
     pub piolet: bool,
@@ -761,7 +761,7 @@ pub struct Equip {
 }
 
 /// What a blocked step lacks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Missing {
     Crampons,
     Piolet,
@@ -797,7 +797,7 @@ impl Missing {
 }
 
 /// The matrix at one point for one equipment.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
     pub class: Class,
     pub label: Label,
@@ -886,7 +886,7 @@ pub fn step_allowed(here: &Impact, target: &Impact) -> bool {
 // Gestures
 
 /// One gesture (all standing still).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gesture {
     Chausser,
     Dechausser,
@@ -1053,7 +1053,7 @@ pub fn gestures_label(gs: &[Gesture]) -> String {
 }
 
 /// A gesture done, for the bilan.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GestureLog {
     /// Clock of the run at its start, s.
     pub at_s: f64,
@@ -1064,7 +1064,7 @@ pub struct GestureLog {
 
 /// The run's gear (a snapshot of the Sac's section): what is on, the
 /// gesture in progress and the ones queued, the counters of the bilan.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct GearRun {
     pub properties: effects::Properties,
     pub sac: MaterielSac,

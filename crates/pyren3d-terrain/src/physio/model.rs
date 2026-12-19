@@ -30,7 +30,7 @@ use super::params::{Params, Poly5};
 use crate::trails::Difficulty;
 
 /// Walk or run (Minetti's two polynomials).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GaitKind {
     Walk,
     Run,
@@ -360,7 +360,7 @@ pub fn m_tech(p: &Params, trail: Option<Difficulty>, surface: Surface) -> f64 {
 }
 
 /// The five heart-rate zones, bounds as shares of the HR reserve.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Zones {
     pub bounds: [f64; 6],
 }
@@ -529,7 +529,7 @@ pub fn dehydration_cap(p: &Params, deficit: f64) -> f64 {
 }
 
 /// The profile as the engine needs it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Athlete {
     pub mass_kg: f64,
     /// Measured on the plain (0 m), ml·kg⁻¹·min⁻¹.
@@ -555,7 +555,7 @@ pub struct Effort {
 /// US-25; nothing reads `ambient_c` or `wind_mps` yet. US-29 fills
 /// `fluid_deficit` (the dehydration cap) and `carried_kg` (the Sac's live
 /// mass) from [`super::session::Realiste::mods_now`].
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Modifiers {
     /// Proximity to a known finish in automatic pacing, 0..1. Only the
     /// reversible part of central fatigue can be mobilised.
@@ -682,7 +682,7 @@ pub struct Conditions {
 }
 
 /// What limits the intensity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Limit {
     Endurance,
     LowReserve,
@@ -693,7 +693,7 @@ pub enum Limit {
 
 /// Simplified post-absorption pool. The time constant and fraction are
 /// simulation assumptions, not measured individual oxidation kinetics.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DietaryFuel {
     pub available_g: f64,
     pub oxidized_g: f64,
@@ -736,7 +736,7 @@ fn reserve_power(demand: f64, threshold: f64, reserve: f64, band: f64) -> f64 {
 }
 
 /// Physiological state carried from frame to frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PhysioState {
     pub elapsed_s: f64,
     /// Exercise time (drift).
@@ -775,7 +775,7 @@ pub struct PhysioState {
 }
 
 /// One instant of the engine. `Copy`, built without allocation.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Readout {
     /// 0 when standing.
     pub speed_mps: f64,
@@ -819,8 +819,9 @@ pub struct Readout {
 }
 
 /// The engine for one athlete.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Engine {
+    #[serde(skip, default = "Params::v1")]
     pub params: &'static Params,
     pub athlete: Athlete,
     pub zones: Zones,

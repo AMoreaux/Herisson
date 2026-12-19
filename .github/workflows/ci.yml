@@ -108,6 +108,8 @@ jobs:
           node --test server/*.test.mjs
       - name: Measure live commands during an ultra forecast
         run: node scripts/bench-aneto-latency.mjs
+      - name: Compare cold checkpoints with full race replays
+        run: node scripts/bench-aneto-resume.mjs
 
   site:
     needs: changes
