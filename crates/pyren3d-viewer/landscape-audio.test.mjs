@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { landscapeMix } from "./landscape-audio.js";
+import { landscapeAmbience, landscapeMix } from "./landscape-audio.js";
 
 const valley = { altitude: 1700, forest: false, rock: false, shore: null,
   sun: 5, azimuth: 95, wind: 6, rain: 0, snow: false };
@@ -42,4 +42,27 @@ test("the hearth fades with distance and goes silent when extinguished", () => {
   assert.equal(camp(36), 0);
   assert.equal(mix({ fireDistance: 1 }).fire, 0);
   assert.equal(mix({}).fire, 0);
+});
+
+test("one thunder roll and two reflections per strike, even across repeated polls", () => {
+  const starts = [];
+  const param = { setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
+  const node = () => ({
+    connect: target => target, gain: param, frequency: param, Q: {}, pan: param, playbackRate: {},
+    start: time => starts.push(time), stop() {},
+  });
+  const scene = { ...valley, thunder: [12, 0.6, -0.5] };
+  const play = landscapeAmbience({
+    sampleRate: 16, currentTime: 0, createBuffer: () => ({ getChannelData: () => new Float32Array(64) }),
+    createBufferSource: node, createGain: node, createStereoPanner: node, createBiquadFilter: node,
+  });
+  play(valley, 1);
+  assert.equal(starts.length, 1);
+  play(scene, 1);
+  play(scene, 1);
+  assert.equal(starts.length, 4);
+  assert.ok(starts[1] < starts[2] && starts[2] < starts[3]);
+  play({ ...scene, thunder: [13, 1, 0] }, 1);
+  assert.equal(starts.length, 7);
+  play(null, 0);
 });

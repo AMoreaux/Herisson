@@ -134,3 +134,39 @@ fn meteor_streak(dir: vec3<f32>) -> vec3<f32> {
         *(1.-0.65*lunar_power())*(1.-smoothstep(0.56,0.98,frame.atmosphere.x));
     return (vec3<f32>(0.56,0.81,1.)*(core+glow)+vec3<f32>(1.,0.95,0.83)*tip)*head.w*visibility;
 }
+
+// Piecewise linear displacement gives the channel sharp, irregular elbows.
+fn bolt_noise(seed: f32, t: f32) -> f32 {
+    let a = vec3<f32>(floor(t),seed,0.63);
+    return mix(hash33(a).x,hash33(a+vec3<f32>(1.,0.,0.)).x,fract(t));
+}
+
+// Horizon-local discharge behind the ridges. Keep its forks fixed for
+// the entire pulse, even if the player turns or speeds up the scene.
+fn lightning(dir: vec3<f32>) -> vec3<f32> {
+    let strike = frame.strike;
+    if strike.w <= 0. || dir.y < 0. || dot(dir.xz,strike.xy)<0.55 {
+        return vec3<f32>(0.);
+    }
+    let seed = strike.z;
+    let x = dot(dir.xz,vec2<f32>(strike.y,-strike.x));
+    let y = dir.y;
+    let height = 0.39+0.07*sin(seed*4.3);
+    let p = vec2<f32>(x,y-height);
+    let folds = ridge_noise(p*10.+seed) + 0.44*ridge_noise(p*28.) + 0.17*ridge_noise(p*61.);
+    let glow = exp(-dot(p*p,vec2<f32>(9.,19.)))*max(0.,0.43+0.39*folds);
+    let t = height-y;
+    let bend = 0.043*bolt_noise(seed,t*14.)+0.014*bolt_noise(seed+8.,t*52.)
+        +0.005*bolt_noise(seed+2.,t*152.);
+    let axis = x - bend - 0.21*t;
+    let fork = max(0.,t-0.058);
+    let branch = axis+fork*(0.62+0.14*bolt_noise(seed+3.,fork*55.));
+    let spur = max(0.,t-0.126);
+    let twig = axis-spur*(0.94+0.28*bolt_noise(seed+9.,spur*64.));
+    let width = max(0.0009,0.91/frame.params.z);
+    let bolt = exp(-abs(axis)/width)
+        + 0.52*exp(-abs(branch)/width)*smoothstep(0.,0.012,fork)*(1.-smoothstep(0.07,0.15,fork))
+        + 0.37*exp(-abs(twig)/width)*smoothstep(0.,0.009,spur)*(1.-smoothstep(0.04,0.11,spur));
+    let channel = (3.4*bolt+0.32*exp(-abs(axis)*62.))*(1.-smoothstep(height-0.045,height+0.03,y));
+    return vec3<f32>(0.62,0.71,1.)*strike.w*(glow+channel)*smoothstep(0.,0.04,y);
+}

@@ -357,6 +357,7 @@ impl App {
                 let [cx,cy,cz,fire] = self.gpu.camp;
                 let delta = Vec3::new(cx,cy,cz)-eye;
                 serde_json::json!({
+                    "thunder":self.weather.strike.and_then(|s|s.thunder(now,right.xz())),
                     "fire":fire, "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
                     "windPan":scene.wind.normalize_or_zero().dot(right.xz()),
                     "altitude": altitude, "forest": flags.forest,
