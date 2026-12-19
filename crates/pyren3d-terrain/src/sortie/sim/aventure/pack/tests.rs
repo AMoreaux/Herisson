@@ -355,7 +355,9 @@ fn selected_container_and_dissolved_calories_survive_pack_edits() {
 fn lamps_consume_exact_simulated_seconds_and_only_the_correct_spare() {
     let mut p = Player::new();
     let lamp = "frontale-compacte";
+    assert_eq!(p.pack.lamp_charge(), None);
     p.buy(lamp);
+    assert_eq!(p.pack.lamp_charge(), Some(100));
     p.buy("piles-aaa");
     p.buy("batterie-endurance");
     p.ok(json!({"op":"light","mode":2}));
@@ -380,12 +382,14 @@ fn lamps_consume_exact_simulated_seconds_and_only_the_correct_spare() {
         .iter()
         .find(|i| i["id"] == lamp)
         .unwrap();
+    assert_eq!(p.pack.lamp_charge(), Some(20));
     assert_eq!(item["chargePct"], 20);
     assert_eq!(item["low"], true);
     for _ in 0..720 {
         p.pack.tick(&mut p.run);
     }
     assert_eq!(p.pack.light(), 0);
+    assert_eq!(p.pack.lamp_charge(), Some(0));
     p.resume();
     assert!(p.at(None, json!({"op":"light","mode":1})).is_err());
     p.ok(json!({"op":"battery","id":"piles-aaa"}));

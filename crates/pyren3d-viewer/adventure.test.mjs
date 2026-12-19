@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { previewMesh } from "./adventure-avatar.js";
-import { nextStep } from "./adventure.js";
+import { lampStatus, nextStep } from "./adventure.js";
 import { renderBook, routePreview, searchPlaces, storeRows, territory } from "./adventure-carnet.js";
 
 const person = { name: "<Théo>", skin: 1, hair: 0, style: 1, shorts: 3 };
@@ -27,6 +27,14 @@ test("a first approach yields to a running GPS, a decision, then a hut", () => {
   assert.match(nextStep({ busy: 65 }, null), /00:20/);
 });
 
+test("lamp warning survives automatic shutdown until the battery is replaced", () => {
+  assert.equal(lampStatus({ lamp: 0 }), "");
+  assert.equal(lampStatus({ lamp: 0, lampPct: 90 }), "");
+  assert.match(lampStatus({ lamp: 2, lampPct: 83 }), /83 %/);
+  assert.match(lampStatus({ lamp: 0, lampPct: 20 }), /faible/);
+  assert.match(lampStatus({ lamp: 0, lampPct: 0 }), /vide/);
+});
+
 test("identifying a place reveals its label, never a visit, and search respects accents", () => {
   const places = [
     { kind: "col", prize: 100 },
@@ -35,6 +43,8 @@ test("identifying a place reveals its label, never a visit, and search respects 
   const s = { places, tracks: [], avatar: person, journey: { stamps: [] } };
   const passport = renderBook("passport", s);
   assert.match(passport, /0 \/ 2 lieux/);
+  assert.match(passport, /data-av="route"/);
+  assert.doesNotMatch(passport, /data-av="gps"/);
   assert.match(passport, /1 lieux inconnus/);
   assert.equal((passport.match(/data-av="share"/g) || []).length, 1);
   assert.match(searchPlaces(s, "etang"), /Étang &lt;haut&gt;/);

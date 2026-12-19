@@ -72,6 +72,16 @@ fn save_mid_step_does_not_change_the_next_step() {
     let snapshot: Checkpoint = serde_json::from_slice(&bytes).unwrap();
     let mut resumed_acc = snapshot.accumulator();
     let mut resumed = restore(snapshot, run.scene_unix_s(), w.clone()).unwrap();
+    crate::aventure::pack::Pack::default()
+        .attach(&mut resumed)
+        .unwrap();
+    let thermal = |r: &Sortie| serde_json::to_value(&r.rt.thermal).unwrap();
+    assert_eq!(thermal(&run)["state"], thermal(&resumed)["state"]);
+    assert_eq!(thermal(&run)["pending"], thermal(&resumed)["pending"]);
+    assert_eq!(
+        thermal(&run)["base"]["wetness"],
+        thermal(&resumed)["base"]["wetness"]
+    );
     // Include absorption, which only starts after five simulated minutes.
     for i in 102..=1600 {
         let t = START + f64::from(i) / 10.;
@@ -91,6 +101,33 @@ fn save_mid_step_does_not_change_the_next_step() {
     assert_eq!(run.rt.fatigue, resumed.rt.fatigue);
     assert!(run.rt.fuel.absorbed_g > 0.);
     assert!((run.rt.fuel.absorbed_g - resumed.rt.fuel.absorbed_g).abs() < 1e-9);
+}
+
+#[test]
+fn warm_start_does_not_clear_thermal_load_on_resume() {
+    let w = SimWeather::Series(Arc::new(WeatherSeries::scenario(
+        ScenarioId::Chaud,
+        MIDNIGHT,
+    )));
+    let noon = MIDNIGHT as f64 + 12. * 3600.;
+    let mut run = start(ORIGIN, noon, w.clone());
+    for i in 0..600 {
+        refresh(&mut run, noon + f64::from(i) / SPEED, w.clone());
+        walk(&mut run, 1.);
+    }
+    let bytes = serde_json::to_vec(&save(&run, &Accumulator::default())).unwrap();
+    let mut resumed = restore(
+        serde_json::from_slice(&bytes).unwrap(),
+        run.scene_unix_s(),
+        w,
+    )
+    .unwrap();
+    let load = |run: &Sortie| run.rt.thermal_reading().unwrap().heat;
+    assert!(load(&run) > 0.);
+    assert!((load(&run) - load(&resumed)).abs() < 1e-10);
+    walk(&mut run, 1.);
+    walk(&mut resumed, 1.);
+    assert!((load(&run) - load(&resumed)).abs() < 1e-10);
 }
 
 #[test]
@@ -354,6 +391,8 @@ fn lot_a_checkpoint_resumes_without_retroactive_rewards() {
     }
     let mut old = serde_json::to_value(save(&run, &Accumulator::default())).unwrap();
     old["version"] = 1.into();
+    old.as_object_mut().unwrap().remove("thermal_loads");
+    old["thermal"].as_object_mut().unwrap().remove("base");
     old.as_object_mut().unwrap().remove("gear");
     old.as_object_mut().unwrap().remove("applied");
     let mut run = restore(

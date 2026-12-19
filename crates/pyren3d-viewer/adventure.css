@@ -90,6 +90,10 @@ body:not([data-adventure]) #av-quick,
 #av-quick button > svg {
   color: var(--av-gold);
 }
+#av-quick button.av-low {
+  color: #ffe2ae;
+  border-color: #e99851;
+}
 #av-quick .av-goal {
   color: #ffb883;
   font-size: 13px;
@@ -449,7 +453,8 @@ body:not([data-adventure]) #av-quick,
   #av-quick button:first-child > svg {
     display: none;
   }
-  #av-quick .av-goal {
+  #av-quick .av-goal,
+  #av-quick [data-av="pack"] {
     flex-shrink: 1;
     min-width: 0;
     font-size: 12px;

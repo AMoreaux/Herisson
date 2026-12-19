@@ -23,6 +23,13 @@ const drop =
 const book =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
 
+export function lampStatus(j) {
+  if (j.lampPct == null) return "";
+  if (!j.lampPct) return "Frontale vide";
+  if (j.lampPct <= 20) return "Frontale faible · " + j.lampPct + " %";
+  return j.lamp ? "Frontale · " + j.lampPct + " %" : "";
+}
+
 export function nextStep(j, gps) {
   if (j.incident) return "Imprévu · " + j.incident.title;
   if (j.waiting) return "Cordée en attente";
@@ -75,7 +82,11 @@ export function adventureDesk() {
   marker.hidden = true;
   const gap = document.createElement("span");
   gap.className = "av-gap";
-  controls.append(gap);
+  const lamp = document.createElement("button");
+  lamp.type = "button";
+  lamp.dataset.av = "pack";
+  lamp.hidden = true;
+  controls.append(lamp, gap);
   document.body.append(controls, dialog, party, optics, marker);
   let group;
   function enableGroup() {
@@ -255,6 +266,26 @@ export function adventureDesk() {
         load("pack", "");
         return notice(item.name + " · " + drops(item.price) + " dépensées");
       }
+      if (av === "route") {
+        const route = command("preview", { id });
+        content.querySelector(".av-preview")?.remove();
+        const card = document.createElement("section");
+        card.className = "av-preview";
+        card.innerHTML =
+          "<h3>" +
+          esc(route.name) +
+          "</h3>" +
+          routePreview(route) +
+          '<div class="av-actions"><button data-av="cancel">Retour</button>' +
+          '<button class="av-primary" data-av="gps" data-id="' +
+          esc(id) +
+          '">' +
+          (route.access?.reason ? "Approcher au GPS" : "Lancer le GPS") +
+          "</button></div>";
+        content.prepend(card);
+        content.scrollTop = 0;
+        return;
+      }
       if (av === "gps") {
         command("gps", { id });
         if (live.paused) document.getElementById("rh-pause").click();
@@ -346,6 +377,10 @@ export function adventureDesk() {
     if (!group) enableGroup();
     controls.hidden = false;
     marker.hidden = optics.hidden = !j.sight;
+    const power = lampStatus(j);
+    lamp.hidden = !power;
+    lamp.textContent = power;
+    lamp.classList.toggle("av-low", !!power && j.lampPct <= 20);
     gap.hidden = !j.ghost;
     gap.textContent = j.ghost || "";
     if (j.sight) optics.querySelector("button").textContent = "Identifier ×" + j.sight;

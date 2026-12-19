@@ -426,6 +426,7 @@ pub struct Frame {
     pub boost_active: bool,
 }
 
+pub(crate) use super::thermal_load::ThermalLoads;
 pub use super::thermal_load::{ThermalCause, ThermalReading};
 
 /// The Réaliste: engine, physiological state, effort control, pause and
@@ -439,7 +440,7 @@ pub struct Realiste {
     /// Immutable snapshot for the simulation and its read-only athlete panel.
     pub profile: Option<super::profile::Profile>,
     pub fatigue: super::performance::Fatigue,
-    pub(super) thermal_loads: super::thermal_load::ThermalLoads,
+    pub(crate) thermal_loads: ThermalLoads,
     pub endurance: super::endurance::Endurance,
     pub last_load: super::performance::Load,
     pub hands_required: bool,

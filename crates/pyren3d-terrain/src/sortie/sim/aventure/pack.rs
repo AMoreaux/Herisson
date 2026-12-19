@@ -158,6 +158,12 @@ impl Pack {
         self.worn("binoculars").map_or(0, Product::zoom)
     }
 
+    pub fn lamp_charge(&self) -> Option<u32> {
+        let lamp = self.worn("lamp")?;
+        let charge = self.stock.get(lamp.id)?.charge;
+        Some((100 * charge).div_ceil(lamp.charge()))
+    }
+
     pub fn light(&self) -> u8 {
         self.light
     }

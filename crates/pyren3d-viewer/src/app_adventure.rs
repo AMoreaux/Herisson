@@ -350,6 +350,25 @@ impl App {
     }
 
     fn write_adventure(&mut self) -> Result<(), &'static str> {
+        self.persist_adventure(None)
+    }
+
+    fn persist_adventure(
+        &mut self,
+        route: Option<(&[[f64; 2]], &str)>,
+    ) -> Result<(), &'static str> {
+        let result = self.store_adventure(route);
+        if let Err(message) = result {
+            if let Some(a) = self.trail.adventure.as_mut() {
+                a.paused = true;
+                a.notice = message.to_owned();
+            }
+            notify("adventure-unsaved");
+        }
+        result
+    }
+
+    fn store_adventure(&mut self, route: Option<(&[[f64; 2]], &str)>) -> Result<(), &'static str> {
         let trail = &mut self.trail;
         let Some(a) = trail.adventure.as_mut() else {
             return Ok(());
@@ -359,6 +378,17 @@ impl App {
         if store.get_item(&a.key).map_err(|_| UNAVAILABLE)? != a.previous {
             return Err("Partie modifiée dans un autre onglet. Rouvre Aventure pour reprendre.");
         }
+        let mut runner = trail.free;
+        let gps = if let Some((line, name)) = route {
+            let mut walk = pyren3d_terrain::trail_mode::speed::WalkPath::default();
+            walk.start(&mut runner, line.to_vec());
+            walk.resume_line(&runner).map(|p| (p, name.to_owned()))
+        } else {
+            trail
+                .walk
+                .resume_line(&runner)
+                .map(|p| (p, self.nav.name.clone()))
+        };
         let snapshot = LocalSave {
             format: 2,
             rules: 1,
@@ -369,14 +399,11 @@ impl App {
             book: a.book.clone(),
             avatar: a.avatar.clone(),
             simulation: aventure::save(&a.physio.run, &a.acc),
-            runner: trail.free,
+            runner,
             stats: trail.stats.clone(),
             pending_m: a.physio.pending_m,
             boost: a.physio.boost,
-            gps: trail
-                .walk
-                .resume_line(&trail.free)
-                .map(|p| (p, self.nav.name.clone())),
+            gps,
             snap: trail.snapper.enabled,
         };
         let value = serde_json::to_string(&snapshot).map_err(|_| INVALID)?;
@@ -477,6 +504,18 @@ impl App {
         };
         for idx in places {
             let site = &a.atlas.sites[idx];
+            // Complete a guided approach on entry. A route that only
+            // passes by the refuge keeps its original destination.
+            if site.guarded()
+                && self
+                    .trail
+                    .free
+                    .target
+                    .is_some_and(|dest| distance(dest, site.xy) <= 2.)
+            {
+                self.trail.free.target = None;
+                self.trail.free.speed = 0.;
+            }
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -604,6 +643,7 @@ impl App {
                 let a = self.trail.adventure.as_mut().expect("active adventure");
                 let p = &mut a.physio;
                 let moved_m = std::mem::take(&mut p.pending_m);
+                let milestones = a.journey.milestones();
                 let out = a.journey.step(
                     &mut p.run,
                     ManualInput {
@@ -630,13 +670,24 @@ impl App {
                     p.frame = Some(f);
                 }
                 let pending = a.journey.waiting();
+                let reward = a.journey.milestones() != milestones;
+                let revision = a.revision;
                 a.record_tick([x, y], now, a.party.size() as u8);
                 if moved_m > 0. {
                     self.adventure_visits(false);
                 }
-                if pending {
-                    self.keys.clear();
+                // A simultaneous arrival may already have saved the reward.
+                if (reward || pending)
+                    && self
+                        .trail
+                        .adventure
+                        .as_ref()
+                        .is_some_and(|a| a.revision == revision)
+                {
                     self.adventure_checkpoint();
+                }
+                if pending || self.trail.adventure.as_ref().is_some_and(|a| a.paused) {
+                    self.keys.clear();
                     return;
                 }
             }

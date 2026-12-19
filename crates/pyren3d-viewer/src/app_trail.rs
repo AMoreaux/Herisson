@@ -1845,7 +1845,7 @@ impl App {
         self.trail.camera.north(heading);
     }
 
-    /// Only Découverte moves to a click. Rejeu keeps its seek gesture.
+    /// Free walks use clicks as destinations. Rejeu keeps its seek gesture.
     pub(super) fn trail_click(&mut self, x: f32, y: f32) {
         if self.nav.detached() && self.trail.sub != SubMode::FreeRun {
             return;
@@ -1880,8 +1880,9 @@ impl App {
                 return;
             }
         };
-        self.trail.snapper.release();
-        self.nav_start(line, name);
+        if let Err(message) = self.start_walk(line, name) {
+            ui::show_pill(message, 4., true, now_s());
+        }
     }
 
     fn trail_pick_active(&self, x: f32, y: f32) -> Option<f64> {

@@ -192,10 +192,12 @@ export function previewMesh(avatar, items = []) {
           y = item.slot === "hand" ? 0.771 : 1.101,
           z = item.slot === "hand" ? 0.093 : 0.143;
         const h = 0.14 + 0.102 * Math.min(2, item.capacityMl / 500);
-        body(x, y, z, 0.041, h, 0.039, "#5abada");
+        // Build adjacent bands so the label doesn't intersect a long face.
+        body(x, y, z, 0.041, h * 0.54, 0.039, "#5abada");
+        body(x, y + h * 0.52, z, 0.043, h * 0.09, 0.041, snow);
+        body(x, y + h * 0.6, z, 0.041, h * 0.4, 0.039, "#5abada");
         body(x, y + h * 0.89, z, 0.04, 0.031, 0.04, ink);
         body(x, y + h * 0.89 + 0.03, z, 0.026, 0.027, 0.025, id.includes("42") ? sun : color);
-        body(x, y + h * 0.53, z, 0.041, 0.023, 0.04, snow);
         break;
       }
       case "harness":
@@ -373,7 +375,7 @@ export function createAvatar(existing, cap = false) {
     "</fieldset>";
   dialog.innerHTML =
     `<form method="dialog"><header><h2>Mon aventurier</h2><button value="cancel" type="button" aria-label="Annuler">×</button></header>
-   <div class="av-scroll"><div class="av-character"><canvas width="384" height="620" aria-label="Aperçu 3D, faire glisser pour tourner"></canvas>
+   <div class="av-scroll"><div class="av-character"><canvas width="384" height="960" aria-label="Aperçu 3D, faire glisser pour tourner"></canvas>
    <section><label>Nom public<input name="nick" placeholder="Aventurier" maxlength="24" autocomplete="off" value="` +
     esc(a.name) +
     `"></label>
@@ -389,7 +391,7 @@ export function createAvatar(existing, cap = false) {
    ` +
     (existing
       ? ""
-      : '<label class="av-departure">Point de départ<select name="approach"><option value="1">Sentier de La Rencluse · approche courte</option><option value="0">La Besurta · depuis le parking</option></select></label>') +
+      : '<label class="av-departure">Point de départ<select name="approach"><option value="1">La Rencluse · départ proche</option><option value="0">Parking de La Besurta</option></select></label>') +
     `
    <p class="av-note">Les choix d’apparence n’influencent pas l’effort.</p></div>
    <footer><button type="button" value="cancel">Annuler</button><button type="submit" class="av-primary" value="ok">` +

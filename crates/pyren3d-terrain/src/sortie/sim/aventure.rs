@@ -14,7 +14,7 @@ use crate::physio::{
     profile::Profile,
     resilience::Resilience,
     sac::{Fuel, Sac},
-    session::{Session, ZoneControl, MAX_CRUMBS},
+    session::{Session, ThermalLoads, ZoneControl, MAX_CRUMBS},
     sleep::Sleep,
     thermique::Thermal,
 };
@@ -115,6 +115,9 @@ fn start_with_profile(pos: [f64; 3], unix_s: f64, weather: SimWeather, player: &
     );
     run.civil = Some(Civil::new(unix_s));
     run.start(false, pos);
+    if let Some(t) = &mut run.rt.thermal {
+        t.load_adventure(&run.rt.engine.params.vetements, &[]);
+    }
     run
 }
 
@@ -188,6 +191,8 @@ pub struct Checkpoint {
     fuel: Fuel,
     hydration: Hydration,
     thermal: Thermal,
+    #[serde(default)]
+    thermal_loads: ThermalLoads,
     watch: Watch,
     relance: bool,
     hands_required: bool,
@@ -287,6 +292,7 @@ pub fn save(run: &Sortie, acc: &Accumulator) -> Checkpoint {
         sleep: rt.sleep,
         fuel: rt.fuel.clone(),
         hydration: rt.hydration.clone().expect("Aventure hydration"),
+        thermal_loads: rt.thermal_loads,
         thermal: rt.thermal.clone().expect("Aventure thermal state"),
         watch: run.watch.clone(),
         relance: run.relance,
@@ -341,6 +347,7 @@ pub fn restore(s: Checkpoint, unix_s: f64, weather: SimWeather) -> Option<Sortie
     rt.fuel = s.fuel;
     rt.hydration = Some(s.hydration);
     rt.thermal = Some(s.thermal);
+    rt.thermal_loads = s.thermal_loads;
     rt.hands_required = s.hands_required;
     rt.mods = s.mods;
     rt.last_load = s.last_load;

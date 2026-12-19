@@ -86,7 +86,7 @@ impl Pack {
 
         let thermal = rt.thermal.as_mut().expect("Aventure thermal");
         let old = std::mem::take(&mut thermal.layers);
-        thermal.load(&rt.engine.params.vetements, &sac.vetements);
+        thermal.load_adventure(&rt.engine.params.vetements, &sac.vetements);
         for layer in &mut thermal.layers {
             if let Some(previous) = old.iter().find(|l| l.nom == layer.nom) {
                 let now_worn = layer.worn;

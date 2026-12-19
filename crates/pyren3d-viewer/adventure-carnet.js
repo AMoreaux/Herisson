@@ -201,7 +201,11 @@ function inventory(s) {
           ),
         );
       }
-      const choices = (i.moves || []).filter((m) => m.slot !== "reserve" || here?.guarded);
+      const choices = (i.moves || []).filter((m) => {
+        if (m.slot === "reserve") return here?.guarded;
+        if (!p.capacityMl && m.error && ["pocket", "bag", "strap"].includes(m.slot)) return false;
+        return true;
+      });
       const warnings = Array.from(
         new Set(
           choices
@@ -531,7 +535,7 @@ function passport(s) {
             )
             .join("") +
           actions(
-            button("gps", "GPS", site.id),
+            button("route", "Voir le trajet", site.id),
             button("share", "Montrer ce lieu", site.id),
             site.guarded && stamp ? button("shop", "Voir la boutique", site.id) : "",
           ) +
@@ -641,7 +645,7 @@ export function searchPlaces(s, value) {
           ) +
           (x.kind === "eau"
             ? ""
-            : actions(button("gps", "GPS", x.id), button("share", "Montrer ce lieu", x.id))) +
+            : actions(button("route", "Voir le trajet", x.id), button("share", "Montrer ce lieu", x.id))) +
           "</article>",
       )
       .join("") || note("Aucun repère identifié sous ce nom.")
@@ -929,7 +933,7 @@ export function renderBook(view, s, filter = "") {
         (j.pin
           ? actions(
               button("pin", "Retirer l’objectif"),
-              j.pin.includes(":") ? button("gps", "GPS vers l’objectif", j.pin) : "",
+              j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "",
             )
           : "") +
         (s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : "") +

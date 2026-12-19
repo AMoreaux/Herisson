@@ -30,6 +30,11 @@ impl Journey {
         true
     }
 
+    /// One-time rewards need an immediate checkpoint, unlike ordinary steps.
+    pub fn milestones(&self) -> usize {
+        self.achievements.len() + usize::from(self.ascent_paid)
+    }
+
     fn award(&mut self, condition: bool, name: &str) -> bool {
         if condition && !self.achievements.contains(name) {
             self.achievements.insert(name.to_owned())

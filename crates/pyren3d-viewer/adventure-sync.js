@@ -61,7 +61,13 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
   if (!owner || owner === visitor || !auth) throw new Error(inactive);
   const { data, error } = await auth.getSession();
   const session = data?.session;
-  if (error || session?.user?.id !== owner || !member(session.user) || !session.access_token || signal.aborted)
+  if (
+    error ||
+    session?.user?.id !== owner ||
+    !member(session.user) ||
+    !session.access_token ||
+    signal.aborted
+  )
     throw new Error(inactive);
   const response = await request(SUPABASE_URL + "/rest/v1/rpc/adventure_sync", {
     method: "POST",
@@ -306,7 +312,8 @@ function startCache(callback, signal) {
   worker.addEventListener(
     "message",
     (event) => {
-      if (event.data?.type === "adventure-cache" && event.data.version === version) callback(event.data.ready);
+      if (event.data?.type === "adventure-cache" && event.data.version === version)
+        callback(event.data.ready);
     },
     { signal },
   );
@@ -365,7 +372,9 @@ export async function startAdventure(createAvatar, valid = () => true) {
   let timer,
     pending,
     status = local,
-    warning = "";
+    warning = "",
+    unsaved = false;
+  const visibleStatus = () => (unsaved ? "Sauvegarde impossible · Réessayer" : status);
   const check = () => {
     if (!active() || (!joined && !valid()) || closing) throw new Error(inactive);
   };
@@ -374,7 +383,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     warning = message;
     if (!active()) return;
     const label = document.getElementById("adventure-status");
-    if (label) label.textContent = status;
+    if (label) label.textContent = visibleStatus();
   }
   function stop() {
     clearTimeout(timer);
@@ -383,7 +392,8 @@ export async function startAdventure(createAvatar, valid = () => true) {
     release();
   }
   function schedule(delay) {
-    if (operating || closing || !active() || !remote || !navigator.onLine || status === conflict) return;
+    if (unsaved || operating || closing || !active() || !remote || !navigator.onLine || status === conflict)
+      return;
     if (timer != null && delay >= 60000) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -393,16 +403,17 @@ export async function startAdventure(createAvatar, valid = () => true) {
   }
   function saved(e) {
     if (!active()) return;
+    unsaved = false;
     try {
       localStorage.setItem(keyOf(owner, "date"), new Date().toISOString());
     } catch {
       /* The engine already committed the checkpoint atomically. */
     }
-    if (status !== conflict) update(local);
+    update(status === conflict ? conflict : local);
     schedule(e.type === "adventure-checkpoint" ? 350 : 60000);
   }
   function upload() {
-    if (!remote || !navigator.onLine || !active() || status === conflict) return;
+    if (unsaved || !remote || !navigator.onLine || !active() || status === conflict) return;
     if (pending) return pending;
     pending = (async () => {
       try {
@@ -448,11 +459,13 @@ export async function startAdventure(createAvatar, valid = () => true) {
   }
   function relaunch() {
     if (!joined) return;
+    const paused = command("hud-now").paused;
     document.getElementById("av-dialog")?.close();
     command("leave-adventure", { discard: true });
     joined = false;
     command("join-adventure");
     joined = true;
+    if (paused && !command("hud-now").paused) command("hud-control", { name: "pause" });
   }
 
   async function recover(result) {
@@ -478,7 +491,9 @@ export async function startAdventure(createAvatar, valid = () => true) {
     check();
     if (decision === "download") {
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([brokenLocal ? raw : row.payload], { type: "application/json" }));
+      link.href = URL.createObjectURL(
+        new Blob([brokenLocal ? raw : row.payload], { type: "application/json" }),
+      );
       link.download = "aventure-recuperation.json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 5000);
@@ -504,7 +519,8 @@ export async function startAdventure(createAvatar, valid = () => true) {
     }
     if (kind === "missing")
       throw new Error("La sauvegarde distante est introuvable. La partie locale est conservée.");
-    if (!usable(row.payload)) throw new Error("Version du compte incompatible. Les deux copies sont conservées.");
+    if (!usable(row.payload))
+      throw new Error("Version du compte incompatible. Les deux copies sont conservées.");
     if (entering && kind === "remote") {
       await replica.useRemote(row);
       update(synced);
@@ -580,7 +596,11 @@ export async function startAdventure(createAvatar, valid = () => true) {
             : "Rattacher la partie la déplace vers ton compte pour la retrouver sur tes autres appareils.",
         ],
         [
-          ["account", existing ? "Reprendre la partie du compte" : "Commencer séparément", existing && "primary"],
+          [
+            "account",
+            existing ? "Reprendre la partie du compte" : "Commencer séparément",
+            existing && "primary",
+          ],
           ["attach", "Rattacher la partie visiteur", existing ? "danger" : "primary"],
         ],
       );
@@ -614,6 +634,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
       await pending;
       check();
       const actions = [];
+      if (unsaved) actions.push(["retry", "Réessayer la sauvegarde", "primary"]);
       if (remote && navigator.onLine)
         actions.push([
           "sync",
@@ -628,7 +649,8 @@ export async function startAdventure(createAvatar, valid = () => true) {
         "Mon aventure",
         [
           localSummary(),
-          status,
+          visibleStatus(),
+          unsaved && "Progression récente en mémoire seulement. Garde cet onglet ouvert.",
           warning,
           guest && visitorWarning,
           !guest && (offline || !navigator.onLine) && "Hors connexion. Seule la copie locale est disponible.",
@@ -673,7 +695,8 @@ export async function startAdventure(createAvatar, valid = () => true) {
   }
 
   async function reconcile(after) {
-    if (!remote || !navigator.onLine || operating || !joined || closing || !active()) throw new Error(retryMessage);
+    if (!remote || !navigator.onLine || operating || !joined || closing || !active())
+      throw new Error(retryMessage);
     if (!after && status === conflict) throw new Error(conflict);
     operating = true;
     clearTimeout(timer);
@@ -731,6 +754,16 @@ export async function startAdventure(createAvatar, valid = () => true) {
     const avatar = raw === null ? await createAvatar() : null;
     if (raw === null && !avatar) return null;
     check();
+    window.addEventListener(
+      "adventure-unsaved",
+      () => {
+        unsaved = true;
+        clearTimeout(timer);
+        timer = undefined;
+        update(status, warning);
+      },
+      { signal },
+    );
     window.addEventListener("adventure-saved", saved, { signal });
     window.addEventListener("adventure-checkpoint", saved, { signal });
     window.addEventListener(
@@ -750,7 +783,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     command("join-adventure", { avatar });
     joined = true;
     document.body.dataset.adventure = "";
-    current = { close, manage, reconcile, status: () => status };
+    current = { close, manage, reconcile, status: visibleStatus };
     update(status, warning);
     startCache((value) => {
       ready = value;

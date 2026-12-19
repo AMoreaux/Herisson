@@ -41,7 +41,7 @@ impl Adventure {
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.notice,
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
-            "rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light()})
+            "rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
     }
     fn visible(&self, id: &str) -> bool {
         self.atlas.known(&self.book, id) || self.journey.visited(id)
@@ -160,6 +160,24 @@ impl App {
         Ok(json!({"valid":true}))
     }
 
+    /// Apply identical guards to map clicks, touches and notebook routes.
+    /// Keep the old GPS and snap state until the new route has been saved.
+    pub(in crate::app) fn start_walk(
+        &mut self,
+        line: Vec<[f64; 2]>,
+        name: String,
+    ) -> Result<(), &'static str> {
+        if let Some(a) = &self.trail.adventure {
+            if a.journey.resting() || a.journey.waiting() {
+                return Err(BUSY);
+            }
+            self.persist_adventure(Some((&line, &name)))?;
+        }
+        self.trail.snapper.release();
+        self.nav_start(line, name);
+        Ok(())
+    }
+
     pub(in crate::app) fn adventure_command(&mut self, v: &Value) -> Reply {
         if v["op"] == "presence" {
             return self.adventure_presence(v);
@@ -250,9 +268,6 @@ impl App {
                 return Ok(info);
             }
             "preview" | "gps" => {
-                if (a.journey.resting() || a.journey.waiting()) && op == "gps" {
-                    return Err(BUSY);
-                }
                 let target = a
                     .atlas
                     .get(id)
@@ -269,11 +284,11 @@ impl App {
                 let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
                 let access = a.journey.route_info(&a.physio.run, &line);
                 if op == "gps" {
-                    self.trail.snapper.release();
-                    self.nav_start(line, name);
-                    self.write_adventure()?;
+                    self.start_walk(line, name.clone())?;
                 }
-                return Ok(json!({"metres":length,"seconds":secs,"up":up,"access":access}));
+                return Ok(
+                    json!({"name":name,"metres":length,"seconds":secs,"up":up,"access":access}),
+                );
             }
             _ => {}
         }

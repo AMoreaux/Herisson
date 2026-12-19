@@ -974,6 +974,21 @@ impl Thermal {
         }
     }
 
+    /// Aventure starts in shorts only. Reattaching inventory after a
+    /// checkpoint never restarts exposure timers or dries the base layer.
+    pub(crate) fn load_adventure(&mut self, v: &VParams, couches: &[Couche]) {
+        let mut outfit = Self::new(self.body_area_m2);
+        outfit.load(v, couches);
+        if let Some(base) = &mut outfit.base {
+            base.clo = TypeCouche::Short.default_clo(v).unwrap_or_default();
+            if let Some(previous) = &self.base {
+                base.wetness = previous.wetness;
+            }
+        }
+        self.layers = outfit.layers;
+        self.base = outfit.base;
+    }
+
     /// No layer changed this session.
     pub fn untouched(&self) -> bool {
         self.changes == 0
