@@ -6,6 +6,7 @@ use glam::{vec2, vec3, Vec2, Vec3, Vec3Swizzles};
 pub mod aid;
 #[cfg(target_arch = "wasm32")]
 pub mod gpu;
+pub mod night;
 mod people;
 mod sites;
 pub use sites::model;

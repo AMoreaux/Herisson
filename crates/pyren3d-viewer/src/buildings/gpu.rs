@@ -1,11 +1,14 @@
 //! One static vertex buffer per site. Only the terrain height and cutaway
 //! change after upload. The distant draw stops before doors and windows.
-use super::{aid::Layout, Model, Vertex};
+use super::{aid::Layout, night::CAPACITY, Model, Vertex};
 use glam::{Mat4, Vec3};
 use wgpu::util::DeviceExt;
 
 pub struct Buildings {
     pipeline: wgpu::RenderPipeline,
+    glow: wgpu::RenderPipeline,
+    lights: wgpu::Buffer,
+    light_count: u32,
     pub sites: Vec<Option<Site>>,
     pub station: Option<(Layout, Site)>,
     print: Option<(wgpu::Buffer, u32)>,
@@ -14,6 +17,7 @@ pub struct Buildings {
 
 pub struct Site {
     pub model: Model,
+    panes: Vec<(Vec3, Vec3)>,
     vertices: wgpu::Buffer,
     placement: wgpu::Buffer,
     last: [f32; 4],
@@ -24,6 +28,7 @@ pub struct Site {
 
 impl Site {
     pub fn new(device: &wgpu::Device, mut model: Model) -> Self {
+        let panes = super::night::window_lights(&mut model.detail);
         let mut v = std::mem::take(&mut model.shell);
         let shell = v.len() as u32;
         v.append(&mut std::mem::take(&mut model.detail));
@@ -40,6 +45,7 @@ impl Site {
         });
         Self {
             model,
+            panes,
             vertices,
             placement,
             last: [0.; 4],
@@ -95,7 +101,51 @@ impl Buildings {
             multiview_mask: None,
             cache: None,
         });
+        let lights = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("night lights"),
+            size: (CAPACITY * 16) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("night lights"),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vs_glow"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 16,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![0=>Float32x4],
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some("fs_glow"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth24Plus,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
         Self {
+            glow,
+            lights,
+            light_count: 0,
             pipeline,
             sites: Vec::new(),
             station: None,
@@ -148,6 +198,7 @@ impl Buildings {
         runner: Option<Vec3>,
         anchors: &[Vec3],
     ) {
+        self.light_count = 0;
         self.shadows.fill([0.; 4]);
         let matrix = view.to_cols_array_2d();
         if let Some((a, site)) = &mut self.station {
@@ -212,6 +263,47 @@ impl Buildings {
                 site.last = placement;
             }
             site.count = if d < 380. { site.full } else { site.shell };
+        }
+    }
+
+    pub fn night_lights(&mut self, queue: &wgpu::Queue, eye: Vec3, points: &mut Vec<[f32; 4]>) {
+        for site in self.sites.iter().flatten().filter(|s| s.count > 0) {
+            let base = Vec3::from_slice(&site.last);
+            let d = eye.distance(base);
+            if d < 180. {
+                continue;
+            }
+            let fade = ((d - 180.) / 200.).min(1.) * ((3200. - d) / 1100.).min(1.);
+            let mut first = None;
+            for &(pane, normal) in &site.panes {
+                let pos = base + pane + normal * 0.15;
+                if normal.dot(eye - pos) < 0.12 * d || points.len() >= CAPACITY {
+                    continue;
+                }
+                if let Some(other) = first {
+                    if pos.distance(other) < 0.006 * d {
+                        continue;
+                    }
+                }
+                // Negative intensity selects amber, positive selects cool white.
+                points.push(pos.extend(-fade * site.last[3]).to_array());
+                if first.is_some() {
+                    break;
+                }
+                first = Some(pos);
+            }
+        }
+        self.light_count = points.len() as u32;
+        if !points.is_empty() {
+            queue.write_buffer(&self.lights, 0, bytemuck::cast_slice(points));
+        }
+    }
+
+    pub fn draw_lights(&self, pass: &mut wgpu::RenderPass<'_>) {
+        if self.light_count > 0 {
+            pass.set_pipeline(&self.glow);
+            pass.set_vertex_buffer(0, self.lights.slice(..));
+            pass.draw(0..6, 0..self.light_count);
         }
     }
 

@@ -1199,6 +1199,7 @@ impl Gpu {
             }
             // Transparent, last: rain or snow (US-30).
             self.flow.draw(&mut pass);
+            self.buildings.draw_lights(&mut pass);
             self.precip.draw(&mut pass);
         }
         self.queue.submit(std::iter::once(encoder.finish()));
