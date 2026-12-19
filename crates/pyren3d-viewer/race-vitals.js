@@ -82,16 +82,16 @@ export function runnerGauges(s, compact = false) {
 }
 
 const explanations = {
-  water: "Le bilan compare l’eau absorbée aux pertes. Une valeur négative indique un déficit, une valeur positive un excédent.",
-  carbs: "Ces réserves de glycogène diminuent plus vite à haute intensité. Les glucides consommés doivent d’abord être digérés.",
-  gut: "La jauge monte quand les prises s’accumulent plus vite que la digestion.",
-  comfort: "Le vent, la température, les vêtements et l’effort modifient le confort thermique.",
-  fresh: "La fraîcheur reprend la plus basse des quatre jauges de fatigue.",
-  cardio: "Cette réserve diminue avec l’effort cardiovasculaire prolongé.",
-  legs: "Les montées sollicitent les jambes. En descente, le freinage musculaire les fatigue aussi.",
-  arms: "Les bâtons sollicitent les bras pour soulager les jambes.",
-  mental: "La fatigue mentale s’accumule au fil de la course. Une valeur basse indique moins de fraîcheur mentale.",
-  reserve: "Cette réserve permet les efforts intenses. Réduis l’intensité pour la reconstituer.",
+  water: "À 0 ml, l’eau absorbée compense tes pertes. Le signe − indique un manque, le signe + un excédent. Une gorgée compte après absorption.",
+  carbs: "Tes muscles puisent dans cette réserve de glycogène. Plus tu forces, plus elle baisse. Une fois digéré, un gel aide à l’économiser.",
+  gut: "Plus la barre se remplit, plus ton estomac est sollicité. Si la charge monte, ralentis et espace les prises pour lui laisser le temps de digérer.",
+  comfort: "Le centre indique que tu es à l’aise. Le vent et la pluie te refroidissent, l’effort te réchauffe. Adapte tes vêtements pour retrouver le confort.",
+  fresh: "Ta fraîcheur suit la plus basse des quatre jauges Cardio, Jambes, Bras et Mental. Si tes jambes fatiguent le plus, c’est leur valeur qui compte.",
+  cardio: "Cette jauge baisse quand tu forces longtemps. Si ton pouls redescend mais que la jauge reste basse, garde une allure facile pour récupérer.",
+  legs: "En montée, tes jambes te propulsent. En descente, elles freinent à chaque foulée. Elles peuvent donc fatiguer même quand ton cœur ralentit.",
+  arms: "Avec les bâtons, tes bras prennent une partie de l’effort des jambes. Ranger les bâtons sur un passage facile permet à tes bras de récupérer.",
+  mental: "Les passages techniques demandent de la concentration. Ralentir sur ces portions préserve ton mental, surtout quand tes réserves de glucides sont basses.",
+  reserve: "Tu puises dans cette réserve quand tu dépasses ton rythme soutenable, par exemple pour attaquer. Sous 30 %, tes accélérations perdent en puissance. Ralentis pour la recharger.",
 };
 
 export function gaugeDetail(key, { vitals: v, bpm, zone, weather }) {

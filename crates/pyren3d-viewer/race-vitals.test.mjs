@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import model from "../pyren3d-terrain/src/physio/modele-physio.v1.json" with { type: "json" };
 import { runnerGauges, gaugeDetail } from "./race-vitals.js";
 
 const current = {
@@ -69,4 +70,10 @@ test("gauge details explain all ten readings and compare only recorded levels", 
   assert.match(gaugeDetail("cardio", state).lines[0], /163 bpm · Z4 · Dérive \+1,5 %/);
   state.vitals.previous = { ...current, cardio: 990 };
   assert.deepEqual(gaugeDetail("fresh", state).lines, ["Cardio", "Il y a 1 min · 77 %"]);
+});
+
+test("Relance explains the power limit at the threshold used by the simulation", () => {
+  const { explanation } = gaugeDetail("reserve", { vitals: { current } });
+  assert.match(render({}, true), /Relance<b>/);
+  assert.ok(explanation.replace(/\s+/g, " ").includes(model.souffle.release_at * 100 + " %"));
 });
