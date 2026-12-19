@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { equipment, foods } from "./race-catalog.js";
 import { lampControls, updateLamp } from "./race-light.js";
-import { bagActions, bindPace, gearState } from "./race-live.js";
+import { finish, bagActions, bindPace, gearState } from "./race-live.js";
 
 test("the action grid has one illustrated tile per bag command, including catalogue portions", () => {
   const sprite = readFileSync(new URL("./assets/race-pack.svg", import.meta.url), "utf8");
@@ -110,4 +110,23 @@ test("cancelled touches and unconfirmed keyboard edits restore the server value"
   assert.equal(sent[0].value, 64);
   await Promise.resolve();
   assert.equal(output.textContent, "62 %");
+});
+
+test("the competition recap keeps the outcome and leaves full comparisons to analysis", () => {
+  const state = { comparison: { planned: { seconds: 900 }, actual: { seconds: 880 } }, measurements: [{}] };
+  const runner = { name: "Sam", rank: 1, me: true, m: 2000, time: 880, status: "finished" };
+  const race = { rows: [runner], me: { state } };
+  const render = () => finish(race, String, true, { m: 2000 });
+  assert.match(render(), /Arrivée.*880.*1er.*20 s de moins que prévu.*Analyse.*Podium/s);
+  assert.doesNotMatch(render(), /<table|Stratégies|Meilleurs secteurs/);
+  runner.summit = 460;
+  runner.aid = 330;
+  assert.match(render(), /Meilleur temps · ravito/);
+  assert.match(finish(race, String, true, { m: 2000, summit: 1000 }), /Meilleur temps sur 3 secteurs/);
+  state.measurements = [];
+  assert.match(render(), /<table/);
+  runner.status = "out";
+  runner.rank = null;
+  assert.doesNotMatch(render(), /HT \/ 1|de moins que prévu/);
+  assert.match(render(), /Course écourtée/);
 });

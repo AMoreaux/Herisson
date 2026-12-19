@@ -154,6 +154,12 @@ test("only proposes a recent, enabled shortcut for an unresolved alert", () => {
   );
 });
 
+test("the finish replaces its automatic pause but keeps earlier pauses", () => {
+  const pause = { t_s: 30, key: "pause" };
+  const finish = { t_s: 60, key: "arrivee" };
+  assert.deepEqual(reportEvents([pause, finish, { ...pause, t_s: 60 }]), [pause, finish]);
+});
+
 test("report pairs manual markers one-to-one without losing simultaneous actions", () => {
   const sip = { key: "boire", t_s: 10, label: "Boire · 0,15 L" };
   const marker = { ...sip, key: "manuel", label: sip.label + " (manuel)" };

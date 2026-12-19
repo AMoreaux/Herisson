@@ -5,6 +5,8 @@ import {
   soloRecordKey,
   measuredSectors,
   soloSummary,
+  soloProfile,
+  thermalRecap,
   stageControls,
   personalImpact,
 } from "./race-results.js";
@@ -14,6 +16,8 @@ const report = {
   seconds: 512,
   distance: 2000,
   ascent: 200,
+  descent: 186,
+  pace: 251,
   moving: 502,
   averageHr: 153,
   drunk: 400,
@@ -93,8 +97,9 @@ test("finish controls and personal measurements are independent of standings", (
   const html = stageControls(false, report.seconds) + soloSummary(report, String) + personalImpact(null);
   assert.doesNotMatch(html, /Classement|Podium|Dossard|duel|data-pane="rank"|NaN|undefined/);
   assert.match(html, /data-scrub/);
-  assert.match(html, /400 ml bus · 20 g de glucides/);
-  assert.match(html, /70 % demandés · 75 % d’effort/);
+  assert.match(html, /D\+.*200 m.*D−.*186 m/s);
+  assert.match(html, /4:11 \/km/);
+  assert.doesNotMatch(html, /Thermique|glucides|demandés|Bilan personnel/);
   assert.doesNotMatch(stageControls(false, 0), /data-replay/);
 });
 
@@ -106,9 +111,25 @@ test("solo saves and private race results show only recorded thermal exposure an
   assert.match(race, /Chaleur.*0:01:02.*62 %/s);
   assert.match(race, /Froid.*0:02:00.*71,1 %/s);
   assert.match(race, /Pics par secteur.*1,25 km.*1,4 %.*42 %.*2 km.*71,1 %.*62 %/s);
-  assert.ok(soloSummary({ ...report, thermalHistory, thermalSectors }, String).includes(race));
-  assert.doesNotMatch(soloSummary({ ...report, thermalHistory }, String), /Pics par secteur/);
+  assert.equal(thermalRecap(thermalHistory, thermalSectors), race);
+  assert.doesNotMatch(thermalRecap(thermalHistory), /Pics par secteur/);
   assert.doesNotMatch(soloSummary(report, String), /Thermique/);
   assert.doesNotMatch(personalImpact({ vitals: {} }), /Thermique/);
   assert.doesNotMatch(personalImpact({ vitals: { thermalHistory: { heatS: null } } }), /undefined|NaN|Thermique/);
+});
+
+test("finish summary compares only complete runs and hides empty figures", () => {
+  const comparison = { planned: { seconds: 600 }, actual: { seconds: 512 } };
+  assert.match(soloSummary({ ...report, comparison }, String), /1 min 28 s de moins que prévu/);
+  const partial = soloSummary({ ...report, completed: false, comparison, actual: { stoppedS: 0 },
+    averageHr: null, pace: null, descent: null }, String);
+  assert.doesNotMatch(partial, /que prévu|À l’arrêt|FC moyenne|Allure|D−|null|NaN/);
+});
+
+test("profile follows travelled distance and copes with flat or absent samples", () => {
+  assert.equal(soloProfile([]), "");
+  assert.equal(soloProfile([[0, 0, 100], [0, 30, 101]]), "");
+  const flat = soloProfile([[0, 0, 100], [20, 10, 100]]);
+  assert.match(flat, /Profil altimétrique/);
+  assert.doesNotMatch(flat, /NaN|Infinity|undefined/);
 });

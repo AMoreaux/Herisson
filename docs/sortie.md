@@ -188,32 +188,15 @@ Un clic, un toucher, Entrée, Espace ou Échap passe directement au bilan. Une s
 
 ## Bilan (D32-12)
 
-At the finish, the solo view shares the competition replay, profile,
-journal, plan comparison, sector links and decision report. The runner
-sees personal results without standings, a podium, duels or invitations.
-Only a complete course can set a personal best. Times are local to the
-signed-in account, the course geometry and the device. Competition records
-are separate. When the run starts before the forecast is available, only
-measured sector times appear.
+**Bilan** affiche le résultat, le chrono, la distance et les deux dénivelés en mètres. L’écart au plan et le record personnel concernent uniquement les parcours terminés. Le record reste lié au compte, au tracé et à l’appareil, séparément des compétitions.
 
-The replay uses a distance sample every 15 simulated seconds and the final
-distance, with the same playback speeds as a race. The recording stays in
-memory for the current outing, like the GPX export. After a reload, a saved
-report opens with its recorded chart in place of replay. Closing with
-the back arrow, Escape or « Fermer » returns to the previous flow.
+**Analyse** regroupe les courbes par temps ou distance, la stratégie, les secteurs, l’état physique et le parcours. La stratégie compare le prévu et le réalisé et détaille les arrêts et les montées. Les secteurs restent consultables sans prévision si les temps de passage ont été mesurés. Chaque secteur donne accès à ses événements.
 
-« Analyse détaillée » retains the date, scene start, completion status,
-modes with their simulated time, real time played, six figures, time per zone (duration and %), altitude /
-HR / energy chart by distance or time with event marks, Alimentation
-(glycogen start / lowest / end, carbs eaten, rate, per article, time under
-low reserves), Hydratation (drunk, sweat loss, balance lowest / end, refills,
-points nearby not used, time beyond −2 %), Thermique (below / within / above
-the IREQ band, « Vous avez froid », layer changes), Souffle emptyings and
-target zone, key events, the Open-Meteo credit when a weather value shows,
-the comparison with the Découvrir estimate (estimated vs moving, gap %,
-computable causes) and « Comparer à cette trace » (US-26 rule; ghosts
-excluded). The US-26 8 s card is replaced by this screen (its content is in
-it; the US-26 crumbs still drive the comparison).
+L’état physique détaille les zones cardiaques, les réserves, les apports, l’hydratation, la fatigue thermique et le souffle. Parcours réunit la date, l’heure de départ, le temps de jeu, le matériel, la météo et sa source, les rencontres et les comparaisons avec l’estimation de Découvrir ou une trace compatible.
+
+**Journal** permet de filtrer les événements et de revoir un moment précis. Le replay reste à côté du bilan sur ordinateur et dans **Replay** sur mobile. Il utilise un point toutes les 15 secondes simulées et la distance finale. Après rechargement, les événements renvoient aux courbes enregistrées. Le replay et l’export GPX nécessitent la sortie en mémoire.
+
+**Itinéraire** donne accès au **Dernier bilan** du compte sur cet appareil, même après rechargement. Le menu **Options du bilan** rassemble l’avis, l’export si disponible et la suppression. Échap revient d’abord au bilan depuis une autre vue. La flèche de retour ferme le bilan.
 
 Storage (6.6): one `localStorage` slot `pyren3d.sortie.bilan.v1`
 (aggregates, events, ≤ 500-point series), replaced by each kept run; a run

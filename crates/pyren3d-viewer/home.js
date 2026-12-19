@@ -51,7 +51,7 @@ export function destination(hash, mobile, search = "") {
   const [page, id, trace] = canonicalHash(hash).slice(1).split("/");
   if (page === "competition" && id === "nouveau") return { page, trace };
   if (page === "amis") return { page: "competitions", id };
-  if (mobile && ["course", "explorer", "vallee"].includes(page)) return { page: "viewer", id };
+  if (mobile && ["course", "explorer", "vallee", "bilan"].includes(page)) return { page: "viewer", id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
   const legacy = page
     ? !tabs.some(([k]) => page === k) && page !== "competition"
@@ -185,13 +185,22 @@ function elevation(canvas, points) {
 
 const dailyBadge = `<span class="hm-today-tag">${icon("flag-3")}Parcours du jour</span>`;
 
+// The gallery can open before the 3D viewer has read this account's save.
+export function hasSavedReport(owner, readItem = key => localStorage.getItem(key)) {
+  try {
+    return !!owner && !!readItem("pyren3d.sortie.bilan.v1." + owner);
+  } catch {
+    return false;
+  }
+}
+
 export function courses(routes, mobile, today, hasReport, race = false) {
   const ordered = routes.filter(r => r.id === today).concat(routes.filter(r => r.id !== today));
   return `<main class="hm-gallery">
     <div class="hm-gallery-title">${race
       ? `<h1>Choisir le tracé</h1><a href="#competitions">${icon("arrow-left")} Compétitions</a>`
       : `<h1>Mes itinéraires</h1>
-      ${!mobile && hasReport ? '<button data-action="bilan">Dernier bilan</button>' : ""}
+      ${hasReport ? '<button data-action="bilan">Dernier bilan</button>' : ""}
       ${mobile ? "" : `<a href="#course/custom">${icon("plus")}Créer un itinéraire</a>`}`}
     </div>
     <div class="hm-cards">${ordered.map((r) =>
@@ -263,18 +272,20 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       root.replaceChildren();
       const entering = mobile && hash === "#explorer" && !document.body.hasAttribute("data-trail-live");
       if ((await loadViewer()) === false) return;
-      if ((hash === "#vallee" || entering) && current === revision) {
+      if ((hash === "#vallee" || hash === "#bilan" || entering) && current === revision) {
         // WASM starts loading the terrain asynchronously. Leave normal viewer
         // navigation (especially a race launch via #explorer) untouched.
-        const join = () => {
+        const open = () => {
           if (current !== revision || location.hash !== hash) return;
-          const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "join-valley" })));
-          if (result.error) location.replace("#explorer");
+          const report = hash === "#bilan";
+          const action = report ? "hud-report" : "join-valley";
+          const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action })));
+          if (result.error) location.replace(report ? "#courses" : "#explorer");
         };
-        if (window.pyren3dCourse) join();
+        if (window.pyren3dCourse) open();
         else {
-          window.addEventListener("pyren3d-world-ready", join, { once: true });
-          destroy = () => window.removeEventListener("pyren3d-world-ready", join);
+          window.addEventListener("pyren3d-world-ready", open, { once: true });
+          destroy = () => window.removeEventListener("pyren3d-world-ready", open);
         }
       }
       if (location.hash === "#joueurs" && current === revision) {
@@ -373,7 +384,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       contents = hero(selection);
     } else {
       root.className = "hm-collection";
-      contents = courses(routes, mobile, todayId, !!run.bilan, choosing);
+      contents = courses(routes, mobile, todayId, !!run.bilan || hasSavedReport(accountId()), choosing);
     }
     root.innerHTML = navigation(page) + contents +
       '<div role="status"></div><input class="hm-copy" aria-label="Lien du parcours" hidden readonly>';
@@ -425,9 +436,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     const action = button.dataset.action;
     if (action === "retry") return refresh();
     if (action === "bilan") {
-      const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "hud-report" })));
-      if (result.error) return notify(result.error);
-      location.hash = "explorer";
+      location.hash = "bilan";
       return;
     }
     const service = button.dataset.provider;

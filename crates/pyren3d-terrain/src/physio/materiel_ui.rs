@@ -297,7 +297,7 @@ pub fn bilan_markup(b: &MaterielBilan) -> String {
         .iter()
         .map(|(k, v)| format!("<dt>{}</dt><dd>{}</dd>", esc(k), esc(v)))
         .collect();
-    format!(r#"<section class="so-sec so-mat"><h3>Matériel (US-34)</h3><dl>{rows}</dl></section>"#)
+    format!(r#"<section class="so-sec so-mat"><h3>Matériel</h3><dl>{rows}</dl></section>"#)
 }
 
 /// « à 6,1 km · 3 120 m ».
@@ -600,7 +600,7 @@ mod tests {
             )],
         };
         let html = bilan_markup(&b);
-        assert!(html.contains("Matériel (US-34)"));
+        assert!(html.contains("Matériel"));
         assert!(html.contains("crampons, piolet, bâtons (1,8\u{202f}kg)"));
         assert!(html.contains("1:00:00"));
         assert!(html.contains("1:30:00 Chausser (2\u{a0}min)"));

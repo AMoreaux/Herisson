@@ -10,6 +10,8 @@ import {
   personalImpact,
   soloRecordKey,
   soloSummary,
+  soloProfile,
+  thermalPeaks,
   measuredSectors,
 } from "./race-results.js";
 import { planComparison } from "./race-comparison.js";
@@ -67,16 +69,15 @@ const stamp = (t) =>
     .map((x, i) => String(x).padStart(i ? 2 : 1, "0"))
     .join(":");
 
-function enhance(chart, resultEntries) {
-  let jump;
+function enhanceLegacyChart(chart) {
   const series = JSON.parse(chart.dataset.series);
   const curves = JSON.parse(chart.dataset.curves);
   const endurance = JSON.parse(chart.dataset.endurance || "null");
   const longRun = endurance?.length > 0 && endurance.length === curves?.length;
   if (longRun) curves.forEach((row, i) => row.push(...endurance[i]));
   const incidents = JSON.parse(chart.dataset.incidents || "null");
-  const entries = resultEntries ?? soloJournal(reportEvents(JSON.parse(chart.dataset.events)), incidents);
-  if (!resultEntries && incidents) chart.insertAdjacentHTML("afterend", decisionReport(incidents));
+  const entries = soloJournal(reportEvents(JSON.parse(chart.dataset.events)), incidents);
+  if (incidents) chart.insertAdjacentHTML("afterend", decisionReport(incidents));
   const byTime = chart.querySelector('[data-v="temps"]').ariaPressed === "true";
   const axis = byTime ? 1 : 0;
   const max = Math.max(series.at(-1)[axis], 1);
@@ -185,7 +186,7 @@ function enhance(chart, resultEntries) {
       fallback.hidden = true;
       fallback.closest("details").querySelector("summary").textContent = "Comparaison des traces";
     }
-    jump = (t) => {
+    const jump = (t) => {
       const i = series.findIndex((r) => r[1] >= t);
       show(i < 0 ? series.length - 1 : i);
       slider.focus({ preventScroll: true });
@@ -208,23 +209,20 @@ function enhance(chart, resultEntries) {
       button.onclick = () => jump(event.at);
       plot.append(button);
     }
-    if (!resultEntries) {
-      const log = document.createElement("section");
-      log.className = "db-journal";
-      chart.after(log);
-      const action = { label: "Voir sur le profil", activate: (e) => jump(e.at) };
-      mountSectorJournals(root, entries, action);
-      const journal = mountJournal(log, {
-        categories: incidents ? ["me", "decisions", "actions", "race", "weather"] : ["me", "race", "weather"],
-        initial: "mini",
-        actionFor: () => action,
-        activate: action.activate,
-      });
-      journal.update(entries);
-    }
+    const log = document.createElement("section");
+    log.className = "db-journal";
+    chart.after(log);
+    const action = { label: "Voir sur la courbe", activate: (e) => jump(e.at) };
+    mountSectorJournals(root, entries, action);
+    const journal = mountJournal(log, {
+      categories: incidents ? ["me", "decisions", "actions", "race", "weather"] : ["me", "race", "weather"],
+      initial: "mini",
+      actionFor: () => action,
+      activate: action.activate,
+    });
+    journal.update(entries);
   }
   draw();
-  return jump;
 }
 
 const clock = (seconds) => stamp(seconds).padStart(8, "0");
@@ -244,76 +242,137 @@ function mountResults(dialog, report, showAnalysis) {
     actions = q(".so-foot"),
     chart = q(".so-chart");
   const entries = soloJournal(reportEvents(report.events), report.incidents);
-  const record = personalRecord(soloRecordKey(report, accountId()), report.seconds, clock);
+  const record = personalRecord(soloRecordKey(report, accountId()), report.seconds, clock, true);
+  const series = JSON.parse(chart?.dataset.series || "[]");
   const tabs = [
-    ["run", "gauge", "Bilan"],
+    ["run", "flag-3", "Bilan"],
+    ["analysis", "gauge", "Analyse"],
     ...(route ? [["map", "map", "Replay"]] : []),
-    ["journal", "clock", "Journal"],
+    ...(entries.length ? [["journal", "clock", "Journal"]] : []),
   ];
   dialog.id = "solo-results";
   dialog.className = "is-live aneto";
-  dialog.innerHTML = `<header class="tv-title"><div></div><b>Résultats</b><time>${clock(report.seconds)}</time></header>
+  dialog.classList.toggle("saved-results", !route);
+  dialog.innerHTML = `<header class="tv-title"><h1 id="so-bt"></h1>
+      <button class="result-more" aria-label="Options du bilan" popovertarget="result-actions">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h.2M12 12h.2M19 12h.2" stroke-width="4"/></svg>
+      </button></header>
+    <nav class="result-nav" aria-label="Bilan de la sortie">${tabs.map(([k,g,text]) =>
+      `<button data-pane="${k}">${icon(g)}${text}</button>`).join("")}</nav>
     <section class="tv-stage">
-      ${
-        route
-          ? `<div class="hm-relief"><canvas class="race-map" aria-label="Parcours de la sortie"></canvas>
+      ${route ? `<div class="hm-relief"><canvas class="race-map" aria-label="Parcours de la sortie"></canvas>
       <div class="hm-loading" role="status">Chargement du relief…</div><div class="race-scale"></div>
       <canvas class="race-chart" aria-label="Profil de la course"></canvas>
-      <small>© IGN / CNIG · Copernicus · © OpenStreetMap</small></div>${stageControls(mobile, report.seconds)}`
-          : ""
-      }
+      <small>© IGN / CNIG · Copernicus · © OpenStreetMap</small></div>${stageControls(mobile, report.seconds)}` : ""}
     </section>
     <aside class="tv-rail">
-      <div class="tv-tabs"><strong>Bilan</strong></div>
-      <div class="tv-run">
-        <h2></h2><p data-reason></p>${record}
-        <button class="so-btn" data-analysis>Analyse détaillée</button>
+      <section class="tv-run">
+        <h2>${icon(report.completed ? "check" : "flag-3")}<span></span></h2>
+        <p data-reason></p>
         ${soloSummary(report, clock)}
-        ${planComparison(report.comparison)}
-        ${measuredSectors(report, clock)}
-        ${personalImpact(report.incidents)}
-      </div>
+        ${record}
+        <div class="result-links"></div>
+      </section>
     </aside>
-    <nav class="tv-mobile" style="--tabs:${tabs.length}">${tabs.map(([k, g, text]) => `<button data-pane="${k}">${icon(g)}${text}</button>`).join("")}</nav>
-    <section class="solo-analysis" hidden><button class="so-btn" data-summary>Retour au bilan</button></section>`;
-  const stage = q(".tv-stage"),
-    rail = q(".tv-rail"),
-    analysis = q(".solo-analysis");
+    <section class="solo-analysis" aria-label="Analyse de la sortie" hidden>
+      <div class="result-topics" role="group" aria-label="Rubriques de l’analyse"></div>
+      <select aria-label="Rubrique de l’analyse"></select>
+    </section>`;
+  const stage = q(".tv-stage"), rail = q(".tv-rail"), analysis = q(".solo-analysis");
   q(".tv-title").prepend(close);
   close.innerHTML = icon("arrow-left");
-  const heading = document.createElement("h1");
-  heading.id = title.id;
-  heading.textContent = title.textContent;
-  q(".tv-title div").append(heading);
-  const sub = document.createElement("small");
-  sub.textContent = "Sortie solo";
-  heading.after(sub);
-  q("h2").textContent = report.completed
-    ? "Arrivée"
-    : subtitle.querySelector(".so-state")?.textContent || "Sortie écourtée";
+  close.title = "Fermer le bilan";
+  q("h1").textContent = title.textContent;
+  q("h2 span").textContent = report.completed ? "Arrivée" :
+    subtitle.querySelector(".so-state")?.textContent || "Sortie écourtée";
   q("[data-reason]").textContent = report.reason || "";
-  q(".so-close").title = "Fermer le bilan";
-  q(".tv-run").append(actions);
-  body.querySelector("[data-plan-comparison]")?.remove();
-  analysis.append(subtitle, body);
+  q(".result-stats").insertAdjacentHTML("beforebegin", soloProfile(series));
+  actions.id = "result-actions";
+  actions.setAttribute("popover", "auto");
+  actions.querySelector('[data-so="close-bilan"]').remove();
+  dialog.append(actions);
+
+  // The analytical views reuse the original report sections and actions. The
+  // non-enhanced report still works for older saves without an analysis.
+  const selector = q(".solo-analysis > select");
+  function topic(id, name) {
+    const panel = document.createElement("section");
+    panel.dataset.topic = id;
+    panel.setAttribute("aria-label", name);
+    analysis.append(panel);
+    selector.add(new Option(name, id));
+    const button = document.createElement("button");
+    button.dataset.section = id;
+    button.textContent = name;
+    q(".result-topics").append(button);
+    return panel;
+  }
+  function showTopic(id) {
+    selector.value = id;
+    for (const panel of analysis.querySelectorAll("[data-topic]")) panel.hidden = panel.dataset.topic !== id;
+    for (const b of analysis.querySelectorAll("[data-section]"))
+      b.setAttribute("aria-pressed", b.dataset.section === id);
+    analysis.scrollTop = 0;
+  }
+  selector.onchange = () => showTopic(selector.value);
+  const move = (parent, ...nodes) => parent.append(...nodes.filter(Boolean));
+  function unpack(parent, el) {
+    const heading = document.createElement("h3");
+    heading.textContent = el.querySelector("summary").textContent;
+    parent.append(heading, ...Array.from(el.children).slice(1));
+    el.remove();
+  }
   let jump;
-  if (route && chart?.dataset.series) {
-    const series = JSON.parse(chart.dataset.series);
-    const curves = JSON.parse(chart.dataset.curves);
+  if (series.length) {
+    const curves = JSON.parse(chart.dataset.curves || "null");
     const endurance = JSON.parse(chart.dataset.endurance || "null");
+    const panel = topic("curves", "Courbes");
     const graph = document.createElement("section");
-    subtitle.after(graph);
+    panel.append(graph);
     jump = mountAnalysis(graph, series.map((sample,i) => [sample, curves?.[i], endurance?.[i]]), entries);
     chart.remove();
-    const events = body.querySelector(".so-events");
-    if (events) {
-      events.hidden = true;
-      events.closest("details").querySelector("summary").textContent = "Comparaison des traces";
-    }
-  } else if (chart) jump = enhance(chart, entries);
-  if (!route) {
-    dialog.classList.add("saved-results");
-    if (chart) stage.append(chart);
+    move(panel, body.querySelector(".so-figs"));
+  }
+  const plan = topic("plan", "Stratégie");
+  plan.innerHTML = (report.completed ? planComparison(report.comparison) : "") + measuredSectors(report, clock);
+  body.querySelector("[data-plan-comparison]")?.remove();
+  move(plan, body.querySelector(".db-plan"));
+  const stops = body.querySelector('[data-report="stops"]');
+  if (stops) unpack(plan, stops);
+  plan.insertAdjacentHTML("beforeend", personalImpact(report.incidents));
+  const sectors = plan.querySelector(".plan-sectors");
+  if (sectors) {
+    const splits = topic("sectors", "Secteurs");
+    splits.classList.add("plan-comparison", "plan-sectors");
+    unpack(splits, sectors);
+    plan.querySelector(".plan-comparison:empty")?.remove();
+  }
+  const athlete = topic("body", "État physique");
+  move(athlete, body.querySelector(".db-brief"));
+  const physiology = body.querySelector('[data-report="body"]');
+  if (physiology) {
+    physiology.querySelector("summary").remove();
+    athlete.append(...physiology.children);
+    physiology.remove();
+  }
+  const peaks = thermalPeaks(report.thermalSectors);
+  if (peaks) athlete.insertAdjacentHTML("beforeend",
+    `<section class="plan-comparison"><h3>Pics de fatigue thermique par secteur</h3>${peaks}</section>`);
+  const course = topic("route", "Parcours");
+  move(course, subtitle, athlete.querySelector('[data-report="play"]'),
+    athlete.querySelector('[data-report="conditions"]'), body.querySelector(".so-credit"));
+  const traces = body.querySelector('[data-report="route"]');
+  if (traces) {
+    traces.querySelector("summary").remove();
+    if (entries.length) traces.querySelector(".so-events")?.remove();
+    traces.replaceWith(...traces.children);
+  }
+  course.append(...body.children);
+  showTopic(selector.value);
+  for (const [id, label] of [[sectors ? "sectors" : "plan", sectors ? "Temps par secteur" : "Stratégie"],
+    [series.length ? "curves" : "body", series.length ? "Explorer les courbes" : "État physique"]]) {
+    q(".result-links").insertAdjacentHTML("beforeend",
+      `<button data-open-topic="${id}">${label}${icon("chevron-right")}</button>`);
   }
 
   let scene, board;
@@ -379,46 +438,56 @@ function mountResults(dialog, report, showAnalysis) {
     });
   }
   function pane(key) {
+    if (key === "map" && !narrow.matches) key = "run";
     dialog.dataset.screen = key;
+    analysis.hidden = key !== "analysis";
+    q(".tv-run").hidden = key !== "run";
+    log.hidden = key !== "journal";
     for (const b of dialog.querySelectorAll("[data-pane]"))
       b.setAttribute("aria-pressed", b.dataset.pane === key);
     if (mobile) viewport.toggleAttribute("data-sheet", narrow.matches && key !== "map");
     rail.scrollTop = 0;
   }
-  function details(open) {
-    analysis.hidden = !open;
-    dialog.toggleAttribute("data-analysis", open);
-    (open ? q("[data-summary]") : q("[data-analysis]")).focus({ preventScroll: true });
-  }
   const log = document.createElement("section");
   log.className = "tv-journal";
-  const action =
-    scene || jump
-      ? {
-          label: scene ? "Revoir ce moment" : "Voir sur le profil",
-          activate(e) {
-            if (scene) scene.seek(e.at);
-            else jump(e.at);
-            if (narrow.matches) pane(scene ? "map" : "run");
-            else journal.resize("compact");
-          },
-        }
-      : null;
+  rail.append(log);
+  const action = scene || jump ? {
+    label: scene ? "Revoir ce moment" : "Voir sur la courbe",
+    activate(e) {
+      if (scene) {
+        scene.seek(e.at);
+        if (narrow.matches) pane("map");
+        else if (!analysis.hidden) pane("journal");
+        q("[data-scrub]").focus({ preventScroll: true });
+      } else {
+        pane("analysis");
+        showTopic("curves");
+        jump(e.at);
+      }
+    },
+  } : null;
   const journal = mountJournal(log, {
-    categories: ["me", "decisions", "actions", "race", "weather"],
-    actionFor: (_, full) => (full ? action : null),
+    categories: ["decisions", "actions", "race", "weather"].filter(key =>
+      entries.some(e => e.tags.includes(key))),
+    actionFor: () => action,
     activate: action?.activate,
+    initial: "full",
   });
   journal.update(entries);
   mountSectorJournals(dialog, entries, action);
-  function layout() {
-    (narrow.matches ? rail : stage).append(log);
-    if (!route && chart) (narrow.matches ? q(".tv-run") : stage).prepend(chart);
-    journal.resize(narrow.matches ? "full" : "mini");
-    pane("run");
-  }
-  layout();
-  narrow.addEventListener("change", layout, { signal });
+  narrow.addEventListener("change", () => pane(dialog.dataset.screen), { signal });
+  dialog.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (actions.matches(":popover-open")) {
+      e.stopPropagation();
+      actions.hidePopover();
+      q(".result-more").focus();
+    } else if (dialog.dataset.screen !== "run") {
+      e.stopPropagation();
+      pane("run");
+      q('[data-pane="run"]').focus();
+    }
+  }, { signal });
   dialog.addEventListener(
     "input",
     (e) => {
@@ -432,14 +501,19 @@ function mountResults(dialog, report, showAnalysis) {
       const button = e.target.closest("button");
       if (!button) return;
       if (button.dataset.pane) pane(button.dataset.pane);
-      if (button.hasAttribute("data-analysis")) details(true);
-      if (button.hasAttribute("data-summary")) details(false);
+      if (button.dataset.section) showTopic(button.dataset.section);
+      if (button.dataset.openTopic) {
+        pane("analysis");
+        showTopic(button.dataset.openTopic);
+        (narrow.matches ? selector : q('.result-topics [aria-pressed="true"]')).focus({preventScroll:true});
+      }
+      if (actions.contains(button)) actions.hidePopover();
       scene?.action(button);
     },
     { signal },
   );
-  if (showAnalysis) details(true);
-  else close.focus({ preventScroll: true });
+  pane(showAnalysis ? "analysis" : "run");
+  close.focus({ preventScroll: true });
   return () => {
     controller.abort();
     scene?.destroy();
@@ -454,12 +528,13 @@ if (root)
   new MutationObserver(() => {
     const dialog = root.hidden ? null : root.firstElementChild;
     if (dialog === active) return;
-    const reopen = active?.hasAttribute("data-analysis");
+    const reopen = active?.dataset.screen === "analysis";
     dispose?.();
     dispose = null;
     active = dialog;
     if (!dialog) {
       selection = "overview";
+      if (root.hidden && location.hash === "#bilan") location.replace("#courses");
       return;
     }
     const report = JSON.parse(window.pyren3dCourse?.(JSON.stringify({ action: "hud-results" })) || "null");
@@ -471,5 +546,5 @@ if (root)
     const placeholder = root.querySelector("[data-plan-comparison]");
     if (placeholder) placeholder.innerHTML = planComparison(JSON.parse(placeholder.dataset.planComparison));
     const chart = root.querySelector(".so-chart[data-series]");
-    if (chart) enhance(chart);
+    if (chart) enhanceLegacyChart(chart);
   }).observe(root, { childList: true, attributes: true, attributeFilter: ["hidden"] });
