@@ -58,7 +58,18 @@ impl Fauna {
     }
 }
 impl App {
+    pub(super) fn camp_fire_allowed(&self) -> bool {
+        self.weather
+            .conditions
+            .is_none_or(|c| c.wind_mps < 6. && c.precip_mm_h <= 0. && !c.snowing && !c.fresh_snow)
+    }
+
     pub(super) fn fauna_frame(&mut self, view: Mat4, dt: f32) {
+        if !self.camp_fire_allowed() {
+            if let Some(camp) = &mut self.personal_camp {
+                camp.lit = false;
+            }
+        }
         let now = self.last_time;
         let eye = self.camera.position;
         let eye2 = eye.xz();
@@ -312,6 +323,7 @@ impl App {
         self.gpu.camp = if discovery && self.trail.adventure.is_none() && !self.nav.overview() {
             crate::bivouac::draw(
                 &f.camps,
+                self.personal_camp,
                 eye,
                 land,
                 scene,

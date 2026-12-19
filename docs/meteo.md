@@ -20,7 +20,7 @@ En Découverte, à La Besurta, regarde vers le sud au crépuscule avec **Beau fr
 
 Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauves-souris volent plus bas à la tombée de la nuit. Ces silhouettes ne comptent pas dans le carnet de faune. La réduction des animations fige les mouvements. Le réglage sonore du paysage contrôle le vent et les feux.
 
-Les bivouacs sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
+Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
 
 ## Ombres des nuages
 
@@ -320,3 +320,12 @@ Outside a run, a scenario still shows its single source hour (US-30).
 - `pyren3dSacSet({ bandOpen, depart: <Unix s>, meteo: 'pluie-regel' })`;
   `pyren3dSacInfo().meteoBand` (columns, freeze line, vigilance, crampons,
   horizon, cursor, credit).
+
+
+## Bivouac personnel
+
+En Découverte, assieds-toi et ouvre **Bivouac**. Choisis une toile (ocre, sapin ou framboise) et sélectionne **Installer ici**. Le jeu cherche un replat autour de toi, hors de l’eau et des glaciers. Le feu s’allume si la météo le permet. Tu peux l’éteindre ou le rallumer près du camp.
+
+**Dormir jusqu’à l’aube** éteint le feu et avance l’horloge au prochain lever du soleil calculé à ta position. Les sommets peuvent encore masquer le soleil. Tu peux repartir à cette heure ou choisir **Heure réelle** dans le panneau.
+
+Le camp reste en place pendant la session de Découverte. À plus de 10 m du foyer, **Déplacer ici** permet de le réinstaller. **Replier** le retire. Le jeu ne vérifie aucune autorisation de camping ou de feu sur le terrain réel.

@@ -71,6 +71,99 @@ impl App {
         Ok(result)
     }
 
+    fn camp_feet(&self) -> glam::Vec2 {
+        glam::Vec2::new(self.trail.feet[0] as f32, self.trail.feet[2] as f32)
+    }
+
+    fn camp_state(&self) -> Value {
+        let feet = self.camp_feet();
+        let camp = self.personal_camp;
+        json!({
+            "fabric":camp.map(|c|c.fabric), "distance":camp.map(|c|feet.distance(c.hearth).round()),
+            "near":camp.is_some_and(|c|c.nearby(feet)), "lit":camp.is_some_and(|c|c.lit),
+            "canLight":self.camp_fire_allowed(), "shifted":self.dawn_offset_ms.is_some(),
+            "rate":self.seat.as_ref().map(|s|s.rate)
+        })
+    }
+
+    fn camp_control(&mut self, v: &Value) -> Reply {
+        use crate::personal_camp::{pitch, sunrise, FABRICS};
+        if !self.discovery_active()
+            || self.race.is_some()
+            || self.trail.adventure.is_some()
+            || self.trail.free.swimming
+        {
+            return Err("Bivouac indisponible ici.");
+        }
+        let heading = self
+            .seat
+            .as_ref()
+            .ok_or("Assieds-toi pour installer le camp.")?
+            .heading;
+        let feet = self.camp_feet();
+        let near = self.personal_camp.is_some_and(|c| c.nearby(feet));
+        let fabric = || {
+            v["fabric"]
+                .as_u64()
+                .filter(|n| *n < FABRICS.len() as u64)
+                .map(|n| n as usize)
+                .ok_or("Choisis une couleur.")
+        };
+        match v["action"].as_str() {
+            Some("pitch") => {
+                let mut camp = pitch(feet, heading, fabric()?, |p| {
+                    let (x, z) = (p.x as f64, p.y as f64);
+                    if self
+                        .trail_state
+                        .areas
+                        .as_ref()
+                        .is_some_and(|a| a.in_water(x, z) || a.in_glacier(x, z))
+                    {
+                        return None;
+                    }
+                    self.trail_surface(x, z)
+                })
+                .ok_or("Pas assez de terrain plat. Essaie un peu plus loin.")?;
+                camp.lit = self.camp_fire_allowed();
+                self.personal_camp = Some(camp);
+                let seat = self.seat.as_mut().unwrap();
+                seat.heading = camp.facing(feet);
+                seat.pitch = -5.;
+            }
+            Some("fabric") if near => self.personal_camp.as_mut().unwrap().fabric = fabric()?,
+            Some("pack") => self.personal_camp = None,
+            Some("fire") if near => {
+                let allowed = self.camp_fire_allowed();
+                let camp = self.personal_camp.as_mut().unwrap();
+                if !camp.lit && !allowed {
+                    return Err("La météo empêche d’allumer le feu.");
+                }
+                camp.lit = !camp.lit;
+            }
+            Some("sleep") if near => {
+                let (lon, lat) = self
+                    .layout
+                    .projection
+                    .to_wgs84(feet.x.into(), feet.y.into());
+                let seat = self.seat.as_mut().unwrap();
+                seat.time_ms =
+                    sunrise(seat.time_ms, lat, lon).ok_or("Lever du soleil indisponible.")?;
+                seat.rate = 1.;
+                self.dawn_offset_ms = Some(seat.time_ms - js_sys::Date::now());
+                self.personal_camp.as_mut().unwrap().lit = false;
+            }
+            Some("reset") => {
+                self.dawn_offset_ms = None;
+                let now = self.scene_unix_ms();
+                let seat = self.seat.as_mut().unwrap();
+                seat.time_ms = now;
+                seat.rate = 1.;
+            }
+            _ => return Err("Rapproche-toi de ton bivouac."),
+        }
+        Ok(self.camp_state())
+    }
+
     pub(super) fn hud(&mut self, cmd: &str, v: &Value) -> Reply {
         if cmd == "touch" {
             self.touch_map(v);
@@ -113,9 +206,11 @@ impl App {
             use pyren3d_terrain::trail_mode::keys::SubMode;
             let name = v["name"].as_str().unwrap_or_default();
             let action = match name {
+                "camp" => return self.camp_control(&v["value"]),
                 "sit"
                     if self.discovery_active()
                         && self.race.is_none()
+                        && self.trail.adventure.is_none()
                         && !self.trail.free.swimming
                         && self.seat.is_none() =>
                 {
@@ -137,6 +232,9 @@ impl App {
                 }
                 "stand" => {
                     if let Some(seat) = self.seat.take() {
+                        if self.dawn_offset_ms.is_some() {
+                            self.dawn_offset_ms = Some(seat.time_ms - js_sys::Date::now());
+                        }
                         self.nav_select(seat.previous);
                     }
                     return Ok(json!({}));
@@ -210,6 +308,7 @@ impl App {
                 "walkRemaining":self.trail.walk.remaining(&self.trail.free),
                 "walkName":self.nav.name,"walkPaused":self.nav.paused,
                 "walkProfile":self.trail.walk.remaining(&self.trail.free).map(|d|self.nav.remaining(d)),
+                "camp":self.seat.as_ref().map(|_|self.camp_state()),
                 "weather":weather, "seated":self.seat.is_some(), "scene":self.seat.as_ref().map_or_else(||self.scene_unix_ms(), |s| s.time_ms)/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             });
             if let Some(adventure) = &self.trail.adventure {
