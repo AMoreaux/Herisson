@@ -56,6 +56,7 @@ function background(ctx, output) {
   source.connect(sparks).connect(crackle).connect(bands.find(b => b.name === "fire").pan);
   source.start();
   return {
+    thunder: (level, side) => thunder(ctx, output, noise, level, side),
     stop: () => source.stop(ctx.currentTime + 0.45),
     update(mix, t, scene) {
       if (mix.fire > 0 && Math.random() < 0.32) {
@@ -76,6 +77,33 @@ function background(ctx, output) {
       }
     },
   };
+}
+
+// The scene sends the arrival, after propagation. A low roll and two
+// softer reflections spread across the valley, all on the landscape bus.
+function thunder(ctx, output, noise, level, side) {
+  const t = ctx.currentTime + 0.015;
+  for (const [delay, gain, bearing] of [[0, 1, side], [0.47, 0.53, -0.62 * side], [1.32, 0.32, 0.35 * side]]) {
+    const source = ctx.createBufferSource(), low = ctx.createBiquadFilter();
+    const volume = ctx.createGain(), pan = ctx.createStereoPanner();
+    const start = t + delay;
+    source.buffer = noise;
+    source.playbackRate.value = 0.62 + 0.09 * Math.random();
+    low.type = "lowpass";
+    low.Q.value = 0.78;
+    low.frequency.setValueAtTime(165 + 310 * level * gain, start);
+    low.frequency.exponentialRampToValueAtTime(78, start + 2.8);
+    pan.pan.value = bearing;
+    const amplitude = 1.65 * level * gain;
+    volume.gain.setValueAtTime(0, start);
+    volume.gain.linearRampToValueAtTime(amplitude, start + 0.075 + 0.12 * (1 - level));
+    volume.gain.exponentialRampToValueAtTime(amplitude * 0.33, start + 0.42);
+    volume.gain.linearRampToValueAtTime(amplitude * 0.61, start + 0.7);
+    volume.gain.exponentialRampToValueAtTime(0.0001, start + 3.8);
+    source.connect(low).connect(volume).connect(pan).connect(output);
+    source.start(start, Math.random() * 0.65);
+    source.stop(start + 3.9);
+  }
 }
 
 function phrase(ctx, output, insect, strength) {
@@ -103,7 +131,7 @@ function phrase(ctx, output, insect, strength) {
 }
 
 export function landscapeAmbience(ctx) {
-  let bed, output, expiry, next = 0, insect;
+  let bed, output, expiry, next = 0, insect, lastThunder;
   function stop() {
     if (!bed) return;
     output.gain.setTargetAtTime(0, ctx.currentTime, 0.055);
@@ -124,6 +152,11 @@ export function landscapeAmbience(ctx) {
     output.gain.setTargetAtTime(volume, t, 0.12);
     const mix = landscapeMix(scene);
     bed.update(mix, t, scene);
+    if (scene.thunder && scene.thunder[0] !== lastThunder) {
+      const [id, level, side] = scene.thunder;
+      lastThunder = id;
+      bed.thunder(level, side);
+    }
     // Give the new chorus a chance to enter after a fast sunset.
     if (insect !== (mix.insects > mix.birds)) {
       insect = mix.insects > mix.birds;

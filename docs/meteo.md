@@ -8,6 +8,12 @@ Code: `crates/pyren3d-terrain/src/weather/` (pure, tested natively) and, in
 the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
 (frame loop), `precip_gpu.rs` / `precip.wgsl` (particles).
 
+## Orages lointains
+
+En Découverte, regarde vers le sud depuis La Besurta et choisis **Averse orageuse d’après-midi**. Les nuages s’éclairent derrière les crêtes. Le tonnerre arrive environ 3 à 7 secondes plus tard, suivi de deux échos. Tourne la tête pour entendre la provenance du grondement. Le volume du paysage règle son niveau. La réduction des animations désactive ces éclairs et leur tonnerre.
+
+Le même effet accompagne les orages signalés par la météo en direct. Chaque impact a une direction et une distance fictives. La valeur `render.simulatedStrikeM` de `pyren3dMeteoInfo()` sert à vérifier le délai du son. Ce rendu ne localise aucun impact réel et ne modifie ni les données météo ni les alertes des courses.
+
 ## Vent, animaux et bivouacs
 
 En Découverte, à La Besurta, regarde vers le sud au crépuscule avec **Beau froid**. Les tentes s’éclairent et le feu crépite à proximité. Tourne la tête pour entendre le foyer changer de côté. La direction du vent se lit dans les rafales sur les arbres et les herbes, les flammes et les étincelles. Avec **Vent fort**, le foyer s’éteint. La pluie et la neige empêchent aussi son allumage.
@@ -274,7 +280,7 @@ Outside a run, a scenario still shows its single source hour (US-30).
 - Wet ground: `pad1.w` = H; mineral ground darker (× 1 − 0,35 H) and glossy.
 - Wind sway: the interpolated wind (off at tier 2 and with
   `prefers-reduced-motion`, as before).
-- Lightning: live codes 95 / 96 / 99 only, a 120 ms ambient flash, at most
+- During runs, lightning uses live codes 95 / 96 / 99 only, a 120 ms ambient flash, at most
   one every 8 s (plus 0–6 s of irregularity), none with
   `prefers-reduced-motion`, no sound.
 

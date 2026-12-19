@@ -117,6 +117,7 @@ pub(super) struct WeatherState {
     max_change_per_s: f32,
     density_log: std::collections::VecDeque<(f64, f32)>,
     lightning: Lightning,
+    pub strike: Option<crate::storm::Strike>,
     pub flash: f32,
     forced_reduced: Option<bool>,
     /// The run's weather drives the scene this frame.
@@ -154,6 +155,7 @@ impl WeatherState {
             max_change_per_s: 0.0,
             density_log: std::collections::VecDeque::new(),
             lightning: Lightning::default(),
+            strike: None,
             flash: 0.0,
             forced_reduced: None,
             from_run: false,
@@ -176,6 +178,11 @@ impl App {
     pub(super) fn weather_frame(&mut self) {
         // Clear the previous local light even for cameras that skip the fauna pass.
         self.gpu.camp = [0.; 4];
+        self.gpu.strike = [0.; 4];
+        let discovery = self.discovery_active()
+            && self.trail.adventure.is_none()
+            && self.race.is_none()
+            && !self.nav.overview();
         let now = js_sys::Date::now();
         let landscape = self.race.is_none()
             && self.trail.adventure.is_none()
@@ -257,8 +264,8 @@ impl App {
             .or(run_c)
             .or_else(|| w.at(w.point[2]));
         let render = render_params(w.conditions.as_ref());
-        // Lightning: live storm codes only (D35-8), never with reduced
-        // motion.
+        // Keep real alerts tied to live codes. The Discovery scenario only
+        // adds an atmospheric effect, never a weather event in the simulation.
         let storm = w.conditions.is_some_and(|c| {
             MeteoParams::v1().evolution.orage.codes.contains(&c.code)
                 && matches!(c.source, Source::Live { .. } | Source::Cached { .. })
@@ -266,9 +273,33 @@ impl App {
         let reduced = w
             .forced_reduced
             .unwrap_or_else(super::app_map::reduced_motion);
-        let flash = w
-            .lightning
-            .update(&MeteoParams::v1().evolution, now / 1_000.0, storm, reduced);
+        let shower = discovery
+            && w.conditions.is_some_and(|c| {
+                matches!(
+                    c.source,
+                    Source::Scenario(pyren3d_terrain::weather::ScenarioId::AverseOrageuse)
+                )
+            });
+        let previous = w.lightning.flashes;
+        let pulse = w.lightning.update(
+            &MeteoParams::v1().evolution,
+            self.last_time / 1000.,
+            storm || shower,
+            reduced,
+        );
+        if !discovery || reduced || !(storm || shower) {
+            w.strike = None;
+        } else if w.lightning.flashes != previous {
+            w.strike = Some(crate::storm::Strike::new(
+                w.lightning.flashes,
+                self.last_time,
+            ));
+        }
+        if let Some(strike) = w.strike {
+            self.gpu.strike = strike.sky(self.last_time);
+        }
+        // Local cloud illumination replaces most of the full-screen flash.
+        let flash = if discovery { pulse * 0.12 } else { pulse };
         if render != w.render || flash != w.flash {
             w.render = render;
             w.flash = flash;
@@ -666,6 +697,7 @@ impl App {
             "maxDensityChangePerS": w.max_change_per_s,
             "flash": w.flash,
             "flashes": w.lightning.flashes,
+            "simulatedStrikeM": w.strike.map(|s|s.distance_m),
             "reducedMotion": w.forced_reduced.unwrap_or_else(super::app_map::reduced_motion),
             "vegetationTier": tier,
             "swayApplied": sway_for_tier(r, tier),
