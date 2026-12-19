@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import { soloJournal } from "./race-journal.js";
 import { soloActionLabel, soloCamera } from "./solo-live.js";
 
-test("the solo director keeps manual views and alternates the same shots as broadcast", () => {
-  assert.equal(soloCamera("auto", 60), "chase");
-  assert.equal(soloCamera("auto", 78), "drone");
-  assert.equal(soloCamera("auto", 90), "chase");
-  for (const view of ["map", "drone", "eyes", "chase"]) assert.equal(soloCamera(view, 80), view);
+test("accelerating the solo clock does not shorten Auto shots or override manual views", () => {
+  for (const multiplier of [1, 50]) {
+    const state = (seconds) => ({ realPlayedS: seconds, time: seconds * multiplier });
+    assert.equal(soloCamera("auto", state(1.6)), "chase");
+    assert.equal(soloCamera("auto", state(78)), "drone");
+    assert.equal(soloCamera("auto", state(90)), "chase");
+    for (const view of ["map", "drone", "eyes", "chase"]) assert.equal(soloCamera(view, state(80)), view);
+  }
 });
 
 test("solo pack labels reflect the inventory and the current equipment", () => {

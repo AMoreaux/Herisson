@@ -13,13 +13,19 @@ pub(super) enum View {
     Map,
 }
 
+struct ViewTransition {
+    from: Camera,
+    progress: f32,
+    target_heading: f32,
+}
+
 #[derive(Default)]
 pub(super) struct Navigation {
     pub view: View,
     back: Option<&'static str>,
     pub following: bool,
     pub destination: Option<Camera>,
-    transition: Option<(Camera, f32)>,
+    transition: Option<ViewTransition>,
     pub paused: bool,
     /// Local to this outing. Camera changes and new targets keep the rate.
     pub speed_index: usize,
@@ -189,7 +195,11 @@ impl App {
         self.nav.destination = None;
         self.discover.descent = None;
         self.nav.transition =
-            (self.mobile.is_none() && !app_map::reduced_motion()).then_some((self.camera, 0.));
+            (self.mobile.is_none() && !app_map::reduced_motion()).then_some(ViewTransition {
+                from: self.camera,
+                progress: 0.,
+                target_heading: self.camera.heading_deg,
+            });
         self.trail.eye_pitch = (kind == "eyes").then_some(0.);
         if let Some(view) = &mut self.mobile {
             view.recenter();
@@ -233,17 +243,25 @@ impl App {
 
     // Keep an unblended camera for gestures, and blend only the rendered pose.
     pub(super) fn blend_view(&mut self, dt: f32) {
-        if let Some((from, t)) = self.nav.transition {
-            let t = (t + dt / 0.55).min(1.);
+        if let Some(mut transition) = self.nav.transition.take() {
+            let from = transition.from;
+            let t = (transition.progress + dt / 0.55).min(1.);
             let f = t * t * (3. - 2. * t);
             let to = self.camera;
             self.camera.position = from.position.lerp(to.position, f);
-            self.camera.heading_deg = super::lerp_deg(from.heading_deg, to.heading_deg, f);
+            // Unwrap the moving target from its last bearing. Recomputing the
+            // shortest arc from the start would flip sides at a half turn.
+            transition.target_heading =
+                super::lerp_deg(transition.target_heading, to.heading_deg, 1.);
+            self.camera.heading_deg =
+                from.heading_deg + (transition.target_heading - from.heading_deg) * f;
             self.camera.pitch_deg = from.pitch_deg + (to.pitch_deg - from.pitch_deg) * f;
             self.camera.fov_y_deg = from.fov_y_deg + (to.fov_y_deg - from.fov_y_deg) * f;
             let p = self.camera.position;
-            self.camera.position.y = p.y.max(self.ground_at(p.x, p.z) + 1.);
-            self.nav.transition = (t < 1.).then_some((from, t));
+            let ground = self.trail_ground_at(p.x.into(), p.z.into()) as f32;
+            self.camera.position.y = p.y.max(ground + 1.);
+            transition.progress = t;
+            self.nav.transition = (t < 1.).then_some(transition);
             self.nav.destination = (t < 1.).then_some(to);
         }
     }

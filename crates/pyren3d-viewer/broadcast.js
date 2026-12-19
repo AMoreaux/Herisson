@@ -80,6 +80,11 @@ export const liveCameras = [
   ["map", "Tactique"],
 ];
 
+// Keep the same shot lengths at every race and replay speed.
+export function autoDrone(realPlayedS) {
+  return realPlayedS % 90 > 75;
+}
+
 export function footsteps() {
   let context, timer;
   return {
@@ -144,11 +149,18 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   let replay = null,
     playing = false,
     duration = 0,
+    shotSeconds = 0,
     autoUntil = 0,
     priorRank,
     cameraHeading;
   const positions = new Map();
   const lanes = new Map();
+  function highlight(ms) {
+    // Restart the cycle so a scheduled shot cannot immediately follow
+    // a short cut back from an event.
+    shotSeconds = 0;
+    autoUntil = performance.now() + ms;
+  }
   function resetView() {
     cameraHeading = undefined;
     lanes.clear();
@@ -189,11 +201,13 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     const mine = r.rows.find((x) => x.me);
     follow ??= mine?.bib ?? r.rows[0].bib;
     const row = r.rows.find((p) => p.bib === follow);
-    if (priorRank !== row.rank || Math.abs(row.m - course.aid) < 12 || Math.abs(row.m - course.summit) < 12)
-      autoUntil = now + 6500;
+    if (replay === null &&
+        (priorRank !== row.rank || Math.abs(row.m - course.aid) < 12 || Math.abs(row.m - course.summit) < 12))
+      highlight(6500);
     priorRank = row.rank;
     duration = Math.max(...r.rows.map((p) => p.time));
     if (!raf) {
+      last = now;
       showCamera();
       raf = requestAnimationFrame(frame);
     }
@@ -208,6 +222,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     lastSnapshot = race.now;
     const dt = Math.min(playing ? 0.25 : 0.5, (now - last) / 1000);
     last = now;
+    if (playing || (replay === null && race.phase === "live")) shotSeconds += dt;
     if (playing) {
       replay = Math.min(duration, replay + dt * Number(q("[data-multiplier]").value));
       if (replay >= duration) {
@@ -256,8 +271,9 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         : focus.name + " · " + (focus.m / 1000).toFixed(2).replace(".", ",") + " km";
     }
     if (!film) return;
+    const eventShot = replay === null && now < autoUntil;
     const drone =
-      !ceremony && (camera === "drone" || (camera === "auto" && (now < autoUntil || t % 90 > 75)));
+      !ceremony && (camera === "drone" || (camera === "auto" && (eventShot || autoDrone(shotSeconds))));
     const group = ceremony
       ? rows.filter((p) => p.rank && p.rank <= 3)
       : [focus, ...rows.filter((p) => p !== focus && (mobile3d || Math.abs(p.m - focus.m) < 500))];
@@ -315,7 +331,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       }
       follow = Number(b.dataset.follow);
       resetView();
-      autoUntil = performance.now() + 3600;
+      if (replay === null) highlight(3600);
     }
     if (b.hasAttribute("data-sound"))
       audio
@@ -329,6 +345,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       if (replay === null || replay >= duration) {
         resetView();
         replay = 0;
+        shotSeconds = 0;
       }
       playing = !playing;
       b.textContent = playing ? "Pause" : "Reprendre";
@@ -344,6 +361,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     },
     seek(n) {
       resetView();
+      if (replay === null) shotSeconds = 0;
       replay = Math.min(n, duration);
       playing = false;
       q("[data-replay]").textContent = "Reprendre";
