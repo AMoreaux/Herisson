@@ -250,7 +250,13 @@ if (competition || process.env.AVENTURE_CLOUD === "1") {
       maxDuration: 120,
     }),
   );
-  for (const path of ["server/adventure.mjs", "server/session.mjs", "crates/pyren3d-viewer/project.js", "package.json"])
+  for (const path of [
+    "server/adventure.mjs",
+    "server/adventure-protocol.mjs",
+    "server/session.mjs",
+    "crates/pyren3d-viewer/project.js",
+    "package.json",
+  ])
     cpSync(path, join(fn, path));
   if (competition) packageCompetition(fn);
 }

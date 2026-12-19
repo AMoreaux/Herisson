@@ -1,0 +1,173 @@
+// Private host/worker contract. A failed check is a service failure (503).
+// Never persist a partial reply or return a raw checkpoint to the viewer.
+import { isDeepStrictEqual } from "node:util";
+
+export const protocol = 1;
+export const maxStateBytes = 12_000_000;
+const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const fields = (obj, ...keys) =>
+  object(obj) && Object.keys(obj).length === keys.length && keys.every((k) => Object.hasOwn(obj, k));
+const count = (v) => Number.isSafeInteger(v) && v >= 0;
+const point = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+const checksum = (v) => count(v) && v <= 0xffffffff;
+
+function check(ok) {
+  if (!ok) throw Error("Réponse de simulation Aventure incompatible.");
+}
+
+function parseState(text) {
+  check(typeof text === "string" && Buffer.byteLength(text) <= maxStateBytes);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw Error("État de simulation Aventure illisible.");
+  }
+}
+
+function checkVersion(pin, previous) {
+  // The SQL replay verifier accepts this rules/terrain/catalogue combination.
+  check(
+    fields(pin, "schema", "engine", "rules", "catalogue", "terrain", "catalogueCrc", "terrainCrc") &&
+      pin.schema === 1 &&
+      pin.engine === 1 &&
+      pin.rules === 1 &&
+      pin.terrain === "maladeta-4" &&
+      pin.catalogue === "2026-12-17" &&
+      checksum(pin.terrainCrc) &&
+      checksum(pin.catalogueCrc),
+  );
+  if (previous != null) {
+    const prior = parseState(previous);
+    check(object(prior) && (!Object.hasOwn(prior, "simulation") || isDeepStrictEqual(prior.simulation, pin)));
+  }
+}
+
+function checkIncident(q) {
+  check(
+    fields(q, "episode", "kind", "title", "reason", "choices") &&
+      typeof q.episode === "string" &&
+      q.episode.length &&
+      typeof q.kind === "string" &&
+      typeof q.title === "string" &&
+      typeof q.reason === "string" &&
+      Array.isArray(q.choices) &&
+      q.choices.length,
+  );
+  for (const c of q.choices) {
+    check(
+      fields(c, "id", "label", "item", "duration", "cap") &&
+        typeof c.id === "string" &&
+        c.id.startsWith(q.episode + "-") &&
+        typeof c.label === "string" &&
+        (c.item === null || typeof c.item === "string") &&
+        count(c.duration) &&
+        Number.isFinite(c.cap),
+    );
+  }
+}
+
+function checkDisplay(d, batch) {
+  check(
+    fields(
+      d,
+      "position",
+      "seconds",
+      "distance",
+      "team",
+      "drops",
+      "consumed",
+      "equipment",
+      "at",
+      "rest",
+      "incident",
+      "live",
+    ),
+  );
+  check(
+    point(d.position) &&
+      count(d.seconds) &&
+      Number.isFinite(d.distance) &&
+      d.distance >= 0 &&
+      count(d.drops) &&
+      d.team === batch.team &&
+      typeof d.live === "boolean",
+  );
+  check(
+    fields(d.equipment, "harness", "rope") &&
+      typeof d.equipment.harness === "boolean" &&
+      [0, 1].includes(d.equipment.rope),
+  );
+  check(d.at === null || typeof d.at === "string");
+  if (d.rest !== null)
+    check(
+      fields(d.rest, "kind", "remaining") &&
+        ["sleep", "nap", "recovery"].includes(d.rest.kind) &&
+        Number.isFinite(d.rest.remaining) &&
+        d.rest.remaining >= 0,
+    );
+  check(
+    count(d.consumed) &&
+      d.consumed <= batch.inputs.length &&
+      (d.consumed > 0 || !batch.inputs.length) &&
+      (d.consumed === batch.inputs.length || d.incident),
+  );
+  if (d.incident !== null) checkIncident(d.incident);
+}
+
+export function checkReply(batch, reply) {
+  check(reply?.protocol === protocol);
+  if (Object.hasOwn(reply, "error")) {
+    check(typeof reply.error === "string" && reply.error.length && Object.keys(reply).length === 2);
+    return;
+  }
+  const { saved, inventory, positions, proofs, duration, deferredMs, display } = reply;
+  check(
+    Number.isFinite(duration) && Number.isFinite(deferredMs) && deferredMs >= 0 && deferredMs <= duration,
+  );
+  checkDisplay(display, batch);
+  check(batch.inputs.length || duration === 0);
+  check(display.consumed < batch.inputs.length || deferredMs === 0);
+  const state = parseState(saved);
+  check(
+    object(state) &&
+      typeof state.trip === "string" &&
+      state.trip.length &&
+      (batch.previous != null || state.trip === batch.trip) &&
+      object(state.slope) &&
+      count(state.changed_at) &&
+      count(state.departure) &&
+      object(state.book?.records) &&
+      state.book.shelter === display.at &&
+      object(state.journey?.events) &&
+      isDeepStrictEqual(state.journey.rest, display.rest) &&
+      state.journey?.drops === display.drops &&
+      state.roster === batch.roster &&
+      state.snapshot?.version === 2 &&
+      object(state.snapshot.state) &&
+      state.snapshot.clock_s === display.seconds &&
+      state.snapshot.session?.distance_m === display.distance &&
+      isDeepStrictEqual(state.at, display.position),
+  );
+  checkVersion(state.simulation, batch.previous);
+  check(object(inventory?.stock) && isDeepStrictEqual(state.pack, inventory));
+  check(
+    Array.isArray(positions) &&
+      positions.length === (batch.team > 1 ? display.consumed : 0) &&
+      positions.every((p) => Array.isArray(p) && p.length === 3 && count(p[0]) && p.every(Number.isFinite)),
+  );
+  const { rules, terrain, catalogue } = state.simulation;
+  check(
+    Array.isArray(proofs) &&
+      proofs.every(
+        (p) =>
+          p?.rules === rules &&
+          p.terrain === terrain &&
+          p.catalogue === catalogue &&
+          p.start === "replayed-v1" &&
+          p.members === batch.team &&
+          object(p.result) &&
+          Array.isArray(p.checks) &&
+          count(p.ticks),
+      ),
+  );
+}
