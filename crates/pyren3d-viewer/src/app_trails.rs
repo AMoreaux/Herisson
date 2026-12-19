@@ -27,6 +27,7 @@ use crate::trails::{self, TrailAction};
 pub(super) struct TrailState {
     pub toggle: TrailsToggle,
     pub trails: Vec<Trail>,
+    pub parties: Vec<crate::buildings::night::Party>,
     /// Draped ways, viewer frame, lifted like the GPX ribbons.
     pub world: Vec<Vec<[f32; 3]>>,
     /// Per way, its draped heights and spans for the re-drape (US-23).
@@ -53,6 +54,7 @@ impl TrailState {
         Self {
             toggle: TrailsToggle::default(),
             trails: Vec::new(),
+            parties: Vec::new(),
             world: Vec::new(),
             lines: Vec::new(),
             slots: Vec::new(),
@@ -121,6 +123,12 @@ impl App {
             lines.push(RedrapeLine::new(&points, &levels));
         }
         let state = &mut self.trail_state;
+        state.parties = list
+            .iter()
+            .zip(&world)
+            .filter(|(trail, _)| matches!(trail.highway.as_str(), "path" | "footway"))
+            .filter_map(|(trail, path)| crate::buildings::night::Party::on_path(trail.osm_id, path))
+            .collect();
         state.trails = list;
         state.world = world;
         state.lines = lines;

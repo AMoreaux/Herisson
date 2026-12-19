@@ -28,6 +28,10 @@ Les hauteurs, ouvertures et couleurs sont estimées à partir de vues extérieur
 
 En mode Illustré, de larges nuances de teinte remplacent le dessin de chaque pierre ou nervure. Les angles des façades et les bords des toits sont adoucis, les capteurs solaires regroupés en bandes. Les volets, pignons, porches et formes de toit restent propres à chaque refuge. Le mode Photo garde un relief visuel plus fin sur les matériaux à courte distance.
 
+Au crépuscule, les vitres prennent une teinte ambrée. Quand la distance simplifie la façade, une ou deux lueurs restent visibles à la place des fenêtres, jusqu’à 3,2 km par temps clair. Ces lumières décoratives ne renseignent ni sur la présence d’un gardien ni sur la disponibilité du ravitaillement.
+
+En Découverte, des groupes de frontales apparaissent sur certains sentiers longs entre 90 m et 2,25 km, hors vue Carte. Ces marcheurs fictifs avancent à allure normale même quand le soleil accélère. Le relief masque les points lumineux et le brouillard atténue leur éclat. La préférence de réduction des animations immobilise les frontales.
+
 | Référence visuelle | Repères retenus |
 | --- | --- |
 | [Renclusa](https://commons.wikimedia.org/wiki/File:Benasque_-_Refugio_de_la_Renclusa_01.jpg) | Ailes en pierre, pignons à redents, porche, volets verts |

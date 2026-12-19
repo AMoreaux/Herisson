@@ -113,6 +113,7 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     let fine = 1.-smoothstep(0.035,0.16,length(footprint));
     let speckle = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
     if speckle > in.opacity { discard; }
+    var glow = vec3<f32>(0.);
     var color = in.finish.rgb;
     if kind == 5 {
         // A single inset pane with a soft reflection. Resolve the trim only
@@ -125,6 +126,11 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
             smoothstep(0.13,0.91,uv.y+0.18*uv.x));
         color = mix(glass,vec3<f32>(0.026,0.036,0.046),smoothstep(0.37-aa,0.47+aa,border));
         color = mix(color,vec3<f32>(0.39,0.34,0.26),rim*fine*0.80);
+        // Keep the frame dark. Upstairs rooms are quieter than the common room.
+        let pane = 1.-smoothstep(0.39-aa,0.42+aa,border);
+        let warmth = mix(vec3<f32>(0.78,0.25,0.055),vec3<f32>(1.,0.63,0.22),uv.y);
+        let room = in.finish.r * (1.-0.45*smoothstep(2.4,4.4,in.height));
+        glow = warmth * pane * night() * room;
     } else if kind > 0 && kind < 7 {
         if cretes() {
             // Broad washes in world space keep adjacent faces continuous.
@@ -176,8 +182,43 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     if cretes() {
         let shade = vec3<f32>(0.34,0.32,0.42)+vec3<f32>(0.08)*n.y;
         lit = ridge_tone(color*(shade+direct)+vec3<f32>(0.009,0.009,0.016));
-        lit = ridge_haze(lit,distance(in.world,frame.camera_pos.xyz));
+        lit = ridge_haze(lit+glow,distance(in.world,frame.camera_pos.xyz));
         return vec4<f32>(mix(lit,ridge_sky(-view),fog_amount(in.world)),1.);
     }
-    return vec4<f32>(mix(lit,haze_color(-view),fog_amount(in.world)),1.);
+    return vec4<f32>(mix(lit+glow,haze_color(-view),fog_amount(in.world)),1.);
+}
+
+// Screen-sized light cores retain their true depth behind hills and trees.
+struct GlowOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) tint: vec4<f32>,
+}
+
+@vertex
+fn vs_glow(@builtin(vertex_index) vi: u32, @location(0) point: vec4<f32>) -> GlowOut {
+    var corners = array<vec2<f32>,6>(
+        vec2<f32>(-1.,-1.),vec2<f32>(1.,-1.),vec2<f32>(1.,1.),
+        vec2<f32>(-1.,-1.),vec2<f32>(1.,1.),vec2<f32>(-1.,1.));
+    let uv = corners[vi];
+    let refuge = point.w < 0.;
+    let tint = select(vec3<f32>(0.86,0.94,1.),vec3<f32>(1.,0.49,0.12),refuge);
+    let far = smoothstep(350.,2200.,distance(point.xyz,frame.camera_pos.xyz));
+    let radius = select(5.2,8.0,refuge) * (1.-0.42*far) * frame.params.w;
+    let clip = frame.view_proj * vec4<f32>(point.xyz,1.);
+    let offset = 2.*uv*radius/frame.params.yz;
+    let air = 1.-fog_amount(point.xyz);
+    var out: GlowOut;
+    out.clip = vec4<f32>(clip.xy+offset*clip.w,clip.zw);
+    out.uv = uv;
+    out.tint = vec4<f32>(tint,abs(point.w)*night()*air*air);
+    return out;
+}
+
+@fragment
+fn fs_glow(in: GlowOut) -> @location(0) vec4<f32> {
+    let r2 = dot(in.uv,in.uv);
+    let core = 1.-smoothstep(0.006,0.069,r2);
+    let bloom = 0.26*exp(-4.8*r2);
+    return vec4<f32>(in.tint.rgb,in.tint.a*min(1.,core+bloom));
 }

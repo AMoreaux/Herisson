@@ -177,6 +177,28 @@ impl App {
             runner,
             &self.refuge_state.world,
         );
+        if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.nav.overview() {
+            let eye = self.camera.position;
+            let mut lights = Vec::new();
+            if self.discovery_active() {
+                let time = if self.gpu.cover[3] == 0. {
+                    0.
+                } else {
+                    (self.last_time / 1000.) as f32
+                };
+                for party in &self.trail_state.parties {
+                    party.lamps(
+                        time,
+                        eye,
+                        &|p| self.trail_surface(p.x.into(), p.y.into()),
+                        &mut lights,
+                    );
+                }
+            }
+            self.gpu
+                .buildings
+                .night_lights(&self.gpu.queue, eye, &mut lights);
+        }
     }
 
     /// Frame the building from its characteristic side, leaving room for
