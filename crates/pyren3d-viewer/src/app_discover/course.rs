@@ -133,7 +133,13 @@ impl App {
             self.course_close();
             return Ok(json!({}));
         }
-        if self.race.is_some() && matches!(action, "open" | "join-valley" | "launch") {
+        if action == "leave-adventure" {
+            self.leave_adventure(v["discard"] == true)?;
+            return Ok(json!({}));
+        }
+        if self.race.is_some()
+            && matches!(action, "open" | "join-valley" | "join-adventure" | "launch")
+        {
             return Err("Quittez la compétition pour changer de sortie.");
         }
         if self.trail_run().is_some_and(|r| r.started())
@@ -152,7 +158,7 @@ impl App {
             && self.discovery_active()
             && !self.discover.planning
         {
-            return Err("Pas de sac en découverte.");
+            return Err("Le sac de course est indisponible en exploration.");
         }
         if action == "bag" {
             return inventory();
@@ -169,9 +175,14 @@ impl App {
             self.sac_follow_changes();
             return Ok(json!({"saved":true}));
         }
-        if action == "join-valley" {
+        if matches!(action, "join-valley" | "join-adventure") {
             self.discover_set_open(false);
-            self.join_valley();
+            if action == "join-adventure" {
+                self.join_adventure()?;
+            } else {
+                self.leave_adventure(false)?;
+                self.join_valley();
+            }
             return Ok(json!({"joined":true}));
         }
         if action == "open" {

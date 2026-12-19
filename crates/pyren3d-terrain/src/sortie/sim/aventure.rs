@@ -1,0 +1,331 @@
+//! Aventure shares the manual movement and one-second physiological step with
+//! Course. Only the player, gear, virtual time and local save are different.
+
+use super::{realiste_for_with, Sample, Setup, SimWeather, Sortie, Watch};
+use crate::physio::{
+    aptitudes::Aptitudes,
+    endurance::Endurance,
+    hydratation::Hydration,
+    materiel::MaterielSac,
+    model::{Modifiers, PhysioState, Readout},
+    nutrition::Nutrition,
+    params::Params,
+    performance::{Fatigue, Load},
+    profile::Profile,
+    resilience::Resilience,
+    sac::{Fuel, Sac},
+    session::{Session, ZoneControl, MAX_CRUMBS},
+    sleep::Sleep,
+    thermique::Thermal,
+};
+use crate::sortie::{
+    bilan::PhysioBilan,
+    clock::{Accumulator, FrameSteps},
+    meteo::{MeteoAgg, RunMeteo, WxAt},
+};
+use crate::weather::{series::GroundState, MeteoParams};
+use serde::{Deserialize, Serialize};
+
+pub const SPEED: f64 = 3.25;
+const VERSION: u8 = 1;
+
+/// Call only for active play. A suspended tab never supplies its absence as
+/// movement. Both keys and GPS consume the same manual intervals.
+pub fn frame(acc: &mut Accumulator, dt: f64) -> FrameSteps {
+    acc.fixed_frame(&Params::v1().sortie, dt, SPEED)
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) struct Civil {
+    pub(super) now_s: f64,
+    ground_s: f64,
+}
+
+impl Civil {
+    fn new(now_s: f64) -> Self {
+        Self {
+            now_s,
+            ground_s: now_s,
+        }
+    }
+
+    pub(super) fn ground_step(&mut self) -> f64 {
+        let dt = self.now_s - self.ground_s;
+        self.ground_s = self.now_s;
+        dt.max(0.)
+    }
+}
+
+// V1 calibration. Thermal area uses the same reference height (1.75 m)
+// as the simulator. Every aptitude starts at rank one, internal score zero.
+fn profile() -> Profile {
+    Profile {
+        mass_kg: 70.,
+        vo2max: 40.,
+        hr_max: 190.,
+        hr_rest: 50.,
+        sweat_rate_l_h: Some(1.),
+        sweat_ref_temp_c: Some(20.),
+        sweat_ref_zone: Some(2),
+        aptitudes: Aptitudes {
+            climb: 0,
+            descent: 0,
+            technique: 0,
+            poles: 0,
+            digestion: 0,
+            heat: 0,
+            altitude: 0,
+            endurance: 0,
+            recovery: 0,
+        },
+        downhill: Default::default(),
+        initial_fatigue: 0,
+        hr_zones: Default::default(),
+        efficiency: Default::default(),
+        age: None,
+        threshold_hr: None,
+        threshold_pace_s_per_km: None,
+        carbs: Default::default(),
+        carb_stock_g: None,
+        vo2max_estimated: false,
+        hr_max_estimated: false,
+    }
+}
+
+/// No Course inputs, personal profile, automatic winter kit or course plan.
+pub fn start(pos: [f64; 3], unix_s: f64, weather: SimWeather) -> Sortie {
+    let mut rt = realiste_for_with(&profile(), &Sac::default(), &MaterielSac::default());
+    rt.control.set_intensity(65);
+    let mut run = Sortie::new(
+        rt,
+        None,
+        Setup {
+            start_unix_s: unix_s,
+            weather,
+            ..Setup::default()
+        },
+    );
+    run.civil = Some(Civil::new(unix_s));
+    run.start(false, pos);
+    run
+}
+
+/// The viewer supplies current conditions independently of the stepping
+/// clock. Refresh the ground from weather history after a pause or a clock
+/// jump. No part of the gap is charged to the athlete.
+pub fn refresh(run: &mut Sortie, unix_s: f64, weather: SimWeather) {
+    let Some(civil) = run.civil.as_mut() else {
+        return;
+    };
+    let gap = unix_s - civil.ground_s;
+    civil.now_s = unix_s;
+    let last = run.samples.last().or(run.origin.as_ref());
+    if let (Some(ws), Some(p)) = (weather.series(), last) {
+        if !(0. ..=1.).contains(&gap) || run.setup.weather.series().is_none() {
+            run.meteo.ground = RunMeteo::start(ws, unix_s, [p.x, p.y, p.h]).ground;
+            civil.ground_s = unix_s;
+        }
+        let ev = &MeteoParams::v1().evolution;
+        run.meteo.wx = Some(WxAt::Evolving {
+            values: ws.sample(ev, unix_s, Some((p.x, p.y))).values(),
+            wet: run.meteo.ground.wet(ev),
+            fresh: run.meteo.ground.fresh_snow(ev),
+        });
+    } else {
+        run.meteo.wx = None;
+        civil.ground_s = unix_s;
+    }
+    run.setup.weather = weather;
+}
+
+/// Versioned local state for a manual outing with an empty inventory.
+/// Reconstruct immutable engine parameters from the versioned profile.
+/// Session totals and breadcrumbs survive. Only the last one-second
+/// sample is needed to continue distance and wind alignment.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Checkpoint {
+    version: u8,
+    acc: Accumulator,
+    clock_s: u32,
+    start_s: f64,
+    real_played_s: f64,
+    civil: Civil,
+    ground: Option<GroundState>,
+    weather_totals: MeteoAgg,
+    origin: Sample,
+    last: Option<Sample>,
+    control: ZoneControl,
+    state: PhysioState,
+    #[serde(with = "session_trace")]
+    session: Session,
+    fatigue: Fatigue,
+    endurance: Endurance,
+    nutrition: Nutrition,
+    resilience: Resilience,
+    sleep: Sleep,
+    fuel: Fuel,
+    hydration: Hydration,
+    thermal: Thermal,
+    watch: Watch,
+    relance: bool,
+    hands_required: bool,
+    mods: Modifiers,
+    last_load: Load,
+    last_readout: Option<Readout>,
+    physio: PhysioBilan,
+}
+
+impl Checkpoint {
+    pub fn accumulator(&self) -> Accumulator {
+        self.acc
+    }
+
+    fn valid(&self) -> bool {
+        let elapsed = f64::from(self.clock_s);
+        self.version == VERSION
+            && self.acc.valid()
+            && self.clock_s < u32::MAX - 86400
+            && self.state.elapsed_s == elapsed
+            && self.session.total_s == elapsed
+            && (0. ..=elapsed).contains(&self.session.moving_s)
+            && self.session.distance_m >= 0.
+            && self.session.crumbs.len() <= MAX_CRUMBS
+            && self.last.is_none() == (self.clock_s == 0)
+            && self.last.is_none_or(|p| p.d == self.session.distance_m)
+            && self.control.intensity.is_some_and(|i| i <= 100)
+            && (1..=5).contains(&self.control.target)
+            && self.ground.as_ref().is_none_or(GroundState::valid)
+            && self.fuel.stock.is_empty()
+            && self.hydration.stock.is_empty()
+            && self.thermal.layers.is_empty()
+            && self.hydration.mass_kg == profile().mass_kg
+            && self.state.glycogen_g >= 0.
+            && self.state.dietary.available_g >= 0.
+            && self
+                .watch
+                .souffle_empties
+                .iter()
+                .all(|&s| s <= self.clock_s)
+    }
+}
+
+/// The viewer saves pending metres, boost and current position together
+/// with this state in one write.
+pub fn save(run: &Sortie, acc: &Accumulator) -> Checkpoint {
+    let rt = &run.rt;
+    Checkpoint {
+        version: VERSION,
+        clock_s: run.clock_s,
+        start_s: run.setup.start_unix_s,
+        acc: *acc,
+        civil: run.civil.expect("Aventure clock"),
+        ground: run.setup.weather.series().map(|_| run.meteo.ground.clone()),
+        weather_totals: run.meteo.agg,
+        real_played_s: run.real_played_s,
+        origin: run.origin.expect("started Aventure"),
+        last: run.samples.last().copied(),
+        control: rt.control,
+        state: rt.state,
+        session: rt.session.clone(),
+        fatigue: rt.fatigue,
+        endurance: rt.endurance,
+        nutrition: rt.nutrition,
+        resilience: rt.resilience,
+        sleep: rt.sleep,
+        fuel: rt.fuel.clone(),
+        hydration: rt.hydration.clone().expect("Aventure hydration"),
+        thermal: rt.thermal.clone().expect("Aventure thermal state"),
+        watch: run.watch.clone(),
+        relance: run.relance,
+        hands_required: rt.hands_required,
+        mods: rt.mods,
+        last_load: rt.last_load,
+        last_readout: run.last_readout,
+        physio: run.physio,
+    }
+}
+
+/// Restoring is an explicit resume. Never replay the elapsed wall time.
+pub fn restore(s: Checkpoint, unix_s: f64, weather: SimWeather) -> Option<Sortie> {
+    if !s.valid() {
+        return None;
+    }
+    let mut run = start(
+        [s.origin.x, s.origin.y, s.origin.h],
+        s.start_s,
+        SimWeather::None,
+    );
+    run.clock_s = s.clock_s;
+    run.mode_s[0] = s.clock_s;
+    run.real_played_s = s.real_played_s;
+    run.civil = Some(s.civil);
+    if let Some(ground) = s.ground {
+        run.meteo.ground = ground;
+        run.setup.weather = weather.clone();
+    }
+    run.meteo.agg = s.weather_totals;
+    run.samples.extend(s.last);
+    run.watch = s.watch;
+    run.relance = s.relance;
+    run.last_readout = s.last_readout;
+    run.physio = s.physio;
+    let rt = &mut run.rt;
+    rt.state = s.state;
+    rt.session = s.session;
+    rt.control = s.control;
+    rt.fatigue = s.fatigue;
+    rt.endurance = s.endurance;
+    rt.nutrition = s.nutrition;
+    rt.resilience = s.resilience;
+    rt.sleep = s.sleep;
+    rt.fuel = s.fuel;
+    rt.hydration = Some(s.hydration);
+    rt.thermal = Some(s.thermal);
+    rt.hands_required = s.hands_required;
+    rt.mods = s.mods;
+    rt.last_load = s.last_load;
+    if let Some(gear) = &mut rt.gear {
+        gear.clock_s = f64::from(run.clock_s);
+    }
+    refresh(&mut run, unix_s, weather);
+    Some(run)
+}
+
+// Competition checkpoints omit breadcrumbs. Aventure needs them for its
+// local trace and already stores them at session.crumbs in version 1.
+mod session_trace {
+    use super::*;
+    use crate::physio::session::Crumb;
+
+    #[derive(Deserialize)]
+    struct WithTrace {
+        #[serde(flatten)]
+        totals: Session,
+        crumbs: Vec<Crumb>,
+    }
+
+    pub(super) fn serialize<S: serde::Serializer>(
+        session: &Session,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Borrowed<'a> {
+            #[serde(flatten)]
+            totals: &'a Session,
+            crumbs: &'a [Crumb],
+        }
+        Borrowed {
+            totals: session,
+            crumbs: &session.crumbs,
+        }
+        .serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Session, D::Error> {
+        let WithTrace { mut totals, crumbs } = WithTrace::deserialize(deserializer)?;
+        totals.crumbs = crumbs;
+        Ok(totals)
+    }
+}

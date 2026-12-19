@@ -328,7 +328,9 @@ impl App {
             }
             TrackAction::Frame(id) => {
                 state.row_mode = None;
-                self.frame_tracks(&[id]);
+                if self.trail.adventure.is_none() {
+                    self.frame_tracks(&[id]);
+                }
             }
             TrackAction::Menu(id) => {
                 state.row_mode = match &state.row_mode {

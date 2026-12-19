@@ -4,7 +4,13 @@ Pour organiser une [compétition sur la boucle de l’Aneto](competition-aneto.m
 
 ## Accueil et navigation
 
-Sur l’accueil, **Explorer la vallée** ouvre directement le mode Découverte à La Besurta, face à l’Aneto. Tu peux te déplacer librement, sans itinéraire ni fiche athlète. Sur téléphone, ce bouton ouvre l’atlas des sentiers. **Préparer une course** ouvre le parcours du jour avec sa météo. Pour un autre tracé, choisis **Modifier** ou passe par le catalogue.
+Sur ordinateur et téléphone, choisis ton activité depuis l’accueil.
+
+- [**Aventure**](aventure-marche.md) propose « Commencer » pour partir à pied de La Besurta, puis « Reprendre » si une partie est enregistrée pour ton compte dans ce navigateur. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
+- **Contemplatif** ouvre la vallée en exploration libre, sans itinéraire ni fiche athlète. Les anciens liens `#vallee` restent valables. Tu peux modifier l’heure et la vitesse sans faire avancer ton aventure.
+- **Préparer une course** ouvre la préparation avec le parcours du jour présélectionné. Clique sur le **Parcours du jour** pour passer directement à sa météo.
+
+Pour changer d’activité, repasse par l’accueil. Quitter Aventure enregistre ta progression sur cet appareil.
 
 Le **parcours du jour** change à minuit, heure de Paris. Le navigateur conserve la sélection de la journée et évite de proposer deux jours de suite la même boucle quand il connaît le choix de la veille.
 

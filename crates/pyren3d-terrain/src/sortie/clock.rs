@@ -28,7 +28,7 @@ pub struct FrameSteps {
     pub alpha: f64,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Accumulator {
     owed_s: f64,
     saturated_s: f64,
@@ -50,6 +50,25 @@ impl FrameSteps {
 impl Accumulator {
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    /// Fixed-speed play keeps the manual substeps, without automatic speed
+    /// changes. Snap only roundoff at tick boundaries (e.g. 240 s at 60 Hz).
+    pub(crate) fn fixed_frame(&mut self, p: &SParams, dt: f64, speed: f64) -> FrameSteps {
+        let mut frame = self.frame(p, dt, speed, false);
+        frame.fallback = false;
+        if 1. - self.owed_s < 1e-12 {
+            frame.steps += 1;
+            self.owed_s = 0.;
+        } else if self.owed_s < 1e-12 {
+            self.owed_s = 0.;
+        }
+        frame.alpha = self.owed_s;
+        frame
+    }
+
+    pub(crate) fn valid(&self) -> bool {
+        (0. ..1.).contains(&self.owed_s) && self.saturated_s >= 0.
     }
 
     /// One frame of `real_dt` s at `multiplier`; `starved`: the fine tile

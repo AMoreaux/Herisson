@@ -637,9 +637,12 @@ impl ThermalWeather {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThermalState {
+    #[serde(alias = "Froid")]
     Froid,
     #[default]
+    #[serde(alias = "Confort")]
     Confort,
+    #[serde(alias = "Chaud")]
     Chaud,
 }
 

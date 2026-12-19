@@ -127,6 +127,7 @@
     <link rel="stylesheet" href="course.css" />
     <link data-trunk rel="copy-file" href="hud.css" />
     <link data-trunk rel="copy-file" href="hud.js" />
+    <link data-trunk rel="copy-file" href="adventure-hud.js" />
     <link data-trunk rel="copy-file" href="pack-editor.js" />
     <link data-trunk rel="copy-file" href="pack-editor.css" />
     <link data-trunk rel="copy-file" href="solo-events.js" />
@@ -336,7 +337,7 @@
         <h2 id="help-title" class="help-title">Commandes</h2>
         <button id="fauna-open" type="button" aria-haspopup="dialog">Carnet naturaliste <kbd>Maj+N</kbd></button>
         <p class="help-mode help-vol">Vue <strong>Carte</strong> · Exploration et navigation libre</p>
-        <p class="help-mode help-trail">Vue <strong>Trail</strong> · Découverte ou Course</p>
+        <p class="help-mode help-trail">Vue <strong>Trail</strong> · Aventure, Contemplatif ou Course</p>
         <dl class="help-list help-vol">
           <dt>Glisser</dt><dd>Déplacer la carte</dd>
           <dt>Clic droit + glisser · Maj + glisser</dt><dd>Tourner et incliner autour du point visé</dd>
@@ -351,18 +352,18 @@
         <dl class="help-list help-trail">
           <dt>R</dt><dd>Revenir à la carte</dd>
           <dt>C</dt><dd>Changer de caméra · orbitale, poursuite, libre ou à hauteur des yeux</dd>
-          <dt>Type de sortie</dt><dd>En Découverte, dirige ton coureur librement. Sur un itinéraire et en compétition, il suit le tracé automatiquement. Reviens à l’accueil pour changer de sortie.</dd>
-          <dt>Clic gauche en Découverte</dt><dd>Le coureur privilégie les sentiers et peut aussi rejoindre un point hors sentier. Un nouveau clic change la destination. Échap ou une touche de direction interrompt le trajet.</dd>
+          <dt>Type de sortie</dt><dd>En mode Contemplatif, explore librement la vallée. En Aventure, marche à ×3,25 et gère ton effort. Reviens à l’accueil pour changer de sortie ou reprendre ton aventure.</dd>
+          <dt>Clic gauche · GPS</dt><dd>En Aventure et en mode Contemplatif, choisis une destination sur la carte ou le terrain. Le GPS privilégie les sentiers. Un nouveau clic change la destination. Échap ou une touche de direction interrompt le trajet.</dd>
           <dt>Glisser · bouton gauche</dt><dd>Tourner autour du coureur en vue orbitale. Déplacer la carte ou la caméra libre.</dd>
           <dt>Glisser · bouton droit</dt><dd>Regarder autour de soi sans changer de direction.</dd>
           <dt>← / →</dt><dd>Tourner sur place ou en avançant. Pour les pas de côté, utilise les touches latérales de <span data-kbd="move">ZQSD (WASD)</span>.</dd>
           <dt>Molette · + / −</dt><dd>Régler la distance.</dd>
-          <dt>Espace en Découverte</dt><dd>Suspendre le trajet GPS ou le reprendre.</dd>
+          <dt>Espace · GPS</dt><dd>Suspendre le trajet GPS ou le reprendre.</dd>
           <dt>Espace · J / K</dt><dd>Rejeu : lecture ou pause · multiplicateur 0,5× à 64×</dd>
           <dt>← / → · Début</dt><dd>Rejeu : reculer ou avancer de 1 % · revenir au départ</dd>
-          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Découverte · courir (Maj : plus vite, × 1,5)</dd>
-          <dt>I</dt><dd>Découverte · activer ou couper le suivi des sentiers. Maintenir ↑ dans les lacets et ajouter ← ou → à une bifurcation.</dd>
-          <dt>Nager</dt><dd>En Découverte, avance dans un lac pour passer à la brasse. Garde les mêmes commandes, utilise Maj pour accélérer et rejoins la berge pour repartir à pied.</dd>
+          <dt><span data-kbd="move">ZQSD (WASD)</span> · flèches</dt><dd>Diriger ton personnage. En mode Contemplatif, maintiens Maj pour accélérer (×1,5).</dd>
+          <dt>I</dt><dd>Activer ou couper le suivi des sentiers. Maintenir ↑ dans les lacets et ajouter ← ou → à une bifurcation.</dd>
+          <dt>Nager</dt><dd>En mode Contemplatif, avance dans un lac pour passer à la brasse. Garde les mêmes commandes, utilise Maj pour accélérer et rejoins la berge pour repartir à pied.</dd>
           <dt>Espace · U</dt><dd>Course · pause (temps physiologique figé) · masquer les jauges</dd>
           <dt>O · Boire · Remplir</dt><dd>Course · dans le Sac, une gorgée (150 ml) · remplir à 15 m d’un point d’eau (gouttes bleues à moins de 500 m ; 20 s par contenant). Une source sans tag de potabilité : « potabilité non garantie » ; à traiter ou filtrer dans la réalité. Électrolytes et hyponatrémie hors périmètre.</dd>
           <dt>O · Mettre · Retirer</dt><dd>Sans couche portée au départ, le jeu suppose un maillot long et un short. La jauge suit la fatigue liée au froid et à la chaleur. Le froid ralentit la recharge du souffle jusqu’à 30 %. Trop de couches augmentent la sueur. Les vêtements mouillés perdent progressivement de leur isolation. Enfiler ou retirer une couche prend 30 s à l’arrêt. La couleur de la tenue reste inchangée.</dd>
@@ -370,7 +371,7 @@
         </dl>
         <p class="help-mode help-trail help-sub">Trail · Course</p>
         <dl class="help-list help-trail help-sortie">
-          <dt>Caméra</dt><dd>Glisser pour regarder autour du coureur. Le déplacement au clic est réservé à la Découverte.</dd>
+          <dt>Caméra</dt><dd>Glisser pour regarder autour du coureur. En course, il suit le tracé automatiquement.</dd>
           <dt>X</dt><dd>Terminer la sortie (confirmation ; X une seconde fois termine)</dd>
           <dt>Espace</dt><dd>Mettre la course en pause ou la reprendre</dd>
           <dt>J / K</dt><dd>Ajuster l’intensité de 1 point en vue immersive. La vitesse de simulation se règle à côté du chrono.</dd>

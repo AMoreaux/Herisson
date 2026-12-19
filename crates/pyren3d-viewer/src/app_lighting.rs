@@ -46,6 +46,12 @@ impl App {
             .race
             .as_ref()
             .map(|race| (race.at / 60000.).floor() * 60000.)
+            .or_else(|| {
+                self.trail
+                    .adventure
+                    .as_ref()
+                    .map(|_| minute as f64 * 60_000.)
+            })
             .or(self.trail.sun);
         let (changed, mode, slow) = STATE.with(|state| {
             let mut state = state.borrow_mut();
@@ -57,7 +63,7 @@ impl App {
                 state.trail_sun = trail_sun;
                 changed = true;
             }
-            if let Some(mode) = ui::take_request() {
+            if let Some(mode) = ui::take_request().filter(|_| self.trail.adventure.is_none()) {
                 state.mode = mode;
                 changed = true;
             }
@@ -72,7 +78,12 @@ impl App {
                 state.governor.reset();
                 false
             };
-            (changed, state.mode, slow)
+            let mode = if self.trail.adventure.is_some() {
+                SunMode::RealTime
+            } else {
+                state.mode
+            };
+            (changed, mode, slow)
         });
         if slow {
             let lower = self.gpu.shadow.quality.lower();
@@ -110,6 +121,9 @@ impl App {
     /// hour slider or a preset.
     pub(super) fn scene_unix_ms(&self) -> f64 {
         let now = js_sys::Date::now();
+        if self.trail.adventure.is_some() {
+            return now;
+        }
         match STATE.with(|s| s.borrow().mode) {
             mode @ (SunMode::Hour(_) | SunMode::Preset(_)) => {
                 let h = mode.slider_hour(now);

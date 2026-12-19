@@ -278,7 +278,10 @@ impl App {
     }
 
     fn mp_desired(&self) -> Option<Request> {
-        if self.canvas.has_attribute("data-home") || !page::available() {
+        if self.trail.adventure.is_some()
+            || self.canvas.has_attribute("data-home")
+            || !page::available()
+        {
             return None;
         }
         let local = self.mp.dev_local.clone();

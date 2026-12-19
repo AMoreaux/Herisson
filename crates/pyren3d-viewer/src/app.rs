@@ -497,6 +497,7 @@ fn start_loop(app: App) {
     app_materiel::wire(&state);
     listen(&state);
     app_multiplayer::install_background(&state);
+    app_trail::adventure::listen(&state);
 
     let frame = Rc::new(RefCell::new(None::<Closure<dyn FnMut(f64)>>));
     let frame_slot = frame.clone();
@@ -634,7 +635,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         // US-24: P opens or closes « En ligne », in every mode (Trail too);
         // Ctrl+P stays Imprimer.
         if code == "KeyP" {
-            if !event.repeat() && plain {
+            if !event.repeat() && plain && keys.borrow().trail.adventure.is_none() {
                 event.prevent_default();
                 crate::multiplayer::push(crate::multiplayer::MpAction::TogglePanel);
             }
@@ -689,7 +690,12 @@ fn listen(state: &Rc<RefCell<App>>) {
         if let Some(sub) = trail_sub.filter(|_| plain) {
             if code == "Space" && sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun {
                 let mut app = keys.borrow_mut();
-                if app.trail.free.target.is_some() && !event.repeat() {
+                if let Some(a) = app.trail.adventure.as_mut() {
+                    event.prevent_default();
+                    if !event.repeat() {
+                        a.paused = !a.paused;
+                    }
+                } else if app.trail.free.target.is_some() && !event.repeat() {
                     event.prevent_default();
                     app.nav.paused = !app.nav.paused;
                 }
@@ -1087,7 +1093,9 @@ impl App {
         self.trail_actions();
         self.sortie_actions();
         self.sac_actions();
-        if let Some(id) = overlay::take_fly().filter(|_| !self.trail_realiste_active()) {
+        if let Some(id) = overlay::take_fly()
+            .filter(|_| !self.trail_realiste_active() && self.trail.adventure.is_none())
+        {
             if !self.sortie_guard() {
                 self.start_summit_flight(id);
             }

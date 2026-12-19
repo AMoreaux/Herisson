@@ -37,6 +37,7 @@ mod refuges;
 mod relief;
 mod search;
 pub mod sortie;
+pub use sortie::sim::aventure;
 mod sun;
 mod sync_plan;
 mod tileindex;

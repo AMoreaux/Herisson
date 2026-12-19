@@ -73,6 +73,7 @@ use crate::weather::{
 pub use refuges::{RefugeNear, RefugeRun};
 use std::sync::Arc;
 
+pub mod aventure;
 mod refuges;
 
 /// Lifecycle state.
@@ -717,6 +718,8 @@ pub struct Sortie {
     section_changes: Vec<(u32, u8)>,
     /// Simulated seconds since the start.
     pub clock_s: u32,
+    /// Only Aventure follows the live sky independently of simulated effort.
+    civil: Option<aventure::Civil>,
     /// Position before the first step (the ghost's first point).
     pub origin: Option<Sample>,
     pub samples: Vec<Sample>,
@@ -920,6 +923,7 @@ impl Sortie {
             cursor_d: 0.0,
             section_changes: Vec::new(),
             clock_s: 0,
+            civil: None,
             origin: None,
             samples: Vec::new(),
             trace: Default::default(),
@@ -977,9 +981,12 @@ impl Sortie {
         }
     }
 
-    /// Unix second of the scene now (start + simulated time).
+    /// Unix second of the scene. Races and replays use simulated time.
     pub fn scene_unix_s(&self) -> f64 {
-        self.setup.start_unix_s + f64::from(self.clock_s)
+        self.civil
+            .map_or(self.setup.start_unix_s + f64::from(self.clock_s), |c| {
+                c.now_s
+            })
     }
 
     fn push(&mut self, kind: EventKind) {
@@ -1632,10 +1639,11 @@ impl Sortie {
             let ev = &mp.evolution;
             let xy = Some((here[0], here[1]));
             let sample = ws.sample(ev, t_unix, xy);
+            let ground_dt = self.civil.as_mut().map_or(dt, aventure::Civil::ground_step);
             self.meteo.ground.advance(
                 ev,
                 t_unix,
-                dt,
+                ground_dt,
                 sample.t_at(mp, altitude),
                 sample.precip_mm_h,
             );

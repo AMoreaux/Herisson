@@ -55,6 +55,9 @@ use super::{now_ms, App, Camera, FLIGHT_FOV_DEG};
 use crate::runner_gpu::{self, RunnerUniform, MAX_JOINTS};
 use crate::trail_mode::{self as ui, DockView, TrailAction};
 
+#[path = "app_adventure.rs"]
+pub(super) mod adventure;
+
 const ASSET_URL: &str = "assets/runner.glb";
 /// Opacity of the runner's shadow on the ground.
 const SHADOW_OPACITY: f64 = 0.42;
@@ -95,7 +98,7 @@ impl Terrain for World<'_> {
 }
 
 /// Distance, D+ and time of the Course libre (↺ resets them).
-#[derive(Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 struct FreeStats {
     distance: f64,
     ascent: f64,
@@ -165,9 +168,13 @@ impl Physio {
         // US-34: and the gear of the Sac's « Matériel technique ».
         let mut rt = realiste_for_with(profile, &crate::sac::current(), &crate::sac::materiel());
         rt.control.set_intensity(65);
+        Self::from_run(version, Sortie::new(rt, None, Setup::default()))
+    }
+
+    fn from_run(version: u64, run: Sortie) -> Self {
         Self {
             version,
-            run: Sortie::new(rt, None, Setup::default()),
+            run,
             run_id: crate::tracks::new_uuid(),
             readings: Default::default(),
             frame: None,
@@ -248,6 +255,7 @@ pub(super) struct TrailModeState {
     pub(super) walk: WalkPath,
     stats: FreeStats,
     pub(super) physio: Option<Physio>,
+    pub(super) adventure: Option<adventure::Adventure>,
     /// Last bilan of the Réaliste (memory only, PO 6.6 A).
     pub(super) bilan: Option<Bilan>,
     /// Visible tracks the last bilan matches: `(id, name, colour)`.
@@ -328,6 +336,7 @@ impl TrailModeState {
             walk: WalkPath::default(),
             stats: FreeStats::default(),
             physio: None,
+            adventure: None,
             bilan: None,
             candidates: Vec::new(),
             comparison: None,
@@ -394,6 +403,9 @@ impl TrailModeState {
     }
 
     fn save(&mut self) {
+        if self.adventure.is_some() {
+            return;
+        }
         self.prefs.set_sub_mode(self.sub);
         self.prefs.multiplier_index = self.playback.multiplier_index;
         self.prefs.snap = self.snapper.enabled;
@@ -728,6 +740,11 @@ impl App {
 
     /// The mode left the Trail: hide everything, restore the sun.
     pub(super) fn trail_left(&mut self) {
+        // Mode changes outside the home router (e.g. a search flight).
+        if self.trail.adventure.is_some() {
+            self.save_adventure();
+            self.detach_adventure();
+        }
         self.nav = Default::default();
         self.trail.free.target = None;
         self.clear_guide();
@@ -766,7 +783,7 @@ impl App {
     /// athlete's profile if available, without requiring one from a guest.
     pub(super) fn duo_start(&mut self, x: f64, y: f64, heading: f64, beside: bool) -> bool {
         use pyren3d_terrain::trail_mode::speed::valid_start;
-        if self.duo_protected() || self.pending_mode.is_some() {
+        if self.trail.adventure.is_some() || self.duo_protected() || self.pending_mode.is_some() {
             return false;
         }
         let world = self.trail_world();
@@ -883,7 +900,7 @@ impl App {
     // --- sub-modes ---------------------------------------------------------
 
     fn trail_set_sub(&mut self, sub: SubMode) {
-        if sub == self.trail.sub {
+        if self.trail.adventure.is_some() || sub == self.trail.sub {
             return;
         }
         match sub {
@@ -1579,6 +1596,17 @@ impl App {
 
     pub(super) fn trail_actions(&mut self) {
         for action in ui::take_actions() {
+            if self.trail.adventure.is_some()
+                && matches!(
+                    action,
+                    TrailAction::Debug(_)
+                        | TrailAction::RealisteDebug(_)
+                        | TrailAction::ResetStats
+                        | TrailAction::ShowBilan
+                )
+            {
+                continue;
+            }
             let in_trail = self.mode == CameraMode::Trail;
             if in_trail && self.trail.sub.keyboard() && matches!(action, TrailAction::Toggle) {
                 self.nav_select(if self.nav.overview() { "trail" } else { "map" });
@@ -1603,6 +1631,7 @@ impl App {
                         self.switch_mode(CameraMode::Trail);
                     }
                 }
+                TrailAction::Exit if self.trail.adventure.is_some() => self.request_home(),
                 TrailAction::Exit if in_trail => {
                     let back = self.trail.previous;
                     self.switch_mode(back);
@@ -2346,7 +2375,11 @@ impl App {
         if manual_input {
             self.trail.free.target = None;
         }
-        if !realistic && self.nav.paused && self.trail.free.target.is_some() {
+        if self.trail.adventure.is_none()
+            && !realistic
+            && self.nav.paused
+            && self.trail.free.target.is_some()
+        {
             self.trail.free.speed = 0.;
             self.trail_place_free();
             return;
@@ -2366,7 +2399,9 @@ impl App {
                 };
             }
         }
-        if realistic {
+        if self.trail.adventure.is_some() {
+            self.adventure_frame(dt, keys);
+        } else if realistic {
             // The test drive repeats complete frames, including the model.
             let drive = self.trail.drive.as_ref().map(|d| d.time_scale);
             let mut total = (0., 0.);
@@ -2419,7 +2454,18 @@ impl App {
     /// model at the effort of the chosen zone (US-26), and the session.
     pub(super) fn trail_free_substep(&mut self, keys: RunKeys, realistic: bool, dt: f64) -> f64 {
         // A camera orbit or a sideways step must never rotate the input axis.
-        let course = self.trail.free.course_deg;
+        let adventure = self.trail.adventure.is_some();
+        let gps = adventure
+            .then(|| self.trail.walk.steering(&self.trail.free))
+            .flatten();
+        let mut keys = keys;
+        let course = if let Some((heading, _)) = gps {
+            keys.forward = true;
+            self.trail.free.course_deg = heading;
+            heading
+        } else {
+            self.trail.free.course_deg
+        };
         let visible = self.trail_state.toggle.visible;
         let p = [self.trail.free.x, self.trail.free.y];
         let swimming = self.trail_world().in_water(p[0], p[1]);
@@ -2454,7 +2500,12 @@ impl App {
             areas: self.trail_state.areas.as_deref(),
         };
         let mut free = self.trail.free;
-        let step = match self.trail.physio.as_mut().filter(|_| realistic) {
+        let physio = if let Some(a) = self.trail.adventure.as_mut() {
+            Some(&mut a.physio)
+        } else {
+            self.trail.physio.as_mut().filter(|_| realistic)
+        };
+        let step = match physio {
             None if !realistic && free.target.is_some() => {
                 self.trail.walk.advance(&mut free, keys, dt, &world)
             }
@@ -2472,9 +2523,22 @@ impl App {
                     Some(f) if f.bare_rock => Surface::Rock,
                     _ => Surface::Normal,
                 };
-                let difficulty = match self.trail.snap_status {
-                    SnapStatus::On(way) => self.trail_state.trails.get(way).map(|t| t.difficulty),
-                    _ => None,
+                // Adventure evaluates the path underfoot independently of the
+                // camera, the trail overlay and the steering method.
+                let difficulty = if adventure {
+                    self.trail
+                        .snap_index
+                        .as_ref()
+                        .and_then(|(_, index)| index.nearest(p, 3.))
+                        .and_then(|c| self.trail_state.trails.get(c.way))
+                        .map(|t| t.difficulty)
+                } else {
+                    match self.trail.snap_status {
+                        SnapStatus::On(way) => {
+                            self.trail_state.trails.get(way).map(|t| t.difficulty)
+                        }
+                        _ => None,
+                    }
                 };
                 physio.grade = difficulty.map(|d| d.grade().unwrap_or("non coté"));
                 let altitude = self.trail.feet[1];
@@ -2576,6 +2640,9 @@ impl App {
                                 moving: true,
                             };
                             let v = rt.speed(effort, at);
+                            if let Some((_, remaining)) = gps {
+                                return v.min(remaining / dt);
+                            }
                             if back {
                                 v * BACK_FACTOR
                             } else {
@@ -2614,6 +2681,19 @@ impl App {
                                 theta_deg: ti.theta_deg,
                                 in_sac,
                             };
+                            if adventure && physio.run.gear_block.is_none() {
+                                ui::show_pill(
+                                    &pyren3d_terrain::physio::materiel::block_title(
+                                        missing,
+                                        ti.class,
+                                        ti.label,
+                                        ti.theta_deg,
+                                    ),
+                                    5.,
+                                    true,
+                                    now_s(),
+                                );
+                            }
                             physio.run.note_block(Some(block));
                         }
                         None => physio.run.note_block(None),
@@ -2634,6 +2714,18 @@ impl App {
                 step
             }
         };
+        if gps.is_some() {
+            if self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.physio.run.gear_block.is_some())
+            {
+                free.target = None;
+            } else {
+                self.trail.walk.commit_step(&mut free, step);
+            }
+        }
         if self.trail.free.swimming != free.swimming {
             self.trail.snapper.release();
             self.trail.snap_status = self.trail.snapper.status(visible);
@@ -2762,7 +2854,7 @@ impl App {
                     crate::outfit::Outfit::current(&run.rt, st.swim.blend > 0.1)
                 }),
             };
-            look.female = crate::profil::female_runner();
+            look.female = st.adventure.is_none() && crate::profil::female_runner();
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
             }
@@ -2827,6 +2919,14 @@ impl App {
 
     pub(super) fn discovery_metrics(&self) -> (f64, f64, f64) {
         let s = &self.trail.stats;
+        if let Some(a) = &self.trail.adventure {
+            let session = &a.physio.run.rt.session;
+            return (
+                s.time,
+                session.distance_m + a.physio.pending_m,
+                session.ascent_m,
+            );
+        }
         (s.time, s.distance, s.ascent)
     }
 
@@ -2855,7 +2955,7 @@ impl App {
         let switch = format!(
             r#"<div class="td-seg" role="radiogroup" aria-label="Activité Trail">{}{}{}</div><button type="button" class="td-close" data-ta="close" aria-label="Quitter le Trail (R)" title="Quitter le Trail (R)">×</button>"#,
             seg(replay, "rejeu", "Rejeu", !has_track),
-            seg(st.sub == SubMode::FreeRun, "libre", "Découverte", false),
+            seg(st.sub == SubMode::FreeRun, "libre", "Contemplatif", false),
             seg(st.sub == SubMode::Realistic, "realiste", "Course", false)
         );
         let credit = format!(r#"<p class="td-credit">{RUNNER_CREDIT}</p>"#);
@@ -3148,15 +3248,15 @@ impl App {
         let w = st.blender.current;
         let json = serde_json::json!({
             "active": active,
-            "submode": st.sub.key(),
+            "submode": if st.adventure.is_some() { "aventure" } else { st.sub.key() },
             "previous": st.previous.as_str(),
-            "multiplier": st.playback.multiplier(),
+            "multiplier": if st.adventure.is_some() { pyren3d_terrain::aventure::SPEED } else { st.playback.multiplier() },
             "playing": st.playback.playing,
             "ended": st.playback.ended,
             "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
             "swimming": st.sub.keyboard() && st.free.swimming,
             "target": st.free.target,
-            "view":self.nav_camera(),"gpsPaused":self.nav.paused && st.free.target.is_some(),
+            "view":self.nav_camera(),"gpsPaused":st.adventure.as_ref().map_or(self.nav.paused, |a| a.paused) && st.free.target.is_some(),
             "walkRemaining":st.walk.remaining(&st.free),
             "speedMps": st.speed,
             "slopeDeg": st.slope,

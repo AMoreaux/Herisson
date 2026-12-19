@@ -13,6 +13,7 @@ Pour une première intervention, lire le [guide de reprise](../AGENTS.md). Les [
 - [Préparer une course](preparation-course.md)
 - [Découverte](decouverte.md)
 - [Mode Trail](trail.md)
+- [Aventure, première marche et reprise locale](aventure-marche.md)
 - [Destination au clic et panneau d'actions de sortie](destination.md)
 - [Météo](meteo.md)
 - [Sortie enregistrée, autoplay accéléré, bilan de fin de sortie](sortie.md)

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { paintAdventure } from "./adventure-hud.js";
 import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
 
 const runner = {
@@ -292,6 +293,35 @@ test("Trail only surfaces urgent reserves and clears them after recovery", () =>
   assert.match(resourceWarning({ ...fine, water: 0.3 }), /Eau/);
   assert.equal(resourceWarning({ ...fine, water: 0 }), "Plus d’eau");
   assert.equal(resourceWarning(fine), "");
+});
+
+test("Aventure uses only the model's real-time GPS estimate and shares the pause state", () => {
+  const trip = { discovery: true, adventure: true, walkRemaining: 1500, walkProfile: [48.3, 184] };
+  assert.equal(trailView(trip), "adventure");
+  assert.equal(gpsSummary(trip), "1,5 km · D+ 48 m");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: null }), "1,5 km · D+ 48 m");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: 381.2, speed: 5 }), "1,5 km · D+ 48 m · ≈ 6 min 22 s");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: 381.2, walkPaused: true }), "1,5 km · D+ 48 m · En pause");
+  assert.equal(gpsSummary({ ...trip, walkRemaining: null }), "");
+});
+
+test("the Aventure strip shows the strongest of the six fatigues and the measured pulse", () => {
+  const fields = { "rh-distance": "265 m", "rh-climb": "20 m", "rh-velocity": "4 km/h" };
+  const hud = {
+    set: (key, value) => fields[key] = value,
+    read: key => fields[key],
+    num: Math.round,
+    pct: x => Math.round(x * 100) + " %",
+  };
+  paintAdventure({ ...runner, hr: 123.4 }, hud);
+  assert.equal(fields["rh-adv-distance"], "265 m");
+  assert.equal(fields["rh-adv-ascent"], "20 m");
+  assert.equal(fields["rh-adv-hr"], "123 bpm");
+  assert.equal(fields["rh-adv-fatigue"], "60 %");
+  assert.equal(fields["rh-current-pace"], "4 km/h");
+  paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
+  assert.equal(fields["rh-adv-fatigue"], "80 %");
+  assert.equal(fields["rh-current-pace"], "En pause");
 });
 
 test("GPS keeps distance and ascent while paused and hides after arrival", () => {

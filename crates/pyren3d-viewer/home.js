@@ -31,6 +31,7 @@ const stats = (r) =>
 const read = (hook) => JSON.parse(hook?.() || "{}");
 
 export function canonicalHash(hash) {
+  if (hash === "#aventure/") return "#aventure";
   if (hash === "#preparer" || hash === "#preparer/") return "#courses";
   return hash.replace(/^#preparer\//, "#course/");
 }
@@ -40,10 +41,11 @@ export function canonicalHash(hash) {
 export function sessionTarget(previous, target, run, liveCompetition) {
   if (["en-cours", "pause"].includes(run.phase) || run.bilanOpen || run.guardOpen)
     return "#explorer";
-  const world = /^#(vallee|explorer|joueurs)(\/|$)/.test(previous);
-  if ((world || liveCompetition) && /^#(course|competition)(\/|$)/.test(canonicalHash(target)))
-    return "#accueil";
-  if (liveCompetition && /^#(vallee|explorer)(\/|$)/.test(target)) return "#accueil";
+  const world = /^#(vallee|explorer|joueurs|aventure)(\/|$)/;
+  const next = canonicalHash(target);
+  if ((world.test(previous) || liveCompetition) && /^#(course|competition)(\/|$)/.test(next)) return "#accueil";
+  const changingAdventure = (previous === "#aventure") !== (next === "#aventure");
+  if (world.test(next) && (liveCompetition || (world.test(previous) && changingAdventure))) return "#accueil";
   return target;
 }
 
@@ -51,7 +53,7 @@ export function destination(hash, mobile, search = "") {
   const [page, id, trace] = canonicalHash(hash).slice(1).split("/");
   if (page === "competition" && id === "nouveau") return { page, trace };
   if (page === "amis") return { page: "competitions", id };
-  if (mobile && ["course", "explorer", "vallee"].includes(page)) return { page: "viewer", id };
+  if (mobile && ["course", "explorer", "vallee", "aventure"].includes(page)) return { page: "viewer", id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
   const legacy = page
     ? !tabs.some(([k]) => page === k) && page !== "competition"
@@ -106,7 +108,17 @@ export function courseForHash(routes, hash, todayId) {
   return loop ? { ...selection, id, name: loop.name, daily: id === todayId } : selection;
 }
 
-export function hero({ route: r, day, weather, pending }) {
+// The home screen is available before WASM. Match store::account_key and
+// leave restoration and validation of the saved game to the simulation.
+export function hasAdventure(account, readSave = key => localStorage.getItem(key)) {
+  try {
+    return Boolean(account && readSave("pyren3d.aventure.v1." + account) !== null);
+  } catch {
+    return false;
+  }
+}
+
+export function hero({ route: r, day, weather, pending }, resume = false) {
   return `<main class="hm-hero">
     <div class="hm-info">
       <div class="hm-today">${dateLabel(new Date(day))}</div>
@@ -122,7 +134,8 @@ export function hero({ route: r, day, weather, pending }) {
         </div>
       </div>
       <div class="hm-actions">
-        <a class="hm-primary" href="#vallee">${icon("compass")}Explorer la vallée</a>
+        <a class="hm-primary" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
+        <a class="hm-valley" href="#vallee">${icon("compass")}<span>Contemplatif<small>Explorer la vallée</small></span></a>
         <a class="hm-prepare" href="#course">${icon("route")}Préparer une course</a>
       </div>
     </div>
@@ -236,7 +249,10 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
   }
   async function render() {
     const current = ++revision;
-    destroy?.();
+    if (destroy?.() === false) {
+      history.replaceState(null, "", "#aventure");
+      return;
+    }
     destroy = null;
     const hash = canonicalHash(location.hash);
     if (hash !== location.hash) history.replaceState(null, "", hash);
@@ -263,13 +279,33 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       root.replaceChildren();
       const entering = mobile && hash === "#explorer" && !document.body.hasAttribute("data-trail-live");
       if ((await loadViewer()) === false) return;
-      if ((hash === "#vallee" || entering) && current === revision) {
+      const adventure = hash === "#aventure";
+      if ((adventure || hash === "#vallee" || entering) && current === revision) {
         // WASM starts loading the terrain asynchronously. Leave normal viewer
         // navigation (especially a race launch via #explorer) untouched.
         const join = () => {
           if (current !== revision || location.hash !== hash) return;
-          const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "join-valley" })));
-          if (result.error) location.replace("#explorer");
+          const action = adventure ? "join-adventure" : "join-valley";
+          const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action })));
+          if (result.error) {
+            if (!adventure) return location.replace("#explorer");
+            history.replaceState(null, "", "#accueil");
+            refresh();
+            notify(result.error);
+            return;
+          }
+          if (adventure) {
+            document.body.dataset.adventure = "";
+            destroy = () => {
+              const leave = (discard) => JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "leave-adventure", discard })));
+              const { error } = leave(false);
+              if (error) {
+                if (!window.confirm(error + "\nQuitter sans enregistrer les derniers pas ?")) return false;
+                leave(true);
+              }
+              delete document.body.dataset.adventure;
+            };
+          }
         };
         if (window.pyren3dCourse) join();
         else {
@@ -370,7 +406,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     if (page === "accueil") {
       root.style.setProperty("--daily-art", `url("assets/route-${route.id}.webp")`);
       root.className = "hm-landing";
-      contents = hero(selection);
+      contents = hero(selection, hasAdventure(accountId()));
     } else {
       root.className = "hm-collection";
       contents = courses(routes, mobile, todayId, !!run.bilan, choosing);

@@ -1,3 +1,4 @@
+import { adventureHelp, adventureVitals, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
@@ -368,8 +369,9 @@ const markup = () => `
   </section></div>
   <div class="rh-controls rh-course">
   <section class="rh-effort rh-glass">
+  ${adventureVitals}
   <div class="rh-between"><label for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace"></small><strong id="rh-target"></strong></div>
-  ${slider("rh-power", "Intensité de course")}
+  ${slider("rh-power", "Intensité")}
   <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
   <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
   <span class="rh-meter" id="rh-meter" role="meter" aria-label="Effort réel" aria-valuemin="0" aria-valuemax="100"><span></span></span></button>
@@ -595,20 +597,26 @@ export function resourceWarning(s) {
 
 export function trailView(s) {
   if (!s) return "off";
+  if (s.adventure) return "adventure";
   return s.discovery ? "discovery" : s.ready ? "ready" : "race";
 }
 
 const cameraNames = { orbit: "Orbitale", chase: "Poursuite", free: "Libre", eyes: "Immersive" };
 
-export function gpsSummary({ walkRemaining, walkProfile, walkPaused, speed = 0 }) {
+export function gpsSummary({ walkRemaining, walkProfile, walkPaused, adventure, adventureEtaS, speed = 0 }) {
   if (walkRemaining == null) return "";
   const [up, seconds] = walkProfile;
-  const total = Math.ceil(seconds / speeds[speed]);
+  const remaining = dist(walkRemaining) + " · D+ " + num(up) + " m";
+  if (walkPaused) return remaining + " · En pause";
+  // The adventure estimate already includes the common time multiplier.
+  const duration = adventure ? adventureEtaS : seconds / speeds[speed];
+  if (!Number.isFinite(duration) || duration < 0) return remaining;
+  const total = Math.ceil(duration);
   const minutes = Math.floor(total / 60);
   const eta = total < 60 ? total + " s"
     : total < 600 && total % 60 ? minutes + " min " + total % 60 + " s"
     : Math.round(total / 60) + " min";
-  return [dist(walkRemaining), "D+ " + num(up) + " m", walkPaused ? "En pause" : "≈ " + eta].join(" · ");
+  return remaining + " · ≈ " + eta;
 }
 
 const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info" };
@@ -671,6 +679,7 @@ function init() {
     root.append(sheet);
   }
   body.append(root);
+  by("help").querySelector(".help-card").insertAdjacentHTML("beforeend", adventureHelp);
   const dialog = by("rh-strategy");
   const kit = packEditor();
   // Rust can request a bag while it is still processing the terrain frame.
@@ -1156,7 +1165,7 @@ function init() {
           return;
         }
       }
-      if (!live.discovery && ["KeyJ", "KeyK"].includes(e.code)) {
+      if ((!live.discovery || live.adventure) && ["KeyJ", "KeyK"].includes(e.code)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         changeIntensity(
@@ -1211,6 +1220,40 @@ function init() {
     }
     etaTimer = setTimeout(() => slice("eta"), 320);
   }
+  function paintPause(s) {
+    const pause = by("rh-pause"),
+      label = s.ready ? "Démarrer" : s.paused ? "Reprendre" : "Pause";
+    if (pause.dataset.label !== label) {
+      pause.dataset.label = label;
+      pause.title = label + " · Espace";
+      pause.setAttribute("aria-label", label);
+      pause.innerHTML = icon(s.ready || s.paused ? "play" : "pause") + (s.ready ? "Démarrer" : "");
+    }
+  }
+  function paintEffortGauge(s) {
+    drawIntensity(s.intensity);
+    const load = Math.round(s.effort * 100);
+    set("rh-load", load + " %");
+    set("rh-band", pulseBand(s));
+    const meter = by("rh-meter");
+    meter.setAttribute("aria-valuenow", load);
+    meter.setAttribute("aria-valuetext", load + " % · " + read("rh-band"));
+    if (meter.dataset.thresholds !== s.thresholds.join(",")) {
+      meter.dataset.thresholds = s.thresholds.join(",");
+      const bounds = s.thresholds.slice(0, 5);
+      meter.title =
+        "Réserve cardiaque · " +
+        bounds.map((x, i) => "Z" + (i + 1) + " à " + num(x * 100, 1) + " %").join(" · ");
+      meter.querySelectorAll("i").forEach((el) => el.remove());
+      for (const edge of bounds) {
+        const tick = document.createElement("i");
+        tick.style.left = edge * 100 + "%";
+        meter.append(tick);
+      }
+    }
+    meter.firstElementChild.style.width = 100 * s.effort + "%";
+    meter.parentElement.style.setProperty("--zone", colors[s.actual]);
+  }
   function paintShared(s) {
     set("rh-view-label", s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
     for (const b of by("rh-view-list").children)
@@ -1227,16 +1270,19 @@ function init() {
     else bag.removeAttribute("aria-haspopup");
     set("rh-timer", elapsed(Math.floor(s.time)));
     by("rh-plan").hidden = preparing;
-    by("rh-pause").hidden = discovery;
-    by("rh-speed").hidden = !!s.ready;
-    if (s.ready && menu === "speed") panel();
-    if (!s.ready) {
+    by("rh-pause").hidden = discovery && !s.adventure;
+    if (!by("rh-pause").hidden) paintPause(s);
+    const canSetSpeed = !s.ready && !s.adventure;
+    by("rh-speed").hidden = !canSetSpeed;
+    if (!canSetSpeed && menu === "speed") panel();
+    if (canSetSpeed) {
       set("rh-mult", "×" + speeds[s.speed]);
       for (const b of by("rh-speeds").children)
         b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
     }
     by("rh-timer").hidden = !!s.ready;
-    set("rh-route-label", discovery ? "Découverte" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
+    const activity = s.adventure ? "Aventure" : "Contemplatif";
+    set("rh-route-label", discovery ? activity : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
     if (discovery) by("rh-quick").hidden = true;
@@ -1272,7 +1318,7 @@ function init() {
     }
     set("rh-ridge-alt", num(s.alt) + " m");
     set("rh-ridge-distance", dist(s.distance));
-    set("rh-name", s.swimming ? "Nage libre" : "Exploration libre");
+    set("rh-name", s.adventure ? "Aventure" : s.swimming ? "Nage libre" : "Exploration libre");
     set("rh-left", "Choisis un point à rejoindre, même hors sentier.");
     set("rh-up", "");
     set("rh-alt", num(s.alt) + " m");
@@ -1286,10 +1332,21 @@ function init() {
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
     set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : s.metrics.paceOrSlope);
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
-    set("rh-move-help", body.hasAttribute("data-mobile") ? "Touche le terrain pour avancer. Glisse pour déplacer la caméra." : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
+    set("rh-move-help", body.hasAttribute("data-mobile")
+      ? "Touche le terrain pour avancer. Glisse pour déplacer la caméra."
+      : s.adventure ? "Clic pour le GPS, ZQSD ou flèches pour marcher. J et K règlent l’intensité."
+      : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
+    if (s.adventure) {
+      by("rh-limit").hidden = true;
+      paintAdventure(s, { set, read, num, pct });
+    }
   }
   function paint(s) {
     paintShared(s);
+    if (!s.discovery || s.adventure) {
+      paintEffortGauge(s);
+      if (menu === "effort") paintEffort();
+    }
     if (s.discovery) return paintDiscovery(s);
     const nextKey = [s.name, s.length].join("/");
     if (key !== nextKey) {
@@ -1319,14 +1376,6 @@ function init() {
         ? "D+ " + num(remaining(route.profile, s.cursor)) + " m"
         : "Alt. " + num(s.alt) + " m",
     );
-    const pause = by("rh-pause"),
-      label = s.ready ? "Démarrer" : s.paused ? "Reprendre" : "Pause";
-    if (pause.dataset.label !== label) {
-      pause.dataset.label = label;
-      pause.title = label + " · Espace";
-      pause.setAttribute("aria-label", label);
-      pause.innerHTML = icon(s.ready || s.paused ? "play" : "pause") + (s.ready ? "Démarrer" : "");
-    }
     for (const b of by("rh-options").querySelectorAll(":scope > div > button"))
       b.setAttribute("aria-pressed", (b.dataset.h === "ask") === s.asking);
     const near = s.auto && upcoming(route, s.cursor)[0];
@@ -1338,30 +1387,7 @@ function init() {
     by("rh-zone").style.color = colors[s.actual || 0];
     const readings = gaugeReadings(s);
     if (!s.ready) paintGauges(readings);
-    drawIntensity(s.intensity);
-    const load = Math.round(s.effort * 100);
-    set("rh-load", load + " %");
-    set("rh-band", pulseBand(s));
-    const meter = by("rh-meter");
-    meter.setAttribute("aria-valuenow", load);
-    meter.setAttribute("aria-valuetext", load + " % · " + read("rh-band"));
-    if (meter.dataset.thresholds !== s.thresholds.join(",")) {
-      meter.dataset.thresholds = s.thresholds.join(",");
-      const bounds = s.thresholds.slice(0, 5);
-      meter.title =
-        "Réserve cardiaque · " +
-        bounds.map((x, i) => "Z" + (i + 1) + " à " + num(x * 100, 1) + " %").join(" · ");
-      meter.querySelectorAll("i").forEach((el) => el.remove());
-      for (const edge of bounds) {
-        const tick = document.createElement("i");
-        tick.style.left = edge * 100 + "%";
-        meter.append(tick);
-      }
-    }
-    meter.firstElementChild.style.width = 100 * s.effort + "%";
-    meter.parentElement.style.setProperty("--zone", colors[s.actual]);
     if (menu === "bag") paintPack();
-    if (menu === "effort") paintEffort();
     if (menu === "athlete") paintAthlete(s);
     const pace = s.swimming && s.velocity > 0 ? Math.round(100 / s.velocity) : 0;
     const swimPace = pace ? Math.floor(pace / 60) + "′" + pad(pace % 60) + "″ /100 m" : "Sur place";
@@ -1427,11 +1453,15 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
+      by("rh-route").setAttribute("aria-label", next?.adventure ? "Aventure" : "Parcours");
+      // Keep GPS and effort together above the terrain on small screens.
+      if (next?.adventure) root.querySelector(".rh-controls").prepend(by("rh-stop-walk"));
+      else if (live?.adventure) by("rh-fork").before(by("rh-stop-walk"));
       if (next && body.hasAttribute("data-mobile")) {
         // Keep a single speed selector and leave the map clear on small screens.
         if (next.discovery) by("rh-more").before(by("rh-speed"));
         else by("rh-timer").after(by("rh-speed"));
-        by("viewport").toggleAttribute("data-sheet", root.hasAttribute("data-expanded") && !next.discovery);
+        by("viewport").toggleAttribute("data-sheet", next.adventure || (root.hasAttribute("data-expanded") && !next.discovery));
         if (next.camera !== "map") control("camera", "map");
       }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
