@@ -1,8 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPlan, timer, gap, validStart, departureTime, competitionCards, raceConditions } from "./competition.js";
+import { buildPlan, timer, gap, validStart, departureTime, competitionCards, planSummary, raceConditions } from "./competition.js";
 import { raceNameIssue } from "./race-catalog.js";
 import { destination } from "./home.js";
+
+test("the bib shows the simulated profile and only one relevant tip, never an old finish time", () => {
+  const race = { mode: "realiste", sectors: [], weather: "heat" };
+  const plan = { timeline: { efforts: [] } };
+  const result = { status: "finished", seconds: 3700, night: 1500 };
+  const [title, tip] = planSummary(race, {}, plan, result);
+  assert.match(title, /1 h 02 · Profil de référence · 25 min de nuit/);
+  assert.match(tip, /frontale/);
+  const [night] = planSummary(race, {}, plan, { ...result, night: result.seconds });
+  assert.match(night, /De nuit/);
+  assert.doesNotMatch(night, /min de nuit/);
+  assert.match(planSummary(race, {}, plan, { ...result, personal: true })[0], /Profil vérifié/);
+  for (const status of ["pending", "blocked", "withdrawn", "error"])
+    assert.doesNotMatch(planSummary(race, {}, plan, { ...result, status }).join(" "), /1 h 02/);
+});
 
 test("race settings show three illustrated choices per group and restore variable storms", () => {
   const html = raceConditions({});
@@ -135,6 +150,11 @@ test("all races are linked, with live first, next starts and recent results", ()
   assert.match(html, /8,5 km.*745 m D[+]/s);
   assert.ok(html.includes(new Date(3000).toISOString()));
   assert.doesNotMatch(html, /data-delete/);
+  for (const index of [0, 3]) {
+    const own = competitionCards([{ ...races[index], registered: true }], routes);
+    assert.match(own, /Mon dossard/);
+    assert.doesNotMatch(own, /Complète|Rejoindre/);
+  }
   const managed = competitionCards(races, routes, true);
   assert.equal(managed.match(/data-delete=/g).length, races.length);
   assert.match(managed, /<\/a>\s*<button[^>]+aria-label="Supprimer Pico de Paderna/);

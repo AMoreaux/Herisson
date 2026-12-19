@@ -246,6 +246,17 @@ export function bindPace(q, current, request, signal) {
   return sync;
 }
 
+export function raceSignals(s, jacket) {
+  if (s.status !== "running") return [];
+  const movement = s.recoveryS ? "Récupération · " + s.recoveryS + " s"
+    : s.standing ? "À l’arrêt" : s.forcedWalk ? "Marche imposée" : "";
+  return [
+    movement,
+    s.dark && !s.lamp && "Nuit · Marche sans éclairage",
+    jacket && "Pluie · Veste dans le sac",
+  ].filter(Boolean);
+}
+
 function vitals(q, r, clock, course) {
   const mine = r.rows.find((x) => x.me),
     s = r.me?.state;
@@ -259,16 +270,20 @@ function vitals(q, r, clock, course) {
  <div class="tv-distance"><b>${fmt(s.m)}</b> · ${s.alt} m · ${s.speed.toLocaleString("fr-FR")} km/h</div>`;
   const mobile = !!q(".race-grip");
 
-  const condition = s.recoveryS ? "Récupération · " + s.recoveryS + " s"
-    : s.forcedWalk ? "Marche imposée" : s.standing ? "À l’arrêt" : s.aid ? "Après le ravito" : "";
   const rain = s.weather?.rain;
   const jacket = rain && !s.wearing && rainShell(r.me.plan, r.shellDecisions);
+  const [condition, ...otherSignals] = raceSignals(s, jacket);
+  if (condition) {
+    const status = document.createElement("div");
+    status.className = "tv-conditions";
+    status.textContent = condition;
+    q("[data-progress]").append(status);
+  }
   const summary = mobile ? raceConditions(s.weather, s.dark, s.lamp) : "";
   const readings = !mobile && s.weather ? `${s.weather.temp} °C · Vent ${s.weather.wind} km/h` : "";
-  const details = [rain && "Pluie", readings, jacket && "Veste dans le sac"].filter(Boolean).join(" · ");
+  const details = [...otherSignals, rain && !jacket && "Pluie", readings].filter(Boolean).join(" · ");
   q("[data-conditions]").innerHTML = `${summary}
- ${condition ? `<div class="tv-conditions">${condition}</div>` : ""}
- ${!mobile && s.dark ? `<div class="tv-conditions">${s.lamp ? "Nuit · frontale allumée" : "Nuit · marche sans éclairage"}</div>` : ""}
+ ${!mobile && s.dark && s.lamp ? '<div class="tv-conditions">Nuit · Frontale allumée</div>' : ""}
  ${liveWeather(s.raceEvents, s.time)}
  ${details ? `<div class="tv-conditions">${details}</div>` : ""}`;
   if (!active) {

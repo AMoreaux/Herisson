@@ -192,15 +192,15 @@ test("solo can split a whole course, and can only merge once the sector limit is
   assert.match(full, /data-merge/);
 });
 
-test("competition retains independent expandable sectors, terrain and weather", () => {
+test("competition links one set of controls to the sector picker and retains terrain and weather", () => {
   const efforts = [{ m: 0, pace: 45 }, { m: 1234, pace: 80 }];
   const sectors = sectorInfo(efforts, route, [], [[0, 3]], () => 0);
   const html = sectorEditor(sectors, efforts, { weather: "cold" });
-  assert.equal(html.match(/aria-expanded="false"/g).length, 2);
-  assert.equal(html.match(/data-intensity=/g).length, 2);
-  assert.match(html, /aria-controls="tl-settings-1"/);
+  assert.equal(html.match(/<option /g).length, 2);
+  assert.equal(html.match(/data-intensity=/g).length, 1);
+  assert.match(html, /data-sector-picker/);
   assert.match(html, /T3 max\. · Beau et froid/);
-  assert.doesNotMatch(html, /<select /);
+  assert.doesNotMatch(html, /aria-expanded/);
 });
 
 test("the profile menu uses the gear state at the cursor and reserves future portions", () => {
