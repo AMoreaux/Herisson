@@ -10,7 +10,7 @@ Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraîneme
 
 Après une connexion au jeu avec COROS, le jeu peut réutiliser l’autorisation une seule fois dans le même onglet pendant 15 minutes, pour le préremplissage ou pour **Importer mes sorties**. L’import permet de vérifier les valeurs avant d’enregistrer la fiche. Une fois ce délai passé ou après rechargement, l’import ponctuel redemande une autorisation.
 
-- Pour actualiser la fiche en un clic, connectez-vous à Pyrénées 3D, puis choisissez **Connecter et mémoriser**. Autorisez l’accès dans la fenêtre COROS. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
+- Pour actualiser la fiche en un clic, connectez-vous à Hérisson, puis choisissez **Connecter et mémoriser**. Dans la fenêtre COROS, autorisez l’accès pour **Pyrénées 3D**, le nom utilisé par Hérisson auprès de ce service. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
 - Pour une lecture ponctuelle, choisissez **Importer une fois**. Cette option ne conserve aucun jeton COROS.
 
 Après chaque connexion via COROS ou Strava, le jeu préremplit automatiquement la première fiche **Athlète** si elle est vierge et que les accès sont déjà autorisés. COROS fournit en priorité les mesures et les aptitudes. Si la FC maximale manque, le jeu utilise l’âge importé pour en proposer une estimation. Si les activités Strava sont déjà autorisées, elles complètent les champs disponibles et le pic observé remplace cette estimation dans le brouillon. Une lecture partielle demande une vérification.
@@ -23,7 +23,7 @@ La FC maximale configurée et les bornes des zones ne figurent pas dans les donn
 
 Dans **Athlète**, saisissez votre FC maximale et choisissez le mode de votre montre à côté de la frise **Zones cardiaques**.
 
-- **Réserve** conserve le calcul habituel de Pyrénées 3D. Le seuil peut déplacer la limite entre Z3 et Z4.
+- **Réserve** conserve le calcul habituel de Hérisson. Le seuil peut déplacer la limite entre Z3 et Z4.
 - **% FC max** reprend les tranches de 10 % du maximum. Avec 195 bpm, la récupération se termine à 97 bpm et Z1 à Z5 commencent à 98, 118, 138, 157 et 177 bpm.
 - **Personnalisées** permet de saisir les cinq débuts de zone en bpm si les limites de la montre diffèrent.
 
@@ -35,7 +35,7 @@ Le mode et les bornes personnalisées sont conservés dans le navigateur, sépar
 
 **Choisir les champs** ouvre le comparatif pour modifier la sélection. Une correction manuelle enregistrée retire le champ de la prochaine actualisation. Un brouillon modifié ou une réponse partielle demande une vérification avant enregistrement. Si un autre appareil a modifié la fiche, rechargez la page pour reprendre la dernière version.
 
-**Dissocier les activités** efface les jetons détenus par Pyrénées 3D et conserve la fiche. Une nouvelle connexion propose de compléter les champs vides. Retirer le consentement au stockage de la fiche supprime aussi la connexion lors de la suppression du profil en ligne. Se déconnecter du compte Pyrénées 3D ferme la session sur cet appareil, sans supprimer la liaison COROS du compte.
+**Dissocier les activités** efface les jetons détenus par Hérisson et conserve la fiche. Une nouvelle connexion propose de compléter les champs vides. Retirer le consentement au stockage de la fiche supprime aussi la connexion lors de la suppression du profil en ligne. Se déconnecter du compte Hérisson ferme la session sur cet appareil, sans supprimer la liaison COROS du compte.
 
 ## Origine des valeurs
 

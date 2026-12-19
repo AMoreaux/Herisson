@@ -1,6 +1,6 @@
 # Relier Strava à la fiche athlète
 
-Sur ordinateur ou mobile, ouvrez **Athlète → Mes services → Strava**. Connectez-vous avec votre compte Pyrénées 3D. Cliquez sur **Connecter Strava** et autorisez la lecture des activités dans la fenêtre Strava.
+Sur ordinateur ou mobile, ouvrez **Athlète → Mes services → Strava**. Connectez-vous avec votre compte Hérisson. Cliquez sur **Connecter Strava** et autorisez la lecture des activités dans la fenêtre Strava.
 
 Pour ouvrir la même fiche avec COROS et Strava, choisissez **Associer à mon compte** sous le second service. Cette [association](supabase-auth.md) reste indépendante de l’accès aux activités.
 

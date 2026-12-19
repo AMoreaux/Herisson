@@ -207,7 +207,7 @@ export function mountSignIns(box, dirty) {
 
 export function accessMarkup() {
   return `<main class="entry">
-    <div class="hm-brand"><img src="assets/favicon.svg" alt="">Pyrénées 3D</div>
+    <div class="hm-brand"><img src="/assets/app/mark.png" alt="">Hérisson</div>
     <div class="entry-main">
       <div class="hm-kicker">Trail en temps réel</div>
       <h1>Rejoins la course</h1>

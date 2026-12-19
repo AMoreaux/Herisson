@@ -138,7 +138,7 @@ export function matches(routes, type, query) {
 }
 function frame() {
   return `<header class="rc-head">
-    <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>${document.body.dataset.habillage === "cretes" ? "Atlas illustré" : "Nouvelle course"}</small></div></div>
+    <div class="rc-brand"><img src="/assets/app/mark.png" alt="" width="38" height="38"><div>Hérisson<small>${document.body.dataset.habillage === "cretes" ? "Atlas illustré" : "Nouvelle course"}</small></div></div>
     <nav aria-label="Étapes de préparation"></nav>
     <div class="rc-feedback-actions"><button type="button" class="rc-world" data-feedback="preparation" aria-haspopup="dialog">Avis</button>
     ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}</div>
@@ -1472,7 +1472,7 @@ function wire() {
     opened = performance.now();
     terrainDeadline = undefined;
     root.hidden = false;
-    root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
+    root.innerHTML = `<div class="rc-loading"><img src="/assets/app/mark.png" alt="" width="54" height="54"><p>Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
     root.querySelector("button").textContent = backLabel();
     root.querySelector("button").onclick = () => exit(false);
     init();

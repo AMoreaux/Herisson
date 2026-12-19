@@ -1,4 +1,4 @@
-# Architecture de Crêtes
+# Architecture de Hérisson
 
 Le [workspace Cargo](Cargo.toml) contient trois crates. Le navigateur exécute du Rust compilé en WebAssembly et du JavaScript. Le serveur de compétition lance aussi du Rust en natif. Pour retrouver une fonctionnalité, partir du parcours utilisateur dans [l’index](docs/README.md), puis suivre le flux correspondant ci-dessous.
 

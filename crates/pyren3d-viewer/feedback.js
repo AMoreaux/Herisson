@@ -83,7 +83,7 @@ function init() {
       if (held.resume) resume = () => command("hud-resume");
     }
     runId = savedRun(screen, expected);
-    find(".fb-place").textContent = "Pyrénées 3D  /  " + screens[screen];
+    find(".fb-place").textContent = "Hérisson  /  " + screens[screen];
     find(".fb-run").hidden = !runId;
     attach.checked = !!runId && screen !== "monde";
     find(".fb-run span").textContent = runId

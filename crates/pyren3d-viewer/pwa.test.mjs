@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { accessMarkup } from "./access.js";
+import { navigation } from "./home.js";
 import { lastBib, watchVersion } from "./pwa.js";
 
 const read = file => readFileSync(new URL(file, import.meta.url));
@@ -88,6 +90,21 @@ test("defer updates for callbacks, bibs, edits and races, even during a slow che
   assert.equal(app.location.reloads, 1);
 });
 
+test("Hérisson uses the same compact mark on entry, home and offline", () => {
+  const html = read("./index.html").toString();
+  const manifest = JSON.parse(read("./race.webmanifest"));
+  assert.equal(manifest.name, "Hérisson");
+  assert.equal(manifest.short_name, manifest.name);
+  assert.match(html, /name="apple-mobile-web-app-title" content="Hérisson"/);
+  const mark = html.match(/rel="icon" [^>]*href="([^"]+)"/)[1];
+  const png = read("." + mark);
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [128, 128]);
+  for (const screen of [accessMarkup(), navigation("accueil"), read("./offline.html").toString()]) {
+    assert.ok(screen.includes(`src="${mark}"`));
+    assert.ok(screen.includes(manifest.name));
+  }
+});
+
 test("the installed app opens Home with real icons, independently of paired bibs", () => {
   const manifest = JSON.parse(read("./race.webmanifest"));
   assert.equal(manifest.id, "/");
@@ -138,7 +155,7 @@ test("offline mode stores only public assets and leaves auth, APIs and online na
   handlers.install({ waitUntil: p => { ready = p; } });
   await ready;
   assert.deepEqual([...stored.keys()].sort(), [
-    "/assets/app/icon-180.png", "/assets/cretes-panorama.webp", "/assets/itineraries.json",
+    "/assets/app/mark.png", "/assets/cretes-panorama.webp", "/assets/itineraries.json",
     "/itineraries.js", "/offline.css", "/offline.html", "/offline.js",
   ]);
   function load(path, options = {}) {

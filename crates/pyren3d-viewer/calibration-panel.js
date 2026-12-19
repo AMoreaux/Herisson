@@ -432,7 +432,7 @@ export function calibrationPanel(uid) {
   const box = root.querySelector(".ca-box");
   if (!uid) {
     box.querySelector(".ca-info").textContent =
-      "Connecte-toi à Pyrénées 3D, puis relie Strava ou COROS sur ta fiche pour calibrer tes aptitudes.";
+      "Connecte-toi à Hérisson, puis relie Strava ou COROS sur ta fiche pour calibrer tes aptitudes.";
     return;
   }
   box.querySelector(".ca-reset").insertAdjacentHTML(

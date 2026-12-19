@@ -67,7 +67,7 @@ export function shareURL(location, route, scenario) {
 export function navigation(page) {
   const active = { weather: "courses", explorer: "courses", competition: "competitions" }[page] || page;
   return `<header class="hm-nav">
-    <a class="hm-brand" href="#accueil"><img src="assets/favicon.svg" alt="">Pyrénées 3D</a>
+    <a class="hm-brand" href="#accueil"><img src="/assets/app/mark.png" alt="">Hérisson</a>
     <nav aria-label="Navigation principale">${tabs
       .map(
         ([id, symbol, label]) =>

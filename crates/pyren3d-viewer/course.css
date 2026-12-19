@@ -105,11 +105,6 @@ body.course-mode #profil-dialog {
   place-content: center;
   justify-items: center;
 }
-#course .rc-loading svg {
-  width: 54px;
-  height: 54px;
-  color: var(--accent);
-}
 .rc-head,
 .rc-brand,
 .rc-head nav,
@@ -135,20 +130,9 @@ body.course-mode #profil-dialog {
   gap: 18px;
 }
 .rc-brand {
-  font:
-    600 22px/1 "Barlow Condensed",
-    sans-serif;
-  letter-spacing: 0.7px;
+  font: 600 20px/1 Inter, sans-serif;
+  letter-spacing: -.035em;
   gap: 11px;
-}
-#course .rc-brand svg {
-  color: var(--accent);
-  width: 38px;
-  height: 38px;
-  stroke-width: 1.65;
-}
-#course .rc-brand b {
-  color: var(--accent);
 }
 #course .rc-brand small {
   display: block;

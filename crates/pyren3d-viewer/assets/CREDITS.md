@@ -2,7 +2,7 @@
 
 | File | Source | Author | Licence |
 | --- | --- | --- | --- |
-| `app/` | Original vector artwork for the app icon and launch screen. Regenerate the PNG and JPEG files with `sh tools/render-app.sh`. | Pyrénées 3D | Project assets |
+| `app/` | The Hérisson logo and compact mark were adapted with OpenAI ImageGen from the supplied artwork. Run `sh tools/render-app.sh` from the repository root to regenerate the web assets, installed icons and launch screens from `tools/brand/` and `app/dawn.svg`. | Pyrénées 3D | Project assets |
 | `athlete-cretes.webp`, `athlete-sommet.webp`, `cretes-panorama.webp`, `route-*.webp` | Original illustrated portraits and landscapes for the game menus, generated with OpenAI ImageGen. Route charts and maps use the terrain data separately. | Pyrénées 3D | Project assets |
 | `runner.glb` | « Universal Animation Library » (Standard), `Unreal-Godot/UAL1_Standard.glb`, trimmed by `tools/build_runner_glb.mjs`, which also adds a cap and bakes the trail outfit's vertex colours (authored in the script, no other asset) — <https://quaternius.itch.io/universal-animation-library>, <https://quaternius.com/packs/universalanimationlibrary.html> | Quaternius | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
 | `waterways.json` (built by `tools/extract_waterways.py`), `trails.geojson`, `osm-areas.geojson`, `discover-places.geojson` (built by `tools/extract_discover_places.py`), `water-points.geojson` (US-29, built by `tools/extract_water_points.py`) | OpenStreetMap | © les contributeurs OpenStreetMap | ODbL 1.0 |

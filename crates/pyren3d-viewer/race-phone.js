@@ -104,7 +104,7 @@ export function pairingDialog(id, read, accept, signal) {
         image.hidden = false;
         deadline = started + credential.until - data.now;
         hint.textContent =
-          "Sur ton téléphone, ouvre Pyrénées 3D et touche « QR code » pour scanner ton dossard.";
+          "Sur ton téléphone, ouvre Hérisson et touche « QR code » pour scanner ton dossard.";
         status.textContent = "Ce code à usage unique permet de piloter ta course. Garde-le pour toi.";
       }
     } catch (error) {
@@ -144,7 +144,7 @@ export async function openBib({ id, code }, competition) {
   const abort = new AbortController();
   let dispose, credential;
   function message(text) {
-    root.innerHTML = `<main class="an-pair"><div class="an-pair-kicker">BOUCLE DE L’ANETO</div><h1>Mon dossard</h1><p role="alert"></p><a href="#accueil">Ouvrir Pyrénées 3D</a></main>`;
+    root.innerHTML = `<main class="an-pair"><div class="an-pair-kicker">BOUCLE DE L’ANETO</div><h1>Mon dossard</h1><p role="alert"></p><a href="#accueil">Ouvrir Hérisson</a></main>`;
     root.querySelector("p").textContent = text;
   }
   function stop(reason) {
@@ -265,7 +265,7 @@ export async function scanBib() {
       if (!scanner || !dialog.open) return;
       const bib = scannedBib(data, location.origin);
       if (!bib) {
-        status.textContent = "Ce QR code ne correspond pas à un dossard Pyrénées 3D.";
+        status.textContent = "Ce QR code ne correspond pas à un dossard Hérisson.";
         return;
       }
       dialog.close();

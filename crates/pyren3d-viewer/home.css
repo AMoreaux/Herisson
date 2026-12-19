@@ -319,7 +319,6 @@ main > .hm-loading {
       linear-gradient(#061224a8, transparent 33%, transparent 52%, #091422 99%),
       var(--daily-art) center 38% / cover no-repeat;
   }
-  #home .hm-brand img { border-radius: 22%; }
   #home .hm-nav {
     flex-direction: row;
     justify-content: space-between;

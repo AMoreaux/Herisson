@@ -76,8 +76,10 @@ for (const file of [
   "race-alerts.js",
   "race-worker.js",
   "pwa.js",
-  "assets/app/mark.svg",
+  "assets/app/mark.png",
+  "assets/app/logo.webp",
   "assets/app/dawn.svg",
+  "assets/app/icon-180.png",
   "assets/app/icon-192.png",
   "assets/app/icon-512.png",
   "race.webmanifest",
@@ -190,7 +192,7 @@ const source = readFileSync(worker, "utf8");
 const revision = createHash("sha256");
 for (const file of [
   "offline.html", "offline.css", "offline.js", "itineraries.js",
-  "assets/itineraries.json", "assets/cretes-panorama.webp", "assets/app/icon-180.png",
+  "assets/itineraries.json", "assets/cretes-panorama.webp", "assets/app/mark.png",
 ]) {
   revision.update(readFileSync(join(dist, file)));
 }

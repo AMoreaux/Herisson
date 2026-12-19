@@ -3,7 +3,7 @@ import { member, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../crates/pyren3
 
 export class LoginRequired extends Error {
   constructor() {
-    super("Connecte-toi à Pyrénées 3D pour accéder à la course.");
+    super("Connecte-toi à Hérisson pour accéder à la course.");
   }
 }
 

@@ -15,7 +15,6 @@ main {
 }
 header, header div, article { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 header div { font-size: 17px; font-weight: 650; letter-spacing: -.03em; }
-header img { border-radius: 9px; }
 #network { border-radius: 24px; padding: 7px 10px; background: #071627e8; font-size: 12px; color: #ffc499; }
 h1 { margin: 100px 0 0; font-size: 34px; letter-spacing: -.045em; }
 p { margin: 6px 0; font-size: 15px; color: #d7e8f8; }
