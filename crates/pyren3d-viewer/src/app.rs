@@ -145,7 +145,16 @@ struct LabelView {
     blocked: Vec<[f32; 4]>,
 }
 
+struct Seat {
+    previous: &'static str,
+    heading: f32,
+    pitch: f32,
+    time_ms: f64,
+    rate: f64,
+}
+
 struct App {
+    seat: Option<Seat>,
     nav: app_navigation::Navigation,
     mobile: Option<app_mobile::MobileMap>,
     race: Option<app_race::Broadcast>,
@@ -392,6 +401,7 @@ async fn boot() -> Result<(), String> {
         press_x: 0.0,
         press_y: 0.0,
         flight: None,
+        seat: None,
         mode: CameraMode::Flight,
         pending_mode: None,
         bounds,
@@ -533,6 +543,9 @@ fn listen(state: &Rc<RefCell<App>>) {
         // Letters typed in the search field (or any other text field) must
         // not move the camera. Outside it, keys stay on KeyboardEvent.code.
         if overlay::keyboard_in_text_field(&event) {
+            return;
+        }
+        if keys.borrow().seat.is_some() {
             return;
         }
         let code = event.code();
@@ -1095,6 +1108,11 @@ impl App {
         if let Some(to) = self.nav.destination.take() {
             self.camera = to;
         }
+        if self.seat.is_some()
+            && (!self.discovery_active() || self.race.is_some() || self.discover.open)
+        {
+            self.seat = None;
+        }
         self.nav_frame();
         self.mp_flight_frame();
         self.advance_summit_flight(dt);
@@ -1128,6 +1146,12 @@ impl App {
                     (y - previous[1]) as f32,
                     (z - previous[2]) as f32,
                 );
+            }
+            if let Some(seat) = &mut self.seat {
+                seat.time_ms += f64::from(dt) * 1000. * seat.rate;
+                self.camera.position.y = self.trail.feet[1] as f32 + 1.05;
+                self.camera.heading_deg = seat.heading;
+                self.camera.pitch_deg = seat.pitch;
             }
             self.blend_view(dt);
             if self.mobile.is_some() && self.nav.overview() {
@@ -1242,6 +1266,10 @@ impl App {
         };
         // The illustrated ground shader already paints the runner's shadow.
         self.gpu.runner.shadow_on &= !illustrated || path.is_none();
+        if self.seat.is_some() {
+            self.gpu.runner.visible = false;
+            self.gpu.runner.shadow_on = false;
+        }
         self.gpu.ground_mask(
             path,
             if self.mode == CameraMode::Trail {

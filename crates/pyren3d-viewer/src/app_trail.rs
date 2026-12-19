@@ -2324,6 +2324,11 @@ impl App {
     }
 
     fn trail_free_frame(&mut self, dt: f64) {
+        if self.seat.is_some() {
+            self.trail.free.speed = 0.;
+            self.trail_place_free();
+            return;
+        }
         let realistic = self.trail.sub == SubMode::Realistic && self.trail.physio.is_some();
         // The configured route owns movement even while paused or at the
         // finish. Only the internal test drive simulates manual strides.

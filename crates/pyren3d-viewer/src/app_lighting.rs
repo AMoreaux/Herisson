@@ -46,7 +46,12 @@ impl App {
             .race
             .as_ref()
             .map(|race| (race.at / 60000.).floor() * 60000.)
-            .or(self.trail.sun);
+            .or(self.trail.sun)
+            .or_else(|| {
+                self.seat
+                    .as_ref()
+                    .map(|s| (s.time_ms / 10000.).floor() * 10000.)
+            });
         let (changed, mode, slow) = STATE.with(|state| {
             let mut state = state.borrow_mut();
             state.frame_no += 1;

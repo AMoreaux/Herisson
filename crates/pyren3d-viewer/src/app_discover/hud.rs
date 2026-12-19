@@ -91,6 +91,46 @@ impl App {
             use pyren3d_terrain::trail_mode::keys::SubMode;
             let name = v["name"].as_str().unwrap_or_default();
             let action = match name {
+                "sit"
+                    if self.discovery_active()
+                        && self.race.is_none()
+                        && !self.trail.free.swimming
+                        && self.seat.is_none() =>
+                {
+                    let time_ms = self.scene_unix_ms();
+                    self.seat = Some(crate::app::Seat {
+                        previous: self.nav_camera(),
+                        heading: if self.nav.overview() {
+                            self.trail.heading as f32
+                        } else {
+                            self.camera.heading_deg
+                        },
+                        pitch: 0.,
+                        time_ms,
+                        rate: 60.,
+                    });
+                    self.keys.clear();
+                    self.nav_select("eyes");
+                    return Ok(json!({"seated":true}));
+                }
+                "stand" => {
+                    if let Some(seat) = self.seat.take() {
+                        self.nav_select(seat.previous);
+                    }
+                    return Ok(json!({}));
+                }
+                "gaze" | "sun-speed" => {
+                    let seat = self.seat.as_mut().ok_or("Assise inactive.")?;
+                    let value = &v["value"];
+                    if name == "gaze" {
+                        seat.heading += value[0].as_f64().unwrap_or_default() as f32;
+                        seat.pitch = (seat.pitch + value[1].as_f64().unwrap_or_default() as f32)
+                            .clamp(-85., 85.);
+                    } else if let Some(rate @ (1 | 60 | 600)) = value.as_u64() {
+                        seat.rate = rate as f64;
+                    }
+                    return Ok(json!({}));
+                }
                 "home" => {
                     self.request_home();
                     return Ok(json!({}));
@@ -148,7 +188,7 @@ impl App {
                 "walkRemaining":self.trail.walk.remaining(&self.trail.free),
                 "walkName":self.nav.name,"walkPaused":self.nav.paused,
                 "walkProfile":self.trail.walk.remaining(&self.trail.free).map(|d|self.nav.remaining(d)),
-                "weather":weather, "scene":self.scene_unix_ms()/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
+                "weather":weather, "seated":self.seat.is_some(), "scene":self.seat.as_ref().map_or_else(||self.scene_unix_ms(), |s| s.time_ms)/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             }));
         }
         if cmd == "eta-clear" {
