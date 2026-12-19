@@ -40,3 +40,17 @@ Les crêtes peuvent masquer la Lune bien plus longtemps. Pour que les phases
 restent lisibles, le diamètre affiché passe progressivement de la taille réelle
 sur l’horizon à 3,6 fois cette taille à 4° de hauteur. Les détails de surface
 et l’intensité du clair de lune sont stylisés. Les éclipses ne sont pas simulées.
+
+## Étoiles filantes
+
+En Découverte, regarde une zone dégagée du ciel par nuit claire. Des météores
+sporadiques apparaissent toute l’année. Les Perséides sont actives du 17 juillet
+au 24 août avec un maximum autour de la nuit du 12 au 13 août. Les trajectoires
+s’éloignent de la région de Persée, dont la hauteur varie au cours de la nuit.
+Le calendrier et le déplacement du radiant sont approximés à partir du
+[calendrier 2026 de l’International Meteor Organization](https://www.imo.net/files/meteor-shower/cal2026.pdf).
+
+La fréquence est amplifiée pour les séances courtes. Chaque passage est simulé
+et dure moins d’une seconde, même lorsque le temps de la scène est accéléré.
+Les nuages et la brume masquent les traînées, le clair de lune les atténue.
+La réduction des animations les désactive.
