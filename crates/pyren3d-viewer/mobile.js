@@ -103,8 +103,37 @@ export function installRaceMap(stage, signal, onView) {
 }
 
 // Keep the engine's own buttons, including disabled, worn and pending states.
+const swipeDistance = 28;
 export function sheetStep(current, delta) {
-  return Math.max(0, Math.min(2, current + (Math.abs(delta) < 28 ? 0 : Math.sign(delta))));
+  return Math.max(0, Math.min(2, current + (Math.abs(delta) < swipeDistance ? 0 : Math.sign(delta))));
+}
+
+// One gesture per pointer, even when the finger leaves the handle. Zero
+// means a tap (including keyboard activation). Ignore sideways swipes.
+export function sheetGrip(handle, change, preview) {
+  let drag;
+  handle.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0 || drag) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    handle.setPointerCapture(e.pointerId);
+  };
+  handle.onpointermove = e => {
+    if (drag?.id === e.pointerId) preview?.(drag.y - e.clientY);
+  };
+  handle.onpointercancel = handle.onlostpointercapture = e => {
+    if (drag?.id !== e.pointerId) return;
+    drag = null;
+    preview?.(0);
+  };
+  handle.onpointerup = e => {
+    if (drag?.id !== e.pointerId) return;
+    const dy = drag.y - e.clientY, dx = drag.x - e.clientX;
+    drag = null;
+    if (Math.hypot(dx, dy) < 8) change(0);
+    else if (Math.abs(dy) >= swipeDistance && Math.abs(dy) > Math.abs(dx)) change(dy);
+    preview?.(0);
+  };
+  handle.onclick = e => { if (!e.detail) change(0); };
 }
 
 export function raceSheet(root, signal) {
@@ -118,7 +147,7 @@ export function raceSheet(root, signal) {
   rail.prepend(handle);
   const grid = q("[data-kit], [data-drive] > .tv-actions");
   grid.classList.add("race-kit");
-  let step = 1, start;
+  let step = 1;
   function labelGrip() {
     const action = ["Agrandir", "Tout afficher", "Réduire"][step];
     handle.setAttribute("aria-label", action + " · " + handle.textContent);
@@ -130,19 +159,7 @@ export function raceSheet(root, signal) {
     rail.scrollTop = 0;
   }
   set(1);
-  handle.onpointerdown = e => {
-    if (!e.isPrimary) return;
-    start = e.clientY;
-    handle.setPointerCapture(e.pointerId);
-  };
-  handle.onpointercancel = () => { start = undefined; };
-  handle.onpointerup = e => {
-    if (start == null || !e.isPrimary) return;
-    const dy = start - e.clientY;
-    start = undefined;
-    set(Math.abs(dy) < 8 ? (step + 1) % 3 : sheetStep(step, dy));
-  };
-  handle.onclick = e => { if (!e.detail) set((step + 1) % 3); };
+  sheetGrip(handle, dy => set(dy ? sheetStep(step, dy) : (step + 1) % 3));
   root.addEventListener("show-race-controls", () => set(2), { signal });
   nav.querySelector("[data-pane=run]").addEventListener("click", () => {
     if (step === 0) set(1);

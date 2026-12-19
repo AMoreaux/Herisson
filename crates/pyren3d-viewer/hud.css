@@ -1712,6 +1712,7 @@ body[data-adventure] #race-hud[data-view="adventure"] #rh-route-label { display:
 #rh-adventure dt { color: var(--rh-soft); font-size: 12px; }
 #rh-adventure dd { margin: 1px 0 0; font-weight: 650; }
 #rh-adv-hr { color: #ff9a9e; }
+#rh-sheet-body { display: contents; }
 body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
   & .rh-route { top: calc(var(--top) + 60px); }
   & #rh-conditions, & #rh-route-info {
@@ -1720,17 +1721,69 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
     width: min(280px, 100vw - 20px);
   }
   & #rh-route-info { left: 0; right: auto; }
-  & #rh-mobile .rh-tools { position: absolute; inset: 6px 6px auto auto; width: 44px; background: none; z-index: 1; }
+  & #rh-mobile {
+    --sheet-height: min(70dvh, 100dvh - var(--bottom) - 180px);
+    overflow: hidden;
+    padding-top: 0;
+    gap: 0;
+  }
+  & #rh-grip {
+    position: relative;
+    flex: none;
+    width: 100%;
+    height: 32px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+    background: none;
+    border: 0;
+    outline-offset: -2px;
+    color: var(--rh-soft);
+    font-size: 13px;
+    white-space: nowrap;
+    &::before {
+      content: "";
+      position: absolute;
+      top: 14px;
+      width: 46px;
+      height: 4px;
+      border-radius: 4px;
+      background: #849bae;
+    }
+    &:active { cursor: grabbing; }
+    &:active::before { background: var(--rh-orange); }
+    & > svg { position: absolute; right: 12px; }
+    &[aria-expanded=true] > :not(svg) { display: none; }
+    &[aria-expanded=false] {
+      height: 46px;
+      padding: 14px 28px 0 0;
+      gap: clamp(6px, 3vw, 18px);
+      &::before { top: 7px; left: calc(50% - 23px); }
+      & > svg { transform: rotate(180deg); top: 18px; right: 5px; }
+      & span { display: inline-flex; gap: 4px; align-items: center; }
+      & span:first-child { color: #fff; }
+      & span:nth-child(2) { color: #ff9a9e; }
+    }
+  }
+  & #rh-sheet-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  & #rh-mobile .rh-tools { position: absolute; inset: 0 0 auto auto; width: 44px; background: none; z-index: 1; }
   & #rh-mobile .rh-stats {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     padding-right: 48px;
     z-index: auto;
   }
-  & #rh-mobile:has(#rh-readings:not([hidden])) {
-    --sheet-height: min(70dvh, 100dvh - var(--bottom) - 180px);
+  & #rh-mobile:has(.rh-stats [aria-expanded=true]) {
     max-height: var(--sheet-height);
-    & #rh-readings { max-height: max(144px, var(--sheet-height) - 220px); }
+    & #rh-readings { max-height: max(144px, var(--sheet-height) - 252px); }
   }
   & #rh-mobile :is(#rh-state,#rh-stats) { min-height: 44px; gap: 4px; }
   & #rh-mobile :is(#rh-stats-info,#rh-readings) {
@@ -1752,15 +1805,26 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
 }
 @media (orientation: landscape) and (max-height: 540px) {
   body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 44px minmax(260px, 52%);
     max-width: 760px;
-    align-items: center;
-    /* Keep the tabs and effort controls reachable while scrolling the gauges. */
-    &:has(.rh-stats [aria-expanded=true]) { z-index: 27; }
-    &:has(#rh-readings:not([hidden])) {
-      --sheet-height: calc(100dvh - var(--bottom) - 132px);
-      & #rh-readings { max-height: max(100px, var(--sheet-height) - 64px); }
+    & #rh-sheet-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 44px minmax(260px, 52%);
+      align-items: center;
+    }
+    --sheet-height: calc(100dvh - var(--bottom) - var(--top) - 114px);
+    max-height: min(54dvh, var(--sheet-height) - 10px);
+    &:has(.rh-stats [aria-expanded=true]) #rh-readings {
+      max-height: max(100px, var(--sheet-height) - 96px);
+    }
+    @media (max-width: 660px) {
+      & #rh-stats > svg, & #rh-state > svg { display: none; }
+      & :is(#rh-stats,#rh-state) { padding-inline: 4px; font-size: 12px; }
+    }
+    @media (max-height: 360px) {
+      & #rh-sheet-body { font-size: 12px; line-height: 1.1; }
+      & #rh-target, & #rh-load { font-size: 14px; }
+      & #rh-meter { margin-top: 2px; height: 4px; }
+      & #rh-walk-left { font-size: 11px; }
     }
     & .rh-controls { display: contents; }
     & .rh-stats { grid-area: 1 / 1; padding-right: 0; }

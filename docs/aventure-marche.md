@@ -10,7 +10,13 @@ Si le jeu ne peut pas vérifier la sauvegarde du compte et ne trouve aucune copi
 
 ## Suivre son état pendant la marche
 
-Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, touche **État** pour l’ouvrir ou le replier. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
+Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
+
+- **En bas**, seule une ligne indique la distance, la fréquence cardiaque et la vitesse.
+- **Au milieu**, tu retrouves le GPS actif, le réglage de l’intensité et les actions.
+- **En haut**, tu vois les jauges. Touche **Mesures** pour consulter le profil du terrain et **État** pour revenir aux jauges.
+
+Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 
 - **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
 - **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**. La fatigue du bandeau inclut aussi les contraintes digestives et thermiques.

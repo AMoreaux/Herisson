@@ -38,6 +38,13 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 - Sans copie locale, simuler une indisponibilité de la synchronisation sur un compte de test. Vérifier les choix **Réessayer**, **Jouer en visiteur** et **Retour à l’accueil**. Le visiteur ne doit pas écrire dans la partie du compte.
 - Le script de préparation du site vérifie les empreintes des fichiers du cache après l’ajout de l’indicateur de compétition dans la page. Tester la reprise hors ligne depuis ce paquet final.
 
+### Hauteur du panneau sur mobile
+
+1. Activer le GPS vers La Rencluse. Glisser la poignée vers le bas. Vérifier que le résumé reste à jour et que le personnage continue à avancer.
+2. Remonter d’un cran pour afficher les actions, puis d’un autre pour consulter les dix jauges. Faire défiler les jauges et régler l’intensité sans changer la hauteur du panneau.
+3. Ouvrir **Mesures**, toucher la poignée deux fois et vérifier le retour aux mesures. Un long glissement vers le bas doit afficher le résumé. Tourner le téléphone et rouvrir le panneau.
+4. Vérifier l’accès au Carnet en paysage, aux actions GPS et à la pause. Sur ordinateur, les jauges ne doivent pas avoir de poignée.
+
 ### Reprise sur mobile
 
 1. Sur téléphone, lancer le GPS vers La Rencluse. Relever la distance et le temps de jeu. Passer dans une autre application pendant 30 secondes, puis revenir à la partie. Le GPS doit garder la destination et reprendre sans avancer de 30 secondes réelles.

@@ -1,6 +1,6 @@
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureDesk } from "./adventure.js";
-import { adventureHelp, adventureVitals, paintAdventure } from "./adventure-hud.js";
+import { adventureHelp, adventureSheet, adventureVitals, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
@@ -717,6 +717,7 @@ function init() {
     if (event.detail) scenery.blur();
   };
   const touchView = body.hasAttribute("data-mobile") ? mobileView(key => activate("view:" + key)) : null;
+  let resetSheet;
   if (touchView) {
     touchView.id = "rh-mobile-view";
     root.querySelector("#rh-views").append(touchView);
@@ -735,7 +736,11 @@ function init() {
     sheet.id = "rh-mobile";
     const tools = root.querySelector(".rh-tools");
     tools.prepend(toggle);
-    sheet.append(root.querySelector(".rh-stats"), root.querySelector(".rh-controls"), tools);
+    const content = document.createElement("div");
+    content.id = "rh-sheet-body";
+    content.append(root.querySelector(".rh-stats"), root.querySelector(".rh-controls"), tools);
+    sheet.append(content);
+    resetSheet = adventureSheet(sheet, content, by("viewport"), icon, () => menu, panel);
     root.append(sheet);
   }
   body.append(root);
@@ -1421,6 +1426,11 @@ function init() {
     if (s.adventure) {
       by("rh-limit").hidden = true;
       paintAdventure(s, { set, read, num, pct });
+      if (touchView) {
+        set("rh-mini-distance", read("rh-adv-distance"));
+        set("rh-mini-hr", read("rh-adv-hr"));
+        set("rh-mini-speed", read("rh-current-pace"));
+      }
       if (menu === "state") updateReadings(localReadings(s));
     }
   }
@@ -1538,6 +1548,7 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
+      resetSheet?.(!!next?.adventure);
       by("rh-route").setAttribute("aria-label", next?.adventure ? "Aventure" : "Parcours");
       // Keep GPS and effort together above the terrain on small screens.
       if (next?.adventure) root.querySelector(".rh-controls").prepend(by("rh-stop-walk"));

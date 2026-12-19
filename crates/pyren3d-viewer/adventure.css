@@ -492,9 +492,20 @@ body:not([data-adventure]) #av-quick,
     max-width: 235px;
     gap: 4px;
   }
+  /* Leave the lower half free for the adjustable sheet. */
   body[data-mobile] #av-quick {
-    top: calc(126px + env(safe-area-inset-top));
+    top: var(--top);
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+    align-items: center;
+    width: max-content;
+    max-width: calc(100vw - 368px);
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+  body[data-mobile] #av-quick button { min-height: 46px; }
+  body[data-mobile] #av-quick .av-goal { min-width: 90px; }
   #av-quick button {
     padding: 6px 10px;
     min-height: 38px;

@@ -1,3 +1,5 @@
+import { sheetGrip, sheetStep } from "./mobile.js";
+
 // The walker keeps the free navigation controls and reads the same committed
 // effort as a race. The full breakdown is available under "Effort réel".
 export const adventureVitals = `
@@ -29,3 +31,61 @@ export const adventureHelp = `
     <dt>C · M</dt><dd>Changer de caméra ou basculer entre carte et terrain.</dd>
     <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste.</dd>
   </dl>`;
+
+// A tap toggles the last open view. A long swipe crosses both stops.
+export function adventureStep(step, dy, restoreDrawer) {
+  if (!dy) return step ? 0 : restoreDrawer ? 2 : 1;
+  if (Math.abs(dy) >= 120) return dy > 0 ? 2 : 0;
+  return sheetStep(step, dy);
+}
+
+// Keep the current drawer as the source of truth, including changes made
+// with État, Mesures or Escape. Folding never sends a simulation command.
+export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
+  const grip = document.createElement("button");
+  grip.id = "rh-grip";
+  grip.type = "button";
+  grip.setAttribute("aria-controls", content.id);
+  grip.title = "Glisser pour ajuster le panneau ou toucher pour le replier et le rouvrir";
+  grip.innerHTML = `<span>${icon("trail")}<b id="rh-mini-distance"></b></span>
+    <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
+    <b id="rh-mini-speed"></b>${icon("arrow")}`;
+  sheet.prepend(grip);
+  let restore = "";
+  function fold(closed) {
+    content.hidden = closed;
+    grip.setAttribute("aria-expanded", String(!closed));
+    if (closed) grip.setAttribute("aria-describedby", "rh-mini-distance rh-mini-hr rh-mini-speed");
+    else grip.removeAttribute("aria-describedby");
+    grip.setAttribute("aria-label", closed ? "Afficher les jauges et les actions" : "Replier les jauges et les actions");
+    viewport.toggleAttribute("data-sheet", !closed);
+  }
+  sheetGrip(grip, dy => {
+    const current = drawer();
+    const open = current === "state" || current === "stats";
+    const step = content.hidden ? 0 : open ? 2 : 1;
+    const next = adventureStep(step, dy, restore);
+    if (step === next) return;
+    const top = sheet.getBoundingClientRect().top;
+    if (step > 0) restore = open ? current : "";
+    fold(next === 0);
+    panel(next === 2 ? restore || "state" : "");
+    content.scrollTop = 0;
+    sheet.style.translate = "";
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const offset = top - sheet.getBoundingClientRect().top;
+      sheet.animate([{ translate: "0 " + offset + "px" }, { translate: "none" }], {
+        duration: 180, easing: "ease-out",
+      });
+    }
+  }, dy => {
+    sheet.style.translate = dy ? "0 " + Math.max(-18, Math.min(-dy, sheet.offsetHeight - grip.offsetHeight)) + "px" : "";
+  });
+  return active => {
+    grip.hidden = !active;
+    restore = "";
+    content.hidden = false;
+    sheet.style.translate = "";
+    if (active) fold(false);
+  };
+}
