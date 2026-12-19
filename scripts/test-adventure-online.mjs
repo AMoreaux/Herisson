@@ -13,10 +13,11 @@ await withStack(async ({ ports, sql, key }) => {
   const secret = randomBytes(32).toString("hex");
   const old = process.env.AVENTURE_SECRET;
   process.env.AVENTURE_SECRET = secret;
-  const user = {
+  const ten = process.argv.includes("--ten");
+  const users = Array.from({ length: ten ? 10 : 1 }, () => ({
     email: "chronos-" + randomUUID() + "@example.test",
     password: randomBytes(20).toString("hex"),
-  };
+  }));
   const request = async (url, params, token) => {
     assert.equal(new URL(url).hostname, "127.0.0.1");
     const response = await http(url, {
@@ -32,34 +33,40 @@ await withStack(async ({ ports, sql, key }) => {
     assert(response.ok, "Local service returned " + response.status);
     return response.json();
   };
-  await request(ports.auth + "/signup", user);
+  for (const user of users) await request(ports.auth + "/signup", user);
   sql(`insert into auth.identities(user_id, provider_id, provider, identity_data, created_at, updated_at)
         select id, id::text, 'custom:coros', jsonb_build_object('sub', id::text), now(), now()
         from auth.users;
         insert into adventure_private.config(digest) values(encode(sha256(convert_to('${secret}','UTF8')),'hex'));`);
-  const credentials = await request(ports.auth + "/token?grant_type=password", user);
-  const owner = credentials.user.id,
-    avatar = randomUUID(),
-    lineage = randomUUID();
-  const token = credentials.access_token;
-  const seed = await request(
-    ports.rest + "/rpc/adventure_sync",
-    {
-      p_owner: owner,
-      p_adventure: lineage,
-      p_write: randomUUID(),
-      p_revision: 0,
-      p_payload: JSON.stringify({
-        avatar: { id: avatar, name: "Joueuse locale" },
-        simulation: {},
-        runner: {},
-        journey: { drops: 99999 },
-      }),
-    },
-    token,
-  );
-  assert.equal(seed.id, lineage);
-  assert.notEqual(seed.id, avatar);
+  async function register(user) {
+    const credentials = await request(ports.auth + "/token?grant_type=password", user);
+    const owner = credentials.user.id,
+      avatar = randomUUID(),
+      lineage = randomUUID();
+    const token = credentials.access_token;
+    const seed = await request(
+      ports.rest + "/rpc/adventure_sync",
+      {
+        p_owner: owner,
+        p_adventure: lineage,
+        p_write: randomUUID(),
+        p_revision: 0,
+        p_payload: JSON.stringify({
+          avatar: { id: avatar, name: "Joueuse locale" },
+          simulation: {},
+          runner: {},
+          journey: { drops: 99999 },
+        }),
+      },
+      token,
+    );
+    assert.equal(seed.id, lineage);
+    assert.notEqual(seed.id, avatar);
+    return { owner, avatar, token };
+  }
+  const players = [];
+  for (const user of users) players.push(await register(user));
+  const { owner, avatar, token } = players[0];
   const denied = await http(ports.rest + "/rpc/adventure_verified", {
     method: "POST",
     redirect: "error",
@@ -112,6 +119,48 @@ await withStack(async ({ ports, sql, key }) => {
     await send({ ...batch, nonce: randomUUID(), revision: 2, proofs: [] }, 400);
     assert.equal((await send({ op: "read" })).revision, 2);
     console.log("HTTP, GoTrue, six migrations, PostgREST et simulation native validés.");
+    if (ten) {
+      // Synchronized traffic deliberately makes the ten native workers overlap.
+      // Keep origin, identity and per-player state checks on every request.
+      const durations = [];
+      const runners = await Promise.all(
+        players.map(async ({ owner, avatar, token }, index) => {
+          const advance = (body) => send({ owner, avatar, nonce: randomUUID(), ...body }, 200, token);
+          const row = await advance({ op: "begin", line, revision: index === 0 ? 2 : 0 });
+          return { row, advance };
+        }),
+      );
+      const start = performance.now();
+      await Promise.all(
+        runners.map(async ({ row, advance }, index) => {
+          for (let wave = 1; wave <= 5; wave++) {
+            await wait(Math.max(0, start + 3500 * wave - performance.now()));
+            const [east, north] = row.display.position;
+            const inputs = Array.from({ length: 11 }, (_, step) => ({
+              aim: [east + (step + 1) * 0.45, north],
+              effort: 60 + index,
+              boost: false,
+            }));
+            const t = performance.now();
+            const next = await advance({ op: "walk", revision: row.revision, inputs });
+            durations.push(performance.now() - t);
+            assert.equal(next.revision, row.revision + 1);
+            assert.equal(next.display.seconds, wave * 11);
+            assert(next.display.distance > row.display.distance);
+            row = next;
+          }
+        }),
+      );
+      assert.equal(durations.length, 50);
+      durations.sort((a, b) => a - b);
+      console.log(
+        "10 comptes, 50 lots de marche, p95",
+        Math.round(durations[47]),
+        "ms, max",
+        Math.round(durations.at(-1)),
+        "ms",
+      );
+    }
   } finally {
     listener.close();
     globalThis.fetch = http;

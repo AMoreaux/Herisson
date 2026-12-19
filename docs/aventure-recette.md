@@ -77,6 +77,8 @@ node scripts/bench-adventure-presence.mjs 72
 
 Le [banc réseau](aventure-reseau.md) complète ces mesures avec les services locaux d’authentification, de base de données et de diffusion. Pour vérifier le chemin complet d’une commande, compiler le moteur avec `cargo build --release --bin adventure` puis lancer `node scripts/test-adventure-online.mjs` avec Docker et Node 24. Le test utilise les six migrations, vérifie le jeton et le personnage, refuse un client sans autorisation et rejoue une commande en double sans avancer une deuxième fois.
 
+Pour contrôler dix suivis actifs, lancer `node scripts/test-adventure-online.mjs --ten`. Après le démarrage de dix personnages indépendants, le test envoie cinq vagues espacées de 3,5 secondes. Chaque lot contient onze pas simulés. Le test vérifie l’horloge, l’avancée et la révision de chaque personnage. Le délai inclut HTTP, les contrôles d’identité, la simulation native et la sauvegarde. Sur la machine du banc réseau, les 50 envois ont abouti avec 115 ms au 95e percentile et un maximum de 116 ms. La météo distante est coupée. Cet essai ne mesure pas le rendu des dix personnages ni le coût de l’hébergement.
+
 ## Avant ouverture
 
 - Rejouer le [test de charge](https://github.com/AMoreaux/pyrenees-3d/blob/codex/spec-aventure-v1/docs/aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
