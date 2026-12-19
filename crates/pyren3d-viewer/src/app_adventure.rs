@@ -612,7 +612,9 @@ impl App {
                     orders.push(json!({"rest":elapsed}));
                 }
             }
-            let finished = a.journey.rest_frame(run, dt);
+            let finished = a
+                .journey
+                .rest_frame_observed(run, dt, |s| a.physio.readings.record(s));
             a.book.records.rest(a.journey.rest_ticks());
             for _ in 0..a.journey.rest_ticks() {
                 a.pack.tick(run);
@@ -632,6 +634,7 @@ impl App {
                     a.physio.boost = false;
                     a.acc.reset();
                     a.physio.frame = None;
+                    a.physio.readings = Default::default();
                     self.trail.stats = FreeStats::default();
                     a.notice = "Réveil · Bilan disponible dans le carnet".to_string();
                 } else {
@@ -678,6 +681,7 @@ impl App {
                     }
                 }
                 let milestones = a.journey.milestones();
+                p.readings.record(&p.run);
                 let out = a.journey.step_with_tracking(
                     &mut p.run,
                     ManualInput {
