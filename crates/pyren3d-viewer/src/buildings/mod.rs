@@ -35,7 +35,8 @@ pub struct Model {
     pub shell: Vec<Vertex>,
     pub detail: Vec<Vertex>,
     pub top: f32,
-    pub view: Vec2,
+    /// Camera offset per metre of horizontal distance from the refuge.
+    pub view: Vec3,
     pub span: f32,
     pub wings: Vec<Wing>,
 }
@@ -47,7 +48,7 @@ impl Model {
             shell: Vec::new(),
             detail: Vec::new(),
             top: 0.,
-            view: vec2(east, north),
+            view: vec3(east, 0.42, north),
             span,
             wings: Vec::new(),
         }
@@ -101,6 +102,24 @@ pub struct Wing {
     pub z: f32,
     pub eave: f32,
     pub rise: f32,
+}
+
+/// Three facets per corner, in plan. The four long faces stay on the
+/// surveyed outline. Group the points by eave, then by gable.
+fn outline(x: f32, z: f32, r: f32) -> [Vec3; 16] {
+    let a = r * 0.134; // 1 - cos(30°)
+    let corner = [
+        vec3(x, 0., z - r),
+        vec3(x - a, 0., z - r * 0.5),
+        vec3(x - r * 0.5, 0., z - a),
+        vec3(x - r, 0., z),
+    ];
+    std::array::from_fn(|i| match i / 4 {
+        0 => corner[i],
+        1 => corner[7 - i] * vec3(-1., 1., 1.),
+        2 => -corner[i - 8],
+        _ => corner[15 - i] * vec3(1., 1., -1.),
+    })
 }
 
 impl Wing {
@@ -170,70 +189,166 @@ impl Wing {
         }
     }
 
-    fn walls(self, m: &mut Model, finish: Finish) {
+    /// Join two corresponding outlines. Keep a separate end material for
+    /// buildings with stone gables and clad flanks, such as Vénasque.
+    fn band<const N: usize>(
+        self,
+        out: &mut Vec<Vertex>,
+        lo: &[Vec3; N],
+        hi: &[Vec3; N],
+        finishes: [Finish; 2],
+    ) {
+        for i in 0..N {
+            let j = (i + 1) % N;
+            let side = Vec3::Y.cross(lo[j] - lo[i]);
+            let end = side.x.abs() > side.z.abs();
+            self.face(
+                out,
+                &[lo[i], lo[j], hi[j], hi[i]],
+                side,
+                finishes[usize::from(end)],
+            );
+        }
+    }
+
+    /// Round the vertical edges and chamfer the upper lip of a solid.
+    fn block(self, out: &mut Vec<Vertex>, center: Vec3, size: Vec3, finish: Finish) {
+        let half = size * 0.5;
+        let r = (half.x.min(half.z) * 0.4).min(0.48);
+        let lip = (r * 0.42).min(half.y * 0.7);
+        let bottom = outline(half.x, half.z, r).map(|p| center + p - Vec3::Y * half.y);
+        let rim = bottom.map(|p| p + Vec3::Y * (size.y - lip));
+        let top =
+            outline(half.x - lip, half.z - lip, r - lip).map(|p| center + p + Vec3::Y * half.y);
+        self.band(out, &bottom, &rim, [finish; 2]);
+        self.band(out, &rim, &top, [finish; 2]);
+        self.face(out, &top, Vec3::Y, finish);
+        self.face(out, &bottom, -Vec3::Y, finish);
+    }
+
+    fn walls(self, m: &mut Model, finishes: [Finish; 2], height: impl Fn(Vec3) -> f32) {
         m.wings.push(self);
         let bottom = -12.;
         let plinth = 0.30;
-        self.slab(
-            &mut m.shell,
-            Vec3::Y * ((bottom + plinth) * 0.5),
-            vec3(2. * self.x + 0.12, plinth - bottom, 2. * self.z + 0.12),
-            BASE,
-        );
-        self.slab(
-            &mut m.shell,
-            Vec3::Y * ((plinth + self.eave) * 0.5),
-            vec3(2. * self.x, self.eave - plinth, 2. * self.z),
-            finish,
-        );
+        let base = self.outline(0.06);
+        let low = base.map(|p| p + Vec3::Y * bottom);
+        let rim = base.map(|p| p + Vec3::Y * (plinth - 0.06));
+        let wall = self.outline(0.);
+        let sill = wall.map(|p| p + Vec3::Y * plinth);
+        let eave = wall.map(|p| p + Vec3::Y * height(p));
+        self.band(&mut m.shell, &low, &rim, [BASE; 2]);
+        self.band(&mut m.shell, &rim, &sill, [BASE; 2]);
+        self.band(&mut m.shell, &sill, &eave, finishes);
     }
+
+    fn outline(self, offset: f32) -> [Vec3; 16] {
+        let radius = (self.x.min(self.z) * 0.18).min(0.48);
+        outline(self.x + offset, self.z + offset, radius + offset)
+    }
+
+    /// The ridge is clipped to a narrow flat cap between the two slopes.
+    fn ridge_height(self) -> f32 {
+        self.eave + self.rise * (1. - Self::HALF_RIDGE / self.z)
+    }
+
+    const HALF_RIDGE: f32 = 0.16;
 
     /// hip is the setback of the ridge ends. A zero setback gives gables.
     fn house(self, m: &mut Model, wall: Finish, roof: Finish, overhang: f32, hip: f32) {
-        self.walls(m, wall);
-        let x = self.x + overhang;
-        let z = self.z + overhang;
-        let peak = self.eave + self.rise;
-        let edge = self.eave - self.rise * overhang / self.z;
-        let ridge = x - hip;
-        for side in [-1., 1.] {
-            let a = vec3(-x, edge, side * z);
-            let b = vec3(x, edge, side * z);
-            let c = vec3(ridge, peak, 0.);
-            let d = vec3(-ridge, peak, 0.);
-            self.face(&mut m.shell, &[a, b, c, d], Vec3::Y, roof);
-            let lip = Vec3::Y * 0.15;
-            self.face(
-                &mut m.shell,
-                &[a - lip, b - lip, b, a],
-                Vec3::Z * side,
-                TRIM,
-            );
-            if hip > 0. {
+        self.pitched(m, [wall; 2], roof, overhang, hip);
+    }
+
+    fn pitched(self, m: &mut Model, walls: [Finish; 2], roof: Finish, overhang: f32, hip: f32) {
+        let pitch = self.rise / self.z;
+        let height = |p: Vec3| self.eave + (self.z - p.z.abs()) * pitch;
+        let gabled = hip == 0.;
+        let eave = self.eave - overhang * pitch;
+        let lip = 0.16;
+        self.walls(
+            m,
+            walls,
+            |p| {
+                if gabled {
+                    height(p) - lip
+                } else {
+                    eave - lip
+                }
+            },
+        );
+        let flat = Self::HALF_RIDGE;
+        let peak = self.ridge_height();
+        let edge = self.outline(overhang);
+        let inset = self.outline(overhang - 0.09);
+        let out = &mut m.shell;
+        if gabled {
+            let corner = self.outline(0.)[0];
+            for s in [-1., 1.] {
+                let x = s * self.x;
+                let end = corner.z;
+                let y = height(corner) - lip;
                 self.face(
-                    &mut m.shell,
+                    out,
                     &[
-                        vec3(x * side, edge, -z),
-                        vec3(x * side, edge, z),
-                        vec3(ridge * side, peak, 0.),
+                        vec3(x, y, -end),
+                        vec3(x, y, end),
+                        vec3(x, peak - lip, flat),
+                        vec3(x, peak - lip, -flat),
                     ],
+                    Vec3::X * s,
+                    walls[1],
+                );
+            }
+            // Clip the ridge and fold the same outline down to the eaves.
+            let profile = |ring: [Vec3; 16], drop: f32| {
+                let mut p = [Vec3::ZERO; 20];
+                for (eave, slope) in ring.chunks_exact(8).zip(p.chunks_exact_mut(10)) {
+                    let z = flat * eave[0].z.signum();
+                    slope[0] = vec3(eave[0].x, peak - drop, z);
+                    slope[9] = vec3(eave[7].x, peak - drop, z);
+                    for (dst, &src) in slope[1..9].iter_mut().zip(eave) {
+                        *dst = src + Vec3::Y * (height(src) - drop);
+                    }
+                }
+                p
+            };
+            let underside = profile(edge, lip);
+            let rim = profile(edge, 0.09);
+            let top = profile(inset, 0.);
+            let fascia = if overhang >= 0.1 { TRIM } else { roof };
+            self.band(out, &underside, &rim, [fascia; 2]);
+            self.band(out, &rim, &top, [roof; 2]);
+            for (mut p, normal) in [(top, Vec3::Y), (underside, -Vec3::Y)] {
+                self.face(out, &[p[0], p[9], p[10], p[19]], normal, roof);
+                for slope in p.chunks_exact_mut(10) {
+                    // Align slates or standing seams with the ridge.
+                    slope.rotate_right(1);
+                    self.face(out, slope, normal, roof);
+                }
+            }
+        } else {
+            let base = edge.map(|p| p + Vec3::Y * (eave - lip));
+            let top = inset.map(|p| p + Vec3::Y * eave);
+            self.band(out, &base, &top, [roof; 2]);
+            self.face(out, &base, -Vec3::Y, TRIM);
+            let ridge = self.x + overhang - hip;
+            let cap = [
+                vec3(ridge, peak, flat),
+                vec3(-ridge, peak, flat),
+                vec3(-ridge, peak, -flat),
+                vec3(ridge, peak, -flat),
+            ];
+            self.face(out, &cap, Vec3::Y, roof);
+            for i in 0..4 {
+                let next = (i + 1) % 4;
+                for j in i * 4..i * 4 + 3 {
+                    self.face(out, &[top[j], top[j + 1], cap[i]], Vec3::Y, roof);
+                }
+                self.face(
+                    out,
+                    &[top[4 * i + 3], top[4 * next], cap[next], cap[i]],
                     Vec3::Y,
                     roof,
                 );
-            } else {
-                self.face(
-                    &mut m.shell,
-                    &[
-                        vec3(self.x * side, self.eave, -self.z),
-                        vec3(self.x * side, self.eave, self.z),
-                        vec3(self.x * side, peak, 0.),
-                    ],
-                    Vec3::X * side,
-                    wall,
-                );
-                for (p, q) in [(a, d), (b, c)] {
-                    self.face(&mut m.shell, &[p - lip, q - lip, q, p], Vec3::X * p.x, TRIM);
-                }
             }
         }
     }
@@ -315,13 +430,13 @@ impl Wing {
 
     fn chimney(self, m: &mut Model, x: f32) {
         let y = self.eave + self.rise;
-        self.slab(
+        self.block(
             &mut m.detail,
             vec3(x, y, 0.34),
             vec3(0.64, 1.8, 0.68),
             STONE,
         );
-        self.slab(
+        self.block(
             &mut m.detail,
             vec3(x, y + 0.94, 0.34),
             vec3(0.84, 0.16, 0.88),
@@ -370,7 +485,7 @@ mod tests {
             let m = model(&r.id).unwrap_or_else(|| panic!("missing {}", r.name));
             assert!((3.0..14.).contains(&m.top));
             assert!((4.0..65.).contains(&m.span));
-            assert!(m.view.is_normalized());
+            assert!(m.view.xz().is_normalized() && m.view.y > 0.);
             assert!(!m.wings.is_empty() && m.wings.len() <= 6);
             for group in [&m.shell, &m.detail] {
                 assert!(!group.is_empty() && group.len() % 3 == 0);
@@ -390,6 +505,87 @@ mod tests {
             }
         }
         assert!(model("way/unknown").is_none());
+    }
+
+    #[test]
+    fn bevels_leave_the_facades_and_chimney_within_their_bounds() {
+        let w = Wing::new(Vec3::ZERO, 0., [12., 6.], 4., 2.);
+        let mut m = Model::new(12., 0.);
+        w.house(&mut m, STONE, SLATE, 0.3, 0.);
+        w.chimney(&mut m, 0.);
+        for (mesh, center, half) in [
+            (&m.shell, Vec2::ZERO, vec2(w.x, w.z)),
+            (&m.detail, vec2(0., 0.34), vec2(0.32, 0.34)),
+        ] {
+            let mut extent = Vec2::ZERO;
+            let mut corner = false;
+            for v in mesh.iter().filter(|v| v.finish == STONE) {
+                let p = (Vec3::from(v.position).xz() - center).abs();
+                extent = extent.max(p);
+                assert!(p.x < half.x - 0.01 || p.y < half.y - 0.01);
+                let n = Vec3::from(v.normal).abs();
+                corner |= n.x > 0.6 && n.z > 0.6;
+            }
+            assert!(extent.distance(half) < 0.001 && corner);
+        }
+    }
+
+    #[test]
+    fn bevelled_roof_edges_join_both_slopes_and_the_underside() {
+        use std::collections::HashMap;
+        let w = Wing::new(Vec3::ZERO, 24., [12., 6.], 4., 2.);
+        for (overhang, hip) in [(0., 0.), (0.3, 0.), (0.3, 1.8)] {
+            let mut m = Model::new(12., 0.);
+            w.house(&mut m, STONE, SLATE, overhang, hip);
+            let mut edges = HashMap::new();
+            let mut cap = false;
+            for tri in m
+                .shell
+                .chunks_exact(3)
+                .filter(|t| matches!(t[0].finish, SLATE | TRIM))
+            {
+                cap |= tri
+                    .iter()
+                    .all(|v| (v.position[1] - w.ridge_height()).abs() < 0.001);
+                for i in 0..3 {
+                    let mut edge = [tri[i], tri[(i + 1) % 3]].map(|v| v.position.map(f32::to_bits));
+                    edge.sort_unstable();
+                    *edges.entry(edge).or_insert(0) += 1;
+                }
+            }
+            assert!(cap);
+            assert!(edges.values().all(|&n| n == 2));
+        }
+    }
+
+    #[test]
+    fn barrel_roofs_cover_the_full_width_at_the_eaves() {
+        for id in ["way/850069362", "way/701745128"] {
+            let m = model(id).unwrap();
+            let w = m.wings[0];
+            let mut extent = Vec2::ZERO;
+            for v in m.shell.iter().filter(|v| v.normal[1] < -0.99) {
+                let p = w.local(Vec3::from(v.position));
+                if (p.y - w.eave).abs() < 0.001 {
+                    extent = extent.max(p.xz().abs());
+                }
+            }
+            assert!(extent.x >= w.x - 0.001 && extent.y > w.z);
+        }
+    }
+
+    #[test]
+    fn portillon_windows_fit_inside_both_dormers() {
+        let m = model("way/326817179").unwrap();
+        let mut panes = 0;
+        for tri in m.detail.chunks_exact(3).filter(|t| t[0].finish == WINDOW) {
+            let points = [0, 1, 2].map(|i| m.wings[0].local(Vec3::from(tri[i].position)));
+            if (points[0].z.abs() - 4.645).abs() < 0.001 {
+                assert!(points.iter().all(|p| p.x.abs() < 5.52 && p.y < 6.43));
+                panes += 1;
+            }
+        }
+        assert_eq!(panes, 2 * 3 * 2);
     }
 
     #[test]

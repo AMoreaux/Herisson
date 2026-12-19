@@ -69,7 +69,8 @@ export function raceShot() {
 }
 
 // Print both faces of the inflatable gate from the game's own type and badge.
-// The upper row unwraps the crossbars. Below are the uprights and the bends.
+// The upper row unwraps the crossbars. The lower row shares the uprights,
+// bends and aid station fabrics in one texture.
 let printing;
 export function gatePrint() {
   if (!printing) {
@@ -123,6 +124,12 @@ export function gatePrint() {
     ctx.fillText(text, 0, size * 0.35);
     ctx.restore();
   }
+  function snowLine() {
+    shape("#88a8c6", [0,300],[67,344],[156,286],[172,310],[197,302],[256,328],[256,512],[0,512]);
+    shape("#3c6588", [0,336],[40,358],[97,310],[118,329],[134,320],[175,353],[256,304],[256,512],[0,512]);
+    shape(frost, [63,339],[97,310],[118,329],[134,320],[161,342],[133,334],[108,357],[114,339],[97,325]);
+    shape(ink, [0,379],[53,364],[125,391],[188,355],[214,364],[256,331],[256,512],[0,512]);
+  }
   band(0, 0, canvas.width, canvas.height, frost);
   for (const end of [0, 1]) {
     ctx.save();
@@ -172,12 +179,73 @@ export function gatePrint() {
     label("HÉRISSON", 0, 0, 56, frost);
     ctx.restore();
     // A snow line wraps around the ballast at the foot of the arch.
-    shape("#88a8c6", [0,300],[67,344],[156,286],[172,310],[197,302],[256,328],[256,512],[0,512]);
-    shape("#3c6588", [0,336],[40,358],[97,310],[118,329],[134,320],[175,353],[256,304],[256,512],[0,512]);
-    shape(frost, [63,339],[97,310],[118,329],[134,320],[161,342],[133,334],[108,357],[114,339],[97,325]);
-    shape(ink, [0,379],[53,364],[125,391],[188,355],[214,364],[256,331],[256,512],[0,512]);
+    snowLine();
     band(0, 451, 256, 5, "#4a6680");
     ctx.restore();
   }
+
+  // Leave six pixels of plain fabric around each print for the mipmaps.
+  const orange = "#ff581d";
+  function panel(x, y, w, h, color, draw) {
+    ctx.save();
+    ctx.translate(x, y);
+    band(0, 0, w, h, color);
+    ctx.beginPath();
+    ctx.rect(6, 6, w - 12, h - 12);
+    ctx.clip();
+    draw();
+    ctx.restore();
+  }
+  function fadeCenter(x, h, color) {
+    const fade = ctx.createLinearGradient(x, 0, 768 - x, 0);
+    for (const [at, alpha] of [[0,"00"],[0.2,"ff"],[0.8,"ff"],[1,"00"]])
+      fade.addColorStop(at, color + alpha);
+    band(x, 0, 768 - 2 * x, h, fade);
+  }
+  panel(1024, 256, 768, 144, frost, () => {
+    for (const x of [88, 680]) {
+      contours(x, 100, "#e5e3d9");
+      if (printing.badge.naturalWidth)
+        ctx.drawImage(printing.badge, 100, 40, 568, 520, x - 56, 20, 112, 104);
+    }
+    fadeCenter(144, 144, frost);
+    band(0, 8, 768, 5, ink);
+    band(0, 130, 768, 6, orange);
+    label("RAVITO", 384, 72, 132, ink);
+  });
+  panel(1024, 400, 768, 112, ink, () => {
+    for (const side of [1, -1]) {
+      ctx.save();
+      ctx.translate(side === 1 ? 0 : 768, -202);
+      ctx.scale(side, 0.75);
+      snowLine();
+      ctx.restore();
+    }
+    fadeCenter(165, 112, ink);
+    // Compensate for the 3.30 × 0.70 m counter front.
+    ctx.translate(384, 60);
+    ctx.scale(1.45, 1);
+    label("HÉRISSON", 0, 0, 70, frost);
+  });
+  panel(1792, 256, 256, 256, ink, () => {
+    // Draw the 0.75 × 2 m flag in its physical proportions.
+    ctx.scale(1, 0.75 / 2);
+    contours(48, 132, "#1c435f");
+    ctx.fillStyle = frost;
+    ctx.beginPath();
+    ctx.moveTo(128, 104);
+    ctx.bezierCurveTo(111, 152, 49, 201, 49, 253);
+    ctx.arc(128, 253, 79, Math.PI, 0, true);
+    ctx.bezierCurveTo(207, 201, 145, 152, 128, 104);
+    ctx.fill();
+    ctx.fillStyle = blue;
+    ctx.beginPath();
+    ctx.arc(128, 253, 55, Math.PI / 2, Math.PI);
+    ctx.quadraticCurveTo(90, 291, 128, 308);
+    ctx.fill();
+    ctx.translate(0, 152);
+    snowLine();
+    band(0, 451, 256, 16, orange);
+  });
   return new Uint8Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
 }

@@ -1,13 +1,14 @@
 //! Temporary aid stands along an active race. All distances in metres.
 use super::*;
+use crate::race_gate::ArchVertex;
 
 /// Route positions at -8, -4, 0, +4 and +8 m from the official stop.
 pub type Trace = [[f32; 2]; 5];
 
 const ORANGE: Finish = [249, 95, 33, 7];
-const INK: Finish = [22, 43, 62, 7];
-const AQUA: Finish = [18, 163, 165, 7];
-const WHITE: Finish = [252, 248, 226, 7];
+const INK: Finish = [14, 41, 67, 14];
+const BLUE: Finish = [46, 85, 121, 14];
+const WHITE: Finish = [255, 247, 233, 14];
 const POLE: Finish = [191, 200, 201, 7];
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
@@ -115,20 +116,29 @@ impl Layout {
             center: Y * self.deck,
             ..w
         };
-        // Short independent legs keep the deck level even across a slope.
+        // Timber piers below each inflatable post follow the slope independently.
+        // Leave daylight under the deck on the downhill side.
         for ((x, z), foot) in POSTS.into_iter().zip(self.feet) {
-            let bottom = foot - self.deck - 0.18;
-            platform.slab(
+            let bottom = foot - self.deck - 0.24;
+            platform.block(
                 &mut m.shell,
-                vec3(x, (2.43 + bottom) * 0.5, z),
-                vec3(0.085, 2.43 - bottom, 0.085),
-                POLE,
+                vec3(x, (bottom - 0.08) * 0.5, z),
+                vec3(0.31, -bottom - 0.08, 0.31),
+                [119, 87, 60, 3],
             );
         }
-        platform.slab(
+        for x in [2.4, 5.38] {
+            platform.slab(
+                &mut m.shell,
+                vec3(x, -0.21, 0.),
+                vec3(0.21, 0.19, 4.28),
+                TIMBER,
+            );
+        }
+        platform.block(
             &mut m.shell,
-            vec3(3.88, -0.1, 0.),
-            vec3(3.16, 0.2, 4.49),
+            vec3(3.89, -0.075, 0.),
+            vec3(3.55, 0.15, 4.92),
             TIMBER,
         );
         canopy(platform, &mut m);
@@ -137,17 +147,16 @@ impl Layout {
             axis: self.axis,
             x: 1.7,
             z: 2.37,
-            eave: 2.58,
-            rise: 0.88,
+            eave: 2.71,
+            rise: 0.67,
         });
         counter(platform, &mut m, self.fruit);
         if let Some(flag) = self.flag {
-            banner(
-                Wing {
-                    center: flag - self.center,
-                    ..w
-                },
-                &mut m,
+            w.slab(
+                &mut m.shell,
+                w.local(flag - self.center) + Y * 1.52,
+                vec3(0.048, 3.34, 0.048),
+                INK,
             );
         }
         for (i, p) in self.fans.iter().enumerate() {
@@ -167,119 +176,195 @@ impl Layout {
         }
         m
     }
+
+    // The same fabric atlas and lighting as the inflatable race gates.
+    // The fascia and counter have plain backing while the badge loads.
+    pub fn print(&self) -> Vec<ArchVertex> {
+        let w = Wing {
+            axis: self.axis,
+            ..Wing::new(self.center + Y * self.deck, 0., [1., 1.], 0., 0.)
+        };
+        let mut mesh = Vec::new();
+        let mut panel =
+            |origin: Vec3, n: Vec3, corners: [Vec3; 4], [x, y, width, height]: [f32; 4]| {
+                let normal = w.rotate(n).to_array();
+                // The arch shader maps a 1024 x 512 design grid to half of the atlas.
+                let uv = [
+                    [x, y],
+                    [x + width, y],
+                    [x + width, y + height],
+                    [x, y + height],
+                ];
+                for i in [0, 1, 2, 0, 2, 3] {
+                    mesh.push(ArchVertex {
+                        pos: (origin + w.rotate(corners[i])).to_array(),
+                        normal,
+                        uv: [uv[i][0] / 1024., uv[i][1] / 512.],
+                        focus: (self.center + Y * 1.15).to_array(),
+                    });
+                }
+            };
+        for n in [X, -X, Z, -Z] {
+            let top = X * 3.89 + Y * 2.67 + n * if n.x == 0. { 2.384 } else { 1.714 };
+            let r = n.cross(Y) * if n.x == 0. { 1.44 } else { 1.80 };
+            let low = top - Y * 0.57;
+            panel(
+                w.center,
+                n,
+                [top - r, top + r, low + r, low - r],
+                [1026., 258., 764., 140.],
+            );
+        }
+        let edge = |z, y| vec3(2.269, y, z);
+        panel(
+            w.center,
+            -X,
+            [
+                edge(1.64, 0.78),
+                edge(-1.64, 0.78),
+                edge(-1.64, 0.115),
+                edge(1.64, 0.115),
+            ],
+            [1026., 402., 764., 108.],
+        );
+        if let Some(flag) = self.flag {
+            // A feather banner, printed on both sides. The top curves back to the mast.
+            let at = |t: f32| {
+                let arc = (1. - (t * 5.).min(1.)).powi(2);
+                vec3(-0.74 + 0.6 * arc, 3.12 - 2.14 * t, 0.075 * (6. * t).sin())
+            };
+            for i in 0..10 {
+                let t = i as f32 * 0.1;
+                let (p, q) = (at(t), at(t + 0.1));
+                let mast = |v: Vec3| Y * v.y;
+                panel(
+                    flag,
+                    -Z,
+                    [p, mast(p), mast(q), q],
+                    [1794., 258. + 252. * t, 252., 25.2],
+                );
+            }
+        }
+        mesh
+    }
+}
+
+// Horizontal sections of a padded sleeve. The straight parts meet the corner
+// arcs tangentially. The same sweep with a zero-length straight makes a post.
+fn sleeve(
+    w: Wing,
+    out: &mut Vec<Vertex>,
+    base: Vec3,
+    sections: &[(f32, f32, f32, f32, f32, Finish)],
+) {
+    const STEPS: usize = 6;
+    const N: usize = 4 * (STEPS + 1);
+    let mut previous: Option<[Vertex; N]> = None;
+    for (level, &(height, x, z, radius, elevation, color)) in sections.iter().enumerate() {
+        let (up, side) = elevation.to_radians().sin_cos();
+        let ring = std::array::from_fn(|i| {
+            let quadrant = i / (STEPS + 1);
+            let corner = [X + Z, -X + Z, -X - Z, X - Z][quadrant];
+            let step = (quadrant * STEPS + i % (STEPS + 1)) % (4 * STEPS);
+            let angle = step as f32 * std::f32::consts::FRAC_PI_2 / STEPS as f32;
+            let (s, c) = angle.sin_cos();
+            let radial = vec3(c, 0., s);
+            let local =
+                base + corner * vec3(x - radius, 0., z - radius) + radial * radius + Y * height;
+            Vertex {
+                position: (w.center + w.rotate(local)).to_array(),
+                normal: w.rotate(side * radial + up * Y).to_array(),
+                uv: [0.; 2],
+                finish: color,
+            }
+        });
+        if level == 0 || level + 1 == sections.len() {
+            let normal = if level == 0 { -Y } else { Y }.to_array();
+            let center = Vertex {
+                position: (w.center + w.rotate(base) + Y * height).to_array(),
+                normal,
+                ..ring[0]
+            };
+            for i in 0..N {
+                let j = (i + 1) % N;
+                if ring[i].position != ring[j].position {
+                    let a = Vertex { normal, ..ring[i] };
+                    let b = Vertex { normal, ..ring[j] };
+                    out.extend(if level == 0 {
+                        [center, a, b]
+                    } else {
+                        [center, b, a]
+                    });
+                }
+            }
+        }
+        if let Some(old) = &previous {
+            for i in 0..N {
+                let j = (i + 1) % N;
+                if old[i].position == old[j].position {
+                    continue;
+                }
+                let a = Vertex {
+                    finish: color,
+                    ..old[i]
+                };
+                let b = Vertex {
+                    finish: color,
+                    ..old[j]
+                };
+                out.extend([a, ring[i], ring[j], a, ring[j], b]);
+            }
+        }
+        previous = Some(ring);
+    }
 }
 
 fn canopy(w: Wing, m: &mut Model) {
-    // Orange flysheet with a short ridge, dark fascia and white piping.
-    let center = vec3(3.89, 2.58, 0.);
-    for side in [X, -X, Z, -Z] {
-        let along = side.cross(Y);
-        let width = if side.x == 0. { 1.7 } else { 2.37 };
-        let lip = center + side * if side.x == 0. { 2.37 } else { 1.7 };
-        let edge = |u: f32, h: f32| lip + along * u + Y * h;
-        let a = edge(-width, 0.);
-        let b = edge(width, 0.);
-        let top = center + Y * 0.88;
-        if side.z == 0. {
-            w.face(
-                &mut m.shell,
-                &[a, b, top + along * 0.68, top - along * 0.68],
-                Y,
-                ORANGE,
-            );
-        } else {
-            w.face(&mut m.shell, &[a, b, top + side * 0.68], Y, ORANGE);
-        }
-        for (lo, hi, color) in [
-            (-0.49, -0.44, ORANGE),
-            (-0.44, -0.045, INK),
-            (-0.045, 0., WHITE),
-        ] {
-            w.face(
-                &mut m.shell,
-                &[
-                    edge(-width, lo),
-                    edge(width, lo),
-                    edge(width, hi),
-                    edge(-width, hi),
-                ],
-                side,
-                color,
-            );
-        }
-        lettering(w, &mut m.detail, lip + side * 0.009 - Y * 0.39, side);
+    // Height, half spans, corner radius, normal elevation and the colour of
+    // the strip below this ring. A rolled hem turns into the crowned fly.
+    let roof = [
+        (2.015, 1.60, 2.27, 0.18, -85., INK),
+        (2.04, 1.67, 2.34, 0.22, -42., INK),
+        (2.09, 1.70, 2.37, 0.245, 0., INK),
+        (2.13, 1.70, 2.37, 0.245, 0., WHITE),
+        (2.65, 1.70, 2.37, 0.245, 0., WHITE),
+        (2.68, 1.70, 2.37, 0.245, 0., WHITE),
+        (2.715, 1.70, 2.37, 0.245, 0., INK),
+        (2.755, 1.695, 2.365, 0.248, 15., ORANGE),
+        (2.81, 1.67, 2.34, 0.26, 32., BLUE),
+        (2.875, 1.61, 2.28, 0.285, 53., BLUE),
+        (2.94, 1.49, 2.16, 0.32, 65., BLUE),
+        (3.23, 0.79, 1.46, 0.45, 69., INK),
+        (3.34, 0.45, 1.12, 0.39, 77., INK),
+        (3.37, 0.28, 0.95, 0.26, 86., INK),
+        (3.38, 0.10, 0.77, 0.08, 90., INK),
+    ];
+    sleeve(w, &mut m.shell, X * 3.89, &roof);
+    for (x, z) in POSTS {
+        let post = [
+            (-0.08, 0.205, -45., INK),
+            (0.06, 0.206, 0., INK),
+            (0.14, 0.202, 10., BLUE),
+            (0.28, 0.16, 14., BLUE),
+            (0.32, 0.15, 5., WHITE),
+            (0.36, 0.15, 0., INK),
+            (1.69, 0.15, 0., INK),
+            (1.75, 0.15, 0., BLUE),
+            (1.82, 0.153, -5., WHITE),
+            (2., 0.21, -25., BLUE),
+            (2.14, 0.26, -37., INK),
+        ]
+        .map(|(h, r, a, c)| (h, r, r, r, a, c));
+        sleeve(w, &mut m.shell, vec3(x, 0., z), &post);
     }
-    // Back wall and a high-contrast water stripe. Both ends are open.
-    for (lo, hi, color) in [(0., 0.38, INK), (0.38, 0.54, AQUA), (0.54, 2.41, WHITE)] {
+    // A lower windbreak leaves a view of the mountains behind the volunteers.
+    for (lo, hi, color) in [(0., 0.83, INK), (0.83, 0.93, BLUE), (0.93, 0.97, WHITE)] {
         let p = |y, z| vec3(5.34, y, z);
         w.face(
             &mut m.shell,
-            &[p(lo, -2.1), p(lo, 2.1), p(hi, 2.1), p(hi, -2.1)],
+            &[p(lo, -2.14), p(lo, 2.14), p(hi, 2.14), p(hi, -2.14)],
             -X,
             color,
-        );
-    }
-}
-
-/// Stroke lettering remains legible from either direction. No font atlas.
-fn lettering(w: Wing, mesh: &mut Vec<Vertex>, base: Vec3, normal: Vec3) {
-    let along = normal.cross(Y);
-    // Each pair of digits denotes the end points of a stroke on a 3x3 grid.
-    let glyphs: &[&[u8]] = &[
-        &[6, 68, 85, 53, 42],
-        &[7, 72, 35],
-        &[61, 18],
-        &[68, 71, 2],
-        &[68, 71],
-        &[6, 68, 82, 2],
-    ];
-    for (i, glyph) in glyphs.iter().enumerate() {
-        let point = |n: u8| {
-            base + along * ((i as f32 - 2.5) * 0.35 + (f32::from(n % 3) - 1.) * 0.105)
-                + Y * (f32::from(n / 3) * 0.14)
-        };
-        for &line in *glyph {
-            let (a, b) = (point(line / 10), point(line % 10));
-            let u = (b - a).normalize() * 0.023;
-            let v = normal.cross(u);
-            w.face(
-                mesh,
-                &[a - u - v, b + u - v, b + u + v, a - u + v],
-                normal,
-                WHITE,
-            );
-        }
-    }
-}
-
-fn banner(w: Wing, m: &mut Model) {
-    w.slab(&mut m.shell, Y * 1.52, vec3(0.055, 3.36, 0.055), INK);
-    for (lo, hi, color) in [
-        (0.92, 1.08, ORANGE),
-        (1.08, 2.32, AQUA),
-        (2.32, 2.44, WHITE),
-        (2.44, 3.12, ORANGE),
-    ] {
-        let p = |x: f32, y| vec3(-x, y, 0.);
-        w.face(
-            &mut m.shell,
-            &[p(0., lo), p(0.74, lo), p(0.74, hi), p(0., hi)],
-            -Z,
-            color,
-        );
-    }
-    // White drop, readable from both sides of the flag.
-    let c = vec3(-0.37, 1.61, -0.01);
-    for i in 0..8 {
-        let rim = |j| {
-            let (s, c) = (j as f32 * std::f32::consts::PI / 8.).sin_cos();
-            vec3(c, -s, 0.) * 0.225
-        };
-        w.face(
-            &mut m.detail,
-            &[c + rim(i), c + rim(i + 1), c + Y * 0.52],
-            -Z,
-            WHITE,
         );
     }
 }
@@ -299,15 +384,23 @@ fn counter(w: Wing, m: &mut Model, fruit: bool) {
     );
     w.slab(
         &mut m.shell,
-        vec3(2.3, 0.48, 0.),
-        vec3(0.035, 0.66, 3.32),
-        AQUA,
+        vec3(2.3, 0.45, 0.),
+        vec3(0.035, 0.70, 3.32),
+        INK,
     );
-    w.slab(out, vec3(2.29, 0.74, 0.), vec3(0.045, 0.09, 3.32), ORANGE);
+
     // Water coolers with lids and taps, rows of cups and a crate of fruit.
     for (z, color) in [(-1.36, ORANGE), (1.36, [38, 123, 192, 7])] {
-        w.slab(out, vec3(2.73, 1.13, z), vec3(0.45, 0.52, 0.43), color);
-        w.slab(out, vec3(2.73, 1.405, z), vec3(0.47, 0.065, 0.45), WHITE);
+        let jug = [
+            (0.87, 0.19, -32., WHITE),
+            (0.91, 0.21, 0., WHITE),
+            (1.33, 0.21, 0., color),
+            (1.38, 0.23, 0., WHITE),
+            (1.43, 0.225, 39., WHITE),
+            (1.45, 0.17, 89., WHITE),
+        ]
+        .map(|(h, r, a, c)| (h, r, r, r, a, c));
+        sleeve(w, out, vec3(2.73, 0., z), &jug);
         w.slab(out, vec3(2.47, 0.99, z), vec3(0.11, 0.07, 0.08), INK);
     }
     for i in 0..7 {
@@ -349,10 +442,83 @@ fn counter(w: Wing, m: &mut Model, fruit: bool) {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     const NORTH: Trace = [[0., -8.], [0., -4.], [0., 0.], [0., 4.], [0., 8.]];
+
+    #[test]
+    fn cylinders_have_closed_caps_and_no_zero_area_seams() {
+        let w = Wing::new(Vec3::ZERO, 0., [1., 1.], 0., 0.);
+        let mut mesh = Vec::new();
+        sleeve(
+            w,
+            &mut mesh,
+            Vec3::ZERO,
+            &[(0., 0.2, 0.2, 0.2, 0., BLUE), (1., 0.2, 0.2, 0.2, 0., BLUE)],
+        );
+        let mut area = [0.; 2];
+        for tri in mesh.chunks_exact(3) {
+            let [p, q, r] = [0, 1, 2].map(|i| Vec3::from(tri[i].position));
+            let normal = (q - p).cross(r - p);
+            assert!(normal.dot(Vec3::from(tri[0].normal)) > 1e-6);
+            area[p.y as usize] += 0.5 * normal.y.abs();
+        }
+        for cap in area {
+            assert!((cap - std::f32::consts::PI * 0.2_f32.powi(2)).abs() < 0.002);
+        }
+    }
+
+    #[test]
+    fn fabric_uses_the_free_quadrant_of_the_gate_print_and_faces_the_road() {
+        let a = Layout::new(NORTH, true, |_| 1500.).unwrap();
+        let cloth = a.print();
+        let mut faces = [false; 4];
+        for tri in cloth.chunks_exact(3) {
+            let [p, q, r] = [0, 1, 2].map(|i| Vec3::from(tri[i].pos));
+            let n = Vec3::from(tri[0].normal);
+            assert!((q - p).cross(r - p).normalize().dot(n) > 0.9);
+            for v in tri {
+                // vs_arch halves the horizontal texture coordinate.
+                assert!((1.0..2.0).contains(&v.uv[0]));
+                assert!((0.5..1.).contains(&v.uv[1]));
+                assert!(v.pos[0].abs() > 1.65);
+            }
+            if tri[0].uv[0] < 1.75 && tri[0].uv[1] < 400. / 512. {
+                let i = [X, -X, Z, -Z]
+                    .iter()
+                    .position(|dir| dir.dot(n) > 0.9)
+                    .unwrap();
+                faces[i] = true;
+                let text_right = (q - p) * (tri[1].uv[0] - tri[0].uv[0]);
+                assert!(text_right.dot(n.cross(Y)) >= 0.);
+            }
+        }
+        assert!(faces.into_iter().all(|face| face));
+        let roof = a.model();
+        assert!(roof
+            .shell
+            .iter()
+            .any(|v| v.normal[1] > 0.1 && v.normal[1] < 0.8 && v.position[1] > 2.6));
+    }
+
+    #[test]
+    fn mast_meets_the_flag_when_the_approach_is_rotated() {
+        let west = NORTH.map(|[x, z]| [120. - z, 350. + x]);
+        let layout = Layout::new(west, true, |p| 1700. + p.x * 0.1).unwrap();
+        let flag = layout.flag.unwrap();
+        let tip = flag + Y * 3.19;
+        assert!(layout
+            .model()
+            .shell
+            .iter()
+            .any(|v| { (layout.center + Vec3::from(v.position)).distance(tip) < 0.04 }));
+        assert!(layout
+            .print()
+            .iter()
+            .any(|v| { Vec3::from(v.pos).distance(flag + Y * 3.12) < 0.001 }));
+    }
 
     #[test]
     fn approach_controls_the_stand_even_at_a_turnaround() {

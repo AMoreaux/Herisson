@@ -20,11 +20,13 @@ the run's step `sortie/sim/refuges.rs`, the viewer
 
 ## Bâtiments dans la scène 3D
 
-La recherche d’un refuge cadre le bâtiment du côté de sa façade. Le repère et la fiche restent accessibles au-dessus du toit. En course, le ravitaillement garde les coordonnées et les distances décrites plus bas. Les murs s’effacent quand ils cachent le coureur à la caméra de suivi. Ils n’ajoutent ni collision ni intérieur visitable.
+La recherche d’un refuge cadre le bâtiment du côté de sa façade. À l’Hospice de France, la caméra s’élève davantage pour dégager la cour derrière les sapins. Le repère et la fiche restent accessibles au-dessus du toit. En course, le ravitaillement garde les coordonnées et les distances décrites plus bas. Les murs s’effacent quand ils cachent le coureur à la caméra de suivi. Ils n’ajoutent ni collision ni intérieur visitable.
 
 Les 16 bâtiments reprennent les points de [refuges.geojson](../crates/pyren3d-viewer/assets/refuges.geojson). Les emprises simplifiées et orientées viennent des contours [OpenStreetMap](https://www.openstreetmap.org/copyright) (© les contributeurs OpenStreetMap, ODbL). Chaque point de type `way` porte l’identifiant du contour. Pour le Maupas, le point `node/11190742937` reste la référence du jeu et le [bâtiment voisin](https://www.openstreetmap.org/way/267028254) donne les dimensions. Les orthophotos [PNOA](pnoa.md) et [IGN](ign-france.md) ont servi à vérifier l’orientation des toits.
 
 Les hauteurs, ouvertures et couleurs sont estimées à partir de vues extérieures. Les photos servent de références visuelles. Les matériaux sont calculés dans le [shader](../crates/pyren3d-viewer/src/buildings.wgsl) sans télécharger de texture supplémentaire.
+
+En mode Illustré, de larges nuances de teinte remplacent le dessin de chaque pierre ou nervure. Les angles des façades et les bords des toits sont adoucis, les capteurs solaires regroupés en bandes. Les volets, pignons, porches et formes de toit restent propres à chaque refuge. Le mode Photo garde un relief visuel plus fin sur les matériaux à courte distance.
 
 | Référence visuelle | Repères retenus |
 | --- | --- |

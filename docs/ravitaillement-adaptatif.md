@@ -38,13 +38,15 @@ Les [jauges du direct](../crates/pyren3d-viewer/race-vitals.js) lisent les [mesu
 
 ## Postes et public dans la scène 3D
 
-En course solo, en compétition et en replay, une tente orange « RAVITO » signale le poste organisé. Deux bénévoles tendent des gobelets. Les spectateurs se tiennent au bord de la piste et applaudissent ou saluent le coureur. Le réglage de réduction des animations les garde immobiles.
+En course solo, en compétition et en replay, une tente bleu nuit au bandeau ivoire « RAVITO » signale le poste organisé. Deux bénévoles tendent des gobelets. Les spectateurs se tiennent au bord de la piste et applaudissent ou saluent le coureur. Le réglage de réduction des animations les garde immobiles.
 
 Le stand reste en place pendant la pause, même quand le coureur passe sans consigne de ravitaillement. Sa présence ne modifie ni les stocks ni le temps de course. Les points d’eau naturels et les [refuges](refuges.md) gardent leur fonctionnement propre. Il n’y a pas de stand en exploration libre.
 
 Le [rendu](../crates/pyren3d-viewer/src/buildings/aid.rs) suit la distance officielle du poste. La boucle de l’Aneto propose un arrêt à 3,5 km avec des fruits, le Pico de Paderna un arrêt à 6,5 km avec de l’eau. Les circuits matérialisent également les renouvellements tous les 5 km, hors arrivée. En compétition, le public de l’arche remplace celui du stand si le dernier renouvellement se trouve à moins de 26 m de la ligne. Le ravitaillement reste comptabilisé. La [diffusion](../crates/pyren3d-viewer/broadcast.js) utilise le même tracé que les dossards. Quand une course repasse au même endroit, la progression du coureur suivi distingue les passages.
 
-Les installations sont fictives. Leur orientation dépend du sentier avant le poste et du relief de chaque côté. Le public et les pieds de la tente suivent les tuiles affichées. Sur une forte pente, une partie de la plateforme peut être surélevée. Pour vérifier le rendu, approcher le poste en caméra Immersion, passer en Drone et observer le même passage dans le replay.
+Le bandeau avec le hérisson des montagnes, la nappe et le fanion partagent la [texture des arches](../crates/pyren3d-viewer/race-shot.js). Les impressions occupent le quart inférieur droit de cette image. Elles apparaissent dès que le logo et la police sont prêts et s’effacent avec la tente quand celle-ci masque le coureur.
+
+Les installations sont fictives. Leur orientation dépend du sentier avant le poste et du relief de chaque côté. Les spectateurs et les quatre plots en bois suivent les tuiles affichées. La plateforme reste de niveau, même si le côté aval est surélevé. Pour vérifier le rendu, approcher le poste en caméra Immersion, passer en Drone et observer le même passage dans le replay.
 
 ## Données pour Map et Menu
 
