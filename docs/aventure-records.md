@@ -12,6 +12,10 @@ Le [client de suivi](../crates/pyren3d-viewer/adventure-verified.js) transmet le
 
 Pendant la marche, le navigateur envoie les nouvelles commandes toutes les 3,5 secondes environ. Le serveur borne l’avancée à la durée écoulée et refuse les données en retard au-delà du budget de 15 secondes par envoi. Un envoi rejoué après perte de la réponse reste sans effet supplémentaire. Le bouton de suivi dans le bandeau permet de revenir au carnet. La reprise est possible à 35 m au plus de la position vérifiée.
 
+Si le lot devance l’horloge du serveur d’une seconde au maximum, le serveur peut attendre une fois le temps manquant. Si un transfert ou la validation d’un sommet modifie le sac ou le résultat de la cordée pendant le calcul, il peut aussi recalculer une fois le lot de marche. Ces deux reprises peuvent se succéder dans les deux ordres. Chacune relit l’heure, la progression, la cordée et le sac vérifiés. La même commande ne compte qu’une fois.
+
+Une ration déjà donnée ne peut plus être consommée. Si une autre session a progressé, si le conflit se répète ou si un transfert survient pendant un nouveau départ sans matériel, le suivi refuse l’écriture. Actualise le suivi dans le carnet avant de reprendre.
+
 Le suivi garde son propre inventaire, ses gouttes et sa progression depuis un départ sans matériel. Les observations visuelles de faune et leurs primes restent personnelles. Le relief de référence, la météo et la marche anticipée par le navigateur pendant un envoi peuvent créer un écart de position. La marche locale continue si le serveur refuse une action, par exemple un achat sans solde vérifié suffisant. Les secours arrêtent le suivi.
 
 Pendant le suivi vérifié, seul le serveur déclenche les imprévus. Il suspend la marche à la seconde de l’incident et transmet la question en cours au carnet, sans révéler les prochains tirages. Le navigateur conserve les commandes suivantes tant que la session reste ouverte. Ta décision passe avant elles. Une réponse liée à un autre épisode est refusée. Le soin doit être disponible dans les deux inventaires.

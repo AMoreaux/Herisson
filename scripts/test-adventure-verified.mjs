@@ -37,9 +37,9 @@ const verify = verification({
   sleep: async () => {},
 });
 let revision = 0;
-const send = async (op, extra = {}) => {
+const send = async (op, extra = {}, validate = verify) => {
   const body = { op, avatar: owner, owner, nonce: randomUUID(), revision, ...extra };
-  const reply = await verify("local", body);
+  const reply = await validate("local", body);
   assert(!("previous" in reply || "proofs" in reply));
   if (op !== "read") assert.equal(reply.revision, revision + 1);
   revision = reply.revision;
@@ -165,7 +165,43 @@ assert.deepEqual((await send("read")).display.incident, question);
 const answer = decide(question.choices[1].id);
 const nonce = randomUUID();
 const response = { nonce, inputs: [answer, ...Array(6).fill(stationary)] };
-const resolved = await send("walk", response);
+// Commit one side of a transfer between the native replay and its first
+// write. The SQL test below covers both parties together.
+function withTransfer(receiving, firstBudget) {
+  const calls = { reads: 0, writes: 0, waits: [] };
+  const validate = verification({
+    identify: async () => ({ uid: owner }),
+    weather: () => weather,
+    sleep: async (ms) => {
+      calls.waits.push(ms);
+      await wait(ms);
+    },
+    exchange(token, args) {
+      if (!args.p_write) {
+        const row = exchange(token, args);
+        if (++calls.reads === 1 && firstBudget !== undefined) {
+          row.credit = 0;
+          row.at = row.now - firstBudget;
+        }
+        return row;
+      }
+      if (++calls.writes === 1) {
+        sql(`update adventure_private.live set
+          inventory=public.adventure_transfer_pack(inventory,'food','maurten-gel-100',${receiving}),
+          ticket=gen_random_uuid() where owner_id='${owner}'`);
+      }
+      return exchange(token, args);
+    },
+  });
+  return { calls, validate };
+}
+// Six steps take 1846.154 ms. Force a 150 ms wait before receiving a gel.
+const gift = withTransfer(true, 1697);
+const resolved = await send("walk", response, gift.validate);
+assert.deepEqual(gift.calls, { reads: 3, writes: 2, waits: [150] });
+const saved = exchange("local", { p_write: null });
+assert.equal(saved.inventory.stock["maurten-gel-100"].carried, 1);
+assert.equal(saved.inventory.transfer_seq, 1);
 assert.equal(resolved.display.seconds, 606);
 assert.equal(resolved.display.incident, null);
 assert.deepEqual(
@@ -173,4 +209,16 @@ assert.deepEqual(
   resolved,
 );
 await assert.rejects(send("walk", { inputs: [answer] }), /déjà prise/);
-console.log("Imprévu à 600 s, interruption du lot, reprise et réponse unique validés.");
+console.log("Imprévu à 600 s, reprise avec transfert concurrent et réponse unique validés.");
+
+// The same gel cannot be both given away and eaten on the stale snapshot.
+const donation = withTransfer(false);
+const eat = { action: { op: "eat", id: "maurten-gel-100" } };
+await assert.rejects(send("walk", { inputs: [eat] }, donation.validate), /pas emporté/);
+assert.deepEqual(donation.calls, { reads: 2, writes: 1, waits: [] });
+const afterGift = exchange("local", { p_write: null });
+assert.equal(afterGift.inventory.stock["maurten-gel-100"], undefined);
+assert.equal(afterGift.inventory.transfer_seq, 2);
+assert.equal(afterGift.revision, saved.revision);
+assert.equal(afterGift.previous, saved.previous);
+console.log("Dernière ration donnée, consommation concurrente refusée sans écraser le don.");
