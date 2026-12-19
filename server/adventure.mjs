@@ -93,7 +93,9 @@ export function verification({
   weather = massif,
   sleep = wait,
 } = {}) {
-  return async function advance(token, body, retry = true) {
+  // One clock wait and one ticket refresh per request, in either order.
+  // Re-enter through authentication and the journal on every attempt.
+  async function advance(token, body, attempt) {
     const { uid } = await identify(token);
     ensure(uid && uid === body?.owner && uuid(body.avatar), "Compte ou personnage différent.");
     const { op, avatar, revision, nonce, line, inputs } = body;
@@ -114,7 +116,7 @@ export function verification({
       // Rebuild just the open question without advancing or writing a step.
       if (row.display?.incident && !row.display.incident.episode) {
         const restored = await worker({
-          trip: randomUUID(),
+          trip: attempt.trip,
           now: row.now,
           previous: previous(),
           inventory: row.inventory,
@@ -138,7 +140,7 @@ export function verification({
     // Fractional tick and network jitter carry over, at most one second.
     const available = fresh ? 0 : Math.min(15000, Math.max(0, row.now - row.at) + row.credit);
     const result = await worker({
-      trip: randomUUID(),
+      trip: attempt.trip,
       inventory: fresh ? null : row.inventory,
       award: fresh ? null : row.award,
       now: row.now,
@@ -154,9 +156,9 @@ export function verification({
     // put a valid batch a fraction of a second ahead. Wait, then re-read the
     // DB clock and roster. Never grant extra ticks or reuse stale authority.
     const short = result.duration - available;
-    if (retry && short > 0.001 && short <= 1000) {
+    if (!attempt.waited && short > 0.001 && short <= 1000) {
       await sleep(Math.ceil(short));
-      return advance(token, body, false);
+      return advance(token, body, { ...attempt, waited: true });
     }
     ensure(short <= 0.001, "Le temps du serveur ne permet pas de vérifier ces pas.");
     // The full batch passed the time check. Leave the unplayed suffix
@@ -181,10 +183,19 @@ export function verification({
         inventory: result.inventory,
       },
     });
-    if (retry && next?.error === "ticket") return advance(token, body, false);
+    if (next?.error === "ticket") {
+      // A new departure deliberately discards the old pack. Never retry
+      // that reset over a transfer or summit receipt that just arrived.
+      ensure(
+        !fresh && !attempt.refreshed,
+        "L’inventaire ou le résultat de la cordée a changé. Actualise le suivi dans le carnet.",
+      );
+      return advance(token, body, { ...attempt, refreshed: true });
+    }
     ensure(next && !next.error, "Le personnage ou la cordée a changé. Reprends le suivi dans le carnet.");
     return display(next);
-  };
+  }
+  return (token, body) => advance(token, body, { trip: randomUUID() });
 }
 const verify = verification();
 export async function adventure(req, res, processOrder = verify) {

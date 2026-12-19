@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { deflateRawSync } from "node:zlib";
 import { verification, adventure } from "./adventure.mjs";
 
 const owner = randomUUID(),
@@ -142,7 +143,6 @@ test("un lot interrompu réserve seulement le temps des pas non joués", async (
 });
 
 test("une ancienne question est relue sans exposer la graine ni écrire de pas", async () => {
-  const { deflateRawSync } = await import("node:zlib");
   const incident = { episode: "trip-600-Cold", kind: "cold" };
   const send = verification({
     identify: async () => ({ uid: owner }),
@@ -165,4 +165,131 @@ test("une ancienne question est relue sans exposer la graine ni écrire de pas",
     display: { seconds: 600, incident },
     accepted: 0,
   });
+});
+
+// Simulate an inventory transfer between a successful calculation and its
+// conditional commit. The movement revision stays put until a write wins.
+function concurrentBatch({ clocks = [2000], errors = [], onRead } = {}) {
+  const body = { op: "walk", owner, avatar, nonce: randomUUID(), revision: 4, inputs: [{}] };
+  const writes = [],
+    runs = [],
+    waits = [];
+  let reads = 0;
+  const send = verification({
+    identify: async () => ({ uid: owner }),
+    weather: () => null,
+    sleep: async (ms) => waits.push(ms),
+    exchange: async (_, { p_write }) => {
+      if (p_write) {
+        writes.push(p_write);
+        const error = errors.shift();
+        return error ? { error } : { revision: 5, display: p_write.display };
+      }
+      const ticket = writes.length;
+      const row = {
+        revision: 4,
+        now: clocks[reads] ?? clocks.at(-1),
+        at: 1000,
+        credit: 0,
+        team: 2,
+        roster: "pair",
+        ticket,
+        previous: deflateRawSync("checkpoint").toString("base64"),
+        inventory: { gels: 2 - ticket },
+        award: ticket ? { receipt: "summit" } : null,
+      };
+      reads++;
+      onRead?.(row, reads, body);
+      return row;
+    },
+    worker: async (batch) => {
+      runs.push(batch);
+      return {
+        duration: batch.inputs.length * 1000,
+        saved: "next",
+        inventory: batch.inventory,
+        display: { seconds: 1 },
+        proofs: [],
+        positions: [],
+      };
+    },
+  });
+  return { send: () => send("valid", body), writes, runs, waits, body };
+}
+
+test("un décalage et un transfert peuvent se succéder dans les deux ordres", async () => {
+  for (const clocks of [
+    [1850, 2000, 2025],
+    [2000, 1850, 2025],
+  ]) {
+    const f = concurrentBatch({ clocks, errors: ["ticket"] });
+    assert.equal((await f.send()).revision, 5);
+    assert.deepEqual(f.waits, [150]);
+    assert.deepEqual(
+      f.runs.map((r) => r.now),
+      clocks,
+    );
+    assert.equal(new Set(f.runs.map((r) => r.trip)).size, 1);
+    assert.deepEqual(f.runs.at(-1).award, { receipt: "summit" });
+    assert.deepEqual(
+      f.writes.map((w) => w.ticket),
+      [0, 1],
+    );
+    assert.deepEqual(
+      f.writes.map((w) => w.inventory.gels),
+      [2, 1],
+    );
+    for (const write of f.writes) {
+      assert.equal(write.revision, f.body.revision);
+      assert.equal(write.nonce, f.body.nonce);
+    }
+    assert.equal(f.writes.at(-1).credit, 25);
+  }
+});
+
+test("une seule attente et un seul renouvellement, sans forcer une écriture en conflit", async () => {
+  const repeated = concurrentBatch({ clocks: [1850, 2000, 2000], errors: ["ticket", "ticket"] });
+  await assert.rejects(repeated.send(), /inventaire/);
+  assert.deepEqual(repeated.waits, [150]);
+  assert.equal(repeated.writes.length, 2);
+  assert.equal(repeated.runs.length, 3);
+
+  const early = concurrentBatch({ clocks: [2000, 1850, 1950], errors: ["ticket"] });
+  await assert.rejects(early.send(), /temps du serveur/);
+  assert.deepEqual(early.waits, [150]);
+  assert.equal(early.writes.length, 1);
+
+  const conflict = concurrentBatch({ errors: ["conflict"] });
+  await assert.rejects(conflict.send(), /cordée/);
+  assert.equal(conflict.runs.length, 1);
+});
+
+test("une révision concurrente arrête le recalcul, une commande déjà acceptée retrouve son résultat", async () => {
+  for (const duplicate of [false, true]) {
+    const f = concurrentBatch({
+      clocks: [1850, 2000, 2010],
+      errors: ["ticket"],
+      onRead(row, n, body) {
+        if (n === 3)
+          Object.assign(row, {
+            revision: 5,
+            nonce: duplicate ? body.nonce : randomUUID(),
+            display: { seconds: 42 },
+            accepted: 1,
+          });
+      },
+    });
+    if (duplicate) assert.deepEqual(await f.send(), { revision: 5, display: { seconds: 42 }, accepted: 1 });
+    else await assert.rejects(f.send(), /autre session/);
+    assert.equal(f.runs.length, 2);
+    assert.equal(f.writes.length, 1);
+  }
+});
+
+test("un nouveau départ ne peut pas écraser un transfert survenu pendant sa création", async () => {
+  const f = concurrentBatch({ errors: ["ticket"] });
+  delete f.body.inputs;
+  Object.assign(f.body, { op: "begin", line: "start:besurta-sentier" });
+  await assert.rejects(f.send(), /inventaire/);
+  assert.equal(f.writes.length, 1);
 });
