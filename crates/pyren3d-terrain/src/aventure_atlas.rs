@@ -265,6 +265,12 @@ pub struct Track {
     pub ascent_m: f64,
 }
 impl Book {
+    pub fn shelter_at<'a>(&self, atlas: &'a Atlas, p: Point) -> Option<&'a Site> {
+        atlas
+            .get(self.shelter.as_deref()?)
+            .filter(|s| s.hut.is_some() && distance(s.xy, p) <= Params::v1().refuges.hysteresis_m)
+    }
+
     pub fn mark_sector(&mut self, atlas: &Atlas, id: &str, p: Point) {
         self.sectors
             .entry(id.to_string())

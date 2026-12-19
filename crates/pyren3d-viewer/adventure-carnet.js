@@ -318,10 +318,13 @@ function store(s, key) {
 }
 function inventory(s) {
   const { pack: p, here } = s;
+  const cold = s.status?.cold;
   const items = p.items
     .map((i) => {
       const cmd = (key, label) => button(key, label, i.id);
       const ops = [];
+      if (i.qty && i.id === "couverture" && !cold?.blanket)
+        ops.push(cmd("blanket", "Déplier une couverture · 15 min de jeu"));
       if (i.qty && i.kind === "food") ops.push(cmd("eat", "Manger"));
       if (i.qty && i.kind === "bottle" && i.waterMl > 0) ops.push(main("drink", "Boire", i.id));
       if (i.qty && i.kind === "battery") ops.push(cmd("battery", "Remplacer la batterie"));
@@ -391,6 +394,9 @@ function inventory(s) {
     })
     .join("");
   return (
+    (cold?.alert || cold?.blanket
+      ? row("Thermique", cold.label) + note(cold.effect + " " + cold.advice)
+      : "") +
     loadSummary(p) +
     (here?.guarded
       ? actions(main("fill", "Remplir d’eau"), button("shop", "Boutique"))

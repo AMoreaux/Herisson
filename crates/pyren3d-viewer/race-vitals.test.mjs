@@ -220,3 +220,11 @@ test("the last portion may still be digesting when the pack is empty", () => {
   assert.doesNotMatch(nutrition({}, "carbs", 0).advice, /prise prévue/);
   assert.doesNotMatch(nutrition({ digestingG: 0 }, "gut", 0).advice, /plan|prochaine prise/);
 });
+
+test("the local thermal detail explains the current adventure stage and recovery", () => {
+  const cold = { label: "Frissons", alert: true, effect: "Marche ralentie.", advice: "Rejoins un refuge." };
+  const vitals = { current: { ...current, thermal: { cold: 530, heat: 0, cause: "wet" } } };
+  const lines = journal => gaugeDetail("comfort", localReadings({ journal, vitals })).lines.join(" ");
+  assert.match(lines({ cold }), /Frissons · Marche ralentie. Rejoins un refuge/);
+  assert.doesNotMatch(lines(), /Frissons/);
+});

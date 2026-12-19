@@ -36,7 +36,12 @@ impl Default for ThermalReading {
 pub(crate) struct ThermalLoads {
     ambient: f64,
     layers: f64,
-    reading: ThermalReading,
+    pub(crate) reading: ThermalReading,
+    // Derived from the current outing, never trusted from a save.
+    #[serde(skip)]
+    pub(crate) sheltered: bool,
+    #[serde(skip)]
+    pub(crate) extra_cost: f64,
 }
 
 impl Realiste {
@@ -71,7 +76,11 @@ impl Realiste {
         Exposure {
             ambient: ((0.50 + 0.50 * intensity) * sensitivity * ambient).min(1.),
             layers: ((0.55 + 0.45 * intensity) * sensitivity * layers).min(1.),
-            cold: dry.max(wet),
+            cold: if self.thermal_loads.sheltered {
+                0.
+            } else {
+                dry.max(wet)
+            },
             wet: wet > dry,
         }
     }

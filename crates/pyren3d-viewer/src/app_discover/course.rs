@@ -732,6 +732,7 @@ impl App {
                     Cause::Energy => "energy",
                     Cause::Gut => "gut",
                     Cause::Exhaustion => "exhaustion",
+                    Cause::Hypothermia => "hypothermia",
                 });
             }
         }

@@ -79,6 +79,11 @@ impl Journey {
         json!(self.rest)
     }
 
+    pub fn recovery_cause(&self) -> Option<&str> {
+        self.rest.as_ref().filter(|r| r.kind == Kind::Recovery)?;
+        self.history.last().map(|r| r.cause.as_str())
+    }
+
     pub fn resting(&self) -> bool {
         self.rest.is_some()
     }
@@ -139,6 +144,7 @@ impl Journey {
         while self.rest_fraction >= 1. - 1e-9 {
             self.rest_fraction = (self.rest_fraction - 1.).max(0.);
             self.rest_ticks += 1;
+            run.rt.thermal_loads.sheltered = true;
             observe(run);
             run.step(Motion::Manual(ManualInput {
                 pos,
@@ -148,6 +154,7 @@ impl Journey {
                 difficulty: None,
                 boost: false,
             }));
+            Self::prepare_cold(run);
             if run.phase == Phase::Ended {
                 self.rest = None;
                 self.rest_fraction = 0.;
@@ -285,6 +292,7 @@ impl Journey {
         match kind {
             Departure::Transfer => {
                 rt.fatigue = run.rt.fatigue;
+                rt.thermal_loads = run.rt.thermal_loads;
                 rt.sleep = run.rt.sleep;
             }
             Departure::Sleep => {

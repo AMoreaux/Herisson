@@ -24,6 +24,24 @@ Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un lon
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 
+## Quand le personnage a froid
+
+Le froid s’accumule selon l’effort, les vêtements, le vent et l’humidité. Regarde le côté **Froid** de la jauge **Thermique**. Le pourcentage indique la charge accumulée dans le jeu. Il ne mesure pas une température corporelle.
+
+| Froid accumulé | État du personnage | Effet dans le jeu |
+| --- | --- | --- |
+| Moins de 20 % | Confort | Marche habituelle |
+| Dès 20 % | Froid | Dépense d’énergie accrue |
+| Dès 40 % | Frissons | Marche de plus en plus lente |
+| Dès 65 % | Hypothermie légère | Coordination dégradée et risque de chute accru |
+| Dès 85 % | Hypothermie sévère | Arrêt de la sortie et secours automatiques |
+
+Touche l’état du personnage à côté du carnet pour ouvrir **Équipement**. Une couche chaude ou un coupe-vent peut réduire l’exposition. Dans un refuge, la charge de froid diminue progressivement. Dehors, rester immobile peut aggraver le froid. Une pause du jeu fige la jauge.
+
+Dans le sac, ouvre **Couverture de survie** et choisis **Déplier une couverture**. Une unité protège du froid pendant 15 minutes de jeu. Le compte à rebours près du carnet affiche le temps réel de jeu restant. Reprendre la sauvegarde conserve ce délai. Les effets du froid s’atténuent à mesure que la jauge redescend.
+
+Après un secours, le motif reste visible pendant les deux minutes de récupération. Touche le compte à rebours pour ouvrir le bilan de la sortie.
+
 ## Essayer la marche
 
 1. Choisir **Aventure** sur l’accueil ou **Jouer à Aventure en visiteur** sur la page de connexion. En local, le lien visiteur est `/?visiteur=aventure#aventure`. Le personnage du visiteur reste dans ce navigateur. Son apparence ne change aucune performance.

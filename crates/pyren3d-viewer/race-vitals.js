@@ -202,7 +202,7 @@ function nutritionDetail(v, portions) {
   };
 }
 
-export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food }) {
+export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food, cold }) {
   const c = v.current, p = v.previous;
   if (key === "carbs" || key === "gut") return nutritionDetail(v, food);
   const lines = [];
@@ -210,6 +210,9 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food }) {
   if (key === "water") lines.push((v.absorbingMl ?? 0) + " ml à absorber");
   if (key === "water" && v.dilution > 0) lines.push("Risque de dilution");
   if (key === "comfort") {
+    if (cold?.alert || cold?.blanket) {
+      lines.push(cold.label + " · " + cold.effect, cold.advice);
+    }
     const t = thermalReading(c);
     if (t) {
       explanation = "La jauge suit la fatigue accumulée. Chaque côté part du centre et peut rester chargé quand les conditions changent.";
@@ -237,7 +240,7 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food }) {
 
 // Both local modes expose the runner's private readings from the same engine.
 export function localReadings(s) {
-  return { vitals: s.vitals, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather };
+  return { vitals: s.vitals, cold: s.journal?.cold, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather };
 }
 
 export function mountReadings(host, compact) {

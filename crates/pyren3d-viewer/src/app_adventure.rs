@@ -241,6 +241,7 @@ impl App {
             if !journey.valid(&run) {
                 return Err(INVALID);
             }
+            journey.resume_events();
             pack = s.pack;
             pack.attach(&mut run)?;
             book = s.book;
@@ -682,6 +683,7 @@ impl App {
                         boost: std::mem::take(&mut p.boost),
                     },
                     a.orders.is_some(),
+                    a.book.shelter_at(&a.atlas, [x, y]).is_some(),
                 );
                 let before = a.pack.light();
                 a.pack.tick(&mut p.run);
@@ -808,7 +810,15 @@ impl App {
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         a.revision = a.revision.wrapping_add(1);
         a.paused = false;
-        a.notice = format!("Secours · {fee} gouttes · Récupération en cours");
+        let reason = old
+            .0
+            .run
+            .rt
+            .resilience
+            .retired
+            .map(|c| format!("{} · ", c.label()))
+            .unwrap_or_default();
+        a.notice = format!("Secours · {reason}{fee} gouttes · Récupération en cours");
         ui::show_pill(&a.notice, 6., true, now_s());
         self.keys.clear();
         self.trail.reset_runner(x, y, self.trail.free.heading);

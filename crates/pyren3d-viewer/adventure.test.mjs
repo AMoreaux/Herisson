@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { previewMesh } from "./adventure-avatar.js";
-import { lampStatus, nextStep } from "./adventure.js";
+import { lampStatus, nextStep, packStatus } from "./adventure.js";
 import { comparison, renderBook, routePreview, searchPlaces, storeRows, territory } from "./adventure-carnet.js";
 
 const person = { name: "<Théo>", skin: 1, hair: 0, style: 1, shorts: 3 };
@@ -175,4 +175,21 @@ test("the fill action reflects the actual carried filter and the type of point",
   assert.match(renderBook("pack", { ...state, hasFilter: true }), /Filtrer et remplir/);
   assert.match(renderBook("pack", { ...state, filteredSource: false }), /Remplir · Source/);
   assert.match(renderBook("pack", { ...state, here: { guarded: true } }), /Remplir d’eau/);
+});
+
+test("cold shares the equipment shortcut with lighting and a blanket cannot be stacked", () => {
+  const cold = { label: "Frissons", alert: true, effect: "Marche ralentie.", advice: "Rejoins un refuge." };
+  const status = { cold, lampPct: 0 };
+  const blanket = { id: "couverture", name: "Couverture", qty: 1, slot: "bag", massG: 60 };
+  const state = { status, pack: { items: [blanket], handsFree: 2 } };
+  assert.equal(packStatus(status), "Frissons · Frontale vide");
+  assert.match(renderBook("pack", state), /Rejoins un refuge/);
+  assert.match(renderBook("pack", state), /data-av="blanket"/);
+  cold.blanket = 195;
+  assert.match(packStatus(status), /Couverture 01:00/);
+  assert.doesNotMatch(renderBook("pack", state), /data-av="blanket"/);
+  assert.equal(packStatus({ cold: { alert: false } }), "");
+  const rescue = { cold, rest: { kind: "recovery", remaining: 120 }, rescueCause: "hypothermie sévère" };
+  assert.equal(packStatus(rescue), "");
+  assert.equal(nextStep(rescue), "Hypothermie sévère · Récupération 02:00");
 });

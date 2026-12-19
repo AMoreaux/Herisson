@@ -462,6 +462,14 @@ body:not([data-adventure]) #av-quick,
     min-width: 0;
     font-size: 12px;
   }
+  #av-quick [data-av="pack"] {
+    min-width: min-content;
+  }
+  @media (max-width: 370px) {
+    #av-quick button {
+      padding-inline: 5px;
+    }
+  }
   .av-dialog .av-scroll {
     padding: 14px;
   }

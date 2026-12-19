@@ -19,7 +19,7 @@ enum Incident {
     Fall,
     Blister,
     Cramp,
-    Cold,
+    Cold, // Only for decisions already bound to an older verified session.
     Heat,
     Gut,
     Altitude,
@@ -31,7 +31,7 @@ impl Incident {
             Self::Fall => ("Chute légère", "Une descente exposée, l’allure et la fatigue augmentent le risque de chute."),
             Self::Blister => ("Ampoule", "La distance et les frottements s’accumulent, surtout pieds nus ou sous la pluie."),
             Self::Cramp => ("Crampe", "L’effort en pente et le dénivelé sollicitent les jambes."),
-            Self::Cold => ("Hypothermie simulée", "Le personnage a froid depuis plusieurs minutes. Vérifie ses couches et leur humidité."),
+            Self::Cold => ("Froid", "Le personnage a froid depuis plusieurs minutes. Vérifie ses couches et leur humidité."),
             Self::Heat => ("Coup de chaleur simulé", "La chaleur s’accumule. Vérifie les couches et les réserves du personnage."),
             Self::Gut => ("Troubles digestifs", "La digestion ne suit plus l’effort. Surveille les réserves et l’assimilation."),
             Self::Altitude => ("Mal des montagnes simulé", "Le personnage a pris de l’altitude trop vite par rapport à son acclimatation récente."),
@@ -140,7 +140,8 @@ pub(super) struct Events {
     effect: Option<Effect>,
     pub(super) log: Vec<Record>,
     cooldown: u32,
-    cold_s: u32,
+    #[serde(default)]
+    pub(super) blanket_until: u32,
     hot_s: u32,
     recent_up: f64,
     acclimation: f64,
@@ -187,7 +188,11 @@ fn risks(run: &Sortie, env: Environment, meters: f64, slope: f64, tech: f64) -> 
         0.
     };
     Risks {
-        fall: fall * (2. - env.visibility) * tech.clamp(1., 2.) * (meters / 3.).clamp(1., 1.5),
+        fall: fall
+            * cold::fall_factor(run)
+            * (2. - env.visibility)
+            * tech.clamp(1., 2.)
+            * (meters / 3.).clamp(1., 1.5),
         blister: blister * footwear,
         cramp,
     }
@@ -195,7 +200,8 @@ fn risks(run: &Sortie, env: Environment, meters: f64, slope: f64, tech: f64) -> 
 
 impl Events {
     pub(super) fn valid(&self, at: u32) -> bool {
-        self.pending.is_none_or(|q| q.at == at)
+        self.blanket_until.saturating_sub(at) <= cold::BLANKET_S
+            && self.pending.is_none_or(|q| q.at == at)
             && self
                 .effect
                 .as_ref()
@@ -260,20 +266,12 @@ impl Events {
         // wardrobe has no garment balance, so use the sampled weather too.
         let thermal = run.rt.thermal.as_ref().map_or(ThermalState::Confort, |t| {
             if let Some(w) = t.weather.filter(|_| t.layers.is_empty()) {
-                if w.t_c < 0. {
-                    return ThermalState::Froid;
-                }
                 if w.t_c >= 34. {
                     return ThermalState::Chaud;
                 }
             }
             t.state()
         });
-        self.cold_s = if thermal == ThermalState::Froid {
-            self.cold_s.saturating_add(1)
-        } else {
-            0
-        };
         self.hot_s = if thermal == ThermalState::Chaud && now.at >= self.sun_protection_until {
             self.hot_s.saturating_add(1)
         } else {
@@ -291,8 +289,6 @@ impl Events {
             Incident::Gut
         } else if self.hot_s >= 600 {
             Incident::Heat
-        } else if self.cold_s >= 600 {
-            Incident::Cold
         } else if z >= 2600. && self.recent_up >= 260. * (1. + self.acclimation) {
             Incident::Altitude
         } else {
@@ -316,6 +312,15 @@ impl Events {
 }
 
 impl Journey {
+    /// Drop obsolete local prompts without answering on the player's behalf.
+    /// A verified decision must still be acknowledged by its original host.
+    pub fn resume_events(&mut self) {
+        let ev = &mut self.events;
+        if ev.verified.is_none() && ev.pending.is_some_and(|q| q.kind == Incident::Cold) {
+            ev.pending = None;
+        }
+    }
+
     pub fn waiting(&self) -> bool {
         self.events.pending.is_some()
     }
@@ -429,6 +434,9 @@ impl Journey {
             cap: choice.cap,
             kind: q.kind,
         });
+        if choice.item == Some("couverture") {
+            ev.blanket_until = q.at.saturating_add(cold::BLANKET_S);
+        }
         if choice.item == Some("creme") {
             ev.sun_protection_until = until.saturating_add(1200);
         }

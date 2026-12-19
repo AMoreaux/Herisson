@@ -360,6 +360,7 @@ impl Journey {
     /// Party size is the number of confirmed, connected climbers including
     /// the local player. Gear is always checked individually.
     pub fn prepare(&mut self, run: &mut Sortie, lamp: u8, party: usize) {
+        Self::prepare_cold(run);
         let now = run.scene_unix_s();
         let env = &mut self.environment;
         env.lamp = lamp.min(3);

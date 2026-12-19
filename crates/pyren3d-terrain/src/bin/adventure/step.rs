@@ -119,7 +119,7 @@ impl State {
         let slope = runner.slope.value();
         self.journey.strict_segment(run, here, pos)?;
         run.manual_ground = Some(w.at(pos).0);
-        let out = self.journey.step(
+        let out = self.journey.step_with_tracking(
             run,
             ManualInput {
                 pos: [pos[0], pos[1], w.z(pos)?],
@@ -129,6 +129,8 @@ impl State {
                 difficulty,
                 boost,
             },
+            false,
+            self.book.shelter_at(&w.atlas, pos).is_some(),
         );
         if out.frame.is_none() {
             return Err("Pas refusé par le simulateur.".into());
