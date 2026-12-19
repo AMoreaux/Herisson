@@ -51,5 +51,5 @@ if (complete && assets.includes("adventure-sync.js")) {
     }
     return { path, sha: createHash("sha256").update(readFileSync(join(dist, file))).digest("hex") };
   });
-  writeFileSync(join(dist, "adventure-cache.json"), JSON.stringify({ version, files }));
+  writeFileSync(join(dist, "adventure-cache.json"), JSON.stringify({ version, accountRequired: true, files }));
 }

@@ -181,8 +181,8 @@ function associationResult(provider, linked, code) {
 
 function sportButtons() {
   return Object.entries(sportProviders).map(([provider, name]) =>
-    `<button type="button" disabled data-sport="${provider}" aria-label="${name}">
-      <img src="assets/${name === "Strava" ? "strava.svg" : "coros.png"}" alt="">
+    `<button type="button" disabled data-sport="${provider}">
+      Continuer avec <img src="assets/${name === "Strava" ? "strava.svg" : "coros.png"}" alt="${name}">
     </button>`).join("");
 }
 
@@ -226,22 +226,21 @@ export function accessMarkup() {
   return `<main class="entry">
     <div class="hm-brand"><img src="/assets/app/mark.png" alt="">Hérisson</div>
     <div class="entry-main">
-      <div class="hm-kicker">Trail en temps réel</div>
-      <h1>Rejoins la course</h1>
-      <p>Prépare ton sac, retrouve tes amis et prends le départ dans les Pyrénées.</p>
-      <div class="entry-sports" role="group" aria-label="Accès au jeu">
-        ${sportButtons()}
-        <button type="button" data-scan-bib disabled aria-haspopup="dialog" aria-label="Scanner le QR code de mon dossard">
+      <h1>Connexion</h1>
+      <p role="status">Vérification en cours…</p>
+      <div class="entry-sports">
+        <div class="entry-providers">
+          ${sportButtons()}
+        </div>
+        <span class="entry-or">ou</span>
+        <button type="button" data-scan-bib disabled aria-haspopup="dialog">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
             <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/>
             <path d="M6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM13 14h4v3h4v4h-4m-3-4v5m6-8h2"/>
-          </svg>QR code
+          </svg>Scanner mon dossard
         </button>
       </div>
       <div class="entry-choice" hidden></div>
-      <p role="status">Vérification de ta session…</p>
-      <a data-adventure-visitor href="/?visiteur=aventure#aventure">Jouer à Aventure en visiteur</a>
-      <small>En solo sur cet appareil. Si tu effaces les données du navigateur, tu perdras ta partie.</small>
     </div>
   </main>`;
 }
@@ -249,72 +248,51 @@ export function accessMarkup() {
 function showProviders(root, message) {
   const status = root.querySelector("[role=status]");
   status.textContent = message;
-  const logos = root.querySelector(".entry-sports");
+  const options = root.querySelector(".entry-sports");
   const choice = root.querySelector(".entry-choice");
-  const previous = previousPlayer();
-  const known = previous.methods;
-  const buttons = logos.querySelectorAll("[data-sport]");
-  let original = known.length === 1 ? known[0] : null;
-  if (original) {
-    const other = providers.find(p => p !== original);
-    const first = sportProviders[original], second = sportProviders[other];
-    for (const button of buttons) {
-      const primary = button.dataset.sport === original;
-      button.dataset.action = primary ? "Me connecter" : "Associer";
-      button.setAttribute("aria-label", primary ? "Me connecter avec " + first : "Ajouter " + second + " à ma fiche");
-    }
-    choice.hidden = false;
-    choice.innerHTML = `<p>Pour ajouter ${second} à ta fiche, reconnecte-toi d’abord avec ${first}.</p>
-      <button type="button" data-switch>Utiliser un autre compte</button>`;
-    choice.querySelector("[data-switch]").onclick = () => {
-      original = null;
-      for (const button of buttons) {
-        delete button.dataset.action;
-        button.setAttribute("aria-label", sportProviders[button.dataset.sport]);
-      }
-      choice.innerHTML = "<p>Choisis le service de l’autre compte. S’il n’est pas encore associé, un nouveau profil sera créé.</p>";
-      buttons[0].focus();
-    };
-  }
+  const { methods, tag } = previousPlayer();
+  const original = methods.length === 1 ? methods[0] : null;
+
   async function connect(provider, thenLink) {
     const controls = root.querySelectorAll(".entry-main button");
+    options.ariaBusy = "true";
     for (const b of controls) b.disabled = true;
     status.textContent = "Ouverture de " + sportProviders[provider] + "…";
     try {
-      await startSport(provider, { thenLink, expectedTag: thenLink && original ? previous.tag : undefined });
+      await startSport(provider, { thenLink, expectedTag: thenLink ? tag : undefined });
     } catch {
+      options.ariaBusy = "false";
       for (const b of controls) b.disabled = false;
-      status.textContent = sportProviders[provider] + " est indisponible. Réessaie dans un instant.";
+      status.textContent = "Impossible d’ouvrir " + sportProviders[provider] + ". Réessaie.";
     }
   }
-  for (const button of buttons) {
+
+  for (const button of options.querySelectorAll("[data-sport]")) {
+    const provider = button.dataset.sport;
     button.disabled = false;
     button.onclick = () => {
-      const provider = button.dataset.sport;
-      if (original && provider !== original) return connect(original, provider);
-      if (known.length) return connect(provider);
-      // A regular OAuth sign-in could create a second player before we get
-      // the callback. Authenticate the original account first when linking.
-      const other = providers.find(p => p !== provider);
-      const name = sportProviders[provider], first = sportProviders[other];
-      logos.hidden = true;
+      if (!original || original === provider) return connect(provider);
+
+      // Only offer linking when switching away from a known, single login.
+      // Verify that player before authorizing the other service.
+      const first = sportProviders[original], second = sportProviders[provider];
+      options.hidden = true;
       status.textContent = "";
       choice.hidden = false;
-      choice.innerHTML = `<button type="button" class="hm-primary" data-single aria-describedby="entry-new">Continuer avec ${name}</button>
-        <small id="entry-new">Si ${name} n’est lié à aucun compte, le jeu en créera un.</small>
-        <p id="entry-question">Tu joues déjà avec ${first} ? Reconnecte-toi d’abord avec ${first} pour garder ta progression.</p>
-        <button type="button" data-pair aria-describedby="entry-question">Ajouter ${name} à ma fiche</button>
+      choice.innerHTML = `<p id="entry-question">Pour garder ta progression, confirme d’abord ton compte ${first}.</p>
+        <button type="button" class="hm-primary" data-pair aria-describedby="entry-question">Associer ${second} à mon compte</button>
+        <button type="button" data-switch>Utiliser un autre compte</button>
         <button type="button" data-back>Retour</button>`;
-      choice.querySelector("[data-pair]").onclick = () => connect(other, provider);
-      const single = choice.querySelector("[data-single]");
-      single.onclick = () => connect(provider);
+      const pair = choice.querySelector("[data-pair]");
+      pair.onclick = () => connect(original, provider);
+      choice.querySelector("[data-switch]").onclick = () => connect(provider);
       choice.querySelector("[data-back]").onclick = () => {
         choice.hidden = true;
-        logos.hidden = false;
+        options.hidden = false;
         status.textContent = "";
         button.focus();
       };
-      single.focus();
+      pair.focus();
     };
   }
   window.addEventListener("pageshow", (event) => {
@@ -332,7 +310,7 @@ export async function requireAccount() {
   if (globalThis.isSecureContext === false) {
     root.classList.remove("checking-athlete");
     root.querySelector("[role=status]").textContent =
-      "Pour protéger ton compte, ouvre le jeu en HTTPS ou sur localhost.";
+      "Ouvre le jeu en HTTPS pour te connecter.";
     return false;
   }
   const returning = accountReturn(location.search, location.hash);
@@ -354,7 +332,7 @@ export async function requireAccount() {
       // Do not exchange an association code after a logout or account switch.
       const sameAccount = !sport?.link || (sport.uid && (await verifiedUser(currentClient().auth))?.id === sport.uid);
       const result = payload && sameAccount && JSON.parse(await backend.completeLink(JSON.stringify(payload), sport?.provider));
-      if (!result?.ok) message = "Connexion annulée ou expirée. Réessaie.";
+      if (!result?.ok) message = "Connexion interrompue. Réessaie.";
       else if (sport?.link === false || (sport?.fromLogin && result.data?.uid === sport.uid)) {
         signedInUid = result.data?.uid;
       }
@@ -403,12 +381,12 @@ export async function requireAccount() {
     showProviders(root, message);
   } catch {
     const status = root.querySelector("[role=status]");
-    status.textContent = "Connexion indisponible. Vérifie ton réseau puis réessaie.";
+    status.textContent = "Connexion indisponible. Réessaie dans un instant.";
     const retry = document.createElement("button");
     retry.className = "hm-primary";
     retry.textContent = "Réessayer";
     retry.onclick = () => location.reload();
-    root.querySelector(".entry-sports").replaceChildren(retry);
+    root.querySelector(".entry-providers").replaceChildren(retry);
   }
   root.classList.remove("checking-athlete");
   return false;

@@ -23,7 +23,7 @@ async function completeAdventure(cache, expected) {
   const marker = await cache.match(manifest);
   if (!marker) return false;
   const data = await marker.json();
-  if (data.version !== expected) return false;
+  if (data.accountRequired !== true || data.version !== expected) return false;
   const keys = new Set((await cache.keys()).map(key => key.url));
   return data.files.every(({ path }) => keys.has(self.location.origin + path));
 }
@@ -39,7 +39,7 @@ async function prepareAdventure(expected) {
   if (!response.ok) throw Error("manifest");
   const data = await response.json();
   const assets = data.files;
-  if (data.version !== expected || !Array.isArray(assets) ||
+  if (data.accountRequired !== true || data.version !== expected || !Array.isArray(assets) ||
       !assets.every(({ path, sha }) => publicFile(path) && /^[a-f0-9]{64}$/.test(sha)) ||
       !["/index.html", "/startup.js", "/adventure-sync.js", "/terrain-v2.bin?v=", "/tiles/index.json?v="]
         .every(file => assets.some(({ path }) => path.startsWith(file))) ||

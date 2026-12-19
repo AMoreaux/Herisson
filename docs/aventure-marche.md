@@ -6,11 +6,11 @@ Le premier choix consiste à doser son effort pour atteindre La Rencluse sans é
 
 **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
-Si le jeu ne peut pas vérifier la sauvegarde du compte et ne trouve aucune copie locale, choisis **Réessayer** ou **Jouer en visiteur**. La partie visiteur est distincte de celle du compte. Si une copie locale du compte existe, le jeu peut la reprendre sans connexion au service de synchronisation.
+Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
 ## Essayer la marche
 
-1. Choisir **Aventure** sur l’accueil ou **Jouer à Aventure en visiteur** sur la page de connexion. En local, le lien visiteur est `/?visiteur=aventure#aventure`. Le personnage du visiteur reste dans ce navigateur. Son apparence ne change aucune performance.
+1. Se connecter puis choisir **Aventure** sur l’accueil. L’apparence du personnage ne change aucune performance.
 2. Choisir **La Rencluse · départ proche** pour commencer sur le sentier. **Parking de La Besurta** conserve l’approche complète. Le raccourci de départ ne crédite aucun mètre ni aucune goutte.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. Toucher **La Rencluse** puis **Suivre le GPS**. Régler l’intensité dans le bandeau. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.

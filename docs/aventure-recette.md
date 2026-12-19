@@ -11,7 +11,7 @@ Construire le terrain comme indiqué dans le [README](../README.md#generate-the-
 python3 -m http.server 8080 --bind 127.0.0.1 --directory crates/pyren3d-viewer/dist
 ```
 
-1. Dans un profil de navigateur neuf, ouvrir [le jeu en visiteur](http://127.0.0.1:8080/?visiteur=aventure#aventure). Pour reproduire le scénario de repli, bloquer les requêtes vers les autres origines. Choisir le départ proche et garder l’intensité à 65 %.
+1. Dans un profil de navigateur neuf, ouvrir [le jeu](http://127.0.0.1:8080/), se connecter avec un compte de test et choisir **Aventure**. Pour reproduire le scénario de repli, bloquer les requêtes météo. Choisir le départ proche et garder l’intensité à 65 %.
 2. Démarrer le chronomètre réel après la création. Ouvrir la suggestion **La Rencluse** et suivre le GPS. En cas d’imprévu, vérifier que les mètres et l’horloge d’effort restent fixes, puis choisir la première réponse. À l’arrivée, le guidage ciblant le refuge se termine.
 3. Relever les gouttes, acheter la flasque de 500 ml et arrêter le chronomètre à la confirmation. Vérifier le débit de 50 gouttes, l’unique flasque vide en main, la capacité du sac à 0 et la charge de 33 g. Remplir, puis boire. Le contenu doit passer à 350 ml et la charge à 383 g.
 4. Lancer une sieste. Toucher la carte, recharger après quatre secondes et contrôler la reprise du décompte sans guidage au réveil. Comparer le personnage, le solde et l’eau. Refaire le test en fermant l’onglet pendant un imprévu.
@@ -33,7 +33,8 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 ## Contrôler l’accès et la reprise
 
 - Depuis l’accueil, ouvrir **Aventure** puis utiliser le bouton Retour du navigateur pendant la création du personnage. Les boutons de l’accueil doivent fonctionner immédiatement. Rouvrir **Aventure**, démarrer puis quitter pour retrouver **Reprendre**.
-- Sans copie locale, simuler une indisponibilité de la synchronisation sur un compte de test. Vérifier les choix **Réessayer**, **Jouer en visiteur** et **Retour à l’accueil**. Le visiteur ne doit pas écrire dans la partie du compte.
+- Sans compte, tester l’ancien lien `/?visiteur=aventure#aventure` et la reprise depuis le cache. Aucun personnage ne doit s’ouvrir, même si une ancienne sauvegarde visiteur existe.
+- Sans copie locale, simuler une indisponibilité de la synchronisation sur un compte de test. Vérifier que seuls **Réessayer** et **Retour à l’accueil** sont proposés.
 - Le script de préparation du site vérifie les empreintes des fichiers du cache après l’ajout de l’indicateur de compétition dans la page. Tester la reprise hors ligne depuis ce paquet final.
 
 ## Contrôles automatisés
