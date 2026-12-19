@@ -1,5 +1,5 @@
 //! Refuges, gîtes and cabanes inside the app (US-20): the DOM markers placed
-//! on the ground each frame, hidden behind ridges like the summit labels,
+//! above their 3D buildings, hidden behind ridges like the summit labels,
 //! the refuge card, and the flight from the search.
 //!
 //! Child module of `app`, so it reads the camera and the heightmap directly.
@@ -8,22 +8,22 @@
 
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::{
-    ground_height, marker_on_screen, marker_visible, occluded_by_ridge, refuge_card_markup, Refuge,
+    marker_on_screen, marker_visible, occluded_by_ridge, refuge_card_markup, CameraMode, Refuge,
     MARKER_LIFT_M, MARKER_MARGIN_PX,
 };
 
-use super::App;
+use super::{app_trail::drawn_ground, App, Camera, EYE_CLEARANCE_M, FLIGHT_FOV_DEG};
 use crate::project::project_css;
 use crate::refuges::{self, MarkerInfo, RefugeAction};
 
-/// Occlusion and ground heights are refreshed when the eye moves, and at
+/// Occlusion is refreshed when the eye moves, and at
 /// least this often (fine tiles come and go).
 const REFRESH_FRAMES: u32 = 30;
 
 pub(super) struct RefugeState {
     pub refuges: Vec<Refuge>,
-    /// Anchor in the viewer frame (X east, Y up, Z north): ground + lift.
-    world: Vec<Vec3>,
+    /// Anchor in the viewer frame (X east, Y up, Z north): above the roof.
+    pub(super) world: Vec<Vec3>,
     nodes: Vec<web_sys::Element>,
     /// Ridge test per marker; `None` once the eye has moved (re-tested
     /// when the marker is on screen).
@@ -60,8 +60,8 @@ impl RefugeState {
 }
 
 impl App {
-    /// Once per frame, after the trails (same view).
-    pub(super) fn refuges_frame(&mut self, view_proj: Mat4) {
+    /// Both the main scene and the broadcast camera select their own tiles.
+    pub(super) fn refuge_terrain(&mut self) {
         if let Some(result) = refuges::take_loaded() {
             match result {
                 Ok(list) => self.install_refuges(list),
@@ -69,6 +69,11 @@ impl App {
             }
             self.refuge_state.ui_dirty = true;
         }
+        self.refresh_refuge_heights();
+    }
+
+    pub(super) fn refuges_frame(&mut self, view_proj: Mat4) {
+        self.refuge_terrain();
         for action in refuges::take_actions() {
             self.apply_refuge_action(action);
         }
@@ -89,6 +94,7 @@ impl App {
 
     fn install_refuges(&mut self, list: Vec<Refuge>) {
         crate::overlay::set_search_refuges(&list);
+        self.gpu.install_buildings(&list);
         let state = &mut self.refuge_state;
         state.nodes = refuges::create_markers(&list);
         state.world = list
@@ -103,17 +109,70 @@ impl App {
         state.occlusion_eye = Vec3::splat(f32::NAN);
         state.refuges = list;
         state.loaded = true;
-        self.refresh_refuge_heights();
     }
 
-    /// Ground under each refuge on the finest loaded tile, plus the lift.
+    /// Use the actual triangles under the site, including the coarser tile
+    /// while a finer tile or its siblings are still downloading.
     fn refresh_refuge_heights(&mut self) {
-        let layout = &self.layout;
-        let heights = &self.heights;
-        for p in &mut self.refuge_state.world {
-            if let Some(ground) = ground_height(layout, heights, f64::from(p.x), f64::from(p.z)) {
-                p.y = ground + MARKER_LIFT_M;
+        let stride = self.relief.stride();
+        for (i, p) in self.refuge_state.world.iter_mut().enumerate() {
+            if let Some(ground) = drawn_ground(
+                &self.layout,
+                &self.heights,
+                &self.trail.drawn,
+                stride,
+                p.x.into(),
+                p.z.into(),
+            ) {
+                let top = self.gpu.buildings.sites[i]
+                    .as_ref()
+                    .map_or(0., |s| s.model.top);
+                let height = ground + top + MARKER_LIFT_M;
+                if p.y != height {
+                    p.y = height;
+                    self.refuge_state.occluded[i] = None;
+                }
             }
+        }
+    }
+
+    pub(super) fn buildings_frame(&mut self, view_proj: Mat4, runner: Option<Vec3>) {
+        self.gpu.buildings.prepare(
+            &self.gpu.queue,
+            view_proj,
+            self.camera.position,
+            runner,
+            &self.refuge_state.world,
+        );
+    }
+
+    /// Frame the building from its characteristic side, leaving room for
+    /// the refuge card. Use the normal interruptible flight from search.
+    pub(super) fn refuge_view(&self, index: usize) -> Camera {
+        let anchor = self.refuge_state.world[index];
+        let Some(site) = self.gpu.buildings.sites[index].as_ref() else {
+            return super::viewpoint_for(anchor);
+        };
+        let m = &site.model;
+        // On wide screens the 356 px card opens on the right. Aim a
+        // little to that side. Narrow screens put it below the building.
+        let wide = self.canvas.client_width() >= 960;
+        let offset = if wide { 9. } else { 0. };
+        let aspect = self.gpu_aspect().clamp(0.5, 1.3);
+        let distance = (m.span * (if wide { 1.64 } else { 1.52 }) / aspect).max(18.);
+        let focus = anchor - Vec3::Y * (0.56 * m.top + MARKER_LIFT_M);
+        let mut eye = focus + Vec3::new(m.view.x, 0.42, m.view.y) * distance;
+        let clearance = if self.mode == CameraMode::Flight {
+            EYE_CLEARANCE_M
+        } else {
+            6.
+        };
+        eye.y = eye.y.max(self.ground_at(eye.x, eye.z) + clearance);
+        Camera {
+            position: eye,
+            heading_deg: (-m.view.x).atan2(-m.view.y).to_degrees() + offset,
+            pitch_deg: (focus.y - eye.y).atan2(distance).to_degrees(),
+            fov_y_deg: FLIGHT_FOV_DEG,
         }
     }
 
@@ -128,8 +187,8 @@ impl App {
             RefugeAction::Fly(_) if self.trail_realiste_active() => {}
             RefugeAction::Fly(id) => {
                 if let Some(index) = self.refuge_state.index_of(&id) {
-                    let target = self.refuge_state.world[index];
-                    self.fly_to_point(target);
+                    self.leave_ground();
+                    self.fly_to_view(self.refuge_view(index), Some(index));
                 }
             }
             RefugeAction::CloseCard => self.open_refuge(None),
@@ -170,7 +229,6 @@ impl App {
         if refresh {
             self.refuge_state.frames = 0;
             self.refuge_state.occlusion_eye = eye;
-            self.refresh_refuge_heights();
             self.refuge_state.occluded.fill(None);
         }
         let state = &mut self.refuge_state;

@@ -4,6 +4,8 @@
 //! `cargo test --workspace` therefore does not build the GPU stack.
 
 #[cfg(any(target_arch = "wasm32", test))]
+mod buildings;
+#[cfg(any(target_arch = "wasm32", test))]
 mod graphics;
 #[cfg(any(target_arch = "wasm32", test))]
 mod illustration;

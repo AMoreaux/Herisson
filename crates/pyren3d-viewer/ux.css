@@ -243,6 +243,16 @@ body[data-mode="trail"] :is(#fiche, #track-card, #trail-card, #refuge-card) {
   max-height: calc(100dvh - 358px);
 }
 
+/* Keep the selected refuge in view above its scrollable card. */
+@media (max-width: 959px) {
+  body[data-mode="vol"] #refuge-card {
+    width: min(356px, 100vw - 32px);
+    top: auto;
+    bottom: calc(var(--credits-h, 36px) + 56px);
+    max-height: max(96px, 34dvh - var(--credits-h, 36px) - 56px);
+  }
+}
+
 /* Track replay stays clear of the drawer. */
 #trail-dock {
   left: calc((100vw - var(--ux-drawer-w)) / 2);

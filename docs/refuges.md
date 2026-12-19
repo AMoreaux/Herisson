@@ -18,6 +18,33 @@ Code: `crates/pyren3d-terrain/src/ravitaillement/` (pure, native tests),
 the run's step `sortie/sim/refuges.rs`, the viewer
 `crates/pyren3d-viewer/src/app_ravitaillement.rs`.
 
+## Bâtiments dans la scène 3D
+
+La recherche d’un refuge cadre le bâtiment du côté de sa façade. Le repère et la fiche restent accessibles au-dessus du toit. En course, le ravitaillement garde les coordonnées et les distances décrites plus bas. Les murs s’effacent quand ils cachent le coureur à la caméra de suivi. Ils n’ajoutent ni collision ni intérieur visitable.
+
+Les 16 bâtiments reprennent les points de [refuges.geojson](../crates/pyren3d-viewer/assets/refuges.geojson). Les emprises simplifiées et orientées viennent des contours [OpenStreetMap](https://www.openstreetmap.org/copyright) (© les contributeurs OpenStreetMap, ODbL). Chaque point de type `way` porte l’identifiant du contour. Pour le Maupas, le point `node/11190742937` reste la référence du jeu et le [bâtiment voisin](https://www.openstreetmap.org/way/267028254) donne les dimensions. Les orthophotos [PNOA](pnoa.md) et [IGN](ign-france.md) ont servi à vérifier l’orientation des toits.
+
+Les hauteurs, ouvertures et couleurs sont estimées à partir de vues extérieures. Les photos servent de références visuelles. Les matériaux sont calculés dans le [shader](../crates/pyren3d-viewer/src/buildings.wgsl) sans télécharger de texture supplémentaire.
+
+| Référence visuelle | Repères retenus |
+| --- | --- |
+| [Renclusa](https://commons.wikimedia.org/wiki/File:Benasque_-_Refugio_de_la_Renclusa_01.jpg) | Ailes en pierre, pignons à redents, porche, volets verts |
+| [Cap de Llauset](https://aragondocumenta.com/inauguracion-de-cap-de-llauset/) | Deux volumes en V, tôle argentée et vitrages verticaux |
+| [Vénasque](https://www.panoramabois.fr/projets/7679) | Long toit métallique, pignons en schiste et capteurs solaires |
+| [Portillon](https://www.komandokroketa.org/Spijeoles/Spijeoles-Portillon.html) | Lucarnes rampantes et escalier extérieur |
+| [Artiga de Lin](https://commons.wikimedia.org/wiki/File:Refugi_Artiga_de_Lin.jpg) | Bardage bois, grandes baies et terrasse |
+| [Hospice de France](https://commons.wikimedia.org/wiki/File:Hospice_de_France_2011.jpg) | Corps étagés, croupes et volets bleus |
+| [Maupas](https://destination-commingespyrenees.com/hebergement/refuge-du-maupas-HLOMID031V501VQF/) | Toit peu pentu, volets bordeaux et terrasse sur muret |
+| [Besurta](https://www.refuges.info/point/5853/) et [Ardonés](https://www.refuges.info/point/5851/) | Voûtes métalliques et pignons maçonnés |
+| [Coronas](https://www.xiruca.com/blog/travesia-circular-benasque-senarta-coronas-araguells-y-creguena) | Auvent à pente douce et trois piliers de pierre |
+| [Molières](https://www.refuges.info/point/5393/) | Parois blanches à bande rouge, angles coupés et balcon |
+| [Lliterola](https://www.refuges.info/point/5847/), [Santa Ana](https://www.refuges.info/point/5874/) et [Pomero](https://www.refuges.info/point/4965/) | Cabanes en pierre, toitures et menuiseries propres à chaque site |
+| [Angliós](https://www.refuges.info/point/5878/) et [Cap de la Vall](https://www.pyrenees-refuges.com/cabane/xalet-particular-de-salenques-cap-de-la-vall-1475) | Chalet en bois et chalet en A |
+
+Les [modèles](../crates/pyren3d-viewer/src/buildings/sites.rs) sont définis en mètres autour du point du jeu. Les angles des ailes se mesurent de l’est vers le nord. L’altitude suit le maillage effectivement affiché. Le soubassement descend dans le terrain, qui peut masquer une partie de la façade ou laisser apparaître davantage de fondations sur les fortes pentes. Les détails sont visibles à moins de 380 m, les volumes principaux jusqu’à 3,2 km. Un point sans modèle conserve son pictogramme.
+
+Pour vérifier la scène en exploration, ouvrir la recherche avec `/`, choisir un refuge et fermer sa fiche pour observer les façades. La console permet aussi de lancer le survol avec `pyren3dFlyToRefuge("way/220270171")` ou de consulter les identifiants avec `JSON.parse(pyren3dRefugesInfo()).markers`.
+
 ## Rules per US-20 type (D36-1)
 
 | Type | Water | Food | Conditions |

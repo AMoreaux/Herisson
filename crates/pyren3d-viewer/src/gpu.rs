@@ -21,7 +21,11 @@ use crate::shadow::{self, ShadowMap, ShadowQuality};
 use crate::trails_gpu::TrailsGpu;
 use crate::vegetation_gpu::{DrawCall, VegInstance, VegetationGpu};
 
-const SHADER: &str = include_str!("shader.wgsl");
+const SHADER: &str = concat!(
+    include_str!("shader.wgsl"),
+    "\n",
+    include_str!("buildings.wgsl")
+);
 
 /// The terrain shader with the understory constants of US-21 in front.
 fn terrain_source() -> String {
@@ -81,6 +85,7 @@ struct FrameUniforms {
     swimmer: [f32; 4],
     rivers: [f32; 4],
     currents: [f32; 4],
+    refuge_shadows: [[f32; 4]; 12],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -141,6 +146,7 @@ pub struct Gpu {
     pub understory: [f32; 4],
     /// The Trail runner (US-22), and the meshes of other players (US-24).
     pub runner: RunnerGpu,
+    pub buildings: crate::buildings::gpu::Buildings,
     pub fauna: crate::fauna_gpu::FaunaGpu,
     /// Other players far away: impostors (US-24).
     pub others: ImpostorGpu,
@@ -517,6 +523,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     let ortho = OrthoGpu::new(&device, ortho_layout);
     let trails = TrailsGpu::new(&device, &pipeline_layout, view_format, &terrain_wgsl);
     let vegetation = VegetationGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let buildings =
+        crate::buildings::gpu::Buildings::new(&device, &pipeline_layout, view_format, &shader);
     let fauna = crate::fauna_gpu::FaunaGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let runner = RunnerGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let others = ImpostorGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
@@ -548,6 +556,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         vegetation,
         understory: [0.0; 4],
         runner,
+        buildings,
         fauna,
         others,
         precip,
@@ -902,6 +911,16 @@ impl Gpu {
         self.vegetation.set_draws(&self.queue, draws);
     }
 
+    pub fn install_buildings(&mut self, refuges: &[pyren3d_terrain::Refuge]) {
+        self.buildings.sites = refuges
+            .iter()
+            .map(|r| {
+                crate::buildings::model(&r.id)
+                    .map(|m| crate::buildings::gpu::Site::new(&self.device, m))
+            })
+            .collect();
+    }
+
     pub fn set_fauna(&mut self, parts: &[Vec<pyren3d_terrain::fauna::anatomy::Part>; 2]) {
         self.fauna.set(&self.queue, parts);
     }
@@ -1064,6 +1083,7 @@ impl Gpu {
             swimmer: self.swimmer,
             rivers: self.flow.region,
             currents: self.flow.detail,
+            refuge_shadows: self.buildings.shadows,
         };
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));
@@ -1117,6 +1137,7 @@ impl Gpu {
             if illustrated {
                 self.trails.draw(&mut pass);
             }
+            self.buildings.draw(&mut pass);
             self.vegetation.draw(&mut pass);
             self.fauna.draw(&mut pass);
             self.runner.draw(&mut pass);

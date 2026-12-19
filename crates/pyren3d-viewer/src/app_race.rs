@@ -219,6 +219,8 @@ impl App {
         let (vp, inv) = self.camera.matrices(self.gpu_aspect(), ground);
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
+        self.refuge_terrain();
+        self.buildings_frame(vp, Some(target));
         self.gpu.atlas = 0.;
         self.ortho_frame(&selected, vp, dt);
         self.lighting_frame(frame_ms);
