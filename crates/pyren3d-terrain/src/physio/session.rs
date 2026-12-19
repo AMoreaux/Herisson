@@ -738,6 +738,12 @@ impl Realiste {
 
     /// One frame. Paused: the instant only, nothing advances.
     pub fn step(&mut self, input: StepInput) -> Frame {
+        self.step_with_moving_time(input, input.at.moving)
+    }
+
+    /// The activity can filter very slow steps out of its moving time.
+    /// Physiology still uses the actual movement in `input.at`.
+    pub(crate) fn step_with_moving_time(&mut self, input: StepInput, count_moving: bool) -> Frame {
         let (effort, zone, boost_active) = self.effort(input.boost);
         if self.paused || self.resilience.retired.is_some() {
             let at = Conditions {
@@ -878,7 +884,7 @@ impl Realiste {
             input.dt,
             input.moved_m,
             input.pos,
-            travelling,
+            travelling && count_moving,
             readout.zone,
             self.state.glycogen_g,
         );

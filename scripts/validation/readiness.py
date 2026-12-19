@@ -12,10 +12,9 @@ SCENARIOS = dict(tired=dict(initial_fatigue=60), durable=dict(endurance=55), rec
 
 def add(request):
     for key in downhill.KEYS:
-        prefix = downhill.prefix(key)
-        source = f"{prefix}/downhill/none"
+        source = f"{key}/downhill/none"
         for name, changes in SCENARIOS.items():
-            tag = f"{prefix}/form/{name}"
+            tag = f"{key}/form/{name}"
             request["plans"][tag] = dict(request["plans"][source], **changes)
             request["days"][tag] = request["days"][source]
 
@@ -28,11 +27,10 @@ def report(short, reference, results):
              "|---|---:|---:|---:|---:|"]
     failures = []
     for key in downhill.KEYS:
-        prefix = downhill.prefix(key)
-        base = results[f"{prefix}/downhill/none"]
+        base = results[f"{key}/downhill/none"]
         row = [key, str(median(r["times"][-1] for r in base))]
         for name in SCENARIOS:
-            runs = results[f"{prefix}/form/{name}"]
+            runs = results[f"{key}/form/{name}"]
             require(len(runs) == len(base) == 3, "Profils manquants")
             for r in runs:
                 downhill.verify(r)

@@ -194,6 +194,15 @@ Le serveur vérifie chaque session. Un ticket privé à usage unique lie les not
 
 ## Simulation et direct
 
+Le serveur fixe la règle de marche à la création de chaque compétition.
+Avec `activeWalking`, un déplacement sous 0,2 m/s sollicite encore le
+coureur, même s’il est exclu du temps statistique en mouvement. Le marqueur
+reste dans le journal privé de la course. Son absence identifie les anciennes
+compétitions, qui gardent la récupération sous ce seuil pour préserver le
+calcul des événements et des chronos. Prévision, course et reprise utilisent
+la même règle pour tous les dossards. Les pauses et les vrais arrêts
+conservent leurs effets.
+
 Appliquer la migration additive `20261216180000_aneto_realtime.sql` après celle du journal, avant de publier le nouveau serveur. Elle reprend aussi les courses en attente ou encore actives. Elle réutilise la configuration privée du journal et suppose que Supabase Realtime accepte les canaux privés. Les anciennes fonctions de notification restent indépendantes.
 
 Toutes les six secondes, la tâche `aneto-simulation` vérifie les départs et les courses en cours. Sans course à calculer, elle ne déclenche aucun appel HTTP. Chaque appel signé réserve au plus 16 courses pendant 25 secondes. Une réservation interrompue redevient disponible. La tâche lance au maximum 16 appels par cycle, dans l’ordre des échéances. Le serveur reconstruit les secondes manquantes si une tâche tarde. Il ne maintient aucun processus permanent dans Vercel.

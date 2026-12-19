@@ -45,10 +45,16 @@ Closing a historical report leaves the current session unchanged.
 
 **Grandeurs.** Total time = simulated seconds from start to end, game pauses
 excluded, stops (rest, refills, layer changes) included. Moving time =
-simulated seconds at ≥ 0,2 m/s. Distance and D+ / D− with the US-11 rule
-(the session's streaming hysteresis). Mean HR over the moving seconds (drift
-included), max over the run. Time per zone over the total time (« sous Z1 »
-for rest): the zones always sum to the total. Pace = moving time / distance.
+simulated seconds at ≥ 0,2 m/s on land, or any forward motion in water.
+The threshold filters statistics only. Even below it, a runner gaining ground
+uses energy, maintains cardiac effort and accumulates fatigue. The report
+separates « Progression lente » from time spent stationary, including stops
+for supplies or a blocked passage. A swimmer treading water still expends
+energy. Pausing the game freezes all these clocks.
+
+Distance and D+ / D− follow the US-11 streaming hysteresis rule. Mean and
+maximum HR cover the whole run, including stops. Zone durations sum to the
+total. Pace = moving time / distance.
 
 ## The single step (D32-3, D32-15)
 
@@ -155,7 +161,7 @@ options menu still requires confirmation.
 | Domain | « Automatique » (default) | Pause on alert |
 | --- | --- | --- |
 | Effort | Z1 to Z5, adjustable in the dock or at a decision | Souffle emptied twice in 10 min |
-| Manger | the Sac's plan (g/h = carbs / planned duration), articles in the Sac's order, a portion once due in full | no plan: the US-28 45 min reminder; Sac empty; low reserves |
+| Manger | [cumulative plan](ravitaillement-adaptatif.md), one eligible portion when fully due | no plan: the US-28 45 min reminder; Sac empty; low reserves |
 | Boire | every 15 min, whole gorgées of at most the loss since the last drink | flasks empty; beyond −2 % |
 | Remplir | potable point ≤ 15 m of the route: full refill, 20 s per container | source without potability tag (« Remplir ? ») |
 | Vêtements | same thermal state for 5 min: the most insulating packed layer (the waterproof one in the rain), or the outer layer off when hot (30 s) | cold for 5 min with no packed layer |

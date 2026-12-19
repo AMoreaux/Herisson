@@ -316,6 +316,8 @@ struct Ability {
 #[derive(Deserialize, PartialEq, Clone)]
 struct Entry {
     id: String,
+    #[serde(default, rename = "legacySlowWalk")]
+    legacy_slow_walk: bool,
     route: Option<String>,
     limit_s: Option<u32>,
     weather: Option<String>,
@@ -512,6 +514,7 @@ impl Runner {
             ..Setup::default()
         };
         let mut run = Sortie::new(rt, Some(route.clone()), setup);
+        run.legacy_slow_walk = entry.legacy_slow_walk;
         run.lamp_kg = match plan.light {
             Some(light) => f64::from(light.grams) / 1000.,
             None if plan.lamp => 0.09,
