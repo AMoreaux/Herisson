@@ -5,8 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import { raceProfile } from "./sectors.mjs";
 import { products, lightingProducts, raceLimitHours } from "../crates/pyren3d-viewer/race-catalog.js";
 
-const currentEngine = 171;
-const binaries = new Map([[currentEngine, "aneto"], [140, "aneto-140"]]);
+const currentEngine = 180;
+const binaries = new Map([[currentEngine, "aneto"], [171, "aneto-171"], [140, "aneto-140"]]);
 const fingerprint = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
 const catalogue = fingerprint([products, lightingProducts]);
 const profiles = new WeakMap();
@@ -36,8 +36,8 @@ export function binaryFor(engine) {
 }
 
 // #171 can run both the original walking rules and the new active walk.
-// The historical executable only supports the original rules.
-export function simulationFor(route, engine = currentEngine, activeWalking = engine === currentEngine) {
+// Only #140 predates active walking. New races use the progressive thermal model.
+export function simulationFor(route, engine = currentEngine, activeWalking = engine !== 140) {
   const data = raceProfile(route);
   if (!data || !binaries.has(engine) || (engine === 140 && activeWalking)) throw new SimulationUnavailable();
   if (!profiles.has(data)) {

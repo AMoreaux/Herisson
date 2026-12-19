@@ -7,11 +7,19 @@ use std::collections::VecDeque;
 // A minute of private readings, independent of how often the client polls.
 // Levels are thousandths of the corresponding scale, not predictions.
 #[derive(Serialize)]
+struct ThermalLevels {
+    heat: i16,
+    cold: i16,
+    cause: &'static str,
+}
+
+#[derive(Serialize)]
 struct Levels {
     water: i16,
     carbs: i16,
     gut: i16,
     comfort: Option<&'static str>,
+    thermal: Option<ThermalLevels>,
     cardio: i16,
     legs: i16,
     arms: i16,
@@ -37,6 +45,11 @@ impl Levels {
                 .as_ref()
                 .filter(|t| t.active() && t.last.is_some())
                 .map(|t| t.state().key()),
+            thermal: rt.thermal_reading().map(|t| ThermalLevels {
+                heat: level(t.heat),
+                cold: level(t.cold),
+                cause: t.cause,
+            }),
             cardio: level(1. - fatigue.cardio),
             legs: level(1. - fatigue.legs),
             arms: level(1. - fatigue.arms),
@@ -65,6 +78,8 @@ impl Readings {
         json!({
             "current": Levels::read(s),
             "previous": self.0.front().filter(|_| self.0.len() == TREND_SECONDS),
+            "thermalHistory": s.physio.thermal_history,
+            "thermalSectors": s.trace.thermal_sectors,
             "balanceMl": h.map(|h| (h.balance_l() * 1000.).round() as i32),
             "absorbingMl": h.map(|h| (h.gastric_l * 1000.).round() as u32),
             "digestingG": s.rt.fuel.pending_g().round() as u32,

@@ -69,6 +69,7 @@ pub mod sac_ui;
 pub mod session;
 pub mod sleep;
 pub mod storage;
+mod thermal_load;
 pub mod thermique;
 pub mod thermique_ui;
 pub mod ui;

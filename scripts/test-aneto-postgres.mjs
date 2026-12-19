@@ -197,7 +197,7 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     assert.equal(first.length, 1);
     assert.equal(rpc("live_claim").length, 0);
     const { room, frame: before } = rpc("live_load", { id, read: true });
-    assert.equal(room.simulation.engine, 171);
+    assert.equal(room.simulation.engine, 180);
     assert.equal(room.simulation.rules, 2);
     assert.doesNotMatch(JSON.stringify(before), /workerVersion|simulation|errorIndex/);
     now += 2000;

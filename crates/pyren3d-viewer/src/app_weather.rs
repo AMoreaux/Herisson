@@ -635,6 +635,7 @@ impl App {
             "mode": mode,
             "scenario": scenario,
             "scenarioInfo": scenario_info,
+            "sceneMinute": (self.scene_unix_ms() / 60_000.).floor() as i64,
             "source": source.map_or("loading", Source::key),
             "ageS": age,
             "fetchedAtMs": fetched,

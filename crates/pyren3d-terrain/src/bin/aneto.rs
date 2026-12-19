@@ -1345,7 +1345,7 @@ fn main() {
                     cache.answer(route, req)
                 };
                 // Simulation compatibility, independent of the journal's write revision.
-                result["workerVersion"] = json!(171);
+                result["workerVersion"] = json!(180);
                 println!("{}", result);
             }
             Err(_) => println!("null"),

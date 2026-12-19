@@ -62,7 +62,7 @@ use crate::physio::materiel::{
 use crate::physio::model::{Conditions as AtConditions, Modifiers, Surface};
 use crate::physio::params::{Params, Sortie as SParams};
 use crate::physio::session::{Frame, Realiste, StepInput};
-use crate::physio::thermique::{ThermalState, ThermalWeather};
+use crate::physio::thermique::{ThermalState, ThermalWeather, TypeCouche};
 use crate::trails::Difficulty;
 use crate::weather::openmeteo::{CellValues, HourForecast};
 use crate::weather::series::WeatherSeries;
@@ -501,10 +501,20 @@ pub enum SimWeather {
 impl SimWeather {
     /// The cell values at Unix second `t`.
     pub fn values_at(&self, t: f64) -> Option<(CellValues, Source)> {
+        self.values_at_position(t, None)
+    }
+
+    /// The forecast at a route point, interpolated from the same cached
+    /// cells as the run. Without coordinates keep the reference cell.
+    pub fn values_at_position(
+        &self,
+        t: f64,
+        xy: Option<(f64, f64)>,
+    ) -> Option<(CellValues, Source)> {
         match self {
             SimWeather::None => None,
             SimWeather::Series(ws) => Some((
-                ws.sample(&MeteoParams::v1().evolution, t, None).values(),
+                ws.sample(&MeteoParams::v1().evolution, t, xy).values(),
                 source_of(ws.origin),
             )),
             SimWeather::Fixed { values, source } => Some((*values, *source)),
@@ -535,6 +545,12 @@ impl SimWeather {
 
     pub fn at(&self, t: f64, z: f64) -> Option<Conditions> {
         self.values_at(t)
+            .map(|(v, s)| conditions_at(MeteoParams::v1(), &v, s, z))
+    }
+
+    /// Local atmospheric forecast without the run's evolving ground history.
+    pub fn at_position(&self, t: f64, [x, y, z]: [f64; 3]) -> Option<Conditions> {
+        self.values_at_position(t, Some((x, y)))
             .map(|(v, s)| conditions_at(MeteoParams::v1(), &v, s, z))
     }
 
@@ -1485,7 +1501,7 @@ impl Sortie {
         {
             return None;
         }
-        let change = match t.state() {
+        let (index, wear) = match t.state() {
             ThermalState::Froid => {
                 let i = if raining {
                     t.waterproof_packed().or_else(|| t.most_insulating_packed())
@@ -1497,15 +1513,35 @@ impl Sortie {
             ThermalState::Chaud => t.outer_worn().map(|i| (i, false)),
             ThermalState::Confort => None,
         }?;
-        if t.layers[change.0].impermeable
+        if t.layers[index].impermeable
             && self
                 .solo
                 .as_ref()
                 .is_some_and(|solo| raining || solo.controls_shell(self.clock_s, hold))
         {
-            return None;
+            // The rain decision reserves the shell. Adjust another layer
+            // without stripping the runner's base outfit underneath it.
+            let mut eligible = t.layers.iter().enumerate().filter(|(_, l)| !l.impermeable);
+            if wear {
+                return eligible
+                    .filter(|(_, l)| !l.worn)
+                    .max_by(|(_, a), (_, b)| a.clo.total_cmp(&b.clo))
+                    .map(|(i, _)| (i, true));
+            }
+            return eligible
+                .rfind(|(_, l)| {
+                    l.worn
+                        && matches!(
+                            l.type_couche,
+                            TypeCouche::Polaire
+                                | TypeCouche::Veste
+                                | TypeCouche::VesteIsolante
+                                | TypeCouche::Autre
+                        )
+                })
+                .map(|(i, _)| (i, false));
         }
-        Some(change)
+        Some((index, wear))
     }
 
     /// The one 1 s step (module doc). Not Running: nothing happens.
@@ -2344,6 +2380,8 @@ impl Sortie {
         self.watch.cold = cold;
         if cold
             && none_packed
+            // Continue measuring in the cold, but do not interrupt a stop.
+            && !self.rt.standing_still()
             && hold >= sp(p).couches_maintien_s
             && !self.watch.cold_alerted
             && self.auto

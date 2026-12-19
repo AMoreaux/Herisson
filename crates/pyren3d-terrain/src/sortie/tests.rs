@@ -1892,6 +1892,46 @@ fn solo_shell_relief_only_reduces_overheating_under_cool_rain() {
 }
 
 #[test]
+fn solo_layer_automation_can_adjust_a_fleece_without_overriding_the_rain_choice() {
+    for (weather, worn, zone) in [(ScenarioId::Neige, false, 1), (ScenarioId::Pluie, true, 3)] {
+        let kit = sac(
+            vec![],
+            vec![],
+            vec![
+                couche("Maillot", TypeCouche::MaillotCourt, true, false),
+                couche("Polaire", TypeCouche::Polaire, worn, false),
+                couche("Veste", TypeCouche::Veste, worn, true),
+            ],
+        );
+        let mut settings = setup(Gestion::Auto, None);
+        settings.weather = scenario(weather);
+        settings.zone = zone;
+        let mut run = Sortie::new(rt(&kit), Some(line(5000., 0.)), settings);
+        run.enable_solo(
+            serde_json::json!({"mode":"realiste","rain":"continue"})
+                .try_into()
+                .unwrap(),
+            42,
+            [42.6, 0.6],
+        )
+        .unwrap();
+        run.start(true, [0., 0., 1500.]);
+        for _ in 0..600 {
+            run.step(Motion::Route);
+            if run.rt.thermal.as_ref().unwrap().changing() {
+                break;
+            }
+        }
+        let t = run.rt.thermal.as_ref().unwrap();
+        assert!(t.state_s >= p().sortie.couches_maintien_s, "{weather:?}");
+        assert_eq!(t.layers[2].worn, worn, "keep the rain decision");
+        assert_eq!(t.layers[1].worn, !worn, "{weather:?}, {:?}", t.state());
+        assert_eq!(t.change_left_s, p().vetements.changement_s);
+        assert!(t.layers[0].worn);
+    }
+}
+
+#[test]
 fn solo_layer_automation_respects_rain_and_clearing_decisions() {
     let kit = sac(
         vec![],
@@ -1916,7 +1956,9 @@ fn solo_layer_automation_respects_rain_and_clearing_decisions() {
     for _ in 0..800 {
         run.step(Motion::Route);
     }
-    assert!(run.rt.thermal.as_ref().unwrap().layers[1].worn);
+    let layers = &run.rt.thermal.as_ref().unwrap().layers;
+    assert!(layers[1].worn);
+    assert!(layers[0].worn, "keep the base layer under the rain shell");
     run.setup.weather = scenario(ScenarioId::Chaud);
     for _ in 0..120 {
         run.step(Motion::Route);
@@ -2322,6 +2364,116 @@ fn persistent_unreplaced_water_loss_closes_run_after_recovery_and_keeps_reason()
     assert_eq!(a.withdrawal.as_deref(), Some("déficit hydrique persistant"));
     assert_eq!(a.forced_rest_s, 300);
     assert!(a.forced_walk_s > 0);
+}
+
+#[test]
+fn live_thermal_readings_require_weather() {
+    let mut settings = setup(Gestion::Auto, None);
+    settings.weather = SimWeather::None;
+    let mut run = Sortie::new(rt(&Sac::default()), Some(line(500., 0.)), settings);
+    run.start(true, [0., 0., 1500.]);
+    run.step(Motion::Route);
+    let snapshot = super::vitals::Readings::default().snapshot(&run);
+    assert!(snapshot["current"]["thermal"].is_null());
+    assert!(snapshot["thermalHistory"].is_null());
+}
+
+#[test]
+fn live_thermal_readings_and_bilan_preserve_exposure_without_extra_layers() {
+    let mut settings = setup(Gestion::Auto, None);
+    let mut air = ScenarioId::Chaud.scenario().values;
+    air.t_c = 34.;
+    air.elevation_m = 1500.;
+    air.rh_pct = 50.;
+    air.wind_kmh = 3.6;
+    settings.weather = SimWeather::Fixed {
+        values: air,
+        source: Source::Scenario(ScenarioId::Chaud),
+    };
+    let mut run = Sortie::new(rt(&Sac::default()), Some(line(5000., 0.)), settings);
+    run.rt.control.set_intensity(65);
+    run.start(true, [0., 0., 1500.]);
+    run.trace.set_sector_ends(vec![100, 200, 5000]);
+    let mut values = super::vitals::Readings::default();
+    let mut first = None;
+    for i in 0..180 {
+        values.record(&run);
+        run.step(Motion::Route);
+        if i == 119 {
+            first = Some(values.snapshot(&run)["current"].clone());
+        }
+    }
+    let snapshot = values.snapshot(&run);
+    assert_eq!(snapshot["previous"], first.unwrap());
+    let reading = &snapshot["current"]["thermal"];
+    assert_eq!(reading["cause"], "ambient");
+    assert_eq!(reading["cold"], 0);
+    assert!(
+        reading["heat"].as_i64().unwrap()
+            > snapshot["previous"]["thermal"]["heat"].as_i64().unwrap()
+    );
+    let recap = &snapshot["thermalHistory"];
+    assert_eq!(recap["heatS"], 180);
+    assert_eq!(recap["coldS"], 0);
+    run.pause();
+    run.step(Motion::Route);
+    assert_eq!(&values.snapshot(&run)["thermalHistory"], recap);
+    run.resume(false);
+    assert!(
+        (recap["heatPeak"].as_f64().unwrap() * 1000. - reading["heat"].as_f64().unwrap()).abs()
+            <= 0.5
+    );
+    // Both loads survive the switch, but recovery must not count as exposure.
+    for (temp, cause) in [(-15., "insulation"), (10.4, "recovery")] {
+        air.t_c = temp;
+        run.setup.weather = SimWeather::Fixed {
+            values: air,
+            source: Source::Scenario(ScenarioId::BeauFroid),
+        };
+        for _ in 0..60 {
+            values.record(&run);
+            run.step(Motion::Route);
+        }
+        let snapshot = values.snapshot(&run);
+        let current = &snapshot["current"]["thermal"];
+        assert_eq!(current["cause"], cause);
+        assert!(current["cold"].as_i64().unwrap() > 0);
+        assert!(current["heat"].as_i64().unwrap() > 0);
+        assert_eq!(snapshot["thermalHistory"]["heatS"], 180);
+        assert_eq!(snapshot["thermalHistory"]["coldS"], 60);
+    }
+    let saved = build(&run, &BilanContext::default()).unwrap().to_json();
+    let restored = StoredBilan::from_json(&saved).unwrap();
+    let sectors = &values.snapshot(&run)["thermalSectors"];
+    assert_eq!(sectors.as_array().unwrap().len(), 2);
+    assert_eq!(sectors[0]["m"], 100);
+    assert_eq!(sectors[1]["m"], 200);
+    assert_eq!(sectors[1]["cold"], 0);
+    assert!(sectors[0]["heat"].as_u64() < sectors[1]["heat"].as_u64());
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&saved).unwrap()["analysis"]["thermal_sectors"],
+        *sectors
+    );
+    let html = super::ui::bilan_markup(
+        &restored,
+        &[],
+        super::ui::Export::Ready,
+        super::ui::Axis::Time,
+    );
+    assert!(html.contains("Exposition à la chaleur") && html.contains("0:03:00"));
+    assert!(html.contains("Exposition au froid") && html.contains("0:01:00"));
+    assert!(html.contains("Pic de fatigue liée à la chaleur"));
+    assert!(html.contains("Pic de fatigue liée au froid"));
+    let mut legacy: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    legacy["physio"]
+        .as_object_mut()
+        .unwrap()
+        .remove("thermal_history");
+    let old = StoredBilan::from_json(&legacy.to_string()).unwrap();
+    assert!(
+        !super::ui::bilan_markup(&old, &[], super::ui::Export::Ready, super::ui::Axis::Time)
+            .contains("Pic de fatigue liée au froid")
+    );
 }
 
 #[test]

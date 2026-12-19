@@ -5,7 +5,6 @@ use super::{
     aptitudes::Aptitudes,
     model::{adapted_vo2max, braking_dose, muscle_fatigue, Conditions, Effort, Modifiers, Readout},
     session::Realiste,
-    thermique::ThermalState,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -98,7 +97,7 @@ impl Realiste {
             .unwrap_or_default()
     }
 
-    fn skills(&self) -> Aptitudes {
+    pub(super) fn skills(&self) -> Aptitudes {
         self.profile
             .as_ref()
             .map_or_else(Aptitudes::default, |p| p.aptitudes)
@@ -154,7 +153,8 @@ impl Realiste {
         let exposure = self.mods.apparent_c.map_or(0., |t| {
             ((t - self.engine.params.fc_chaleur.seuil_ressenti_c) / 5.).clamp(0., 1.)
         });
-        let penalty = (overload * 0.10 * q.thermal).max(exposure * 0.04 * (q.thermal / 0.4).tanh());
+        let heat_load = self.heat_load();
+        let penalty = (overload * 0.10 * heat_load).max(exposure * 0.04 * (heat_load / 0.4).tanh());
         let heat = penalty * (1. - 0.75 * b(skills.heat));
         // The metabolic ceiling already drops with overload. Taper the
         // overlapping stride charge as lasting mechanical damage takes over.
@@ -453,40 +453,9 @@ impl Realiste {
         let down = (-at.slope / 0.2).clamp(0., 1.);
         let tech = ((at.m_tech - 1.) / 0.7).clamp(0., 1.);
         let axe = self.gear.as_ref().is_some_and(|g| g.equip.piolet);
-        // Clothing comfort alone misses heat exposure in a light outfit.
-        // Prefer the weather engine's apparent temperature to the raw air.
-        let p = self.engine.params;
-        let temp = self
-            .mods
-            .apparent_c
-            .or_else(|| self.thermal.as_ref()?.weather.map(|w| w.t_c));
-        let heat = super::model::thermal_hr_bpm(p, temp, false) / p.fc_chaleur.plafond_bpm.max(1.);
-        let state = self.thermal.as_ref().map(|t| t.state()).unwrap_or_default();
-        let clothing = match state {
-            ThermalState::Confort => 0.,
-            ThermalState::Froid => self
-                .thermal
-                .as_ref()
-                .and_then(|t| t.last)
-                .map_or(0.65, |b| {
-                    // A marginal insulation shortfall and a soaked, exposed
-                    // runner should not accumulate the same cold strain.
-                    let gap = (b.ireq_min_clo - b.effective_clo) / b.ireq_min_clo.max(0.5);
-                    0.20 + 0.75 * gap.clamp(0., 1.)
-                }),
-            ThermalState::Chaud => {
-                (0.55 + 0.45 * f) * self.thermal.as_ref().map_or(0., |t| t.overheat())
-            }
-        };
-        let stress = clothing.max(heat * (0.50 + 0.50 * f));
-        let stress = if state == ThermalState::Froid {
-            stress
-        } else {
-            stress * (1. - 0.30 * b(skills.heat))
-        };
-        // Cold rain raises energy use even before the minimum insulation
-        // threshold is crossed (PMID 39225023). Do not add two cold costs.
-        let stress = stress.max(self.thermal.as_ref().map_or(0., |t| t.wet_strain()));
+        let thermal = self.exposure(f, skills);
+        let stress = thermal.stress();
+        let heat = self.heat_load();
         let water = self.hydration.as_ref().map_or(0., |h| h.gastric_l);
         let food =
             self.fuel.pending_g() / self.engine.params.alimentation.seuil_digestion_g.max(1.);
@@ -544,12 +513,8 @@ impl Realiste {
             super::endurance::Work {
                 intensity: f,
                 legs: legs.min(1.5),
-                heat: q.thermal,
-                cold_strain: if state == ThermalState::Froid {
-                    clothing
-                } else {
-                    0.
-                },
+                heat,
+                cold_strain: thermal.cold,
                 fuel_rate,
                 reserve,
                 endurance: super::endurance::Endurance::resistance(
@@ -599,25 +564,11 @@ impl Realiste {
             180.,
             420.,
         );
-        // Hot treadmill trials show a modest initial slowdown. Heat
-        // continues to accumulate over long runs. Keep cold kinetics.
-        let onset = if heat > 0. && state != ThermalState::Froid {
-            2100.
-        } else {
-            900.
-        };
-        update(&mut q.thermal, stress, onset, 540.);
+        q.thermal = self.thermal_loads.advance(thermal, dt, recover);
         if let Some(t) = self.thermal.as_mut() {
-            // Exponential memory of repeated cold exposure on long outings.
-            // Comfortable intervals reduce it, even at a standstill.
+            // Equivalent seconds of full cold exposure, including cold rain.
             let tau = 12. * 3600.;
-            t.dose_s +=
-                (tau * if state == ThermalState::Froid {
-                    stress
-                } else {
-                    0.
-                } - t.dose_s)
-                    * (-(-dt / tau).exp_m1());
+            t.dose_s += (tau * thermal.cold - t.dose_s) * (-(-dt / tau).exp_m1());
         }
     }
 }
@@ -646,7 +597,9 @@ mod tests {
     #[test]
     fn accumulated_heat_does_not_cause_a_step_at_the_comfort_boundary() {
         let mut r = runner(false);
-        r.fatigue.thermal = 0.8;
+        r.mods.apparent_c = Some(42.);
+        let hot = r.exposure(0.7, Aptitudes::default());
+        r.fatigue.thermal = r.thermal_loads.advance(hot, 3600., 1.);
         let edge = r.engine.params.fc_chaleur.seuil_ressenti_c;
         let mut stride = |temp| {
             r.mods.apparent_c = Some(temp);
