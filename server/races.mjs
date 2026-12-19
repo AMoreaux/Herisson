@@ -409,13 +409,13 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
   }
   async function preview(room, draft, ability, key, phone) {
     const result = await forecast(room, draft, ability, key);
+    // A bib may be revoked during the calculation or expire while the
+    // journal reloads. Check both deadlines after the last asynchronous read.
+    const current = phone && await journal.load(room.id, clock(), false);
     const now = clock();
+    if (phone && (!current || mobileOwner(current.room, digest(phone), false, now) !== key))
+      throw new BibDenied();
     check(now < room.start, "Départ donné, la préparation est figée.");
-    if (phone) {
-      // The bib can be unpaired while the calculation is in progress.
-      const current = await journal.load(room.id, now, false);
-      if (!current || mobileOwner(current.room, digest(phone), false, now) !== key) throw new BibDenied();
-    }
     const { status, seconds, night, unplanned, dayLit } = result;
     const personal = !!ability;
     if (status === "withdrawn") return { status, personal, withdrawal: result.withdrawal };
