@@ -144,6 +144,7 @@ test("separate instances share tickets and reject stale decisions and anonymous 
     consent: true,
     ticket: (await check("two")).ticket,
   });
+  assert.equal((await call(0, "one", { op: "list" })).races[0].registered, true);
   now = 60000;
   const live = { id, start: create.start, timeScale: 1, mode: "realiste", route: "aneto", entrants: 2, phase: "live", replay: false };
   assert.deepEqual((await call(0, "one", { op: "list" })).races, [{ ...live, canResume: true }]);

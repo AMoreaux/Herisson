@@ -97,7 +97,8 @@ test("any member can discover a race, join it and replay the result until expiry
   };
   assert.deepEqual(raceInfo, entry);
   await join(99);
-  assert.deepEqual(await list(), [{ ...entry, entrants: 2 }]);
+  assert.deepEqual(await list(), [{ ...entry, entrants: 2, registered: true }]);
+  assert.deepEqual((await send("list", 88, { uid: "account-99", registered: true })).races, [{ ...entry, entrants: 2 }]);
   at(1);
   const live = { ...entry, phase: "live", entrants: 2 };
   assert.deepEqual(await list(), [{ ...live, canResume: true }]);

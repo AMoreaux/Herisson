@@ -3,7 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { equipment, foods } from "./race-catalog.js";
 import { lampControls, updateLamp } from "./race-light.js";
-import { finish, bagActions, bindPace, gearState } from "./race-live.js";
+import { finish, bagActions, bindPace, gearState, raceSignals } from "./race-live.js";
+
+test("the immediate running constraint leads without losing other actionable conditions", () => {
+  const running = { status: "running", dark: true, lamp: false };
+  assert.deepEqual(raceSignals(running, true), ["Nuit · Marche sans éclairage", "Pluie · Veste dans le sac"]);
+  assert.deepEqual(raceSignals({ ...running, lamp: true }, false), []);
+  assert.deepEqual(raceSignals({ ...running, standing: true, recoveryS: 15 }, false),
+    ["Récupération · 15 s", "Nuit · Marche sans éclairage"]);
+  assert.deepEqual(raceSignals({ ...running, status: "finished" }, true), []);
+});
 
 test("the action grid has one illustrated tile per bag command, including catalogue portions", () => {
   const sprite = readFileSync(new URL("./assets/race-pack.svg", import.meta.url), "utf8");

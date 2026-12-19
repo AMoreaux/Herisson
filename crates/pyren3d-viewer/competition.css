@@ -20,21 +20,9 @@
 .an-filters span { font-variant-numeric: tabular-nums; opacity: .8; }
 .an-list-status:not(:empty) { margin: 20px 0; }
 #home .an-list-status button { color: var(--orange); text-decoration: underline; }
-.hm-competitions .an-card-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-top: 1px solid #d5eaff35;
-  margin-top: 8px;
-  padding-top: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #ffac76;
-}
-.hm-competitions [data-phase="live"] .an-card-action { color: #7de6d1; }
-.hm-competitions [data-phase="cancelled"] .an-card-action { color: var(--mist); }
-.hm-competitions .hm-cards {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+#home .hm-competitions .hm-cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 .hm-competitions .hm-cards p {
   grid-column: 1 / -1;
@@ -55,50 +43,89 @@
 #home .hm-competitions .hm-gallery-title a:hover {
   border-color: var(--orange);
 }
-.hm-competitions .hm-card[data-mode="strategie"] img {
-  object-position: center 5%;
-}
 #home .hm-competitions .hm-gallery-title button:disabled {
   margin: 0;
   color: var(--mist);
   cursor: not-allowed;
 }
-#home .hm-competitions .hm-card {
-  height: auto;
-  min-height: clamp(350px, 30vw, 415px);
-  padding: 18px;
-}
-.hm-competitions .hm-card::before {
-  background: linear-gradient(transparent 27%, #061529e6 52%, #09192d 85%);
-}
-.hm-competitions .hm-card :where(strong, time, .an-stats, .an-registration) {
-  display: flex;
+#home .hm-competitions .hm-card:not([hidden]) {
+  display: grid;
+  grid-template-columns: clamp(92px, 10vw, 154px) minmax(0, 1fr) 16% minmax(190px, 22%);
+  grid-template-areas: "image time profile rules" "image route profile action" "image stats profile action";
   align-items: center;
-  gap: 8px;
+  height: auto;
+  padding: 14px 22px 14px 0;
+  gap: 5px clamp(14px, 2vw, 30px);
   font-size: 14px;
-}
-.hm-competitions .hm-card time {
-  align-self: flex-start;
-  margin-bottom: auto;
-  background: #061529e6;
-  padding: 6px 10px;
-  border-radius: 7px;
   font-variant-numeric: tabular-nums;
 }
-.hm-competitions .hm-card strong { max-width: none; font-size: 20px; padding-top: 46px; }
-.hm-competitions .an-stats svg + svg { margin-left: 8px; }
-.hm-competitions .hm-spark { height: 54px; margin: 3px 0 6px; }
-.hm-competitions .an-registration { color: var(--mist); font-variant-numeric: tabular-nums; }
+.hm-competitions .hm-card::before { content: none; }
+.hm-competitions .hm-card img {
+  grid-area: image;
+  height: calc(100% + 28px);
+  top: -14px;
+  object-position: center 32%;
+}
+.hm-competitions .hm-card :is(time, .an-stats, .an-registration, .an-card-action) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.hm-competitions .hm-card time { grid-area: time; color: #ffbc92; }
+.hm-competitions .an-route-name { grid-area: route; }
+.hm-competitions .an-route-name small { display: block; color: var(--mist); margin-top: 4px; font-size: 13px; }
+.hm-competitions .hm-card strong {
+  max-width: none;
+  font-size: clamp(19px, 1.65vw, 26px);
+  overflow-wrap: anywhere;
+}
+.hm-competitions .an-stats { grid-area: stats; color: var(--mist); }
+.hm-competitions .an-stats svg + svg { margin-left: 6px; }
+.hm-competitions .hm-spark { grid-area: profile; height: 56px; margin: 0; }
+.hm-competitions .an-registration { grid-area: rules; color: var(--mist); }
 .hm-competitions .an-registration svg { margin-left: auto; }
-.hm-competitions .hm-card svg { color: var(--orange); }
-@media (max-width: 600px) {
-  #home .hm-competitions .hm-card {
-    min-height: 288px;
-    padding: 14px;
+.hm-competitions .an-card-action {
+  grid-area: action;
+  justify-content: space-between;
+  align-self: end;
+  font-size: 16px;
+  font-weight: 650;
+  color: #ffac76;
+}
+.hm-competitions [data-phase="live"] .an-card-action { color: #7de6d1; }
+.hm-competitions [data-phase="cancelled"] .an-card-action { color: var(--mist); }
+@media (max-width: 930px) {
+  #home .hm-competitions .hm-card:not([hidden]) {
+    grid-template-columns: 90px minmax(0, 1fr) 180px;
+    grid-template-areas: "image time rules" "image route action" "image stats action";
   }
-  .hm-competitions .hm-card strong { padding-top: 32px; }
-  .hm-competitions .hm-spark { height: 40px; margin-bottom: 0; }
-  .hm-competitions .an-filters { margin-bottom: 14px; }
+  .hm-competitions .hm-spark { display: none; }
+}
+@media (max-width: 650px) {
+  #home .hm-competitions .hm-gallery-title a { padding-inline: 12px; }
+  .hm-competitions .hm-gallery-title a span, .an-filters span { display: none; }
+  .hm-competitions .an-filters {
+    gap: 2px;
+    margin-bottom: 12px;
+    background: #071629e6;
+    border-radius: 12px;
+    padding: 3px;
+  }
+  #home .an-filters button {
+    justify-content: center;
+    flex: auto;
+    font-size: clamp(11px, 3.2vw, 14px);
+    padding: 0 3px;
+    border: 0;
+    border-radius: 9px;
+  }
+  #home .hm-competitions .hm-card:not([hidden]) {
+    grid-template-columns: 24% minmax(0, 1fr);
+    grid-template-areas: "image time" "image route" "image stats" "image rules" "image action";
+    font-size: 13px;
+    padding-right: 14px;
+  }
+  .hm-competitions .an-card-action { margin-top: 4px; font-size: 15px; }
 }
 #home.hm-race::before {
   background:
@@ -127,13 +154,6 @@
   font-size: 15px;
   min-height: 38px;
   margin-bottom: 2vh;
-}
-.an-kicker {
-  color: #ffa36f;
-  font-size: 14px;
-  text-transform: uppercase;
-  font-weight: 800;
-  letter-spacing: 0.09em;
 }
 #home .aneto h1 {
   font-size: clamp(32px, 3.2vw, 48px);
@@ -896,12 +916,12 @@
 .an-steps {
   display: flex;
   gap: 6px;
-  margin: 16px 0;
+  margin: 6px 0 14px;
 }
 #home .an-steps button {
   flex: 1;
   min-height: 44px;
-  text-align: left;
+  justify-content: center;
   border-bottom: 3px solid #d5dadf;
   padding: 6px 0 10px;
   font-size: 15px;
@@ -913,101 +933,96 @@
   border-color: #db5b20;
   color: #993912;
 }
+.an-prep-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#home .an-prep-head .an-link { margin: 0; min-height: 40px; }
+.an-panel [data-lounge] h2 { margin-bottom: 12px; }
+.an-panel [data-lounge] [data-share] { min-height: 44px; margin: 6px 0 0; }
+.an-panel [data-lounge] h3 { margin-top: 8px; }
+.an-panel [data-recap] { color: #963802; }
+.an-panel .an-identity:not([hidden]) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#home .an-identity .an-link { margin: 0 0 0 auto; }
+.an-prep .tl-sheet h3 { margin: 0; padding-block: 12px; }
+.an-prep .tl-log { margin-bottom: 10px; }
+.an-prep .tl-log li { min-height: 36px; }
+.an-before :is([data-ready], [data-forecast] p):empty { display: none; }
+.an-prep [data-forecast] { margin: 10px 0 16px; }
+.an-prep [data-forecast] strong { color: #98370c; }
+.an-prep [data-forecast] p { margin: 4px 0 0; }
+.an-before .an-panel:has(.an-prep:not([hidden])) { padding: clamp(14px, 1.65vw, 24px); }
+#home .an-before .an-panel .hm-primary { margin: 12px 0 0; min-height: 46px; padding: 10px; }
+#home .an-before .an-panel [data-open-pack]:first-of-type { margin-top: 0; }
+.an-before .an-panel h2 { margin-bottom: 8px; }
+.an-before .an-panel .an-identity { margin-top: 0; }
+.an-before .an-panel [data-op=create] p { margin: 8px 0; }
+.an-panel [data-load] { font-weight: 650; }
+.an-prep .tl-columns { display: block; }
+.an-prep .tl-focus { padding: 8px 0 0; }
+.an-prep .tl-sectors { border: 0; }
+.an-prep .tl-cut-tools { justify-content: space-between; }
+.an-prep .tl-cut-tools h3 { display: none; }
+.an-prep .tl-profile { height: clamp(152px, 22svh, 280px); }
+.an-prep .tl-scale { margin-bottom: 4px; }
+.an-prep .tl-head { margin: 0; }
+.an-prep [data-cut-hint] { margin: 4px 0 8px; }
+.an-prep [data-sector-picker] { width: 100%; font-size: 16px; font-weight: 650; }
+.an-before .an-course .hm-relief { height: clamp(246px, 37svh, 520px); margin-top: 14px; }
+#home .an-before h1 { margin: 0 0 8px; }
+#home .an-before .an-back { margin-bottom: 4px; }
+.an-before .an-meta { font-size: 15px; }
+.an-before [data-mode]:empty { display: none; }
+.an-before .an-course [data-sky] { line-height: 1.45; }
+#home .an-map-link, #home .an-review { display: none; }
 @media (max-width: 970px) {
-  .an-points {
-    font-size: 12px;
-  }
-  .an-course [data-sky] {
-    font-size: 14px;
-    line-height: 1.4;
-  }
-  .an-panel .an-grid:has(input[type="number"]) {
-    align-items: end;
-  }
-}
-#home .an-panel .hm-primary:hover {
-  color: #10161f;
-}
-#home .aneto .an-review {
-  display: none;
-}
-@media (max-width: 970px) {
-  #home .aneto .an-review:not([hidden]) {
+  .an-before { gap: 8px; padding-top: 12px; }
+  #home .an-before .an-course > a[href="#competitions"] { display: none; }
+  .an-before:has([data-op=create]) [data-start]:not(:empty) { display: none; }
+  .an-before .an-panel [data-op=create] .an-hint { line-height: 1.32; }
+  .an-before .an-panel .an-steps { margin: 0 0 10px; }
+  #home .an-before .an-steps button { padding: 4px 0; font-size: 14px; }
+  .an-before .an-panel [data-op=create] .an-game { margin-top: 6px; }
+  .an-before .an-panel [data-op=create] .an-conditions { margin-top: 10px; }
+  .an-before .an-panel [data-op=create] h2 { margin-bottom: 0; font-size: 21px; }
+  #home .an-before .an-panel [data-op=create] .hm-primary { margin-top: 6px; }
+  .an-before .an-prep-head { margin-top: -8px; }
+  #home .an-before h1 { font-size: clamp(25px, 6.8vw, 32px); }
+  .an-before .an-panel { padding: 16px; border-radius: 16px; }
+  .an-before .an-meta { font-size: 14px; }
+  .an-before .an-course [data-sky] { font-size: 14px; margin: 2px 0 6px; }
+  .an-before:not(.an-map-open) .an-course :is(.hm-relief, .an-points, [data-departure], [data-sky] span:last-child),
+  .an-map-open .an-panel { display: none; }
+  #home .an-before:not(.an-map-open) .an-map-link,
+  #home .an-map-open .an-review:not([hidden]) {
     display: inline-flex;
-    min-height: 44px;
-    color: #963802;
-    font-weight: 700;
+    color: #ffb78d;
     font-size: 14px;
+    font-weight: 700;
+    min-height: 44px;
   }
-  .an-course .hm-relief {
-    scroll-margin-top: 16px;
+  #home .an-before .an-back { min-height: 40px; margin: 0 12px 0 0; font-size: 14px; }
+  #home .an-before:has(.an-prep:not([hidden])):not(.an-map-open) {
+    & .an-course > :is(.an-meta, [data-sky], .an-back) { display: none; }
+    & .an-course { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+    & .an-map-link { flex: none; }
+    & h1 { font-size: 20px; margin: 0; }
   }
+  .an-prep .tl-profile { height: clamp(158px, 21svh, 230px); }
+  .an-prep .tl-plot { margin-inline: -8px; }
+  .an-prep .tl-focus small { margin-bottom: 5px; }
+  .an-prep-head { font-size: 13px; }
+  .an-before .an-prep .tl-cut-tools { gap: 4px; }
+  .an-before .an-prep .tl-sector-tools button { font-size: 12px; }
+  .an-before .an-steps button { min-width: 0; }
+  .an-prep-head .an-link { font-size: 13px; }
+  .an-panel .an-grid:has(input[type="number"]) { align-items: end; }
+  .an-points { font-size: 12px; }
 }
-
-/* Keep registration and the pack in their original split layout. */
-.aneto:has([data-strategy]:not([hidden])):not(:has(.an-edit:not([open]))) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  max-width: none;
-  padding-inline: clamp(8px, 2vw, 40px);
-  gap: 24px;
-  & .an-panel {
-    padding: clamp(12px, 2vw, 28px);
-  }
-  & .an-course {
-    position: static;
-  }
-  @media (min-width: 971px) {
-    & .tl-sheet {
-      max-height: clamp(380px, 54vh, 680px);
-      overflow: auto;
-      scrollbar-width: thin;
-      padding-right: 8px;
-    }
-    & .tl-sheet h3 {
-      position: sticky;
-      top: 0;
-      z-index: 1;
-      background: #faf9f5;
-    }
-    & .an-course {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      column-gap: 4vw;
-      align-items: center;
-    }
-    & .an-course .hm-relief {
-      grid-column: 2;
-      grid-row: 1 / span 9;
-      height: clamp(350px, 46vh, 510px);
-      margin: 0;
-    }
-    & .an-course > :not(.hm-relief) {
-      grid-column: 1;
-    }
-    & .an-course h1 {
-      font-size: clamp(30px, 3vw, 54px);
-    }
-    & .tl-confirm {
-      margin: 8px auto 0;
-      width: min(100%, 560px);
-    }
-    & .tl-confirm ~ p {
-      text-align: center;
-    }
-  }
-  @media (max-width: 970px) {
-    & .tl-plot {
-      margin-inline: -8px;
-    }
-  }
-}
-#home .an-course .an-review:not([hidden]) {
-  display: inline-flex;
-  color: #ffb78d;
-  min-height: 44px;
-  font-weight: 700;
-}
+#home .an-panel .hm-primary:hover { color: #10161f; }
 /* The profile, distance cursor and instructions use the same metre axis. */
 [data-timeline] {
   scroll-margin-top: 12px;
@@ -1178,47 +1193,6 @@
 .tl-sectors {
   border-block: 1px solid #c6d1d8;
 }
-.tl-block + .tl-block {
-  border-top: 1px solid #d6dde0;
-}
-:is(#home, #course) .tl-block [data-sector] {
-  display: grid;
-  grid-template-columns: auto 1fr auto 12px;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 8px 12px;
-  width: 100%;
-  color: #18334c;
-  text-align: left;
-  font-size: 14px;
-}
-.tl-block [data-bounds] {
-  font-size: 13px;
-  color: #435c72;
-  font-weight: 500;
-}
-.tl-block strong {
-  color: #9e3509;
-}
-.tl-block [data-sector]::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-}
-.tl-block [aria-expanded="true"]::after {
-  transform: translateY(2px) rotate(225deg);
-}
-.tl-block:has([aria-expanded="true"]) {
-  background: #fff;
-  box-shadow: inset 3px 0 #e06423;
-}
-:is(#home, #course) .tl-block [data-sector]:hover {
-  background: #112e4608;
-}
 .tl-focus {
   padding: 0 12px 6px;
 }
@@ -1304,14 +1278,14 @@
   }
 }
 
-#home .an-prep [hidden],
+#home .an-before [hidden],
 #home .tv-rail [hidden] {
   display: none !important;
 }
-.aneto:has(.an-prep [data-strategy]:not([hidden])):not(:has(.an-edit:not([open]))) .race-chart {
+.aneto:has(.an-prep:not([hidden]) [data-strategy]:not([hidden])) .race-chart {
   display: none;
 }
-.aneto:has(.an-prep [data-strategy]:not([hidden])):not(:has(.an-edit:not([open]))) .race-scale {
+.aneto:has(.an-prep:not([hidden]) [data-strategy]:not([hidden])) .race-scale {
   bottom: 24px;
 }
 .an-panel .an-kit label {
@@ -1326,8 +1300,7 @@
   background: #e5eff2;
   border-color: #85a6b0;
 }
-.tl-head,
-.tl-pages {
+.tl-head {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1336,8 +1309,7 @@
 .tl-head b {
   margin-right: auto;
 }
-:is(#home, #course) .tl-head button,
-#home .tl-pages button {
+:is(#home, #course) .tl-head button {
   border: 1px solid #c1ccd5;
   border-radius: 9px;
   min-width: 38px;
@@ -1345,12 +1317,6 @@
   justify-content: center;
   background: white;
   font-size: 18px;
-}
-#home .tl-head .tl-review {
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 650;
-  color: #105577;
 }
 .tl-head span {
   font-size: 13px;
@@ -1442,9 +1408,6 @@
   position: sticky;
   left: 8px;
   vertical-align: top;
-}
-.tl-pages {
-  display: none;
 }
 .tl-plot {
   position: relative;
@@ -1640,15 +1603,11 @@
   margin: 0;
   border-bottom: 1px solid #dce3e6;
 }
-.tl-menu [data-adds] details {
-  margin: 0;
-  padding: 0;
+.tl-menu [data-adds] h3 {
+  margin: 10px 0;
   border: none;
-}
-.tl-menu summary {
-  color: #115478;
-  min-height: 44px;
-  padding: 12px 0;
+  padding: 0;
+  font-size: 15px;
 }
 .tl-menu footer {
   padding: 10px 16px;
@@ -1697,71 +1656,6 @@
 #home [data-shortage] {
   color: #ffaf74;
 }
-@media (max-width: 970px) {
-  .tl-pages {
-    display: flex;
-    gap: 4px;
-  }
-  #home .tl-pages button {
-    flex: 1;
-    font-size: 12px;
-    min-height: 44px;
-    font-weight: 700;
-  }
-  #home .tl-pages [aria-pressed="true"] {
-    background: #16374f;
-    color: white;
-  }
-  [data-timeline]:not(.show-log) .tl-sheet,
-  .show-log .tl-editor,
-  .an-panel .tl-sheet h3 {
-    display: none;
-  }
-  #home .an-prep:has([data-strategy]:not([hidden])) [data-review] {
-    display: none;
-  }
-  [data-timeline]:not(.show-log) ~ .tl-confirm {
-    position: sticky;
-    bottom: -4px;
-    z-index: 4;
-    background: #faf9f5;
-    padding: 8px 0;
-    border-top: 1px solid #d5dadf;
-  }
-  #home .an-panel .tl-confirm .hm-primary {
-    margin: 0;
-    min-height: 46px;
-    padding: 10px;
-  }
-  #home.hm-race:has(.tl-confirm) {
-    scroll-padding-bottom: calc(var(--nav-clearance, 0px) + 70px);
-  }
-  :is(#home, #course) .tl-block [data-sector] {
-    gap: 8px;
-    font-size: 13px;
-    padding-inline: 10px;
-  }
-  .tl-block [data-bounds] {
-    font-size: 12px;
-  }
-  .tl-focus small {
-    margin-bottom: 5px;
-  }
-  .tl-profile {
-    height: clamp(196px, 29svh, 265px);
-  }
-  .tl-columns {
-    display: block;
-  }
-  #home .tl-head .tl-review,
-  .an-panel .tl-cut-tools h3 {
-    display: none;
-  }
-  .tl-cut-tools {
-    justify-content: space-between;
-  }
-}
-
 /* Catalogue and the runner's pack share the same controls. */
 #home .an-panel [data-open-pack],
 #home .rp-bottom button {
@@ -1942,7 +1836,6 @@
   border-radius: 12px;
   border: 1px solid #0e233a;
   background: radial-gradient(ellipse at 50% 5%, #335671, #142d46 86%);
-  box-shadow: inset 0 2px #ffffff20, inset 0 -3px #05172655;
 }
 #home .rp-tile .rp-art {
   width: 76%;
@@ -2177,18 +2070,5 @@
   }
 }
 
-.an-selected {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  border-bottom: 1px solid #16283a25;
-  padding-bottom: 12px;
-}
-#home .an-selected .an-link { margin: 0; gap: 6px; }
-.hm-competitions .hm-card small { color: var(--mist); font-size: 13px; }
-
-.an-edit[open] ~ [data-leaders] { display: none; }
 .tl-omitted { filter: grayscale(1); opacity: .65; }
 .tl-log .tl-omitted { text-decoration: line-through; }

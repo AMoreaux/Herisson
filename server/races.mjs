@@ -477,9 +477,12 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         const races = entries.map(({ id, route, mode, start, timeScale = 1, entrants, finished, replay, activeOwners }) => {
           const phase = racePhase(now < start, entrants, finished);
           // Owner keys stay inside the journal and the race server. Only the
-          // signed-in account can see whether it has a running bib.
+          // signed-in account can see whether it has a bib.
           const card = { id, route, mode, start, timeScale, entrants, phase, replay: phase === "finished" && !!replay };
-          if (phase === "live" && activeOwners?.includes(bibOwner(id, uid))) card.canResume = true;
+          if (activeOwners?.includes(bibOwner(id, uid))) {
+            if (phase === "waiting") card.registered = true;
+            if (phase === "live") card.canResume = true;
+          }
           return card;
         });
         return { now, races };

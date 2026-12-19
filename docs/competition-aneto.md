@@ -2,11 +2,11 @@
 
 Tous les comptes connectés peuvent consulter les compétitions en direct, à venir, terminées et annulées. Les inscriptions sont ouvertes jusqu’au départ dans la limite de dix dossards. Le mode Réaliste conserve ses conditions d’accès. Un QR code personnel donne uniquement accès à son dossard.
 
-Tes compétitions en cours apparaissent en premier. Choisis **Reprendre ma course** pour retrouver ton dossard depuis n’importe quel appareil connecté au même compte. Si tu es spectateur, si tu as terminé ou si tu as abandonné, **Suivre en direct** ouvre le classement tant que la course continue.
+Avant le départ, **Mon dossard** identifie les courses où tu es déjà inscrit, même si les dix places sont prises. Tes compétitions en cours apparaissent en premier. Choisis **Reprendre ma course** pour retrouver ton dossard depuis n’importe quel appareil connecté au même compte. Si tu es spectateur, si tu as terminé ou si tu as abandonné, **Suivre en direct** ouvre le classement tant que la course continue.
 
 Ouvrir une course terminée pour voir son bilan, son classement et son journal. Quand les traces sont disponibles, utiliser **Rejouer** sur ordinateur ou l’onglet **Replay** sur mobile. Le navigateur lit les positions enregistrées en ×10, ×60 ou ×180 sans relancer la simulation. Les courses expirent 30 jours après leur départ.
 
-Pour les comptes autorisés, la corbeille reste en haut à droite de chaque carte, même sur mobile. Elle ouvre une confirmation distincte du lien vers la course. Confirmer supprime définitivement la compétition, les dossards et le replay pour tous les joueurs.
+Pour les comptes autorisés, la corbeille se trouve sur la photo à gauche de chaque course, même sur mobile. Elle ouvre une confirmation distincte du lien vers la course. Confirmer supprime définitivement la compétition, les dossards et le replay pour tous les joueurs.
 
 ## Vitesse de course
 
@@ -24,10 +24,10 @@ Le plan d’arrivée ne se rejoue pas en consultant les résultats ou le replay.
 
 ## Essayer la course à deux
 
-1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Choisir une carte ou rechercher un parcours du catalogue, puis régler le départ en heure locale, la météo simulée et le mode de jeu. **Changer de tracé** conserve les réglages tant que la compétition n’est pas créée. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
+1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Choisir une carte ou rechercher un parcours du catalogue, puis régler la date, l’heure locale, la vitesse et le mode de jeu dans **Départ**. Choisir les imprévus et la météo dans **Conditions**. **Changer de tracé** conserve les réglages tant que la compétition n’est pas créée. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
 2. Créer la compétition. Tous les membres peuvent la retrouver dans **Compétitions**. La course existe sans dossard. L’organisateur peut rester spectateur.
-3. Chaque participant ouvre la même page, consulte le tracé, les altitudes, le point d’eau et la météo. Il peut partir avec un sac vide ou choisir son équipement. Sans contenant, il peut boire sur place au ravito. Un pseudo automatique permet de prendre un dossard dès la première course. Tu peux le personnaliser dans **Athlète**.
-4. Dans **Ma stratégie**, régler l’effort par secteur et placer les actions sur le profil de course. La **Feuille de route** récapitule les secteurs, les actions et le ravito en lecture seule. **Rejoindre la course** attribue un dossard. Avant le départ, modifier la préparation puis choisir **Sauvegarder mon plan** dans l’onglet **Ma stratégie**.
+3. Sur la page de la course, consulte le décompte et les inscrits. Sur téléphone, **Voir le tracé** donne accès à la carte, aux points de passage et à la météo détaillée. Choisis **Préparer mon dossard**, puis compose ton sac dans le catalogue ou complète-le avec un kit. Le sac vide reste autorisé. Sans contenant, tu peux boire sur place au ravito.
+4. Dans **Stratégie**, règle l’effort par secteur et place tes actions sur le profil. Dans **Dossard**, vérifie ton pseudo, le poids du sac, les réserves et la feuille de route. **Rejoindre la course** confirme l’inscription. Jusqu’au départ, choisis **Modifier ma préparation**, puis **Sauvegarder mon plan** dans **Dossard**.
 5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec moins de deux inscrits, la course est annulée.
 6. Modifier l’effort, boire, prendre un gel, changer de couche ou modifier la consigne au ravito. Le repère R désigne le ravitaillement virtuel. Les cercles numérotés suivent les dossards. Le classement indique l’écart en distance puis en temps à l’arrivée. Les temps de passage sont comptés depuis le départ.
 
@@ -59,7 +59,7 @@ Au-delà de huit secteurs, seules les poignées du secteur sélectionné apparai
 
 Le dénivelé net d’un secteur est la différence entre ses deux altitudes. Il ne cumule pas les petites remontées.
 
-1. Déplier un secteur pour consulter son relief, régler son intensité de 30 à 95 %, le scinder en deux à mi-distance ou le fusionner avec son voisin. Les deux moitiés héritent de la même intensité. Les bornes et l’intensité restent visibles une fois le secteur replié. En course, une modification manuelle reste active jusqu’au prochain secteur.
+1. Choisir un secteur dans la liste sous le profil pour consulter son relief, régler son intensité de 30 à 95 %, le scinder en deux à mi-distance ou le fusionner avec son voisin. Les deux moitiés héritent de la même intensité. La liste indique les bornes et l’intensité de chaque secteur. En course, une modification manuelle reste active jusqu’au prochain secteur.
 2. Survoler le profil pour lire la distance depuis le départ et l’altitude. Cliquer ou toucher le profil pour choisir une action du sac. Au clavier, déplacer le curseur avec les flèches et ouvrir le menu avec Entrée. Cliquer sur un repère permet de le supprimer, de le déplacer ou de programmer une autre action au même endroit.
 3. Survoler le repère R pour voir les services disponibles. Cliquer dessus pour choisir le plein, une prise sur place, une pause ou le passage sans arrêt. Chaque prise utilise une portion de la référence choisie ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
 4. Programmer les prises, les changements de vêtements et la sortie des bâtons ou décider en direct. Les prises planifiées et manuelles puisent dans le même stock. Sans consigne, le coureur garde ses réserves, ses vêtements de départ et ses bâtons rangés. Les bâtons se rangent dans les passages techniques et ressortent lorsque le terrain le permet si la consigne est toujours active.
@@ -77,9 +77,9 @@ Sur ordinateur, **Auto** alterne les angles, **Immersion** suit un coureur, **Dr
 
 En **Auto**, le cycle de 75 secondes en immersion et 15 secondes en drone suit le temps de visionnage. Accélérer la course ou le rejeu conserve la durée des plans. Mettre le rejeu en pause suspend le cycle. En direct, un changement de rang ou le passage près du ravitaillement ou du sommet peut déclencher un plan drone. Le cycle repart alors pour éviter deux changements de vue rapprochés.
 
-Fais glisser la jauge **Effort cible** de 30 à 95 %. Le pourcentage s’actualise pendant le geste et la consigne part au relâchement. Les actions de **Mon sac** et du **Ravito** sont illustrées et rangées par trois. Fais défiler le contenu du sac pour accéder aux objets supplémentaires. Les quantités restantes figurent dans le coin des cases et les actions du sac s’appliquent immédiatement. Sous **Ravito**, la distance restante et les choix disponibles restent visibles jusqu’au passage. Touche une option pour la sélectionner ou l’annuler. Sans sélection, ton coureur passe sans s’arrêter.
+Fais glisser la jauge **Effort cible** de 30 à 95 %. Le pourcentage s’actualise pendant le geste et la consigne part au relâchement. Les actions de **Mon sac** et du **Ravito** sont illustrées. Fais défiler le contenu du sac pour accéder aux objets supplémentaires. Les quantités restantes figurent dans le coin des cases et les actions du sac s’appliquent immédiatement. Sous **Ravito**, la distance restante et les choix disponibles restent visibles jusqu’au passage. Touche une option pour la sélectionner ou l’annuler. Sans sélection, ton coureur passe sans s’arrêter.
 
-Les jauges de **Mon coureur** sont visibles dès l’ouverture du direct. Clique ou appuie sur une jauge pour lire son explication. Au clavier, utilise Tab puis Entrée. La course continue pendant la lecture, en compétition comme en solo. Les flèches comparent les valeurs à celles d’une minute de course plus tôt. Elles restent absentes pendant la première minute et quand le niveau varie de moins de 0,3 point.
+En direct, les dix jauges sont visibles ensemble, sur deux colonnes sur téléphone. Clique ou appuie sur une jauge pour lire son explication. Au clavier, utilise Tab puis Entrée. La course continue pendant la lecture, en compétition comme en solo. Les flèches comparent les valeurs à celles d’une minute de course plus tôt. Elles restent absentes pendant la première minute et quand le niveau varie de moins de 0,3 point.
 
 - **Hydratation** affiche le bilan signé de l’eau absorbée, des pertes et de l’élimination. Le curseur va du manque à l’excès. Le risque de dilution est signalé séparément.
 - **Glucides** indique la réserve de glycogène restante. **Digestion** indique la charge digestive. Ouvre l’une des deux jauges pour voir ensemble la réserve, les grammes à digérer, l’eau à absorber et le conseil du moment. Le conseil tient compte des symptômes et du nombre de portions dans **Mon sac**. Voir [comment réagir après un gel](ravitaillement-adaptatif.md#glucides-et-digestion-en-course).
@@ -130,10 +130,9 @@ Voir les [autonomies et limites de vitesse](evenements-course.md#gérer-la-front
 
 ### Vérifier le plan avant de rejoindre la course
 
-**Mon sac** et **Ma stratégie** simulent le plan avec le moteur de la compétition.
-Changer le sac, les intensités, les actions, le ravitaillement ou les consignes
-relance le calcul. Tu peux rejoindre la course ou enregistrer ton plan pendant
-la simulation. Si un passage est bloqué ou si le coureur dépasse la limite indiquée sur le tracé, le panneau l’indique sans annoncer de temps d’arrivée.
+L’onglet **Dossard** lance la simulation du plan et affiche un conseil prioritaire si nécessaire.
+Après une modification du sac, des secteurs ou des arrêts, reviens dans **Dossard** pour actualiser la prévision.
+Tu peux rejoindre la course ou enregistrer ton plan pendant le calcul. Si un passage est bloqué ou si le coureur dépasse la limite indiquée sur le tracé, le panneau l’indique sans annoncer de temps d’arrivée.
 
 En **Stratégie**, le calcul utilise le profil commun. En **Réaliste**, tu vois
 une estimation de référence avant l’inscription. Une fois inscrit, ouvre

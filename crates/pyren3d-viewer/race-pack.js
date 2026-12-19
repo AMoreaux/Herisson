@@ -136,12 +136,12 @@ export function packMarkup(p, course, lighting = false) {
     kit.push({ id: defaultLamp, qty: 1 });
   return `<input type="hidden" name="kit" value="${esc(JSON.stringify(kit))}">
  ${accessories.map(({ id }) => `<input type="checkbox" hidden name="${id}" ${p[id] ? "checked" : ""}>`).join("")}
+ <button type="button" data-open-pack>Ouvrir le catalogue</button>
  <div class="rp-presets"><button type="button" data-kit="light">Kit léger</button><button type="button" data-kit="mountain">Kit montagne</button></div>
  <small data-kit-status role="status"></small>
  <h3>Mon sac <span data-pack-count></span></h3>
  <div data-kit-summary></div>
  <div data-packed></div>
- <button type="button" data-open-pack>+ Ajouter</button>
  <label data-stature hidden>Taille du coureur pour les bâtons (cm, facultatif)
  <input type="number" name="heightCm" min="100" max="230" value="${Number(p.heightCm) || ""}"></label>
  <dialog class="rp" aria-labelledby="rp-title">
