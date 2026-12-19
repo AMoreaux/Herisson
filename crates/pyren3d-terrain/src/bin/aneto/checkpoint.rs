@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 
 // Independent of the simulation version. Bump when changing the saved state.
 // A too-large point is omitted, never truncated in place of a faithful replay.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ENCODED: usize = 1024 * 1024;
 

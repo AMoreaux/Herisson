@@ -422,7 +422,7 @@ pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
             ("Jambes", q.legs),
             ("Bras", q.arms),
             ("Mental", q.mental),
-            ("Digestion", q.gut),
+            ("Fatigue digestive", q.gut),
             ("Stress thermique", q.thermal),
         ]
         .into_iter()
@@ -447,12 +447,18 @@ pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
         |g| format!("{}&#8239;g/h", comma(nonneg(g), 0)),
     );
     format!(
-        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Estomac au plus plein</dt><dd>{}&#8239;L d’eau · {}&#8239;g de glucides</dd><dt>Digestion chargée</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd>{loads}<dt>Fatigue musculaire durable</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
+        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Eau dans l’estomac au maximum</dt><dd>{}&#8239;L</dd><dt>Glucides en attente au maximum</dt><dd>{}&#8239;g de glucides</dd><dt>Temps au-dessus de {}&#8239;g en attente</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd>{loads}<dt>Fatigue musculaire durable</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
         comma(nonneg(p.drift_end * 100.0), 1),
         comma(nonneg(p.sweat_max_l_h), 2),
         comma(nonneg(p.g_t_at_max), 2),
         comma(nonneg(p.gastric_water_max_l), 2),
         comma(nonneg(p.gastric_carbs_max_g), 0),
+        comma(
+            crate::physio::params::Params::v1()
+                .alimentation
+                .seuil_digestion_g,
+            0
+        ),
         if p.digestion_s > 0 {
             hms(p.digestion_s)
         } else {
@@ -471,6 +477,42 @@ fn brief_time(seconds: u32) -> String {
     } else {
         duration(f64::from(seconds))
     }
+}
+
+fn thermal_section(b: &StoredBilan) -> String {
+    let mut rows = String::new();
+    if let Some(history) = b.physio.and_then(|p| p.thermal_history) {
+        for (source, seconds, peak) in [
+            ("à la chaleur", history.heat_s, history.heat_peak),
+            ("au froid", history.cold_s, history.cold_peak),
+        ] {
+            rows.push_str(&format!(
+                "<dt>Exposition {source}</dt><dd>{}</dd><dt>Pic de fatigue liée {source}</dt><dd>{}&#8239;%</dd>",
+                hms(seconds),
+                comma(100. * peak, 1)
+            ));
+        }
+    }
+    if let Some(th) = b.thermal {
+        let sum: f64 = th.band_s.iter().sum();
+        if sum > 0. {
+            rows.push_str(&format!(
+                "<dt>Isolation sous / dans / au-dessus de la plage (IREQ)</dt><dd>{:.0} / {:.0} / {:.0}&#8239;%</dd><dt>Tenue trop légère</dt><dd>{}</dd>",
+                th.band_s[0] / sum * 100.,
+                th.band_s[1] / sum * 100.,
+                th.band_s[2] / sum * 100.,
+                hms(th.froid_s.round() as u32),
+            ));
+        }
+        rows.push_str(&format!(
+            "<dt>Changements de couche</dt><dd>{}</dd>",
+            th.changes
+        ));
+    }
+    if rows.is_empty() {
+        return rows;
+    }
+    format!(r#"<section class="so-sec"><h3>Thermique</h3><dl>{rows}</dl></section>"#)
 }
 
 fn debrief(b: &StoredBilan) -> String {
@@ -505,7 +547,13 @@ fn debrief(b: &StoredBilan) -> String {
     if z5 >= 1. {
         highlights.push(format!("<span>{z5:.0} % du temps en Z5</span>"));
     }
-    if let Some(th) = b.thermal.filter(|v| v.froid_s >= 1.) {
+    if let Some(history) = b.physio.and_then(|p| p.thermal_history) {
+        for (label, seconds) in [("Chaleur", history.heat_s), ("Froid", history.cold_s)] {
+            if seconds > 0 {
+                highlights.push(format!("<span>{label} · {}</span>", brief_time(seconds)));
+            }
+        }
+    } else if let Some(th) = b.thermal.filter(|v| v.froid_s >= 1.) {
         highlights.push(format!(
             "<span>{} de froid</span>",
             brief_time(th.froid_s.round() as u32)
@@ -815,20 +863,7 @@ pub fn bilan_markup(
         ),
         None => nutrition,
     };
-    let thermal = match &b.thermal {
-        Some(th) => {
-            let sum: f64 = th.band_s.iter().sum::<f64>().max(1e-9);
-            format!(
-                r#"<section class="so-sec"><h3>Thermique</h3><dl><dt>Sous / dans / au-dessus de la plage (IREQ)</dt><dd>{:.0} / {:.0} / {:.0}&#8239;%</dd><dt>« Vous avez froid »</dt><dd>{}</dd><dt>Changements de couche</dt><dd>{}</dd></dl></section>"#,
-                th.band_s[0] / sum * 100.0,
-                th.band_s[1] / sum * 100.0,
-                th.band_s[2] / sum * 100.0,
-                duration(th.froid_s),
-                th.changes
-            )
-        }
-        None => String::new(),
-    };
+    let thermal = thermal_section(b);
     let souffle = format!(
         r#"<section class="so-sec"><h3>Souffle et mode de jeu</h3><dl><dt>Vidanges du Souffle</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd></dl></section>"#,
         b.souffle_empties,

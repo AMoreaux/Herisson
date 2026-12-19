@@ -1381,7 +1381,7 @@ fn main() {
                     cache.answer(route, req)
                 };
                 // Simulation compatibility, independent of the journal's write revision.
-                result["workerVersion"] = json!(171);
+                result["workerVersion"] = json!(180);
                 println!("{}", result);
             }
             Err(_) => println!("null"),
@@ -1546,7 +1546,7 @@ fn cold_worker_requests_the_saved_point_before_advancing() {
         ("at", json!(44)),
         ("revision", json!(0)),
         ("data", json!("broken")),
-        ("version", json!(2)),
+        ("version", json!(1)),
     ] {
         let mut req = request(60, 0, false);
         let mut damaged = saved.clone();

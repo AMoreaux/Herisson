@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { simulationFor } from "./simulation.mjs";
 import { raceProfile } from "./sectors.mjs";
 import {
   courses,
@@ -981,6 +982,54 @@ test("continuing follows the unchanged simulation and off races reject digestive
   assert.equal(raceEvents[0].digestion.decision.choice, "continue");
   assert.deepEqual(other, (await off.send("read", 1)).me.state);
 });
+
+for (const legacy of [false, true]) {
+  test(`${legacy ? "legacy" : "new"} race keeps its private thermal model for forecasts and replays`, async t => {
+    const start = Date.UTC(2026, 6, 8, 7);
+    let now = start - 60000, saved;
+    const journal = {
+      load: () => structuredClone(saved),
+      save(room, version) {
+        saved = { room: structuredClone(room), version: version + 1 };
+        return true;
+      },
+    };
+    let store = races(null, () => now, journal);
+    t.after(() => store.close());
+    const created = await store.request({
+      op: "create", start, route: "paderna", weather: "heat", mode: "strategie",
+      simulation: { engine: 171 },
+    }, "host");
+    assert.equal(saved.room.simulation.engine, 180);
+    assert.doesNotMatch(JSON.stringify(created), /workerVersion|simulation/);
+    if (legacy) saved.room.simulation = simulationFor("paderna", 171);
+    const spoof = { simulation: { engine: legacy ? 180 : 171 } };
+    const request = (op, name = "Ana") => store.request({
+      op, id: created.id, name, plan: { ...plan, ...spoof }, ...spoof,
+    }, name);
+    const forecast = await request("forecast");
+    assert.doesNotMatch(JSON.stringify(forecast), /workerVersion|simulation/);
+    for (const name of ["Ana", "Max"]) {
+      const joined = await request("join", name);
+      assert.doesNotMatch(JSON.stringify(joined), /workerVersion|simulation/);
+    }
+    assert.equal(saved.room.simulation.engine, legacy ? 171 : 180);
+    now = start + 3600000;
+    const first = (await request("read")).me.state;
+    assert.equal(!!first.vitals.current.thermal, !legacy);
+    store.close();
+    store = races(null, () => now, journal);
+    assert.deepEqual((await request("read")).me.state, first);
+    now = start + 43200000;
+    const finish = (await request("read")).me.state;
+    assert.equal(finish.time, forecast.seconds);
+    // Frozen results of the pre-upgrade worker on the same daylight run.
+    if (legacy) {
+      assert.equal(first.m, 3048);
+      assert.equal(forecast.seconds, 9572);
+    }
+  });
+}
 
 test("an observation-only race from before decisions retains its original replay", async (t) => {
   let now = 0, saved;

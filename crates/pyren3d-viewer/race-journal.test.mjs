@@ -397,3 +397,9 @@ test("a recurring cramp is private and its observed effects reach the report and
   assert.equal(logs[1].ongoing.length,1);
   assert.match(decisionReport(state), /[Rr]écidive.*Marcher.*15 s.*1 min 30 s/s);
 });
+
+test("pending carbohydrates in the journal do not imply digestive symptoms", () => {
+  const [entry] = competitionJournal(race([{ kind: "gut", bib: 1, at: 90, grams: 100 }]));
+  assert.equal(entry.text, "Glucides en attente");
+  assert.equal(entry.detail, "100 g à digérer");
+});

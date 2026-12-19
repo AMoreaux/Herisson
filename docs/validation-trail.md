@@ -202,7 +202,8 @@ sont regroupées avant le calcul des moyennes.
   On multiplie chaque débit en g/min par 30 min puis on additionne les
   deux périodes, avec 1 kg ≈ 1 L. Le profil de 72 kg a une VO₂max de 61
   et la ventilation est estimée à 3,5 m/s. La correction atténue la hausse
-  de sudation par forte température ressentie sur les profils sans mesure.
+  de sudation par forte température ressentie. Un taux personnel déplace la
+  référence et conserve cette réponse à la température, y compris au froid.
 - [Autre protocole à 30 °C](https://pmc.ncbi.nlm.nih.gov/articles/PMC10405772/).
   Neuf hommes, 53 % d'humidité, ventilation de 12 km/h. Sur 45 min on
   utilise 3,581 L/min de VO₂ pour 80 kg et un pic de 60 mL/kg/min.
@@ -216,8 +217,67 @@ sont regroupées avant le calcul des moyennes.
   intensités fixes de 70 et 80 %, avec un vent supposé de 1 m/s et une
   moyenne sur la dernière minute de 15 min à plat. Cette approximation
   contrôle l'ordre de grandeur du ralentissement initial. La constante
-  d'accumulation thermique passe de 15 à 35 min en chaleur. Il reste à
+  de la chaleur ambiante est de 35 min, celle du surhabillage de 15 min. Il reste à
   mesurer les effets prolongés, le froid, la pluie et le vent en extérieur.
+
+### Comparaison thermique
+
+Pour isoler l'effet du modèle, exécuter la même sonde dans les deux versions
+puis apparier les lignes par les dix premières colonnes. Pour la référence
+`45907e7` (même physiologie que `06371ea`), copier au préalable le nouvel
+exemple `crates/pyren3d-terrain/examples/thermal_sweep.rs` dans un worktree
+secondaire de cette version.
+
+```sh
+mkdir -p target
+cargo run --locked --release -p pyren3d-terrain --example thermal_sweep > target/thermal-sweep.csv
+```
+
+Chaque version simule 1 494 courses d'une heure et produit 4 482 relevés à
+15, 30 et 60 min. Le coureur de 70 kg (VO₂max 50, FC de repos 50 et maximale
+190) avance sur le plat à 1 500 m, sans boire ni manger, par pas de 1 s.
+La charge thermique est une fraction de fatigue du jeu. Elle ne représente
+ni une température corporelle ni un risque médical.
+
+- 1 170 essais combinent six tenues, trois consignes (35, 45 et 60 %) et
+  65 températures. Le balayage de −20 à 40 °C par degré inclut quatre
+  points supplémentaires autour de 10 °C dans l'air et 21 °C apparents.
+  L'air est à 50 % d'humidité, sans pluie, avec un vent transversal de 2 m/s.
+- 324 essais à 60 % font varier vent, pluie, humidité, aptitude à la chaleur
+  ou sudation renseignée. Les cas « vide » et « rangée » ont la même masse
+  transportée pour isoler l'effet d'une veste laissée dans le sac.
+
+Avec le maillot long et le short (250 g) à 60 % après une heure au sec,
+on mesure les écarts suivants. Les distances sont arrondies au mètre.
+
+| Air | Charge avant | Charge après | Distance avant | Distance après |
+| --- | ---: | ---: | ---: | ---: |
+| −10 °C | 42,9 % | 43,0 % | 8 429 m | 8 425 m |
+| 0 °C | 0 % | 5,7 % | 8 761 m | 8 708 m |
+| 10 °C | 0 % | 0 % | 8 761 m | 8 761 m |
+| 22 °C | 0 % | 1,3 % | 8 761 m | 8 754 m |
+| 34 °C | 67,7 % | 64,4 % | 8 169 m | 8 190 m |
+| 40 °C | 67,7 % | 74,8 % | 8 169 m | 8 126 m |
+
+À 35 %, passer de 10 à 10,01 °C avec la même tenue donnait 35,02 m de plus.
+L'écart est désormais nul au millimètre près. À 60 % avec la veste portée
+en plus, passer de 20,99 à 21,01 °C apparents donnait 104,39 m de plus.
+L'écart passe à −0,045 m. Ces contrôles vérifient la continuité et la
+sensibilité du jeu. Ils ne valident pas les coefficients sur le terrain.
+À masse égale, laisser une veste dans le sac ou partir sans veste donne
+la même distance dans tous les cas appariés. À −10 °C et 60 %, la différence
+était de 447,65 m en une heure. Saisir la référence de sudation par défaut
+(1 L/h à 20 °C en zone 2) conserve aussi la même perte d'eau simulée.
+
+Le réglage a été vérifié avec `python3 -B scripts/validation/score.py`.
+L'erreur sur le ralentissement à 32 °C passe de 0,939 à 0,599 point.
+Sur les trois Western States de contrôle, l'écart absolu moyen aux médianes
+passe de 6,52 à 6,53 % pour un départ à 95 %, et de 6,94 à 6,92 % avec
+récupération. À la Hardrock, l'erreur à l'arrivée pour le groupe le plus lent
+augmente de 2,56 à 2,67 %. Ces comparaisons ont servi au réglage. Une
+validation indépendante demanderait de nouvelles courses.
+
+Voir aussi [les stratégies en montagne](evenements-course.md#effet-thermique-et-comparaison-des-stratégies).
 
 ### Glucides
 

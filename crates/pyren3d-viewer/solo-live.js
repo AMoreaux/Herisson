@@ -183,7 +183,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   const updateGauges = mountReadings(gauges, true);
   let lastPosition, lastConditions, state;
   function readings(s) {
-    updateGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
+    updateGauges({ vitals: s.vitals, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
   }
   function pane(key) {
     view.dataset.screen = key;

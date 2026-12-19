@@ -319,7 +319,16 @@ fn sweat_at_0_c_is_small() {
         ..sp
     };
     let hot_measured = sweat_factors(h, &measured, Some(30.), 0.65);
-    assert!((hot_measured.rate_l_h - 1.45).abs() < 1e-12);
+    assert_eq!(hot_measured, hot);
+    // A personal anchor, even at a temperature where the default
+    // response saturates, remains exact at the measured effort.
+    let personal = SweatProfile {
+        rate_l_h: 1.65,
+        ref_temp_c: 34.,
+        ..measured
+    };
+    let anchor = sweat_factors(h, &personal, Some(34.), personal.ref_vo2r);
+    assert_eq!(anchor.rate_l_h, 1.65);
 }
 
 fn one_litre() -> Contenant {

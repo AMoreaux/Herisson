@@ -135,9 +135,9 @@ daytime mean over the two years (gusts are much stronger).
 - US-31 (done, [`vetements.md`](vetements.md)): IREQ inputs
   `Conditions::t_c`, `rh_pct`, `wind_mps` (10 m, × 2/3 at body height) and
   `precip_mm_h` (wetting of a non-waterproof layer) via
-  `thermique::ThermalWeather::of`; the cold effect is
-  `Modifiers::souffle_refill_scale`, set by `Realiste::mods_now` on top of
-  `physio_modifiers` (which stays unchanged). The Sac's isolation bar reads
+  `thermique::ThermalWeather::of`. The progressive cold load affects recovery,
+  sustained effort and the pace. The wetting time depends on the fraction
+  of snow. The Sac's isolation bar reads
   the forecast hours at the banner's altitude (most demanding hour).
 
 ## Hooks

@@ -183,23 +183,29 @@ export function darkHours(start, hours = 12) {
   }
   return dark;
 }
+// Same archive rows as aneto::race_weather. The storm starts at 11:15,
+// or between 10:45 and 11:15 without revealing the race's private draw.
+const dry = "Météo fixe à toute heure. Seule l’altitude fait varier la température.";
 export const conditions = {
   storm: {
     name: "Averse orageuse",
-    detail:
-      "20 °C au départ. Pluie après environ 17 min, rafales jusqu’à 32 km/h. Éclaircies vers 3 h 15 de course.",
+    elevation: 2342, temp: [18.4], wind: [2.325],
+    detail: "Pluie après environ 17 min, rafales jusqu’à 32 km/h. Éclaircies vers 3 h 15 de course.",
   },
   variable: {
     name: "Averse à horaire variable",
+    elevation: 2342, temp: [18.025, 18.4], wind: [2.325, 3.2],
     detail: "Pluie entre 17 et 47 min après le départ, puis rafales jusqu’à 32 km/h. L’horaire est commun à toute la course.",
   },
   cold: {
     name: "Beau et froid",
-    detail: "−2 °C au départ. Ciel dégagé, −6 °C et vent de 8 km/h à 2 810 m.",
+    elevation: 2810, temp: [-5.9], wind: [8],
+    detail: dry + " Prévois une couche chaude.",
   },
   heat: {
     name: "Chaud et sec",
-    detail: "25 °C au départ. Soleil, air sec et vent faible. Prévois de l’eau entre les ravitos.",
+    elevation: 2810, temp: [20.5], wind: [4.5],
+    detail: dry + " Prévois de l’eau entre les ravitos.",
   },
 };
 export const courseStats = (c) =>

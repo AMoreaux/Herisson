@@ -5,9 +5,9 @@ const km = d => fmt(d / 1000) + " km";
 const clock = t => [Math.floor(t / 3600), Math.floor(t / 60) % 60, Math.floor(t % 60)]
   .map(n => String(n).padStart(2, "0")).join(":");
 const colors = ["#ff8960", "#62dafa", "#b3a5ff"];
-const names = ["Distance", "Temps", "Altitude", "Fréquence cardiaque", "Énergie",
+const names = ["Distance", "Temps", "Altitude", "Fréquence cardiaque", "Glycogène restant",
   "Intensité demandée", "Effort réel", "Réserve intense", "Cardio", "Jambes", "Bras",
-  "Mental", "Digestion", "Thermique", "Centrale", "Périphérique", "Métabolique"];
+  "Mental", "Fatigue digestive", "Thermique", "Centrale", "Périphérique", "Métabolique"];
 const unit = i => i === 3 ? " bpm" : i === 2 ? " m" : " %";
 
 export function reportRows(points) {

@@ -79,11 +79,11 @@ En **Auto**, le cycle de 75 secondes en immersion et 15 secondes en drone suit l
 
 Fais glisser la jauge **Effort cible** de 30 à 95 %. Le pourcentage s’actualise pendant le geste et la consigne part au relâchement. Les actions de **Mon sac** et du **Ravito** sont illustrées et rangées par trois. Fais défiler le contenu du sac pour accéder aux objets supplémentaires. Les quantités restantes figurent dans le coin des cases et les actions du sac s’appliquent immédiatement. Sous **Ravito**, la distance restante et les choix disponibles restent visibles jusqu’au passage. Touche une option pour la sélectionner ou l’annuler. Sans sélection, ton coureur passe sans s’arrêter.
 
-Les jauges de **Mon coureur** sont visibles dès l’ouverture du direct. Sur téléphone, touche une jauge pour lire son explication. La course continue pendant la lecture, en compétition comme en solo. Les flèches comparent les valeurs à celles d’une minute de course plus tôt. Elles restent absentes pendant la première minute et quand le niveau varie de moins de 0,3 point.
+Les jauges de **Mon coureur** sont visibles dès l’ouverture du direct. Clique ou appuie sur une jauge pour lire son explication. Au clavier, utilise Tab puis Entrée. La course continue pendant la lecture, en compétition comme en solo. Les flèches comparent les valeurs à celles d’une minute de course plus tôt. Elles restent absentes pendant la première minute et quand le niveau varie de moins de 0,3 point.
 
 - **Hydratation** affiche le bilan signé de l’eau absorbée, des pertes et de l’élimination. Le curseur va du manque à l’excès. Le risque de dilution est signalé séparément.
-- **Glucides** indique le glycogène restant. Un gel digéré aide à économiser cette réserve. Plus la barre **Digestion** est pleine, plus la charge digestive est élevée. Le détail de la jauge indique les quantités d’eau à absorber et de glucides à digérer. Les quantités encore disponibles apparaissent dans **Mon sac**.
-- **Thermique** situe le coureur entre froid, confort et chaud selon l’état retenu par le moteur. La température de l’air figure avec la météo.
+- **Glucides** indique la réserve de glycogène restante. **Digestion** indique la charge digestive. Ouvre l’une des deux jauges pour voir ensemble la réserve, les grammes à digérer, l’eau à absorber et le conseil du moment. Le conseil tient compte des symptômes et du nombre de portions dans **Mon sac**. Voir [comment réagir après un gel](ravitaillement-adaptatif.md#glucides-et-digestion-en-course).
+- **Thermique** montre les charges de froid et de chaleur accumulées depuis le départ. Ouvre la jauge pour consulter leurs pics, leur durée et la cause du moment. Les anciennes courses conservent leur indicateur de confort. La température de l’air figure avec la météo.
 - **Fraîcheur** reprend la plus faible des quatre valeurs **Cardio**, **Jambes**, **Bras** et **Mental**. Le cardio reflète la fatigue accumulée pendant un effort soutenu. La fréquence cardiaque, la zone et la dérive simulée apparaissent séparément.
 - **Relance** mesure la réserve disponible pour dépasser ton effort soutenable. Sous 30 %, les accélérations perdent progressivement en puissance. Pour recharger cette réserve, repasse sous ton seuil d’effort soutenable. Seul l’effort réellement fourni la consomme. Une consigne élevée peut donc la laisser intacte si le terrain limite ton effort.
 
@@ -220,7 +220,7 @@ npm ci --ignore-scripts
 npm run aneto
 ```
 
-`npm run aneto` compile aussi le moteur de compatibilité s’il manque ou si son script a changé. Il faut Git, Bash, `patch` et le commit de la PR #140. Si le clone est superficiel et que ce commit manque, lancer `git fetch origin cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e`.
+`npm run aneto` compile aussi les moteurs de compatibilité manquants ou dont le script a changé. Il faut Git, Bash, `patch` et les sources des PR #140 et #179. Dans un clone superficiel, récupérer au besoin les deux révisions avec `git fetch origin cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e 94be0b1a4dc076a505360effa769354a8acc1b96`.
 
 Le serveur sert le site et son API sur la même origine. Préparer [Supabase](supabase-auth.md) et autoriser `http://127.0.0.1:4823/` pour les tests locaux. Sur téléphone, utiliser une origine HTTPS autorisée, avec une seule instance persistante du serveur et des limites de requêtes. Le site statique seul garde les fonctions solo. Le serveur ajoute le marqueur `aneto-server` pour activer les compétitions et vérifie la session Supabase de chaque joueur.
 
@@ -228,7 +228,7 @@ Régler `RACE_ORIGIN` sur l’origine du jeu (par défaut `http://127.0.0.1:4823
 
 ## Production sur Vercel et Supabase
 
-Le paquet de production (`ANETO_CLOUD=1`) ajoute la fonction Node `/api/aneto`, les deux moteurs Rust statiques Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
+Le paquet de production (`ANETO_CLOUD=1`) ajoute la fonction Node `/api/aneto`, les trois moteurs Rust statiques Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
 
 Appliquer `20261218090000_aneto_directory.sql` après les migrations du journal et avant la publication du serveur. Elle indexe les courses encore conservées, y compris celles créées avant l’ouverture de la liste à tous les membres.
 
@@ -265,7 +265,7 @@ Le navigateur anime les déplacements entre deux états pendant dix secondes au 
 
 Le serveur enregistre `room.simulation` dans le journal privé SQLite ou PostgreSQL dès la création, sans migration SQL. La révision du journal change à chaque écriture. La version de la simulation reste fixe pour toute la course. Le client ne la choisit pas et ne la reçoit pas.
 
-- `engine` identifie le moteur Rust et ses modèles. Le moteur courant porte le numéro 171. Le [script de compatibilité](../scripts/build-aneto-140.sh) reconstruit le moteur 140 depuis le commit de référence. Il adapte uniquement le protocole de réponse et l’arrêt à la première erreur.
+- `engine` identifie le moteur Rust et ses modèles. Le moteur 180 applique les charges progressives de chaleur et de froid aux nouvelles courses. Les courses commencées avec le moteur 171 conservent [leur exécutable](../scripts/build-aneto-171.sh) et leurs points de reprise. Le [script de compatibilité](../scripts/build-aneto-140.sh) reconstruit le moteur 140 depuis le commit de référence. Il adapte uniquement le protocole de réponse et l’arrêt à la première erreur.
 - `rules` identifie les règles du serveur qui transforment le plan et les décisions en entrées du moteur. La version 1 conserve les anciennes règles de marche et de ravitaillement. La version 2 active la marche en effort de la PR #171. Le serveur vérifie leur cohérence avec `activeWalking`.
 - `profile` et `catalogue` sont des empreintes du profil envoyé au moteur, de ses points de passage et des produits. Elles détectent un changement de données, sans en conserver une copie.
 
@@ -273,11 +273,11 @@ Pour une course active sans version, le [sélecteur](../server/simulation.mjs) c
 
 Si aucune version ne convient, si les empreintes divergent ou si une décision enregistrée devient impossible à rejouer, le serveur interrompt la reconstruction et renvoie une erreur technique (HTTP 503). Il préserve le journal et le dernier état validé. Pour un échec de rejeu, la trace serveur donne la course, le moteur, le dossard et l’index de la première décision refusée, à partir de zéro. Une nouvelle décision invalide reste une erreur de jeu et ne déclenche aucun changement de moteur. Les résultats déjà clôturés restent consultables sans moteur.
 
-La CI contrôle aussi les données compilées dans le moteur Rust, dont `server/race-ground.bin`, le modèle physiologique, la météo et le catalogue. Si ce contrôle échoue, vérifier les conséquences sur le rejeu avant d’actualiser l’empreinte de référence. Avant tout changement incompatible, attribuer un nouvel identifiant au moteur ou aux règles concernés. Conserver les exécutables, règles et données nécessaires aux courses encore actives ou tester leur migration avant de retirer une version. Vérifier la reprise après redémarrage avec `node --test server/simulation.test.mjs` après compilation des deux moteurs.
+La CI contrôle aussi les données compilées dans le moteur Rust, dont `server/race-ground.bin`, le modèle physiologique, la météo et le catalogue. Si ce contrôle échoue, vérifier les conséquences sur le rejeu avant d’actualiser l’empreinte de référence. Avant tout changement incompatible, attribuer un nouvel identifiant au moteur ou aux règles concernés. Conserver les exécutables, règles et données nécessaires aux courses encore actives ou tester leur migration avant de retirer une version. Vérifier la reprise après redémarrage avec `node --test server/simulation.test.mjs` après compilation des trois moteurs.
 
 ### Repartir du dernier point validé
 
-Le moteur 171 conserve un seul point de reprise par dossard actif dans
+Les moteurs 171 et 180 conservent un seul point de reprise par dossard actif dans
 le journal privé de la course, sous `player.checkpoint`. Le serveur le
 remplace au premier calcul après cinq minutes simulées, avec au moins
 30 secondes réelles entre deux sauvegardes. À ×60, cela représente
@@ -301,7 +301,7 @@ Les données sont encodées en MessagePack, comprimées puis stockées en base64
 pour préserver les nombres pendant le passage par JSON et PostgreSQL.
 Le terrain et la météo initiale sont reconstruits depuis les entrées de la course.
 
-Le serveur valide la version du moteur, les règles et les empreintes.
+Le serveur valide la version du moteur, les règles et les empreintes. Le moteur 171 utilise le format 1. Le moteur 180 utilise le format 2, qui conserve les charges thermiques, les pics par secteur et les mesures de la dernière minute.
 Rust vérifie la version du format, le dossard, son plan, le temps atteint,
 toutes les commandes déjà appliquées et la date de la prochaine commande.
 En cas de point manquant, illisible ou incompatible, il rejoue le journal
@@ -330,6 +330,7 @@ Les grandes boucles incluent des ravitaillements virtuels tous les 5 km en plus 
 ```sh
 cargo build --release --bin aneto
 bash scripts/build-aneto-140.sh
+bash scripts/build-aneto-171.sh
 node --test server/*.test.mjs crates/pyren3d-viewer/*.test.mjs
 ```
 
