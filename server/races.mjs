@@ -23,7 +23,8 @@ import {
   equipment,
 } from "../crates/pyren3d-viewer/race-catalog.js";
 import { avatarId } from "../crates/pyren3d-viewer/race-avatar.js";
-import { raceJournal } from "./commentary.mjs";
+import { byProfile, liveReadCache } from "./live-reads.mjs";
+import { raceJournalCache } from "./commentary.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -240,6 +241,7 @@ function workerRequest({ id, plan, ability, commands, evolving, route = "aneto",
     ? [...plan.timeline.efforts.slice(1).map(e => e.m), course.m]
     : sectors.map(s => s.end);
   return {
+    profileKey: simulation.engine === 171 ? simulation.profile : undefined,
     entry: {
       id,
       plan: workerPlan(plan, ids, eventConfig),
@@ -384,6 +386,12 @@ function localJournal(path) {
 const drawSeed = () => randomBytes(4).readUInt32BE();
 export function races(path, clock = Date.now, journal = localJournal(path), nextSeed = drawSeed, options = {}) {
   const simulations = simulationQueue(options);
+  const journals = raceJournalCache();
+  const reads = liveReadCache();
+  function forgetRoom(id) {
+    reads.forget(id);
+    journals.forget(id);
+  }
   function simulate(room, player, elapsed, owner) {
     const request = workerRequest(player, elapsed, room);
     if (!request.forecast && !request.briefing)
@@ -450,7 +458,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     };
   }
   async function handle(body, uid, verified, owner, retry = 0, claimed, phone, testAlert = false) {
-    const now = clock();
+    let now = clock();
     check(body && typeof body === "object");
     const { op } = body;
     if (phone !== undefined) {
@@ -525,8 +533,13 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
-      if (!row) throw new RaceGone();
+      if (!row) {
+        forgetRoom(body.id);
+        throw new RaceGone();
+      }
       ({ room, version = 0 } = row);
+      // The journal round trip can outlast a pairing or a live-read window.
+      if (!claimed && op === "read") now = clock();
       if (phone) owner = mobileOwner(room, digest(phone), op === "scan", now);
       // A scheduled notification belongs to a specific pairing. Never let a
       // replacement phone inherit the old endpoint, even with a cached frame.
@@ -539,17 +552,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         if (room.simulation === undefined) dirty = true;
         room.simulation = await resolveSimulation(room, forecast);
       }
-      const cached = row.frame?.shared;
-      if (
-        !claimed &&
-        !dirty &&
-        cached?.phase === "live" &&
-        cached.version === version &&
-        now >= cached.now &&
-        (!row.frame.exactSecond || raceSeconds(room, now) === raceSeconds(room, cached.now)) &&
-        now - cached.now < Math.min(8000, Math.max(1500, 30000 / (room.timeScale ?? 1)))
-      ) {
-        return { ...project(row.frame, owner || bibOwner(room.id, uid), phone), serverNow: now };
+      if (!claimed && !dirty) {
+        const cached = reads.read(room, version, row.frame, now);
+        if (cached) return { ...project(cached, owner || bibOwner(room.id, uid), phone), serverNow: now };
       }
     }
     const key = owner || bibOwner(room.id, uid);
@@ -717,7 +722,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       check(phase === "waiting" || (phase === "live" && me.state.status === "running"), "Course terminée.");
     const rows = standings(room);
     const { course, sectors, difficultyChanges } = raceProfile(room.route);
-    const { feed, personal: bibFeeds } = raceJournal(room.players, room.cheers, course);
+    const { feed, personal: bibFeeds } = journals.read(room, version, course);
     if (phase === "finished") {
       for (const row of rows) {
         const { state, plan } = room.players[row.bib - 1];
@@ -790,7 +795,8 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         check(retry < 4, "Course très sollicitée. Réessaie.");
         return handle(body, uid, verified, owner, retry + 1, claimed, phone, testAlert);
       }
-    }
+      reads.forget(room.id);
+    } else if (!claimed) reads.remember(frame);
     if (claimed) return dirty ? undefined : frame;
     const result = project(frame, key, phone);
     // Never put either bearer secret in the frame sent to other screens.
@@ -817,7 +823,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     const batch = await journal.claim(clock());
     const frames = [];
     let failed = false;
-    for (const row of batch) {
+    for (const row of byProfile(batch)) {
       const id = row.room.id;
       try {
         const frame = await enqueue(id, () => handle({ op: "read", id }, null, null, null, 0, row));
@@ -844,7 +850,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     remove(id) {
       check(typeof id === "string" && /^[a-f0-9]{32}$/.test(id));
       return enqueue(id, async () => {
-        if (!(await journal.remove(id))) throw new RaceGone();
+        const removed = await journal.remove(id);
+        forgetRoom(id);
+        if (!removed) throw new RaceGone();
       });
     },
     request(body, uid, verified) {
@@ -861,6 +869,8 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       return enqueue(id, () => handle({ op: "read", id }, null, null, owner));
     },
     close() {
+      reads.clear();
+      journals.clear();
       simulations.close();
       journal.close?.();
     },

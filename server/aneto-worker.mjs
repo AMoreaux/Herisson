@@ -12,6 +12,7 @@ export class WorkerTimeout extends SimulationUnavailable {
 export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } = {}) {
   const path = fileURLToPath(binaryFor(engine));
   let child, pending, loadedRoute;
+  let retained = new Set();
   let closed = false;
 
   function stop(proc, error = new SimulationUnavailable()) {
@@ -19,6 +20,7 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
     if (proc !== child) return;
     child = undefined;
     loadedRoute = undefined;
+    retained.clear();
     if (pending) {
       clearTimeout(pending.timer);
       pending.reject(error);
@@ -41,6 +43,12 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
         const result = JSON.parse(line);
         if (result?.workerVersion !== engine) return failure();
         delete result.workerVersion;
+        if (result.retainedProfiles !== undefined) {
+          if (!Array.isArray(result.retainedProfiles) || result.retainedProfiles.some(k => typeof k !== "string"))
+            return failure();
+          retained = new Set(result.retainedProfiles);
+          delete result.retainedProfiles;
+        }
         clearTimeout(pending.timer);
         pending.resolve(result);
         pending = undefined;
@@ -64,8 +72,13 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
       pending = { resolve, reject, timer };
       try {
         const route = request.entry.route ?? "aneto";
-        const profile = route === loadedRoute ? undefined : rows;
-        loadedRoute = route;
+        // The worker alone knows which profiles survived byte-based eviction.
+        // Historical workers have a single unversioned route.
+        const key = request.profileKey;
+        const hit = key ? retained.has(key) : route === loadedRoute;
+        const profile = hit ? undefined : rows;
+        loadedRoute = key ? undefined : route;
+        if (!key) retained.clear();
         proc.stdin.write(JSON.stringify({ ...request, profile }) + "\n");
       } catch {
         stop(proc);

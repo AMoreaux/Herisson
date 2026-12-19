@@ -110,6 +110,8 @@ jobs:
         run: node scripts/bench-aneto-latency.mjs
       - name: Compare cold checkpoints with full race replays
         run: node scripts/bench-aneto-resume.mjs
+      - name: Check terrain transfers, journal reuse and accelerated reads
+        run: node scripts/bench-aneto-reuse.mjs
 
   site:
     needs: changes
