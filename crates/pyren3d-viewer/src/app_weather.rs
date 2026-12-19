@@ -328,6 +328,12 @@ impl App {
         self.gpu.cover[3] = if reduced { 0. } else { self.gpu.time_s };
         self.gpu.atmosphere =
             crate::illustration::atmosphere(w.conditions.as_ref(), &w.render, flash);
+        crate::illustration::advance_clouds(
+            &mut self.gpu.cloud_sheet,
+            &w.render,
+            if reduced { 0. } else { dt },
+            landscape,
+        );
         // Resolve humidity at a fixed valley altitude so climbing through
         // the cloud deck does not move it with the viewer.
         let valley = &mut self.gpu.valley;
@@ -666,6 +672,7 @@ impl App {
             "mode": mode,
             "scenario": scenario,
             "scenarioInfo": scenario_info,
+            "cloudSheet": {"offsetM": &self.gpu.cloud_sheet[..2], "contrast": self.gpu.cloud_sheet[2]},
             "valleyMist": {"topM":self.gpu.valley[0],"extinctionPerM":self.gpu.valley[1]},
             "sceneMinute": (self.scene_unix_ms() / 60_000.).floor() as i64,
             "source": source.map_or("loading", Source::key),

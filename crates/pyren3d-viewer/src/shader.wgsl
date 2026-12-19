@@ -51,6 +51,8 @@ struct Frame {
     station_shadows: array<vec4<f32>,6>,
     // Mean cloud top, extinction (1/m), integrated horizontal drift (m).
     valley: vec4<f32>,
+    // Integrated wind displacement (m), shadow contrast, landscape mode.
+    cloud_sheet: vec4<f32>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -114,26 +116,28 @@ fn ridge_noise(p: vec2<f32>) -> f32 {
 // the same moving cloud sheet. Absolute coordinates keep the shadows anchored.
 fn cloud_bank(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
     let hit = origin.xz + dir.xz * (max(4300.0-origin.y,0.0)/max(dir.y,0.035));
-    let p = (hit - frame.wind.xy*frame.cover.w) * 0.00086;
-    return 0.74*ridge_noise(p) + 0.26*ridge_noise(p*3.1) + 1.65*frame.atmosphere.x - 0.83;
+    let p = (hit - frame.cloud_sheet.xy) * 0.00115;
+    return 0.70*ridge_noise(p) + 0.30*ridge_noise(p*3.1) + 1.35*(frame.atmosphere.x-0.5);
 }
 
 fn ridge_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>) -> f32 {
     let beam = sun_visibility(world,n,sun);
-    let cover = frame.atmosphere.x;
-    if cover < 0.06 || cover > 0.94 || beam < 0.01 || frame.pad1.y < 0.5 {
+    let landscape = frame.cloud_sheet.w > 0.5;
+    let strength = frame.cloud_sheet.z * smoothstep(0.02,0.20,sun.y);
+    if strength <= 0.0 || beam < 0.01 || frame.pad1.y < 0.5 || (!landscape && !cretes()) {
         return beam;
     }
-    let shadow = smoothstep(-0.15,0.15,cloud_bank(world,sun));
-    let strength = smoothstep(0.06,0.35,cover)*(1.0-smoothstep(0.73,0.94,cover));
-    return beam * (1.0-0.64*shadow*strength);
+    // A longer, softer penumbra as the sun approaches the horizon.
+    let width = mix(0.24,0.10,smoothstep(0.05,0.70,sun.y));
+    let shadow = smoothstep(-width,width,cloud_bank(world,sun));
+    return beam * (1.0-0.82*shadow*strength);
 }
 
 fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     let cover = frame.atmosphere.x;
     if cover <= 0.0 || dir.y <= 0.0 { return sky; }
     let field = cloud_bank(frame.camera_pos.xyz,dir);
-    let bank = field - 1.65*cover + 0.83;
+    let bank = field - 1.35*(cover-0.5);
     let mask = smoothstep(-0.09,0.09,field);
     let edge = 1.0-0.55*smoothstep(-0.24,-0.15,bank)-0.45*smoothstep(0.06,0.18,bank);
     let tone = mix(frame.fog.rgb,frame.horizon.rgb,edge) * vec3<f32>(0.82,0.9,1.0);
@@ -288,6 +292,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let disc = smoothstep(0.9992, 0.9997, alignment);
     let halo = pow(alignment, 64.0) * 0.45;
     sky = sky + frame.disc.rgb * (disc + halo) * frame.disc.w;
+    if frame.cloud_sheet.w > 0.5 { sky = ridge_clouds(sky,dir); }
     return vec4<f32>(through_valley(sky,frame.camera_pos.xyz+dir*30000.), 1.0);
 }
 
@@ -777,7 +782,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // Cast shadows darken the direct sun only. The wrap's soft tail (light
     // past the terminator) keeps 40 % in shadow so the terminator and the
     // shadow edges meet without a step.
-    let visibility = sun_visibility(in.world, geo_n, sun);
+    let visibility = ridge_visibility(in.world, geo_n, sun);
     let lambert = max(ndl, 0.0) / 1.3;
     let tail = wrap - lambert;
     let direct_lit = lambert * visibility + tail * mix(0.4, 1.0, visibility);
