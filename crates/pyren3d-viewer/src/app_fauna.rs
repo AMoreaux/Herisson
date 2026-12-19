@@ -61,6 +61,7 @@ impl App {
         let eye = self.camera.position;
         let eye2 = eye.xz();
         let trail = self.mode == CameraMode::Trail;
+        let discovery = self.discovery_active() && self.race.is_none();
         let walker = self.mode == CameraMode::Ground;
         let feet = self.trail.feet;
         let runner = if trail {
@@ -319,9 +320,33 @@ impl App {
                     [rel.dot(right), rel.dot(up), -rel.dot(forward)]
                 })
             });
+            // In the atlas the listener stays on the path, not hundreds of
+            // metres above it. Detached ground views follow the camera.
+            let landscape = discovery.then(|| {
+                let [x, altitude, z] = if self.nav.overview() {
+                    feet
+                } else {
+                    [
+                        eye.x as f64,
+                        height(eye2).unwrap_or(eye.y) as f64,
+                        eye.z as f64,
+                    ]
+                };
+                let areas = self.trail_state.areas.as_ref();
+                let flags = areas.map(|a| a.flags_at(x, z)).unwrap_or_default();
+                let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
+                serde_json::json!({
+                    "altitude": altitude, "forest": flags.forest,
+                    "rock": flags.bare_rock || flags.scree || flags.glacier,
+                    "shore": shore, "sun": sun, "azimuth": self.gpu.lighting.azimuth_deg,
+                    "wind": weather.map_or(0., |w| w.wind_kmh()),
+                    "rain": if weather.is_some_and(|w| w.snowing) { 0. } else { scene.rain },
+                    "snow": scene.snow,
+                })
+            });
             publish(
                 &serde_json::json!({
-                    "water":water,
+                    "water":water, "landscape":landscape,
                     "sources":sources, "records":records,
                     "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
                     "active":playing

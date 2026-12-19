@@ -10,6 +10,10 @@ En Découverte, choisis **S’asseoir** près des commandes de caméra pour fair
 
 **Se relever** ou **Échap** rétablit la caméra et le réglage de lumière précédents. La pause suspend la marche et ses compteurs. Seul l’éclairage accélère, pour laisser observer le paysage sans modifier la météo ni les simulations de course.
 
+Dans **Réglages**, **Ambiance de la vallée** règle le vent, les feuillages, la pluie, le clapotis des lacs et les chants synthétisés. Le volume est mémorisé sur cet appareil, indépendamment des cours d’eau et de la faune. Le navigateur a besoin d’un clic, d’un toucher ou d’une touche pour démarrer le son.
+
+En Découverte, la caméra sert de point d’écoute. Sur la carte, l’ambiance reste celle du marcheur. L’altitude, les bois, les rochers et la proximité des rives modulent le son selon les données disponibles. Les oiseaux chantent surtout à l’aube et les insectes prennent le relais au crépuscule. Accélérer le soleil laisse le rythme des sons naturel.
+
 Le **parcours du jour** change à minuit, heure de Paris. Le navigateur conserve la sélection de la journée et évite de proposer deux jours de suite la même boucle quand il connaît le choix de la veille.
 
 La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 m en hiver et 3 000 m au printemps et en automne. En été, toutes les altitudes sont à égalité. Les prévisions [Open-Meteo](https://open-meteo.com/) au point haut de chaque boucle modulent ce choix. La neige, le gel et le vent fort défavorisent les parcours en altitude. La pluie et la chaleur favorisent les parcours courts. Les orages réduisent la priorité du parcours concerné.

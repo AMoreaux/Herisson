@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { landscapeMix } from "./landscape-audio.js";
+
+const valley = { altitude: 1700, forest: false, rock: false, shore: null,
+  sun: 5, azimuth: 95, wind: 6, rain: 0, snow: false };
+const mix = overrides => landscapeMix({ ...valley, ...overrides });
+
+test("woodland sunrise favours birds, dusk and night favour insects", () => {
+  const dawn = mix({ forest: true }), evening = mix({ forest: true, azimuth: 260 });
+  assert.ok(dawn.birds > evening.birds && dawn.birds > mix().birds);
+  assert.ok(evening.insects > dawn.insects);
+  assert.equal(mix({ sun: -12 }).birds, 0);
+  assert.ok(mix({ sun: -12 }).insects > 0);
+  assert.equal(mix({ sun: -12, snow: true }).insects, 0);
+});
+
+test("exposed high rock, sheltered woods and lake edge have distinct mixes", () => {
+  const pass = mix({ altitude: 3000, rock: true }), woods = mix({ forest: true });
+  assert.ok(pass.wind > mix().wind && mix().wind > woods.wind);
+  assert.ok(woods.leaves > 0);
+  assert.equal(pass.leaves + pass.birds + pass.insects, 0);
+  assert.equal(mix().lake, 0);
+  assert.ok(mix({ shore: 2 }).lake > mix({ shore: 30 }).lake);
+  assert.equal(mix({ shore: 55 }).lake, 0);
+});
+
+test("weather masks calls and all levels stay bounded at extremes", () => {
+  assert.ok(mix({ wind: 80 }).wind > mix().wind);
+  assert.equal(mix({ rain: 8 }).birds, 0);
+  for (const sun of [-90, -1, 0, 5, 90])
+    for (const azimuth of [0, 110, 180, 260, 359])
+      for (const rain of [0, 1, 60])
+        for (const v of Object.values(mix({ sun, azimuth, rain, wind: 120, shore: 0 })))
+          assert.ok(v >= 0 && v <= 1);
+});

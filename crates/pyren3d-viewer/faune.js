@@ -1,3 +1,4 @@
+import { landscapeAmbience } from "./landscape-audio.js";
 import { waterAmbience } from "./water-audio.js";
 
 // The journal lives on this device. No wildlife coordinates go to multiplayer.
@@ -50,6 +51,7 @@ const keys = {
   world: "pyren3d.habitat.v1",
   sound: "pyren3d.faune.volume",
   water: "pyren3d.water.volume",
+  landscape: "pyren3d.landscape.volume",
 };
 function read(key, fallback) {
   try {
@@ -113,31 +115,36 @@ export function positionVoice(voice, s, now) {
   }
 }
 function ambience() {
-  let ctx, master, water;
+  let ctx, master, water, landscape;
   const muted = read(keys.sound, "0.55");
   let volume = Number.isFinite(+muted) ? Math.max(0, Math.min(1, +muted)) : 0.55;
-  const slider = document.getElementById("water-volume");
-  const saved = Number(read(keys.water, volume === 0 ? "0" : "0.45"));
-  let waterVolume = Number.isFinite(saved) ? Math.min(1, Math.max(0, saved)) : 0.45;
-  slider.value = Math.round(waterVolume * 100);
-  const label = slider.parentElement.querySelector("output");
-  const paint = () => { label.value = waterVolume ? slider.value + " %" : "Coupé"; };
-  paint();
-  slider.oninput = () => {
-    waterVolume = slider.valueAsNumber / 100;
-    store(keys.water, String(waterVolume));
+  function volumeControl(id, key, fallback, mute) {
+    const slider = document.getElementById(id);
+    const label = slider.parentElement.querySelector("output");
+    const saved = Number(read(key, String(fallback)));
+    slider.value = Math.round(100 * (Number.isFinite(saved) ? saved : fallback));
+    const paint = () => { label.value = slider.valueAsNumber ? slider.value + " %" : "Coupé"; };
     paint();
-    unlock();
-    if (!waterVolume) water?.([], 0);
-  };
+    slider.oninput = () => {
+      store(key, String(slider.valueAsNumber / 100));
+      paint();
+      unlock();
+      if (!slider.valueAsNumber) mute();
+    };
+    return () => slider.valueAsNumber / 100;
+  }
+  const waterVolume = volumeControl("water-volume", keys.water, volume ? 0.45 : 0, () => water?.([], 0));
+  const landscapeVolume = volumeControl("landscape-volume", keys.landscape,
+    volume || waterVolume() ? 0.45 : 0, () => landscape?.(null, 0));
   const samples = new Map(),
     voices = new Set(),
     cooldowns = new Map();
   function unlock() {
-    if ((!volume && !waterVolume) || !window.AudioContext) return;
+    if ((!volume && !waterVolume() && !landscapeVolume()) || !window.AudioContext) return;
     if (!ctx) {
       ctx = new AudioContext();
       water = waterAmbience(ctx);
+      landscape = landscapeAmbience(ctx);
       master = ctx.createGain();
       master.gain.value = volume;
       master.connect(ctx.destination);
@@ -229,10 +236,12 @@ function ambience() {
       pan.disconnect();
     };
   }
-  function update(sources, active, flow) {
+  function update(sources, active, flow, habitat) {
     if (!ctx) return;
     const scene = active && !document.hidden && !document.body.matches(".course-mode,.home-mode");
-    water(flow, scene && ctx.state === "running" ? waterVolume : 0);
+    const running = scene && ctx.state === "running";
+    water(flow, running ? waterVolume() : 0);
+    landscape(habitat, running ? landscapeVolume() : 0);
     const t = ctx.currentTime;
     const audible = scene && volume > 0;
     for (const v of voices) {
@@ -427,7 +436,7 @@ function mount() {
   window.pyrenFieldGuideOpen = () => panel.open;
   window.pyrenHabitat = () => read(keys.world, "[]");
   window.pyrenWildlife = (data) => {
-    const { sources, records, active, save, water } = JSON.parse(data);
+    const { sources, records, active, save, water, landscape } = JSON.parse(data);
     if (save) durable = store(keys.world, JSON.stringify(save));
     if (records.length) {
       for (const r of records) {
@@ -436,7 +445,7 @@ function mount() {
       durable = store(keys.book, JSON.stringify(book));
       if (panel.open) paint();
     }
-    audio.update(sources, active, water);
+    audio.update(sources, active, water, landscape);
   };
 }
 if (typeof window !== "undefined") mount();
