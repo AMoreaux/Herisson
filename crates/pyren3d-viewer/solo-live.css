@@ -48,7 +48,7 @@ body:has(#solo-live) #mat-pill { top: calc(var(--solo-head) + 10px); }
   --orange: #ff8848;
   grid-template-rows: var(--solo-head) 56px minmax(0, 1fr);
 }
-#solo-live :is(.tv-title, .tv-rail, .solo-nav, .tv-cameras, #rh-views, .solo-elevation) {
+#solo-live :is(.tv-title, .tv-rail, .solo-nav, .tv-cameras, .solo-elevation) {
   pointer-events: auto;
 }
 #solo-live .tv-title > div:first-of-type {
@@ -98,8 +98,7 @@ body:has(#solo-live) #mat-pill { top: calc(var(--solo-head) + 10px); }
 }
 #solo-live .tv-stage .race-scale { bottom: calc(var(--solo-chart) + 54px); }
 #solo-live .tv-stage .hm-relief small { bottom: calc(var(--solo-inset) + 16px); }
-#race-hud #solo-live .tv-cameras button { min-height: 44px; }
-#race-hud #solo-live #rh-views { position: absolute; inset: 10px 10px auto auto; }
+body[data-mobile] #solo-live .tv-cameras { display: flex; inset: 10px 10px auto auto; }
 #solo-live .solo-profile {
   container-type: inline-size;
   position: absolute;
@@ -428,7 +427,6 @@ body.rh-live:has(#solo-live) #toasts {
     top: 8px;
     left: 8px;
   }
-  body:not([data-mobile]) #solo-live .tv-cameras button { flex: none; font-size: 12px; padding: 5px; }
 }
 @media (max-width: 970px) and (max-height: 700px) {
   body:has(#solo-live[data-screen=run]) { --solo-inset: 35px; }
@@ -450,10 +448,19 @@ body.rh-live:has(#solo-live) #toasts {
   #solo-live .solo-tools { margin-top: 4px; }
   #solo-live .solo-elevation { padding-inline: 8px; font-size: 12px; gap: 6px; }
   #solo-live .solo-elevation b { font-size: 13px; }
-  #race-hud #solo-live #rh-views { top: 4px; right: 4px; }
+  body[data-mobile] #solo-live .tv-cameras { top: 4px; right: 4px; }
   #race-hud #solo-live .solo-nav button { gap: 1px; }
   #solo-live .tv-gauge-list { column-gap: 10px; }
   #solo-live .tv-caption, #solo-live .tv-caption b { font-size: 12px; }
+}
+/* Keep all three touch targets inside the landscape map beside the controls. */
+@media (min-width: 520px) and (max-width: 610px) and (max-height: 500px) {
+  #solo-live .tv-view svg:first-child,
+  #solo-live [data-sound] span { display: none; }
+  #solo-live .tv-view select { padding: 0 24px 0 6px; font-size: 13px; }
+  #solo-live .tv-view svg:last-of-type { right: 3px; }
+  #solo-live .tv-cameras [data-sound] { width: 44px; padding: 0; }
+  #solo-live .tv-cameras [aria-checked=true] { color: var(--orange); }
 }
 /* In very narrow split views, keep both five-digit totals together. */
 @container (max-width: 244px) {
@@ -476,8 +483,6 @@ body.rh-live:has(#solo-live) #toasts {
   #solo-live #rh-limit { padding: 0; }
   #race-hud #solo-live [data-kit] button { min-height: 48px; font-size: 10px; }
   #race-hud #solo-live [data-kit] svg { width: 21px; height: 21px; }
-  #race-hud #solo-live #rh-views { left: 4px; justify-content: space-between; pointer-events: none; }
-  #race-hud #solo-live #rh-views > * { pointer-events: auto; }
 }
 @media (max-width: 359px) {
   body:not([data-mobile]) #race-hud #solo-live .tv-title .rh-clock { gap: 1px; }
@@ -490,8 +495,6 @@ body.rh-live:has(#solo-live) #toasts {
   #race-hud #solo-live [data-kit] button { font-size: 10px; }
   #solo-live .solo-elevation { gap: 6px; padding-inline: 8px; font-size: 12px; }
   #solo-live .tv-title > div:first-of-type { display: none; }
-  #race-hud #solo-live #rh-views { left: 6px; right: 6px; justify-content: space-between; pointer-events: none; }
-  #race-hud #solo-live #rh-views > * { pointer-events: auto; }
   body[data-mobile] #race-hud #solo-live .tv-title #rh-timer { font-size: 15px; }
 }
 
