@@ -1,24 +1,26 @@
 //! Private runner gauges shared by local outings and the race worker.
 use super::sim::Sortie;
-use serde::Serialize;
+use crate::physio::session::ThermalCause;
+use crate::physio::thermique::ThermalState;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
 // A minute of private readings, independent of how often the client polls.
 // Levels are thousandths of the corresponding scale, not predictions.
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct ThermalLevels {
     heat: i16,
     cold: i16,
-    cause: &'static str,
+    cause: ThermalCause,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct Levels {
     water: i16,
     carbs: i16,
     gut: i16,
-    comfort: Option<&'static str>,
+    comfort: Option<ThermalState>,
     thermal: Option<ThermalLevels>,
     cardio: i16,
     legs: i16,
@@ -44,7 +46,7 @@ impl Levels {
                 .thermal
                 .as_ref()
                 .filter(|t| t.active() && t.last.is_some())
-                .map(|t| t.state().key()),
+                .map(|t| t.state()),
             thermal: rt.thermal_reading().map(|t| ThermalLevels {
                 heat: level(t.heat),
                 cold: level(t.cold),
@@ -61,7 +63,7 @@ impl Levels {
 
 const TREND_SECONDS: usize = 60;
 
-#[derive(Default)]
+#[derive(Default, Deserialize, Serialize)]
 pub struct Readings(VecDeque<Levels>);
 
 impl Readings {

@@ -3,7 +3,7 @@
 use super::{GearRun, ItemSac, MaterielSac};
 use crate::{catalogue::BlocAlpinisme, physio::model::Surface};
 
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Properties {
     volume_l: Option<f64>,
     lugs_mm: Option<f64>,

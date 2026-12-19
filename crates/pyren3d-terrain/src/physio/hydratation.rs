@@ -317,7 +317,7 @@ pub fn sanitise_contenants(value: Option<&serde_json::Value>) -> Vec<Contenant> 
 
 /// The profile's sweat rate and its measurement conditions, as the model
 /// uses them.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SweatProfile {
     pub rate_l_h: f64,
     /// Typed in the profile (false: 1,0 L/h « à mesurer »).
@@ -390,7 +390,7 @@ pub fn g_i(h: &HParams, vo2r: f64, ref_vo2r: f64) -> f64 {
 }
 
 /// The sweat rate of an instant and its factors.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SweatFactors {
     pub g_t: f64,
     pub g_i: f64,
@@ -476,7 +476,7 @@ pub fn combined_drift_scale(weather: Option<f64>, fluid: f64) -> Option<f64> {
 // The run's water
 
 /// One container line of the run (the run's stock, not the preparation).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StockContenant {
     flow_l_min: Option<f64>,
     pub nom: String,
@@ -533,7 +533,7 @@ pub struct HydrationBilan {
 
 /// The run's fluid balance, its water and its clock. Ticks with the
 /// session (pauses excluded).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hydration {
     pub sweat: SweatProfile,
     pub mass_kg: f64,

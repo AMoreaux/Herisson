@@ -6,7 +6,7 @@ use super::{
     session::Realiste,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Cause {
     Water,
     Energy,
@@ -25,7 +25,7 @@ impl Cause {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Resilience {
     // Seconds of near-threshold work on a depleted reserve, with slow decay.
     debt_s: f64,

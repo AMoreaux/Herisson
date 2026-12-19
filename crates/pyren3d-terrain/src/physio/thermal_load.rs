@@ -2,11 +2,24 @@
 //! Coefficients are gameplay assumptions, separate from the direct HR cap.
 use super::{aptitudes::Aptitudes, session::Realiste};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThermalCause {
+    Neutral,
+    Ambient,
+    Layers,
+    Insulation,
+    Wet,
+    Recovery,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ThermalReading {
     pub heat: f64,
     pub cold: f64,
-    pub cause: &'static str,
+    pub cause: ThermalCause,
 }
 
 impl Default for ThermalReading {
@@ -14,12 +27,12 @@ impl Default for ThermalReading {
         Self {
             heat: 0.,
             cold: 0.,
-            cause: "neutral",
+            cause: ThermalCause::Neutral,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub(super) struct ThermalLoads {
     ambient: f64,
     layers: f64,
@@ -77,17 +90,17 @@ impl Exposure {
         self.ambient.max(self.layers).max(self.cold)
     }
 
-    fn cause(self) -> &'static str {
+    fn cause(self) -> ThermalCause {
         if self.cold > self.ambient.max(self.layers) {
             if self.wet {
-                "wet"
+                ThermalCause::Wet
             } else {
-                "insulation"
+                ThermalCause::Insulation
             }
         } else if self.layers > self.ambient {
-            "layers"
+            ThermalCause::Layers
         } else {
-            "ambient"
+            ThermalCause::Ambient
         }
     }
 }
@@ -116,9 +129,9 @@ impl ThermalLoads {
         r.cause = if e.stress() >= VISIBLE {
             e.cause()
         } else if strain >= VISIBLE {
-            "recovery"
+            ThermalCause::Recovery
         } else {
-            "neutral"
+            ThermalCause::Neutral
         };
         strain
     }

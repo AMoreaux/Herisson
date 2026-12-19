@@ -3,7 +3,7 @@
 const HOUR: f64 = 3600.;
 const ONSET: f64 = 20. * HOUR;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Sleep {
     start_hour: Option<f64>,
     remaining_s: f64,

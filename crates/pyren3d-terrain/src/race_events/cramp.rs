@@ -59,7 +59,7 @@ impl CrampChoice {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct Decision {
     at: u32,
     m: u32,
@@ -68,7 +68,7 @@ struct Decision {
     until: u32,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Cramp {
     #[serde(flatten)]
     response: super::Response<CrampChoice>,

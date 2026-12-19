@@ -49,6 +49,27 @@ export function simulationFor(route, engine = currentEngine, activeWalking = eng
   return { engine, rules: activeWalking ? 2 : 1, catalogue, profile: profiles.get(data) };
 }
 
+// These are optional accelerators. Invalid metadata always falls back to
+// the complete command journal. Rust checks the body and its exact prefix.
+export function checkpointOptions(room, player, elapsed) {
+  const engine = room.simulation.engine;
+  if (engine !== 171 && engine !== currentEngine) return {};
+  const version = engine === 171 ? 1 : 2;
+  const point = player.checkpoint;
+  const checkpoint = point?.version === version && isDeepStrictEqual(point.simulation, room.simulation)
+    && Number.isSafeInteger(point.at) && point.at > 0 && point.at <= (room.limitHours ?? 12) * 3600
+    && Number.isSafeInteger(point.revision) && point.revision >= 0 && point.revision <= player.commands.length
+    && typeof point.data === "string" && point.data.length <= 1024 * 1024
+    ? point : undefined;
+  // Even at ×60, avoid rewriting every bib on every six-second tick.
+  const interval = Math.max(300, 30 * (room.timeScale ?? 1));
+  // An older request may replay from zero but must not rewind the saved point.
+  return {
+    checkpoint: checkpoint?.at <= elapsed ? checkpoint : undefined,
+    saveCheckpoint: elapsed - (checkpoint?.at ?? 0) >= interval,
+  };
+}
+
 // Rooms predating #147 have no speed field. Do not select an older engine
 // on the strength of a rejected command. Only use the pre-race metrics saved
 // by the server, before any new action, and require agreement across bibs.

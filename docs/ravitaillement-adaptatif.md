@@ -27,10 +27,10 @@ Quatre coureurs partent avec le même sac en mode Stratégie. Leur effort cible 
 
 | Gels pris | Réserve à 20 min | À digérer à 20 min | Charge à 20 min | État à 20 min | Réserve à 1 h |
 | ---: | ---: | ---: | ---: | --- | ---: |
-| 0 | 90,2 % | 0 g | 0 % | Confort | 75,2 % |
-| 1 | 90,3 % | 24 g | 0 % | Confort | 77,1 % |
-| 3 | 90,3 % | 75 g | 48,8 % | Ballonnements | 78,5 % |
-| 4 | 90,3 % | 100 g | 80,9 % | Nausées | 78,3 % |
+| 0 | 90,3 % | 0 g | 0 % | Confort | 75,3 % |
+| 1 | 90,3 % | 24 g | 0 % | Confort | 77,2 % |
+| 3 | 90,3 % | 75 g | 48,6 % | Ballonnements | 78,5 % |
+| 4 | 90,3 % | 100 g | 80,8 % | Nausées | 78,3 % |
 
 À 10 min, juste après la première prise, les quatre réserves indiquent 95,0 %. L’écart apparaît plus tard. À 1 h les distances parcourues diffèrent aussi. Ce scénario illustre le délai entre la prise et son effet sur la réserve.
 

@@ -101,3 +101,24 @@ test("a failed launch does not leak its error or poison subsequent calls", async
   processes[0].reply({ status: "running" });
   assert.deepEqual(await retry, { status: "running" });
 });
+
+test("only a cold worker requests the checkpoint body, before running any decision", async t => {
+  const { worker, processes } = setup(t);
+  const checkpoint = { at: 300, data: "private" };
+  const entry = { ...request, elapsed: 320, checkpoint };
+  const first = worker.run(entry, rows);
+  const [proc] = processes;
+  const header = proc.sent();
+  assert.equal(header.checkpointAt, 300);
+  assert.equal(header.checkpoint, undefined);
+  proc.reply({ needsCheckpoint: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(proc.sent(), entry);
+  proc.reply({ status: "running" });
+  await first;
+  const warm = worker.run(entry, rows);
+  assert.equal(proc.sent().checkpoint, undefined);
+  proc.reply({ status: "running" });
+  await warm;
+  assert.equal(proc.stdin.read(), null);
+});

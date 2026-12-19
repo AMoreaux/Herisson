@@ -30,7 +30,7 @@ pub struct InjuryPolicy {
 
 // The server pins these values when the race is created. Missing settings
 // mean a #110 race, including replays started after a worker upgrade.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct InjuryRules {
     adventure: u8,
     fall: Options,
@@ -93,7 +93,7 @@ const LEGACY: Options = Options {
     rest_seconds: 120,
 };
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Decision {
     at: u32,
     choice: InjuryChoice,
@@ -101,7 +101,7 @@ pub struct Decision {
     until: u32,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Injury {
     #[serde(flatten)]
     response: super::Response<InjuryChoice>,

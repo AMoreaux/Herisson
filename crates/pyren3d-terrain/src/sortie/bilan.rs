@@ -9,6 +9,7 @@ use super::route::Partial;
 use super::sim::{AlertKind, EventKind, Phase, Sample, Sortie};
 use super::text::{alert_label, event_label};
 use crate::physio::params::Params;
+use crate::physio::session::ThermalCause;
 
 /// The figures of a run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -172,12 +173,12 @@ pub struct ThermalHistory {
 }
 
 impl ThermalHistory {
-    fn track(&mut self, heat: f64, cold: f64, cause: &str) {
+    fn track(&mut self, heat: f64, cold: f64, cause: ThermalCause) {
         self.heat_peak = self.heat_peak.max(heat);
         self.cold_peak = self.cold_peak.max(cold);
         match cause {
-            "ambient" | "layers" => self.heat_s += 1,
-            "insulation" | "wet" => self.cold_s += 1,
+            ThermalCause::Ambient | ThermalCause::Layers => self.heat_s += 1,
+            ThermalCause::Insulation | ThermalCause::Wet => self.cold_s += 1,
             _ => {}
         }
     }

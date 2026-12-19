@@ -613,7 +613,7 @@ pub fn resultant_clo(basic_clo: f64, v_ar: f64, speed_mps: f64) -> f64 {
 // The balance at an instant
 
 /// The weather the balance reads (US-30 `Conditions` at the runner).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThermalWeather {
     pub t_c: f64,
     pub rh_pct: f64,
@@ -634,7 +634,8 @@ impl ThermalWeather {
 }
 
 /// Thermal state (page US-31).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ThermalState {
     Froid,
     #[default]
@@ -661,7 +662,7 @@ impl ThermalState {
 }
 
 /// Where the effective insulation sits against the IREQ band.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Band {
     Below,
     Within,
@@ -669,7 +670,7 @@ pub enum Band {
 }
 
 /// The balance of an instant.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Balance {
     pub m_w_m2: f64,
     pub v_ar: f64,
@@ -831,7 +832,7 @@ pub fn most_demanding(
 // The run
 
 /// One layer of the run (the run's copy, not the preparation).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RunLayer {
     pub type_couche: TypeCouche,
     pub nom: String,
@@ -840,13 +841,13 @@ pub struct RunLayer {
     pub impermeable: bool,
     pub worn: bool,
     pub windproof: bool,
-    textile: Option<&'static str>,
+    textile: Option<std::borrow::Cow<'static, str>>,
     worn_at_start: bool,
     wetness: f64,
 }
 
 /// A layer put on or taken off (US-32's timestamped events).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayerEvent {
     /// Session time (pauses excluded), s.
     pub t_s: f64,
@@ -869,7 +870,7 @@ pub struct ThermalBilan {
 
 /// The run's clothing and thermal balance. Ticks with the session (pauses
 /// excluded).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Thermal {
     pub body_area_m2: f64,
     pub layers: Vec<RunLayer>,
@@ -945,7 +946,7 @@ impl Thermal {
                 impermeable: c.impermeable,
                 worn: c.portee_au_depart,
                 windproof: c.coupe_vent,
-                textile: c.textile(),
+                textile: c.textile().map(std::borrow::Cow::Borrowed),
                 worn_at_start: c.portee_au_depart,
                 wetness: 0.,
             })
@@ -1044,7 +1045,7 @@ impl Thermal {
         let resistance = if self
             .layers
             .iter()
-            .any(|l| l.worn && l.impermeable && l.textile == Some("membrane"))
+            .any(|l| l.worn && l.impermeable && l.textile.as_deref() == Some("membrane"))
         {
             1.08
         } else if self.layers.iter().any(|l| l.worn && l.impermeable) {
@@ -1197,10 +1198,10 @@ impl Thermal {
         let repellent = self
             .layers
             .iter()
-            .any(|l| l.worn && l.textile == Some("deperlant"));
+            .any(|l| l.worn && l.textile.as_deref() == Some("deperlant"));
         let soak_s = if repellent { 1.5 * soak_s } else { soak_s };
         for l in self.layers.iter_mut().chain(&mut self.base) {
-            let wool = l.textile == Some("merinos");
+            let wool = l.textile.as_deref() == Some("merinos");
             if !l.impermeable {
                 if rain && l.worn {
                     l.wetness += (1. - l.wetness) * (-(-dt / soak_s).exp_m1());

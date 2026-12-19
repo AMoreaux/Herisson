@@ -102,7 +102,7 @@ jobs:
         name: Get pinned Aneto 171 replay sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: cf3f5f7988d0606b1f5dfab0168d250e150b578e
+          ref: 94be0b1a4dc076a505360effa769354a8acc1b96
           path: target/aneto-171-source
           persist-credentials: false
       - name: Private competition tests
@@ -117,6 +117,8 @@ jobs:
           node --test server/*.test.mjs
       - name: Measure live commands during an ultra forecast
         run: node scripts/bench-aneto-latency.mjs
+      - name: Compare cold checkpoints with full race replays
+        run: node scripts/bench-aneto-resume.mjs
 
   site:
     needs: changes

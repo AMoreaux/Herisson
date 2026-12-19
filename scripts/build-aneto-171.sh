@@ -4,7 +4,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-commit=cf3f5f7988d0606b1f5dfab0168d250e150b578e
+commit=94be0b1a4dc076a505360effa769354a8acc1b96
 repo=${ANETO_171_REPO:-.}
 if ! git -C "$repo" cat-file -e "$commit^{commit}" 2>/dev/null; then
   echo "Missing Aneto #171 sources. Run git fetch origin $commit" >&2

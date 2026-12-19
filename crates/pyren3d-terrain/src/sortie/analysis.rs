@@ -95,7 +95,7 @@ pub struct PlanComparison {
     actual: RunMetrics,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Trace {
     pub planned: Option<RunMetrics>,
     pub initial: Option<u8>,
@@ -117,6 +117,14 @@ impl Trace {
     /// Same percentages and column order as a saved solo analysis.
     pub fn latest_curves(&self) -> Option<([u8; 9], [u8; 3])> {
         Some((*self.rows.last()?, *self.endurance.last()?))
+    }
+
+    /// The competition worker keeps its own 15 s series. Keep the latest
+    /// curves for the finish, without changing counters or sector splits.
+    pub fn retain_latest_curves(&mut self) {
+        self.rows.drain(..self.rows.len().saturating_sub(1));
+        self.endurance
+            .drain(..self.endurance.len().saturating_sub(1));
     }
 
     pub fn set_sector_ends(&mut self, ends: Vec<u32>) {

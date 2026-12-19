@@ -284,8 +284,17 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     await dispatch();
     assert.equal(notifications.length, 2);
     assert.equal(sql("select count(*) from aneto_private.follows"), "0");
+    now = start + 300000;
+    const updated = await call(1, { id, op: "read" });
+    const durable = rpc("live_load", { id, read: true });
+    assert.equal(durable.room.players[0].checkpoint.at, 300);
+    assert.equal(durable.room.players[0].checkpoint.revision, updated.me.revision);
+    for (const payload of [updated, durable.frame, visible(1, stream), visible(3, "aneto:" + id)])
+      assert.doesNotMatch(JSON.stringify(payload), /"checkpoint":\{|"resumedAt":|"needsCheckpoint":/);
     now += 43200000;
     await tick();
+    const terminal = rpc("live_load", { id, read: true });
+    assert.ok(terminal.room.players.every(p => !p.checkpoint));
     assert.equal(visible(1, stream).at(-1).refresh, true);
     assert.equal(sql("select count(*) from aneto_private.live"), "0");
     assert.equal((await call(1, { op: "read", id })).phase, "finished");
