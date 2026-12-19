@@ -1241,7 +1241,7 @@ fn food_plan_preserves_the_original_intake_second_on_legacy_circuits() {
     assert_eq!(run.rt.fuel.eaten_g, 500.);
 }
 
-/// Eating 4 gels at once by hand: « Digestion chargée » (an event, no
+/// Eating 4 gels at once by hand: « Glucides en attente » (an event, no
 /// pause), the carbohydrates wait in the gut, nothing is lost.
 #[test]
 fn digestion_loaded_is_a_light_event() {
@@ -1278,7 +1278,8 @@ fn digestion_loaded_is_a_light_event() {
     let b = build(&s, &BilanContext::default()).unwrap();
     let ph = b.physio.unwrap();
     assert!(ph.digestion_s > 600, "{}", ph.digestion_s);
-    assert!(b.events.iter().any(|e| e.key == "digestion"));
+    let event = b.events.iter().find(|e| e.key == "digestion").unwrap();
+    assert_eq!(event.label, "Glucides en attente · 100\u{a0}g à digérer");
 }
 
 /// The « Physiologie » section never prints « −0 » for an empty gut.
@@ -1297,6 +1298,8 @@ fn physio_section_has_no_negative_zero() {
     let html = super::ui::physio_section(&s.physio);
     assert!(!html.contains("−0"), "{html}");
     assert!(html.contains("0&#8239;g de glucides"), "{html}");
+    assert!(html.contains("Glucides en attente au maximum"));
+    assert!(html.contains("Temps au-dessus de 80&#8239;g en attente"));
 }
 
 #[test]

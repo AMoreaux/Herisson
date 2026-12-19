@@ -26,7 +26,7 @@ test("all gauges and freshness components are open, separate from stocks and hea
   for (const row of rows) assert.match(row, /<svg.*tv-caption.*tv-track/s);
   assert.match(panel, /Fraîcheur.*Cardio · 68 %/);
   assert.match(panel, /173 bpm.*Z4.*Dérive.*\+1,1 %/s);
-  assert.match(panel, /−267 ml.*94 %.*150 ml à absorber.*25 g à digérer/s);
+  assert.match(panel, /−267 ml.*94 %.*Glycogène restant.*25 g à digérer.*Charge.*150 ml à absorber/s);
   assert.doesNotMatch(panel, /details|850 ml|6 portions|tv-trend|Risque de dilution/);
 });
 
@@ -66,7 +66,8 @@ test("gauge details explain all ten readings and compare only recorded levels", 
     assert.ok(detail.explanation);
     assert.doesNotMatch(detail.lines.join(" "), /undefined|NaN|Il y a/);
   }
-  assert.deepEqual(gaugeDetail("gut", state).lines.slice(0, 2), ["125 ml à absorber", "23 g à digérer"]);
+  assert.match(gaugeDetail("gut", state).lines.join(" "), /23 g de glucides à digérer.*125 ml d’eau à absorber/);
+  assert.equal(gaugeDetail("gut", state).advice, "");
   assert.match(gaugeDetail("cardio", state).lines[0], /163 bpm · Z4 · Dérive \+1,5 %/);
   state.vitals.previous = { ...current, cardio: 990 };
   assert.deepEqual(gaugeDetail("fresh", state).lines, ["Cardio", "Il y a 1 min · 77 %"]);
@@ -76,4 +77,58 @@ test("Relance explains the power limit at the threshold used by the simulation",
   const { explanation } = gaugeDetail("reserve", { vitals: { current } });
   assert.match(render({}, true), /Relance<b>/);
   assert.ok(explanation.replace(/\s+/g, " ").includes(model.souffle.release_at * 100 + " %"));
+});
+
+function nutrition(changes = {}, key = "carbs", food = 1) {
+  return gaugeDetail(key, { food, vitals: {
+    current, absorbingMl: 150, digestingG: 25, digestion: "comfortable", ...changes,
+  } });
+}
+
+test("both readings link a gel to future savings, separate from the reserve and digestive load", () => {
+  for (const key of ["carbs", "gut"]) {
+    const { lines, explanation, advice } = nutrition({}, key);
+    assert.match(lines.join(" "), /Glycogène restant · 93,7 %.*Charge digestive · 0 % · Confort.*25 g de glucides à digérer.*150 ml d’eau à absorber/);
+    assert.match(explanation, /ralentissent.*sans.*remonter/);
+    assert.match(explanation, /charge.*nulle/);
+    assert.ok(explanation.replace(/\s+/g, " ").includes(model.glycogen.low_reserve_from * 100 + " %"));
+    assert.match(advice, /prise prévue/);
+    assert.match(nutrition({ digestingG: 0 }, key).advice, /plan/);
+    assert.equal(nutrition({ digestingG: undefined }, key).advice, "");
+    assert.doesNotMatch(nutrition({ digestingG: undefined }, key).lines.join(" "), /undefined|NaN|0 g de glucides/);
+  }
+});
+
+test("a low reserve favours less effort and respects pending intake", () => {
+  const threshold = model.glycogen.low_reserve_from * 1000;
+  const low = { ...current, carbs: threshold };
+  assert.match(nutrition({ current: low }).advice, /Réduis l’effort.*digestion/);
+  assert.match(nutrition({ current: low, digestingG: 0 }).advice, /Réduis l’effort.*prochaine prise/);
+  assert.doesNotMatch(nutrition({ current: { ...low, carbs: threshold + 1 } }).advice, /Réduis/);
+  assert.match(render({ current: low }), /is-strained" data-gauge="carbs".*Réserve basse/s);
+});
+
+test("symptoms take priority even at low reserves or without food in transit", () => {
+  const low = { ...current, carbs: 180, gut: 600 };
+  for (const [digestion, pattern] of [
+    ["bloating", /espace les prises/], ["nausea", /nausées/],
+    ["vomiting", /récupération/], ["recovering", /récupération/],
+  ]) {
+    const { advice } = nutrition({ digestion, current: low, digestingG: 0 }, "gut");
+    assert.match(advice, pattern);
+    assert.doesNotMatch(advice, /prochaine prise/);
+  }
+  const limit = model.alimentation.seuil_digestion_g;
+  assert.match(nutrition({ digestingG: limit }).advice, /prise prévue/);
+  const loaded = nutrition({ digestingG: limit + 1 });
+  assert.match(loaded.lines.join(" "), /Confort/);
+  assert.match(loaded.advice, /espace les prises/);
+});
+
+test("the last portion may still be digesting when the pack is empty", () => {
+  const low = { ...current, carbs: 150 };
+  assert.match(nutrition({ current: low, digestingG: 0 }, "gut", 0).advice, /Réduis l’effort.*plus de portion/);
+  assert.match(nutrition({ current: low }, "carbs", 0).advice, /pendant la digestion/);
+  assert.doesNotMatch(nutrition({}, "carbs", 0).advice, /prise prévue/);
+  assert.doesNotMatch(nutrition({ digestingG: 0 }, "gut", 0).advice, /plan|prochaine prise/);
 });

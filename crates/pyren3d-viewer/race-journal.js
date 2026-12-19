@@ -51,13 +51,13 @@ const aid = { refill: "Plein d’eau", cup: "Gobelet", rest: "Pause", banana: "B
 const missed = { drink: "Boisson", eat: "Prise alimentaire", layer: "Changement de tenue" };
 const alerts = {
   cold: "Coup de froid", reserves: "Réserves basses", dehydrated: "Déshydratation",
-  breath: "Souffle épuisé", freeze: "Sol gelé", gut: "Digestion chargée",
+  breath: "Souffle épuisé", freeze: "Sol gelé", gut: "Glucides en attente",
 };
 
 function privateMoment(e, name) {
   if (Object.hasOwn(alerts, e.kind)) {
     return { tags: ["me"], tone: "warning", text: alerts[e.kind],
-      detail: e.kind === "gut" ? e.grams + " g en digestion" : undefined };
+      detail: e.kind === "gut" ? e.grams + " g à digérer" : undefined };
   }
   const action = {
     enabled: ["Imprévus activés · " + (e.adventure ? "Aventure" : "Réaliste")],

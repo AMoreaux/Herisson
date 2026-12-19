@@ -71,7 +71,7 @@ pub(super) fn describe(kind: AlertKind, run: Option<&Sortie>) -> Decision {
             decision("Alimentation", "Prendre une portion ?",
                 food.map_or_else(|| "Une prise est prévue maintenant.".into(), |f| format!("Une portion de {} est prévue maintenant.", f.nom)),
                 food.map_or_else(|| "Une portion en moins dans le sac".into(), |f| format!("{} g de glucides à digérer", comma(f.glucides_g, 1))),
-                "La digestion prend du temps. Les glucides absorbés épargnent tes réserves au lieu de les recharger immédiatement.")
+                "La digestion prend du temps. Une fois utilisés, ces glucides ralentissent la baisse de ta réserve sans la faire remonter.")
         }
         AskDrink => {
             let amount = run.zip(water).map(|(s, h)| {

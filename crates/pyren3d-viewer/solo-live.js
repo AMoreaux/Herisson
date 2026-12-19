@@ -240,8 +240,8 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   }
   return {
     update(s, actions, near, snapshot) {
+      if (!s.free) q(".gauge-detail[open]")?.close();
       if (mobile) {
-        if (!s.free) q(".gauge-detail[open]")?.close();
         const lamp = q("[data-headlamp]");
         lamp.hidden = !snapshot?.headlamp;
         lamp.setAttribute("aria-pressed", !!snapshot?.lamp);
@@ -298,7 +298,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
         board.events([{ m: (s.cursor / length) * meters, color: "#e94e13", me: true }], -1);
         lastPosition = s.cursor;
       }
-      updateGauges({ vitals: s.vitals, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
+      updateGauges({ vitals: s.vitals, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
       refreshSheet?.();
     },
     destroy() {

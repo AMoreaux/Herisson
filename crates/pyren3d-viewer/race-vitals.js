@@ -24,6 +24,10 @@ const digestion = {
 };
 const thermal = { froid: 150, confort: 500, chaud: 850 };
 const percent = (level) => Math.round(level / 10) + " %";
+const precisePercent = level => (level / 10).toLocaleString("fr-FR") + " %";
+// Same cutoffs as the low-reserve and pending-food events, in private frame units.
+const lowReserve = c => c.carbs <= 250;
+const pendingLimitG = 80;
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toLocaleString("fr-FR");
 const weakest = (levels) => Object.keys(groups).reduce((a, b) => levels[a] <= levels[b] ? a : b);
 
@@ -67,9 +71,11 @@ export function runnerGauges(s, compact = false) {
       track(500 + c.water / 2, true),
       v.dilution > 0 ? ["Manque", "Excès · Risque de dilution"] : ["Manque", "Équilibre", "Excès"],
       v.dilution > 0 || c.water <= -1000)}
-    ${gauge("carbs", "Glucides", percent(c.carbs), trend(c.carbs, p?.carbs), track(c.carbs))}
+    ${gauge("carbs", "Glucides", percent(c.carbs), trend(c.carbs, p?.carbs), track(c.carbs),
+      [lowReserve(c) ? "Réserve basse" : "Glycogène restant", v.digestingG == null ? "" : v.digestingG + " g à digérer"], lowReserve(c))}
     ${gauge("gut", "Digestion", digestion[v.digestion] ?? "Indisponible", trend(c.gut, p?.gut),
-      track(c.gut), [(v.absorbingMl ?? 0) + " ml à absorber", v.digestingG + " g à digérer"], v.digestion !== "comfortable")}
+      track(c.gut), ["Charge · " + percent(c.gut), v.absorbingMl == null ? "" : v.absorbingMl + " ml à absorber"],
+      v.digestion !== "comfortable")}
     ${gauge("comfort", "Thermique", temperature ?? "En attente",
       trend(position, thermal[p?.comfort], ["Plus froid", "Plus chaud"]),
       position == null ? '<div class="tv-track" aria-hidden="true"></div>' : track(position, true), ["Froid", "Confort", "Chaud"])}
@@ -83,8 +89,6 @@ export function runnerGauges(s, compact = false) {
 
 const explanations = {
   water: "À 0 ml, l’eau absorbée compense tes pertes. Le signe − indique un manque, le signe + un excédent. Une gorgée compte après absorption.",
-  carbs: "Tes muscles puisent dans cette réserve de glycogène. Plus tu forces, plus elle baisse. Une fois digéré, un gel aide à l’économiser.",
-  gut: "Plus la barre se remplit, plus ton estomac est sollicité. Si la charge monte, ralentis et espace les prises pour lui laisser le temps de digérer.",
   comfort: "Le centre indique que tu es à l’aise. Le vent et la pluie te refroidissent, l’effort te réchauffe. Adapte tes vêtements pour retrouver le confort.",
   fresh: "Ta fraîcheur suit la plus basse des quatre jauges Cardio, Jambes, Bras et Mental. Si tes jambes fatiguent le plus, c’est leur valeur qui compte.",
   cardio: "Cette jauge baisse quand tu forces longtemps. Si ton pouls redescend mais que la jauge reste basse, garde une allure facile pour récupérer.",
@@ -94,13 +98,58 @@ const explanations = {
   reserve: "Tu puises dans cette réserve quand tu dépasses ton rythme soutenable, par exemple pour attaquer. Sous 30 %, tes accélérations perdent en puissance. Ralentis pour la recharger.",
 };
 
-export function gaugeDetail(key, { vitals: v, bpm, zone, weather }) {
+function nutritionAdvice(v, portions) {
+  // A symptom can persist even after the stomach has emptied.
+  switch (v.digestion) {
+    case "vomiting":
+    case "recovering":
+      return "Ralentis et attends la fin de la récupération avant de reprendre les aliments.";
+    case "nausea":
+      return "Ralentis et suspends les prises alimentaires tant que les nausées persistent.";
+    case "bloating":
+      return "Ralentis et espace les prises jusqu’au retour du confort.";
+    case "comfortable":
+      break;
+    default:
+      return "";
+  }
+  if (v.digestingG == null) return "";
+  if (v.digestingG > pendingLimitG) return "Beaucoup de glucides sont en attente. Réduis l’effort et espace les prises.";
+  if (lowReserve(v.current)) {
+    if (v.digestingG > 0) return "Réduis l’effort pendant la digestion. Un autre gel ne fera pas remonter ta réserve.";
+    return portions === 0
+      ? "Réduis l’effort pour économiser ta réserve. Tu n’as plus de portion dans le sac."
+      : "Réduis l’effort. Vérifie la prochaine prise prévue avant de puiser dans ton sac.";
+  }
+  if (portions === 0) return v.digestingG > 0
+    ? "Laisse le temps à ton dernier apport d’agir. Tu n’as plus de portion dans le sac."
+    : "Tu n’as plus de portion dans le sac. Une allure plus facile économise ta réserve.";
+  return v.digestingG > 0
+    ? "Inutile d’ajouter un gel parce que la réserve baisse. Attends la prochaine prise prévue."
+    : "Suis ton plan de ravitaillement. Il est normal que la réserve baisse au fil de l’effort.";
+}
+
+function nutritionDetail(v, portions) {
+  const c = v.current;
+  const lines = [
+    "Glycogène restant · " + precisePercent(c.carbs),
+    "Charge digestive · " + precisePercent(c.gut) + (digestion[v.digestion] ? " · " + digestion[v.digestion] : ""),
+  ];
+  if (v.digestingG != null) lines.push(v.digestingG + " g de glucides à digérer");
+  if (v.absorbingMl != null) lines.push(v.absorbingMl + " ml d’eau à absorber");
+  return {
+    lines,
+    advice: nutritionAdvice(v, portions),
+    explanation: "Une fois utilisés, les glucides absorbés ralentissent la baisse de ta réserve sans la faire remonter. Sous 25 %, ton effort maximal diminue. La charge dépend des aliments, de l’eau et de l’effort. Elle peut rester nulle pendant la digestion.",
+  };
+}
+
+export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food }) {
   const c = v.current, p = v.previous;
+  if (key === "carbs" || key === "gut") return nutritionDetail(v, food);
   const lines = [];
-  if (key === "water" || key === "gut") lines.push((v.absorbingMl ?? 0) + " ml à absorber");
+  if (key === "water") lines.push((v.absorbingMl ?? 0) + " ml à absorber");
   if (key === "water" && v.dilution > 0) lines.push("Risque de dilution");
-  if (key === "gut" || key === "carbs") lines.push(v.digestingG + " g à digérer");
-  if (key === "gut") lines.push("Charge digestive · " + percent(c.gut));
   if (key === "comfort" && Number.isFinite(weather?.temp) && Number.isFinite(weather.wind)) {
     lines.push(Math.round(weather.temp) + " °C · Vent " + Math.round(weather.wind) + " km/h");
   }
@@ -109,57 +158,62 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather }) {
     lines.push(Object.keys(groups).filter(k => c[k] === lowest).map(k => groups[k]).join(", "));
   }
   if (key === "cardio" && bpm) lines.push(bpm + " bpm · Z" + zone + " · Dérive " + signed(v.drift) + " %");
-  if (p && !["water", "comfort", "gut"].includes(key)) {
+  if (p && !["water", "comfort"].includes(key)) {
     lines.push("Il y a 1 min · " + percent(key === "fresh" ? p[weakest(p)] : p[key]));
   }
   return { explanation: explanations[key], lines };
 }
 
-export function mountReadings(host, interactive) {
-  let last, state, dialog, selected;
-  if (interactive) {
-    dialog = document.createElement("dialog");
-    dialog.className = "gauge-detail";
-    dialog.setAttribute("aria-labelledby", "gauge-title");
-    dialog.setAttribute("closedby", "any");
-    dialog.innerHTML = `<header><h2 id="gauge-title"></h2><button type="button" aria-label="Fermer">×</button></header>
-      <strong></strong><div data-facts></div><p></p>`;
-    host.after(dialog);
-    dialog.querySelector("button").onclick = () => dialog.close();
-    for (const key of ["keydown", "keyup"]) dialog.addEventListener(key, e => e.stopPropagation());
-    host.addEventListener("click", e => {
-      const gauge = e.target.closest("[data-gauge]");
-      if (!gauge) return;
-      selected = gauge.dataset.gauge;
-      showDetail();
-      dialog.showModal();
-    });
-  }
+export function mountReadings(host, compact) {
+  let last, state, selected;
+  const dialog = document.createElement("dialog");
+  dialog.className = "gauge-detail";
+  dialog.setAttribute("aria-labelledby", "gauge-title");
+  dialog.setAttribute("closedby", "any");
+  dialog.innerHTML = `<header><h2 id="gauge-title"></h2><button type="button" aria-label="Fermer">×</button></header>
+    <strong></strong><div data-facts></div><p data-advice></p><p data-explanation></p>`;
+  host.after(dialog);
+  dialog.querySelector("button").onclick = () => dialog.close();
+  for (const key of ["keydown", "keyup"]) dialog.addEventListener(key, e => e.stopPropagation());
+  host.addEventListener("click", e => {
+    const gauge = e.target.closest("[data-gauge]");
+    if (!gauge) return;
+    selected = gauge.dataset.gauge;
+    showDetail();
+    dialog.showModal();
+  });
 
   function showDetail() {
     const caption = host.querySelector(`[data-gauge="${selected}"] .tv-caption`);
     if (!caption) return dialog.close();
-    const { explanation, lines } = gaugeDetail(selected, state);
+    const { explanation, lines, advice } = gaugeDetail(selected, state);
+    const nutrition = selected === "carbs" || selected === "gut";
     const trend = caption.querySelector(".tv-trend");
-    if (trend && ["water", "comfort", "gut"].includes(selected)) lines.push(trend.title);
+    if (trend && ["water", "comfort", "gut"].includes(selected)) {
+      lines.push(selected === "gut" ? "Charge · " + trend.title : trend.title);
+    }
+    if (selected === "carbs" && state.vitals.previous) {
+      lines.push("Glycogène il y a 1 min · " + precisePercent(state.vitals.previous.carbs));
+    }
     const set = (selector, value) => {
       const field = dialog.querySelector(selector);
       if (field.textContent !== value) field.textContent = value;
     };
-    set("h2", caption.firstChild.textContent);
-    set("strong", caption.querySelector("b").lastChild.textContent);
+    set("h2", nutrition ? "Glucides et digestion" : caption.firstChild.textContent);
+    set("strong", nutrition ? "" : caption.querySelector("b").lastChild.textContent);
     set("[data-facts]", lines.join("\n"));
-    set("p", explanation);
+    set("[data-advice]", advice ?? "");
+    set("[data-explanation]", explanation);
   }
 
   return next => {
     state = next;
-    const html = runnerGauges(state, interactive);
+    const html = runnerGauges(state, compact);
     if (html !== last) {
       last = html;
-      if (!interactive || !state.vitals || !host.querySelector(".tv-meters")) {
+      if (!state.vitals || !host.querySelector(".tv-meters")) {
         host.innerHTML = html;
-        if (interactive) for (const gauge of host.querySelectorAll("[data-gauge]")) {
+        for (const gauge of host.querySelectorAll("[data-gauge]")) {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "gauge-hit";
@@ -182,6 +236,6 @@ export function mountReadings(host, interactive) {
         button.setAttribute("aria-label", caption.firstChild.textContent + " · " + caption.querySelector("b").textContent);
       }
     }
-    if (dialog?.open) showDetail();
+    if (dialog.open) showDetail();
   };
 }

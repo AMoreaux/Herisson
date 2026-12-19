@@ -309,7 +309,7 @@ pub fn event_label(k: &EventKind) -> Option<String> {
         EventKind::LowReserves => "Réserves basses".to_string(),
         EventKind::Dehydrated => "Déshydratation au-delà de −2\u{202f}%".to_string(),
         EventKind::Digestion { g } => {
-            format!("Digestion chargée · {}\u{a0}g en attente", comma(*g, 0))
+            format!("Glucides en attente · {}\u{a0}g à digérer", comma(*g, 0))
         }
         EventKind::Cold => "Vous avez froid".to_string(),
         EventKind::SouffleEmptied => "Souffle vidé".to_string(),

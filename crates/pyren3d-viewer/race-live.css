@@ -516,6 +516,35 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   color: var(--ice);
   margin-top: 5px;
 }
+:is(#solo-live,#home .is-live) .tv-gauge { position:relative; }
+:is(#solo-live,#home .is-live) :is(.tv-rail,.tv-stage) .tv-gauge button.gauge-hit {
+  position:absolute; inset:-1px 0; min-height:0; width:100%; height:auto; padding:0;
+  background:transparent; border:0; border-radius:5px; cursor:pointer; pointer-events:auto;
+}
+.gauge-hit:focus-visible { outline:2px solid #ff9046; }
+.tv-gauge:is(:hover, :focus-within) .tv-caption { text-decoration:underline; text-underline-offset:3px; }
+.tv-gauge:is([data-gauge="carbs"], [data-gauge="gut"]) .tv-caption::after {
+  content:"?"; color:var(--ice); border:1px solid currentColor; border-radius:50%;
+  font-size:10px; line-height:12px; width:12px; text-align:center;
+}
+
+:is(#solo-live,#home) dialog.gauge-detail {
+  pointer-events:auto; box-sizing:border-box; width:min(388px,calc(100vw - 28px));
+  margin:auto; padding:16px 20px 20px; color:white; background:#101f30;
+  border:1px solid #35495d; border-radius:20px; text-align:left; max-height:85dvh; overflow:auto;
+  &::backdrop { background:#04101fc2; }
+  & header { display:flex; align-items:center; justify-content:space-between; }
+  & h2 { font-size:19px; margin:0; text-align:left; }
+  & button { flex:none; width:44px; height:44px; padding:0; border-radius:12px; color:white; background:#243c53; font-size:22px; justify-content:center; }
+  & strong:empty, & [data-advice]:empty { display:none; }
+  & strong { display:block; margin:8px 0; color:#ff955c; font-size:28px; }
+  & [data-facts] { white-space:pre-line; color:#c0e0ff; font-size:15px; line-height:1.55; }
+  & [data-advice] {
+    padding:10px 12px; background:#ffcd6714; color:#ffe4ae; border-radius:10px; font-weight:600;
+  }
+  & p { margin:12px 0 0; line-height:1.45; color:#cfdae5; font-size:15px; }
+}
+
 .tv-heart, .tv-bag {
   border-top: 1px solid var(--line);
   padding-top: 12px;

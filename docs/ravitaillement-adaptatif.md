@@ -4,6 +4,38 @@ Le moteur estime les effets de l’eau et de l’alimentation sur le coureur vir
 Les coefficients de réponse, seuils et délais sont des hypothèses de jeu.
 Aucune valeur ne constitue un conseil de ravitaillement ou une mesure clinique.
 
+## Glucides et digestion en course
+
+En solo ou en compétition, ouvre **Glucides** ou **Digestion**. Les deux jauges donnent accès au même conseil. La course continue pendant la lecture. Le conseil ne change ni l’effort ni le plan.
+
+- **Glucides** indique le pourcentage du glycogène de départ encore disponible. Plus la barre est pleine, plus tu as de réserve. Sous 25 %, le jeu réduit progressivement l’effort maximal possible.
+- Les **grammes à digérer** correspondent aux glucides présents dans l’estomac et l’intestin, en attente d’absorption. Un gel de 25 g ajoute d’abord 25 g à ce total. Une fois absorbés, les glucides sont utilisés progressivement. Ils économisent le glycogène sans le recharger.
+- **Digestion** indique la charge digestive. Elle augmente avec les apports et l’effort, entre autres, et évolue avec un délai. Une barre vide avec 25 g à digérer signifie que le coureur tolère bien la prise. La mention **Confort** peut donc coexister avec l’événement **Glucides en attente** du journal, déclenché au-delà de 80 g. Dans le bilan, la **fatigue digestive** mesure l’effet accumulé au fil de la course.
+
+| Ce que tu vois | Comment réagir dans le jeu |
+| --- | --- |
+| Confort, réserve en baisse, prise en cours de digestion | Garde le rythme prévu. Ajouter un gel pour faire remonter le pourcentage ne fonctionne pas. |
+| Réserve basse, digestion confortable | Baisse l’effort cible. Si rien ne reste à digérer, vérifie la prochaine prise et les portions disponibles dans le sac. |
+| Beaucoup de glucides en attente ou ballonnements | Ralentis et espace les prises, même si la réserve est basse. |
+| Nausées ou récupération après vomissement | Ralentis et attends le retour du confort avant de reprendre les aliments. |
+
+En solo, le moteur peut différer une prise automatique. En compétition, les prises programmées peuvent continuer. Si une décision digestive est proposée, **Suspendre les prises prévues** saute les aliments concernés et maintient les boissons. **Faire une pause de 5 min** laisse avancer le chrono et la digestion. Mettre la simulation solo en pause fige les deux.
+
+### Exemple sur l’Aneto
+
+Quatre coureurs partent avec le même sac en mode Stratégie. Leur effort cible est fixé à 70 %, le temps est chaud et sec et les imprévus sont désactivés. Chacun emporte quatre gels de 25 g et deux flasques de 500 ml. Chacun boit 150 ml à 12 min 30, 25 min et 37 min 30, puis 50 ml à 50 min. Les gels sont pris à partir de la 10e minute, à une minute d’intervalle pour provoquer une surcharge dans le jeu.
+
+| Gels pris | Réserve à 20 min | À digérer à 20 min | Charge à 20 min | État à 20 min | Réserve à 1 h |
+| ---: | ---: | ---: | ---: | --- | ---: |
+| 0 | 90,2 % | 0 g | 0 % | Confort | 75,2 % |
+| 1 | 90,3 % | 24 g | 0 % | Confort | 77,1 % |
+| 3 | 90,3 % | 75 g | 48,8 % | Ballonnements | 78,5 % |
+| 4 | 90,3 % | 100 g | 80,9 % | Nausées | 78,3 % |
+
+À 10 min, juste après la première prise, les quatre réserves indiquent 95,0 %. L’écart apparaît plus tard. À 1 h les distances parcourues diffèrent aussi. Ce scénario illustre le délai entre la prise et son effet sur la réserve.
+
+Les [jauges du direct](../crates/pyren3d-viewer/race-vitals.js) lisent les [mesures privées](../crates/pyren3d-terrain/src/sortie/vitals.rs). Le moteur distingue le [transit des aliments](../crates/pyren3d-terrain/src/physio/sac.rs), les [symptômes digestifs](../crates/pyren3d-terrain/src/physio/nutrition.rs) et la [consommation du glycogène](../crates/pyren3d-terrain/src/physio/model.rs).
+
 ## Postes et public dans la scène 3D
 
 En course solo, en compétition et en replay, une tente orange « RAVITO » signale le poste organisé. Deux bénévoles tendent des gobelets. Les spectateurs se tiennent au bord de la piste et applaudissent ou saluent le coureur. Le réglage de réduction des animations les garde immobiles.

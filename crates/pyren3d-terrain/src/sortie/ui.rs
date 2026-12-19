@@ -392,7 +392,7 @@ pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
             ("Jambes", q.legs),
             ("Bras", q.arms),
             ("Mental", q.mental),
-            ("Digestion", q.gut),
+            ("Fatigue digestive", q.gut),
             ("Stress thermique", q.thermal),
         ]
         .into_iter()
@@ -417,12 +417,18 @@ pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
         |g| format!("{}&#8239;g/h", comma(nonneg(g), 0)),
     );
     format!(
-        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Estomac au plus plein</dt><dd>{}&#8239;L d’eau · {}&#8239;g de glucides</dd><dt>Digestion chargée</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd>{loads}<dt>Fatigue musculaire durable</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
+        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Eau dans l’estomac au maximum</dt><dd>{}&#8239;L</dd><dt>Glucides en attente au maximum</dt><dd>{}&#8239;g de glucides</dd><dt>Temps au-dessus de {}&#8239;g en attente</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd>{loads}<dt>Fatigue musculaire durable</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
         comma(nonneg(p.drift_end * 100.0), 1),
         comma(nonneg(p.sweat_max_l_h), 2),
         comma(nonneg(p.g_t_at_max), 2),
         comma(nonneg(p.gastric_water_max_l), 2),
         comma(nonneg(p.gastric_carbs_max_g), 0),
+        comma(
+            crate::physio::params::Params::v1()
+                .alimentation
+                .seuil_digestion_g,
+            0
+        ),
         if p.digestion_s > 0 {
             hms(p.digestion_s)
         } else {
