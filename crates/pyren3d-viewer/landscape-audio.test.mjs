@@ -34,3 +34,12 @@ test("weather masks calls and all levels stay bounded at extremes", () => {
         for (const v of Object.values(mix({ sun, azimuth, rain, wind: 120, shore: 0 })))
           assert.ok(v >= 0 && v <= 1);
 });
+
+test("the hearth fades with distance and goes silent when extinguished", () => {
+  const camp = distance => mix({ fire: 1, fireDistance: distance }).fire;
+  assert.equal(camp(0), 1);
+  assert.ok(camp(4) > camp(18));
+  assert.equal(camp(36), 0);
+  assert.equal(mix({ fireDistance: 1 }).fire, 0);
+  assert.equal(mix({}).fire, 0);
+});

@@ -94,6 +94,7 @@ struct FrameUniforms {
     sky_rotation: [[f32; 4]; 4],
     moon: [f32; 4],
     moon_light: [f32; 4],
+    camp: [f32; 4],
     meteor: [[f32; 4]; 2],
 }
 
@@ -138,6 +139,7 @@ pub struct Gpu {
     pub sky_rotation: Mat4,
     pub moon: crate::celestial::Moon,
     pub meteor: [[f32; 4]; 2],
+    pub camp: [f32; 4],
     pub moon_shadow: [f32; 3],
     terrain: wgpu::RenderPipeline,
     track: wgpu::RenderPipeline,
@@ -595,6 +597,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         sky_rotation: Mat4::IDENTITY,
         moon: Default::default(),
         moon_shadow: [0.; 3],
+        camp: [0.; 4],
         meteor: [[0.; 4]; 2],
         terrain,
         track,
@@ -1175,6 +1178,7 @@ impl Gpu {
             sky_rotation: self.sky_rotation.to_cols_array_2d(),
             moon: self.moon.disc,
             moon_light: self.moon.light,
+            camp: self.camp,
             meteor: self.meteor,
             atmosphere: self.atmosphere,
             cover: self.cover,

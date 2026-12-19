@@ -174,6 +174,8 @@ impl WeatherState {
 impl App {
     /// Once per frame, after `lighting_frame` (which keeps the base light).
     pub(super) fn weather_frame(&mut self) {
+        // Clear the previous local light even for cameras that skip the fauna pass.
+        self.gpu.camp = [0.; 4];
         let now = js_sys::Date::now();
         let landscape = self.race.is_none()
             && self.trail.adventure.is_none()

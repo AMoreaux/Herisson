@@ -56,6 +56,7 @@ struct Frame {
     sky_rotation: mat4x4<f32>,
     moon: vec4<f32>,
     moon_light: vec4<f32>,
+    camp: vec4<f32>,
     meteor_head: vec4<f32>,
     meteor_path: vec4<f32>,
 }
@@ -535,6 +536,16 @@ fn canopy_weight(linear: vec3<f32>) -> f32 {
         * smoothstep(CANOPY_MIN_LUMA - 8.0, CANOPY_MIN_LUMA + 8.0, luma);
 }
 
+fn firelight(world: vec3<f32>) -> vec3<f32> {
+    let delta = world-frame.camp.xyz;
+    let d2 = dot(delta,delta);
+    if frame.camp.w<=0. || d2>49. {return vec3<f32>(0.);}
+    let t = frame.cover.w;
+    let flicker = 1.+0.10*sin(t*12.)+0.07*sin(t*19.)+0.05*sin(t*7.);
+    let strength = flicker*frame.camp.w*(1.-smoothstep(8.,49.,d2))/(1.+1.2*d2);
+    return vec3<f32>(0.93,0.27,0.045)*strength;
+}
+
 // A few planes of colour, defined in linear RGB. Height contours are
 // filtered in screen space and disappear before they alias at distance.
 fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
@@ -607,7 +618,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         grain = ridge_noise(world.xz*0.79 + world.y*0.35)*detail;
         ground *= 1.0 + grain*mix(0.14,0.31,rock)*(1.0-snow);
     }
-    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow),dist);
+    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+firelight(world),dist);
 
     let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;
     let width = max(fwidth(world.y),0.1);
@@ -820,7 +831,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     let photo_lit = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
     let k = clamp(frame.pad1.x * photo.a, 0.0, 1.0);
-    lit = mix(lit, photo_lit, k) + moonlight(in.world,geo_n,snow);
+    lit = mix(lit, photo_lit, k) + moonlight(in.world,geo_n,snow)+firelight(in.world);
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
     // decorative snow, not on meadows and forests).

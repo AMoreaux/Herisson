@@ -1,0 +1,284 @@
+//! Small, fictional camps in Discovery. Reuse the instanced wildlife mesh
+//! for canvas, fire bowls and flying silhouettes, outside the field journal.
+use glam::{vec3 as v, Mat3, Vec2, Vec3};
+use pyren3d_terrain::{
+    fauna::{anatomy::Part, Scene},
+    vegetation::smoothstep,
+    LocalProjection,
+};
+
+pub fn sites(projection: &LocalProjection) -> [Vec2; 4] {
+    [
+        (0.64994, 42.67871),
+        (0.650367, 42.669272),
+        (0.66424, 42.660571),
+        (0.623098, 42.693311),
+    ]
+    .map(|(lon, lat)| {
+        let (x, z) = projection.to_local(lon, lat);
+        Vec2::new(x as f32, z as f32)
+    })
+}
+
+fn fire(scene: Scene) -> f32 {
+    if scene.snow || scene.rain > 0. {
+        return 0.;
+    }
+    (1. - smoothstep(-5., 4., scene.sun)) * (1. - smoothstep(3., 6., scene.wind.length()))
+}
+
+struct Mesh<'a>(&'a mut Vec<Part>);
+impl Mesh<'_> {
+    fn shape(&mut self, center: Vec3, axes: Mat3, color: u32, material: f32) {
+        let channel = |shift: u32| ((color >> shift) & 255) as f32 / 255.;
+        self.0.push(Part {
+            origin: center.extend(material).to_array(),
+            x: axes.x_axis.extend(channel(16)).to_array(),
+            y: axes.y_axis.extend(channel(8)).to_array(),
+            z: axes.z_axis.extend(channel(0)).to_array(),
+        });
+    }
+    fn ball(&mut self, center: Vec3, size: Vec3, color: u32, material: f32) {
+        self.shape(center, Mat3::from_diagonal(size), color, material);
+    }
+    fn rod(&mut self, a: Vec3, b: Vec3, r: f32, color: u32) {
+        let d = b - a;
+        let x = d.normalize().any_orthonormal_vector();
+        self.shape(
+            (a + b) * 0.5,
+            Mat3::from_cols(x * r, d.normalize().cross(x) * r, d * 0.52),
+            color,
+            0.,
+        );
+    }
+
+    fn tent(&mut self, base: Vec3, color: u32) {
+        self.ball(base, v(1.37, 1.28, 1.16), color, 4.);
+        // Two guy ropes and pegs on the front corners.
+        for sign in [-1., 1.] {
+            let peg = base + v(1.78 * sign, 0.02, 0.96);
+            self.rod(base + v(0.76 * sign, 0.91, 0.49), peg, 0.009, 0xf2bc74);
+            self.rod(peg - Vec3::Y * 0.1, peg + Vec3::Y * 0.12, 0.024, 0x423e37);
+        }
+    }
+
+    fn hearth(&mut self, base: Vec3, t: f32, wind: Vec3, power: f32) {
+        for i in 0..11 {
+            let (s, c) = (i as f32 * std::f32::consts::TAU / 11.).sin_cos();
+            self.ball(
+                base + v(c, 0.11, s) * 0.46,
+                v(0.165, 0.162 + 0.03 * c, 0.17),
+                0x726760,
+                0.,
+            );
+        }
+        for sign in [-1., 1.] {
+            self.rod(
+                base + v(-0.31, 0.09, 0.2 * sign),
+                base + v(0.31, 0.12, -0.2 * sign),
+                0.077,
+                0x482619,
+            );
+        }
+        if power < 0.01 {
+            return;
+        }
+        for i in 0..7 {
+            let k = i as f32;
+            let (s, c) = (k * 2.4).sin_cos();
+            let root = base + v(s, 0., c) * 0.079 * k.sqrt() + Vec3::Y * 0.17;
+            let h =
+                (0.76 - 0.063 * k + 0.098 * (t * 12. + k * 3.).sin() + 0.065 * (t * 19. + k).sin())
+                    * power;
+            let tip =
+                v(0.068 * (8. * t + k).sin(), 1., 0.06 * (9. * t + k).cos()) * h + wind * h * 0.105;
+            self.shape(
+                root + tip * 0.48,
+                Mat3::from_cols(Vec3::X * 0.096, Vec3::Z * 0.096, tip * 0.54),
+                0xff8a26,
+                3.,
+            );
+        }
+        for i in 0..12 {
+            let k = i as f32;
+            let u = (t * (0.62 + 0.14 * k.sin()) + k * 0.618).fract();
+            let swirl = v((k * 4. + u * 5.).sin(), 0., (k + u * 4.).cos());
+            let p = base
+                + Vec3::Y * (0.33 + u * (1.3 + 0.44 * k.cos()))
+                + wind * u * u * 0.36
+                + swirl * (0.14 + u * 0.19);
+            self.ball(p, v(0.017, 0.037, 0.017) * (1. - u) * power, 0xff9a32, 5.);
+        }
+    }
+
+    fn flock(&mut self, base: Vec3, t: f32, scene: Scene) {
+        if scene.rain > 0. || scene.wind.length() > 10. || scene.sun < -16. {
+            return;
+        }
+        let bats = scene.sun < 1.;
+        if bats && scene.snow {
+            return;
+        }
+        let size = if bats { 0.39 } else { 1. };
+        let wind = v(scene.wind.x, 0., scene.wind.y);
+        for i in 0..5 {
+            let k = i as f32;
+            let phase = t * (0.43 + 0.012 * k) / size + k * 0.42;
+            let (s, c) = phase.sin_cos();
+            let radius = (17. + k * 1.6) * size;
+            let pos =
+                base + v(
+                    c * radius,
+                    (11. + k * 1.2 + 2.7 * (phase * 1.8).sin()) * size,
+                    s * radius,
+                ) + wind * (0.65 + 0.28 * phase.sin());
+            let side = v(c, 0., s);
+            let dir = v(-s, 0., c);
+            let dark = 0x282534;
+            self.rod(
+                pos - dir * 0.23 * size,
+                pos + dir * 0.13 * size,
+                0.063 * size,
+                dark,
+            );
+            let beat = (t * 25. / size + k).sin()
+                * if bats {
+                    0.85
+                } else {
+                    0.55 * (t * 1.9 + k).sin().max(0.)
+                };
+            for sign in [-1., 1.] {
+                let wing = side * sign;
+                let elbow =
+                    pos + (wing * 0.22 + Vec3::Y * (0.05 + beat * 0.14 + sign * 0.055)) * size;
+                let tip = elbow
+                    + (wing * 0.27 - dir * 0.095 + Vec3::Y * (beat * 0.18 + sign * 0.06)) * size;
+                for (a, b) in [(pos, elbow), (elbow, tip)] {
+                    self.shape(
+                        (a + b) * 0.5,
+                        Mat3::from_cols(dir * 0.097 * size, Vec3::Y * 0.026 * size, (b - a) * 0.58),
+                        dark,
+                        0.24,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Return the position and intensity of the local light and sound source.
+pub fn draw(
+    sites: &[Vec2],
+    eye: Vec3,
+    land: impl Fn(Vec2) -> Option<f32>,
+    scene: Scene,
+    t: f32,
+    parts: &mut Vec<Part>,
+) -> [f32; 4] {
+    let mut mesh = Mesh(parts);
+    let mut light = [0.; 4];
+    for &p in sites {
+        if p.distance_squared(Vec2::new(eye.x, eye.z)) > 450. * 450. {
+            continue;
+        }
+        let ground = |q: Vec2| land(q).map(|h| v(q.x, h, q.y));
+        let Some(base) = ground(p) else {
+            continue;
+        };
+        let Some(tent) = ground(p + Vec2::new(-2.2, -2.5)) else {
+            continue;
+        };
+        if (tent.y - base.y).abs() > 1.4 {
+            continue;
+        }
+        mesh.tent(tent, 0xed8732);
+        if let Some(other) =
+            ground(p + Vec2::new(2.4, -3.3)).filter(|q| (q.y - base.y).abs() < 1.25)
+        {
+            mesh.tent(other, 0x418c8b);
+        }
+        let power = fire(scene);
+        mesh.hearth(base, t, v(scene.wind.x, 0., scene.wind.y), power);
+        if eye.distance(base) < 180. {
+            mesh.flock(base, t, scene);
+            light = (base + Vec3::Y * 0.38).extend(power).to_array();
+        }
+    }
+    light
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn clear() -> Scene {
+        Scene {
+            speed: 0.,
+            runner: None,
+            wind: Vec2::ZERO,
+            rain: 0.,
+            snow: false,
+            sun: -10.,
+        }
+    }
+
+    #[test]
+    fn fire_needs_a_calm_dry_evening() {
+        let night = clear();
+        assert_eq!(fire(night), 1.);
+        assert_eq!(fire(Scene { sun: 15., ..night }), 0.);
+        assert_eq!(fire(Scene { rain: 0.2, ..night }), 0.);
+        assert_eq!(
+            fire(Scene {
+                snow: true,
+                ..night
+            }),
+            0.
+        );
+        assert_eq!(
+            fire(Scene {
+                wind: Vec2::new(0., 7.),
+                ..night
+            }),
+            0.
+        );
+        let dusk = fire(Scene { sun: 0., ..night });
+        assert!(dusk > 0. && dusk < 1.);
+    }
+
+    #[test]
+    fn dry_land_and_rendered_ground_anchor_the_camp() {
+        let proj = LocalProjection::local_equirectangular(0.64994, 42.67871);
+        let sites = sites(&proj);
+        let mut parts = Vec::new();
+        let eye = Vec3::Y * 1901.;
+        for ground in [None, Some(1900.)] {
+            let light = draw(&sites, eye, |_| ground, clear(), 0., &mut parts);
+            if ground.is_none() {
+                assert!(parts.is_empty());
+                assert_eq!(light, [0.; 4]);
+            } else {
+                assert_eq!(light, [0., 1900.38, 0., 1.]);
+                assert_eq!(parts.iter().filter(|p| p.origin[3] == 4.).count(), 2);
+                assert!(parts.iter().any(|p| p.origin[3] == 3.));
+                assert!(parts.iter().all(|p| p.origin.iter().all(|x| x.is_finite())));
+            }
+        }
+        parts.clear();
+        draw(&sites, eye, |q| Some(1900. + q.y), clear(), 0., &mut parts);
+        assert!(parts.is_empty());
+    }
+
+    #[test]
+    fn flocks_change_with_light_and_shelter_in_bad_weather() {
+        let altitude = |scene| {
+            let mut parts = Vec::new();
+            Mesh(&mut parts).flock(Vec3::ZERO, 1., scene);
+            parts.iter().map(|p| p.origin[1]).fold(0., f32::max)
+        };
+        let dusk = clear();
+        assert!(altitude(dusk) > 0.);
+        assert!(altitude(Scene { sun: 20., ..dusk }) > altitude(dusk));
+        assert_eq!(altitude(Scene { rain: 1., ..dusk }), 0.);
+        assert_eq!(altitude(Scene { sun: -20., ..dusk }), 0.);
+    }
+}
