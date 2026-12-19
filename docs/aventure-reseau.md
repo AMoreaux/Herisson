@@ -60,8 +60,16 @@ Mesures du 19 décembre 2026 sur un Mac16,6 à puce Apple M4 Max sous macOS 26.6
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 60 s à 400 ms | 9,22 ms | 15,92 ms | 344,83 ms | 416,54 ms | 5,89 à 6,79 ko/s |
 | 60 s à 240 ms | 3,75 ms | 9,02 ms | 218,29 ms | 253,60 ms | 7,60 à 9,11 ko/s |
+| 60 s à 240 ms, six migrations | 6,89 ms | 11,38 ms | 217,19 ms | 255,45 ms | 7,59 à 9,11 ko/s |
+| 30 min à 240 ms | 4,42 ms | 9,54 ms | 220,09 ms | 252,12 ms | 7,33 à 8,83 ko/s |
 
-La cadence de 400 ms dépassait l’objectif de transit malgré un aller-retour HTTP inférieur à 16 ms au 95e percentile. Les deux essais de 60 secondes utilisent la [mise à jour des passages](../supabase/migrations/20261219125500_adventure_passages.sql) et le même scénario de coupure. Le volume applicatif cumulé des dix clients passe de 65,2 à 86,7 ko/s. Ces essais se déroulent sur une machine partagée et les délais peuvent varier avec sa charge.
+La cadence de 400 ms dépassait l’objectif de transit malgré un aller-retour HTTP inférieur à 16 ms au 95e percentile. Les essais de 60 secondes utilisent la [mise à jour des passages](../supabase/migrations/20261219125500_adventure_passages.sql) et le même scénario de coupure. Le volume applicatif cumulé des dix clients passe de 65,2 à 86,7 ko/s. Ces essais se déroulent sur une machine partagée et les délais peuvent varier avec sa charge.
+
+Sur les **30 minutes réelles**, chacun des dix clients a envoyé des positions et reçu celles des neuf autres pendant chacune des trois phases. Les sept invitations ont abouti une seule fois. Les deux joueurs déconnectés ont récupéré leur place après authentification et les trois cordées ont terminé ensemble. Cette session avait démarré avec les migrations de sauvegarde, de présence et de cordée, avant l’ajout des contrôles glaciaires. Le parcours restait à l’écart des glaciers.
+
+- Les 8 984 positions communes ont donné 80 832 réceptions. L’écart de 24 réceptions par rapport à neuf destinataires permanents correspond à la fenêtre de coupure. Aucune perte en régime stable ni fermeture imprévue. L’intervalle commun au 95e percentile vaut 2 016 ms.
+- Les 74 951 appels de cordée ont permis de chronométrer 192 052 positions distinctes de partenaires. Les deux objectifs de délai sont atteints au 95e percentile. Les maxima atteignent respectivement 416 ms de transit et 535 ms entre deux positions.
+- Les pointes sur une seconde ont atteint 80 trames WebSocket et 53 requêtes PostgREST. Le dernier essai court avec les six migrations a atteint 150 trames sur une seconde, sans perte en régime stable. Il a transmis 292 positions communes et reçu 2 604 messages de position. La marge au moment des reconnexions reste à mesurer chez le fournisseur.
 
 ## Charge et limites
 
