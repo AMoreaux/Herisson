@@ -9,6 +9,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod approach;
+pub use approach::FirstApproach;
 #[path = "aventure_records.rs"]
 pub mod records;
 type Point = [f64; 2];

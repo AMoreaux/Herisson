@@ -44,7 +44,7 @@ export function nextStep(j, gps) {
   if (j.busy > 0) return "Équipement · " + clock(j.busy / 3.25);
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
-    return "La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
+    return "GPS La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
   return "";
 }
 

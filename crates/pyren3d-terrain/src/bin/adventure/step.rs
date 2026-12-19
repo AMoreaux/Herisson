@@ -109,7 +109,7 @@ impl State {
             }
             let p = [runner.x, runner.y];
             let next = run.gear_eval(w.at(p).0, w.z(p)?);
-            if !swimming && !step_allowed(&last, &next) {
+            if !swimming && !step_allowed(&last, &next) && !w.approach.allows(p, &next) {
                 return Err("Équipement insuffisant sur le parcours.".into());
             }
             last = next;

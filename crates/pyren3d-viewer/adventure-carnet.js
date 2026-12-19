@@ -1108,7 +1108,7 @@ export function renderBook(view, s, filter = "", command) {
       return (
         "<h3>Rejoindre La Rencluse</h3>" +
         note(
-          "Tu peux explorer librement. Au refuge, le premier tampon donne 50 gouttes, assez pour acheter une flasque de 500 ml.",
+          "Suis le sentier depuis La Besurta. Dans le jeu, tu peux le parcourir sans crampons même sous la neige. Au refuge, le premier tampon donne 50 gouttes, assez pour acheter une flasque de 500 ml.",
         ) +
         (s.status.goal
           ? '<div data-preview="' +

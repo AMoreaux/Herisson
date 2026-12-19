@@ -2521,13 +2521,14 @@ impl App {
             areas: self.trail_state.areas.as_deref(),
         };
         let mut free = self.trail.free;
-        let (physio, conditions) = if let Some(a) = self.trail.adventure.as_mut() {
+        let (physio, conditions, approach) = if let Some(a) = self.trail.adventure.as_mut() {
             (
                 Some(&mut a.physio),
                 Some((&a.journey, &mut a.notice, &a.party)),
+                a.approach.as_ref(),
             )
         } else {
-            (self.trail.physio.as_mut().filter(|_| realistic), None)
+            (self.trail.physio.as_mut().filter(|_| realistic), None, None)
         };
         let step = match physio {
             None if !realistic && free.target.is_some() => {
@@ -2691,7 +2692,10 @@ impl App {
                     let tg = self.gear.cache.get(free.x, free.y, &sampler);
                     let th = height(free.x, free.y).unwrap_or(altitude);
                     let ti = physio.run.gear_eval(tg, th);
-                    match ti.missing.filter(|_| !step_allowed(&hi, &ti)) {
+                    match ti.missing.filter(|_| {
+                        !step_allowed(&hi, &ti)
+                            && !approach.is_some_and(|path| path.allows([free.x, free.y], &ti))
+                    }) {
                         Some(missing) => {
                             free.x = before.x;
                             free.y = before.y;

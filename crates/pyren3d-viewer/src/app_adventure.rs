@@ -4,7 +4,11 @@ use super::{
     now_s, ui, App, CameraMode, FreeRunner, FreeStats, ManualInput, Params, Physio, RunKeys,
 };
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
-use pyren3d_terrain::aventure_atlas::{distance, Atlas, Book, Site, CELL_M, FIRST_HUT};
+use pyren3d_terrain::aventure_atlas::{
+    distance,
+    records::{parking_position, TRAILHEAD_POS},
+    Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
+};
 use pyren3d_terrain::ravitaillement::saisons::Etat;
 use serde_json::{json, Value};
 
@@ -88,6 +92,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     atlas: Atlas,
+    pub(super) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
     pub(in crate::app) people: presence::People,
     pub(in crate::app) party: aventure::Party,
@@ -201,12 +206,11 @@ impl App {
         weather: SimWeather,
         approach: bool,
     ) -> (super::Sortie, FreeRunner) {
-        // OSM parking way/1530149422, distinct from the nearby cabin.
         let projection = self.layout.projection;
-        let (x, y) = if approach {
-            (2964.7147, 1871.2537)
+        let [x, y] = if approach {
+            TRAILHEAD_POS
         } else {
-            projection.to_local(0.64547, 42.6805)
+            parking_position(&projection)
         };
         let (u, v) = projection.to_local(
             super::super::DEFAULT_FACING_LON,
@@ -289,6 +293,7 @@ impl App {
             trip_id,
             orders: None,
             atlas: Atlas::default(),
+            approach: None,
             people: presence::People::default(),
             sight: None,
             revision: 0,
@@ -587,6 +592,15 @@ impl App {
         self.adventure_catalogue();
         let weather = self.adventure_weather();
         let a = self.trail.adventure.as_mut().expect("active adventure");
+        if a.approach.is_none() && self.trail_state.loaded {
+            if let Some(hut) = a.atlas.get(FIRST_HUT) {
+                a.approach = Some(FirstApproach::new(
+                    &self.layout.projection,
+                    &self.trail_state.trails,
+                    hut.xy,
+                ));
+            }
+        }
         let run = &mut a.physio.run;
         let now = js_sys::Date::now() / 1000.;
         let hidden = ui::page_hidden();
@@ -756,10 +770,9 @@ impl App {
                 .ok_or("Refuge indisponible. Attends le chargement du massif.")?
                 .xy
         } else if a.avatar.approach {
-            [2964.7147, 1871.2537]
+            TRAILHEAD_POS
         } else {
-            let (x, y) = self.layout.projection.to_local(0.64547, 42.6805);
-            [x, y]
+            parking_position(&self.layout.projection)
         };
         let [x, y] = point;
         let pos = [x, y, self.trail_ground(x, y)];
