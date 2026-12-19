@@ -113,7 +113,9 @@ test("only a cold worker requests the checkpoint body, before running any decisi
   assert.equal(header.checkpoint, undefined);
   proc.reply({ needsCheckpoint: true });
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(proc.sent(), entry);
+  const expected = process.env.ANETO_DIAGNOSTICS === "1" ? { ...entry, reportWork: true } : entry;
+  assert.equal(header.reportWork, expected.reportWork);
+  assert.deepEqual(proc.sent(), expected);
   proc.reply({ status: "running" });
   await first;
   const warm = worker.run(entry, rows);

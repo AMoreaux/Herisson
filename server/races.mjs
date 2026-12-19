@@ -1,3 +1,4 @@
+import { diagnostics } from "./diagnostics.mjs";
 import { simulationQueue } from "./simulation-queue.mjs";
 import { checkpointOptions, ReplayFailure, resolveSimulation, simulationFor, SimulationUnavailable } from "./simulation.mjs";
 import { raceProfile } from "./sectors.mjs";
@@ -550,11 +551,21 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         // The first successful reconstruction adopts the pin via the same
         // version check as a decision. A forecast never reaches the save.
         if (room.simulation === undefined) dirty = true;
-        room.simulation = await resolveSimulation(room, forecast);
+        try {
+          room.simulation = await resolveSimulation(room, forecast);
+        } catch (error) {
+          diagnostics?.count("simulation.resolveFailed");
+          throw error;
+        }
       }
       if (!claimed && !dirty) {
         const cached = reads.read(room, version, row.frame, now);
-        if (cached) return { ...project(cached, owner || bibOwner(room.id, uid), phone), serverNow: now };
+        if (cached) {
+          diagnostics?.count(cached === row.frame ? "read.published" : "read.local");
+          diagnostics?.sample("read.ageMs", now - cached.shared.now);
+          return { ...project(cached, owner || bibOwner(room.id, uid), phone), serverNow: now };
+        }
+        diagnostics?.count("read.miss");
       }
     }
     const key = owner || bibOwner(room.id, uid);
@@ -685,9 +696,8 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           if (player === me && op === "act" && state.errorIndex === player.commands.length - 1)
             throw new RaceError(state.error);
           // Never save or publish a partial reconstruction or leak a rival's action.
-          console.warn("Aneto replay rejected", {
-            race: room.id, engine: room.simulation.engine, bib: index + 1, errorIndex: state.errorIndex,
-          });
+          diagnostics?.count("replay.rejected");
+          console.warn("Aneto replay rejected", { engine: room.simulation.engine, errorIndex: state.errorIndex });
           throw new ReplayFailure(index + 1, state.errorIndex);
         }
         player.state = state;
@@ -722,7 +732,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       check(phase === "waiting" || (phase === "live" && me.state.status === "running"), "Course terminée.");
     const rows = standings(room);
     const { course, sectors, difficultyChanges } = raceProfile(room.route);
+    const journalStart = diagnostics && performance.now();
     const { feed, personal: bibFeeds } = journals.read(room, version, course);
+    diagnostics?.sample("journal.ms", performance.now() - journalStart);
     if (phase === "finished") {
       for (const row of rows) {
         const { state, plan } = room.players[row.bib - 1];
@@ -791,10 +803,13 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       // Two warm instances can see the same version. Re-read the winner
       // before rechecking bib capacity, consent and decision revisions.
       if (!(await journal.save(room, version, frame))) {
+        diagnostics?.count("journal.conflict");
         if (claimed) return; // a newer decision already published its own frame
         check(retry < 4, "Course très sollicitée. Réessaie.");
         return handle(body, uid, verified, owner, retry + 1, claimed, phone, testAlert);
       }
+      if (savedPoint) diagnostics?.count("journal.checkpointWrites");
+      if (phase === "live") diagnostics?.sample("publish.ageMs", clock() - shared.now);
       reads.forget(room.id);
     } else if (!claimed) reads.remember(frame);
     if (claimed) return dirty ? undefined : frame;
@@ -807,7 +822,11 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
   const queues = new Map();
   let ticking;
   function enqueue(id, fn) {
-    const job = (queues.get(id) ?? Promise.resolve()).then(fn);
+    const queued = diagnostics && performance.now();
+    const job = (queues.get(id) ?? Promise.resolve()).then(queued === undefined ? fn : () => {
+      diagnostics?.sample("room.waitMs", performance.now() - queued);
+      return fn();
+    });
     const cleanup = () => {
       if (queues.get(id) === tail) queues.delete(id);
     };
@@ -820,21 +839,51 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     return body?.op === "forecast" ? response.preview : response;
   }
   async function advance() {
-    const batch = await journal.claim(clock());
-    const frames = [];
-    let failed = false;
-    for (const row of byProfile(batch)) {
-      const id = row.room.id;
-      try {
-        const frame = await enqueue(id, () => handle({ op: "read", id }, null, null, null, 0, row));
-        if (frame) frames.push(frame);
-      } catch {
-        failed = true; // let this lease expire without blocking other rooms
+    const begin = diagnostics && performance.now();
+    let outcome = "claim";
+    try {
+      const batch = await journal.claim(clock());
+      if (!batch.length) {
+        outcome = "empty";
+        return false;
+      }
+      outcome = "partial";
+      diagnostics?.count("batch.rooms", batch.length);
+      const computeStart = diagnostics && performance.now();
+      const frames = [];
+      let failed = 0;
+      for (const row of byProfile(batch)) {
+        const id = row.room.id;
+        try {
+          const frame = await enqueue(id, () => handle({ op: "read", id }, null, null, null, 0, row));
+          if (frame) frames.push(frame);
+        } catch {
+          failed++; // let this lease expire without blocking other rooms
+          diagnostics?.count("batch.failedRooms");
+        }
+      }
+      diagnostics?.sample("batch.computeMs", performance.now() - computeStart);
+      if (frames.length) {
+        outcome = "publish";
+        await journal.publish(frames);
+        if (diagnostics) {
+          const end = clock();
+          for (const frame of frames) diagnostics.sample("publish.ageMs", end - frame.shared.now);
+        }
+      }
+      outcome = failed ? "partial" : "ok";
+      if (failed) throw Error("Simulation incomplète");
+      return batch.some(({ room }) => room.timeScale > 1);
+    } finally {
+      if (diagnostics && begin !== undefined) {
+        diagnostics.count("batch." + outcome);
+        if (outcome !== "empty") {
+          const ms = performance.now() - begin;
+          diagnostics.sample("batch.ms", ms);
+          if (ms >= 3000) diagnostics.count("batch.slow");
+        }
       }
     }
-    if (frames.length) await journal.publish(frames);
-    if (failed) throw Error("Simulation incomplète");
-    return batch.some(({ room }) => room.timeScale > 1);
   }
   return {
     tick() {

@@ -220,6 +220,7 @@ if (process.env.ANETO_CLOUD === "1") {
     "alerts",
     "cloud",
     "commentary",
+    "diagnostics",
     "qualification",
     "live-reads",
     "races",
