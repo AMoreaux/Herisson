@@ -36,6 +36,12 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 - Sans copie locale, simuler une indisponibilité de la synchronisation sur un compte de test. Vérifier les choix **Réessayer**, **Jouer en visiteur** et **Retour à l’accueil**. Le visiteur ne doit pas écrire dans la partie du compte.
 - Le script de préparation du site vérifie les empreintes des fichiers du cache après l’ajout de l’indicateur de compétition dans la page. Tester la reprise hors ligne depuis ce paquet final.
 
+### Reprise sur mobile
+
+1. Sur téléphone, lancer le GPS vers La Rencluse. Relever la distance et le temps de jeu. Passer dans une autre application pendant 30 secondes, puis revenir à la partie. Le GPS doit garder la destination et reprendre sans avancer de 30 secondes réelles.
+2. Mettre la marche en pause et refaire le même aller-retour. La distance et le temps restent fixes jusqu’à la reprise manuelle. Répéter avec un imprévu en attente et vérifier que le choix reste ouvert.
+3. En course solo à ×5, refaire les deux essais et vérifier la conservation de la vitesse. Sur ordinateur, vérifier que le retour sur l’onglet demande toujours une reprise manuelle.
+
 ## Contrôles automatisés
 
 ```sh

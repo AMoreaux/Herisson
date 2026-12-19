@@ -213,8 +213,10 @@ The dock shows « Sur sentier · T2 » (dot in the US-19 sac_scale colour),
 - **Rendering.** The active track's part already run keeps the US-11
   opacity, the rest is drawn at 50 %. The tee-shirt takes the track colour.
 - **Auto-pauses.** Commandes help or search open: pause, resumed
-  0.5 s after they close if it was playing. Hidden tab or minimised window:
-  pause without resume. The Traces panel (T) does not pause.
+  0.5 s after they close if it was playing. Hiding a desktop tab or minimising
+  its window pauses playback until the player resumes. Mobile playback
+  automatically continues on return if it was playing before the switch.
+  The Traces panel (T) does not pause.
 - **Sun (decision 25).** With timestamps, the US-18 sun is set to the
   track's date and time (in 5-minute steps of track time, so the shadow map
   is not redrawn every frame), clamped between one hour after sunrise and

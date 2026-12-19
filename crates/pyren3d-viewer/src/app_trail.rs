@@ -2216,7 +2216,7 @@ impl App {
     }
 
     /// Auto-pauses: help or search (resume 0.5 s after they
-    /// close if it was playing); hidden tab (no resume).
+    /// close if it was playing); hidden desktop tab (no resume).
     fn trail_auto_pause(&mut self, now: f64) {
         let st = &mut self.trail;
         if ui::page_hidden() {

@@ -1283,8 +1283,8 @@ impl App {
         }
     }
 
-    /// Auto-pauses (US-22 rules): hidden tab (no resume, « Interrompue »
-    /// written), help / search (resume 0,5 s after), the Sac
+    /// Desktop visibility changes require explicit resume. Mobile already
+    /// suspends frames while hidden. Help / search resume after 0.5 s, the Sac
     /// beyond ×1 in solo play.
     fn sortie_auto_pause(&mut self, _dt: f64) {
         let now = now_s();
@@ -1294,7 +1294,7 @@ impl App {
         if !matches!(phase, Phase::Running | Phase::Paused) {
             return;
         }
-        if ui::page_hidden() || page::take_hidden() {
+        if self.mobile.is_none() && (ui::page_hidden() || page::take_hidden()) {
             if phase == Phase::Running {
                 self.trail_run_mut().expect("run").pause();
             }
@@ -2191,8 +2191,10 @@ impl App {
             self.sortie_place_interpolated(1.0);
         }
         if v["hideTab"].as_bool() == Some(true) {
-            if let Some(run) = self.trail_run_mut() {
-                run.pause();
+            if self.mobile.is_none() {
+                if let Some(run) = self.trail_run_mut() {
+                    run.pause();
+                }
             }
             self.sortie_write_interrupted();
         }
