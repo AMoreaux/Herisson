@@ -9,6 +9,7 @@ use pyren3d_terrain::{
 use std::{collections::HashMap, fs, path::Path};
 
 pub struct World {
+    pub simulation: Simulation,
     layout: QuadtreeLayout,
     dem: HashMap<TileId, Vec<u16>>,
     areas: OsmAreas,
@@ -29,12 +30,28 @@ impl World {
         let mut layout = index.layout();
         layout.max_level = 4;
         let bounds = AreaBounds::for_layout(&layout, index.bounds_wgs84);
+        // Fingerprint only the reference levels and projection used here.
+        // Changes to the viewer's finer tiles must not expire a walk.
+        let mut crc = flate2::Crc::new();
+        crc.update(
+            &serde_json::to_vec(&(
+                index.bounds_wgs84,
+                index.projection,
+                index.origin_x_m,
+                index.origin_y_m,
+                index.root_size_m,
+                index.segments,
+                index.samples,
+            ))
+            .map_err(|e| e.to_string())?,
+        );
         let mut dem = HashMap::new();
         for level in 0..=4 {
             for x in 0..1 << level {
                 for y in 0..1 << level {
                     let k = TileId { level, x, y };
                     let raw = read(&format!("{k}.u16"))?;
+                    crc.update(&raw);
                     dem.insert(
                         k,
                         decode_u16_le(&raw, index.samples.pow(2) as usize)
@@ -49,36 +66,42 @@ impl World {
             [x, y]
         };
         let parking = local(0.64547, 42.6805);
-        let sources = parse_water_points(include_str!(
+        let mut asset = |data: &'static str| {
+            crc.update(&(data.len() as u64).to_le_bytes());
+            crc.update(data.as_bytes());
+            data
+        };
+        let sources = parse_water_points(asset(include_str!(
             "../../../../pyren3d-viewer/assets/water-points.geojson"
-        ))?;
+        )))?;
         let springs = sources.iter().map(|p| local(p.lon, p.lat)).collect();
-        let trails = parse_trails(include_str!(
+        let trails = parse_trails(asset(include_str!(
             "../../../../pyren3d-viewer/assets/trails.geojson"
-        ))?;
+        )))?;
         let grades = trails.iter().map(|t| t.difficulty).collect();
         let lines: Vec<Vec<Point>> = trails
             .iter()
             .map(|t| t.coords.iter().map(|&(x, y)| local(x, y)).collect())
             .collect();
         let paths = trail_mode::snap::SnapIndex::new(&lines);
-        let areas = parse_osm_areas(include_str!(
+        let areas = parse_osm_areas(asset(include_str!(
             "../../../../pyren3d-viewer/assets/osm-areas.geojson"
-        ))?
+        )))?
         .project(projection);
         let atlas = Atlas::build(
             projection,
             &bounds,
-            &peaks_from_geojson(include_str!("../../../../../data/peaks.geojson"))?,
-            &parse_refuges(include_str!(
+            &peaks_from_geojson(asset(include_str!("../../../../../data/peaks.geojson")))?,
+            &parse_refuges(asset(include_str!(
                 "../../../../pyren3d-viewer/assets/refuges.geojson"
-            ))?,
-            &parse_discover_places(include_str!(
+            )))?,
+            &parse_discover_places(asset(include_str!(
                 "../../../../pyren3d-viewer/assets/discover-places.geojson"
-            ))?,
+            )))?,
             |[x, y]| ground_height(&layout, &dem, x, y).map(f64::from),
         );
         Ok(Self {
+            simulation: Simulation::current(crc.sum()),
             dem,
             layout,
             bounds,

@@ -1,12 +1,72 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 import { verification, adventure } from "./adventure.mjs";
 
 const owner = randomUUID(),
   avatar = randomUUID();
-function server(jitter = false) {
+
+const version = {
+  schema: 1,
+  engine: 1,
+  rules: 1,
+  terrain: "maladeta-4",
+  catalogue: "2026-12-17",
+  terrainCrc: 42,
+  catalogueCrc: 123,
+};
+const incident = {
+  episode: "trip-600-Cold",
+  kind: "cold",
+  title: "Froid",
+  reason: "Vent",
+  choices: [{ id: "trip-600-Cold-rest", label: "Pause", item: null, duration: 60, cap: 0 }],
+};
+function replyFor(batch) {
+  assert.equal(batch.protocol, 1);
+  const n = batch.inputs.length,
+    position = [0, 0],
+    inventory = batch.inventory ?? { stock: {} };
+  const state = {
+    simulation: version,
+    trip: batch.trip,
+    at: position,
+    book: { records: {}, shelter: null },
+    journey: { drops: 0, events: {}, rest: null },
+    pack: inventory,
+    roster: batch.roster,
+    snapshot: { version: 2, clock_s: n, state: {}, session: { distance_m: 0 } },
+    slope: {},
+    departure: 0,
+    changed_at: 0,
+  };
+  return {
+    protocol: batch.protocol,
+    saved: JSON.stringify(state),
+    inventory,
+    positions: batch.team > 1 ? batch.inputs.map(() => [batch.now, 0, 0]) : [],
+    proofs: [],
+    duration: n * 1000,
+    deferredMs: 0,
+    display: {
+      position,
+      seconds: n,
+      consumed: n,
+      distance: 0,
+      team: batch.team,
+      drops: 0,
+      rest: null,
+      incident: null,
+      at: null,
+      equipment: { harness: false, rope: 0 },
+      live: false,
+    },
+  };
+}
+
+function server(jitter = false, corrupt = () => {}) {
   let now = 10000;
   let deferredMs = 0;
   let live = { revision: 0, team: 1, roster: "solo" };
@@ -28,13 +88,14 @@ function server(jitter = false) {
     },
     worker: async (batch) => {
       received.push(batch);
-      return {
-        saved: "authentic state",
-        deferredMs,
-        duration: batch.inputs.length * 1000,
-        display: { seconds: batch.inputs.length },
-        proofs: [],
-      };
+      const result = replyFor(batch);
+      if (deferredMs) {
+        result.deferredMs = deferredMs;
+        result.display.consumed = 1;
+        result.display.incident = incident;
+      }
+      corrupt(result, batch);
+      return result;
     },
   });
   const body = {
@@ -62,6 +123,8 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
     { user: "x" },
     { owner: randomUUID() },
     { proof: {} },
+    { protocol: 1 },
+    { simulation: version },
     { previous: "false" },
     { team: 2 },
     { weather: {} },
@@ -85,7 +148,7 @@ test("horloge vérifiée et interruption sans crédit illimité", async () => {
   f.advance(600000);
   await assert.rejects(f.send("valid", { ...body, inputs: Array(16).fill({}) }), /temps/);
   await f.send("valid", body);
-  assert.equal(f.received.at(-1).previous, "authentic state");
+  assert.deepEqual(JSON.parse(f.received.at(-1).previous).simulation, version);
   assert.equal(f.received.at(-1).team, 1);
   await assert.rejects(f.send("valid", { ...body, nonce: randomUUID() }), /autre session/);
   await assert.rejects(
@@ -143,21 +206,27 @@ test("un lot interrompu réserve seulement le temps des pas non joués", async (
 });
 
 test("une ancienne question est relue sans exposer la graine ni écrire de pas", async () => {
-  const incident = { episode: "trip-600-Cold", kind: "cold" };
+  const previous = JSON.stringify({ trip: "private" });
+
   const send = verification({
     identify: async () => ({ uid: owner }),
     exchange: async (_, { p_write }) => {
       assert.equal(p_write, null);
       return {
         revision: 3,
-        previous: deflateRawSync("private").toString("base64"),
+        team: 1,
+        roster: "solo",
+        now: 10000,
+        previous: deflateRawSync(previous).toString("base64"),
         display: { seconds: 600, incident: { kind: "cold", choices: [{ id: "123-600-rest" }] } },
       };
     },
-    worker: async ({ previous, inputs }) => {
-      assert.equal(previous, "private");
-      assert.deepEqual(inputs, []);
-      return { display: { incident } };
+    worker: async (batch) => {
+      assert.equal(batch.previous, previous);
+      assert.deepEqual(batch.inputs, []);
+      const result = replyFor(batch);
+      result.display.incident = incident;
+      return result;
     },
   });
   assert.deepEqual(await send("valid", { owner, avatar, op: "read" }), {
@@ -194,8 +263,8 @@ function concurrentBatch({ clocks = [2000], errors = [], onRead } = {}) {
         team: 2,
         roster: "pair",
         ticket,
-        previous: deflateRawSync("checkpoint").toString("base64"),
-        inventory: { gels: 2 - ticket },
+        previous: deflateRawSync(JSON.stringify({ simulation: version })).toString("base64"),
+        inventory: { stock: {}, gels: 2 - ticket },
         award: ticket ? { receipt: "summit" } : null,
       };
       reads++;
@@ -204,14 +273,7 @@ function concurrentBatch({ clocks = [2000], errors = [], onRead } = {}) {
     },
     worker: async (batch) => {
       runs.push(batch);
-      return {
-        duration: batch.inputs.length * 1000,
-        saved: "next",
-        inventory: batch.inventory,
-        display: { seconds: 1 },
-        proofs: [],
-        positions: [],
-      };
+      return replyFor(batch);
     },
   });
   return { send: () => send("valid", body), writes, runs, waits, body };
@@ -292,4 +354,67 @@ test("un nouveau départ ne peut pas écraser un transfert survenu pendant sa cr
   Object.assign(f.body, { op: "begin", line: "start:besurta-sentier" });
   await assert.rejects(f.send(), /inventaire/);
   assert.equal(f.writes.length, 1);
+});
+
+test("une réponse incomplète ou incompatible ne peut pas remplacer la sauvegarde", async () => {
+  for (const corrupt of [
+    (r) => delete r.protocol,
+    (r) => (r.protocol = 999),
+    (r) => delete r.inventory,
+    (r) => (r.inventory.stock.gel = 3),
+    (r) => (r.display.incident = { ...incident, seed: 42 }),
+    (r) => (r.display.incident = { ...incident, choices: [] }),
+    (r) => (r.deferredMs = 10),
+    (r) => (r.duration = NaN),
+    (r) => delete r.display.position,
+    (r) => (r.display.consumed = 7),
+    (r) => (r.saved = "{}"),
+    (r) => (r.saved = "illisible"),
+    (r) => (r.saved = JSON.stringify({ ...JSON.parse(r.saved), simulation: null })),
+    (r) => (r.positions = [[0, 0]]),
+    (r) => (r.proofs = [{ rules: 99 }]),
+    (r) => (r.display.previous = "private"),
+  ]) {
+    const f = server(false, corrupt);
+    await assert.rejects(f.send("valid", f.body), /simulation/i);
+    assert.equal(f.count(), 0);
+  }
+});
+
+test("une reprise ne peut pas substituer un autre terrain à celui du départ", async () => {
+  const f = server(false, (r, b) => {
+    if (!b.previous) return;
+    const state = JSON.parse(r.saved);
+    state.simulation.terrainCrc++;
+    r.saved = JSON.stringify(state);
+  });
+  await f.send("valid", f.body);
+  f.advance(1000);
+  await assert.rejects(
+    f.send("valid", { op: "walk", owner, avatar, nonce: randomUUID(), revision: 1, inputs: [{}] }),
+    /simulation/,
+  );
+  assert.equal(f.count(), 1);
+});
+
+test("un état tronqué renvoie une indisponibilité sans révéler le contenu du moteur", async () => {
+  const f = server(false, (reply) => {
+    const state = JSON.parse(reply.saved);
+    delete state.snapshot.state;
+    reply.saved = JSON.stringify(state);
+  });
+  const req = Object.assign(Readable.from([JSON.stringify(f.body)]), {
+    method: "POST",
+    headers: { authorization: "valid", "content-type": "application/json" },
+  });
+  const res = {
+    setHeader() {},
+    end(text) {
+      this.payload = JSON.parse(text);
+    },
+  };
+  await adventure(req, res, f.send);
+  assert.equal(res.statusCode, 503);
+  assert.deepEqual(res.payload, { error: "Vérification indisponible. Le carnet personnel reste actif." });
+  assert.equal(f.count(), 0);
 });

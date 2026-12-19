@@ -26,6 +26,14 @@ Dans **Mes partages**, chaque résultat accepté est privé à l’origine. **Pu
 
 Le poids affiché sur demande correspond à la charge au départ du tronçon, équipement porté et eau compris. **Partager le fantôme** est une autorisation distincte, limitée aux segments et ascensions solo. **Retirer le fantôme** conserve le chrono. **Retirer le chrono** masque aussi le poids et la trace. Les traces d’expédition complète et de cordée restent privées.
 
+### Compatibilité des sauvegardes vérifiées
+
+Au départ, le [moteur](../crates/pyren3d-terrain/src/bin/adventure/version.rs) enregistre dans la sauvegarde privée les versions du format, du moteur et des règles, ainsi que les références du terrain et du catalogue. Le sommeil renouvelle l’identifiant de la sortie et conserve ces références. Les sommes de contrôle CRC32 couvrent les tuiles des niveaux 0 à 4, les paramètres de projection, les données géographiques utilisées et le catalogue embarqué. Elles détectent les changements de contenu, y compris une modification de mise en forme. Elles ne servent pas à authentifier la sauvegarde.
+
+Si une référence diffère, le serveur refuse de poursuivre la vérification et conserve le dernier enregistrement. Le carnet personnel reste accessible. Le serveur ne charge pas automatiquement un ancien moteur. Pour une sauvegarde antérieure au versionnement, les références du départ sont inconnues. Seule la première version compatible du moteur peut adopter cette sauvegarde. Elle inscrit ses propres références au premier envoi accepté. Une simple lecture ne modifie rien.
+
+Le [protocole privé](../server/adventure-protocol.mjs) entre le service et le binaire a sa propre version. Avant d’écrire, le service contrôle notamment la cohérence de la position, du temps, du sac, des choix proposés et des références des résultats. Une réponse incomplète ou d’une autre version interrompt la vérification sans écraser la sauvegarde. Lors d’une évolution incompatible, mettre à jour les deux côtés du protocole et prévoir explicitement le traitement des anciennes sauvegardes.
+
 ### Vérification collective
 
 Le groupe doit conserver les mêmes membres et suivre le même parcours. Le serveur compare les positions qu’il a recalculées pour chaque paire de voisins. Il conserve une fenêtre glissante de 20 secondes et vérifie que les intervalles communs couvrent l’ascension. La distance admise dépend des cordes disponibles. Un écart trop grand, un changement de groupe, des données insuffisantes ou des arrivées espacées de plus de 60 secondes excluent le chrono collectif. Le temps va du premier départ à la dernière arrivée. Les conditions agrègent les relevés des partenaires. La distance retenue est celle du dernier arrivé.

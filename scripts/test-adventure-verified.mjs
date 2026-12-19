@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { basename } from "node:path";
 
 const socket = process.argv[2];
@@ -29,6 +30,14 @@ const exchange = (_, args) => {
   if (!args.p_write && row.at && elapsed !== null) row.at = row.now - elapsed;
   return row;
 };
+const savedState = () => {
+  const { previous } = exchange("local", { p_write: null });
+  return JSON.parse(inflateRawSync(Buffer.from(previous, "base64")));
+};
+function replaceState(state) {
+  const checkpoint = deflateRawSync(JSON.stringify(state)).toString("base64");
+  sql(`update adventure_private.live set checkpoint='${checkpoint}' where owner_id='${owner}'`);
+}
 let weather = null;
 const verify = verification({
   identify: async () => ({ uid: owner }),
@@ -50,12 +59,35 @@ const line = "parking:way/1530149422",
 await assert.rejects(send("begin", { line: hut }));
 const fresh = await send("begin", { line });
 assert.equal(fresh.display.drops, 0);
+const { simulation, ...legacy } = savedState();
+assert.equal(simulation.schema, 1);
+assert.equal(simulation.engine, 1);
+assert.equal(simulation.terrain, "maladeta-4");
+assert.equal(simulation.rules, 1);
+assert.equal(simulation.catalogue, "2026-12-17");
+assert.equal(typeof simulation.terrainCrc, "number");
+assert.equal(typeof simulation.catalogueCrc, "number");
+assert(!("simulation" in fresh || "simulation" in fresh.display));
 const p = fresh.display.position;
 const walk = (aim) => ({ aim, effort: 65, boost: false });
 await assert.rejects(send("walk", { inputs: [walk(p)] }), /temps du serveur/);
 elapsed = 13000;
 await assert.rejects(send("walk", { inputs: [walk([0, 0])] }), /éloignée/);
 await assert.rejects(send("walk", { inputs: [{ ...walk(p), distance: 1200 }] }));
+// Only the private journal can supply a checkpoint. Changing one version
+// must reject the walk without preventing a read or touching the journal.
+for (const key of Object.keys(simulation)) {
+  const changed = { ...simulation, [key]: typeof simulation[key] === "number" ? 0 : "unknown" };
+  replaceState({ ...legacy, simulation: changed });
+  await assert.rejects(send("walk", { inputs: [walk(p)] }), /version/i);
+  assert.deepEqual(await send("read"), fresh);
+  assert.deepEqual(savedState().simulation, changed);
+}
+replaceState({ ...legacy, simulation: null });
+await assert.rejects(send("walk", { inputs: [walk(p)] }));
+replaceState(legacy);
+await send("walk", { inputs: [walk(p)] });
+assert.deepEqual(savedState().simulation, simulation);
 const flask = { action: { op: "buy", id: "salomon-soft-flask-500-42" } };
 await assert.rejects(send("walk", { inputs: [flask] }));
 const route = JSON.parse(
@@ -105,6 +137,9 @@ await send("walk", { inputs: [{ action: { op: "sleep" } }] });
 for (let i = 0; i < 10; i++) state = await send("walk", { inputs: [{ rest: 12 }] });
 assert.equal(state.accepted, 1);
 assert.equal(state.display.seconds, 0);
+assert.deepEqual(savedState().simulation, simulation);
+assert.notEqual(savedState().trip, legacy.trip);
+console.log("Ancienne sauvegarde, refus des versions inconnues et reprise après sommeil validés.");
 assert.equal(
   sql("select string_agg(summary->>'kind',',' order by summary->>'kind') from public.adventure_attempts"),
   "endurance,segment",

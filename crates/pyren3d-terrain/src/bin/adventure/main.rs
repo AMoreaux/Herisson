@@ -2,6 +2,7 @@
 //! coordinates to assign, metrics, rewards, a seed, or a proposed result.
 //! Only the authenticated host supplies the saved state and wall clock.
 mod step;
+mod version;
 mod world;
 use pyren3d_terrain::{
     aventure::{self, pack::Pack, Checkpoint, Journey},
@@ -22,12 +23,14 @@ use pyren3d_terrain::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{self, BufRead};
+use version::{Simulation, PROTOCOL};
 use world::World;
 
 type Point = [f64; 2];
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Batch {
+    protocol: u16,
     trip: String,
     now: i64,
     weather: Option<String>,
@@ -50,7 +53,10 @@ enum Input {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct State {
+    #[serde(default, deserialize_with = "Simulation::present")]
+    simulation: Option<Simulation>,
     trip: String,
     at: Point,
     book: Book,
@@ -78,6 +84,9 @@ fn conditions(raw: Option<&str>, now: i64) -> SimWeather {
 }
 
 fn simulate(w: &World, b: Batch) -> Result<Value, String> {
+    if b.protocol != PROTOCOL {
+        return Err("Version du protocole Aventure incompatible.".into());
+    }
     if b.inputs.len() > 96 || !(1..=4).contains(&b.team) || b.now <= 0 {
         return Err("Envoi invalide.".into());
     }
@@ -85,6 +94,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
     let at_s = b.now as f64 / 1000.;
     let (mut s, mut run) = if let Some(previous) = b.previous {
         let mut s: State = serde_json::from_str(&previous).map_err(|_| "Reprise impossible.")?;
+        w.simulation.check(s.simulation.as_ref())?;
+        s.simulation.get_or_insert_with(|| w.simulation.clone());
         let mut run = aventure::restore(s.snapshot.clone(), at_s, weather.clone())
             .ok_or("État vérifié expiré.")?;
         if let Some(inventory) = b.inventory {
@@ -106,6 +117,7 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         let run = aventure::start([at[0], at[1], w.z(at)?], at_s, weather.clone());
         (
             State {
+                simulation: Some(w.simulation.clone()),
                 trip: b.trip.clone(),
                 at,
                 book: Book::default(),
@@ -222,7 +234,7 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
     s.snapshot = aventure::save(&run, &Default::default());
     let saved = serde_json::to_string(&s).map_err(|_| "État illisible.")?;
     Ok(
-        json!({"saved":saved,"inventory":s.pack,"positions":positions,"proofs":proofs,"duration":duration,
+        json!({"protocol":PROTOCOL,"saved":saved,"inventory":s.pack,"positions":positions,"proofs":proofs,"duration":duration,
         "deferredMs":deferred_ms,"display":{"consumed":consumed,"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
             "team":b.team,"drops":s.journey.drops,"rest":s.journey.rest_info(),
             "at":s.book.shelter,"incident":s.journey.incident(),
@@ -259,8 +271,8 @@ impl State {
                 .filter(|p| self.journey.visited(&p.id))
                 .count();
             proofs.push(
-                json!({"rules":1,"terrain":"maladeta-4","start":"replayed-v1",
-                "catalogue":pyren3d_terrain::catalogue::bundled().revision,
+                json!({"rules":w.simulation.rules,"terrain":w.simulation.terrain,"start":"replayed-v1",
+                "catalogue":w.simulation.catalogue,
                 "members":team,"weather":if c["partial"]==true {"partial"} else {"massif"},
                 "checks":checks,"ticks":r["seconds"],"visited":visited,"result":r,
                 "firstDepartureMs":first,"lastArrivalMs":ms}),
@@ -347,7 +359,7 @@ fn main() -> Result<(), String> {
         let response = serde_json::from_str(&line)
             .map_err(|_| "Commande illisible.".to_owned())
             .and_then(|batch| simulate(&w, batch))
-            .unwrap_or_else(|e| json!({"error":e}));
+            .unwrap_or_else(|e| json!({"protocol":PROTOCOL,"error":e}));
         println!("{response}");
     }
     Ok(())

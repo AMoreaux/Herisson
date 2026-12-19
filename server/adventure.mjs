@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { checkReply, maxStateBytes, protocol } from "./adventure-protocol.mjs";
 import { authenticate, LoginRequired } from "./session.mjs";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../crates/pyren3d-viewer/project.js";
 
@@ -51,8 +52,8 @@ export function simulate(batch) {
         if (error) return reject(error);
         try {
           resolve(JSON.parse(stdout));
-        } catch (e) {
-          reject(e);
+        } catch {
+          reject(Error("Réponse de simulation Aventure illisible."));
         }
       },
     );
@@ -93,6 +94,13 @@ export function verification({
   weather = massif,
   sleep = wait,
 } = {}) {
+  async function replay(batch) {
+    const result = await worker({ ...batch, protocol });
+    checkReply(batch, result);
+    ensure(!result.error, result.error);
+    return result;
+  }
+
   // One clock wait and one ticket refresh per request, in either order.
   // Re-enter through authentication and the journal on every attempt.
   async function advance(token, body, attempt) {
@@ -109,13 +117,13 @@ export function verification({
     const row = await exchange(token, { ...args, p_write: null });
     ensure(row && !row.error, "Synchronise d’abord ton personnage avec ton compte.");
     const previous = () =>
-      inflateRawSync(Buffer.from(row.previous, "base64"), { maxOutputLength: 12000000 }).toString();
+      inflateRawSync(Buffer.from(row.previous, "base64"), { maxOutputLength: maxStateBytes }).toString();
     if (op !== "read") ensure(uuid(nonce) && Number.isSafeInteger(revision) && revision >= 0);
     if (op === "read" || nonce === row.nonce) {
       // A pre-upgrade question used the private draw seed in its choices.
       // Rebuild just the open question without advancing or writing a step.
       if (row.display?.incident && !row.display.incident.episode) {
-        const restored = await worker({
+        const restored = await replay({
           trip: attempt.trip,
           now: row.now,
           previous: previous(),
@@ -139,7 +147,7 @@ export function verification({
     // A tab cannot accrue a movement budget while it is suspended.
     // Fractional tick and network jitter carry over, at most one second.
     const available = fresh ? 0 : Math.min(15000, Math.max(0, row.now - row.at) + row.credit);
-    const result = await worker({
+    const result = await replay({
       trip: attempt.trip,
       inventory: fresh ? null : row.inventory,
       award: fresh ? null : row.award,
@@ -151,7 +159,6 @@ export function verification({
       line: fresh ? line : null,
       inputs: fresh ? [] : inputs,
     });
-    ensure(!result.error, result.error);
     // A partial simulation tick at activation or a shorter round trip can
     // put a valid batch a fraction of a second ahead. Wait, then re-read the
     // DB clock and roster. Never grant extra ticks or reuse stale authority.
@@ -163,8 +170,7 @@ export function verification({
     ensure(short <= 0.001, "Le temps du serveur ne permet pas de vérifier ces pas.");
     // The full batch passed the time check. Leave the unplayed suffix
     // on the DB clock, without moving the journal back or minting credit.
-    const deferred = result.deferredMs ?? 0;
-    ensure(Number.isFinite(deferred) && deferred >= 0 && deferred <= result.duration);
+    const deferred = result.deferredMs;
     const at = fresh ? row.now : Math.max(row.at, row.now - Math.floor(deferred));
     const next = await exchange(token, {
       ...args,
