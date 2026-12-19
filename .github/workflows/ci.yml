@@ -91,10 +91,20 @@ jobs:
       - *node
       - *rust
       - *rust-cache
+      - &checkout-aneto-140
+        name: Get pinned Aneto replay sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e
+          path: target/aneto-140-source
+          persist-credentials: false
       - name: Private competition tests
+        env:
+          ANETO_140_REPO: target/aneto-140-source
         run: |
           npm ci --ignore-scripts
           cargo build --release --bin aneto
+          bash scripts/build-aneto-140.sh
           node --test server/*.test.mjs
 
   site:
@@ -112,10 +122,14 @@ jobs:
           targets: wasm32-unknown-unknown, aarch64-unknown-linux-musl
       - *rust-cache
       - run: npm ci --ignore-scripts
-      - name: Build standalone Aneto worker for Vercel
+      - *checkout-aneto-140
+      - name: Build standalone Aneto workers for Vercel
         env:
+          ANETO_140_REPO: target/aneto-140-source
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
-        run: cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto
+        run: |
+          cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto
+          bash scripts/build-aneto-140.sh aarch64-unknown-linux-musl
       - name: Install Trunk 0.22.2
         run: |
           curl -fsSL --retry 3 -o /tmp/trunk.tar.gz \

@@ -1,0 +1,90 @@
+// The private simulation contract is independent of the database write revision.
+// A new incompatible worker needs a new id. Keep the previous executable available.
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { raceProfile } from "./sectors.mjs";
+import { products, lightingProducts, raceLimitHours } from "../crates/pyren3d-viewer/race-catalog.js";
+
+const currentEngine = 166;
+const binaries = new Map([[166, "aneto"], [140, "aneto-140"]]);
+const fingerprint = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
+const catalogue = fingerprint([products, lightingProducts]);
+const profiles = new WeakMap();
+
+// These are server failures, never invalid player input. In particular they
+// must not cause the alert scheduler to unsubscribe the runner.
+export class SimulationUnavailable extends Error {
+  name = "SimulationUnavailable";
+  constructor() {
+    super("Version de simulation indisponible.");
+  }
+}
+
+export class ReplayFailure extends Error {
+  name = "ReplayFailure";
+  constructor(bib, errorIndex) {
+    super("Impossible de rejouer une décision enregistrée.");
+    this.bib = bib;
+    this.errorIndex = errorIndex;
+  }
+}
+
+export function binaryFor(engine) {
+  const name = binaries.get(engine);
+  if (!name) throw new SimulationUnavailable();
+  return new URL("../target/release/" + name, import.meta.url);
+}
+
+export function simulationFor(route, engine = currentEngine) {
+  const data = raceProfile(route);
+  if (!data || !binaries.has(engine)) throw new SimulationUnavailable();
+  if (!profiles.has(data)) {
+    const { course, rows, sectors } = data;
+    profiles.set(data, fingerprint([
+      course.id, course.m, course.aid, course.summit, raceLimitHours(course), sectors.map(s => s.end), rows,
+    ]));
+  }
+  return { engine, rules: 1, catalogue, profile: profiles.get(data) };
+}
+
+// Rooms predating #147 have no speed field. Do not select an older engine
+// on the strength of a rejected command. Only use the pre-race metrics saved
+// by the server, before any new action, and require agreement across bibs.
+export async function resolveSimulation(room, forecast) {
+  // Both the worker and raceProfile default to Aneto for the oldest rooms.
+  if (room.players.some(p => (p.route ?? "aneto") !== (room.route ?? "aneto")))
+    throw new SimulationUnavailable();
+  if (room.simulation !== undefined) {
+    const pin = room.simulation;
+    if (!pin || !isDeepStrictEqual(pin, simulationFor(room.route, pin.engine)))
+      throw new SimulationUnavailable();
+    return pin;
+  }
+  // The implicit version for unmarked modern rooms stays fixed on upgrades.
+  const baseline = simulationFor(room.route, 166);
+  const modern = room.timeScale != null || room.limitHours != null;
+  // A finished runner loses the verified ability. Only equal-profile rooms
+  // can reproduce that runner's original forecast after the finish.
+  const evidence = room.players.flatMap(player => {
+    const expected = player.prediction ??
+      (room.mode === "strategie" && player.state?.comparison?.planned);
+    return expected ? [{ player, expected }] : [];
+  });
+  if (!evidence.length) return baseline;
+  const candidates = modern ? [baseline] : [baseline, simulationFor(room.route, 140)];
+  for (const pin of candidates) {
+    let matched = true;
+    for (const { player, expected } of evidence) {
+      const result = await forecast({ ...room, simulation: pin }, player.plan, player.ability);
+      // #130 saved all the aggregate fields but had no sector splits yet.
+      const metrics = { ...result.metrics };
+      if (!Object.hasOwn(expected, "splits")) delete metrics.splits;
+      if (result.status !== "finished" || !isDeepStrictEqual(metrics, expected)) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return pin;
+  }
+  throw new SimulationUnavailable();
+}

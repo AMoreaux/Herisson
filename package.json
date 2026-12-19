@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "catalogue:verifier": "node tools/catalogue-verifier.mjs",
+    "preaneto": "test target/release/aneto-140 -nt scripts/build-aneto-140.sh || bash scripts/build-aneto-140.sh",
     "aneto": "cargo build --release --bin aneto && node server/serve.mjs"
   },
   "dependencies": {

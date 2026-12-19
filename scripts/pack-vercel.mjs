@@ -203,9 +203,14 @@ if (process.env.ANETO_CLOUD === "1") {
     assert(existsSync(join(dist, file)), `Missing ${file}. Run npm ci before building the race service`);
   }
   const fn = join(output, "functions/api/aneto.func");
-  const binary = "target/aarch64-unknown-linux-musl/release/aneto";
-  const elf = readFileSync(binary);
-  assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker");
+  for (const name of ["aneto", "aneto-140"]) {
+    const binary = join("target/aarch64-unknown-linux-musl/release", name);
+    const elf = readFileSync(binary);
+    assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker " + name);
+    const executable = join(fn, "target/release", name);
+    cpSync(binary, executable);
+    chmodSync(executable, 0o755);
+  }
   for (const name of [
     "api",
     "alerts",
@@ -215,6 +220,7 @@ if (process.env.ANETO_CLOUD === "1") {
     "races",
     "sectors",
     "session",
+    "simulation",
   ]) {
     cpSync("server/" + name + ".mjs", join(fn, "server/" + name + ".mjs"));
   }
@@ -239,8 +245,6 @@ if (process.env.ANETO_CLOUD === "1") {
         filter: (file) => !file.split("/").pop().startsWith(".") && !file.endsWith("/node_modules"),
       });
   }
-  cpSync(binary, join(fn, "target/release/aneto"));
-  chmodSync(join(fn, "target/release/aneto"), 0o755);
   writeFileSync(
     join(fn, ".vc-config.json"),
     JSON.stringify({

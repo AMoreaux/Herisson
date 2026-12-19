@@ -27,7 +27,7 @@ Depuis la racine, reprendre les commandes des jobs `tests`, `benchmarks`, `compe
 | Rust | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
 | Navigateur | `node --test crates/pyren3d-viewer/*.test.mjs`, `cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings`, `(cd crates/pyren3d-viewer && trunk build --release)` |
 | Modèle de course | `python3 -B scripts/validation/test_score.py` puis `python3 -B scripts/validation/score.py` |
-| Compétition | Après installation npm, `cargo build --release --bin aneto` puis `node --test server/*.test.mjs` |
+| Compétition | Après installation npm, `cargo build --release --bin aneto`, `bash scripts/build-aneto-140.sh` puis `node --test server/*.test.mjs` |
 | Catalogue | `npm run catalogue:verifier` |
 | Documentation | Vérifier les liens relatifs, les chemins et les commandes citées. Contrôler le diff avec `git diff --check` et, après ajout à l’index, `git diff --cached --check`. |
 
