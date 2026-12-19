@@ -19,8 +19,9 @@
 //! within 15 m of the route (20 s per container), a layer after 5 min in the
 //! same thermal state (30 s). « Me demander »: no automatic action, each
 //! opportunity becomes an alert. Alerts are evaluated inside the step, never
-//! grouped, always pause the autoplay; the ghost gives each the default
-//! resolution of Space (continue without the proposed action) and lists it.
+//! grouped, and pause the autoplay. A light freeze already in effect at
+//! departure is only recorded. The ghost lists alerts and continues without
+//! the proposed action.
 //! Nothing here reads a clock or a random number.
 //!
 //! **US-34 « Matériel ».** With the run's gear ([`Realiste::gear`], always
@@ -2240,9 +2241,7 @@ impl Sortie {
         }
     }
 
-    /// Raises an alert: an event, the list, and in the autoplay a pause
-    /// (the first one of the step wins; the others are listed too).
-    fn alert(&mut self, kind: AlertKind, out: &mut StepOut) {
+    fn record_alert(&mut self, kind: AlertKind) -> Alert {
         let a = Alert {
             t_s: self.clock_s,
             d_m: self.cursor_d,
@@ -2250,6 +2249,12 @@ impl Sortie {
         };
         self.alerts.push(a);
         self.push(EventKind::Alert(kind));
+        a
+    }
+
+    /// Only the first new alert of the step can pause autoplay.
+    fn alert(&mut self, kind: AlertKind, out: &mut StepOut) {
+        let a = self.record_alert(kind);
         if out.alert.is_none() {
             out.alert = Some(a);
         }
@@ -2346,13 +2351,15 @@ impl Sortie {
             self.watch.cold_alerted = true;
             self.alert(AlertKind::ColdNoLayer, out);
         }
-        // Sunset: the light freezes 1 h before.
+        // Only announce the light freeze if it happens during this run.
         if let Some(set) = self.setup.sunset_unix_s {
             let at = set - sp(p).lumiere_figee_avant_coucher_s;
             if self.scene_unix_s() >= at && !self.watch.sunset {
                 self.watch.sunset = true;
-                if self.auto {
+                if self.auto && self.setup.start_unix_s < at {
                     self.alert(AlertKind::Sunset, out);
+                } else if self.auto {
+                    self.record_alert(AlertKind::Sunset);
                 }
             }
         }

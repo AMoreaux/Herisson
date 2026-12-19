@@ -465,6 +465,8 @@ impl App {
                 run.setup.zone = run.rt.control.target;
                 run.mult_index = mult;
                 if run.phase == Phase::Ready {
+                    // A tab switch during preparation belongs to no active run.
+                    page::take_hidden();
                     run.setup.start_unix_s = start_unix;
                     run.setup.sunset_unix_s = sunset;
                     run.freeze_weather(weather.clone());
@@ -517,6 +519,7 @@ impl App {
         run.setup.zone = run.rt.control.target;
         run.mult_index = mult;
         if run.phase == Phase::Ready {
+            page::take_hidden();
             run.setup.start_unix_s = start_unix;
             run.setup.sunset_unix_s = sunset;
             run.freeze_weather(weather.clone());

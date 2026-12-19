@@ -215,10 +215,14 @@ Same profile, Sac, route, zone, start, « Automatique » and the same forecast
 entry or scenario: the ghost and an autoplay ×1 whose alerts are resumed by
 Space give the same trkpts (positions, heights, times, HR), aggregates,
 simulation events and alerts; two generations give byte-identical
-`<trkseg>`; the alerts listed equal the pauses on alert
-(`ghost_equals_autoplay_x1_and_is_byte_identical_twice`). Conditions: same
-wasm binary, no clock or random number in the engine (the generation time
-only enters `<metadata><time>`), f64 only.
+`<trkseg>`. The listed alerts correspond to pauses in autoplay
+(`ghost_equals_autoplay_x1_and_is_byte_identical_twice`), except for
+« Fin de journée » when the light is already frozen at departure. The
+forecast and journal keep that warning without pausing the runner.
+
+The comparison uses the same wasm binary and f64 arithmetic. The engine
+reads neither the clock nor a random number. Only `<metadata><time>`
+contains the generation time.
 
 ## US-34: gear
 
