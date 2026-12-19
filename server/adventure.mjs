@@ -198,3 +198,13 @@ export async function adventure(req, res, processOrder = verify) {
     );
   }
 }
+
+// The standalone beta has no competition journal or Web Push credentials.
+export default function handle(req, res) {
+  if (req.headers["x-aventure"] !== "1" || !/^[a-f0-9]{64}$/.test(process.env.AVENTURE_SECRET ?? "")) {
+    res.setHeader("Cache-Control", "no-store");
+    res.statusCode = req.headers["x-aventure"] === "1" ? 503 : 404;
+    return res.end();
+  }
+  return adventure(req, res);
+}

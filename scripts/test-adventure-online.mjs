@@ -85,8 +85,11 @@ await withStack(async ({ ports, sql, key }) => {
       headers: { ...options.headers, apikey: key },
     });
   };
-  const { api } = await import("../server/api.mjs");
-  const listener = createServer(api({}));
+  const standalone = process.argv.includes("--standalone");
+  const handler = standalone
+    ? (await import("../server/adventure.mjs")).default
+    : (await import("../server/api.mjs")).api({});
+  const listener = createServer(handler);
   listener.listen(0, "127.0.0.1");
   await once(listener, "listening");
   const url = "http://127.0.0.1:" + listener.address().port + "/api/aneto";
@@ -101,6 +104,13 @@ await withStack(async ({ ports, sql, key }) => {
     return data;
   }
   try {
+    if (standalone) {
+      assert.equal((await http(url, { method: "POST" })).status, 404);
+      delete process.env.AVENTURE_SECRET;
+      const response = await http(url, { method: "POST", headers: { "x-aventure": "1" } });
+      assert.equal(response.status, 503);
+      process.env.AVENTURE_SECRET = secret;
+    }
     await send({ op: "read" }, 401, "invalid");
     await send({ op: "read", owner: randomUUID() }, 400);
     const line = "start:besurta-sentier";

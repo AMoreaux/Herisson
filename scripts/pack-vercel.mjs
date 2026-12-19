@@ -213,12 +213,13 @@ for (const file of [
 }
 writeFileSync(worker, source.replace("catalogue-v1", revision.digest("hex").slice(0, 16)));
 
-if (process.env.ANETO_CLOUD === "1") {
+const competition = process.env.ANETO_CLOUD === "1";
+if (competition || process.env.AVENTURE_CLOUD === "1") {
   for (const file of ["qrcode.js", "qr-scanner.min.js", "qr-scanner-worker.min.js", "qr-scanner-license.txt"]) {
     assert(existsSync(join(dist, file)), `Missing ${file}. Run npm ci before building the race service`);
   }
   const fn = join(output, "functions/api/aneto.func");
-  for (const name of ["aneto", "aneto-140", "aneto-171", "adventure"]) {
+  for (const name of competition ? ["aneto", "aneto-140", "aneto-171", "adventure"] : ["adventure"]) {
     const binary = join("target/aarch64-unknown-linux-musl/release", name);
     const elf = readFileSync(binary);
     assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker " + name);
@@ -237,8 +238,25 @@ if (process.env.ANETO_CLOUD === "1") {
       }
     }
   }
+  const handler = competition ? "server/cloud.mjs" : "server/adventure.mjs";
+  writeFileSync(
+    join(fn, ".vc-config.json"),
+    JSON.stringify({
+      handler,
+      runtime: "nodejs24.x",
+      architecture: "arm64",
+      launcherType: "Nodejs",
+      shouldAddHelpers: false,
+      maxDuration: 120,
+    }),
+  );
+  for (const path of ["server/adventure.mjs", "server/session.mjs", "crates/pyren3d-viewer/project.js", "package.json"])
+    cpSync(path, join(fn, path));
+  if (competition) packageCompetition(fn);
+}
+
+function packageCompetition(fn) {
   for (const name of [
-    "adventure",
     "api",
     "alerts",
     "cloud",
@@ -247,7 +265,6 @@ if (process.env.ANETO_CLOUD === "1") {
     "live-reads",
     "races",
     "sectors",
-    "session",
     "simulation",
     "aneto-worker",
     "simulation-queue",
@@ -258,14 +275,13 @@ if (process.env.ANETO_CLOUD === "1") {
     cpSync("server/" + file, join(fn, "server/" + file));
   }
   for (const file of [
-    "project.js", "race-avatar.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
+    "race-avatar.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
     "race-routes.js", "itineraries.js", "course-map.js",
     "assets/race-trails.json", "assets/race-archive.json", "assets/itineraries.json", "assets/home-routes.json",
   ]) {
     const path = "crates/pyren3d-viewer/" + file;
     cpSync(path, join(fn, path));
   }
-  cpSync("package.json", join(fn, "package.json"));
   // Only dependencies in the locked production graph. Never include a local .env.
   const packages = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
   for (const [path, meta] of Object.entries(packages)) {
@@ -275,17 +291,6 @@ if (process.env.ANETO_CLOUD === "1") {
         filter: (file) => !file.split("/").pop().startsWith(".") && !file.endsWith("/node_modules"),
       });
   }
-  writeFileSync(
-    join(fn, ".vc-config.json"),
-    JSON.stringify({
-      handler: "server/cloud.mjs",
-      runtime: "nodejs24.x",
-      architecture: "arm64",
-      launcherType: "Nodejs",
-      shouldAddHelpers: false,
-      maxDuration: 120,
-    }),
-  );
   assert(html.includes("<head>"));
   writeFileSync(
     join(output, "static/index.html"),
