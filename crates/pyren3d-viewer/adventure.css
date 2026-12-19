@@ -567,6 +567,23 @@ body:not([data-adventure]) #av-quick,
   max-width: 100%;
 }
 .av-search,
+.av-departure small {
+  display: block;
+  line-height: 1.4;
+  margin-top: 6px;
+  color: #b7cfdf;
+}
+#av-quick button.av-tracking {
+  color: #99eecb;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  min-height: 38px;
+}
+.av-verified small {
+  display: block;
+  margin-bottom: 0.8rem;
+  line-height: 1.5;
+}
 .av-departure select {
   width: 100%;
   margin-top: 5px;

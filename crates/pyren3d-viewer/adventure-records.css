@@ -75,3 +75,88 @@
 .av-records .ar-trial label {
   margin-block: 0.75rem;
 }
+.av-records .ar-status {
+  margin: 0.6rem 0;
+  color: var(--av-muted);
+}
+.av-records .ar-current {
+  margin: 0.8rem 0;
+  padding: 0.8rem;
+  background: #123242;
+  border: 1px solid #5cc7e263;
+  border-radius: 0.75rem;
+}
+.av-records .ar-facts {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.6rem 0;
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+.av-records .ar-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.75rem;
+}
+.av-records .ar-facts dt {
+  color: var(--av-muted);
+}
+.av-records .ar-facts dd {
+  margin: 0 0 0 auto;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.av-records .ar-private,
+.av-records .ar-mine {
+  padding: 0.8rem;
+  border: 1px solid #73d4f436;
+  background: #10293a;
+  border-radius: 0.75rem;
+  margin-block: 0.8rem;
+}
+.av-records .ar-private {
+  border-color: #f5b6764d;
+  background: #302921;
+}
+.av-records .ar-attempt details {
+  padding: 0.15rem 0 0;
+  border: 0;
+}
+.av-records .ar-attempt summary {
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+  color: var(--av-muted);
+}
+.av-records .ar-attempt .av-actions,
+.av-records .ar-current .av-actions {
+  margin-bottom: 0;
+}
+.av-records .ar-rank {
+  align-items: baseline;
+  line-height: 1.55;
+}
+.av-records .ar-rank b {
+  color: var(--av-blue);
+  font-size: 1.07rem;
+}
+.av-records .ar-private .ar-rank b {
+  color: #ffc489;
+}
+.av-records select {
+  appearance: auto;
+  width: 100%;
+  text-overflow: ellipsis;
+  font-size: 1rem;
+}
+.av-records button[data-ar="remove"],
+.av-records button[data-ar="hide"] {
+  border-color: #ffb47785;
+}
+.av-records summary:focus-visible,
+.av-records select:focus-visible {
+  outline: 2px solid var(--av-blue);
+  outline-offset: 3px;
+  border-radius: 0.3rem;
+}

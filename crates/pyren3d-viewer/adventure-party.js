@@ -4,6 +4,10 @@ import { currentClient } from "./auth.js";
 import { people, sendInvite, gestures } from "./adventure-presence.js";
 import { partySync, partyChanged } from "./adventure-sync.js";
 
+// Partners receive each other's latest positions when their own request
+// returns. The time before that next request counts against the 250 ms budget.
+export const partyPeriodMs = 240;
+
 const empty = () => ({ members: [], ids: [], offers: [], updates: [], confirmed: false, paused: false });
 const uuid = () => crypto.randomUUID();
 const supplies = new Set(["water", "food", "rope"]);
@@ -30,6 +34,59 @@ const declined = new Set(),
   messages = new Map();
 let leaving = false;
 const stamp = () => performance.now();
+const waitMs = 180000;
+let waitKey,
+  deadline = 0;
+
+// Keep only the real-time end of the last verified lease on this device.
+// The Rust viewer checks the same key before its first frame. No partner
+// identity, position, receipt or equipment is part of this marker.
+function bindWait(id) {
+  const owner = document.body?.dataset?.account;
+  const key = owner && id ? "pyren3d.aventure.party." + owner + "." + id : null;
+  if (key === waitKey) return;
+  if (waitKey) {
+    epoch++;
+    checking = undefined;
+    leaving = false;
+    messages.clear();
+    declined.clear();
+    notice = "";
+  }
+  waitKey = key;
+  deadline = 0;
+  snapshot = empty();
+  incoming = disconnected = null;
+  if (!key) return;
+  try {
+    const stored = Number(localStorage.getItem(key));
+    if (Number.isFinite(stored) && stored > 0) deadline = stored;
+  } catch {
+    return;
+  }
+  if (!deadline) return;
+  const now = stamp();
+  disconnected = now - waitMs + Math.min(waitMs, deadline - Date.now());
+  const state = disconnectedParty(empty(), disconnected, now);
+  if (state.expired) Object.assign(state, escapeOptions(command("party-now"), true));
+  publish(state);
+}
+
+function rememberWait(until) {
+  if (!waitKey || deadline === until) return;
+  try {
+    if (until) localStorage.setItem(waitKey, String(until));
+    else localStorage.removeItem(waitKey);
+  } catch {
+    notice = "Vérifie l’espace disponible avant de reprendre en cordée.";
+    if (until > Date.now()) {
+      // Do not grant a passage if the reconnect marker could not be saved.
+      publish({ ...empty(), paused: true, remaining: 180 });
+      throw Error(notice);
+    }
+  }
+  deadline = until;
+}
 
 export function disconnectedParty(group, since, now) {
   const remaining = Math.max(0, Math.ceil(180 - (now - since) / 1000));
@@ -39,6 +96,12 @@ export function disconnectedParty(group, since, now) {
 }
 
 function publish(state) {
+  // Leave the expired marker in place only while a retreat is necessary.
+  // Otherwise it would grant another free rescue on an unrelated outing.
+  if (state.expired && !state.members.length && !state.retreat && !state.freeRescue) {
+    rememberWait(0);
+    state.expired = false;
+  }
   const resumed = state.party !== snapshot.party || snapshot.paused;
   snapshot = state;
   snapshot.ids = state.members.map((m) => m.id);
@@ -78,9 +141,10 @@ function lost() {
       publish({ ...empty(), expired: true, ...escape });
     return;
   }
-  if (snapshot.members.length < 2) return;
+  if (snapshot.members.length < 2 && !snapshot.paused) return;
   const now = stamp();
   disconnected ??= now - (180 - (snapshot.remaining ?? 180)) * 1000;
+  if (deadline) disconnected = Math.min(disconnected, now - waitMs + deadline - Date.now());
   const next = disconnectedParty(snapshot, disconnected, now);
   if (next.expired) {
     notice = "Délai expiré. Vérifie le repli avant de repartir seul.";
@@ -98,8 +162,20 @@ async function request(action) {
   const current = epoch,
     world = people();
   if (!live || !world.online || !world.session) throw Error("Rends-toi visible dans le massif.");
+  const stillConnected = () => {
+    const next = people();
+    return (
+      live &&
+      epoch === current &&
+      !document.hidden &&
+      next.online &&
+      next.self === world.self &&
+      next.session === world.session
+    );
+  };
   const step = command("party-now");
   if (step.id !== world.self) throw Error("Vérifie ton personnage.");
+  bindWait(step.id);
   const api = currentClient();
   if (!api) throw Error("Connexion indisponible.");
   const { data, error } = await api
@@ -118,8 +194,9 @@ async function request(action) {
       p_action: action,
     })
     .abortSignal(AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]));
-  if (!live || epoch !== current || world.self !== people().self || world.session !== people().session)
-    return;
+  // An old response can arrive while presence is offline with the same
+  // avatar and seat. Never let it undo the pause or award a summit.
+  if (!stillConnected()) return;
   if (error) {
     if (!error.code || error.code.startsWith("PGRST") || error.code === "42501") lost();
     throw Error(error.code === "P0001" ? error.message : "La cordée n’a pas pu être confirmée.");
@@ -130,12 +207,22 @@ async function request(action) {
     // Both inventories changed in the same DB commit. Read the receipt under
     // the existing save lock before allowing another item mutation.
     await partyChanged();
+    if (!stillConnected()) return;
     notice = "Transfert confirmé. Ton inventaire est à jour.";
   }
-  if (!live || epoch !== current) return;
   if (!data.confirmed || data.minimum > data.members.length) {
     const escape = escapeOptions(step, data.expired || snapshot.expired);
     if (escape.retreat || escape.freeRescue) Object.assign(data, escape, { expired: true });
+  }
+  if (data.paused || (data.confirmed && data.members.length >= 2)) {
+    const remaining = data.paused ? Math.max(0, Math.min(180, data.remaining ?? 180)) : 180;
+    // A server countdown supersedes the local estimate, including when
+    // a different member disappeared while this device was offline.
+    rememberWait(Date.now() + remaining * 1000);
+  } else if (data.expired && (data.retreat || data.freeRescue)) {
+    rememberWait(Math.min(deadline || Date.now(), Date.now()));
+  } else {
+    rememberWait(0);
   }
   publish({ ...empty(), ...data });
   return data;
@@ -154,15 +241,18 @@ async function tick() {
   }
   // Recover a still-live group on reconnect. Solo play otherwise makes
   // no private position requests.
-  if (!snapshot.members.length && !snapshot.expired && checking === false) return;
-  checking = request({ op: "ping" });
+  if (!snapshot.members.length && !snapshot.paused && !snapshot.expired && checking === false) return;
+  const probe = (checking = request({ op: "ping" }));
   try {
-    await checking;
+    const reply = await probe;
+    // Only a successful empty roster establishes solo play. A timeout
+    // during the initial lookup must not strand a reconnecting partner.
+    if (checking === probe) checking = reply ? false : undefined;
   } catch {
+    if (checking !== probe) return;
+    checking = undefined;
     lost();
     retryAt = stamp() + 1200;
-  } finally {
-    checking = false;
   }
 }
 
@@ -266,7 +356,7 @@ function draw() {
   ]);
   if (key === lastDraw) return;
   lastDraw = key;
-  section.hidden = !live || !(incoming || s.members.length || notice || others.length);
+  section.hidden = !live || !(incoming || s.members.length || s.paused || notice || others.length);
   section.replaceChildren();
   if (section.hidden) return;
   const summary = element(section, "div");
@@ -365,14 +455,32 @@ export function installParty(dispatch) {
   const { signal } = controller;
   section = document.getElementById("adventure-party");
   section?.addEventListener("keydown", (event) => event.stopPropagation(), { signal });
+  // Restart can replace a character between two HUD frames. Rebind even
+  // when the game never left the adventure screen, including offline.
+  window.addEventListener(
+    "adventure-checkpoint",
+    () =>
+      queueMicrotask(() => {
+        if (!live || !waitKey || signal.aborted || document.body?.dataset?.adventure == null) return;
+        const previous = waitKey;
+        try {
+          bindWait(command("party-now").id);
+        } catch {
+          return; // Closing the previous session also sends a checkpoint.
+        }
+        if (previous !== waitKey) draw();
+      }),
+    { signal },
+  );
   // The event is emitted synchronously while Rust owns the app mutably.
   // Leave that stack before calling back into the viewer.
   window.addEventListener(
     "adventure-rescued",
     () =>
       queueMicrotask(() => {
-        if (!live || !snapshot.members.length) return;
+        if (!live || (!snapshot.members.length && !snapshot.paused)) return;
         leaving = true;
+        rememberWait(0);
         publish(empty());
         void tick();
       }),
@@ -408,12 +516,17 @@ export function installParty(dispatch) {
       if (event.detail?.online) {
         if (!checking) checking = undefined;
         void tick();
-      } else lost();
+      } else {
+        // A replacement socket may recover the same avatar and seat before
+        // a response from the previous connection has arrived.
+        epoch++;
+        lost();
+      }
     },
     { signal },
   );
   window.addEventListener("adventure-people", draw, { signal });
-  const timer = setInterval(tick, 400);
+  const timer = setInterval(tick, partyPeriodMs);
   signal.addEventListener("abort", () => clearInterval(timer), { once: true });
   draw();
 }
@@ -425,12 +538,15 @@ export function updateParty(s) {
   epoch++;
   if (!live) {
     snapshot = empty();
+    waitKey = undefined;
+    deadline = 0;
     leaving = false;
     messages.clear();
     declined.clear();
     incoming = disconnected = null;
     notice = "";
   } else {
+    bindWait(command("party-now").id);
     checking = undefined;
     void tick();
   }

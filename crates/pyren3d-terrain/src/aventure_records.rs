@@ -93,6 +93,7 @@ pub struct Records {
     results: Vec<Attempt>,
     segment: Option<Leg>,
     climb: Option<Leg>,
+    endurance: Option<Leg>,
     longest: f64,
     highest: f64,
     cursor: Option<Cursor>,
@@ -197,9 +198,13 @@ impl Leg {
         }
     }
 
-    fn finish(mut self, site: &Site, cursor: &Cursor, kind: &str) -> Option<Attempt> {
+    fn finish(self, site: &Site, cursor: &Cursor, kind: &str) -> Option<Attempt> {
+        self.complete(&site.id, &site.name, cursor, kind)
+    }
+
+    fn complete(mut self, id: &str, name: &str, cursor: &Cursor, kind: &str) -> Option<Attempt> {
         let a = &mut self.row;
-        if self.invalid || a.from == site.id || a.metres < 1. || a.seconds == 0 {
+        if self.invalid || a.from == id || a.metres < 1. || a.seconds == 0 {
             return None;
         }
         a.id = format!(
@@ -207,8 +212,8 @@ impl Leg {
             cursor.trip, self.start_s, cursor.pos[2], kind
         );
         a.kind = kind.to_owned();
-        a.to = site.id.clone();
-        a.finish_name = site.name.clone();
+        a.to = id.to_owned();
+        a.finish_name = name.to_owned();
         if a.trace.last().is_some_and(|q| q[2] < self.last[2]) {
             a.trace.push(self.last);
         }
@@ -217,6 +222,30 @@ impl Leg {
 }
 
 impl Records {
+    /// Only ticks actually committed by Journey::rest_frame. Pausing the
+    /// game, waiting for the network or omitting movement samples is not rest.
+    pub fn rest(&mut self, ticks: u32) {
+        if ticks == 0 {
+            return;
+        }
+        let Some(cursor) = &mut self.cursor else {
+            return;
+        };
+        let elapsed = i32::try_from(ticks).unwrap_or(i32::MAX);
+        cursor.pos[2] = cursor.pos[2].saturating_add(elapsed);
+        for leg in [&mut self.segment, &mut self.climb, &mut self.endurance]
+            .into_iter()
+            .flatten()
+        {
+            if leg.moving && leg.row.trace.last().is_some_and(|p| p[2] < leg.last[2]) {
+                leg.row.trace.push(leg.last);
+            }
+            leg.moving = false;
+            leg.last[2] = leg.last[2].saturating_add(elapsed);
+            leg.row.seconds = leg.row.seconds.saturating_add(ticks);
+        }
+    }
+
     /// Exactly one reading per simulated second, before the accepted visit.
     pub fn tick(&mut self, r: Reading<'_>) {
         if let Some(last) = &self.cursor {
@@ -226,6 +255,7 @@ impl Records {
             if last.trip != r.trip {
                 self.climb = None;
                 self.segment = None;
+                self.endurance = None;
             }
         }
         let mut cursor = Cursor {
@@ -252,11 +282,15 @@ impl Records {
             cursor.ascent = 0.;
             self.segment = Some(Leg::new(&cursor, id, name));
             self.climb = self.segment.clone();
+            self.endurance = self.segment.clone();
             cursor.pos = point(r.pos, r.clock);
             cursor.distance = r.distance;
             cursor.ascent = r.ascent;
         }
-        for leg in [&mut self.segment, &mut self.climb].into_iter().flatten() {
+        for leg in [&mut self.segment, &mut self.climb, &mut self.endurance]
+            .into_iter()
+            .flatten()
+        {
             leg.observe(&r);
         }
         self.cursor = Some(cursor);
@@ -275,6 +309,10 @@ impl Records {
             return;
         }
         let next = Leg::new(cursor, &site.id, &site.name);
+        if let Some(outing) = &mut self.endurance {
+            outing.row.via.push(site.id.clone());
+            outing.row.route.push(site.name.clone());
+        }
         let summit = site.family == "sommet";
         let segment = self.segment.replace(next.clone());
         if let Some(leg) = segment {
@@ -301,7 +339,26 @@ impl Records {
         }
     }
 
-    pub(super) fn close(&mut self, assisted: bool, distance_m: f64, ascent_m: f64) {
+    pub fn close(&mut self, assisted: bool, distance_m: f64, ascent_m: f64) {
+        let outing = self.endurance.take();
+        if !assisted {
+            if let (Some(mut leg), Some(cursor)) = (outing, &self.cursor) {
+                let (id, name) = match &self.segment {
+                    Some(end)
+                        if end.row.from != leg.row.from
+                            && end.row.metres < 1.
+                            && leg.row.via.last() == Some(&end.row.from) =>
+                    {
+                        leg.row.via.pop();
+                        leg.row.route.pop();
+                        (end.row.from.as_str(), end.row.start_name.as_str())
+                    }
+                    _ => ("expedition:end", "Fin d’expédition"),
+                };
+                self.results
+                    .extend(leg.complete(id, name, cursor, "endurance"));
+            }
+        }
         self.segment = None;
         self.climb = None;
         self.cursor = None;
@@ -309,6 +366,12 @@ impl Records {
             self.longest = self.longest.max(distance_m);
             self.highest = self.highest.max(ascent_m);
         }
+    }
+
+    /// Trusted replay worker only. Consume completed legs once, leaving the
+    /// active segment, summit approach and full expedition intact.
+    pub fn take_results(&mut self) -> Value {
+        json!(std::mem::take(&mut self.results))
     }
 
     pub fn view(&self) -> Value {
@@ -320,12 +383,14 @@ impl Records {
                     "id":r.id,"kind":r.kind,"from":r.from,"to":r.to,
                     "startName":r.start_name,"finishName":r.finish_name,"seconds":r.seconds,
                     "metres":r.metres,"ascent":r.ascent,"via":r.via,"route":r.route,"at":r.at,
-                    "conditions":r.conditions,"packG":r.pack_g,"ghost":r.trace.len()>1,
+                    "conditions":r.conditions,"packG":r.pack_g,"ghost":r.kind!="endurance" && r.trace.len()>1,
                 })
             })
             .collect();
         let origin = self.climb.as_ref().map(|l| &l.row.from);
         json!({"origin":origin,"attempts":rows,"longest":self.longest,"highest":self.highest,
-            "selected":self.reference().map(|r|&r.id),"gap":self.gap()})
+            "selected":self.reference().map(|r|&r.id),"gap":self.gap(),
+            "reference":self.reference().map(|r|json!({"from":r.from,"to":r.to,
+                "startName":r.start_name,"finishName":r.finish_name,"seconds":r.seconds}))})
     }
 }

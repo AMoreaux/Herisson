@@ -46,6 +46,8 @@ for (const file of [
   "adventure-party.js",
   "adventure-presence.js",
   "adventure-records.js",
+  "adventure-records-board.js",
+  "adventure-verified.js",
   "itineraries.js",
   "assets/itineraries.json",
   "athlete.js",
@@ -216,7 +218,7 @@ if (process.env.ANETO_CLOUD === "1") {
     assert(existsSync(join(dist, file)), `Missing ${file}. Run npm ci before building the race service`);
   }
   const fn = join(output, "functions/api/aneto.func");
-  for (const name of ["aneto", "aneto-140", "aneto-171"]) {
+  for (const name of ["aneto", "aneto-140", "aneto-171", "adventure"]) {
     const binary = join("target/aarch64-unknown-linux-musl/release", name);
     const elf = readFileSync(binary);
     assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker " + name);
@@ -224,7 +226,19 @@ if (process.env.ANETO_CLOUD === "1") {
     cpSync(binary, executable);
     chmodSync(executable, 0o755);
   }
+  // Package the reference DEM used by the headless Aventure simulation.
+  const dem = "data/tiles/maladeta";
+  cpSync(join(dem, "index.json"), join(fn, dem, "index.json"));
+  for (let level = 0; level <= 4; level++) {
+    for (let x = 0; x < 2 ** level; x++) {
+      for (let y = 0; y < 2 ** level; y++) {
+        const file = join(dem, String(level), String(x), y + ".u16");
+        cpSync(file, join(fn, file));
+      }
+    }
+  }
   for (const name of [
+    "adventure",
     "api",
     "alerts",
     "cloud",

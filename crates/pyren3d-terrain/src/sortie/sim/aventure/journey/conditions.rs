@@ -9,10 +9,22 @@ use crate::{
 mod terrain;
 use terrain::{distance, reference, samples, Route, XY};
 
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum WeatherState {
+    #[default]
+    Missing,
+    Cached,
+    Live,
+    Scenario,
+}
+
 /// Scenario values are estimates for the game. Keep the last reading across
 /// gaps, never assume a clear or dry day because a fetch failed.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Environment {
+    #[serde(default)]
+    weather: WeatherState,
     pub(super) lamp: u8,
     pub(super) party: usize,
     pub(super) ambient: f64,
@@ -24,6 +36,8 @@ pub(super) struct Environment {
     storm: bool,
     month: u32,
     estimated: bool,
+    #[serde(default)]
+    last_weather_s: Option<f64>,
 }
 
 // Approximate moon phase and elevation, not an ephemeris. Its hour angle
@@ -73,8 +87,10 @@ impl Environment {
             closed: self.storm,
             passage: if summit == 0 {
                 "Puente de Mahoma"
-            } else {
+            } else if summit == 1 {
                 "Arête de la Maladeta"
+            } else {
+                "Crête de l’Aneto"
             },
             surface: "Rocher exposé",
             ..Default::default()
@@ -83,10 +99,14 @@ impl Environment {
 
     fn traverse(self, z: f64, theta: f64, length: f64, north: bool) -> Requirement {
         let snow = self.snow(z, north);
+        let seasonal = matches!(self.month, 11 | 12 | 1..=4);
+        let fresh = self.snow_cm >= 1. && z >= self.freezing_m.unwrap_or(2000.) - 250.;
         let winter = if length > 0. {
             Winter::Glacier
-        } else if snow {
+        } else if snow && (fresh || seasonal) {
             Winter::Snow
+        } else if snow {
+            Winter::Neve
         } else {
             Winter::None
         };
@@ -118,10 +138,15 @@ impl Environment {
             surface: match (length > 0., snow) {
                 (true, true) => "Glacier enneigé",
                 (true, false) => "Glace découverte",
+                (false, true) if fresh => "Neige fraîche",
+                (false, true) if seasonal => "Neige saisonnière",
                 (false, true) => "Névé",
                 (false, false) => "Rocher",
             },
             passage: "Traversée",
+            snow_gear: length <= 0. && need >= Need::Crampons,
+            snow_axe: length <= 0. && need >= Need::Piolet,
+            ..Default::default()
         }
     }
 }
@@ -131,6 +156,9 @@ struct Requirement {
     minimum: usize,
     light: u8,
     ice: bool,
+    snow_gear: bool,
+    snow_axe: bool,
+    estimated_crossing: bool,
     crampons: bool,
     axe: bool,
     closed: bool,
@@ -140,18 +168,17 @@ struct Requirement {
 
 impl Requirement {
     fn combine(&mut self, other: Self) {
-        if self.passage.is_empty()
-            || (other.closed && !self.closed)
-            || other.minimum > self.minimum
-            || other.light > self.light
-            || (other.axe && !self.axe)
-        {
+        let priority = |g: &Self| (g.closed, g.minimum, g.ice, g.axe, g.crampons, g.light);
+        if self.passage.is_empty() || priority(&other) > priority(self) {
             self.passage = other.passage;
             self.surface = other.surface;
         }
         self.minimum = self.minimum.max(other.minimum);
         self.light = self.light.max(other.light);
         self.ice |= other.ice;
+        self.estimated_crossing |= other.estimated_crossing;
+        self.snow_gear |= other.snow_gear;
+        self.snow_axe |= other.snow_axe;
         self.crampons |= other.crampons;
         self.axe |= other.axe;
         self.closed |= other.closed;
@@ -169,10 +196,12 @@ impl Requirement {
             Need::Crampons
         };
         if self.closed {
-            Some("Passage fermé dans les conditions du jeu")
+            Some("Fermé dans le jeu · orage ou fortes rafales")
         } else if self.minimum >= 2 && !(self.minimum..=4).contains(&env.party) {
-            Some(if self.minimum == 3 {
-                "Cordée obligatoire de 3 à 4 joueurs"
+            Some(if self.minimum == 3 && env.estimated {
+                "Cordée obligatoire de 3 à 4 joueurs · longue traversée et météo incertaine"
+            } else if self.minimum == 3 {
+                "Cordée obligatoire de 3 à 4 joueurs · longue traversée enneigée"
             } else {
                 "Cordée obligatoire de 2 à 4 joueurs"
             })
@@ -186,6 +215,10 @@ impl Requirement {
             Some("Crampons compatibles requis")
         } else if self.axe && (!e.piolet || !e.usages.piolet.covers(class, need)) {
             Some("Piolet compatible requis")
+        } else if self.snow_gear && !e.usages.crampons.neve {
+            Some("Crampons pour névé requis")
+        } else if self.snow_axe && !e.usages.piolet.neve {
+            Some("Piolet pour névé requis")
         } else {
             None
         }
@@ -201,89 +234,124 @@ impl Requirement {
         };
         json!({"level":level,"minimum":self.minimum.max(1),"light":self.light,"axe":self.axe,
             "crampons":self.crampons,"reason":self.reason(env,e),"passage":self.passage,"surface":self.surface,
-            "estimated":env.estimated,"reference":"2026-12-15"})
+            "estimated":env.estimated,"weatherAt":env.last_weather_s,"weatherState":env.weather,
+            "estimatedCrossing":self.estimated_crossing,"closed":self.closed,"reference":"2026-12-15"})
     }
 }
 
 impl Environment {
+    fn best_approach(
+        self,
+        paths: impl IntoIterator<Item = (Requirement, u32)>,
+        e: Equip,
+    ) -> Option<(Requirement, u32)> {
+        paths.into_iter().min_by_key(|(req, steep)| {
+            (
+                req.closed,
+                req.minimum.max(1),
+                req.reason(self, e).is_some(),
+                *steep > 0,
+                req.axe,
+                req.crampons,
+                *steep,
+            )
+        })
+    }
+
     fn on_route(self, route: &Route) -> Requirement {
-        let contour = if route.crossing_m > 0. {
-            route.ice_slope
-        } else {
-            route.max_slope
-        };
-        let mut req = self.traverse(
-            route.mean_z,
-            contour,
-            route.crossing_m,
-            route.name != "Coronas",
-        );
-        req.passage = if route.summit == 0 {
-            "Glacier de l’Aneto"
-        } else {
-            "Glacier de la Maladeta"
-        };
-        if route.name == "Coronas" {
-            // The mapped southern line misses the archived polygon.
-            // Keep the documented icy ramp as a separate equipment gate.
-            req.combine(self.coronas());
+        let mut req = Requirement::default();
+        for &c in &route.controls {
+            req.combine(self.evaluate(c));
         }
         req
     }
 
-    fn coronas(self) -> Requirement {
-        Requirement {
-            minimum: 1,
-            crampons: true,
-            axe: true,
-            ice: true,
-            light: self.night_level(),
-            closed: self.storm,
-            passage: "Collado de Coronas",
-            surface: "Rampe glaciaire estimée",
-        }
-    }
-
-    /// The two final exposed ridges protect the full 25 m stamp zones,
-    /// including when a player cuts across a gap in the trail network.
-    fn at(self, p: XY) -> (Requirement, f64) {
-        let map = reference();
-        for (i, &summit) in map.summits.iter().enumerate() {
-            let d = distance(p, summit);
-            if d <= [80., 105.][i] {
-                return (self.rock(i), d);
-            }
-            if d > 3000. {
-                continue;
-            }
-            if map.contours[i].contains(p[0], p[1]) {
-                // Select the nearest documented approach, also off trail.
-                let nearest = map
+    fn evaluate(self, c: terrain::Control) -> Requirement {
+        let mut req = self.local(c);
+        // No off-trail stamp through a gap when every viable approach is
+        // closed by the storm. Look at local controls, never recurse.
+        if self.storm && !req.closed {
+            if let Some(id) = c.arrival {
+                let mut paths = reference()
                     .routes
                     .iter()
-                    .filter(|r| r.summit == i && r.crossing_m > 0.)
-                    .map(|r| {
-                        (
-                            r,
-                            r.points
-                                .iter()
-                                .map(|&q| distance(p, q))
-                                .fold(f64::INFINITY, f64::min),
-                        )
-                    })
-                    .min_by(|a, b| a.1.total_cmp(&b.1));
-                if let Some((route, _)) = nearest {
-                    return (self.on_route(route), d);
+                    .filter(|r| r.summit == id && r.unresolved_m == 0);
+                if paths.all(|route| route.controls.iter().any(|&p| self.local(p).closed)) {
+                    req.closed = true;
+                    req.passage = "Accès au sommet";
+                    req.surface = "Toutes les approches sont fermées";
                 }
-                let mut unknown = self.traverse(3000., 35., 351., true);
-                unknown.passage = "Glacier hors sentier";
-                return (unknown, d);
             }
         }
-        if distance(p, [3119.69, -2879.35]) <= 52. {
-            return (self.coronas(), distance(p, map.summits[0]));
+        req
+    }
+
+    fn local(self, c: terrain::Control) -> Requirement {
+        let mut req = Requirement::default();
+        if let Some(i) = c.ridge {
+            req.combine(self.rock(i));
         }
-        (Requirement::default(), 0.)
+        if let Some(i) = c.glacier {
+            let g = &reference().contours[i];
+            let profile = g.profile;
+            let mut obstacle =
+                self.traverse(profile.alt, profile.slope, profile.span, profile.north);
+            obstacle.passage = &g.name;
+            obstacle.estimated_crossing = !profile.mapped;
+            req.combine(obstacle);
+        }
+        if c.col {
+            req.combine(Requirement {
+                minimum: 1,
+                crampons: true,
+                axe: true,
+                ice: true,
+                light: self.night_level(),
+                closed: self.storm,
+                passage: "Collado de Coronas",
+                surface: "Rampe glaciaire estimée",
+                ..Default::default()
+            });
+        }
+        // Alpine snow outside the glacier outline is a separate solo
+        // obstacle. The introductory valley remains playable year-round.
+        if req.passage.is_empty() && c.altitude >= 125 && (c.terrain & 127) >= 20 {
+            let (z, north) = (f64::from(c.altitude) * 20., c.terrain & 128 != 0);
+            let theta = f64::from(c.terrain & 127);
+            if self.snow(z, north) || theta > 35. {
+                let mut obs = self.traverse(z, theta, 0., north);
+                obs.passage = if self.snow(z, north) {
+                    "Versant enneigé"
+                } else {
+                    "Versant raide"
+                };
+                req.combine(obs);
+            }
+        }
+        req
+    }
+
+    fn at(self, p: XY) -> (Requirement, f64) {
+        let map = reference();
+        let c = map.control(p);
+        let radius = if let Some(i) = c.ridge {
+            distance(p, map.summits[i])
+        } else if let Some(i) = c.glacier {
+            let poly = &map.contours[i].shape;
+            distance(
+                p,
+                [
+                    (poly.min[0] + poly.max[0]) / 2.,
+                    (poly.min[1] + poly.max[1]) / 2.,
+                ],
+            )
+        } else if c.col {
+            distance(p, terrain::COL)
+        } else {
+            // With no trace, favour the lower neighbouring terrain.
+            -f64::from(c.altitude)
+        };
+        (self.evaluate(c), radius)
     }
 }
 
@@ -297,15 +365,56 @@ impl Journey {
         env.lamp = lamp.min(3);
         env.party = party;
         env.month = utc_to_madrid(now * 1000.).month;
-        if let Some(w) = run.wx_now() {
+        use crate::{sortie::sim::SimWeather, weather::Source};
+        let source = match &run.setup.weather {
+            SimWeather::None => None,
+            SimWeather::Series(ws) => Some(crate::sortie::meteo::source_of(ws.origin)),
+            SimWeather::Fixed { source, .. } | SimWeather::Forecast { source, .. } => Some(*source),
+        };
+        if let (Some(w), Some(source)) = (
+            run.wx_now(),
+            source.filter(|s| !matches!(s, Source::Fallback)),
+        ) {
             let v = w.values();
-            env.snow_cm = v.recent_snow_cm.max(v.snowfall_cm_h);
-            env.rain = v.precip_mm_h > 0.;
-            env.clouds = (v.cloud_pct * 0.01).clamp(0., 1.);
-            env.freezing_m = v.freezing_level_m;
-            env.storm = v.gust_kmh >= 90. || v.code >= 95;
-            env.estimated = false;
+            let (state, time) = match source {
+                Source::Live { fetched_at_ms, .. }
+                    if (0. ..=3600.).contains(&(now - fetched_at_ms / 1000.)) =>
+                {
+                    (WeatherState::Live, Some(fetched_at_ms / 1000.))
+                }
+                Source::Live { fetched_at_ms, .. } | Source::Cached { fetched_at_ms, .. } => {
+                    (WeatherState::Cached, Some(fetched_at_ms / 1000.))
+                }
+                _ => (WeatherState::Scenario, None),
+            };
+            env.weather = state;
+            // A stale response from another cell cannot clear a closure.
+            let cached = matches!(state, WeatherState::Cached);
+            let fresh_snow = v.recent_snow_cm.max(v.snowfall_cm_h);
+            let clouds = (v.cloud_pct * 0.01).clamp(0., 1.);
+            let mut freezing = v.freezing_level_m;
+            if cached {
+                if let Some(old) = env.freezing_m {
+                    freezing = Some(freezing.map_or(old, |z| z.min(old)));
+                }
+            }
+            env.last_weather_s = time;
+            env.snow_cm = if cached {
+                env.snow_cm.max(fresh_snow)
+            } else {
+                fresh_snow
+            };
+            env.rain = v.precip_mm_h > 0. || (cached && env.rain);
+            env.clouds = if cached {
+                env.clouds.max(clouds)
+            } else {
+                clouds
+            };
+            env.freezing_m = freezing;
+            env.storm = v.gust_kmh >= 90. || v.code >= 95 || (cached && env.storm);
+            env.estimated = !matches!(state, WeatherState::Live);
         } else {
+            env.weather = WeatherState::Missing;
             env.estimated = true;
         }
         let altitude = run
@@ -328,7 +437,7 @@ impl Journey {
     pub(super) fn record_path(&mut self, p: XY, run: &Sortie) {
         let env = self.environment;
         let gate = env.at(p).0;
-        if gate.minimum < 2 {
+        if gate.passage.is_empty() {
             self.backtrack.clear();
             self.backtrack.push(p);
         } else if gate.reason(env, run.equip()).is_some() {
@@ -358,6 +467,24 @@ impl Journey {
             .copied()
     }
 
+    /// Strict replay for a ranked attempt. Include the starting point,
+    /// even for a zero-length arrival check. A rescue or retreat never
+    /// counts as a successful traversal of a controlled passage.
+    pub fn strict_segment(&self, run: &Sortie, from: XY, to: XY) -> Result<(), String> {
+        if !from.into_iter().chain(to).all(|v| v.abs() <= 10_000.) {
+            return Err("Segment hors du massif".into());
+        }
+        let env = self.environment;
+        let equipment = run.equip();
+        for p in std::iter::once(from).chain(samples(from, to)) {
+            let gate = env.at(p).0;
+            if let Some(reason) = gate.reason(env, equipment) {
+                return Err(format!("{} · {reason}", gate.passage));
+            }
+        }
+        Ok(())
+    }
+
     /// An already committed player caught by worsening conditions can
     /// retreat from the summit, but cannot move deeper into a locked zone.
     pub fn blocked(&self, run: &Sortie, from: XY, to: XY) -> Option<String> {
@@ -368,10 +495,12 @@ impl Journey {
         for point in samples(from, to) {
             let (gate, d) = env.at(point);
             if let Some(reason) = gate.reason(env, e) {
+                // A short entry may have only the last safe breadcrumb.
+                // With no trace, a radial escape cannot enter a new gate.
                 let reversing = self
                     .retreat()
-                    .filter(|_| start.minimum > 1)
-                    .map_or(d >= radius, |previous| {
+                    .or_else(|| self.backtrack.last().copied())
+                    .map_or(start.passage == gate.passage && d >= radius, |previous| {
                         distance(point, previous) <= distance(from, previous) + 1e-6
                     });
                 if !retreating || !reversing {
@@ -385,39 +514,105 @@ impl Journey {
         None
     }
 
-    /// GPS and guardian preview inspect every metre, including direct links.
+    /// Inspect every metre, including direct links. Locate the first
+    /// unmet control even if the hardest part of the route comes later.
     pub fn route_info(&self, run: &Sortie, path: &[XY]) -> Value {
         let env = self.environment;
         let mut req = Requirement::default();
+        let mut crossing = 0.;
+        let mut distance_m = 0.;
+        let e = run.equip();
+        let mut obstacle = None;
+        let mut last = None;
+        let mut probe = |p: XY, stride: f64| {
+            let control = reference().control(p);
+            distance_m += stride;
+            if control.glacier.is_some() {
+                crossing += stride;
+            }
+            if last != Some(control) {
+                let gate = env.evaluate(control);
+                req.combine(gate);
+                if obstacle.is_none() {
+                    obstacle = gate.reason(env, e).map(|why| {
+                        json!({
+                            "atM":distance_m.round(),"passage":gate.passage,"reason":why
+                        })
+                    });
+                }
+                last = Some(control);
+            }
+        };
         if let Some(&first) = path.first() {
-            req.combine(env.at(first).0);
+            probe(first, 0.);
         }
         for pair in path.windows(2) {
-            for point in samples(pair[0], pair[1]) {
-                req.combine(env.at(point).0);
+            let d = distance(pair[0], pair[1]);
+            for p in samples(pair[0], pair[1]) {
+                probe(p, d / d.ceil().max(1.));
             }
         }
-        req.ui(env, run.equip())
+        let mut info = req.ui(env, e);
+        info["firstBlock"] = json!(obstacle);
+        info["crossingM"] = json!(crossing.round());
+        info
+    }
+
+    /// The least restrictive open approach determines summit access.
+    /// No trail in the extract does not imply a closure or an easy route.
+    pub fn summit_access(&self, run: &Sortie, id: &str) -> Value {
+        let Some(node) = id
+            .strip_prefix("sommet:node/")
+            .and_then(|v| v.parse::<u64>().ok())
+        else {
+            return Value::Null;
+        };
+        let map = reference();
+        let Some(&point) = map.peaks.get(&node) else {
+            return Value::Null;
+        };
+        let env = self.environment;
+        let e = run.equip();
+        let mut count = 0;
+        let best = env.best_approach(
+            map.routes
+                .iter()
+                .filter(|r| r.summit == node && r.unresolved_m == 0)
+                .map(|r| {
+                    count += 1;
+                    (env.on_route(r), r.steep_m)
+                }),
+            e,
+        );
+        let (req, steep) = best.unwrap_or_else(|| (env.at(point).0, 0));
+        let mut info = req.ui(env, e);
+        info["approaches"] = json!(count);
+        info["steepM"] = json!(steep);
+        info
     }
 
     pub fn passages(&self, run: &Sortie) -> Value {
         let env = self.environment;
+        let map = reference();
         let mut routes = Vec::new();
-        for route in &reference().routes {
-            let mut req = env.on_route(route);
-            let surface = req.surface;
-            req.combine(env.rock(route.summit));
+        for route in &map.routes {
+            let req = env.on_route(route);
             let mut info = req.ui(env, run.equip());
-            info["name"] = json!(&route.name);
-            info["summit"] = json!(if route.summit == 0 {
-                "Aneto"
-            } else {
-                "Maladeta"
+            info["name"] = json!(route.name.split_once('/').map_or_else(
+                || route.name.clone(),
+                |(_, idx)| format!("Approche GPS {idx}")
+            ));
+            info["summit"] = json!(match route.summit {
+                4252339778 => "Aneto",
+                623866300 => "Maladeta",
+                id => map.names[&id].as_deref().unwrap_or("Sommet sans nom"),
             });
-            info["surface"] = json!(surface);
+            info["target"] = json!(format!("sommet:node/{}", route.summit));
+            info["distanceM"] = json!(route.length_m.round());
             info["crossingM"] = json!(route.crossing_m.round());
             info["slope"] = json!(route.max_slope);
             info["steepM"] = json!(route.steep_m);
+            info["unresolvedM"] = json!(route.unresolved_m);
             routes.push(info);
         }
         json!(routes)
@@ -457,7 +652,7 @@ mod tests {
         assert_eq!(gps["light"], 2);
         assert_eq!(gps["reason"], "Frontale standard requise");
         assert_eq!(
-            j.route_info(&run, &[[0., 0.], [100., 100.]])["reason"],
+            j.route_info(&run, &[[200., 2300.], [300., 2400.]])["reason"],
             Value::Null
         );
         let limit = run.light_cap_mps.unwrap();
@@ -485,6 +680,9 @@ mod tests {
                 let gps = j.route_info(&run, &route.points);
                 for key in ["level", "minimum", "light", "crampons", "axe", "reason"] {
                     assert_eq!(gps[key], info[i][key], "{} {month} {key}", route.name);
+                }
+                if route.name.contains('/') {
+                    continue;
                 }
                 let expected = if month == 1 && route.name != "Coronas" {
                     3
@@ -517,6 +715,10 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
+            .filter(|route| !route["passage"].as_str().unwrap().is_empty())
             .all(|route| route["level"] == "Fermé"));
     }
 }
+
+#[cfg(test)]
+mod coverage;

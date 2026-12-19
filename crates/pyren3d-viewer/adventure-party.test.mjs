@@ -29,7 +29,9 @@ test("retreat is preferred to rescue until the old track is inaccessible", () =>
 test("server and client use the same local game controls", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = (path) => readFile(new URL(path, import.meta.url), "utf8");
-  const sql = await source("../../supabase/migrations/20261219122000_adventure_party.sql");
+  const sql =
+    (await source("../../supabase/migrations/20261219122000_adventure_party.sql")) +
+    (await source("../../supabase/migrations/20261219125500_adventure_passages.sql"));
   const map = JSON.parse(
     await source("../pyren3d-terrain/src/sortie/sim/aventure/journey/conditions/massif.json"),
   );
@@ -41,4 +43,147 @@ test("server and client use the same local game controls", async () => {
   for (const [x, y] of map.summits) assert.ok(sql.includes("point(" + x + "," + y + ")"));
   const peaks = JSON.parse(await source("../../data/peaks.geojson"));
   for (const { id } of peaks.features) assert.ok(sql.includes("(" + id + ","));
+});
+
+// Exercise the browser's real subscription, polling and disconnect callbacks
+// without asking for a Supabase session. Keep the module doubles local to
+// this import so only the transport and timer are synthetic.
+test("retry the first failed lookup and ignore late replies across a reconnection", async (t) => {
+  const { registerHooks } = await import("node:module");
+  const source = new URL("./adventure-party.js?test-recovery", import.meta.url).href;
+  const url =
+    "data:text/javascript," +
+    encodeURIComponent(`
+    export const state = {online:true, self:"alice", session:"test", peers:[]};
+    export const people = () => state;
+    export const api = {}, gestures = {}, sendInvite = () => {};
+    export const currentClient = () => api;
+  `);
+  const hooks = registerHooks({
+    resolve(name, context, next) {
+      if (context.parentURL === source && ["./adventure-presence.js", "./auth.js"].includes(name))
+        return { url, shortCircuit: true };
+      return next(name, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { state, api } = await import(url);
+  const { installParty, updateParty, partyPeriodMs } = await import(source);
+  const root = new EventTarget();
+  globalThis.window = root;
+  const dataset = { account: "test-owner", adventure: "" };
+  const storage = new Map();
+  globalThis.document = { hidden: false, body: { dataset }, getElementById: () => null };
+  globalThis.localStorage = {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+    removeItem: (key) => storage.delete(key),
+  };
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.localStorage;
+  });
+  let now = 100,
+    poll,
+    attempts = 0;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(Date, "now", () => 1700000000000 + now);
+  t.mock.method(globalThis, "setInterval", (fn, delay) => {
+    assert.equal(delay, partyPeriodMs);
+    assert(delay <= 250);
+    poll = fn;
+    return 1;
+  });
+  const snapshots = [];
+  const group = { confirmed: true, self: state.self, members: [{ id: "alice" }, { id: "bob" }] };
+  let roster = group;
+  const last = Promise.withResolvers();
+  api.rpc = () => ({
+    abortSignal: () => {
+      attempts++;
+      if (attempts === 1) return { error: { code: "PGRST000" } };
+      if (attempts === 3) return last.promise;
+      return { data: roster };
+    },
+  });
+  installParty((op, input) => {
+    if (op === "party-now") return { id: state.self, gate: { minimum: 1 } };
+    if (op === "party") snapshots.push(input.state);
+  });
+  updateParty({ journal: {} });
+  await new Promise(setImmediate);
+  await poll();
+  assert.equal(attempts, 1, "observe backoff");
+  now += 1300;
+  await poll();
+  assert.equal(attempts, 2);
+  assert.equal(snapshots.at(-1).confirmed, true);
+  const reply = poll();
+  await poll();
+  assert.equal(attempts, 3, "no overlapping requests");
+  state.online = false;
+  root.dispatchEvent(new CustomEvent("adventure-online", { detail: { online: false } }));
+  assert.equal(snapshots.at(-1).paused, true);
+  // The replacement socket may be ready before the previous HTTP
+  // response reaches us. The old request still belongs to the lost link.
+  state.online = true;
+  root.dispatchEvent(new CustomEvent("adventure-online", { detail: { online: true } }));
+  last.resolve({ data: { ...group, approved: "summit", receipt: "too-late" } });
+  await reply;
+  assert.equal(snapshots.at(-1).paused, true);
+  assert.equal(snapshots.at(-1).receipt, null);
+  await poll();
+  assert.equal(attempts, 4);
+  assert.equal(snapshots.at(-1).paused, false);
+  const key = "pyren3d.aventure.party.test-owner.alice";
+  assert.deepEqual([...storage], [[key, String(Date.now() + 180000)]]);
+  updateParty(null);
+  state.online = false;
+  const count = snapshots.length;
+  dataset.account = "other-owner";
+  updateParty({ journal: {} });
+  assert.equal(snapshots.length, count, "do not block another account");
+  updateParty(null);
+  dataset.account = "test-owner";
+  state.self = "another-avatar";
+  updateParty({ journal: {} });
+  assert.equal(snapshots.length, count, "do not block a replacement avatar");
+  updateParty(null);
+  state.self = "alice";
+  now += 179000;
+  updateParty({ journal: {} });
+  assert.equal(snapshots.at(-1).paused, true);
+  assert.equal(snapshots.at(-1).remaining, 1, "offline reload must not restart the countdown");
+  assert.deepEqual(snapshots.at(-1).members, [], "no cached partner or access grant");
+  now += 1000;
+  await poll();
+  assert.equal(snapshots.at(-1).paused, false);
+  assert.equal(snapshots.at(-1).confirmed, false);
+  assert.equal(storage.size, 0, "solo terrain no longer requires a marker");
+  updateParty(null);
+  state.self = "another-avatar";
+  updateParty({ journal: {} });
+  storage.set(key, String(Date.now() + 12000));
+  state.self = "alice";
+  root.dispatchEvent(new Event("adventure-checkpoint"));
+  await new Promise(setImmediate);
+  assert.equal(snapshots.at(-1).remaining, 12, "character replacement without a HUD transition");
+  roster = { members: [] };
+  state.online = true;
+  await poll();
+  assert.equal(snapshots.at(-1).paused, false, "server confirmation releases a former partner");
+  assert.equal(storage.size, 0);
+  await poll();
+  assert.equal(attempts, 5, "solo players do not poll");
+  updateParty(null);
+  roster = group;
+  globalThis.localStorage.setItem = () => {
+    throw Error("quota exceeded");
+  };
+  updateParty({ journal: {} });
+  await new Promise(setImmediate);
+  assert.equal(snapshots.at(-1).confirmed, false, "a failed durable lock must not grant passage");
+  assert.equal(snapshots.at(-1).paused, true);
+  updateParty(null);
 });

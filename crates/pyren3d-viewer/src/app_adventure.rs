@@ -92,6 +92,8 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) people: presence::People,
     pub(in crate::app) party: aventure::Party,
     trip_id: String,
+    // Ephemeral orders for an explicitly enabled, online attempt.
+    orders: Option<Vec<Value>>,
     revision: u32,
     pub(super) notice: String,
     save_error: Option<&'static str>,
@@ -281,11 +283,12 @@ impl App {
             paused: false,
             journey,
             pack,
+            party: presence::restore_party(&avatar.id),
             avatar,
             book,
             trip_id,
+            orders: None,
             atlas: Atlas::default(),
-            party: aventure::Party::default(),
             people: presence::People::default(),
             sight: None,
             revision: 0,
@@ -501,6 +504,9 @@ impl App {
             }
         } else {
             a.book.walk(&a.atlas, p, run.clock_s, height, |site| {
+                if site.family == "sommet" && a.journey.strict_segment(run, p, p).is_err() {
+                    return false;
+                }
                 if a.party.ready(&site.id) {
                     a.journey.approve_arrival(run, &a.party, &site.id)
                 } else {
@@ -581,21 +587,33 @@ impl App {
         self.adventure_catalogue();
         let weather = self.adventure_weather();
         let a = self.trail.adventure.as_mut().expect("active adventure");
-        if a.paused || a.journey.waiting() || ui::page_hidden() {
+        let run = &mut a.physio.run;
+        let now = js_sys::Date::now() / 1000.;
+        let hidden = ui::page_hidden();
+        if !hidden {
+            aventure::refresh(run, now, weather);
+            a.journey.prepare(run, a.pack.light(), a.party.size());
+        }
+        if a.paused || a.journey.waiting() || hidden {
             self.trail.free.speed = 0.;
             self.trail_place_free();
             return;
         }
-        let run = &mut a.physio.run;
-        let now = js_sys::Date::now() / 1000.;
-        aventure::refresh(run, now, weather);
-        a.journey.prepare(run, a.pack.light(), a.party.size());
         a.until_save -= dt;
         if a.journey.resting() {
             let rest = a.journey.rest_info();
             let before = run.clock_s;
             let totals = (run.rt.session.distance_m, run.rt.session.ascent_m);
+            if let Some(orders) = a.orders.as_mut() {
+                let elapsed = dt.min(rest["remaining"].as_f64().unwrap_or_default());
+                if let Some(prev) = orders.last_mut().filter(|v| v["rest"].is_number()) {
+                    prev["rest"] = json!(prev["rest"].as_f64().unwrap_or_default() + elapsed);
+                } else {
+                    orders.push(json!({"rest":elapsed}));
+                }
+            }
             let finished = a.journey.rest_frame(run, dt);
+            a.book.records.rest(a.journey.rest_ticks());
             for _ in 0..a.journey.rest_ticks() {
                 a.pack.tick(run);
             }
@@ -649,6 +667,16 @@ impl App {
                 let a = self.trail.adventure.as_mut().expect("active adventure");
                 let p = &mut a.physio;
                 let moved_m = std::mem::take(&mut p.pending_m);
+                if let Some(orders) = a.orders.as_mut() {
+                    if orders.len() < 96 {
+                        orders.push(
+                            json!({"aim":[x,y],"effort":p.run.rt.control.intensity.unwrap_or(65),
+                            "boost":p.boost}),
+                        );
+                    } else {
+                        a.orders = None;
+                    }
+                }
                 let milestones = a.journey.milestones();
                 let out = a.journey.step(
                     &mut p.run,
@@ -793,6 +821,9 @@ impl App {
         self.trail.reset_runner(x, y, self.trail.free.heading);
         self.trail_place_free();
         self.nav_reset();
+        if let Some(a) = self.trail.adventure.as_mut() {
+            a.orders = None;
+        }
         notify("adventure-rescued");
         notify("adventure-checkpoint");
         Ok(())

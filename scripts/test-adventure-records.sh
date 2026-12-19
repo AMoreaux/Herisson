@@ -54,6 +54,8 @@ declare
   q jsonb;
   solo uuid;
   party uuid;
+  endurance uuid;
+  revisited uuid;
   r jsonb;
 begin
   raise notice 'La Besurta to La Rencluse: % metres, % seconds',p->'result'->'metres',p->'ticks';
@@ -97,7 +99,14 @@ begin
     exception when invalid_parameter_value then null;
     end;
   end loop;
-  party:=public.adventure_accept_replay(array[a,b],array['Lou','Toni'],q);
+  party:=public.adventure_accept_replay(array[b,a],array['Toni · 2','Lou'],
+      jsonb_set(q,'{avatars}',to_jsonb(array[av_b,av_a])));
+  endurance:=public.adventure_accept_replay(array[a],array['Lou'],
+      jsonb_set(jsonb_set(p,'{result,id}','"outing"'),'{result,kind}','"endurance"'));
+  assert (select trace from public.adventure_attempts where id=endurance)='[]'::jsonb;
+  revisited:=public.adventure_accept_replay(array[a],array['Lou'],
+      jsonb_set(jsonb_set(jsonb_set(p,'{result,id}','"single-peak"'),'{result,kind}','"summit"'),
+        '{result,to}','"sommet:1"')||jsonb_build_object('checks',q->'checks'));
   set local role authenticated;
   perform set_config('request.jwt.claim.sub',a::text,true);
   begin
@@ -113,19 +122,46 @@ begin
   assert public.adventure_records(a)->'board'='[]'::jsonb;
   r:=public.adventure_records(a,'publish',party,1);
   assert r->'board'='[]'::jsonb;
+  assert r->'explorers'='[]'::jsonb;
+  assert (select v->>'approvalCount' from jsonb_array_elements(r->'mine') v where v->>'id'=party::text)='1';
   perform set_config('request.jwt.claim.sub',b::text,true);
   r:=public.adventure_records(b,'publish',party,2);
   assert (r->'board'->0->>'seconds')='390';
   assert r->'counts'->>'sommet:1'='2';
+  assert jsonb_array_length(r->'explorers')=2;
+  assert (select v->>'name' from jsonb_array_elements(r->'explorers') v where (v->>'mine')::boolean)='Toni · 2';
+  assert not (r::text like '%'||a::text||'%' or r::text like '%'||b::text||'%');
+  assert not (r->'board'->0 ?| array['aliases','approvalCount','packG']);
   assert (r->'board'->0->>'ghost')='false';
+  perform set_config('request.jwt.claim.sub',a::text,true);
+  r:=public.adventure_records(a,'publish',revisited,1);
+  assert jsonb_array_length(r->'board')=2;
+  assert (select v->>'count' from jsonb_array_elements(r->'explorers') v where (v->>'mine')::boolean)='2';
+  assert r->'counts'->>'sommet:1'='2';
+  perform public.adventure_records(a,'remove',revisited,2);
+  perform set_config('request.jwt.claim.sub',b::text,true);
   perform public.adventure_records(b,'remove',party,3);
   assert public.adventure_records(b)->'board'='[]'::jsonb;
+  assert public.adventure_records(b)->'explorers'='[]'::jsonb;
   begin
     perform public.adventure_records(b,'publish',solo,1);
     raise exception 'foreign vote';
   exception when insufficient_privilege then null;
   end;
   perform set_config('request.jwt.claim.sub',a::text,true);
+  r:=public.adventure_records(a,'publish',endurance,1);
+  assert not (r->'board'->0 ? 'packG');
+  assert (select v ? 'packG' from jsonb_array_elements(r->'mine') v where v->>'id'=endurance::text);
+  begin
+    perform public.adventure_records(a,'share',endurance,2);
+    raise exception 'full outing publicly shared';
+  exception when invalid_parameter_value then null;
+  end;
+  r:=public.adventure_records(a,'weight',endurance,2);
+  assert r->'board'->0 ? 'packG';
+  r:=public.adventure_records(a,'private',endurance,3);
+  assert not (r->'board'->0 ? 'packG');
+  perform public.adventure_records(a,'remove',endurance,4);
   r:=public.adventure_records(a,'publish',solo,1);
   assert jsonb_array_length(r->'board')=1;
   assert not (r->'board'->0 ?| array['packG','trace','controls','weather']);

@@ -2,7 +2,13 @@
 //! invitation, access grant, position or light belonging to another player.
 use super::*;
 
-pub(super) const LOCKED: [&str; 2] = ["sommet:node/4252339778", "sommet:node/623866300"];
+pub(super) const LOCKED: [&str; 5] = [
+    "sommet:node/4252339778",
+    "sommet:node/623866300",
+    "sommet:node/5003473125",
+    "sommet:node/5003473130",
+    "sommet:node/5003473129",
+];
 type XY = [f64; 2];
 
 #[derive(Default, Debug, Clone, Deserialize)]

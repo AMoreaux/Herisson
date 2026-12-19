@@ -82,9 +82,72 @@ const metric = (...a) => '<div class="av-kpis">' + a.join("") + "</div>";
 const menu = (keys) => '<div class="av-menu">' + keys.map((k) => button(k, names[k])).join("") + "</div>";
 const note = (t) => '<p class="av-note">' + esc(t) + "</p>";
 
+const kit = (p) =>
+  [
+    p.crampons ? "Crampons" : "",
+    p.axe ? "Piolet" : "",
+    p.light ? "Frontale " + (p.light === 2 ? "standard" : "éco") : "",
+    p.minimum > 1 ? "Corde et baudriers" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+function accessText(p) {
+  if (!p) return "";
+  const rule = p.closed
+    ? "Fermé dans le jeu · orage ou fortes rafales"
+    : p.minimum > 1
+      ? "Cordée obligatoire · " + p.minimum + " pers. minimum"
+      : p.approaches === 0
+        ? "Approche non étudiée"
+        : p.level;
+  return [rule, p.passage, p.surface].filter(Boolean).join(" · ");
+}
+
+function conditionsSource(p) {
+  if (!p?.reference) return "";
+  const when = p.weatherAt
+    ? " · " +
+      new Date(p.weatherAt * 1000).toLocaleString("fr-FR", {
+        timeZone: "Europe/Madrid",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+  const state =
+    {
+      live: "Météo du massif",
+      cached: "Ancienne météo · estimation",
+      missing: p.weatherAt
+        ? "Météo indisponible · dernière estimation conservée"
+        : "Météo indisponible · estimation saisonnière",
+      scenario: "Météo simulée",
+    }[p.weatherState] || "Conditions estimées";
+  return note(
+    state +
+      when +
+      ". Contours OSM archivés le " +
+      date(Date.parse(p.reference) / 1000) +
+      ". Date de relevé inconnue.",
+  );
+}
+
+function silhouettes(items) {
+  const groups = new Map();
+  for (const { name, access } of items) {
+    if (name || !(access?.closed || access?.minimum > 1)) continue;
+    const label = accessText(access);
+    groups.set(label, (groups.get(label) || 0) + 1);
+  }
+  return [...groups].map(([label, n]) => row(n + " silhouette" + (n === 1 ? "" : "s"), label)).join("");
+}
+
 export function routePreview(r) {
   if (!r) return "";
   const limits = r.access || {};
+  const first = limits.firstBlock;
   return (
     "<p>" +
     metres(r.metres) +
@@ -93,10 +156,15 @@ export function routePreview(r) {
     " m · ≈ " +
     clock(r.seconds) +
     " à ×3,25</p>" +
-    (limits.passage
-      ? note(limits.passage + " · " + (limits.level || "") + " · " + (limits.minimum || 1) + " pers.")
-      : "") +
-    (limits.reason ? note(limits.reason) : "")
+    (limits.passage ? note(accessText(limits)) : "") +
+    (kit(limits) ? note(kit(limits)) : "") +
+    (first
+      ? note("Arrêt à " + metres(first.atM) + " · " + first.passage + " · " + first.reason)
+      : limits.reason
+        ? note(limits.reason)
+        : "") +
+    (limits.crossingM ? note(metres(limits.crossingM) + " sur les emprises de glace.") : "") +
+    conditionsSource(limits)
   );
 }
 export function fact(item) {
@@ -317,16 +385,15 @@ function hut(s) {
   );
 }
 
-function trip(site, s) {
+function trip(site, s, preview) {
   if (!site) return "";
   const pinned = s.journey.pin === site.id;
   const amount = site.visited ? 0 : Math.max(site.prize, site.kind === "refuge" ? 150 : 0);
   return (
     "<article><h3>" +
     esc(site.name) +
-    '</h3><div data-preview="' +
-    esc(site.id) +
-    '"></div>' +
+    "</h3>" +
+    (preview ? routePreview(preview) : '<div data-preview="' + esc(site.id) + '"></div>') +
     note(site.visited ? "Déjà visité" : drops(amount) + " au total si épinglé") +
     actions(
       main("gps", "Lancer le GPS", site.id),
@@ -389,15 +456,124 @@ const specialties = {
     "Pense à garder une place pour la veste si tu dois la ranger après la montée.",
   ],
 };
-function advice(s) {
+// The GPS preview runs the local simulator at the current effort and checks
+// the actual path. A summit may have another open approach besides this one.
+function assessTrip(s, site, command) {
+  let route;
+  try {
+    route = command?.("preview", { id: site.id });
+  } catch {
+    // The local trail graph or terrain can be incomplete offline.
+  }
+  const access = route?.access;
+  const afterDark = Number.isFinite(s.daylightS) ? route?.seconds > s.daylightS : s.sun < 0;
+  let reason;
+  if (!access || !(route.metres > 0) || !(route.seconds > 0) || !Number.isFinite(route.up)) {
+    reason = "Je ne peux pas vérifier ce trajet avec les données disponibles.";
+    route = null;
+  } else if (access.firstBlock || access.reason) {
+    // routePreview already explains the first obstruction and its location.
+    reason = "Le GPS s’arrêtera avant l’arrivée.";
+  } else if (access.closed || access.minimum > s.status.size) {
+    reason = accessText(access);
+  } else if (site.access?.closed || site.access?.minimum > s.status.size) {
+    reason = accessText(site.access);
+  } else if (site.access?.approaches === 0 || access.unresolvedM) {
+    reason = "Approche non validée. Compare les voies avant de choisir.";
+  } else if (access.light && s.pack.light < access.light) {
+    reason = "Vérifie la puissance de ta frontale.";
+  } else if (afterDark && !s.pack.light) {
+    reason =
+      s.daylightS === 0 || s.sun < 0
+        ? "Il fait nuit. Allume une frontale ou attends le jour."
+        : "La nuit devrait tomber avant ton arrivée. Prépare une frontale ou pars plus tôt.";
+  } else {
+    const lamp = s.pack.items.find((i) => i.kind === "lamp" && i.slot === "worn");
+    if (s.pack.light && lamp?.remainingRealS < route.seconds && (access.light || afterDark))
+      reason = "La charge de ta frontale ne couvrira pas le trajet à cette puissance.";
+  }
+  return { site, route, reason, afterDark };
+}
+
+function prepareKit(s, target) {
+  if (!target) return "";
+  const gate = target.route?.access || target.site.access;
+  if (!gate || gate.closed || target.site.access?.closed) return "";
+  const grouped = gate.minimum > 1 || target.site.access?.minimum > 1;
+  const items = [];
+  if (gate.crampons) items.push(["crampons", "Crampons", "worn", "À chausser"]);
+  if (gate.axe) items.push(["axe", "Piolet", "hand", "À prendre en main"]);
+  if (gate.light || target.afterDark) items.push(["lamp", "Frontale", "worn", "À mettre sur la tête"]);
+  if (grouped) items.push(["harness", "Baudrier", "worn", "À enfiler"]);
+  if (!items.length) return "";
+  return (
+    note("Pour " + target.site.name + ", vérifie la compatibilité des modèles.") +
+    items
+      .map(([kind, label, slot, equip]) => {
+        const owned = s.pack.items.filter((i) => i.kind === kind);
+        const active = owned.find((i) => i.slot === slot && i.qty);
+        if (active) {
+          if (kind === "lamp" && active.chargePct === 0) return row(label, "Batterie à changer");
+          if (kind === "lamp" && s.pack.light < (gate.light || 1)) return row(label, "Puissance à régler");
+          return row(label, active.name);
+        }
+        if (owned.some((i) => i.qty)) return row(label, equip);
+        return row(label, owned.some((i) => i.reserve) ? "À reprendre en réserve" : "À chercher en boutique");
+      })
+      .join("") +
+    (grouped ? note("Vérifiez aussi la corde commune.") : "")
+  );
+}
+
+function advice(s, command) {
   if (!s.here?.guarded || !s.offers) return note("Rejoins un gardien pour en savoir plus.");
   const [where, text] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
   const tired = Math.max(...Object.values(s.fatigue)) > 0.6;
-  const easy = s.offers.find((o) => o.kind === "lac") || s.offers.find((o) => o.kind === "refuge");
-  const high = s.offers.find((o) => o.kind === "sommet");
+  const offers = s.offers.map((site) => assessTrip(s, site, command));
+  const high = offers.find((o) => o.site.kind === "sommet");
+  const pinned = offers.find((o) => o.site.id === s.journey.pin);
+  const open = offers.filter((o) => !o.reason).sort((a, b) => a.route.seconds - b.route.seconds);
+  const easy = open.find((o) => o !== high) || open[0];
+  const choice = pinned && !pinned.reason ? pinned : easy;
+  const pause = s.status.waiting
+    ? "Attends que la cordée soit de nouveau réunie avant de partir."
+    : tired
+      ? "Tes fatigues sont élevées. Repose-toi avant de repartir."
+      : "";
+  const unavailable = note(
+    "Aucun trajet vérifié ne convient pour le moment. Repose-toi ou adapte ton équipement.",
+  );
+  const blocked = (o) =>
+    note(o.site.name + " · " + o.reason) +
+    (o.route ? routePreview(o.route) : conditionsSource(o.site.access));
   const answer = (q, a) => "<details><summary>" + esc(q) + "</summary>" + a + "</details>";
-  const flask = s.pack.items.find((i) => i.kind === "bottle");
+  const bottles = s.pack.items.filter((i) => i.kind === "bottle");
+  const flask = bottles.find((i) => i.qty) || bottles[0];
   const last = s.journey.last;
+  const suggestion = (o) => trip(o.site, s, o.route);
+  function today() {
+    if (pause) return note(pause);
+    if (!choice) {
+      const first = pinned || offers[0];
+      return (first ? blocked(first) : "") + unavailable;
+    }
+    const intro =
+      choice === pinned
+        ? "Ton objectif épinglé est accessible avec ta préparation actuelle."
+        : "À ton allure actuelle, compte environ " +
+          clock(choice.route.seconds) +
+          " pour l’aller. Prévois aussi le retour.";
+    return (pinned?.reason ? blocked(pinned) : "") + note(intro) + suggestion(choice);
+  }
+  function summit() {
+    if (pause) return note(pause);
+    if (!high) return note("Pas de sommet proposé aujourd’hui.");
+    if (!high.reason) return suggestion(high);
+    return (
+      blocked(high) +
+      (easy ? note("Voici un autre trajet possible maintenant.") + suggestion(easy) : unavailable)
+    );
+  }
   return (
     "<h3>" +
     esc((s.here.meal ? "Bienvenue " : "Notes du gardien ") + where) +
@@ -405,12 +581,14 @@ function advice(s) {
     esc(text) +
     "</p>" +
     note((s.weather || "Conditions indisponibles") + " · Conseils pour le jeu") +
-    answer(
-      "Que me conseilles-tu aujourd’hui ?",
-      tired
-        ? note("Tes fatigues sont élevées. Repose-toi avant de repartir.")
-        : trip(easy, s) || note("Aucun nouvel objectif proche."),
+    note(
+      Number.isFinite(s.daylightS)
+        ? s.daylightS > 0
+          ? "Temps de jour restant · " + clock(s.daylightS)
+          : "Il fait nuit."
+        : "Heure du coucher du soleil indisponible.",
     ) +
+    answer("Que me conseilles-tu aujourd’hui ?", today()) +
     answer(
       "Suis-je prêt pour un sommet ?",
       note(
@@ -418,20 +596,22 @@ function advice(s) {
           ? "Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chaque membre."
           : "Tu es seul. Vérifie les voies accessibles en solo.",
       ) +
-        (trip(high, s) || note("Pas de sommet proposé aujourd’hui.")) +
+        summit() +
         button("passages", "Comparer les voies"),
     ) +
     answer(
       "Que manque-t-il dans mon sac ?",
-      note(
-        !flask
-          ? "Une flasque te permet de boire en route."
-          : !flask.qty
-            ? "Ta flasque est dans la réserve."
-            : s.pack.waterMl === 0
-              ? "Il reste à remplir ta flasque."
-              : "Tu emportes " + num(s.pack.waterMl) + " ml et " + num(s.pack.massG) + " g au total.",
-      ) + actions(button("pack", "Équipement"), button("shop", "Boutique")),
+      prepareKit(s, pinned || high || choice) +
+        note(
+          !flask
+            ? "Une flasque te permet de boire en route."
+            : !flask.qty
+              ? "Ta flasque est dans la réserve."
+              : s.pack.waterMl === 0
+                ? "Il reste à remplir ta flasque."
+                : "Tu emportes " + num(s.pack.waterMl) + " ml et " + num(s.pack.massG) + " g au total.",
+        ) +
+        actions(button("pack", "Équipement"), button("shop", "Boutique")),
     ) +
     answer(
       "Comment progresser ?",
@@ -440,7 +620,12 @@ function advice(s) {
           "La montée progresse avec le dénivelé réellement parcouru. Les nouveaux rangs s’appliquent après une nuit.",
       ) + button("athlete", "Mes rangs"),
     ) +
-    answer("Qui cherche un partenaire ?", button("notices", "Annonces du refuge")) +
+    answer(
+      "Qui cherche un partenaire ?",
+      globalThis.navigator?.onLine === false
+        ? note("Hors ligne, les annonces des autres joueurs sont indisponibles.")
+        : button("notices", "Annonces du refuge"),
+    ) +
     answer(
       "Quels animaux puis-je observer ici ?",
       note(
@@ -454,32 +639,68 @@ function advice(s) {
 function passages(s) {
   const rules = s.passages || [];
   const card = (p) => {
-    const gear = [
-      p.crampons ? "Crampons" : "",
-      p.axe ? "Piolet" : "",
-      p.light ? "Frontale · puissance " + p.light : "",
-      p.minimum > 1 ? "Corde et baudriers" : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
     return (
       "<article><h3>" +
-      esc(p.summit + " · " + p.name) +
+      esc(p.name) +
       "</h3>" +
-      row(p.level, p.minimum === 1 ? "Solo possible" : p.minimum + " personnes minimum") +
-      row(p.surface || "Surface inconnue", metres(p.crossingM) + " de traversée") +
-      note(gear || "Pas de matériel technique exigé pour ce passage.") +
-      (p.steepM
-        ? note(metres(p.steepM) + " dépassent 50° sur la trace. Utilise les lacets en manuel.")
+      row(
+        p.level,
+        p.closed
+          ? "Accès fermé"
+          : p.minimum === 1
+            ? "Solo possible"
+            : "Cordée obligatoire · " + p.minimum + " pers. minimum",
+      ) +
+      row("Tronçon étudié", metres(p.distanceM) + " · versant jusqu’à " + num(p.slope, 1) + "°") +
+      (p.passage ? row(p.passage, p.surface) : "") +
+      (p.crossingM ? note(metres(p.crossingM) + " sur les emprises de glace.") : "") +
+      (p.estimatedCrossing
+        ? note("Aucune traversée de référence. L’étendue de glace est estimée à partir du contour.")
         : "") +
-      note(p.reason || "Conditions de passage remplies dans le jeu.") +
-      (p.estimated ? note("Données incomplètes · estimation du jeu") : "") +
+      note(kit(p) || "Pas de matériel technique exigé pour ce passage.") +
+      (p.unresolvedM
+        ? note(
+            "Passage non validé sur " +
+              metres(p.unresolvedM) +
+              " de pente excessive. Choisis une autre approche.",
+          )
+        : p.steepM
+          ? note(
+              metres(p.steepM) +
+                " dépassent 50° sur la trace. Le GPS peut s’arrêter. Cherche un lacet en manuel.",
+            )
+          : "") +
+      (p.unresolvedM ? "" : note(p.reason || "Conditions de passage remplies dans le jeu.")) +
       "</article>"
     );
   };
+  const peaks = new Map();
+  for (const p of rules) {
+    const key = p.target || p.summit;
+    if (!peaks.has(key)) peaks.set(key, []);
+    peaks.get(key).push(p);
+  }
   return (
-    note("Règles du jeu uniquement · " + (s.weather || "Météo indisponible")) +
-    (rules.length ? rules.map(card).join("") : note("Chargement des voies…")) +
+    note("Conditions simulées pour le jeu uniquement. N’utilise pas ces informations en montagne.") +
+    conditionsSource(rules[0]) +
+    (rules.length
+      ? [...peaks.values()]
+          .map((routes) => {
+            const first = routes[0];
+            return (
+              "<details><summary>" +
+              esc(first.summit) +
+              " · " +
+              routes.length +
+              (routes.length === 1 ? " approche" : " approches") +
+              "</summary>" +
+              routes.map(card).join("") +
+              (first.target ? actions(button("route", "Calculer depuis ma position", first.target)) : "") +
+              "</details>"
+            );
+          })
+          .join("")
+      : note("Aucune voie étudiée parmi tes sommets repérés.")) +
     actions(button("pack", "Vérifier mon équipement"), button("people", "Trouver une cordée"))
   );
 }
@@ -515,6 +736,8 @@ function passport(s) {
               " · " +
               metres(site.distance),
           ) +
+          (site.access ? note(accessText(site.access)) : "") +
+          (site.access && kit(site.access) ? note(kit(site.access)) : "") +
           Object.entries(best)
             .map(([start, t]) =>
               row(
@@ -552,11 +775,15 @@ function passport(s) {
       items.length +
       "</summary>" +
       listed.join("") +
+      silhouettes(items) +
       (mystery
         ? '<div class="av-unknown" aria-label="' +
           mystery +
           ' lieux inconnus">' +
-          "<i></i>".repeat(mystery) +
+          items
+            .filter((i) => !i.name)
+            .map((i) => '<i title="' + esc(accessText(i.access) || "Lieu inconnu") + '"></i>')
+            .join("") +
           "</div>"
         : "") +
       "</details>"
@@ -616,6 +843,7 @@ function mapView(s) {
       .join("") +
     "</div>" +
     '<canvas width="840" height="840" aria-label="Carte du massif, nord en haut"></canvas><div class="av-map-key"></div>' +
+    silhouettes(s.places) +
     '<label>Rechercher un repère<input type="search" class="av-search" placeholder="Nom du lieu"></label><div class="av-results"></div></div>'
   );
 }
@@ -643,6 +871,7 @@ export function searchPlaces(s, value) {
               (x.alt != null ? " · " + (x.estimated ? "≈ " : "") + num(x.alt) + " m" : "") +
               (x.distance != null ? " · " + metres(x.distance) : ""),
           ) +
+          (x.access ? note(accessText(x.access)) : "") +
           (x.kind === "eau"
             ? ""
             : actions(button("route", "Voir le trajet", x.id), button("share", "Montrer ce lieu", x.id))) +
@@ -725,6 +954,11 @@ export function drawHistory(root, s) {
     ctx.lineWidth = 2;
     if (place.visited) ctx.fillRect(x - 6, y - 6, 12, 12);
     else ctx.strokeRect(x - 4, y - 4, 8, 8);
+    if (place.access?.closed || place.access?.minimum > 1) {
+      ctx.font = "bold 17px sans-serif";
+      ctx.fillStyle = place.access.closed ? "#ff766e" : "#ffe6c8";
+      ctx.fillText(place.access.closed ? "×" : String(place.access.minimum), x + 7, y - 4);
+    }
   }
   board.querySelector(".av-results").innerHTML = searchPlaces(s, board.querySelector(".av-search").value);
   const here = at(...s.p);
@@ -735,7 +969,7 @@ export function drawHistory(root, s) {
   const t = tracks[0];
   board.querySelector(".av-map-key").innerHTML =
     note(
-      "Nord en haut · Position blanche · Sommets orange · Refuges bleus · Faune verte · Lacs et cols violets · Eau turquoise. Les carrés pleins indiquent les visites.",
+      "Nord en haut · Position blanche · Sommets orange · Refuges bleus · Faune verte · Lacs et cols violets · Eau turquoise. Les carrés pleins indiquent les visites. Le chiffre indique l’effectif minimum de la cordée et × un accès fermé.",
     ) +
     (tracks.length === 1 && t.end_s
       ? row(
@@ -793,7 +1027,7 @@ function report(s) {
     actions(button("map", "Revoir les traces"), button("athlete", "Ma progression"))
   );
 }
-export function renderBook(view, s, filter = "") {
+export function renderBook(view, s, filter = "", command) {
   const j = s.journey;
   switch (view) {
     case "records":
@@ -855,7 +1089,7 @@ export function renderBook(view, s, filter = "") {
     case "passport":
       return passport(s);
     case "advice":
-      return advice(s);
+      return advice(s, command);
     case "board":
       return board(s);
     case "animals":

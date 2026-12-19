@@ -366,6 +366,24 @@ export function inspect(canvas, avatar, items) {
   };
 }
 
+export function departureInfo(paths, near) {
+  const path = near ? paths?.near : paths?.parking;
+  if (!path) return "Chargement des conditions du trajet…";
+  if (!path.open)
+    return (
+      "Trajet bloqué dans le jeu. " +
+      (path.reason || "Vérifie les conditions.") +
+      ((near ? paths.parking : paths.near)?.open ? " Choisis l’autre départ." : "")
+    );
+  return (
+    "GPS vers La Rencluse · " +
+    (path.distance / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) +
+    " km · " +
+    (path.night ? "Nuit" : "Jour") +
+    (path.known ? "" : " · Météo partielle")
+  );
+}
+
 export function createAvatar(existing, cap = false) {
   const a = {
     id: crypto.randomUUID(),
@@ -432,6 +450,23 @@ export function createAvatar(existing, cap = false) {
   document.body.append(dialog);
   const form = dialog.querySelector("form"),
     f = form.elements;
+  let paths, departure, retry;
+  if (f.approach) {
+    departure = document.createElement("small");
+    departure.setAttribute("aria-live", "polite");
+    f.approach.parentElement.append(departure);
+    const check = () => {
+      if (!dialog.isConnected) return;
+      try {
+        paths = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "adventure", op: "departures" })));
+        if (paths?.near?.open === false && paths?.parking?.open) f.approach.value = "0";
+        if (paths?.parking?.open === false && paths?.near?.open) f.approach.value = "1";
+      } catch {}
+      departure.textContent = departureInfo(paths, f.approach.value === "1");
+      if (!paths?.near || !paths?.parking) retry = setTimeout(check, 1500);
+    };
+    check();
+  }
   f.female.value = Number(a.female);
   f.style.value = a.style;
   f.beard.checked = a.beard;
@@ -439,7 +474,10 @@ export function createAvatar(existing, cap = false) {
   const sync = () => {
     for (const key of ["skin", "hair", "shorts", "style"]) a[key] = Number(f[key].value);
     a.female = !!Number(f.female.value);
-    if (f.approach) a.approach = f.approach.value === "1";
+    if (f.approach) {
+      a.approach = f.approach.value === "1";
+      departure.textContent = departureInfo(paths, a.approach);
+    }
     a.name = f.nick.value.trim() || "Aventurier";
     a.beard = f.beard.checked;
     a.cap = !!f.cap?.checked;
@@ -454,6 +492,7 @@ export function createAvatar(existing, cap = false) {
   return new Promise(
     (resolve) =>
       (dialog.onclose = () => {
+        clearTimeout(retry);
         dialog.remove();
         resolve(dialog.returnValue === "ok" ? a : null);
       }),

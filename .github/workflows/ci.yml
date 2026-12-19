@@ -111,7 +111,7 @@ jobs:
           ANETO_171_REPO: target/aneto-171-source
         run: |
           npm ci --ignore-scripts
-          cargo build --release --bin aneto
+          cargo build --release --bin aneto --bin adventure
           bash scripts/build-aneto-140.sh
           bash scripts/build-aneto-171.sh
           node --test server/*.test.mjs
@@ -143,7 +143,7 @@ jobs:
           ANETO_171_REPO: target/aneto-171-source
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
         run: |
-          cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto
+          cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto --bin adventure
           bash scripts/build-aneto-140.sh aarch64-unknown-linux-musl
           bash scripts/build-aneto-171.sh aarch64-unknown-linux-musl
       - name: Install Trunk 0.22.2

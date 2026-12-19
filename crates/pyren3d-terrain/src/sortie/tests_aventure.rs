@@ -416,7 +416,9 @@ fn same_summit_gate_for_gps_off_trail_and_different_seasons() {
         let (x, y) = proj.to_local(lon, lat);
         let path = [[x - 130., y], [x, y]];
         let mut j = Journey::default();
-        let mut run = start(ORIGIN, START, SimWeather::None);
+        // Isolate the ridge. In January the western approach now also
+        // crosses a snowfield and still requires individual equipment.
+        let mut run = start(ORIGIN, START + 220. * 86400., SimWeather::None);
         j.prepare(&mut run, 3, 1);
         let gps = j.route_info(&run, &path);
         assert!(gps["minimum"].as_u64().unwrap() >= 2);

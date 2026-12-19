@@ -178,6 +178,8 @@ async function panel(t) {
     list: () => ({ board: [a, b], mine: [a] }),
     check: () => ({ available: false }),
     trace: () => ({
+      from: "hut",
+      to: "peak",
       trace: [
         [0, 0, 0],
         [1, 1, 1],
@@ -351,4 +353,208 @@ test("the private trial sends only live commands and follows its server result a
   assert.equal(poll, null);
   assert.deepEqual(calls.at(-1), { op: "quit", key: "key" });
   assert.doesNotMatch(desk.html(), /Arrivée vérifiée/);
+});
+
+test("the guestbook counts revisits once, separates solo and team ranks, and opens an empty known summit", async () => {
+  const { boards } = await import("./adventure-records-board.js");
+  const solo = result("Lou", 40, { startName: "La Besurta", finishName: "Aneto", mine: true });
+  const party = result("Duo", 6.5, {
+    startName: "La Besurta",
+    finishName: "Aneto",
+    conditions: { ...solo.conditions, team: 2 },
+  });
+  const board = [
+    solo,
+    party,
+    { ...solo, id: "repeat", seconds: 2950 },
+    solo,
+    { ...solo, id: "hut", from: "different", startName: "La Rencluse", seconds: 300 },
+  ];
+  const state = {
+    attempts: [{ ...solo, id: "off", seconds: 100, ghost: true }],
+    peaks: [
+      { id: "peak", name: "Aneto" },
+      { id: "empty", name: "Pic de test" },
+    ],
+    total: 600,
+    visited: 2,
+    longest: 0,
+    highest: 0,
+  };
+  const online = {
+    ready: true,
+    board,
+    mine: [{ ...party, published: false, consent: true, approvalCount: 1 }],
+    counts: { peak: 2 },
+  };
+  const view = { filters: {} };
+  const first = boards(state, online, view);
+  assert.match(first, /4 ascensions publiques · 2 aventuriers distincts/);
+  assert.match(first, /2 tentatives · 1 concurrent/);
+  assert.match(first, /Record personnel · dernière tentative privée/);
+  assert.match(first, /Record général du jeu<\/strong><b>40:00/);
+  assert.match(first, /Mon rang général 1 sur 1/);
+  assert.match(first, /Accord de tous requis · 1 sur 2/);
+  assert.doesNotMatch(first, /Partager le fantôme|Montrer le poids/);
+  view.event = JSON.stringify(["summit", "hut", "peak", true]);
+  const group = boards(state, online, view);
+  assert.match(group, /Chrono collectif du départ du premier à l’arrivée du dernier/);
+  assert.match(group, /1 tentative · 1 cordée/);
+  assert.match(group, /Record général du jeu<\/strong><b>06:30/);
+  view.venue = "empty";
+  view.picked = true;
+  const empty = boards(state, online, view);
+  assert.match(empty, /0 ascension publique · 0 aventurier distinct/);
+  assert.match(empty, /Aucun chrono disponible pour ce sommet/);
+  assert.doesNotMatch(empty, /Record général du jeu/);
+  assert.doesNotMatch(boards(state, { ready: false, mine: [], board: [] }, view), /0 ascension publique/);
+});
+
+test("incomplete observations only prevent their dependent filters, with ISO weeks in Madrid", async () => {
+  const { facts } = await import("./adventure-records-board.js");
+  const r = result("Éloïse", 40, { at: Date.UTC(2025, 11, 31, 23, 30) / 1000, startName: "Hut", finishName: "Aneto" });
+  const mixed = {
+    ...r,
+    conditions: { ...r.conditions, weather: 3, light: 3, snowM: 20, temperature: [-3, 7], wind: [2, 16] },
+  };
+  assert.equal(
+    leaderboard([mixed], r, { week: "2026 S01", month: "1", year: "2026", season: "Hiver", light: "3", weather: "2" })
+      .eligible.length,
+    1,
+  );
+  assert.match(facts(mixed), /Conditions variables/);
+  assert.match(facts(mixed), /0,8 %/);
+  assert.match(facts(mixed), /-3 à 7 °C/);
+  assert.match(facts(mixed), /2 à 16 km\/h/);
+  assert.doesNotMatch(facts(mixed), /Charge au départ/);
+  const sparse = { ...r, at: null, conditions: { team: 1, weather: 2, unknownM: 0, partial: true } };
+  assert.equal(leaderboard([sparse], r, { weather: "2" }).eligible.length, 1);
+  for (const filter of [{ season: "Hiver" }, { light: "3" }, { snow: "half" }, { snow: "none" }, { snow: "some" }])
+    assert.equal(leaderboard([sparse], r, filter).eligible.length, 0);
+  assert.doesNotMatch(facts(sparse), /NaN|undefined|1970/);
+  assert.match(facts(sparse), /Part inconnue/);
+});
+
+test("duplicate attempts, ties, endurance and individual summit totals keep the relevant catalogue", () => {
+  const a = result("Alex", 42);
+  const b = result("Max", 42);
+  const c = result("Cam", 53);
+  const rows = [a, a, b, c, { ...a, id: "bad", published: false, seconds: 10 }];
+  assert.deepEqual(
+    leaderboard(rows, a).leaders.map((r) => r.rank),
+    [1, 1, 3],
+  );
+  const outing = { ...a, id: "run", kind: "endurance", ascent: 0, metres: 4523 };
+  const data = [
+    ...rows,
+    outing,
+    { ...outing, id: "rescue", metres: 9000, assisted: true },
+    { ...outing, id: "other", catalogue: "B", metres: 11000 },
+  ];
+  assert.equal(totals(data, "metres", "A")[0].score, 4523);
+  assert.equal(totals(data, "ascent", "A")[0].score, 0);
+  assert.equal(leaderboard(data, outing).leaders.length, 0);
+  const explorers = [
+    { runner: 1, name: "Alex", catalogue: "A", summit: "peak", count: 2, mine: true },
+    { runner: 2, name: "Max", catalogue: "A", summit: "peak", count: 2 },
+    { runner: 1, name: "Alex", catalogue: "A", summit: "second", count: 1 },
+    { runner: 2, name: "Max", catalogue: "B", summit: "third", count: 1 },
+  ];
+  assert.deepEqual(
+    totals(data, "peaks", "A", null, explorers).map((r) => r.score),
+    [2, 1],
+  );
+  assert.deepEqual(
+    totals(data, "count", "A", "peak", explorers).map((r) => r.rank),
+    [1, 1],
+  );
+  assert.deepEqual(totals(data, "peaks", "A", null, []), []);
+});
+
+test("verified UI stays mounted while revisions change and is disposed when the dialog closes", async (t) => {
+  const { records } = await import("./adventure-records.js");
+  const old = Object.fromEntries(
+    ["document", "location", "setInterval", "clearInterval"].map((k) => [k, globalThis[k]]),
+  );
+  t.after(() => Object.assign(globalThis, old));
+  const root = {
+    isConnected: true,
+    open: true,
+    closest() {
+      return this;
+    },
+    addEventListener(event, cb) {
+      assert.equal(event, "close");
+      this.close = cb;
+    },
+  };
+  const host = {};
+  let timer,
+    installed = 0,
+    disposed = 0,
+    externalRefresh;
+  globalThis.document = { createElement: () => [root, host][installed++] };
+  globalThis.location = { hostname: "example.org", protocol: "https:" };
+  globalThis.setInterval = (fn) => {
+    timer = fn;
+    return fn;
+  };
+  globalThis.clearInterval = () => {
+    timer = null;
+  };
+  const first = result("Lou", 40, { id: "r", mine: true, revision: 1, consent: false, published: false, packG: 2300 });
+  let row = first;
+  const changes = [],
+    notices = [];
+  const rpc = async (uid, body) => {
+    assert.equal(uid, "Lou");
+    if (body.p_action) {
+      changes.push(body);
+      row = { ...row, consent: true, published: true, revision: row.revision + 1 };
+    }
+    return { board: row.published ? [{ ...row, packG: undefined }] : [], mine: [row] };
+  };
+  const loadVerified = async () => ({
+    installVerified: (node, { owner, refresh, visible }) => {
+      assert.equal(owner, "Lou");
+      assert.equal(node, host);
+      assert.ok(visible());
+      externalRefresh = refresh;
+      host.content = "En cours";
+      return () => {
+        disposed++;
+      };
+    },
+  });
+  records(
+    {
+      replaceChildren(...nodes) {
+        assert.deepEqual(nodes, [host, root]);
+      },
+    },
+    { attempts: [], longest: 0, highest: 0 },
+    () => ({ records: {} }),
+    (msg) => notices.push(msg),
+    { owner: "Lou", rpc, loadVerified },
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(root.innerHTML, /Publier le chrono/);
+  const click = (ar, revision) =>
+    root.onclick({ target: { closest: () => ({ dataset: { ar, key: "r", revision } }) } });
+  await click("publish", "1");
+  assert.deepEqual(changes, [{ p_action: "publish", p_id: "r", p_revision: 1 }]);
+  assert.match(root.innerHTML, /Retirer le chrono/);
+  assert.match(root.innerHTML, /Partager le fantôme/);
+  row = { ...first, revision: 3 };
+  await externalRefresh();
+  await click("publish", "1");
+  assert.equal(changes.length, 1);
+  assert.match(notices[0], /changé/);
+  assert.equal(host.content, "En cours");
+  assert.doesNotMatch(root.innerHTML, /Retirer le chrono/);
+  assert.equal(installed, 2);
+  root.open = false;
+  root.close();
+  assert.equal(disposed, 1);
+  assert.equal(timer, null);
 });

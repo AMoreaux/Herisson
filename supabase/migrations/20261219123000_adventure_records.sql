@@ -11,6 +11,8 @@ create table public.adventure_attempts (
   team_id uuid not null references public.adventure_record_teams,
   revision bigint not null default 1,
   label text not null,
+  -- Private aliases in canonical owner order. Never split the display label.
+  aliases text[] not null,
   summary jsonb not null,
   weight_g integer not null check (weight_g >= 0),
   trace jsonb not null,
@@ -123,16 +125,20 @@ begin
   -- Explicit allow-list. A new replay field cannot silently become public.
   record_summary:=jsonb_build_object(
     'kind',r->'kind','from',r->'from','to',r->'to','startName',r->'startName','finishName',r->'finishName',
-    'via',r->'via','route',r->'route','at',r->'at','seconds',elapsed,'metres',r->'metres','ascent',r->'ascent',
+    'via',r->'via','route',r->'route',
+    'at',case when n>1 then to_jsonb((p_proof->>'firstDepartureMs')::bigint/1000) else r->'at' end,
+    'seconds',elapsed,'metres',r->'metres','ascent',r->'ascent',
     'catalogue',p_proof->'catalogue','passportPct',case
-      when (p_proof->>'visited')::integer between 0 and 624 then round((p_proof->>'visited')::integer*100.0/624,1)
+      when n=1 and (p_proof->>'visited')::integer between 0 and 624 then round((p_proof->>'visited')::integer*100.0/624,1)
       end,'conditions',jsonb_build_object(
       'team',n,'weather',conditions->'weather','temperature',conditions->'temperature','wind',conditions->'wind',
       'light',conditions->'light','partial',conditions->'partial','snowM',conditions->'snowM','unknownM',conditions->'unknownM'
     ));
-  insert into public.adventure_attempts(source,team_id,label,summary,weight_g,trace,receipt)
-    values (r->>'id',team,array_to_string(p_names,' · '),record_summary,(r->>'packG')::integer,
-      case when n=1 then positions else '[]'::jsonb end,receipt_id)
+  insert into public.adventure_attempts(source,team_id,label,aliases,summary,weight_g,trace,receipt)
+    values (r->>'id',team,array_to_string(p_names,' · '),
+      array(select z.alias from unnest(p_owners,p_names) z(owner_id,alias) order by z.owner_id),
+      record_summary,(r->>'packG')::integer,
+      case when n=1 and r->>'kind'<>'endurance' then positions else '[]'::jsonb end,receipt_id)
     on conflict (source) do nothing returning id into result_id;
   if result_id is null then
     select id into result_id from public.adventure_attempts
@@ -166,6 +172,7 @@ begin
     select a.* into entry from public.adventure_attempts a
       join public.adventure_record_teams t on t.team_id=a.team_id
       where a.id=p_id and a.revision=p_revision and cardinality(t.owners)=1
+        and a.summary->>'kind'<>'endurance'
         and exists(select from public.adventure_record_votes v where v.attempt=a.id and v.result and v.ghost);
     available:=found;
     if not available or p_action='check' then return jsonb_build_object('available',available); end if;
@@ -178,6 +185,9 @@ begin
     if entry.revision is distinct from p_revision then
       conflict:=true;
     else
+      if p_action='share' and entry.summary->>'kind'='endurance' then
+        raise exception 'private expedition trace' using errcode='22023';
+      end if;
       if p_action in ('share','weight') and
         (entry.summary->'conditions'->>'team'<>'1' or not exists(
            select from public.adventure_record_votes where attempt=p_id and owner_id=uid and result
@@ -193,7 +203,8 @@ begin
     raise exception 'unknown operation' using errcode='22023';
   end if;
   with approved as (
-    select a.id,a.team_id,a.revision,a.label,a.summary,a.weight_g,
+    select a.id,a.team_id,a.revision,a.label,a.aliases,a.summary,a.weight_g,
+      count(*) filter(where v.result) as approval_count,
       count(*)=cardinality(t.owners) and bool_and(v.result) as published,
       bool_and(v.ghost) as shared,bool_and(v.weight) as weighed,bool_or(v.owner_id=uid) as mine,
       bool_or(v.result and v.owner_id=uid) as consent
@@ -204,19 +215,31 @@ begin
     select *,summary||jsonb_build_object('id',id,'revision',revision,'name',label,
       'runner',team_id,'mine',mine,'published',published,'ghost',published and shared) as common
       from approved where published or mine
+  ), ascents as (
+    -- One entry per public summit and participant, including shared climbs.
+    -- Per-response ordinals let clients count distinct summits without IDs.
+    select p.person,p.alias,v.summary->>'catalogue' as catalogue,v.summary->>'to' as summit,
+      (v.summary->>'at')::bigint as departed
+    from views v join public.adventure_record_teams t on t.team_id=v.team_id
+    cross join lateral unnest(t.owners,v.aliases) p(person,alias)
+    where v.published and v.summary->>'kind'='summit'
+  ), explorers as (
+    select dense_rank() over(order by person) as runner,person=uid as mine,
+      (array_agg(alias order by departed desc,alias))[1] as name,catalogue,summit,count(*) as count
+    from ascents group by person,catalogue,summit
   )
   select jsonb_build_object('conflict',conflict,
+    'explorers',coalesce((select jsonb_agg(to_jsonb(e) order by runner,catalogue,summit) from explorers e),'[]'),
     'counts',coalesce((select jsonb_object_agg(summit,people) from (
-      select v.summary->>'to' as summit, count(distinct person) as people
-      from views v join public.adventure_record_teams t on t.team_id=v.team_id
-      cross join lateral unnest(t.owners) person
-      where v.published and v.summary->>'kind'='summit'
-      group by v.summary->>'to'
+      select summit,count(distinct person) as people from ascents group by summit
     ) c),'{}'),
-    'board',coalesce(jsonb_agg(common||case when weighed then jsonb_build_object('packG',weight_g) else '{}'::jsonb end)
+    'board',coalesce(jsonb_agg(common||case when weighed then jsonb_build_object('packG',weight_g) else '{}'::jsonb end
+      order by id)
       filter(where published),'[]'),
     'mine',coalesce(jsonb_agg(common||jsonb_build_object('consent',consent,'traceConsent',shared,
-      'weightConsent',weighed)) filter(where mine),'[]')) into response from views;
+      'weightConsent',weighed,'approvalCount',approval_count) ||
+      case when summary->'conditions'->>'team'='1' then jsonb_build_object('packG',weight_g)
+      else '{}'::jsonb end order by id) filter(where mine),'[]')) into response from views;
   return response;
 end;
 $$;

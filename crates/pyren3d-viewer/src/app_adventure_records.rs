@@ -48,6 +48,23 @@ impl Adventure {
 
     pub(super) fn records_view(&self) -> Value {
         let mut view = self.book.records.view();
+        // A known summit has a guestbook even if nobody has posted a time.
+        // Keep the positions and the names of undiscovered sites private.
+        let mut peaks = Vec::new();
+        let mut visited = 0_usize;
+        for site in &self.atlas.sites {
+            let stamped = self.journey.visited(&site.id);
+            visited += usize::from(stamped);
+            if site.family == "sommet"
+                && (stamped || site.public() || self.book.known.contains(&site.id))
+            {
+                peaks.push(json!({"id":site.id,"name":site.name,"visited":stamped}));
+            }
+        }
+        view["peaks"] = Value::Array(peaks);
+        view["catalogue"] = json!(pyren3d_terrain::catalogue::bundled().revision);
+        view["visited"] = json!(visited);
+        view["total"] = json!(self.atlas.sites.len());
         if view["origin"].is_null() && self.physio.run.rt.session.distance_m == 0. {
             if let Some(start) = self.physio.run.origin {
                 use pyren3d_terrain::aventure_atlas::records::start_line;

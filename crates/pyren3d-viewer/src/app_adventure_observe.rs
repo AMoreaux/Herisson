@@ -73,9 +73,12 @@ impl App {
                 return;
             }
             best = alignment;
-            found = Some(
-                json!({"name":name,"id":id,"access":a.journey.route_info(&a.physio.run,&[xy])}),
-            );
+            let access = if id.starts_with("sommet:") {
+                a.journey.summit_access(&a.physio.run, &id)
+            } else {
+                a.journey.route_info(&a.physio.run, &[xy])
+            };
+            found = Some(json!({"name":name,"id":id,"access":access}));
         };
         for site in &a.atlas.sites {
             test(site.id.clone(), &site.name, site.target([x, y]));

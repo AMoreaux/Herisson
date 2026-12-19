@@ -6,11 +6,12 @@ Le premier choix consiste à doser son effort pour atteindre La Rencluse sans é
 
 1. Choisir **Aventure** sur l’accueil ou **Jouer à Aventure en visiteur** sur la page de connexion. En local, le lien visiteur est `/?visiteur=aventure#aventure`. Le personnage du visiteur reste dans ce navigateur. Son apparence ne change aucune performance.
 2. Choisir **La Rencluse · départ proche** pour commencer sur le sentier. **Parking de La Besurta** conserve l’approche complète. Le raccourci de départ ne crédite aucun mètre ni aucune goutte.
-3. Toucher **La Rencluse** puis **Suivre le GPS**. Régler l’intensité dans le bandeau. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
-4. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Examiner l’objet en 3D, essayer puis confirmer. Le départ guidé suivant reste libre.
-5. Dans **Équipement**, remplir la flasque et attendre la fin du remplissage. Boire retire 150 ml. On peut déposer l’objet en réserve au refuge, le reprendre ou mémoriser une configuration.
-6. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
-7. Une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
+3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
+4. Toucher **La Rencluse** puis **Suivre le GPS**. Régler l’intensité dans le bandeau. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
+5. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Examiner l’objet en 3D, essayer puis confirmer. Le départ guidé suivant reste libre.
+6. Dans **Équipement**, remplir la flasque et attendre la fin du remplissage. Boire retire 150 ml. On peut déposer l’objet en réserve au refuge, le reprendre ou mémoriser une configuration.
+7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
+8. Une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
 Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Un secours ramène au dernier refuge gardé ou au départ de repli. Le jeu annonce son prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
 

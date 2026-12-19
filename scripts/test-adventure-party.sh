@@ -29,6 +29,7 @@ create function realtime.topic() returns text language sql as 'select null::text
 create table realtime.messages(extension text);
 \i supabase/migrations/20261219121000_adventure_presence.sql
 \i supabase/migrations/20261219122000_adventure_party.sql
+\i supabase/migrations/20261219125500_adventure_passages.sql
 
 insert into auth.users select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
    from generate_series(4,5) i;
@@ -244,6 +245,18 @@ declare
     loan uuid;
 begin
     -- Four independent server controls for day, night, winter, no gear.
+    assert (select count(*)=19 from public.adventure_ice);
+    assert (select count(*)=5 from public.adventure_party_peaks where gate>=25);
+    assert not has_table_privilege('authenticated','public.adventure_ice','select');
+    assert not has_function_privilege('authenticated',
+        'public.adventure_gate(point,point,timestamptz,boolean,boolean)','execute');
+    select * into r from public.adventure_gate(point(3664,-3410),point(3665,-3409),
+        '2026-08-10 11:00Z',false,true);
+    assert r.required=2 and r.allowed;
+    -- The endpoints lie outside Corredor Estasen. Check the intermediate steps.
+    select * into r from public.adventure_gate(point(3250,-3214),point(3305,-3214),
+        '2026-01-10 11:00Z',false,true);
+    assert r.required=2 and not r.allowed, row_to_json(r)::text;
     select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
         '2026-01-10 11:00Z',false,true);
     assert r.required=3 and not r.allowed, row_to_json(r)::text;

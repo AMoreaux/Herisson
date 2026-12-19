@@ -129,7 +129,7 @@ export function adventureDesk() {
     at("#av-heading").textContent = names[page] || "Carnet";
     at("[data-av=back]").hidden = page === "book" || page === "incident";
     at("#av-balance").textContent = state.journey.drops;
-    content.innerHTML = renderBook(view, state, filter);
+    content.innerHTML = renderBook(view, state, filter, command);
     if (!dialog.open) dialog.showModal();
     content.focus({ preventScroll: true });
     content.scrollTop = y;

@@ -24,6 +24,7 @@ impl Adventure {
         let times = site.hut.as_ref().map(|h| h.etat(at));
         json!({"id":site.id,"name":site.name,"kind":site.family,"xy":goal,
         "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,"distance":distance(goal,p),"bearing":direction,
+        "access":self.journey.summit_access(&self.physio.run,&site.id),
         "guarded":site.guarded(),"visited":self.journey.visited(&site.id),
         "prize":if self.journey.visited(&site.id){0}else{site.prize()},
         "meal":matches!(times,Some(Etat::Ouvert{..})),
@@ -82,7 +83,11 @@ impl Adventure {
             state["records"] = self.records_view();
         }
         if matches!(view, "board" | "advice" | "passages") {
-            state["passages"] = self.journey.passages(run);
+            let mut passages = self.journey.passages(run);
+            if let Some(routes) = passages.as_array_mut() {
+                routes.retain(|route| route["target"].as_str().is_some_and(|id| self.visible(id)));
+            }
+            state["passages"] = passages;
         }
         if view == "passport" || view == "map" {
             state["places"] = Value::Array(
@@ -93,7 +98,15 @@ impl Adventure {
                         if self.visible(&s.id) {
                             self.site_view(s, p)
                         } else {
-                            json!({"kind":s.family,"prize":s.prize()})
+                            let mut hidden=json!({"kind":s.family,"prize":s.prize()});
+                            if s.family=="sommet" {
+                                let access=self.journey.summit_access(run,&s.id);
+                                // No id, location, named passage or route geometry on a silhouette.
+                                hidden["access"]=json!({"level":access["level"],"minimum":access["minimum"],
+                                    "surface":access["surface"],"closed":access["closed"],
+                                    "light":access["light"],"crampons":access["crampons"],"axe":access["axe"]});
+                            }
+                            hidden
                         }
                     })
                     .collect(),
@@ -119,6 +132,35 @@ impl Adventure {
 }
 
 impl App {
+    fn adventure_departures(&mut self) -> Reply {
+        let Some(hut) = self
+            .refuge_state
+            .refuges
+            .iter()
+            .find(|r| Some(r.id.as_str()) == FIRST_HUT.strip_prefix("refuge:"))
+        else {
+            return Ok(Value::Null);
+        };
+        let (x, y) = self.layout.projection.to_local(hut.lon, hut.lat);
+        let now = js_sys::Date::now() / 1000.;
+        let mut paths = json!({});
+        for (name, near) in [("near", true), ("parking", false)] {
+            let (mut run, runner) = self.adventure_start(now, self.adventure_weather(), near);
+            let start = [runner.x, runner.y];
+            let Some(line) = self.discovery_line(start, [x, y]) else {
+                continue;
+            };
+            let mut j = Journey::default();
+            j.prepare(&mut run, 0, 1);
+            let gate = j.route_info(&run, &line);
+            let outside = distance(start, [x, y]) > Params::v1().refuges.hysteresis_m;
+            paths[name] = json!({"open":outside && gate["firstBlock"].is_null() && gate["reason"].is_null(),
+                "distance":line.windows(2).map(|p|distance(p[0],p[1])).sum::<f64>(),
+                "night":j.ambient()<0.55,"reason":gate["firstBlock"]["reason"],"known":run.wx_now().is_some()});
+        }
+        Ok(paths)
+    }
+
     fn adventure_new_save(&self, avatar: &Value) -> Reply {
         let now = js_sys::Date::now() / 1000.;
         let avatar = Avatar::parse(avatar)?;
@@ -179,6 +221,9 @@ impl App {
     }
 
     pub(in crate::app) fn adventure_command(&mut self, v: &Value) -> Reply {
+        if v["op"] == "departures" {
+            return self.adventure_departures();
+        }
         if v["op"] == "presence" {
             return self.adventure_presence(v);
         }
@@ -198,6 +243,25 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "verification" {
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            let line = pyren3d_terrain::aventure_atlas::records::start_line(p).map(|(id, _)| id);
+            let mut out =
+                json!({"avatar":a.avatar.id,"position":p,"line":line,"active":a.orders.is_some()});
+            if v["avatar"] == a.avatar.id {
+                match v["command"].as_str() {
+                    Some("begin") => a.orders = Some(Vec::new()),
+                    Some("end") => a.orders = None,
+                    Some("pull") => {
+                        if let Some(orders) = a.orders.as_mut() {
+                            out["inputs"] = Value::Array(std::mem::take(orders));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            return Ok(out);
+        }
         let source = self.adventure_water(p);
         let here = a.shelter(p).filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
@@ -261,6 +325,15 @@ impl App {
                     .resolved
                     .map(|r| pyren3d_terrain::weather::ui::source_line(r.source)));
                 info["sun"] = json!(self.gpu.lighting.elevation_deg);
+                if matches!(v["view"].as_str(), Some("advice" | "board")) {
+                    let (sunset, now) = self.sortie_sun();
+                    info["daylightS"] =
+                        json!(sunset.map(|end| if self.gpu.lighting.elevation_deg > 0. {
+                            (end - now).max(0.)
+                        } else {
+                            0.
+                        }));
+                }
                 info["water"] = json!(source);
                 if v["view"] == "map" {
                     info["sources"] = self.adventure_points(a);
@@ -398,6 +471,26 @@ impl App {
         }
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
+            if matches!(
+                op,
+                "decide"
+                    | "pin"
+                    | "sleep"
+                    | "nap"
+                    | "buy"
+                    | "move"
+                    | "save"
+                    | "load"
+                    | "light"
+                    | "battery"
+                    | "eat"
+                    | "drink"
+                    | "fill"
+            ) {
+                if let Some(orders) = a.orders.as_mut() {
+                    orders.push(json!({"action":v}));
+                }
+            }
             if resting {
                 a.paused = false;
             }

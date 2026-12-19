@@ -1,0 +1,217 @@
+//! Cross-check every reference approach, not just the four named routes.
+use super::*;
+use crate::{
+    aventure::{refresh, start},
+    sortie::sim::SimWeather,
+    weather::{series::WeatherSeries, ScenarioId, Source},
+};
+
+const JANUARY: f64 = 1_798_675_200.;
+
+fn setup() -> (Journey, Sortie) {
+    let mut run = start([2964.71, 1871.25, 1900.], JANUARY, SimWeather::None);
+    let mut j = Journey::default();
+    j.prepare(&mut run, 3, 1);
+    (j, run)
+}
+
+#[test]
+fn coverage_includes_all_polygons_and_real_approaches() {
+    let (mut j, run) = setup();
+    let map = reference();
+    assert_eq!(map.peaks.len(), 428);
+    assert_eq!(map.contours.len(), 19);
+    assert_eq!(map.routes.len(), 262);
+    assert_eq!(map.routes.iter().filter(|r| r.steep_m > 0).count(), 96);
+    assert_eq!(map.routes.iter().filter(|r| r.unresolved_m > 0).count(), 7);
+    for glacier in &map.contours {
+        let poly = &glacier.shape;
+        let p = (poly.min[0].ceil() as i32..poly.max[0] as i32)
+            .find_map(|x| {
+                (poly.min[1].ceil() as i32..poly.max[1] as i32).find_map(|y| {
+                    let p = [f64::from(x), f64::from(y)];
+                    poly.contains(p[0], p[1]).then_some(p)
+                })
+            })
+            .expect("interior point");
+        let preview = j.route_info(&run, &[p]);
+        assert!(
+            preview["minimum"].as_u64().unwrap() >= 2,
+            "{}",
+            glacier.name
+        );
+        assert!(j.strict_segment(&run, p, p).is_err());
+    }
+    let ids = map.routes.iter().map(|r| r.summit).collect::<BTreeSet<_>>();
+    assert_eq!(ids.len(), 101);
+    j.environment.month = 8;
+    j.environment.estimated = false;
+    let mut mixed = false;
+    for id in ids {
+        let key = format!("sommet:node/{id}");
+        let mut minima = Vec::new();
+        for r in map
+            .routes
+            .iter()
+            .filter(|r| r.summit == id && r.unresolved_m == 0)
+        {
+            assert!(distance(map.peaks[&id], *r.points.last().unwrap()) <= 25.);
+            minima.push(j.environment.on_route(r).minimum.max(1));
+        }
+        let best = *minima.iter().min().expect("at least one viable approach");
+        assert_eq!(j.summit_access(&run, &key)["minimum"], best, "{id}");
+        assert_eq!(Party::default().required(&key), best > 1, "{id}");
+        mixed |= minima.contains(&1) && minima.iter().any(|&n| n >= 2);
+    }
+    assert!(mixed, "at least one peak has both solo and roped variants");
+}
+
+#[test]
+fn storm_persists_without_weather_until_a_valid_update() {
+    let (mut j, mut run) = setup();
+    let peak = "sommet:node/4252339778";
+    let p = reference().summits[0];
+    let (mut values, _) = SimWeather::Series(std::sync::Arc::new(WeatherSeries::scenario(
+        ScenarioId::PluieRegel,
+        JANUARY as i64,
+    )))
+    .values_at(JANUARY)
+    .unwrap();
+    values.gust_kmh = 99.;
+    values.code = 95;
+    let live = Source::Live {
+        fetched_at_ms: JANUARY * 1000.,
+        age_s: 0.,
+    };
+    refresh(
+        &mut run,
+        JANUARY,
+        SimWeather::Fixed {
+            values,
+            source: live,
+        },
+    );
+    j.prepare(&mut run, 3, 4);
+    let snapshot = j.summit_access(&run, peak);
+    assert_eq!(snapshot["weatherState"], "live");
+    assert_eq!(snapshot["weatherAt"], JANUARY);
+    assert_eq!(snapshot["closed"], true);
+    assert!(j.strict_segment(&run, p, p).is_err());
+    values.gust_kmh = 0.;
+    values.code = 0;
+    for weather in [
+        SimWeather::None,
+        SimWeather::Fixed {
+            values,
+            source: Source::Fallback,
+        },
+        SimWeather::Fixed {
+            values,
+            source: Source::Cached {
+                fetched_at_ms: JANUARY * 1000.,
+                age_s: 4800.,
+                other_cell: true,
+            },
+        },
+    ] {
+        j = serde_json::from_value(json!(j)).unwrap();
+        refresh(&mut run, JANUARY, weather);
+        j.prepare(&mut run, 3, 4);
+        let access = j.summit_access(&run, peak);
+        assert_eq!(access["weatherAt"], JANUARY);
+        assert_eq!(access["estimated"], true);
+        assert_eq!(access["closed"], true);
+    }
+    refresh(
+        &mut run,
+        JANUARY,
+        SimWeather::Fixed {
+            values,
+            source: live,
+        },
+    );
+    j.prepare(&mut run, 3, 4);
+    assert_eq!(j.summit_access(&run, peak)["closed"], false);
+    assert!(j.strict_segment(&run, p, p).is_ok());
+}
+
+#[test]
+fn ranked_replay_rejects_reversing_and_detects_a_thin_intersection() {
+    let (mut j, run) = setup();
+    j.environment.month = 8;
+    let (a, b) = ([3250., -3214.], [3305., -3214.]);
+    assert!(reference().control(a).glacier.is_none() && reference().control(b).glacier.is_none());
+    let gps = j.route_info(&run, &[a, b]);
+    assert!(gps["crossingM"].as_f64().unwrap() > 0.);
+    assert_eq!(gps["firstBlock"]["passage"], "Corredor Estasen");
+    assert!(j.blocked(&run, a, b).is_some());
+    assert!(j.strict_segment(&run, a, b).is_err());
+    assert!(j.strict_segment(&run, [f64::NAN, 0.], b).is_err());
+    let [x, y] = reference().summits[0];
+    let outside = [x - 90., y];
+    let inside = [x - 79., y];
+    j.record_path(outside, &run);
+    j.environment.party = 2;
+    j.record_path(inside, &run);
+    j.environment.party = 1;
+    assert!(j.blocked(&run, inside, outside).is_none());
+    assert!(j.strict_segment(&run, inside, outside).is_err());
+    assert!(j.blocked(&run, inside, [x, y]).is_some());
+}
+
+#[test]
+fn the_only_solo_approach_remains_available_until_closed() {
+    let (j, run) = setup();
+    let env = j.environment;
+    let mut solo = env.traverse(3100., 41., 0., true);
+    let rock = env.rock(0);
+    let ice = env.traverse(3100., 38., 600., true);
+    let select = |s| {
+        env.best_approach([(rock, 0), (ice, 0), (s, 10)], run.equip())
+            .unwrap()
+            .0
+    };
+    let selected = select(solo);
+    assert_eq!(selected.minimum, 1);
+    assert!(selected.crampons && selected.axe);
+    solo.closed = true;
+    assert_eq!(select(solo).minimum, 2);
+}
+
+#[test]
+fn the_actual_first_walk_is_clear_without_a_lamp_on_a_cloudy_january_night() {
+    #[derive(Deserialize)]
+    struct Intro {
+        intro: Vec<XY>,
+    }
+    let Intro { intro } = serde_json::from_str(include_str!("massif.json")).unwrap();
+    let (mut j, mut run) = setup();
+    j.environment.clouds = 1.;
+    j.prepare(&mut run, 0, 1);
+    let access = j.route_info(&run, &intro);
+    assert_eq!(access["light"], 0);
+    assert_eq!(access["reason"], Value::Null);
+    assert!(j.environment.ambient < 0.2);
+    for line in intro.windows(2) {
+        assert!(j.strict_segment(&run, line[0], line[1]).is_ok());
+    }
+    assert!(distance(*intro.last().unwrap(), [2934.96, 1036.66]) < 30.);
+}
+
+#[test]
+fn the_same_slope_can_carry_snow_a_neve_or_bare_rock() {
+    let (j, _) = setup();
+    let mut env = j.environment;
+    let sample = |e: Environment| e.traverse(3100., 41., 0., true);
+    assert_eq!(sample(env).surface, "Neige saisonnière");
+    env.month = 7;
+    assert_eq!(sample(env).surface, "Névé");
+    env.month = 8;
+    assert_eq!(sample(env).surface, "Rocher");
+    assert!(!sample(env).crampons);
+    env.snow_cm = 8.;
+    env.freezing_m = Some(3000.);
+    assert_eq!(sample(env).surface, "Neige fraîche");
+    assert!(sample(env).crampons);
+    assert_eq!(sample(env).minimum, 1);
+}

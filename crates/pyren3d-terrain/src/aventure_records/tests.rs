@@ -151,3 +151,111 @@ fn no_record_after_teleport_and_no_shared_track_in_a_save() {
         serde_json::from_str(&serde_json::to_string(&records).unwrap()).unwrap();
     assert!(restored.reference().is_none());
 }
+
+#[test]
+fn shared_segment_stops_at_arrival_and_gap_interpolates_between_samples() {
+    let mut records = Records::default();
+    let data = json!({"id":"shared","public":{"from":PARKING,"to":"hut",
+        "startName":"La Besurta","finishName":"Refuge","trace":[
+        [24982,22773,0],[25082,22773,20],[25082,22773,40],[25182,22773,50]
+    ]}});
+    records.select(&data).unwrap();
+    assert_eq!(records.view()["reference"]["finishName"], "Refuge");
+    for t in 1..=5 {
+        records.tick(reading(t, f64::from(t)));
+    }
+    assert_eq!(records.gap().as_deref(), Some("5 s d’avance"));
+    for t in 6..=30 {
+        records.tick(reading(t, f64::from(t.min(10))));
+    }
+    assert_eq!(records.gap().as_deref(), Some("À égalité"));
+    assert_eq!(records.ghost().unwrap()[3], 0.);
+    for t in 31..=40 {
+        records.tick(reading(t, f64::from(t - 20)));
+    }
+    assert_eq!(records.gap().as_deref(), Some("10 s d’avance"));
+    records.arrived(&site("hut", "refuge"), 40);
+    assert!(records.ghost().is_none());
+    assert!(records.gap().is_none());
+    let mut summit = data;
+    summit["public"]["kind"] = json!("summit");
+    summit["public"]["to"] = json!("peak");
+    records.select(&summit).unwrap();
+    assert!(records.ghost().is_some());
+    records.arrived(&site("peak", "sommet"), 40);
+    assert!(records.ghost().is_none());
+}
+
+#[test]
+fn endurance_spans_segments_rest_and_save_and_only_drains_once() {
+    let mut r = Records::default();
+    for t in 1..=12 {
+        r.tick(reading(t, f64::from(t.saturating_sub(2))));
+    }
+    r.arrived(&site("hut", "refuge"), 12);
+    let initial = r.take_results();
+    assert_eq!(initial[0]["kind"], "segment");
+    assert_eq!(r.take_results(), json!([]));
+    let mut saved: Records = serde_json::from_value(serde_json::to_value(&r).unwrap()).unwrap();
+    for t in 13..=27 {
+        saved.tick(reading(t, f64::from((t - 7).max(10))));
+    }
+    saved.arrived(&site("peak", "sommet"), 27);
+    let mut assisted = saved.clone();
+    assisted.take_results();
+    assisted.close(true, 20., 2.);
+    assert_eq!(assisted.take_results(), json!([]));
+    let mut loop_back = saved.clone();
+    loop_back.take_results();
+    loop_back.tick(reading(28, 21.));
+    loop_back.arrived(&site(PARKING, "refuge"), 28);
+    loop_back.close(false, 21., 2.1);
+    let closed = loop_back.take_results();
+    assert_eq!(
+        closed.as_array().unwrap().last().unwrap()["to"],
+        "expedition:end"
+    );
+    saved.close(false, 20., 2.);
+    let all = saved.take_results();
+    assert_eq!(all.as_array().unwrap().len(), 3);
+    let e = &all[2];
+    assert_eq!(e["kind"], "endurance");
+    assert_eq!(e["from"], PARKING);
+    assert_eq!(e["to"], "peak");
+    assert_eq!(e["via"], json!(["hut"]));
+    assert_eq!(e["seconds"], 25);
+    assert_eq!(e["metres"], 20.);
+    assert_eq!(e["trace"].as_array().unwrap().last().unwrap()[2], 25);
+    saved.close(false, 20., 2.);
+    assert_eq!(saved.take_results(), json!([]));
+}
+
+#[test]
+fn explicit_nap_is_counted_but_unobserved_movement_cannot_set_a_record() {
+    for confirmed in [false, true] {
+        let mut r = Records::default();
+        for t in 1..=4 {
+            r.tick(reading(t, f64::from(t)));
+        }
+        if confirmed {
+            r.rest(0);
+            r.rest(64);
+            r.rest(33);
+        }
+        r.tick(reading(102, 6.));
+        r.arrived(&site("hut", "refuge"), 102);
+        r.close(false, 6., 0.);
+        let rows = r.take_results();
+        if !confirmed {
+            assert_eq!(rows, json!([]));
+            continue;
+        }
+        for i in 0..=1 {
+            assert_eq!(rows[i]["seconds"], 102);
+            let trace = rows[i]["trace"].as_array().unwrap();
+            assert_eq!(trace[1][2], 4);
+            assert_eq!(trace[2][2], 101);
+            assert_eq!(trace[1][0], trace[2][0]);
+        }
+    }
+}

@@ -1,3 +1,4 @@
+import { adventure } from "./adventure.mjs";
 import { authenticate, LoginRequired } from "./session.mjs";
 import { createHash } from "node:crypto";
 import { BibDenied, InvalidStart, RaceError, RaceGone } from "./races.mjs";
@@ -9,6 +10,7 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
   const canDelete = (uid) =>
     typeof uid === "string" && !!uid && createHash("sha256").update(uid).digest("hex") === deletionDigest;
   return async function handle(req, res) {
+    if (req.headers["x-aventure"] === "1") return adventure(req, res);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     let verified;

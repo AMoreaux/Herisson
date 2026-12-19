@@ -17,7 +17,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory crates/pyren3d-viewer/d
 4. Lancer une sieste. Toucher la carte, recharger après quatre secondes et contrôler la reprise du décompte sans guidage au réveil. Comparer le personnage, le solde et l’eau. Refaire le test en fermant l’onglet pendant un imprévu.
 5. Pour vérifier le repli hors ligne, laisser le jeu enregistrer son cache, puis couper le réseau. Depuis le catalogue local, choisir **Reprendre Aventure sur le terrain de base**. Faire un achat au refuge, fermer et reprendre. Dans un profil de test distinct, retirer une tuile essentielle du cache. La reprise doit disparaître et la partie locale rester intacte.
 
-La référence utilise le moteur de `main` à la révision [c58bd09](https://github.com/AMoreaux/pyrenees-3d/commit/c58bd09e46874feac821250b14454acca0f61f7c), les règles Aventure 1, le catalogue du 17 décembre 2026 et le terrain Maladeta GLO-30 niveau 4 pour les contrôles de visite. L’activation des détails fins dépend du navigateur. Les deux témoins Chromium utilisent un écran de 1 240 × 780 et une émulation tactile de 390 × 844. Les graines d’imprévu sont respectivement `2412183166` et `1608172851`. Les marches utilisent le scénario de repli Beau froid. La date civile du second témoin est fixée au 14 juillet à 9 h UTC. Un téléphone physique reste à tester.
+La référence utilise le moteur de `main` à la révision [c58bd09](https://github.com/AMoreaux/pyrenees-3d/commit/c58bd09e46874feac821250b14454acca0f61f7c), les règles Aventure 1, le catalogue du 17 décembre 2026 et le terrain Maladeta GLO-30 niveau 4 pour les contrôles de visite. L’activation des détails fins dépend du navigateur. Les deux témoins Chromium utilisent un écran de 1 240 × 780 et une émulation tactile de 390 × 844. Les graines d’imprévu sont respectivement `2412183166` et `1608172851`. Les marches utilisent le scénario de repli Beau froid. La date civile du second témoin est fixée au 14 juillet à 9 h UTC. Un contrôle complémentaire avec Safari 17.0 sur iPhone 15 simulé couvre la création de l’avatar, le départ GPS et l’ouverture des records et des voies. Un téléphone physique reste à tester.
 
 | Témoin après mise à jour du modèle thermique | Distance relevée à l’entrée | D+ | Solde avant et après achat | Temps réel jusqu’à l’achat |
 | --- | ---: | ---: | --- | ---: |
@@ -25,6 +25,8 @@ La référence utilise le moteur de `main` à la révision [c58bd09](https://git
 | Chromium avec écran tactile émulé | 1 550 m | 238 m | 131 puis 81 gouttes | 9 min 20 s |
 
 Ces temps incluent les décisions de froid simulé et la confirmation de la commande. Le test relève la position toutes les six secondes environ. Le GPS s’arrête dans la zone du refuge. Sur les deux formats, le test hors ligne séparé a aussi retrouvé la flasque avec 350 ml après réouverture. Si le catalogue s’ouvre pendant l’écriture du cache, il vérifie à nouveau la disponibilité une fois l’écriture terminée. Une ressource manquante empêche la reprise sans toucher à la sauvegarde.
+
+Un autre essai avec l’écran tactile émulé et le suivi des commandes a pris 9 min 39 s jusqu’à l’achat. Le personnage a atteint le refuge après 1 550 m et 238 m de montée. Le solde personnel est passé de 131 à 81. Le moteur de vérification a pu rejouer les commandes enregistrées, valider le même refuge et débiter la flasque une fois. Sa trajectoire et ses conditions propres donnent 1 454 m à la validation, puis un solde de 118 après l’achat. Le classement retient les valeurs du moteur de vérification. Cette mesure distingue le rejeu hors réseau du test HTTP avec compte.
 
 Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps de marche du personnage neuf avec le scénario Chaud. Depuis le parking, le trajet simulé prend 11 min 30 s à 65 %, contre 8 min 05 s depuis le sentier. Les deux départs restent distincts dans les records. L’avance au départ ne vaut ni entraînement, ni tampon, ni gain de monnaie.
 
@@ -37,6 +39,8 @@ cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
 cargo test --workspace
 cargo test -p pyren3d-terrain reference_passport -- --ignored --nocapture
 node --test crates/pyren3d-viewer/*.test.mjs
+cargo build --release --bin adventure
+node --test server/adventure.test.mjs
 npm run catalogue:verifier
 python3 -B scripts/validation/test_score.py
 python3 -B scripts/validation/score.py
@@ -61,6 +65,7 @@ Les scripts PostgreSQL demandent un utilisateur local non privilégié et les ex
 bash scripts/test-adventure-sync.sh
 bash scripts/test-adventure-party.sh
 bash scripts/test-adventure-records.sh
+bash scripts/test-adventure-verified.sh
 python3 -B scripts/bench-adventure-party.py
 node scripts/bench-adventure-presence.mjs 72
 ```
@@ -70,8 +75,10 @@ node scripts/bench-adventure-presence.mjs 72
 | [Présence](supabase-auth.md#9-rencontres-dans-aventure) | 350 positions, 3 141 livraisons publiques, 1 378 livraisons privées et 7 invitations en 72 s. Chaque client retrouve neuf partenaires. | Dix connexions TCP sur une machine. La distribution privée est simulée. Le 95e percentile vaut 416 ms entre positions privées et 0,55 ms pour le transit. |
 | [Cordées](aventure-conditions.md#mesurer-dix-sessions-sql) | 1 500 positions en 60 s puis coupure et reprise, soit 1 785 appels. Pendant la minute stable, le 95e percentile vaut 3,11 ms et le maximum 7,93 ms. | Dix sessions PostgreSQL distinctes en groupes de 4, 4 et 2. La onzième place et 70 requêtes hors périmètre sont refusées. La coupure de 6 s conserve la place et la validation collective reprend. |
 
+Le [banc réseau](aventure-reseau.md) complète ces mesures avec les services locaux d’authentification, de base de données et de diffusion. Pour vérifier le chemin complet d’une commande, compiler le moteur avec `cargo build --release --bin adventure` puis lancer `node scripts/test-adventure-online.mjs` avec Docker et Node 24. Le test utilise les six migrations, vérifie le jeton et le personnage, refuse un client sans autorisation et rejoue une commande en double sans avancer une deuxième fois.
+
 ## Avant ouverture
 
 - Rejouer le [test de charge](https://github.com/AMoreaux/pyrenees-3d/blob/codex/spec-aventure-v1/docs/aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
-- Examiner les [quatre approches modélisées](aventure-conditions.md) et les zones à contourner manuellement. Les contours des glaciers sont archivés. Le jeu ne connaît pas leur évolution réelle en direct.
-- Vérifier les quatre migrations sur l’instance de test avant d’y activer les fonctions de compte. Les essais locaux ne modifient aucun service distant. Les chronos ordinaires et les cordées nécessitent encore un service de validation des parcours et des identités pour une admission automatique aux classements publics.
+- Examiner les [262 approches de 101 sommets](aventure-conditions.md), notamment les sept variantes dont la pente demande une vérification manuelle. Pour les 327 autres sommets, le contrôle d’arrivée est local. Il ne garantit pas de liaison depuis le départ. Les contrôles utilisent 19 contours de glaciers archivés et cinq zones finales réservées aux cordées.
+- Appliquer les [six migrations et la configuration du suivi](supabase-auth.md#10-suivi-vérifié-daventure) sur l’instance de test. Vérifier la reprise et le retrait des consentements entre deux appareils. Les essais locaux laissent toutes les instances distantes intactes.

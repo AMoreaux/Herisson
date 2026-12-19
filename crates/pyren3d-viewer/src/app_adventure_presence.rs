@@ -5,6 +5,22 @@ use crate::{outfit::Outfit, project::project_css};
 use glam::{Mat4, Vec3};
 use std::fmt::Write;
 
+/// Freeze movement before restoring a GPS route. The JS party module takes
+/// over the countdown and queries the server once the seat is available.
+/// The marker is local to this owner and avatar and grants no group rights.
+pub(super) fn restore_party(avatar: &str) -> aventure::Party {
+    let owner = crate::store::account_key("pyren3d.aventure.party");
+    let until = storage()
+        .ok()
+        .and_then(|store| store.get_item(&format!("{owner}.{avatar}")).ok().flatten())
+        .and_then(|value| value.parse::<f64>().ok());
+    let mut party = aventure::Party::default();
+    if until.is_some_and(|end| end.is_finite() && end > js_sys::Date::now()) {
+        party.update(&json!({"paused": true}));
+    }
+    party
+}
+
 #[derive(Default)]
 pub(in crate::app) struct People {
     peers: Vec<Peer>,

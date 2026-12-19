@@ -298,3 +298,39 @@ simule la diffusion privée de trois cordées de quatre, quatre et deux joueurs.
 Il vérifie le nombre de contacts et la réception des invitations. Les mesures
 de délai utilisent l’horloge d’un seul processus. Cet essai ne valide ni le
 réseau entre appareils, ni les coûts du fournisseur, ni le serveur de cordées.
+
+## 10. Suivi vérifié d’Aventure
+
+Le suivi est facultatif. Pour un essai isolé, le [test HTTP](../scripts/test-adventure-online.mjs) crée ses propres services sur la boucle locale. Il demande Docker, Node 24, le terrain Maladeta et le binaire `cargo build --release --bin adventure`. Le [banc réseau](aventure-reseau.md) vérifie séparément les rencontres et les cordées.
+
+### Préparer une instance de test
+
+Utiliser le même projet de test pour [la configuration publique](../crates/pyren3d-viewer/project.js), Auth, PostgREST et Realtime. Après les prérequis d’authentification ci-dessus, appliquer dans cet ordre les migrations du dossier [supabase/migrations](../supabase/migrations).
+
+1. [Sauvegardes](../supabase/migrations/20261219120000_adventure_saves.sql)
+2. [Présence](../supabase/migrations/20261219121000_adventure_presence.sql)
+3. [Cordées](../supabase/migrations/20261219122000_adventure_party.sql)
+4. [Records et consentements](../supabase/migrations/20261219123000_adventure_records.sql)
+5. [Passages](../supabase/migrations/20261219125500_adventure_passages.sql)
+6. [Journal vérifié](../supabase/migrations/20261219130000_adventure_verified.sql)
+
+Générer 32 octets aléatoires propres à cette installation et conserver leur représentation hexadécimale minuscule dans le gestionnaire de secrets du serveur, sous le nom `AVENTURE_SECRET`. Ne jamais l’inclure dans le site, le dépôt ou les journaux. Calculer localement l’empreinte des 64 caractères sans saut de ligne.
+
+```sh
+printf '%s' "$AVENTURE_SECRET" | openssl dgst -sha256 -r | cut -d' ' -f1
+```
+
+Dans une session `psql` administrateur de test, affecter à la variable `digest` cette seule empreinte. La table privée contient une ligne. Pour faire tourner la clé, remplacer l’empreinte et la valeur serveur ensemble.
+
+```sql
+insert into adventure_private.config(digest) values (:'digest')
+on conflict (singleton) do update set digest = excluded.digest;
+```
+
+### Relier le moteur
+
+Le serveur de test local utilise `npm run aneto` après compilation du moteur Aventure et du [site](aventure-recette.md#reproduire-la-première-montée). Le paquet Linux ARM construit avec `ANETO_CLOUD=1` ajoute le binaire et les tuiles d’altitude de niveaux 0 à 4 à la fonction existante. Il conserve la configuration `ANETO_CONFIG` du [serveur de compétition](competition-aneto.md). `AVENTURE_SECRET` est une variable distincte.
+
+Le [service Aventure](../server/adventure.mjs) reçoit `POST /api/aneto` avec `x-aventure: 1` et le jeton du joueur. Lui seul ajoute `x-adventure-secret` lors de l’appel à PostgREST. Vérifier la transmission de cet en-tête sans en enregistrer la valeur. Le serveur vérifie l’identité sportive et la base contrôle le propriétaire et l’avatar de la dernière sauvegarde. L’identifiant de la partie peut différer de celui du personnage. Un échec laisse la progression personnelle disponible.
+
+Avec un compte de test connecté, synchroniser le personnage puis ouvrir **Carnet > Records et fantômes > Vérifier cette expédition** au départ. Vérifier la marche, l’arrêt, la reprise et la confidentialité par défaut des [résultats](aventure-records.md). En cordée, retirer l’accord d’un seul membre doit masquer le résultat pour tous les lecteurs.
