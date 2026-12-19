@@ -1,3 +1,4 @@
+import { diagnostics } from "./diagnostics.mjs";
 import { createServer } from "node:http";
 import { createReadStream, readFileSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { resolve, extname, sep } from "node:path";
@@ -59,5 +60,6 @@ server.on("close", () => {
   clearInterval(simulation);
   push.close();
   store.close();
+  diagnostics?.flush();
 });
 server.listen(port, host, () => console.log("Aneto http://" + host + ":" + port + "/#competition"));

@@ -26,6 +26,8 @@ Le client [competition.js](crates/pyren3d-viewer/competition.js) présente les c
 
 Le [cache des profils](crates/pyren3d-terrain/src/bin/aneto/profiles.rs) évite de transférer le même relief à chaque changement de parcours. Le [journal de course](server/commentary.mjs) reprend le classement au dernier échantillon vérifié. À ×60, les [lectures rapprochées](server/live-reads.mjs) peuvent partager un calcul après vérification des droits et de la révision. Ces optimisations restent locales. Voir [les limites et les mesures](docs/competition-aneto.md#mesurer-les-calculs-répétés).
 
+Les [diagnostics du direct](docs/competition-aneto.md#diagnostiquer-les-performances-du-direct) séparent l’attente par course, la file du moteur, les calculs Rust, le journal et la publication. Ils sont activables par processus avec `ANETO_DIAGNOSTICS=1`.
+
 Le serveur convertit le temps écoulé selon la vitesse commune de la compétition. Si deux appareils divergent, comparer la session, l’identité du coureur et le temps de course avant de modifier le moteur. Voir [le protocole de jeu et la configuration locale](docs/competition-aneto.md).
 
 ## Comptes et données

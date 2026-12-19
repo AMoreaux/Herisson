@@ -361,6 +361,8 @@ struct Request {
     forecast: bool,
     #[serde(default, rename = "saveCheckpoint")]
     save_checkpoint: bool,
+    #[serde(default, rename = "reportWork")]
+    report_work: bool,
     #[serde(default, rename = "checkpointAt")]
     checkpoint_at: u32,
     checkpoint: Option<Value>,
@@ -1334,6 +1336,7 @@ impl<const CAPACITY: usize> Cache<CAPACITY> {
         {
             return json!({"needsCheckpoint": true});
         }
+        let warm = cached.is_some();
         let mut resumed_at = None;
         let mut runner = cached
             .map(|mut runner| {
@@ -1348,7 +1351,24 @@ impl<const CAPACITY: usize> Cache<CAPACITY> {
             .unwrap_or_else(|| Runner::new(route, req.entry.clone()));
         let save = req.save_checkpoint || (req.checkpoint.is_some() && resumed_at.is_none());
         let profile_key = req.profile_key.take();
+        // This optional response metadata never enters the runner or checkpoint.
+        let work = req.report_work.then(|| {
+            let source = if warm {
+                "memory"
+            } else if resumed_at.is_some() {
+                "checkpoint"
+            } else if req.checkpoint.is_some() {
+                "fallback"
+            } else {
+                "start"
+            };
+            (source, runner.run.clock_s)
+        });
         let mut result = runner.query(req);
+        if let Some((source, from)) = work {
+            result["workerStats"] =
+                json!({"source":source, "steps":runner.run.clock_s.saturating_sub(from)});
+        }
         if let Some(at) = resumed_at {
             result["resumedAt"] = json!(at);
         }
@@ -1367,6 +1387,9 @@ impl<const CAPACITY: usize> Cache<CAPACITY> {
             let slot = self.eviction.hash_one(&runner.entry.id) as usize % CAPACITY;
             let victim = self.runners.keys().nth(slot).unwrap().clone();
             self.runners.remove(&victim);
+            if work.is_some() {
+                result["workerStats"]["evicted"] = json!(true);
+            }
         }
         // The profile LRU must be able to free its last Arc even while
         // hundreds of runners remain warm.
@@ -1607,4 +1630,51 @@ fn cold_worker_requests_the_saved_point_before_advancing() {
         .commands
         .push(serde_json::from_value(json!({"at":42,"action":"pace","value":70})).unwrap());
     assert!(Runner::restore(&route, &earlier).is_none());
+}
+
+#[test]
+fn work_report_only_counts_actual_steps_and_does_not_change_results() {
+    let route = test_route();
+    let mut cache = Cache::<1>::default();
+    let plain = Cache::<1>::default().answer(&route, test_request("a", 30));
+    assert!(plain.get("workerStats").is_none());
+    let mut request = test_request("a", 30);
+    request.report_work = true;
+    request.save_checkpoint = true;
+    let mut first = cache.answer(&route, request);
+    let point = first.as_object_mut().unwrap().remove("checkpoint").unwrap();
+    let stats = first
+        .as_object_mut()
+        .unwrap()
+        .remove("workerStats")
+        .unwrap();
+    assert_eq!(stats, json!({"source":"start", "steps":30}));
+    assert_eq!(first, plain);
+    let mut next = test_request("a", 40);
+    next.report_work = true;
+    assert_eq!(
+        cache.answer(&route, next)["workerStats"],
+        json!({"source":"memory","steps":10})
+    );
+    let mut other = test_request("b", 20);
+    other.report_work = true;
+    assert_eq!(cache.answer(&route, other)["workerStats"]["evicted"], true);
+    for (saved, source, steps) in [(point, "checkpoint", 15), (json!({}), "fallback", 45)] {
+        let mut req = test_request("a", 45);
+        req.report_work = true;
+        req.checkpoint = Some(saved);
+        let mut result = Cache::<1>::default().answer(&route, req);
+        let stat = result
+            .as_object_mut()
+            .unwrap()
+            .remove("workerStats")
+            .unwrap();
+        assert_eq!(stat, json!({"source":source,"steps":steps}));
+        result.as_object_mut().unwrap().remove("resumedAt");
+        result.as_object_mut().unwrap().remove("checkpoint");
+        assert_eq!(
+            result,
+            Cache::<1>::default().answer(&route, test_request("a", 45))
+        );
+    }
 }

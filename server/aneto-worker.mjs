@@ -1,3 +1,4 @@
+import { diagnostics } from "./diagnostics.mjs";
 import { spawn as spawnProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,7 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
   function stop(proc, error = new SimulationUnavailable()) {
     // Late stdout, exit and pipe errors all belong to the old process.
     if (proc !== child) return;
+    if (!closed) diagnostics?.count("worker.lost");
     child = undefined;
     loadedRoute = undefined;
     retained.clear();
@@ -32,6 +34,7 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
   function start() {
     const proc = spawn(path, [], { stdio: ["pipe", "pipe", "ignore"] });
     child = proc;
+    diagnostics?.count("worker.spawn");
     const failure = () => stop(proc);
     proc.on("error", failure).on("exit", failure);
     proc.stdin.on("error", failure);
@@ -43,10 +46,20 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
         const result = JSON.parse(line);
         if (result?.workerVersion !== engine) return failure();
         delete result.workerVersion;
+        diagnostics?.count("worker.outBytes", Buffer.byteLength(line) + 1);
+        const stats = result.workerStats;
+        delete result.workerStats;
+        if (diagnostics && ["start", "memory", "checkpoint", "fallback"].includes(stats?.source)) {
+          diagnostics.count("work." + stats.source);
+          diagnostics.sample("work.steps", stats.steps);
+          if (stats.evicted) diagnostics.count("work.evicted");
+        }
         if (result.retainedProfiles !== undefined) {
           if (!Array.isArray(result.retainedProfiles) || result.retainedProfiles.some(k => typeof k !== "string"))
             return failure();
-          retained = new Set(result.retainedProfiles);
+          const next = new Set(result.retainedProfiles);
+          if (diagnostics) for (const key of retained) if (!next.has(key)) diagnostics.count("profile.evicted");
+          retained = next;
           delete result.retainedProfiles;
         }
         clearTimeout(pending.timer);
@@ -79,7 +92,11 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
         const profile = hit ? undefined : rows;
         loadedRoute = key ? undefined : route;
         if (!key) retained.clear();
-        proc.stdin.write(JSON.stringify({ ...request, profile }) + "\n");
+        const reportWork = diagnostics && engine === 180 && !request.forecast && !request.briefing;
+        const line = JSON.stringify({ ...request, profile, reportWork: reportWork || undefined }) + "\n";
+        diagnostics?.count("worker.inBytes", Buffer.byteLength(line));
+        diagnostics?.count(hit ? "profile.hit" : "profile.sent");
+        proc.stdin.write(line);
       } catch {
         stop(proc);
       }

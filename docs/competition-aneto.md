@@ -210,6 +210,45 @@ sans réseau. Le canal Node
 le type de calcul, son issue et les durées d’attente et d’exécution en
 millisecondes. Il ne contient ni identifiant de course ni donnée de coureur.
 
+## Diagnostiquer les performances du direct
+
+Les [diagnostics](../server/diagnostics.mjs) sont désactivés par défaut.
+Pour une session de test locale, lancer `ANETO_DIAGNOSTICS=1 npm run aneto`.
+La même variable est lue au démarrage du serveur cloud. Pour revenir au
+fonctionnement habituel, la retirer puis redémarrer le processus.
+Aucun écran, canal Realtime ou endpoint HTTP ne donne accès à ces mesures.
+
+Une ligne JSON `aneto.performance` regroupe le travail d’un processus Node
+sur une fenêtre de 60 secondes au maximum en activité normale. Elle est
+également émise après la première requête, en cas de réponse 503, à la
+fermeture du service cloud ou dès 4 096 mesures. Une instance suspendue peut
+retarder la sortie et un arrêt brutal perdre la dernière fenêtre. Les
+champs `at` et `windowMs` indiquent la fin (époque Unix en ms) et la durée.
+Les compteurs `counts` repartent de zéro à chaque fenêtre.
+
+Chaque série de `samples` indique l’effectif `n`, les p50, p95 et p99 par
+rang supérieur et le maximum. Les durées sont en millisecondes. Sous 20
+mesures, le p95 correspond au maximum. Ne pas moyenner les percentiles de
+plusieurs fenêtres ou instances. Une fenêtre peut couper un calcul en cours.
+
+| Symptôme | Mesures à examiner |
+| --- | --- |
+| Réponse lente à une consigne | `http.act.ms` couvre le traitement HTTP réussi jusqu’à la remise de la réponse à Node. `http.act.slow` compte les réponses à partir de 500 ms. Les requêtes refusées et en erreur ont leurs propres séries `rejectedMs` et `failedMs`. |
+| Commandes bloquées | Comparer `room.waitMs` (file de la course), `live.180.waitMs` (file du moteur) et `live.180.runMs` (exécution avec les échanges Rust). Les autres tâches sont `draft`, `forecast` et `briefing`. Les compteurs `full`, `expired`, `timeout` et `failed` distinguent saturation, attente expirée, processus hors délai et autre erreur. |
+| Lot lent ou incomplet | `batch.ms` couvre la réservation, le calcul et la publication, hors lots vides. `batch.slow` compte les durées à partir de 3 s. Comparer `rpc.live_claim.ms`, `batch.computeMs` et `rpc.live_publish.ms`. La phase de calcul comprend aussi les sauvegardes conditionnelles. `tick.ms` inclut les notifications éventuelles, détaillées dans `push.ms`. |
+| Erreur 503 | `batch.claim` signale un échec de réservation, `batch.partial` au moins une course en échec et `batch.publish` une publication en erreur. Vérifier `batch.failedRooms`, `rpc.live_save.failed`, `simulation.resolveFailed`, `replay.rejected` et `worker.lost`. Une course en échec laisse les autres publier leurs résultats. |
+| État ancien | `publish.ageMs` mesure l’âge de l’état au retour de l’écriture ou de la publication. `read.ageMs` mesure l’âge des états réutilisés. Les compteurs `read.local`, `read.published` et `read.miss` expliquent les lectures. Pour connaître l’âge réel à réception WebSocket, utiliser le banc multi-instance. |
+| Recalculs fréquents | Le moteur 180 distingue `work.memory`, `work.checkpoint`, `work.start` et `work.fallback` (point transmis mais inutilisable). `work.steps` compte les secondes effectivement simulées par calcul. Un point écarté par Node avant transmission n’apparaît pas dans `fallback`. Vérifier aussi `worker.spawn`, `work.evicted`, `profile.evicted`, `journal.conflict` et `journal.ms`. |
+| Mémoire ou trafic en hausse | `memory` indique les octets RSS, le tas utilisé et la mémoire externe de Node en fin de fenêtre, hors processus Rust. `http.outBytes`, `rpc.outBytes`, `rpc.inBytes`, `worker.inBytes` (vers Rust) et `worker.outBytes` (depuis Rust) comptent les corps applicatifs, hors en-têtes et diffusion Realtime. |
+
+Les tâches sont réparties par version de moteur. Les versions historiques
+gardent leur protocole. Les lignes ne contiennent ni course, dossard,
+identifiant de compte, plan, jeton, texte d’erreur ni état individuel.
+Pour reproduire sur une base PostgreSQL isolée avec l’image indiquée dans
+ce guide, lancer `ANETO_DIAGNOSTICS=1 node scripts/test-aneto-postgres.mjs`.
+Les tests de `server/diagnostics.test.mjs` couvrent aussi les échecs de
+réservation, de traitement et de publication.
+
 ## Mesurer les calculs répétés
 
 Après compilation du moteur, lancer `node scripts/bench-aneto-reuse.mjs`.
@@ -391,7 +430,7 @@ Le serveur enregistre `room.simulation` dans le journal privé SQLite ou Postgre
 
 Pour une course active sans version, le [sélecteur](../server/simulation.mjs) compare les prévisions enregistrées à celles du moteur 171 avec les règles de marche d’origine. Il peut aussi essayer le moteur 140 si la course est antérieure aux champs de vitesse et de durée limite. Tous les dossards disposant d’une référence reproductible doivent concorder. Sans référence, il suppose 171 avec les règles indiquées par la présence ou l’absence de `activeWalking`. Ces hypothèses ne garantissent pas la reproduction de toutes les anciennes versions intermédiaires. Le serveur fixe le choix à la première sauvegarde réussie, avec contrôle de la révision. Une prévisualisation seule ne modifie rien.
 
-Si aucune version ne convient, si les empreintes divergent ou si une décision enregistrée devient impossible à rejouer, le serveur interrompt la reconstruction et renvoie une erreur technique (HTTP 503). Il préserve le journal et le dernier état validé. Pour un échec de rejeu, la trace serveur donne la course, le moteur, le dossard et l’index de la première décision refusée, à partir de zéro. Une nouvelle décision invalide reste une erreur de jeu et ne déclenche aucun changement de moteur. Les résultats déjà clôturés restent consultables sans moteur.
+Si aucune version ne convient, si les empreintes divergent ou si une décision enregistrée devient impossible à rejouer, le serveur interrompt la reconstruction et renvoie une erreur technique (HTTP 503). Il préserve le journal et le dernier état validé. Pour un échec de rejeu, la trace serveur donne uniquement la version du moteur et l’index de la première décision refusée, à partir de zéro. Une nouvelle décision invalide reste une erreur de jeu et ne déclenche aucun changement de moteur. Les résultats déjà clôturés restent consultables sans moteur.
 
 La CI contrôle aussi les données compilées dans le moteur Rust, dont `server/race-ground.bin`, le modèle physiologique, la météo et le catalogue. Si ce contrôle échoue, vérifier les conséquences sur le rejeu avant d’actualiser l’empreinte de référence. Avant tout changement incompatible, attribuer un nouvel identifiant au moteur ou aux règles concernés. Conserver les exécutables, règles et données nécessaires aux courses encore actives ou tester leur migration avant de retirer une version. Vérifier la reprise après redémarrage avec `node --test server/simulation.test.mjs` après compilation des trois moteurs.
 
