@@ -48,7 +48,7 @@ Le banc exécute 90 simulations, avec trois VO₂max (48, 55 et 65), une consign
 | Western States 2023 | −703 | −1 328 | +806 | −826 |
 | Western States 2024 | −714 | −1 383 | +757 | −855 |
 
-Les [parcours et conditions horaires](validation-intensite.md) restent communs à chaque paire. Pour ces essais sur les distances courtes, les profils publiés sont interpolés tous les 25 m au plus afin de calculer la pente centrée sur 50 m sans étendre une crête à un tronçon entier. Cette opération ne recrée pas les détails absents du tracé. Les contrôles historiques restent séparés et gardent leurs seuils.
+Les [parcours et conditions horaires](validation-intensite.md) restent communs à chaque paire. Tous les [rejeux de Pikes Peak et d’Afton](validation-intensite.md#profils-des-courses-courtes) utilisent les mêmes profils interpolés tous les 25 m au plus. La pente centrée sur 50 m ne s’étend ainsi plus d’une crête à un tronçon entier. Cette opération ne recrée pas les détails absents du tracé.
 
 ## Confrontation aux données publiques
 

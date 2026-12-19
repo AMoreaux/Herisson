@@ -45,7 +45,7 @@ Le déficit tient compte de l’eau restant dans l’estomac. Les biais d’apti
 
 ## Comparaisons sur six courses
 
-Les 54 simulations croisent trois profils de VO₂max 48, 55 et 65, six courses et trois consignes. Départ à 48, 75 ou 95 % jusqu’au premier poste, puis 48 % pour tous. Les ajustements d’allure du moteur restent actifs. Les apports programmés sont de 60 g/h avec 2 L au départ. Le premier poste se trouve vers 4,0 km à Afton, 6,9 km à Pikes Peak et 17,4 km à la Western States. Les expositions n’ont donc pas la même durée. Le [protocole des parcours et de la météo](validation-intensite.md) détaille les approximations.
+Les 54 simulations croisent trois profils de VO₂max 48, 55 et 65, six courses et trois consignes. Départ à 48, 75 ou 95 % jusqu’au premier poste, puis 48 % pour tous. Les ajustements d’allure du moteur restent actifs. Les apports programmés sont de 60 g/h avec 2 L au départ. Le premier poste se trouve vers 4,0 km à Afton, 6,9 km à Pikes Peak et 17,4 km à la Western States. Les expositions n’ont donc pas la même durée. Les tableaux décrivent la version `681c7c0`. Le banc actuel et sa référence `8eb1a34` partagent les [profils corrigés de Pikes Peak et d’Afton](validation-intensite.md#profils-des-courses-courtes).
 
 Chaque chiffre temporel est la médiane des écarts entre profils identiques. Une valeur négative indique un gain de temps. La dernière colonne donne le frein G pour le départ à 95 %, au premier poste puis 30 minutes simulées plus tard.
 

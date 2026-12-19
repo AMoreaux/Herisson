@@ -5,6 +5,10 @@ sur six courses et contrôle cinq tronçons chronométrés.
 
 Le [banc de 21 à 161 km](validation-intensite.md) compare les consignes
 de 90 et 100 %, les temps de passage et la prévision des abandons par course.
+À Pikes Peak et Afton, tous les scénarios de rejeu utilisent les mêmes
+[profils interpolés](validation-intensite.md#profils-des-courses-courtes)
+à pas de 25 m au plus. Le contrôle distinct du ratio descente/montée
+de Pikes Peak conserve son profil simplifié.
 
 Le [contrôle des abandons](abandon-ultra.md) compare les derniers pointages
 de six éditions de la Western States et les scénarios à intensité maximale.

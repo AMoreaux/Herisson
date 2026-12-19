@@ -1,14 +1,15 @@
 """First checkpoint experiments with identical post-checkpoint pacing."""
 from statistics import median
 from replays import require
+import short_trail
 import withdrawals
 
-KEYS = ("pa", "pm", "a2", "a5", "ws24", "ws23")
+KEYS = short_trail.RACES + ("ws24", "ws23")
 LEVELS = (48, 75, 95)
 
 
-def add(request):
-    for key in KEYS:
+def add(request, keys=KEYS):
+    for key in keys:
         source = withdrawals.tag(key, (48, 60, 1.))
         for level in LEVELS:
             tag = f"{key}/start/{level}"
