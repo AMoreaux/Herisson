@@ -115,3 +115,93 @@ fn heat_cold_rapid_ascent_and_gut_distress_are_observed() {
     state.observe(&run, env, 0., 0., 0., 1800., 1.);
     assert_eq!(state.pending.unwrap().kind, Incident::Gut);
 }
+
+#[test]
+fn verified_question_survives_clock_skew_and_reconnect_without_recharging() {
+    let mut server = runner();
+    server.clock_s = 600;
+    let mut local = start(
+        [0., 0., 3100.],
+        server.setup.start_unix_s + 0.240,
+        SimWeather::None,
+    );
+    local.clock_s = 608;
+    let mut host = Journey::default();
+    host.events.seed = Some(123456);
+    host.events.open(Incident::Cold, 600);
+    let mut mirror = Journey::default();
+    let mut pack = Pack::default();
+    host.bind_incident("trip-a", &pack);
+    let incident = host.incident();
+    assert!(!incident.to_string().contains("123456"));
+    assert_eq!(incident["choices"].as_array().unwrap().len(), 2);
+    assert_eq!(mirror.follow_incident(&local, &incident).unwrap(), None);
+    assert_eq!(mirror.incident(), incident);
+    let answer = incident["choices"][1]["id"].as_str().unwrap();
+    assert!(mirror.decide(&mut local, &mut pack, "other").is_err());
+    mirror.decide(&mut local, &mut pack, answer).unwrap();
+    let mut resumed: Journey =
+        serde_json::from_value(serde_json::to_value(&mirror).unwrap()).unwrap();
+    assert_eq!(
+        resumed
+            .follow_incident(&local, &incident)
+            .unwrap()
+            .as_deref(),
+        Some(answer)
+    );
+    assert!(!resumed.waiting());
+    assert_eq!(resumed.events.log.len(), 1);
+    host.decide(&mut server, &mut pack, answer).unwrap();
+    assert_eq!(host.effect(&server), mirror.effect(&local));
+    assert_eq!(host.effect(&server)["remaining"], 60);
+    assert!(host.decide(&mut server, &mut pack, answer).is_err());
+    host.events.open(Incident::Heat, 600);
+    host.bind_incident("trip-b", &pack);
+    assert!(host.decide(&mut server, &mut pack, answer).is_err());
+    assert!(host.waiting());
+}
+
+#[test]
+fn verified_care_uses_both_inventories_once() {
+    let mut run = runner();
+    let mut host = Journey::default();
+    let mut pack = Pack::default();
+    host.drops = 500;
+    for id in ["salomon-adv-skin-5", "pansement"] {
+        pack.apply(
+            &mut run,
+            &mut host.drops,
+            Some("refuge:way/220270171"),
+            false,
+            &json!({"op":"buy","id":id}),
+        )
+        .unwrap();
+    }
+    let mut remote_pack = pack.clone();
+    let mut mirror = Journey::default();
+    let mut local = runner();
+    host.events.open(Incident::Blister, run.clock_s);
+    host.bind_incident("trip", &pack);
+    let incident = host.incident();
+    mirror.follow_incident(&local, &incident).unwrap();
+    let choice = incident["choices"][2]["id"].as_str().unwrap();
+    assert!(mirror
+        .decide(&mut local, &mut Pack::default(), choice)
+        .is_err());
+    assert!(mirror.waiting());
+    mirror.decide(&mut local, &mut pack, choice).unwrap();
+    assert_eq!(
+        mirror
+            .follow_incident(&local, &incident)
+            .unwrap()
+            .as_deref(),
+        Some(choice)
+    );
+    host.decide(&mut run, &mut remote_pack, choice).unwrap();
+    assert!(host.decide(&mut run, &mut remote_pack, choice).is_err());
+    assert_eq!(host.effect(&run), mirror.effect(&local));
+    assert_eq!(pack.count("pansement"), 0);
+    assert_eq!(remote_pack.count("pansement"), 0);
+    assert_eq!(host.events.log.len(), 1);
+    assert_eq!(mirror.events.log.len(), 1);
+}

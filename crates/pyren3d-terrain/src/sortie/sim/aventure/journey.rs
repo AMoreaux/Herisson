@@ -136,6 +136,17 @@ impl Journey {
     /// The only place where movement pays. One committed manual tick
     /// serves both steering methods, including a partial final GPS metre.
     pub fn step(&mut self, run: &mut Sortie, input: ManualInput) -> StepOut {
+        self.step_with_tracking(run, input, false)
+    }
+
+    /// During verified play the viewer predicts movement, but only the
+    /// authoritative replay opens questions. Existing effects still apply.
+    pub fn step_with_tracking(
+        &mut self,
+        run: &mut Sortie,
+        input: ManualInput,
+        following: bool,
+    ) -> StepOut {
         if self.resting() || self.waiting() || run.phase != Phase::Running {
             return StepOut::default();
         }
@@ -150,15 +161,17 @@ impl Journey {
         let meters = s.distance_m - d;
         let Some(f) = output.frame else { return output };
         let rise = (s.ascent_m - up).max(0.);
-        self.events.observe(
-            run,
-            self.environment,
-            meters,
-            input.slope,
-            rise,
-            input.pos[2],
-            f.readout.m_tech,
-        );
+        if !following {
+            self.events.observe(
+                run,
+                self.environment,
+                meters,
+                input.slope,
+                rise,
+                input.pos[2],
+                f.readout.m_tech,
+            );
+        }
         if meters <= 0. || !rt.last_load.moving {
             self.outing.z2_s = 0;
             self.outing.low_breath = false;

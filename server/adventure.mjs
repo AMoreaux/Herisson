@@ -106,9 +106,27 @@ export function verification({
     const args = { p_owner: uid, p_avatar: avatar };
     const row = await exchange(token, { ...args, p_write: null });
     ensure(row && !row.error, "Synchronise d’abord ton personnage avec ton compte.");
-    if (op === "read") return display(row);
-    ensure(uuid(nonce) && Number.isSafeInteger(revision) && revision >= 0);
-    if (nonce === row.nonce) return display(row);
+    const previous = () =>
+      inflateRawSync(Buffer.from(row.previous, "base64"), { maxOutputLength: 12000000 }).toString();
+    if (op !== "read") ensure(uuid(nonce) && Number.isSafeInteger(revision) && revision >= 0);
+    if (op === "read" || nonce === row.nonce) {
+      // A pre-upgrade question used the private draw seed in its choices.
+      // Rebuild just the open question without advancing or writing a step.
+      if (row.display?.incident && !row.display.incident.episode) {
+        const restored = await worker({
+          trip: randomUUID(),
+          now: row.now,
+          previous: previous(),
+          inventory: row.inventory,
+          roster: row.roster,
+          team: row.team,
+          inputs: [],
+        });
+        ensure(restored.display?.incident?.episode, "Reprise de l’imprévu impossible.");
+        return display({ ...row, display: { ...row.display, incident: restored.display.incident } });
+      }
+      return display(row);
+    }
     ensure(revision === row.revision, "Une autre session a progressé. Reprends le suivi dans le carnet.");
     const fresh = op === "begin";
     ensure(
@@ -125,9 +143,7 @@ export function verification({
       award: fresh ? null : row.award,
       now: row.now,
       weather: await weather(),
-      previous: fresh
-        ? null
-        : inflateRawSync(Buffer.from(row.previous, "base64"), { maxOutputLength: 12000000 }).toString(),
+      previous: fresh ? null : previous(),
       roster: row.roster,
       team: row.team,
       line: fresh ? line : null,
@@ -143,15 +159,20 @@ export function verification({
       return advance(token, body, false);
     }
     ensure(short <= 0.001, "Le temps du serveur ne permet pas de vérifier ces pas.");
+    // The full batch passed the time check. Leave the unplayed suffix
+    // on the DB clock, without moving the journal back or minting credit.
+    const deferred = result.deferredMs ?? 0;
+    ensure(Number.isFinite(deferred) && deferred >= 0 && deferred <= result.duration);
+    const at = fresh ? row.now : Math.max(row.at, row.now - Math.floor(deferred));
     const next = await exchange(token, {
       ...args,
       p_write: {
         nonce,
         revision,
-        at: row.now,
+        at,
         roster: row.roster,
         team: row.team,
-        credit: Math.min(1000, Math.max(0, available - result.duration)),
+        credit: Math.min(1000, Math.max(0, available - result.duration + deferred - (row.now - at))),
         previous: deflateRawSync(result.saved).toString("base64"),
         display: result.display,
         proofs: result.proofs,

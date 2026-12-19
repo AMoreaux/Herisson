@@ -24,17 +24,6 @@ impl State {
         {
             return Err("Position trop éloignée du parcours vérifié.".into());
         }
-        // The server can encounter a different incident from the local game.
-        // Fall back to the first response that consumes no item.
-        if self.journey.waiting() {
-            let question = self.journey.incident();
-            let response = question["choices"]
-                .as_array()
-                .and_then(|a| a.iter().find(|c| c["item"].is_null()))
-                .and_then(|c| c["id"].as_str())
-                .ok_or("Imprévu sans réponse.")?;
-            self.journey.decide(run, &mut self.pack, response)?;
-        }
         let here = self.at;
         let h = w.z(here)?;
         let len = distance(here, aim);

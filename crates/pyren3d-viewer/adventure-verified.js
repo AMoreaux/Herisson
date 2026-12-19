@@ -47,9 +47,9 @@ export function tracking({
     error = "",
     pending = [];
   const generation = () => identity() === owner;
-  function local(action) {
+  function local(action, incident) {
     if (!generation()) throw Error("Session fermée.");
-    const status = command("verification", { avatar, command: action });
+    const status = command("verification", { avatar, command: action, incident });
     if (status.avatar !== avatar) throw Error("Personnage différent.");
     return status;
   }
@@ -92,16 +92,40 @@ export function tracking({
       changed();
     }
   }
+  // The host may stop in the middle of a batch. Keep its tail in order
+  // until the answer arrives, including inputs produced during the request.
+  let waiting = false;
+  function follow(incident) {
+    waiting = !!incident;
+    if (!waiting) return;
+    const { answer } = local("incident", incident);
+    if (answer) {
+      // The local save succeeded before an interruption. Only resend the
+      // command to the server, never consume the remedy locally again.
+      pending.unshift({ action: { op: "decide", choice: answer } });
+      waiting = false;
+    }
+  }
   const pull = async () => {
     if (!active) return;
     const frame = local("pull");
     if (!frame.active || !frame.inputs) throw Error("Suivi interrompu.");
     pending.push(...frame.inputs);
+    if (waiting) {
+      const index = pending.findIndex((input) => input.action?.op === "decide");
+      if (index < 0) return;
+      pending.unshift(...pending.splice(index, 1));
+      waiting = false;
+    }
     if (!pending.length) return;
     const reply = await send("walk", { inputs: pending });
     if (!generation() || !active) return;
-    pending = [];
+    const { incident, consumed } = reply.display;
+    if (incident && (!Number.isInteger(consumed) || consumed < 1 || consumed > pending.length))
+      throw Error("Progression vérifiée invalide.");
+    pending = incident ? pending.slice(consumed) : [];
     row = reply;
+    follow(incident);
     if (reply.accepted) notify("Résultat vérifié et privé. Retrouve-le dans le carnet.");
   };
   return {
@@ -122,8 +146,9 @@ export function tracking({
         }
         if (!row.display || gap(local("check").position, row.display.position) > 35)
           throw Error("Rejoins la dernière position vérifiée.");
-        local("begin");
+        local("begin", row.display.incident);
         active = true;
+        follow(row.display.incident);
       }),
     flush: () => perform(pull),
     end: () =>
@@ -201,7 +226,7 @@ export async function installVerified(host, { owner, command, notice, visible, r
           ? "Connexion au serveur…"
           : "Au départ de La Besurta, active le suivi avant de marcher.");
     detail.textContent = active
-      ? "Le serveur rejoue la marche, les arrêts et le sac. En cas d’imprévu différent, il choisit la première réponse sans objet. Les secours arrêtent le suivi."
+      ? "Le serveur rejoue la marche, les arrêts et le sac. En cas d’imprévu, le suivi attend ta décision. Les secours arrêtent le suivi."
       : "Le serveur reçoit tes commandes et recalcule la sortie depuis un départ sans matériel. Les primes d’observation restent personnelles. Tout partage demande ton accord.";
     actions.replaceChildren();
     function add(label, fn) {
