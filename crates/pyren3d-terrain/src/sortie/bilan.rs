@@ -479,9 +479,13 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
     let estimate = planned.filter(|_| complete).map(|est| {
         let moving = f64::from(totals.moving_s);
         let mut causes = Vec::new();
-        let stops = totals.total_s.saturating_sub(totals.moving_s);
+        let stops = s.trace.stopped_s();
         if stops > 0 {
             causes.push(("Arrêts".to_string(), super::text::hms(stops)));
+        }
+        let slow = totals.total_s.saturating_sub(totals.moving_s + stops);
+        if slow > 0 {
+            causes.push(("Progression lente".to_string(), super::text::hms(slow)));
         }
         // Passe réalisme: the drift at the end (intensity-weighted clock,
         // heat and fluid factors), as the HR showed it.

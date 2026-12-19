@@ -389,6 +389,14 @@ test("supporters can cheer without a bib but cannot drive or see live tactics", 
   assert.ok(view.me.state.bpm > 0);
   at(44000);
   const recap = await send("read", 3);
+  assert.equal(view.me.state.measurements, undefined);
+  assert.doesNotMatch(JSON.stringify(recap), /measurements/);
+  const own = await send("read", 1);
+  const points = own.me.state.measurements;
+  assert.ok(points.length > 1 && points.length <= 500);
+  assert.equal(points.at(-1)[0][1], own.me.state.time);
+  assert.ok(points.every(([[, , , bpm], curves], i) =>
+    bpm > 0 && curves.length === 9 && (!i || points[i][0][1] > points[i - 1][0][1])));
   assert.ok(recap.rows.every((p) => p.trace.length > 100 && p.trace[0] === 0 && p.tactics.climb === 62));
   assert.doesNotMatch(JSON.stringify(recap), /owner|sender|ability|bpm|reserve|vo2/);
   await assert.rejects(send("cheer", 3, { bib: 2 }));
@@ -808,16 +816,55 @@ test("race event journal follows simulation time, survives cold replay and remai
   assert.doesNotMatch(JSON.stringify(await send("read", 3)), /seed|raceEvents|precipitation/i);
 });
 
+// Simulate loading a room created before slow walking counted as effort.
+// The room is saved before registration so forecasts use the same rules.
+async function walkingRoom(t, legacy, eventMode, weather = "storm", strategy = plan) {
+  let now = 0, saved;
+  const journal = {
+    load: () => structuredClone(saved),
+    save(room, version) {
+      saved = { room: structuredClone(room), version: version + 1 };
+      return true;
+    },
+    close() {},
+  };
+  const store = races(null, () => now, journal, () => 1);
+  t.after(() => store.close());
+  const { id } = await store.request({
+    op: "create", start, route: "aneto", weather, mode: "strategie", eventMode,
+  }, "host");
+  if (legacy) {
+    delete saved.room.simulation;
+    delete saved.room.activeWalking;
+  }
+  for (const name of ["Ana", "Max"]) {
+    await store.request({ op: "join", id, name, plan: strategy }, name);
+  }
+  return (seconds, name = "Ana") => {
+    now = start + 1000 * seconds;
+    return store.request({ op: "read", id }, name);
+  };
+}
+
+test("slow walking costs effort in new rooms and preserves earlier races", async t => {
+  const slow = { ...plan, climb: 30, descent: 30 };
+  const current = await walkingRoom(t, false, "off", "cold", slow);
+  const legacy = await walkingRoom(t, true, "off", "cold", slow);
+  const previous = (await legacy(1740)).me.state;
+  const active = (await current(1740)).me.state;
+  assert.equal(previous.standing, false);
+  assert.equal(active.standing, false);
+  assert.ok(active.bpm > previous.bpm + 30, JSON.stringify([previous.bpm, active.bpm]));
+});
+
 test("event observation preserves the complete legacy simulation, including explicit off", async (t) => {
   const states = [];
   for (const mode of [undefined, "off", "aventure"]) {
-    const { send, join, at } = await race(t, "strategie", ":memory:", "aneto", mode);
-    await join(2);
-    at(43200);
-    const { me, rows } = await send("read", 1);
+    const read = await walkingRoom(t, true, mode);
+    const { me, rows } = await read(43200);
     const { raceEvents, ...state } = me.state;
     if (mode === "aventure") {
-      for (const events of [raceEvents, (await send("read", 2)).me.state.raceEvents]) {
+      for (const events of [raceEvents, (await read(43200, "Max")).me.state.raceEvents]) {
         assert.ok(events?.length);
         assert.ok(events.every(e => ["precipitation", "storm"].includes(e.kind)));
       }
@@ -952,6 +999,8 @@ test("an observation-only race from before decisions retains its original replay
   delete saved.room.eventConfig.decisions;
   delete saved.room.eventConfig.weatherDecisions;
   delete saved.room.eventConfig.injuryDecisions;
+  delete saved.room.simulation;
+  delete saved.room.activeWalking;
   delete saved.room.eventConfig.injuryRules;
   delete saved.room.eventConfig.crampDecisions;
   for (const name of ["Ana", "Max"]) {
@@ -1433,6 +1482,8 @@ test("pre-balance rooms keep their original injury risk and duration after a res
   const { id } = await store.request({
     op: "create", start, route: "aneto", weather: "storm", mode: "strategie", eventMode: "aventure",
   }, "host");
+  delete saved.room.simulation;
+  delete saved.room.activeWalking;
   delete saved.room.eventConfig.injuryRules;
   delete saved.room.eventConfig.crampDecisions;
   for (const name of ["Ana", "Max"]) {

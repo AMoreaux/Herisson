@@ -45,10 +45,16 @@ Closing a historical report leaves the current session unchanged.
 
 **Grandeurs.** Total time = simulated seconds from start to end, game pauses
 excluded, stops (rest, refills, layer changes) included. Moving time =
-simulated seconds at ≥ 0,2 m/s. Distance and D+ / D− with the US-11 rule
-(the session's streaming hysteresis). Mean HR over the moving seconds (drift
-included), max over the run. Time per zone over the total time (« sous Z1 »
-for rest): the zones always sum to the total. Pace = moving time / distance.
+simulated seconds at ≥ 0,2 m/s on land, or any forward motion in water.
+The threshold filters statistics only. Even below it, a runner gaining ground
+uses energy, maintains cardiac effort and accumulates fatigue. The report
+separates « Progression lente » from time spent stationary, including stops
+for supplies or a blocked passage. A swimmer treading water still expends
+energy. Pausing the game freezes all these clocks.
+
+Distance and D+ / D− follow the US-11 streaming hysteresis rule. Mean and
+maximum HR cover the whole run, including stops. Zone durations sum to the
+total. Pace = moving time / distance.
 
 ## The single step (D32-3, D32-15)
 
@@ -155,7 +161,7 @@ options menu still requires confirmation.
 | Domain | « Automatique » (default) | Pause on alert |
 | --- | --- | --- |
 | Effort | Z1 to Z5, adjustable in the dock or at a decision | Souffle emptied twice in 10 min |
-| Manger | the Sac's plan (g/h = carbs / planned duration), articles in the Sac's order, a portion once due in full | no plan: the US-28 45 min reminder; Sac empty; low reserves |
+| Manger | [cumulative plan](ravitaillement-adaptatif.md), one eligible portion when fully due | no plan: the US-28 45 min reminder; Sac empty; low reserves |
 | Boire | every 15 min, whole gorgées of at most the loss since the last drink | flasks empty; beyond −2 % |
 | Remplir | potable point ≤ 15 m of the route: full refill, 20 s per container | source without potability tag (« Remplir ? ») |
 | Vêtements | same thermal state for 5 min: the most insulating packed layer (the waterproof one in the rain), or the outer layer off when hot (30 s) | cold for 5 min with no packed layer |
@@ -305,3 +311,23 @@ au ravito de l’organisateur reste propre aux compétitions.
 
 Sur téléphone, le bilan et le journal utilisent toute la hauteur disponible
 entre le titre et la navigation. Le replay conserve sa vue carte.
+
+### Analyse détaillée à l’arrivée
+
+Dans le bilan solo ou celui de son dossard, ouvrir **Analyse détaillée**.
+Les onglets affichent la fréquence cardiaque, l’intensité demandée et
+l’effort simulé, l’énergie et les fatigues. Les autres courbes sont dans le
+sélecteur sous le graphique. Un déplacement sur la courbe ou le curseur
+donne les valeurs à cet instant. Choisir le temps pour examiner un arrêt
+pendant lequel la distance reste constante.
+
+Les courbes décrivent la simulation. Les moyennes affichées sur le graphique
+sont estimées en pondérant les échantillons par le temps écoulé, arrêts
+compris. Les statistiques calculées par le moteur sur toute la course ou
+uniquement en mouvement peuvent donc différer.
+
+En compétition, le moteur conserve la première mesure, un relevé toutes
+les 15 secondes et la dernière mesure. Il limite la série finale à 500 points
+pour borner la taille du bilan. Seul le dossard concerné reçoit cette série
+privée. Le replay public ne contient que les distances. Les courses terminées
+avant cet ajout gardent leur bilan sans reconstitution de courbes manquantes.

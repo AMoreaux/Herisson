@@ -269,7 +269,7 @@ function worker(version) {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, dark) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, { dark, simulation }) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
       const { course, rows, sectors } = raceProfile(route);
@@ -290,6 +290,7 @@ function worker(version) {
               evolving,
               eventConfig,
               dark,
+              legacySlowWalk: simulation.rules === 1,
               route,
               weather,
               limit_s: raceLimitHours(course) * 3600,
@@ -439,7 +440,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     const { engine } = room.simulation;
     if (!engines.has(engine)) engines.set(engine, { process: worker(engine), ready: Promise.resolve() });
     const slot = engines.get(engine);
-    const job = slot.ready.then(() => slot.process.simulate(player, elapsed, room.dark));
+    const job = slot.ready.then(() => slot.process.simulate(player, elapsed, room));
     slot.ready = job.then(() => {}, () => {});
     return job;
   }
@@ -531,6 +532,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       check(weather !== "variable" || eventMode !== "off", "Active les imprévus pour une averse à horaire variable.");
       const limitHours = raceLimitHours(selected.course);
       room = {
+        // Keep slow-walk physiology fixed across forecasts, restarts and replays.
+        // Rooms saved before this flag keep their original competition rules.
+        activeWalking: true,
         limitHours,
         route: selected.course.id,
         simulation: simulationFor(selected.course.id),

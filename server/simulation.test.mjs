@@ -19,8 +19,8 @@ const prediction140 = {
   splits: [{ at: 3970, m: 1700 }, { at: 10540, m: 5078 }, { at: 13425, m: 7850 }, { at: 15349, m: 10702 }],
 };
 
-// This fixture deliberately fixes the current model too. When it changes,
-// keep a compatible worker for active races and test the new version separately.
+// The #171 binary retains the pre-171 rules. Protect that path against
+// drift independently of the forecasts for newly created competitions.
 const prediction166 = {
   ...prediction140, energyPct: 18, seconds: 15433,
   splits: [{ at: 3947, m: 1700 }, { at: 10561, m: 5078 }, { at: 13457, m: 7850 }, { at: 15433, m: 10702 }],
@@ -50,6 +50,7 @@ async function setup(t) {
     at(seconds) { now = start + seconds * 1000; },
     legacy() {
       delete row.room.simulation;
+      delete row.room.activeWalking;
       delete row.room.timeScale;
       delete row.room.limitHours;
       for (const p of row.room.players) p.prediction = structuredClone(prediction140);
@@ -71,15 +72,15 @@ test("changes to embedded simulation data require a compatibility review", () =>
     hash.update(JSON.stringify(JSON.parse(data)));
   }
   assert.deepEqual({ engine: simulationFor("aneto").engine, inputs: hash.digest("hex") }, {
-    engine: 166, inputs: "33b58fe450d774cc53770fe929d7a20ead0c575c15248ebbdc8c85328d02f6a8",
+    engine: 171, inputs: "33b58fe450d774cc53770fe929d7a20ead0c575c15248ebbdc8c85328d02f6a8",
   }, "Check replay compatibility before accepting new embedded data");
 });
 
 test("the server pins the simulation privately, independent of client input and journal revisions", async t => {
   const r = await setup(t);
   const pin = structuredClone(r.row().room.simulation);
-  assert.equal(pin?.engine, 166);
-  assert.deepEqual(r.row().room.players[0].prediction, prediction166);
+  assert.equal(pin?.engine, 171);
+  assert.equal(pin.rules, 2);
   for (const k of ["rules", "catalogue", "profile"]) assert.ok(pin[k]);
   await r.send("prepare", { revision: 0, plan, simulation: { engine: 140 } });
   r.at(8200);
@@ -156,8 +157,22 @@ test("the first successful read pins an unmarked modern room once, even with a w
   delete room.simulation;
   const read = await r.send("read");
   assert.equal(read.version, version + 1);
-  assert.equal(r.row().room.simulation.engine, 166);
+  assert.equal(r.row().room.simulation.engine, 171);
   assert.equal((await r.send("read")).version, read.version);
+});
+
+test("a pre-171 room replays its saved forecast with the original walking and refuelling rules", async t => {
+  const r = await setup(t);
+  const { room } = r.row();
+  delete room.simulation;
+  delete room.activeWalking;
+  for (const p of room.players) p.prediction = structuredClone(prediction166);
+  r.at(8200);
+  assert.equal((await r.send("read")).me.state.aid, 6494);
+  assert.equal(r.row().room.simulation.rules, 1);
+  r.restart();
+  r.row().room.activeWalking = true;
+  await assert.rejects(r.send("read"), { name: "SimulationUnavailable" });
 });
 
 test("a race with a speed cannot adopt an engine predating speed support or ignore a forecast mismatch", async t => {
@@ -213,6 +228,7 @@ test("a conflicting adoption reloads the winning version instead of publishing t
   r.legacy();
   r.at(8200);
   r.journal.save = () => {
+    r.row().room.activeWalking = true;
     r.row().room.simulation = modern;
     r.row().version++;
     return false;

@@ -8,6 +8,7 @@ import long_efforts
 import mountain_weather
 import pacing
 import physiology
+import readiness
 import replays
 import sleep
 import strategies
@@ -25,18 +26,31 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_downhill_controls_and_course_resolution(self):
         for key in short_trail.RACES:
-            original = short_trail.profile(key)
-            refined = downhill.refine(original)
+            original = short_trail.landmarks(key)
+            refined = short_trail.profile(key)
             def stations(course):
                 return [(course["samples"][i], label) for i, label in course["stops"]]
             self.assertEqual(stations(original), stations(refined))
             path = refined["samples"]
+            self.assertTrue(set(map(tuple, original["samples"])).issubset(map(tuple, path)))
             self.assertTrue(all(0 < b[0]-a[0] <= 2500 for a, b in zip(path, path[1:])))
         run = dict(times=[100, 200], time=200, late=80, damage=0, loss=12, ecc=12)
         downhill.verify(run)
         for changes in [dict(times=[210, 200]), dict(cause="stop"), dict(loss=-5)]:
             with self.assertRaises(ValueError):
                 downhill.verify(dict(run, **changes))
+
+    def test_pikes_peak_first_descent_is_not_flattened(self):
+        course = short_trail.profile("pm")
+        start, end = [i for i, _ in course["stops"][3:5]]
+        samples = course["samples"]
+        self.assertAlmostEqual((samples[start][1] - samples[end][1]) / 10, 624.8)
+        # A crest may have zero centred grade. Its successor must be on the descent.
+        self.assertGreater(end - start, 1)
+        self.assertGreater(samples[start][1], samples[start+1][1])
+        downhill.check_descent("pm", 2329.6)
+        with self.assertRaises(ValueError):
+            downhill.check_descent("pm", 1753.1)
 
     def test_forecast_uses_prior_only_for_uncertainty_or_empty_signal(self):
         old = [10., 20.]
@@ -72,8 +86,16 @@ class BenchmarkTests(unittest.TestCase):
         again = dict(days=request["days"].copy(), plans=request["plans"].copy(), courses={})
         short_trail.add(again, data)
         self.assertEqual(request, again)
+        starts.add(request)
+        downhill.add(request)
+        readiness.add(request)
+        self.assertEqual(set(request["courses"]), set(short_trail.RACES))
         for key in short_trail.RACES:
             route = request["courses"][key]
+            # The replay keeps the centred grade at a vertex until the next
+            # one. At Pikes Peak that used to flatten 5 km after the summit.
+            samples = route["samples"]
+            self.assertLessEqual(max(b[0]-a[0] for a, b in zip(samples, samples[1:])), 2500, key)
             self.assertEqual(route["stops"][-1][0], len(route["samples"])-1)
             a, b = [withdrawals.tag(key, (n, 60, 1.)) for n in (90, 100)]
             self.assertEqual(request["days"][a], request["days"][b])

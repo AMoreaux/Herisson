@@ -308,6 +308,24 @@ fn autoplay_with_crampons_and_piolet_reaches_the_top() {
 }
 
 #[test]
+fn rejected_step_at_the_glacier_is_a_real_stop() {
+    let mut s = Sortie::new(
+        rt(&MaterielSac::default()),
+        Some(aneto()),
+        setup(SimWeather::None),
+    );
+    s.rt.control.set_intensity(90);
+    s.start(true, [999., 0., 2319.88]);
+    s.cursor_d = 999.;
+    s.step(Motion::Route);
+    assert!(s.gear_block.is_some());
+    assert_eq!(s.cursor_d, 999.);
+    assert_eq!(s.rt.state.moving_s, 0.);
+    assert!(s.rt.state.stopped.is_some());
+    assert_eq!(s.trace.stops[4], 1);
+}
+
+#[test]
 fn missing_gear_keeps_the_route_paused_until_equipped_or_ended() {
     let mut s = Sortie::new(
         rt(&gear(&[Item::Batons])),

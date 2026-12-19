@@ -225,6 +225,98 @@ fn manual(pos: [f64; 3], moved: f64) -> Motion {
 // --- lifecycle ---------------------------------------------------------
 
 #[test]
+fn slow_climb_requires_effort_below_the_moving_time_threshold() {
+    let mut route = profile_of(
+        &[vec![[0., 0.], [100., 0.]]],
+        &|x, _| Some(2300. + 0.75 * x),
+        false,
+    );
+    for point in std::sync::Arc::make_mut(&mut route.pts) {
+        point.difficulty = Some(Difficulty::T3);
+    }
+    let bag = sac(vec![], vec![flasks(1)], vec![]);
+    let mut run = Sortie::new(rt(&bag), Some(route), Setup::default());
+    run.rt.control.set_intensity(30);
+    run.start(true, [0., 0., 2300.]);
+    let mut resting = run.clone();
+    for _ in 0..180 {
+        run.step(Motion::Route);
+        resting.step(manual([0., 0., 2300.], 0.));
+    }
+    assert_eq!(run.clock_s, 180);
+    assert!(run.samples.iter().all(|q| q.speed_mps > 0. && !q.moving));
+    assert!(run.rt.session.ascent_m > 10.);
+    assert_eq!(run.rt.state.moving_s, 180.);
+    assert!(run.rt.state.stopped.is_none());
+    assert!(run.rt.state.glycogen_g < resting.rt.state.glycogen_g);
+    assert!(run.rt.fatigue.legs > resting.rt.fatigue.legs);
+    assert!(run.samples.last().unwrap().hr > resting.samples.last().unwrap().hr + 20.);
+    assert_eq!(run.rt.session.moving_s, 0.);
+    assert_eq!(totals(&run.samples, 0., 0.).moving_s, 0);
+    assert_eq!(run.trace.stopped_s(), 0);
+    assert_eq!(resting.trace.stopped_s(), 180);
+
+    run.rt.drink().unwrap();
+    assert_eq!(run.rt.refill(), Ok(20.));
+    let before = run.cursor_d;
+    for _ in 0..20 {
+        run.step(Motion::Route);
+    }
+    assert_eq!(run.cursor_d, before);
+    assert_eq!(run.rt.state.moving_s, 180.);
+    assert!(run.rt.state.stopped.is_some());
+    autoplay(&mut run, 1., 60., false, 2000);
+    assert!(run.arrived);
+    let report = build(
+        &run,
+        &BilanContext {
+            estimated_s: Some(600.),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let causes = report.estimate.unwrap().causes;
+    assert!(causes.contains(&("Arrêts".into(), super::text::hms(20))));
+    let slow = super::text::hms(run.clock_s - 20);
+    assert!(causes.contains(&("Progression lente".into(), slow)));
+    assert_eq!(report.analysis.unwrap().stops, [0, 0, 20, 0, 0, 0]);
+}
+
+#[test]
+fn moving_time_threshold_only_filters_land_statistics() {
+    let mut run = Sortie::new(rt(&Sac::default()), None, Setup::default());
+    run.start(false, [0., 0., 1500.]);
+    let mut x = 0.;
+    for (metres, counted) in [(0.199, false), (0.2, true), (0.201, true), (0., false)] {
+        x += metres;
+        run.step(manual([x, 0., 1500.], metres));
+        assert_eq!(run.samples.last().unwrap().moving, counted);
+        assert_eq!(run.rt.state.stopped.is_some(), metres == 0.);
+    }
+    assert_eq!(run.rt.state.moving_s, 3.);
+    assert_eq!(run.rt.session.moving_s, 2.);
+    assert_eq!(run.trace.stopped_s(), 1);
+    for metres in [0.1, 0.] {
+        x += metres;
+        let frame = run
+            .step(Motion::Manual(ManualInput {
+                pos: [x, 0., 1500.],
+                moved_m: metres,
+                slope: 0.,
+                difficulty: None,
+                surface: Surface::Water,
+                boost: false,
+            }))
+            .frame
+            .unwrap();
+        assert!(frame.readout.vo2r > 0.);
+        assert_eq!(run.samples.last().unwrap().moving, metres > 0.);
+    }
+    assert_eq!(run.rt.session.moving_s, 3.);
+    assert_eq!(run.trace.stopped_s(), 2);
+}
+
+#[test]
 fn ready_without_moving_gives_no_bilan() {
     let s = Sortie::new(rt(&Sac::default()), None, setup(Gestion::Auto, None));
     assert_eq!(s.phase, Phase::Ready);
@@ -946,6 +1038,133 @@ fn four_hour_run_eats_at_most_the_absorption_caps() {
         .events
         .iter()
         .any(|e| matches!(e.kind, EventKind::Digestion { .. })));
+}
+
+#[test]
+fn food_plan_keeps_accrued_grams_after_the_last_mixed_gel() {
+    let mixed = Article {
+        glucides_g_par_portion: 15.,
+        ..gels(19)
+    };
+    let plain = Article {
+        kind: CarbKind::Glucose,
+        quantite: 16,
+        ..mixed.clone()
+    };
+    let mut runner = rt(&sac(vec![mixed, plain], vec![flasks(6)], vec![]));
+    runner.control.set_intensity(50);
+    let mut run = GhostRun::new(runner, line(60_000., 0.), setup(Gestion::Auto, Some(90.)));
+    run.run(14_400);
+    // 2.5 h at 60 g/h, then 1.5 h at 90 g/h. All 19 mixed gels are gone.
+    assert_eq!(run.sortie.rt.fuel.eaten_g, 285.);
+    assert_eq!(run.sortie.rt.fuel.stock[0].left, 0);
+    assert_eq!(run.sortie.plan_target_g_h(), Some(60.));
+    run.sortie.pause();
+    let mut resumed = GhostRun::from_pause(&run.sortie, 2).unwrap();
+    run.sortie.resume(false);
+    for projection in [&mut run, &mut resumed] {
+        projection.run(899);
+        assert_eq!(projection.sortie.rt.fuel.eaten_g, 285.);
+        projection.run(1);
+        assert_eq!(projection.sortie.rt.fuel.eaten_g, 300.);
+        assert_eq!(projection.sortie.rt.fuel.stock[1].left, 15);
+    }
+}
+
+#[test]
+fn food_plan_ignores_mixed_portions_that_cannot_be_taken_automatically() {
+    let plain = Article {
+        kind: CarbKind::Glucose,
+        ..gels(20)
+    };
+    let kit = sac(vec![plain, gels(1)], vec![], vec![]);
+    let mut run = Sortie::new(rt(&kit), None, setup(Gestion::Auto, Some(90.)));
+    run.clock_s = 10_000;
+    run.rt.fuel.stock[1].portion.caffeine_mg = 1.;
+    assert_eq!(run.plan_target_g_h(), Some(60.));
+    run.rt.fuel.stock[1].portion.caffeine_mg = 0.;
+    run.rt.fuel.stock[1].portion.dilution_l = 0.5;
+    assert_eq!(run.plan_target_g_h(), Some(60.));
+    run.rt.fuel.stock[1].portion.dilution_l = 0.;
+    assert_eq!(run.plan_target_g_h(), Some(90.));
+    run.rt.fuel.stock[1].glucides_g = 0.;
+    assert_eq!(run.plan_target_g_h(), Some(60.));
+}
+
+#[test]
+fn food_plan_forecast_charges_only_future_time_at_a_new_rate() {
+    let kit = sac(vec![gels(20)], vec![], vec![]);
+    let mut run = Sortie::new(rt(&kit), None, setup(Gestion::Auto, Some(90.)));
+    // A coarse forecast spans the 2.5 h boundary. Change the plan at 3 h.
+    run.rt.state.elapsed_s = 10_800.;
+    run.rt.fuel.eaten_g = 195.;
+    run.rt.fuel.since_intake_s = 900.;
+    run.forecast_supplies();
+    run.setup.plan_g_h = Some(50.);
+    run.rt.state.elapsed_s += 1799.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 195.);
+    run.rt.state.elapsed_s += 1.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 220.);
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 220.);
+}
+
+#[test]
+fn food_plan_books_the_interval_before_a_drink_uses_the_mixing_water() {
+    let plain = Article {
+        kind: CarbKind::Glucose,
+        ..gels(1)
+    };
+    let kit = sac(vec![plain, gels(1)], vec![flasks(1)], vec![]);
+    let mut run = Sortie::new(rt(&kit), None, setup(Gestion::Auto, Some(90.)));
+    run.rt.fuel.stock[1].portion.dilution_l = 0.5;
+    run.rt.hydration.as_mut().unwrap().lost_l = 0.5;
+    run.rt.fuel.eaten_g = 170.;
+    run.rt.fuel.since_intake_s = 1200.;
+    run.rt.state.elapsed_s = 10_800.;
+    run.forecast_supplies();
+    // 195 g already due. The sip prevents mixing another dose from now on.
+    assert!(run.rt.hydration.as_ref().unwrap().drunk_l > 0.);
+    assert_eq!(run.plan_target_g_h(), Some(60.));
+    assert_eq!(run.rt.fuel.eaten_g, 195.);
+}
+
+#[test]
+fn food_plan_keeps_a_whole_portion_due_after_a_day_of_one_second_steps() {
+    let kit = sac(vec![gels(60)], vec![], vec![]);
+    let mut run = Sortie::new(rt(&kit), None, setup(Gestion::Auto, Some(60.)));
+    run.drink_interval_s = Some(0);
+    run.rt.fuel.eaten_g = 1450.;
+    run.rt.fuel.since_intake_s = 1500.;
+    for second in 1..88_500 {
+        run.rt.state.elapsed_s = f64::from(second);
+        run.forecast_supplies();
+    }
+    assert_eq!(run.rt.fuel.eaten_g, 1450.);
+    run.rt.state.elapsed_s += 1.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 1475.);
+}
+
+#[test]
+fn food_plan_preserves_the_original_intake_second_on_legacy_circuits() {
+    let mut route = line(500., 0.);
+    route.circuit = true;
+    let kit = sac(vec![gels(1)], vec![], vec![]);
+    let mut run = Sortie::new(rt(&kit), Some(route), Setup::default());
+    run.legacy_slow_walk = true;
+    run.rt.nutrition.gut_load = 0.3;
+    run.rt.fuel.eaten_g = 475.;
+    run.rt.fuel.since_intake_s = 1800.;
+    // In the old worker this heavy portion cleared the 5 min delay at 8:25:01.
+    run.rt.state.elapsed_s = 30_300.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 475.);
+    run.rt.state.elapsed_s += 1.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 500.);
 }
 
 /// Eating 4 gels at once by hand: « Digestion chargée » (an event, no

@@ -1,4 +1,5 @@
 """Small races. Real station profiles and hourly conditions, hypothetical runners."""
+from math import ceil
 from statistics import median, mean
 
 from replays import require
@@ -24,7 +25,7 @@ LOOP = [(0., 850), (.5, 690), (.9, 720), (1.3, 925), (1.45, 910),
         (13.8, 920), (14.3, 815), (14.6, 760), (14.9, 890), (15.5, 850)]
 
 
-def profile(key):
+def landmarks(key):
     if key.startswith("p"):
         points = ASCENT.copy()
         stations = [4.3, 7.6, 10.2, 13.3]
@@ -49,11 +50,27 @@ def profile(key):
     return dict(samples=samples, stops=stops)
 
 
+def profile(key):
+    # race_replay holds the centred grade (±25 m) until the next sample.
+    # Limit the step to 25 m so a summit cannot flatten an entire descent.
+    course = landmarks(key)
+    original = course["samples"]
+    samples, indices = [], []
+    for start, end in zip(original, original[1:]):
+        indices.append(len(samples))
+        n = ceil((end[0]-start[0])/2500)
+        for j in range(n):
+            samples.append([round(a+(b-a)*j/n) for a, b in zip(start, end)])
+    indices.append(len(samples))
+    samples.append(original[-1])
+    return dict(samples=samples, stops=[[indices[i], name] for i, name in course["stops"]])
+
+
 REFERENCE = (90, 60, 1.)
 SCALES = (0.85, 1., 1.15)
 
 
-def add(request, data):
+def add(request, data, western=ws.EDITIONS):
     for key in RACES:
         request["courses"][key] = profile(key)
         pikes = key.startswith("p")
@@ -68,7 +85,7 @@ def add(request, data):
             supply = dict(effort=policy[0], carbs_g_h=policy[1], until=policy[2])
             request["plans"][tag] = dict(major=[], endurance=50, supply=supply)
 
-    for key in RACES + ws.EDITIONS:
+    for key in RACES + western:
         stress, ref = ws.tag(key, ws.STRESS), ws.tag(key, REFERENCE)
         plan = request["plans"][stress]
         request["plans"][ref] = dict(plan, supply=dict(plan["supply"], effort=90))
@@ -125,7 +142,7 @@ def report(data, before, western, results):
         for key in keys:
             old = before[key]
             short = keys == RACES
-            size = len(profile(key)["stops"]) if short else 20
+            size = len(landmarks(key)["stops"]) if short else 20
             require(len(old["last"]) == size+1 and sum(old["last"]) == 24, "Grille initiale invalide")
 
             def runs(effort):

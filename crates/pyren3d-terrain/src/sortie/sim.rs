@@ -14,7 +14,7 @@
 //! with the step count. Everything stays in memory during the run.
 //!
 //! **Policies (autoplay, D32-7).** « Automatique » (PO 32.1): the Sac's
-//! plan only (g/h, articles in the Sac's order), a drink every 15 min of at
+//! cumulative plan (g/h, eligible portions only), a drink every 15 min of at
 //! most the sweat loss since the last one, a full refill at a potable point
 //! within 15 m of the route (20 s per container), a layer after 5 min in the
 //! same thermal state (30 s). « Me demander »: no automatic action, each
@@ -471,6 +471,7 @@ pub struct Sample {
     pub speed_mps: f64,
     /// tan of the slope the step ran on (smoothed over 25 m on a route).
     pub slope: f64,
+    /// Counted in the activity's moving time. Slow walking still costs effort.
     pub moving: bool,
     /// Played by the autoplay (else by hand).
     pub auto: bool,
@@ -640,6 +641,11 @@ impl Default for Setup {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Watch {
     drink_mark_l: f64,
+    // Preserve the plan already accrued when rates or available foods change.
+    food_through_s: u32,
+    // Accumulate (g/h) × seconds and divide once when checking a portion.
+    // Adding rounded fractions of a gram per second drifts over an ultra.
+    food_rate_seconds: f64,
     layer_last_s: Option<u32>,
     souffle_was_empty: bool,
     souffle_empties: Vec<u32>,
@@ -727,6 +733,9 @@ pub struct Sortie {
     pub weather_frozen: bool,
     /// Optional race instructions. None keeps the solo policy, zero disables automatic drinking.
     pub drink_interval_s: Option<u32>,
+    /// Replay rules of competitions created before slow walking counted as
+    /// effort, including their original circuit intake schedule.
+    pub legacy_slow_walk: bool,
     pub manual_layers: bool,
     /// External race scripts supply their own targets and hard caps.
     pub scripted_pace: bool,
@@ -906,6 +915,7 @@ impl Sortie {
             meteo: RunMeteo::default(),
             weather_frozen: false,
             drink_interval_s: None,
+            legacy_slow_walk: false,
             manual_layers: false,
             scripted_pace: false,
             planned_poles: None,
@@ -1281,12 +1291,16 @@ impl Sortie {
             .drink_interval_s
             .unwrap_or(sp(self.params).boire_toutes_s.max(1.) as u32);
         let now = self.rt.state.elapsed_s as u32;
-        if every > 0 && now / every > self.clock_s / every {
-            self.drink_policy(true);
-        }
+        let drink_due = every > 0 && now / every > self.clock_s / every;
         self.clock_s = now;
+        // Match the one-second policy. Drinking may use the last of the water
+        // needed to prepare a mixed portion.
+        self.advance_food_plan();
         if let Some(Ok(i)) = self.eat_due() {
             self.eat(i, true);
+        }
+        if drink_due {
+            self.drink_policy(true);
         }
     }
 
@@ -1323,19 +1337,32 @@ impl Sortie {
         }
     }
 
-    /// Passe réalisme: the intake the policy aims at now, g/h — the Sac's
-    /// plan capped at the absorption caps (60 g/h; 90 g/h after 2,5 h with
-    /// glucose + fructose portions left). `None`: no plan.
+    /// Only portions available to the automatic policy can raise its rate.
+    fn can_auto_eat(&self, item: &crate::physio::sac::StockItem) -> bool {
+        item.left > 0
+            && item.glucides_g > 0.
+            && item.portion.caffeine_mg == 0.
+            && (item.portion.dilution_l == 0.
+                || (self.rt.fuel.mix_left_l() == 0.
+                    && self
+                        .rt
+                        .hydration
+                        .as_ref()
+                        .is_some_and(|h| h.water_left_l() + 1e-9 >= item.portion.dilution_l)))
+    }
+
+    /// Current intake target in g/h. It applies to future time only.
     pub fn plan_target_g_h(&self) -> Option<f64> {
         let a = &self.params.alimentation;
-        let plan = self.food_plan().filter(|g| *g > 0.0)?;
-        let multi = f64::from(self.clock_s) >= a.seuil_multi_h * 3_600.0
+        let plan = self.food_plan().filter(|g| *g > 0.)?;
+        let multi = plan > a.plafond_glucose_g_h
+            && f64::from(self.clock_s) >= a.seuil_multi_h * 3600.
             && self
                 .rt
                 .fuel
                 .stock
                 .iter()
-                .any(|s| s.left > 0 && s.kind.multi());
+                .any(|s| s.kind.multi() && self.can_auto_eat(s));
         Some(plan.min(if multi {
             a.plafond_multi_g_h
         } else {
@@ -1343,33 +1370,42 @@ impl Sortie {
         }))
     }
 
-    /// The next portion of the Sac's plan, if any is due now: `(item, g)`.
-    /// Passe réalisme: the plan is capped at the absorption caps (60 g/h,
-    /// 90 g/h after 2,5 h with glucose + fructose portions left), and
-    /// nothing is eaten while the digestion is loaded.
+    /// Integrate before decisions change stock. Forecasts can cross the
+    /// mixed-source threshold in a single step. A pause accrues nothing.
+    fn advance_food_plan(&mut self) -> Option<f64> {
+        let start = f64::from(self.watch.food_through_s);
+        let end = f64::from(self.clock_s);
+        self.watch.food_through_s = self.clock_s;
+        let rate = self.plan_target_g_h()?;
+        let a = &self.params.alimentation;
+        let split = (a.seuil_multi_h * 3600.).clamp(start, end);
+        let early = rate.min(a.plafond_glucose_g_h);
+        self.watch.food_rate_seconds += (split - start) * early + (end - split) * rate;
+        Some(rate)
+    }
+
+    /// The next portion of the Sac's plan, if any is due now: (item, g).
     fn eat_due(&mut self) -> Option<Result<usize, ()>> {
         let a = &self.params.alimentation;
         let plan = self.food_plan().filter(|g| *g > 0.0)?;
         if self.rt.fuel.digestion_loaded(a) {
             return None;
         }
-        // The grams due: the capped rate integrated over the run (60 g/h
-        // up to 2,5 h, then up to 90 g/h with glucose + fructose left), so
-        // the higher cap never makes the policy catch up in a burst.
-        let t_h = f64::from(self.clock_s) / 3_600.0;
         let early = plan.min(a.plafond_glucose_g_h);
-        let multi = self
-            .rt
-            .fuel
-            .stock
-            .iter()
-            .any(|s| s.left > 0 && s.kind.multi());
-        let due_g = if multi && t_h > a.seuil_multi_h {
-            early * a.seuil_multi_h + plan.min(a.plafond_multi_g_h) * (t_h - a.seuil_multi_h)
-        } else {
-            early * t_h
-        };
         let fuel = &self.rt.fuel;
+        // Already-started competition circuits have a fixed 60 g/h plan.
+        // Preserve the original order of operations there. Even rounding
+        // at the gut-load boundary can move a scheduled action by a second.
+        let due_g = if self.legacy_slow_walk && self.route.as_ref().is_some_and(|r| r.circuit) {
+            let hours = f64::from(self.clock_s) / 3600.;
+            if hours > a.seuil_multi_h && fuel.stock.iter().any(|s| s.left > 0 && s.kind.multi()) {
+                early * a.seuil_multi_h + early * (hours - a.seuil_multi_h)
+            } else {
+                early * hours
+            }
+        } else {
+            self.watch.food_rate_seconds / 3600.
+        };
         let status = &self.rt.nutrition;
         if !fuel.stock.iter().any(|s| s.left > 0 && s.glucides_g > 0.) {
             return Some(Err(()));
@@ -1402,17 +1438,7 @@ impl Sortie {
             .stock
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.left > 0 && s.glucides_g > 0. && s.glucides_g <= due + 1e-9)
-            .filter(|(_, s)| {
-                s.portion.caffeine_mg == 0.
-                    && (s.portion.dilution_l == 0.
-                        || (fuel.mix_left_l() == 0.
-                            && self
-                                .rt
-                                .hydration
-                                .as_ref()
-                                .is_some_and(|h| h.water_left_l() + 1e-9 >= s.portion.dilution_l)))
-            })
+            .filter(|(_, s)| self.can_auto_eat(s) && s.glucides_g <= due + 1e-9)
             .filter(|(_, s)| !loaded || s.glucides_g <= target || due >= s.glucides_g + early / 12.)
             .map(|(i, s)| {
                 let heavy = if loaded {
@@ -1747,35 +1773,40 @@ impl Sortie {
             }
             Motion::Manual(m) => (m.pos, m.moved_m.max(0.0), m.moved_m.max(0.0) / dt),
         };
-        let moving = (if swimming {
-            moved > 0.
-        } else {
-            speed >= s.seuil_mouvement_mps
-        }) && !self.rt.standing_still();
-        if !moving {
+        // A slow ascent still costs effort. The speed threshold only filters
+        // moving-time statistics on land, after route and gear constraints.
+        let travelling = moved > 0. && !self.rt.standing_still();
+        let count_moving = travelling && (swimming || speed >= s.seuil_mouvement_mps);
+        if moved == 0. {
             self.trace
                 .stop(&self.rt, refused.is_some() || self.gear_block.is_some());
         }
-        let frame = self.rt.step(StepInput {
+        let input = StepInput {
             at: AtConditions {
                 slope,
                 altitude_m: altitude,
                 m_tech: tech,
-                moving,
+                moving: if self.legacy_slow_walk {
+                    count_moving
+                } else {
+                    travelling
+                },
             },
             boost,
             pos,
             moved_m: moved,
             dt,
-        });
+        };
+        // The current interval uses the stock before any end-of-step refill.
+        self.clock_s += 1;
+        let plan = self.advance_food_plan();
+        let frame = self.rt.step_with_moving_time(input, count_moving);
         self.rt.control.intensity = requested;
         self.rt.mods.finish_drive = 0.;
         self.rt.mods.trail_rhythm = 0.;
         self.rt.mods.evening_alertness = 0.;
-        self.clock_s += 1;
-        self.trace.record(&self.rt, frame.readout.hr, moving, moved);
+        self.trace.record(&self.rt, frame.readout.hr, count_moving);
         self.last_readout = Some(frame.readout);
-        let plan = self.plan_target_g_h();
         self.physio.track(&self.rt, &frame.readout, plan);
         if self.relance && self.rt.state.souffle_empty {
             self.relance = false;
@@ -1799,7 +1830,7 @@ impl Sortie {
                 .clamp(0., 1.),
             speed_mps: speed,
             slope,
-            moving,
+            moving: count_moving,
             auto: self.auto,
         });
         out.frame = Some(frame);

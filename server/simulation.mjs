@@ -5,8 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import { raceProfile } from "./sectors.mjs";
 import { products, lightingProducts, raceLimitHours } from "../crates/pyren3d-viewer/race-catalog.js";
 
-const currentEngine = 166;
-const binaries = new Map([[166, "aneto"], [140, "aneto-140"]]);
+const currentEngine = 171;
+const binaries = new Map([[currentEngine, "aneto"], [140, "aneto-140"]]);
 const fingerprint = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
 const catalogue = fingerprint([products, lightingProducts]);
 const profiles = new WeakMap();
@@ -35,16 +35,18 @@ export function binaryFor(engine) {
   return new URL("../target/release/" + name, import.meta.url);
 }
 
-export function simulationFor(route, engine = currentEngine) {
+// #171 can run both the original walking rules and the new active walk.
+// The historical executable only supports the original rules.
+export function simulationFor(route, engine = currentEngine, activeWalking = engine === currentEngine) {
   const data = raceProfile(route);
-  if (!data || !binaries.has(engine)) throw new SimulationUnavailable();
+  if (!data || !binaries.has(engine) || (engine === 140 && activeWalking)) throw new SimulationUnavailable();
   if (!profiles.has(data)) {
     const { course, rows, sectors } = data;
     profiles.set(data, fingerprint([
       course.id, course.m, course.aid, course.summit, raceLimitHours(course), sectors.map(s => s.end), rows,
     ]));
   }
-  return { engine, rules: 1, catalogue, profile: profiles.get(data) };
+  return { engine, rules: activeWalking ? 2 : 1, catalogue, profile: profiles.get(data) };
 }
 
 // Rooms predating #147 have no speed field. Do not select an older engine
@@ -54,15 +56,16 @@ export async function resolveSimulation(room, forecast) {
   // Both the worker and raceProfile default to Aneto for the oldest rooms.
   if (room.players.some(p => (p.route ?? "aneto") !== (room.route ?? "aneto")))
     throw new SimulationUnavailable();
+  const activeWalking = room.activeWalking === true;
   if (room.simulation !== undefined) {
     const pin = room.simulation;
-    if (!pin || !isDeepStrictEqual(pin, simulationFor(room.route, pin.engine)))
+    if (!pin || !isDeepStrictEqual(pin, simulationFor(room.route, pin.engine, activeWalking)))
       throw new SimulationUnavailable();
     return pin;
   }
   // The implicit version for unmarked modern rooms stays fixed on upgrades.
-  const baseline = simulationFor(room.route, 166);
-  const modern = room.timeScale != null || room.limitHours != null;
+  const baseline = simulationFor(room.route, 171, activeWalking);
+  const modern = activeWalking || room.timeScale != null || room.limitHours != null;
   // A finished runner loses the verified ability. Only equal-profile rooms
   // can reproduce that runner's original forecast after the finish.
   const evidence = room.players.flatMap(player => {

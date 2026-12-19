@@ -196,6 +196,15 @@ Le serveur vérifie chaque session. Un ticket privé à usage unique lie les not
 
 ## Simulation et direct
 
+Le serveur fixe la règle de marche à la création de chaque compétition.
+Avec `activeWalking`, un déplacement sous 0,2 m/s sollicite encore le
+coureur, même s’il est exclu du temps statistique en mouvement. Le marqueur
+reste dans le journal privé de la course. Son absence identifie les anciennes
+compétitions, qui gardent la récupération sous ce seuil pour préserver le
+calcul des événements et des chronos. Prévision, course et reprise utilisent
+la même règle pour tous les dossards. Les pauses et les vrais arrêts
+conservent leurs effets.
+
 Appliquer la migration additive `20261216180000_aneto_realtime.sql` après celle du journal, avant de publier le nouveau serveur. Elle reprend aussi les courses en attente ou encore actives. Elle réutilise la configuration privée du journal et suppose que Supabase Realtime accepte les canaux privés. Les anciennes fonctions de notification restent indépendantes.
 
 Toutes les six secondes, la tâche `aneto-simulation` vérifie les départs et les courses en cours. Sans course à calculer, elle ne déclenche aucun appel HTTP. Chaque appel signé réserve au plus 16 courses pendant 25 secondes. Une réservation interrompue redevient disponible. La tâche lance au maximum 16 appels par cycle, dans l’ordre des échéances. Le serveur reconstruit les secondes manquantes si une tâche tarde. Il ne maintient aucun processus permanent dans Vercel.
@@ -210,11 +219,11 @@ Le navigateur anime les déplacements entre deux états pendant dix secondes au 
 
 Le serveur enregistre `room.simulation` dans le journal privé SQLite ou PostgreSQL dès la création, sans migration SQL. La révision du journal change à chaque écriture. La version de la simulation reste fixe pour toute la course. Le client ne la choisit pas et ne la reçoit pas.
 
-- `engine` identifie le moteur Rust et ses modèles. Le moteur courant porte le numéro 166. Le [script de compatibilité](../scripts/build-aneto-140.sh) reconstruit le moteur 140 depuis le commit de référence. Il adapte uniquement le protocole de réponse et l’arrêt à la première erreur.
-- `rules` identifie les règles du serveur qui transforment le plan et les décisions en entrées du moteur. La première version porte le numéro 1.
+- `engine` identifie le moteur Rust et ses modèles. Le moteur courant porte le numéro 171. Le [script de compatibilité](../scripts/build-aneto-140.sh) reconstruit le moteur 140 depuis le commit de référence. Il adapte uniquement le protocole de réponse et l’arrêt à la première erreur.
+- `rules` identifie les règles du serveur qui transforment le plan et les décisions en entrées du moteur. La version 1 conserve les anciennes règles de marche et de ravitaillement. La version 2 active la marche en effort de la PR #171. Le serveur vérifie leur cohérence avec `activeWalking`.
 - `profile` et `catalogue` sont des empreintes du profil envoyé au moteur, de ses points de passage et des produits. Elles détectent un changement de données, sans en conserver une copie.
 
-Pour une course active sans version, le [sélecteur](../server/simulation.mjs) compare les prévisions enregistrées à celles du moteur 166. Il peut aussi essayer le moteur 140 si la course est antérieure aux champs de vitesse et de durée limite. Tous les dossards disposant d’une référence reproductible doivent concorder. Sans référence, il suppose 166. Ces hypothèses ne garantissent pas la reproduction de toutes les anciennes versions intermédiaires. Le serveur fixe le choix à la première sauvegarde réussie, avec contrôle de la révision. Une prévisualisation seule ne modifie rien.
+Pour une course active sans version, le [sélecteur](../server/simulation.mjs) compare les prévisions enregistrées à celles du moteur 171 avec les règles de marche d’origine. Il peut aussi essayer le moteur 140 si la course est antérieure aux champs de vitesse et de durée limite. Tous les dossards disposant d’une référence reproductible doivent concorder. Sans référence, il suppose 171 avec les règles indiquées par la présence ou l’absence de `activeWalking`. Ces hypothèses ne garantissent pas la reproduction de toutes les anciennes versions intermédiaires. Le serveur fixe le choix à la première sauvegarde réussie, avec contrôle de la révision. Une prévisualisation seule ne modifie rien.
 
 Si aucune version ne convient, si les empreintes divergent ou si une décision enregistrée devient impossible à rejouer, le serveur interrompt la reconstruction et renvoie une erreur technique (HTTP 503). Il préserve le journal et le dernier état validé. Pour un échec de rejeu, la trace serveur donne la course, le moteur, le dossard et l’index de la première décision refusée, à partir de zéro. Une nouvelle décision invalide reste une erreur de jeu et ne déclenche aucun changement de moteur. Les résultats déjà clôturés restent consultables sans moteur.
 
