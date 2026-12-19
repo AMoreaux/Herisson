@@ -135,3 +135,37 @@ test("separate servers consume one code atomically, never broadcast it and expir
   assert.equal(now, until);
   await assert.rejects(b.forPhone({ id, op: "read" }, token), BibDenied);
 });
+
+test("a notification read rechecks the original pairing after losing a checkpoint write", async t => {
+  let now = 0, row, revoke;
+  const journal = {
+    load: () => structuredClone(row),
+    async save(room, version, frame) {
+      if (revoke) {
+        const unpair = revoke;
+        revoke = undefined;
+        await unpair();
+      }
+      if (version !== (row?.version ?? 0)) return false;
+      row = structuredClone({ room, frame, version: version + 1 });
+      return true;
+    },
+  };
+  const alerts = races(null, () => now, journal);
+  const account = races(null, () => now, journal);
+  t.after(() => {
+    alerts.close();
+    account.close();
+  });
+  const { id } = await account.request(creation, "ana");
+  await account.request({ id, op: "join", name: "Bob", plan }, "bob");
+  const { credential } = await account.request({ id, op: "pair" }, "ana");
+  await account.forPhone({ id, op: "scan" }, credential.token);
+  const owner = "phone:" + row.room.players[0].phone.hash;
+  assert.ok((await alerts.readForOwner(id, owner)).me);
+
+  now = creation.start + 300_000;
+  revoke = () => account.request({ id, op: "unpair" }, "ana");
+  await assert.rejects(alerts.readForOwner(id, owner), BibDenied);
+  assert.equal(row.room.players[0].phone, undefined);
+});

@@ -419,6 +419,18 @@ Le moteur calcule un classement et un fil de course par compétition. Les écran
 
 Le navigateur anime les déplacements entre deux états pendant dix secondes au maximum. Il vérifie la course par HTTP à la reconnexion, au retour au premier plan, en cas de silence et pour charger le bilan final. En temps réel sans canal, il consulte le serveur toutes les six secondes. En accéléré, il vérifie les mises à jour toutes les deux à six secondes. L’arrivée et le classement sont toujours décidés par le serveur. Après la clôture, la tâche cesse de réserver la course.
 
+### Traitement d’une commande
+
+Le point d’entrée [races.mjs](../server/races.mjs) est commun au serveur local et à la fonction Vercel. Il sérialise les opérations d’une même course dans chaque instance. Pour modifier une étape, suivre cet ordre.
+
+1. [Vérifier l’accès](../server/race-access.mjs) et charger le journal privé depuis [SQLite](../server/local-journal.mjs) ou [PostgreSQL](../server/cloud.mjs). Le serveur vérifie le dossard et la version de simulation avant de réutiliser un état en cache.
+2. [Appliquer la commande](../server/race-commands.mjs) sur la copie chargée. Les [règles communes](../server/race-rules.mjs) et la [validation du plan](../server/race-plan.mjs) s’appliquent aussi aux anciennes courses selon leur configuration.
+3. [Calculer la course](../server/race-engine.mjs) avec le moteur associé. Une prévisualisation peut se terminer hors de la file après validation. Le serveur vérifie à nouveau l’accès du téléphone et l’heure du départ avant de la renvoyer. Elle ne modifie jamais le journal.
+4. [Construire les vues](../server/race-views.mjs) pendant que les états des coureurs sont encore disponibles. Le classement partagé et les données de chaque dossard restent séparés. Les états en cours sont retirés de la copie à sauvegarder.
+5. Pour une écriture, vérifier la révision en base. En cas de conflit, reprendre la requête avec les identifiants d’origine pour vérifier les droits sur la nouvelle révision, y compris si un téléphone a été dissocié entre-temps. Un calcul du planificateur qui perd ce conflit est écarté. Seule la réponse destinée au demandeur peut contenir un nouveau code d’association.
+
+Pour ajouter un module serveur, mettre à jour la liste des fichiers privés dans [le script de préparation Vercel](../scripts/pack-vercel.mjs). Les tests [des vues](../server/race-views.test.mjs), [des téléphones](../server/phone.test.mjs) et [des reprises](../server/checkpoint.test.mjs) couvrent notamment les limites de visibilité et les écritures concurrentes.
+
 ## Version de simulation et reprise des décisions
 
 Le serveur enregistre `room.simulation` dans le journal privé SQLite ou PostgreSQL dès la création, sans migration SQL. La révision du journal change à chaque écriture. La version de la simulation reste fixe pour toute la course. Le client ne la choisit pas et ne la reçoit pas.
