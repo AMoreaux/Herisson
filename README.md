@@ -365,7 +365,18 @@ The [Aneto race server](docs/competition-aneto.md) checks the player's session o
 
 GitHub Actions owns delivery to [pyrenees-3d.vercel.app](https://pyrenees-3d.vercel.app). The [CI workflow](.github/workflows/ci.yml) runs JavaScript and Rust checks, builds the viewer, and verifies the terrain before packaging a Vercel Build Output API v3 directory. The terrain cache includes the Copernicus base and the two partial MDT05 levels. The package check requires all 4,501 tiles and the northern extension.
 
-Pull requests and pushes to `main` run four jobs in parallel. New revisions cancel older runs of the same PR. Only main updates the per-job Rust caches. The `check` job requires tests, trail benchmarks, competition tests and site packaging to succeed before deployment.
+Pushes to `main` run all four jobs and update their Rust caches. On pull requests, [the selector](scripts/ci_jobs.py) compares the merge tree with its base and combines the checks for all changed paths, including both sides of renames. New revisions cancel older runs of the same PR.
+
+| Changed files | Jobs selected on a PR |
+| --- | --- |
+| Root project guides and Markdown under `docs/` | Selection and final check only |
+| Viewer `*.test.mjs` at the crate root | Tests |
+| Viewer CSS, HTML, JS at the crate root and Rust under its `src/` | Tests and site packaging |
+| Viewer JS shared with the server, or `server/` | Tests, competition and site packaging |
+| `scripts/validation/` | Trail benchmarks |
+| Anything else, including terrain, assets, dependencies and CI | All four |
+
+The final `check` requires successful selection and every selected job to pass. When adding viewer imports to the server, update `SHARED` and run `python3 -B scripts/test_ci_jobs.py`.
 
 Only a push to `main` can publish. The deploy job downloads the artifact from that same run, checks that the commit is still current, deploys it with `vercel deploy --prebuilt --prod`, then compares the live HTML, tile index and a level 6 tile against the build. If the post-deploy check fails, inspect the Vercel deployment before deciding whether to roll back. The workflow never runs Supabase migrations.
 
