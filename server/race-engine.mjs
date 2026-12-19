@@ -1,58 +1,8 @@
-import { foods, portionIds, raceLimitHours } from "../crates/pyren3d-viewer/race-catalog.js";
 import { diagnostics } from "./diagnostics.mjs";
 import { simulationQueue } from "./simulation-queue.mjs";
 import { checkpointOptions, ReplayFailure, resolveSimulation, SimulationUnavailable } from "./simulation.mjs";
-import { raceProfile } from "./sectors.mjs";
-import { applyPolicies } from "./race-plan.mjs";
+import { workerRequest } from "./worker-contract.mjs";
 import { RaceError, racePhase } from "./race-rules.mjs";
-
-// Only the internal worker uses stock indices. The journal stores stable product IDs.
-function workerPlan(plan, ids, eventConfig) {
-  // The worker uses the presence of each policy to enable that family of
-  // incidents. In manual mode it never schedules the corresponding fallback.
-  if (plan.manualDecisions) {
-    plan = { ...plan };
-    applyPolicies(plan, {}, eventConfig);
-  }
-  if (!plan.kit || !plan.timeline) return plan;
-
-  const events = plan.timeline.events.map((e) =>
-    foods[e.kind]?.id ? { m: e.m, kind: "portion", index: ids.indexOf(foods[e.kind].id) } : e,
-  );
-  return { ...plan, timeline: { ...plan.timeline, events } };
-}
-
-function workerRequest({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, { dark, simulation }) {
-  const ids = portionIds(plan.kit ?? []);
-  const { course, sectors } = raceProfile(route);
-  const sectorEnds = plan.timeline
-    ? [...plan.timeline.efforts.slice(1).map(e => e.m), course.m]
-    : sectors.map(s => s.end);
-  return {
-    profileKey: simulation.engine === 180 ? simulation.profile : undefined,
-    entry: {
-      id,
-      plan: workerPlan(plan, ids, eventConfig),
-      ability,
-      evolving,
-      eventConfig,
-      dark,
-      legacySlowWalk: simulation.rules === 1,
-      route,
-      weather,
-      limit_s: raceLimitHours(course) * 3600,
-      aid: course.aid,
-      summit: course.summit,
-      sectorEnds,
-    },
-    briefing,
-    forecast,
-    elapsed,
-    commands: commands.map((d) =>
-      foods[d.action]?.id ? { ...d, action: "portion", value: ids.indexOf(foods[d.action].id) } : d,
-    ),
-  };
-}
 
 export function raceEngine(options) {
   const simulations = simulationQueue(options);
