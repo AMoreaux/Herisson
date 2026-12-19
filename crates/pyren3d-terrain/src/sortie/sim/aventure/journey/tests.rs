@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    aventure::{restore, save, start},
+    aventure::{restore, save, start, SPEED},
     physio::{
         hydratation::Contenant,
         model::Surface,
@@ -49,6 +49,19 @@ fn effort_uses_integer_parts_across_saves_and_caps_only_sweat() {
     assert_eq!(j.drops, 0);
     j.credit(DROP / 6);
     assert_eq!(j.drops, 1);
+}
+
+#[test]
+fn rest_readings_cover_each_simulated_second_even_in_a_single_frame() {
+    let mut journey = Journey::default();
+    let mut run = new();
+    journey.begin_rest("sleep", true).unwrap();
+    let mut readings = crate::sortie::vitals::Readings::default();
+    let initial = readings.snapshot(&run);
+    journey.rest_frame_observed(&mut run, 59. / SPEED, |s| readings.record(s));
+    assert!(readings.snapshot(&run)["previous"].is_null());
+    journey.rest_frame_observed(&mut run, 1. / SPEED, |s| readings.record(s));
+    assert_eq!(readings.snapshot(&run)["previous"], initial["current"]);
 }
 
 #[test]

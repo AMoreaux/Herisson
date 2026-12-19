@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import model from "../pyren3d-terrain/src/physio/modele-physio.v1.json" with { type: "json" };
-import { runnerGauges, gaugeDetail, mountReadings } from "./race-vitals.js";
+import { runnerGauges, gaugeDetail, localReadings, mountReadings } from "./race-vitals.js";
 
 const current = {
   water: -190, carbs: 937, gut: 0, comfort: "chaud",
@@ -28,6 +28,25 @@ test("all gauges and freshness components are open, separate from stocks and hea
   assert.match(panel, /173 bpm.*Z4.*Dérive.*\+1,1 %/s);
   assert.match(panel, /−267 ml.*94 %.*Glycogène restant.*25 g à digérer.*Charge.*150 ml à absorber/s);
   assert.doesNotMatch(panel, /details|850 ml|6 portions|tv-trend|Risque de dilution/);
+});
+
+test("Aventure and solo share all gauges, using actual effort and carried portions", () => {
+  const vitals = {
+    current, previous: { ...current, cardio: 790 }, balanceMl: -267, drift: 1.1,
+    digestion: "comfortable", digestingG: 0, absorbingMl: 125,
+  };
+  const frame = {
+    adventure: true, discovery: true, hr: 172.6, actual: 4, intensity: 95,
+    food: 25, portions: 0, weather: { temp: 4, wind: 19 }, vitals,
+  };
+  const readings = localReadings(frame);
+  const gauges = runnerGauges(readings, true);
+  assert.equal(gauges, runnerGauges(localReadings({ ...frame, adventure: false, discovery: false }), true));
+  assert.equal(gauges.match(/data-gauge=/g).length, 10);
+  assert.match(gauges, /173 bpm.*Z4.*Dérive.*\+1,1 %/s);
+  assert.match(gaugeDetail("cardio", readings).lines.join(" "), /Il y a 1 min · 79 %/);
+  assert.match(gaugeDetail("comfort", readings).lines.join(" "), /4 °C · Vent 19 km/);
+  assert.match(gaugeDetail("gut", readings).advice, /plus de portion/);
 });
 
 test("signed balances, digestive pressure and the dominant fatigue change independently", () => {

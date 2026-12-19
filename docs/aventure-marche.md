@@ -8,6 +8,16 @@ Le premier choix consiste à doser son effort pour atteindre La Rencluse sans é
 
 Si le jeu ne peut pas vérifier la sauvegarde du compte et ne trouve aucune copie locale, choisis **Réessayer** ou **Jouer en visiteur**. La partie visiteur est distincte de celle du compte. Si une copie locale du compte existe, le jeu peut la reprendre sans connexion au service de synchronisation.
 
+## Suivre son état pendant la marche
+
+Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, touche **État** pour l’ouvrir ou le replier. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
+
+- **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
+- **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**. La fatigue du bandeau inclut aussi les contraintes digestives et thermiques.
+- **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque.
+
+Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
+
 ## Essayer la marche
 
 1. Choisir **Aventure** sur l’accueil ou **Jouer à Aventure en visiteur** sur la page de connexion. En local, le lien visiteur est `/?visiteur=aventure#aventure`. Le personnage du visiteur reste dans ce navigateur. Son apparence ne change aucune performance.
@@ -42,6 +52,8 @@ Une flasque filtrante emportée permet de remplir les contenants à une source s
 Le [profil fictif](../crates/pyren3d-terrain/src/sortie/sim/aventure.rs) part à 40 de VO₂ max et 65 % d’intensité. L’avatar en sous-vêtements dispose de l’isolation du short pour la simulation. Les neuf aptitudes suivent les montées, descentes, terrains techniques, bâtons, digestion, chaleur, altitude, endurance et récupération. La fiche athlète et le sac de Course restent indépendants. **Contemplatif** conserve le lien `#vallee` et n’attribue aucune récompense.
 
 Le [guidage](../crates/pyren3d-terrain/src/trail_mode/speed.rs) indique la direction du prochain virage. Le [moteur de déplacement](../crates/pyren3d-viewer/src/app_trail.rs) applique la pente, les conditions, l’équipement et la fatigue en manuel comme au GPS. Une liaison manquante ou une pente forte peut imposer un détour. À ×3,25, quatre minutes actives donnent treize minutes simulées. L’heure du soleil et la [météo](meteo.md) suivent l’heure du massif. L’arrêt sur place laisse tourner la simulation. La pause et le passage en arrière-plan suspendent la marche.
+
+Sur mobile, si tu changes d’application pendant une marche au GPS, la partie se sauvegarde et le personnage s’arrête. Quand tu reviens dans la même session, il repart vers la même destination sans rattraper le temps écoulé. Une pause volontaire, un imprévu à résoudre ou une erreur de sauvegarde restent bloquants. Sur ordinateur, relance la marche avec **Lecture**.
 
 Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule une goutte par 100 m parcourus, une par 5 m de montée et 100 par litre de sueur simulée, avec un plafond pour la composante sueur de dix gouttes par minute simulée. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte.
 

@@ -174,6 +174,7 @@ struct App {
     last_y: f32,
     wheel: f32,
     last_time: f64,
+    backgrounded: bool,
     presented: bool,
     elevation_min: f32,
     peaks: Vec<Peak>,
@@ -410,6 +411,7 @@ async fn boot() -> Result<(), String> {
         last_y: 0.0,
         wheel: 0.0,
         last_time: now_ms(),
+        backgrounded: crate::trail_mode::page_hidden(),
         presented: false,
         elevation_min: index.elevation_min_m,
         peaks,
@@ -533,7 +535,6 @@ fn start_loop(app: App) {
     if !adventure_only() {
         app_multiplayer::install_background(&state);
     }
-    app_trail::adventure::listen(&state);
 
     let frame = Rc::new(RefCell::new(None::<Closure<dyn FnMut(f64)>>));
     let frame_slot = frame.clone();
@@ -847,6 +848,41 @@ fn listen(state: &Rc<RefCell<App>>) {
     let _ = window.add_event_listener_with_callback("keyup", keyup.as_ref().unchecked_ref());
     keyup.forget();
 
+    // A mobile background transition suspends frames, not the player's
+    // controls. Never toggle Play here: a decision or a manual pause can
+    // still be active, including after a page-cache restore.
+    let playback = state.clone();
+    let visibility = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        let Ok(mut app) = playback.try_borrow_mut() else {
+            return;
+        };
+        let hidden = event.type_() == "pagehide" || crate::trail_mode::page_hidden();
+        if app.backgrounded == hidden {
+            return;
+        }
+        app.backgrounded = hidden;
+        let mobile = app.mobile.is_some();
+        if hidden {
+            app.keys.clear();
+            if let Some(adventure) = app.trail.adventure.as_mut() {
+                if !mobile {
+                    adventure.paused = true;
+                }
+                app.save_adventure();
+            }
+        } else if mobile {
+            app.last_time = now_ms();
+        }
+    });
+    let callback = visibility.as_ref().unchecked_ref();
+    for event in ["pagehide", "pageshow"] {
+        let _ = window.add_event_listener_with_callback(event, callback);
+    }
+    if let Some(document) = window.document() {
+        let _ = document.add_event_listener_with_callback("visibilitychange", callback);
+    }
+    visibility.forget();
+
     // A key released while the tab is in the background never sends keyup.
     let keys = state.clone();
     let blur = Closure::wrap(Box::new(move |_event: web_sys::Event| {
@@ -1099,7 +1135,7 @@ fn listen(state: &Rc<RefCell<App>>) {
 
 impl App {
     fn frame(&mut self, time_ms: f64) {
-        if self.mobile.is_some() && !mobile_frame_due(time_ms) {
+        if self.mobile.is_some() && (self.backgrounded || !mobile_frame_due(time_ms)) {
             return;
         }
         let frame_ms = time_ms - self.last_time;

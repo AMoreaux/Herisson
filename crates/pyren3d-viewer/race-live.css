@@ -593,8 +593,9 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   color: var(--ice);
   margin-top: 5px;
 }
-:is(#solo-live,#home .is-live) .tv-gauge { position:relative; }
-:is(#solo-live,#home .is-live) :is(.tv-rail,.tv-stage) .tv-gauge button.gauge-hit {
+:is(#solo-live,#home .is-live,#rh-readings) .tv-gauge { position:relative; }
+:is(#solo-live,#home .is-live) :is(.tv-rail,.tv-stage) .tv-gauge button.gauge-hit,
+#race-hud #rh-readings .tv-gauge button.gauge-hit {
   position:absolute; inset:-1px 0; min-height:0; width:100%; height:auto; padding:0;
   background:transparent; border:0; border-radius:5px; cursor:pointer; pointer-events:auto;
 }
@@ -605,7 +606,7 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   font-size:10px; line-height:12px; width:12px; text-align:center;
 }
 
-:is(#solo-live,#home) dialog.gauge-detail {
+:is(#solo-live,#home,#race-hud) dialog.gauge-detail {
   pointer-events:auto; box-sizing:border-box; width:min(388px,calc(100vw - 28px));
   margin:auto; padding:16px 20px 20px; color:white; background:#101f30;
   border:1px solid #35495d; border-radius:20px; text-align:left; max-height:85dvh; overflow:auto;

@@ -40,8 +40,10 @@ sunset, keep threshold 1 min / 100 m, `beforeunload` beyond 1 min moving,
 | Terminée | arrival or confirmed end | frozen | report, then main menu |
 
 Launching a solo route starts the runner and clock immediately. Switching
-tabs during preparation has no effect on the start. Hiding the tab during
-the run still pauses it until the player resumes. If the light is already
+tabs during preparation has no effect on the start. On desktop, hiding
+the tab pauses the run until the player resumes. On mobile, switching apps
+suspends the simulation clock. Returning to the same session preserves the
+playback speed, manual pauses and pending decisions. If the light is already
 frozen at departure, « Fin de journée » stays in the forecast and journal
 without opening a dialog. Crossing the threshold one hour before sunset
 during the run still triggers a pause.

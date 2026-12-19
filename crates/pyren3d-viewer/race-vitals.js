@@ -235,6 +235,11 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food }) {
   return { explanation, lines };
 }
 
+// Both local modes expose the runner's private readings from the same engine.
+export function localReadings(s) {
+  return { vitals: s.vitals, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather };
+}
+
 export function mountReadings(host, compact) {
   let last, state, selected, dialog;
   if (!compact) {
@@ -252,9 +257,10 @@ export function mountReadings(host, compact) {
     if (!dialog) {
       dialog = document.createElement("dialog");
       dialog.className = "gauge-detail";
-      dialog.setAttribute("aria-labelledby", "gauge-title");
+      const titleId = host.id ? host.id + "-title" : "gauge-title";
+      dialog.setAttribute("aria-labelledby", titleId);
       dialog.setAttribute("closedby", "any");
-      dialog.innerHTML = `<header><h2 id="gauge-title"></h2><button type="button" aria-label="Fermer">×</button></header>
+      dialog.innerHTML = `<header><h2 id="${titleId}"></h2><button type="button" aria-label="Fermer">×</button></header>
         <strong></strong><div data-facts></div><p data-advice></p><p data-explanation></p>`;
       host.after(dialog);
       dialog.querySelector("button").onclick = () => dialog.close();

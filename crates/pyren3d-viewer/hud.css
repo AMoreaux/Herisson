@@ -265,23 +265,23 @@ body.rh-live
   max-width: none;
   border-radius: 15px;
 }
-#race-hud :is(#rh-weather, #rh-stats, #rh-route) {
+#race-hud :is(#rh-weather, #rh-stats, #rh-state, #rh-route) {
   height: 36px;
   gap: 8px;
   font-size: 13px;
   background: transparent;
   white-space: nowrap;
 }
-#race-hud :is(#rh-weather, #rh-stats, #rh-route):is(:hover, [aria-expanded=true]) {
+#race-hud :is(#rh-weather, #rh-stats, #rh-state, #rh-route):is(:hover, [aria-expanded=true]) {
   background: #ffffff10;
 }
-#race-hud :is(#rh-weather, #rh-stats, #rh-route) > svg:last-child {
+#race-hud :is(#rh-weather, #rh-stats, #rh-state, #rh-route) > svg:last-child {
   width: 14px;
   color: var(--rh-soft);
 }
 #race-hud :is(#rh-weather, #rh-route)[aria-expanded=true] > svg:last-child,
-#race-hud #rh-stats[aria-expanded=false] > svg:last-child { transform: rotate(180deg); }
-#race-hud :is(#rh-route-info, #rh-conditions, #rh-stats-info) {
+#race-hud :is(#rh-stats,#rh-state)[aria-expanded=false] > svg:last-child { transform: rotate(180deg); }
+#race-hud :is(#rh-route-info, #rh-conditions, #rh-stats-info, #rh-readings) {
   position: absolute;
   padding: 15px;
   border: 1px solid var(--rh-line);
@@ -1678,7 +1678,7 @@ body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[a
 body:not([data-adventure]) #help .help-adventure,
 body[data-adventure] #help :is(.help-mode, .help-list:not(.help-adventure)),
 body[data-adventure] :is(#summit-search, #mp-panel, #mp-duo, #weather-toggle, #explore-weather, #sun-time),
-#race-hud:not([data-view="adventure"]) #rh-adventure,
+#race-hud:not([data-view="adventure"]) :is(#rh-adventure, #rh-state),
 #race-hud[data-view="adventure"] :is([data-h="reset"], [data-h="online"], [data-h="search"], [popovertarget="explore-weather"], #rh-explain footer, #rh-covered, #rh-mobile-toggle, #rh-walk-pause) {
   display: none !important;
 }
@@ -1689,6 +1689,17 @@ body[data-adventure] #race-hud[data-view="adventure"] #rh-route-label { display:
   max-width: 100%;
 }
 #race-hud[data-view="adventure"] #rh-fork { bottom: calc(var(--bottom) + 175px); }
+#rh-state > svg:first-child { color: #70dfb5; }
+#race-hud #rh-readings {
+  --line: var(--rh-line);
+  --ice: var(--rh-soft);
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: clamp(280px, 50vw - 208px, 358px);
+  padding: 10px 14px;
+}
+#rh-readings .tv-meters { margin-bottom: 0; }
+#rh-readings .tv-heart svg { color: #ff777e; }
 #rh-adventure {
   display: flex;
   justify-content: space-between;
@@ -1709,8 +1720,25 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
     width: min(280px, 100vw - 20px);
   }
   & #rh-route-info { left: 0; right: auto; }
-  & #rh-mobile .rh-tools { position: absolute; inset: 6px 6px auto auto; width: 44px; background: none; }
-  & #rh-mobile #rh-stats { width: calc(100% - 48px); min-height: 44px; }
+  & #rh-mobile .rh-tools { position: absolute; inset: 6px 6px auto auto; width: 44px; background: none; z-index: 1; }
+  & #rh-mobile .rh-stats {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-right: 48px;
+    z-index: auto;
+  }
+  & #rh-mobile:has(#rh-readings:not([hidden])) {
+    --sheet-height: min(70dvh, 100dvh - var(--bottom) - 180px);
+    max-height: var(--sheet-height);
+    & #rh-readings { max-height: max(144px, var(--sheet-height) - 220px); }
+  }
+  & #rh-mobile :is(#rh-state,#rh-stats) { min-height: 44px; gap: 4px; }
+  & #rh-mobile :is(#rh-stats-info,#rh-readings) {
+    position: static;
+    grid-area: 2 / 1 / 3 / -1;
+    width: calc(100% + 48px);
+    padding: 6px;
+  }
   & #rh-stop-walk { width: 100%; padding: 3px 6px; justify-content: center; }
   & #rh-stop-walk > svg { margin: 0; }
   & #rh-stop-walk > div { padding-right: 0; }
@@ -1718,14 +1746,25 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
   & #rh-stop-walk button, & #rh-pause { width: 44px; height: 44px; }
   & #rh-power { height: 32px; }
 }
+@media (max-width: 370px) {
+  body[data-mobile][data-adventure] #race-hud #rh-stats > svg,
+  body[data-mobile][data-adventure] #race-hud #rh-state > svg:last-child { display: none; }
+}
 @media (orientation: landscape) and (max-height: 540px) {
   body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px minmax(260px, 52%);
     max-width: 760px;
     align-items: center;
+    /* Keep the tabs and effort controls reachable while scrolling the gauges. */
+    &:has(.rh-stats [aria-expanded=true]) { z-index: 27; }
+    &:has(#rh-readings:not([hidden])) {
+      --sheet-height: calc(100dvh - var(--bottom) - 132px);
+      & #rh-readings { max-height: max(100px, var(--sheet-height) - 64px); }
+    }
     & .rh-controls { display: contents; }
-    & .rh-stats { grid-area: 1 / 1; }
+    & .rh-stats { grid-area: 1 / 1; padding-right: 0; }
+    & :is(#rh-stats-info,#rh-readings) { width: 100%; }
     & #rh-stats { width: 100%; }
     & .rh-tools { position: static; grid-area: 1 / 2; }
     & #rh-stop-walk { grid-area: 2 / 1 / 3 / 3; }

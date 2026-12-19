@@ -1,3 +1,4 @@
+import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureDesk } from "./adventure.js";
 import { adventureHelp, adventureVitals, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
@@ -338,6 +339,8 @@ const markup = () => `
   <div class="rh-stats rh-glass">
     <section id="rh-journal" hidden></section>
     ${gaugePanel()}
+    ${press("state", icon("pulse") + "État" + icon("arrow"), 'id="rh-state" aria-controls="rh-readings" aria-expanded="false"')}
+    <div id="rh-readings" hidden></div>
     ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span>Mesures'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
     <section id="rh-stats-info" hidden aria-label="Mesures en direct">
     <div class="rh-health rh-discovery" aria-label="Mesures du parcours">
@@ -620,7 +623,7 @@ export function gpsSummary({ walkRemaining, walkProfile, walkPaused, adventure, 
   return remaining + " · ≈ " + eta;
 }
 
-const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info" };
+const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info", state: "rh-readings" };
 
 function init() {
   const body = document.body,
@@ -737,6 +740,7 @@ function init() {
   }
   body.append(root);
   const adventure = adventureDesk();
+  const updateReadings = mountReadings(by("rh-readings"), true);
   by("help").querySelector(".help-card").insertAdjacentHTML("beforeend", adventureHelp);
   const dialog = by("rh-strategy");
   const kit = packEditor();
@@ -947,6 +951,7 @@ function init() {
   function panel(name = "") {
     const runner = by("rh-runner");
     const soloToggle = (key) => root.querySelector('#solo-live .solo-state [data-h="' + key + '"]');
+    if (name === "state" && live?.adventure) updateReadings(localReadings(live));
     if (name === "athlete") {
       const result = call("athlete");
       const card = by("rh-athlete-card");
@@ -1139,7 +1144,7 @@ function init() {
         by("reglages-toggle").click();
         break;
     }
-    panel();
+    if (menu !== "state") panel();
   }
   root.addEventListener("click", (e) => {
     const button = e.target.closest("[data-h]");
@@ -1152,7 +1157,7 @@ function init() {
     "pointerdown",
     (e) => {
       if (!by("rh-view-list").hidden && !by("rh-views").contains(e.target)) showViews(false);
-      if (menu && !root.contains(e.target)) panel();
+      if (menu && menu !== "state" && !root.contains(e.target)) panel();
       if (
         ![tools, by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
           (el) => el?.contains(e.target),
@@ -1247,7 +1252,10 @@ function init() {
       }
       const terrain = e.target === body || e.target.tagName === "CANVAS";
       let action = e.key === "Tab" && !live.discovery && !live.ready && terrain && !e.shiftKey && !menu ? "plan" : null;
-      if (e.key === "Escape" && menu) action = menu;
+      if (e.key === "Escape" && menu) {
+        if (menu === "state" && live.walkRemaining != null) return;
+        action = menu;
+      }
       if (!action) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1413,6 +1421,7 @@ function init() {
     if (s.adventure) {
       by("rh-limit").hidden = true;
       paintAdventure(s, { set, read, num, pct });
+      if (menu === "state") updateReadings(localReadings(s));
     }
   }
   function paint(s) {
@@ -1514,6 +1523,7 @@ function init() {
       lastRun = next?.runId;
       count = -1;
       log.hidden = true;
+      root.querySelector(".gauge-detail[open]")?.close();
       solo?.destroy();
       solo = null;
       journal.reset();
@@ -1540,6 +1550,10 @@ function init() {
         if (next.camera !== "map") control("camera", "map");
       }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
+      if (next?.adventure && !body.hasAttribute("data-mobile") &&
+          matchMedia("(min-width: 1080px) and (min-height: 740px)").matches) {
+        panel("state");
+      }
       body.classList.toggle("rh-live", !!next);
     }
     live = next;

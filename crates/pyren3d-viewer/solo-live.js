@@ -2,7 +2,7 @@ import { drinkStock, raceConditions, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
 import { autoDrone, footsteps, cameraControls } from "./broadcast.js";
-import { digestion, mountReadings } from "./race-vitals.js";
+import { digestion, localReadings, mountReadings } from "./race-vitals.js";
 
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
 const number = (n) => Math.round(n).toLocaleString("fr-FR");
@@ -186,9 +186,6 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
 
   const updateGauges = mountReadings(gauges, true);
   let lastConditions, state;
-  function readings(s) {
-    updateGauges({ vitals: s.vitals, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
-  }
   function pane(key) {
     view.dataset.screen = key;
     for (const b of view.querySelectorAll("[data-pane]"))
@@ -196,7 +193,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     q(".tv-run").hidden = key !== "run";
     if (key !== "run") q("[data-open-aid]").hidden = true;
     q(".solo-state").hidden = key !== "stats";
-    if (key === "stats") readings(state);
+    if (key === "stats") updateGauges(localReadings(state));
     q("[data-live-station]").hidden = key !== "aid";
     rail.scrollTop = 0;
   }
@@ -387,7 +384,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       if (first || previous.cursor !== s.cursor) {
         board.events([{ m: (s.cursor / length) * meters, color: "#e94e13", me: true }], -1);
       }
-      if (view.dataset.screen === "stats") readings(s);
+      if (view.dataset.screen === "stats") updateGauges(localReadings(s));
     },
     destroy() {
       small.removeEventListener("change", resize);

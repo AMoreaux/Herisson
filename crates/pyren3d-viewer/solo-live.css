@@ -298,17 +298,17 @@ body[data-mobile] #solo-live .tv-cameras { display: flex; inset: 10px 10px auto 
 #solo-live [data-stops] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #race-hud #solo-live [data-stops] button { padding: 12px; min-height: 98px; }
 #solo-live [data-live-station] [data-place] { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 22px; }
-#solo-live .tv-meters { padding: 0; border: 0; background: none; }
-#solo-live .tv-gauge-list {
+:is(#solo-live, #rh-readings) .tv-meters { padding: 0; border: 0; background: none; }
+:is(#solo-live, #rh-readings) .tv-gauge-list {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: auto;
   gap: 6px 16px;
 }
-#solo-live .tv-gauge { display: block; min-height: 44px; padding-top: 5px; cursor: pointer; }
-#solo-live .tv-gauge:hover { background: #ffffff09; }
-#solo-live .tv-gauge > svg, #solo-live .tv-legend { display: none; }
-#solo-live .tv-caption, #solo-live .tv-caption b { font-size: 13px; line-height: 18px; gap: 2px; }
-#solo-live .tv-caption { flex-wrap: wrap; }
+:is(#solo-live, #rh-readings) .tv-gauge { display: block; min-height: 44px; padding-top: 5px; cursor: pointer; }
+:is(#solo-live, #rh-readings) .tv-gauge:hover { background: #ffffff09; }
+:is(#solo-live, #rh-readings) .tv-gauge > svg, :is(#solo-live, #rh-readings) .tv-legend { display: none; }
+:is(#solo-live, #rh-readings) .tv-caption, :is(#solo-live, #rh-readings) .tv-caption b { font-size: 13px; line-height: 18px; gap: 2px; }
+:is(#solo-live, #rh-readings) .tv-caption { flex-wrap: wrap; }
 #solo-live .race-conditions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
