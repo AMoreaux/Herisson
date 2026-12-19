@@ -25,6 +25,7 @@ use crate::vegetation_gpu::{DrawCall, VegInstance, VegetationGpu};
 const SHADER: &str = concat!(
     include_str!("shader.wgsl"),
     "\n",
+    include_str!("celestial.wgsl"),
     include_str!("buildings.wgsl")
 );
 
@@ -90,6 +91,7 @@ struct FrameUniforms {
     station_shadows: [[f32; 4]; 6],
     valley: [f32; 4],
     cloud_sheet: [f32; 4],
+    sky_rotation: [[f32; 4]; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -128,6 +130,9 @@ pub struct Gpu {
     bind_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     sky: wgpu::RenderPipeline,
+    stars: wgpu::RenderPipeline,
+    catalog: wgpu::Buffer,
+    pub sky_rotation: Mat4,
     terrain: wgpu::RenderPipeline,
     track: wgpu::RenderPipeline,
     ribbons: Option<wgpu::Buffer>,
@@ -391,7 +396,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             },
         ],
     };
-    let sky = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    let mut sky_pass = wgpu::RenderPipelineDescriptor {
         label: Some("sky"),
         layout: Some(&pipeline_layout),
         vertex: wgpu::VertexState {
@@ -421,7 +426,37 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         multisample: wgpu::MultisampleState::default(),
         multiview_mask: None,
         cache: None,
+    };
+    let sky = device.create_render_pipeline(&sky_pass);
+    let catalog = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("HYG J2000"),
+        contents: crate::celestial::STARS,
+        usage: wgpu::BufferUsages::VERTEX,
     });
+    let star_layout = [Some(wgpu::VertexBufferLayout {
+        array_stride: 16,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &wgpu::vertex_attr_array![0 => Float32x4],
+    })];
+    sky_pass.label = Some("stars");
+    sky_pass.vertex.entry_point = Some("vs_star");
+    sky_pass.vertex.buffers = &star_layout;
+    let star_targets = [Some(wgpu::ColorTargetState {
+        format: view_format,
+        blend: Some(wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent::OVER,
+        }),
+        write_mask: wgpu::ColorWrites::COLOR,
+    })];
+    let fragment = sky_pass.fragment.as_mut().unwrap();
+    fragment.entry_point = Some("fs_star");
+    fragment.targets = &star_targets;
+    let stars = device.create_render_pipeline(&sky_pass);
     let terrain = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("terrain"),
         layout: Some(&terrain_layout),
@@ -549,6 +584,9 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         bind_layout,
         bind_group,
         sky,
+        stars,
+        catalog,
+        sky_rotation: Mat4::IDENTITY,
         terrain,
         track,
         ribbons: None,
@@ -1117,6 +1155,7 @@ impl Gpu {
             weather: self.weather,
             valley: self.valley,
             cloud_sheet: self.cloud_sheet,
+            sky_rotation: self.sky_rotation.to_cols_array_2d(),
             atmosphere: self.atmosphere,
             cover: self.cover,
             wind: self.wind,
@@ -1171,6 +1210,11 @@ impl Gpu {
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_pipeline(&self.sky);
             pass.draw(0..3, 0..1);
+            if sun[1] < -0.035 && self.atmosphere[0] < 0.99 {
+                pass.set_pipeline(&self.stars);
+                pass.set_vertex_buffer(0, self.catalog.slice(..));
+                pass.draw(0..6, 0..(crate::celestial::STARS.len() / 16) as u32);
+            }
             pass.set_pipeline(&self.terrain);
             // Keep the full set for the shadow pass above. Mesh bounds
             // include skirts so tile borders stay covered at grazing angles.

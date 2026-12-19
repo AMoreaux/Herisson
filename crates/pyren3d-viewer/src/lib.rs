@@ -6,6 +6,8 @@
 #[cfg(any(target_arch = "wasm32", test))]
 mod buildings;
 #[cfg(any(target_arch = "wasm32", test))]
+mod celestial;
+#[cfg(any(target_arch = "wasm32", test))]
 mod graphics;
 #[cfg(any(target_arch = "wasm32", test))]
 mod illustration;

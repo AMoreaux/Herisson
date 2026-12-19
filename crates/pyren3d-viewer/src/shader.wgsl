@@ -53,6 +53,7 @@ struct Frame {
     valley: vec4<f32>,
     // Integrated wind displacement (m), shadow contrast, landscape mode.
     cloud_sheet: vec4<f32>,
+    sky_rotation: mat4x4<f32>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -283,16 +284,16 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let d = distance(sun,dir);
         let disc = 1.0-smoothstep(0.029,0.032,d);
         let halo = 0.36*(1.0-smoothstep(0.018,0.45,d));
-        let sky = ridge_sky(dir) + frame.disc.rgb*(disc+halo)*frame.disc.w;
+        let sky = ridge_sky(dir) + milky_way(dir) + frame.disc.rgb*(disc+halo)*frame.disc.w;
         return vec4<f32>(through_valley(ridge_clouds(sky,dir),frame.camera_pos.xyz+dir*30000.),1.0);
     }
-    var sky = sky_gradient(dir);
+    var sky = sky_gradient(dir) + milky_way(dir);
     let sun = normalize(frame.sun_dir.xyz);
     let alignment = max(dot(dir, sun), 0.0);
     let disc = smoothstep(0.9992, 0.9997, alignment);
     let halo = pow(alignment, 64.0) * 0.45;
     sky = sky + frame.disc.rgb * (disc + halo) * frame.disc.w;
-    if frame.cloud_sheet.w > 0.5 { sky = ridge_clouds(sky,dir); }
+    if frame.cloud_sheet.w > 0.5 || frame.sun_dir.y < -0.035 { sky = ridge_clouds(sky,dir); }
     return vec4<f32>(through_valley(sky,frame.camera_pos.xyz+dir*30000.), 1.0);
 }
 

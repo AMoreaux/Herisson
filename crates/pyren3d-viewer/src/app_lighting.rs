@@ -90,6 +90,21 @@ impl App {
             };
             (changed, mode, slow)
         });
+        // Preserve the full scene clock for smooth sidereal motion between
+        // the quantized updates of the terrain shadow map.
+        let sky_ms = if let Some(race) = &self.race {
+            race.at
+        } else if self.trail.adventure.is_some() {
+            now
+        } else {
+            self.trail
+                .sun
+                .or_else(|| self.seat.as_ref().map(|s| s.time_ms))
+                .unwrap_or(now)
+        };
+        let eye = self.camera.position;
+        let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
+        self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
         if slow {
             let lower = self.gpu.shadow.quality.lower();
             web_sys::console::warn_1(
