@@ -17,6 +17,9 @@ const dist = process.argv[2] ?? "crates/pyren3d-viewer/dist";
 const output = process.argv[3] ?? ".vercel/output";
 assert(!existsSync(output), "Use a fresh output directory to avoid publishing stale files");
 const html = readFileSync(join(dist, "index.html"), "utf8");
+const { version } = JSON.parse(readFileSync(join(dist, "version.json"), "utf8"));
+assert(/^[a-f0-9]{24}$/.test(version) && html.includes(`<meta name="app-version" content="${version}">`),
+  "Mobile version does not match the viewer");
 const wasm = readdirSync(dist).filter((file) => file.endsWith("_bg.wasm") && html.includes(file));
 assert.equal(wasm.length, 1, "Expected one main WebAssembly entry point");
 for (const file of [

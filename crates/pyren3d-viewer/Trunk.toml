@@ -27,7 +27,8 @@ if [ -d "$tiles" ]; then
 fi''',
 ]
 
-# Keep personal race QR codes on-device. Solo builds do not need npm.
+# Keep personal race QR codes on-device. Finish copying the scanner and
+# bundling styles before computing the release version (hooks run in parallel).
 [[hooks]]
 stage = "post_build"
 command = "sh"
@@ -41,15 +42,9 @@ fi
 if [ -d "$modules/qr-scanner" ]; then
   cp "$modules/qr-scanner/qr-scanner.min.js" "$modules/qr-scanner/qr-scanner-worker.min.js" "$TRUNK_STAGING_DIR/"
   cp "$modules/qr-scanner/LICENSE" "$TRUNK_STAGING_DIR/qr-scanner-license.txt"
+fi
+if [ "$TRUNK_PROFILE" = release ] && command -v node >/dev/null; then
+  node "$TRUNK_SOURCE_DIR/../../scripts/bundle-styles.mjs" "$TRUNK_STAGING_DIR"
+  node "$TRUNK_SOURCE_DIR/../../scripts/stamp-version.mjs" "$TRUNK_STAGING_DIR"
 fi''',
-]
-
-# Keep individual files for development. Release builds share one cacheable
-# stylesheet, preserving the cascade order of the links emitted by Trunk.
-[[hooks]]
-stage = "post_build"
-command = "sh"
-command_arguments = [
-  "-c",
-  'if [ "$TRUNK_PROFILE" = release ] && command -v node >/dev/null; then node "$TRUNK_SOURCE_DIR/../../scripts/bundle-styles.mjs" "$TRUNK_STAGING_DIR"; fi',
 ]
