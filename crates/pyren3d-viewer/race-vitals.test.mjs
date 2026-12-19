@@ -47,6 +47,7 @@ test("signed balances, digestive pressure and the dominant fatigue change indepe
 test("no fabricated temperature at the start or invented levels on old frames", () => {
   assert.match(render({ current: { ...current, comfort: null } }), /En attente/);
   assert.doesNotMatch(render({ previous: current }), /tv-trend/);
+  assert.doesNotMatch(runnerGauges({ bpm: 64, zone: 0 }), /Z0/);
   const old = runnerGauges({ bpm: 152, zone: 3 });
   assert.match(old, /152 bpm/);
   assert.doesNotMatch(old, /undefined|Dérive|Fraîcheur/);

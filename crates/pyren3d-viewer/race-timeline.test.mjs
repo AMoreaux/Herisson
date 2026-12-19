@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { courses, kitFields, scheduleIssue, inventory, packed, suppliesOf } from "./race-catalog.js";
-import { actionsAt, availableEvents, makeTimeline, drawSector, sectorInfo, markerPositions } from "./race-timeline.js";
+import {
+  actionsAt, availableEvents, makeTimeline, drawSector, sectorInfo, sectorEditor, markerPositions,
+} from "./race-timeline.js";
 import { nextInstruction } from "./race-live.js";
 
 const route = courses.aneto;
@@ -164,6 +166,41 @@ test("manual sectors recompute net grade and maximum difficulty within each inte
     [3, 5, 2],
   );
   assert.equal(info.at(-1).end, route.m);
+});
+
+test("solo exposes all exact ranges and paces in one picker with a single visible editor", () => {
+  const efforts = [{ m: 0, pace: 45 }, { m: 1234, pace: 80 }];
+  const sectors = sectorInfo(efforts, { m: 6250 }, [], [], m => m / 10);
+  const html = sectorEditor(sectors, efforts, { solo: true });
+  assert.match(html, /<select [^>]*aria-label="[^"]*secteur[^"]*"/);
+  assert.match(html, /<option value="0">S1 · 0 à 1,234 km · 45 %<\/option>/);
+  assert.match(html, /<option value="1">S2 · 1,234 à 6,25 km · 80 %<\/option>/);
+  assert.equal(html.match(/data-intensity=/g).length, 1);
+  assert.match(html, /aria-label="Intensité du secteur 1"/);
+  assert.match(html, /\+123 m nets · pente \+10 %/);
+  assert.match(html, /Fusionner avec S2/);
+  assert.doesNotMatch(html, /aria-expanded|hidden|Non coté/);
+});
+
+test("solo can split a whole course, and can only merge once the sector limit is reached", () => {
+  const render = efforts => sectorEditor(sectorInfo(efforts, route, [], [], () => 0), efforts, { solo: true });
+  const whole = render([{ m: 0, pace: 65 }]);
+  assert.doesNotMatch(whole, /data-merge|data-split disabled/);
+  const full = render(Array.from({ length: 30 }, (_, i) => ({ m: i * 100, pace: 65 })));
+  assert.equal(full.match(/<option /g).length, 30);
+  assert.match(full, /data-split disabled/);
+  assert.match(full, /data-merge/);
+});
+
+test("competition retains independent expandable sectors, terrain and weather", () => {
+  const efforts = [{ m: 0, pace: 45 }, { m: 1234, pace: 80 }];
+  const sectors = sectorInfo(efforts, route, [], [[0, 3]], () => 0);
+  const html = sectorEditor(sectors, efforts, { weather: "cold" });
+  assert.equal(html.match(/aria-expanded="false"/g).length, 2);
+  assert.equal(html.match(/data-intensity=/g).length, 2);
+  assert.match(html, /aria-controls="tl-settings-1"/);
+  assert.match(html, /T3 max\. · Beau et froid/);
+  assert.doesNotMatch(html, /<select /);
 });
 
 test("the profile menu uses the gear state at the cursor and reserves future portions", () => {

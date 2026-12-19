@@ -20,7 +20,8 @@ import {
 } from "./race-catalog.js";
 import { distances } from "./course-map.js";
 
-const km = (m) => (m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 3 }) + " km";
+const kmValue = (m) => (m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
+const km = (m) => kmValue(m) + " km";
 const signed = (n) => (n > 0 ? "+" : "") + n;
 const byDistance = (a, b) => a.m - b.m;
 
@@ -176,12 +177,52 @@ export function availableEvents(events, kit, course) {
   return kept;
 }
 
+function sectorLabel(s, i, pace) {
+  return `S${i + 1} · ${kmValue(s.start)} à ${km(s.end)} · ${pace} %`;
+}
+
+function sectorControls(sectors, efforts, i, detail = "") {
+  const s = sectors[i], pace = efforts[i].pace;
+  const full = sectors.length >= MAX_SECTORS;
+  return `<small data-grade>${km(s.end - s.start)} · ${signed(s.gain)} m nets · pente ${signed(s.grade)} %${detail}</small>
+    <label class="an-effort">Intensité <output data-effort>${pace} %</output>
+      <input type="range" min="30" max="95" value="${pace}" aria-label="Intensité du secteur ${i + 1}" data-intensity="${i}">
+    </label>
+    <div class="tl-sector-tools">
+      <button type="button" data-split ${full || s.end - s.start < 2 ? "disabled" : ""}>Scinder en deux</button>
+      ${sectors.length > 1 ? `<button type="button" data-merge>Fusionner avec S${i || 2}</button>` : ""}
+    </div>`;
+}
+
+export function sectorEditor(sectors, efforts, { solo, weather }) {
+  if (solo) {
+    const options = sectors.map((s, i) =>
+      `<option value="${i}">${sectorLabel(s, i, efforts[i].pace)}</option>`);
+    return `<select data-sector-picker aria-label="Choisir un secteur">${options.join("")}</select>
+      <div class="tl-focus">${sectorControls(sectors, efforts, 0)}</div>`;
+  }
+  return sectors
+    .map((s, i) => {
+      const terrain = s.difficulty ? "T" + s.difficulty + " max." : "Non coté";
+      const detail = ` · ${terrain} · ${conditions[weather]?.name ?? ""}`;
+      return `<div class="tl-block">
+        <button type="button" data-sector="${i}" aria-expanded="false" aria-controls="tl-settings-${i}">
+          <b>Secteur ${i + 1}</b><span data-bounds>${km(s.start)} à ${km(s.end)}</span><strong>${efforts[i].pace} %</strong>
+        </button>
+        <div class="tl-focus" id="tl-settings-${i}" hidden>
+          ${sectorControls(sectors, efforts, i, detail)}
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
 // Solo shares the profile, sector tools and history. Supply decisions remain
 // with the solo simulator instead of competition aid-station commands.
 export function mountTimeline(form, race, route, saved, board, onEfforts) {
   const solo = !!onEfforts;
   const course = route;
-  let sectors, panels, bands;
+  let sectors, panels, picker, bands;
   const plan = makeTimeline(race.sectors, saved, course);
   const { efforts, events } = plan;
   const suggestion = makeTimeline(race.sectors, null, course).efforts;
@@ -203,6 +244,7 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
       <button type="button" data-zoom="-1" aria-label="Dézoomer" disabled>−</button>
       <span data-scale>×1</span><button type="button" data-zoom="1" aria-label="Zoomer">+</button>
     </div>
+    ${solo ? '<p class="tl-draw-hint">Glisse sur le profil pour créer un secteur.</p>' : ""}
     <p data-cut-hint aria-live="polite"></p>
     <div class="tl-plot">
     <div data-tip role="tooltip" hidden><strong></strong><span></span><small></small></div>
@@ -270,8 +312,10 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
     menu = q(".tl-menu");
   if (solo) {
     area.querySelectorAll("[data-ravito], .tl-markers, .tl-review, .tl-pages, .tl-sheet, .tl-menu").forEach(el => el.remove());
+    q(".tl-cut-tools").before(settings);
     slider.removeAttribute("aria-haspopup");
     slider.setAttribute("aria-label", "Position sur le profil en mètres");
+    q(".tl-scale").prepend(q("[data-cut-hint]"));
   } else q("[data-stop-options]").append(station);
   const services = course.banana ? "Eau · Banane · Pause" : "Eau · Pause";
   const heightLabel = (m) =>
@@ -357,50 +401,40 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
   }
   function renderSectors() {
     sectors = sectorInfo(efforts, course, race.sectors, race.difficultyChanges ?? [], altitude);
-    graph.classList.toggle("tl-dense", sectors.length > 8);
     q("[data-bands]").innerHTML = sectors
       .map(
         (s, i) =>
-          `<i style="left:${pct(s.start)};width:${pct(s.end - s.start)}"></i>${i ? `<button type="button" class="tl-divider" data-divider="${i}" style="left:${pct(s.start)}" aria-label="Déplacer la limite de secteur à ${km(s.start)}">↔</button>` : ""}`,
+          `<i style="left:${pct(s.start)};width:${pct(s.end - s.start)}">${solo ? `<b aria-hidden="true">S${i + 1}</b>` : ""}</i>` +
+          (i ? `<button type="button" class="tl-divider" data-divider="${i}" style="left:${pct(s.start)}" aria-label="Déplacer la limite de secteur à ${km(s.start)}">↔</button>` : ""),
       )
       .join("");
-    settings.innerHTML = sectors
-      .map((s, i) => {
-        const terrain = s.difficulty ? "T" + s.difficulty + " max." : "Non coté";
-        const full = sectors.length >= MAX_SECTORS;
-        const pace = efforts[i].pace;
-        return `<div class="tl-block">
-        <button type="button" data-sector="${i}" aria-expanded="false" aria-controls="tl-settings-${i}">
-          <b>Secteur ${i + 1}</b><span data-bounds>${km(s.start)} à ${km(s.end)}</span><strong>${pace} %</strong>
-        </button>
-        <div class="tl-focus" id="tl-settings-${i}" hidden>
-          <small data-grade>${km(s.end - s.start)} · ${signed(s.gain)} m nets · pente ${signed(s.grade)} % · ${terrain} · ${conditions[race.weather]?.name ?? ""}</small>
-          <label class="an-effort">Intensité <output data-effort>${pace} %</output>
-            <input type="range" min="30" max="95" value="${pace}" aria-label="Intensité du secteur ${i + 1}" data-intensity="${i}">
-          </label>
-          <div class="tl-sector-tools">
-            <button type="button" data-split ${full || s.end - s.start < 2 ? "disabled" : ""}>Scinder en deux</button>
-            ${sectors.length > 1 ? `<button type="button" data-merge>Fusionner avec S${i || 2}</button>` : ""}
-          </div>
-        </div>
-      </div>`;
-      })
-      .join("");
-    panels = [...settings.children];
+    settings.innerHTML = sectorEditor(sectors, efforts, { solo, weather: race.weather });
+    if (solo) {
+      q(".tl-head b").textContent = sectors.length === 1 ? "1 secteur" : sectors.length + " secteurs";
+      picker = q("[data-sector-picker]");
+      picker.onchange = () => selectSector(+picker.value);
+    } else panels = [...settings.children];
     bands = [...area.querySelectorAll("[data-bands] i")];
     q("[data-undo-cut]").disabled = !history.length;
     q("[data-default-cuts]").disabled = isDefault();
     hint();
   }
   function hint(message) {
-    q("[data-cut-hint]").textContent =
-      message || (solo ? "Glisse sur le profil pour tracer un secteur." : "Appuie pour ajouter une action. Glisse pour tracer un secteur.");
+    q("[data-cut-hint]").textContent = message || (!solo
+      ? "Appuie pour ajouter une action. Glisse pour tracer un secteur."
+      : sectors.length >= MAX_SECTORS
+        ? `${MAX_SECTORS} secteurs maximum. Fusionne pour en ajouter.`
+        : "");
+  }
+  function rememberSectors() {
+    const steps = efforts.map((e) => ({ ...e }));
+    history.push({ steps, cursor });
+    if (history.length > 40) history.shift();
+    q("[data-undo-cut]").disabled = false;
+    return steps;
   }
   function applyCuts(next, focus, remember = true) {
-    if (remember) {
-      history.push({ steps: efforts.map((e) => ({ ...e })), cursor });
-      if (history.length > 40) history.shift();
-    }
+    if (remember) rememberSectors();
     efforts.splice(0, efforts.length, ...next);
     renderSectors();
     tab("edit");
@@ -412,10 +446,10 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
     const start = Math.min(from, to),
       end = Math.max(from, to);
     if (start === end) return hint("Choisis deux distances différentes.");
-    const next = drawSector(efforts, course, start, end, isDefault());
+    const next = drawSector(efforts, course, start, end, !solo && isDefault());
     if (!next) return hint(`Maximum ${MAX_SECTORS} secteurs. Fusionne deux secteurs ou déplace une limite.`);
     applyCuts(next, start);
-    hint(`Secteur ${selected + 1} · ${km(start)} à ${km(end)} · ${km(end - start)}`);
+    if (!solo) hint(`Secteur ${selected + 1} · ${km(start)} à ${km(end)} · ${km(end - start)}`);
   }
   function moveBoundary(i, m) {
     const next = efforts.map((e, j) => (i === j ? { ...e, m } : e));
@@ -427,6 +461,13 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
   function focusMap(active) {
     board.section(active ? { ...sectors[selected], cursor, length: course.m } : null);
   }
+  // Preview every input, but keep a single undo step for the whole slider drag.
+  if (solo) settings.addEventListener("change", ({ target }) => {
+    if (!target.matches("[data-intensity]") || target.defaultValue === target.value) return;
+    const previous = rememberSectors();
+    previous[target.dataset.intensity].pace = +target.defaultValue;
+    target.defaultValue = target.value;
+  });
   settings.addEventListener("input", (e) => {
     const level = e.target;
     if (!level.matches("[data-intensity]")) return;
@@ -434,10 +475,14 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
     efforts[i].pace = level.valueAsNumber;
     q("[data-default-cuts]").disabled = isDefault();
     const label = level.value + " %";
-    panels[i].querySelector("strong").textContent = label;
-    panels[i].querySelector("[data-effort]").textContent = label;
-    if (solo) onEfforts(efforts);
-    else q(`[data-pace-label="${i}"]`).textContent = label;
+    level.closest(".an-effort").querySelector("[data-effort]").textContent = label;
+    if (solo) {
+      picker.options[i].textContent = sectorLabel(sectors[i], i, level.valueAsNumber);
+      onEfforts(efforts);
+    } else {
+      panels[i].querySelector("strong").textContent = label;
+      q(`[data-pace-label="${i}"]`).textContent = label;
+    }
   });
   function expand(i, open) {
     const panel = panels[i];
@@ -462,22 +507,35 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
     cursor = Math.max(0, Math.min(course.m - 1, Math.round(m)));
     selected = sectors.findIndex((s) => s.end > cursor);
     slider.value = cursor;
-    slider.setAttribute("aria-valuetext", km(cursor));
+    slider.setAttribute("aria-valuetext", solo ? km(cursor) + " · Secteur " + (selected + 1) : km(cursor));
     q(".tl-needle").style.left = pct(cursor);
-    panels.forEach((panel, i) => {
-      const active = i === selected;
-      const expanded = !panel.querySelector(".tl-focus").hidden;
-      if (expanded !== active) expand(i, active);
-      bands[i].classList.toggle("tl-active", active);
-    });
-    // Keep dense profiles legible. The selected sector always exposes its boundaries.
-    const dense = graph.classList.contains("tl-dense");
+    bands.forEach((band, i) => band.classList.toggle("tl-active", i === selected));
+    if (solo) {
+      // Keep the native picker focused while arrow keys move between sectors.
+      picker.value = selected;
+      if (!settings.querySelector(`[data-intensity="${selected}"]`))
+        q(".tl-focus").innerHTML = sectorControls(sectors, efforts, selected);
+    } else {
+      panels.forEach((panel, i) => {
+        const expanded = !panel.querySelector(".tl-focus").hidden;
+        if (expanded !== (i === selected)) expand(i, i === selected);
+      });
+    }
+    positionDividers();
+    if (solo || !q("[data-strategy]").hidden) focusMap(true);
+  }
+  function positionDividers() {
+    // Hide distant handles only when the solo drag targets would overlap.
+    const gap = solo ? (48 * course.m) / graph.clientWidth : 0;
+    const dense = solo
+      ? sectors.some(s => s.start > 0 && s.end < course.m && s.end - s.start < gap)
+      : sectors.length > 8;
+    graph.classList.toggle("tl-dense", dense);
     for (const handle of graph.querySelectorAll("[data-divider]")) {
       const i = +handle.dataset.divider;
       handle.hidden = dense && i !== selected && i !== selected + 1;
       handle.classList.toggle("tl-right-edge", dense && i === selected + 1 && selected > 0);
     }
-    if (solo || !q("[data-strategy]").hidden) focusMap(true);
   }
   function actionChoices() {
     const kit = bag();
@@ -603,7 +661,10 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
   function positionPins() {
     const width = graph.clientWidth;
     if (!width || drag) return;
-    if (solo) return syncPan();
+    if (solo) {
+      positionDividers();
+      return syncPan();
+    }
     const markers = [...q("[data-pins]").children].map((button, i) => ({ button, m: events[i].m }));
     markers.push({ button: q(".tl-aid"), m: course.aid });
     markers.sort(byDistance);
@@ -866,8 +927,9 @@ export function mountTimeline(form, race, route, saved, board, onEfforts) {
     }
     if ("split" in a || "merge" in a) {
       center();
-      panels[selected].querySelector("[data-sector]").focus({ preventScroll: true });
-      panels[selected].scrollIntoView({ block: "nearest" });
+      const control = solo ? picker : panels[selected].querySelector("[data-sector]");
+      control.focus({ preventScroll: true });
+      (solo ? settings : panels[selected]).scrollIntoView({ block: "nearest" });
     }
     if ("mapReview" in a || "courseOverview" in a) review.click();
     if (a.tab) tab(a.tab);

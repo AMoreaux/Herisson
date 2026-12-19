@@ -6,7 +6,7 @@
 use super::bilan::{SlopeClass, StoredBilan};
 use super::clock::multiplier_text;
 use super::sim::{AlertKind, Gestion};
-use super::text::{alert_action, alert_question, comma, duration, hms, km, pace};
+use super::text::{alert_action, comma, duration, hms, km, pace};
 use crate::fantome::tz::{date_fr, paris_civil};
 use crate::physio::realiste_ui::{zone_color, Candidate};
 
@@ -42,12 +42,9 @@ pub fn scene_time_text(unix_s: f64) -> String {
     format!("Heure simulée {}:{:02}", c.h, c.mi)
 }
 
-/// « Sortie en cours — 1:32:40. Quitter termine la sortie. »
+/// Confirm the end of the current run.
 pub fn guard_text(total_s: u32) -> String {
-    format!(
-        "Sortie en cours — {}. Quitter termine la sortie.",
-        hms(total_s)
-    )
+    format!("Terminer la sortie après {} ?", hms(total_s))
 }
 
 /// What the control bar shows.
@@ -196,33 +193,68 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
         title,
         cause,
         impact,
-        explanation,
+        action,
     } = decision::describe(kind, run);
+    let (description, effect) = if impact.is_empty() {
+        ("so-detail", String::new())
+    } else {
+        (
+            "so-detail so-impact",
+            format!(
+                r#"<div id="so-impact"><span>Impact</span><strong>{}</strong></div>"#,
+                esc(&impact)
+            ),
+        )
+    };
     let mut stats = String::new();
     let mut intensity = String::new();
     let mut distance = String::new();
     let mut meteo = String::new();
     if let Some(s) = run {
         distance = format!(" · {}", km(s.cursor_d));
-        if let Some(c) = s.meteo.conditions {
+        let show_weather = matches!(
+            kind,
+            ColdNoLayer | AskLayer { .. } | AskShell { .. } | Storm { .. }
+        );
+        if let Some(c) = s.meteo.conditions.filter(|_| show_weather) {
             meteo = format!(
                 r#"<div class="so-conditions"><span>{} · {} °C · vent {} km/h</span><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo (CC BY 4.0)</a></div>"#,
                 esc(c.label()),
-                comma(c.t_c, 1),
+                comma(if c.t_c.abs() < 0.05 { 0. } else { c.t_c }, 1),
                 comma(c.wind_kmh(), 0)
             );
         }
-        let water = s.rt.hydration.as_ref().map_or(0., |h| h.water_left_l());
-        let carbs: f64 =
-            s.rt.fuel
-                .stock
-                .iter()
-                .fold(0., |total, f| total + f.glucides_g * f64::from(f.left));
-        let energy = 100. * s.rt.state.glycogen_g / s.rt.engine.athlete.glycogen0_g.max(1.);
-        stats = format!(
-            r#"<div class="so-metrics"><span>Réserves<b>{energy:.0} %</b></span><span>Eau restante<b>{} L</b></span><span>Glucides en sac<b>{carbs:.0} g</b></span></div>"#,
-            comma(water, 2)
+        let stocks = matches!(
+            kind,
+            AskEat { .. } | NoPlan | AskRefuge { .. } | RefugeUnverified { .. }
         );
+        if matches!(kind, LowReserves | SacEmpty) {
+            let energy = 100. * s.rt.state.glycogen_g / s.rt.engine.athlete.glycogen0_g.max(1.);
+            stats.push_str(&format!("<span>Glycogène<b>{energy:.0} %</b></span>"));
+        }
+        if stocks
+            || matches!(
+                kind,
+                AskDrink | Dehydrated | AskRefill { .. } | NonPotable { .. }
+            )
+        {
+            let water = s.rt.hydration.as_ref().map_or(0., |h| h.water_left_l());
+            stats.push_str(&format!(
+                "<span>Eau restante<b>{} L</b></span>",
+                comma(water, 2)
+            ));
+        }
+        if stocks || matches!(kind, LowReserves | RefugeClosed { .. }) {
+            let carbs =
+                s.rt.fuel
+                    .stock
+                    .iter()
+                    .fold(0., |total, f| total + f.glucides_g * f64::from(f.left));
+            stats.push_str(&format!("<span>Glucides en sac<b>{carbs:.0} g</b></span>"));
+        }
+        if !stats.is_empty() {
+            stats = format!(r#"<div class="so-metrics">{stats}</div>"#);
+        }
         if let Some(i) = s.rt.control.intensity.filter(|_| !blocked) {
             intensity = format!(
                 r#"<div class="so-effort"><div><b>Intensité à la reprise</b><output>{i} %</output></div><input type="range" min="0" max="100" step="1" value="{i}" data-intensity="alert" aria-label="Intensité à la reprise"></div>"#
@@ -237,7 +269,7 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
             );
         }
     }
-    let primary=alert_action(kind).map(|label|format!(r#"<button type="button" class="so-btn so-primary" data-so="alert-apply">{}</button>"#,esc(label))).unwrap_or_default();
+    let primary=action.as_deref().map(|label|format!(r#"<button type="button" class="so-btn so-primary" data-so="alert-apply">{}</button>"#,esc(label))).unwrap_or_default();
     let options = if matches!(kind, GearMissing { .. } | OffDem) {
         let main = if primary.is_empty() { "so-primary" } else { "" };
         format!(
@@ -254,13 +286,11 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
         )
     };
     format!(
-        r#"<div class="so-alert" role="alertdialog" aria-modal="true" aria-labelledby="so-alert-t" aria-describedby="so-detail so-impact" data-kind="{}"><div class="so-alert-k"><b>{category}</b><span>En pause · {}{distance}</span></div><h2 class="so-alert-t" id="so-alert-t">{}</h2><p id="so-detail">{}</p><div id="so-impact"><span>Impact</span><strong>{}</strong><p>{}</p></div>{meteo}{stats}{intensity}<div class="so-guard-b">{options}</div></div>"#,
+        r#"<div class="so-alert" role="alertdialog" aria-modal="true" aria-labelledby="so-alert-t" aria-describedby="{description}" data-kind="{}"><h2 class="so-alert-t" id="so-alert-t">{}</h2><div class="so-alert-k"><b>{category}</b><span>En pause · {}{distance}</span></div><p id="so-detail">{}</p>{effect}{meteo}{stats}{intensity}<div class="so-guard-b">{options}</div></div>"#,
         kind.key(),
-        hms(at_s),
         esc(title),
+        hms(at_s),
         esc(&cause),
-        esc(&impact),
-        esc(&explanation)
     )
 }
 
@@ -989,7 +1019,108 @@ pub fn slope_rows(classes: &[SlopeClass; 3]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::physio::materiel::{Class, Label, Missing};
+    use crate::physio::model::{tests::athlete, Engine};
+    use crate::physio::session::Realiste;
     use crate::sortie::bilan::{KeyEvent, Nutrition, Totals, VsEstimate};
+    use crate::sortie::sim::{SimWeather, Sortie};
+    use crate::weather::{ScenarioId, Source};
+
+    fn rainy_run() -> Sortie {
+        let mut s = Sortie::new(
+            Realiste::new(Engine::new(athlete())),
+            None,
+            Default::default(),
+        );
+        s.rt.control.set_intensity(65);
+        s.meteo.conditions = SimWeather::Fixed {
+            values: ScenarioId::Pluie.scenario().values,
+            source: Source::Scenario(ScenarioId::Pluie),
+        }
+        .at(0., 1500.);
+        s
+    }
+
+    #[test]
+    fn decision_keeps_only_relevant_conditions_and_stocks() {
+        use AlertKind::*;
+        let s = rainy_run();
+        let panel = |kind| decision_markup(kind, 3600, Some(&s));
+        for kind in [
+            AskEat { item: 0 },
+            NoPlan,
+            AskDrink,
+            Dehydrated,
+            LowReserves,
+        ] {
+            let html = panel(kind);
+            assert!(!html.contains("so-conditions") && !html.contains("Open-Meteo"));
+            assert!(html.contains(r#"data-intensity="alert""#));
+        }
+        assert!(!panel(AskDrink).contains("Glucides en sac"));
+        assert!(!panel(LowReserves).contains("Eau restante"));
+        for kind in [AskShell { index: 0 }, ColdNoLayer, Storm { in_min: 5 }] {
+            let html = panel(kind);
+            assert!(html.contains("so-conditions") && html.contains("Open-Meteo"));
+            assert!(!html.contains("so-metrics"));
+        }
+        let frost = panel(GroundFreezes { in_sac: true });
+        assert!(frost.contains("Sans crampons") && frost.contains("2,2 km/h"));
+        assert!(frost.contains("Chausser (2 min)") && !frost.contains("so-metrics"));
+        let mut near_zero = rainy_run();
+        near_zero.meteo.conditions.as_mut().unwrap().t_c = -0.02;
+        let cold = decision_markup(ColdNoLayer, 3600, Some(&near_zero));
+        assert!(cold.contains("0,0 °C") && !cold.contains("−0,0 °C"));
+        let sunset = panel(Sunset);
+        assert!(!sunset.contains("so-metrics") && !sunset.contains("so-conditions"));
+        assert!(!sunset.contains("chrono") && !sunset.contains("so-impact"));
+        assert!(sunset.contains(r#"aria-describedby="so-detail""#));
+        assert!(sunset.contains("alert-continue") && sunset.contains("data-intensity"));
+    }
+
+    #[test]
+    fn gear_decision_preserves_required_choices_without_pack_summary() {
+        let s = rainy_run();
+        for in_sac in [true, false] {
+            let kind = AlertKind::GearMissing {
+                missing: Missing::Crampons,
+                class: Class::Glacier,
+                label: Label::Glacier,
+                deg: 14,
+                at_m: 6100,
+                in_sac,
+            };
+            let html = decision_markup(kind, 60, Some(&s));
+            assert!(!html.contains("so-metrics") && !html.contains("so-conditions"));
+            assert!(html.contains(r#"data-so="end""#) && !html.contains("alert-continue"));
+            assert_eq!(html.contains("alert-apply"), in_sac);
+            assert_eq!(html.contains("data-intensity"), in_sac);
+        }
+    }
+
+    #[test]
+    fn drink_decision_respects_thirst_and_does_not_spend_stock() {
+        use crate::physio::hydratation::{Contenant, Hydration, SweatProfile};
+        let mut s = rainy_run();
+        let engine = &s.rt.engine;
+        let sweat = SweatProfile::of(engine.params, None, &engine.zones);
+        let mut water = Hydration::new(sweat, engine.athlete.mass_kg);
+        water.load(&[Contenant {
+            nom: "Flasque".into(),
+            contenance_l: 0.5,
+            quantite: 1,
+            masse_vide_g: None,
+            plein_au_depart: true,
+            filtre: false,
+            copie: Default::default(),
+        }]);
+        water.lost_l = 0.5;
+        s.rt.hydration = Some(water);
+        s.rt.nutrition.thirst = 0.;
+        let html = decision_markup(AlertKind::AskDrink, 1800, Some(&s));
+        assert!(html.contains("150 ml") && html.contains("0,50 L"), "{html}");
+        assert_eq!(s.rt.hydration.as_ref().unwrap().water_left_l(), 0.5);
+    }
 
     fn bilan() -> StoredBilan {
         StoredBilan {
@@ -1162,10 +1293,7 @@ mod tests {
         let manual_html = bar_markup(&manual);
         assert!(manual_html.contains(r#"aria-pressed="true" title="Multiplicateur ×20""#));
         assert!(!manual_html.contains("autoplay seulement"));
-        assert_eq!(
-            guard_text(5_560),
-            "Sortie en cours — 1:32:40. Quitter termine la sortie."
-        );
+        assert_eq!(guard_text(5_560), "Terminer la sortie après 1:32:40 ?");
         assert!(
             guard_markup(5_560).contains("Continuer la sortie")
                 && guard_markup(1).contains("Terminer et voir le bilan")

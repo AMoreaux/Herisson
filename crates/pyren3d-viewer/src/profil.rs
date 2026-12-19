@@ -2,7 +2,8 @@
 //! where the profile lives (local copy in `localStorage`, or the account's
 //! `profil_physio` row with consent), the bridge to `profil.js`
 //! (`window.pyren3dProfil`), and the hooks `pyren3dProfilInfo()`,
-//! `pyren3dProfilOpen()` and `pyren3dProfilSet({...})`.
+//! `pyren3dProfilOpen()` (or `pyren3dProfilOpen("course")` from solo setup)
+//! and `pyren3dProfilSet({...})`.
 //!
 //! The decisions are pure and tested in `pyren3d_terrain::physio`
 //! (`storage.rs`, `profile.rs`, `ui.rs`). Like `account`, this module keeps
@@ -111,6 +112,7 @@ struct State {
     link_choices: std::collections::BTreeMap<&'static str, (ActivitySync, Draft)>,
     updated_at: String,
     tab: &'static str,
+    course_setup: bool,
     errors: Vec<(Field, &'static str)>,
     consent_checked: bool,
     confirm_revoke: bool,
@@ -148,6 +150,7 @@ impl Default for State {
             link_choices: Default::default(),
             updated_at: String::new(),
             tab: "physio",
+            course_setup: false,
             errors: Vec::new(),
             consent_checked: false,
             confirm_revoke: false,
@@ -571,7 +574,7 @@ async fn load_server(uid: String, scope: u32) {
                 SignIn::OfferMigration => {
                     let local = st(|s| s.local.clone());
                     if let Some(local) = local {
-                        open_with(Draft::from_profile(&local), true);
+                        open_with(Draft::from_profile(&local), Opening::Migration);
                     }
                 }
                 SignIn::UseServer | SignIn::Nothing => {
@@ -594,15 +597,21 @@ async fn load_server(uid: String, scope: u32) {
 // ---------------------------------------------------------------------------
 // The form
 
+enum Opening {
+    Full,
+    CourseSetup,
+    Migration,
+}
+
 /// Opens the form on the active profile (empty without one).
 pub fn open() {
     let draft = active_profile()
         .map(|p| Draft::from_profile(&p))
         .unwrap_or_default();
-    open_with(draft, false);
+    open_with(draft, Opening::Full);
 }
 
-fn open_with(draft: Draft, migration: bool) {
+fn open_with(draft: Draft, opening: Opening) {
     // US-28: the profile form and the Sac are exclusive.
     crate::sac::close();
     activity_panel(true, "", "", "");
@@ -634,7 +643,8 @@ fn open_with(draft: Draft, migration: bool) {
         s.errors.clear();
         s.consent_checked = false;
         s.confirm_revoke = false;
-        s.migration = migration;
+        s.migration = matches!(opening, Opening::Migration);
+        s.course_setup = matches!(opening, Opening::CourseSetup);
         s.message = None;
         s.saving = false;
     });
@@ -647,7 +657,11 @@ fn open_with(draft: Draft, migration: bool) {
     } else {
         Field::Mass.id()
     };
-    if let Some(input) = element(initial).and_then(|e| e.dyn_into::<HtmlElement>().ok()) {
+    focus(initial);
+}
+
+fn focus(id: &str) {
+    if let Some(input) = element(id).and_then(|e| e.dyn_into::<HtmlElement>().ok()) {
         let _ = input.focus();
     }
 }
@@ -813,6 +827,7 @@ fn paint() {
         Some(render(&FormView {
             draft: &s.draft,
             errors: &s.errors,
+            course_setup: s.course_setup,
             role: role_of(s),
             consent_checked: s.consent_checked,
             account_ready: s.server_state == Server::Loaded,
@@ -924,12 +939,30 @@ fn read_fields() {
 /// under the field (US-33, P1-3).
 fn estimate(which: &str) {
     read_fields();
-    st(|s| {
+    let target = st(|s| {
         s.message = None;
-        s.draft.estimate_with_note(which != "hrmax");
+        let note = s.draft.estimate_with_note(which != "hrmax");
+        if !s.course_setup {
+            return None;
+        }
+        if note.ok {
+            return Some(note.field);
+        }
+        if note.field == Field::HrMax {
+            return Some(Field::Age);
+        }
+        s.draft
+            .validate(true)
+            .err()?
+            .into_iter()
+            .map(|(f, _)| f)
+            .find(|f| matches!(f, Field::HrMax | Field::HrRest))
     });
     paint();
     refresh_live();
+    if let Some(field) = target {
+        focus(field.id());
+    }
 }
 
 fn save() {
@@ -1019,12 +1052,19 @@ fn save_fields(avatar: Avatar, automatic: bool) {
     let profile = match result {
         Ok(p) => p,
         Err(errors) => {
-            st(|s| {
+            let first = st(|s| {
                 s.tab = "physio";
                 s.errors = errors;
                 s.message = Some("Vérifiez les champs signalés.".into());
+                s.errors
+                    .first()
+                    .filter(|_| s.course_setup)
+                    .map(|(f, _)| f.id())
             });
             paint();
+            if let Some(id) = first {
+                focus(id);
+            }
             return;
         }
     };
@@ -1426,6 +1466,12 @@ fn apply_activity(link: Option<String>, action: &str) {
 
 fn action(name: &str, value: Option<String>) {
     match name {
+        "full" => {
+            read_fields();
+            st(|s| s.course_setup = false);
+            paint();
+            focus("pf-tab-physio");
+        }
         "tab" => {
             let tab = match value.as_deref() {
                 Some("skills") => "skills",
@@ -1992,9 +2038,18 @@ fn expose_hooks(window: &web_sys::Window) {
     let info = Closure::<dyn FnMut() -> String>::new(info_json);
     let _ = js_sys::Reflect::set(window, &"pyren3dProfilInfo".into(), info.as_ref());
     info.forget();
-    let open_hook = Closure::<dyn FnMut()>::new(|| {
+    let open_hook = Closure::<dyn FnMut(JsValue)>::new(|source: JsValue| {
         if inline() && is_open() {
             paint();
+        } else if source.as_string().as_deref() == Some("course")
+            && !inline()
+            // A pending account read is not proof of an empty profile.
+            && st(|s| {
+                active_of(s).is_none()
+                    && (s.uid.is_none() || matches!(s.server_state, Server::Loaded | Server::Failed))
+            })
+        {
+            open_with(Draft::default(), Opening::CourseSetup);
         } else {
             open();
         }
