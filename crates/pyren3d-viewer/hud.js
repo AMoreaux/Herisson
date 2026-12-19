@@ -1353,8 +1353,8 @@ function init() {
         b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
     }
     by("rh-timer").hidden = !!s.ready;
-    const activity = s.adventure ? "Aventure" : "Contemplatif";
-    set("rh-route-label", discovery ? activity : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
+    if (!s.adventure)
+      set("rh-route-label", discovery ? "Contemplatif" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
     if (discovery) by("rh-quick").hidden = true;
@@ -1392,9 +1392,11 @@ function init() {
     }
     set("rh-ridge-alt", num(s.alt) + " m");
     set("rh-ridge-distance", dist(s.distance));
-    set("rh-name", s.adventure ? "Aventure" : s.swimming ? "Nage libre" : "Exploration libre");
-    set("rh-left", "Choisis un point à rejoindre, même hors sentier.");
-    set("rh-up", "");
+    if (!s.adventure) {
+      set("rh-name", s.swimming ? "Nage libre" : "Exploration libre");
+      set("rh-left", "Choisis un point à rejoindre, même hors sentier.");
+      set("rh-up", "");
+    }
     set("rh-alt", num(s.alt) + " m");
     set("rh-climb", num(s.ascent) + " m");
     set("rh-distance", dist(s.distance));
@@ -1528,7 +1530,7 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
-      by("rh-route").setAttribute("aria-label", next?.adventure ? "Aventure" : "Parcours");
+      root.querySelector(".rh-route").hidden = !!next?.adventure;
       // Keep GPS and effort together above the terrain on small screens.
       if (next?.adventure) root.querySelector(".rh-controls").prepend(by("rh-stop-walk"));
       else if (live?.adventure) by("rh-fork").before(by("rh-stop-walk"));
