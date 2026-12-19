@@ -2,7 +2,7 @@ import { mountAnalysis } from "./run-analysis.js";
 import { mountReadings } from "./race-vitals.js";
 import { isCircuit } from "./itineraries.js";
 import { drinkStock, installRaceMap, raceConditions, raceSheet, stationTiles } from "./mobile.js";
-import { planComparison } from "./race-comparison.js";
+import { planComparison, planDelta } from "./race-comparison.js";
 import {
   actions,
   rainShell,
@@ -383,36 +383,44 @@ function strategyLabel(tactics) {
       .join("  /  ");
   return `${tactics.climb} % ↗ ${tactics.descent} % ↘${tactics.finish ? " · final " + tactics.finish + " %" : ""}`;
 }
-function finish(r, clock, phone, course) {
+function rankedSectors(rows, course) {
+  const split = course.summit > 0 && course.summit < course.m;
+  return sectorLeaders(rows).filter((x, i) => x.names.length && (!i || split));
+}
+
+function strategies(rows, leaders, clock) {
+  return `${leaders.length ? "<h3>Meilleurs secteurs</h3>" : ""}
+ ${leaders.map(x => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`).join("")}
+ <h3>Stratégies</h3>
+ ${rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · Ravito ${p.tactics.stop ? "avec arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}`;
+}
+
+export function finish(r, clock, phone, course, sectors = rankedSectors(r.rows, course)) {
   const mine = r.rows.find((x) => x.me),
     winners = r.rows.filter((p) => p.status === "finished" && p.rank <= 3);
   const split = course.summit > 0 && course.summit < course.m;
-  const sectors = sectorLeaders(r.rows).filter((_, i) => split || !i);
   const rival = split && comparison(r.rows);
   const delta = (s) => (s === 0 ? "à égalité" : (s < 0 ? "gain de " : "perte de ") + clock(Math.abs(s)));
   const awards = mine
-    ? sectors.filter((x) => x.names.includes(mine.name)).map((x) => x.label.toLowerCase())
+    ? sectors.filter(x => x.names.includes(mine.name)).map((x) => x.label.toLowerCase())
     : [];
   const record = mine?.status === "finished" && !phone
-    ? personalRecord((r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode, mine.time, clock)
+    ? personalRecord((r.route ?? "aneto") + ".pb." + accountId() + "." + r.mode, mine.time, clock, true)
     : "";
   const state = r.me?.state;
+  const deltaPlan = mine?.status === "finished" ? planDelta(state?.comparison) : "";
+  const detailed = !!state?.measurements?.length;
   const personal = mine && state ? `<section class="run-finish">
-    <h2>${mine.status === "finished" ? "Arrivée" : "Course écourtée"}</h2>
-    <div><strong>${clock(mine.time)}</strong> · ${fmt(mine.m)} · ${tag(mine.rank)} / ${r.rows.length}</div>
-    ${state.measurements?.length ? '<button type="button" data-analysis>Analyse détaillée</button>' : ""}
+    <h2>${mine.status === "finished" ? "Arrivée" : mine.withdrawn ? "Abandon" : mine.blocked ? "Passage bloqué" : "Course écourtée"}</h2>
+    <div><strong>${clock(mine.time)}</strong>${fmt(mine.m)}${mine.rank ? ` · ${tag(mine.rank)} / ${r.rows.length}` : ""}</div>
+    ${detailed && deltaPlan ? `<p>${deltaPlan}</p>` : ""}
+    ${detailed ? '<button type="button" data-analysis>Analyse détaillée</button>' : ""}
     </section>` : "";
   return `${personal}<h2>${winners.length ? "Podium" : "Aucune arrivée"}</h2><div class="tv-podium">${winners.map((p) => `<div class="place-${p.rank}"><b>${tag(p.rank)}</b>${avatarIcon(p.badge)}${esc(p.name)}<small>${clock(p.time)}</small></div>`).join("")}</div>${record}
- ${awards.length ? `<p>★ Meilleur temps · ${awards.join(" et ")}</p>` : ""}
- ${planComparison(r.me?.state?.comparison)}
+ ${awards.length ? `<p>★ ${awards.length === 1 ? "Meilleur temps · " + awards[0] : "Meilleur temps sur " + awards.length + " secteurs"}</p>` : ""}
+ ${!detailed && deltaPlan ? planComparison(state.comparison) : ""}
  ${rival ? `<h3>Ton duel avec ${esc(rival.name)}</h3><p>Jusqu’au point haut · ${delta(rival.climb)}<br>Après le point haut · ${delta(rival.descent)}</p>` : ""}
- <h3>Meilleurs secteurs</h3>${sectors
-   .filter((x) => x.names.length)
-   .map((x) => `<p>${x.label} · ${esc(x.names.join(" et "))} · ${clock(x.best)}</p>`)
-   .join("")}
- ${personalImpact(r.me?.state)}
- <h3>Stratégies</h3>
- ${r.rows.map((p) => `<p><b>${esc(p.name)}</b> · ${strategyLabel(p.tactics)} · Ravito ${p.tactics.stop ? "avec arrêt " + p.tactics.stop + " s" : "sans arrêt"}<br>${p.tactics.drunk} ml bus · ${p.tactics.eaten} g de glucides</p>`).join("")}
+ ${detailed ? "" : personalImpact(state)}
  ${phone || course.retired ? "" : `<a class="rematch" href="#competition/nouveau/${esc(r.route ?? "aneto")}" data-rematch>Proposer une revanche ${icon("arrow-right")}</a>`}`;
 }
 
@@ -434,17 +442,18 @@ export function createLive(opts, r) {
     ["journal", "clock", "Journal"],
   ];
   const duration = Math.max(...r.rows.map((p) => p.time));
-  root.innerHTML = `<header class="tv-title">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
+  const leaders = done ? rankedSectors(r.rows, opts.route) : [];
+  root.innerHTML = `<header class="tv-title${done ? " tv-finished" : ""}">${phone ? `<button data-phone-exit aria-label="Déconnecter ce téléphone">${icon("arrow-left")}</button>` : `<a href="#competitions" aria-label="Compétitions">${icon("arrow-left")}</a>`}
  <div><h1>${esc(opts.route.name)}</h1><small>${r.mode === "realiste" ? "Réaliste" : "Stratégie"} · ×${r.timeScale ?? 1} · ${r.me ? "Dossard " + r.rows.find((p) => p.me).bib : "Spectateur"}</small></div>
- <b>${done ? "Résultats" : "● Direct"}</b><time data-elapsed></time>${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
+ <b>${done ? "Résultats" : "● Direct"}</b>${done ? "" : '<time data-elapsed></time>'}${!phone && r.me && !done ? phoneButton() : ""}${phone ? "" : `<button data-share aria-label="Copier le lien d’invitation" title="Copier le lien d’invitation">${icon("share")}</button><input data-url hidden readonly>`}</header>
  <section class="tv-stage">
  <div aria-hidden="true" id="aneto-labels">${r.rows.map((p) => `<span class="${p.me ? "my-bib" : ""}" style="transform:var(--bib-${p.bib},translate(-500px,-500px)) translate(-50%,-100%)">${esc(p.name)}</span>`).join("")}</div>
  ${stageControls(mobile, replay ? duration : 0)}
  </section>
  <aside class="tv-rail">
  <div class="tv-tabs"><button data-pane="run" aria-pressed="true">${done ? "Bilan" : r.me ? "Mon coureur" : "Le direct"}</button><button data-pane="rank" aria-pressed="false">Classement</button></div>
- <div class="tv-run">${done ? finish(r, clock, phone, opts.route) : r.me ? controls(!!r.me.state?.headlamp) : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
- <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div></div>
+ <div class="tv-run">${done ? finish(r, clock, phone, opts.route, leaders) : r.me ? controls(!!r.me.state?.headlamp) : "<h2>Suivre la course</h2><p>Choisis un dossard dans le classement pour suivre son parcours.</p>"}</div>
+ <div class="tv-board"><h3>Classement</h3><div data-standings></div><div class="tv-duel"></div>${done ? strategies(r.rows, leaders, clock) : ""}</div>
  ${r.me && !done ? alertsMarkup() : ""}
 
  </aside><nav class="tv-mobile">${tabs.map(([key, id, label]) => `<button data-pane="${key}">${icon(id)}${label}</button>`).join("")}</nav>`;
@@ -461,7 +470,7 @@ export function createLive(opts, r) {
         ["Énergie finale",state.energy + " %"],["Eau bue",Math.round(state.drunk) + " ml"],
         ["Glucides",Math.round(state.eaten) + " g"],["Arrêt au ravito",clock(state.stop)]
       ].map(([label,value]) => `<div>${label}<strong>${value}</strong></div>`).join("")}</div>
-      ${planComparison(state.comparison)}${personalImpact(state)}`;
+      ${r.rows.some(p => p.me && p.status === "finished") ? planComparison(state.comparison) : ""}${personalImpact(state)}`;
     root.append(analysis);
     const entries = competitionJournal(r);
     mountAnalysis(analysis.querySelector("[data-graph]"), state.measurements, entries);
@@ -594,9 +603,7 @@ export function createLive(opts, r) {
     update(next) {
       r = next;
       const s = r.me?.state;
-      q("[data-elapsed]").textContent = clock(
-        s?.time ?? (done ? duration : raceSeconds(r)),
-      );
+      if (!done) q("[data-elapsed]").textContent = clock(s?.time ?? raceSeconds(r));
       const w = s?.weather;
       q("[data-weather]").textContent = w
         ? (w.rain ? "Pluie · " : "") + w.temp + " °C · " + w.wind + " km/h de vent"
@@ -641,9 +648,11 @@ export function createLive(opts, r) {
       journal.update(entries);
       if (showSectorJournal) {
         showSectorJournal = false;
-        mountSectorJournals(q(".tv-run"), entries, replay ? {
+        const detail = q(".competition-analysis");
+        mountSectorJournals(detail || q(".tv-run"), entries, replay ? {
           label: "Revoir ce moment",
           activate(e) {
+            detail?.close();
             scene.seek(e.at);
             if (narrow.matches) pane("map");
           },

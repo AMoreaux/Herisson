@@ -679,7 +679,7 @@ fn strategy(b: &StoredBilan) -> String {
         r#"{comparison}<section class="db-plan"><table><thead><tr><th>Stratégie</th><th>Prévu</th><th>Réalisé</th></tr></thead><tbody>{rows}</tbody></table>
         <p>Intensité et effort moyens en mouvement · Effort mesuré en % de réserve cardiaque</p>
         <div class="db-carbs">Glucides <b>{:.0} g ingérés</b> <b>{:.0} g absorbés</b> <b>{:.0} g consommés</b>{detail}</div>
-        </section><details class="db-more"><summary>Arrêts et montées · {} d’arrêt</summary>
+        </section><details class="db-more" data-report="stops"><summary>Arrêts et montées · {} d’arrêt</summary>
         <div class="so-cols"><div>Temps par cause, hors pauses du jeu<ul>{stops}</ul></div>
         <div>Vitesse ascensionnelle en mouvement<ul>{climbs}</ul></div></div></details>"#,
         n.eaten_g,
@@ -710,7 +710,11 @@ pub fn bilan_markup(
         "Interrompue"
     } else if b.analysis.as_ref().is_some_and(|a| a.withdrawal.is_some()) {
         "Abandon simulé"
-    } else if b.shortened_m.is_some() || b.analysis.as_ref().is_some_and(|a| a.blocked.is_some()) {
+    } else if b.shortened_m.is_some()
+        || b.analysis
+            .as_ref()
+            .is_some_and(|a| a.blocked.is_some() || !a.completed)
+    {
         "Sortie écourtée"
     } else {
         "Terminée"
@@ -719,7 +723,7 @@ pub fn bilan_markup(
     let debrief = debrief(b);
     let strategy = strategy(b);
     let head = format!(
-        r#"<header class="so-bh"><div><p class="so-bt" id="so-bt">{name}</p><p class="so-bsub">{date} · départ de la scène {h}:{mi:02} · <span class="so-state" data-state="{sk}">{state}</span>{partial}</p></div><button type="button" class="so-close" data-so="close-bilan" aria-label="Fermer le bilan">×</button></header>"#,
+        r#"<header class="so-bh"><div><p class="so-bt" id="so-bt">{name}</p><p class="so-bsub">{date} · départ à {h}:{mi:02} · <span class="so-state" data-state="{sk}">{state}</span>{partial}</p></div><button type="button" class="so-close" data-so="close-bilan" aria-label="Fermer le bilan">×</button></header>"#,
         name = esc(&name),
         date = date_fr(start),
         h = c.h,
@@ -913,7 +917,7 @@ pub fn bilan_markup(
             b.totals.distance_m,total)).unwrap_or_default(),
     };
     let compare = if candidates.is_empty() {
-        r#"<p class="so-note">Aucune trace affichée ne suit ce parcours (même départ, même arrivée, 80 % du tracé ; fantômes exclus).</p>"#.to_string()
+        r#"<p class="so-note">Aucune trace comparable sur ce parcours.</p>"#.to_string()
     } else {
         candidates
             .iter()
@@ -943,7 +947,7 @@ pub fn bilan_markup(
         Export::Gone => format!(r#"<button type="button" class="so-btn" data-so="export" disabled aria-disabled="true" title="{EXPORT_GONE}">Exporter le fantôme (GPX)</button>"#),
     };
     format!(
-        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{wildlife}<details class="db-more"><summary>Physiologie, équipement et météo</summary><p>{play}</p><div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div></details><details class="db-more"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot"><button type="button" class="so-btn" data-feedback="bilan" data-run-id="{run_id}" aria-haspopup="dialog">Donner un avis</button>{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{wildlife}<details class="db-more" data-report="body"><summary>Physiologie, équipement et météo</summary><p class="so-sub" data-report="play">{play}</p><div class="so-cols"><section class="so-sec"><h3>Zones cardiaques</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{souffle}{physio}</div><div class="so-cols" data-report="conditions">{materiel}{meteo}</div></details><details class="db-more" data-report="route"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot"><button type="button" class="so-btn" data-feedback="bilan" data-run-id="{run_id}" aria-haspopup="dialog">Donner un avis</button>{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
         wildlife = if b.wildlife.iter().all(|n| *n == 0) {
             String::new()
         } else {
@@ -967,13 +971,13 @@ pub fn bilan_markup(
             )
         },
         basis = if b.analysis.is_some() {
-            "<p class=so-sub>FC moyenne et zones sur le temps total, arrêts compris</p>"
+            "<p class=so-sub>Arrêts compris</p>"
         } else {
             "<p class=so-sub>Ancien bilan · FC moyenne en mouvement, zones sur le temps total</p>"
         },
         chart = chart(b, axis),
         play = format_args!(
-            "{} · Durée réelle jouée {}",
+            "{} · Temps de jeu {}",
             modes.join(", "),
             brief_time(b.real_played_s.round() as u32)
         ),

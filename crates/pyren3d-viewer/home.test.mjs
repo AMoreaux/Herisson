@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canonicalHash, sessionTarget, courseForHash, courses, hero, navigation, destination, shareURL } from "./home.js";
+import { canonicalHash, sessionTarget, courseForHash, hasSavedReport, courses, hero, navigation, destination, shareURL } from "./home.js";
 import { localDay } from "./daily-route.js";
 import { selectedRoute, matches } from "./course.js";
 import { distances } from "./course-map.js";
@@ -128,7 +128,12 @@ test("Itinéraire keeps the URL, promotes only the daily loop and links every ca
     }
     assert.deepEqual(routes.map(r => r.id), ids);
   }
-  assert.doesNotMatch(courses(routes, true, ids[0], true), /#course\/custom|Dernier bilan/);
+  assert.doesNotMatch(courses(routes, true, ids[0], true), /#course\/custom/);
+  for (const mobile of [false, true]) {
+    assert.match(courses(routes, mobile, ids[0], true), /Dernier bilan/);
+    assert.doesNotMatch(courses(routes, mobile, ids[0], false), /Dernier bilan/);
+    assert.equal(destination("#bilan", mobile).page, "viewer");
+  }
 });
 
 test("old preparation links skip the redundant briefing, including the empty link", () => {
@@ -198,4 +203,12 @@ test("the menu is the only bridge between exploration, routes and live races", (
   assert.equal(sessionTarget("#competition/42", "#competitions", {}, true), "#competitions");
   assert.equal(sessionTarget("#explorer", "#accueil", {}, false), "#accueil");
   assert.equal(sessionTarget("#courses", "#course", {}, false), "#course");
+});
+
+test("last report belongs to the active account and does not require the viewer", () => {
+  const read = key => key === "pyren3d.sortie.bilan.v1.alix" ? "{}" : null;
+  assert.equal(hasSavedReport("alix", read), true);
+  assert.equal(hasSavedReport("alex", read), false);
+  assert.equal(hasSavedReport(null, read), false);
+  assert.equal(hasSavedReport("alix", () => { throw Error("blocked"); }), false);
 });

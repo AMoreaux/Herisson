@@ -50,8 +50,10 @@ export function routeProgress(profile, cursor) {
   return { climb: progress(a[2], b[2], last[2]), descent: progress(loss(a), loss(b), loss(last)) };
 }
 
-export function elevationMeters(delta) {
-  return delta?.total >= 0.5 ? number(delta.done) + " m" : "";
+// Match the recorded session, which filters small altitude fluctuations.
+export function elevationMeters(delta, measured) {
+  const done = Number.isFinite(measured) ? measured : delta?.done;
+  return done >= 0.5 || delta?.total >= 0.5 ? number(done) + " m" : "";
 }
 
 // The detailed heart drift stays in État. The engine appends the active
@@ -181,7 +183,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   if (mobile) move("#rh-views", stage);
 
   const updateGauges = mountReadings(gauges, true);
-  let lastPosition, lastConditions, state;
+  let lastConditions, state;
   function readings(s) {
     updateGauges({ vitals: s.vitals, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather });
   }
@@ -314,7 +316,8 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       if (state && !state.free && s.free && document.activeElement === document.body) {
         q('[data-pane][aria-pressed="true"]').focus({ preventScroll: true });
       }
-      const first = !state;
+      const previous = state;
+      const first = !previous;
       state = s;
       if (first) select(mode);
       else if (s.camera !== requested) mode = requested = s.camera;
@@ -361,23 +364,24 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
           b.setAttribute("aria-pressed", !!s.station?.[b.dataset.stop]);
         }
       kit(actions);
-      if (lastPosition !== s.cursor) {
+      if (first || previous.cursor !== s.cursor || previous.ascent !== s.ascent || previous.descent !== s.descent) {
         const progress = routeProgress(route.profile, s.cursor);
-        for (const [selector, name, delta] of [
-          ["[data-up]", "Dénivelé positif parcouru", progress?.climb],
-          ["[data-down]", "Dénivelé négatif parcouru", progress?.descent],
+        for (const [selector, name, delta, measured] of [
+          ["[data-up]", "Dénivelé positif parcouru", progress?.climb, s.ascent],
+          ["[data-down]", "Dénivelé négatif parcouru", progress?.descent, s.descent],
         ]) {
           const field = q(selector);
-          const value = elevationMeters(delta);
+          const value = elevationMeters(delta, measured);
           field.hidden = !value;
           if (value) {
             put(selector + " b", value);
-            field.title = name + " · " + value + " sur " + number(delta.total) + " m";
+            field.title = name + " · " + value;
           }
         }
         q("[data-completed]").hidden = q("[data-up]").hidden && q("[data-down]").hidden;
+      }
+      if (first || previous.cursor !== s.cursor) {
         board.events([{ m: (s.cursor / length) * meters, color: "#e94e13", me: true }], -1);
-        lastPosition = s.cursor;
       }
       if (view.dataset.screen === "stats") readings(s);
     },

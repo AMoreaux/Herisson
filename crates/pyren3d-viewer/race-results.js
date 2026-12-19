@@ -1,3 +1,4 @@
+import { planDelta } from "./race-comparison.js";
 import { liveCameras } from "./broadcast.js";
 import { decisionReport } from "./race-journal.js";
 import { digestiveRecap, injuryRecap } from "./race-decisions.js";
@@ -11,17 +12,21 @@ export function stageControls(mobile, duration) {
  ${duration ? `<div class="tv-replay"><button data-replay>Rejouer</button><input type="range" min="0" max="${duration}" value="0" data-scrub aria-label="Rejeu de la course"><time data-replay-time>00:00:00</time><select aria-label="Vitesse de rejeu" data-multiplier><option value="10">×10</option><option value="60" selected>×60</option><option value="180">×180</option></select></div>` : ""}`;
 }
 
-function thermalRecap(history, sectors) {
-  const rows = thermalRows(history);
-  if (!rows.length) return "";
+export function thermalPeaks(sectors) {
   const percent = n => (n / 10).toLocaleString("fr-FR") + " %";
   const valid = n => Number.isInteger(n) && n >= 0 && n <= 1000;
   const peaks = Array.isArray(sectors) ? sectors.filter(s =>
     Number.isInteger(s?.m) && s.m > 0 && valid(s.cold) && valid(s.heat)) : [];
-  const detail = peaks.length ? `<details class="plan-sectors"><summary>Pics par secteur</summary>
-    <table aria-label="Pics de fatigue thermique"><thead><tr><th>Fin du secteur</th><th>Froid</th><th>Chaleur</th></tr></thead>
+  return peaks.length ? `<table aria-label="Pics de fatigue thermique"><thead><tr><th>Fin du secteur</th><th>Froid</th><th>Chaleur</th></tr></thead>
     <tbody>${peaks.map(s => `<tr><th scope="row">${(s.m / 1000).toLocaleString("fr-FR")} km</th>
-      <td>${percent(s.cold)}</td><td>${percent(s.heat)}</td></tr>`).join("")}</tbody></table></details>` : "";
+      <td>${percent(s.cold)}</td><td>${percent(s.heat)}</td></tr>`).join("")}</tbody></table>` : "";
+}
+
+export function thermalRecap(history, sectors) {
+  const rows = thermalRows(history);
+  if (!rows.length) return "";
+  const peaks = thermalPeaks(sectors);
+  const detail = peaks ? `<details class="plan-sectors"><summary>Pics par secteur</summary>${peaks}</details>` : "";
   return `<section class="tv-impact" aria-label="Bilan thermique">
     <h3>Thermique</h3>
     <dl>${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
@@ -36,12 +41,13 @@ export function personalImpact(state) {
   );
 }
 
-export function personalRecord(key, seconds, clock) {
+export function personalRecord(key, seconds, clock, compact = false) {
   if (!key || !Number.isFinite(seconds) || seconds <= 0) return "";
   try {
     const saved = Number(localStorage.getItem(key));
     const best = saved > 0 && Number.isFinite(saved) ? saved : Infinity;
     if (seconds < best) localStorage.setItem(key, seconds);
+    if (compact && seconds <= best) return '<p class="tv-record">★ Record personnel sur cet appareil</p>';
     const title = seconds <= best ? "★ Record personnel sur cet appareil" : "Record sur cet appareil";
     return `<p class="tv-record">${title} · ${clock(Math.min(seconds, best))}</p>`;
   } catch {
@@ -61,32 +67,48 @@ export function soloRecordKey(report, user) {
   return "solo.pb." + user + "." + Math.round(report.replay.m) + "." + (hash >>> 0);
 }
 
+// This is the recorded path, including a partial outing. No extrapolation to the finish.
+export function soloProfile(series) {
+  const length = series.at(-1)?.[0];
+  if (!length || series.length < 2) return "";
+  const heights = series.map(p => p[2]);
+  const low = Math.min(...heights), high = Math.max(...heights);
+  const points = series.map(([d,,h]) => {
+    const y = low === high ? 45 : 80 - 72 * (h - low) / (high - low);
+    return (400 * d / length).toFixed(1) + "," + y.toFixed(1);
+  }).join(" ");
+  return `<svg class="result-profile" viewBox="0 0 400 94" preserveAspectRatio="none" role="img"
+    aria-label="Profil altimétrique de la sortie, de ${Math.round(low)} à ${Math.round(high)} m">
+    <defs><linearGradient id="result-fill" x2="0" y2="1">
+      <stop stop-color="#ff9957" stop-opacity=".46"/><stop offset="1" stop-color="#ff9957" stop-opacity=".04"/>
+    </linearGradient></defs>
+    <polygon points="0,94 ${points} 400,94" fill="url(#result-fill)"/>
+    <polyline points="${points}" fill="none" stroke="#ffa064" stroke-width="2" vector-effect="non-scaling-stroke"/>
+  </svg>`;
+}
+
 export function soloSummary(report, clock) {
-  const num = (n) => Math.round(n).toLocaleString("fr-FR");
-  const distance =
-    report.distance < 1000
-      ? num(report.distance) + " m"
-      : (report.distance / 1000).toFixed(2).replace(".", ",") + " km";
+  const num = n => Math.round(n).toLocaleString("fr-FR");
+  const distance = report.distance < 1000 ? num(report.distance) + " m"
+    : (report.distance / 1000).toFixed(2).replace(".", ",") + " km";
+  const delta = report.completed && planDelta(report.comparison);
   const actual = report.actual ?? report.comparison?.actual;
-  const values = [
-    ["Distance", distance],
-    ["Dénivelé positif", "+" + num(report.ascent) + " m"],
-    ["En mouvement", clock(report.moving)],
-    ["À l’arrêt", actual?.stoppedS != null ? clock(actual.stoppedS) : null],
-    ["Énergie finale", actual?.energyPct != null ? num(actual.energyPct) + " %" : null],
-    ["FC moyenne", report.averageHr != null ? num(report.averageHr) + " bpm" : null],
-  ];
-  const stats = values
-    .filter(([, v]) => v)
-    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
-    .join("");
-  const effort = report.mean
-    ? num(report.mean[0]) + " % demandés · " + num(report.mean[1]) + " % d’effort"
-    : "";
-  const fuel = [report.drunk != null && num(report.drunk) + " ml bus", num(report.eaten) + " g de glucides"];
-  return `<dl class="result-stats">${stats}</dl><h3>Ta stratégie</h3>
-    <p>${report.initial == null ? "" : "Départ à " + num(report.initial) + " %<br>"}${effort}</p>
-    <p>${fuel.filter(Boolean).join(" · ")}</p>${thermalRecap(report.thermalHistory, report.thermalSectors)}`;
+  const pace = Math.round(report.pace);
+  const stats = rows => rows.filter(([,v]) => v).map(([k,v]) =>
+    `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  return `<time class="result-clock">${clock(report.seconds)}</time>
+    ${delta ? `<p class="result-gap">${delta}</p>` : ""}
+    <dl class="result-stats">${stats([
+      ["Distance", distance], ["D+", num(report.ascent) + " m"],
+      ["D−", report.descent != null && num(report.descent) + " m"],
+    ])}</dl>
+    <dl class="result-splits">${stats([
+      ["En mouvement", report.moving !== report.seconds && clock(report.moving)],
+      ["À l’arrêt", actual?.stoppedS > 0 && clock(actual.stoppedS)],
+      ["Allure en mouvement", pace > 0 && Math.floor(pace / 60) + ":" + String(pace % 60).padStart(2, "0") + " /km"],
+      ["FC moyenne", report.averageHr != null && num(report.averageHr) + " bpm"],
+      ["Glycogène restant", actual?.energyPct != null && num(actual.energyPct) + " %"],
+    ])}</dl>`;
 }
 
 // A run can start before the forecast returns. Keep measured splits and

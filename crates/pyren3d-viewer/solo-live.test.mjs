@@ -92,3 +92,12 @@ test("the course gives priority to the current limit over heart drift", () => {
   assert.equal(courseLimit("dérive +1 % · chaleur +5 · réserves basses"), "Réserves basses");
   assert.equal(courseLimit(""), "");
 });
+
+test("live elevation uses the same filtered totals as the report, including zero and detours", () => {
+  const route = { done: 540.1, total: 542 };
+  assert.equal(elevationMeters(route, 492.9), "493 m");
+  assert.equal(elevationMeters(route, 0), "0 m");
+  assert.equal(elevationMeters(route, 562.2), "562 m");
+  assert.equal(elevationMeters({ done: 0, total: 0 }, 3.2), "3 m");
+  assert.equal(elevationMeters(null, null), "");
+});
