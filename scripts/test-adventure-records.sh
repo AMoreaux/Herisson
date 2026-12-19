@@ -8,10 +8,15 @@ unset PGHOST PGHOSTADDR PGPORT PGUSER PGDATABASE PGPASSWORD PGSERVICE PGOPTIONS
 trap 'pg_ctl -D "$prefix/db" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$prefix"' EXIT
 cargo build -p pyren3d-terrain --example adventure_verify
 worker="${CARGO_TARGET_DIR:-target}/debug/examples/adventure_verify"
-journal='{"attempt":"local-1","start":1782907200,"rules":1,"terrain":"maladeta-4","from":"parking:way/1530149422","to":"refuge:way/220270171","controls":[[0,65],[90,0],[105,70]],"checks":["parking:way/1530149422","refuge:way/220270171"]}'
+python3 -B scripts/test-adventure-trial.py "$prefix"
+field() {
+  python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[sys.argv[1]], separators=(",",":")))' "$2" < "$prefix/$1.json"
+}
+journal=$(field parking journal)
 proof=$("$worker" <<< "$journal")
-test "$proof" = "$("$worker" <<< "$journal")"
-advanced=$("$worker" <<< "${journal//parking:way\/1530149422/start:besurta-sentier}")
+advanced=$("$worker" <<< "$(field advanced journal)")
+test "$proof" = "$(field parking proof)"
+test "$advanced" = "$(field advanced proof)"
 if "$worker" <<< "${journal//parking:way\/1530149422/unverified}" >/dev/null 2>&1; then
   echo 'Unknown start accepted' >&2
   exit 1
@@ -70,6 +75,7 @@ begin
   end;
   solo:=public.adventure_accept_replay(array[a],array['Lou'],p);
   assert public.adventure_accept_replay(array[a],array['Lou'],p)=solo;
+  assert public.adventure_accept_replay(array[a],array['Lou'],(select advanced from replay))<>solo;
   insert into public.adventure_party_summits values(receipt,team,'sommet:1',now(),array[av_b,av_a],array[b,a]);
   q:=p||jsonb_build_object('members',2,'stable',true,'rosterAtStart',array[a,b],
       'rosterAtEnd',array[a,b],'receipt',receipt,'avatars',array[av_a,av_b],

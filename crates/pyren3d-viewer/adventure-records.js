@@ -258,6 +258,237 @@ function subscribe(owner, row, command, rpc) {
   }, refreshMs);
 }
 
+async function trialRequest(body) {
+  const response = await fetch("http://127.0.0.1:4897/trial", {
+    method: "POST",
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(22000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(response.status === 404 ? "Tentative expirée." : "Commande refusée.");
+  return response.json();
+}
+
+// A private trial has its own athlete and clock. The local game is never
+// advanced with positions returned by the verifier.
+function trialMap(route, position) {
+  const x = route.map((p) => p[0]),
+    y = route.map((p) => p[1]);
+  const left = Math.min(...x),
+    top = Math.max(...y);
+  const width = Math.max(...x) - left,
+    height = top - Math.min(...y);
+  const scale = Math.min(98 / Math.max(1, width), 118 / Math.max(1, height));
+  const xy = (p) =>
+    [58 + scale * (p[0] - left - width / 2), 69 + scale * (top - p[1] - height / 2)].map((n) => n.toFixed(1));
+  const dot = (p, r, color) => {
+    const [x, y] = xy(p);
+    return (
+      '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + color + '" stroke="#0c1b27" stroke-width="2"/>'
+    );
+  };
+  return (
+    '<svg viewBox="0 0 116 138" aria-label="Progression vers le refuge" role="img">' +
+    '<polyline points="' +
+    route.map(xy).join(" ") +
+    '" fill="none" stroke="#88adc4" stroke-width="3" stroke-linejoin="round"/>' +
+    dot(route[0], 4, "white") +
+    dot(route.at(-1), 6, "#ffca73") +
+    dot(position, 6, "#50e5c4") +
+    "</svg>"
+  );
+}
+
+export function privateTrial({ origin, starts, visible, paint, notice, pauseGame = () => {}, request = trialRequest }) {
+  let from = Object.hasOwn(starts, origin) ? origin : "start:besurta-sentier";
+  let intensity = "65",
+    opening = false,
+    trial = null,
+    timer,
+    sending = false,
+    reading = false,
+    revision = 0;
+  const control = (name, text) => button("trial-" + name, text);
+  const options = [50, 65, 70, 80, 90, 100].map((n) => [n, n + " %"]);
+  function live() {
+    const t = trial;
+    return (
+      trialMap(t.route, t.xy) +
+      "<div><small>Temps simulé</small><strong>" +
+      duration(t.elapsed) +
+      "</strong><p>" +
+      number(t.metres) +
+      " m sur " +
+      number(t.distance) +
+      ' m</p><progress value="' +
+      Number(t.metres) +
+      '" max="' +
+      Number(t.distance) +
+      '"></progress>' +
+      (t.intensity ? "<p>Intensité " + Number(t.intensity) + " %</p>" : "<p>À l’arrêt · le chrono tourne</p>") +
+      "</div>"
+    );
+  }
+  function html() {
+    let out =
+      "<details " + (trial || opening ? "open" : "") + "><summary>Contre-la-montre privé · serveur local</summary>";
+    if (!trial) {
+      out +=
+        "<p>Rejoins La Rencluse avec un personnage neuf en été. Règle son effort pendant la montée. Ta partie passe en pause. Le résultat reste privé et ne rapporte aucune goutte.</p>" +
+        choose("trial-origin", "Départ", Object.entries(starts), from, null) +
+        choose("trial-effort", "Intensité de départ", options, intensity, null) +
+        actions(control("start", opening ? "Préparation…" : "Lancer le chrono"));
+    } else {
+      out += "<p>" + esc(starts[from]) + " → La Rencluse</p>";
+      if (trial.done) {
+        const g = trial.ghost;
+        out +=
+          "<h3>Arrivée vérifiée en local</h3><p>" +
+          duration(g.seconds) +
+          " simulées · " +
+          number(g.metres) +
+          " m · D+ " +
+          number(g.ascent) +
+          " m</p>" +
+          "<small>Le serveur a conservé le journal privé de cette tentative.</small>" +
+          actions(
+            (from === origin ? control("race", "Suivre ce fantôme au GPS") : "") +
+              control("reset", "Nouvelle tentative"),
+          );
+      } else {
+        out +=
+          '<div class="ar-trial-live">' +
+          live() +
+          "</div>" +
+          actions(
+            trial.intensity
+              ? (trial.intensity > 45 ? control("lower", "−5 %") : "") +
+                  (trial.intensity < 100 ? control("raise", "+5 %") : "") +
+                  control("stop", "S’arrêter")
+              : control("resume", "Repartir à " + intensity + " %"),
+          ) +
+          "<small>Le serveur compte les arrêts à ×3,25. Quitter les records abandonne la tentative. Retrouve ta partie avec « Reprendre ».</small>" +
+          actions(control("reset", "Abandonner"));
+      }
+    }
+    return out + "</details>";
+  }
+  function reset() {
+    revision++;
+    clearInterval(timer);
+    if (trial?.key) void request({ op: "quit", key: trial.key }).catch(() => {});
+    trial = null;
+  }
+  function receive(data) {
+    if (
+      data.done &&
+      (data.ghost?.from !== from || data.ghost.to !== "refuge:way/220270171" || !Array.isArray(data.ghost.trace))
+    ) {
+      throw new Error("Arrivée non confirmée.");
+    }
+    trial = { ...trial, ...data };
+    if (trial.done) {
+      clearInterval(timer);
+      void request({ op: "quit", key: trial.key }).catch(() => {});
+      trial.key = null;
+    } else if (trial.intensity) {
+      intensity = String(Number(trial.intensity));
+    }
+  }
+  async function poll() {
+    if (!visible()) {
+      reset();
+      return;
+    }
+    if (reading || sending || !trial || trial.done) return;
+    const seq = revision;
+    reading = true;
+    try {
+      const data = await request({ op: "read", key: trial.key });
+      if (seq !== revision) return;
+      if (!visible()) {
+        reset();
+        return;
+      }
+      const changed = data.intensity !== trial.intensity;
+      receive(data);
+      paint(!data.done && !changed);
+    } catch {
+      if (seq === revision) {
+        reset();
+        paint(false);
+        notice("Connexion au serveur local perdue. Tentative interrompue.");
+      }
+    } finally {
+      reading = false;
+    }
+  }
+  async function act(op) {
+    if (sending) return;
+    if (op === "reset") {
+      reset();
+      paint(false);
+      return;
+    }
+    if (op === "race") return trial?.done && from === origin ? trial.ghost : null;
+    const seq = ++revision;
+    sending = true;
+    try {
+      if (op === "start" && !trial) {
+        opening = true;
+        paint(false);
+        const data = await request({ op: "start", from, intensity: Number(intensity) });
+        if (
+          !data.key ||
+          data.done !== false ||
+          !Array.isArray(data.route) ||
+          data.route.length < 2 ||
+          !Array.isArray(data.xy)
+        ) {
+          throw new Error("Départ non confirmé.");
+        }
+        if (seq !== revision || !visible()) {
+          void request({ op: "quit", key: data.key }).catch(() => {});
+          return;
+        }
+        trial = data;
+        pauseGame();
+        timer = setInterval(poll, 1200);
+      } else if (trial && !trial.done) {
+        const next = { lower: trial.intensity - 5, raise: trial.intensity + 5, stop: 0, resume: Number(intensity) }[op];
+        if (!Number.isInteger(next)) return;
+        const data = await request({ op: "pace", key: trial.key, intensity: next });
+        if (seq !== revision) return;
+        if (!visible()) {
+          reset();
+          return;
+        }
+        receive(data);
+      }
+    } catch {
+      if (seq === revision)
+        notice(
+          trial
+            ? "Commande non confirmée. Vérifie l’intensité du serveur."
+            : "Serveur local indisponible sur le port 4897.",
+        );
+    } finally {
+      opening = false;
+      sending = false;
+      if (seq === revision && visible()) paint(false);
+    }
+  }
+  function change(key, value) {
+    if (trial || opening) return;
+    if (key === "trial-origin") from = value;
+    if (key === "trial-effort") intensity = value;
+  }
+  return { html, live, act, change };
+}
+
 export function records(content, state, command, notice, { owner = accountId(), rpc = remote } = {}) {
   const root = document.createElement("section");
   root.className = "av-records";
@@ -277,6 +508,19 @@ export function records(content, state, command, notice, { owner = accountId(), 
   const practice = Object.hasOwn(starts, state.origin);
   const localServer = location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname);
   const local = state.attempts;
+  const trial = localServer
+    ? privateTrial({
+        origin: state.origin,
+        starts,
+        visible,
+        notice,
+        pauseGame: () => document.querySelector?.('#rh-pause[data-label="Pause"]')?.click(),
+        paint(live) {
+          const host = root.querySelector(live ? ".ar-trial-live" : ".ar-trial");
+          if (host) host.innerHTML = live ? trial.live() : trial.html();
+        },
+      })
+    : null;
   function show() {
     const available = [...local, ...online.board, ...online.mine];
     const events = new Map(available.map((r) => [event(r), r]));
@@ -323,6 +567,7 @@ export function records(content, state, command, notice, { owner = accountId(), 
             : "") +
           "</details>";
     }
+    if (trial) html += '<section class="ar-trial">' + trial.html() + "</section>";
     if (selected) {
       const options = [...events].map(([key, r]) => [
         key,
@@ -487,6 +732,7 @@ export function records(content, state, command, notice, { owner = accountId(), 
   }
   root.onchange = (e) => {
     const key = e.target.dataset.filter;
+    if (key?.startsWith("trial-")) return trial?.change(key, e.target.value);
     if (key === "intensity") {
       intensity = e.target.value;
       replay = null;
@@ -500,13 +746,26 @@ export function records(content, state, command, notice, { owner = accountId(), 
     } else if (key) filters[key] = e.target.value;
     show();
   };
+  function follow(ghost) {
+    if (ghost) {
+      command("ghost", { id: ghost.id, public: ghost });
+      stopWatch();
+      state.selected = ghost.id;
+    }
+    command("gps", { id: hut });
+    document.querySelector?.('#rh-pause[data-label="Reprendre"]')?.click();
+    root.closest("dialog")?.close();
+  }
   root.onclick = async (e) => {
     const el = e.target.closest("[data-ar]");
     if (!el || pending) return;
     const { ar, key } = el.dataset;
     pending = true;
     try {
-      if (ar === "simulate" && practice && localServer) {
+      if (ar?.startsWith("trial-") && trial) {
+        const result = await trial.act(ar.slice(6));
+        if (result) follow(result);
+      } else if (ar === "simulate" && practice && localServer) {
         const requestedIntensity = intensity;
         el.disabled = true;
         try {
@@ -530,14 +789,7 @@ export function records(content, state, command, notice, { owner = accountId(), 
           el.disabled = false;
         }
       } else if (ar === "gps" || ar === "race") {
-        if (ar === "race" && replay) {
-          command("ghost", { id: replay.id, public: replay });
-          stopWatch();
-          state.selected = replay.id;
-        }
-        command("gps", { id: hut });
-        document.querySelector?.('#rh-pause[data-label="Reprendre"]')?.click();
-        root.closest("dialog")?.close();
+        follow(ar === "race" ? replay : null);
       } else if (["off", "local", "public"].includes(ar)) {
         const row = online.board.find((r) => r.id === key);
         let trace;

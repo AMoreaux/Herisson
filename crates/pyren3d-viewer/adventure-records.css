@@ -46,3 +46,32 @@
 .av-records .ar-route select {
   font-size: 1rem;
 }
+.av-records .ar-trial-live {
+  display: grid;
+  grid-template-columns: minmax(88px, 36%) 1fr;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.65rem;
+  border: 1px solid #7693a780;
+  background: #102331;
+  border-radius: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.av-records .ar-trial-live strong {
+  font-size: 1.75rem;
+  color: #50e5c4;
+}
+.av-records .ar-trial-live svg {
+  width: 100%;
+  max-height: 160px;
+}
+.av-records .ar-trial-live p {
+  margin: 0.3rem 0;
+}
+.av-records .ar-trial-live progress {
+  width: 100%;
+  accent-color: #50e5c4;
+}
+.av-records .ar-trial label {
+  margin-block: 0.75rem;
+}

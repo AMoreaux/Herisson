@@ -247,3 +247,108 @@ test("a late board cannot revoke a newly selected ghost, an external withdrawal 
   await poll();
   assert.equal(timers.size, 0);
 });
+
+test("the private trial sends only live commands and follows its server result at the matching start", async (t) => {
+  const { privateTrial } = await import("./adventure-records.js");
+  const { setInterval, clearInterval } = globalThis;
+  t.after(() => Object.assign(globalThis, { setInterval, clearInterval }));
+  let poll;
+  globalThis.setInterval = (fn) => {
+    poll = fn;
+    return fn;
+  };
+  globalThis.clearInterval = () => {
+    poll = null;
+  };
+  const origin = "start:besurta-sentier",
+    other = "parking:way/1530149422";
+  const starts = { [origin]: "Sentier", [other]: "La Besurta" };
+  const route = [
+    [10, 20],
+    [40, 50],
+  ];
+  const finish = {
+    id: "trial-01",
+    from: origin,
+    to: "refuge:way/220270171",
+    seconds: 240,
+    trace: [
+      [10, 20, 0],
+      [40, 50, 240],
+    ],
+    metres: 18,
+    ascent: 4,
+  };
+  let paused = 0,
+    finished = false,
+    live = true,
+    blocked = null;
+  const calls = [];
+  const request = async (data) => {
+    calls.push(data);
+    if (data.op === "start")
+      return {
+        key: "key",
+        elapsed: 0,
+        intensity: data.intensity,
+        done: false,
+        route,
+        distance: 18,
+        xy: route[0],
+        metres: 0,
+      };
+    if (data.op === "quit") return {};
+    if (data.op === "read" && blocked) return blocked.promise;
+    if (finished) return { done: true, ghost: { ...finish, from: calls.findLast((c) => c.op === "start").from } };
+    return { elapsed: 30, intensity: data.intensity ?? 70, xy: [15, 25], done: false, metres: 3 };
+  };
+  const desk = privateTrial({
+    origin,
+    starts,
+    visible: () => live,
+    paint() {},
+    notice: assert.fail,
+    pauseGame: () => paused++,
+    request,
+  });
+  await desk.act("start");
+  assert.equal(paused, 1);
+  assert.match(desk.html(), /Temps simulé/);
+  assert.equal(await desk.act("race"), null);
+  await desk.act("raise");
+  blocked = Promise.withResolvers();
+  const delayed = poll();
+  await desk.act("stop");
+  blocked.resolve({ elapsed: 29, intensity: 70, done: false, metres: 2, xy: [14, 24] });
+  await delayed;
+  assert.match(desk.html(), /Repartir à 70/);
+  blocked = null;
+  await desk.act("resume");
+  assert.deepEqual(calls, [
+    { op: "start", from: origin, intensity: 65 },
+    { op: "pace", key: "key", intensity: 70 },
+    { op: "read", key: "key" },
+    { op: "pace", key: "key", intensity: 0 },
+    { op: "pace", key: "key", intensity: 70 },
+  ]);
+  assert.doesNotMatch(desk.html(), /Arrivée vérifiée/);
+  finished = true;
+  await poll();
+  assert.equal(poll, null);
+  assert.match(desk.html(), /Arrivée vérifiée en local/);
+  assert.deepEqual(await desk.act("race"), finish);
+  assert.deepEqual(calls.at(-1), { op: "quit", key: "key" });
+  await desk.act("reset");
+  desk.change("trial-origin", other);
+  await desk.act("start");
+  await poll();
+  assert.doesNotMatch(desk.html(), /Suivre ce fantôme/);
+  assert.equal(await desk.act("race"), null);
+  await desk.act("reset");
+  await desk.act("start");
+  live = false;
+  await poll();
+  assert.equal(poll, null);
+  assert.deepEqual(calls.at(-1), { op: "quit", key: "key" });
+  assert.doesNotMatch(desk.html(), /Arrivée vérifiée/);
+});
