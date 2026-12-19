@@ -641,7 +641,21 @@ impl App {
                 heading: self.camera.heading_deg,
                 pitch: self.camera.pitch_deg,
             };
+            // Leave room for the arch, the crowd and the camera orbit.
+            // Filter draw lists only, so the terrain returns unchanged.
+            let clearing = self
+                .race
+                .as_ref()
+                .and_then(|race| race.gate)
+                .map(|p| [p.x, p.z])
+                .or_else(|| {
+                    self.sortie.finishing_run().map(|_| {
+                        let [x, _, z] = self.trail.feet;
+                        [x as f32, z as f32]
+                    })
+                });
             let key = hash_of(&(
+                clearing.map(|at| at.map(f32::to_bits)),
                 density.to_bits(),
                 self.tufts_enabled(height),
                 self.mode as u8,
@@ -659,7 +673,7 @@ impl App {
                 }
             };
             if stale {
-                self.rebin_vegetation(&lod, density, height, view_proj);
+                self.rebin_vegetation(&lod, density, height, view_proj, clearing);
                 self.vegetation.binned = Some((view, self.vegetation.generation, key));
             }
             self.vegetation_draws(&lod, height, density);
@@ -1057,7 +1071,14 @@ impl App {
     /// Builds the instance lists: tiles in view, nearest first; per
     /// instance its LOD band (hysteresis) and the neighbouring band while it
     /// is in a fade window.
-    fn rebin_vegetation(&mut self, lod: &LodDistances, density: f32, height: f32, view_proj: Mat4) {
+    fn rebin_vegetation(
+        &mut self,
+        lod: &LodDistances,
+        density: f32,
+        height: f32,
+        view_proj: Mat4,
+        clearing: Option<[f32; 2]>,
+    ) {
         let cam = self.camera.position;
         let matrix = view_proj.to_cols_array_2d();
         let mode = self.mode;
@@ -1106,7 +1127,14 @@ impl App {
                     HeightGroup::Rocks => 1,
                     HeightGroup::Neves => 2,
                 };
-                if inst.b[2] >= vis[group] {
+                if inst.b[2] >= vis[group]
+                    || (group != 2
+                        && clearing.is_some_and(|[x, z]| {
+                            let dx = inst.pos[0] - x;
+                            let dz = inst.pos[2] - z;
+                            dx * dx + dz * dz < 9. * 9.
+                        }))
+                {
                     continue;
                 }
                 let d = glam::Vec3::from(inst.pos).distance(cam);

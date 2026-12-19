@@ -126,19 +126,20 @@ export function footsteps() {
   };
 }
 
-export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock, initialCamera }) {
+export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock, initialCamera, shot }) {
   const course = route;
   // Paired bibs intentionally run without the world loader.
   const mobile3d = mobile && !!loadViewer;
   const canvas = document.getElementById("viewport"),
     q = (s) => root.querySelector(s);
   const small = matchMedia("(max-width:970px)");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const audio = footsteps();
   let race,
     arrivedAt = 0,
     follow,
     camera = mobile3d ? "overview" :
-      mobile || small.matches || matchMedia("(prefers-reduced-motion: reduce)").matches ? "map" : initialCamera ?? "auto";
+      mobile || small.matches || reduced.matches ? "map" : initialCamera ?? "auto";
   let raf,
     loading = false,
     failed = false,
@@ -155,6 +156,18 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     cameraHeading;
   const positions = new Map();
   const lanes = new Map();
+  let countdown, finishAt, film = false;
+  const in3d = () => (mobile3d || (!mobile && !small.matches)) && camera !== "map" && !failed;
+
+  function clearShot() {
+    if (countdown == null && finishAt == null) return;
+    countdown = finishAt = undefined;
+    shot.clear();
+  }
+  function skipFinish() {
+    clearShot();
+    showCamera();
+  }
   function highlight(ms) {
     // Restart the cycle so a scheduled shot cannot immediately follow
     // a short cut back from an event.
@@ -166,6 +179,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     lanes.clear();
   }
   function stop3d() {
+    film = false;
+    clearShot();
     resetView();
     canvas.removeAttribute("data-aneto");
     canvas.removeAttribute("data-route");
@@ -176,10 +191,17 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     root
       .querySelectorAll("[data-camera]")
       .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.camera === camera)));
-    if ((!mobile3d && (mobile || small.matches)) || camera === "map" || failed) {
-      stop3d();
+    // Warm up the terrain behind the lobby or tactical map. An accelerated
+    // runner can cover well over 100 m between two snapshots.
+    const row = race?.rows.find((p) => p.bib === follow);
+    const nearFinish = row?.status === "running" && !reduced.matches &&
+      course.m - row.m <= Math.max(100, 15 * (race.timeScale ?? 1) * (row.speed || 7.2) / 3.6);
+    const warm = shot && loadViewer && !failed && (race?.phase === "waiting" || nearFinish || finishAt != null);
+    if (!in3d() && !warm) {
+      if (film) stop3d();
       return;
     }
+    film = true;
     if (!canvas.hasAttribute("data-route"))
       canvas.dataset.route = JSON.stringify(route.points.map(([x, z]) => [x, z]));
     if (!loading) {
@@ -194,21 +216,45 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       });
     }
   }
-  function update(r) {
+  function update(r, syncedAt) {
+    if (r === race) return;
     const now = performance.now();
+    const previous = race;
     race = r;
-    arrivedAt = now - Math.max(0, (r.serverNow ?? r.now) - r.now);
+    arrivedAt = syncedAt ?? now - Math.max(0, (r.serverNow ?? r.now) - r.now);
     const mine = r.rows.find((x) => x.me);
     follow ??= mine?.bib ?? r.rows[0].bib;
     const row = r.rows.find((p) => p.bib === follow);
+    if (previous?.phase !== r.phase) {
+      lastBoard = -Infinity;
+      if (previous?.phase === "waiting") positions.clear();
+      if (countdown != null) clearShot();
+      if (previous) {
+        const view = q(".mobile-view");
+        if (view) view.value = camera === "overview" ? "map" : camera;
+        if (audio.enabled) {
+          const sound = q("[data-sound]");
+          sound.textContent = "Couper le son";
+          sound.setAttribute("aria-pressed", "true");
+        }
+      }
+    }
+    // Only the followed bib crossing on the server triggers an arrival.
+    // A results screen opened directly, an abandonment and a replay do not.
+    if (shot && film && previous?.phase === "live" && row.status === "finished" &&
+        previous.rows.find((p) => p.bib === follow)?.status === "running" &&
+        replay === null && !r.solo && !reduced.matches && !document.hidden && canvas.hasAttribute("data-filming")) {
+      finishAt = now;
+      shot.finish({ time: row.time, meters: course.m, ascent: course.up }, skipFinish);
+    }
     if (replay === null &&
         (priorRank !== row.rank || Math.abs(row.m - course.aid) < 12 || Math.abs(row.m - course.summit) < 12))
       highlight(6500);
     priorRank = row.rank;
     duration = Math.max(...r.rows.map((p) => p.time));
+    showCamera();
     if (!raf) {
       last = now;
-      showCamera();
       raf = requestAnimationFrame(frame);
     }
   }
@@ -216,7 +262,24 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     if (stopped) return;
     raf = requestAnimationFrame(frame);
     if (mobile3d && !mobileFrameDue(now)) return;
-    const film = (mobile3d || (!mobile && !small.matches)) && camera !== "map" && !failed;
+    const waiting = race.phase === "waiting";
+    if (waiting) {
+      // Wall time, never accelerated. Hold "Partez !" briefly while the
+      // first live snapshot arrives, without inventing any runner motion.
+      const left = race.start - race.now - (now - arrivedAt);
+      if (left <= -1000) {
+        if (film) stop3d();
+        return;
+      }
+      const seconds = Math.max(0, Math.ceil(left / 1000));
+      if (shot && film && race.rows.length >= 2 && seconds <= 5 && seconds !== countdown && canvas.hasAttribute("data-filming")) {
+        countdown = seconds;
+        shot.start(seconds);
+      }
+    }
+    if (finishAt != null && (reduced.matches || now - finishAt >= 4000)) skipFinish();
+    const finishShot = finishAt == null ? undefined : Math.max(0, now - finishAt) / 4000;
+    const special = countdown != null || finishShot != null;
     if (!film && !playing && !audio.enabled && now - lastBoard < 360) return;
     const rejoining = now - last > 10000 || race.now - lastSnapshot > 20000;
     lastSnapshot = race.now;
@@ -244,13 +307,14 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     const focus = rows.find((p) => p.bib === follow);
     const ceremony =
       film &&
+      !special &&
       !race.solo &&
       race.phase === "finished" &&
       replay === null &&
       camera === "auto" &&
       rows[0].status === "finished";
     audio.play(focus.speed, race.me?.state?.reserve ?? 100);
-    if (now - lastBoard > (playing ? 65 : 360)) {
+    if (!waiting && now - lastBoard > (playing ? 65 : 360)) {
       lastBoard = now;
       const pins = rows.map((p) => ({
         ...p,
@@ -271,21 +335,35 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         : focus.name + " · " + (focus.m / 1000).toFixed(2).replace(".", ",") + " km";
     }
     if (!film) return;
+    let gate;
+    if (!race.solo && !ceremony && Math.min(focus.m, course.m - focus.m) <= 100) {
+      const finish = focus.m > course.m / 2;
+      const { x, z, heading } = locate(route.points, d, finish ? course.m : 0, course.m);
+      gate = { x, z, heading, finish };
+    }
     const eventShot = replay === null && now < autoUntil;
     const drone =
-      !ceremony && (camera === "drone" || (camera === "auto" && (eventShot || autoDrone(shotSeconds))));
+      !special && !ceremony && (camera === "drone" || (camera === "auto" && (eventShot || autoDrone(shotSeconds))));
     const group = ceremony
       ? rows.filter((p) => p.rank && p.rank <= 3)
       : [focus, ...rows.filter((p) => p !== focus && (mobile3d || Math.abs(p.m - focus.m) < 500))];
     const riders = group.map((p, i) => {
       const pos = locate(route.points, d, p.m, course.m);
-      // A runner has a lane only when riders overlap in a group.
-      const offset = rows.filter((o) => o.bib < p.bib && Math.abs(o.m - p.m) < 2).length;
+      // Reserve the centre of the gate for the followed runner, even
+      // when they have the highest bib number in a ten-person pack.
+      const offset = gate && p === focus ? 0 :
+        rows.filter((o) => (o.bib < p.bib || (gate && o === focus)) && Math.abs(o.m - p.m) < 2).length;
       const lane = ceremony
         ? Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 1.25
-        : Math.ceil(offset / 2) * (offset % 2 ? 1 : -1) * 0.7;
+        : Math.ceil(offset / 2) * (offset % 2 ? 1 : -1) * (gate ? 0.6 : 0.7);
+      // Finished bibs are ordered first behind the focus. Let them stand
+      // beyond the arch on the right, clear of the orbit on the left.
+      // Keep those places when the shot ends. The map uses official metres.
+      const parked = gate?.finish && i > 0 && p.status === "finished" && replay === null;
+      const ahead = parked ? 1.5 + Math.floor((i - 1) / 3) : 0;
       const previous = lanes.get(p.bib) ?? lane;
-      const side = ceremony ? lane : previous + (lane - previous) * (1 - Math.exp(-dt * 3));
+      const side = parked ? 1.2 + ((i - 1) % 3) * 0.8
+        : ceremony ? lane : previous + (lane - previous) * (1 - Math.exp(-dt * 3));
       lanes.set(p.bib, side);
       const heading = (pos.heading * Math.PI) / 180;
       if (!i && !ceremony) {
@@ -294,8 +372,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         cameraHeading = (cameraHeading + delta * (1 - Math.exp(-dt * 3)) + 360) % 360;
       }
       return {
-        x: pos.x + side * Math.cos(heading),
-        z: pos.z - side * Math.sin(heading),
+        x: pos.x + side * Math.cos(heading) + ahead * Math.sin(heading),
+        z: pos.z - side * Math.sin(heading) + ahead * Math.cos(heading),
         heading: pos.heading,
         bib: p.bib,
         speed: p.speed / 3.6,
@@ -306,9 +384,12 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     });
     canvas.dataset.aneto = JSON.stringify({
       riders,
+      gate,
+      startShot: countdown != null,
+      finishShot,
       solo: race.solo,
-      overview: camera === "overview",
-      eyes: camera === "eyes",
+      overview: !special && camera === "overview",
+      eyes: !special && camera === "eyes",
       cameraHeading: ceremony ? undefined : cameraHeading,
       ceremony,
       drone,
@@ -317,20 +398,19 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       evolving: race.evolving ?? false,
       weather: race.weather,
     });
-    document.body.classList.toggle("race-tv", canvas.hasAttribute("data-filming"));
+    document.body.classList.toggle("race-tv", !waiting && in3d() && canvas.hasAttribute("data-filming"));
   }
   function action(b) {
+    if (finishAt != null) skipFinish();
     if (b.dataset.camera) {
       camera = b.dataset.camera;
       showCamera();
     }
     if (b.dataset.follow) {
-      if (race.phase === "finished" && camera === "auto") {
-        camera = "chase";
-        showCamera();
-      }
+      if (race.phase === "finished" && camera === "auto") camera = "chase";
       follow = Number(b.dataset.follow);
       resetView();
+      showCamera();
       if (replay === null) highlight(3600);
     }
     if (b.hasAttribute("data-sound"))
@@ -360,6 +440,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       if (mobile3d && !failed) camera = view === "map" ? "overview" : view;
     },
     seek(n) {
+      if (finishAt != null) skipFinish();
       resetView();
       if (replay === null) shotSeconds = 0;
       replay = Math.min(n, duration);

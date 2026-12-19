@@ -3,12 +3,15 @@
 # Run from the repository root with librsvg and ImageMagick installed.
 set -eu
 assets=crates/pyren3d-viewer/assets/app
-magick tools/brand/herisson-icone.png -resize 128x128 -strip "$assets/mark.png"
-magick tools/brand/herisson-logo.png -resize 768x768 -strip -quality 94 "$assets/logo.webp"
+logo=tools/brand/herisson-logo.png
+# Keep the mountain scene above the wordmark in the 1254 px source.
+emblem=864x864+195+52
+magick "$logo" -crop "$emblem" +repage -resize 128x128 -strip "$assets/mark.png"
+magick "$logo" -resize 768x768 -strip -quality 94 "$assets/logo.webp"
 # Installed icons need an opaque background. Leave room for the OS corner mask.
 for size in 180 192 512; do
-  magick tools/brand/herisson-icone.png -resize "$((size * 9 / 10))" \
-    -background '#203e5e' -gravity center -extent "${size}x$size" -alpha remove -alpha off \
+  magick "$logo" -crop "$emblem" +repage -resize "$((size * 9 / 10))" \
+    -background '#fffaf4' -gravity center -extent "${size}x$size" -alpha remove -alpha off \
     -strip "$assets/icon-$size.png"
 done
 # Match the portrait launch screen in index.html.

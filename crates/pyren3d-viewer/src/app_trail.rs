@@ -2757,7 +2757,9 @@ impl App {
             let mut look = match st.sub {
                 SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
                 SubMode::Realistic => st.physio.as_ref().map_or_else(crate::sac::outfit, |p| {
-                    crate::outfit::Outfit::current(&p.run.rt, st.swim.blend > 0.1)
+                    // Saving the result resets the live pack before the camera cuts.
+                    let run = self.sortie.finishing_run().unwrap_or(&p.run);
+                    crate::outfit::Outfit::current(&run.rt, st.swim.blend > 0.1)
                 }),
             };
             look.female = crate::profil::female_runner();

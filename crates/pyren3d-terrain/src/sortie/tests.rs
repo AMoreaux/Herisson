@@ -771,6 +771,28 @@ fn distance_and_ascent_match_the_track_within_1_pct() {
 // --- bilan -----------------------------------------------------------------
 
 #[test]
+fn only_a_complete_arrival_counts_as_a_finish() {
+    let mut run = Sortie::new(
+        rt(&full_sac()),
+        Some(water_route()),
+        setup(Gestion::Auto, Some(40.0)),
+    );
+    autoplay(&mut run, 50.0, 60.0, false, 3 * 3_600);
+    let ctx = BilanContext::default();
+    let mut report = build(&run, &ctx).unwrap();
+    // Autoplay switches off at the line. The final report determines success.
+    assert!(!run.auto);
+    assert!(report.completed());
+    report.interrupted = true;
+    assert!(!report.completed());
+    report.interrupted = false;
+    report.partial = true;
+    assert!(!report.completed());
+    run.arrived = false;
+    assert!(!build(&run, &ctx).unwrap().completed());
+}
+
+#[test]
 fn bilan_single_slot_500_points_keep_threshold() {
     let mut s = Sortie::new(
         rt(&full_sac()),

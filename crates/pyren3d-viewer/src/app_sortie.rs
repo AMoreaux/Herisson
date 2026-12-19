@@ -123,6 +123,8 @@ pub(super) struct SortieState {
     home_after_bilan: bool,
     pub bilan: Option<StoredBilan>,
     bilan_open: bool,
+    /// Real time at the finish. The report is already saved while the shot plays.
+    finish_at: Option<f64>,
     axis: Axis,
     played: Option<Played>,
     auto_paused: bool,
@@ -154,6 +156,11 @@ impl SortieState {
             .map(|p| &p.run)
     }
 
+    pub fn finishing_run(&self) -> Option<&Sortie> {
+        self.finish_at?;
+        self.replay_run()
+    }
+
     fn reset_clock(&mut self) {
         self.acc.reset();
         self.render_from_m = None;
@@ -181,6 +188,7 @@ impl SortieState {
             home_after_bilan: false,
             bilan,
             bilan_open: false,
+            finish_at: None,
             axis: Axis::Distance,
             played: None,
             auto_paused: false,
@@ -1092,7 +1100,7 @@ impl App {
             return;
         };
         let ([x, y], heading, camera_heading) =
-            if let Some(route) = run.route.as_ref().filter(|_| run.auto) {
+            if let Some(route) = run.route.as_ref().filter(|_| run.auto || run.arrived) {
                 // The route cursor is local to this track. Sample distances
                 // also count manual kilometres and any previous destinations.
                 let from = self.sortie.render_from_m.unwrap_or(run.cursor_d);
@@ -1396,6 +1404,7 @@ impl App {
         if worth_keeping(Params::v1(), &b.totals) {
             page::save_bilan(&b);
         }
+        page::set_provisional(None);
         self.sortie.bilan = Some(b);
         self.sortie.bilan_open = true;
         self.sortie.hold_weather = false;
@@ -1436,6 +1445,32 @@ impl App {
         }
     }
 
+    pub(super) fn solo_finish_camera(&mut self) {
+        let Some(start) = self.sortie.finish_at else {
+            return;
+        };
+        let progress = crate::race_camera::progress(now_s() - start);
+        if let Some(t) = progress.filter(|_| {
+            self.sortie.bilan_open
+                && self.canvas.has_attribute("data-solo-finish")
+                && !self.canvas.has_attribute("data-home")
+        }) {
+            let [x, y, z] = self.trail.feet;
+            let target = glam::Vec3::new(x as f32, y as f32 + 1.15, z as f32);
+            self.camera = self.race_shot(
+                target,
+                self.trail.heading as f32,
+                crate::race_camera::finish(t),
+            );
+            // An eye-level view normally suppresses the local body.
+            self.gpu.runner.visible = self.gpu.runner.loaded();
+        } else {
+            self.canvas.remove_attribute("data-solo-finish").ok();
+            self.sortie.finish_at = None;
+            self.trail.sun = None;
+        }
+    }
+
     /// Late in the frame: the scene time, the bar, the overlays, the bilan,
     /// the ghost, `beforeunload`, `pyren3dSortieInfo`.
     pub(super) fn sortie_paint(&mut self) {
@@ -1445,7 +1480,22 @@ impl App {
         }) && !self.sortie.bilan_open
             && !self.sortie.guard
         {
+            let sun = self.trail.sun;
             self.finish_with_bilan();
+            if let Some(b) = self.sortie.bilan.as_ref().filter(|b| {
+                self.sortie.bilan_open && b.completed() && !super::app_map::reduced_motion()
+            }) {
+                self.trail.sun = sun;
+                self.sortie.finish_at = Some(now_s());
+                let result = serde_json::json!({
+                    "time": b.totals.total_s,
+                    "meters": b.totals.distance_m,
+                    "ascent": b.totals.ascent_m,
+                });
+                self.canvas
+                    .set_attribute("data-solo-finish", &result.to_string())
+                    .ok();
+            }
         }
         self.ghost_frame();
         let realistic = self.trail_realiste_active();
@@ -1486,7 +1536,7 @@ impl App {
         };
         page::paint_overlay(overlay.as_deref());
         let bilan =
-            if self.sortie.bilan_open {
+            if self.sortie.bilan_open && self.sortie.finish_at.is_none() {
                 self.sortie.bilan.as_ref().map(|b| {
                     let cands: Vec<pyren3d_terrain::physio::realiste_ui::Candidate<'_>> =
                         self.trail
@@ -2263,6 +2313,7 @@ impl App {
             "sunFrozen": self.sortie.sun_frozen,
             "weatherHeld": self.sortie.hold_weather,
             "guardOpen": self.sortie.guard,
+            // The navigation guard covers the entire transition to the report.
             "bilanOpen": self.sortie.bilan_open,
             "exportReady": self.sortie.played.is_some(),
             "mpMode": if self.mode == CameraMode::Trail && self.trail_simulation_fast() { "trail-autoplay" } else { "" },

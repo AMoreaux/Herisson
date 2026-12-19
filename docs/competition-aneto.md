@@ -14,6 +14,14 @@ Pour les comptes autorisés, la corbeille reste en haut à droite de chaque cart
 
 Le serveur convertit le temps écoulé en secondes de course avant de simuler les coureurs et de dater les actions. La météo, les pauses, les réserves, les incidents, les traces et le classement suivent cette horloge. Les comptes à rebours des décisions et de la récupération indiquent le temps restant réel. Les décisions manuelles restent ouvertes pendant l’incident. En ×60, reste en direct car une notification peut arriver trop tard. Le ravito est annoncé environ cinq minutes de course en amont, avec au moins 30 secondes réelles de préavis visé selon l’allure. Le rejeu conserve sa propre vitesse.
 
+## Départ et arrivée en 3D
+
+Quand tu as un dossard, ouvre la course avant le départ. Le jeu prépare le relief pendant les quinze dernières secondes. Dès qu’il reste cinq secondes et que deux coureurs au moins sont inscrits, la caméra montre ton coureur de face sous l’arche **Départ**. Le public borde le passage. Le décompte suit l’heure du serveur, même à ×60. Si tu rejoins tard, si le second dossard arrive au dernier moment ou si le chargement prend plus de temps, tu vois seulement les secondes restantes.
+
+À l’autre bout du parcours, la caméra accompagne le coureur suivi sous l’arche **Arrivée** dès que le serveur confirme son temps. Le plan dure quatre secondes réelles, avec le temps, la distance et le dénivelé positif. Touche l’écran, clique ou appuie sur Échap pour passer. Les autres coureurs continuent. Si la dernière arrivée clôt la course, les résultats et le podium prennent la suite.
+
+Le plan d’arrivée ne se rejoue pas en consultant les résultats ou le replay. La réduction des animations conserve le décompte fixe et évite l’orbite finale. Le téléphone associé par QR et les appareils privés de 3D gardent leur affichage habituel.
+
 ## Essayer la course à deux
 
 1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Choisir une carte ou rechercher un parcours du catalogue, puis régler le départ en heure locale, la météo simulée et le mode de jeu. **Changer de tracé** conserve les réglages tant que la compétition n’est pas créée. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
