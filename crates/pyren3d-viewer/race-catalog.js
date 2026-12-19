@@ -1,5 +1,14 @@
 import { isCircuit } from "./itineraries.js";
-import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
+
+// Safari 17.0 cannot parse static JSON import attributes. The same URL is
+// part of the offline cache in the viewer and a local file on the server.
+const catalogUrl = new URL("./donnees/catalogue-equipements.v1.json", import.meta.url);
+const catalogue = catalogUrl.protocol === "file:"
+  ? (await import(catalogUrl.href, { with: { type: "json" } })).default
+  : await fetch(catalogUrl).then((response) => {
+      if (!response.ok) throw new Error("Catalogue d’équipement indisponible.");
+      return response.json();
+    });
 
 // Only simulation time is accelerated. Start dates, leases and credentials use wall time.
 export const timeScales = [1, 3, 6, 12, 60];
