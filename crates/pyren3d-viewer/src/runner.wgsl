@@ -102,7 +102,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     // A soft rim keeps the silhouette readable against the photo.
     let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.12;
     var lit = color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim);
-    lit = mix(lit, haze_color(-view_dir), fog_amount(in.world));
+    lit = through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world);
     return vec4<f32>(lit, 1.0);
 }
 

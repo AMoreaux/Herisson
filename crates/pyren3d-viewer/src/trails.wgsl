@@ -147,7 +147,7 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
         let ink = ridge_haze(ridge_path(in.world.y,light),dist);
         if in.kind < 0.0 || network {
             let fade = smoothstep(56.0,85.0,dist);
-            let visible = (1.0-fog_amount(in.world))*(1.0-smoothstep(200.0,900.0,dist));
+            let visible = (1.-valley_cloud(in.world).a)*(1.0-fog_amount(in.world))*(1.0-smoothstep(200.0,900.0,dist));
             return vec4<f32>(ink, in.color.a*fade*visible);
         }
         return vec4<f32>(ink,in.color.a*0.08*smoothstep(5.0,15.0,dist)*(1.0-smoothstep(80.0,250.0,dist)));

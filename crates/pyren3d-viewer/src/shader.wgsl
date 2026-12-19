@@ -49,6 +49,8 @@ struct Frame {
     currents: vec4<f32>,
     refuge_shadows: array<vec4<f32>,12>,
     station_shadows: array<vec4<f32>,6>,
+    // Mean cloud top, extinction (1/m), integrated horizontal drift (m).
+    valley: vec4<f32>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -193,6 +195,63 @@ fn fog_amount(world: vec3<f32>) -> f32 {
     return clamp(1.0 - exp(-distance(world, frame.camera_pos.xyz) * sigma), 0.0, 0.92);
 }
 
+// Intersect the actual sight line with a soft inversion layer. Integrating
+// the sloping top analytically keeps even a thin rim smooth at low angles.
+fn valley_cloud(world: vec3<f32>) -> vec4<f32> {
+    let eye = frame.camera_pos.xyz;
+    let top = frame.valley.x;
+    let density = frame.valley.y;
+    let delta = world-eye;
+    let dist = length(delta);
+    if density < 0.00001 || min(eye.y,world.y) > top+220. || dist < 1. {
+        return vec4<f32>(0.);
+    }
+    let dir = delta/dist;
+    // Sample at the layer crossing, blending towards a nearby probe for
+    // nearly horizontal rays and for observers inside the mist.
+    let slope = max(abs(dir.y),0.001);
+    let entry = max(0.,(eye.y-top-220.)/slope);
+    let span = min(max(dist-entry,0.),4500.);
+    if span <= 0. { return vec4<f32>(0.); }
+    let probe = min(span*0.68, min(210./slope,1500.));
+    let horizon = smoothstep(4500.,15500.,entry+probe);
+    let p = (eye.xz+dir.xz*(entry+probe)-frame.valley.zw)*0.00165;
+    let hills = ridge_noise(p);
+    let q = p*2.83+vec2<f32>(17.3,1.9)+0.4*hills;
+    let folds = ridge_noise(q);
+    let wisps = ridge_noise(p*8.15+vec2<f32>(5.4,28.)+folds*0.47);
+    // ridge_noise is signed. Keep extinction positive even in the troughs.
+    let field = (0.54*hills+0.31*folds+0.15*wisps)*(1.-horizon);
+    let crest = top+field*150.;
+    let start = eye.y+entry*dir.y;
+    let end = start+span*dir.y;
+    // Integral of a linear density ramp across the upper 140 metres.
+    let h = vec2<f32>(crest+70.)-vec2<f32>(start,end);
+    let ramp = clamp(h,vec2<f32>(0.),vec2<f32>(140.));
+    let area = ramp*ramp/280.+max(h-140.,vec2<f32>(0.));
+    let filled = select(abs(area.y-area.x)/max(abs(start-end),0.001),
+        ramp.x/140., abs(start-end)<0.1);
+    let veil = (1.-horizon)*(1.-exp(-density*span*filled*(1.+0.46*field)));
+    let above = smoothstep(-160.,210.,eye.y-top);
+    let facing = max(dot(dir,frame.sun_dir.xyz),0.);
+    let light = smoothstep(-0.15,0.22,frame.sun_dir.y);
+    let warm = (1.-smoothstep(0.02,0.42,frame.sun_dir.y))*(1.-night());
+    // A neighbouring sample towards the sun shades the lee of each billow.
+    let rim = folds-ridge_noise(q+0.39*frame.sun_dir.xz);
+    let contour = clamp(0.52+0.66*field+0.32*rim+0.09*wisps,0.,1.);
+    let shade = mix(vec3<f32>(0.035,0.046,0.09),vec3<f32>(0.44,0.54,0.75),light);
+    let highlight = mix(vec3<f32>(0.11,0.13,0.22),vec3<f32>(1.,0.99,0.97),light);
+    let sunlit = mix(highlight,vec3<f32>(1.,0.64,0.39),warm*(0.34+0.50*facing));
+    let relief = mix(0.38,contour,above);
+    let color = mix(shade,sunlit,relief)*(1.-0.31*frame.atmosphere.x)+0.25*frame.atmosphere.w;
+    return vec4<f32>(color,veil);
+}
+
+fn through_valley(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+    let mist = valley_cloud(world);
+    return mix(color,mist.rgb,mist.a);
+}
+
 struct SkyOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) clip_xy: vec2<f32>,
@@ -221,7 +280,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let disc = 1.0-smoothstep(0.029,0.032,d);
         let halo = 0.36*(1.0-smoothstep(0.018,0.45,d));
         let sky = ridge_sky(dir) + frame.disc.rgb*(disc+halo)*frame.disc.w;
-        return vec4<f32>(ridge_clouds(sky,dir),1.0);
+        return vec4<f32>(through_valley(ridge_clouds(sky,dir),frame.camera_pos.xyz+dir*30000.),1.0);
     }
     var sky = sky_gradient(dir);
     let sun = normalize(frame.sun_dir.xyz);
@@ -229,7 +288,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let disc = smoothstep(0.9992, 0.9997, alignment);
     let halo = pow(alignment, 64.0) * 0.45;
     sky = sky + frame.disc.rgb * (disc + halo) * frame.disc.w;
-    return vec4<f32>(sky, 1.0);
+    return vec4<f32>(through_valley(sky,frame.camera_pos.xyz+dir*30000.), 1.0);
 }
 
 struct TerrainIn {
@@ -653,7 +712,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
         let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
-        return vec4<f32>(mix(mix(color,sky,fog),vec3<f32>(1.0,0.32,0.09),ring),1.0);
+        return vec4<f32>(mix(through_valley(mix(color,sky,fog),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
     }
     let photo = ortho_photo(in.world);
     // Size of one pixel on the ground, for the detail's antialiasing.
@@ -810,7 +869,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
 
     // Haze in the colour of the sky behind the point.
     let fog = fog_amount(in.world);
-    lit = mix(lit, haze_color(-view_dir), fog);
+    lit = through_valley(mix(lit, haze_color(-view_dir), fog),in.world);
     return vec4<f32>(lit, 1.0);
 }
 

@@ -148,6 +148,23 @@ pub fn atmosphere(c: Option<&Conditions>, render: &RenderParams, flash: f32) -> 
     [render.cloud, render.global.sqrt(), line as f32, flash]
 }
 
+/// Artistic inversion layer for the Maladeta, not a meteorological forecast.
+/// The rising sun clears the nocturnal pool later than the sunset builds it.
+/// Return mean cloud top (metres ASL) and extinction per metre.
+pub fn valley_mist(c: &Conditions, elevation: f32, azimuth: f32) -> [f32; 2] {
+    let humid = smoothstep(40., 96., c.rh_pct as f32);
+    let sheltered = 1. - smoothstep(1.5, 8., c.wind_mps as f32);
+    let overcast = c.cloud as f32;
+    let wet = humid * (0.45 + 0.55 * overcast);
+    let morning = 1. - smoothstep(150., 210., azimuth);
+    let cooling = 1. - smoothstep(-16. + 20. * morning, 6. + 31. * morning, elevation);
+    let cold_pool = cooling * sheltered * (0.45 + 0.55 * humid);
+    let persistent = wet * (0.3 + 0.7 * sheltered);
+    let top = 1660. + 410. * cooling * sheltered + 390. * persistent;
+    let extinction = (0.0026 * cold_pool + 0.0021 * persistent).min(0.004);
+    [top, extinction]
+}
+
 /// Lift and pitch over the live chase camera, descending from 1,600 m.
 pub fn descent(t: f32, pitch: f32) -> (f32, f32) {
     let u = t * t * (3.0 - 2.0 * t);
@@ -304,6 +321,31 @@ mod tests {
         let snow = at(ScenarioId::Neige, 2200.);
         assert!((snow[2] - 1902.).abs() < 1.);
         assert!((snow[2] - at(ScenarioId::Neige, 1500.)[2]).abs() < 0.01);
+    }
+
+    #[test]
+    fn valley_clouds_lift_after_dawn_and_disperse_in_wind() {
+        use pyren3d_terrain::weather::{conditions_at, ScenarioId, Source};
+        let id = ScenarioId::BeauFroid;
+        let mut c = conditions_at(
+            MeteoParams::v1(),
+            &id.scenario().values,
+            Source::Scenario(id),
+            1900.,
+        );
+        c.wind_mps = 1.;
+        c.rh_pct = 35.;
+        let dawn = valley_mist(&c, 5., 95.);
+        assert!(dawn[0] > 1900. && dawn[1] > 0.);
+        assert!(valley_mist(&c, 5., 265.)[1] < dawn[1]);
+        assert_eq!(valley_mist(&c, 55., 180.)[1], 0.);
+        c.rh_pct = 98.;
+        c.cloud = 1.;
+        let wet = valley_mist(&c, 5., 95.);
+        assert!(wet[0] > dawn[0] && wet[1] > dawn[1]);
+        assert!(valley_mist(&c, 55., 180.)[1] > 0.);
+        c.wind_mps = 10.;
+        assert!(valley_mist(&c, 5., 95.)[1] < wet[1] * 0.25);
     }
 
     #[test]
