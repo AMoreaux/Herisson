@@ -87,6 +87,7 @@ struct FrameUniforms {
     rivers: [f32; 4],
     currents: [f32; 4],
     refuge_shadows: [[f32; 4]; 12],
+    station_shadows: [[f32; 4]; 6],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -914,6 +915,10 @@ impl Gpu {
         self.vegetation.set_draws(&self.queue, draws);
     }
 
+    pub fn set_station(&mut self, station: Option<crate::buildings::aid::Layout>) {
+        self.buildings.set_station(&self.device, station);
+    }
+
     pub fn install_buildings(&mut self, refuges: &[pyren3d_terrain::Refuge]) {
         self.buildings.sites = refuges
             .iter()
@@ -1101,6 +1106,7 @@ impl Gpu {
             rivers: self.flow.region,
             currents: self.flow.detail,
             refuge_shadows: self.buildings.shadows,
+            station_shadows: self.buildings.station_shadows(),
         };
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));

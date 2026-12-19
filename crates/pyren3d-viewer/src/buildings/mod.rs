@@ -3,8 +3,10 @@
 //! when the underlying terrain tile changes. The basement extends into it.
 use glam::{vec2, vec3, Vec2, Vec3, Vec3Swizzles};
 
+pub mod aid;
 #[cfg(target_arch = "wasm32")]
 pub mod gpu;
+mod people;
 mod sites;
 pub use sites::model;
 

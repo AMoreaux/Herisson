@@ -657,6 +657,11 @@ impl App {
             let key = hash_of(&(
                 clearing.map(|at| at.map(f32::to_bits)),
                 density.to_bits(),
+                self.gpu
+                    .buildings
+                    .station
+                    .as_ref()
+                    .map(|(a, _)| [a.center.x.to_bits(), a.center.z.to_bits()]),
                 self.tufts_enabled(height),
                 self.mode as u8,
                 ((height / 50.0) as i32).min(40),
@@ -1080,6 +1085,7 @@ impl App {
         clearing: Option<[f32; 2]>,
     ) {
         let cam = self.camera.position;
+        let stand = self.gpu.buildings.station.as_ref().map(|(a, _)| a.center);
         let matrix = view_proj.to_cols_array_2d();
         let mode = self.mode;
         let vis = [
@@ -1127,13 +1133,15 @@ impl App {
                     HeightGroup::Rocks => 1,
                     HeightGroup::Neves => 2,
                 };
+                let inside = |x, z, radius: f32| {
+                    let dx = inst.pos[0] - x;
+                    let dz = inst.pos[2] - z;
+                    dx * dx + dz * dz < radius * radius
+                };
                 if inst.b[2] >= vis[group]
                     || (group != 2
-                        && clearing.is_some_and(|[x, z]| {
-                            let dx = inst.pos[0] - x;
-                            let dz = inst.pos[2] - z;
-                            dx * dx + dz * dz < 9. * 9.
-                        }))
+                        && (clearing.is_some_and(|[x, z]| inside(x, z, 9.))
+                            || stand.is_some_and(|p| inside(p.x, p.z, 8.))))
                 {
                     continue;
                 }

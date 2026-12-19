@@ -1,7 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { broadcast, liveMotion, locate, replayAt } from "./broadcast.js";
+import { broadcast, liveMotion, locate, replayAt, stationTraces, stationAt, stationLane } from "./broadcast.js";
 import { comparison, sectorLeaders } from "./race-live.js";
+
+test("the 3D stand follows official distance and retains the approach at a turnaround", () => {
+  const route = { m: 20, aid: 10, points: [[2, 0], [2, 12], [2, 0]] };
+  const [{ trace: approach }] = stationTraces(route, [0, 12, 24]);
+  assert.deepEqual(approach[2], [2, 12]);
+  assert.ok(approach[1][1] < 12 && approach[3][1] < 12);
+  for (const aid of [null, undefined, 0, 20, 42])
+    assert.deepEqual(stationTraces({ ...route, aid }, [0, 12, 24]), []);
+});
+
+test("circuit restocks exclude the finish and do not duplicate the main stand", () => {
+  const route = { m: 15000, aid: 5000, destId: "tour:pyrenees/a", points: [[0, 0], [15000, 0]] };
+  const positions = (r) => stationTraces(r, [0, 15000]).map(({ trace }) => trace[2][0]);
+  assert.deepEqual(positions(route), [5000, 10000]);
+  assert.deepEqual(positions({ ...route, aid: 7500 }), [5000, 7500, 10000]);
+  assert.deepEqual(positions({ ...route, destId: undefined, circuit: true, aid: null }), [5000, 10000]);
+});
+
+test("a later stop on the same trail stays hidden until its scheduled passage", () => {
+  const stations = stationTraces(
+    { m: 2000, aid: 1500, banana: true, points: [[0, 0], [0, 1000], [0, 0]] },
+    [0, 1000, 2000],
+  );
+  assert.equal(stationAt(stations, 500), undefined);
+  assert.equal(stationAt(stations, 1500).fruit, true);
+  assert.deepEqual(stationAt(stations, 1491).trace[2], [0, 500]);
+  for (const lane of [-3.5, 0, 3.5]) {
+    assert.ok(Math.abs(stationLane(lane, 4)) < 1.3);
+    assert.equal(stationLane(lane, 40), lane);
+  }
+});
+
 test("camera clamps to the route and follows the projected course orientation", () => {
   const at = (m) =>
     locate(
@@ -165,7 +197,7 @@ test("Auto times shots in viewing seconds during fast live races and replays", (
 
 // Exercise the actual frame loop, including the wire format consumed by Rust.
 // The clock here is wall time. Race snapshots can advance at ×60.
-function broadcastSession(t, { narrow = false, reduced = false, phone = false } = {}) {
+function broadcastSession(t, { narrow = false, reduced = false, phone = false, aid } = {}) {
   let now = 1000, tick, skip;
   const canvas = {
     dataset: {},
@@ -191,7 +223,7 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false } 
     mobile: phone,
     loadViewer: phone ? undefined : async () => { canvas.dataset.filming = ""; },
     root: { querySelectorAll: () => [], querySelector: () => ({}) },
-    route: { m: 1000, up: 70, points: [[10, 5, 50], [510, 5, 120]] },
+    route: { m: 1000, up: 70, aid, points: [[10, 5, 50], [510, 5, 120]] },
     d: [0,500], board: { events() {} }, clock: String,
     shot: {
       start(n) { overlays.push(n); },
@@ -219,6 +251,32 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false } 
     },
   };
 }
+
+test("the pack narrows at the aid stand and parks beyond the finish gate", t => {
+  const { update, frame } = broadcastSession(t, { aid: 500 });
+  update("live", "running", 500);
+  const stop = frame(1100);
+  assert.deepEqual(stop.station[2], [260, 5]);
+  assert.equal(stop.gate, undefined);
+  assert.ok(Math.abs(stop.riders[0].z - 5) < 0.7);
+  update("finished", "finished", 1000, 343);
+  const finish = frame(1200);
+  assert.equal(finish.station, undefined);
+  assert.equal(finish.gate.finish, true);
+  assert.ok(finish.riders[1].x > finish.gate.x);
+});
+
+test("the finish crowd takes precedence over a restock just before the line", t => {
+  const { update, frame } = broadcastSession(t, { aid: 990 });
+  update("live", "running", 990);
+  const approach = frame(1100);
+  assert.equal(approach.gate.finish, true);
+  assert.equal(approach.station, undefined);
+  update("finished", "finished", 1000, 343);
+  const finish = frame(1300);
+  assert.equal(finish.station, undefined);
+  assert.equal(finish.riders[1].z, 3.8);
+});
 
 test("the registered bib stays centred under the gate over the last five real seconds", t => {
   const { update, frame, overlays } = broadcastSession(t, { narrow: true });

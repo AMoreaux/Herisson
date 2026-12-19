@@ -1,5 +1,6 @@
 import { mobileFrameDue } from "./mobile.js";
 import { courses } from "./race-catalog.js";
+import { isCircuit } from "./itineraries.js";
 
 // Match the official course distance to the projected polyline. Smooth the
 // heading across bends without cutting corners in the official progress.
@@ -38,6 +39,41 @@ export function locate(points, dist, m, length = courses.aneto.m) {
   const [x, z, alt] = points[i].map((n, k) => points[i - 1][k] + (n - points[i - 1][k]) * f);
   return { x, z, alt, heading: heading(1.2, 1.8), cameraHeading: heading(4, 6) };
 }
+// Sample both legs of a turn, just as the solo renderer does. The heading
+// at the tip of an out-and-back points across the trail.
+export function stationTraces(route, dist) {
+  const stops = new Set();
+  if (Number.isFinite(route.aid) && route.aid > 0 && route.aid < route.m) stops.add(route.aid);
+  if ((isCircuit(route) || route.circuit) && Number.isFinite(route.m)) {
+    for (let m = 5000; m < route.m; m += 5000) stops.add(m);
+  }
+  return [...stops].sort((a, b) => a - b).map((m) => ({
+    m,
+    fruit: m === route.aid && !!route.banana,
+    trace: [-8, -4, 0, 4, 8].map((delta) => {
+      const { x, z } = locate(route.points, dist, m + delta, route.m);
+      return [x, z];
+    }),
+  }));
+}
+
+// The same physical trail may be used on two different legs.
+export function stationAt(stations, progress) {
+  let nearest;
+  for (const stop of stations) {
+    const gap = Math.abs(stop.m - progress);
+    if (gap <= 350 && (!nearest || gap < Math.abs(nearest.m - progress))) nearest = stop;
+  }
+  return nearest;
+}
+
+const stationApproach = 26;
+export function stationLane(lane, distance) {
+  if (distance >= stationApproach) return lane;
+  const narrow = Math.tanh(lane / 1.15) * 1.15;
+  return narrow + (lane - narrow) * Math.max(0, (distance - 10) / (stationApproach - 10));
+}
+
 function turn(from, to) {
   const delta = (((to - from) % 360) + 360) % 360;
   return delta > 180 ? delta - 360 : delta;
@@ -128,6 +164,7 @@ export function footsteps() {
 
 export function broadcast({ root, route, d, board, mobile, loadViewer, notify, clock, initialCamera, shot }) {
   const course = route;
+  const stations = stationTraces(course, d);
   // Paired bibs intentionally run without the world loader.
   const mobile3d = mobile && !!loadViewer;
   const canvas = document.getElementById("viewport"),
@@ -347,6 +384,10 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     const group = ceremony
       ? rows.filter((p) => p.rank && p.rank <= 3)
       : [focus, ...rows.filter((p) => p !== focus && (mobile3d || Math.abs(p.m - focus.m) < 500))];
+    // A final circuit restock can be just one metre before the finish.
+    // Keep the gate crowd and the parked runners clear for the entire approach.
+    const stop = ceremony ? undefined : stationAt(stations, focus.m);
+    const station = stop && !race.solo && course.m - stop.m < stationApproach ? undefined : stop;
     const riders = group.map((p, i) => {
       const pos = locate(route.points, d, p.m, course.m);
       // Reserve the centre of the gate for the followed runner, even
@@ -365,6 +406,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       const side = parked ? 1.2 + ((i - 1) % 3) * 0.8
         : ceremony ? lane : previous + (lane - previous) * (1 - Math.exp(-dt * 3));
       lanes.set(p.bib, side);
+      const gap = station ? Math.hypot(station.trace[2][0] - pos.x, station.trace[2][1] - pos.z) : Infinity;
+      const lateral = stationLane(side, gap);
       const heading = (pos.heading * Math.PI) / 180;
       if (!i && !ceremony) {
         cameraHeading ??= pos.cameraHeading;
@@ -372,8 +415,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         cameraHeading = (cameraHeading + delta * (1 - Math.exp(-dt * 3)) + 360) % 360;
       }
       return {
-        x: pos.x + side * Math.cos(heading) + ahead * Math.sin(heading),
-        z: pos.z - side * Math.sin(heading) + ahead * Math.cos(heading),
+        x: pos.x + lateral * Math.cos(heading) + ahead * Math.sin(heading),
+        z: pos.z - lateral * Math.sin(heading) + ahead * Math.cos(heading),
         heading: pos.heading,
         bib: p.bib,
         speed: p.speed / 3.6,
@@ -387,6 +430,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       gate,
       startShot: countdown != null,
       finishShot,
+      station: station?.trace,
+      fruit: station?.fruit,
       solo: race.solo,
       overview: !special && camera === "overview",
       eyes: !special && camera === "eyes",

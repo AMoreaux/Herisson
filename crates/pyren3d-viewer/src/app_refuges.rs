@@ -6,13 +6,14 @@
 //! Parsing, icons and the card markup are `pyren3d_terrain::refuges`; the
 //! DOM is `crate::refuges`.
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec3Swizzles};
 use pyren3d_terrain::{
     marker_on_screen, marker_visible, occluded_by_ridge, refuge_card_markup, CameraMode, Refuge,
     MARKER_LIFT_M, MARKER_MARGIN_PX,
 };
 
 use super::{app_trail::drawn_ground, App, Camera, EYE_CLEARANCE_M, FLIGHT_FOV_DEG};
+use crate::buildings::aid;
 use crate::project::project_css;
 use crate::refuges::{self, MarkerInfo, RefugeAction};
 
@@ -136,7 +137,39 @@ impl App {
         }
     }
 
+    fn race_station(&self) -> Option<(aid::Trace, bool)> {
+        if let Some(race) = &self.race {
+            return Some((race.station?, race.fruit));
+        }
+        if !self.sortie_running() || self.dest_active() {
+            return None;
+        }
+        let run = self.trail_run()?;
+        let route = run.route.as_ref()?;
+        let (m, fruit) = if route.circuit {
+            // Same five-kilometre restocks as Sortie::step. No stand at the finish.
+            ((run.cursor_d / 5000.).round() * 5000., false)
+        } else {
+            run.station_site()?
+        };
+        if m <= 0. || m >= route.total_m() || (run.cursor_d - m).abs() > 350. {
+            return None;
+        }
+        let trace = [-8., -4., 0., 4., 8.].map(|d| route.render_pose(m + d).0.map(|x| x as f32));
+        Some((trace, fruit))
+    }
+
     pub(super) fn buildings_frame(&mut self, view_proj: Mat4, runner: Option<Vec3>) {
+        let station = runner.and_then(|foot| {
+            let (trace, fruit) = self.race_station()?;
+            if foot.xz().distance(trace[2].into()) >= 240. {
+                return None;
+            }
+            aid::Layout::new(trace, fruit, |p| {
+                self.trail_ground_at(p.x.into(), p.y.into()) as f32
+            })
+        });
+        self.gpu.set_station(station);
         self.gpu.buildings.prepare(
             &self.gpu.queue,
             view_proj,

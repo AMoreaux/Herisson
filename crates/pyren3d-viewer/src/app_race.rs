@@ -24,6 +24,9 @@ pub(super) struct Rider {
 #[derive(Deserialize)]
 pub(super) struct Broadcast {
     pub riders: Vec<Rider>,
+    pub station: Option<crate::buildings::aid::Trace>,
+    #[serde(default)]
+    pub fruit: bool,
     pub drone: bool,
     #[serde(default)]
     pub overview: bool,
