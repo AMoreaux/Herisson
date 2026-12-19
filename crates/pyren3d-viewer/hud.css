@@ -1672,3 +1672,64 @@ body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[a
 @media (max-width: 770px) {
   #race-hud #rh-incident-now { top: 116px; width: max-content; }
 }
+
+body:has(#landscape-seat[open]) > :not(#viewport, #landscape-seat) {
+  visibility: hidden !important;
+  opacity: 0 !important;
+}
+#landscape-seat {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  touch-action: none;
+  color: white;
+  font: 500 14px/1.4 system-ui, sans-serif;
+  user-select: none;
+  outline: none;
+}
+#landscape-seat::backdrop { background: transparent; }
+#landscape-seat > div {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+}
+#landscape-seat p { padding: 0 16px; text-shadow: 0 1px 5px black, 0 1px 10px black; }
+#landscape-seat section {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  max-width: 95%;
+  background: #101b26ed;
+  border-radius: 18px;
+  padding: 5px;
+  pointer-events: auto;
+}
+#landscape-seat time { margin: 0 9px; font-variant-numeric: tabular-nums; }
+#landscape-seat button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 0;
+  border-radius: 13px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 8px;
+  cursor: pointer;
+}
+#landscape-seat button[aria-pressed=true] { background: #ff8a4b; color: #141c23; }
+body[data-mobile] #race-hud[data-view=discovery] #rh-sit {
+  position: absolute;
+  right: 0;
+  top: 56px;
+  height: 44px;
+}
