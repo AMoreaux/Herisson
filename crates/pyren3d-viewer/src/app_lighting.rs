@@ -105,6 +105,7 @@ impl App {
         let eye = self.camera.position;
         let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
         self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
+        self.gpu.meteor = crate::meteors::meteor(now, sky_ms, self.gpu.sky_rotation);
         self.gpu.moon = crate::celestial::moon(sky_ms, sky_lat, sky_lon, eye.y.into());
         if changed {
             // Preserve the shadow cache between lighting updates.

@@ -112,3 +112,25 @@ fn moonlight(world: vec3<f32>, n: vec3<f32>, snow: f32) -> vec3<f32> {
     let visibility = ridge_visibility(world,n,m);
     return vec3<f32>(0.69,0.83,1.)*beam*visibility*mix(0.038,0.48,snow);
 }
+
+// A short, tapered wake in angular coordinates. Draw before cloud, fog
+// and terrain. A zero animation clock denotes reduced motion.
+fn meteor_streak(dir: vec3<f32>) -> vec3<f32> {
+    let head = frame.meteor_head;
+    let path = frame.meteor_path;
+    if head.w <= 0. || frame.cover.w == 0. || frame.cloud_sheet.w < 0.5 ||
+       frame.sun_dir.y >= -0.07 || dir.y <= 0. || frame.atmosphere.x >= 0.98 ||
+       dot(dir,head.xyz) < 0.97 { return vec3<f32>(0.); }
+    let back = -dot(dir,path.xyz);
+    let along = clamp(back,0.,path.w);
+    let fade = 1.-along/max(0.0001,path.w);
+    let side = dot(dir,cross(head.xyz,path.xyz));
+    let width = max(0.00068,0.83/frame.params.z);
+    let d = length(vec2<f32>(side,back-along))/width;
+    let core = exp(-d*d*1.6)*fade*fade;
+    let glow = exp(-d*d*0.095)*fade*0.085;
+    let tip = exp(-0.3*dot(dir-head.xyz,dir-head.xyz)/(width*width));
+    let visibility = (1.-smoothstep(-0.24,-0.07,frame.sun_dir.y))*smoothstep(0.,0.22,dir.y)
+        *(1.-0.65*lunar_power())*(1.-smoothstep(0.56,0.98,frame.atmosphere.x));
+    return (vec3<f32>(0.56,0.81,1.)*(core+glow)+vec3<f32>(1.,0.95,0.83)*tip)*head.w*visibility;
+}
