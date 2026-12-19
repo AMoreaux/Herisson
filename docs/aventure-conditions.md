@@ -67,3 +67,16 @@ bash scripts/test-adventure-party.sh
 ```
 
 Le [scénario PostgreSQL](../scripts/test-adventure-party.sh) requiert les exécutables locaux de PostgreSQL. Il lance une base temporaire isolée, sans écoute TCP, et y applique les migrations de sauvegarde, d’admission et de cordée. Les tests contrôlent notamment les accès de compte, les changements d’effectif, les seuils de 60 et 180 secondes, la dernière ration, le prêt d’une corde et la reprise depuis un ancien appareil.
+
+### Mesurer dix sessions SQL
+
+Le [banc de charge](../scripts/bench-adventure-party.py) utilise Python 3, la bibliothèque partagée `libpq` et les exécutables PostgreSQL `initdb` et `pg_ctl` dans le `PATH`. Si le système ne trouve pas la bibliothèque, rendre aussi `pg_config` accessible. Lancer sous un compte non privilégié sur un système disposant de sockets Unix.
+
+```sh
+python3 scripts/bench-adventure-party.py --short
+python3 scripts/bench-adventure-party.py
+```
+
+Le script crée une base temporaire privée, désactive l’écoute TCP et applique les quatre migrations Aventure. Il ouvre dix connexions SQL indépendantes, vérifie le refus d’une onzième place et contrôle les droits de lecture. Les cordées de quatre, quatre et deux joueurs transmettent chacune une position par membre toutes les 400 ms. La période initiale dure 8 secondes en mode court ou 60 secondes par défaut. Le premier joueur perd ensuite sa connexion pendant 6 secondes. Le test vérifie l’arrêt de sa seule cordée, la récupération de sa place et une nouvelle confirmation commune au sommet.
+
+Les percentiles et le maximum mesurent la durée des appels locaux à PostgreSQL via `libpq`, en millisecondes. Les comptes, positions et sauvegardes sont synthétiques. Le parcours court accélère les déplacements pour atteindre les zones de contrôle. Les mesures excluent le réseau, l’authentification distante, la diffusion Realtime et le rendu 3D. Une erreur de requête ou un contrôle non satisfait interrompt le test.
