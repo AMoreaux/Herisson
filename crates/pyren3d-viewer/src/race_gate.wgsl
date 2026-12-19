@@ -81,23 +81,5 @@ fn fs_gate(in: GateOut) -> @location(0) vec4<f32> {
     let noise = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
     if noise >= keep { discard; }
 
-    let sun = normalize(frame.sun_dir.xyz);
-    let n = normalize(in.normal);
-    let beam = max(dot(n, sun), 0.);
-    let view = normalize(in.world - eye);
-    // A broad highlight along the curved fabric keeps the bends legible
-    // even when the sun is behind the ridge.
-    let gloss = select(0., 0.095 * pow(max(dot(n, normalize(sun - view)), 0.), 18.)
-        + 0.05 * pow(1. - abs(clamp(dot(n, view), -1., 1.)), 3.), arch);
-    // Warm fill from the event lights keeps the gate legible at night.
-    let fill = vec3<f32>(0.5, 0.46, 0.45) * (1. - daylight());
-    if cretes() {
-        let light = 0.48 + 0.21 * n.y + 0.27 * frame.atmosphere.x;
-        let direct = frame.sun_light.rgb * ridge_visibility(in.world,n,sun) * smoothstep(0.02,0.15,beam);
-        let color = ridge_tone(dye * (fill + light + direct * 0.75) + vec3<f32>(0.008,0.011,0.029) + vec3<f32>(gloss));
-        return vec4<f32>(mix(color, ridge_sky(view), fog_amount(in.world)), 1.);
-    }
-    let light = frame.ambient.rgb + frame.bounce.rgb * max(n.y,0.) + fill
-        + frame.sun_light.rgb * (0.18 + 0.82 * beam * sun_visibility(in.world,n,sun));
-    return vec4<f32>(mix(dye * light + vec3<f32>(gloss), haze_color(view), fog_amount(in.world)), 1.);
+    return race_shade(in.world,normalize(in.normal),dye,arch);
 }

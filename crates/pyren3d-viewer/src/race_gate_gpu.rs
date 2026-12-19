@@ -1,4 +1,4 @@
-//! Shared fabric print for both arches. Rebuild the mesh and the crowd
+//! Shared fabric print for both arches and aid stations. Rebuild the mesh and the crowd
 //! instances only when the gate or its supporting terrain changes.
 use crate::race_gate::{ArchVertex, Gate, Part};
 use pyren3d_terrain::{downsample_rgba, mip_count};
@@ -126,14 +126,17 @@ impl GateGpu {
         }
     }
 
-    pub fn set(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, gate: Option<Gate>) {
+    pub fn load_print(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
         // The print may still be loading even if the geometry hasn't changed.
-        if self.print.is_none() && gate.is_some() {
+        if self.print.is_none() {
             if let Some(pixels) = gate_print() {
                 self.print =
                     upload_print(device, queue, &self.arch.get_bind_group_layout(1), pixels);
             }
         }
+    }
+
+    pub fn set(&mut self, device: &wgpu::Device, gate: Option<Gate>) {
         if self.scene.as_ref().map(|s| &s.gate) == gate.as_ref() {
             return;
         }
@@ -157,10 +160,22 @@ impl GateGpu {
         });
     }
 
-    pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
-        if let (Some(scene), Some(print)) = (&self.scene, &self.print) {
-            pass.set_pipeline(&self.arch);
-            pass.set_bind_group(1, print, &[]);
+    pub fn draw<'a>(
+        &'a self,
+        pass: &mut wgpu::RenderPass<'a>,
+        station: Option<&'a (wgpu::Buffer, u32)>,
+    ) {
+        let Some(print) = &self.print else { return };
+        if self.scene.is_none() && station.is_none() {
+            return;
+        }
+        pass.set_pipeline(&self.arch);
+        pass.set_bind_group(1, print, &[]);
+        if let Some((cloth, count)) = station {
+            pass.set_vertex_buffer(0, cloth.slice(..));
+            pass.draw(0..*count, 0..1);
+        }
+        if let Some(scene) = &self.scene {
             pass.set_vertex_buffer(0, scene.vertices.slice(..));
             pass.draw(0..scene.vertex_count, 0..1);
             pass.set_pipeline(&self.crowd);

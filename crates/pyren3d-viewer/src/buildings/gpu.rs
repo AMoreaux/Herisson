@@ -8,6 +8,7 @@ pub struct Buildings {
     pipeline: wgpu::RenderPipeline,
     pub sites: Vec<Option<Site>>,
     pub station: Option<(Layout, Site)>,
+    print: Option<(wgpu::Buffer, u32)>,
     pub shadows: [[f32; 4]; 12],
 }
 
@@ -98,20 +99,38 @@ impl Buildings {
             pipeline,
             sites: Vec::new(),
             station: None,
+            print: None,
             shadows: [[0.; 4]; 12],
         }
     }
 
-    // Keep a single batch for the closest aid stop. Gestures are animated
-    // by the vertex shader, so only a new stop or a new DEM changes the mesh.
+    // Keep the closest aid stop and its print. Gestures use the vertex
+    // shader, so only a new stop or a new DEM changes these two meshes.
     pub fn set_station(&mut self, device: &wgpu::Device, layout: Option<Layout>) {
         if self.station.as_ref().map(|(old, _)| old) == layout.as_ref() {
             return;
         }
+        self.print = layout.as_ref().map(|a| {
+            let cloth = a.print();
+            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("aid station fabric"),
+                contents: bytemuck::cast_slice(&cloth),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            (buffer, cloth.len() as u32)
+        });
         self.station = layout.map(|a| {
             let site = Site::new(device, a.model());
             (a, site)
         });
+    }
+
+    // Hide the print with the tent during a camera cutaway or a distant shot.
+    pub fn station_print(&self) -> Option<&(wgpu::Buffer, u32)> {
+        let (_, site) = self.station.as_ref()?;
+        self.print
+            .as_ref()
+            .filter(|_| site.count == site.full && site.last[3] == 1.)
     }
 
     pub fn station_shadows(&self) -> [[f32; 4]; 6] {

@@ -194,7 +194,7 @@ impl App {
         let aspect = self.gpu_aspect().clamp(0.5, 1.3);
         let distance = (m.span * (if wide { 1.64 } else { 1.52 }) / aspect).max(18.);
         let focus = anchor - Vec3::Y * (0.56 * m.top + MARKER_LIFT_M);
-        let mut eye = focus + Vec3::new(m.view.x, 0.42, m.view.y) * distance;
+        let mut eye = focus + m.view * distance;
         let clearance = if self.mode == CameraMode::Flight {
             EYE_CLEARANCE_M
         } else {
@@ -203,7 +203,7 @@ impl App {
         eye.y = eye.y.max(self.ground_at(eye.x, eye.z) + clearance);
         Camera {
             position: eye,
-            heading_deg: (-m.view.x).atan2(-m.view.y).to_degrees() + offset,
+            heading_deg: (-m.view.x).atan2(-m.view.z).to_degrees() + offset,
             pitch_deg: (focus.y - eye.y).atan2(distance).to_degrees(),
             fov_y_deg: FLIGHT_FOV_DEG,
         }
