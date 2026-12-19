@@ -1375,7 +1375,7 @@ function init() {
     set("rh-condition", [w?.label, document.querySelector("#meteo-pill .mp-note")?.textContent].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
-    by("rh-sit").hidden = s.swimming;
+    by("rh-sit").hidden = s.swimming || !!s.adventure;
     if (seat.open) seat.querySelector("time").textContent = local(s.scene);
     const stop = by("rh-stop-walk");
     stop.hidden = s.walkRemaining == null;

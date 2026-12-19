@@ -675,7 +675,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
       if (selected === "restart") {
         if (!(await confirmReplacement(localSummary(), ask))) return;
         check();
-        const avatar = await createAvatar();
+        const avatar = await createAvatar(signal);
         if (!avatar) return;
         check();
         const { payload } = command("new-adventure", { avatar });
@@ -730,16 +730,32 @@ export async function startAdventure(createAvatar, valid = () => true) {
     check();
     replica = new SaveReplica(owner, localStorage, (fields) => exchange(owner, fields, signal), active);
     window.addEventListener("adventure-locked", stop, { signal });
+    // Back can be pressed before the router has received a session to close.
+    window.addEventListener("hashchange", () => {
+      if (!joined && !valid()) lifetime.abort();
+    }, { signal });
     let result;
-    if (remote && navigator.onLine) {
+    while (remote && navigator.onLine) {
       try {
         result = await replica.inspect();
+        break;
       } catch {
         check();
-        update(local, retryMessage);
+        if (replica.read() !== null) {
+          update(local, retryMessage);
+          break;
+        }
+        // Never create a new account save while its remote slot is unknown.
+        const choice = await ask(
+          "Sauvegarde du compte indisponible",
+          ["En visiteur, ta partie reste sur cet appareil. La sauvegarde du compte reste intacte."],
+          [["retry", "Réessayer", "primary"], ["visit", "Jouer en visiteur"], ["", "Retour à l’accueil"]],
+        );
+        check();
+        if (choice === "retry") continue;
+        if (choice === "visit") location.replace("/?visiteur=aventure#aventure");
+        return null;
       }
-      if (!result && replica.read() === null)
-        throw new Error("Impossible de vérifier la partie du compte. Réessaie en ligne.");
     }
     if (!(await recover(result))) return null;
     if (result) {
@@ -751,7 +767,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     const reopening = location.search.startsWith("?aventure=");
     if ((reopening || (!guest && !navigator.onLine)) && !raw)
       throw new Error("Aucune copie locale. Reconnecte-toi pour retrouver ta partie.");
-    const avatar = raw === null ? await createAvatar() : null;
+    const avatar = raw === null ? await createAvatar(signal) : null;
     if (raw === null && !avatar) return null;
     check();
     window.addEventListener(

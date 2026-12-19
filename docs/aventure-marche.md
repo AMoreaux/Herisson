@@ -2,6 +2,12 @@
 
 Le premier choix consiste à doser son effort pour atteindre La Rencluse sans équipement. Le suivant est de décider quoi porter. Une flasque en main permet de boire dès la première sortie mais occupe une main et gagne 500 g une fois pleine. Un gilet libère la main au prix d’une charge supplémentaire. La prochaine voie, la nuit et la saison changent l’intérêt de chaque achat.
 
+## Accès depuis l’accueil
+
+**Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
+
+Si le jeu ne peut pas vérifier la sauvegarde du compte et ne trouve aucune copie locale, choisis **Réessayer** ou **Jouer en visiteur**. La partie visiteur est distincte de celle du compte. Si une copie locale du compte existe, le jeu peut la reprendre sans connexion au service de synchronisation.
+
 ## Essayer la marche
 
 1. Choisir **Aventure** sur l’accueil ou **Jouer à Aventure en visiteur** sur la page de connexion. En local, le lien visiteur est `/?visiteur=aventure#aventure`. Le personnage du visiteur reste dans ce navigateur. Son apparence ne change aucune performance.

@@ -301,10 +301,23 @@ function packageCompetition(fn) {
       });
   }
   assert(html.includes("<head>"));
-  writeFileSync(
-    join(output, "static/index.html"),
-    html.replace("<head>", '<head><meta name="aneto-server" content="1">'),
-  );
+  const page = html.replace("<head>", '<head><meta name="aneto-server" content="1">');
+  writeFileSync(join(output, "static/index.html"), page);
+  // Trunk stamps the offline manifest before we add the competition flag.
+  const path = join(output, "static/adventure-cache.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  const entry = manifest.files.find(file => file.path === "/index.html");
+  assert(entry, "Missing Aventure entry point");
+  entry.sha = createHash("sha256").update(page).digest("hex");
+  writeFileSync(path, JSON.stringify(manifest));
+}
+
+// Validate the bytes the service worker will actually receive, including query-versioned terrain.
+const bundle = JSON.parse(readFileSync(join(output, "static/adventure-cache.json"), "utf8"));
+assert.equal(bundle.version, version);
+for (const { path, sha } of bundle.files) {
+  const bytes = readFileSync(join(output, "static", path.split("?")[0]));
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), sha, "Stale Aventure asset: " + path);
 }
 writeFileSync(join(output, "config.json"), JSON.stringify({ version: 3, routes }));
 console.log("Verified " + wasm[0] + " and " + count + " terrain tiles");

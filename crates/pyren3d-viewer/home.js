@@ -27,7 +27,7 @@ const dateLabel = (d) =>
     year: "numeric",
   });
 const primary = (href, label) => `<a class="hm-primary" href="#${href}">${label}${icon("arrow-right")}</a>`;
-const createAvatar = async () => (await import("./adventure-avatar.js")).createAvatar();
+const createAvatar = async (signal) => (await import("./adventure-avatar.js")).createAvatar(undefined, false, signal);
 
 // No account shell or race router in the visitor and offline documents.
 // Always go through a fresh, verified boot before exiting this sandbox.

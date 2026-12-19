@@ -30,6 +30,12 @@ Un autre essai avec l’écran tactile émulé et le suivi des commandes a pris 
 
 Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps de marche du personnage neuf avec le scénario Chaud. Depuis le parking, le trajet simulé prend 11 min 30 s à 65 %, contre 8 min 05 s depuis le sentier. Les deux départs restent distincts dans les records. L’avance au départ ne vaut ni entraînement, ni tampon, ni gain de monnaie.
 
+## Contrôler l’accès et la reprise
+
+- Depuis l’accueil, ouvrir **Aventure** puis utiliser le bouton Retour du navigateur pendant la création du personnage. Les boutons de l’accueil doivent fonctionner immédiatement. Rouvrir **Aventure**, démarrer puis quitter pour retrouver **Reprendre**.
+- Sans copie locale, simuler une indisponibilité de la synchronisation sur un compte de test. Vérifier les choix **Réessayer**, **Jouer en visiteur** et **Retour à l’accueil**. Le visiteur ne doit pas écrire dans la partie du compte.
+- Le script de préparation du site vérifie les empreintes des fichiers du cache après l’ajout de l’indicateur de compétition dans la page. Tester la reprise hors ligne depuis ce paquet final.
+
 ## Contrôles automatisés
 
 ```sh

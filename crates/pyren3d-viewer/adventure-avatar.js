@@ -384,7 +384,8 @@ export function departureInfo(paths, near) {
   );
 }
 
-export function createAvatar(existing, cap = false) {
+export function createAvatar(existing, cap = false, signal) {
+  if (signal?.aborted) return null;
   const a = {
     id: crypto.randomUUID(),
     name: "",
@@ -425,7 +426,9 @@ export function createAvatar(existing, cap = false) {
     "</fieldset>";
   dialog.innerHTML =
     `<form method="dialog"><header><h2>Mon aventurier</h2><button value="cancel" type="button" aria-label="Annuler">×</button></header>
-   <div class="av-scroll"><div class="av-character"><canvas width="384" height="960" aria-label="Aperçu 3D, faire glisser pour tourner"></canvas>
+   <div class="av-scroll">
+   ${existing ? "" : '<label class="av-departure">Point de départ<select name="approach"><option value="1">La Rencluse · départ proche</option><option value="0">Parking de La Besurta</option></select></label>'}
+   <div class="av-character"><canvas width="384" height="960" aria-label="Aperçu 3D, faire glisser pour tourner"></canvas>
    <section><label>Nom public<input name="nick" placeholder="Aventurier" maxlength="24" autocomplete="off" value="` +
     esc(a.name) +
     `"></label>
@@ -438,11 +441,6 @@ export function createAvatar(existing, cap = false) {
     colors("hair", "Cheveux", hair) +
     colors("shorts", "Sous-vêtements", shorts) +
     `</section></div>
-   ` +
-    (existing
-      ? ""
-      : '<label class="av-departure">Point de départ<select name="approach"><option value="1">La Rencluse · départ proche</option><option value="0">Parking de La Besurta</option></select></label>') +
-    `
    <p class="av-note">Les choix d’apparence n’influencent pas l’effort.</p></div>
    <footer><button type="button" value="cancel">Annuler</button><button type="submit" class="av-primary" value="ok">` +
     (existing ? "Enregistrer" : "Commencer l’aventure") +
@@ -486,13 +484,18 @@ export function createAvatar(existing, cap = false) {
   form.addEventListener("change", sync);
   form.addEventListener("submit", sync);
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
-  dialog.querySelectorAll("[value=cancel]").forEach((b) => (b.onclick = () => dialog.close("cancel")));
+  const cancel = () => dialog.close("cancel");
+  dialog.querySelectorAll("[value=cancel]").forEach((b) => (b.onclick = cancel));
+  signal?.addEventListener("abort", cancel, { once: true });
+  if (!signal) window.addEventListener("hashchange", cancel, { once: true });
   sync();
   dialog.showModal();
   return new Promise(
     (resolve) =>
       (dialog.onclose = () => {
         clearTimeout(retry);
+        signal?.removeEventListener("abort", cancel);
+        window.removeEventListener("hashchange", cancel);
         dialog.remove();
         resolve(dialog.returnValue === "ok" ? a : null);
       }),

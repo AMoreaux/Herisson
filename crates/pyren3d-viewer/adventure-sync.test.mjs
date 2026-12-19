@@ -6,6 +6,7 @@ import {
   exchange,
   lockSave,
   saveKey,
+  startAdventure,
   summary,
   visitor,
 } from "./adventure-sync.js";
@@ -235,4 +236,35 @@ test("another tab cannot open the same writable simulator until release", async 
   release();
   await Promise.resolve();
   (await lockSave("one", locks))();
+});
+
+test("Back during avatar creation cancels the dialog and releases the save lock", async t => {
+  let valid = true, released = false;
+  const locks = {
+    async request(key, options, hold) {
+      await hold({});
+      released = true;
+    },
+  };
+  const globals = {
+    window: new EventTarget(),
+    document: { body: { dataset: { account: visitor }, hasAttribute: () => true } },
+    navigator: { locks, onLine: true },
+    localStorage: memory(),
+    location: { search: "?visiteur=aventure" },
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  }
+  const session = await startAdventure(signal => {
+    valid = false;
+    window.dispatchEvent(new Event("hashchange"));
+    assert.equal(signal.aborted, true);
+    return null;
+  }, () => valid);
+  assert.equal(session, null);
+  assert.equal(released, true);
+  assert.equal(localStorage.getItem(saveKey(visitor)), null);
 });
