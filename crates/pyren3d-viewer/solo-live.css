@@ -66,6 +66,7 @@ body:has(#solo-live) #mat-pill { top: calc(var(--solo-head) + 10px); }
   height: 44px;
 }
 #race-hud #solo-live .tv-title .rh-clock {
+  flex: none;
   position: relative;
   inset: auto;
   transform: none;
@@ -479,6 +480,8 @@ body.rh-live:has(#solo-live) #toasts {
   #race-hud #solo-live #rh-views > * { pointer-events: auto; }
 }
 @media (max-width: 359px) {
+  body:not([data-mobile]) #race-hud #solo-live .tv-title .rh-clock { gap: 1px; }
+  body:not([data-mobile]) #solo-live .tv-title #rh-timer { font-size: 15px; margin: 0; }
   #solo-live .tv-rail { padding-inline: 9px; }
   #solo-live .solo-elevation b { font-size: 13px; }
   #solo-live .tv-gauge-list { column-gap: 10px; }
@@ -638,7 +641,7 @@ body.race-tv:has(#sortie-bilan:not([hidden]) #solo-results) > #viewport {
   left: 0;
   top: 74px;
   width: calc(100% - clamp(345px, 28vw, 440px));
-  height: calc(100% - var(--solo-head) - var(--solo-nav) - var(--solo-dock) - var(--solo-inset));
+  height: calc(100% - 74px);
 }
 body.race-tv #sortie-bilan:not([hidden]):has(#solo-results) {
   background: transparent;
