@@ -95,7 +95,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     }
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
-    let visibility = sun_visibility(in.world, n, sun);
+    let visibility = ridge_visibility(in.world, n, sun);
     let lambert = max(ndl, 0.0) / 1.3;
     let tail = wrap - lambert;
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);

@@ -368,7 +368,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     }
     var visibility = 1.0;
     if (dist < veg.params.y) {
-        visibility = sun_visibility(in.world, n, sun);
+        visibility = ridge_visibility(in.world, n, sun);
     }
     let lambert = max(ndl, 0.0) / 1.3;
     let tail = wrap - lambert;

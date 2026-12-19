@@ -89,6 +89,7 @@ struct FrameUniforms {
     refuge_shadows: [[f32; 4]; 12],
     station_shadows: [[f32; 4]; 6],
     valley: [f32; 4],
+    cloud_sheet: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -160,6 +161,7 @@ pub struct Gpu {
     /// `weather` and `wind` of the frame uniforms (US-30), neutral zeros.
     pub weather: [f32; 4],
     pub valley: [f32; 4],
+    pub cloud_sheet: [f32; 4],
     pub atmosphere: [f32; 4],
     pub wind: [f32; 4],
     /// US-35: wet ground H (0 … 1), `pad1.w`.
@@ -569,6 +571,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         flow,
         weather: [0.0; 4],
         valley: [0.; 4],
+        cloud_sheet: [0.; 4],
         atmosphere: crate::illustration::atmosphere(
             None,
             &pyren3d_terrain::weather::RenderParams::NEUTRAL,
@@ -1113,6 +1116,7 @@ impl Gpu {
             veg: self.understory,
             weather: self.weather,
             valley: self.valley,
+            cloud_sheet: self.cloud_sheet,
             atmosphere: self.atmosphere,
             cover: self.cover,
             wind: self.wind,

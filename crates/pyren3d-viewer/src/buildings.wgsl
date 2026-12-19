@@ -98,7 +98,7 @@ fn race_shade(world: vec3<f32>, n: vec3<f32>, dye: vec3<f32>, fabric: bool) -> v
         return vec4<f32>(mix(color, ridge_sky(view), fog_amount(world)), 1.);
     }
     let light = frame.ambient.rgb + frame.bounce.rgb * max(n.y,0.) + fill
-        + frame.sun_light.rgb * (0.18 + 0.82 * beam * sun_visibility(world,n,sun));
+        + frame.sun_light.rgb * (0.18 + 0.82 * beam * ridge_visibility(world,n,sun));
     return vec4<f32>(mix(dye * light + vec3<f32>(gloss), haze_color(view), fog_amount(world)), 1.);
 }
 

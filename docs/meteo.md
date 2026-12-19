@@ -8,6 +8,12 @@ Code: `crates/pyren3d-terrain/src/weather/` (pure, tested natively) and, in
 the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
 (frame loop), `precip_gpu.rs` / `precip.wgsl` (particles).
 
+## Ombres des nuages
+
+En Découverte, choisis **Vent fort** en journée et regarde un versant ensoleillé pendant une trentaine de secondes, avec les ombres activées. Les trouées de lumière se déplacent aussi sur les arbres et les refuges. Sous un ciel dégagé ou complètement couvert, le contraste des ombres disparaît.
+
+Le ciel et le relief utilisent une même couche simulée à 4 300 m. Le déplacement cumule le vent de la scène en temps réel, même quand sa direction change. La réduction des animations fige cette dérive. La position du soleil détermine la projection sur les pentes et la douceur des contours. Le temps accéléré modifie cette projection sans accélérer le vent.
+
 ## Brume de vallée et mer de nuages
 
 En Découverte, regarde la vallée depuis un point haut au lever du soleil. Pour une couche épaisse, choisis **Éclaircie matinale et dégel**. Avec **Beau froid**, compare le matin et le milieu de journée, ou assieds-toi et accélère le soleil. La brume se forme au fil de la nuit, puis se dissipe à mesure que le soleil monte. L’humidité et la couverture nuageuse favorisent sa persistance. Le vent déplace les bancs et, lorsqu’il souffle fort, les disperse. La préférence de réduction des animations arrête leur déplacement.

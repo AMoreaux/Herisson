@@ -148,6 +148,17 @@ pub fn atmosphere(c: Option<&Conditions>, render: &RenderParams, flash: f32) -> 
     [render.cloud, render.global.sqrt(), line as f32, flash]
 }
 
+/// Integrate velocity so a change of wind never relocates the whole sky.
+/// The sheet remains in world metres even when motion is paused.
+pub fn advance_clouds(sheet: &mut [f32; 4], render: &RenderParams, dt: f32, landscape: bool) {
+    for (offset, speed) in sheet[..2].iter_mut().zip(render.wind) {
+        *offset += speed * dt;
+    }
+    let cover = render.cloud;
+    sheet[2] = smoothstep(0.04, 0.30, cover) * (1. - smoothstep(0.72, 0.96, cover));
+    sheet[3] = if landscape { 1. } else { 0. };
+}
+
 /// Artistic inversion layer for the Maladeta, not a meteorological forecast.
 /// The rising sun clears the nocturnal pool later than the sunset builds it.
 /// Return mean cloud top (metres ASL) and extinction per metre.
@@ -321,6 +332,23 @@ mod tests {
         let snow = at(ScenarioId::Neige, 2200.);
         assert!((snow[2] - 1902.).abs() < 1.);
         assert!((snow[2] - at(ScenarioId::Neige, 1500.)[2]).abs() < 0.01);
+    }
+
+    #[test]
+    fn cloud_sheet_integrates_turns_and_fades_under_uniform_skies() {
+        let mut sheet = [0.; 4];
+        let mut weather = RenderParams::NEUTRAL;
+        advance_clouds(&mut sheet, &weather, 1., true);
+        assert_eq!(sheet, [0., 0., 0., 1.]);
+        weather.cloud = 0.55;
+        weather.wind = [6., 0.];
+        advance_clouds(&mut sheet, &weather, 0.5, true);
+        weather.wind = [0., -8.];
+        advance_clouds(&mut sheet, &weather, 0.25, true);
+        assert_eq!(sheet, [3., -2., 1., 1.]);
+        weather.cloud = 1.;
+        advance_clouds(&mut sheet, &weather, 0., false);
+        assert_eq!(sheet, [3., -2., 0., 0.]);
     }
 
     #[test]
