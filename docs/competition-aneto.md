@@ -210,6 +210,45 @@ sans réseau. Le canal Node
 le type de calcul, son issue et les durées d’attente et d’exécution en
 millisecondes. Il ne contient ni identifiant de course ni donnée de coureur.
 
+## Mesurer les calculs répétés
+
+Après compilation du moteur, lancer `node scripts/bench-aneto-reuse.mjs`.
+Le job `competition` vérifie les volumes de travail et la fraîcheur sur les
+mêmes scénarios. Les durées dépendent de la machine. Ces essais locaux
+excluent le réseau, la base distante et la diffusion Realtime.
+
+- **Profils.** Dix calculs alternent entre Aneto, Paderna et le Tour Pyrénées
+  330. Le script compte les transferts et les octets JSON des profils seuls.
+  Le serveur envoie au moteur 180 l’empreinte vérifiée du parcours. Chaque
+  processus confirme les profils qu’il conserve, dans la limite de 16 entrées
+  et 48 Mio de données de profil, hors décodage et allocateur. Après éviction
+  ou redémarrage, Node renvoie le profil complet. Les moteurs 140 et 171 gardent un
+  seul parcours. Dans un lot déjà réservé, le serveur regroupe les parcours
+  identiques par blocs de quatre courses. Une course recule de deux places
+  au plus. Les commandes des joueurs restent hors de ce regroupement.
+- **Journal.** Vingt lectures de dix traces synthétiques à partir de douze
+  heures de course sont comparées à une reconstruction complète. Le serveur
+  vérifie les distances déjà lues et les éventuelles fins de course avant de
+  reprendre les classements et dépassements par intervalles de 15 secondes.
+  Cette vérification reste proportionnelle à la longueur des traces. Si le
+  passé change, le serveur recalcule les positions depuis le départ. Les
+  actions, encouragements, écarts et arrivées sont reconstruits à chaque fois.
+  Le cache local conserve au plus 128 courses, un million de distances et
+  32 768 événements de position. Le canal Node `aneto.journal` compte les
+  intervalles repris et recalculés.
+- **Lectures à ×60.** Dix écrans interrogent une même instance à 10 ms
+  d’intervalle, trois fois à deux secondes d’écart, sans publication entre
+  les lectures. Le script mesure le nombre de simulations et l’âge maximal
+  de l’état en millisecondes réelles et en secondes de course. Le serveur
+  relit le journal, vérifie les droits et construit la vue de chaque écran.
+  Pour une même révision, il peut réutiliser un calcul local dans le même
+  intervalle de 15 secondes de course, soit moins de 250 ms réelles. Il
+  conserve au plus 32 courses. Une publication plus récente est prioritaire.
+  Les états publiés gardent leur fenêtre habituelle de 1,5 s à ×60.
+  Une échéance de décision atteinte ou un point de reprise exigeant la
+  seconde exacte peut imposer un nouveau calcul. Une commande et une
+  publication planifiée passent toujours par le moteur.
+
 ## Lancer le serveur
 
 Depuis la racine, avec Node 24, la chaîne Rust et Trunk du projet, et les tuiles pour le monde 3D, lancer les commandes suivantes.

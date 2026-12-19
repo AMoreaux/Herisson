@@ -2,6 +2,8 @@
 //! decisions. A cache miss resumes the last validated point or replays from zero.
 #[path = "aneto/checkpoint.rs"]
 mod checkpoint;
+#[path = "aneto/profiles.rs"]
+mod profiles;
 
 use pyren3d_terrain::sortie::vitals::Readings;
 use pyren3d_terrain::{
@@ -362,6 +364,8 @@ struct Request {
     #[serde(default, rename = "checkpointAt")]
     checkpoint_at: u32,
     checkpoint: Option<Value>,
+    #[serde(rename = "profileKey")]
+    profile_key: Option<String>,
     profile: Option<Vec<[i32; 5]>>,
     entry: Entry,
     elapsed: u32,
@@ -1302,16 +1306,23 @@ impl Runner {
     }
 }
 
+struct CachedRunner {
+    profile_key: Option<String>,
+    runner: Runner,
+}
+
 #[derive(Default)]
 struct Cache<const CAPACITY: usize> {
-    runners: HashMap<String, Runner>,
+    runners: HashMap<String, CachedRunner>,
     eviction: RandomState,
 }
 impl<const CAPACITY: usize> Cache<CAPACITY> {
-    fn answer(&mut self, route: &RouteProfile, req: Request) -> Value {
+    fn answer(&mut self, route: &RouteProfile, mut req: Request) -> Value {
         let cached = self
             .runners
             .remove(&req.entry.id)
+            .filter(|entry| entry.profile_key == req.profile_key)
+            .map(|entry| entry.runner)
             .filter(|r| r.can_continue(&req));
         // A warm process only needs the clock of the available checkpoint.
         // Ask for its body before applying any command if the cache cannot help.
@@ -1325,6 +1336,10 @@ impl<const CAPACITY: usize> Cache<CAPACITY> {
         }
         let mut resumed_at = None;
         let mut runner = cached
+            .map(|mut runner| {
+                runner.run.route = Some(route.clone());
+                runner
+            })
             .or_else(|| {
                 let runner = Runner::restore(route, &req)?;
                 resumed_at = Some(runner.run.clock_s);
@@ -1332,6 +1347,7 @@ impl<const CAPACITY: usize> Cache<CAPACITY> {
             })
             .unwrap_or_else(|| Runner::new(route, req.entry.clone()));
         let save = req.save_checkpoint || (req.checkpoint.is_some() && resumed_at.is_none());
+        let profile_key = req.profile_key.take();
         let mut result = runner.query(req);
         if let Some(at) = resumed_at {
             result["resumedAt"] = json!(at);
@@ -1352,40 +1368,53 @@ impl<const CAPACITY: usize> Cache<CAPACITY> {
             let victim = self.runners.keys().nth(slot).unwrap().clone();
             self.runners.remove(&victim);
         }
-        self.runners.insert(runner.entry.id.clone(), runner);
+        // The profile LRU must be able to free its last Arc even while
+        // hundreds of runners remain warm.
+        runner.run.route = None;
+        self.runners.insert(
+            runner.entry.id.clone(),
+            CachedRunner {
+                profile_key,
+                runner,
+            },
+        );
         result
     }
 }
-fn main() {
-    let mut selected: Option<(String, RouteProfile)> = None;
-    let mut cache = Cache::<1024>::default();
-    for line in io::stdin().lock().lines().map_while(Result::ok) {
-        match serde_json::from_str::<Request>(&line) {
-            Ok(mut req) => {
-                let id = req.entry.route.as_deref().unwrap_or("aneto");
-                if let Some(rows) = req.profile.take() {
-                    selected = Some((
-                        id.into(),
-                        from_rows(id, rows, !id.ends_with("--aller-simple")),
-                    ));
-                }
-                let Some((_, route)) = selected.as_ref().filter(|(key, _)| key == id) else {
-                    println!("null");
-                    continue;
-                };
-                let mut result = if req.briefing {
-                    briefing(route, &req.entry)
-                } else if req.forecast {
-                    Runner::new(route, req.entry).forecast()
-                } else {
-                    cache.answer(route, req)
-                };
-                // Simulation compatibility, independent of the journal's write revision.
-                result["workerVersion"] = json!(180);
-                println!("{}", result);
-            }
-            Err(_) => println!("null"),
+
+#[derive(Default)]
+struct Worker {
+    profiles: profiles::Profiles,
+    runners: Cache<1024>,
+}
+
+impl Worker {
+    fn answer(&mut self, mut req: Request) -> Option<Value> {
+        let report_profiles = req.profile_key.is_some() && req.profile.is_some();
+        let route = self.profiles.select(&mut req)?;
+        let mut result = if req.briefing {
+            briefing(&route, &req.entry)
+        } else if req.forecast {
+            Runner::new(&route, req.entry).forecast()
+        } else {
+            self.runners.answer(&route, req)
+        };
+        // Include cache changes even on a rejected command or a checkpoint probe.
+        if report_profiles {
+            result["retainedProfiles"] = json!(self.profiles.keys());
         }
+        result["workerVersion"] = json!(180);
+        Some(result)
+    }
+}
+
+fn main() {
+    let mut worker = Worker::default();
+    for line in io::stdin().lock().lines().map_while(Result::ok) {
+        let result = serde_json::from_str::<Request>(&line)
+            .ok()
+            .and_then(|req| worker.answer(req));
+        println!("{}", result.unwrap_or(Value::Null));
     }
 }
 
@@ -1447,7 +1476,7 @@ fn warm_replay_reports_the_absolute_index_and_discards_rejected_state() {
     };
     let mut cache = Cache::<2>::default();
     assert_eq!(cache.answer(&route, request(10))["pace"], 58);
-    assert_eq!(cache.runners["a"].commands.len(), 1);
+    assert_eq!(cache.runners["a"].runner.commands.len(), 1);
     let mut req = request(25);
     req.commands
         .push(serde_json::from_value(json!({"at":20, "action":"refill", "value":1})).unwrap());
@@ -1459,6 +1488,17 @@ fn warm_replay_reports_the_absolute_index_and_discards_rejected_state() {
         cache.answer(&route, request(30)),
         Cache::<2>::default().answer(&route, request(30))
     );
+}
+
+#[test]
+fn warm_runners_release_profiles_between_requests() {
+    let route = test_route();
+    let mut cache = Cache::<2>::default();
+    for at in [30, 60] {
+        let expected = Cache::<2>::default().answer(&route, test_request("a", at));
+        assert_eq!(cache.answer(&route, test_request("a", at)), expected);
+        assert_eq!(std::sync::Arc::strong_count(&route.pts), 1);
+    }
 }
 
 #[test]

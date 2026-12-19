@@ -8,7 +8,7 @@ import { SimulationUnavailable } from "./simulation.mjs";
 const rows = [[10, 2, 1, 0, 0]];
 const request = { entry: { route: "aneto" }, commands: [], elapsed: 5 };
 const unavailable = { name: "SimulationUnavailable", message: new SimulationUnavailable().message };
-function setup(t, { engine = 171, timeoutMs, failFirstLaunch = false } = {}) {
+function setup(t, { engine = 180, timeoutMs, failFirstLaunch = false } = {}) {
   const processes = [];
   function spawn(path) {
     if (failFirstLaunch) {
@@ -121,4 +121,56 @@ test("only a cold worker requests the checkpoint body, before running any decisi
   proc.reply({ status: "running" });
   await warm;
   assert.equal(proc.stdin.read(), null);
+});
+
+test("versioned terrain is sent only on a miss, eviction, replacement or restart", async t => {
+  const { worker, processes } = setup(t);
+  const a = "a".repeat(64), b = "b".repeat(64), c = "c".repeat(64);
+  async function send(route, profileKey, retainedProfiles) {
+    const job = worker.run({ ...request, entry: { route }, profileKey }, rows);
+    const proc = processes.at(-1);
+    const sent = proc.sent();
+    proc.reply({ status: "running", retainedProfiles });
+    assert.deepEqual(await job, { status: "running" });
+    assert.equal(sent.profileKey, profileKey);
+    assert.deepEqual(sent.profile, retainedProfiles ? rows : undefined);
+  }
+  await send("aneto", a, [a]);
+  await send("paderna", b, [a, b]);
+  await send("aneto", a);
+  await send("aneto", c, [a, c]);
+  await send("paderna", b, [b, c]);
+  processes[0].emit("exit", 1);
+  await send("paderna", b, [b]);
+  assert.equal(processes.length, 2);
+});
+
+test("checkpoint negotiation does not send the same terrain twice", async t => {
+  const { worker, processes } = setup(t);
+  const profileKey = "f".repeat(64);
+  const checkpoint = { at: 5, data: "private" };
+  const job = worker.run({ ...request, profileKey, checkpoint }, rows);
+  const [proc] = processes;
+  const first = proc.sent();
+  proc.reply({ needsCheckpoint: true, retainedProfiles: [profileKey] });
+  await new Promise(resolve => setImmediate(resolve));
+  const second = proc.sent();
+  proc.reply({ status: "running" });
+  await job;
+  assert.deepEqual(first.profile, rows);
+  assert.equal(first.checkpoint, undefined);
+  assert.equal(second.profile, undefined);
+  assert.deepEqual(second.checkpoint, checkpoint);
+});
+
+test("terrain without a retention acknowledgement is resent on every request", async t => {
+  const { worker, processes } = setup(t);
+  const job = { ...request, profileKey: "a".repeat(64) };
+  for (const retainedProfiles of [undefined, [], []]) {
+    const run = worker.run(job, rows);
+    const proc = processes[0];
+    assert.deepEqual(proc.sent().profile, rows);
+    proc.reply({ status: "running", retainedProfiles });
+    assert.deepEqual(await run, { status: "running" });
+  }
 });
