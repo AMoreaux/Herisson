@@ -94,14 +94,6 @@ struct Load {
     grams: u32,
 }
 
-fn mode_cost(mode: u8) -> u32 {
-    match mode {
-        2 => 3,
-        3 => 12,
-        _ => 1,
-    }
-}
-
 fn selected(cmd: &Value) -> Result<Slot> {
     serde_json::from_value(cmd["slot"].clone()).map_err(|_| "Choisis un emplacement.")
 }
@@ -155,7 +147,7 @@ impl Pack {
     }
 
     pub fn zoom(&self) -> u8 {
-        self.worn("binoculars").map_or(0, Product::zoom)
+        self.worn("binoculars").map_or(0, |p| p.zoom)
     }
 
     pub fn lamp_charge(&self) -> Option<u32> {
@@ -368,7 +360,7 @@ impl Pack {
 
     fn battery(&mut self, id: &str) -> Result<()> {
         let lamp = self.lamp()?;
-        let spare = lamp.spare().ok_or(UNKNOWN)?;
+        let spare = lamp.spare.ok_or(UNKNOWN)?;
         if !id.is_empty() && id != lamp.id && id != spare {
             return Err("Rechange incompatible.");
         }
@@ -444,10 +436,10 @@ impl Pack {
             Some("buy") => {
                 let hut = hut.ok_or(HUT)?;
                 let p = product(id)
-                    .filter(|p| p.only.is_none_or(|seller| seller == hut))
+                    .filter(|p| p.only().is_none_or(|seller| seller == hut))
                     .ok_or(UNKNOWN)?;
                 balance = balance
-                    .checked_sub(p.price)
+                    .checked_sub(p.price())
                     .ok_or("Gouttes insuffisantes.")?;
                 if p.kind == "meal" {
                     if !hot_meal {
@@ -565,7 +557,7 @@ impl Pack {
         if self.light != 0 {
             if let Some(lamp) = self.worn("lamp") {
                 let h = self.stock.get_mut(lamp.id).expect("worn lamp");
-                h.charge = h.charge.saturating_sub(mode_cost(self.light));
+                h.charge = h.charge.saturating_sub(lamp.mode_cost(self.light));
                 if h.charge == 0 {
                     self.light = 0;
                 }

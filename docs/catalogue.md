@@ -16,18 +16,53 @@ filters the articles returned by the viewer and shows the pack alongside the
 catalogue on desktop. The phone layout switches between the two views.
 Both use the same draft. The game saves it when the simulation starts.
 
+## Objets partagés entre les modes
+
+Les fiches viennent du même [fichier](../crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json).
+Chaque référence possède un identifiant stable. Une masse en grammes désigne une portion,
+un contenant vide, un vêtement ou une paire complète pour les chaussures, bâtons et crampons.
+Le volume rangé en millilitres mesure la place prise dans le sac. La capacité utile en
+millilitres indique ce qu’un contenant ou un sac peut accueillir.
+
+| Références | Solo | Compétition | Aventure |
+| --- | --- | --- | --- |
+| 69 articles vérifiés | Sac | Sac | Boutique |
+| 2 frontales et 2 recharges | Réglage des imprévus | Courses avec éclairage | Boutique |
+| 15 autres objets du jeu | Indisponibles | Indisponibles | Boutique ou service du refuge |
+
+Le mode Contemplatif reste sans inventaire. Les objets fictifs sont déclarés dans
+`x_jeu` pour séparer les hypothèses du jeu des relevés des fabricants. Les
+[profils du moteur](../crates/pyren3d-terrain/src/catalogue/game.rs) traduisent les
+deux listes. Les [règles du refuge](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/catalog.rs)
+déterminent prix, exclusivités et emplacements. Le [catalogue client](../crates/pyren3d-viewer/race-catalog.js)
+partage les caractéristiques affichées, les kits et le calcul des recharges.
+Les anciennes copies et les objets personnalisés gardent leurs propres valeurs.
+
+À terrain, météo et équipement actif identiques, `Sortie::gear_tech` applique une seule fois
+les effets des chaussures et des crampons au déplacement et au calcul physiologique.
+Le résultat dépend aussi de l’état du joueur et du placement de l’objet. En Aventure,
+les contenants s’achètent vides et le remplissage reste limité aux points d’eau du jeu.
+Le sac y mesure son volume réellement occupé. La course estime l’encombrement à partir
+de la charge. Les règles de passage et de cordée restent propres au parcours.
+
+Pour ajouter une référence, contrôler `npm run catalogue:verifier` et les tests de
+`shared-gear.test.mjs` ainsi que les tests Rust du catalogue. Conserver la projection
+des quatre accessoires d’éclairage et son ordre pour les compétitions existantes.
+Le [test de compatibilité](../server/simulation.test.mjs) contrôle séparément
+l’empreinte persistée des courses et celle des fichiers embarqués.
+
 ## Files
 
 | File | Role |
 | --- | --- |
-| `donnees/catalogue-equipements.v1.json` | The catalogue (69 entries, all `verifie`, revision `2026-12-17`). |
+| `donnees/catalogue-equipements.v1.json` | 69 verified entries (revision `2026-12-17`) and 19 game objects. |
 | `donnees/catalogue-equipements.v1.schema.json` | JSON Schema 2020-12 (the `$schema` key lets an editor complete and validate). |
-| `donnees/catalogue-equipements.ids.txt` | Registry of every id ever published: an id never disappears. |
+| `donnees/catalogue-equipements.ids.txt` | Registry of published manufacturer references. |
 | `tools/catalogue-verifier.mjs` | `npm run catalogue:verifier` (Node, no dependency, no network). |
 | `crates/pyren3d-viewer/catalogue.test.mjs` | `node --test` of the verifier against the shipped file and broken copies. |
 
 The Sac drawer fetches `donnees/catalogue-equipements.v1.json` on first use.
-The race planner embeds the same file via `include_str!` in `app_discover/course.rs`.
+The race planner and the simulations use the same embedded `catalogue::bundled()`.
 Rebuild the viewer after catalogue changes. The catalogue itself is never
 stored in Supabase. Both the verifier and the Rust tests validate the file.
 
@@ -41,8 +76,8 @@ different masses have separate IDs.
 ## Schema (v1)
 
 Root: `version_schema` (constant 1), `revision` (AAAA-MM-JJ, copied into the
-Sac), `avertissement` (shown at the foot of the drawer), `articles`, free
-`x_…` fields (ignored).
+Sac), `avertissement` (shown at the foot of the drawer), `articles`, `x_jeu` and other
+optional `x_…` fields (ignored).
 
 Common fields of an article: `id` (lower-case ASCII and dashes,
 `marque-produit-variante`, stable forever), `categorie` (`alimentation`,

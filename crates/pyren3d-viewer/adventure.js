@@ -167,9 +167,7 @@ export function adventureDesk() {
       esc(item.name) +
       `</h3><canvas width="560" height="336" aria-label="Objet en 3D, glisser pour tourner"></canvas>
       <p>` +
-      esc(item.effect) +
-      `</p><p>` +
-      fact(item) +
+      esc(fact(item)) +
       `</p>` +
       (owned
         ? ""

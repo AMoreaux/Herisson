@@ -1258,6 +1258,23 @@ impl Sortie {
             .map(|(v, _)| WxAt::Cell(v))
     }
 
+    /// Apply the winter matrix and the active product once per terrain sample.
+    /// Both manual movement (client and verifier) and course ticks start from
+    /// the weather-adjusted terrain cost. Swimming bypasses this calculation.
+    pub fn gear_tech(&self, base: f64, impact: Impact, surface: Surface, wet: bool) -> f64 {
+        let tech = base + impact.extra_m_tech;
+        self.rt.gear.as_ref().map_or(tech, |gear| {
+            (tech
+                + gear.ground_cost(
+                    surface,
+                    wet,
+                    impact.theta_deg,
+                    impact.class != crate::physio::materiel::Class::Dry,
+                ))
+            .max(1.)
+        })
+    }
+
     /// US-34: the first metre ahead along the route (within `max_m` of
     /// distance `from_d`) whose gear is not on: `(distance to it, impact)`.
     /// Reads the profile and the weather of this second.
@@ -1702,17 +1719,7 @@ impl Sortie {
             )
         });
         if let Some(i) = imp {
-            tech += i.extra_m_tech;
-            if let Some(g) = &self.rt.gear {
-                tech = (tech
-                    + g.ground_cost(
-                        surface,
-                        weather.is_some_and(|w| w.wet),
-                        ground.theta_deg,
-                        i.class != crate::physio::materiel::Class::Dry,
-                    ))
-                .max(1.);
-            }
+            tech = self.gear_tech(tech, i, surface, weather.is_some_and(|w| w.wet));
         }
         self.gear_impact = imp;
         self.rt.mods = physio_modifiers(Modifiers::default(), weather.as_ref());

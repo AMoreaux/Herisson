@@ -465,3 +465,21 @@ fn rope_transfer_receipt_is_preserved_in_all_loadouts() {
         .is_err());
     assert_eq!(p.pack.count("corde-30"), 1);
 }
+
+#[test]
+fn shared_terrain_effect_is_applied_once_after_equipping() {
+    let mut p = Player::new();
+    p.buy("salomon-speedcross-6");
+    p.wait();
+    let dry = p.run.gear_eval(Ground::default(), 1800.);
+    let tech = |p: &Player, s, wet| p.run.gear_tech(1.2, dry, s, wet);
+    assert!((tech(&p, Surface::Scree, false) - 1.19).abs() < 1e-10);
+    assert!((tech(&p, Surface::Normal, true) - 1.185).abs() < 1e-10);
+    assert_eq!(tech(&p, Surface::Normal, false), 1.2);
+    assert_eq!(p.run.gear_tech(1., dry, Surface::Rock, false), 1.);
+    p.buy("petzl-irvis-leverlock-fil");
+    p.wait();
+    let winter_gear = p.run.gear_eval(Ground::default(), 1800.);
+    let expected = 1.2 + winter_gear.extra_m_tech + 0.036 * 0.740 + 0.02;
+    assert!((p.run.gear_tech(1.2, winter_gear, Surface::Rock, false) - expected).abs() < 1e-10);
+}

@@ -2,7 +2,7 @@
 //! a draft until we have a profile and a runnable route.
 use super::*;
 use pyren3d_terrain::{
-    catalogue::Catalogue,
+    catalogue::bundled,
     fantome::generate::GhostRun,
     physio::{
         calibration::{from_laps, Personal},
@@ -65,8 +65,7 @@ pub(super) fn wire(app: &Rc<RefCell<App>>) {
 }
 
 fn inventory() -> Reply {
-    let cat = Catalogue::parse(include_str!("../../donnees/catalogue-equipements.v1.json"))
-        .map_err(|_| "Catalogue indisponible.")?;
+    let cat = bundled();
     let rev = &cat.revision;
     let items = cat
         .offered(false)

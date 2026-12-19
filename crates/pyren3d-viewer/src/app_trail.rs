@@ -2618,7 +2618,14 @@ impl App {
                 let tech = if swimming {
                     1.
                 } else {
-                    tech + here_imp.map_or(0.0, |i| i.extra_m_tech)
+                    here_imp.map_or(tech, |i| {
+                        physio.run.gear_tech(
+                            tech,
+                            i,
+                            physio.surface,
+                            weather.is_some_and(|w| w.wet),
+                        )
+                    })
                 };
                 if let Some(i) = here_imp {
                     physio.run.rt.mods.v_max_mps = i.v_max;

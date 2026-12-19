@@ -1,4 +1,5 @@
 import { esc } from "./course.js";
+import { product, productDetails } from "./race-catalog.js";
 
 export const names = {
   records: "Records et fantômes",
@@ -167,15 +168,25 @@ export function routePreview(r) {
     conditionsSource(limits)
   );
 }
+const strapLabels = { poles: "bâtons", axe: "piolet", crampons: "crampons" };
 export function fact(item) {
+  const article = product(item.id);
+  const carrier = item.kind === "bag";
+  const water = article?.hydratation;
   return [
-    num(item.massG) + " g",
+    num(item.massG) + (water ? " g à vide" : " g"),
+    article ? productDetails(article) : item.effect,
     item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
-    item.capacityMl ? litres(item.capacityMl) + " utiles" : "",
-    item.defaultSlot ? slotNames[item.defaultSlot] : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
+    item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),
+    item.reservoir && "Logement pour poche à eau",
+    item.straps?.length && "Attaches pour " + item.straps.map(s => strapLabels[s]).join(", "),
+    item.swayPct && "Ballottement ×" + String(item.swayPct / 100).replace(".", ","),
+    water?.type === "poche" && "Sac compatible requis",
+    water?.type === "flasque_filtrante" && "Mêmes points d’eau que les autres flasques",
+    item.kind === "poles" && "Deux mains",
+    item.defaultSlot && slotNames[item.defaultSlot],
+  ].filter(Boolean).join(" · ");
 }
 const loadSummary = (p) =>
   metric(

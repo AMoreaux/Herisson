@@ -60,3 +60,14 @@ test("all categories have their expected entries", () => {
   assert.deepEqual(per, { alimentation: 18, hydratation: 11, vetement: 18, alpinisme: 22 });
   assert.deepEqual(idsList.length, catalogue.articles.length);
 });
+
+test("game profiles reject ID collisions, wrong spare types and invalid beam hours", () => {
+  for (const patch of [
+    {id:catalogue.articles[0].id}, {spare:"corde-30"}, {hours:[12,5,1]}, {hours:[0,0,0]},
+    {masse_g:-1}, {volume_ml:0.1}, {kind:"other"}, {id:"batterie-endurance"},
+  ]) {
+    const data = clone();
+    Object.assign(data.x_jeu.find(a=>a.kind==="lamp"),patch);
+    assert.ok(verify(data,idsList).some(e=>e.includes("x_jeu")),JSON.stringify(patch));
+  }
+});

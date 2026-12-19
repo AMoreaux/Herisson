@@ -11,6 +11,27 @@
     "version_schema": { "const": 1 },
     "revision": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "avertissement": { "type": "string" },
+    "x_jeu": {
+      "description": "Objets fictifs du jeu, hors des références fabricant",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "produit", "kind", "masse_g", "volume_ml"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "produit": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal"] },
+          "masse_g": { "type": "integer", "minimum": 0 },
+          "volume_ml": { "type": "integer", "minimum": 0 },
+          "capacite_ml": { "type": "integer", "minimum": 1 },
+          "variante": { "type": "string" },
+          "zoom": { "type": "integer", "minimum": 1 },
+          "hours": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1 } },
+          "spare": { "$ref": "#/$defs/id" }
+        }
+      }
+    },
     "articles": {
       "type": "array",
       "items": { "$ref": "#/$defs/article" }

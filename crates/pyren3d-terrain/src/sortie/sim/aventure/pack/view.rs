@@ -1,15 +1,15 @@
 //! Inventory, shop offers and transfer previews share the authoritative rules.
-use super::{catalog::products, mode_cost, product, shelter, Pack, Product, Slot, Sortie};
+use super::{catalog::products, product, shelter, Pack, Product, Slot, Sortie};
 use serde_json::{json, Value};
 
 impl Product {
     fn summary(&self) -> Value {
         let c = self.carrier();
         let mut row = json!({
-            "id":self.id, "name":self.name, "kind":self.kind, "price":self.price,
+            "id":self.id, "name":self.name, "kind":self.kind, "price":self.price(),
             "massG":self.g, "volumeMl":self.ml, "capacityMl":self.capacity,
-            "effect":self.effect, "exclusive":self.only.is_some(), "slots":self.slots(),
-            "consumable":self.consumable(), "spare":self.spare(), "zoom":self.zoom(),
+            "effect":self.effect, "exclusive":self.only().is_some(), "slots":self.slots(),
+            "consumable":self.consumable(), "spare":self.spare, "zoom":self.zoom,
         });
         if c.ml != 0 {
             row["pockets"] = json!(c.pockets);
@@ -43,7 +43,7 @@ impl Pack {
         let load = self.load();
         let shop: Vec<_> = products()
             .iter()
-            .filter(|p| hut.is_some() && (p.only.is_none() || p.only == hut))
+            .filter(|p| hut.is_some() && (p.only().is_none() || p.only() == hut))
             .map(|p| {
                 let mut row = p.summary();
                 let owned = !p.consumable() && self.stock.contains_key(p.id);
@@ -68,7 +68,7 @@ impl Pack {
                 row["moves"] = json!(self.moves(p, run, hut.is_some()));
                 if p.kind == "lamp" {
                     let mode = if h.slot == Slot::Worn { self.light } else { 0 };
-                    let seconds = h.charge.div_ceil(mode_cost(mode));
+                    let seconds = h.charge.div_ceil(p.mode_cost(mode));
                     row["chargePct"] = json!((100 * h.charge).div_ceil(p.charge()));
                     row["remainingS"] = json!(seconds);
                     row["remainingRealS"] =

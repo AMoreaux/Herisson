@@ -3,6 +3,27 @@
   "version_schema": 1,
   "revision": "2026-12-17",
   "avertissement": "Marques citées à titre descriptif · ni prix, ni lien, ni classement · valeurs relevées sur les fiches fabricant",
+  "x_jeu": [
+    {"id": "ceinture-trail-2", "produit": "Ceinture de trail", "kind": "bag", "masse_g": 110, "volume_ml": 0, "capacite_ml": 2000},
+    {"id": "sac-rando-20", "produit": "Sac de randonnée", "kind": "bag", "masse_g": 650, "volume_ml": 0, "capacite_ml": 20000},
+    {"id": "sac-alpinisme-35", "produit": "Sac d’alpinisme", "kind": "bag", "masse_g": 1050, "volume_ml": 0, "capacite_ml": 35000},
+    {"id": "sac-expedition-50", "produit": "Sac d’expédition", "kind": "bag", "masse_g": 1600, "volume_ml": 0, "capacite_ml": 50000},
+    {"id": "frontale-compacte", "produit": "Frontale compacte", "kind": "lamp", "masse_g": 90, "volume_ml": 150, "hours": [12, 4, 1], "spare": "piles-aaa", "variante": "3 piles AAA incluses"},
+    {"id": "frontale-endurance", "produit": "Frontale endurance", "kind": "lamp", "masse_g": 125, "volume_ml": 200, "hours": [24, 8, 2], "spare": "batterie-endurance", "variante": "Batterie rechargeable incluse"},
+    {"id": "piles-aaa", "produit": "Jeu de 3 piles AAA", "kind": "battery", "masse_g": 36, "volume_ml": 40, "variante": "Pour la frontale compacte"},
+    {"id": "batterie-endurance", "produit": "Batterie endurance", "kind": "battery", "masse_g": 55, "volume_ml": 60, "variante": "Pour la frontale endurance"},
+    {"id": "jumelles-4", "produit": "Jumelles compactes", "kind": "binoculars", "masse_g": 150, "volume_ml": 300, "zoom": 4},
+    {"id": "jumelles-8", "produit": "Jumelles randonnée", "kind": "binoculars", "masse_g": 350, "volume_ml": 600, "zoom": 8},
+    {"id": "jumelles-12", "produit": "Jumelles observation", "kind": "binoculars", "masse_g": 650, "volume_ml": 1000, "zoom": 12},
+    {"id": "baudrier", "produit": "Baudrier individuel", "kind": "harness", "masse_g": 350, "volume_ml": 1000, "variante": "Encordement individuel"},
+    {"id": "corde-30", "produit": "Corde collective", "kind": "rope", "masse_g": 1500, "volume_ml": 5000, "variante": "30 m utiles pour la cordée"},
+    {"id": "pansement", "produit": "Pansement anti-ampoules", "kind": "care", "masse_g": 5, "volume_ml": 10, "variante": "Soin d’une ampoule"},
+    {"id": "trousse", "produit": "Trousse de soins", "kind": "care", "masse_g": 150, "volume_ml": 300, "variante": "Soin après une chute"},
+    {"id": "couverture", "produit": "Couverture de survie", "kind": "care", "masse_g": 60, "volume_ml": 100, "variante": "Protection temporaire contre le froid"},
+    {"id": "creme", "produit": "Crème solaire", "kind": "care", "masse_g": 25, "volume_ml": 30, "variante": "Protection contre le soleil"},
+    {"id": "electrolytes", "produit": "Boisson électrolytique", "kind": "care", "masse_g": 250, "volume_ml": 250, "variante": "Récupération après une crampe"},
+    {"id": "repas-chaud", "produit": "Repas chaud", "kind": "meal", "masse_g": 0, "volume_ml": 0, "variante": "60 g de glucides · sur place"}
+  ],
   "articles": [
     {
       "id": "maurten-gel-100",

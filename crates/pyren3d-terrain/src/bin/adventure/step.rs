@@ -75,6 +75,11 @@ impl State {
         if let Some(hydration) = run.rt.hydration.as_mut() {
             hydration.apparent_c = wx.as_ref().map(|c| c.apparent_c);
         }
+        let movement_tech = if swimming {
+            1.
+        } else {
+            run.gear_tech(tech, impact, surface, wx.is_some_and(|w| w.wet))
+        };
         let mut last = impact;
         let mut moved_m = 0.;
         let parts = (1. / Params::v1().sortie.image_max_s).ceil() as u32;
@@ -104,11 +109,7 @@ impl State {
                                 slope,
                                 altitude_m: h,
                                 moving: true,
-                                m_tech: if swimming {
-                                    1.
-                                } else {
-                                    tech + impact.extra_m_tech
-                                },
+                                m_tech: movement_tech,
                             },
                         )
                         .min(remaining / dt)

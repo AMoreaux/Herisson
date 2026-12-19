@@ -116,6 +116,43 @@ function verifierBloc(article, prefixe, errs) {
   }
 }
 
+// These references are simulation assumptions. Keep them out of the verified
+// products and their ID registry, including for previously retired products.
+function verifierJeu(objets, ids, errs) {
+  if (!Array.isArray(objets)) {
+    errs.push("x_jeu doit être une liste");
+    return;
+  }
+  const categories = ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal"];
+  const entier = (x, min = 0) => Number.isSafeInteger(x) && x >= min && x <= 0xffffffff;
+  for (const [i, a] of objets.entries()) {
+    const p = "x_jeu[" + i + "]";
+    if (!a || !estTexte(a.id) || !ID.test(a.id) || ids.has(a.id)) {
+      errs.push(p + " identifiant absent, invalide ou déjà utilisé");
+      continue;
+    }
+    ids.add(a.id);
+    if (!categories.includes(a.kind) || !estTexte(a.produit) || !a.produit.trim() ||
+        !entier(a.masse_g, a.kind === "meal" ? 0 : 1) || !entier(a.volume_ml)) {
+      errs.push(p + " type, nom, masse ou volume invalide");
+    }
+    if (a.kind === "lamp") {
+      const h = a.hours;
+      if (!Array.isArray(h) || h.length !== 3 ||
+          !h.every(n => entier(n, 1) && n <= 1000 && h[0] % n === 0) || !(h[0] > h[1] && h[1] > h[2])) {
+        errs.push(p + " autonomies incompatibles");
+      }
+      if (!objets.some(other => other?.id === a.spare && other?.kind === "battery")) {
+        errs.push(p + " recharge incompatible");
+      }
+    } else if (a.spare != null || a.hours != null) {
+      errs.push(p + " éclairage réservé aux frontales");
+    }
+    if (a.kind === "bag" && !entier(a.capacite_ml, 1)) errs.push(p + " capacité invalide");
+    if (a.kind === "binoculars" && (!entier(a.zoom, 1) || a.zoom > 255)) errs.push(p + " zoom invalide");
+  }
+}
+
 // Vérifie le catalogue complet contre la liste d'ids publiés.
 // catalogue : objet décodé du JSON ; idsList : tableau des ids du registre.
 // Renvoie un tableau de messages d'erreur (vide si le catalogue est valide).
@@ -197,6 +234,10 @@ export function verify(catalogue, idsList) {
     if (CATEGORIES.includes(a.categorie)) verifierBloc(a, prefixe, errs);
   });
 
+  if ("x_jeu" in catalogue) {
+    verifierJeu(catalogue.x_jeu, new Set([...vus.keys(), ...idsRegistre]), errs);
+  }
+
   // Le registre : aucun id ne disparaît jamais du catalogue.
   for (const id of idsRegistre) {
     if (!vus.has(id)) errs.push(`id « ${id} » : présent dans le registre mais absent des articles (un id ne disparaît jamais ; utilisez « retire »)`);
@@ -235,7 +276,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       : [];
     const errs = verify(catalogue, idsList);
     if (errs.length === 0) {
-      console.log(`OK — ${catalogue.articles.length} articles, révision ${catalogue.revision} (${path.basename(fichier)})`);
+      console.log(`OK · ${catalogue.articles.length} articles et ${catalogue.x_jeu?.length ?? 0} objets de jeu, révision ${catalogue.revision} (${path.basename(fichier)})`);
     } else {
       for (const e of errs) console.error(`ERREUR — ${e}`);
       console.error(`\n${errs.length} erreur(s) dans ${path.basename(fichier)}`);

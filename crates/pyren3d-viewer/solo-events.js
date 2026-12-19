@@ -1,13 +1,11 @@
 import { incidentHelp } from "./race-preparation.js";
-import { lampModes, lightingProducts, product } from "./race-catalog.js";
+import { lampModes, lightingProducts, lightPlan, product } from "./race-catalog.js";
 import { crampPolicyMarkup, decisionMarkup, incidentTitle, jumpToIncident, pendingIncidents, pendingLamp, updateDeadline } from "./race-decisions.js";
 import { lampControls, updateLamp } from "./race-light.js";
 
 export function soloLight(id, spares, mode, auto) {
   if (!id) return null;
-  const lamp = product(id);
-  const grams = lamp.masse_g + spares * product(lamp.spare).masse_g;
-  return { hours: lamp.hours, grams, spares, mode, auto };
+  return lightPlan(product(id), spares, mode, auto);
 }
 
 export function nextIncident(state) {
