@@ -1,5 +1,6 @@
 //! Small, fictional camps in Discovery. Reuse the instanced wildlife mesh
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
+use crate::personal_camp::{Camp, FABRICS};
 use glam::{vec3 as v, Mat3, Vec2, Vec3};
 use pyren3d_terrain::{
     fauna::{anatomy::Part, Scene},
@@ -52,12 +53,23 @@ impl Mesh<'_> {
         );
     }
 
-    fn tent(&mut self, base: Vec3, color: u32) {
-        self.ball(base, v(1.37, 1.28, 1.16), color, 4.);
+    fn tent(&mut self, base: Vec3, color: u32, yaw: f32) {
+        let axes = Mat3::from_rotation_y(yaw);
+        self.shape(
+            base,
+            axes * Mat3::from_diagonal(v(1.37, 1.28, 1.16)),
+            color,
+            4.,
+        );
         // Two guy ropes and pegs on the front corners.
         for sign in [-1., 1.] {
-            let peg = base + v(1.78 * sign, 0.02, 0.96);
-            self.rod(base + v(0.76 * sign, 0.91, 0.49), peg, 0.009, 0xf2bc74);
+            let peg = base + axes * v(1.78 * sign, 0.02, 0.96);
+            self.rod(
+                base + axes * v(0.76 * sign, 0.91, 0.49),
+                peg,
+                0.009,
+                0xf2bc74,
+            );
             self.rod(peg - Vec3::Y * 0.1, peg + Vec3::Y * 0.12, 0.024, 0x423e37);
         }
     }
@@ -169,6 +181,7 @@ impl Mesh<'_> {
 /// Return the position and intensity of the local light and sound source.
 pub fn draw(
     sites: &[Vec2],
+    personal: Option<Camp>,
     eye: Vec3,
     land: impl Fn(Vec2) -> Option<f32>,
     scene: Scene,
@@ -177,11 +190,16 @@ pub fn draw(
 ) -> [f32; 4] {
     let mut mesh = Mesh(parts);
     let mut light = [0.; 4];
+    let ground = |q: Vec2| land(q).map(|h| v(q.x, h, q.y));
+    let eye2 = Vec2::new(eye.x, eye.z);
+    let mut nearest = 180.;
     for &p in sites {
+        if personal.is_some_and(|c| c.hearth.distance(p) < 26.) {
+            continue;
+        }
         if p.distance_squared(Vec2::new(eye.x, eye.z)) > 450. * 450. {
             continue;
         }
-        let ground = |q: Vec2| land(q).map(|h| v(q.x, h, q.y));
         let Some(base) = ground(p) else {
             continue;
         };
@@ -191,17 +209,30 @@ pub fn draw(
         if (tent.y - base.y).abs() > 1.4 {
             continue;
         }
-        mesh.tent(tent, 0xed8732);
+        mesh.tent(tent, 0xed8732, 0.);
         if let Some(other) =
             ground(p + Vec2::new(2.4, -3.3)).filter(|q| (q.y - base.y).abs() < 1.25)
         {
-            mesh.tent(other, 0x418c8b);
+            mesh.tent(other, 0x418c8b, 0.);
         }
         let power = fire(scene);
         mesh.hearth(base, t, v(scene.wind.x, 0., scene.wind.y), power);
-        if eye.distance(base) < 180. {
+        if eye.distance(base) < nearest {
+            nearest = eye.distance(base);
             mesh.flock(base, t, scene);
             light = (base + Vec3::Y * 0.38).extend(power).to_array();
+        }
+    }
+    if let Some(camp) = personal.filter(|c| c.hearth.distance(eye2) < 450.) {
+        if let (Some(base), Some(tent)) = (ground(camp.hearth), ground(camp.tent)) {
+            let facing = base - tent;
+            mesh.tent(tent, FABRICS[camp.fabric], facing.x.atan2(facing.z));
+            let power = if camp.lit { 1. } else { 0. };
+            mesh.hearth(base, t, v(scene.wind.x, 0., scene.wind.y), power);
+            if eye.distance(base) < nearest {
+                mesh.flock(base, t, scene);
+                light = (base + Vec3::Y * 0.38).extend(power).to_array();
+            }
         }
     }
     light
@@ -252,7 +283,7 @@ mod tests {
         let mut parts = Vec::new();
         let eye = Vec3::Y * 1901.;
         for ground in [None, Some(1900.)] {
-            let light = draw(&sites, eye, |_| ground, clear(), 0., &mut parts);
+            let light = draw(&sites, None, eye, |_| ground, clear(), 0., &mut parts);
             if ground.is_none() {
                 assert!(parts.is_empty());
                 assert_eq!(light, [0.; 4]);
@@ -264,7 +295,15 @@ mod tests {
             }
         }
         parts.clear();
-        draw(&sites, eye, |q| Some(1900. + q.y), clear(), 0., &mut parts);
+        draw(
+            &sites,
+            None,
+            eye,
+            |q| Some(1900. + q.y),
+            clear(),
+            0.,
+            &mut parts,
+        );
         assert!(parts.is_empty());
     }
 

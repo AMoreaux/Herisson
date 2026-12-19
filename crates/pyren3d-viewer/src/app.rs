@@ -155,6 +155,8 @@ struct Seat {
 
 struct App {
     seat: Option<Seat>,
+    personal_camp: Option<crate::personal_camp::Camp>,
+    dawn_offset_ms: Option<f64>,
     nav: app_navigation::Navigation,
     mobile: Option<app_mobile::MobileMap>,
     race: Option<app_race::Broadcast>,
@@ -422,6 +424,8 @@ async fn boot() -> Result<(), String> {
         press_y: 0.0,
         flight: None,
         seat: None,
+        personal_camp: None,
+        dawn_offset_ms: None,
         mode: CameraMode::Flight,
         pending_mode: None,
         bounds,
@@ -1148,9 +1152,11 @@ impl App {
         if let Some(to) = self.nav.destination.take() {
             self.camera = to;
         }
-        if self.seat.is_some()
-            && (!self.discovery_active() || self.race.is_some() || self.discover.open)
-        {
+        if !self.discovery_active() || self.race.is_some() || self.trail.adventure.is_some() {
+            self.seat = None;
+            self.personal_camp = None;
+            self.dawn_offset_ms = None;
+        } else if self.discover.open {
             self.seat = None;
         }
         self.nav_frame();

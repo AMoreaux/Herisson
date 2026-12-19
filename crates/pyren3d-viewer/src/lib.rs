@@ -17,6 +17,8 @@ mod illustration;
 mod meteors;
 #[cfg(any(target_arch = "wasm32", test))]
 mod outfit;
+#[cfg(any(target_arch = "wasm32", test))]
+mod personal_camp;
 mod project;
 #[cfg(any(target_arch = "wasm32", test))]
 mod race_camera;
