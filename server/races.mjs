@@ -458,7 +458,9 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       stream: !phone && journal.realtime ? "aneto:" + shared.id + (own ? ":" + key : "") : undefined,
     };
   }
-  async function handle(body, uid, verified, owner, retry = 0, claimed, phone, testAlert = false) {
+  async function handle(body, uid, verified, originalOwner, retry = 0, claimed, phone, testAlert = false) {
+    // A competing write may revoke a phone. Resolve its pairing again on every retry.
+    let owner = originalOwner;
     let now = clock();
     check(body && typeof body === "object");
     const { op } = body;
@@ -806,7 +808,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         diagnostics?.count("journal.conflict");
         if (claimed) return; // a newer decision already published its own frame
         check(retry < 4, "Course très sollicitée. Réessaie.");
-        return handle(body, uid, verified, owner, retry + 1, claimed, phone, testAlert);
+        return handle(body, uid, verified, originalOwner, retry + 1, claimed, phone, testAlert);
       }
       if (savedPoint) diagnostics?.count("journal.checkpointWrites");
       if (phase === "live") diagnostics?.sample("publish.ageMs", clock() - shared.now);
