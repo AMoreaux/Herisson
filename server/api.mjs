@@ -1,7 +1,7 @@
-import { adventure } from "./adventure.mjs";
 import { authenticate, LoginRequired } from "./session.mjs";
 import { createHash } from "node:crypto";
 import { BibDenied, InvalidStart, RaceError, RaceGone } from "./races.mjs";
+import { adventure } from "./adventure.mjs";
 
 // Pin the verified Supabase account. Display names and race ownership confer no rights.
 const deletionAccount = "1ce8806265dcc2a87fe6492761608aa109fa850a407e2e5d0f405cb171690c21";
