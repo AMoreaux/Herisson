@@ -199,3 +199,15 @@ test("an offline reader waits for the in-flight cache marker after leaving the g
   assert.equal(await reader, "adventure-checked");
   assert.ok(sw.stores.get("pyrenees3d-adventure-" + packet.data.version).has("/adventure-cache.json"));
 });
+
+test("a cached release that allowed guest play cannot be resumed or reinstalled", async t => {
+  const { data, read } = build(t)("terrain");
+  const sw = worker();
+  assert.equal(data.accountRequired, true);
+  assert.ok(await sw.install(data.version, path => new Response(read(path))));
+  const cache = sw.stores.get("pyrenees3d-adventure-" + data.version);
+  delete data.accountRequired;
+  cache.set("/adventure-cache.json", Response.json(data));
+  assert.equal((await sw.load("/index.html?aventure=" + data.version)).status, 503);
+  assert.equal(await sw.install(data.version, () => Response.json(data)), false);
+});

@@ -1,10 +1,11 @@
 // The engine owns the checkpoint. Never parse and re-serialize it for storage:
 // JavaScript would round the 64-bit simulation seeds. The small receipt next
 // to it describes the last server acknowledgement, not another save slot.
-import { accountId } from "./access.js";
+import { accountId, offlineOwner } from "./access.js";
 import { currentClient } from "./auth.js";
 import { member, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./project.js";
 
+// Only used to recover saves from versions that allowed guest play.
 export const visitor = "visitor";
 export const saveKey = (owner) => "pyren3d.aventure.v1." + owner;
 const local = "Enregistré sur cet appareil";
@@ -99,6 +100,7 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
 // checkpoint. Server time and device time are never used to pick a winner.
 export class SaveReplica {
   constructor(owner, storage, request, valid = () => true) {
+    if (!owner || owner === visitor) throw new Error(inactive);
     this.owner = owner;
     this.key = saveKey(owner);
     this.storage = storage;
@@ -162,7 +164,7 @@ export class SaveReplica {
   }
   async push(overwrite) {
     const raw = this.read();
-    if (!raw || this.owner === visitor) return local;
+    if (!raw) return local;
     const hash = await digest(raw);
     const base = overwrite || this.receipt;
     if (!overwrite && hash === base.hash && !base.pending) return synced;
@@ -190,10 +192,6 @@ export class SaveReplica {
   // offline device has no implicit path to publish the previous character.
   async replace(raw, base) {
     this.guard();
-    if (this.owner === visitor) {
-      this.storage.setItem(this.key, raw);
-      return;
-    }
     const write = random(),
       id = random();
     const row = await this.request({
@@ -299,8 +297,6 @@ export async function confirmReplacement(character, ask, attaching = false) {
   );
 }
 
-const visitorWarning =
-  "Cette partie visiteur reste sur cet appareil. Si tu effaces les données du navigateur, tu la perdras.";
 const retryMessage = "Synchronisation indisponible. Réessaie avant de changer d’appareil.";
 let current;
 
@@ -353,15 +349,15 @@ export async function partyChanged() {
 
 export async function startAdventure(createAvatar, valid = () => true) {
   const owner = document.body.dataset.account;
-  const guest = owner === visitor;
-  const offline = document.body.hasAttribute("data-adventure-only") && !guest;
-  if (!owner || (!guest && !offline && owner !== accountId())) throw new Error(inactive);
+  const offline = document.body.hasAttribute("data-adventure-only");
+  const authorized = () => owner === (offline ? offlineOwner() : accountId());
+  if (!owner || owner === visitor || !authorized()) throw new Error(inactive);
   const release = await lockSave(owner);
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const active = () =>
-    !signal.aborted && document.body.dataset.account === owner && (guest || offline || accountId() === owner);
-  const remote = !guest && !offline;
+    !signal.aborted && document.body.dataset.account === owner && authorized();
+  const remote = !offline;
   const ask = (title, lines, buttons) => choose(title, lines, buttons, signal);
   const key = saveKey(owner);
   let replica,
@@ -642,7 +638,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
           "primary",
         ]);
       if (offline && navigator.onLine) actions.push(["online", "Revenir en ligne", "primary"]);
-      if (guest || (remote && navigator.onLine && status !== conflict))
+      if (remote && navigator.onLine && status !== conflict)
         actions.push(["restart", "Recommencer l’aventure", "danger"]);
       actions.push(["", "Fermer"]);
       const selected = await ask(
@@ -652,8 +648,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
           visibleStatus(),
           unsaved && "Progression récente en mémoire seulement. Garde cet onglet ouvert.",
           warning,
-          guest && visitorWarning,
-          !guest && (offline || !navigator.onLine) && "Hors connexion. Seule la copie locale est disponible.",
+          (offline || !navigator.onLine) && "Hors connexion. Seule la copie locale est disponible.",
           ready
             ? "Terrain de base disponible hors ligne."
             : "La réouverture hors ligne nécessite encore une connexion pour charger le terrain.",
@@ -748,12 +743,11 @@ export async function startAdventure(createAvatar, valid = () => true) {
         // Never create a new account save while its remote slot is unknown.
         const choice = await ask(
           "Sauvegarde du compte indisponible",
-          ["En visiteur, ta partie reste sur cet appareil. La sauvegarde du compte reste intacte."],
-          [["retry", "Réessayer", "primary"], ["visit", "Jouer en visiteur"], ["", "Retour à l’accueil"]],
+          [],
+          [["retry", "Réessayer", "primary"], ["", "Retour à l’accueil"]],
         );
         check();
         if (choice === "retry") continue;
-        if (choice === "visit") location.replace("/?visiteur=aventure#aventure");
         return null;
       }
     }
@@ -764,8 +758,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     }
     check();
     const raw = replica.read();
-    const reopening = location.search.startsWith("?aventure=");
-    if ((reopening || (!guest && !navigator.onLine)) && !raw)
+    if ((offline || !navigator.onLine) && !raw)
       throw new Error("Aucune copie locale. Reconnecte-toi pour retrouver ta partie.");
     const avatar = raw === null ? await createAvatar(signal) : null;
     if (raw === null && !avatar) return null;

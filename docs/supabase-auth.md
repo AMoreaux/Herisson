@@ -51,19 +51,17 @@ dans Supabase Auth.
   second service. L’autorisation de lire les activités reste indépendante.
 - Pour se déconnecter, sélectionner l’icône de porte avec une flèche en haut
   à droite de l’en-tête commun, puis confirmer.
-- Après déconnexion sur le même navigateur, si seule une identité est liée,
-  le bouton du second service lance **Associer**. Le jeu redemande une
-  connexion avec le premier service et vérifie que le joueur est bien le même
-  avant de lancer l’association. **Utiliser un autre compte** permet de se
-  connecter séparément sur un appareil partagé.
+- **Continuer avec Strava** et **Continuer avec COROS** ouvrent directement
+  le service choisi. Sur un nouvel appareil, utiliser le service habituel
+  pour retrouver sa progression. Un service non associé peut créer un autre
+  profil. Pour ajouter un service, passer par **Athlète → Mes services**.
+- Si le navigateur reconnaît un seul service et que le joueur sélectionne
+  l’autre, **Associer** demande de confirmer le compte habituel avant de
+  lier le second service. **Utiliser un autre compte** permet une connexion
+  séparée sur un appareil partagé. Deux profils existants restent distincts.
 - Le navigateur garde les noms des services et une empreinte de l’identifiant
   du dernier joueur. Ces indications ne donnent aucun accès au compte.
   Les identités associées dans Supabase fonctionnent sur les autres appareils.
-- Sur un nouveau navigateur, choisir **Ajouter COROS à ma fiche**
-  ou **Ajouter Strava à ma fiche** pour confirmer le service habituel
-  et ajouter le second. **Continuer avec** peut créer un joueur
-  si le service est nouveau. Une annulation ou un conflit ne lance aucune
-  inscription de secours. Deux comptes déjà créés restent séparés.
 
 La connexion COROS autorise un import ponctuel dans la fiche Athlète.
 Après chaque connexion réussie via Strava ou COROS, le jeu préremplit
@@ -230,8 +228,9 @@ La [migration Aventure](../supabase/migrations/20261219120000_adventure_saves.sq
 ajoute une ligne privée par compte et la fonction `adventure_sync`. La fonction
 vérifie l’identité sportive et compare l’identifiant du compte demandé à
 `auth.uid()`. Les rôles du navigateur n’ont aucun droit direct sur la table.
-Aucune diffusion Realtime n’est nécessaire. La partie visiteur reste dans
-le navigateur et ne crée aucun utilisateur Supabase.
+Aucune diffusion Realtime n’est nécessaire. Le jeu exige un compte sportif.
+Après connexion, le joueur peut encore rattacher une ancienne sauvegarde
+visiteur à son compte.
 
 Le navigateur conserve la chaîne JSON produite par Rust, sans convertir les
 graines numériques, sous `pyren3d.aventure.v1.<identifiant>`. Un reçu local
@@ -243,7 +242,9 @@ deux versions dans le carnet. Recommencer exige deux confirmations et un
 nouvel identifiant d’aventure confirmé par le serveur pour un compte connecté.
 Une ancienne copie ne peut plus publier le personnage précédent.
 
-Le mode visiteur et la réouverture hors ligne ouvrent uniquement Aventure.
+Seule une partie Aventure existante peut être reprise hors ligne.
+Les anciennes versions du cache qui autorisaient le jeu sans compte sont
+ignorées. Les sauvegardes locales sont conservées.
 Pour reprendre la copie locale d’un compte, la session sportive enregistrée
 doit toujours correspondre au dernier compte vérifié sur l’appareil.
 La déconnexion retire cette possibilité et interrompt les envois. Au retour
@@ -254,8 +255,8 @@ aucune partie locale n’existe, le jeu attend de pouvoir vérifier le compte.
 Les versions de distribution contenant le terrain produisent
 `adventure-cache.json`. Le carnet indique si le service worker a pu conserver
 les fichiers publics vérifiés, dont le moteur et le terrain de base. Le
-catalogue hors connexion ne propose la reprise que si tous ces fichiers sont
-encore présents. Le navigateur peut les évincer. Les détails fins du relief,
+catalogue hors connexion propose la reprise si un compte a été vérifié sur
+cet appareil et si tous ces fichiers sont encore présents. Le navigateur peut les évincer. Les détails fins du relief,
 les réponses d’API et les identifiants de connexion sont exclus de ce cache.
 
 La sauvegarde solo reste modifiable en local. Elle ne sert pas de preuve

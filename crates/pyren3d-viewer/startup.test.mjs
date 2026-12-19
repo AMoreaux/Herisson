@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { accountReturn, isMobileDevice, loaders } from "./startup.js";
+import { accountReturn, isMobileDevice, loaders, start } from "./startup.js";
 
 test("terrain preloads match the viewer's resource revision", () => {
   const app = readFileSync(new URL("./src/app.rs", import.meta.url), "utf8");
@@ -64,4 +64,26 @@ test("an existing viewer also serves the profile without another account session
   );
   await Promise.all([runtime.world(), runtime.profile(), runtime.world()]);
   assert.deepEqual(calls, ["world"]);
+});
+
+test("legacy visitor and offline URLs never load a game without an account", async t => {
+  const redirects = [];
+  const body = { dataset: {} };
+  const globals = {
+    document: { body, documentElement: { dataset: {} } },
+    matchMedia: () => ({ matches: false }),
+    localStorage: { getItem: () => null },
+    location: { hash: "#aventure", replace: url => redirects.push(url) },
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  }
+  for (const search of ["?visiteur=aventure", "?aventure=" + "a".repeat(24)]) {
+    location.search = search;
+    await start();
+    assert.deepEqual(redirects.splice(0), ["/#accueil"]);
+    assert.deepEqual(body.dataset, {});
+  }
 });

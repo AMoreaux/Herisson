@@ -29,7 +29,7 @@ const dateLabel = (d) =>
 const primary = (href, label) => `<a class="hm-primary" href="#${href}">${label}${icon("arrow-right")}</a>`;
 const createAvatar = async (signal) => (await import("./adventure-avatar.js")).createAvatar(undefined, false, signal);
 
-// No account shell or race router in the visitor and offline documents.
+// The offline document only resumes a previously verified account.
 // Always go through a fresh, verified boot before exiting this sandbox.
 export async function mountLocalAdventure(loadViewer) {
   let session;

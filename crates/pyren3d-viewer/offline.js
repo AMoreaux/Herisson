@@ -24,9 +24,23 @@ window.addEventListener("online", connection);
 window.addEventListener("offline", connection);
 connection();
 
-// Inspect only public resources. Session selection belongs to the game
-// after explicit navigation, never to the public catalogue.
+// This hint controls visibility only. The catalogue never reads credentials
+// or saves. The game checks the session and owner again before opening.
+const lastAccount = "pyren3d.aventure.last-account";
+const resume = document.getElementById("adventure-cache");
+function canOfferResume() {
+  try {
+    return lastAccount in localStorage;
+  } catch {
+    return false;
+  }
+}
 async function offerAdventure() {
+  if (!canOfferResume()) {
+    resume.hidden = true;
+    return;
+  }
+  resume.hidden = false;
   for (const name of (await caches.keys()).reverse()) {
     const version = /^pyrenees3d-adventure-([a-f0-9]{24})$/.exec(name)?.[1];
     if (!version) continue;
@@ -35,11 +49,11 @@ async function offerAdventure() {
     if (!marker) continue;
     const data = await marker.json();
     const keys = new Set((await cache.keys()).map(key => key.url));
-    if (version !== data.version || !data.files.every(file => keys.has(location.origin + file.path))) continue;
+    if (data.accountRequired !== true || version !== data.version || !data.files.every(file => keys.has(location.origin + file.path))) continue;
     const link = document.createElement("a");
     link.href = "/index.html?aventure=" + version + "#aventure";
     link.textContent = "Reprendre Aventure sur le terrain de base";
-    document.getElementById("adventure-cache").replaceChildren(link);
+    resume.replaceChildren(link);
     return;
   }
 }
@@ -49,6 +63,12 @@ navigator.serviceWorker?.addEventListener("message", event => {
   if (event.data?.type === "adventure-checked") offerAdventure().catch(() => {});
 });
 navigator.serviceWorker?.controller?.postMessage({ type: "check-adventure" });
+window.addEventListener("storage", event => {
+  if (!event.key || event.key === lastAccount) offerAdventure().catch(() => {});
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) offerAdventure().catch(() => {});
+});
 offerAdventure().catch(() => {});
 
 try {

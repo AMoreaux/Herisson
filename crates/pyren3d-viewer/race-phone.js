@@ -104,7 +104,7 @@ export function pairingDialog(id, read, accept, signal) {
         image.hidden = false;
         deadline = started + credential.until - data.now;
         hint.textContent =
-          "Sur ton téléphone, ouvre Hérisson et touche « QR code » pour scanner ton dossard.";
+          "Sur ton téléphone, ouvre Hérisson et choisis « Scanner mon dossard ».";
         status.textContent = "Ce code à usage unique permet de piloter ta course. Garde-le pour toi.";
       }
     } catch (error) {
