@@ -174,13 +174,15 @@ npm ci --ignore-scripts
 npm run aneto
 ```
 
+`npm run aneto` compile aussi le moteur de compatibilité s’il manque ou si son script a changé. Il faut Git, Bash, `patch` et le commit de la PR #140. Si le clone est superficiel et que ce commit manque, lancer `git fetch origin cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e`.
+
 Le serveur sert le site et son API sur la même origine. Préparer [Supabase](supabase-auth.md) et autoriser `http://127.0.0.1:4823/` pour les tests locaux. Sur téléphone, utiliser une origine HTTPS autorisée, avec une seule instance persistante du serveur et des limites de requêtes. Le site statique seul garde les fonctions solo. Le serveur ajoute le marqueur `aneto-server` pour activer les compétitions et vérifie la session Supabase de chaque joueur.
 
 Régler `RACE_ORIGIN` sur l’origine du jeu (par défaut `http://127.0.0.1:4823`) et l’autoriser dans les fonctions Supabase Strava et COROS. Pour les notifications, le serveur génère une paire VAPID locale au premier démarrage et la conserve dans la base SQLite. Protéger ce fichier, renseigner `WEB_PUSH_CONTACT` avec une URL de contact ou un lien `mailto:` et utiliser HTTPS sur téléphone.
 
 ## Production sur Vercel et Supabase
 
-Le paquet de production (`ANETO_CLOUD=1`) ajoute la fonction Node `/api/aneto`, le moteur Rust statique Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
+Le paquet de production (`ANETO_CLOUD=1`) ajoute la fonction Node `/api/aneto`, les deux moteurs Rust statiques Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
 
 Appliquer `20261218090000_aneto_directory.sql` après les migrations du journal et avant la publication du serveur. Elle indexe les courses encore conservées, y compris celles créées avant l’ouverture de la liste à tous les membres.
 
@@ -213,9 +215,23 @@ Le moteur calcule un classement et un fil de course par compétition. Les écran
 
 Le navigateur anime les déplacements entre deux états pendant dix secondes au maximum. Il vérifie la course par HTTP à la reconnexion, au retour au premier plan, en cas de silence et pour charger le bilan final. En temps réel sans canal, il consulte le serveur toutes les six secondes. En accéléré, il vérifie les mises à jour toutes les deux à six secondes. L’arrivée et le classement sont toujours décidés par le serveur. Après la clôture, la tâche cesse de réserver la course.
 
+## Version de simulation et reprise des décisions
+
+Le serveur enregistre `room.simulation` dans le journal privé SQLite ou PostgreSQL dès la création, sans migration SQL. La révision du journal change à chaque écriture. La version de la simulation reste fixe pour toute la course. Le client ne la choisit pas et ne la reçoit pas.
+
+- `engine` identifie le moteur Rust et ses modèles. Le moteur courant porte le numéro 171. Le [script de compatibilité](../scripts/build-aneto-140.sh) reconstruit le moteur 140 depuis le commit de référence. Il adapte uniquement le protocole de réponse et l’arrêt à la première erreur.
+- `rules` identifie les règles du serveur qui transforment le plan et les décisions en entrées du moteur. La version 1 conserve les anciennes règles de marche et de ravitaillement. La version 2 active la marche en effort de la PR #171. Le serveur vérifie leur cohérence avec `activeWalking`.
+- `profile` et `catalogue` sont des empreintes du profil envoyé au moteur, de ses points de passage et des produits. Elles détectent un changement de données, sans en conserver une copie.
+
+Pour une course active sans version, le [sélecteur](../server/simulation.mjs) compare les prévisions enregistrées à celles du moteur 171 avec les règles de marche d’origine. Il peut aussi essayer le moteur 140 si la course est antérieure aux champs de vitesse et de durée limite. Tous les dossards disposant d’une référence reproductible doivent concorder. Sans référence, il suppose 171 avec les règles indiquées par la présence ou l’absence de `activeWalking`. Ces hypothèses ne garantissent pas la reproduction de toutes les anciennes versions intermédiaires. Le serveur fixe le choix à la première sauvegarde réussie, avec contrôle de la révision. Une prévisualisation seule ne modifie rien.
+
+Si aucune version ne convient, si les empreintes divergent ou si une décision enregistrée devient impossible à rejouer, le serveur interrompt la reconstruction et renvoie une erreur technique (HTTP 503). Il préserve le journal et le dernier état validé. Pour un échec de rejeu, la trace serveur donne la course, le moteur, le dossard et l’index de la première décision refusée, à partir de zéro. Une nouvelle décision invalide reste une erreur de jeu et ne déclenche aucun changement de moteur. Les résultats déjà clôturés restent consultables sans moteur.
+
+La CI contrôle aussi les données compilées dans le moteur Rust, dont `server/race-ground.bin`, le modèle physiologique, la météo et le catalogue. Si ce contrôle échoue, vérifier les conséquences sur le rejeu avant d’actualiser l’empreinte de référence. Avant tout changement incompatible, attribuer un nouvel identifiant au moteur ou aux règles concernés. Conserver les exécutables, règles et données nécessaires aux courses encore actives ou tester leur migration avant de retirer une version. Vérifier la reprise après redémarrage avec `node --test server/simulation.test.mjs` après compilation des deux moteurs.
+
 ## Fonctionnement et tests
 
-Le serveur conserve les inscriptions, les préparations et les décisions horodatées dans `data/aneto.sqlite` (variable `RACE_DB`). Utiliser une seule instance par base. Le serveur local avance chaque course toutes les six secondes, même si les joueurs ferment le jeu. Les écrans locaux lisent cet état par HTTP sans se connecter aux canaux de production. Les décisions et le rattrapage après interruption utilisent la seconde du serveur. La simulation ne nécessite aucun onglet ouvert. Les résultats sont conservés une fois calculés. Éviter de changer la version du moteur en pleine course.
+Le serveur conserve les inscriptions, les préparations et les décisions horodatées dans `data/aneto.sqlite` (variable `RACE_DB`). Utiliser une seule instance par base. Le serveur local avance chaque course toutes les six secondes, même si les joueurs ferment le jeu. Les écrans locaux lisent cet état par HTTP sans se connecter aux canaux de production. Les décisions et le rattrapage après interruption utilisent la seconde du serveur. La simulation ne nécessite aucun onglet ouvert. Les résultats sont conservés une fois calculés.
 
 Le serveur applique le même scénario à tous les participants (averse évolutive à horaire fixe ou variable, beau froid ou chaleur sèche). Avec les imprévus activés, les averses et les fortes rafales proposent des [décisions météo](evenements-course.md#réagir-à-la-météo). Les [blessures légères](evenements-course.md#réagir-à-une-blessure-légère) peuvent survenir par tous les temps. Le joueur peut répondre aux incidents en direct. La boucle de l’Aneto mesure 10 702 m avec un point d’eau au km 3,5 avant le sommet. Celle de Paderna mesure 11 611 m avec un point d’eau au km 6,5 après le sommet. Les profils figés sont produits avec `cargo run --release --example home_routes -- --race=aneto` ou `--race=paderna` à partir des tuiles du jeu. Les courses existantes conservent leur itinéraire et leur météo. La limite est de 12 h de course jusqu’à 40 km, soit 12 minutes réelles en ×60. Pour les 12 grandes boucles, elle est de 12 h par tranche entamée de 24 km, plafonnée à 150 h. Les nuits sont calculées sur toute la durée de l’épreuve.
 
@@ -223,6 +239,7 @@ Les grandes boucles incluent des ravitaillements virtuels tous les 5 km en plus 
 
 ```sh
 cargo build --release --bin aneto
+bash scripts/build-aneto-140.sh
 node --test server/*.test.mjs crates/pyren3d-viewer/*.test.mjs
 ```
 

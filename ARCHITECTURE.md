@@ -22,7 +22,7 @@ Pour expliquer un écart entre prévision et simulation, fixer le parcours, le p
 
 ## Du navigateur au serveur de compétition
 
-Le client [competition.js](crates/pyren3d-viewer/competition.js) présente les courses. En local, [serve.mjs](server/serve.mjs) sert le site et l’API. Suivre [api.mjs](server/api.mjs) pour les requêtes et [races.mjs](server/races.mjs) pour la gestion de course. Ce dernier lance le binaire [aneto](crates/pyren3d-terrain/src/bin/aneto.rs) depuis `target/release/aneto`. Après une modification Rust, reconstruire le binaire avant de tester le serveur.
+Le client [competition.js](crates/pyren3d-viewer/competition.js) présente les courses. En local, [serve.mjs](server/serve.mjs) sert le site et l’API. Suivre [api.mjs](server/api.mjs) pour les requêtes et [races.mjs](server/races.mjs) pour la gestion de course. Le [sélecteur de simulation](server/simulation.mjs) associe chaque course à un moteur, aux règles et aux données attendues. Le serveur démarre à la demande un processus par version, [aneto](crates/pyren3d-terrain/src/bin/aneto.rs) ou [aneto-140](scripts/build-aneto-140.sh). Voir [la procédure de reprise et de compilation](docs/competition-aneto.md#version-de-simulation-et-reprise-des-décisions) avant de modifier le moteur.
 
 Le serveur convertit le temps écoulé selon la vitesse commune de la compétition. Si deux appareils divergent, comparer la session, l’identité du coureur et le temps de course avant de modifier le moteur. Voir [le protocole de jeu et la configuration locale](docs/competition-aneto.md).
 

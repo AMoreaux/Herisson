@@ -1,3 +1,4 @@
+import { binaryFor, ReplayFailure, resolveSimulation, simulationFor, SimulationUnavailable } from "./simulation.mjs";
 import { raceProfile } from "./sectors.mjs";
 import {
   crampRules,
@@ -234,14 +235,14 @@ function workerPlan(plan, ids, eventConfig) {
   return { ...plan, timeline: { ...plan.timeline, events } };
 }
 
-// One request in flight per worker. The journal in SQLite is authoritative,
+// One request in flight per worker. The persisted journal is authoritative,
 // so a failed process can simply be restarted on the next request.
-function worker() {
+function worker(version) {
   let child;
   let pending, loadedRoute;
   function start() {
     loadedRoute = undefined;
-    const proc = spawn(fileURLToPath(new URL("../target/release/aneto", import.meta.url)), [], {
+    const proc = spawn(fileURLToPath(binaryFor(version)), [], {
       stdio: ["pipe", "pipe", "inherit"],
     });
     child = proc;
@@ -249,7 +250,7 @@ function worker() {
       if (child !== proc) return;
       child = null;
       proc.kill();
-      pending?.reject(new Error("Moteur Aneto indisponible"));
+      pending?.reject(new SimulationUnavailable());
       pending = null;
     };
     proc.on("error", failure).on("exit", failure);
@@ -258,7 +259,8 @@ function worker() {
       if (child !== proc || !pending) return;
       try {
         const result = JSON.parse(line);
-        if (!result) return failure();
+        if (result?.workerVersion !== version) return failure();
+        delete result.workerVersion;
         pending.resolve(result);
         pending = null;
       } catch {
@@ -267,7 +269,7 @@ function worker() {
     });
   }
   return {
-    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, { dark, activeWalking }) {
+    simulate({ id, plan, ability, commands, evolving, route = "aneto", weather, briefing, forecast, eventConfig }, elapsed, { dark, simulation }) {
       if (!child) start();
       const ids = portionIds(plan.kit ?? []);
       const { course, rows, sectors } = raceProfile(route);
@@ -288,7 +290,7 @@ function worker() {
               evolving,
               eventConfig,
               dark,
-              legacySlowWalk: !activeWalking,
+              legacySlowWalk: simulation.rules === 1,
               route,
               weather,
               limit_s: raceLimitHours(course) * 3600,
@@ -432,16 +434,14 @@ function localJournal(path) {
 
 const drawSeed = () => randomBytes(4).readUInt32BE();
 export function races(path, clock = Date.now, journal = localJournal(path), nextSeed = drawSeed) {
-  const engine = worker();
-  // Only the child process needs global serialization. Never hold it while
-  // waiting on the journal or delivering a batch to Supabase.
-  let engineReady = Promise.resolve();
-  function simulate(player, elapsed, room) {
-    const job = engineReady.then(() => engine.simulate(player, elapsed, room));
-    engineReady = job.then(
-      () => {},
-      () => {},
-    );
+  const engines = new Map();
+  // Serialize only the calls sharing one child process, never database I/O.
+  function simulate(room, player, elapsed) {
+    const { engine } = room.simulation;
+    if (!engines.has(engine)) engines.set(engine, { process: worker(engine), ready: Promise.resolve() });
+    const slot = engines.get(engine);
+    const job = slot.ready.then(() => slot.process.simulate(player, elapsed, room));
+    slot.ready = job.then(() => {}, () => {});
     return job;
   }
   function forecast(room, strategy, ability) {
@@ -451,7 +451,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
     delete draft.crampPolicy;
     delete draft.injuryPolicy;
     delete draft.blisterPolicy;
-    return simulate({
+    return simulate(room, {
       id: "forecast", forecast: true, commands: [], plan: draft,
       route: room.route, evolving: room.evolving,
       weather: room.weather === "variable" ? "storm" : room.weather,
@@ -462,17 +462,18 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         shellDecisions: room.eventConfig.shellDecisions,
       },
       ability,
-    }, (room.limitHours ?? 12) * 3600, room);
+    }, (room.limitHours ?? 12) * 3600);
   }
   // Save the last validated strategy with the registered ability, regardless
-  // of whether a client ever opened a preview. An unavailable forecast must
-  // neither block entry nor leave a previous strategy as the reference.
+  // of whether a client ever opened a preview. A missing simulation version
+  // blocks registration. A plan with no finish has no reference time.
   async function rememberPlan(room, player) {
     delete player.prediction;
     try {
       const result = await forecast(room, player.plan, player.ability);
       if (result.status === "finished") player.prediction = result.metrics;
-    } catch {
+    } catch (error) {
+      if (error instanceof SimulationUnavailable) throw error;
       // The race can still run when the simulation worker recovers.
     }
   }
@@ -536,6 +537,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         activeWalking: true,
         limitHours,
         route: selected.course.id,
+        simulation: simulationFor(selected.course.id),
         weather,
         evolving: weather === "storm" || weather === "variable",
         id: random(),
@@ -553,12 +555,12 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           weatherDecisions: room.evolving, shellDecisions: room.evolving, injuryDecisions: true, injuryRules, crampDecisions: true, crampRules,
         };
       // Single terrain scan per room. It contains no athlete or participant kit.
-      room.requirements = await simulate({
+      room.requirements = await simulate(room, {
         id: room.id, route: room.route, weather, evolving: room.evolving,
         eventConfig: room.eventConfig && { ...room.eventConfig, bib: 0 },
         briefing: true, commands: [],
         plan: { flasks: 1, gels: 0, jacket: false, poles: false, refill: false, climb: 50, descent: 50 },
-      }, 0, room);
+      }, 0);
     } else {
       check(typeof body.id === "string" && /^[a-f0-9]{32}$/.test(body.id));
       const row = claimed ?? (await journal.load(body.id, now, op === "read"));
@@ -568,6 +570,14 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       // A scheduled notification belongs to a specific pairing. Never let a
       // replacement phone inherit the old endpoint, even with a cached frame.
       if (owner?.startsWith("phone:")) owner = mobileOwner(room, owner.slice(6), false, now);
+      // Closed results no longer need a simulation engine. Resolve active
+      // rooms before trusting a cached frame or accepting a new instruction.
+      if (now < room.start || (room.players.length >= 2 && room.players.some(p => !p.state))) {
+        // The first successful reconstruction adopts the pin via the same
+        // version check as a decision. A forecast never reaches the save.
+        if (room.simulation === undefined) dirty = true;
+        room.simulation = await resolveSimulation(room, forecast);
+      }
       const cached = row.frame?.shared;
       if (
         !claimed &&
@@ -704,9 +714,17 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         const entry = room.eventConfig
           ? { ...player, eventConfig: { ...room.eventConfig, bib: index + 1 } }
           : player;
-        const { metrics, ...state } = await simulate(entry, elapsed, room);
+        const { metrics, ...state } = await simulate(room, entry, elapsed);
+        if (state.error) {
+          if (player === me && op === "act" && state.errorIndex === player.commands.length - 1)
+            throw new RaceError(state.error);
+          // Never save or publish a partial reconstruction or leak a rival's action.
+          console.warn("Aneto replay rejected", {
+            race: room.id, engine: room.simulation.engine, bib: index + 1, errorIndex: state.errorIndex,
+          });
+          throw new ReplayFailure(index + 1, state.errorIndex);
+        }
         player.state = state;
-        check(!player.state.error, player.state.error);
         if (player.state.status !== "running") {
           dirty = true;
           if (state.status === "finished" && player.prediction && metrics)
@@ -865,7 +883,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       return enqueue(id, () => handle({ op: "read", id }, null, null, owner));
     },
     close() {
-      engine.close();
+      for (const slot of engines.values()) slot.process.close();
       journal.close?.();
     },
   };

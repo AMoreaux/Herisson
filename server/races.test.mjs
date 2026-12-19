@@ -833,7 +833,10 @@ async function walkingRoom(t, legacy, eventMode, weather = "storm", strategy = p
   const { id } = await store.request({
     op: "create", start, route: "aneto", weather, mode: "strategie", eventMode,
   }, "host");
-  if (legacy) delete saved.room.activeWalking;
+  if (legacy) {
+    delete saved.room.simulation;
+    delete saved.room.activeWalking;
+  }
   for (const name of ["Ana", "Max"]) {
     await store.request({ op: "join", id, name, plan: strategy }, name);
   }
@@ -996,6 +999,7 @@ test("an observation-only race from before decisions retains its original replay
   delete saved.room.eventConfig.decisions;
   delete saved.room.eventConfig.weatherDecisions;
   delete saved.room.eventConfig.injuryDecisions;
+  delete saved.room.simulation;
   delete saved.room.activeWalking;
   delete saved.room.eventConfig.injuryRules;
   delete saved.room.eventConfig.crampDecisions;
@@ -1478,6 +1482,7 @@ test("pre-balance rooms keep their original injury risk and duration after a res
   const { id } = await store.request({
     op: "create", start, route: "aneto", weather: "storm", mode: "strategie", eventMode: "aventure",
   }, "host");
+  delete saved.room.simulation;
   delete saved.room.activeWalking;
   delete saved.room.eventConfig.injuryRules;
   delete saved.room.eventConfig.crampDecisions;

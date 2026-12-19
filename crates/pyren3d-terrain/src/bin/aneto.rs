@@ -406,7 +406,6 @@ struct Runner {
     rest: bool,
     missed: usize,
     stop: u32,
-    error: Option<&'static str>,
 }
 
 fn apply_response(history: &mut History, run: &mut Sortie, choice: Choice, id: usize) {
@@ -581,7 +580,6 @@ impl Runner {
             banana_at: None,
             missed: 0,
             stop: 0,
-            error: None,
         };
         runner.follow_plan();
         runner
@@ -1116,7 +1114,11 @@ impl Runner {
     fn query(&mut self, req: Request) -> Value {
         for d in req.commands.into_iter().skip(self.commands.len()) {
             self.advance(d.at);
-            self.error = self.decide(&d).err();
+            // The cache already contains the accepted prefix. Report the first
+            // rejected command in the full journal and never emit partial state.
+            if let Err(error) = self.decide(&d) {
+                return json!({"error": error, "errorIndex": self.commands.len()});
+            }
             self.commands.push(d);
         }
         self.advance(req.elapsed);
@@ -1158,7 +1160,7 @@ impl Runner {
             "lamp":self.lit(),"dark":self.dark(),
             "cup":self.cup, "banana":self.banana, "rest":self.rest,
             "insulated":self.entry.plan.worn(s,3),
-            "standing":s.rt.standing_still(), "error":self.error});
+            "standing":s.rt.standing_still(), "error":null});
         result["vitals"] = self.readings.snapshot(s);
         if status != "running" {
             if let Some(last) = reading(s) {
@@ -1303,7 +1305,7 @@ impl<const CAPACITY: usize> Cache<CAPACITY> {
         });
         let mut runner = cached.unwrap_or_else(|| Runner::new(route, req.entry.clone()));
         let result = runner.query(req);
-        if result["status"] != "running" || runner.error.is_some() {
+        if result["status"] != "running" {
             return result;
         }
         if self.runners.len() >= CAPACITY {
@@ -1335,23 +1337,26 @@ fn main() {
                     println!("null");
                     continue;
                 };
-                if req.briefing {
-                    println!("{}", briefing(route, &req.entry));
+                let mut result = if req.briefing {
+                    briefing(route, &req.entry)
                 } else if req.forecast {
-                    println!("{}", Runner::new(route, req.entry).forecast());
+                    Runner::new(route, req.entry).forecast()
                 } else {
-                    println!("{}", cache.answer(route, req));
-                }
+                    cache.answer(route, req)
+                };
+                // Simulation compatibility, independent of the journal's write revision.
+                result["workerVersion"] = json!(171);
+                println!("{}", result);
             }
             Err(_) => println!("null"),
         }
     }
 }
 
-#[test]
-fn cache_eviction_and_rewind_match_cold_replay() {
+#[cfg(test)]
+fn test_route() -> RouteProfile {
     use pyren3d_terrain::{physio::params::Params, sortie::route::RouteInput};
-    let route = RouteProfile::build(
+    RouteProfile::build(
         &Params::v1().sortie,
         &RouteInput {
             name: None,
@@ -1363,22 +1368,73 @@ fn cache_eviction_and_rewind_match_cold_replay() {
             water_radius_m: 15.,
             is_loop: false,
         },
-    );
-    let request = |id: &str, elapsed: u32| {
-        serde_json::from_value(json!({
-            "entry": {"id":id, "plan":{"flasks":1, "gels":0, "climb":60, "descent":60,
-                "refill":false, "poles":false, "jacket":false}},
-            "elapsed":elapsed, "commands":[]
-        }))
-        .unwrap()
+    )
+}
+
+#[cfg(test)]
+fn test_request(id: &str, elapsed: u32) -> Request {
+    serde_json::from_value(json!({
+        "entry": {"id":id, "plan":{"flasks":1, "gels":0, "climb":60, "descent":60,
+            "refill":false, "poles":false, "jacket":false}},
+        "elapsed":elapsed, "commands":[]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn replay_rejects_late_refill_even_when_a_valid_pace_follows() {
+    let route = test_route();
+    let mut req = test_request("a", 45);
+    req.entry.aid = Some(1);
+    req.commands = serde_json::from_value(json!([
+        {"at":20, "action":"refill", "value":1},
+        {"at":30, "action":"pace", "value":58}
+    ]))
+    .unwrap();
+    let mut cache = Cache::<2>::default();
+    let rejected = cache.answer(&route, req);
+    assert_eq!(rejected["error"], "Ravitaillement déjà passé.");
+    assert_eq!(rejected["errorIndex"], 0);
+    assert!(rejected.get("status").is_none());
+    assert!(cache.runners.is_empty());
+}
+
+#[test]
+fn warm_replay_reports_the_absolute_index_and_discards_rejected_state() {
+    let route = test_route();
+    let request = |elapsed| {
+        let mut req = test_request("a", elapsed);
+        req.entry.aid = Some(1);
+        req.commands =
+            serde_json::from_value(json!([{"at":2, "action":"pace", "value":58}])).unwrap();
+        req
     };
+    let mut cache = Cache::<2>::default();
+    assert_eq!(cache.answer(&route, request(10))["pace"], 58);
+    assert_eq!(cache.runners["a"].commands.len(), 1);
+    let mut req = request(25);
+    req.commands
+        .push(serde_json::from_value(json!({"at":20, "action":"refill", "value":1})).unwrap());
+    let rejected = cache.answer(&route, req);
+    assert_eq!(rejected["error"], "Ravitaillement déjà passé.");
+    assert_eq!(rejected["errorIndex"], 1);
+    assert!(cache.runners.is_empty());
+    assert_eq!(
+        cache.answer(&route, request(30)),
+        Cache::<2>::default().answer(&route, request(30))
+    );
+}
+
+#[test]
+fn cache_eviction_and_rewind_match_cold_replay() {
+    let route = test_route();
     let mut cache = Cache::<2>::default();
     for elapsed in [10, 20, 60, 85, 5] {
         for id in ["a", "b", "c"] {
-            let result = cache.answer(&route, request(id, elapsed));
+            let result = cache.answer(&route, test_request(id, elapsed));
             assert_eq!(
                 result,
-                Cache::<2>::default().answer(&route, request(id, elapsed))
+                Cache::<2>::default().answer(&route, test_request(id, elapsed))
             );
             assert!(cache.runners.contains_key(id));
         }

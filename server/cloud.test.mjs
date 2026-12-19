@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { simulationFor } from "./simulation.mjs";
 import { exchange, production } from "./cloud.mjs";
 
 test("the journal receives a dedicated capability and no account token", async () => {
@@ -178,7 +179,7 @@ test("only the signed simulation callback may claim a batch and publish one fram
       .update(id + ":" + name)
       .digest("hex"),
   }));
-  const row = { room: { id, players, start: 20000, mode: "strategie" }, version: 2 };
+  const row = { room: { id, players, start: 20000, mode: "strategie", activeWalking: true, simulation: simulationFor("aneto") }, version: 2 };
   let claims = 0, alertChecks = 0;
   const published = [];
   const service = production(

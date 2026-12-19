@@ -196,7 +196,10 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     const first = rpc("live_claim");
     assert.equal(first.length, 1);
     assert.equal(rpc("live_claim").length, 0);
-    const before = rpc("live_load", { id, read: true }).frame;
+    const { room, frame: before } = rpc("live_load", { id, read: true });
+    assert.equal(room.simulation.engine, 171);
+    assert.equal(room.simulation.rules, 2);
+    assert.doesNotMatch(JSON.stringify(before), /workerVersion|simulation|errorIndex/);
     now += 2000;
     const read = await call(2, { id, op: "read" });
     assert.equal(read.me.state.time, 6);
@@ -206,7 +209,9 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     assert.equal(visible(2, two.stream).at(-1).me.state.pace, 62);
     before.shared.now = now + 1000;
     rpc("live_publish", { frames: [before] });
-    assert.equal(rpc("live_load", { id, read: true }).frame.shared.version, 3);
+    const saved = rpc("live_load", { id, read: true });
+    assert.equal(saved.frame.shared.version, 3);
+    assert.deepEqual(saved.room.simulation, room.simulation);
     const code = (await call(1, { id, op: "pair" })).credential.token;
     const onPhone = async (token, op, fields = {}) =>
       fetch(url, {
