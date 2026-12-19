@@ -177,7 +177,7 @@ fn vs_veg(in: VegIn) -> VegOut {
         // US-30: in the wind the crowns lean downwind, with gusts.
         if (kind == 0 && veg.info.w > 1.0 && in.part > 0.5 && length(frame.wind.xy) > 0.01) {
             let dir = normalize(frame.wind.xy);
-            let gust = 0.75 + 0.25 * sin(frame.params.x * 1.7 + base.x * 0.05 + base.z * 0.04);
+            let gust = 0.72 + 0.28*sin(frame.params.x*1.7-dot(base.xz,dir)*0.21);
             let bend = 0.02 * (veg.info.w - 1.0) * size * in.position.y * in.position.y * gust;
             off = off + vec3<f32>(dir.x, 0.0, dir.y) * bend;
         }
@@ -185,8 +185,10 @@ fn vs_veg(in: VegIn) -> VegOut {
         if kind == 6 && veg.info.w > 0.5 {
             // Fixed roots. Neighbouring tufts move together as gusts pass.
             let wind = frame.wind.xy;
+            let dir = wind/max(length(wind),0.01);
+            let gust = sin(frame.params.x*1.7-dot(base.xz,dir)*0.21);
             let phase = frame.params.x*2.6-dot(base.xz,vec2<f32>(0.6,0.44));
-            let sway = vec2<f32>(0.13,0.04)*sin(phase)+0.025*wind*(1.0+0.35*sin(phase));
+            let sway = vec2<f32>(0.13,0.04)*sin(phase)+0.031*wind*(1.0+0.48*gust+0.18*sin(phase));
             off += vec3<f32>(sway.x,0.0,sway.y)*size*max(in.position.y,0.0);
         }
         if (kind >= 2) {
@@ -235,6 +237,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         discard;
     }
     let kind = i32(veg.info.x + 0.5);
+    if kind == 6 && distance(in.local.xy,frame.camp.xz)<0.85 && frame.camp.y>0. {discard;}
     // US-22: no collision with the runner, so trees and blocks fade around
     // its torso and in the cylinder between the camera and its bust, with
     // the same dithered law as the fade near the camera. Scree and névés
@@ -364,7 +367,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         painted *= 1.0-0.24*frame.pad1.w;
         let frost = smoothstep(-55.0,65.0,in.world.y-frame.atmosphere.z)*smoothstep(0.35,0.92,n.y);
         let faded = ridge_haze(ridge_tone(mix(painted,vec3<f32>(0.39,0.46,0.56),frost)),dist);
-        return vec4<f32>(through_valley(mix(faded,ridge_sky(-view_dir),fog_amount(in.world)),in.world),1.0);
+        return vec4<f32>(through_valley(mix(faded+0.43*firelight(in.world),ridge_sky(-view_dir),fog_amount(in.world)),in.world),1.0);
     }
     var visibility = 1.0;
     if (dist < veg.params.y) {
@@ -375,6 +378,6 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
     var lit = color * (ambient + frame.sun_light.rgb * direct);
     let fog = fog_amount(in.world);
-    lit = through_valley(mix(lit, haze_color(-view_dir), fog),in.world);
+    lit = through_valley(mix(lit+0.43*firelight(in.world), haze_color(-view_dir), fog),in.world);
     return vec4<f32>(lit, 1.0);
 }

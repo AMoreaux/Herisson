@@ -8,6 +8,14 @@ Code: `crates/pyren3d-terrain/src/weather/` (pure, tested natively) and, in
 the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
 (frame loop), `precip_gpu.rs` / `precip.wgsl` (particles).
 
+## Vent, animaux et bivouacs
+
+En Découverte, à La Besurta, regarde vers le sud au crépuscule avec **Beau froid**. Les tentes s’éclairent et le feu crépite à proximité. Tourne la tête pour entendre le foyer changer de côté. La direction du vent se lit dans les rafales sur les arbres et les herbes, les flammes et les étincelles. Avec **Vent fort**, le foyer s’éteint. La pluie et la neige empêchent aussi son allumage.
+
+Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauves-souris volent plus bas à la tombée de la nuit. Ces silhouettes ne comptent pas dans le carnet de faune. La réduction des animations fige les mouvements. Le réglage sonore du paysage contrôle le vent et les feux.
+
+Les bivouacs sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
+
 ## Ombres des nuages
 
 En Découverte, choisis **Vent fort** en journée et regarde un versant ensoleillé pendant une trentaine de secondes, avec les ombres activées. Les trouées de lumière se déplacent aussi sur les arbres et les refuges. Sous un ciel dégagé ou complètement couvert, le contraste des ombres disparaît.

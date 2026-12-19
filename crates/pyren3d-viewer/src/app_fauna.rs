@@ -23,6 +23,7 @@ extern "C" {
 }
 pub(super) struct Fauna {
     pub pop: Population,
+    camps: [Vec2; 4],
     batches: [Vec<Part>; 2],
     next: f64,
     saved_at: f64,
@@ -43,6 +44,7 @@ impl Fauna {
         }
         Self {
             pop,
+            camps: crate::bivouac::sites(proj),
             batches: Default::default(),
             next: 0.,
             saved_at: -1e5,
@@ -307,6 +309,18 @@ impl App {
                 }
             }
         }
+        self.gpu.camp = if discovery && self.trail.adventure.is_none() && !self.nav.overview() {
+            crate::bivouac::draw(
+                &f.camps,
+                eye,
+                land,
+                scene,
+                self.gpu.cover[3],
+                &mut f.batches[0],
+            )
+        } else {
+            [0.; 4]
+        };
         if poll {
             f.next = now + 100.;
             for (g, seen) in visible.iter().enumerate() {
@@ -340,7 +354,11 @@ impl App {
                 let areas = self.trail_state.areas.as_ref();
                 let flags = areas.map(|a| a.flags_at(x, z)).unwrap_or_default();
                 let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
+                let [cx,cy,cz,fire] = self.gpu.camp;
+                let delta = Vec3::new(cx,cy,cz)-eye;
                 serde_json::json!({
+                    "fire":fire, "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
+                    "windPan":scene.wind.normalize_or_zero().dot(right.xz()),
                     "altitude": altitude, "forest": flags.forest,
                     "rock": flags.bare_rock || flags.scree || flags.glacier,
                     "shore": shore, "sun": sun, "azimuth": self.gpu.lighting.azimuth_deg,
