@@ -26,7 +26,7 @@ pub(super) struct Navigation {
     pub following: bool,
     pub destination: Option<Camera>,
     transition: Option<ViewTransition>,
-    pub paused: bool,
+    pub exploration: crate::exploration::Exploration,
     /// Local to this outing. Camera changes and new targets keep the rate.
     pub speed_index: usize,
     pub route: Vec<[f64; 2]>,
@@ -182,6 +182,15 @@ impl App {
         profile
     }
 
+    pub(super) fn stop_walk(&mut self) {
+        self.trail.free.target = None;
+        self.trail.walk = Default::default();
+        self.nav.exploration.paused = false;
+        self.nav.name.clear();
+        self.nav.route.clear();
+        self.nav.profile.clear();
+    }
+
     pub(super) fn nav_start(&mut self, line: Vec<[f64; 2]>, name: String) {
         let profile = self.nav_profile(&line);
         if self.mobile.is_some() {
@@ -189,7 +198,7 @@ impl App {
         }
         self.nav.profile = profile;
         self.nav.name = name;
-        self.nav.paused = false;
+        self.nav.exploration.paused = false;
         self.nav.revision += 1;
         self.trail.walk.start(&mut self.trail.free, line.clone());
         self.nav.route = line;

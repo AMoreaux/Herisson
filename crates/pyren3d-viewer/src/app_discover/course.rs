@@ -149,6 +149,10 @@ impl App {
         if let Some(cmd) = action.strip_prefix("hud-") {
             return self.hud(cmd, v);
         }
+        if action == "suspend-exploration" {
+            self.leave_exploration();
+            return Ok(json!({}));
+        }
         if action == "close" {
             self.course_close();
             return Ok(json!({}));

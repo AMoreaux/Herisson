@@ -88,11 +88,7 @@ impl App {
 
     fn camp_control(&mut self, v: &Value) -> Reply {
         use crate::personal_camp::{pitch, sunrise, FABRICS};
-        if !self.discovery_active()
-            || self.race.is_some()
-            || self.trail.adventure.is_some()
-            || self.trail.free.swimming
-        {
+        if !self.contemplative_active() || self.trail.free.swimming {
             return Err("Bivouac indisponible ici.");
         }
         let heading = self
@@ -208,9 +204,7 @@ impl App {
             let action = match name {
                 "camp" => return self.camp_control(&v["value"]),
                 "sit"
-                    if self.discovery_active()
-                        && self.race.is_none()
-                        && self.trail.adventure.is_none()
+                    if self.contemplative_active()
                         && !self.trail.free.swimming
                         && self.seat.is_none() =>
                 {
@@ -231,12 +225,7 @@ impl App {
                     return Ok(json!({"seated":true}));
                 }
                 "stand" => {
-                    if let Some(seat) = self.seat.take() {
-                        if self.dawn_offset_ms.is_some() {
-                            self.dawn_offset_ms = Some(seat.time_ms - js_sys::Date::now());
-                        }
-                        self.nav_select(seat.previous);
-                    }
+                    self.stand_up();
                     return Ok(json!({}));
                 }
                 "gaze" | "sun-speed" => {
@@ -272,11 +261,11 @@ impl App {
                     return Ok(json!({}));
                 }
                 "pause-walk" if self.trail.free.target.is_some() => {
-                    self.nav.paused = !self.nav.paused;
+                    self.nav.exploration.paused = !self.nav.exploration.paused;
                     return Ok(json!({}));
                 }
                 "stop-walk" if self.trail.sub == SubMode::FreeRun => {
-                    self.trail.free.target = None;
+                    self.stop_walk();
                     return Ok(json!({}));
                 }
                 "last" => TrailAction::ShowBilan,
@@ -306,7 +295,7 @@ impl App {
                 "alt":alt, "velocity":self.trail.speed,
                 "camera":self.nav_camera(), "following":self.nav.following,
                 "walkRemaining":self.trail.walk.remaining(&self.trail.free),
-                "walkName":self.nav.name,"walkPaused":self.nav.paused,
+                "walkName":self.nav.name,"walkPaused":self.nav.exploration.paused,
                 "walkProfile":self.trail.walk.remaining(&self.trail.free).map(|d|self.nav.remaining(d)),
                 "camp":self.seat.as_ref().map(|_|self.camp_state()),
                 "weather":weather, "seated":self.seat.is_some(), "scene":self.seat.as_ref().map_or_else(||self.scene_unix_ms(), |s| s.time_ms)/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming

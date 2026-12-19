@@ -70,9 +70,6 @@ use pyren3d_terrain::sortie::clock::Accumulator;
 use pyren3d_terrain::sortie::sim::SimWeather;
 use pyren3d_terrain::weather::{Choice, Source};
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
-use std::rc::Rc;
-use wasm_bindgen::{closure::Closure, JsCast};
 
 const STORAGE: &str = "pyren3d.aventure.v1";
 const INVALID: &str = "Sauvegarde Aventure illisible. La copie locale est conservée.";
@@ -136,28 +133,6 @@ fn storage() -> Result<web_sys::Storage, &'static str> {
     web_sys::window()
         .and_then(|w| w.local_storage().ok().flatten())
         .ok_or(UNAVAILABLE)
-}
-
-pub(in crate::app) fn listen(state: &Rc<RefCell<App>>) {
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    let app = Rc::clone(state);
-    let save = Closure::<dyn FnMut()>::new(move || {
-        if let Ok(mut app) = app.try_borrow_mut() {
-            if let Some(a) = app.trail.adventure.as_mut() {
-                a.paused = true;
-                app.keys.clear();
-                app.save_adventure();
-            }
-        }
-    });
-    let _ = window.add_event_listener_with_callback("pagehide", save.as_ref().unchecked_ref());
-    if let Some(document) = window.document() {
-        let _ = document
-            .add_event_listener_with_callback("visibilitychange", save.as_ref().unchecked_ref());
-    }
-    save.forget();
 }
 
 impl App {
@@ -345,7 +320,7 @@ impl App {
         }
     }
 
-    pub(super) fn save_adventure(&mut self) {
+    pub(in crate::app) fn save_adventure(&mut self) {
         if let Err(message) = self.write_adventure() {
             if let Some(a) = self.trail.adventure.as_mut() {
                 a.paused = true;

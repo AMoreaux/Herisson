@@ -150,6 +150,14 @@ is missing or disconnected, the runner heads directly to the chosen point.
 Rivers, lakes and steep slopes are passable. The HUD estimates remaining distance, ascent and time. Steering or
 Escape cancels navigation. Shift makes the runner sprint.
 
+Returning to the menu (including browser Back), hiding the tab or leaving
+the page suspends movement and the outing clock. In the same loaded viewer,
+returning to Contemplatif keeps the position, speed setting and GPS route.
+Resume with Space or the GPS control, or pick a new destination. Without a
+destination, manual movement requires fresh input. Switching cameras or
+opening the map keeps the trip running. Starting another outing clears the
+old controls and route. Contemplatif does not save a trip across reloads.
+
 The speed selector starts at ×1 for each new exploration. It accelerates
 both manual movement and GPS navigation up to ×50. The timer shows simulated
 time, while the GPS estimates how long the trip will take at the selected
