@@ -1,7 +1,81 @@
 //! Versioned metre profiles, private to one worker. The server owns the
 //! fingerprint and receives the new index after each profile transfer.
-use super::{from_rows, Request, RouteProfile};
+use super::Request;
+use pyren3d_terrain::{
+    physio::{
+        materiel::{Ground, Winter},
+        model::Surface,
+    },
+    sortie::route::{ProfilePoint, RouteProfile},
+    Difficulty,
+};
 use std::collections::VecDeque;
+
+// Each record is (east, north, packed) in little-endian 16-bit words,
+// sorted by signed cell coordinates. See examples/race_ground.rs.
+fn terrain(x: f64, y: f64) -> Option<(Surface, Ground)> {
+    let data: &[[u8; 6]] =
+        bytemuck::cast_slice(include_bytes!("../../../../../server/race-ground.bin"));
+    let key = ((x / 5.).round() as i16, (y / 5.).round() as i16);
+    let i = data
+        .binary_search_by_key(&key, |&[a, b, c, d, _, _]| {
+            (i16::from_le_bytes([a, b]), i16::from_le_bytes([c, d]))
+        })
+        .ok()?;
+    let [_, _, _, _, a, b] = data[i];
+    let packed = u16::from_le_bytes([a, b]);
+    let surface = [
+        Surface::Normal,
+        Surface::Rock,
+        Surface::Scree,
+        Surface::Glacier,
+    ][((packed >> 10) & 3) as usize];
+    let winter = [Winter::None, Winter::Neve, Winter::Glacier][(packed >> 12) as usize];
+    Some((
+        surface,
+        Ground {
+            winter,
+            theta_deg: (packed & 1023) as f64 / 10.,
+        },
+    ))
+}
+
+fn from_rows(name: &str, rows: Vec<[i32; 5]>, is_loop: bool) -> Option<RouteProfile> {
+    if rows.is_empty() {
+        return None;
+    }
+    let pts = rows
+        .into_iter()
+        .enumerate()
+        .map(|(i, [h, s, grade, east, north])| {
+            let d = i as f64;
+            let (x, y) = (east as f64 / 10., north as f64 / 10.);
+            let (surface, ground) = terrain(x, y)?;
+            Some(ProfilePoint {
+                x,
+                y,
+                d,
+                h: h as f64 / 100.,
+                slope: s as f64 / 1000.,
+                difficulty: Some(*Difficulty::ALL.get(grade as usize)?),
+                surface,
+                ground,
+            })
+        })
+        .collect::<Option<_>>()?;
+    Some(RouteProfile {
+        name: Some(name.into()),
+        pts,
+        circuit: name.contains("--tour-pyrenees-"),
+        vertices: vec![],
+        water: vec![],
+        refuges: vec![],
+        links: vec![],
+        partial: None,
+        is_loop,
+        off_trail_m_tech: None,
+    })
+}
 
 const MAX_BYTES: usize = 48 * 1024 * 1024;
 const MAX_ENTRIES: usize = 16;
@@ -32,7 +106,7 @@ impl<const BUDGET: usize> Profiles<BUDGET> {
         let id = req.entry.route.as_deref().unwrap_or("aneto");
         let key = req.profile_key.as_deref();
         if let Some(rows) = req.profile.take() {
-            let route = from_rows(id, rows, !id.ends_with("--aller-simple"));
+            let route = from_rows(id, rows, !id.ends_with("--aller-simple"))?;
             self.insert(Resident {
                 key: req.profile_key.clone(),
                 route: route.clone(),
@@ -80,7 +154,7 @@ impl<const BUDGET: usize> Profiles<BUDGET> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{test_request, ProfilePoint, Worker};
+    use crate::{test_request, Worker};
     use serde_json::json;
 
     fn request(route: &str, key: Option<&str>, count: usize) -> Request {

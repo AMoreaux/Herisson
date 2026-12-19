@@ -1,3 +1,4 @@
+import { encodeRequest, decodeReply } from "./worker-contract.mjs";
 import { diagnostics } from "./diagnostics.mjs";
 import { spawn as spawnProcess } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -43,24 +44,17 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
     output.on("line", line => {
       if (proc !== child || !pending) return;
       try {
-        const result = JSON.parse(line);
-        if (result?.workerVersion !== engine) return failure();
-        delete result.workerVersion;
+        const { result, stats, profiles } = decodeReply(line, engine, pending.request);
         diagnostics?.count("worker.outBytes", Buffer.byteLength(line) + 1);
-        const stats = result.workerStats;
-        delete result.workerStats;
         if (diagnostics && ["start", "memory", "checkpoint", "fallback"].includes(stats?.source)) {
           diagnostics.count("work." + stats.source);
           diagnostics.sample("work.steps", stats.steps);
           if (stats.evicted) diagnostics.count("work.evicted");
         }
-        if (result.retainedProfiles !== undefined) {
-          if (!Array.isArray(result.retainedProfiles) || result.retainedProfiles.some(k => typeof k !== "string"))
-            return failure();
-          const next = new Set(result.retainedProfiles);
+        if (profiles) {
+          const next = new Set(profiles);
           if (diagnostics) for (const key of retained) if (!next.has(key)) diagnostics.count("profile.evicted");
           retained = next;
-          delete result.retainedProfiles;
         }
         clearTimeout(pending.timer);
         pending.resolve(result);
@@ -82,7 +76,7 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
     const proc = child;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => stop(proc, new WorkerTimeout()), timeoutMs);
-      pending = { resolve, reject, timer };
+      pending = { resolve, reject, timer, request };
       try {
         const route = request.entry.route ?? "aneto";
         // The worker alone knows which profiles survived byte-based eviction.
@@ -93,7 +87,7 @@ export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } 
         loadedRoute = key ? undefined : route;
         if (!key) retained.clear();
         const reportWork = diagnostics && engine === 180 && !request.forecast && !request.briefing;
-        const line = JSON.stringify({ ...request, profile, reportWork: reportWork || undefined }) + "\n";
+        const line = encodeRequest(engine, request, profile, reportWork);
         diagnostics?.count("worker.inBytes", Buffer.byteLength(line));
         diagnostics?.count(hit ? "profile.hit" : "profile.sent");
         proc.stdin.write(line);

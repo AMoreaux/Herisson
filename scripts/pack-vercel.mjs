@@ -235,6 +235,7 @@ if (process.env.ANETO_CLOUD === "1") {
     "session",
     "simulation",
     "aneto-worker",
+    "worker-contract",
     "simulation-queue",
   ]) {
     cpSync("server/" + name + ".mjs", join(fn, "server/" + name + ".mjs"));

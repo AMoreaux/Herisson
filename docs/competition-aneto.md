@@ -445,6 +445,26 @@ Si aucune version ne convient, si les empreintes divergent ou si une décision e
 
 La CI contrôle aussi les données compilées dans le moteur Rust, dont `server/race-ground.bin`, le modèle physiologique, la météo et le catalogue. Si ce contrôle échoue, vérifier les conséquences sur le rejeu avant d’actualiser l’empreinte de référence. Avant tout changement incompatible, attribuer un nouvel identifiant au moteur ou aux règles concernés. Conserver les exécutables, règles et données nécessaires aux courses encore actives ou tester leur migration avant de retirer une version. Vérifier la reprise après redémarrage avec `node --test server/simulation.test.mjs` après compilation des trois moteurs.
 
+### Échanges entre Node.js et Rust
+
+Le [contrat côté serveur](../server/worker-contract.mjs) et les [types Rust](../crates/pyren3d-terrain/src/bin/aneto/protocol.rs) décrivent les échanges privés, à raison d’une requête puis d’une réponse JSON par ligne. Le serveur envoie `protocolVersion: 1` au moteur 180 et attend cette version en retour. Les moteurs 140 et 171 conservent leurs messages historiques. Les scripts de calibration qui appellent directement le moteur 180 peuvent omettre la version. Dans ce cas, le moteur l’omet aussi dans la réponse.
+
+La version des messages est indépendante du moteur de simulation, de la révision du journal et du format des points de reprise. Après mise à jour du serveur, recompiler le binaire 180 avec `cargo build --release --bin aneto`. Un ancien binaire 180 ne confirme pas le protocole et le serveur écarte sa réponse.
+
+| Requête | Résultat attendu |
+| --- | --- |
+| Reconnaissance du parcours | Besoin de crampons et de piolet |
+| Prévision | État de fin et, en cas d’arrivée, durées et bilan du plan |
+| Direct | État du dossard à la seconde demandée, ou résultat définitif |
+| Reprise | Une seule demande éventuelle du contenu du point annoncé, avant le calcul |
+| Décision refusée | Motif et index dans le journal complet, sans état partiel |
+
+Rust vérifie notamment l’ordre des décisions et leur date avant de modifier les caches. Node.js contrôle la version, le type de réponse et les champs essentiels, dont les distances de la trace publique. Il retire les métadonnées du processus. Une réponse incompatible interrompt la requête et le processus est remplacé au prochain appel. Le serveur ne renvoie pas automatiquement la décision au moteur. Une action inconnue dans le journal conserve son index pour le diagnostic du rejeu.
+
+La [préparation](../crates/pyren3d-terrain/src/bin/aneto/setup.rs) fixe les aptitudes, la météo et le sac. Pour chaque seconde, la [boucle principale](../crates/pyren3d-terrain/src/bin/aneto.rs) applique la lumière et le plafond d’effort, avance la physiologie et relève les mesures. Elle traite ensuite les [incidents](../crates/pyren3d-terrain/src/bin/aneto/incidents.rs), puis les [passages et les consignes du plan](../crates/pyren3d-terrain/src/bin/aneto/course.rs). Chaque [décision en direct](../crates/pyren3d-terrain/src/bin/aneto/decisions.rs) intervient après avoir atteint sa seconde. Les [résultats](../crates/pyren3d-terrain/src/bin/aneto/report.rs) distinguent prévision, état du dossard et bilan.
+
+Avant d’ajouter une action ou un champ, vérifier sa représentation dans les anciens points de reprise. Après compilation des trois binaires, lancer `cargo test --bin aneto` puis `node --test server/worker-contract.test.mjs server/aneto-worker.test.mjs server/checkpoint.test.mjs server/simulation.test.mjs`.
+
 ### Repartir du dernier point validé
 
 Les moteurs 171 et 180 conservent un seul point de reprise par dossard actif dans
