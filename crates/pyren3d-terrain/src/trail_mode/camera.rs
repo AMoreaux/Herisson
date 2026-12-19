@@ -101,7 +101,7 @@ pub fn hidden(eye: [f64; 3], aim: [f64; 3], sample: &impl Fn(f64, f64) -> Option
     })
 }
 
-/// Pitch raised on the orbit arc (2° steps) until the torso is in sight and
+/// Pitch raised on the orbit arc until the torso is in sight and
 /// the eye is 1.2 m above the DEM, up to 60°.
 pub fn clear_pitch(
     aim: [f64; 3],
@@ -110,16 +110,33 @@ pub fn clear_pitch(
     distance: f64,
     sample: &impl Fn(f64, f64) -> Option<f32>,
 ) -> f64 {
-    let mut pitch = clamp_pitch(pitch_deg);
-    loop {
+    let clear = |pitch| {
         let eye = orbit_eye(aim, heading_deg, pitch, distance);
         let ground = sample(eye[0], eye[2]).map_or(f64::NEG_INFINITY, f64::from);
-        let ok = eye[1] >= ground + CAMERA_CLEARANCE_M && !hidden(eye, aim, sample);
-        if ok || pitch >= PITCH_MAX_DEG {
-            return pitch;
-        }
-        pitch = (pitch + 2.0).min(PITCH_MAX_DEG);
+        eye[1] >= ground + CAMERA_CLEARANCE_M && !hidden(eye, aim, sample)
+    };
+    let mut pitch = clamp_pitch(pitch_deg);
+    if clear(pitch) {
+        return pitch;
     }
+    // Find the first clear interval, then refine only that interval. Returning
+    // the whole 2° step makes the damped orbit bounce on a constant slope.
+    while pitch < PITCH_MAX_DEG {
+        let mut blocked = pitch;
+        pitch = (pitch + 2.0).min(PITCH_MAX_DEG);
+        if clear(pitch) {
+            while pitch - blocked > 0.005 {
+                let mid = (blocked + pitch) / 2.;
+                if clear(mid) {
+                    pitch = mid;
+                } else {
+                    blocked = mid;
+                }
+            }
+            break;
+        }
+    }
+    pitch
 }
 
 /// The Trail camera state.
@@ -443,6 +460,38 @@ mod tests {
             &flat,
         );
         assert!(eye[1] >= 1_001.2);
+    }
+
+    #[test]
+    fn manual_camera_stays_put_on_a_slope() {
+        let mut camera = ChaseCamera::new(false, None);
+        let mode = Recentre::Manual {
+            speed: 0.,
+            grade_deg: 0.,
+            dragging: false,
+        };
+        let slope = |_: f64, z: f64| Some((1000. - 0.3 * z) as f32);
+        let feet = [0., 1000., 0.];
+        let (_, _, initial) = camera.update(feet, 0., mode, false, 0., &slope);
+        for _ in 0..120 {
+            let ([x, y, z], _, pitch) = camera.update(feet, 0., mode, false, 1. / 60., &slope);
+            assert!(y >= f64::from(slope(x, z).unwrap()) + CAMERA_CLEARANCE_M);
+            assert!((pitch - initial).abs() < 0.01, "{initial} -> {pitch}");
+        }
+    }
+
+    #[test]
+    fn orbit_clears_a_gradual_rise_without_a_pitch_step() {
+        let mut camera = ChaseCamera::new(false, None);
+        let feet = [0., 1000., 0.];
+        let mut previous = camera.pitch;
+        for i in 0..=100 {
+            let slope = |_: f64, z: f64| Some((1000. - (0.13 + i as f64 * 0.001) * z) as f32);
+            let (_, _, pitch) = camera.update(feet, 0., Recentre::Orbit, false, 1. / 60., &slope);
+            assert!((-pitch - previous).abs() < 0.1, "{previous} -> {}", -pitch);
+            previous = -pitch;
+        }
+        assert!(previous > camera.pitch + 3.);
     }
 
     #[test]

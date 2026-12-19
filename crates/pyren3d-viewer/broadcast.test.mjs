@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { liveMotion, locate, replayAt } from "./broadcast.js";
+import { broadcast, liveMotion, locate, replayAt } from "./broadcast.js";
 import { comparison, sectorLeaders } from "./race-live.js";
 test("camera clamps to the route and follows the projected course orientation", () => {
   const at = (m) =>
@@ -102,4 +102,63 @@ test("accelerated motion scales distance without inflating the runner's speed", 
   const runner = { status: "running", m: 20, speed: 7.2 };
   assert.deepEqual(liveMotion(20, runner, 1000, 1, 1000, false, 60), { m: 140, speed: 7.2 });
   assert.equal(liveMotion(null, runner, 1000, 1, 100, false, 60).m, 99.99);
+});
+
+test("Auto times shots in viewing seconds during fast live races and replays", (t) => {
+  let now = 0;
+  let frame;
+  const canvas = { dataset: {}, hasAttribute: () => false };
+  t.mock.method(performance, "now", () => now);
+  globalThis.document = { getElementById: () => canvas, body: { classList: { toggle() {} } } };
+  globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+  globalThis.requestAnimationFrame = (cb) => {
+    frame = cb;
+    return 1;
+  };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.matchMedia;
+    delete globalThis.requestAnimationFrame;
+  });
+  const scene = broadcast({
+    root: { querySelectorAll: () => [], querySelector: () => ({ value: "180" }) },
+    route: { points: [[0, 0, 0], [0, 10000, 0]], m: 10000 },
+    d: [0, 10000],
+    board: { events() {} },
+    loadViewer: async () => {},
+    clock: String,
+  });
+  const rows = [{ bib: 1, rank: 1, m: 100, speed: 0, status: "running", time: 20000 }];
+  const shots = [];
+  function tick() {
+    frame(now);
+    const { drone, elapsed } = JSON.parse(canvas.dataset.aneto);
+    if (drone !== shots.at(-1)?.drone) shots.push({ ms: now, drone });
+    now += 125;
+    return elapsed;
+  }
+  // The change of rank at 158 s must not leave a half-second flash
+  // of the chase camera just before the next scheduled drone shot.
+  while (now < 170000) {
+    if (now === 158000) rows[0].rank = 2;
+    if (now % 2000 === 0) scene.update({ phase: "live", now, start: 0, timeScale: 60, rows });
+    tick();
+  }
+  assert.deepEqual(shots, [
+    { ms: 0, drone: true },
+    { ms: 6500, drone: false },
+    { ms: 75125, drone: true },
+    { ms: 90000, drone: false },
+    { ms: 158000, drone: true },
+    { ms: 164500, drone: false },
+  ]);
+  shots.length = 0;
+  scene.update({ phase: "finished", now, start: 0, rows });
+  const replay = { dataset: {}, hasAttribute: (attr) => attr === "data-replay" };
+  scene.action(replay);
+  const start = now;
+  while (now < start + 78000) tick();
+  scene.action(replay);
+  while (now < start + 98000) assert.equal(tick(), 78 * 180);
+  assert.deepEqual(shots, [{ ms: start, drone: false }, { ms: start + 75000, drone: true }]);
 });

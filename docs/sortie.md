@@ -109,6 +109,11 @@ broadcast. The mobile panel has three tabs for the runner, map and journal.
 Solo alerts use the local decision policy. Pausing and changing speed stay
 available in the header.
 
+On desktop, **Auto** alternates 75 seconds of **Immersion** with 15 seconds
+of **Drone**. It uses active play time (`realPlayedS`) so even at ×50 the
+camera can finish each transition. A pause holds the shot timer. Selecting
+a specific view stops the alternation.
+
 The gauges compare current readings with one minute earlier in simulated time.
 The runner keeps the history locally, so the refresh rate and acceleration do
 not affect the comparison. The effort slider updates the target immediately

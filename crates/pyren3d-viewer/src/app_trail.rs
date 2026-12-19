@@ -451,6 +451,24 @@ impl App {
         )
     }
 
+    fn trail_camera_pose(
+        &mut self,
+        feet: [f64; 3],
+        heading: f64,
+        recentre: Recentre,
+        reduced: bool,
+        dt: f64,
+    ) -> ([f64; 3], f64, f64) {
+        // Test the same triangles that support the feet. A finer tile may
+        // already be loaded without being visible at this detail level.
+        let stride = self.relief.stride();
+        let sample =
+            |x, z| drawn_ground(&self.layout, &self.heights, &self.trail.drawn, stride, x, z);
+        self.trail
+            .camera
+            .update(feet, heading, recentre, reduced, dt, &sample)
+    }
+
     /// The tiles drawn this frame (called after the LOD selection).
     pub(super) fn trail_note_drawn(&mut self, drawn: &[TileId]) {
         let mut keys: Vec<(u32, u32, u32)> = drawn.iter().map(|t| (t.level, t.x, t.y)).collect();
@@ -619,16 +637,12 @@ impl App {
         }
         let replay = sub == SubMode::Replay;
         self.trail.camera = ChaseCamera::new(replay, self.trail.prefs.camera_distance_m);
-        let layout = &self.layout;
-        let heights = &self.heights;
-        let sample = |x: f64, z: f64| ground_height(layout, heights, x, z);
-        let (eye, heading, pitch) = self.trail.camera.update(
+        let (eye, heading, pitch) = self.trail_camera_pose(
             self.trail.feet,
             self.trail.heading,
             Recentre::None,
             false,
             0.0,
-            &sample,
         );
         self.trail.save();
         Camera {
@@ -1981,9 +1995,6 @@ impl App {
         self.trail_animate(dt);
         // US-37: the choice view drives the camera itself (US-16 gestures).
         if !changing_mode && !self.dest_choosing() && !self.nav.detached() {
-            let layout = &self.layout;
-            let heights = &self.heights;
-            let sample = |x: f64, z: f64| ground_height(layout, heights, x, z);
             // US-32: the autoplay recentres like the Rejeu (drag still
             // orbits without leaving it).
             let autoplay = self
@@ -2019,7 +2030,7 @@ impl App {
             } else {
                 free.look_deg
             };
-            let (eye, heading, pitch) = self.trail.camera.update(
+            let (eye, heading, pitch) = self.trail_camera_pose(
                 [
                     self.trail.feet[0],
                     self.trail.feet[1] - 0.75 * f64::from(self.trail.swim.blend),
@@ -2029,7 +2040,6 @@ impl App {
                 recentre,
                 reduced,
                 dt,
-                &sample,
             );
             self.camera = if let Some(pitch_deg) = self.trail.eye_pitch {
                 self.gpu.runner.visible = false;

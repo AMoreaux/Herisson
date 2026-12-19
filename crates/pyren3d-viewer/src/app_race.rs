@@ -137,7 +137,7 @@ impl App {
         for i in 1..=8 {
             let t = i as f32 / 8.;
             let pt = target.lerp(eye, t);
-            let above = self.ground_at(pt.x, pt.z) + 0.65;
+            let above = self.trail_ground_at(pt.x.into(), pt.z.into()) as f32 + 0.65;
             eye.y = eye.y.max(target.y + (above - target.y) / t);
         }
         Camera {
@@ -177,7 +177,8 @@ impl App {
             return false;
         };
         let previous = self.camera;
-        let target = Vec3::new(focus.x, self.ground_at(focus.x, focus.z) + 1.15, focus.z);
+        let ground = self.trail_ground_at(focus.x.into(), focus.z.into()) as f32;
+        let target = Vec3::new(focus.x, ground + 1.15, focus.z);
         let heading = scene.camera_heading.unwrap_or(focus.heading);
         if let Some(view) = self
             .mobile
@@ -201,11 +202,7 @@ impl App {
             }
         }
         self.camera = if self.mobile.is_some() && scene.eyes {
-            let position = Vec3::new(
-                focus.x,
-                self.ground_at(focus.x, focus.z) + super::EYE_HEIGHT_M,
-                focus.z,
-            );
+            let position = Vec3::new(focus.x, ground + super::EYE_HEIGHT_M, focus.z);
             self.mobile_eyes(position, heading)
         } else if self.mobile.is_some() && scene.overview {
             self.mobile_camera(focus.x, focus.z)

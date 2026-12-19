@@ -67,6 +67,8 @@ La montée, la descente et l’endurance suivent le [même calcul au point près
 
 Sur ordinateur, **Auto** alterne les angles, **Immersion** suit un coureur, **Drone** prend de la hauteur et **Tactique** affiche la carte. Le son est facultatif. Sur mobile, **Course** regroupe les réserves et les commandes, **Carte** la position de chacun et le profil, **Classement** les écarts et les duels. Cliquer sur un pseudo change le dossard suivi. Les commandes restent liées à son propre dossard.
 
+En **Auto**, le cycle de 75 secondes en immersion et 15 secondes en drone suit le temps de visionnage. Accélérer la course ou le rejeu conserve la durée des plans. Mettre le rejeu en pause suspend le cycle. En direct, un changement de rang ou le passage près du ravitaillement ou du sommet peut déclencher un plan drone. Le cycle repart alors pour éviter deux changements de vue rapprochés.
+
 Fais glisser la jauge **Effort cible** de 30 à 95 %. Le pourcentage s’actualise pendant le geste et la consigne part au relâchement. Les actions de **Mon sac** et du **Ravito** sont illustrées et rangées par trois. Fais défiler le contenu du sac pour accéder aux objets supplémentaires. Les quantités restantes figurent dans le coin des cases et les actions du sac s’appliquent immédiatement. Sous **Ravito**, la distance restante et les choix disponibles restent visibles jusqu’au passage. Touche une option pour la sélectionner ou l’annuler. Sans sélection, ton coureur passe sans s’arrêter.
 
 Les jauges de **Mon coureur** sont visibles dès l’ouverture du direct. Les flèches comparent les valeurs à celles d’une minute de course plus tôt. Elles restent absentes pendant la première minute et quand le niveau varie de moins de 0,3 point.

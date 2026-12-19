@@ -226,6 +226,7 @@ impl App {
                 let actual = engine.cardiac_zone(hr);
                 let mut state = json!({
                     "metrics":self.trail_metrics(),"ready":ready,"fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming,"time":clock,"scene":scene,"intensity":requested,"effort":load,"thresholds":engine.cardiac_ticks(),"zoneNames":engine.athlete.hr_zones.labels(),"events":run.events.len(),
+                    "realPlayedS":run.real_played_s,
                     "paused":run.phase==Phase::Paused,"free":free,"auto":run.auto,"finished":run.arrived,
                     "canFollow":!run.arrived && (run.auto || self.dest_active() || self.sortie.route.is_some() || self.sortie_active_track().is_some()),
                     "quick":(free && !ready && !run.arrived).then(|| quick_items(run)),

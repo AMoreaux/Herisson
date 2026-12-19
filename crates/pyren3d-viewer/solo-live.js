@@ -1,7 +1,7 @@
 import { drinkStock, raceConditions, raceSheet, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
-import { footsteps, liveCameras } from "./broadcast.js";
+import { autoDrone, footsteps, liveCameras } from "./broadcast.js";
 import { mountReadings } from "./race-vitals.js";
 
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
@@ -21,9 +21,9 @@ export function soloActionLabel(item) {
   return (item.worn ? "Retirer " : "Mettre ") + article + item.badge.toLowerCase();
 }
 
-export function soloCamera(mode, elapsed) {
+export function soloCamera(mode, state) {
   if (mode !== "auto") return mode;
-  return elapsed % 90 > 75 ? "drone" : "chase";
+  return autoDrone(state.realPlayedS) ? "drone" : "chase";
 }
 
 const markup = () => `
@@ -183,7 +183,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   let requested;
   function select(key) {
     mode = key;
-    requested = soloCamera(mode, state?.time ?? 0);
+    requested = soloCamera(mode, state);
     control("camera", requested);
   }
   view.addEventListener("click", async (e) => {
@@ -251,7 +251,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       state = s;
       if (first) select(mode);
       else if (s.camera !== requested) mode = requested = s.camera;
-      else if (mode === "auto" && requested !== soloCamera(mode, s.time)) select("auto");
+      else if (mode === "auto" && requested !== soloCamera(mode, s)) select("auto");
       view.toggleAttribute("data-tactical", mode === "map" && !mobile);
       for (const b of view.querySelectorAll("[data-camera]"))
         b.setAttribute("aria-pressed", b.dataset.camera === mode);

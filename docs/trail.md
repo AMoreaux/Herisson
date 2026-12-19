@@ -233,8 +233,12 @@ Reduced motion disables these adjustments.
 
 In Rejeu and autoplay, left-drag orbits around the runner. Pitch ranges
 from −10° to 60°. The wheel, + and − set the distance from 3 to 15 m. No pointer lock. N (or
-the compass) points north, then the recentring resumes. The camera stays
-1.2 m above the DEM and rises on its arc until the torso is in sight.
+the compass) points north, then the recentring resumes. The chase camera
+keeps at least 1.2 m above the same terrain mesh that supports the runner.
+It refines the clearance angle between 2° samples so small changes in slope
+do not make the view bounce. The orbit stops at 60° even if a ridge still
+hides the torso. During a view change, the camera tracks successive bearings
+so a bend across the opposite heading cannot reverse the transition.
 `prefers-reduced-motion` doubles heading damping and shortens the transitions to
 0.4 s. The position damping applies to the camera's offset from the runner,
 so even at 64× the runner stays at the chosen distance.
