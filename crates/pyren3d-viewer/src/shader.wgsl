@@ -54,6 +54,8 @@ struct Frame {
     // Integrated wind displacement (m), shadow contrast, landscape mode.
     cloud_sheet: vec4<f32>,
     sky_rotation: mat4x4<f32>,
+    moon: vec4<f32>,
+    moon_light: vec4<f32>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -285,7 +287,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let disc = 1.0-smoothstep(0.029,0.032,d);
         let halo = 0.36*(1.0-smoothstep(0.018,0.45,d));
         let sky = ridge_sky(dir) + milky_way(dir) + frame.disc.rgb*(disc+halo)*frame.disc.w;
-        return vec4<f32>(through_valley(ridge_clouds(sky,dir),frame.camera_pos.xyz+dir*30000.),1.0);
+        return vec4<f32>(through_valley(ridge_clouds(lunar_sky(sky,dir),dir),frame.camera_pos.xyz+dir*30000.),1.0);
     }
     var sky = sky_gradient(dir) + milky_way(dir);
     let sun = normalize(frame.sun_dir.xyz);
@@ -293,7 +295,8 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let disc = smoothstep(0.9992, 0.9997, alignment);
     let halo = pow(alignment, 64.0) * 0.45;
     sky = sky + frame.disc.rgb * (disc + halo) * frame.disc.w;
-    if frame.cloud_sheet.w > 0.5 || frame.sun_dir.y < -0.035 { sky = ridge_clouds(sky,dir); }
+    sky = lunar_sky(sky,dir);
+    if frame.cloud_sheet.w > 0.5 || frame.sun_dir.y < -0.035 || frame.moon.y > 0. { sky = ridge_clouds(sky,dir); }
     return vec4<f32>(through_valley(sky,frame.camera_pos.xyz+dir*30000.), 1.0);
 }
 
@@ -601,7 +604,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         grain = ridge_noise(world.xz*0.79 + world.y*0.35)*detail;
         ground *= 1.0 + grain*mix(0.14,0.31,rock)*(1.0-snow);
     }
-    ground = ridge_haze(ridge_tone(ground),dist);
+    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow),dist);
 
     let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;
     let width = max(fwidth(world.y),0.1);
@@ -814,7 +817,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     let photo_lit = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
     let k = clamp(frame.pad1.x * photo.a, 0.0, 1.0);
-    lit = mix(lit, photo_lit, k);
+    lit = mix(lit, photo_lit, k) + moonlight(in.world,geo_n,snow);
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
     // decorative snow, not on meadows and forests).

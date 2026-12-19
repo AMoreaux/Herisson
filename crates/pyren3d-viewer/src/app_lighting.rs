@@ -100,11 +100,16 @@ impl App {
             self.trail
                 .sun
                 .or_else(|| self.seat.as_ref().map(|s| s.time_ms))
-                .unwrap_or(now)
+                .unwrap_or_else(|| self.scene_unix_ms())
         };
         let eye = self.camera.position;
         let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
         self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
+        self.gpu.moon = crate::celestial::moon(sky_ms, sky_lat, sky_lon, eye.y.into());
+        if changed {
+            // Preserve the shadow cache between lighting updates.
+            self.gpu.moon_shadow = self.gpu.moon.disc[..3].try_into().unwrap();
+        }
         if slow {
             let lower = self.gpu.shadow.quality.lower();
             web_sys::console::warn_1(
@@ -178,8 +183,14 @@ impl App {
         let local = utc_to_madrid(now);
         let light = &self.gpu.lighting;
         let shadow = &self.gpu.shadow;
+        let [x, y, z, _] = self.gpu.moon.disc;
+        let moon = serde_json::json!({
+            "azimuth": x.atan2(z).to_degrees().rem_euclid(360.),
+            "elevation": y.asin().to_degrees(),
+            "illuminated": self.gpu.moon.light[3],
+        });
         ui::publish_info(format!(
-            "{{\"mode\":\"{}\",\"label\":{},\"localTime\":\"{:04}-{:02}-{:02} {:02}:{:02}\",\"azimuth\":{:.2},\"elevation\":{:.2},\"shadowMap\":{{\"enabled\":{},\"active\":{},\"size\":{}}},\"shadowRecomputes\":{},\"detail\":{},\"gpuClass\":\"{:?}\"}}",
+            "{{\"moon\":{moon},\"mode\":\"{}\",\"label\":{},\"localTime\":\"{:04}-{:02}-{:02} {:02}:{:02}\",\"azimuth\":{:.2},\"elevation\":{:.2},\"shadowMap\":{{\"enabled\":{},\"active\":{},\"size\":{}}},\"shadowRecomputes\":{},\"detail\":{},\"gpuClass\":\"{:?}\"}}",
             mode.key(),
             serde_json::Value::String(sun_label(mode, now)),
             local.year,
