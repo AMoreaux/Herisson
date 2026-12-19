@@ -18,7 +18,7 @@ use crate::vegetation::mix64;
 use serde::{Deserialize, Serialize};
 
 /// Absence of a Config disables observation, including for legacy races.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Config {
     pub mode: Mode,
     pub seed: u32,
@@ -29,7 +29,7 @@ pub struct Config {
     pub cramp_rules: Option<CrampRules>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Realiste,
@@ -37,7 +37,7 @@ pub enum Mode {
 }
 
 /// Numeric values are replay keys. Do not renumber when adding new rules.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[repr(u8)]
 pub enum Kind {
@@ -66,21 +66,21 @@ impl Config {
 }
 
 /// Seconds from the start and metres along the course.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Point {
     pub at: u32,
     pub m: u32,
 }
 
 /// Private to a single bib. One row per episode, even across a long exposure.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Episode {
     pub id: usize,
     pub kind: Kind,
     pub start: Point,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<Point>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub truncated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub digestion: Option<Digestion>,
@@ -96,7 +96,7 @@ pub struct Episode {
 
 // Solo sessions and existing competition plans retain their recorded timeout.
 // New competition plans keep choices open only while the incident is active.
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Response<T> {
     #[serde(skip_serializing_if = "Option::is_none")]
     deadline: Option<u32>,
@@ -118,7 +118,7 @@ impl<T: Copy> Response<T> {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Engine {
     manual_decisions: bool,
     config: Config,

@@ -184,7 +184,7 @@ pub struct WeatherSeries {
 
 /// The interpolated weather of the cell(s) at one instant, before the
 /// altitude correction. `Copy`: computed every step.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WxSample {
     /// The instant, Unix s.
     pub t_s: f64,
@@ -630,7 +630,7 @@ fn cell_series(cell: CellKey, r: &Reading) -> Option<CellSeries> {
 const SNOW_BUCKETS: usize = 360;
 
 /// The ground at the runner: H and the snow-phase water of the last hours.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GroundState {
     /// Soil humidity, 0 … 1.
     pub h: f64,

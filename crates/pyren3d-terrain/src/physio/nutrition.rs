@@ -7,7 +7,7 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Minerals {
     pub sodium_mg: f64,
     pub potassium_mg: f64,
@@ -20,7 +20,7 @@ impl Minerals {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Form {
     Drink,
     Gel,
@@ -41,7 +41,7 @@ impl Form {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Portion {
     pub caffeine_mg: f64,
     pub dilution_l: f64,
@@ -98,7 +98,7 @@ impl Portion {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Strategy {
     /// Constant concentrations for a scenario, mg per litre. Bottles are
     /// plain water by default, since powders are accounted for separately.

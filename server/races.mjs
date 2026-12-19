@@ -1,5 +1,5 @@
 import { simulationQueue } from "./simulation-queue.mjs";
-import { ReplayFailure, resolveSimulation, simulationFor, SimulationUnavailable } from "./simulation.mjs";
+import { checkpointOptions, ReplayFailure, resolveSimulation, simulationFor, SimulationUnavailable } from "./simulation.mjs";
 import { raceProfile } from "./sectors.mjs";
 import {
   crampRules,
@@ -385,7 +385,10 @@ const drawSeed = () => randomBytes(4).readUInt32BE();
 export function races(path, clock = Date.now, journal = localJournal(path), nextSeed = drawSeed, options = {}) {
   const simulations = simulationQueue(options);
   function simulate(room, player, elapsed, owner) {
-    return simulations.run(room.simulation.engine, workerRequest(player, elapsed, room), owner);
+    const request = workerRequest(player, elapsed, room);
+    if (!request.forecast && !request.briefing)
+      Object.assign(request, checkpointOptions(room, player, elapsed));
+    return simulations.run(room.simulation.engine, request, owner);
   }
   function forecast(room, strategy, ability, owner) {
     const draft = { ...strategy };
@@ -543,6 +546,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         cached?.phase === "live" &&
         cached.version === version &&
         now >= cached.now &&
+        (!row.frame.exactSecond || raceSeconds(room, now) === raceSeconds(room, cached.now)) &&
         now - cached.now < Math.min(8000, Math.max(1500, 30000 / (room.timeScale ?? 1)))
       ) {
         return { ...project(row.frame, owner || bibOwner(room.id, uid), phone), serverNow: now };
@@ -661,6 +665,7 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       }
     }
     let phase = racePhase(before, room.players.length);
+    let savedPoint = false;
     // A missed tick never loses time. Actions always use the current server second.
     if (phase === "live") {
       const alreadyFinished = room.players.every((p) => p.state);
@@ -669,7 +674,8 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         const entry = room.eventConfig
           ? { ...player, eventConfig: { ...room.eventConfig, bib: index + 1 } }
           : player;
-        const { metrics, ...state } = await simulate(room, entry, elapsed);
+        // Keep private recovery data out of both the personal and public frames.
+        const { metrics, checkpoint, resumedAt, ...state } = await simulate(room, entry, elapsed);
         if (state.error) {
           if (player === me && op === "act" && state.errorIndex === player.commands.length - 1)
             throw new RaceError(state.error);
@@ -680,7 +686,14 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
           throw new ReplayFailure(index + 1, state.errorIndex);
         }
         player.state = state;
+        // After a lost CAS, the next tick can save the point. Do not retry
+        // an optional write on every reload of the winning journal.
+        if (checkpoint && !retry && state.status === "running") {
+          player.checkpoint = { ...checkpoint, simulation: room.simulation };
+          savedPoint = true;
+        }
         if (player.state.status !== "running") {
+          delete player.checkpoint;
           dirty = true;
           if (state.status === "finished" && player.prediction && metrics)
             state.comparison = { planned: player.prediction, actual: metrics };
@@ -721,6 +734,10 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
         };
       }
     }
+    // A pure read could otherwise cache a frame just before an incident or
+    // a deadline and postpone its visibility by up to eight seconds.
+    const exactSecond = savedPoint && !dirty && !claimed;
+    dirty ||= savedPoint;
     const shared = {
       version: version + Number(dirty),
       id: room.id,
@@ -761,8 +778,10 @@ export function races(path, clock = Date.now, journal = localJournal(path), next
       ]),
     );
     const frame = { shared, personal };
+    if (exactSecond) frame.exactSecond = true;
     if (dirty) {
-      // Only terminal states are saved. A read cannot rewind a live runner.
+      // Save points with the accepted command revision, never as independent
+      // writes. Running UI frames remain disposable and outside the journal.
       for (const p of room.players) if (p.state?.status === "running") delete p.state;
       // Two warm instances can see the same version. Re-read the winner
       // before rechecking bib capacity, consent and decision revisions.

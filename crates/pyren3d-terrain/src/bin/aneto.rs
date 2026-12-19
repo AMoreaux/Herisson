@@ -1,5 +1,8 @@
 //! Deterministic race worker. Only the server supplies elapsed time and ordered
-//! decisions. A cache miss (including a restart) replays the same one-second steps.
+//! decisions. A cache miss resumes the last validated point or replays from zero.
+#[path = "aneto/checkpoint.rs"]
+mod checkpoint;
+
 use pyren3d_terrain::sortie::vitals::Readings;
 use pyren3d_terrain::{
     catalogue::Catalogue,
@@ -21,7 +24,7 @@ use pyren3d_terrain::{
     weather::{ScenarioId, Source, WeatherSeries},
     Difficulty,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{hash_map::RandomState, HashMap};
 use std::hash::BuildHasher;
@@ -95,13 +98,13 @@ fn from_rows(name: &str, rows: Vec<[i32; 5]>, is_loop: bool) -> RouteProfile {
     }
 }
 
-#[derive(Deserialize, PartialEq, Clone)]
+#[derive(Deserialize, PartialEq, Clone, Serialize)]
 struct Effort {
     m: u32,
     pace: u8,
 }
 
-#[derive(Deserialize, PartialEq, Clone, Copy)]
+#[derive(Deserialize, PartialEq, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Kind {
     Drink,
@@ -126,7 +129,7 @@ enum Kind {
     JacketOff,
 }
 
-#[derive(Deserialize, PartialEq, Clone)]
+#[derive(Deserialize, PartialEq, Clone, Serialize)]
 struct Scheduled {
     m: u32,
     kind: Kind,
@@ -134,19 +137,19 @@ struct Scheduled {
     index: usize,
 }
 
-#[derive(Deserialize, PartialEq, Clone)]
+#[derive(Deserialize, PartialEq, Clone, Serialize)]
 struct Timeline {
     efforts: Vec<Effort>,
     events: Vec<Scheduled>,
 }
 
-#[derive(Deserialize, PartialEq, Clone)]
+#[derive(Deserialize, PartialEq, Clone, Serialize)]
 struct Pick {
     id: String,
     qty: u32,
 }
 
-#[derive(Deserialize, PartialEq, Clone)]
+#[derive(Deserialize, PartialEq, Clone, Serialize)]
 struct Plan {
     #[serde(default, rename = "manualDecisions")]
     manual_decisions: bool,
@@ -305,7 +308,7 @@ impl Plan {
     }
 }
 
-#[derive(Deserialize, PartialEq, Clone)]
+#[derive(Deserialize, PartialEq, Clone, Serialize)]
 struct Ability {
     vo2: f64,
     climb: f64,
@@ -313,7 +316,7 @@ struct Ability {
     technique: f64,
     endurance: f64,
 }
-#[derive(Deserialize, PartialEq, Clone)]
+#[derive(Deserialize, PartialEq, Clone, Serialize)]
 struct Entry {
     id: String,
     #[serde(default, rename = "legacySlowWalk")]
@@ -334,7 +337,7 @@ struct Entry {
     #[serde(default)]
     evolving: bool,
 }
-#[derive(Deserialize, PartialEq, Clone)]
+#[derive(Deserialize, PartialEq, Clone, Serialize)]
 struct Decision {
     at: u32,
     action: String,
@@ -354,6 +357,11 @@ struct Request {
     briefing: bool,
     #[serde(default)]
     forecast: bool,
+    #[serde(default, rename = "saveCheckpoint")]
+    save_checkpoint: bool,
+    #[serde(default, rename = "checkpointAt")]
+    checkpoint_at: u32,
+    checkpoint: Option<Value>,
     profile: Option<Vec<[i32; 5]>>,
     entry: Entry,
     elapsed: u32,
@@ -379,6 +387,7 @@ fn reading(run: &Sortie) -> Option<Reading> {
     ))
 }
 
+#[derive(Serialize, Deserialize)]
 struct Runner {
     limit: u32,
     entry: Entry,
@@ -387,7 +396,9 @@ struct Runner {
     incidents: Option<Engine>,
     battery: Option<race_events::Headlamp>,
     commands: Vec<Decision>,
+    #[serde(with = "checkpoint::distances")]
     trace: Vec<u32>,
+    #[serde(with = "checkpoint::measurements")]
     measurements: Vec<Reading>,
     readings: Readings,
     refill: bool,
@@ -481,6 +492,16 @@ fn briefing(route: &RouteProfile, entry: &Entry) -> Value {
     json!({"crampons":need.requires(),"piolet":need==Need::Piolet})
 }
 
+impl Entry {
+    fn setup(&self) -> Setup {
+        Setup {
+            weather: race_weather(self),
+            ghost: true,
+            ..Setup::default()
+        }
+    }
+}
+
 impl Runner {
     fn new(route: &RouteProfile, entry: Entry) -> Self {
         let mut profile: Profile = serde_json::from_value(json!({
@@ -506,13 +527,7 @@ impl Runner {
             gear.piolet.emporte = true;
         }
         let rt = realiste_for_with(&profile, &bag, &gear);
-        let setup = Setup {
-            weather: race_weather(&entry),
-            plan_g_h: None,
-            ghost: true,
-            ..Setup::default()
-        };
-        let mut run = Sortie::new(rt, Some(route.clone()), setup);
+        let mut run = Sortie::new(rt, Some(route.clone()), entry.setup());
         run.legacy_slow_walk = entry.legacy_slow_walk;
         run.lamp_kg = match plan.light {
             Some(light) => f64::from(light.grams) / 1000.,
@@ -748,6 +763,7 @@ impl Runner {
                         .last()
                         .is_none_or(|r| r.0[1] < f64::from(s.clock_s))
                 {
+                    s.trace.retain_latest_curves();
                     if let Some(row) = reading(s) {
                         self.measurements.push(row);
                     }
@@ -1293,20 +1309,40 @@ struct Cache<const CAPACITY: usize> {
 }
 impl<const CAPACITY: usize> Cache<CAPACITY> {
     fn answer(&mut self, route: &RouteProfile, req: Request) -> Value {
-        // Never reuse speculative state from a rejected command or failed write.
-        let cached = self.runners.remove(&req.entry.id).filter(|r| {
-            r.entry == req.entry
-                && r.run.clock_s <= req.elapsed
-                && req.commands.starts_with(&r.commands)
-                && req
-                    .commands
-                    .get(r.commands.len())
-                    .is_none_or(|d| d.at >= r.run.clock_s)
-        });
-        let mut runner = cached.unwrap_or_else(|| Runner::new(route, req.entry.clone()));
-        let result = runner.query(req);
+        let cached = self
+            .runners
+            .remove(&req.entry.id)
+            .filter(|r| r.can_continue(&req));
+        // A warm process only needs the clock of the available checkpoint.
+        // Ask for its body before applying any command if the cache cannot help.
+        if req.checkpoint_at > 0
+            && req.checkpoint_at <= req.elapsed
+            && cached
+                .as_ref()
+                .is_none_or(|r| r.run.clock_s < req.checkpoint_at)
+        {
+            return json!({"needsCheckpoint": true});
+        }
+        let mut resumed_at = None;
+        let mut runner = cached
+            .or_else(|| {
+                let runner = Runner::restore(route, &req)?;
+                resumed_at = Some(runner.run.clock_s);
+                Some(runner)
+            })
+            .unwrap_or_else(|| Runner::new(route, req.entry.clone()));
+        let save = req.save_checkpoint || (req.checkpoint.is_some() && resumed_at.is_none());
+        let mut result = runner.query(req);
+        if let Some(at) = resumed_at {
+            result["resumedAt"] = json!(at);
+        }
         if result["status"] != "running" {
             return result;
+        }
+        if save {
+            if let Some(checkpoint) = runner.checkpoint() {
+                result["checkpoint"] = checkpoint;
+            }
         }
         if self.runners.len() >= CAPACITY {
             // Polling visits rooms in a cycle. FIFO evicts the very next
@@ -1470,4 +1506,65 @@ fn every_catalogue_choice_reaches_the_race_engine() {
             );
         }
     }
+}
+
+#[test]
+fn cold_worker_requests_the_saved_point_before_advancing() {
+    let route = test_route();
+    let request = |elapsed, at, save| {
+        serde_json::from_value(json!({
+            "entry":{"id":"a","plan":{"flasks":1,"gels":1,"climb":60,"descent":60,
+                "refill":false,"poles":false,"jacket":false}},
+            "elapsed": elapsed, "commands":[{"at":5, "action":"pace","value":61}],
+            "checkpointAt":at, "saveCheckpoint": save,
+        }))
+        .unwrap()
+    };
+    let mut warm = Cache::<2>::default();
+    let first = warm.answer(&route, request(45, 0, true));
+    assert_eq!(first["checkpoint"]["revision"], 1);
+    let mut cold = Cache::<2>::default();
+    assert_eq!(
+        cold.answer(&route, request(60, 45, false)),
+        json!({"needsCheckpoint":true})
+    );
+    assert!(cold.runners.is_empty());
+    let saved = first["checkpoint"].clone();
+    let mut resume = request(60, 0, false);
+    resume.checkpoint = Some(saved.clone());
+    let mut resumed = cold.answer(&route, resume);
+    assert_eq!(
+        resumed.as_object_mut().unwrap().remove("resumedAt"),
+        Some(json!(45))
+    );
+    assert_eq!(resumed, warm.answer(&route, request(60, 45, false)));
+    assert_eq!(
+        resumed,
+        Cache::<2>::default().answer(&route, request(60, 0, false))
+    );
+    for (field, invalid) in [
+        ("at", json!(44)),
+        ("revision", json!(0)),
+        ("data", json!("broken")),
+        ("version", json!(2)),
+    ] {
+        let mut req = request(60, 0, false);
+        let mut damaged = saved.clone();
+        damaged[field] = invalid;
+        req.checkpoint = Some(damaged);
+        assert!(Runner::restore(&route, &req).is_none());
+    }
+    let mut changed = request(60, 0, false);
+    changed.checkpoint = Some(saved.clone());
+    changed.entry.plan.climb += 1;
+    assert!(Runner::restore(&route, &changed).is_none());
+    let mut rewind = request(44, 0, false);
+    rewind.checkpoint = Some(saved.clone());
+    assert!(Runner::restore(&route, &rewind).is_none());
+    let mut earlier = request(60, 0, false);
+    earlier.checkpoint = Some(saved);
+    earlier
+        .commands
+        .push(serde_json::from_value(json!({"at":42,"action":"pace","value":70})).unwrap());
+    assert!(Runner::restore(&route, &earlier).is_none());
 }

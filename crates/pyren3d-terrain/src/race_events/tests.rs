@@ -121,6 +121,24 @@ fn one_decision_per_episode_even_during_vomiting_and_recovery() {
     assert_eq!(engine.journal()[0].end, Some(point(123)));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn restored_incident_keeps_its_pending_choice_and_original_deadline() {
+    let mut engine = Engine::new(config(2));
+    let sick = gut(GutState::Nausea);
+    engine.digest(point(10), &sick, Choice::Rest);
+    let journal = serde_json::to_value(engine.journal()).unwrap();
+    assert!(journal[0].get("truncated").is_none());
+    let saved = rmp_serde::to_vec_named(&engine).unwrap();
+    let mut resumed: Engine = rmp_serde::from_slice(&saved).unwrap();
+    assert_eq!(serde_json::to_value(resumed.journal()).unwrap(), journal);
+    assert_eq!(resumed.digest(point(129), &sick, Choice::Slow), None);
+    assert_eq!(
+        resumed.digest(point(130), &sick, Choice::Slow),
+        Some(Choice::Rest)
+    );
+}
+
 #[test]
 fn decision_at_deadline_is_automatic_once_and_recovery_can_cancel_it() {
     let mut engine = Engine::new(config(2));

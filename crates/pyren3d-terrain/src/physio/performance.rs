@@ -25,7 +25,7 @@ impl Fatigue {
 }
 
 /// Signed contributions in fractions of aerobic reserve, after saturation.
-#[derive(Clone, Copy, Debug, Default, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Load {
     pub moving: bool,
     pub base: f64,

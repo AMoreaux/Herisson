@@ -1,7 +1,7 @@
 //! Private, replayable observations. Only count seconds actually simulated.
 use super::Point;
 use crate::sortie::sim::Sortie;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ fn race_point(run: &Sortie) -> Point {
         m: run.samples.last().map_or(0, |p| p.d as u32),
     }
 }
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Impact {
     stopped_s: u32,
@@ -20,7 +20,7 @@ pub struct Impact {
     episodes: BTreeMap<usize, Effect>,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Effect {
     stopped_s: u32,
@@ -29,13 +29,13 @@ struct Effect {
     unlit_s: u32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct Halt {
     start: Point,
     seconds: u32,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct History {
     pub impact: Impact,
     pub jacket: Option<usize>,

@@ -616,7 +616,7 @@ pub fn estimate_intake_g_per_h(a: &Alimentation, carbs_g: f64, duration_s: f64) 
 }
 
 /// One portion in the gut.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Pending {
     /// Effective transit time, distinct from the race clock.
     progress_s: f64,
@@ -640,7 +640,7 @@ impl Pending {
 
 /// What the run carries of one article (the run's stock, not the saved
 /// preparation).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StockItem {
     pub portion: super::nutrition::Portion,
     pub nom: String,
@@ -653,7 +653,7 @@ pub struct StockItem {
 
 /// The run's food: stock, gut pool, intake clock and reminder. Ticks with
 /// the session (pauses excluded).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fuel {
     // All containers form one reserve. A prepared dose is consumed on
     // subsequent sips only. Station cups are independent of this reserve.
