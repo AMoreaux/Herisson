@@ -15,7 +15,7 @@ const paths = {
 };
 const icon = (key) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
 const groups = { cardio: "Cardio", legs: "Jambes", arms: "Bras", mental: "Mental" };
-const digestion = {
+export const digestion = {
   comfortable: "Confort",
   bloating: "Ballonnements",
   nausea: "Nausées",
@@ -116,7 +116,7 @@ function gauge(key, label, value, arrow, bar, notes = [], alert = false) {
 export function runnerGauges(s, compact = false) {
   const v = s.vitals;
   const heart = `<div class="tv-heart"><b>${icon("heart")}${s.bpm ? s.bpm + " bpm" : "Départ"}</b>
-    ${s.bpm ? `<span>Z${s.zone}</span>` : ""}
+    ${s.bpm && s.zone ? `<span>Z${s.zone}</span>` : ""}
     ${v ? `<span>Dérive <b>${signed(v.drift)} %</b></span>` : ""}</div>`;
   if (!v) return heart; // Older frames have no private readings.
   const { current: c, previous: p } = v;
@@ -228,7 +228,7 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food }) {
     const lowest = c[weakest(c)];
     lines.push(Object.keys(groups).filter(k => c[k] === lowest).map(k => groups[k]).join(", "));
   }
-  if (key === "cardio" && bpm) lines.push(bpm + " bpm · Z" + zone + " · Dérive " + signed(v.drift) + " %");
+  if (key === "cardio" && bpm) lines.push(bpm + " bpm" + (zone ? " · Z" + zone : "") + " · Dérive " + signed(v.drift) + " %");
   if (p && !["water", "comfort"].includes(key)) {
     lines.push("Il y a 1 min · " + percent(key === "fresh" ? p[weakest(p)] : p[key]));
   }

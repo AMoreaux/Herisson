@@ -190,7 +190,7 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
   body[data-mobile] :is(#home,#solo-live,#solo-results) :is(.tv-title,.tv-rail,.tv-journal,.tv-replay) :is(button,a),
   body[data-mobile] :is(#rh-pack,#rh-options,.so-axis,.hm-filters,.so-chart) :is(button,select),
   body[data-mobile] #home :is(.hm-filters input,summary) { min-height:44px; }
-  body[data-mobile] #course :is(.rc-filters button,.rc-heading button,summary,[data-do=ghost],[data-do=baseline],[data-do=chrono-profile]),
+  body[data-mobile] #course :is(.rc-filters button,summary,[data-do=ghost],[data-do=baseline],[data-do=chrono-profile]),
   body[data-mobile] #home :is(.runner button,.hm-nav a),
   body[data-mobile] #solo-results :is(.db-scrub,summary) { min-height:44px; }
   body[data-mobile] #solo-results .db-plot { margin-inline:10px; }
@@ -216,7 +216,7 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
   body[data-mobile] #home [data-panel] .tv-mobile { grid-auto-columns:auto; }
 
   body[data-mobile] :is(#home,#solo-live) .tv-mobile svg { width:21px; height:21px; stroke:currentColor; fill:none; }
-  body[data-mobile] :is(#solo-live,#home .is-live)[data-panel] {
+  body[data-mobile] #home .is-live[data-panel] {
     & .tv-rail { max-height:100%; height:100%; padding:0 14px 18px; overscroll-behavior:contain; }
     & .tv-rail button { overflow-wrap:break-word; }
     & .tv-conditions { margin:6px 0; }
@@ -335,7 +335,9 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
   }
   body[data-mobile] #race-hud #rh-incidents .tv-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
   body[data-mobile] #race-hud #rh-incidents .tv-presets button { padding:2px; font-size:13px; }
-  body[data-mobile] #race-hud #solo-live[data-panel] .tv-title {
+  body[data-mobile] #race-hud #solo-live .tv-title {
+    grid-template-rows:1fr;
+    & > :is(:first-child,#rh-more) { grid-row:1; }
     & > div:first-of-type { display:none; }
     & .rh-clock {
       grid-area:1/2; display:flex; align-items:center; justify-content:space-between;
@@ -345,7 +347,10 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
     & #rh-timer { font-size:17px; font-variant-numeric:tabular-nums; margin:0; }
     & :is(#rh-pause,#rh-speed) { border-radius:24px; min-width:44px; height:44px; }
     & #rh-speed { background:#243c53; padding:0 8px; }
-    & #rh-speeds { top:calc(100% + 6px); right:50%; transform:translateX(50%); max-width:94vw; flex-wrap:wrap; }
+    & #rh-speeds {
+      display:grid; grid-template-columns:repeat(3, minmax(54px,1fr)); gap:5px;
+      top:calc(100% + 6px); right:50%; transform:translateX(50%); max-width:94vw; background:#0b1c2d;
+    }
   }
   body[data-mobile] #home .is-live[data-panel] .tv-title {
     grid-template-columns:44px minmax(0,1fr) auto 44px;
@@ -425,7 +430,7 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
 /* Inventaire de préparation */
 .rp-presets, [data-kit-summary] { display: none; }
 body[data-mobile] {
-  & #home .an-steps, & #course .rc-steps, & #home .rp-presets, & #course .rc-kits {
+  & #home .an-steps, & #home .rp-presets {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
@@ -434,7 +439,7 @@ body[data-mobile] {
     padding: 0;
     border: 0;
   }
-  & #home .an-steps button, & #course .rc-steps button {
+  & #home .an-steps button {
     font-size: clamp(12px, 3.4vw, 15px);
     min-height: 44px;
     text-align: center;
@@ -442,11 +447,10 @@ body[data-mobile] {
     border: 0;
     font-weight: 500;
   }
-  & #course .rc-steps [aria-current] { font-weight: 700; color: var(--accent); }
   & #home .an-steps [aria-selected=true] { font-weight: 700; color: #993912; }
   & #home [data-kit-summary] { display: block; font-size: 14px; font-weight: 650; }
   & #home [data-advance] { width: 100%; margin-top: 16px; }
-  & #home .an-prep .rp-presets button, & #course .rc-kits button {
+  & #home .an-prep .rp-presets button {
     padding: 5px;
     border: 1px solid #8794a585;
     border-radius: 10px;
@@ -455,66 +459,92 @@ body[data-mobile] {
     font-size: 13px;
   }
   & #course {
-    & .rc-selected button, & [data-do=share], & [data-do=profile] { color: var(--accent); min-height: 44px; padding: 6px; }
-    & .rc-selected h1 { margin-bottom: 0; }
-    & .rc-slots {
+    & .rc-form nav {
       display: grid;
-      grid-auto-flow: column;
-      grid-auto-columns: max(66px, calc((100% - 24px) / 5));
-      overflow-x: auto;
-      gap: 6px;
-      padding: 2px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      height: 46px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--line);
     }
-    & .rc-slots button {
-      position: relative; flex-direction: column; font-size: 12px;
-      min-height: 72px; border-radius: 10px; padding: 4px; gap: 3px;
-      border: 1px solid #486077; background: linear-gradient(#243c52, #142333);
-    }
-    & .rc-slots svg { width: 36px; height: 36px; stroke: none; }
-    & .rc-slots b { position: absolute; top: 2px; right: 3px; background: #101f30; padding: 2px; border-radius: 4px; }
-    & .rc-slots button:last-child { background: transparent; color: var(--accent); border-style: dashed; }
-    & .rc-slots button:last-child svg { width: 22px; stroke: currentColor; }
-    & .rc-form h3 { margin: 14px 0 6px; }
-    & .rc-picker {
-      background: #152534; color: white; width: min(460px, 100%); max-width: 100%;
-      max-height: 82dvh; margin: auto auto 0; padding: 0 14px max(16px,env(safe-area-inset-bottom));
-      border: 1px solid #405160; border-radius: 18px 18px 0 0; overscroll-behavior: contain;
-    }
-    & .rc-picker::backdrop { background: #020c18ad; }
-    & .rc-picker header { position: sticky; top: 0; background: #152534; display:flex; align-items:center; justify-content:space-between; z-index: 1; padding-block: 6px; }
-    & .rc-picker button { min-width: 44px; min-height: 44px; color: var(--accent); }
-    & .rc-picker .rc-item { overflow-wrap: anywhere; }
-    & .rc-picker select { width: 100%; min-width: 0; }
+    & .rc-form nav button { font-size: clamp(13px, 3.5vw, 15px); padding: 0; gap: 5px; }
+    & .rc-form nav span { display: grid; width: 21px; height: 21px; }
   }
 }
 
 #course .rc-sections {
-  color: #162d42;
-  color-scheme: light;
-  background: #f0f5f8;
-  border-radius: 12px;
-  padding: 10px;
-  margin-bottom: 16px;
+  --sector-accent: #ffb78d;
+  margin-bottom: 12px;
+  & [hidden] { display: none; }
   & .tl-columns { display: block; }
-  & .tl-head { display:flex; gap: 6px; align-items:center; }
-  & .tl-head b { margin-right:auto; }
-  & .tl-head button, & .tl-sector-tools button, & .tl-cut-tools button { min-height:44px; color:#94401e; }
-  & .tl-head button { min-width:44px; }
-  & .tl-profile { height: clamp(112px, 21dvh, 205px); --marker-height: 0px; }
-  & .tl-profile > svg { width:100%; height:100%; }
-  & .tl-profile [data-cursor] { opacity:0; pointer-events:none; }
-  & .tl-profile .tl-divider { position:absolute; z-index:2; transform:translateX(-50%); padding:0; }
-  & .tl-block button[data-sector] { padding: 6px 8px; gap: 6px; }
-  & .tl-head, & .tl-scale, & .tl-cut-tools { flex-wrap:wrap; }
-  & .tl-cut-tools h3 { display:none; }
-  & .an-effort { display:grid; grid-template-columns:1fr auto; }
-  & .an-effort input { width:100%; grid-column:1/-1; min-height:44px; }
-  & [data-cut-hint], & .tl-scale { font-size:12px; color:#435c72; margin:4px 0; }
+  & .tl-head { margin: 0; }
+  & .tl-head button, & .tl-sector-tools button {
+    min-height: 44px;
+    background: #22394b;
+    border: 1px solid #435c70;
+    color: var(--sector-accent);
+    padding: 6px;
+  }
+  & .tl-head button { min-width: 44px; }
+  & .tl-head b { font-size: 16px; }
+  & .tl-draw-hint, & .tl-scale { font-size: 12px; color: #bfceda; margin: 4px 0 8px; }
+  & [data-cut-hint] { margin: 0; font: inherit; color: var(--sector-accent); }
+  & [data-cut-hint]:empty, & [data-cut-hint]:not(:empty) ~ span { display: none; }
+  & .tl-profile { height: clamp(126px, 18dvh, 180px); --marker-height: 0px; }
+  & .tl-profile [data-cursor] { opacity: 0; pointer-events: none; }
+  & .tl-profile i {
+    container-type: inline-size;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 6px;
+    border-color: #fff9;
+  }
+  & .tl-profile i b {
+    font-size: 12px;
+    color: #e7f1f8;
+    background: #0c2235d9;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  @container (width < 44px) {
+    & .tl-profile i b { display: none; }
+  }
+  & .tl-profile .tl-active b, & .tl-profile .tl-divider {
+    background: var(--sector-accent);
+    color: #172735;
+  }
+  & .tl-profile .tl-divider {
+    position: absolute;
+    z-index: 2;
+    transform: translateX(-50%);
+    padding: 0;
+    width: 44px;
+    height: 44px;
+    top: 6px;
+  }
+  & .tl-profile .tl-right-edge { top: 54px; }
+  & [data-pan] { width: 100%; margin: 0; min-height: 44px; }
+  & .tl-sectors { border: 0; }
+  & [data-sector-picker] {
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    padding: 0 8px;
+    background: #22394b;
+    border-color: #607b91;
+    font-weight: 600;
+  }
+  & .tl-focus { padding: 6px 0 0; }
+  & .tl-focus small { color: #bfceda; margin-bottom: 8px; }
+  & .an-effort { display: grid; align-items: center; grid-template-columns: 1fr auto; }
+  & .an-effort output { color: var(--sector-accent); font-size: 18px; font-weight: 700; }
+  & .an-effort input { width: 100%; grid-column: 1 / -1; min-height: 44px; margin: 0; }
+  & .tl-sector-tools button { flex: 1; }
+  & .tl-cut-tools { justify-content: space-between; gap: 6px; }
+  & .tl-cut-tools h3 { display: none; }
+  & .tl-cut-tools button { color: #d3e2ed; min-height: 44px; padding: 6px; }
 }
 
-#course .rc-sections [hidden] { display: none; }
-#course .rc-sections .tl-profile .tl-divider { width: 36px; height: 36px; top: 24px; }
-#course .rc-sections .tl-profile .tl-right-edge { top: 65px; }
 body[data-mobile] #home .an-prep {
   & [data-bag] > [data-open-pack], & [data-review][hidden] { display: none; }
   & .pack-group h3 {

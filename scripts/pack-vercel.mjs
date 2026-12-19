@@ -107,6 +107,8 @@ for (const file of [
   "assets/race-pack.svg",
   "chrono.js",
   "course.js",
+  "course-ui.js",
+  "course-pack.js",
   "assets/trails.geojson",
   "assets/waterways.json",
   "water-audio.js",

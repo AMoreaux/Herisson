@@ -8,6 +8,7 @@ use pyren3d_terrain::{
         calibration::{from_laps, Personal},
         materiel::{parse_mass_kg, Item, MaterielSac},
         profile::{Carbs, Profile},
+        resilience::Cause,
         sac::Sac,
     },
     race_events::solo::Settings as SoloSettings,
@@ -682,11 +683,27 @@ impl App {
             summary
         });
         let metrics = (from.is_none() && s.arrived && !s.partial).then(|| s.solo_metrics());
-        let reply = json!({"metrics":metrics,"preparation":preparation,"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
+        let mut reply = json!({"metrics":metrics,"preparation":preparation,"weather":weather,"events":events,"seconds":s.clock_s,"moving":n,"arrived":s.arrived && !s.partial,
             "distance":s.cursor_d, "plan":s.food_plan(),
             "water":s.rt.hydration.as_ref().map_or(0.,|h|h.water_left_l()),
             "energy":q.map_or(100.,|q|q.glycogen_frac*100.),
             "mean":mean,"zone":s.rt.engine.cardiac_zone(mean_hr)});
+        // The planner can link to the relevant controls without parsing alert text.
+        // A blocked step can also require a different model of an item already packed.
+        if from.is_none() {
+            if let Some(block) = s.gear_stop {
+                let keys = block.missing.items().iter().map(|item| item.key());
+                reply["missing"] = json!(keys.collect::<Vec<_>>());
+            }
+            if let Some(cause) = s.rt.resilience.retired {
+                reply["withdrawal"] = json!(match cause {
+                    Cause::Water => "water",
+                    Cause::Energy => "energy",
+                    Cause::Gut => "gut",
+                    Cause::Exhaustion => "exhaustion",
+                });
+            }
+        }
         self.discover.forecast = None;
         Ok(reply)
     }

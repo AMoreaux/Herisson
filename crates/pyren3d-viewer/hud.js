@@ -1,4 +1,4 @@
-import { mountSoloLive } from "./solo-live.js";
+import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
@@ -81,12 +81,8 @@ export function upcoming(route, cursor) {
     .sort((a, b) => a.m - b.m);
 }
 export function remaining(profile, d) {
-  if (!profile?.length) return 0;
-  const i = profile.findIndex((p) => p[0] >= d);
-  if (i < 0) return 0;
-  const [x, , a] = profile[i],
-    prev = profile[Math.max(i - 1, 0)];
-  return Math.max(0, profile.at(-1)[2] - a + ((a - prev[2]) * (x - d)) / Math.max(x - prev[0], 1));
+  const progress = routeProgress(profile, d);
+  return progress ? progress.climb.total - progress.climb.done : 0;
 }
 function graph(route, cursor, large = false) {
   const pts = route?.profile;
@@ -883,6 +879,7 @@ function init() {
   }
   function panel(name = "") {
     const runner = by("rh-runner");
+    const soloToggle = (key) => root.querySelector('#solo-live .solo-state [data-h="' + key + '"]');
     if (name === "athlete") {
       const result = call("athlete");
       const card = by("rh-athlete-card");
@@ -895,7 +892,7 @@ function init() {
       runner.querySelector("button").focus({ preventScroll: true });
     } else {
       if (menu === "athlete" && !name && runner.contains(document.activeElement))
-        by("rh-stats").focus({ preventScroll: true });
+        (soloToggle("athlete") || by("rh-stats")).focus({ preventScroll: true });
       runner.hidden = true;
       by("rh-athlete-card").replaceChildren();
     }
@@ -907,7 +904,7 @@ function init() {
       paintEffort();
       by("rh-analysis").scrollTop = 0;
       by("rh-explain").querySelector("button").focus({ preventScroll: true });
-    } else if (closingEffort) by("rh-effort").focus({ preventScroll: true });
+    } else if (closingEffort) (soloToggle("effort") || by("rh-effort")).focus({ preventScroll: true });
     for (const [k, id] of Object.entries(drawers)) {
       const toggle = by("rh-" + k), content = by(id);
       if (!name && menu === k && content.contains(document.activeElement))
@@ -928,7 +925,7 @@ function init() {
     }
     body.classList.toggle("rh-packed", name === "bag" || name === "effort" || name === "athlete");
     for (const k of ["bag", "more", "speed", "effort", "athlete"])
-      by("rh-" + k).setAttribute("aria-expanded", name === k);
+      (soloToggle(k) || by("rh-" + k)).setAttribute("aria-expanded", name === k);
   }
   function project(z) {
     choice = z;
@@ -977,7 +974,11 @@ function init() {
     if (apply) changeIntensity(choice);
     dialog.close();
     if (resume && !abort) call("resume");
-    by("rh-plan").blur();
+    if (solo && !abort) {
+      const plan = by("rh-plan");
+      (plan.closest("[hidden]") ? root.querySelector("#solo-live [data-pane][aria-pressed=true]") : plan)
+        .focus({ preventScroll: true });
+    } else by("rh-plan").blur();
   }
   dialog.oncancel = (e) => {
     e.preventDefault();
@@ -1068,7 +1069,7 @@ function init() {
     const button = e.target.closest("[data-h]");
     if (!button) return;
     e.stopPropagation();
-    if (e.detail && !dialog.open) button.blur();
+    if (e.detail && !dialog.open && !solo) button.blur();
     activate(button.dataset.h);
   });
   document.addEventListener(
@@ -1391,9 +1392,10 @@ function init() {
     // A staffed refuge has its own countdown next to the interruption controls.
     const stop = buttons.find(b => b.progress != null);
     const refugeTimer = stop?.key === "ravitailler" && by("rv-left");
+    const constraint = showLive ? courseLimit(limit) : limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm");
     const note = s.ready || refugeTimer
       ? ""
-      : stop?.state || limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm") || resourceWarning(s);
+      : stop?.state || constraint || resourceWarning(s) || (showLive ? runnerNotice(s.vitals) : "");
     by("rh-limit").hidden = !note;
     set("rh-limit", note);
     if (showLive) {
