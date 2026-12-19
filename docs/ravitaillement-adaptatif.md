@@ -76,12 +76,32 @@ une prise de deux minutes avant une montée, préfère les portions légères en
 effort intense et suspend les prises en cas de surcharge. Le sodium peut
 départager des portions déjà dues. Il ne déclenche aucune prise supplémentaire.
 
+La cible cumulée ajoute le débit de chaque intervalle multiplié par sa
+durée en heures. Les prévisions par tronçon scindent l’intervalle à 2 h 30
+s’il traverse ce seuil. Les pauses du jeu figent le cumul. Un changement
+de plan ou de stock ne modifie que les intervalles suivants. Pour décider
+de la prochaine prise, le moteur retranche les grammes déjà ingérés et
+ceux explicitement sautés pendant une suspension digestive.
+
+Dans le jeu, le plafond passe de 60 à 90 g/h après 2 h 30 si le plan le
+permet et qu’une portion mixte avec des glucides reste disponible pour
+l’automatisme. Les produits caféinés restent à la main du joueur. Une
+poudre exige assez d’eau et aucune autre boisson préparée en attente.
+Le plafond des circuits à recharges périodiques reste à 60 g/h.
+
+Exemple de régression avec un plan de 90 g/h et des portions de 15 g.
+À 4 h, le coureur a pris la dernière des 19 portions mixtes. Le cumul de
+285 g reste acquis. Avec du glucose seul ensuite, la prochaine portion
+est due à 4 h 15 si les autres conditions le permettent. L’ancien calcul
+ramenait la cible passée à 240 g et attendait 5 h.
+
 ## Reproduction et limites
 
 Lancer depuis la racine du dépôt.
 
 ```sh
 cargo test -p pyren3d-terrain --lib nutrition::tests -- --nocapture
+cargo test -p pyren3d-terrain --lib sortie::tests::food_plan_
 ```
 
 GitHub exécute ces tests via `cargo test --workspace`. Les scénarios utilisent

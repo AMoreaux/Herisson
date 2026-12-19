@@ -14,7 +14,7 @@ pub const CAUSES: [&str; 6] = [
     "Eau",
     "Refuge",
     "Passage bloqué",
-    "Autres arrêts ou progression lente",
+    "Autres arrêts",
 ];
 
 /// First passage in elapsed seconds at the end of a planned sector.
@@ -65,7 +65,7 @@ impl Sortie {
             },
             gels,
             seconds: self.clock_s,
-            stopped_s: self.trace.stationary_s,
+            stopped_s: self.trace.stopped_s(),
             unlit_s: impact.map(|i| i.unlit_s),
             capped_s: impact.map(|i| i.capped_s),
             charge_pct: battery.map(Headlamp::charge_percent),
@@ -98,7 +98,6 @@ pub struct Trace {
     endurance: Vec<[u8; 3]>,
     sector_ends: Vec<u32>,
     splits: Vec<Split>,
-    stationary_s: u32,
     moving: u32,
     requested: u32,
     actual: f64,
@@ -160,12 +159,11 @@ impl Trace {
         self.stops[cause] += 1;
     }
 
-    pub(super) fn record(&mut self, rt: &Realiste, hr: f64, moving: bool, metres: f64) {
-        // The journal only counts immobility. A slow climb below the
-        // physiological movement threshold still covers ground.
-        if metres <= 0. {
-            self.stationary_s += 1;
-        }
+    pub(super) fn stopped_s(&self) -> u32 {
+        self.stops.iter().sum()
+    }
+
+    pub(super) fn record(&mut self, rt: &Realiste, hr: f64, moving: bool) {
         let Some(request) = rt.control.intensity else {
             return;
         };

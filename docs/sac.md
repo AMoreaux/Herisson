@@ -123,8 +123,8 @@ estimated time)` from 15 min on; the times are those of the plain estimate
   without it keeps the layers on this device (`CLOTHING_COLUMN`, one
   discreet message, no retry loop).
 - US-32 (done, [`sortie.md`](sortie.md)): in the autoplay, « Automatique »
-  eats along the Sac's plan (carbs / planned duration, g/h; articles in the
-  Sac's order, a portion once due in full); without a plan nothing is eaten
+  uses the [cumulative intake plan](ravitaillement-adaptatif.md) and selects
+  an eligible portion when due in full. Without a plan nothing is eaten
   and the 45 min reminder becomes a pause on alert; « Sac vide » too. The
   bilan lists carbs eaten, mean rate and portions per article. The Sac gets
   « Générer un fantôme (GPX) » left of « Partir en Réaliste »
