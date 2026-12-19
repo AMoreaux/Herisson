@@ -1,3 +1,4 @@
+import { mountAnalysis } from "./run-analysis.js";
 import { accountId } from "./access.js";
 import { broadcast } from "./broadcast.js";
 import { courseMap, distances } from "./course-map.js";
@@ -255,11 +256,11 @@ function mountResults(dialog, report, showAnalysis) {
       <div class="tv-tabs"><strong>Bilan</strong></div>
       <div class="tv-run">
         <h2></h2><p data-reason></p>${record}
+        <button class="so-btn" data-analysis>Analyse détaillée</button>
         ${soloSummary(report, clock)}
         ${planComparison(report.comparison)}
         ${measuredSectors(report, clock)}
         ${personalImpact(report.incidents)}
-        <button class="so-btn" data-analysis>Analyse détaillée</button>
       </div>
     </aside>
     <nav class="tv-mobile" style="--tabs:${tabs.length}">${tabs.map(([k, g, text]) => `<button data-pane="${k}">${icon(g)}${text}</button>`).join("")}</nav>
@@ -284,7 +285,21 @@ function mountResults(dialog, report, showAnalysis) {
   q(".tv-run").append(actions);
   body.querySelector("[data-plan-comparison]")?.remove();
   analysis.append(subtitle, body);
-  const jump = chart && enhance(chart, entries);
+  let jump;
+  if (route && chart?.dataset.series) {
+    const series = JSON.parse(chart.dataset.series);
+    const curves = JSON.parse(chart.dataset.curves);
+    const endurance = JSON.parse(chart.dataset.endurance || "null");
+    const graph = document.createElement("section");
+    subtitle.after(graph);
+    jump = mountAnalysis(graph, series.map((sample,i) => [sample, curves?.[i], endurance?.[i]]), entries);
+    chart.remove();
+    const events = body.querySelector(".so-events");
+    if (events) {
+      events.hidden = true;
+      events.closest("details").querySelector("summary").textContent = "Comparaison des traces";
+    }
+  } else if (chart) jump = enhance(chart, entries);
   if (!route) {
     dialog.classList.add("saved-results");
     if (chart) stage.append(chart);

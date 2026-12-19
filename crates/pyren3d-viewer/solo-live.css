@@ -294,6 +294,7 @@ body:has(#sortie-bilan:not([hidden]) #solo-results)
   background: #0b192c;
 }
 #solo-results {
+  position: relative;
   --rail: clamp(345px, 28vw, 440px);
   --orange: #ff8848;
   width: 100%;
@@ -399,6 +400,8 @@ body:has(#sortie-bilan:not([hidden]) #solo-results)
   padding: 7px;
 }
 #solo-results .solo-analysis {
+  position: absolute;
+  inset: 0;
   grid-row: 2/-1;
   grid-column: 1/-1;
   z-index: 5;
@@ -509,5 +512,117 @@ body.race-tv #sortie-bilan:not([hidden]):has(#solo-results) {
   }
   #solo-results .tv-stage #aneto-labels:not([hidden]) {
     visibility: visible;
+  }
+}
+
+/* Private post-race report, shared by solo and competition. */
+#home .competition-analysis {
+  width: min(940px,100vw);
+  max-width: 100vw;
+  max-height: 94dvh;
+  margin: auto;
+  padding: 0 clamp(12px,3vw,30px) max(24px,env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #f3f8ff;
+  background: #0e1c2d;
+  border: 1px solid #ffffff24;
+  border-radius: 16px;
+  font: 500 15px/1.45 Inter, sans-serif;
+  color-scheme: dark;
+}
+.competition-analysis::backdrop { background: #020914bd; }
+#home .competition-analysis header, #solo-results .solo-analysis [data-summary] {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #0e1c2d;
+  padding-block: 12px;
+}
+#home .competition-analysis header b { overflow-wrap: anywhere; }
+#home .run-finish { margin: 14px 0 20px; }
+#home .run-finish h2 { margin: 0 0 6px; }
+#home .run-finish strong { font-size: 22px; }
+:is(#home,#solo-results) .tv-run button[data-analysis],
+#home .competition-analysis [data-summary], #solo-results .solo-analysis [data-summary] {
+  min-height: 44px;
+  flex: none;
+  padding: 10px 16px;
+  font-weight: 650;
+  border: 1px solid #46627e;
+  color: #f8fbff;
+  background: #203851;
+  border-radius: 10px;
+}
+:is(#home,#solo-results) .tv-run button[data-analysis] {
+  width: 100%; margin-top: 12px; background: #ff9055; color: #132031; border: 0;
+}
+:is(#home,#solo-results) .run-curves {
+  background: #13273c;
+  color: #f6f9ff;
+  padding: clamp(12px,2vw,24px);
+  margin: 12px 0 20px;
+  border: 1px solid #365067;
+  border-radius: 16px;
+  font: 500 15px/1.4 Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  color-scheme: dark;
+  & .run-event:not(:empty) { display:block; font-size:14px; padding-top:10px; color:#ffcf78; }
+  & .run-axes, & .run-labels, & .run-values {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px;
+  }
+  & h3 { margin: 0; font-size: 19px; color: inherit; }
+  & .run-axes > div, & .run-modes { display:flex; background:#0b1a2a; padding: 3px; border-radius: 10px; }
+  & .run-modes { margin-top: 14px; }
+  & .run-modes button { flex: 1; text-align: center; justify-content: center; }
+  & button, & select {
+    background: transparent; padding: 6px 10px; min-height: 42px; color:#c3d6e8;
+    font:600 14px Inter,sans-serif; border-radius:8px; border:0; cursor:pointer;
+  }
+  & button[aria-pressed=true] { background:#2b4862; color:white; }
+  & button:disabled { opacity:.5; }
+  & .run-metrics { display:grid; gap: 8px; margin: 18px 0; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
+  & .run-metrics > div { display:flex; align-items:baseline; gap: 6px 16px; flex-wrap:wrap; }
+  & .run-metrics b { width:100%; }
+  & .run-metrics span { color:#bcd0df; font-size:13px; }
+  & .run-metrics strong { color:white; font-size:16px; }
+  & .run-plot {
+    position:relative; height:clamp(145px,26dvh,260px); touch-action:pan-y;
+    margin: 24px 8px 8px 54px;
+    background:repeating-linear-gradient(to bottom,#8cabc833 0 1px,transparent 1px 25%);
+    border-bottom:1px solid #8cabc833;
+  }
+  & .run-plot svg { width:100%; height:100%; display:block; overflow:visible; stroke:none; }
+  & .run-max, & .run-min { position:absolute; right:calc(100% + 6px); font-size:11px; color:#bcd0df; white-space:nowrap; }
+  & .run-max { top:-6px; }
+  & .run-min { bottom:-6px; }
+  & .run-pointer { position:absolute; top:0; bottom:0; width:1px; background:white; pointer-events:none; }
+  & button.run-mark {
+    position:absolute; top:-14px; transform:translateX(-50%); width:24px; height:26px;
+    padding:0; min-height:0; background:radial-gradient(circle,#ffcf78 3px,transparent 4px);
+  }
+  & .run-labels { margin-left:54px; color:#bcd0df; font-size:12px; }
+  & input[type=range] { width:100%; min-height:42px; margin:0; accent-color:#ff9259; }
+  & .run-values { padding:12px; background:#0b1a2a; font-size:14px; border-radius:10px; }
+  & select { margin-top:12px; width:100%; background:#213b52; font-size:16px; }
+}
+.run-totals { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:8px; }
+.run-totals div { background:#182d43; border-radius:10px; padding:12px; color:#bed1e0; font-size:13px; }
+.run-totals strong { display:block; font-size:18px; color:white; }
+@media(max-width:600px) {
+  #home .competition-analysis { height:100dvh; max-height:100dvh; border:0; border-radius:0; }
+  #home .competition-analysis header { flex-wrap:wrap; gap:6px; }
+  .run-totals { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  :is(#home,#solo-results) .run-curves {
+    & .run-modes button { padding:4px 1px; font-size:clamp(12px,3.4vw,14px); }
+    & .run-values b { width:100%; }
+    & .run-metrics strong { display:block; font-size:14px; }
+    & .run-metrics b { font-size:13px; }
+    & .run-axes h3 { font-size:16px; }
+    & .run-labels { font-size:11px; gap:2px; }
   }
 }
