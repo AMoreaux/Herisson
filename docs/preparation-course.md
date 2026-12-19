@@ -88,7 +88,7 @@ Les conseils tiennent compte de la météo échantillonnée chaque minute à l�
 3. Sans utiliser de kit, choisir la pluie, une veste portée, des bâtons, deux flasques pleines de 500 ml et trois Maurten Gel 100. Vérifier 1 L et 75 g de glucides. Les points d’eau sont numérotés sur la carte à l’étape **Mon sac**. Leur position est donnée au premier passage.
 4. Compléter la fiche athlète. L’estimation de marche est remplacée par une estimation personnalisée à 65 % d’intensité. Les alertes restent indicatives.
 5. Simuler un tracé enneigé sans le matériel requis. Vérifier la distance d’arrêt, ouvrir la correction puis revenir avec **Terminé**. Vérifier le nouveau calcul et la conservation des réglages. Tracer un secteur directement sur le profil et modifier son intensité. Revenir au sac, modifier une quantité, annuler puis vérifier la conservation du découpage et des quantités. Choisir un multiplicateur de vitesse. Lancer la simulation. Vérifier le tracé, la météo, l’effort et les réserves. Le sac suit les règles de synchronisation habituelles du compte.
-6. Terminer la sortie et consulter le bilan. Vérifier qu’il se rouvre dans **Athlète**. Refaire une préparation et revenir à la fiche avant le départ. Le sac enregistré et le mode météo initial doivent être conservés.
+6. Terminer la sortie et consulter le bilan. Vérifier qu’il se rouvre depuis **Itinéraire** avec **Dernier bilan**. Refaire une préparation et revenir à la fiche avant le départ. Le sac enregistré et le mode météo initial doivent être conservés.
 
 ## Comparer deux stratégies
 
@@ -112,12 +112,12 @@ Pendant une pause sur alerte, la fenêtre indique le choix à faire et, si néce
 Sur un itinéraire, **Course** réunit la distance, l’altitude, la vitesse, le pouls et l’effort cible. Utilise les raccourcis illustrés pour agir ou **Mon sac** pour choisir un article précis. Les objets portés sont cochés. Sur mobile, fais glisser la rangée si elle dépasse la largeur de l’écran.
 
 - **Pente** indique l’inclinaison locale, par exemple +8 % en montée ou −5 % en descente.
-- **D+** et **D−** indiquent les mètres de montée et de descente cumulés depuis le départ. Une direction sans dénivelé mesurable est masquée. Les cumuls sont estimés à partir du profil du tracé et arrondis au mètre à l’affichage. Ils ne tiennent pas compte des détours.
+- **D+** et **D−** indiquent les mètres de montée et de descente cumulés depuis le départ. Une direction sans dénivelé mesurable est masquée. La course et le bilan utilisent les mêmes cumuls, arrondis au mètre. La simulation filtre les petites variations d’altitude et tient compte du chemin parcouru. Le profil du tracé sert à estimer le dénivelé restant.
 - **État** regroupe les dix jauges, les conditions, la fiche athlète et l’effort réel. Sélectionne une jauge pour consulter son explication.
 - **Ravito** permet de programmer l’arrêt pendant la course. Le point d’eau ou le refuge suivant est distinct de cet arrêt. En suivi automatique, le prochain repère apparaît dans **Course** à moins de 175 m, seuil déjà utilisé pour les points d’eau.
 - **Journal** conserve les événements et les décisions. Ses filtres restent accessibles sur les deux formats.
 
-Sur téléphone, **Carte** agrandit la vue du terrain. Sur les écrans de faible hauteur, **Course** conserve les pourcentages et **Carte** affiche le profil complet. Sur ordinateur, les caméras restent au-dessus du terrain. **Auto** alterne les angles de prise de vue.
+Sur téléphone, **Carte** agrandit la vue du terrain. Sur les écrans de faible hauteur, **Course** conserve les cumuls en mètres et **Carte** affiche le profil complet. Sur ordinateur, les caméras restent au-dessus du terrain. **Auto** alterne les angles de prise de vue.
 
 ### Commandes de course
 

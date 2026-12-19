@@ -30,7 +30,8 @@ impl App {
         let analysis = b.analysis.as_ref().ok_or("Bilan sans analyse.")?;
         let mut result = json!({
             "name":b.name,"seconds":b.totals.total_s,"distance":b.totals.distance_m,
-            "ascent":b.totals.ascent_m,"moving":b.totals.moving_s,"averageHr":b.totals.hr_avg,
+            "ascent":b.totals.ascent_m,"descent":b.totals.descent_m,
+            "moving":b.totals.moving_s,"pace":b.totals.pace_s_per_km,"averageHr":b.totals.hr_avg,
             "thermalHistory":b.physio.and_then(|p| p.thermal_history),
             "thermalSectors":analysis.thermal_sectors,
             "drunk":b.water.map(|w| (w.drunk_l * 1000.).round()),"eaten":b.nutrition.eaten_g.round(),
@@ -295,6 +296,8 @@ impl App {
                     "comfort":run.rt.thermal.as_ref().filter(|t|t.active() && t.last.is_some()).map(|t|t.state().key()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
                 });
+                state["ascent"] = run.rt.session.ascent_m.into();
+                state["descent"] = run.rt.session.descent_m.into();
                 state["runId"] = json!(self.trail.physio.as_ref().map(|p| &p.run_id));
                 state["vitals"] = self.trail.physio.as_ref().unwrap().readings.snapshot(run);
                 state["station"] = json!(run.station);

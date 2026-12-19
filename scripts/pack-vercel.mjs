@@ -244,6 +244,7 @@ if (process.env.ANETO_CLOUD === "1") {
     "cloud",
     "commentary",
     "qualification",
+    "live-reads",
     "races",
     "sectors",
     "session",

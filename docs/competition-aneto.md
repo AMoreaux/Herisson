@@ -103,7 +103,7 @@ Hors connexion, le catalogue local permet de chercher les itinéraires et de fil
 
 Activer, tester ou préparer l’installation depuis un QR permet aussi de rouvrir le dossard après fermeture de l’onglet. Le serveur fixe un cookie Secure, HttpOnly et SameSite strict limité à l’API de la course, sans prolonger le délai initial du dossard. Toucher une alerte rouvre la course et met en avant la commande concernée sans la déclencher. Les notifications ne contiennent aucun jeton. Le serveur traite les alertes toutes les 30 secondes et écarte les appareils révoqués ou expirés avant l’envoi. « Silencieux » coupe les envois automatiques pour cette course. Pour retirer l’accès, déconnecter le téléphone.
 
-Après le dernier coureur, le bilan partage le podium, les meilleurs secteurs, les consignes d’effort, les consommations et les arrêts. Le rejeu interpole la distance toutes les 15 secondes. Il ne restitue pas les changements de tenue intermédiaires. Le record est local, par compte et par mode. Une revanche utilise le pseudo actuel de la fiche Athlète, reprend la préparation et demande une nouvelle vérification en Réaliste.
+Après le dernier coureur, le bilan affiche le résultat personnel, le podium et les distinctions. **Analyse détaillée** regroupe les courbes, les écarts au plan et les décisions du coureur. Sans courbes, les comparaisons disponibles restent dans le bilan. **Classement** affiche les meilleurs secteurs et permet de comparer les consignes d’effort, les consommations et les arrêts de tous les participants. Le rejeu interpole la distance toutes les 15 secondes. Il ne restitue pas les changements de tenue intermédiaires. Le record est local, par compte et par mode. Une revanche utilise le pseudo actuel de la fiche Athlète, reprend la préparation et demande une nouvelle vérification en Réaliste.
 
 ## Imprévus de course
 
@@ -209,6 +209,126 @@ sans réseau. Le canal Node
 `aneto.simulation` de `node:diagnostics_channel` publie la version du moteur,
 le type de calcul, son issue et les durées d’attente et d’exécution en
 millisecondes. Il ne contient ni identifiant de course ni donnée de coureur.
+
+## Mesurer les calculs répétés
+
+Après compilation du moteur, lancer `node scripts/bench-aneto-reuse.mjs`.
+Le job `competition` vérifie les volumes de travail et la fraîcheur sur les
+mêmes scénarios. Les durées dépendent de la machine. Ces essais locaux
+excluent le réseau, la base distante et la diffusion Realtime.
+
+- **Profils.** Dix calculs alternent entre Aneto, Paderna et le Tour Pyrénées
+  330. Le script compte les transferts et les octets JSON des profils seuls.
+  Le serveur envoie au moteur 180 l’empreinte vérifiée du parcours. Chaque
+  processus confirme les profils qu’il conserve, dans la limite de 16 entrées
+  et 48 Mio de données de profil, hors décodage et allocateur. Après éviction
+  ou redémarrage, Node renvoie le profil complet. Les moteurs 140 et 171 gardent un
+  seul parcours. Dans un lot déjà réservé, le serveur regroupe les parcours
+  identiques par blocs de quatre courses. Une course recule de deux places
+  au plus. Les commandes des joueurs restent hors de ce regroupement.
+- **Journal.** Vingt lectures de dix traces synthétiques à partir de douze
+  heures de course sont comparées à une reconstruction complète. Le serveur
+  vérifie les distances déjà lues et les éventuelles fins de course avant de
+  reprendre les classements et dépassements par intervalles de 15 secondes.
+  Cette vérification reste proportionnelle à la longueur des traces. Si le
+  passé change, le serveur recalcule les positions depuis le départ. Les
+  actions, encouragements, écarts et arrivées sont reconstruits à chaque fois.
+  Le cache local conserve au plus 128 courses, un million de distances et
+  32 768 événements de position. Le canal Node `aneto.journal` compte les
+  intervalles repris et recalculés.
+- **Lectures à ×60.** Dix écrans interrogent une même instance à 10 ms
+  d’intervalle, trois fois à deux secondes d’écart, sans publication entre
+  les lectures. Le script mesure le nombre de simulations et l’âge maximal
+  de l’état en millisecondes réelles et en secondes de course. Le serveur
+  relit le journal, vérifie les droits et construit la vue de chaque écran.
+  Pour une même révision, il peut réutiliser un calcul local dans le même
+  intervalle de 15 secondes de course, soit moins de 250 ms réelles. Il
+  conserve au plus 32 courses. Une publication plus récente est prioritaire.
+  Les états publiés gardent leur fenêtre habituelle de 1,5 s à ×60.
+  Une échéance de décision atteinte ou un point de reprise exigeant la
+  seconde exacte peut imposer un nouveau calcul. Une commande et une
+  publication planifiée passent toujours par le moteur.
+
+## Mesurer la charge multi-instance
+
+Le [banc de charge](../scripts/aneto-load/run.mjs) lance deux processus HTTP
+locaux avec leurs propres moteurs Rust. Ils partagent PostgreSQL, PostgREST et
+Supabase Realtime. Deux connexions WebSocket par course suivent réellement
+les canaux privés du premier dossard et d’un spectateur. Les identités sont
+synthétiques et les politiques Realtime s’appliquent. L’identification HTTP
+est simulée. Aucun compte externe, envoi push ou appel du planificateur
+déployé n’est nécessaire.
+
+### Préparer une base jetable
+
+Utiliser Node 24, Docker et la CLI Supabase (essai avec la version 3.6.0).
+Utiliser une machine de test isolée et réserver les ports 57420 à 57422.
+Bloquer leur accès depuis le réseau avant le lancement. Sur Docker Desktop,
+la CLI peut publier les ports 57421 et 57422 sur toutes les interfaces malgré
+la préférence de boucle locale du réseau Docker. Depuis la racine du dépôt,
+exécuter les commandes suivantes.
+
+```sh
+npm ci --ignore-scripts
+cargo build --locked --release --bin aneto
+bash scripts/aneto-load/start.sh
+node scripts/aneto-load/run.mjs 2,8,17 12 10
+```
+
+Le script de démarrage crée un projet local `cretes-load` sous `target`,
+indépendant du projet Supabase du dépôt. Il installe les fonctions de
+compétition sur une base neuve, sans les tâches HTTP planifiées.
+Il refuse une configuration existante. Les clés locales de test restent dans
+`target/aneto-load.json`, hors Git. Les jetons des abonnés durent une heure.
+Ne pas publier ce fichier ni les sorties de `supabase status`.
+
+Pour tester la base sur **une seconde machine de test**, préparer le même
+commit et lancer uniquement `bash scripts/aneto-load/start.sh` sur cet hôte.
+Garder les ports Docker privés. Transférer uniquement le fichier de test
+`target/aneto-load.json` par un canal sécurisé vers le même chemin sur la
+machine du moteur, avec les droits 0600. Sur celle-ci, compiler le moteur,
+installer les dépendances, ouvrir un tunnel
+`ssh -N -L 127.0.0.1:57421:127.0.0.1:57421 hote-de-test` et exécuter le
+script Node. Les accès HTTP et WebSocket passent par ce port. Synchroniser
+les horloges des deux hôtes pour les réservations. Le tunnel contribue à la
+latence. Aucun paramètre ne permet de viser directement le projet déployé.
+
+### Interpréter une série
+
+Les arguments indiquent les paliers strictement croissants (1 à 32 courses),
+le nombre de cycles (2 à 30) et les dossards par course (2 à 10). Les valeurs
+par défaut sont `2,8,17 4 10`. Pour un contrôle rapide, utiliser `2 2 2`.
+Chaque palier crée des courses Stratégie à ×60 sur Aneto et Paderna avec
+imprévus réalistes. L’horloge des inscriptions est décalée pour commencer
+en course avec un premier point de reprise possible. La mesure utilise
+ensuite l’heure réelle. Les deux processus redémarrent à mi-parcours.
+Chaque cycle vise six secondes. Les serveurs réservent les courses en
+parallèle. Pour une course sur deux dans chaque lot, l’autre serveur reçoit
+une commande d’effort pendant le traitement.
+
+Chaque ligne JSON donne le nombre d’échantillons, le p95 par rang supérieur
+et le maximum en millisecondes. Sous 20 mesures, le p95 est le maximum.
+
+| Mesure | Intervalle mesuré | Objectif initial |
+| --- | --- | --- |
+| `commandMs` | Requête HTTP jusqu’à la réponse décodée, révision et effort vérifiés | p95 < 500 ms |
+| `batchMs` | Déclenchement HTTP jusqu’à la réponse après calcul et publication, lots non vides | p95 < 3 000 ms |
+| `frameAgeMs` | Horodatage du calcul jusqu’à la réception WebSocket de l’état validé, par écran et par cycle | À observer |
+
+Un objectif dépassé donne un code de sortie non nul. Le banc échoue aussi
+si une réservation manque ou se répète, si une vue arrive sur le mauvais
+canal, si une révision diverge ou si un écran attend encore l’état validé
+cinq secondes après le traitement. La vérification lit directement l’état
+enregistré. Elle ne relance aucune simulation. La CI teste les règles de
+mesure sans dépendre de la vitesse de Docker ou du réseau.
+
+Le banc retire ses courses à la fin de chaque palier. Après les essais,
+arrêter **uniquement ce projet jetable** avec
+`supabase stop --project-id cretes-load --no-backup` sur l’hôte de la base,
+puis retirer le réseau Docker `cretes-load` s’il subsiste et les fichiers de
+test créés sous `target/cretes-load` et `target/aneto-load.json` sur les
+machines concernées. Les résultats ne mesurent ni un démarrage Vercel ni le
+rendu du navigateur. Ils ne donnent pas une capacité garantie en production.
 
 ## Lancer le serveur
 

@@ -66,16 +66,22 @@ function sectorTable(planned, actual) {
     <summary>Temps par secteur (${a.length})</summary>
     <table aria-label="Temps par secteur"><thead><tr><th scope="col">Secteur</th><th scope="col">Prévu</th><th scope="col">Réalisé</th><th scope="col">Écart</th></tr></thead>
     <tbody>${rows.join("")}</tbody></table>
-    <small>Chaque temps inclut les arrêts du secteur. Le cumul indique l’avance (−) ou le retard (+) depuis le départ.</small>
+    <small>Arrêts compris. Cumul depuis le départ, en avance (−) ou en retard (+).</small>
   </details>`;
 }
 
-export function planComparison(comparison) {
+export function planDelta(comparison) {
   const { planned, actual } = comparison ?? {};
   if (![planned?.seconds, actual?.seconds].every(t => valid(t) && t > 0)) return "";
   const diff = actual.seconds - planned.seconds;
-  const title = diff === 0 ? "Même chrono que prévu" :
+  return diff === 0 ? "Même chrono que prévu" :
     elapsed(Math.abs(diff)) + (diff < 0 ? " de moins que prévu" : " de plus que prévu");
+}
+
+export function planComparison(comparison) {
+  const title = planDelta(comparison);
+  if (!title) return "";
+  const { planned, actual } = comparison;
   const rows = [];
   for (const [key, label, unit] of fields) {
     const a = planned[key], b = actual[key];

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { raceJournal } from "./commentary.mjs";
+import { channel } from "node:diagnostics_channel";
+import { raceJournal, raceJournalCache } from "./commentary.mjs";
 
 const course = { aid: 100, summit: 240, m: 300 };
 const runner = (trace, extra = {}) => ({
@@ -86,4 +87,96 @@ test("the first finisher between samples takes the lead immediately", () => {
   assert.deepEqual(feed.filter((e) => e.kind === "leader").map((e) => [e.at, e.bib]), [[19, 2], [15, 1]]);
   assert.equal(personal[1][0].rank, 1);
   assert.ok(!personal[1].some((e) => e.kind === "gap"));
+});
+
+function observeIntervals(t) {
+  const events = [];
+  const record = value => events.push(value);
+  const diagnostics = channel("aneto.journal");
+  diagnostics.subscribe(record);
+  t.after(() => diagnostics.unsubscribe(record));
+  return events;
+}
+
+function compare(cache, players, { id = "a", version = 1, cheers = [] } = {}) {
+  const result = cache.read({ id, players, cheers }, version, course);
+  assert.deepEqual(result, raceJournal(players, cheers, course));
+  return result;
+}
+
+test("warm reads process only new splits, with fresh actions, gaps and cheers", t => {
+  const events = observeIntervals(t);
+  const cache = raceJournalCache();
+  const players = [runner([0, 40]), runner([0, 34])];
+  const first = compare(cache, players);
+  first.feed[0].bib = 99;
+  first.personal[0][0].rank = 99;
+  players[0].state.feed = [{ id: "water", kind: "drink", at: 15 }];
+  const cheers = [{ at: 15, bib: 1, from: "Ana", sender: "secret" }];
+  const current = compare(cache, players, { version: 2, cheers });
+  assert.doesNotMatch(JSON.stringify([current.feed, current.personal[1]]), /secret|drink/);
+  compare(cache, [runner([0, 40, 65]), runner([0, 34, 65])], { version: 2 });
+  const result = compare(cache, [
+    runner([0, 40, 65, 90], { aid: 46 }), runner([0, 34, 65, 100], { aid: 45 }),
+  ], { version: 3 });
+  assert.ok(result.feed.some(e => e.kind === "pass" && e.bib === 2));
+  assert.deepEqual(events, [
+    { reusedIntervals: 0, computedIntervals: 1 },
+    { reusedIntervals: 1, computedIntervals: 0 },
+    { reusedIntervals: 1, computedIntervals: 1 },
+    { reusedIntervals: 2, computedIntervals: 1 },
+  ]);
+});
+
+test("finish corrections, ties, withdrawals and incomplete traces match a full replay", () => {
+  const cache = raceJournalCache();
+  const one = runner([0, 90, 200], { status: "finished", time: 37, m: 300 });
+  const two = runner([0, 95, 220]);
+  const out = runner([0, 80], { status: "out", time: 18 });
+  compare(cache, [one, two, out]);
+  // The earlier unique winner now shares first place. A provisional leader
+  // or final rank must never be used as the next sample's starting point.
+  const tie = runner([0, 95, 220], { status: "finished", time: 37, m: 300 });
+  compare(cache, [one, tie, out], { version: 2 });
+  compare(cache, [one, runner([0, 95, 220, 279]), out], { version: 2 });
+  compare(cache, [one, runner([0, 95, 220, 279], { status: "out", time: 45 }), out], { version: 2 });
+  compare(cache, [one, two, runner([0, 80, 250])], { version: 3 });
+  compare(cache, [one, runner([0, 95, 220, 279]), runner([0, 80, 250])], { version: 4 });
+  compare(cache, [one, runner([0, 95, 220, 279]), runner([0, 80, 250, 299])], { version: 5 });
+});
+
+test("a conflicting command, an older tick or a clock rewind cannot reuse a divergent prefix", t => {
+  const events = observeIntervals(t);
+  const cache = raceJournalCache();
+  const players = [runner([0, 50, 80]), runner([0, 45, 98])];
+  compare(cache, players, { version: 4 });
+  players[0].state.trace[1] = 39;
+  compare(cache, players, { version: 4 });
+  assert.equal(events.at(-1).reusedIntervals, 0);
+  compare(cache, [runner([0, 10]), runner([0, 24])], { version: 3 });
+  compare(cache, players, { version: 5 });
+  assert.equal(events.at(-1).reusedIntervals, 2);
+  compare(cache, [runner([0, 50]), runner([0, 45])], { version: 5 });
+  compare(cache, [runner([0, 50]), runner([0, 45]), runner([0, 55])], { version: 6 });
+  compare(cache, [{}, {}], { version: 6 });
+});
+
+test("room count, total trace samples and position events bound local reuse", t => {
+  const events = observeIntervals(t);
+  const players = [runner([0, 40]), runner([0, 34])];
+  for (const limits of [{ maxRooms: 2 }, { maxSamples: 8 }, { maxEvents: 6 }]) {
+    const cache = raceJournalCache(limits);
+    for (const id of ["a", "b", "a", "c", "a", "b"]) compare(cache, players, { id });
+    assert.deepEqual(events.slice(-6).map(e => e.reusedIntervals), [0, 0, 1, 0, 1, 0]);
+    cache.forget("b");
+    compare(cache, players, { id: "b" });
+    assert.equal(events.at(-1).reusedIntervals, 0);
+    cache.clear();
+    compare(cache, players, { id: "b" });
+    assert.equal(events.at(-1).reusedIntervals, 0);
+  }
+  const tiny = raceJournalCache({ maxEvents: 2 });
+  compare(tiny, players);
+  compare(tiny, players);
+  assert.equal(events.at(-1).reusedIntervals, 0);
 });

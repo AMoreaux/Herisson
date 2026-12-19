@@ -321,7 +321,10 @@ const impacts = {
 // same action. Pair them one-to-one, preserving two sips in the same second.
 export function reportEvents(events) {
   const merged = [];
+  const finish = events.find(e => e.key === "arrivee");
   for (const e of events) {
+    // The automatic pause at the line is not a second event.
+    if (finish && e.key === "pause" && e.t_s === finish.t_s) continue;
     if (e.key === "manuel") {
       const match = merged.findLast((item) => item.t_s === e.t_s && item.label + " (manuel)" === e.label);
       if (match) {
@@ -488,7 +491,7 @@ export function mountSectorJournals(root, entries, action) {
     const line = document.createElement("tr");
     line.className = "sector-log";
     const cell = line.insertCell();
-    cell.colSpan = 4;
+    cell.colSpan = row.cells.length;
     row.after(line);
     if (ongoing.length) {
       const note = document.createElement("small");
@@ -525,9 +528,6 @@ export function mountSectorJournals(root, entries, action) {
       details.append(log);
     });
   });
-  const note = document.createElement("small");
-  note.textContent = "Les événements du secteur ne suffisent pas à expliquer l’écart de temps.";
-  rows[0].closest(".plan-sectors").append(note);
 }
 
 // One instance per race, rebuilt from the authoritative history. No timers,
@@ -556,7 +556,7 @@ export function mountJournal(host, { categories, actionFor, activate, initial = 
     host.dataset.size = mode;
     const full = mode === "full",
       mini = mode === "mini";
-    q(".jr-tabs").hidden = !full || (document.body.hasAttribute("data-mobile") && !host.closest("#solo-live"));
+    q(".jr-tabs").hidden = !full || (document.body.hasAttribute("data-mobile") && !host.closest("#solo-live, #solo-results"));
     q(".jr-title").setAttribute("aria-expanded", String(full));
     for (const [k, glyph, hint] of [
       ["mini", mini ? "plus" : "minimize", mini ? "Afficher les derniers événements" : "Réduire le journal"],
@@ -622,7 +622,7 @@ export function mountJournal(host, { categories, actionFor, activate, initial = 
     }
   });
   host.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && mode === "full" && !host.closest("#solo-live")) {
+    if (event.key === "Escape" && mode === "full" && !host.closest("#solo-live, #solo-results")) {
       event.preventDefault();
       event.stopPropagation();
       resize("compact");
