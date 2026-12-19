@@ -8,8 +8,11 @@ import { simulationFor } from "./simulation.mjs";
 const start = 36_000_000;
 const plan = { flasks: 2, gels: 6, climb: 65, descent: 64, poles: false, jacket: true, refill: true };
 const create = { op: "create", start, mode: "strategie", weather: "storm", route: "aneto", name: "Ana", plan };
-const skip = { at: 6494, action: "refill", value: 0 };
-const pace = { at: 6504, action: "pace", value: 58 };
+// This plan reaches the same station at three different times. Never
+// advance the historical orders to the newer worker's arrival time.
+const aid140 = 6496, aid166 = 6494, aid171 = 6743;
+const skip = { at: aid140 - 2, action: "refill", value: 0 };
+const pace = { at: skip.at + 10, action: "pace", value: 58 };
 
 // Captured with cdf1d1d (#140). The same plan reaches the aid station two
 // seconds earlier with #166. The journal never persisted a live runner.
@@ -85,7 +88,7 @@ test("the server pins the simulation privately, independent of client input and 
   await r.send("prepare", { revision: 0, plan, simulation: { engine: 140 } });
   r.at(8200);
   const view = await r.send("act", { revision: 0, action: "pace", value: 58 });
-  assert.equal(view.me.state.aid, 6494);
+  assert.equal(view.me.state.aid, aid171);
   assert.deepEqual(r.row().room.simulation, pin);
   assert.equal(view.version, 4);
   for (const data of [view, r.row().frame, await r.send("read", {}, "guest")])
@@ -104,7 +107,7 @@ for (const commands of [[skip], [skip, pace]]) {
     const view = await r.send("read");
     assert.equal(view.me.state.refill, false);
     assert.equal(view.me.state.pace, commands.length === 2 ? 58 : 65);
-    assert.deepEqual(view.rows.map(p => p.aid), [6496, 6496]);
+    assert.deepEqual(view.rows.map(p => p.aid), [aid140, aid140]);
     assert.equal(r.row().room.simulation.engine, 140);
     assert.deepEqual(r.row().room.players[0].commands, commands);
     r.restart();
@@ -119,7 +122,10 @@ for (const commands of [[skip], [skip, pace]]) {
 test("a persisted failure on a pinned engine stops at the first command and preserves the journal", async t => {
   const r = await setup(t);
   r.at(8200);
-  r.row().room.players[1].commands = [skip, pace];
+  r.row().room.players[1].commands = [
+    { ...skip, at: aid171 },
+    { ...pace, at: aid171 + 10 },
+  ];
   const snapshot = structuredClone(r.row());
   for (const op of ["read", "act"]) {
     await assert.rejects(r.send(op, { revision: 0, action: "pace", value: 53 }),
@@ -168,7 +174,7 @@ test("a pre-171 room replays its saved forecast with the original walking and re
   delete room.activeWalking;
   for (const p of room.players) p.prediction = structuredClone(prediction166);
   r.at(8200);
-  assert.equal((await r.send("read")).me.state.aid, 6494);
+  assert.equal((await r.send("read")).me.state.aid, aid166);
   assert.equal(r.row().room.simulation.rules, 1);
   r.restart();
   r.row().room.activeWalking = true;
@@ -219,27 +225,38 @@ test("pre-sector predictions can match but inconsistent evidence never rewrites 
   await assert.rejects(r.send("read"), { name: "SimulationUnavailable" });
   assert.deepEqual(r.row(), snapshot);
   players[1].prediction.seconds--;
-  assert.equal((await r.send("read")).me.state.aid, 6496);
+  assert.equal((await r.send("read")).me.state.aid, aid140);
 });
 
 test("a conflicting adoption reloads the winning version instead of publishing the speculative result", async t => {
   const r = await setup(t);
-  const modern = structuredClone(r.row().room.simulation);
+  const modern = structuredClone(r.row().room);
   r.legacy();
   r.at(8200);
   r.journal.save = () => {
-    r.row().room.activeWalking = true;
-    r.row().room.simulation = modern;
+    r.row().room = structuredClone(modern);
     r.row().version++;
     return false;
   };
-  assert.equal((await r.send("read")).me.state.aid, 6494);
-  assert.deepEqual(r.row().room.simulation, modern);
+  assert.equal((await r.send("read")).me.state.aid, aid171);
+  assert.deepEqual(r.row().room, modern);
+});
+
+test("the 166 passage time is still before the aid station under 171 walking rules", async t => {
+  const r = await setup(t);
+  r.at(aid166);
+  const view = await r.send("act", { ...skip, revision: 0 });
+  assert.equal(view.me.state.refill, false);
+  r.restart();
+  r.at(8200);
+  const replay = await r.send("read");
+  assert.equal(replay.me.state.aid, aid171);
+  assert.equal(replay.me.state.refill, false);
 });
 
 test("a new late decision cannot select a different engine or change the journal", async t => {
   const r = await setup(t);
-  r.at(6494);
+  r.at(aid171);
   const snapshot = structuredClone(r.row());
   await assert.rejects(r.send("act", { ...skip, revision: 0, simulation: { engine: 140 } }),
     e => e instanceof RaceError && /déjà passé/.test(e.message));
