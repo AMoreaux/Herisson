@@ -91,6 +91,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
             s.pack = inventory;
         }
         s.pack.attach(&mut run)?;
+        // Also upgrade a question opened before verified episode IDs existed.
+        s.journey.bind_incident(&s.trip, &s.pack);
         if let Some(award) = b.award {
             s.accept_party(w, &run, &award)?;
         }
@@ -132,6 +134,10 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         Input::Rest { rest } => rest * 1000.,
         _ => 0.,
     };
+    // Validate the entire time budget even when an incident defers a rest.
+    if b.inputs.iter().any(|input| cost(input) < 0.) {
+        return Err("Durée invalide.".into());
+    }
     let duration = b.inputs.iter().map(cost).sum::<f64>();
     if !duration.is_finite() || !(0. ..=15000.).contains(&duration) {
         return Err("Durée invalide.".into());
@@ -139,7 +145,17 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
     time -= duration;
     let mut proofs = Vec::new();
     let mut positions = Vec::new();
-    for input in b.inputs {
+    let mut consumed = 0;
+    let mut orders = b.inputs.into_iter();
+    for input in orders.by_ref() {
+        // Never answer on behalf of the player. A newly opened question
+        // must be committed before any answer or subsequent movement.
+        if s.journey.waiting()
+            && !matches!(&input, Input::Action { action } if action["op"] == "decide")
+        {
+            return Err("Choisis comment réagir à l’imprévu.".into());
+        }
+        consumed += 1;
         time += cost(&input);
         let now = time / 1000.;
         let ms = time.round() as i64;
@@ -197,12 +213,17 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
             positions.push(json!([ms, s.at[0], s.at[1]]));
         }
         s.drain(w, ms, b.team, &mut proofs);
+        if s.journey.waiting() {
+            s.journey.bind_incident(&s.trip, &s.pack);
+            break;
+        }
     }
+    let deferred_ms = orders.map(|input| cost(&input)).sum::<f64>();
     s.snapshot = aventure::save(&run, &Default::default());
     let saved = serde_json::to_string(&s).map_err(|_| "État illisible.")?;
     Ok(
         json!({"saved":saved,"inventory":s.pack,"positions":positions,"proofs":proofs,"duration":duration,
-        "display":{"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
+        "deferredMs":deferred_ms,"display":{"consumed":consumed,"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
             "team":b.team,"drops":s.journey.drops,"rest":s.journey.rest_info(),
             "at":s.book.shelter,"incident":s.journey.incident(),
             "equipment":{"harness":s.pack.visible().contains(&("baudrier","worn")),
@@ -295,7 +316,6 @@ impl State {
                 }
                 self.journey.pin(id);
             }
-            "decide" if !self.journey.waiting() => (),
             "decide" => self.journey.decide(
                 run,
                 &mut self.pack,

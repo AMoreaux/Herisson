@@ -3,6 +3,7 @@ import { verification } from "../server/adventure.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
 import { basename } from "node:path";
 
 const socket = process.argv[2];
@@ -25,13 +26,14 @@ const exchange = (_, args) => {
   const data = args.p_write ? "'" + JSON.stringify(args.p_write).replaceAll("'", "''") + "'" : "null";
   const row = rpc(`public.adventure_verified('${owner}','${owner}',${data})`);
   // Replay the live input rate without waiting ten minutes in a CI job.
-  if (!args.p_write && row.at) row.at = row.now - elapsed;
+  if (!args.p_write && row.at && elapsed !== null) row.at = row.now - elapsed;
   return row;
 };
+let weather = null;
 const verify = verification({
   identify: async () => ({ uid: owner }),
   exchange,
-  weather: () => null,
+  weather: () => weather,
   sleep: async () => {},
 });
 let revision = 0;
@@ -86,6 +88,11 @@ for (let i = 0; i < 130 && state.display.at !== hut; i++) {
   }
   state = await send("walk", { inputs });
   arrivals += state.accepted;
+  if (state.display.incident) {
+    steps -= inputs.length - state.display.consumed;
+    const choice = state.display.incident.choices[0].id;
+    state = await send("walk", { inputs: [{ action: { op: "decide", choice } }] });
+  }
 }
 assert.equal(state.display.at, hut);
 assert.equal(arrivals, 1);
@@ -126,3 +133,44 @@ await assert.rejects(
   }),
 );
 console.log("Reprise, sommeil, endurance, confidentialité, doublons et concurrence validés.");
+
+// Force an incident in the middle of a batch, independently of random draws.
+weather = JSON.stringify({
+  elevation: 1800,
+  current: { time: Math.floor(Date.now() / 1000), temperature_2m: -8 },
+});
+const restart = await send("begin", { line: "start:besurta-sentier" });
+const stationary = walk(restart.display.position);
+const advance = (n) => send("walk", { inputs: Array(n).fill(stationary) });
+for (let i = 0; i < 14; i++) await advance(40);
+const before = await advance(35);
+assert.equal(before.display.seconds, 595);
+assert.equal(before.display.incident, null);
+// Use the real database clock for both the interruption and its suffix.
+// Advancing only the read-side clock would backdate the next commit.
+elapsed = null;
+await wait(3500);
+const interrupted = await advance(11);
+const question = interrupted.display.incident;
+assert.equal(question.kind, "cold");
+assert.equal(interrupted.display.seconds, 600);
+assert.equal(interrupted.display.consumed, 5);
+assert.ok(question.episode);
+assert.equal(question.choices.length, 2);
+assert.deepEqual((await send("read")).display.incident, question);
+await assert.rejects(advance(1), /imprévu/);
+const decide = (choice) => ({ action: { op: "decide", choice } });
+await assert.rejects(send("walk", { inputs: [decide("expired-rest")] }), /expirée/);
+assert.deepEqual((await send("read")).display.incident, question);
+const answer = decide(question.choices[1].id);
+const nonce = randomUUID();
+const response = { nonce, inputs: [answer, ...Array(6).fill(stationary)] };
+const resolved = await send("walk", response);
+assert.equal(resolved.display.seconds, 606);
+assert.equal(resolved.display.incident, null);
+assert.deepEqual(
+  await verify("local", { owner, avatar: owner, op: "walk", revision: revision - 1, ...response }),
+  resolved,
+);
+await assert.rejects(send("walk", { inputs: [answer] }), /déjà prise/);
+console.log("Imprévu à 600 s, interruption du lot, reprise et réponse unique validés.");

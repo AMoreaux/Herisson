@@ -250,7 +250,21 @@ impl App {
                 json!({"avatar":a.avatar.id,"position":p,"line":line,"active":a.orders.is_some()});
             if v["avatar"] == a.avatar.id {
                 match v["command"].as_str() {
-                    Some("begin") => a.orders = Some(Vec::new()),
+                    Some("begin") => {
+                        if a.journey.waiting() && v["incident"].is_null() {
+                            return Err("Réponds d’abord à l’imprévu en cours.");
+                        }
+                        a.orders = Some(Vec::new());
+                    }
+                    Some("incident") => {
+                        if a.orders.is_none() {
+                            return Err("Suivi interrompu.");
+                        }
+                        out["answer"] =
+                            json!(a.journey.follow_incident(&a.physio.run, &v["incident"])?);
+                        self.keys.clear();
+                        self.adventure_checkpoint();
+                    }
                     Some("end") => a.orders = None,
                     Some("pull") => {
                         if let Some(orders) = a.orders.as_mut() {

@@ -678,7 +678,7 @@ impl App {
                     }
                 }
                 let milestones = a.journey.milestones();
-                let out = a.journey.step(
+                let out = a.journey.step_with_tracking(
                     &mut p.run,
                     ManualInput {
                         pos: [x, y, h],
@@ -688,6 +688,7 @@ impl App {
                         surface: p.surface,
                         boost: std::mem::take(&mut p.boost),
                     },
+                    a.orders.is_some(),
                 );
                 let before = a.pack.light();
                 a.pack.tick(&mut p.run);

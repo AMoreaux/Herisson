@@ -2,14 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { tracking } from "./adventure-verified.js";
 
-function fixture() {
+function fixture(resume) {
   let owner = "account",
     active = false;
   const frame = { avatar: "runner", position: [0, 0], line: "parking:way/1530149422" };
   const messages = [],
     calls = [],
     orders = [];
-  let lose = false;
+  let lose = false,
+    incident;
+  const questions = [];
   const request = async (body) => {
     calls.push(body);
     if (lose) {
@@ -17,14 +19,20 @@ function fixture() {
       throw new TypeError("lost reply");
     }
     assert.equal(body.owner, "account");
+    const current = incident;
+    incident = undefined;
     return {
       revision: body.op === "read" ? 0 : body.revision + 1,
-      display: body.op === "read" ? null : { position: [0, 0], seconds: 1 },
+      display:
+        body.op === "read"
+          ? (resume ?? null)
+          : { position: [0, 0], seconds: 1, incident: current, consumed: 1 },
     };
   };
-  const command = (op, { command, avatar }) => {
+  const command = (op, { command, avatar, incident }) => {
     assert.equal(op, "verification");
     assert.equal(avatar, "runner");
+    if (command === "incident") questions.push(incident);
     if (command === "begin") active = true;
     if (command === "end") active = false;
     return { ...frame, active, inputs: command === "pull" ? orders.splice(0) : undefined };
@@ -43,6 +51,8 @@ function fixture() {
     calls,
     orders,
     messages,
+    questions,
+    interrupt: (value) => (incident = value),
     switchAccount: () => (owner = "other"),
     lost: () => (lose = true),
     rescue: () => (active = false),
@@ -94,4 +104,42 @@ test("la création signale l’approche accessible et la météo absente avant l
   assert.match(departureInfo(paths, false), /autre départ/);
   assert.match(departureInfo(paths, true), /Nuit · Météo partielle/);
   assert.match(departureInfo(null, true), /Chargement/);
+});
+
+test("un imprévu suspend le lot, la réponse précède les pas restants même après une réponse perdue", async () => {
+  const f = fixture();
+  await f.t.read();
+  await f.t.begin(true);
+  const step = (x) => ({ aim: [x, 0], effort: 60, boost: false });
+  const incident = { episode: "a", kind: "cold", choices: [{ id: "a-rest" }] };
+  f.interrupt(incident);
+  f.orders.push(step(1), step(2));
+  await f.t.flush();
+  assert.deepEqual(f.questions, [incident]);
+  await f.t.flush();
+  assert.equal(f.calls.length, 3);
+  const decision = { action: { op: "decide", choice: "a-rest" } };
+  f.orders.push(decision, step(3));
+  f.lost();
+  await f.t.flush();
+  assert.deepEqual(f.calls[3].inputs, [decision, step(2), step(3)]);
+  assert.deepEqual(f.calls[3], f.calls[4]);
+  assert.equal(f.t.status().active, true);
+});
+
+test("reconnexion sur un incident ouvert, avec ou sans décision déjà enregistrée", async () => {
+  const incident = { episode: "a", kind: "cold", choices: [{ id: "a-rest" }] };
+  for (const answered of [false, true]) {
+    const f = fixture({ position: [0, 0], seconds: 600, incident });
+    await f.t.read();
+    assert.equal(f.questions.length, 0);
+    if (answered) f.frame.answer = "a-rest";
+    await f.t.begin(false);
+    assert.deepEqual(f.questions, [incident]);
+    await f.t.flush();
+    if (answered) assert.deepEqual(f.calls[1].inputs, [{ action: { op: "decide", choice: "a-rest" } }]);
+    else assert.equal(f.calls.length, 1);
+    await f.t.flush();
+    assert.equal(f.calls.length, answered ? 2 : 1);
+  }
 });

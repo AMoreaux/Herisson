@@ -66,9 +66,9 @@ struct Response {
 }
 
 impl Question {
-    fn choices(self, seed: u32) -> Vec<Response> {
+    fn choices(self, episode: &str) -> Vec<Response> {
         let response = |id: &str, label: String, item, duration, cap| Response {
-            id: format!("{seed}-{}-{id}", self.at),
+            id: format!("{episode}-{id}"),
             label,
             item,
             duration,
@@ -122,10 +122,21 @@ pub(super) struct Record {
     item: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct VerifiedQuestion {
+    episode: String,
+    care: bool,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Events {
     seed: Option<u32>,
     pending: Option<Question>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verified: Option<VerifiedQuestion>,
+    // A browser save can precede the server acknowledgement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_answer: Option<(String, String)>,
     effect: Option<Effect>,
     pub(super) log: Vec<Record>,
     cooldown: u32,
@@ -191,6 +202,17 @@ impl Events {
                 .is_none_or(|e| (0. ..=1.).contains(&e.cap))
             && self.recent_up >= 0.
             && (0. ..=1.).contains(&self.acclimation)
+    }
+
+    fn choices(&self, q: Question) -> Vec<Response> {
+        match &self.verified {
+            Some(v) => q
+                .choices(&v.episode)
+                .into_iter()
+                .filter(|c| v.care || c.item.is_none())
+                .collect(),
+            None => q.choices(&format!("{}-{}", self.seed.unwrap_or_default(), q.at)),
+        }
     }
 
     fn open(&mut self, kind: Incident, at: u32) {
@@ -302,15 +324,67 @@ impl Journey {
         self.waiting() || self.events.cap(run.clock_s) == Some(0.)
     }
 
+    /// Only the host binds a newly opened question. Never publish its draw seed.
+    pub fn bind_incident(&mut self, trip: &str, pack: &Pack) {
+        if let Some(q) = self.events.pending {
+            self.events
+                .verified
+                .get_or_insert_with(|| VerifiedQuestion {
+                    episode: format!("{trip}-{}-{:?}", q.at, q.kind),
+                    care: pack.busy_s() == 0
+                        && q.kind.care().is_some_and(|(id, _)| pack.count(id) > 0),
+                });
+        }
+    }
+
+    /// Mirror an already open question at the local clock. Rebuild effects
+    /// from the rules and return an unsent answer without applying it twice.
+    pub fn follow_incident(
+        &mut self,
+        run: &Sortie,
+        incident: &Value,
+    ) -> Result<Option<String>, &'static str> {
+        let invalid = "Imprévu vérifié invalide.";
+        let episode = incident["episode"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or(invalid)?;
+        let kind: Incident =
+            serde_json::from_value(incident["kind"].clone()).map_err(|_| invalid)?;
+        if let Some((id, answer)) = &self.events.last_answer {
+            if id == episode {
+                return Ok(Some(answer.clone()));
+            }
+        }
+        if self.resting() || (self.waiting() && self.incident()["episode"] != episode) {
+            return Err("Termine d’abord l’action en cours.");
+        }
+        let care = incident["choices"]
+            .as_array()
+            .ok_or(invalid)?
+            .iter()
+            .any(|c| c["item"].is_string());
+        self.events.open(kind, run.clock_s);
+        self.events.verified = Some(VerifiedQuestion {
+            episode: episode.to_owned(),
+            care,
+        });
+        Ok(None)
+    }
+
     pub fn incident(&self) -> Value {
         let Some(q) = self.events.pending else {
             return Value::Null;
         };
         let (title, reason) = q.kind.detail();
-        let choices=q.choices(self.events.seed.unwrap_or_default()).iter()
+        let choices=self.events.choices(q).iter()
             .map(|c|json!({"id":c.id,"label":c.label,"item":c.item,"duration":c.duration,"cap":c.cap}))
             .collect::<Vec<_>>();
-        json!({"kind":q.kind,"title":title,"reason":reason,"choices":choices})
+        let mut view = json!({"kind":q.kind,"title":title,"reason":reason,"choices":choices});
+        if let Some(v) = &self.events.verified {
+            view["episode"] = json!(v.episode);
+        }
+        view
     }
 
     pub fn effect(&self, run: &Sortie) -> Value {
@@ -336,8 +410,8 @@ impl Journey {
             .pending
             .filter(|q| q.at == run.clock_s)
             .ok_or("Décision déjà prise.")?;
-        let choice = q
-            .choices(ev.seed.unwrap_or_default())
+        let choice = ev
+            .choices(q)
             .into_iter()
             .find(|c| c.id == action)
             .ok_or("Réponse inconnue ou expirée.")?;
@@ -347,6 +421,9 @@ impl Journey {
         let until = q.at.saturating_add(choice.duration);
         ev.cooldown = until.saturating_add(600);
         ev.pending = None;
+        if let Some(v) = ev.verified.take() {
+            ev.last_answer = Some((v.episode, choice.id));
+        }
         ev.effect = Some(Effect {
             until,
             cap: choice.cap,
