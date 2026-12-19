@@ -2,7 +2,7 @@
 // from a session, credentials, API responses, shared URLs or terrain tiles.
 const files = [
   "/offline.html", "/offline.css", "/offline.js", "/itineraries.js",
-  "/assets/itineraries.json", "/assets/cretes-panorama.webp", "/assets/app/icon-180.png",
+  "/assets/itineraries.json", "/assets/cretes-panorama.webp", "/assets/app/mark.png",
 ];
 const prefix = "pyrenees3d-trails-";
 const version = prefix + "catalogue-v1";
@@ -57,7 +57,7 @@ self.addEventListener("push", (event) => {
   const { id, text, key, mobile } = event.data.json();
   if (!/^[a-f0-9]{32}$/.test(id) || typeof text !== "string") return;
   event.waitUntil(
-    self.registration.showNotification("Compétition · Pyrénées 3D", {
+    self.registration.showNotification("Compétition · Hérisson", {
       body: text,
       icon: "/assets/app/icon-192.png",
       tag: "aneto-" + id + (key === "test" ? "-test" : ""),

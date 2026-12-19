@@ -110,7 +110,7 @@ export async function connect(signal, status, link) {
       code_challenge_method: "S256",
       state,
     });
-    status("Autorisez Pyrénées 3D dans la fenêtre COROS.");
+    status("Confirmez l’autorisation dans la fenêtre COROS.");
     const code = await waitForCode(
       popup,
       issuer + "/oauth2/authorize?" + query,

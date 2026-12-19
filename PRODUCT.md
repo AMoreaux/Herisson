@@ -1,6 +1,6 @@
-# Crêtes, explorer et simuler le trail dans la Maladeta
+# Hérisson, explorer et simuler le trail dans la Maladeta
 
-Crêtes est le nom visible du jeu. Le dépôt et plusieurs outils gardent le nom Pyrénées 3D. Cette synthèse décrit l’expérience implémentée. Elle permet de discuter d’une évolution à partir de ce qu’un joueur peut déjà faire.
+Hérisson est le nom visible du jeu. Le hérisson sur fond orange permet de reconnaître le jeu dans les menus et sur l’écran d’accueil du téléphone. Le logo complet apparaît au lancement de l’application installée. Le dépôt, le nom du client COROS et les marqueurs des fichiers GPX simulés conservent le nom Pyrénées 3D. Cette synthèse décrit l’expérience implémentée. Elle permet de discuter d’une évolution à partir de ce qu’un joueur peut déjà faire.
 
 ## Trois façons de jouer
 

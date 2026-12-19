@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="390" height="844" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
-      <stop stop-color="#07162d"/><stop offset=".32" stop-color="#22476c"/>
-      <stop offset=".55" stop-color="#af7c89"/><stop offset=".76" stop-color="#ff9865"/>
+      <stop stop-color="#e4f2fe"/><stop offset=".32" stop-color="#fffaf4"/>
+      <stop offset=".55" stop-color="#ffe2c9"/><stop offset=".76" stop-color="#ff9865"/>
       <stop offset="1" stop-color="#ffe2a3"/>
     </linearGradient>
     <linearGradient id="rock" x2="0" y2="1">
@@ -23,15 +23,6 @@
     </g>
   </defs>
   <path fill="url(#sky)" d="M0 0h390v500H0z"/>
-  <g fill="#e7f2ff">
-    <circle cx="55" cy="124" r=".9"/><circle cx="69" cy="116" r=".5"/><circle cx="155" cy="67" r=".55"/>
-    <circle cx="322" cy="148" r=".6"/><circle cx="270" cy="94" r="1"/><circle cx="265" cy="110" r=".4"/>
-    <circle cx="185" cy="157" r=".5"/><circle cx="306" cy="236" r=".5"/><circle cx="82" cy="260" r=".65"/>
-  </g>
-  <g text-anchor="middle" fill="#fff8ef" font-family="Helvetica Neue,Arial,sans-serif">
-    <text x="195" y="212" font-size="35" font-weight="700" letter-spacing="-1.4">Pyrénées 3D</text>
-    <text x="198" y="237" font-size="10" letter-spacing="5" font-weight="600" fill="#ffc59b">MALADETA</text>
-  </g>
   <circle fill="#ffb57d" opacity=".14" cx="265" cy="389" r="79"/>
   <circle fill="#ffe5a7" cx="265" cy="389" r="57"/>
   <path fill="#ffc48c" opacity=".63" d="M0 318 84 327 115 325 181 341 69 332 0 331ZM390 298 309 314 336 313 273 331 390 310ZM390 351 342 358 317 356 247 369 390 360Z"/>

@@ -80,7 +80,7 @@ function installGuide() {
   sheet.setAttribute("aria-labelledby", "app-heading");
   sheet.innerHTML = `<form method="dialog">
     <img width="66" height="66" src="/assets/app/icon-180.png" alt="">
-    <h2 id="app-heading">Pyrénées 3D sur ton écran d’accueil</h2>
+    <h2 id="app-heading">Hérisson sur ton écran d’accueil</h2>
     <p>Retrouve tes courses en un geste et consulte les itinéraires même hors connexion.</p>
     <ol>
       <li>Dans Safari, touche <strong>Partager ${share}</strong>.</li>
@@ -100,7 +100,6 @@ function installGuide() {
 export function appAction(header) {
   if (!header) return;
   const logout = header.querySelector(".hm-logout");
-  header.querySelector("img").src = "/assets/app/icon-180.png";
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   const bib = standalone && lastBib(document.cookie);
   if (bib || needsInstallation(navigator, standalone)) {

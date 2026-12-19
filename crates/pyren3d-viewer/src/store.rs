@@ -121,7 +121,7 @@ async fn open_request_done(request: &IdbOpenDbRequest) -> Result<JsValue, String
                 let _ = reject.call1(
                     &JsValue::NULL,
                     &JsValue::from_str(
-                        "un autre onglet Pyrénées 3D garde l’ancienne version ouverte : fermez-le puis rechargez",
+                        "un autre onglet Hérisson garde l’ancienne version ouverte. Fermez-le puis rechargez",
                     ),
                 );
             });

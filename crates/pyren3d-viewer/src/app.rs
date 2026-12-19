@@ -260,7 +260,7 @@ pub async fn run() {
 async fn boot() -> Result<(), String> {
     if !gpu::webgpu_requested() && !webgl2_available() {
         return Err(
-            "WebGL2 n’est pas disponible dans ce navigateur. Pyrénées 3D en a besoin : mettez le navigateur à jour ou activez l’accélération matérielle.".into(),
+            "WebGL2 n’est pas disponible dans ce navigateur. Hérisson en a besoin. Mettez le navigateur à jour ou activez l’accélération matérielle.".into(),
         );
     }
     let canvas = canvas()?;

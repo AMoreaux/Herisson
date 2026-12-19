@@ -283,7 +283,7 @@ function introduction(host) {
       "<div><h3>Utiliser mes sorties Strava</h3><p>Tes sorties des 90 derniers jours complètent les champs vides. Tu choisis comment traiter les écarts.</p></div></div>" +
       '<div class="co-cards"><div><strong>Endurance et FC maximale observée</strong><p>Jusqu’à 40 courses et trails en extérieur. Les activités « Moi uniquement » sont exclues.</p></div>' +
       "<div><strong>Montée et descente</strong><p>Analyse du temps et de l’altitude sur tes six parcours les plus vallonnés. Aucun tracé GPS enregistré.</p></div></div>" +
-      '<p class="co-help">En connectant Strava, tu autorises Pyrénées 3D à conserver un accès chiffré en lecture seule dans ton compte. Actualisation à la demande. Déconnexion à tout moment.</p>' +
+      '<p class="co-help">En connectant Strava, tu autorises Hérisson à conserver un accès chiffré en lecture seule dans ton compte. Actualisation à la demande. Déconnexion à tout moment.</p>' +
       '<div class="co-bottom"><span role="status"></span><button type="button"></button></div>';
     return;
   }
@@ -321,7 +321,7 @@ function chosen() {
 export async function accountCall(uid, body, signal, service = "coros") {
   const client = currentClient();
   const session = (await client?.auth.getSession())?.data?.session;
-  if (!uid || session?.user?.id !== uid) throw new CorosError("Reconnectez-vous à Pyrénées 3D.");
+  if (!uid || session?.user?.id !== uid) throw new CorosError("Reconnectez-vous à Hérisson.");
   signal.throwIfAborted();
   const { data, error } = await client.functions.invoke(service, {
     body,
@@ -342,7 +342,7 @@ export async function accountCall(uid, body, signal, service = "coros") {
       configuration: "La connexion " + name + " n’est pas encore configurée.",
       reconnect: "Autorisation expirée. Reconnectez " + name + ".",
       busy: "Une autre actualisation est en cours. Réessayez dans un instant.",
-      login: "Reconnectez-vous à Pyrénées 3D.",
+      login: "Reconnectez-vous à Hérisson.",
       oauth_failed: "Connexion refusée par " + name + ". Relancez l’autorisation.",
     };
     throw new CorosError(
@@ -356,7 +356,7 @@ export async function accountCall(uid, body, signal, service = "coros") {
 async function start(task) {
   if (pending) return;
   if (globalThis.isSecureContext === false) {
-    notice = "Ouvrez Pyrénées 3D en HTTPS ou sur localhost pour utiliser " + brand() + ".";
+    notice = "Ouvrez Hérisson en HTTPS ou sur localhost pour utiliser " + brand() + ".";
     render();
     return;
   }
@@ -540,7 +540,7 @@ function render() {
           dateStyle: "medium",
           timeStyle: "short",
         })
-      : "Connecté à ton compte Pyrénées 3D";
+      : "Connecté à ton compte Hérisson";
     const fields = chosen();
     const cards = host.querySelector(".co-cards");
     cards.className = "co-selection";
@@ -583,12 +583,12 @@ function render() {
           notice =
             "En attente de la fiche en ligne. Si le service reste indisponible, réessayez plus tard.";
         } else {
-          button.textContent = "Me connecter à Pyrénées 3D";
+          button.textContent = "Me connecter à Hérisson";
           button.onclick = () => {
             closeSport();
             window.pyren3dOpenAuth();
           };
-          notice = "Connectez-vous à Pyrénées 3D, puis rouvrez Strava pour autoriser la lecture.";
+          notice = "Connectez-vous à Hérisson, puis rouvrez Strava pour autoriser la lecture.";
         }
       } else if (connection?.client) {
         main("Connecter Strava", "link");
@@ -601,13 +601,13 @@ function render() {
       if (connection && !pending) secondary(footer, "Connecter et mémoriser", () => start("link"));
     } else if (connection && owner) {
       help.textContent =
-        "En connectant COROS, tu autorises Pyrénées 3D à conserver un accès chiffré dans ton compte pour vos prochaines actualisations. Tu peux le supprimer à tout moment.";
+        "En connectant COROS, tu autorises Hérisson à conserver un accès chiffré dans ton compte pour vos prochaines actualisations. Tu peux le supprimer à tout moment.";
       main("Connecter et mémoriser", "link");
       if (!pending) secondary(footer, "Importer une fois", () => start("once"));
     } else {
       main("Connecter COROS", "once");
       if (owner && !pending) secondary(footer, "Réessayer", () => start("status"));
-      if (!owner) help.textContent += " Connectez-vous à Pyrénées 3D pour mémoriser la connexion.";
+      if (!owner) help.textContent += " Connectez-vous à Hérisson pour mémoriser la connexion.";
     }
     info.textContent = notice || (provider === "coros" && hasCorosGrant(owner)
       ? "Import ponctuel. Connecter et mémoriser conserve un accès chiffré pour les prochaines actualisations."

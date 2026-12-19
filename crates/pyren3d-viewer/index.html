@@ -18,12 +18,12 @@
         ]).catch(() => {}); // The normal imports handle failures.
       }
     </script>
-    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="128x128" href="/assets/app/mark.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#08182c" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Pyrénées 3D" />
+    <meta name="apple-mobile-web-app-title" content="Hérisson" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/app/icon-180.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/assets/app/launch-640x1136.jpg" />
@@ -40,7 +40,7 @@
     <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/assets/app/launch-1284x2778.jpg" />
     <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/assets/app/launch-1290x2796.jpg" />
     <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/assets/app/launch-1320x2868.jpg" />
-    <title>Pyrénées 3D — Maladeta</title>
+    <title>Hérisson · Maladeta</title>
     <style>
       html, body {
         margin: 0;
@@ -54,10 +54,12 @@
         position: fixed;
         inset: 0;
         z-index: 9999;
-        background: #08182c url("/assets/app/dawn.svg") center / cover no-repeat;
+        background:
+          url("/assets/app/logo.webp") center 10vh / 25vh no-repeat,
+          #fffaf4 url("/assets/app/dawn.svg") center / cover no-repeat;
       }
-      @media (orientation: landscape) {
-        html[data-launch]::after { background-image: url("/assets/app/mark.svg"); background-size: 23vh; }
+      @media (min-aspect-ratio: 3/5) {
+        html[data-launch]::after { background: #fffaf4 url("/assets/app/logo.webp") center / min(60vmin, 440px) no-repeat; }
       }
       #viewport {
         width: 100%;
@@ -198,7 +200,7 @@
   <body hidden>
     <div id="home" hidden></div>
     <a id="home-return" href="#accueil" aria-label="Retour à l’accueil" title="Retour à l’accueil" hidden>
-      <img src="assets/favicon.svg" alt="" width="32" height="32">Accueil
+      <img src="/assets/app/mark.png" alt="" width="32" height="32">Accueil
     </a>
     <canvas id="viewport"></canvas>
     <svg id="leaders" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"

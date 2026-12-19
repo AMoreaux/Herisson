@@ -1,4 +1,4 @@
-# Documentation de Crêtes
+# Documentation de Hérisson
 
 Pour une première intervention, lire le [guide de reprise](../AGENTS.md). Les [principes du jeu](../PRODUCT.md), la [carte du code](../ARCHITECTURE.md) et les [questions ouvertes](../ROADMAP.md) donnent le contexte. Le [README principal](../README.md) détaille les outils et le format du terrain.
 
