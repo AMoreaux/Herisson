@@ -27,7 +27,7 @@ export function decisionTarget(key) {
   if (key === "tired")
     return "[data-race-act=eat]:enabled:not([hidden]), [data-race-act=bar]:enabled:not([hidden]), [data-race-act=puree]:enabled:not([hidden])";
   if (["summit", "last"].includes(key) || /^pass\d+$/.test(key)) return "[data-pace-slider]";
-  if (key === "soon") return ".an-edit summary";
+  if (key === "soon") return "[data-edit-plan]";
   if (key === "test") return "[data-race-alerts]";
 }
 export function wireAlerts(root, r, signal, phone) {

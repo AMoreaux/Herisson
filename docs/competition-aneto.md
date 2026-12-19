@@ -2,11 +2,11 @@
 
 Tous les comptes connectés peuvent consulter les compétitions en direct, à venir, terminées et annulées. Les inscriptions sont ouvertes jusqu’au départ dans la limite de dix dossards. Le mode Réaliste conserve ses conditions d’accès. Un QR code personnel donne uniquement accès à son dossard.
 
-Tes compétitions en cours apparaissent en premier. Choisis **Reprendre ma course** pour retrouver ton dossard depuis n’importe quel appareil connecté au même compte. Si tu es spectateur, si tu as terminé ou si tu as abandonné, **Suivre en direct** ouvre le classement tant que la course continue.
+Avant le départ, **Mon dossard** identifie les courses où tu es déjà inscrit, même si les dix places sont prises. Tes compétitions en cours apparaissent en premier. Choisis **Reprendre ma course** pour retrouver ton dossard depuis n’importe quel appareil connecté au même compte. Si tu es spectateur, si tu as terminé ou si tu as abandonné, **Suivre en direct** ouvre le classement tant que la course continue.
 
 Ouvrir une course terminée pour voir son bilan, son classement et son journal. Quand les traces sont disponibles, utiliser **Rejouer** sur ordinateur ou l’onglet **Replay** sur mobile. Le navigateur lit les positions enregistrées en ×10, ×60 ou ×180 sans relancer la simulation. Les courses expirent 30 jours après leur départ.
 
-Pour les comptes autorisés, la corbeille reste en haut à droite de chaque carte, même sur mobile. Elle ouvre une confirmation distincte du lien vers la course. Confirmer supprime définitivement la compétition, les dossards et le replay pour tous les joueurs.
+Pour les comptes autorisés, la corbeille se trouve sur la photo à gauche de chaque course, même sur mobile. Elle ouvre une confirmation distincte du lien vers la course. Confirmer supprime définitivement la compétition, les dossards et le replay pour tous les joueurs.
 
 ## Vitesse de course
 
@@ -24,10 +24,10 @@ Le plan d’arrivée ne se rejoue pas en consultant les résultats ou le replay.
 
 ## Essayer la course à deux
 
-1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Choisir une carte ou rechercher un parcours du catalogue, puis régler le départ en heure locale, la météo simulée et le mode de jeu. **Changer de tracé** conserve les réglages tant que la compétition n’est pas créée. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
+1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Choisir une carte ou rechercher un parcours du catalogue, puis régler la date, l’heure locale, la vitesse et le mode de jeu dans **Départ**. Choisir les imprévus et la météo dans **Conditions**. **Changer de tracé** conserve les réglages tant que la compétition n’est pas créée. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
 2. Créer la compétition. Tous les membres peuvent la retrouver dans **Compétitions**. La course existe sans dossard. L’organisateur peut rester spectateur.
-3. Chaque participant ouvre la même page, consulte le tracé, les altitudes, le point d’eau et la météo. Il peut partir avec un sac vide ou choisir son équipement. Sans contenant, il peut boire sur place au ravito. Un pseudo automatique permet de prendre un dossard dès la première course. Tu peux le personnaliser dans **Athlète**.
-4. Dans **Ma stratégie**, régler l’effort par secteur et placer les actions sur le profil de course. La **Feuille de route** récapitule les secteurs, les actions et le ravito en lecture seule. **Rejoindre la course** attribue un dossard. Avant le départ, modifier la préparation puis choisir **Sauvegarder mon plan** dans l’onglet **Ma stratégie**.
+3. Sur la page de la course, consulte le décompte et les inscrits. Sur téléphone, **Voir le tracé** donne accès à la carte, aux points de passage et à la météo détaillée. Choisis **Préparer mon dossard**, puis compose ton sac dans le catalogue ou complète-le avec un kit. Le sac vide reste autorisé. Sans contenant, tu peux boire sur place au ravito.
+4. Dans **Stratégie**, règle l’effort par secteur et place tes actions sur le profil. Dans **Dossard**, vérifie ton pseudo, le poids du sac, les réserves et la feuille de route. **Rejoindre la course** confirme l’inscription. Jusqu’au départ, choisis **Modifier ma préparation**, puis **Sauvegarder mon plan** dans **Dossard**.
 5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec moins de deux inscrits, la course est annulée.
 6. Modifier l’effort, boire, prendre un gel, changer de couche ou modifier la consigne au ravito. Le repère R désigne le ravitaillement virtuel. Les cercles numérotés suivent les dossards. Le classement indique l’écart en distance puis en temps à l’arrivée. Les temps de passage sont comptés depuis le départ.
 
@@ -59,7 +59,7 @@ Au-delà de huit secteurs, seules les poignées du secteur sélectionné apparai
 
 Le dénivelé net d’un secteur est la différence entre ses deux altitudes. Il ne cumule pas les petites remontées.
 
-1. Déplier un secteur pour consulter son relief, régler son intensité de 30 à 95 %, le scinder en deux à mi-distance ou le fusionner avec son voisin. Les deux moitiés héritent de la même intensité. Les bornes et l’intensité restent visibles une fois le secteur replié. En course, une modification manuelle reste active jusqu’au prochain secteur.
+1. Choisir un secteur dans la liste sous le profil pour consulter son relief, régler son intensité de 30 à 95 %, le scinder en deux à mi-distance ou le fusionner avec son voisin. Les deux moitiés héritent de la même intensité. La liste indique les bornes et l’intensité de chaque secteur. En course, une modification manuelle reste active jusqu’au prochain secteur.
 2. Survoler le profil pour lire la distance depuis le départ et l’altitude. Cliquer ou toucher le profil pour choisir une action du sac. Au clavier, déplacer le curseur avec les flèches et ouvrir le menu avec Entrée. Cliquer sur un repère permet de le supprimer, de le déplacer ou de programmer une autre action au même endroit.
 3. Survoler le repère R pour voir les services disponibles. Cliquer dessus pour choisir le plein, une prise sur place, une pause ou le passage sans arrêt. Chaque prise utilise une portion de la référence choisie ou une gorgée de 150 ml au maximum. Le plein précède les prises placées au même kilomètre.
 4. Programmer les prises, les changements de vêtements et la sortie des bâtons ou décider en direct. Les prises planifiées et manuelles puisent dans le même stock. Sans consigne, le coureur garde ses réserves, ses vêtements de départ et ses bâtons rangés. Les bâtons se rangent dans les passages techniques et ressortent lorsque le terrain le permet si la consigne est toujours active.
@@ -77,9 +77,9 @@ Sur ordinateur, **Auto** alterne les angles, **Immersion** suit un coureur, **Dr
 
 En **Auto**, le cycle de 75 secondes en immersion et 15 secondes en drone suit le temps de visionnage. Accélérer la course ou le rejeu conserve la durée des plans. Mettre le rejeu en pause suspend le cycle. En direct, un changement de rang ou le passage près du ravitaillement ou du sommet peut déclencher un plan drone. Le cycle repart alors pour éviter deux changements de vue rapprochés.
 
-Fais glisser la jauge **Effort cible** de 30 à 95 %. Le pourcentage s’actualise pendant le geste et la consigne part au relâchement. Les actions de **Mon sac** et du **Ravito** sont illustrées et rangées par trois. Fais défiler le contenu du sac pour accéder aux objets supplémentaires. Les quantités restantes figurent dans le coin des cases et les actions du sac s’appliquent immédiatement. Sous **Ravito**, la distance restante et les choix disponibles restent visibles jusqu’au passage. Touche une option pour la sélectionner ou l’annuler. Sans sélection, ton coureur passe sans s’arrêter.
+Fais glisser la jauge **Effort cible** de 30 à 95 %. Le pourcentage s’actualise pendant le geste et la consigne part au relâchement. Les actions de **Mon sac** et du **Ravito** sont illustrées. Fais défiler le contenu du sac pour accéder aux objets supplémentaires. Les quantités restantes figurent dans le coin des cases et les actions du sac s’appliquent immédiatement. Sous **Ravito**, la distance restante et les choix disponibles restent visibles jusqu’au passage. Touche une option pour la sélectionner ou l’annuler. Sans sélection, ton coureur passe sans s’arrêter.
 
-Les jauges de **Mon coureur** sont visibles dès l’ouverture du direct. Clique ou appuie sur une jauge pour lire son explication. Au clavier, utilise Tab puis Entrée. La course continue pendant la lecture, en compétition comme en solo. Les flèches comparent les valeurs à celles d’une minute de course plus tôt. Elles restent absentes pendant la première minute et quand le niveau varie de moins de 0,3 point.
+En direct, les dix jauges sont visibles ensemble, sur deux colonnes sur téléphone. Clique ou appuie sur une jauge pour lire son explication. Au clavier, utilise Tab puis Entrée. La course continue pendant la lecture, en compétition comme en solo. Les flèches comparent les valeurs à celles d’une minute de course plus tôt. Elles restent absentes pendant la première minute et quand le niveau varie de moins de 0,3 point.
 
 - **Hydratation** affiche le bilan signé de l’eau absorbée, des pertes et de l’élimination. Le curseur va du manque à l’excès. Le risque de dilution est signalé séparément.
 - **Glucides** indique la réserve de glycogène restante. **Digestion** indique la charge digestive. Ouvre l’une des deux jauges pour voir ensemble la réserve, les grammes à digérer, l’eau à absorber et le conseil du moment. Le conseil tient compte des symptômes et du nombre de portions dans **Mon sac**. Voir [comment réagir après un gel](ravitaillement-adaptatif.md#glucides-et-digestion-en-course).
@@ -130,10 +130,9 @@ Voir les [autonomies et limites de vitesse](evenements-course.md#gérer-la-front
 
 ### Vérifier le plan avant de rejoindre la course
 
-**Mon sac** et **Ma stratégie** simulent le plan avec le moteur de la compétition.
-Changer le sac, les intensités, les actions, le ravitaillement ou les consignes
-relance le calcul. Tu peux rejoindre la course ou enregistrer ton plan pendant
-la simulation. Si un passage est bloqué ou si le coureur dépasse la limite indiquée sur le tracé, le panneau l’indique sans annoncer de temps d’arrivée.
+L’onglet **Dossard** lance la simulation du plan et affiche un conseil prioritaire si nécessaire.
+Après une modification du sac, des secteurs ou des arrêts, reviens dans **Dossard** pour actualiser la prévision.
+Tu peux rejoindre la course ou enregistrer ton plan pendant le calcul. Si un passage est bloqué ou si le coureur dépasse la limite indiquée sur le tracé, le panneau l’indique sans annoncer de temps d’arrivée.
 
 En **Stratégie**, le calcul utilise le profil commun. En **Réaliste**, tu vois
 une estimation de référence avant l’inscription. Une fois inscrit, ouvre
@@ -209,6 +208,45 @@ sans réseau. Le canal Node
 `aneto.simulation` de `node:diagnostics_channel` publie la version du moteur,
 le type de calcul, son issue et les durées d’attente et d’exécution en
 millisecondes. Il ne contient ni identifiant de course ni donnée de coureur.
+
+## Diagnostiquer les performances du direct
+
+Les [diagnostics](../server/diagnostics.mjs) sont désactivés par défaut.
+Pour une session de test locale, lancer `ANETO_DIAGNOSTICS=1 npm run aneto`.
+La même variable est lue au démarrage du serveur cloud. Pour revenir au
+fonctionnement habituel, la retirer puis redémarrer le processus.
+Aucun écran, canal Realtime ou endpoint HTTP ne donne accès à ces mesures.
+
+Une ligne JSON `aneto.performance` regroupe le travail d’un processus Node
+sur une fenêtre de 60 secondes au maximum en activité normale. Elle est
+également émise après la première requête, en cas de réponse 503, à la
+fermeture du service cloud ou dès 4 096 mesures. Une instance suspendue peut
+retarder la sortie et un arrêt brutal perdre la dernière fenêtre. Les
+champs `at` et `windowMs` indiquent la fin (époque Unix en ms) et la durée.
+Les compteurs `counts` repartent de zéro à chaque fenêtre.
+
+Chaque série de `samples` indique l’effectif `n`, les p50, p95 et p99 par
+rang supérieur et le maximum. Les durées sont en millisecondes. Sous 20
+mesures, le p95 correspond au maximum. Ne pas moyenner les percentiles de
+plusieurs fenêtres ou instances. Une fenêtre peut couper un calcul en cours.
+
+| Symptôme | Mesures à examiner |
+| --- | --- |
+| Réponse lente à une consigne | `http.act.ms` couvre le traitement HTTP réussi jusqu’à la remise de la réponse à Node. `http.act.slow` compte les réponses à partir de 500 ms. Les requêtes refusées et en erreur ont leurs propres séries `rejectedMs` et `failedMs`. |
+| Commandes bloquées | Comparer `room.waitMs` (file de la course), `live.180.waitMs` (file du moteur) et `live.180.runMs` (exécution avec les échanges Rust). Les autres tâches sont `draft`, `forecast` et `briefing`. Les compteurs `full`, `expired`, `timeout` et `failed` distinguent saturation, attente expirée, processus hors délai et autre erreur. |
+| Lot lent ou incomplet | `batch.ms` couvre la réservation, le calcul et la publication, hors lots vides. `batch.slow` compte les durées à partir de 3 s. Comparer `rpc.live_claim.ms`, `batch.computeMs` et `rpc.live_publish.ms`. La phase de calcul comprend aussi les sauvegardes conditionnelles. `tick.ms` inclut les notifications éventuelles, détaillées dans `push.ms`. |
+| Erreur 503 | `batch.claim` signale un échec de réservation, `batch.partial` au moins une course en échec et `batch.publish` une publication en erreur. Vérifier `batch.failedRooms`, `rpc.live_save.failed`, `simulation.resolveFailed`, `replay.rejected` et `worker.lost`. Une course en échec laisse les autres publier leurs résultats. |
+| État ancien | `publish.ageMs` mesure l’âge de l’état au retour de l’écriture ou de la publication. `read.ageMs` mesure l’âge des états réutilisés. Les compteurs `read.local`, `read.published` et `read.miss` expliquent les lectures. Pour connaître l’âge réel à réception WebSocket, utiliser le banc multi-instance. |
+| Recalculs fréquents | Le moteur 180 distingue `work.memory`, `work.checkpoint`, `work.start` et `work.fallback` (point transmis mais inutilisable). `work.steps` compte les secondes effectivement simulées par calcul. Un point écarté par Node avant transmission n’apparaît pas dans `fallback`. Vérifier aussi `worker.spawn`, `work.evicted`, `profile.evicted`, `journal.conflict` et `journal.ms`. |
+| Mémoire ou trafic en hausse | `memory` indique les octets RSS, le tas utilisé et la mémoire externe de Node en fin de fenêtre, hors processus Rust. `http.outBytes`, `rpc.outBytes`, `rpc.inBytes`, `worker.inBytes` (vers Rust) et `worker.outBytes` (depuis Rust) comptent les corps applicatifs, hors en-têtes et diffusion Realtime. |
+
+Les tâches sont réparties par version de moteur. Les versions historiques
+gardent leur protocole. Les lignes ne contiennent ni course, dossard,
+identifiant de compte, plan, jeton, texte d’erreur ni état individuel.
+Pour reproduire sur une base PostgreSQL isolée avec l’image indiquée dans
+ce guide, lancer `ANETO_DIAGNOSTICS=1 node scripts/test-aneto-postgres.mjs`.
+Les tests de `server/diagnostics.test.mjs` couvrent aussi les échecs de
+réservation, de traitement et de publication.
 
 ## Mesurer les calculs répétés
 
@@ -381,6 +419,18 @@ Le moteur calcule un classement et un fil de course par compétition. Les écran
 
 Le navigateur anime les déplacements entre deux états pendant dix secondes au maximum. Il vérifie la course par HTTP à la reconnexion, au retour au premier plan, en cas de silence et pour charger le bilan final. En temps réel sans canal, il consulte le serveur toutes les six secondes. En accéléré, il vérifie les mises à jour toutes les deux à six secondes. L’arrivée et le classement sont toujours décidés par le serveur. Après la clôture, la tâche cesse de réserver la course.
 
+### Traitement d’une commande
+
+Le point d’entrée [races.mjs](../server/races.mjs) est commun au serveur local et à la fonction Vercel. Il sérialise les opérations d’une même course dans chaque instance. Pour modifier une étape, suivre cet ordre.
+
+1. [Vérifier l’accès](../server/race-access.mjs) et charger le journal privé depuis [SQLite](../server/local-journal.mjs) ou [PostgreSQL](../server/cloud.mjs). Le serveur vérifie le dossard et la version de simulation avant de réutiliser un état en cache.
+2. [Appliquer la commande](../server/race-commands.mjs) sur la copie chargée. Les [règles communes](../server/race-rules.mjs) et la [validation du plan](../server/race-plan.mjs) s’appliquent aussi aux anciennes courses selon leur configuration.
+3. [Calculer la course](../server/race-engine.mjs) avec le moteur associé. Une prévisualisation peut se terminer hors de la file après validation. Le serveur vérifie à nouveau l’accès du téléphone et l’heure du départ avant de la renvoyer. Elle ne modifie jamais le journal.
+4. [Construire les vues](../server/race-views.mjs) pendant que les états des coureurs sont encore disponibles. Le classement partagé et les données de chaque dossard restent séparés. Les états en cours sont retirés de la copie à sauvegarder.
+5. Pour une écriture, vérifier la révision en base. En cas de conflit, reprendre la requête avec les identifiants d’origine pour vérifier les droits sur la nouvelle révision, y compris si un téléphone a été dissocié entre-temps. Un calcul du planificateur qui perd ce conflit est écarté. Seule la réponse destinée au demandeur peut contenir un nouveau code d’association.
+
+Pour ajouter un module serveur, mettre à jour la liste des fichiers privés dans [le script de préparation Vercel](../scripts/pack-vercel.mjs). Les tests [des vues](../server/race-views.test.mjs), [des téléphones](../server/phone.test.mjs) et [des reprises](../server/checkpoint.test.mjs) couvrent notamment les limites de visibilité et les écritures concurrentes.
+
 ## Version de simulation et reprise des décisions
 
 Le serveur enregistre `room.simulation` dans le journal privé SQLite ou PostgreSQL dès la création, sans migration SQL. La révision du journal change à chaque écriture. La version de la simulation reste fixe pour toute la course. Le client ne la choisit pas et ne la reçoit pas.
@@ -391,9 +441,29 @@ Le serveur enregistre `room.simulation` dans le journal privé SQLite ou Postgre
 
 Pour une course active sans version, le [sélecteur](../server/simulation.mjs) compare les prévisions enregistrées à celles du moteur 171 avec les règles de marche d’origine. Il peut aussi essayer le moteur 140 si la course est antérieure aux champs de vitesse et de durée limite. Tous les dossards disposant d’une référence reproductible doivent concorder. Sans référence, il suppose 171 avec les règles indiquées par la présence ou l’absence de `activeWalking`. Ces hypothèses ne garantissent pas la reproduction de toutes les anciennes versions intermédiaires. Le serveur fixe le choix à la première sauvegarde réussie, avec contrôle de la révision. Une prévisualisation seule ne modifie rien.
 
-Si aucune version ne convient, si les empreintes divergent ou si une décision enregistrée devient impossible à rejouer, le serveur interrompt la reconstruction et renvoie une erreur technique (HTTP 503). Il préserve le journal et le dernier état validé. Pour un échec de rejeu, la trace serveur donne la course, le moteur, le dossard et l’index de la première décision refusée, à partir de zéro. Une nouvelle décision invalide reste une erreur de jeu et ne déclenche aucun changement de moteur. Les résultats déjà clôturés restent consultables sans moteur.
+Si aucune version ne convient, si les empreintes divergent ou si une décision enregistrée devient impossible à rejouer, le serveur interrompt la reconstruction et renvoie une erreur technique (HTTP 503). Il préserve le journal et le dernier état validé. Pour un échec de rejeu, la trace serveur donne uniquement la version du moteur et l’index de la première décision refusée, à partir de zéro. Une nouvelle décision invalide reste une erreur de jeu et ne déclenche aucun changement de moteur. Les résultats déjà clôturés restent consultables sans moteur.
 
 La CI contrôle aussi les données compilées dans le moteur Rust, dont `server/race-ground.bin`, le modèle physiologique, la météo et le catalogue. Si ce contrôle échoue, vérifier les conséquences sur le rejeu avant d’actualiser l’empreinte de référence. Avant tout changement incompatible, attribuer un nouvel identifiant au moteur ou aux règles concernés. Conserver les exécutables, règles et données nécessaires aux courses encore actives ou tester leur migration avant de retirer une version. Vérifier la reprise après redémarrage avec `node --test server/simulation.test.mjs` après compilation des trois moteurs.
+
+### Échanges entre Node.js et Rust
+
+Le [contrat côté serveur](../server/worker-contract.mjs) et les [types Rust](../crates/pyren3d-terrain/src/bin/aneto/protocol.rs) décrivent les échanges privés, à raison d’une requête puis d’une réponse JSON par ligne. Le serveur envoie `protocolVersion: 1` au moteur 180 et attend cette version en retour. Les moteurs 140 et 171 conservent leurs messages historiques. Les scripts de calibration qui appellent directement le moteur 180 peuvent omettre la version. Dans ce cas, le moteur l’omet aussi dans la réponse.
+
+La version des messages est indépendante du moteur de simulation, de la révision du journal et du format des points de reprise. Après mise à jour du serveur, recompiler le binaire 180 avec `cargo build --release --bin aneto`. Un ancien binaire 180 ne confirme pas le protocole et le serveur écarte sa réponse.
+
+| Requête | Résultat attendu |
+| --- | --- |
+| Reconnaissance du parcours | Besoin de crampons et de piolet |
+| Prévision | État de fin et, en cas d’arrivée, durées et bilan du plan |
+| Direct | État du dossard à la seconde demandée, ou résultat définitif |
+| Reprise | Une seule demande éventuelle du contenu du point annoncé, avant le calcul |
+| Décision refusée | Motif et index dans le journal complet, sans état partiel |
+
+Rust vérifie notamment l’ordre des décisions et leur date avant de modifier les caches. Node.js contrôle la version, le type de réponse et les champs essentiels, dont les distances de la trace publique. Il retire les métadonnées du processus. Une réponse incompatible interrompt la requête et le processus est remplacé au prochain appel. Le serveur ne renvoie pas automatiquement la décision au moteur. Une action inconnue dans le journal conserve son index pour le diagnostic du rejeu.
+
+La [préparation](../crates/pyren3d-terrain/src/bin/aneto/setup.rs) fixe les aptitudes, la météo et le sac. Pour chaque seconde, la [boucle principale](../crates/pyren3d-terrain/src/bin/aneto.rs) applique la lumière et le plafond d’effort, avance la physiologie et relève les mesures. Elle traite ensuite les [incidents](../crates/pyren3d-terrain/src/bin/aneto/incidents.rs), puis les [passages et les consignes du plan](../crates/pyren3d-terrain/src/bin/aneto/course.rs). Chaque [décision en direct](../crates/pyren3d-terrain/src/bin/aneto/decisions.rs) intervient après avoir atteint sa seconde. Les [résultats](../crates/pyren3d-terrain/src/bin/aneto/report.rs) distinguent prévision, état du dossard et bilan.
+
+Avant d’ajouter une action ou un champ, vérifier sa représentation dans les anciens points de reprise. Après compilation des trois binaires, lancer `cargo test --bin aneto` puis `node --test server/worker-contract.test.mjs server/aneto-worker.test.mjs server/checkpoint.test.mjs server/simulation.test.mjs`.
 
 ### Repartir du dernier point validé
 

@@ -101,7 +101,9 @@ export function advice(p) {
   if (p.unlitS > 0)
     tips.push("Prévois " + elapsed(p.unlitS) + " de marche sans éclairage.");
   if (p.lamp && p.unplanned > 0)
-    tips.push("Programme l’allumage dans « Ma stratégie ». Il reste " + duration(p.unplanned) + " de nuit sans éclairage prévu.");
+    tips.push(p.unplanned === p.night
+      ? "Programme l’allumage de la frontale dans « Stratégie »."
+      : "Il reste " + duration(p.unplanned) + " de nuit sans éclairage. Ajuste l’allumage dans « Stratégie ».");
   if (p.light && p.night != null) {
     const { hours, mode, spares, auto } = p.light;
     const perSet = hours[mode] * 3600;

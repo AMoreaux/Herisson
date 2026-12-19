@@ -1,0 +1,71 @@
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { binaryFor, simulationFor } from "./simulation.mjs";
+import { workerRequest } from "./worker-contract.mjs";
+import { anetoWorker } from "./aneto-worker.mjs";
+import { raceProfile } from "./sectors.mjs";
+
+const plan = { flasks: 2, gels: 6, poles: false, jacket: true, climb: 65, descent: 64, refill: true };
+const request = { protocolVersion: 1, entry: { id: "test", plan }, elapsed: 40, commands: [] };
+
+function run(requests) {
+  const input = requests.map(row => JSON.stringify(row)).join("\n") + "\n";
+  return execFileSync(fileURLToPath(binaryFor(180)), { input, encoding: "utf8" }).trim().split("\n").map(line => JSON.parse(line));
+}
+
+test("the native worker rejects invalid envelopes before changing the resident route or runner", () => {
+  const pace = { at: 20, action: "pace", value: 55 };
+  const invalid = [
+    { protocolVersion: 2 },
+    { briefing: true, forecast: true },
+    { forecast: true, commands: [pace] },
+    { commands: [pace, { ...pace, at: 12 }] },
+    { commands: [{ ...pace, at: 41 }] },
+    { profile: [] },
+    { profile: [[180000, 0, 999, -101400, 39400]] },
+    { profile: [[180000, 0, 0, 0, 0]] },
+    { checkpointAt: 30, checkpoint: {} },
+  ];
+  const [first, ...rest] = run([
+    { ...request, profile: raceProfile().rows },
+    ...invalid.map(fields => ({ ...request, ...fields })),
+    { ...request, elapsed: 45, reportWork: true },
+  ]);
+  assert.equal(first.protocolVersion, 1);
+  const last = rest.pop();
+  assert.deepEqual(rest, invalid.map(() => null));
+  assert.deepEqual(last.workerStats, { source: "memory", steps: 5 });
+});
+
+test("unknown actions keep the rejected decision index and never return partial state", () => {
+  const [rejected] = run([{ ...request, profile: raceProfile().rows, commands: [
+    { at: 10, action: "pace", value: 63 },
+    { at: 20, action: "unknown", value: 0 },
+  ] }]);
+  assert.equal(rejected.errorIndex, 1);
+  assert.ok(rejected.error);
+  assert.equal(rejected.status, undefined);
+});
+
+for (const engine of [140, 171, 180]) {
+  test(`engine ${engine} serves the same contract without exposing worker metadata`, async t => {
+    const worker = anetoWorker(engine);
+    t.after(() => worker.close());
+    const room = { simulation: simulationFor("aneto", engine) };
+    const player = { id: "runner", route: "aneto", plan, commands: [] };
+    const send = (elapsed, options = {}) =>
+      worker.run(workerRequest({ ...player, ...options }, elapsed, room), raceProfile().rows);
+
+    const briefing = await send(0, { briefing: true });
+    assert.equal(typeof briefing.piolet, "boolean");
+    const forecast = await send(43200, { forecast: true });
+    assert.equal(forecast.status, "finished");
+    const state = await send(30, { commands: [{ at: 20, action: "pace", value: 62 }] });
+    assert.equal(state.pace, 62);
+    assert.equal(state.time, 30);
+    assert.doesNotMatch(JSON.stringify([briefing, forecast, state]),
+      /protocolVersion|workerVersion|workerStats|retainedProfiles/);
+  });
+}

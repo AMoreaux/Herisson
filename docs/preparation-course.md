@@ -12,6 +12,10 @@ Sur ordinateur et téléphone, choisis ton activité depuis l’accueil.
 
 Pour changer d’activité, repasse par l’accueil. Quitter Aventure enregistre ta progression sur cet appareil.
 
+En Découverte, choisis **S’asseoir** près des commandes de caméra pour faire une pause à ta position sur la terre ferme. Glisse pour regarder autour de toi. Les commandes disparaissent après quelques secondes. Clique ou touche le paysage pour les retrouver. Le soleil avance par défaut d’une minute par seconde (×60). Choisis ×1 pour le temps réel ou ×600 pour voir une heure passer en six secondes.
+
+**Se relever** ou **Échap** rétablit la caméra et le réglage de lumière précédents. La pause suspend la marche et ses compteurs. Seul l’éclairage accélère, pour laisser observer le paysage sans modifier la météo ni les simulations de course.
+
 Le **parcours du jour** change à minuit, heure de Paris. Le navigateur conserve la sélection de la journée et évite de proposer deux jours de suite la même boucle quand il connaît le choix de la veille.
 
 La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 m en hiver et 3 000 m au printemps et en automne. En été, toutes les altitudes sont à égalité. Les prévisions [Open-Meteo](https://open-meteo.com/) au point haut de chaque boucle modulent ce choix. La neige, le gel et le vent fort défavorisent les parcours en altitude. La pluie et la chaleur favorisent les parcours courts. Les orages réduisent la priorité du parcours concerné.

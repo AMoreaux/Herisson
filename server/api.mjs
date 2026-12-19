@@ -1,3 +1,4 @@
+import { diagnostics } from "./diagnostics.mjs";
 import { authenticate, LoginRequired } from "./session.mjs";
 import { createHash } from "node:crypto";
 import { BibDenied, InvalidStart, RaceError, RaceGone } from "./races.mjs";
@@ -13,7 +14,13 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
     if (req.headers["x-aventure"] === "1") return adventure(req, res);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    let verified;
+    const begin = diagnostics && performance.now();
+    let verified, op;
+    function end(text) {
+      res.end(text);
+      if (begin !== undefined)
+        diagnostics?.http(op, res.statusCode, performance.now() - begin, Buffer.byteLength(text ?? ""));
+    }
     try {
       if (
         req.method !== "POST" ||
@@ -31,6 +38,7 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
         if (text.length > 8192) throw new RaceError("Requête trop longue.");
       }
       const body = JSON.parse(text);
+      op = body?.op;
       const registering = body?.op === "join" ||
         (body?.op === "create" && (body.plan !== undefined || body.name !== undefined));
       const { uid, name } = phone || resume ? { uid: null } : await identify(auth, registering);
@@ -64,28 +72,28 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
       ) {
         const result = await push.handle(body, uid, phone);
         if (phone && result.until) remember(result.until);
-        res.end(JSON.stringify(result));
+        end(JSON.stringify(result));
         return;
       }
       if (phone) {
         const result = await store.forPhone(body, phone);
         if (body.op === "unpair") remember(0);
-        res.end(JSON.stringify(result));
+        end(JSON.stringify(result));
         return;
       }
       if (body?.op === "delete") {
         if (!canDelete(uid)) {
           res.statusCode = 403;
-          res.end(JSON.stringify({ error: "Suppression non autorisée." }));
+          end(JSON.stringify({ error: "Suppression non autorisée." }));
           return;
         }
         await store.remove(id);
-        res.end(JSON.stringify({ deleted: true }));
+        end(JSON.stringify({ deleted: true }));
         return;
       }
       if (body?.op === "qualify") {
         if (body.consent !== true) throw new RaceError("Confirme la lecture de tes sorties.");
-        res.end(JSON.stringify(await gate.check(uid, req.headers.authorization, body.provider)));
+        end(JSON.stringify(await gate.check(uid, req.headers.authorization, body.provider)));
         return;
       }
       // Reject a bad time before consuming the single-use grant. The store
@@ -97,7 +105,7 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
           : undefined;
       const result = await store.request(body, uid, verified);
       if (body.op === "list" && canDelete(uid)) result.canDelete = true;
-      res.end(JSON.stringify(result));
+      end(JSON.stringify(result));
     } catch (e) {
       res.statusCode =
         e instanceof LoginRequired || e instanceof BibDenied
@@ -105,7 +113,7 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
           : e instanceof RaceError || e instanceof SyntaxError
             ? 400
             : 503;
-      res.end(
+      end(
         JSON.stringify({
           ...(e instanceof RaceGone && { gone: true }),
           ...(e instanceof InvalidStart && { field: "start", ticketUnused: !verified }),

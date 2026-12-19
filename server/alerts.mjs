@@ -1,3 +1,4 @@
+import { diagnostics } from "./diagnostics.mjs";
 import { raceSeconds } from "../crates/pyren3d-viewer/race-catalog.js";
 import { raceProfile } from "./sectors.mjs";
 import webpush from "web-push";
@@ -159,6 +160,7 @@ export function alerts(path, store, send = webpush.sendNotification, backend = l
   async function tick() {
     if (busy) return;
     busy = true;
+    const begin = diagnostics && performance.now();
     try {
       for (const entry of await backend.list()) {
         const { id, owner, endpoint } = entry;
@@ -169,6 +171,7 @@ export function alerts(path, store, send = webpush.sendNotification, backend = l
           if (due.length) {
             const [key, text, ttl] = due[0];
             await deliver(JSON.parse(entry.data), id, key, text, owner.startsWith("phone:"), ttl);
+            diagnostics?.count("push.sent");
             await backend.sent(id, owner, endpoint, [...sent, key]);
           }
           if (
@@ -178,11 +181,13 @@ export function alerts(path, store, send = webpush.sendNotification, backend = l
           )
             await backend.remove(id, owner, endpoint);
         } catch (e) {
+          diagnostics?.count("push.entryFailed");
           if ([404, 410].includes(e.statusCode) || e instanceof RaceError)
             await backend.remove(id, owner, endpoint);
         }
       }
     } finally {
+      if (begin !== undefined) diagnostics?.sample("push.ms", performance.now() - begin);
       busy = false;
     }
   }

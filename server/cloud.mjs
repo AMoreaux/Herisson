@@ -1,3 +1,4 @@
+import { diagnostics } from "./diagnostics.mjs";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "../crates/pyren3d-viewer/project.js";
 import { races, RaceError } from "./races.mjs";
@@ -18,6 +19,8 @@ export function exchange(secret, request = fetch) {
       method = "aneto_delete";
       args = { race_id: payload.id };
     }
+    const body = JSON.stringify(args);
+    diagnostics?.count("rpc.outBytes", Buffer.byteLength(body));
     const response = await request(SUPABASE_URL + "/rest/v1/rpc/" + method, {
       method: "POST",
       redirect: "error",
@@ -27,18 +30,23 @@ export function exchange(secret, request = fetch) {
         "x-aneto-secret": secret,
         "content-type": "application/json",
       },
-      body: JSON.stringify(args),
+      body,
     });
     if (!response.ok) throw Error("Journal indisponible");
     const text = await response.text();
+    diagnostics?.count("rpc.inBytes", Buffer.byteLength(text));
     return text ? JSON.parse(text) : null;
   };
 }
 
-export function production({ secret, vapid }, rpc = exchange(secret), options = {}) {
+export function production({ secret, vapid }, call = exchange(secret), options = {}) {
   if (!/^[a-f0-9]{64}$/.test(secret) || !vapid?.privateKey || !vapid.publicKey)
     throw Error("Configuration Aneto incomplète");
   const tickKey = createHmac("sha256", secret).update("schedule").digest("hex");
+  // Only internal RPC names reach this adapter, never a client operation.
+  const rpc = (op, payload) => diagnostics
+    ? diagnostics.timed("rpc." + op, () => call(op, payload))
+    : call(op, payload);
   const store = races(null, options.clock, {
     realtime: true,
     list: () => rpc("directory"),
@@ -77,8 +85,10 @@ export function production({ secret, vapid }, rpc = exchange(secret), options = 
         /^[a-f0-9]{64}$/.test(token) &&
         timingSafeEqual(Buffer.from(token), Buffer.from(tickKey))
       ) {
+        const simulation = req.headers["x-aneto-simulation"] === "1";
+        const begin = diagnostics && performance.now();
         try {
-          if (req.headers["x-aneto-simulation"] === "1") {
+          if (simulation) {
             // Reuse the active race tick for accelerated races, without a new scheduler.
             const accelerated = await store.tick();
             if (accelerated) await push.tick();
@@ -88,11 +98,18 @@ export function production({ secret, vapid }, rpc = exchange(secret), options = 
           res.statusCode = 503;
         }
         res.end();
+        if (diagnostics && begin !== undefined) {
+          const task = simulation ? "tick" : "notifications";
+          diagnostics.sample(task + ".ms", performance.now() - begin);
+          if (res.statusCode === 503) diagnostics.count(task + ".failed");
+          diagnostics.finish(res.statusCode === 503);
+        }
         return;
       }
       return dispatch(req, res);
     },
     close() {
+      diagnostics?.flush();
       push.close();
       store.close();
     },

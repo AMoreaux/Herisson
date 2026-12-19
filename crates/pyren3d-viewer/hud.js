@@ -632,6 +632,7 @@ function init() {
     <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     <div id="rh-views">
+      ${press("sit","S’asseoir",'id="rh-sit" class="rh-discovery"')}
       ${press("view:center",icon("center"),'id="rh-center" aria-label="Recentrer sur le coureur" title="Recentrer sur le coureur"')}
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
       <div id="rh-view-list" hidden role="group" aria-label="Caméras">
@@ -647,6 +648,61 @@ function init() {
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
     <div id="rh-keys">Clic pour avancer · Glisser pour regarder · C Caméra · M Carte</div>`;
   by("navigation-runner").addEventListener("dblclick", () => control("camera", "center"));
+  const seat = document.createElement("dialog");
+  seat.id = "landscape-seat";
+  seat.setAttribute("aria-label", "Pause dans le paysage");
+  seat.innerHTML = `<div>
+    <p>Glisse pour regarder · Touche le paysage pour afficher les commandes</p>
+    <section aria-label="Vitesse du soleil">
+      <time></time>
+      ${[1, 60, 600].map(rate => `<button data-rate="${rate}" aria-pressed="${rate === 60}">×${rate}</button>`).join("")}
+      <button id="seat-stand">Se relever</button>
+    </section>
+  </div>`;
+  body.append(seat);
+  const controls = seat.firstElementChild;
+  let timer, drag;
+  function revealSeat() {
+    controls.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!controls.contains(document.activeElement)) controls.hidden = true;
+    }, 4500);
+  }
+  function stand() {
+    clearTimeout(timer);
+    drag = null;
+    control("stand");
+    seat.close();
+  }
+  seat.oncancel = e => { e.preventDefault(); stand(); };
+  by("seat-stand").onclick = stand;
+  seat.querySelectorAll("[data-rate]").forEach(button => {
+    button.onclick = e => {
+      control("sun-speed", Number(button.dataset.rate));
+      for (const b of seat.querySelectorAll("[data-rate]")) b.setAttribute("aria-pressed", String(b === button));
+      if (e.detail) button.blur();
+      revealSeat();
+    };
+  });
+  seat.onpointerdown = e => {
+    if (e.target !== seat || !e.isPrimary) return;
+    seat.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, moved: false };
+  };
+  seat.onpointermove = e => {
+    if (!drag || !e.isPrimary) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag = { x: e.clientX, y: e.clientY, moved: true };
+    control("gaze", [-dx * 0.2, dy * 0.2]);
+  };
+  seat.onpointerup = e => {
+    if (!e.isPrimary) return;
+    if (drag && !drag.moved) revealSeat();
+    drag = null;
+  };
+  seat.onpointercancel = () => { drag = null; };
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
     if (menu) panel();
@@ -1004,6 +1060,15 @@ function init() {
       panel();
       return incidents.open(live);
     }
+    if (action === "sit") {
+      showViews(false);
+      if (!control("sit").seated) return;
+      seat.showModal();
+      seat.focus();
+      for (const b of seat.querySelectorAll("[data-rate]")) b.setAttribute("aria-pressed", String(b.dataset.rate === "60"));
+      revealSeat();
+      return tick();
+    }
     if (action === "views") return showViews(by("rh-view-list").hidden);
     if (action.startsWith("view:")) {
       showViews(false);
@@ -1100,6 +1165,11 @@ function init() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (seat.open) {
+        e.stopImmediatePropagation();
+        if (e.key === "Tab") revealSeat();
+        return;
+      }
       if (document.body.hasAttribute("data-race-shot")) return;
       if (kit.open) {
         e.stopImmediatePropagation();
@@ -1305,6 +1375,8 @@ function init() {
     set("rh-condition", [w?.label, document.querySelector("#meteo-pill .mp-note")?.textContent].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
+    by("rh-sit").hidden = s.swimming;
+    if (seat.open) seat.querySelector("time").textContent = local(s.scene);
     const stop = by("rh-stop-walk");
     stop.hidden = s.walkRemaining == null;
     if (!stop.hidden) {
@@ -1434,6 +1506,7 @@ function init() {
   function tick() {
     const active = body.hasAttribute("data-trail-live") && window.pyren3dCourse && !body.matches(".course-mode, .home-mode");
     const state = active ? call("now") : null;
+    if (seat.open && !state?.seated) stand();
     if (active && state?.error && live) return;
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {

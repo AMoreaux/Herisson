@@ -236,12 +236,16 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
       & .tv-run { display:flex; flex-direction:column; }
       & [data-drive]:not([hidden]) { display:contents; }
       & [data-incident] { order:-4; }
+      & [data-progress] { order:-3; }
       & .tv-effort { order:-3; padding-block:4px; border:0; }
       & .tv-slider { min-height:40px; }
       & .tv-float, & .an-alert, & .tv-run > .tv-bag, & [data-drive] > .tv-bag { display:none; }
       &[data-panel=low] .tv-rail { height:48px; padding-bottom:0; }
       &[data-panel=low] :is(.tv-run,.an-alert) { display:none; }
-      &[data-panel=mid] .tv-rail { height:clamp(354px,52dvh,440px); }
+      &[data-panel=mid] .tv-rail { height:clamp(404px,52dvh,440px); }
+      @media (max-height:620px) {
+        &[data-panel=mid] .tv-stage :is(.mobile-view,.mobile-centre) { display:none; }
+      }
       & .race-kit {
         display:flex; order:-2; gap:5px; margin:0 0 6px; overflow-x:auto;
         overscroll-behavior-x:contain; scroll-snap-type:x proximity; scrollbar-width:thin;
@@ -274,8 +278,8 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
         min-width:14px; padding:1px 2px; border-radius:5px; background:#112338;
         color:#ffda92; font-size:12px; font-weight:750; font-variant-numeric:tabular-nums;
       }
-      & .tv-meters { padding:8px; margin-bottom:6px; }
-      & .tv-gauge-list { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:auto; gap:7px 12px; }
+      & .tv-meters { padding:6px 8px; margin-bottom:6px; }
+      & .tv-gauge-list { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:auto; gap:4px 12px; }
       & .tv-gauge { display:block; min-height:0; }
       & .tv-gauge > svg, & .tv-legend { display:none; }
       &[data-panel=high] .tv-thermal + .tv-legend {
@@ -284,7 +288,6 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
       }
       &[data-panel=mid] :is(.tv-distance,.tv-heart) { display:none; }
       @media (max-height:700px) {
-        & .tv-gauge-list { row-gap:4px; }
         & .tv-meters { padding:5px; }
         & .tv-effort { padding-block:0; }
       }
@@ -428,36 +431,21 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
 }
 
 /* Inventaire de préparation */
-.rp-presets, [data-kit-summary] { display: none; }
+#home .rp-presets {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+#home .an-prep .rp-presets button {
+  justify-content: center;
+  border: 1px solid #8794a585;
+  border-radius: 10px;
+  min-height: 44px;
+  font-size: 14px;
+}
+#home .an-prep .rp-presets button:hover { border-color: #963802; color: #963802; }
+#home [data-kit-summary] { font-size: 14px; font-weight: 650; }
 body[data-mobile] {
-  & #home .an-steps, & #home .rp-presets {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 5px;
-    margin: 0 0 12px;
-    padding: 0;
-    border: 0;
-  }
-  & #home .an-steps button {
-    font-size: clamp(12px, 3.4vw, 15px);
-    min-height: 44px;
-    text-align: center;
-    padding: 0;
-    border: 0;
-    font-weight: 500;
-  }
-  & #home .an-steps [aria-selected=true] { font-weight: 700; color: #993912; }
-  & #home [data-kit-summary] { display: block; font-size: 14px; font-weight: 650; }
-  & #home [data-advance] { width: 100%; margin-top: 16px; }
-  & #home .an-prep .rp-presets button {
-    padding: 5px;
-    border: 1px solid #8794a585;
-    border-radius: 10px;
-    min-height: 46px;
-    margin: 0;
-    font-size: 13px;
-  }
   & #course {
     & .rc-form nav {
       display: grid;
@@ -546,7 +534,12 @@ body[data-mobile] {
 }
 
 body[data-mobile] #home .an-prep {
-  & [data-bag] > [data-open-pack], & [data-review][hidden] { display: none; }
+  & [data-bag] > [data-packed] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+    gap: 0 8px;
+  }
+  & .pack-group { min-width: 0; }
   & .pack-group h3 {
     margin: 14px 0 6px;
     padding: 0;
@@ -558,7 +551,7 @@ body[data-mobile] #home .an-prep {
   & .rc-slots {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: max(66px, calc((100% - 24px) / 5));
+    grid-auto-columns: max(54px, calc((100% - 6px) / 2));
     overflow-x: auto;
     gap: 6px;
     padding: 2px;
