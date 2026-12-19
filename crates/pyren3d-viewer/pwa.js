@@ -10,7 +10,54 @@ export function lastBib(cookies) {
   return cookies.match(/(?:^|;\s*)anetoLast=([a-f0-9]{32})(?:;|$)/)?.[1];
 }
 
+// A Home Screen launch may resume a suspended page without loading any HTML.
+// Only refresh on menu screens, never while exchanging a code or editing a run.
+export function watchVersion(current, win = window) {
+  if (!current) return;
+  const { document, location, navigator } = win;
+  const key = "pyrenees3d.update";
+  let checking = false, deferred = false;
+  function safe() {
+    return !location.search && ["", "#accueil", "#courses", "#competitions"].includes(location.hash)
+      && !document.querySelector("body[data-trail-live], .is-live, dialog[open], #auth-dialog:not([hidden]), .entry-sports[hidden], [data-switch]:disabled");
+  }
+  async function check() {
+    if (checking || document.hidden || !navigator.onLine) return;
+    deferred = !safe();
+    if (deferred) return;
+    checking = true;
+    try {
+      const response = await win.fetch("/version.json", {
+        cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(4000),
+      });
+      if (!response.ok) return;
+      const { version } = await response.json();
+      if (typeof version !== "string" || !/^[a-f0-9]{24}$/.test(version)) return;
+      if (version === current) {
+        win.sessionStorage.removeItem(key);
+        return;
+      }
+      // The player may have started a race while the network was slow.
+      deferred = !safe();
+      if (deferred || document.hidden || !navigator.onLine) return;
+      // A stale document during a rollout must not cause a reload loop.
+      if (win.sessionStorage.getItem(key) === version) return;
+      win.sessionStorage.setItem(key, version);
+      location.reload();
+    } catch {
+      // A failed probe or unavailable storage must never block the game.
+    } finally {
+      checking = false;
+    }
+  }
+  document.addEventListener("visibilitychange", check);
+  win.addEventListener("online", check);
+  win.addEventListener("hashchange", () => { if (deferred) return check(); });
+  return check();
+}
+
 export function setupApp() {
+  watchVersion(document.querySelector('meta[name="app-version"]')?.content);
   // The push worker and the public offline catalogue share the same scope.
   // Never request notification permission as part of installation.
   const worker = navigator.serviceWorker;

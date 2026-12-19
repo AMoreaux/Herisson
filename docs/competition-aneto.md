@@ -86,6 +86,8 @@ Sur iPhone ou iPad, le bouton **Installer** de l’accueil et de la page de conn
 
 Ouvrir l’icône de Pyrénées 3D avec une connexion pour charger le catalogue. Le jeu démarre sur l’accueil. **Mon dossard** permet de retrouver une course mémorisée et d’y activer les alertes. Si le dossard n’a pas été transféré, toucher **QR code** sur la page de connexion et scanner un nouveau code personnel. Ne jamais le partager.
 
+Sur mobile, le jeu vérifie sa version au lancement, au retour au premier plan et quand le réseau revient. Si une mise à jour est disponible, il se recharge automatiquement depuis l’accueil ou les listes d’itinéraires et de compétitions. Pendant une sortie, une préparation ou la modification de la fiche athlète, il attend le retour au menu. Si la vérification échoue, le jeu reste utilisable.
+
 Hors connexion, le catalogue local permet de chercher les itinéraires et de filtrer par distance tant que l’appareil conserve les fichiers. Le cache du jeu contient uniquement la page de consultation, ses ressources statiques et les itinéraires publics. La connexion au compte, la 3D, la météo et les courses en direct exigent le réseau.
 
 Activer, tester ou préparer l’installation depuis un QR permet aussi de rouvrir le dossard après fermeture de l’onglet. Le serveur fixe un cookie Secure, HttpOnly et SameSite strict limité à l’API de la course, sans prolonger le délai initial du dossard. Toucher une alerte rouvre la course et met en avant la commande concernée sans la déclencher. Les notifications ne contiennent aucun jeton. Le serveur traite les alertes toutes les 30 secondes et écarte les appareils révoqués ou expirés avant l’envoi. « Silencieux » coupe les envois automatiques pour cette course. Pour retirer l’accès, déconnecter le téléphone.

@@ -2,9 +2,91 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { lastBib } from "./pwa.js";
+import { lastBib, watchVersion } from "./pwa.js";
 
 const read = file => readFileSync(new URL(file, import.meta.url));
+
+const current = "a".repeat(24), next = "b".repeat(24);
+function mobileApp() {
+  const events = {}, stored = new Map();
+  const listen = (name, callback) => { events[name] = callback; };
+  return {
+    events, requests: [], version: current,
+    document: { hidden: false, addEventListener: listen, querySelector: () => null },
+    navigator: { onLine: true },
+    location: { hash: "#accueil", search: "", reloads: 0, reload() { this.reloads++; } },
+    sessionStorage: {
+      getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value),
+      removeItem: key => stored.delete(key),
+    },
+    addEventListener: listen,
+    async fetch(path, options) {
+      this.requests.push({ path, ...options });
+      return Response.json({ version: this.version });
+    },
+  };
+}
+
+test("launch and foreground checks only reload a different release once", async () => {
+  const app = mobileApp();
+  await watchVersion(current, app);
+  assert.equal(app.requests.length, 1);
+  assert.equal(app.requests[0].path, "/version.json");
+  assert.equal(app.requests[0].cache, "no-store");
+  assert.equal(app.requests[0].credentials, "omit");
+  assert.equal(app.location.reloads, 0);
+  app.version = next;
+  app.document.hidden = true;
+  await app.events.visibilitychange();
+  assert.equal(app.requests.length, 1);
+  app.document.hidden = false;
+  await app.events.visibilitychange();
+  assert.equal(app.location.reloads, 1);
+  await watchVersion(current, app); // A stale HTML response after reload.
+  await watchVersion(next, app);
+  assert.equal(app.location.reloads, 1);
+});
+
+test("offline, failed and malformed version checks do not interrupt startup", async () => {
+  const app = mobileApp();
+  app.navigator.onLine = false;
+  await watchVersion(current, app);
+  assert.equal(app.requests.length, 0);
+  app.navigator.onLine = true;
+  const fetch = app.fetch;
+  app.fetch = async () => { throw new Error("offline"); };
+  await app.events.online();
+  app.fetch = async () => Response.json({ version: next }, { status: 503 });
+  await app.events.online();
+  app.fetch = fetch;
+  app.version = "invalid";
+  await app.events.online();
+  assert.equal(app.location.reloads, 0);
+  app.version = next;
+  await app.events.online();
+  assert.equal(app.location.reloads, 1);
+});
+
+test("defer updates for callbacks, bibs, edits and races, even during a slow check", async () => {
+  const app = mobileApp();
+  app.version = next;
+  app.location.search = "?code=callback";
+  await watchVersion(current, app);
+  app.location.search = "";
+  for (const hash of ["#athlete", "#competition/123", "#course/aneto", "#explorer", "#dossard/123"]) {
+    app.location.hash = hash;
+    await app.events.visibilitychange();
+  }
+  assert.equal(app.requests.length, 0);
+  app.location.hash = "#accueil";
+  const pending = app.events.visibilitychange();
+  app.location.hash = "#explorer";
+  await pending;
+  assert.equal(app.location.reloads, 0);
+  app.location.hash = "#competitions";
+  await app.events.hashchange();
+  assert.equal(app.location.reloads, 1);
+});
 
 test("the installed app opens Home with real icons, independently of paired bibs", () => {
   const manifest = JSON.parse(read("./race.webmanifest"));
