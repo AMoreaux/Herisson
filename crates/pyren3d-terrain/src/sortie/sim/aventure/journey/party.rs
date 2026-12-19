@@ -142,6 +142,8 @@ pub(super) struct GroupVisit {
     at: f64,
     partners: Vec<String>,
     receipt: String,
+    #[serde(default)]
+    visit: u32,
     bonus: u64,
 }
 
@@ -186,6 +188,17 @@ impl Journey {
         {
             return 0;
         }
+        let visit = self.stamps[id].visits;
+        // A reconnect issues a new receipt. Count the group once per
+        // physical visit even when the leader or the ordering changed.
+        if self.collective_visits.iter().any(|v| {
+            v.summit == id
+                && v.visit == visit
+                && v.partners.len() == partners.len()
+                && partners.iter().all(|member| v.partners.contains(member))
+        }) {
+            return 0;
+        }
         let bonus = if self.collective_visits.iter().any(|v| v.summit == id) {
             0
         } else {
@@ -196,6 +209,7 @@ impl Journey {
             at: run.scene_unix_s(),
             partners,
             receipt,
+            visit,
             bonus,
         });
         self.social("summit");
@@ -268,6 +282,14 @@ mod tests {
         assert!(!p.update(&state(2)));
         let mut j: Journey = serde_json::from_value(json!(j)).unwrap();
         assert!(!j.approve_arrival(&run, &p, LOCKED[0]));
+        run.clock_s = 18;
+        let mut repeat = state(2);
+        repeat["receipt"] = json!("reconnect");
+        assert!(p.update(&repeat));
+        assert!(j.approve_arrival(&run, &p, LOCKED[0]));
+        assert_eq!(j.collective(&run, LOCKED[0], p.partners()), 0);
+        assert_eq!(j.collective_visits.len(), 1);
+        assert_eq!(j.stamps[LOCKED[0]].visits, 1);
         let mut second = state(3);
         second["receipt"] = json!("stamp2");
         assert!(p.update(&second));

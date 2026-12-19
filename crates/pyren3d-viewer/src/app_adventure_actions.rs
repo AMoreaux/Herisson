@@ -38,7 +38,7 @@ impl Adventure {
         };
         json!({"drops":self.journey.drops,"rest":self.journey.rest_info(),
             "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),
-            "goal":goal.map(|s|self.site_view(s,p)),"notice":self.notice,
+            "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
             "rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})

@@ -316,12 +316,15 @@ body:not([data-adventure]) #av-quick,
   gap: 8px;
 }
 .av-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
   text-align: left;
   min-height: 51px;
 }
 .av-menu button::after {
   content: "›";
-  float: right;
   color: var(--av-gold);
 }
 .av-kpis {

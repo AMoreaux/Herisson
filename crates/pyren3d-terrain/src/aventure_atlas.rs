@@ -302,15 +302,17 @@ impl Book {
         self.walk(atlas, p, second, height, |_| true)
     }
 
-    pub fn mark_arrival(&mut self, site: &Site, second: u32) {
-        if site.hut.is_none() {
-            self.inside.insert(site.id.clone());
+    /// A delayed or renewed group receipt need not imply another entry.
+    pub fn mark_arrival(&mut self, site: &Site, second: u32) -> bool {
+        if site.hut.is_none() && !self.inside.insert(site.id.clone()) {
+            return false;
         }
         self.records.arrived(site, second);
         self.current
             .arrivals
             .entry(site.id.clone())
             .or_insert(second);
+        true
     }
     pub fn walk(
         &mut self,
@@ -449,6 +451,25 @@ mod tests {
         assert!(same.current.points.is_empty());
         assert_eq!(same.history.len(), 1);
         assert!(same.history[0].assisted);
+    }
+
+    #[test]
+    fn reconnecting_on_a_summit_is_not_a_second_arrival() {
+        let atlas = catalog();
+        let aneto = atlas.get("sommet:node/4252339778").unwrap();
+        let mut book = Book::default();
+        assert!(book.mark_arrival(aneto, 75));
+        let mut book: Book = serde_json::from_slice(&serde_json::to_vec(&book).unwrap()).unwrap();
+        assert!(!book.mark_arrival(aneto, 94));
+        book.advance(&atlas, [aneto.xy[0] + 35., aneto.xy[1]], 125, |_| {
+            Some(3200.)
+        });
+        assert!(!book.mark_arrival(aneto, 150));
+        book.advance(&atlas, [aneto.xy[0] + 41., aneto.xy[1]], 198, |_| {
+            Some(3200.)
+        });
+        assert!(book.mark_arrival(aneto, 220));
+        assert_eq!(book.current.arrivals[&aneto.id], 75);
     }
 
     #[test]

@@ -78,6 +78,22 @@ function worker() {
     stores,
     clients,
     origin,
+    async settled() {
+      let pending, answer;
+      handlers.message({
+        data: { type: "check-adventure" },
+        waitUntil: (p) => {
+          pending = p;
+        },
+        source: {
+          postMessage: (result) => {
+            answer = result;
+          },
+        },
+      });
+      await pending;
+      return answer?.type;
+    },
     async install(version, serve) {
       let pending, answer;
       online = serve;
@@ -156,4 +172,30 @@ test("a manifest cannot download private, signed or third-party resources", asyn
     );
     assert.deepEqual(seen, ["/adventure-cache.json"]);
   }
+});
+
+test("an offline reader waits for the in-flight cache marker after leaving the game", async (t) => {
+  const sw = worker();
+  const packet = build(t)("terrain A");
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const installing = sw.install(packet.data.version, async (path) => {
+    if (path.startsWith("/terrain-v2.bin")) {
+      started.resolve();
+      await release.promise;
+    }
+    return new Response(packet.read(path));
+  });
+  await started.promise;
+  let notified = false;
+  const reader = sw.settled().then((type) => {
+    notified = true;
+    return type;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(notified, false);
+  release.resolve();
+  assert.ok(await installing);
+  assert.equal(await reader, "adventure-checked");
+  assert.ok(sw.stores.get("pyrenees3d-adventure-" + packet.data.version).has("/adventure-cache.json"));
 });

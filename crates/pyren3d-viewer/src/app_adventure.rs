@@ -94,6 +94,7 @@ pub(in crate::app) struct Adventure {
     trip_id: String,
     revision: u32,
     pub(super) notice: String,
+    save_error: Option<&'static str>,
     acc: Accumulator,
     until_save: f64,
     key: String,
@@ -289,6 +290,7 @@ impl App {
             sight: None,
             revision: 0,
             notice: String::new(),
+            save_error: None,
             key,
             previous,
             until_save: SAVE_DELAY,
@@ -358,12 +360,12 @@ impl App {
         route: Option<(&[[f64; 2]], &str)>,
     ) -> Result<(), &'static str> {
         let result = self.store_adventure(route);
-        if let Err(message) = result {
-            if let Some(a) = self.trail.adventure.as_mut() {
+        if let Some(a) = self.trail.adventure.as_mut() {
+            a.save_error = result.err();
+            if result.is_err() {
                 a.paused = true;
-                a.notice = message.to_owned();
+                notify("adventure-unsaved");
             }
-            notify("adventure-unsaved");
         }
         result
     }
@@ -448,13 +450,7 @@ impl App {
         }
         match self.write_adventure() {
             Ok(()) => notify("adventure-checkpoint"),
-            Err(message) => {
-                if let Some(a) = self.trail.adventure.as_mut() {
-                    a.paused = true;
-                    a.notice = message.to_string();
-                }
-                ui::show_pill(message, 8., true, now_s());
-            }
+            Err(message) => ui::show_pill(message, 8., true, now_s()),
         }
     }
 
@@ -491,8 +487,18 @@ impl App {
             if !site.reached(p, height) || !a.journey.approve_arrival(run, &a.party, id) {
                 return;
             }
-            a.book.mark_arrival(site, run.clock_s);
-            (vec![idx], true)
+            if a.book.mark_arrival(site, run.clock_s) {
+                (vec![idx], true)
+            } else {
+                // Already physically here, e.g. a delayed receipt on an
+                // optional summit or a group reconnect at the same spot.
+                let bonus = a.journey.collective(run, id, a.party.partners());
+                if bonus > 0 {
+                    a.notice = format!("{} · +{bonus} gouttes en cordée", site.name);
+                    ui::show_pill(&a.notice, 4., false, now_s());
+                }
+                (vec![], true)
+            }
         } else {
             a.book.walk(&a.atlas, p, run.clock_s, height, |site| {
                 if a.party.ready(&site.id) {

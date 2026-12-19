@@ -95,6 +95,13 @@ self.addEventListener("message", event => {
       event.source?.postMessage({ type: "adventure-cache", version: id, ready })));
     return;
   }
+  // The reader can open while the previous window is still filling its
+  // cache. Wait only for ongoing writes, never start a download offline.
+  if (data?.type === "check-adventure") {
+    event.waitUntil(Promise.allSettled([...installing.values()]).then(() =>
+      event.source?.postMessage({ type: "adventure-checked" })));
+    return;
+  }
   if (event.data !== "check-catalogue") return;
   event.waitUntil(caches.match("/offline.html", { cacheName: version })
     .then(hit => hit || prepare()).catch(() => {}));

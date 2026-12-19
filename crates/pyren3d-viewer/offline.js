@@ -43,6 +43,12 @@ async function offerAdventure() {
     return;
   }
 }
+// The page that requested the bundle may already be gone by the time the
+// worker writes its final marker. Check again after those writes settle.
+navigator.serviceWorker?.addEventListener("message", event => {
+  if (event.data?.type === "adventure-checked") offerAdventure().catch(() => {});
+});
+navigator.serviceWorker?.controller?.postMessage({ type: "check-adventure" });
 offerAdventure().catch(() => {});
 
 try {

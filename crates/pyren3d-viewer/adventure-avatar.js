@@ -31,7 +31,8 @@ export function previewMesh(avatar, items = []) {
         b = points[i];
       for (let j = 0; j < sides; j++) {
         const k = (j + 1) % sides;
-        triangles.push([a[j], b[j], b[k], color], [a[j], b[k], a[k], color]);
+        const fill = Array.isArray(color) ? color[i - 1] : color;
+        triangles.push([a[j], b[j], b[k], fill], [a[j], b[k], a[k], fill]);
       }
     }
   }
@@ -73,8 +74,8 @@ export function previewMesh(avatar, items = []) {
       0,
       [
         [0, 0, 0],
-        [0.04, 0.18, 0.115],
-        [0.15, 0.184, 0.12],
+        [0.04, 0.15, 0.084],
+        [0.14, 0.171, 0.108],
         [0.254, f ? 0.123 : 0.144, 0.094],
         [0.44, 0.17, 0.118],
         [0.555, f ? 0.195 : 0.218, 0.109],
@@ -83,8 +84,20 @@ export function previewMesh(avatar, items = []) {
       ],
       skinTone,
     );
-    body(0, 0.816, 0, 0.198, 0.16, 0.13, fabric);
-    body(0, 0.928, 0, 0.194, 0.035, 0.123, steel);
+    shape(
+      0,
+      0.817,
+      0,
+      [
+        [0, 0, 0],
+        [0.021, 0.192, 0.116],
+        [0.1, 0.195, 0.13],
+        [0.121, 0.191, 0.125],
+        [0.144, 0.189, 0.124],
+        [0.145, 0, 0],
+      ],
+      [fabric, fabric, fabric, steel, steel],
+    );
     if (f) {
       body(0, 1.205, 0, 0.182, 0.161, 0.129, fabric);
       for (const side of both) body(0.109 * side, 1.331, 0.037, 0.026, 0.109, 0.065, fabric);
@@ -192,12 +205,31 @@ export function previewMesh(avatar, items = []) {
           y = item.slot === "hand" ? 0.771 : 1.101,
           z = item.slot === "hand" ? 0.093 : 0.143;
         const h = 0.14 + 0.102 * Math.min(2, item.capacityMl / 500);
-        // Build adjacent bands so the label doesn't intersect a long face.
-        body(x, y, z, 0.041, h * 0.54, 0.039, "#5abada");
-        body(x, y + h * 0.52, z, 0.043, h * 0.09, 0.041, snow);
-        body(x, y + h * 0.6, z, 0.041, h * 0.4, 0.039, "#5abada");
-        body(x, y + h * 0.89, z, 0.04, 0.031, 0.04, ink);
-        body(x, y + h * 0.89 + 0.03, z, 0.026, 0.027, 0.025, id.includes("42") ? sun : color);
+        // A shared profile keeps the fabric, marking and neck flush.
+        const blue = "#5abada",
+          lid = id.includes("42") ? sun : color;
+        shape(
+          x,
+          y,
+          z,
+          [
+            [0, 0, 0],
+            [0.025 * h, 0.029, 0.027],
+            [0.15 * h, 0.04, 0.036],
+            [0.49 * h, 0.041, 0.039],
+            [0.535 * h, 0.041, 0.039],
+            [0.83 * h, 0.037, 0.036],
+            [0.88 * h, 0.034, 0.033],
+            [0.88 * h, 0.038, 0.038],
+            [0.88 * h + 0.018, 0.038, 0.038],
+            [0.88 * h + 0.024, 0.03, 0.03],
+            [0.88 * h + 0.025, 0.022, 0.022],
+            [0.88 * h + 0.045, 0.022, 0.022],
+            [0.88 * h + 0.049, 0.017, 0.017],
+            [0.88 * h + 0.049, 0, 0],
+          ],
+          [blue, blue, blue, snow, blue, blue, ink, ink, ink, ink, lid, lid, lid],
+        );
         break;
       }
       case "harness":

@@ -8,7 +8,7 @@ pub(super) struct Stamp {
     at: f64,
     rarity: String,
     reward: u64,
-    visits: u32,
+    pub(super) visits: u32,
     last_visit: (u32, u32),
 }
 
@@ -79,17 +79,7 @@ impl Journey {
             self.award(elevation_m >= 3000., "Premier 3 000");
         }
         if let Some(stamp) = self.stamps.get_mut(id) {
-            // An optional summit may already have counted a solo entry
-            // while waiting for the collective receipt. The receipt adds
-            // the group to that visit instead of counting another arrival.
-            let acknowledged = self
-                .approval
-                .as_ref()
-                .is_some_and(|(peak, _, _)| peak == id)
-                && self.environment.party >= 2
-                && stamp.last_visit.0 == visit.0
-                && !super::party::LOCKED.contains(&id);
-            if stamp.last_visit != visit && !acknowledged {
+            if stamp.last_visit != visit {
                 stamp.visits += 1;
                 stamp.last_visit = visit;
             }
