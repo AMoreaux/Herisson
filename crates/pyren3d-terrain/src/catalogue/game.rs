@@ -4,7 +4,18 @@ use super::{bundled, Entree};
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+pub(crate) struct Sole {
+    pub relief_mm: f64,
+    pub avant_pied_mm: f64,
+    pub protegee: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 pub(crate) struct Extra {
+    #[serde(default)]
+    aventure: bool,
+    glucides_g: Option<u32>,
+    semelle: Option<Sole>,
     id: String,
     produit: String,
     kind: String,
@@ -61,6 +72,9 @@ pub(crate) struct Product {
     pub spare: Option<&'static str>,
     pub zoom: u8,
     pub effect: String,
+    pub adventure_only: bool,
+    pub carbs: Option<u32>,
+    pub sole: Option<&'static Sole>,
 }
 
 impl Product {
@@ -110,6 +124,9 @@ impl Product {
             ml,
             capacity,
             effect: super::ui::valeurs(e),
+            adventure_only: false,
+            carbs: None,
+            sole: None,
             hours: None,
             spare: None,
             zoom: 0,
@@ -121,6 +138,15 @@ impl Product {
             format!(
                 "Éco {eco} h · Standard {standard} h · Puissant {high} h · {}",
                 a.variante
+            )
+        } else if let Some(carbs) = a.glucides_g {
+            format!("{carbs} g de glucides · sur place")
+        } else if let Some(s) = &a.semelle {
+            format!(
+                "Relief {} mm · Avant-pied {} mm · Protection {}",
+                s.relief_mm,
+                s.avant_pied_mm,
+                if s.protegee { "élevée" } else { "légère" }
             )
         } else if a.zoom > 0 {
             format!("Grossissement ×{}", a.zoom)
@@ -138,6 +164,9 @@ impl Product {
             ml: a.volume_ml,
             capacity: a.capacite_ml,
             effect,
+            adventure_only: a.aventure,
+            carbs: a.glucides_g,
+            sole: a.semelle.as_ref(),
             hours: a.hours,
             spare: a.spare.as_deref(),
             zoom: a.zoom,
@@ -190,7 +219,7 @@ mod tests {
     #[test]
     fn one_profile_per_reference_and_valid_accessories() {
         let c = bundled();
-        assert_eq!(c.game.len(), 19);
+        assert_eq!(c.game.len(), 29);
         let mut ids = std::collections::BTreeSet::new();
         for p in products() {
             assert!(ids.insert(p.id));

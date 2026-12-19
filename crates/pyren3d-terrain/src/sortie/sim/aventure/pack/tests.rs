@@ -128,6 +128,19 @@ fn all_verified_references_and_six_restricted_shops() {
         let mut unique = 0;
         for row in rows {
             let id = row["id"].as_str().unwrap();
+            let (trial, run, _) = p
+                .pack
+                .trial(&p.run, hut, &json!({"op":"buy","id":id}))
+                .unwrap();
+            let grams = trial.mass_g();
+            assert_eq!(json!(grams), row["deltaG"], "{id} in {hut}");
+            assert_eq!(
+                grams,
+                (run.rt.mods_now().carried_kg * 1000.).round() as u32,
+                "{id} in {hut}"
+            );
+            assert_eq!(p.pack.mass_g(), 0);
+            assert_eq!(p.drops, 50_000);
             if row["exclusive"] == true {
                 assert!(exclusives.insert(id.to_owned()));
                 unique += 1;
@@ -482,4 +495,129 @@ fn shared_terrain_effect_is_applied_once_after_equipping() {
     let winter_gear = p.run.gear_eval(Ground::default(), 1800.);
     let expected = 1.2 + winter_gear.extra_m_tech + 0.036 * 0.740 + 0.02;
     assert!((p.run.gear_tech(1.2, winter_gear, Surface::Rock, false) - expected).abs() < 1e-10);
+}
+
+#[test]
+fn filter_must_be_carried_and_only_unmarked_springs_need_it() {
+    let mut p = Player::new();
+    p.buy(FLASK);
+    assert!(p.pack.fill_at_source(&mut p.run, true).is_err());
+    assert_eq!(p.pack.mass_g(), 33);
+    p.buy("katadyn-befree-0-6l");
+    p.ok(json!({"op":"move","id":"katadyn-befree-0-6l","slot":"reserve"}));
+    assert!(p.pack.fill_at_source(&mut p.run, true).is_err());
+    p.ok(json!({"op":"move","id":"katadyn-befree-0-6l","slot":"hand"}));
+    p.pack.fill_at_source(&mut p.run, true).unwrap();
+    assert!(p.pack.busy_s() > 0);
+    assert_eq!(p.run.rt.hydration.as_ref().unwrap().filtered_refills, 1);
+    assert_eq!(p.pack.mass_g(), 1192);
+}
+
+#[test]
+fn fitting_is_read_only_and_matches_the_final_purchase_after_the_gesture() {
+    let mut p = Player::new();
+    p.buy("salomon-speedcross-6");
+    let before = serde_json::to_value(&p.pack).unwrap();
+    let balance = p.drops;
+    let cmd = json!({"op":"buy","id":"chaussures-sentier","replace":"salomon-speedcross-6"});
+    let (trial, run, _) = p.pack.trial(&p.run, RENCLUSE, &cmd).unwrap();
+    assert_eq!(serde_json::to_value(&p.pack).unwrap(), before);
+    assert_eq!(p.drops, balance);
+    assert_eq!(trial.mass_g(), 540);
+    assert_eq!(run.rt.mods_now().shoe_pair_kg, Some(0.54));
+    assert!(
+        run.rt
+            .gear
+            .unwrap()
+            .ground_cost(Surface::Scree, false, 0., false)
+            > 0.
+    );
+    p.ok(cmd);
+    p.wait();
+    assert_eq!(p.pack.mass_g(), trial.mass_g());
+    assert_eq!(p.pack.count("salomon-speedcross-6"), 0);
+    assert_eq!(p.pack.stock["salomon-speedcross-6"].total, 1);
+    assert_eq!(p.drops, balance - 65);
+    p.resume();
+    assert_eq!(p.run.rt.mods_now().shoe_pair_kg, Some(0.54));
+    let before = serde_json::to_value(&p.pack).unwrap();
+    assert!(p
+        .at(
+            Some(RENCLUSE),
+            json!({"op":"buy","id":BAG,"replace":"chaussures-sentier"})
+        )
+        .is_err());
+    assert_eq!(serde_json::to_value(&p.pack).unwrap(), before);
+}
+
+#[test]
+fn lighter_equivalents_cost_more_and_each_new_category_has_a_tradeoff() {
+    for group in [
+        &[
+            "simond-makalu-12-semi-auto",
+            "simond-makalu-12-auto",
+            "petzl-vasak-leverlock-fil",
+            "petzl-irvis-leverlock-fil",
+        ][..],
+        &[
+            "simond-ocelot-hyperlight-75",
+            "simond-ocelot-hyperlight-68",
+            "simond-ocelot-hyperlight-60",
+            "petzl-ride-45",
+        ],
+        &[
+            "hydrapak-softflask-speed-500",
+            "kiprun-flasque-running-500",
+            FLASK,
+        ],
+        &["baudrier-club", "baudrier", "baudrier-leger"],
+        &["corde-club", "corde-30", "corde-legere"],
+    ] {
+        for pair in group.windows(2) {
+            let a = product(pair[0]).unwrap();
+            let b = product(pair[1]).unwrap();
+            assert!(a.g > b.g && a.price() < b.price(), "{pair:?}");
+        }
+    }
+    let mut p = Player::new();
+    p.buy("baudrier-club");
+    p.buy("corde-legere");
+    assert!(p.pack.harness_on() && p.pack.has_rope());
+    p.ok(json!({"op":"move","id":"corde-legere","slot":"reserve"}));
+    assert!(!p.pack.has_rope());
+    p.pack
+        .apply(
+            &mut p.run,
+            &mut p.drops,
+            Some(RENCLUSE),
+            true,
+            &json!({"op":"buy","id":"soupe"}),
+        )
+        .unwrap();
+    assert_eq!(p.run.rt.fuel.pending_g(), 25.);
+    p.buy("frontale-sprint");
+    assert_eq!(p.pack.lamp_charge(), Some(100));
+    p.ok(json!({"op":"light","mode":3}));
+    p.pack.tick(&mut p.run);
+    assert_eq!(p.pack.stock["frontale-sprint"].charge, 6 * 3600 - 6);
+}
+
+#[test]
+fn comparing_layers_and_food_distinguishes_worn_stored_and_eaten() {
+    let mut p = Player::new();
+    let before = p.pack.comparison_stats(&p.run);
+    p.buy(JACKET);
+    p.wait();
+    p.buy(BAR);
+    p.wait();
+    let after = p.pack.comparison_stats(&p.run);
+    assert_eq!(after["rain"], true);
+    assert!(after["clo"].as_f64().unwrap() > before["clo"].as_f64().unwrap());
+    assert!(after["food"].as_f64().unwrap() > 0.);
+    assert_eq!(after["carbs"], before["carbs"]);
+    p.ok(json!({"op":"move","id":JACKET,"slot":"reserve"}));
+    p.wait();
+    p.ok(json!({"op":"move","id":BAR,"slot":"reserve"}));
+    p.wait();
+    assert_eq!(p.pack.comparison_stats(&p.run), before);
 }

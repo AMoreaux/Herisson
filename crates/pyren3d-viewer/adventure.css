@@ -598,3 +598,36 @@ body:not([data-adventure]) #av-quick,
     max-height: 34dvh;
   }
 }
+
+.av-compare {
+  margin-block: 14px;
+  padding: 12px;
+  background: #102535;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.av-compare label, .av-compare select {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+.av-dialog .av-compare select {
+  appearance: auto;
+}
+.av-compare h4 {
+  margin: 6px 0 10px;
+  color: var(--av-blue);
+}
+.av-dialog .av-flavours {
+  align-items: flex-start;
+  padding-inline: 14px;
+  border: 1px solid var(--av-line);
+  border-radius: 11px;
+}
+.av-flavours .av-actions {
+  margin-bottom: 0;
+}
+.av-flavours > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -21,6 +21,16 @@ Si le jeu ne peut pas vérifier la sauvegarde du compte et ne trouve aucune copi
 
 Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Un secours ramène au dernier refuge gardé ou au départ de repli. Le jeu annonce son prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
 
+## Comparer avant d’acheter
+
+Dans la boutique, choisir une fiche puis une sortie. Le jeu propose les objectifs du tableau et reprend le repère épinglé s’il est disponible. La comparaison part de la position actuelle. Elle simule l’achat sur une copie du sac et du personnage, y compris si le solde est insuffisant. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
+
+Un article livré en réserve reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis en réserve. Le paiement et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
+
+Sur le même tracé GPS, le jeu compare le temps de déplacement à effort et fatigue constants, avec les conditions présentes. Le temps exclut les pauses, les gestes et l’attente des partenaires. Le premier obstacle détecté est indiqué séparément. Le contrôle des passages reste actif pendant la marche.
+
+Une flasque filtrante emportée permet de remplir les contenants à une source sans indication de potabilité dans le jeu. Le débit du filtre détermine le temps supplémentaire. Une flasque en réserve ne donne aucun accès. Ces règles concernent uniquement la simulation.
+
 ## Ce que calcule le jeu
 
 Le [profil fictif](../crates/pyren3d-terrain/src/sortie/sim/aventure.rs) part à 40 de VO₂ max et 65 % d’intensité. L’avatar en sous-vêtements dispose de l’isolation du short pour la simulation. Les neuf aptitudes suivent les montées, descentes, terrains techniques, bâtons, digestion, chaleur, altitude, endurance et récupération. La fiche athlète et le sac de Course restent indépendants. **Contemplatif** conserve le lien `#vallee` et n’attribue aucune récompense.

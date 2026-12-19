@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { previewMesh } from "./adventure-avatar.js";
 import { lampStatus, nextStep } from "./adventure.js";
-import { renderBook, routePreview, searchPlaces, storeRows, territory } from "./adventure-carnet.js";
+import { comparison, renderBook, routePreview, searchPlaces, storeRows, territory } from "./adventure-carnet.js";
 
 const person = { name: "<Théo>", skin: 1, hair: 0, style: 1, shorts: 3 };
 const flask = {
@@ -130,4 +130,49 @@ test("route conditions state the minimum party and the exact missing item", () =
   assert.match(html, /08:00/);
   assert.match(html, /3 pers\./);
   assert.match(html, /Piolet manquant/);
+});
+
+test("equivalent flavours share a row while distinct recipes and prices stay separate", () => {
+  const shop = ["decathlon-iso-plus-orange", "decathlon-iso-plus-neutre", "maurten-drink-mix-160"].map(
+    (id) => ({ id, kind: "food", name: id, price: 15, available: true, massG: id.startsWith("maurten") ? 42 : 38 }),
+  );
+  const html = storeRows({ pack: { shop } }, "water");
+  assert.equal((html.match(/class="av-item/g) || []).length, 2);
+  for (const item of shop) assert.ok(html.includes('data-id="' + item.id + '"'));
+  shop[0].price++;
+  assert.equal((storeRows({ pack: { shop } }, "water").match(/class="av-item/g) || []).length, 3);
+});
+
+test("comparison explains both cost and the remaining barrier without promising access", () => {
+  const html = comparison(
+    {
+      before: { g: 810, water: 500, harness: false },
+      after: { g: 780, water: 500, harness: true },
+      wait: 12,
+      route: {
+        metres: 1500,
+        up: 230,
+        before: 600,
+        after: 555,
+        current: { firstBlock: { reason: "Baudrier requis" } },
+        planned: { reason: "Cordée <3>" },
+      },
+    },
+    -30,
+  );
+  assert.match(html, /810 g → 780 g/);
+  assert.match(html, /Non → Oui/);
+  assert.match(html, /10:00 → 09:15/);
+  assert.match(html, /Baudrier requis → Cordée &lt;3&gt;/);
+  assert.match(html, /Il manque 30 gouttes/);
+  assert.doesNotMatch(html, /Capacité en eau/);
+});
+
+test("the fill action reflects the actual carried filter and the type of point", () => {
+  const state = { pack: { items: [], handsFree: 2 }, filteredSource: true, water: "Source" };
+  assert.match(renderBook("pack", state), /Flasque filtrante requise/);
+  assert.doesNotMatch(renderBook("pack", state), /data-av="fill"/);
+  assert.match(renderBook("pack", { ...state, hasFilter: true }), /Filtrer et remplir/);
+  assert.match(renderBook("pack", { ...state, filteredSource: false }), /Remplir · Source/);
+  assert.match(renderBook("pack", { ...state, here: { guarded: true } }), /Remplir d’eau/);
 });

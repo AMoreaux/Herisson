@@ -8,6 +8,7 @@ import {
   names,
   clock,
   storeRows,
+  comparison,
   searchPlaces,
   fact,
 } from "./adventure-carnet.js";
@@ -108,6 +109,7 @@ export function adventureDesk() {
     state,
     page = "book",
     remote = "",
+    comparisonTarget,
     filter = "",
     serial = 0,
     timer,
@@ -122,7 +124,10 @@ export function adventureDesk() {
   function load(view = page, id = remote, keep = false) {
     const y = keep ? content.scrollTop : 0;
     state = command("info", { view, id });
-    if (view !== page) filter = "";
+    if (view !== page || remote !== id) {
+      filter = "";
+      comparisonTarget = state.journey.pin;
+    }
     page = view;
     remote = id;
     const token = ++serial;
@@ -169,13 +174,7 @@ export function adventureDesk() {
       <p>` +
       esc(fact(item)) +
       `</p>` +
-      (owned
-        ? ""
-        : "<p>Charge après achat · " +
-          (state.pack.massG + item.deltaG) +
-          " g" +
-          (item.defaultSlot === "reserve" ? " · Livraison en réserve" : "") +
-          "</p>") +
+      (owned ? "" : '<div class="av-compare"></div>') +
       `<div class="av-actions"><button data-av="cancel">Retour</button>
       <button data-av="try">Essayer</button>` +
       (owned || !state.here?.guarded || remote
@@ -189,9 +188,51 @@ export function adventureDesk() {
           `</button>`) +
       `</div>`;
     card.item = item;
+    if (!owned) compare(card, item);
     content.prepend(card);
     content.scrollTop = 0;
     inspect(card, false);
+  }
+  function compare(card, item) {
+    const pane = card.querySelector(".av-compare");
+    const pay = card.querySelector("[data-av=pay]");
+    if (item.owned) {
+      pane.textContent = "Déjà dans ton équipement.";
+      return;
+    }
+    const routes = state.offers || [];
+    const select = routes.length
+      ? `<label>Sortie depuis ta position
+          <select><option value="">Équipement seul</option>${routes.map(o =>
+            `<option value="${esc(o.id)}" ${o.id === comparisonTarget ? "selected" : ""}>${esc(o.name)} · ${metres(o.distance)}</option>`
+          ).join("")}</select></label>` : "";
+    const swap = item.replace
+      ? `<label><input type="checkbox"> Équiper ce modèle et ranger ${esc(item.replace.name)} en réserve</label>` : "";
+    pane.innerHTML = `<h4>Avant et après achat</h4>${swap}${select}<div aria-live="polite"></div>`;
+    const result = pane.querySelector("[aria-live]");
+    const balance = state.journey.drops - item.price;
+    const update = () => {
+      const replace = pane.querySelector("input")?.checked ? item.replace.id : undefined;
+      const target = pane.querySelector("select")?.value;
+      comparisonTarget = target;
+      card.querySelector("p").textContent = fact(replace ? { ...item, defaultSlot: "worn" } : item);
+      if (pay) pay.disabled = true;
+      try {
+        const trial = command("compare", { id: item.id, replace, target, hut: remote });
+        const reserve = !replace && item.defaultSlot === "reserve" && item.kind !== "meal";
+        result.innerHTML = (reserve ? "<p>Livraison en réserve · Aucun effet sur la sortie.</p>" : "") +
+          comparison(trial, balance) +
+          (!item.available ? "<p>Indisponible pour le moment.</p>" : "");
+        if (pay) {
+          card.replaceId = replace;
+          pay.disabled = !item.available || balance < 0;
+        }
+      } catch (e) {
+        result.textContent = e.message + (target ? " Sélectionne « Équipement seul » pour comparer sans itinéraire." : "");
+      }
+    };
+    pane.addEventListener("change", update);
+    update();
   }
   async function inspect(card, tryOn) {
     const { inspect } = await import("./adventure-avatar.js");
@@ -260,7 +301,7 @@ export function adventureDesk() {
       if (av === "cancel") return el.closest(".av-preview").remove();
       if (av === "pay") {
         const item = state.pack.shop.find((row) => row.id === id);
-        command("buy", { id });
+        command("buy", { id, replace: el.closest(".av-preview").replaceId });
         load("pack", "");
         return notice(item.name + " · " + drops(item.price) + " dépensées");
       }

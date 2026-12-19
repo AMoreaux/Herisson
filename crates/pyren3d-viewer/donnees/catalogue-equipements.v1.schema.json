@@ -21,13 +21,24 @@
         "properties": {
           "id": { "$ref": "#/$defs/id" },
           "produit": { "type": "string", "minLength": 1 },
-          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal"] },
+          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal", "shoes"] },
           "masse_g": { "type": "integer", "minimum": 0 },
           "volume_ml": { "type": "integer", "minimum": 0 },
           "capacite_ml": { "type": "integer", "minimum": 1 },
           "variante": { "type": "string" },
           "zoom": { "type": "integer", "minimum": 1 },
           "hours": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1 } },
+          "aventure": { "type": "boolean" },
+          "glucides_g": { "type": "integer", "minimum": 1, "maximum": 100 },
+          "semelle": {
+            "type": "object", "additionalProperties": false,
+            "required": ["relief_mm", "avant_pied_mm", "protegee"],
+            "properties": {
+              "relief_mm": { "type": "number", "minimum": 0, "maximum": 10 },
+              "avant_pied_mm": { "type": "number", "minimum": 1, "maximum": 50 },
+              "protegee": { "type": "boolean" }
+            }
+          },
           "spare": { "$ref": "#/$defs/id" }
         }
       }

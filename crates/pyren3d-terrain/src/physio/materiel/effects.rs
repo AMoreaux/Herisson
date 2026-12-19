@@ -48,6 +48,12 @@ impl Properties {
     }
 }
 impl GearRun {
+    pub(crate) fn set_game_sole(&mut self, sole: &crate::catalogue::game::Sole) {
+        self.properties.lugs_mm = Some(sole.relief_mm);
+        self.properties.forefoot_mm = Some(sole.avant_pied_mm);
+        self.properties.protected = sole.protegee;
+    }
+
     pub(crate) fn set_packing(&mut self, accessories_g: u32, fill: f64, sway: f64) {
         self.properties.accessories_g = accessories_g;
         self.properties.packing = Some((fill, sway));

@@ -1,19 +1,17 @@
 //! Observations always start at the walker's eye, never the map camera.
 use super::*;
 use glam::Vec3;
-use pyren3d_terrain::{ground_height, physio::points_eau::nearest};
+use pyren3d_terrain::{ground_height, physio::points_eau::adventure_source};
 
 impl App {
-    pub(super) fn adventure_water(&self, p: [f64; 2]) -> Option<String> {
-        let (i, d) = nearest(&self.water.local, p)?;
-        if d > Params::v1().hydratation.remplir_m || self.trail.free.swimming {
-            return None;
-        }
-        self.water
-            .points
-            .get(i)
-            .filter(|s| s.potable)
-            .map(|s| s.title())
+    pub(super) fn adventure_water(&self, p: [f64; 2]) -> Option<(String, bool)> {
+        adventure_source(
+            &self.water.local,
+            &self.water.points,
+            p,
+            self.trail.free.swimming,
+        )
+        .map(|site| (site.title(), !site.potable))
     }
 
     pub(super) fn adventure_points(&self, a: &Adventure) -> Value {

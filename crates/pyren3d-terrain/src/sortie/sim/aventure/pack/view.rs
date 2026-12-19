@@ -22,6 +22,36 @@ impl Product {
 }
 
 impl Pack {
+    pub fn comparison_stats(&self, run: &Sortie) -> Value {
+        let load = self.load();
+        let capacity = self
+            .carried()
+            .filter(|(p, _)| p.kind == "bottle")
+            .map(|(p, _)| p.capacity)
+            .sum::<u32>();
+        let layers = run
+            .rt
+            .thermal
+            .as_ref()
+            .map(|t| t.worn())
+            .unwrap_or_default();
+        let insulation =
+            crate::physio::thermique::worn_basic_clo(&run.rt.engine.params.vetements, &layers, 0.)
+                .0;
+        let food = run
+            .rt
+            .fuel
+            .stock
+            .iter()
+            .map(|s| s.glucides_g * f64::from(s.left))
+            .sum::<f64>();
+        json!({"clo":insulation,"rain":layers.iter().any(|l|l.impermeable),"wind":layers.iter().any(|l|l.windproof),
+            "food":food,"zoom":self.zoom(),"poles":run.equip().batons,"axe":run.equip().piolet,"crampons":run.equip().crampons,
+            "g":load.grams,"room":load.carrier.ml-load.used,"hands":2-load.hands,
+            "water":capacity,"filter":run.rt.has_filter(),"harness":self.harness_on(),"rope":self.has_rope(),
+            "carbs":run.rt.fuel.pending_g(), "lamp":self.worn("lamp").map(|p|self.stock[p.id].charge/p.mode_cost(2))})
+    }
+
     fn moves(&self, p: &Product, run: &Sortie, hut: bool) -> Vec<Value> {
         let h = &self.stock[p.id];
         p.slots().iter().filter(|&&slot| {
@@ -49,6 +79,11 @@ impl Pack {
                 let owned = !p.consumable() && self.stock.contains_key(p.id);
                 let slot = self.delivery(p, run);
                 row["defaultSlot"] = json!(slot);
+                if !owned && p.slots().contains(&Slot::Worn) {
+                    if let Some(worn) = self.worn(p.kind) {
+                        row["replace"] = json!({"id":worn.id,"name":worn.name,"massG":worn.g});
+                    }
+                }
                 row["deltaG"] = json!(if slot == Slot::Reserve { 0 } else { p.g });
                 row["owned"] = json!(owned);
                 row["available"] = json!(!owned && (p.kind != "meal" || hot_meal));

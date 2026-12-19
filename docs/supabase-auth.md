@@ -313,6 +313,9 @@ Utiliser le même projet de test pour [la configuration publique](../crates/pyre
 4. [Records et consentements](../supabase/migrations/20261219123000_adventure_records.sql)
 5. [Passages](../supabase/migrations/20261219125500_adventure_passages.sql)
 6. [Journal vérifié](../supabase/migrations/20261219130000_adventure_verified.sql)
+7. [Variantes de matériel en cordée](../supabase/migrations/20261219140000_adventure_equipment.sql)
+
+Sur une base où les six premières migrations sont déjà appliquées, exécuter uniquement la septième. Elle utilise PostgreSQL 17 ou plus récent et recalcule les indicateurs de cordée des sauvegardes existantes. Prévoir le verrouillage de la table pendant ce recalcul. Les objets possédés et les soldes restent inchangés.
 
 Générer 32 octets aléatoires propres à cette installation et conserver leur représentation hexadécimale minuscule dans le gestionnaire de secrets du serveur, sous le nom `AVENTURE_SECRET`. Ne jamais l’inclure dans le site, le dépôt ou les journaux. Calculer localement l’empreinte des 64 caractères sans saut de ligne.
 

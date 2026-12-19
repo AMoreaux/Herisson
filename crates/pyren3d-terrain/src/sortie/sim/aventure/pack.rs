@@ -55,7 +55,7 @@ struct Holding {
     carried: u32,
     slot: Slot,
     water_ml: u32,
-    // Integer seconds at the eco setting. Other modes cost 3 or 12 units.
+    // Integer seconds at the eco setting. The profile determines the drain per mode.
     charge: u32,
 }
 
@@ -144,6 +144,14 @@ impl Pack {
 
     pub fn count(&self, id: &str) -> u32 {
         self.stock.get(id).map_or(0, |h| h.carried)
+    }
+
+    pub fn harness_on(&self) -> bool {
+        self.worn("harness").is_some()
+    }
+
+    pub fn has_rope(&self) -> bool {
+        self.carried().any(|(p, _)| p.kind == "rope")
     }
 
     pub fn zoom(&self) -> u8 {
@@ -447,13 +455,22 @@ impl Pack {
                     }
                     run.rt.fuel.eat_grams(
                         &run.rt.engine.params.alimentation,
-                        60.,
+                        f64::from(p.carbs.ok_or(INVALID)?),
                         CarbKind::GlucoseFructose,
                     );
                     *drops = balance;
                     return Ok(());
                 }
-                let dest = if cmd.get("slot").is_some() {
+                // An explicit switch is atomic. An ordinary purchase still
+                // goes into storage if the equipment slot is occupied.
+                let dest = if let Some(old_id) = cmd.get("replace").and_then(Value::as_str) {
+                    let old = self
+                        .worn(p.kind)
+                        .filter(|old| old.id == old_id)
+                        .ok_or("Équipement modifié. Recommence la comparaison.")?;
+                    next.relocate(old, Slot::Reserve, true)?;
+                    Slot::Worn
+                } else if cmd.get("slot").is_some() {
                     selected(cmd)?
                 } else {
                     self.delivery(p, run)
@@ -521,7 +538,7 @@ impl Pack {
             }
             Some("fill") => {
                 hut.ok_or(HUT)?;
-                return self.fill_at_source(run);
+                return self.fill_at_source(run, false);
             }
             _ => return Err("Action inconnue."),
         }
@@ -542,14 +559,39 @@ impl Pack {
         Ok(())
     }
 
-    /// Called only after checking a guarded hut or a nearby drinking water point.
-    pub fn fill_at_source(&mut self, run: &mut Sortie) -> Result<()> {
+    /// Only the live client/verifier proximity check determines filtration.
+    pub fn fill_at_source(&mut self, run: &mut Sortie, filtered: bool) -> Result<()> {
         if self.busy != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
-        self.busy = run.rt.refill()?.ceil() as u32;
+        let seconds = if filtered {
+            run.rt.refill_filtered()?
+        } else {
+            run.rt.refill()?
+        };
+        self.busy = seconds.ceil() as u32;
         self.sync_consumables(run);
         Ok(())
+    }
+
+    /// An isolated copy uses the same slot, capacity and payment rules as
+    /// the shop. Resolve the gesture without ticking the real player's clock.
+    pub fn trial(&self, run: &Sortie, hut: &str, cmd: &Value) -> Result<(Self, Sortie, u32)> {
+        if cmd["op"] != "buy" {
+            return Err(INVALID);
+        }
+        let mut pack = self.clone();
+        let mut draft = run.clone();
+        let mut credit = u64::MAX;
+        pack.apply(&mut draft, &mut credit, Some(hut), true, cmd)?;
+        let wait = pack.busy;
+        if let Some(layout) = pack.target.take() {
+            pack.set_layout(&layout)?;
+            pack.busy = 0;
+            pack.check(&draft)?;
+            pack.install(&mut draft);
+        }
+        Ok((pack, draft, wait))
     }
 
     /// Once per simulated second, including stationary play, never on pause.

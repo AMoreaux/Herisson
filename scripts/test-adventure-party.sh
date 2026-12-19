@@ -47,6 +47,33 @@ insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,paylo
           }'::jsonb else '{"salomon-soft-flask-500-42":{"carried":1,"total":1,"water_ml":100,"slot":"pocket"}}'::jsonb end
           ))::text from auth.users;
 
+\i supabase/migrations/20261219140000_adventure_equipment.sql
+
+-- Upgrade an existing save, then check personal equipment without changing the fixtures.
+begin;
+do $$
+declare
+    player uuid := '00000000-0000-0000-0000-000000000001';
+    gear jsonb := '{"baudrier-club":{"slot":"worn","carried":1},
+        "corde-legere":{"slot":"bag","carried":1},
+        "frontale-sprint":{"slot":"worn","charge":10,"carried":1}}';
+begin
+    if not exists(select from public.adventure_saves where owner_id=player and
+        party_harness and party_rope and party_lit) then raise exception 'Lost legacy gear'; end if;
+    update public.adventure_saves set payload=jsonb_set(payload::jsonb,'{pack,stock}',gear)::text
+        where owner_id=player;
+    if not exists(select from public.adventure_saves where owner_id=player and
+        party_harness and party_rope and party_lit) then raise exception 'Personal gear missing'; end if;
+    gear := '{"baudrier-leger":{"slot":"reserve","carried":0},
+        "corde-club":{"slot":"reserve","carried":0},
+        "frontale-sprint":{"slot":"worn","charge":0,"carried":1}}';
+    update public.adventure_saves set payload=jsonb_set(payload::jsonb,'{pack,stock}',gear)::text
+        where owner_id=player;
+    if exists(select from public.adventure_saves where owner_id=player and
+        (party_harness or party_rope or party_lit)) then raise exception 'Inactive gear counted'; end if;
+end $$;
+rollback;
+
 create function public.avatar(i integer) returns uuid language sql immutable as $$
  select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
 $$;

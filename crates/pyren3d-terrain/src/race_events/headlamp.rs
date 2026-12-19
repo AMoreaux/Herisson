@@ -41,7 +41,8 @@ impl LightPlan {
         self.mode < 3
             && self.spares <= 3
             && crate::catalogue::game::products().iter().any(|lamp| {
-                lamp.hours == Some(self.hours)
+                !lamp.adventure_only
+                    && lamp.hours == Some(self.hours)
                     && lamp
                         .spare
                         .and_then(crate::catalogue::game::product)
