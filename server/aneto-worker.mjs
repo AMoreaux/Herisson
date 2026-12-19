@@ -1,0 +1,81 @@
+import { spawn as spawnProcess } from "node:child_process";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { binaryFor, SimulationUnavailable } from "./simulation.mjs";
+
+export class WorkerTimeout extends SimulationUnavailable {
+  name = "WorkerTimeout";
+}
+
+// One JSON line at a time. Only the next request may restart a failed
+// process: a command must never be resubmitted outside the journal.
+export function anetoWorker(engine, { timeoutMs = 15000, spawn = spawnProcess } = {}) {
+  const path = fileURLToPath(binaryFor(engine));
+  let child, pending, loadedRoute;
+  let closed = false;
+
+  function stop(proc, error = new SimulationUnavailable()) {
+    // Late stdout, exit and pipe errors all belong to the old process.
+    if (proc !== child) return;
+    child = undefined;
+    loadedRoute = undefined;
+    if (pending) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+      pending = undefined;
+    }
+    proc.kill("SIGKILL");
+  }
+
+  function start() {
+    const proc = spawn(path, [], { stdio: ["pipe", "pipe", "ignore"] });
+    child = proc;
+    const failure = () => stop(proc);
+    proc.on("error", failure).on("exit", failure);
+    proc.stdin.on("error", failure);
+    const output = createInterface({ input: proc.stdout });
+    output.on("error", failure).on("close", failure);
+    output.on("line", line => {
+      if (proc !== child || !pending) return;
+      try {
+        const result = JSON.parse(line);
+        if (result?.workerVersion !== engine) return failure();
+        delete result.workerVersion;
+        clearTimeout(pending.timer);
+        pending.resolve(result);
+        pending = undefined;
+      } catch {
+        failure();
+      }
+    });
+  }
+
+  return {
+    async run(request, rows) {
+      if (closed || pending) throw new SimulationUnavailable();
+      try {
+        if (!child) start();
+      } catch {
+        if (child) stop(child);
+        throw new SimulationUnavailable();
+      }
+      const proc = child;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => stop(proc, new WorkerTimeout()), timeoutMs);
+        pending = { resolve, reject, timer };
+        try {
+          const route = request.entry.route ?? "aneto";
+          const profile = route === loadedRoute ? undefined : rows;
+          loadedRoute = route;
+          proc.stdin.write(JSON.stringify({ ...request, profile }) + "\n");
+        } catch {
+          stop(proc);
+        }
+      });
+    },
+    close() {
+      closed = true;
+      if (child) stop(child);
+    },
+  };
+}

@@ -103,7 +103,7 @@ test("separate servers consume one code atomically, never broadcast it and expir
     a.close();
     b.close();
   });
-  const { id } = await a.request({ ...creation, start: 86400000 }, "account");
+  const { id } = await a.request({ ...creation, start: 2 * 86400000 }, "account");
   const pair = async () => (await a.request({ id, op: "pair" }, "account")).credential.token;
   const first = await pair(),
     second = await pair();
@@ -125,6 +125,13 @@ test("separate servers consume one code atomically, never broadcast it and expir
   const own = await a.request({ id, op: "read" }, "account");
   assert.ok(own.stream);
   assert.equal(own.me.phoneUntil, until);
-  now = until;
+  // The phone expires during the second journal read, just before delivery.
+  now = until - 2;
+  journal.load = async () => {
+    now++;
+    return structuredClone(row);
+  };
+  await assert.rejects(b.forPhone({ id, op: "forecast", plan }, token), BibDenied);
+  assert.equal(now, until);
   await assert.rejects(b.forPhone({ id, op: "read" }, token), BibDenied);
 });
