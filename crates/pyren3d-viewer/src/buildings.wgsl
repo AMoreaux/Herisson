@@ -19,12 +19,12 @@ fn refuge_shade(world: vec3<f32>) -> f32 {
         let p = vec2<f32>(dot(delta,axis),dot(delta,perp));
         let d = vec2<f32>(dot(sun.xz,axis),dot(sun.xz,perp))
             * clamp((wing.z-world.y)/max(0.15,sun.y),0.0,25.0);
-        let gap = max(abs(p)-rect.zw,vec2<f32>(0.0));
-        let contact = 0.38*(1.0-smoothstep(0.,2.2,length(gap)));
+        let gap = length(max(abs(p)-rect.zw,vec2<f32>(0.0)));
+        let contact = 0.32*(1.-smoothstep(0.,0.9,gap)) + 0.24*(1.-smoothstep(0.,3.8,gap));
         let side = abs(p+d*0.5)-abs(d)*0.5-rect.zw;
         let lateral = vec2<f32>(-d.y,d.x) / max(length(d),0.01);
         let edge = max(max(side.x,side.y),abs(dot(lateral,p))-dot(abs(lateral),rect.zw));
-        amount = max(amount, max(contact,0.43*light*(1.-smoothstep(-0.2,0.75,edge))));
+        amount = max(amount, max(contact,0.46*light*(1.-smoothstep(-0.35,1.45,edge))));
     }
     return 1.-strength*amount;
 }
@@ -36,7 +36,7 @@ fn site_shade(world: vec3<f32>) -> f32 {
     if dot(stand.zw,stand.zw) < 0.5 || dot(p,p)>100. {return hut;}
     let local = vec2<f32>(dot(p,stand.zw)-3.89,dot(p,vec2<f32>(-stand.w,stand.z)));
     let edge = abs(local)-vec2<f32>(1.65,2.32);
-    var shade = 0.4*(1.-smoothstep(-0.2,0.65,max(edge.x,edge.y)));
+    var shade = 0.53*(1.-smoothstep(-0.25,1.05,max(edge.x,edge.y)));
     var d = 1.;
     for (var i = 1; i < 6; i++) {
         let pair = frame.station_shadows[i];
@@ -55,6 +55,7 @@ struct BuildingOut {
     @location(2) uv: vec2<f32>,
     @location(3) finish: vec4<f32>,
     @location(4) opacity: f32,
+    @location(5) height: f32,
 }
 
 @vertex
@@ -75,7 +76,30 @@ fn vs_building(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     out.uv = uv;
     out.finish = vec4<f32>(srgb_to_linear(finish.rgb),finish.w*255.);
     out.opacity = placement.w;
+    out.height = pos.y;
     return out;
+}
+
+// Arches and aid stands share the same soft highlights and evening fill.
+fn race_shade(world: vec3<f32>, n: vec3<f32>, dye: vec3<f32>, fabric: bool) -> vec4<f32> {
+    let sun = normalize(frame.sun_dir.xyz);
+    let beam = max(dot(n, sun), 0.);
+    let view = normalize(world - frame.camera_pos.xyz);
+    // A broad highlight along the curved fabric keeps the bends legible
+    // even when the sun is behind the ridge.
+    let gloss = select(0., 0.095 * pow(max(dot(n, normalize(sun - view)), 0.), 18.)
+        + 0.05 * pow(1. - abs(clamp(dot(n, view), -1., 1.)), 3.), fabric);
+    // Warm fill from the event lights keeps the gate legible at night.
+    let fill = vec3<f32>(0.5, 0.46, 0.45) * (1. - daylight());
+    if cretes() {
+        let light = 0.48 + 0.21 * n.y + 0.27 * frame.atmosphere.x;
+        let direct = frame.sun_light.rgb * ridge_visibility(world,n,sun) * smoothstep(0.02,0.15,beam);
+        let color = ridge_tone(dye * (fill + light + direct * 0.75) + vec3<f32>(0.008,0.011,0.029) + vec3<f32>(gloss));
+        return vec4<f32>(mix(color, ridge_sky(view), fog_amount(world)), 1.);
+    }
+    let light = frame.ambient.rgb + frame.bounce.rgb * max(n.y,0.) + fill
+        + frame.sun_light.rgb * (0.18 + 0.82 * beam * sun_visibility(world,n,sun));
+    return vec4<f32>(mix(dye * light + vec3<f32>(gloss), haze_color(view), fog_amount(world)), 1.);
 }
 
 @fragment
@@ -85,20 +109,37 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     let view = normalize(frame.camera_pos.xyz-in.world);
     let sun = normalize(frame.sun_dir.xyz);
     let kind = i32(round(in.finish.w));
-    let fine = 1.-smoothstep(0.045,0.28,length(fwidth(uv)));
+    let footprint = max(fwidth(uv),vec2<f32>(0.0001));
+    let fine = 1.-smoothstep(0.035,0.16,length(footprint));
     let speckle = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
     if speckle > in.opacity { discard; }
     var color = in.finish.rgb;
     if kind == 5 {
-        // Dark recess, pale jambs, transom and reflected sky.
+        // A single inset pane with a soft reflection. Resolve the trim only
+        // when there are enough pixels for it, especially on the long bays.
         let edge = abs(uv-0.5);
         let border = max(edge.x,edge.y);
-        let sash = min(edge.x,abs(uv.y-0.68));
-        color = mix(color,vec3<f32>(0.31,0.44,0.56),0.53*uv.y);
-        color = mix(color,vec3<f32>(0.64,0.58,0.48),fine*select(0.,1.,sash<0.022 || border>0.418));
-        color = mix(color,vec3<f32>(0.026,0.022,0.024),select(0.,1.,border>0.462));
-    } else if fine > 0.0 && kind < 7 {
-        if kind == 1 {
+        let aa = clamp(max(footprint.x,footprint.y)*0.68,0.008,0.15);
+        let rim = smoothstep(0.395-aa,0.395+aa,border) - smoothstep(0.457-aa,0.457+aa,border);
+        let glass = mix(vec3<f32>(0.033,0.079,0.119),vec3<f32>(0.24,0.35,0.43),
+            smoothstep(0.13,0.91,uv.y+0.18*uv.x));
+        color = mix(glass,vec3<f32>(0.026,0.036,0.046),smoothstep(0.37-aa,0.47+aa,border));
+        color = mix(color,vec3<f32>(0.39,0.34,0.26),rim*fine*0.80);
+    } else if kind > 0 && kind < 7 {
+        if cretes() {
+            // Broad washes in world space keep adjacent faces continuous.
+            // No rows of tiny, contrasting joints at normal viewing distance.
+            let p = in.world.xz + in.world.y*vec2<f32>(0.34,-0.83);
+            let wash = ridge_noise(p*0.46);
+            let stone = kind == 1;
+            let grain = select(0.07,0.17,stone);
+            color *= 1.+grain*(wash-0.5);
+            if stone {
+                color *= vec3<f32>(0.90,0.92,0.97);
+            } else if kind == 4 || kind == 6 {
+                color = mix(color,vec3<f32>(0.15,0.22,0.27),0.21);
+            }
+        } else if kind == 1 && fine > 0. {
             // Staggered courses of irregular, slightly different stones.
             let st = uv*vec2<f32>(1.84,3.8) + 0.16*ridge_noise(uv*5.);
             let row = floor(st.y);
@@ -106,8 +147,8 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
             let block = hash33(vec3<f32>(floor(q),1.));
             let edge = abs(fract(q)-0.5);
             let mortar = smoothstep(0.39,0.5,max(edge.x,edge.y)+0.24*min(edge.x,edge.y));
-            color *= 1.+fine*(0.25*block.x+0.12*block.y*vec3<f32>(1.,0.,-1.)-0.38*mortar+0.16*(speckle-0.5));
-        } else if kind > 1 {
+            color *= 1.+fine*(0.14*block.x+0.07*block.y*vec3<f32>(1.,0.,-1.)-0.20*mortar);
+        } else if kind > 1 && fine > 0. {
             let slate = kind == 2;
             let solar = kind == 6;
             let spacing = select(select(0.18,0.48,kind==4),0.32,slate);
@@ -115,16 +156,22 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
             let rib = fract(panel.x+select(0.,0.5*floor(panel.y),slate));
             let seam = min(rib,select(1.,fract(panel.y),slate || solar));
             let grain = hash33(vec3<f32>(floor(panel.x),floor(panel.y)*select(0.,1.,slate),0.)).x;
-            color *= 1.+fine*(0.095*grain+select(-0.32,0.44,solar)*(1.-smoothstep(0.025,0.095,seam)));
+            color *= 1.+fine*(0.06*grain+select(-0.16,0.20,solar)*(1.-smoothstep(0.025,0.095,seam)));
         }
     }
     let snow = smoothstep(-55.,65.,in.world.y-frame.atmosphere.z)*smoothstep(0.46,0.88,n.y);
     if kind < 7 {
         color = mix(color*(1.-0.16*frame.pad1.w),vec3<f32>(0.9,0.94,1.),snow);
     }
+    if kind == 14 {
+        return race_shade(in.world,n,color,true);
+    }
     let light = max(0.,dot(n,sun))*ridge_visibility(in.world,n,sun);
     let direct = frame.sun_light.rgb*(0.06+light);
     let sky = frame.ambient.rgb*(0.78+0.22*n.y)+frame.bounce.rgb*0.34;
+    if kind < 7 {
+        color *= 0.74+0.26*smoothstep(-0.65,2.4,in.height);
+    }
     var lit = color*(sky+direct);
     if cretes() {
         let shade = vec3<f32>(0.34,0.32,0.42)+vec3<f32>(0.08)*n.y;

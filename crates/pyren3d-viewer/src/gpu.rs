@@ -916,6 +916,9 @@ impl Gpu {
     }
 
     pub fn set_station(&mut self, station: Option<crate::buildings::aid::Layout>) {
+        if station.is_some() {
+            self.load_race_print();
+        }
         self.buildings.set_station(&self.device, station);
     }
 
@@ -933,17 +936,24 @@ impl Gpu {
         self.fauna.set(&self.queue, parts);
     }
 
-    pub fn set_race_gate(&mut self, gate: Option<crate::race_gate::Gate>) {
-        if self.race_gate.is_none() && gate.is_some() {
-            self.race_gate = Some(GateGpu::new(
+    fn load_race_print(&mut self) {
+        let renderer = self.race_gate.get_or_insert_with(|| {
+            GateGpu::new(
                 &self.device,
                 &self.bind_layout,
                 self.view_format,
                 terrain_source(),
-            ));
+            )
+        });
+        renderer.load_print(&self.device, &self.queue);
+    }
+
+    pub fn set_race_gate(&mut self, gate: Option<crate::race_gate::Gate>) {
+        if gate.is_some() {
+            self.load_race_print();
         }
         if let Some(renderer) = &mut self.race_gate {
-            renderer.set(&self.device, &self.queue, gate);
+            renderer.set(&self.device, gate);
         }
     }
 
@@ -1164,7 +1174,7 @@ impl Gpu {
             self.vegetation.draw(&mut pass);
             self.fauna.draw(&mut pass);
             if let Some(gate) = &self.race_gate {
-                gate.draw(&mut pass);
+                gate.draw(&mut pass, self.buildings.station_print());
             }
             self.runner.draw(&mut pass);
             self.others.draw(&mut pass);

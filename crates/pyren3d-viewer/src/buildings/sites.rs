@@ -58,7 +58,7 @@ fn renclusa() -> Model {
     // The stone party walls project above the roof in steps.
     for end in [-main.x, main.x] {
         for step in 0..5 {
-            main.slab(
+            main.block(
                 &mut m.detail,
                 vec3(end, 6.42 + step as f32 * 0.76, 0.),
                 vec3(0.42, 0.8, 8.35 - step as f32 * 1.6),
@@ -76,7 +76,7 @@ fn renclusa() -> Model {
     porch.house(&mut m, STONE, SLATE, 0.23, 0.);
     porch.door(&mut m, X, 0., GREEN);
     // Level stone forecourt between the porch and the return wing.
-    w.slab(&mut m.shell, vec3(-6., -3.32, 5.), vec3(15., 6., 5.4), BASE);
+    w.block(&mut m.shell, vec3(-6., -3.32, 5.), vec3(15., 6., 5.4), BASE);
     w.steps(&mut m, Z, vec3(-4.15, -0.5, 7.7));
     for x in [-10.8, -7.5, -0.8] {
         let table = vec3(x, -0.32, 5.4);
@@ -118,7 +118,7 @@ fn renclusa() -> Model {
         2.4,
     );
     north.house(&mut m, STONE, SLATE, 0.25, 0.);
-    north.skylights(&mut m, 1., 6, 0.95);
+    north.skylights(&mut m, 1., 2, 0.97);
     north.row(&mut m, Z, 1.6, 4, [1., 1.24], Some(GREEN));
     north.row(&mut m, X, 1.6, 2, [1., 1.24], Some(GREEN));
     let rear = Wing::new(w.rotate(vec3(-2.4, 1.2, -7.)), 61.5, [9.1, 3.1], 3.2, 1.2);
@@ -136,11 +136,12 @@ fn llauset() -> Model {
         for side in [Z, -Z] {
             w.row(&mut m, side, 1.4, 7, [0.75, 2.1], None);
         }
-        w.skylights(&mut m, -1., 10, 0.96);
+        w.skylights(&mut m, -1., 3, 0.98);
         w.skylights(&mut m, 1., 6, 0.34);
         w.row(&mut m, -facade, 3.8, 1, [1.05, 2.9], None);
         w.row(&mut m, facade, 4., 4, [0.82, 2.35], None);
-        w.row(&mut m, facade, 1., 6, [1.5, 1.85], None);
+        // A single ribbon of glass below the four upright openings.
+        w.panel(&mut m, facade, 0., 1.56, [w.z * 1.2, 1.20], WINDOW);
     }
     let link = Wing::new(vec3(0.1, 0., 3.), -45., [6.6, 4.2], 3.1, 0.4);
     link.house(&mut m, IRON, IRON, 0., 0.);
@@ -155,21 +156,8 @@ fn venasque() -> Model {
         center: w.rotate(vec3(1.65, 0., 2.5)),
         ..w
     };
-    hall.house(&mut m, ZINC, ZINC, 0.08, 0.);
+    hall.pitched(&mut m, [ZINC, STONE], ZINC, 0.08, 0.);
     for s in [-1., 1.] {
-        let x = s * (hall.x + 0.02);
-        hall.face(
-            &mut m.shell,
-            &[
-                vec3(x, 0., -hall.z),
-                vec3(x, 0., hall.z),
-                vec3(x, 4.6, hall.z),
-                vec3(x, 7.6, 0.),
-                vec3(x, 4.6, -hall.z),
-            ],
-            s * X,
-            STONE,
-        );
         hall.panel(&mut m, s * X, 0., 1.1, [1.32, 1.9], WINDOW);
     }
     hall.row(&mut m, Z, 1.9, 5, [1.38, 2.15], None);
@@ -177,20 +165,20 @@ fn venasque() -> Model {
         hall.panel(&mut m, -Z, x, 0.42, [2.15, 2.62], WINDOW);
     }
     for x in [-10., 0., 10.] {
-        hall.slab(
+        hall.block(
             &mut m.detail,
             vec3(x, 7.25, 1.55),
             vec3(1.15, 2.7, 1.2),
             ZINC,
         );
-        hall.slab(
+        hall.block(
             &mut m.detail,
             vec3(x, 8.64, 1.55),
             vec3(1.4, 0.15, 1.4),
             IRON,
         );
     }
-    hall.skylights(&mut m, -1., 16, 0.96);
+    hall.skylights(&mut m, -1., 4, 0.98);
     let porch = Wing::new(w.rotate(vec3(-2.1, 0., -1.9)), -54.7, [5.9, 5.], 3.2, 1.7);
     porch.house(&mut m, STONE, ZINC, 0.15, 0.);
     porch.door(&mut m, X, 0., TIMBER);
@@ -207,7 +195,7 @@ fn portillon() -> Model {
         w.row(&mut m, s * Z, 1., 6, [1.78, 1.95], None);
         // Long shed dormers, with a much shallower pitch than the roof.
         let z = s * 4.6;
-        w.slab(
+        w.block(
             &mut m.shell,
             vec3(0., 5.42, s * 3.4),
             vec3(12., 2.42, 2.4),
@@ -224,7 +212,8 @@ fn portillon() -> Model {
             Vec3::Y,
             SLATE,
         );
-        Wing { z: 4.6, ..w }.row(&mut m, s * Z, 5.36, 3, [1.5, 1.1], None);
+        // Space the three panes across the dormer, inside its rounded lip.
+        Wing { x: 6., z: 4.6, ..w }.row(&mut m, s * Z, 5.29, 3, [1.5, 1.1], None);
     }
     w.door(&mut m, Z, 0., TIMBER);
     for i in 0..32 {
@@ -232,9 +221,9 @@ fn portillon() -> Model {
         let z = (if i < 16 { t } else { 1. - t }) * 5. - 2.5;
         w.slab(
             &mut m.detail,
-            vec3(w.x + 0.62, 0.18 * i as f32, z),
-            vec3(1.28, 0.12, 0.38),
-            ZINC,
+            vec3(w.x + 0.62, 0.18 * i as f32 - 0.09, z),
+            vec3(1.28, 0.30, 0.38),
+            IRON,
         );
     }
     m
@@ -250,7 +239,7 @@ fn artiga() -> Model {
     }
     w.row(&mut m, Z, 1.2, 5, [1.3, 1.5], None);
     w.door(&mut m, -Z, 0., TRIM);
-    w.slab(
+    w.block(
         &mut m.detail,
         vec3(-8., -0.55, 0.),
         vec3(3., 1.6, 13.6),
@@ -261,6 +250,8 @@ fn artiga() -> Model {
 
 fn hospice() -> Model {
     let mut m = Model::new(62., 13.);
+    // See the courtyard over the conifers on the uphill side.
+    m.view.y = 1.15;
     let w = Wing::new(Vec3::ZERO, -28.5, [17.6, 11.45], 6.7, 4.4);
     let blue = Some([122, 152, 162, 3]);
     for (x, y, z, len, width, eave, rise, angle, wall) in [
@@ -316,14 +307,14 @@ fn maupas() -> Model {
     main.row(&mut m, Z, 1.28, 2, [1., 1.2], Some(RED));
     main.door(&mut m, Z, 0., RED);
     for x in [-3., 2.] {
-        main.slab(
+        main.block(
             &mut m.detail,
             vec3(x, 4.28, 0.),
             vec3(0.32, 1.45, 0.32),
             SLATE,
         );
     }
-    w.slab(
+    w.block(
         &mut m.shell,
         vec3(5.8, -4., 2.5),
         vec3(2.45, 8.3, 7.9),
@@ -356,23 +347,60 @@ fn railing(w: Wing, m: &mut Model, x: f32, z: f32, length: f32, finish: Finish) 
 fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
     let mut m = Model::new(7., bearing);
     let w = Wing::new(Vec3::ZERO, angle, [6.48, width], 0.86, 2.38);
-    w.walls(&mut m, STONE);
-    let point = |x, i| {
+    w.walls(&mut m, [STONE; 2], |_| w.eave);
+    let point = |x, i, r| {
         let (s, c) = (std::f32::consts::PI * i as f32 / 16.).sin_cos();
-        vec3(x, w.eave + w.rise * s, w.z * c)
+        vec3(x, w.eave + (w.rise + r) * s, (w.z + r) * c)
     };
+    // Close the overhang where the barrel roof meets the rounded wall.
+    let x = w.x - 0.12;
+    w.face(
+        &mut m.shell,
+        &[
+            point(-x, 0, 0.13),
+            point(x, 0, 0.13),
+            point(w.x, 0, 0.),
+            point(w.x, 16, 0.),
+            point(x, 16, 0.13),
+            point(-x, 16, 0.13),
+            point(-w.x, 16, 0.),
+            point(-w.x, 0, 0.),
+        ],
+        -Vec3::Y,
+        IRON,
+    );
     for i in 0..16 {
-        let x = w.x + 0.12;
         w.face(
             &mut m.shell,
-            &[point(-x, i), point(x, i), point(x, i + 1), point(-x, i + 1)],
+            &[
+                point(-x, i, 0.13),
+                point(x, i, 0.13),
+                point(x, i + 1, 0.13),
+                point(-x, i + 1, 0.13),
+            ],
             Vec3::Y,
             IRON,
         );
-        for end in [-w.x, w.x] {
+        for s in [-1., 1.] {
+            let end = s * w.x;
             w.face(
                 &mut m.shell,
-                &[vec3(end, w.eave, 0.), point(end, i), point(end, i + 1)],
+                &[
+                    point(s * x, i, 0.13),
+                    point(end, i, 0.),
+                    point(end, i + 1, 0.),
+                    point(s * x, i + 1, 0.13),
+                ],
+                s * X,
+                IRON,
+            );
+            w.face(
+                &mut m.shell,
+                &[
+                    vec3(end, w.eave, 0.),
+                    point(end, i, 0.),
+                    point(end, i + 1, 0.),
+                ],
                 end * X,
                 STONE,
             );
@@ -395,37 +423,20 @@ fn molieres() -> Model {
     let mut m = Model::new(7., 101.);
     let w = Wing::new(Vec3::ZERO, 21.5, [5.47, 3.7], 2.65, 0.42);
     let white = [227, 230, 225, 0];
-    w.walls(&mut m, white);
-    w.slab(
+    w.walls(&mut m, [white; 2], |_| w.eave);
+    let stripe = w.outline(0.015);
+    w.band(
         &mut m.shell,
-        vec3(0., 1.62, 0.),
-        vec3(5.5, 0.55, 3.73),
-        [197, 44, 40, 0],
+        &stripe.map(|p| p + Vec3::Y * 1.345),
+        &stripe.map(|p| p + Vec3::Y * 1.895),
+        [[197, 44, 40, 0]; 2],
     );
-    w.slab(
-        &mut m.shell,
-        vec3(0., 2.86, 0.),
-        vec3(5.47, 0.42, 2.86),
-        white,
-    );
-    for s in [-1., 1.] {
-        let edge = |x| vec3(x, 2.65, s * w.z);
-        let top = |x| vec3(x, 3.07, s * 1.43);
-        w.face(
-            &mut m.shell,
-            &[edge(-w.x), edge(w.x), top(w.x), top(-w.x)],
-            Vec3::Y,
-            white,
-        );
-        for x in [-w.x, w.x] {
-            w.face(
-                &mut m.shell,
-                &[edge(x), top(x), vec3(x, 2.65, s * 1.43)],
-                x * X,
-                white,
-            );
-        }
-    }
+    let base = w.outline(0.).map(|p| p + Vec3::Y * w.eave);
+    let rim = outline(w.x, 1.53, 0.27).map(|p| p + Vec3::Y * 3.);
+    let top = outline(w.x - 0.09, 1.43, 0.23).map(|p| p + Vec3::Y * 3.07);
+    w.band(&mut m.shell, &base, &rim, [white; 2]);
+    w.band(&mut m.shell, &rim, &top, [white; 2]);
+    w.face(&mut m.shell, &top, Vec3::Y, white);
     w.panel(&mut m, -X, 0., 1.24, [0.9, 0.84], WINDOW);
     w.panel(&mut m, X, 0., 0.3, [1.05, 2.18], IRON);
     Wing { x: w.x + 0.04, ..w }.panel(&mut m, X, 0., 1.26, [0.76, 0.88], WINDOW);
@@ -443,30 +454,17 @@ fn coronas() -> Model {
     let mut m = Model::new(9., 217.);
     let w = Wing::new(Vec3::ZERO, -58.7, [8.25, 6.15], 2.85, 0.72);
     let wall = [186, 202, 174, 0];
-    w.walls(&mut m, wall);
-    let edge = |x, z| vec3(x, 3.21 - z * 0.117, z);
-    for x in [-w.x, w.x] {
-        w.face(
-            &mut m.shell,
-            &[vec3(x, 2.85, -w.z), edge(x, -w.z), edge(x, w.z)],
-            x * X,
-            wall,
-        );
-    }
-    w.panel(&mut m, -Z, 0., 2.85, [8.25, 0.72], wall);
-    w.face(
-        &mut m.shell,
-        &[
-            edge(-4.52, -4.1),
-            edge(4.52, -4.1),
-            edge(4.52, 3.4),
-            edge(-4.52, 3.4),
-        ],
-        Vec3::Y,
-        ZINC,
-    );
+    let slope = |p: Vec3| 3.21 - p.z * 0.117;
+    w.walls(&mut m, [wall; 2], |p| slope(p) - 0.16);
+    let edge = outline(4.52, 3.75, 0.55).map(|p| p - Z * 0.35);
+    let inset = outline(4.4, 3.63, 0.43).map(|p| p - Z * 0.35);
+    let base = edge.map(|p| p + Vec3::Y * (slope(p) - 0.16));
+    let top = inset.map(|p| p + Vec3::Y * slope(p));
+    w.band(&mut m.shell, &base, &top, [ZINC; 2]);
+    w.face(&mut m.shell, &base, -Vec3::Y, TRIM);
+    w.face(&mut m.shell, &top, Vec3::Y, ZINC);
     for x in [-3.91, 0., 3.91] {
-        w.slab(
+        w.block(
             &mut m.shell,
             vec3(x, 1.78, -3.3),
             vec3(0.52, 3.6, 0.62),
@@ -523,7 +521,7 @@ fn cabin(id: &str) -> Option<Model> {
         "way/983797423" => {
             w.chimney(&mut m, -1.73);
             w.door(&mut m, X, 0.72, RED);
-            w.slab(
+            w.block(
                 &mut m.detail,
                 vec3(w.x + 0.65, -2.39, 0.),
                 vec3(1.33, 5.25, 4.),
@@ -538,7 +536,11 @@ fn cabin(id: &str) -> Option<Model> {
                 let x = s * (w.x + 0.04);
                 w.face(
                     &mut m.shell,
-                    &[vec3(x, 3.4, -1.99), vec3(x, 3.4, 1.99), vec3(x, 6.66, 0.)],
+                    &[
+                        vec3(x, 3.4, -1.88),
+                        vec3(x, 3.4, 1.88),
+                        vec3(x, w.ridge_height() - 0.16, 0.),
+                    ],
                     s * X,
                     TIMBER,
                 );
