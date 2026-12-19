@@ -26,11 +26,11 @@ trap 'rm -rf "$src"' EXIT
 git -C "$repo" archive "$commit" Cargo.toml Cargo.lock LICENSE crates server/race-ground.bin | tar -xf - -C "$src"
 
 # An error response has no running status, so the historical cache rejects it.
+# Keep three lines of context on each side for GNU patch with zero fuzz.
 patch -d "$src" -F 0 -p1 <<'PATCH'
 --- a/crates/pyren3d-terrain/src/bin/aneto.rs
 +++ b/crates/pyren3d-terrain/src/bin/aneto.rs
-@@ -1068,7 +1068,10 @@
-     fn query(&mut self, req: Request) -> Value {
+@@ -1069,6 +1069,9 @@
          for d in req.commands.into_iter().skip(self.commands.len()) {
              self.advance(d.at);
              self.error = self.decide(&d).err();
@@ -40,7 +40,7 @@ patch -d "$src" -F 0 -p1 <<'PATCH'
              self.commands.push(d);
          }
          self.advance(req.elapsed);
-@@ -1264,11 +1267,13 @@
+@@ -1264,13 +1267,15 @@
                      println!("null");
                      continue;
                  };
@@ -59,6 +59,8 @@ patch -d "$src" -F 0 -p1 <<'PATCH'
 +                result["workerVersion"] = json!(140);
 +                println!("{}", result);
              }
+             Err(_) => println!("null"),
+         }
 PATCH
 
 cargo build --manifest-path "$src/Cargo.toml" --target-dir target/aneto-140-build \
