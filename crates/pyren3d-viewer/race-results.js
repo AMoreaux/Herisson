@@ -1,5 +1,5 @@
 import { planDelta } from "./race-comparison.js";
-import { liveCameras } from "./broadcast.js";
+import { cameraControls } from "./broadcast.js";
 import { decisionReport } from "./race-journal.js";
 import { digestiveRecap, injuryRecap } from "./race-decisions.js";
 import { weatherRecap } from "./race-weather.js";
@@ -7,7 +7,7 @@ import { lampRecap } from "./race-light.js";
 import { thermalRows } from "./race-vitals.js";
 
 export function stageControls(mobile, duration) {
-  return ` <div class="tv-cameras" ${mobile ? "hidden" : ""}>${liveCameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
+  return ` ${cameraControls(mobile)}
  <div class="tv-float"><strong data-following></strong><span data-weather></span></div>
  ${duration ? `<div class="tv-replay"><button data-replay>Rejouer</button><input type="range" min="0" max="${duration}" value="0" data-scrub aria-label="Rejeu de la course"><time data-replay-time>00:00:00</time><select aria-label="Vitesse de rejeu" data-multiplier><option value="10">×10</option><option value="60" selected>×60</option><option value="180">×180</option></select></div>` : ""}`;
 }

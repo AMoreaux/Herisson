@@ -109,12 +109,34 @@ export function replayAt(row, t) {
   return { m: row.trace[i] + v * (t - 15 * i), speed: v * 3.6 };
 }
 
-export const liveCameras = [
+const liveCameras = [
   ["auto", "Auto"],
   ["chase", "Immersion"],
   ["drone", "Drone"],
   ["map", "Tactique"],
 ];
+
+// Touch screens use the world's own camera options and recenter command.
+export function cameraControls(mobile) {
+  const view = mobile ? "" : `<select data-camera aria-label="Vue de la caméra">
+    ${liveCameras.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}
+  </select>`;
+  return `<div class="tv-cameras">
+    <div class="tv-view">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>
+      ${view}
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
+    <button type="button" data-sound role="switch" aria-checked="false" aria-label="Sons de course" title="Sons de course">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-4v14l-5-4H3z"/>
+        <path class="muted" d="m16 10 5 5m0-5-5 5"/>
+        <path class="audible" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/>
+      </svg>
+      <span aria-hidden="true"></span>
+    </button>
+  </div>`;
+}
 
 // Keep the same shot lengths at every race and replay speed.
 export function autoDrone(realPlayedS) {
@@ -122,18 +144,20 @@ export function autoDrone(realPlayedS) {
 }
 
 export function footsteps() {
-  let context, timer;
+  let context, timer, pending = false;
   return {
     enabled: false,
     async toggle() {
-      if (this.enabled) {
-        this.enabled = false;
-        await context.suspend();
-        return;
+      if (pending) return;
+      pending = true;
+      try {
+        context ??= new AudioContext();
+        if (this.enabled) await context.suspend();
+        else await context.resume();
+        this.enabled = !this.enabled;
+      } finally {
+        pending = false;
       }
-      context ??= new AudioContext();
-      await context.resume();
-      this.enabled = true;
     },
     play(speed, reserve) {
       if (!this.enabled || speed <= 0 || context.currentTime < timer) return;
@@ -224,10 +248,16 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     canvas.removeAttribute("data-filming");
     document.body.classList.remove("race-tv");
   }
+  function syncSound() {
+    const button = q("[data-sound]");
+    if (button) button.setAttribute("aria-checked", String(audio.enabled));
+  }
   function showCamera() {
-    root
-      .querySelectorAll("[data-camera]")
-      .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.camera === camera)));
+    const view = q("[data-camera]");
+    if (view) {
+      if (view.value !== camera) view.value = camera;
+      view.disabled = failed;
+    }
     // Warm up the terrain behind the lobby or tactical map. An accelerated
     // runner can cover well over 100 m between two snapshots.
     const row = race?.rows.find((p) => p.bib === follow);
@@ -266,15 +296,14 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       lastBoard = -Infinity;
       if (previous?.phase === "waiting") positions.clear();
       if (countdown != null) clearShot();
-      if (previous) {
-        const view = q(".mobile-view");
-        if (view) view.value = camera === "overview" ? "map" : camera;
-        if (audio.enabled) {
-          const sound = q("[data-sound]");
-          sound.textContent = "Couper le son";
-          sound.setAttribute("aria-pressed", "true");
-        }
-      }
+    }
+    // The live stage is rebuilt when the phase or the viewer's bib changes.
+    if (previous?.phase !== r.phase || !!previous?.me !== !!r.me) {
+      const view = q("[data-camera]");
+      if (view) view.onchange = () => action(view);
+      const touch = q(".mobile-view");
+      if (touch) touch.value = camera === "overview" ? "map" : camera;
+      if (previous) syncSound();
     }
     // Only the followed bib crossing on the server triggers an arrival.
     // A results screen opened directly, an abandonment and a replay do not.
@@ -447,8 +476,8 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
   }
   function action(b) {
     if (finishAt != null) skipFinish();
-    if (b.dataset.camera) {
-      camera = b.dataset.camera;
+    if (b.hasAttribute("data-camera")) {
+      camera = b.value;
       showCamera();
     }
     if (b.dataset.follow) {
@@ -459,13 +488,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       if (replay === null) highlight(3600);
     }
     if (b.hasAttribute("data-sound"))
-      audio
-        .toggle()
-        .then(() => {
-          b.textContent = audio.enabled ? "Couper le son" : "Son";
-          b.setAttribute("aria-pressed", String(audio.enabled));
-        })
-        .catch(() => notify("Son indisponible."));
+      return audio.toggle().then(syncSound).catch(() => notify("Son indisponible."));
     if (b.hasAttribute("data-replay")) {
       if (replay === null || replay >= duration) {
         resetView();

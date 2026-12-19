@@ -153,7 +153,7 @@ test("Auto times shots in viewing seconds during fast live races and replays", (
     delete globalThis.requestAnimationFrame;
   });
   const scene = broadcast({
-    root: { querySelectorAll: () => [], querySelector: () => ({ value: "180" }) },
+    root: { querySelectorAll: () => [], querySelector: key => key === "[data-sound]" ? null : { value: "180" } },
     route: { points: [[0, 0, 0], [0, 10000, 0]], m: 10000 },
     d: [0, 10000],
     board: { events() {} },
@@ -219,10 +219,15 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
     globalThis[k] = v;
   }
   const overlays = [];
+  const controls = {
+    "[data-camera]": { dataset: {}, hasAttribute: key => key === "data-camera" },
+    "[data-sound]": { dataset: {}, hasAttribute: key => key === "data-sound",
+      setAttribute(key, value) { this[key] = value; } },
+  };
   const scene = broadcast({
     mobile: phone,
     loadViewer: phone ? undefined : async () => { canvas.dataset.filming = ""; },
-    root: { querySelectorAll: () => [], querySelector: () => ({}) },
+    root: { querySelector: key => controls[key] ?? {} },
     route: { m: 1000, up: 70, aid, points: [[10, 5, 50], [510, 5, 120]] },
     d: [0,500], board: { events() {} }, clock: String,
     shot: {
@@ -232,7 +237,7 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
     },
   });
   return {
-    scene, overlays,
+    scene, overlays, controls,
     skip: () => skip(),
     frame(ms) {
       now = ms;
@@ -251,6 +256,30 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
     },
   };
 }
+
+test("the view and sound switch follow the same runner into the replay", async t => {
+  const prior = globalThis.AudioContext;
+  t.after(() => prior ? globalThis.AudioContext = prior : delete globalThis.AudioContext);
+  globalThis.AudioContext = class { async resume() {} async suspend() {} close() {} };
+  const { controls, scene, update } = broadcastSession(t);
+  update("live", "running", 350);
+  const view = controls["[data-camera]"];
+  assert.equal(view.value, "auto");
+  view.value = "drone";
+  view.onchange();
+  const sound = controls["[data-sound]"];
+  await scene.action(sound);
+  assert.equal(sound["aria-checked"], "true");
+
+  controls["[data-camera]"] = { ...view, value: "auto" };
+  const replaySound = { ...sound, "aria-checked": "false" };
+  controls["[data-sound]"] = replaySound;
+  update("finished", "finished", 1000, 340);
+  assert.equal(controls["[data-camera]"].value, "drone");
+  assert.equal(replaySound["aria-checked"], "true");
+  await scene.action(replaySound);
+  assert.equal(replaySound["aria-checked"], "false");
+});
 
 test("the pack narrows at the aid stand and parks beyond the finish gate", t => {
   const { update, frame } = broadcastSession(t, { aid: 500 });
@@ -333,10 +362,12 @@ test("even the final finisher gets four seconds before the collective podium", t
 });
 
 test("skipping a personal finish restores the tactical map and never replays it", t => {
-  const { scene, update, frame, overlays, skip } = broadcastSession(t);
+  const { controls, update, frame, overlays, skip } = broadcastSession(t);
   update("live", "running", 350);
   assert.equal(frame(1000).gate, undefined);
-  scene.action({ dataset: { camera: "map" }, hasAttribute: () => false });
+  const view = controls["[data-camera]"];
+  view.value = "map";
+  view.onchange();
   update("live", "running", 940);
   frame(1100);
   update("live", "finished", 1000, 240);
