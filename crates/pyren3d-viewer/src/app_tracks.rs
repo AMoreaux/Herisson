@@ -791,7 +791,7 @@ impl App {
             clock: pyren3d_terrain::GotoFlight::new(f64::from(
                 (distance / 1_200.0).clamp(1.15, 3.4),
             )),
-            kind: FlightKind::Summit,
+            kind: FlightKind::Search { refuge: None },
             focus: None,
         });
         set_fly_state("going");

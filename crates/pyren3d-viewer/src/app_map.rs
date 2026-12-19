@@ -247,11 +247,11 @@ impl App {
         let Some(flight) = self.flight.as_mut() else {
             return;
         };
-        if !matches!(flight.kind, FlightKind::Summit | FlightKind::Goto) {
+        if !matches!(flight.kind, FlightKind::Search { .. } | FlightKind::Goto) {
             return;
         }
         flight.clock.cancel();
-        if flight.kind == FlightKind::Summit {
+        if matches!(flight.kind, FlightKind::Search { .. }) {
             super::set_fly_state("idle");
         }
         self.flight = None;

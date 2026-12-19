@@ -241,8 +241,8 @@ struct SummitFlight {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FlightKind {
-    /// Flight to a summit. Any flight input interrupts it.
-    Summit,
+    /// A refuge keeps its index so the camera can track finer tiles on approach.
+    Search { refuge: Option<usize> },
     /// Landing or take-off between modes. Not interruptible; the camera is
     /// kept above the terrain throughout.
     Mode,
@@ -1202,6 +1202,11 @@ impl App {
             }
         }
         self.flow_frame();
+        let runner = (self.mode == CameraMode::Trail).then(|| {
+            let [x, y, z] = self.trail_feet();
+            Vec3::new(x as f32, y as f32 + 1., z as f32)
+        });
+        self.buildings_frame(view_proj, runner);
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         let [east, _, north] = self.trail.feet;
@@ -1348,17 +1353,18 @@ impl App {
     /// Animated flight to the viewpoint of a summit or a refuge (US-20),
     /// interrupted by any flight input.
     fn fly_to_point(&mut self, summit: Vec3) {
-        let to = viewpoint_for(summit);
-        let distance = self.camera.position.distance(to.position);
-        // A summit chosen on foot is flown to: the viewpoint is in the air,
-        // seen from the map (the default mode).
         self.leave_ground();
+        self.fly_to_view(viewpoint_for(summit), None);
+    }
+
+    fn fly_to_view(&mut self, to: Camera, refuge: Option<usize>) {
+        let distance = self.camera.position.distance(to.position);
         self.map.compass_stop();
         self.flight = Some(SummitFlight {
             from: self.camera,
             to,
             clock: GotoFlight::new(f64::from((distance / 1_200.0).clamp(1.15, 3.4))),
-            kind: FlightKind::Summit,
+            kind: FlightKind::Search { refuge },
             focus: None,
         });
         set_fly_state("going");
@@ -1385,6 +1391,12 @@ impl App {
                 flight.focus,
             )
         };
+        let to = match kind {
+            FlightKind::Search {
+                refuge: Some(index),
+            } => self.refuge_view(index),
+            _ => to,
+        };
         self.camera.position = from.position.lerp(to.position, eased);
         self.camera.heading_deg = lerp_deg(from.heading_deg, to.heading_deg, eased);
         self.camera.pitch_deg = from.pitch_deg + (to.pitch_deg - from.pitch_deg) * eased;
@@ -1394,8 +1406,8 @@ impl App {
             self.flight = None;
         }
         match kind {
-            FlightKind::Summit if done => set_fly_state("done"),
-            FlightKind::Summit | FlightKind::Goto => {}
+            FlightKind::Search { .. } if done => set_fly_state("done"),
+            FlightKind::Search { .. } | FlightKind::Goto => {}
             FlightKind::Mode => {}
         }
         match kind {
@@ -1404,7 +1416,7 @@ impl App {
             _ if self.mode == CameraMode::Map => self.constrain_map_step(focus, true),
             // Double-click in flight: same 5 m clearance and ridge check.
             FlightKind::Goto => self.constrain_map_step(focus, false),
-            FlightKind::Summit => {}
+            FlightKind::Search { .. } => {}
             FlightKind::Mode => {
                 // The straight line may graze a slope: never below the eye.
                 let floor =
@@ -1415,9 +1427,9 @@ impl App {
     }
 
     fn flight_interrupted(&self) -> bool {
-        let summit = self
-            .flight
-            .is_some_and(|flight| matches!(flight.kind, FlightKind::Summit | FlightKind::Goto));
+        let summit = self.flight.is_some_and(|flight| {
+            matches!(flight.kind, FlightKind::Search { .. } | FlightKind::Goto)
+        });
         summit
             && (self.dragging
                 || self.wheel.abs() > 0.0
@@ -1486,7 +1498,7 @@ impl App {
         }
         if self
             .flight
-            .is_some_and(|flight| flight.kind == FlightKind::Summit)
+            .is_some_and(|flight| matches!(flight.kind, FlightKind::Search { .. }))
         {
             set_fly_state("idle");
         }

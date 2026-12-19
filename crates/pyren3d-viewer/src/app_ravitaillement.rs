@@ -13,14 +13,13 @@
 
 use std::cell::RefCell;
 
-use glam::{Mat4, Vec3};
+use glam::Mat4;
 use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::ravitaillement::arret::{supply_s, water_s};
 use pyren3d_terrain::ravitaillement::proximite::{source_near, RefugeSite};
 use pyren3d_terrain::ravitaillement::saisons::{Etat, Saisons, SAISONS_FILE};
 use pyren3d_terrain::ravitaillement::ui::{card_kind, card_markup, progress_markup, CardView};
 use pyren3d_terrain::sortie::sim::Phase;
-use pyren3d_terrain::{ground_height, MARKER_LIFT_M};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -182,17 +181,7 @@ impl App {
         for (i, node) in self.ravit.markers.iter().enumerate() {
             let s = &self.ravit.sites[i];
             let at = (active && s.dist(runner) <= p.visible_m)
-                .then(|| {
-                    let [x, y] = s.xy;
-                    let g =
-                        ground_height(&self.layout, &self.heights, x, y).unwrap_or(feet[1] as f32);
-                    project_css(
-                        view_proj,
-                        Vec3::new(x as f32, g + MARKER_LIFT_M + 6.0, y as f32),
-                        css_w,
-                        css_h,
-                    )
-                })
+                .then(|| project_css(view_proj, self.refuge_state.world[i], css_w, css_h))
                 .flatten();
             if at.is_some() {
                 shown.push(i);
