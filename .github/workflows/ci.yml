@@ -114,7 +114,7 @@ jobs:
           cargo build --release --bin aneto
           bash scripts/build-aneto-140.sh
           bash scripts/build-aneto-171.sh
-          node --test server/*.test.mjs
+          node --test server/*.test.mjs scripts/aneto-load/*.test.mjs
       - name: Measure live commands during an ultra forecast
         run: node scripts/bench-aneto-latency.mjs
       - name: Compare cold checkpoints with full race replays
