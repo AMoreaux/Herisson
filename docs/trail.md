@@ -3,10 +3,11 @@
 Choose an activity from the main menu on desktop or mobile. Switching
 between Carte and Trail only changes the camera.
 
-- [**Aventure**](aventure-marche.md) (`#aventure`) starts at La Besurta or resumes the current
-  account's local save. Steer manually or follow GPS directions. The pace
-  and fatigue come from the simulated runner at ×3.25. Sun and weather
-  follow the actual time in the massif.
+- [**Aventure**](aventure-marche.md) (`#aventure`) offers a short approach to La Rencluse
+  or a start at La Besurta. Returning players resume their own expedition.
+  Steer manually or follow GPS directions. The pace and fatigue come from the
+  simulated runner at ×3.25. Sun and weather follow civil time in the massif.
+  The notebook holds supplies, equipment, discoveries and expedition history.
 - **Contemplatif** (`#vallee`, internal key `libre`) supports manual steering and GPS
   destinations without a profile, fatigue or a pack. The runner wears a light
   outfit. Saved race equipment stays in the inventory for the next race.
