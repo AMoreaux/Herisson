@@ -73,7 +73,11 @@ La montée, la descente et l’endurance suivent le [même calcul au point près
 
 ## Suivre la course
 
-Sur ordinateur, **Auto** alterne les angles, **Immersion** suit un coureur, **Drone** prend de la hauteur et **Tactique** affiche la carte. Le son est facultatif. Sur mobile, **Course** regroupe les réserves et les commandes, **Carte** la position de chacun et le profil, **Classement** les écarts et les duels. Cliquer sur un pseudo change le dossard suivi. Les commandes restent liées à son propre dossard.
+Le sélecteur de caméra affiche la vue active. Sur ordinateur, **Auto** alterne les angles, **Immersion** suit le coureur, **Drone** prend de la hauteur et **Tactique** affiche la carte. Sur téléphone, choisis **Carte**, **Drone** ou **Immersive**. La cible recentre la vue sur le coureur.
+
+Le bouton haut-parleur active ou coupe les pas et la respiration. Ces sons sont coupés par défaut. Changer de vue ne modifie pas ce réglage.
+
+Sur mobile, **Course** regroupe les réserves et les commandes, **Carte** la position de chacun et le profil, **Classement** les écarts et les duels. Cliquer sur un pseudo change le dossard suivi. Les commandes restent liées à son propre dossard.
 
 En **Auto**, le cycle de 75 secondes en immersion et 15 secondes en drone suit le temps de visionnage. Accélérer la course ou le rejeu conserve la durée des plans. Mettre le rejeu en pause suspend le cycle. En direct, un changement de rang ou le passage près du ravitaillement ou du sommet peut déclencher un plan drone. Le cycle repart alors pour éviter deux changements de vue rapprochés.
 

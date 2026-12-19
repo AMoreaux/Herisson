@@ -125,7 +125,9 @@ available in the header.
 On desktop, **Auto** alternates 75 seconds of **Immersion** with 15 seconds
 of **Drone**. It uses active play time (`realPlayedS`) so even at ×50 the
 camera can finish each transition. A pause holds the shot timer. Selecting
-a specific view stops the alternation.
+a specific view stops the alternation. The camera selector shows the current
+mode. The adjacent speaker switch toggles footsteps and breathing independently
+of the view, with sound off by default.
 
 The gauges compare current readings with one minute earlier in simulated time.
 The runner keeps the history locally, so the refresh rate and acceleration do

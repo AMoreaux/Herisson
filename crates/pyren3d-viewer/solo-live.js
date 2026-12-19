@@ -1,7 +1,7 @@
 import { drinkStock, raceConditions, stationTiles } from "./mobile.js";
 import { courseMap, distances } from "./course-map.js";
 import { stopLabels } from "./race-catalog.js";
-import { autoDrone, footsteps, liveCameras } from "./broadcast.js";
+import { autoDrone, footsteps, cameraControls } from "./broadcast.js";
 import { digestion, mountReadings } from "./race-vitals.js";
 
 const icon = (id) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${id}"/></svg>`;
@@ -78,7 +78,7 @@ export function nextStop(cursor, aid, near) {
   return site.title + " dans " + fmt(Math.max(1, site.m - cursor));
 }
 
-const markup = () => `
+const markup = (mobile) => `
 <header class="tv-title">
   <button data-h="home" aria-label="Retour à l’accueil">${icon("arrow-left")}</button>
   <div><h1></h1></div>
@@ -90,7 +90,7 @@ const markup = () => `
     <div class="race-scale"></div>
     <small>© IGN / CNIG · Copernicus · © OpenStreetMap</small>
   </div>
-  <div class="tv-cameras">${liveCameras.map(([key, label]) => `<button data-camera="${key}">${label}</button>`).join("")}<button data-sound aria-pressed="false">Son</button></div>
+  ${cameraControls(mobile)}
   <button class="solo-near" data-open-aid hidden></button>
   <div class="solo-profile">
     <div class="solo-elevation">
@@ -148,13 +148,12 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   const view = document.createElement("section");
   view.id = "solo-live";
   view.className = "is-live aneto";
-  view.innerHTML = markup();
+  const mobile = document.body.hasAttribute("data-mobile");
+  view.innerHTML = markup(mobile);
   root.append(view);
   const q = (sel) => view.querySelector(sel);
-  const stage = q(".tv-stage"),
-    rail = q(".tv-rail"),
+  const rail = q(".tv-rail"),
     gauges = q(".tv-readings");
-  const mobile = document.body.hasAttribute("data-mobile");
   // The solo viewport ends above the controls, unlike the free exploration sheet.
   if (mobile) document.getElementById("viewport").removeAttribute("data-sheet");
   const small = matchMedia("(max-width:970px)");
@@ -180,7 +179,10 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
   log.removeAttribute("id");
   log.classList.add("tv-journal");
   journal.resize("full");
-  if (mobile) move("#rh-views", stage);
+  if (mobile) {
+    move("#rh-center", q(".tv-cameras"), q(".tv-view"));
+    move("#rh-mobile-view", q(".tv-view"));
+  }
 
   const updateGauges = mountReadings(gauges, true);
   let lastConditions, state;
@@ -249,6 +251,8 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     requested = soloCamera(mode, state);
     control("camera", requested);
   }
+  const camera = q("[data-camera]");
+  if (camera) camera.onchange = () => select(camera.value);
   view.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -257,7 +261,6 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       pane("aid");
       q('[data-pane="aid"]').focus();
     }
-    if (b.dataset.camera) select(b.dataset.camera);
     if (b.dataset.stop) {
       const reply = call("station", undefined, { kind: b.dataset.stop, runId: state.runId });
       put("[data-error]", reply.error || "");
@@ -266,9 +269,11 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
     if (b.hasAttribute("data-sound")) {
       try {
         await audio.toggle();
-        b.setAttribute("aria-pressed", audio.enabled);
+        b.setAttribute("aria-checked", String(audio.enabled));
       } catch {
-        b.textContent = "Son indisponible";
+        b.title = "Son indisponible";
+        b.setAttribute("aria-label", b.title);
+        b.disabled = true;
       }
     }
   });
@@ -323,8 +328,7 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       else if (s.camera !== requested) mode = requested = s.camera;
       else if (mode === "auto" && requested !== soloCamera(mode, s)) select("auto");
       view.toggleAttribute("data-tactical", mode === "map" && !mobile);
-      for (const b of view.querySelectorAll("[data-camera]"))
-        b.setAttribute("aria-pressed", b.dataset.camera === mode);
+      if (camera && camera.value !== mode) camera.value = mode;
       if (!s.paused) audio.play(s.velocity * 3.6, s.breath * 100);
       put("h1", s.name || "Sortie solo");
       q('[data-h="follow"]').hidden = s.auto || !s.free || !s.canFollow;

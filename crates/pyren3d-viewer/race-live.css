@@ -237,16 +237,79 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
 .tv-cameras {
   top: 20px;
   left: 24px;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
 }
-:is(#home, #solo-live, #solo-results) .tv-cameras button,
+.tv-view {
+  position: relative;
+  color: var(--orange);
+}
+:is(#home, #solo-live, #solo-results) .tv-cameras svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tv-view svg {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.tv-view svg:first-child { left: 10px; }
+.tv-view svg:last-of-type { right: 7px; color: white; }
+:is(#home, #solo-live, #solo-results) .tv-cameras :is(select, button) {
+  height: 44px;
+  box-sizing: border-box;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  color: white;
+  padding: 0 10px;
+  gap: 8px;
+  justify-content: center;
+  cursor: pointer;
+}
+:is(#home, #solo-live, #solo-results) .tv-view select {
+  appearance: none;
+  color-scheme: dark;
+  padding: 0 32px 0 38px;
+  text-align: center;
+  background: #ffffff10;
+}
+:is(#home, #solo-live, #solo-results) .tv-cameras :is(select, button):enabled:hover { background: #ffffff20; }
+.tv-cameras :focus-visible { outline: 2px solid white; outline-offset: 1px; }
+.tv-cameras [data-sound] span {
+  width: 34px;
+  padding: 3px;
+  box-sizing: border-box;
+  background: #62768b;
+  border-radius: 12px;
+}
+.tv-cameras [data-sound] span::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+}
+.tv-cameras [aria-checked=true] span { background: var(--orange); }
+.tv-cameras [aria-checked=true] span::before { margin-left: auto; background: #101f30; }
+.tv-cameras [aria-checked=true] .muted,
+.tv-cameras [aria-checked=false] .audible { display: none; }
 :is(#home, #solo-live, #solo-results) .tv-replay button {
   padding: 10px 14px;
   justify-content: center;
   border-radius: 9px;
   font-size: 14px;
-}
-:is(#home, #solo-live, #solo-results) .tv-cameras button[aria-pressed="true"],
-:is(#home, #solo-live, #solo-results) .tv-replay button {
   background: var(--orange);
   color: #152435;
   font-weight: 750;
@@ -989,10 +1052,6 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   .tv-stage:has(> .tv-readings) .tv-cameras { top: 10px; }
 }
 @media (max-height: 705px) {
-  :is(#home, #solo-live, #solo-results) .tv-stage:has(> .tv-readings) .tv-cameras button {
-    padding-inline: 8px;
-    font-size: 13px;
-  }
   .tv-stage:has(> .tv-readings) .race-scale { top: auto; bottom: calc(15% + 118px); }
   .tv-stage:has(> .tv-readings) .tv-journal:not([data-size="full"]) {
     position: absolute;

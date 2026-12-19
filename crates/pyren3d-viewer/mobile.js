@@ -91,9 +91,12 @@ export function installRaceMap(stage, signal, onView) {
   const view = mobileView(onView);
   const centre = document.createElement("button");
   centre.className = "mobile-centre";
-  centre.textContent = "Recentrer";
+  centre.setAttribute("aria-label", "Recentrer sur le coureur");
+  centre.title = "Recentrer sur le coureur";
+  centre.innerHTML = '<svg aria-hidden="true"><use href="assets/navigation.svg#focus-2"/></svg>';
   centre.onclick = () => send({ reset: true });
-  stage.append(centre, view);
+  stage.querySelector(".tv-cameras").prepend(centre);
+  stage.querySelector(".tv-view").append(view);
   gestures(stage, (change) => {
     if (!change.tap && document.body.classList.contains("race-tv")) send(change);
   }, signal);

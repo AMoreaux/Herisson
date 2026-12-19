@@ -93,6 +93,17 @@ test("solo sectors show measured times when the forecast was unavailable", () =>
   assert.equal(measuredSectors({ ...report, comparison: { planned: report.actual } }, String), "");
 });
 
+test("live and replay share one desktop camera selector and a separate muted switch", () => {
+  for (const duration of [0, report.seconds]) {
+    const html = stageControls(false, duration);
+    assert.equal(html.match(/<select data-camera/g)?.length, 1);
+    assert.deepEqual([...html.matchAll(/<option value="([a-z]+)">/g)].map(m => m[1]), ["auto", "chase", "drone", "map"]);
+    assert.doesNotMatch(stageControls(true, duration), /data-camera/);
+    for (const controls of [html, stageControls(true, duration)])
+      assert.match(controls, /role="switch" aria-checked="false" aria-label="Sons de course"/);
+  }
+});
+
 test("finish controls and personal measurements are independent of standings", () => {
   const html = stageControls(false, report.seconds) + soloSummary(report, String) + personalImpact(null);
   assert.doesNotMatch(html, /Classement|Podium|Dossard|duel|data-pane="rank"|NaN|undefined/);
