@@ -112,6 +112,7 @@ pub(super) struct WeatherState {
     /// last frame's real time.
     shown_density: f32,
     shown_mix: f32,
+    snowpack: crate::snowpack::Snowpack,
     spray: f32,
     last_frame_ms: f64,
     /// Largest density change over one real second seen (the hook).
@@ -152,6 +153,7 @@ impl WeatherState {
             injected_series: None,
             shown_density: 0.0,
             shown_mix: 0.0,
+            snowpack: Default::default(),
             spray: 0.,
             last_frame_ms: 0.0,
             max_change_per_s: 0.0,
@@ -326,6 +328,20 @@ impl App {
             0.
         };
         let dt = elapsed.min(1.0);
+        if landscape {
+            let resolved = w.resolved;
+            // Keep accelerated contemplation readable, even at x600.
+            let speed = self
+                .seat
+                .as_ref()
+                .map_or(1., |s| (s.rate as f32).sqrt().min(12.));
+            w.snowpack.advance(dt * speed, |z| {
+                resolved.map(|r| conditions_at(MeteoParams::v1(), &r.values, r.source, z))
+            });
+        } else {
+            w.snowpack = Default::default();
+        }
+        self.gpu.snowpack = w.snowpack.bands;
         w.spray = crate::illustration::spray(w.spray, rain, elapsed);
         w.last_frame_ms = now;
         let rate = MeteoParams::v1().evolution.scene.particules_variation_par_s as f32;

@@ -165,7 +165,7 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
             color *= 1.+fine*(0.06*grain+select(-0.16,0.20,solar)*(1.-smoothstep(0.025,0.095,seam)));
         }
     }
-    let snow = smoothstep(-55.,65.,in.world.y-frame.atmosphere.z)*smoothstep(0.46,0.88,n.y);
+    let snow = snow_cover(in.world.y)*smoothstep(0.46,0.88,n.y);
     if kind < 7 {
         color = mix(color*(1.-0.16*frame.pad1.w),vec3<f32>(0.9,0.94,1.),snow);
     }
