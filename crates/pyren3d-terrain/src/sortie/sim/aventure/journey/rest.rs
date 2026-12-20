@@ -136,7 +136,7 @@ impl Journey {
 
     pub fn rest_matches(&self, pack: &Pack) -> bool {
         self.rest.as_ref().is_none_or(|r| match &r.camp {
-            Some(night) => night.matches(pack),
+            Some(night) => pack.busy_s() == 0 && night.matches(pack),
             None => !pack.camped(),
         })
     }

@@ -261,6 +261,7 @@ mod tests {
             shelter,
             progress,
             duvet: None,
+            cooking: false,
             pad: None,
         }
     }
@@ -311,6 +312,15 @@ mod tests {
                 ..gear(id, 1.)
             };
             let (_, made) = draw(kit, false);
+            let (cooking, prepared) = draw(
+                CampView {
+                    cooking: true,
+                    ..kit
+                },
+                false,
+            );
+            assert_eq!(base, cooking);
+            assert!(prepared.len() > made.len());
             let (asleep, occupied) = draw(kit, true);
             assert_eq!(base, asleep);
             assert!(bare.len() < made.len() && made.len() < occupied.len());

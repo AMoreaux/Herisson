@@ -702,7 +702,16 @@ impl App {
                     a.book.shelter_at(&a.atlas, [x, y]).is_some(),
                 );
                 let before = a.pack.light();
+                let serving = a.pack.cooking_s() == 1;
                 a.pack.tick(&mut p.run);
+                if serving {
+                    ui::show_pill(
+                        "Repas pris au bivouac. Digestion en cours.",
+                        4.,
+                        false,
+                        now_s(),
+                    );
+                }
                 if before != a.pack.light() {
                     a.journey
                         .prepare(&mut p.run, a.pack.light(), a.party.size());

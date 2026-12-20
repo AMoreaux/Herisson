@@ -99,6 +99,9 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         let mut run = aventure::restore(s.snapshot.clone(), at_s, weather.clone())
             .ok_or("État vérifié expiré.")?;
         if let Some(inventory) = b.inventory {
+            if !s.pack.same_cooking(&inventory) {
+                return Err("La cuisson ne correspond plus à la partie.".into());
+            }
             s.pack = inventory;
         }
         s.pack.attach(&mut run)?;
@@ -350,8 +353,8 @@ impl State {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
                 self.pack.fill_at_source(run, !source.potable)?;
             }
-            "buy" | "move" | "save" | "load" | "light" | "battery" | "eat" | "drink" | "cup"
-            | "fill" => self.pack.apply(
+            "buy" | "move" | "save" | "load" | "light" | "battery" | "cook" | "eat" | "drink"
+            | "cup" | "fill" => self.pack.apply(
                 run,
                 &mut self.journey.drops,
                 hut.map(|h| h.id.as_str()),

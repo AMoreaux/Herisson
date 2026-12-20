@@ -82,3 +82,11 @@ test("bivouac profiles require Adventure, positive packed volume and a valid spe
     assert.ok(verify(data,idsList).some(e=>e.includes("bivouac")));
   }
 });
+
+test("les rations de bivouac exigent une durée et des glucides positifs", () => {
+  for (const change of [{cuisson_min:0}, {glucides_g:-1}, {cuisson_min:256}, {glucides_g:1.5}]) {
+    const data = structuredClone(catalogue);
+    Object.assign(data.x_jeu.find(a=>a.id==="ration-soupe").bivouac, change);
+    assert.ok(verify(data,idsList).some(e=>e.includes("bivouac")));
+  }
+});

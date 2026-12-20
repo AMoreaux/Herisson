@@ -596,6 +596,7 @@ impl App {
                     | "light"
                     | "blanket"
                     | "battery"
+                    | "cook"
                     | "eat"
                     | "cup"
                     | "drink"

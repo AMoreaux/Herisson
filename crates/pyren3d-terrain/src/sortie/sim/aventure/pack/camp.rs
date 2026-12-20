@@ -10,6 +10,8 @@ pub(super) struct Camp {
     id: String,
     // Simulation seconds. Zero means the shelter is ready, not folded.
     remaining: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) cooking: Option<super::cooking::Cooking>,
 }
 
 /// Local rendering only. All references come from the game catalogue.
@@ -18,6 +20,7 @@ pub struct CampView {
     pub shelter: &'static str,
     pub progress: f32,
     pub duvet: Option<&'static str>,
+    pub cooking: bool,
     pub pad: Option<&'static str>,
 }
 
@@ -34,6 +37,7 @@ impl Pack {
         Some(CampView {
             shelter: shelter.id,
             progress: 1. - camp.remaining as f32 / duration as f32,
+            cooking: camp.cooking.is_some(),
             duvet,
             pad,
         })
@@ -51,6 +55,9 @@ impl Pack {
         if let Some(camp) = &self.camp {
             if camp.remaining > self.setup_seconds(&camp.id).ok_or(INVALID)? {
                 return Err(INVALID);
+            }
+            if let Some(cook) = &camp.cooking {
+                self.check_cooking(cook)?;
             }
         }
         Ok(())
@@ -71,7 +78,11 @@ impl Pack {
         let Some(camp) = &self.camp else {
             return Value::Null;
         };
-        json!({"id":camp.id,"name":product(&camp.id).map(|p| &p.name),"remaining":camp.remaining})
+        let mut status = json!({"id":camp.id,"name":product(&camp.id).map(|p| &p.name),"remaining":camp.remaining});
+        if let Some(c) = &camp.cooking {
+            status["cooking"] = c.status();
+        }
+        status
     }
 
     pub fn camp_action(
@@ -81,7 +92,7 @@ impl Pack {
         at_hut: bool,
         water_or_glacier: bool,
     ) -> Result<()> {
-        if self.busy != 0 || run.rt.sleep.sleeping() || run.rt.paused {
+        if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
         let id = cmd["id"].as_str().ok_or("Choisis un abri.")?;
@@ -104,6 +115,7 @@ impl Pack {
                 self.camp = Some(Camp {
                     id: id.to_owned(),
                     remaining,
+                    cooking: None,
                 });
             }
             Some("fold") if self.camp.as_ref().is_some_and(|c| c.id == id) => self.clear_camp(),
