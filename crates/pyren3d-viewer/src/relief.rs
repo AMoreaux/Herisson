@@ -64,30 +64,40 @@ pub fn probe_renderer() -> String {
 }
 
 pub fn wire(document: &Document, quality: Quality, level: u8) {
-    publish_level(level);
     if let Some(group) = document.get_element_by_id("graphics-quality") {
-        if let Ok(Some(el)) = group.query_selector(&format!("input[value='{}']", quality.key())) {
-            if let Some(input) = el.dyn_ref::<HtmlInputElement>() {
-                input.set_checked(true);
-            }
+        if let Some(auto) = input(document, "quality-auto") {
+            auto.set_checked(quality == Quality::Auto);
         }
-        let change = Closure::<dyn FnMut(Event)>::new(|event: Event| {
-            let Some(input) = event
-                .target()
-                .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
+        let doc = document.clone();
+        let change = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
+            let (Some(auto), Some(range)) =
+                (input(&doc, "quality-auto"), input(&doc, "quality-level"))
             else {
                 return;
             };
-            let quality = Quality::from_key(&input.value());
+            if event
+                .target()
+                .is_some_and(|t| t.dyn_ref::<HtmlInputElement>() == Some(&range))
+            {
+                auto.set_checked(false);
+            }
+            let level = range.value_as_number() as u8;
+            let quality = if auto.checked() {
+                Quality::Auto
+            } else {
+                Quality::from_level(level)
+            };
+            describe(&doc, level);
             if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
             {
                 let _ = storage.set_item(QUALITY_KEY, quality.key());
             }
             REQUEST.with(|cell| cell.set(Some(Request::Quality(quality))));
         });
-        let _ = group.add_event_listener_with_callback("change", change.as_ref().unchecked_ref());
+        let _ = group.add_event_listener_with_callback("input", change.as_ref().unchecked_ref());
         change.forget();
     }
+    publish_level(level);
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -107,7 +117,36 @@ pub fn wire(document: &Document, quality: Quality, level: u8) {
     info.forget();
 }
 
+fn input(document: &Document, id: &str) -> Option<HtmlInputElement> {
+    document.get_element_by_id(id)?.dyn_into().ok()
+}
+
+fn describe(document: &Document, level: u8) {
+    let Some(range) = input(document, "quality-level") else {
+        return;
+    };
+    let label = pyren3d_terrain::relief_detail(level).label;
+    range.set_value_as_number(level.into());
+    let _ = range.set_attribute("aria-valuetext", label);
+    if let Some(output) = document.get_element_by_id("quality-name") {
+        output.set_text_content(Some(label));
+    }
+    if let Some(hint) = document.get_element_by_id("quality-hint") {
+        hint.set_text_content(Some(match level {
+            0 => "Relief simplifié et végétation légère.",
+            1 => "Relief standard et végétation modérée.",
+            2 => "Relief fin à proximité et végétation dense.",
+            3 => "Relief à 5 m près de toi en zone couverte.",
+            _ => "Relief fin plus loin et rochers détaillés. Plus exigeant.",
+        }));
+    }
+}
+
 pub fn publish_level(level: u8) {
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        describe(&doc, level);
+    }
+
     CURRENT.with(|cell| cell.set(level));
     crate::vegetation::follow_level(level);
 }

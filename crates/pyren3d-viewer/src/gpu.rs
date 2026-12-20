@@ -188,6 +188,7 @@ pub struct Gpu {
     pub atlas: f32,
     pub overview: bool,
     pub landscape_lakes: bool,
+    pub ultra_terrain: bool,
     pub dawn_lamp: bool,
     map_lakes: Option<wgpu::Texture>,
     land_cover: Option<wgpu::Texture>,
@@ -646,6 +647,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         atlas: 0.0,
         overview: false,
         landscape_lakes: false,
+        ultra_terrain: false,
         dawn_lamp: false,
         map_lakes: None,
         land_cover: None,
@@ -1301,7 +1303,11 @@ impl Gpu {
             photo_gain: rgb(light.photo_gain, 0.0),
             shadow,
             light_view_proj,
-            veg: self.understory,
+            veg: {
+                let mut surface = self.understory;
+                surface[3] = f32::from(self.ultra_terrain);
+                surface
+            },
             weather: self.weather,
             valley: self.valley,
             cloud_sheet: self.cloud_sheet,

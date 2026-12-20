@@ -442,18 +442,14 @@
           </div>
           <fieldset id="graphics-quality">
             <legend>Qualité graphique</legend>
-            <label>
-              <input type="radio" name="quality" value="auto" checked>
-              <span>Automatique<small>S’adapte à ton appareil.</small></span>
-            </label>
-            <label>
-              <input type="radio" name="quality" value="eco">
-              <span>Économie<small>Allège le relief et la végétation.</small></span>
-            </label>
-            <label>
-              <input type="radio" name="quality" value="high">
-              <span>Haute<small>Affiche le maximum de détails.</small></span>
-            </label>
+            <div class="quality-row">
+              <output id="quality-name" for="quality-level"></output>
+              <label><input id="quality-auto" type="checkbox" checked> Automatique</label>
+            </div>
+            <input id="quality-level" type="range" min="0" max="4" step="1" value="1"
+              aria-label="Détail du terrain" aria-describedby="quality-hint">
+            <div class="quality-row" aria-hidden="true"><span>Économe</span><span>Ultra</span></div>
+            <div id="quality-hint"></div>
           </fieldset>
         </div>
         <label class="water-volume" for="landscape-volume">Ambiance de la vallée

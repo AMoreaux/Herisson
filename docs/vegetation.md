@@ -196,7 +196,8 @@ tiles, nearest first, the old elements staying until replaced.
 ## Graphics quality
 
 **Qualité graphique** sets vegetation density together with terrain detail.
-Économie uses Léger (35 %) and Haute uses Complet (100 %). Automatique
+Économe uses Léger (35 %), Équilibré uses Moyen (65 %) and Détaillé,
+Haute and Ultra use Complet (100 %). Automatique
 selects Léger, Moyen (65 %) or Complet as the effective terrain level
 changes. Only the preset is stored, under `pyren3d.graphicsQuality`.
 A diagnostic override lasts until the next level update or reload.

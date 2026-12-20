@@ -111,23 +111,23 @@ cargo run -p pyren3d-dem --release -- detail --mdt05 west.tif --mdt05 east.tif
 
 ### « Qualité graphique »
 
-**Préférences** controls terrain and vegetation together. **Automatique** adapts to the device and frame time. **Économie** uses the lowest detail and sparse vegetation. **Haute** uses maximum detail and full vegetation density.
-
-The renderer uses four internal steps to choose when a tile splits and how dense its mesh is.
+**Préférences** and the settings button in **Parenthèses** share one slider for terrain and vegetation. Moving the slider switches from **Automatique** to manual selection. Re-enable the checkbox to let the device choose again.
 
 | Step | Deepest level | Base split distance | Fine split distance | Mesh |
 | --- | --- | --- | --- | --- |
 | Économe | 4 (GLO-30) | 2.8 × tile | none | every other post |
-| Équilibré | 4 (GLO-30) | 4 × tile (as before) | none | every post |
+| Équilibré | 4 (GLO-30) | 4 × tile | none | every post |
 | Détaillé | 5 (9.8 m) | 4 × tile | 2 × tile | every post |
-| Maximal | 6 (4.9 m) | 4 × tile | 2.5 × tile | every post |
+| Haute | 6 (4.9 m) | 4 × tile | 2.5 × tile | every post |
+| Ultra | 6 (4.9 m) | 5.5 × tile | 3.2 × tile | every post |
 
-- The viewer stores the preset under `pyren3d.graphicsQuality`. Old `pyren3d.reliefDetail` values 0 and 3 select Économie and Haute. Intermediate values and new visits use Automatique.
-- Automatique starts at Économe for software rendering, Équilibré for integrated or unknown GPUs and Détaillé for discrete GPUs. When frames average over 45 ms for 3 s, it drops one step. The two fixed presets keep their terrain detail.
-- On high-density screens, Économe caps the 3D canvas at 1.5 device pixels per CSS pixel. Automatique uses native resolution at levels 2 and 3 and caps the ratio at 1.5 at level 1 and 1 at level 0. HTML controls and labels always use the screen resolution.
-- Levels 5 and 6 are fetched tile by tile only near the camera (at most 10 requests at a time), kept up to 420 tiles, and dropped when the quality drops below them. A fine tile is drawn only when its four siblings are loaded, and a missing or failed tile leaves its GLO-30 parent in place, so reducing detail or a slow network never opens a hole. A tileset without a `detail` block uses the Équilibré terrain resolution for both upper steps.
+- Ultra keeps the existing fine elevation samples visible farther away. In Illustré it adds shaded rock faces anchored in world coordinates. These are visual details only. Trails and feet still use the same height data.
+- The viewer stores the preset under `pyren3d.graphicsQuality`. Old `pyren3d.reliefDetail` values 0 and 3 select Économe and Haute. Intermediate legacy values and new visits use Automatique.
+- Automatique starts at Économe for software rendering, Équilibré for integrated or unknown GPUs and Détaillé for discrete GPUs. When frames average over 45 ms for 3 s, it drops one step. Mobile also lowers manual detail after 3 s below 25 fps. The slider follows the active level.
+- On high-density screens, Économe caps the 3D canvas at 1.5 device pixels per CSS pixel. Automatique uses native resolution at level 2 and caps the ratio at 1.5 at level 1 and 1 at level 0. HTML controls and labels always use the screen resolution.
+- Levels 5 and 6 are fetched near the camera or ahead of [a story](docs/decouverte.md#parenthèses) with at most 10 concurrent requests and a cache of 420 fine tiles. A fine tile is drawn only when all four siblings are loaded. Missing data leaves the GLO-30 parent in place. Without a `detail` block all steps stop at the base dataset.
 
-Dev hooks, for screenshots: `window.pyren3dSetReliefDetail(level)` (0 to 3, session only), `window.pyren3dReliefDetail()` (the current step) and `window.pyren3dReliefInfo()` (JSON: step, deepest level, mesh stride, fine tiles loaded / drawn / wanted / pending / failed, renderer string, GPU class). In a software-rendered browser the default is Économe: call `pyren3dSetReliefDetail(3)` to see level 6.
+Dev hooks for screenshots include `window.pyren3dSetReliefDetail(level)` (0 to 4, session only), `window.pyren3dReliefDetail()` (the current step) and `window.pyren3dReliefInfo()` (JSON with the step, deepest level, mesh stride, fine tiles loaded / drawn / wanted / pending / failed, renderer string and GPU class).
 
 ### Re-draping trails and tracks on fine tiles (US-23)
 

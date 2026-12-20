@@ -5,7 +5,9 @@ const TIMES: [f64; 8] = [0., 75., 155., 240., 325., 410., 500., 600.];
 
 impl Journey {
     pub fn chapter(&self) -> (usize, f64) {
-        let s = self.seconds();
+        Self::chapter_at(self.seconds())
+    }
+    pub(super) fn chapter_at(s: f64) -> (usize, f64) {
         let i = TIMES.partition_point(|&t| t <= s).clamp(1, 7) - 1;
         (i, (s - TIMES[i]) / (TIMES[i + 1] - TIMES[i]))
     }
@@ -109,6 +111,10 @@ mod tests {
             assert_eq!(d.chapter(), (i, 0.));
             if i > 0 {
                 assert_eq!(d.tunnel(), 1.);
+                let arrival = d.position(0.);
+                d.seek(t - 25.);
+                assert!(d.ahead().distance(arrival) < 0.001);
+                assert_eq!(d.chapter().0, i - 1);
                 d.seek(t - 1.);
                 assert_eq!(d.chapter().0, i - 1);
                 assert_eq!(d.tunnel(), 1.);
