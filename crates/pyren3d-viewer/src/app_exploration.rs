@@ -1,6 +1,6 @@
 //! Browser and rendering boundary of Contemplatif. The actual walk runs in
 //! the native terrain engine, independently of saved or physiological runs.
-use super::{show_shore, App, World};
+use super::{now_ms, show_shore, App, World};
 use pyren3d_terrain::trail_mode::exploration::{Progress, WalkFrame};
 use pyren3d_terrain::trail_mode::gps;
 use pyren3d_terrain::trail_mode::movement::Following;
@@ -55,9 +55,15 @@ impl App {
             self.suspend_exploration();
         }
         if self.nav.exploration.skip_frame(hidden) {
+            if let Some(perf) = &mut self.nav.perf {
+                perf.suspended += 1;
+            }
             return false;
         }
         if let Some(seat) = &mut self.seat {
+            if let Some(perf) = &mut self.nav.perf {
+                perf.seated += 1;
+            }
             seat.time_ms += dt * 1000. * seat.rate;
             self.trail.free.speed = 0.;
             self.trail_place_free();
@@ -84,7 +90,15 @@ impl App {
                 visible: self.trail_state.toggle.visible,
             },
         };
+        let start = self.nav.perf.as_ref().map(|_| (frame.stats.time, now_ms()));
         let progress = frame.advance(&self.nav.exploration, keys, elapsed, &world, show_shore);
+        if let (Some(perf), Some((before, t))) = (&mut self.nav.perf, start) {
+            if progress == Progress::Paused {
+                perf.paused += 1;
+            } else {
+                perf.step(now_ms() - t, dt, frame.stats.time - before);
+            }
+        }
         if progress != Progress::Paused {
             trail.snap_status = frame.paths.status();
         }

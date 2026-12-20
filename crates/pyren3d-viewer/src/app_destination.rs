@@ -287,6 +287,9 @@ impl App {
         self.dest.edge_pts = vec![None; graph.edges.len()];
         self.dest.graph = Some(graph);
         self.dest.graph_ms = super::now_ms() - t0;
+        if let Some(perf) = &mut self.nav.perf {
+            perf.graph.record(self.dest.graph_ms);
+        }
         self.dest.costs = None;
         true
     }
@@ -539,7 +542,8 @@ impl App {
         // Prefer paths, but a missing or disconnected trail never prevents
         // exploration. Banks, rivers and steep terrain are all traversable.
         self.dest_ensure_graph();
-        self.dest.graph.as_ref().and_then(|graph| {
+        let t = self.nav.perf.as_ref().map(|_| super::now_ms());
+        let result = self.dest.graph.as_ref().and_then(|graph| {
             if length <= 40. && graph.nearest(start, length).is_none() {
                 return None;
             }
@@ -549,7 +553,11 @@ impl App {
                 p().destination.rayon_hors_sentier_m,
                 |line, _| line.iter().all(|&[x, y]| self.bounds.contains(x, y)),
             )
-        })
+        });
+        if let (Some(perf), Some(t)) = (&mut self.nav.perf, t) {
+            perf.route.record(super::now_ms() - t);
+        }
+        result
     }
 
     /// The name of a terrain point: a toponym within 200 m, else « Point à
@@ -1038,6 +1046,9 @@ impl App {
     fn draw_gps_route(&mut self, left: f64) {
         if let Some(gps) = &mut self.dest.gps {
             if let Some(range) = gps.advance(left) {
+                if let Some(perf) = &mut self.nav.perf {
+                    perf.progress.record(range.len());
+                }
                 self.gpu
                     .write_destination_route(range.start, &gps.segments[range]);
             }
@@ -1047,6 +1058,9 @@ impl App {
             pyren3d_terrain::ground_height_and_level(&self.layout, &self.heights, x, y)
         });
         self.dest.segs_key.clear();
+        if let Some(perf) = &mut self.nav.perf {
+            perf.builds.record(gps.segments.len());
+        }
         self.gpu.set_destination_route(&gps.segments);
         self.dest.gps = Some(gps);
     }
@@ -1068,7 +1082,11 @@ impl App {
             }
             let left = self.trail.walk.remaining(&self.trail.free);
             if let Some(left) = left.filter(|_| self.nav.overview()) {
+                let start = self.nav.perf.as_ref().map(|_| super::now_ms());
                 self.draw_gps_route(left);
+                if let (Some(perf), Some(t)) = (&mut self.nav.perf, start) {
+                    perf.map.record(super::now_ms() - t);
+                }
             } else {
                 self.clear_gps_ribbon();
                 if !self.dest.segs_key.is_empty() {

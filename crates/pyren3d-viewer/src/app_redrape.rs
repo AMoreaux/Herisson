@@ -93,6 +93,10 @@ impl App {
         let Some(gps) = &mut self.dest.gps else {
             return 0;
         };
+        if changes.is_empty() && gps.line.pending() == 0 {
+            return 0;
+        }
+        let start = self.nav.perf.as_ref().map(|_| super::now_ms());
         for &change in changes {
             gps.line.mark(&self.layout, change);
         }
@@ -106,8 +110,14 @@ impl App {
             };
             used += points.clone().count();
             let range = gps.refresh(points);
+            if let Some(perf) = &mut self.nav.perf {
+                perf.relief.record(range.len());
+            }
             self.gpu
                 .write_destination_route(range.start, &gps.segments[range]);
+        }
+        if let (Some(perf), Some(t)) = (&mut self.nav.perf, start) {
+            perf.redrape.record(super::now_ms() - t);
         }
         used
     }
