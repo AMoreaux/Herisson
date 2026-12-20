@@ -22,6 +22,12 @@ Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauve
 
 Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
 
+## Spectre de Brocken
+
+En Découverte, cherche une crête ensoleillée au-dessus de la brume matinale. Tourne le dos au soleil et regarde vers le bas. Si le soleil est à 15° au-dessus de l’horizon, le centre du halo se trouve à 15° sous l’horizon, dans la direction opposée.
+
+Le jeu projette une silhouette stylisée, debout ou assise, sur la brume de vallée. Sa taille apparente diminue avec la distance à la couche. Les anneaux colorés autour de la tête, appelés gloire, gardent leur taille angulaire. Le relief au premier plan masque la brume. La couverture nuageuse atténue le phénomène et les précipitations le masquent.
+
 ## Arcs-en-ciel
 
 En Découverte, laisse passer une averse puis tourne le dos au soleil lors de l’éclaircie. L’arc principal se dessine autour du point opposé au soleil, entre 40° et 42° environ. Plus le soleil monte, plus l’arc descend derrière les crêtes. Un second arc plus pâle, aux couleurs inversées, peut apparaître quand la lumière traverse assez de gouttelettes.
