@@ -552,17 +552,24 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   background: linear-gradient(90deg, #fc8462, #6cc5ed 33%, #72dbb3 45% 55%, #6cc5ed 67%, #fc8462);
 }
 .tv-thermal {
-  background: linear-gradient(to right,
-    #324252 calc(50% - var(--cold)), #70ceff 0 50%,
-    #ff9871 0 calc(50% + var(--heat)), #324252 0);
+  background: linear-gradient(90deg, #41aaff, #83d8ff 28%, #70dfb5 46% 54%, #ffbd77 72%, #ff7759);
 }
-.tv-thermal::after {
+.tv-thermal::before {
   content: "";
   position: absolute;
-  inset: -2px auto -2px calc(50% - 1px);
+  inset: 0 auto 0 calc(50% - 1px);
   width: 2px;
-  background: white;
-  border-radius: 2px;
+  background: #12392e88;
+}
+.tv-gauge[data-gauge="comfort"] .tv-caption b { white-space: nowrap; }
+.tv-gauge[data-gauge="comfort"] .tv-reading { container-type: inline-size; }
+@container (max-width: 154px) {
+  .tv-gauge[data-gauge="comfort"] .tv-caption .tv-trend { margin-right: 1px; }
+  :is(#solo-live, #rh-readings, #home) .tv-gauge[data-gauge="comfort"] .tv-caption,
+  :is(#solo-live, #rh-readings, #home) .tv-gauge[data-gauge="comfort"] .tv-caption b {
+    font-size: 12px;
+    letter-spacing: -0.025em;
+  }
 }
 .tv-thermal + .tv-legend span:first-child { color: #70ceff; }
 .tv-thermal + .tv-legend span:last-child { color: #ff9871; }
@@ -614,7 +621,21 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   & header { display:flex; align-items:center; justify-content:space-between; }
   & h2 { font-size:19px; margin:0; text-align:left; }
   & button { flex:none; width:44px; height:44px; padding:0; border-radius:12px; color:white; background:#243c53; font-size:22px; justify-content:center; }
-  & strong:empty, & [data-advice]:empty { display:none; }
+  & strong:empty, & [data-advice]:empty, & [data-explanation]:empty { display:none; }
+  & [data-thermal] { margin: 18px 0; }
+  & [data-thermal] .tv-track { height: 9px; }
+  & [data-thermal] .tv-legend {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    margin-top: 9px;
+    color: #70dfb5;
+    font-size: 13px;
+    font-weight: 600;
+    & span:first-child { text-align: left; }
+    & span:last-child { text-align: right; }
+  }
+  & [data-thermal] .tv-caption b { color: #fff; font-size: 16px; }
+  & [data-thermal] .tv-caption { margin-bottom: 12px; color: #d6e5f1; font-size: 15px; }
   & strong { display:block; margin:8px 0; color:#ff955c; font-size:28px; }
   &[data-thermal-side=cold] strong { color:#70ceff; }
   &[data-thermal-side=neutral] strong { color:#70dfb5; }
