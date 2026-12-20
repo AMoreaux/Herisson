@@ -259,3 +259,23 @@ test("bivouac only offers carried shelters, then cancellation and folding", () =
   assert.match(nextStep(state.status), /Bivouac/);
   assert.match(view(), /Replier/);
 });
+
+test("sleep at camp shows a private estimate, countdown and the recorded outcome", () => {
+  const camp = {id:"tente-trek", name:"Tente Trek", remaining:1};
+  const night = {shelter:camp.name,duvet:"Duvet Été",pad:null,qualityPct:62,weatherMissing:true};
+  const state = {status:{camp},pack:{items:[],handsFree:2},night};
+  const view = () => renderBook("pack",state);
+  assert.doesNotMatch(view(),/data-av="camp-sleep"/);
+  camp.remaining = 0;
+  assert.match(view(),/data-av="camp-sleep" data-id="tente-trek"/);
+  assert.match(view(),/Duvet Été/);
+  assert.match(view(),/Sans matelas/);
+  assert.match(view(),/62 %/);
+  assert.match(view(),/Météo indisponible/);
+  state.status.rest = {kind:"sleep",remaining:85};
+  assert.match(nextStep(state.status),/Sommeil.*01:25/);
+  assert.doesNotMatch(view(),/data-av="(camp-sleep|fold)"/);
+  const html = renderBook("report",{journey:{},history:[{at:1780000000,cause:"Sommeil en bivouac",camp:night}]});
+  assert.match(html,/Duvet Été/);
+  assert.match(html,/62 %/);
+});

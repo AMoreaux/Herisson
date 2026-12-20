@@ -40,6 +40,12 @@ pub(crate) struct ThermalLoads {
     // Derived from the current outing, never trusted from a save.
     #[serde(skip)]
     pub(crate) sheltered: bool,
+    // Optional outdoor shelter for this step only. Indoor rest remains dry
+    // of cold strain, and a normal outing keeps using ambient conditions.
+    #[serde(skip)]
+    pub(crate) shelter_cold: f64,
+    #[serde(skip)]
+    pub(crate) shelter_weather: Option<super::thermique::ThermalWeather>,
     #[serde(skip)]
     pub(crate) extra_cost: f64,
 }
@@ -77,7 +83,7 @@ impl Realiste {
             ambient: ((0.50 + 0.50 * intensity) * sensitivity * ambient).min(1.),
             layers: ((0.55 + 0.45 * intensity) * sensitivity * layers).min(1.),
             cold: if self.thermal_loads.sheltered {
-                0.
+                self.thermal_loads.shelter_cold
             } else {
                 dry.max(wet)
             },

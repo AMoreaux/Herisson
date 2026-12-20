@@ -1758,7 +1758,11 @@ impl Sortie {
             h.apparent_c = weather.map(|c| c.apparent_c);
         }
         if let Some(t) = self.rt.thermal.as_mut() {
-            t.weather = weather.as_ref().map(ThermalWeather::of);
+            t.weather = self
+                .rt
+                .thermal_loads
+                .shelter_weather
+                .or_else(|| weather.as_ref().map(ThermalWeather::of));
         }
         // Adjust the effective effort for this step only. Both the motion
         // probe and the physiological update must use the same demand.

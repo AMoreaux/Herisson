@@ -32,6 +32,10 @@ Au départ, le [moteur](../crates/pyren3d-terrain/src/bin/adventure/version.rs) 
 
 Les commandes privées `pitch` et `fold` identifient l’abri. Le serveur vérifie le contenu du sac et la position, puis décompte les secondes de simulation sur place. La durée vient du catalogue. Le montage et l’abri installé bloquent la marche jusqu’au repli. Les sauvegardes sans champ `camp` restent valides.
 
+La commande privée `camp-sleep` désigne l’abri monté. Le serveur vérifie le couchage à partir de l’inventaire et refuse une reprise avec un autre équipement de nuit. Les lots de repos gardent le format du sommeil au refuge. Le compte à rebours expose uniquement le type de repos et sa durée restante.
+
+Le [calcul de la nuit](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/night.rs) conserve une note par seconde simulée dans une somme cumulée. La réduction finale correspond à la moyenne arrondie, entre 10 et 95 %. En cas de météo absente, les secondes concernées utilisent une hypothèse de jeu de 8 °C sans vent ni pluie et une note plafonnée à 70 %. Le bilan signale les données manquantes. La météo de remplacement ne figure pas dans les extrema observés.
+
 L’ajout des 16 articles de bivouac conserve les 98 références précédentes de la révision `2026-12-17`. Le moteur accepte la transition du CRC32 de catalogue `81188179` vers `2376007184` si toutes les autres références sont identiques. La sauvegarde conserve son empreinte d’origine. Toute autre modification du catalogue demande une nouvelle vérification de compatibilité.
 
 En dehors de cette transition, si une référence diffère, le serveur refuse de poursuivre la vérification et conserve le dernier enregistrement. Le carnet personnel reste accessible. Le serveur ne charge pas automatiquement un ancien moteur. Pour une sauvegarde antérieure au versionnement, les références du départ sont inconnues. Seule la première version compatible du moteur peut adopter cette sauvegarde. Elle inscrit ses propres références au premier envoi accepté. Une simple lecture ne modifie rien.

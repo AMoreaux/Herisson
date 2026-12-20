@@ -56,7 +56,7 @@ Les 114 références d’Aventure couvrent 18 catégories. Chaque refuge gardé 
 | Cordes personnelles | Club, légère | 30 m par porteur, encombrement différent, sans prêt |
 | Repas | Soupe du refuge, menu montagnard | 25 ou 90 g de glucides à digérer sur place |
 
-Les articles de bivouac portent les champs `kind: "camp"`, `aventure: true` et un profil `bivouac`. Celui-ci décrit les caractéristiques affichées selon le type d’objet, comme le temps de montage ou la température de confort. Les tentes et les tarps utilisent aussi leur durée de montage dans le [bivouac](aventure-marche.md#installer-un-abri). Pour les autres objets de bivouac, seuls la masse et le volume rangé interviennent dans la simulation. La masse des cartouches inclut le gaz.
+Les articles de bivouac portent les champs `kind: "camp"`, `aventure: true` et un profil `bivouac`. Celui-ci décrit les caractéristiques affichées selon le type d’objet, comme le temps de montage ou la température de confort. Les tentes et les tarps utilisent aussi leur durée de montage dans le [bivouac](aventure-marche.md#installer-un-abri). Pendant le [sommeil en bivouac](aventure-marche.md#dormir-en-bivouac), la résistance au vent et à la pluie de l’abri, la température de confort du duvet et l’isolation R du matelas modulent la récupération. Les autres objets de bivouac ne jouent que sur la masse et le volume rangé. La masse des cartouches inclut le gaz.
 
 Le prix en gouttes est propre au jeu. À capacité et usage comparables, on paie généralement davantage pour gagner du poids. Le modèle de corde intermédiaire conserve le prêt. Les parfums de même recette, masse, encombrement, livraison, disponibilité et prix partagent une ligne de boutique. Leurs identifiants, stocks et achats restent distincts.
 
