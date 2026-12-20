@@ -28,7 +28,8 @@ test("home separates adventure, free exploration, route selection and daily weat
     assert.match(html, /href="#vallee".*Contemplatif.*Explorer la vallée/);
     assert.match(html, /href="#vallee\/aube".*Parenthèses.*12 min/);
     assert.doesNotMatch(html, /Découverte/);
-    assert.match(html, /class="hm-prepare" href="#course".*Préparer une course/);
+    assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
+    assert.match(html, /class="hm-prepare" href="#course".*Sortie solo<small>Préparer ma sortie/);
     assert.ok(html.includes('<h1><a href="#course/' + route.id + '"'));
     assert.ok(html.includes('class="hm-profile-link" href="#course/' + route.id + '"'));
     assert.match(html, /Parcours du jour .*Choisir la météo/);
@@ -164,7 +165,7 @@ test("old preparation links skip the redundant briefing, including the empty lin
   assert.equal(shareURL(new URL("https://example.org/#accueil"), routes[0], "pluie"), "https://example.org/#course/aneto/pluie");
 });
 
-test("Préparer une sortie preselects the displayed daily loop at its own start", () => {
+test("Sortie solo preselects the displayed daily loop at its own start", () => {
   for (const route of routes) {
     const today = { route, day: localDay(), weather: null };
     const html = hero(today);
