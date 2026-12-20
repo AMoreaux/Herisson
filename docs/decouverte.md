@@ -2,7 +2,7 @@
 
 ## Parenthèses
 
-À l’accueil, **Parenthèses** propose quatre récits courts, une traversée de dix minutes et trois promenades de douze minutes. Choisis un titre dans la liste des huit récits. Échap revient à cette liste depuis chaque récit, même en pause ou avec un panneau ouvert. Les marches suivent les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
+À l’accueil, **Parenthèses** propose douze récits courts de trois à cinq minutes, une traversée de dix minutes et trois promenades de douze minutes. Choisis un titre dans la liste des seize récits. Échap revient à cette liste depuis chaque récit, même en pause ou avec un panneau ouvert. Les marches suivent les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
 
 Le bouton de réglage en haut à droite ouvre **Qualité graphique**, même en plein écran. Déplace le curseur pour choisir un niveau ou coche **Automatique**. **Ultra** conserve les détails du terrain plus loin et renforce la texture des rochers en mode Illustré. Il demande plus de mémoire et de calcul. Sur téléphone, le jeu peut réduire le niveau pour préserver la fluidité.
 
@@ -11,6 +11,17 @@ Sur ordinateur, **Automatique** adapte la résolution de la scène 3D pendant le
 La caméra adoucit les virages du sentier sans déplacer le marcheur. Les arbres très proches de l’objectif s’estompent pendant les plans guidés. Dans **À la lueur d’une luciole** et **La nuit en une poignée d’étoiles**, les panoramas laissent davantage de place aux crêtes.
 
 À partir de **Détaillé**, une fois le plan actuel chargé, le jeu prépare le relief dans la limite du cache. Il anticipe la sortie de la prochaine grotte dans « De l’autre côté du monde », les trois prochaines secondes de vol dans « À la lueur d’une luciole » et les 25 prochaines secondes de marche dans les autres récits. Ce préchargement s’interrompt en pause ou en vol libre. Le récit reste calculé en direct, avec la possibilité de tourner la caméra et d’explorer le lieu.
+
+- **La nuit des mille frontales** (5 min) descend des étoiles vers mille lumières mobiles. La caméra rejoint les traileurs, dépasse le ravitaillement de la Renclusa, traverse l’orage et suit la tête du peloton sur l’Aneto. Les corps sont dessinés près de la caméra. Au loin, seules les frontales subsistent. Les participants sont fictifs et ne créent aucune activité de compétition.
+- **Le souffle du gypaète** (4 min) quitte l’Aneto en piqué, décrit deux tours dans une colonne d’air chaud puis plane au-dessus d’une cordée. Les battements d’ailes laissent place au silence du vol plané.
+- **La mémoire de l’eau** (5 min) suit une goutte, du nuage à la cascade. Le torrent et la traversée sous le lac sont imaginaires. Sous la surface, on entend des bulles et la résonance de l’eau avant de retrouver les étoiles.
+- **L’éclipse** (4 min) tourne autour d’un traileur sur la crête. Une éclipse fictive plonge la montagne dans la nuit. Le paysage et la musique se taisent ensemble pendant quinze secondes.
+- **Les yeux de la nuit** (3 min) longe le feu de La Besurta à hauteur de loup, traverse un ruisseau au clair de lune et retrouve la meute. Les hurlements se répondent de part et d’autre du sentier.
+- **Mille automnes** (4 min) fait quatre tours de la Renclusa, du dégel au printemps suivant. Le même motif musical revient au fil des saisons. Les jeunes arbres finissent par entourer le refuge.
+- **La dernière braise** (3 min) s’élève avec une étincelle, traverse la Voie lactée et rejoint le feu d’un autre bivouac. Le crépitement se change en notes de verre.
+- **La montagne respire** (5 min) suit une rafale depuis la vallée, frôle les lacs, soulève la neige et fait résonner les cols avant de s’apaiser.
+
+Ces huit mises en scène sont propres aux récits. Le temps, les déplacements et les phénomènes ne constituent pas des indications d’itinéraire ou de météo. Le réglage système de réduction des animations atténue les mouvements de caméra et les effets de particules.
 
 - **Là où dorment les étoiles** (5 min) part du feu de La Besurta, suit le marcheur jusqu’au décollage de la caméra et plonge dans l’Ibón de Villamuerta. Le passage dans la Voie lactée relie deux plans du même bivouac. Les îles et la plongée sont propres au récit. En choisissant « Explorer ici », on retrouve le terrain réel, sur la rive ou au camp selon le moment du rêve.
 - **De l’autre côté du monde** (10 min) traverse vingt paysages de trente secondes chacun, passages compris. Les plans larges de l’Aneto et du Perdiguero alternent avec les rives de Villamuerta, de Remuñe et de Cregüeña, la Renclusa, la cabane de Lliterola et les refuges de Coronas et de Vénasque. Au couchant, la caméra redescend à hauteur des lucioles avant de suivre les Perséides jusqu’au bivouac. Le vent, le tonnerre et la prairie au crépuscule ont chacun un moment sans musique. Seules les grottes relient des lieux et des saisons éloignés. La caméra suit le coureur dans le virage qui masque chaque changement de versant. « Explorer ici » ramène sur le sentier réel de la scène en cours.
@@ -25,7 +36,7 @@ La caméra adoucit les virages du sentier sans déplacer le marcheur. Les arbres
 
 **Son** ouvre deux curseurs. **Paysage** règle ensemble les pas, le relief, l’eau et la faune. **Musique** permet de laisser le paysage seul. **Couper le son** conserve les deux niveaux pour la reprise. Ces réglages suivent les changements de récit et sont oubliés en quittant les Parenthèses. Les volumes habituels du jeu restent prioritaires. Si « Ambiance de la vallée » est à zéro, la partition et les pas restent muets.
 
-Les huit partitions sont synthétisées en stéréo dans le navigateur. Les phrases sont placées sur l’horloge du récit. Le tonnerre prend le premier plan dans l’orage et les météores visibles déclenchent des notes dans les deux scènes des Perséides. Pendant un survol, les pas s’éloignent et les sons proches s’estompent. Sur le sentier, le bruit des semelles dépend du terrain sous le marcheur. Dans les passages, le point d’écoute revient au sol, avec les gouttes et la réverbération des parois. Mettre en pause coupe le son même si on continue à piloter la caméra.
+Les seize partitions sont synthétisées en stéréo dans le navigateur. Les phrases sont placées sur l’horloge du récit. Le tonnerre prend le premier plan dans l’orage et les météores visibles déclenchent des notes dans les deux scènes des Perséides. Pendant un survol, les pas s’éloignent et les sons proches s’estompent. Sur le sentier, le bruit des semelles dépend du terrain sous le marcheur. Dans les passages, le point d’écoute revient au sol, avec les gouttes et la réverbération des parois. Mettre en pause coupe le son même si on continue à piloter la caméra.
 
 ### Piloter la caméra
 

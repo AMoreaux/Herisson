@@ -43,6 +43,14 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
     let view = normalize(frame.camera_pos.xyz - in.world);
     let sun = normalize(frame.sun_dir.xyz);
     let speckle = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
+    if in.dye.w == 8. {
+        let q = in.world.xz + in.world.y*vec2<f32>(0.31,-0.43);
+        let ripple = ridge_noise(q*vec2<f32>(3.,1.4)-frame.film.x*vec2<f32>(0.78,2.1));
+        let froth = smoothstep(0.65,0.96,ripple+0.12*ridge_noise(q*7.+frame.film.x));
+        let reflection = mix(vec3<f32>(0.09,0.22,0.27),vec3<f32>(0.34,0.55,0.59),clamp(ripple,0.,1.));
+        let water = mix(reflection,vec3<f32>(0.66,0.84,0.87),froth*0.74);
+        return vec4<f32>(through_valley(water*(1.-0.73*night()),in.world),1.);
+    }
     if in.dye.w == 7. {
         let bulb = in.dye.rgb * (1.45 + 0.45 * abs(dot(n,view)));
         return vec4<f32>(through_valley(mix(bulb,haze_color(-view),fog_amount(in.world)),in.world),1.);

@@ -65,6 +65,7 @@ struct Frame {
     seasons: array<vec4<f32>,4>,
     depth_delta: vec4<f32>, // clip.z - clip.w, before world-space rounding
     passage: vec4<f32>, // runner feet, shelter inside a crossing
+    film: vec4<f32>, // motion clock, occultation, patina, scene (1 eclipse, 2 race)
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -426,6 +427,24 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let world = frame.inv_view_proj * vec4<f32>(in.clip_xy, 1.0, 1.0);
     let dir = normalize(world.xyz / world.w - frame.camera_pos.xyz);
     let stars = milky_way(dir) + meteor_streak(dir);
+    if frame.film.w == 1. {
+        // An imaginary eclipse over the southern ridge. The two disks are
+        // in world space so the camera can look away during totality.
+        let axis = normalize(vec3<f32>(0.,0.54,-1.));
+        let travel = frame.film.y;
+        let r = distance(axis,dir);
+        let shade = distance(dir,normalize(axis+vec3<f32>(travel*0.21,0.,0.)));
+        let daylight = smoothstep(0.,0.77,abs(travel));
+        let face = 1.-smoothstep(0.062,0.065,r);
+        let moon = 1.-smoothstep(0.064,0.067,shade);
+        let ray = atan2(dir.y-axis.y,dir.x);
+        let stream = 0.7+0.18*sin(ray*5.)+0.12*cos(ray*13.);
+        let corona = exp(-max(0.,r-0.064)*29.*stream)+0.14*exp(-r*4.);
+        let sky = select(sky_gradient(dir),ridge_sky(dir),cretes()) + stars;
+        let light = vec3<f32>(1.,0.86,0.61)*face*2. + vec3<f32>(0.88,0.93,1.)*corona*(1.-daylight*0.62);
+        let color = mix(sky+light,sky*0.13+vec3<f32>(0.003,0.005,0.012),moon*face+moon*(1.-face)*(1.-daylight));
+        return vec4<f32>(through_valley(color,frame.camera_pos.xyz+dir*30000.),1.);
+    }
     if cretes() {
         let sun = normalize(frame.sun_dir.xyz);
         let d = distance(sun,dir);

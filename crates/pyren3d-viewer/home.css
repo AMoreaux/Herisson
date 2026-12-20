@@ -654,6 +654,15 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
   #parenthese nav a { padding-block: 7px; }
   #parenthese p { margin-bottom: 12px; }
 }
+@media (min-width: 860px) {
+  #parenthese nav {
+    width: min(100%, 840px); grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(8, auto); grid-auto-flow: column; column-gap: 5vw;
+  }
+  #parenthese header {
+    background: linear-gradient(90deg, #061120ed, #061120a6 72%, #06112040);
+  }
+}
 #parenthese nav a:hover { color: #ffc499; }
 @media (max-height: 480px) {
   #parenthese header { height: auto; min-height: 100%; padding-block: 68px 78px; }
