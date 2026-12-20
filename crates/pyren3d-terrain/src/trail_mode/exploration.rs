@@ -36,7 +36,7 @@ pub struct WalkFrame<'a> {
 pub enum Progress {
     Paused,
     Active,
-    /// Reached the destination or stopped at the edge of coverage.
+    /// Reached the destination or stopped at an obstacle or map edge.
     RouteEnded,
 }
 
@@ -85,6 +85,7 @@ impl WalkFrame<'_> {
             1
         };
         let dt = elapsed / steps as f64;
+        let mut gps_block = None;
         for _ in 0..steps {
             [free.x, free.y] = world.outside_walls([free.x, free.y]);
             let was_swimming = free.swimming;
@@ -92,7 +93,9 @@ impl WalkFrame<'_> {
                 .paths
                 .guide(free, world.in_water(free.x, free.y), keys, dt);
             let step = if free.target.is_some() {
-                self.walk.advance(free, keys, dt, world)
+                let distance = self.walk.advance(free, keys, dt, world);
+                gps_block = free.blocked;
+                distance
             } else {
                 free_step(
                     free,
@@ -119,6 +122,9 @@ impl WalkFrame<'_> {
             stats.ascent += stats.climb.push(if free.swimming { None } else { height });
             stats.record(step, height, dt);
         }
+        // Idle steps after a GPS stop refresh the surface and clear blocked.
+        // Keep the reason until the viewer reads this frame.
+        free.blocked = free.blocked.or(gps_block);
     }
 }
 
@@ -126,7 +132,7 @@ impl WalkFrame<'_> {
 mod tests {
     use super::*;
     use crate::trail_mode::snap::{SnapIndex, SnapStatus, Snapper};
-    use crate::trail_mode::speed::tests::Plane;
+    use crate::trail_mode::speed::{tests::Plane, Blocked};
 
     #[test]
     fn accelerated_gps_crosses_bends_and_both_shores_in_one_frame() {
@@ -161,6 +167,7 @@ mod tests {
         clock.paused = false;
         assert_eq!(advance(&mut frame, &clock), Progress::RouteEnded);
         assert_eq!(shores, [true, false]);
+        assert_eq!(frame.runner.blocked, None);
         assert_eq!(frame.runner.target, None);
         assert_eq!([frame.runner.x, frame.runner.y], [99., 1.]);
         // The idle portion of the frame restores the surface at the goal.
@@ -213,10 +220,51 @@ mod tests {
             |_| unreachable!(),
         );
         assert_eq!(result, Progress::RouteEnded);
+        assert_eq!(frame.runner.blocked, Some(Blocked::Wall));
         assert!(frame.runner.x < 3.);
         assert!((frame.stats.distance - 2.).abs() < 1e-6);
         assert_eq!(frame.runner.target, None);
         assert_eq!(frame.runner.speed, 0.);
+    }
+
+    #[test]
+    fn gps_reports_the_edge_only_on_the_frame_that_stops_the_trip() {
+        let terrain = Plane { deg: 0. };
+        let clock = Exploration::default();
+        for rate in [1., 5., 50.] {
+            for fps in [30., 60., 120.] {
+                let dt = rate / fps;
+                let mut frame = WalkFrame {
+                    runner: &mut FreeRunner::new(0., 999.99, 0.),
+                    walk: &mut WalkPath::default(),
+                    stats: &mut FreeStats::default(),
+                    paths: Following {
+                        snapper: &mut Snapper::default(),
+                        index: None,
+                        visible: false,
+                    },
+                };
+                frame
+                    .walk
+                    .start(frame.runner, vec![[0., 999.99], [0., 1001.]]);
+                let advance = |frame: &mut WalkFrame| {
+                    frame.advance(&clock, RunKeys::default(), dt, &terrain, |_| unreachable!())
+                };
+                assert_eq!(advance(&mut frame), Progress::RouteEnded);
+                assert_eq!(
+                    frame.runner.blocked,
+                    Some(Blocked::Edge),
+                    "×{rate} at {fps} fps"
+                );
+                assert_eq!(frame.runner.speed, 0.);
+                assert_eq!(frame.stats.distance, 0.);
+                assert_eq!(frame.stats.ascent, 0.);
+                assert!((frame.stats.time - dt).abs() < 1e-9);
+
+                assert_eq!(advance(&mut frame), Progress::Active);
+                assert_eq!(frame.runner.blocked, None);
+            }
+        }
     }
 
     #[test]
