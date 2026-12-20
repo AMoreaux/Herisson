@@ -32,7 +32,23 @@
     {"id": "frontale-sprint", "produit": "Frontale Sprint", "kind": "lamp", "masse_g": 58, "volume_ml": 100, "aventure": true, "hours": [6, 3, 1], "spare": "batterie-sprint", "variante": "Batterie Sprint incluse"},
     {"id": "batterie-sprint", "produit": "Batterie Sprint", "kind": "battery", "masse_g": 22, "volume_ml": 28, "aventure": true, "variante": "Pour la frontale Sprint"},
     {"id": "chaussures-sentier", "produit": "Chaussures Sentier", "kind": "shoes", "masse_g": 540, "volume_ml": 1800, "aventure": true, "semelle": {"relief_mm": 3, "avant_pied_mm": 20, "protegee": false}},
-    {"id": "chaussures-roche", "produit": "Chaussures Roche", "kind": "shoes", "masse_g": 650, "volume_ml": 2200, "aventure": true, "semelle": {"relief_mm": 4, "avant_pied_mm": 30, "protegee": true}}
+    {"id": "chaussures-roche", "produit": "Chaussures Roche", "kind": "shoes", "masse_g": 650, "volume_ml": 2200, "aventure": true, "semelle": {"relief_mm": 4, "avant_pied_mm": 30, "protegee": true}},
+    {"id": "tente-trek", "produit": "Tente Trek", "kind": "camp", "masse_g": 1900, "volume_ml": 6500, "aventure": true, "bivouac": {"type": "tente", "montage_min": 5, "vent_kmh": 50, "pluie_mm": 2000}},
+    {"id": "tente-altitude", "produit": "Tente Altitude", "kind": "camp", "masse_g": 1450, "volume_ml": 5100, "aventure": true, "bivouac": {"type": "tente", "montage_min": 7, "vent_kmh": 75, "pluie_mm": 3000}},
+    {"id": "tarp-rando", "produit": "Tarp Rando", "kind": "camp", "masse_g": 580, "volume_ml": 1800, "aventure": true, "bivouac": {"type": "tarp", "montage_min": 6, "pluie_mm": 1500}},
+    {"id": "tarp-leger", "produit": "Tarp léger", "kind": "camp", "masse_g": 330, "volume_ml": 1050, "aventure": true, "bivouac": {"type": "tarp", "montage_min": 4, "pluie_mm": 2000}},
+    {"id": "duvet-ete", "produit": "Duvet Été", "kind": "camp", "masse_g": 650, "volume_ml": 3500, "aventure": true, "bivouac": {"type": "duvet", "confort_c": 8}},
+    {"id": "duvet-montagne", "produit": "Duvet Montagne", "kind": "camp", "masse_g": 1100, "volume_ml": 6200, "aventure": true, "bivouac": {"type": "duvet", "confort_c": -5}},
+    {"id": "matelas-mousse", "produit": "Matelas mousse", "kind": "camp", "masse_g": 380, "volume_ml": 4500, "aventure": true, "bivouac": {"type": "matelas", "isolation_r": 2}},
+    {"id": "matelas-isolant", "produit": "Matelas gonflable isolant", "kind": "camp", "masse_g": 490, "volume_ml": 1450, "aventure": true, "bivouac": {"type": "matelas", "isolation_r": 5}},
+    {"id": "rechaud-trek", "produit": "Réchaud Trek", "kind": "camp", "masse_g": 165, "volume_ml": 450, "aventure": true, "bivouac": {"type": "rechaud", "gaz_g_par_repas": 12}},
+    {"id": "rechaud-compact", "produit": "Réchaud compact", "kind": "camp", "masse_g": 95, "volume_ml": 280, "aventure": true, "bivouac": {"type": "rechaud", "gaz_g_par_repas": 8}},
+    {"id": "gaz-100", "produit": "Cartouche de gaz 100 g", "kind": "camp", "masse_g": 200, "volume_ml": 400, "aventure": true, "bivouac": {"type": "gaz", "gaz_g": 100}},
+    {"id": "gaz-230", "produit": "Cartouche de gaz 230 g", "kind": "camp", "masse_g": 380, "volume_ml": 750, "aventure": true, "bivouac": {"type": "gaz", "gaz_g": 230}},
+    {"id": "allumettes", "produit": "Boîte d’allumettes", "kind": "camp", "masse_g": 20, "volume_ml": 50, "aventure": true, "bivouac": {"type": "allumettes", "allumages": 20}},
+    {"id": "briquet", "produit": "Briquet", "kind": "camp", "masse_g": 25, "volume_ml": 40, "aventure": true, "bivouac": {"type": "briquet", "allumages": 100}},
+    {"id": "lanterne-poche", "produit": "Lanterne de poche", "kind": "camp", "masse_g": 85, "volume_ml": 180, "aventure": true, "bivouac": {"type": "lanterne", "autonomie_h": 8}},
+    {"id": "lanterne-camp", "produit": "Lanterne de camp", "kind": "camp", "masse_g": 175, "volume_ml": 350, "aventure": true, "bivouac": {"type": "lanterne", "autonomie_h": 24}}
   ],
   "articles": [
     {

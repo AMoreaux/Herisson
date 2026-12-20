@@ -173,19 +173,21 @@ export function adventureDesk() {
     notice(message);
   }
   function preview(item, owned) {
+    const hasModel = item.kind !== "camp";
     content.querySelector(".av-preview")?.remove();
     const card = document.createElement("section");
     card.className = "av-preview";
     card.innerHTML =
       `<h3>` +
       esc(item.name) +
-      `</h3><canvas width="560" height="336" aria-label="Objet en 3D, glisser pour tourner"></canvas>
-      <p>` +
+      "</h3>" +
+      (hasModel ? '<canvas width="560" height="336" aria-label="Objet en 3D, glisser pour tourner"></canvas>' : "") +
+      "<p>" +
       esc(fact(item)) +
       `</p>` +
       (owned ? "" : '<div class="av-compare"></div>') +
-      `<div class="av-actions"><button data-av="cancel">Retour</button>
-      <button data-av="try">Essayer</button>` +
+      `<div class="av-actions"><button data-av="cancel">Retour</button>` +
+      (hasModel ? '<button data-av="try">Essayer</button>' : "") +
       (owned || !state.here?.guarded || remote
         ? ""
         : `<button class="av-primary" data-av="pay" data-id="` +
@@ -200,7 +202,7 @@ export function adventureDesk() {
     if (!owned) compare(card, item);
     content.prepend(card);
     content.scrollTop = 0;
-    inspect(card, false);
+    if (hasModel) inspect(card, false);
   }
   function compare(card, item) {
     const pane = card.querySelector(".av-compare");

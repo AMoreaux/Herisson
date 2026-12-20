@@ -621,3 +621,57 @@ fn comparing_layers_and_food_distinguishes_worn_stored_and_eaten() {
     p.wait();
     assert_eq!(p.pack.comparison_stats(&p.run), before);
 }
+
+#[test]
+fn camp_stock_is_private_and_charged_only_when_carried() {
+    let mut p = Player::new();
+    let shop = p.pack.view(&p.run, Some(RENCLUSE), false);
+    let camp: Vec<_> = shop["shop"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["kind"] == "camp")
+        .collect();
+    assert_eq!(camp.len(), 16);
+    for row in camp {
+        assert_eq!(row["slots"], json!(["bag", "reserve"]));
+        assert_eq!(row["defaultSlot"], "reserve");
+        assert!(row["effect"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(row["price"].as_u64().unwrap() > 0);
+        let id = row["id"].as_str().unwrap();
+        assert!(product(id).unwrap().adventure_only);
+        let mut hiker = Player::new();
+        hiker.buy("sac-rando-20");
+        hiker.buy(id);
+        hiker.resume();
+        assert_eq!(hiker.pack.count(id), 1);
+        assert_eq!(hiker.pack.mass_g(), 650 + product(id).unwrap().g);
+        assert_eq!(hiker.pack.load().used, product(id).unwrap().ml);
+        assert_eq!(hiker.pack.visible(), vec![("sac-rando-20", "worn")]);
+        assert_eq!(hiker.pack.light(), 0);
+    }
+    let tent = "tente-trek";
+    p.buy(tent);
+    assert_eq!(p.pack.mass_g(), 0);
+    let balance = p.drops;
+    assert!(p.at(Some(RENCLUSE), json!({"op":"buy","id":tent})).is_err());
+    assert_eq!(p.drops, balance);
+    p.buy(BAG);
+    for slot in ["worn", "hand", "strap", "pocket", "bag"] {
+        assert!(p
+            .at(Some(RENCLUSE), json!({"op":"move","id":tent,"slot":slot}))
+            .is_err());
+    }
+    p.buy("sac-rando-20");
+    p.ok(json!({"op":"move","id":"sac-rando-20","slot":"worn"}));
+    p.ok(json!({"op":"move","id":tent,"slot":"bag"}));
+    p.buy("gaz-100");
+    p.buy("gaz-100");
+    p.resume();
+    assert_eq!(p.pack.count("gaz-100"), 2);
+    assert_eq!(p.pack.load().used, 6500 + 2 * 400);
+    assert_eq!(p.pack.mass_g(), 650 + 1900 + 2 * 200);
+    p.ok(json!({"op":"move","id":tent,"slot":"reserve"}));
+    assert_eq!(p.pack.count(tent), 0);
+    assert_eq!(p.pack.load().used, 800);
+}

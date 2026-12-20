@@ -5,6 +5,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 pub const PROTOCOL: u16 = 1;
 
+// The bivouac release only appends 16 products. The server and client
+// retain the original pin on resume. Reassess on any further data change.
+const PRE_CAMP_CRC: u32 = 81_188_179;
+const CAMP_CRC: u32 = 2_376_007_184;
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Simulation {
@@ -40,9 +45,18 @@ impl Simulation {
         Self::deserialize(d).map(Some)
     }
 
+    fn accepts_pre_camp(&self, pin: &Self) -> bool {
+        if self.catalogue_crc != CAMP_CRC || pin.catalogue_crc != PRE_CAMP_CRC {
+            return false;
+        }
+        let mut previous = self.clone();
+        previous.catalogue_crc = PRE_CAMP_CRC;
+        pin == &previous
+    }
+
     pub fn check(&self, saved: Option<&Self>) -> Result<(), String> {
         match saved {
-            Some(pin) if pin == self => Ok(()),
+            Some(pin) if pin == self || self.accepts_pre_camp(pin) => Ok(()),
             None if self.engine == 1
                 && self.schema == 1
                 && self.rules == 1
@@ -61,6 +75,43 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pre_camp_saves_keep_their_pin_and_other_checks_stay_strict() {
+        let current = Simulation::current(123);
+        assert_eq!(current.catalogue_crc, CAMP_CRC);
+        let old = Simulation {
+            catalogue_crc: PRE_CAMP_CRC,
+            ..current.clone()
+        };
+        assert_ne!(old, current);
+        assert!(current.check(Some(&old)).is_ok());
+        for invalid in [
+            Simulation {
+                catalogue_crc: 42,
+                ..old.clone()
+            },
+            Simulation {
+                terrain_crc: 124,
+                ..old.clone()
+            },
+            Simulation {
+                rules: 2,
+                ..old.clone()
+            },
+            Simulation {
+                catalogue: "unknown".into(),
+                ..old.clone()
+            },
+        ] {
+            assert!(current.check(Some(&invalid)).is_err());
+        }
+        let future = Simulation {
+            catalogue_crc: 42,
+            ..current.clone()
+        };
+        assert!(future.check(Some(&old)).is_err());
+    }
 
     #[test]
     fn only_the_first_engine_can_adopt_an_unversioned_save() {

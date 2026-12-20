@@ -71,3 +71,14 @@ test("game profiles reject ID collisions, wrong spare types and invalid beam hou
     assert.ok(verify(data,idsList).some(e=>e.includes("x_jeu")),JSON.stringify(patch));
   }
 });
+
+test("bivouac profiles require Adventure, positive packed volume and a valid specification", () => {
+  for (const change of [{aventure:false}, {volume_ml:0}, {glucides_g:5}, {hours:[2,3,4]}, {bivouac:null},
+    {bivouac:{type:"tente",montage_min:-1}}, {bivouac:{type:"inconnu"}}]) {
+    const data = clone();
+    const tent = data.x_jeu.find(a=>a.id==="tente-trek");
+    assert.ok(tent);
+    Object.assign(tent,change);
+    assert.ok(verify(data,idsList).some(e=>e.includes("bivouac")));
+  }
+});

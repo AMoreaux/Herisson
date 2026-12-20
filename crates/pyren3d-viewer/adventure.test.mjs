@@ -193,3 +193,17 @@ test("cold shares the equipment shortcut with lighting and a blanket cannot be s
   assert.equal(packStatus(rescue), "");
   assert.equal(nextStep(rescue), "Hypothermie sévère · Récupération 02:00");
 });
+
+test("the bivouac department lists only packable camp gear and explains its current use", () => {
+  const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", price:650, massG:1900,
+    volumeMl:6500, effect:"Montage 5 min", available:true, defaultSlot:"bag" };
+  const state = { here:{ guarded:true, name:"Rencluse" }, pack:{ handsFree:2, shop:[flask,tent] } };
+  const html = renderBook("shop",state,"camp");
+  assert.match(html,/Bivouac/);
+  assert.match(html,/Tente Trek/);
+  assert.match(html,/6,5 L/);
+  assert.match(html,/Transport uniquement/);
+  assert.doesNotMatch(html,/Flasque/);
+  assert.doesNotMatch(storeRows(state,"gear"),/Tente Trek/);
+  assert.match(storeRows(state,""),/Tente Trek/);
+});

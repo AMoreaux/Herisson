@@ -116,6 +116,33 @@ function verifierBloc(article, prefixe, errs) {
   }
 }
 
+const campFields = new Map([
+  ["tente", ["montage_min", "vent_kmh", "pluie_mm"]],
+  ["tarp", ["montage_min", "pluie_mm"]],
+  ["duvet", ["confort_c"]],
+  ["matelas", ["isolation_r"]],
+  ["rechaud", ["gaz_g_par_repas"]],
+  ["gaz", ["gaz_g"]],
+  ["allumettes", ["allumages"]],
+  ["briquet", ["allumages"]],
+  ["lanterne", ["autonomie_h"]],
+]);
+
+function validCamp(item) {
+  const b = item.bivouac;
+  const fields = campFields.get(b?.type);
+  // Camp goods only carry the five common fields, aventure and bivouac.
+  if (!fields || Object.keys(item).length !== 7 || item.aventure !== true || !item.volume_ml || Object.keys(b).length !== fields.length + 1)
+    return false;
+  return fields.every(key => {
+    const n = b[key];
+    if (!Number.isInteger(n)) return false;
+    if (key === "confort_c") return n >= -128 && n <= 127;
+    const max = ["montage_min", "vent_kmh", "isolation_r", "gaz_g_par_repas"].includes(key) ? 255 : 65535;
+    return n >= 1 && n <= max && (key !== "gaz_g" || n < item.masse_g);
+  });
+}
+
 // These references are simulation assumptions. Keep them out of the verified
 // products and their ID registry, including for previously retired products.
 function verifierJeu(objets, ids, errs) {
@@ -123,7 +150,7 @@ function verifierJeu(objets, ids, errs) {
     errs.push("x_jeu doit être une liste");
     return;
   }
-  const categories = ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal", "shoes"];
+  const categories = ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal", "shoes", "camp"];
   const entier = (x, min = 0) => Number.isSafeInteger(x) && x >= min && x <= 0xffffffff;
   for (const [i, a] of objets.entries()) {
     const p = "x_jeu[" + i + "]";
@@ -137,6 +164,7 @@ function verifierJeu(objets, ids, errs) {
       errs.push(p + " type, nom, masse ou volume invalide");
     }
     if (a.aventure != null && typeof a.aventure !== "boolean") errs.push(p + " mode invalide");
+    if (a.kind === "camp" ? !validCamp(a) : "bivouac" in a) errs.push(p + " profil de bivouac invalide");
     if (a.kind === "meal" && (!entier(a.glucides_g, 1) || a.glucides_g > 100)) errs.push(p + " portion invalide");
     if (a.kind === "shoes") {
       const s = a.semelle;

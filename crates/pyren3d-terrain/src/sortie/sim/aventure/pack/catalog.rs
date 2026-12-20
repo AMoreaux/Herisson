@@ -68,6 +68,22 @@ impl Product {
             "batterie-sprint" => 25,
             "chaussures-sentier" => 65,
             "chaussures-roche" => 130,
+            "tente-trek" => 650,
+            "tente-altitude" => 1450,
+            "tarp-rando" => 220,
+            "tarp-leger" => 480,
+            "duvet-ete" => 350,
+            "duvet-montagne" => 850,
+            "matelas-mousse" => 160,
+            "matelas-isolant" => 520,
+            "rechaud-trek" => 180,
+            "rechaud-compact" => 360,
+            "gaz-100" => 40,
+            "gaz-230" => 75,
+            "allumettes" => 10,
+            "briquet" => 30,
+            "lanterne-poche" => 120,
+            "lanterne-camp" => 240,
             // A lighter model at equal capacity or coverage costs more.
             "salomon-soft-flask-250-28" => 25,
             "hydrapak-softflask-speed-500" => 35,
@@ -120,6 +136,7 @@ impl Product {
 
     pub(super) fn consumable(&self) -> bool {
         matches!(self.kind, "food" | "battery" | "care" | "meal")
+            || self.camp.is_some_and(|gear| gear.consumable())
     }
 
     pub(super) fn slots(&self) -> &'static [Slot] {
@@ -132,6 +149,7 @@ impl Product {
             "bottle" if self.capacity <= 500 => &[Pocket, Hand, Bag, Reserve],
             "bottle" => &[Hand, Bag, Reserve],
             "food" | "battery" | "care" | "rope" => &[Bag, Hand, Reserve],
+            "camp" => &[Bag, Reserve],
             "meal" => &[],
             _ => &[Worn, Bag, Reserve],
         }
