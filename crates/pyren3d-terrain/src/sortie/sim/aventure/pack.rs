@@ -220,6 +220,50 @@ impl Pack {
         self.busy.max(self.cooking_s())
     }
 
+    /// Derive the gesture from the pending layout, including after a reload.
+    pub fn busy_label(&self, run: &Sortie) -> Option<&'static str> {
+        if self.cooking_s() > 0 {
+            return Some("Cuisson");
+        }
+        if self.busy == 0 {
+            return None;
+        }
+        let Some(target) = &self.target else {
+            return Some(if run.rt.hydration.as_ref().is_some_and(|h| h.filtree) {
+                "Filtrage et remplissage"
+            } else {
+                "Remplissage d’eau"
+            });
+        };
+        for (id, h) in &self.stock {
+            let from = h.slot;
+            let to = target.get(id).map_or(Slot::Reserve, |&(slot, _)| slot);
+            if from == to {
+                continue;
+            }
+            let Some(p) = product(id) else { continue };
+            let label = match (p.kind, to) {
+                ("poles", Slot::Hand) => "Sortir les bâtons",
+                ("poles", _) => "Ranger les bâtons",
+                ("axe", Slot::Hand) => "Sortir le piolet",
+                ("axe", _) => "Ranger le piolet",
+                ("crampons", Slot::Worn) => "Mettre les crampons",
+                ("crampons", _) => "Retirer les crampons",
+                ("jacket", Slot::Worn) => "Enfiler la veste",
+                ("jacket", _) => "Retirer la veste",
+                ("top", Slot::Worn) => "Enfiler le haut",
+                ("top", _) => "Retirer le haut",
+                ("middle", Slot::Worn) => "Enfiler la couche intermédiaire",
+                ("middle", _) => "Retirer la couche intermédiaire",
+                ("shorts", Slot::Worn) => "Enfiler le short",
+                ("shorts", _) => "Retirer le short",
+                _ => continue,
+            };
+            return Some(label);
+        }
+        Some("Changement de tenue")
+    }
+
     pub fn mass_g(&self) -> u32 {
         self.load().grams
     }
@@ -590,12 +634,22 @@ impl Pack {
             }
             Some("fill") => {
                 hut.ok_or(HUT)?;
-                return self.fill_at_source(run, false);
+                run.rt.refill()?;
+                // Refill already transferred the water. Only outdoor sources require standing time.
+                if let Some(h) = &mut run.rt.hydration {
+                    h.refill_left_s = 0.;
+                }
+                self.sync_consumables(run);
+                return Ok(());
             }
             _ => return Err("Action inconnue."),
         }
         next.check(run)?;
-        let wait = self.duration(&next, run);
+        let wait = if hut.is_some() {
+            0
+        } else {
+            self.duration(&next, run)
+        };
         if wait > 0 {
             let target = next.layout();
             // The purchase is final now, but equipment effects only change
@@ -636,14 +690,7 @@ impl Pack {
         let mut draft = run.clone();
         let mut credit = u64::MAX;
         pack.apply(&mut draft, &mut credit, Some(hut), true, cmd)?;
-        let wait = pack.busy;
-        if let Some(layout) = pack.target.take() {
-            pack.set_layout(&layout)?;
-            pack.busy = 0;
-            pack.check(&draft)?;
-            pack.install(&mut draft);
-        }
-        Ok((pack, draft, wait))
+        Ok((pack, draft, 0))
     }
 
     /// Once per simulated second, including stationary play, never on pause.

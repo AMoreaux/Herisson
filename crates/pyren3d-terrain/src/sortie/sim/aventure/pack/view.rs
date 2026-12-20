@@ -169,7 +169,7 @@ impl Pack {
             .collect();
         json!({
             "massG":load.grams, "usedMl":load.used, "capacityMl":load.carrier.ml,
-            "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy_s(),
+            "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy_s(),"busyLabel":self.busy_label(run),
             "kitchen":self.kitchen_info(),
             "light":self.light(), "zoom":self.zoom(), "shop":shop, "items":items,
             "configs":self.configs.keys().collect::<Vec<_>>(), "plans":plans,

@@ -46,7 +46,7 @@ test("a first approach yields to a running GPS, a decision, then a hut", () => {
   assert.match(nextStep({ ...trail, guarded: true }, 10), /Boutique/);
   assert.match(nextStep({ guarded: true, rest: { kind: "sleep", remaining: 120 } }, null), /02:00/);
   assert.match(nextStep({ incident: { title: "Froid" } }, 12), /Froid/);
-  assert.match(nextStep({ busy: 65 }, null), /00:20/);
+  assert.equal(nextStep({ busy: 30, busyLabel: "Enfiler la veste" }, null), "Enfiler la veste · 00:10");
 });
 
 test("la confirmation de secours indique le refuge prévu quel que soit le départ", () => {
