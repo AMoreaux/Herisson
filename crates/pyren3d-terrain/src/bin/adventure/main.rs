@@ -329,6 +329,12 @@ impl State {
                 &mut self.pack,
                 a["choice"].as_str().ok_or("Choix manquant.")?,
             )?,
+            "pitch" | "fold" => self.pack.camp_action(
+                run,
+                a,
+                self.book.shelter_at(&w.atlas, self.at).is_some(),
+                matches!(w.at(self.at).1, Surface::Water | Surface::Glacier),
+            )?,
             "blanket" => self.journey.use_blanket(run, &mut self.pack)?,
             "sleep" | "nap" => self.journey.begin_rest(op, hut.is_some())?,
             "fill" if hut.is_none() => {
@@ -368,3 +374,6 @@ fn main() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod camp_tests;

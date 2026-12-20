@@ -1,5 +1,4 @@
-//! Fictional bivouac specifications. Only mass and packed volume affect
-//! the outing until campsite actions exist in Adventure.
+//! Fictional bivouac specifications. Shelters use their own setup time.
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CampGear {
@@ -36,6 +35,15 @@ pub(crate) enum CampGear {
 }
 
 impl CampGear {
+    pub(crate) fn setup_seconds(&self) -> Option<u32> {
+        match self {
+            Self::Tente { montage_min, .. } | Self::Tarp { montage_min, .. } => {
+                Some(u32::from(*montage_min) * 60)
+            }
+            _ => None,
+        }
+    }
+
     pub fn consumable(&self) -> bool {
         matches!(self, Self::Gaz { .. } | Self::Allumettes { .. })
     }

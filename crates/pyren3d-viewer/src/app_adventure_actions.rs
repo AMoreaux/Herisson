@@ -40,7 +40,7 @@ impl Adventure {
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
-            "rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
+            "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
     }
     fn visible(&self, id: &str) -> bool {
         self.atlas.known(&self.book, id) || self.journey.visited(id)
@@ -225,6 +225,9 @@ impl App {
             if a.journey.resting() || a.journey.waiting() {
                 return Err(BUSY);
             }
+            if a.pack.camped() {
+                return Err("Replie ton abri avant de repartir.");
+            }
             self.persist_adventure(Some((&line, &name)))?;
         }
         self.trail.snapper.release();
@@ -289,7 +292,17 @@ impl App {
             return Ok(out);
         }
         let source = self.adventure_water(p);
-        let here = a.shelter(p).filter(|s| s.guarded());
+        let water_or_glacier =
+            self.trail_state
+                .areas
+                .as_ref()
+                .map_or(self.trail.free.swimming, |areas| {
+                    let flags = areas.flags_at(p[0], p[1]);
+                    flags.water || flags.glacier
+                });
+        let shelter = a.shelter(p);
+        let at_hut = shelter.is_some();
+        let here = shelter.filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
         let hot = here
             .and_then(|s| s.hut.as_ref())
@@ -391,6 +404,7 @@ impl App {
                 if matches!(v["view"].as_str(), Some("advice" | "board")) {
                     info["daylightS"] = json!(a.clock.daylight_s(self.scene_unix_ms()));
                 }
+                info["waterOrGlacier"] = json!(water_or_glacier);
                 info["water"] = json!(source.as_ref().map(|s| &s.0));
                 info["filteredSource"] = json!(source.as_ref().is_some_and(|s| s.1));
                 info["hasFilter"] = json!(a.physio.run.rt.has_filter());
@@ -485,6 +499,7 @@ impl App {
             "decide" => {
                 journey.decide(&mut run, &mut pack, v["choice"].as_str().ok_or(INVALID)?)?
             }
+            "pitch" | "fold" => pack.camp_action(&run, v, at_hut, water_or_glacier)?,
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "sleep" | "nap" => journey.begin_rest(op, guarded.is_some())?,
             "pin" => {
@@ -518,7 +533,7 @@ impl App {
         std::mem::swap(&mut a.avatar, &mut avatar);
         std::mem::swap(&mut a.book, &mut book);
         let target = self.trail.free.target;
-        if resting {
+        if resting || op == "pitch" {
             self.trail.free.target = None;
         }
         if let Err(message) = self.write_adventure() {
@@ -532,6 +547,10 @@ impl App {
             a.paused = true;
             return Err(message);
         }
+        if op == "pitch" {
+            self.stop_walk();
+            self.keys.clear();
+        }
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
             if matches!(
@@ -540,6 +559,8 @@ impl App {
                     | "pin"
                     | "sleep"
                     | "nap"
+                    | "pitch"
+                    | "fold"
                     | "buy"
                     | "move"
                     | "save"

@@ -147,6 +147,7 @@ impl App {
             || s.rules > 1
             || !self.bounds.contains(s.runner.x, s.runner.y)
             || s.pending_m < 0.
+            || (s.pack.camped() && s.gps.is_some())
             || s.gps.is_some() != s.runner.target.is_some()
             || s.gps.as_ref().is_some_and(|(path, _)| {
                 path.len() < 2
@@ -650,7 +651,7 @@ impl App {
             return;
         }
         run.real_played_s += dt;
-        if a.party.paused() || a.pack.busy_s() > 0 || a.journey.stopped(run) {
+        if a.party.paused() || a.pack.busy_s() > 0 || a.pack.camped() || a.journey.stopped(run) {
             keys = RunKeys::default();
         }
         let frame = aventure::frame(&mut a.acc, dt);
@@ -798,6 +799,8 @@ impl App {
             self.trail.free,
             std::mem::take(&mut self.trail.stats),
         );
+        let old_pack = a.pack.clone();
+        a.pack.clear_camp();
         self.trail.free = FreeRunner::new(x, y, old.5.heading);
         if let Err(message) = self.write_adventure() {
             let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
@@ -810,6 +813,7 @@ impl App {
                 self.trail.free,
                 self.trail.stats,
             ) = old;
+            a.pack = old_pack;
             a.paused = true;
             return Err(message);
         }
