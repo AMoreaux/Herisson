@@ -67,7 +67,7 @@ function background(ctx, output) {
     thunder: (level, side) => thunder(ctx, output, noise, level, side),
     stop: () => source.stop(ctx.currentTime + 0.45),
     update(mix, t, scene) {
-      if (scene.dawn >= 28 && scene.dawn < 536) {
+      if (scene.walking ?? (scene.dawn >= 28 && scene.dawn < 536)) {
         const stride = Math.floor((scene.storySeconds ?? scene.dawn) * 2.45);
         if (stride !== lastStep) {
           lastStep = stride;
@@ -168,7 +168,7 @@ export function landscapeAmbience(ctx) {
       next = t + 2;
     }
     const fade = scene.dawn == null ? 1 : clamp((715-scene.dawn)/14);
-    output.gain.setTargetAtTime(volume * fade, t, 0.12);
+    output.gain.setTargetAtTime(volume * fade * (1 - 0.94 * (scene.tunnel ?? 0)), t, 0.12);
     const mix = landscapeMix(scene);
     bed.update(mix, t, scene);
     if (scene.thunder && scene.thunder[0] !== lastThunder) {

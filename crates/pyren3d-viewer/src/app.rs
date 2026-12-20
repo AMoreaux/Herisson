@@ -1394,10 +1394,10 @@ impl App {
         // The illustrated ground shader already paints the runner's shadow.
         self.gpu.runner.shadow_on &= !illustrated || path.is_none();
         if self.seat.is_some()
-            || self
-                .dawn
-                .as_ref()
-                .is_some_and(|d| d.time >= crate::parenthese::ARRIVAL + 8.)
+            || self.dawn.as_ref().is_some_and(|d| {
+                d.story != crate::parenthese::Story::Crossing
+                    && d.time >= crate::parenthese::ARRIVAL + 8.
+            })
         {
             self.gpu.runner.visible = false;
             self.gpu.runner.shadow_on = false;

@@ -724,3 +724,15 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
 }
 .entry-email input:focus-visible { outline: 2px solid var(--orange); }
 #home .entry-email [data-back] { background: transparent; color: white; }
+
+#parenthese.ph-begun:not(.ph-ended) { touch-action: none; }
+#parenthese .ph-rock {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(circle, transparent, #03060ae0 65%),
+    repeating-conic-gradient(#10192191 0deg 7deg, #29344780 8deg 14deg, #070a0f99 15deg 23deg),
+    repeating-radial-gradient(ellipse at 48% 51%, #141821 0 4vmax, #394053 4.1vmax, #0b1017 10vmax);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #parenthese .ph-rock { transition: clip-path .2s linear, filter .2s linear; }
+}
