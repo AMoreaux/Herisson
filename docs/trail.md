@@ -142,6 +142,14 @@ The crosshair resumes tracking. Returning to Trail restores the previous
 camera. The map shows completed travel in grey and the remaining route in
 orange.
 
+In Contemplatif and Aventure, the map samples the GPS line at most 10 m
+apart for display. It keeps one GPU buffer while the route is visible.
+Every 2 m of progress, only the crossed segments and the moving split
+between grey and orange are updated. Terrain tile arrivals and evictions
+refresh affected spans, including while paused. Leaving the map, cancelling
+or replacing the route releases the buffer. This display sampling does not
+change the path, the movement steps or the finer forecast samples.
+
 In Contemplatif, left-clicking the terrain in either view sets or replaces the
 GPS destination. A* compares estimated travel times by direction, grade and
 technical difficulty. Access legs connect to the projected points on the
