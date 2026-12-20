@@ -157,8 +157,6 @@ struct Seat {
 
 struct App {
     dawn: Option<crate::parenthese::Journey>,
-    // While exporting, the encoder owns the clock and the canvas.
-    film_restore: Option<(u8, f64)>,
     seat: Option<Seat>,
     personal_camp: Option<crate::personal_camp::Camp>,
     dawn_offset_ms: Option<f64>,
@@ -432,7 +430,6 @@ async fn boot() -> Result<(), String> {
         press_y: 0.0,
         flight: None,
         dawn: None,
-        film_restore: None,
         seat: None,
         personal_camp: None,
         dawn_offset_ms: None,
@@ -552,10 +549,7 @@ fn start_loop(app: App) {
     let frame_slot = frame.clone();
     let state_loop = state.clone();
     *frame_slot.borrow_mut() = Some(Closure::wrap(Box::new(move |time: f64| {
-        let mut app = state_loop.borrow_mut();
-        if app.film_restore.is_none() {
-            app.frame(time);
-        }
+        state_loop.borrow_mut().frame(time);
         let window = web_sys::window().expect("window");
         let _ = window.request_animation_frame(
             frame
@@ -1180,9 +1174,9 @@ fn listen(state: &Rc<RefCell<App>>) {
 }
 
 impl App {
-    fn frame(&mut self, time_ms: f64) -> bool {
+    fn frame(&mut self, time_ms: f64) {
         if self.mobile.is_some() && (self.backgrounded || !mobile_frame_due(time_ms)) {
-            return false;
+            return;
         }
         let frame_ms = time_ms - self.last_time;
         let dt = (frame_ms / 1000.0).clamp(0.0, 0.1) as f32;
@@ -1202,7 +1196,7 @@ impl App {
                 self.sortie_actions();
                 self.sortie_paint();
             }
-            return false;
+            return;
         }
         // US-32: during a run, leaving asks first (after the bilan).
         if let Some(command) = self.pending_mode.take() {
@@ -1367,7 +1361,7 @@ impl App {
         // The full-screen planner still needs the terrain data, profile
         // and weather. Skip the hidden 3D draw once the world is ready.
         if self.presented && hidden {
-            return false;
+            return;
         }
         let overview = self.nav.overview() || self.mode == CameraMode::Map;
         self.gpu.overview = overview;
@@ -1494,7 +1488,6 @@ impl App {
                 }
             }
         }
-        rendered
     }
 
     /// Follow the live chase pose as finer tiles arrive and the runner moves.
@@ -1530,16 +1523,10 @@ impl App {
             native
         };
         self.render_ratio = self.relief.quality.render_ratio(native, self.relief.level);
-        let (width, height) = if self.film_restore.is_some() {
-            (3840, 2160)
-        } else {
-            let width =
-                ((f64::from(self.canvas.client_width()) * self.render_ratio).round() as u32).max(1);
-            let height = ((f64::from(self.canvas.client_height()) * self.render_ratio).round()
-                as u32)
-                .max(1);
-            (width, height)
-        };
+        let width =
+            ((f64::from(self.canvas.client_width()) * self.render_ratio).round() as u32).max(1);
+        let height =
+            ((f64::from(self.canvas.client_height()) * self.render_ratio).round() as u32).max(1);
         if self.canvas.width() != width {
             self.canvas.set_width(width);
         }

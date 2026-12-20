@@ -52,10 +52,11 @@ test("one thunder roll and two reflections per strike, even across repeated poll
     start: time => starts.push(time), stop() {},
   });
   const scene = { ...valley, thunder: [12, 0.6, -0.5] };
-  const play = landscapeAmbience({
+  const ctx = {
     sampleRate: 16, currentTime: 0, createBuffer: () => ({ getChannelData: () => new Float32Array(64) }),
     createBufferSource: node, createGain: node, createStereoPanner: node, createBiquadFilter: node,
-  });
+  };
+  const play = landscapeAmbience(ctx);
   play(valley, 1);
   assert.equal(starts.length, 1);
   play(scene, 1);
@@ -64,9 +65,8 @@ test("one thunder roll and two reflections per strike, even across repeated poll
   assert.ok(starts[1] < starts[2] && starts[2] < starts[3]);
   play({ ...scene, thunder: [13, 1, 0] }, 1);
   assert.equal(starts.length, 7);
-  // An offline block schedules thunder on the movie clock even though
-  // the audio context has not started processing samples yet.
-  play({ ...scene, thunder: [14, 1, 0] }, 1, .65, 1, 1.5);
+  ctx.currentTime = 1.5;
+  play({ ...scene, thunder: [14, 1, 0] }, 1);
   assert.equal(starts[7], 1.515);
   assert.equal(starts[9], 1.515 + 1.32);
   play(null, 0);

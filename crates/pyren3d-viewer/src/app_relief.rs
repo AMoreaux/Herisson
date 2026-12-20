@@ -119,11 +119,6 @@ impl App {
     /// Update the graphics level before selecting the visible tiles.
     pub(super) fn relief_frame_start(&mut self, frame_ms: f64) {
         self.relief.frame_no += 1;
-        if self.film_restore.is_some() {
-            self.gpu.ultra_terrain = true;
-            self.receive_fine_tiles();
-            return;
-        }
         if let Some(request) = relief::take_request() {
             let level = match request {
                 relief::Request::Quality(quality) => {
@@ -168,7 +163,7 @@ impl App {
         self.receive_fine_tiles();
     }
 
-    pub(super) fn set_relief_level(&mut self, level: u8) {
+    fn set_relief_level(&mut self, level: u8) {
         self.relief.governor.reset();
         relief::publish_level(level);
         if level == self.relief.level {

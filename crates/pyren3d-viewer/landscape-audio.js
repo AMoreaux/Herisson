@@ -212,10 +212,10 @@ export function landscapeAmbience(ctx) {
     bed.stop();
     bed = null;
   }
-  return (scene, volume, musicLevel = .65, nature = 1, at) => {
+  return (scene, volume, musicLevel = .65, nature = 1) => {
     clearTimeout(expiry);
     if (!scene || !volume) return stop();
-    const t = at ?? ctx.currentTime;
+    const t = ctx.currentTime;
     const jump = scene.story && (scene.storySeconds < lastSeconds ||
       Math.abs(scene.storySeconds - lastSeconds - (t - lastPoll)) > .65);
     if (scene.story !== story || jump) {
@@ -261,6 +261,6 @@ export function landscapeAmbience(ctx) {
         next = t + (insect ? 2 : 4) + (1 - strength) * 7 + Math.random() * 6;
       }
     }
-    if (at == null) expiry = setTimeout(stop, 900);
+    expiry = setTimeout(stop, 900);
   };
 }

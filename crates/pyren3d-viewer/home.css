@@ -734,20 +734,3 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
 #home .entry-email [data-back] { background: transparent; color: white; }
 
 #parenthese.ph-begun:not(.ph-ended) { touch-action: none; }
-.ph-play { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.ph-cinema {
-  width: min(440px, 85vw); box-sizing: border-box; padding: 28px;
-  color: #fff9ee; background: #101c29; border: 1px solid #ffffff30;
-  border-radius: 22px; box-shadow: 0 16px 70px #0006; font: inherit;
-}
-.ph-cinema::backdrop { background: #030b16b8; }
-.ph-cinema h2 { font: 400 32px/1.1 Georgia,serif; margin: 12px 0; text-wrap: balance; }
-.ph-cinema [role=status] { color: #ccd7e2; line-height: 1.55; }
-.ph-cinema progress { width: 100%; margin-top: 12px; accent-color: #ffbc87; }
-.ph-cinema .ph-play { margin-top: 20px; }
-#parenthese .ph-cinema :is([data-render],a) {
-  background: #ffd1a6; color: #16212a; font-weight: 650;
-  padding: 11px 16px; border-radius: 30px; text-decoration: none;
-}
-.ph-cinema.ph-player { width: min(1050px, 94vw); }
-.ph-cinema video { width: 100%; max-height: 55vh; background: black; }

@@ -5,7 +5,7 @@ import { landscapeAmbience, storyFade } from "./landscape-audio.js";
 import { perspective, reflections } from "./story-acoustics.js";
 import { scoreFor, scorePlayer } from "./story-score.js";
 
-test("each film has its own playable score with breathing space before the final fade", () => {
+test("each story has its own playable score with breathing space before the final fade", () => {
   const scores = new Set();
   for (const { id, minutes } of stories) {
     const events = scoreFor(id);
@@ -110,12 +110,13 @@ test("seek, pause and exit retire the previous music and steps without affecting
   mix(null, 0);
 });
 
-test("an offline film schedules music and footsteps on the block timeline", () => {
+test("music and footsteps follow the live audio clock", () => {
   const ctx = context(), mix = landscapeAmbience(ctx);
+  ctx.currentTime = 1.75;
   mix({ story: "traversee", storySeconds: 2, walking: true, walkerDistance: 6,
-    altitude: 1800, sun: 9, azimuth: 80, wind: 4, rain: 0, windPan: 0 }, .45, .65, 1, 1.75);
+    altitude: 1800, sun: 9, azimuth: 80, wind: 4, rain: 0, windPan: 0 }, .45, .65, 1);
   assert.ok(ctx.tones.length > 0);
   assert.ok(ctx.tones.every(tone => tone.begin >= 1.75));
   assert.ok(ctx.buffers[1].begin > 1.75);
-  assert.equal(ctx.currentTime, 0);
+  mix(null, 0);
 });

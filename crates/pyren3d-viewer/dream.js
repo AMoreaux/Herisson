@@ -1,5 +1,4 @@
-// The same film-time renderer runs on the live transparent canvas and the
-// encoder's canvas. All positions are sampled directly, including after seek.
+// Sample positions directly from the story clock, including after a seek.
 const tau = Math.PI * 2;
 const ease = (t, a, b) => {
   const x = Math.max(0, Math.min(1, (t-a)/(b-a)));
@@ -127,7 +126,7 @@ function star(ctx,x,y,r,warm) {
   ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill();
 }
 
-export function dreamRenderer(reduced = false) {
+function dreamRenderer(reduced = false) {
   const rand = randomStream(1912);
   const dust = Array.from({length: 550}, () => [rand(),rand(),rand()]);
   const peaks = [7,14,39,73,109].map(peak);
