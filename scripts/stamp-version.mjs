@@ -17,7 +17,7 @@ const terrain = ["terrain-v2.bin", "tiles/index.json"];
 function available(file) {
   return /^(?!race-worker\.js$)[\w.-]+\.(?:js|css)$/.test(file)
     || /^pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm$/.test(file)
-    || /^assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief)\.webp|(?:navigation|race-pack)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3)$/.test(file)
+    || /^assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief)\.webp|(?:navigation|race-pack|refuge-quests)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3)$/.test(file)
     || /^supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(file)
     || file === "donnees/catalogue-equipements.v1.json";
 }

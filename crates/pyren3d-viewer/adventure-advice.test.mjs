@@ -1,3 +1,4 @@
+import { previewOffers } from "./adventure-expeditions.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderBook } from "./adventure-carnet.js";
@@ -45,7 +46,7 @@ test("guardians reuse GPS results and suggest an open alternative to an inaccess
   const solo = consult(s, routes);
   assert.match(solo, /Arrêt à 44 m · Glacier · Cordée obligatoire/);
   assert.match(solo, /Ancienne météo · estimation/);
-  assert.match(solo, /autre trajet possible maintenant/);
+  assert.match(solo, /Autre trajet possible maintenant/);
   assert.match(solo, /data-av="gps" data-id="hut"/);
   assert.doesNotMatch(solo, /data-av="gps" data-id="(lake|peak)"/);
 
@@ -53,7 +54,7 @@ test("guardians reuse GPS results and suggest an open alternative to an inaccess
   routes.peak = route(300, { minimum: 3 });
   const group = consult(s, routes);
   assert.match(group, /Vous êtes 3 en cordée/);
-  assert.match(group, /objectif épinglé est accessible/);
+  assert.match(group, /Tu peux rejoindre Pic &lt;nord&gt;/);
   assert.match(group, /data-av="gps" data-id="peak"/);
 
   routes.peak = route(300, { closed: true, reason: "Orage" });
@@ -67,7 +68,7 @@ test("fatigue, party waiting, missing trail graph and unstudied approaches avoid
   assert.match(consult(s, routes), /Approche non validée/);
   s.offers = [summit];
   const missing = consult(s, {});
-  assert.match(missing, /Je ne peux pas vérifier/);
+  assert.match(missing, /Trajet non vérifiable/);
   assert.match(missing, /Aucun trajet vérifié/);
   assert.doesNotMatch(missing, /data-av="gps"/);
   s.fatigue.legs = 0.8;
@@ -132,18 +133,6 @@ test("the locally calculated route outranks straight-line distance and is recomp
   assert.doesNotMatch(consult(s, routes), /data-av="gps"/);
 });
 
-test("advice does not run pathfinding outside a guarded hut, and the board keeps its deferred previews", () => {
-  const s = fresh();
-  const fail = () => {
-    throw Error("unexpected call");
-  };
-  s.here.guarded = false;
-  assert.match(renderBook("advice", s, "", fail), /Rejoins un gardien/);
-  s.here.guarded = true;
-  s.journey.animals = [];
-  assert.match(renderBook("board", s, "", fail), /data-preview="lake"/);
-});
-
 test("le gardien propose la descente de repli si un autre trajet risque de bloquer sur le verglas", () => {
   const s = fresh();
   s.offers = [lake, hut];
@@ -157,4 +146,59 @@ test("le gardien propose la descente de repli si un autre trajet risque de bloqu
   assert.match(html, /Crampons facultatifs/);
   assert.match(html, /data-av="gps" data-id="hut"/);
   assert.doesNotMatch(html, /data-av="gps" data-id="lake"/);
+});
+
+
+test("le tableau réutilise les trajets pendant la sélection, uniquement dans un refuge gardé", () => {
+  const s = fresh();
+  const calls = [];
+  const preview = (op, { id }) => {
+    calls.push([op, id]);
+    return route(id === "peak" ? 15 : id === "hut" ? 60 : 90);
+  };
+  s.here.guarded = false;
+  assert.match(renderBook("advice", s, {}, preview), /Rejoins un gardien/);
+  assert.match(renderBook("board", s, {}, preview), /refuge gardé/);
+  assert.deepEqual(calls, []);
+  s.here.guarded = true;
+  s.status.room = true;
+  const trips = previewOffers(s, preview);
+  const show = (view, quest) => renderBook(view, s, { trips, quest }, preview);
+  assert.match(show("advice"), /data-target="hut"/);
+  assert.match(show("board"), /data-target="hut"/);
+  const selected = show("board", "peak");
+  assert.match(selected, /data-chosen/);
+  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Sortir et lancer le GPS/);
+  assert.doesNotMatch(selected, /<nord>|data-preview|data-av="gps" data-id="hut"/);
+  assert.deepEqual(calls, s.offers.map(({ id }) => ["preview", id]));
+});
+
+test("les défis utilisent le D+ de la sortie et disparaissent une fois récompensés", () => {
+  const s = fresh();
+  s.offers = [];
+  s.ascent = 527.9;
+  s.journey.ascentM = 11000;
+  const board = quest => renderBook("board", s, { quest });
+  assert.match(board("isard"), /data-av="pin" data-id="isard"/);
+  assert.match(board("dplus1500"), /max="1500" value="527"/);
+  assert.doesNotMatch(board("dplus1500"), /data-av="gps"/);
+  s.journey.pin = "dplus1500";
+  assert.match(board(), /Ne plus suivre/);
+  s.journey.animals = [{ id: "isard" }];
+  s.journey.ascentPaid = true;
+  s.journey.pin = "";
+  assert.doesNotMatch(board(), /data-av="pin"|Observer un isard|Cumuler/);
+  assert.match(board(), /Tous les objectifs sont terminés/);
+});
+
+test("un passage bloqué autorise seulement l’approche et aucun départ pendant le repos", () => {
+  const s = fresh();
+  const show = () => renderBook("board", s, { quest: "peak" }, () => route(30, {
+    minimum: 3, firstBlock: { atM: 40, passage: "Col", reason: "Cordée requise" },
+  }));
+  assert.match(show(), /GPS jusqu’au passage/);
+  assert.match(show(), /Trouver une cordée/);
+  s.status.rest = { kind: "sleep" };
+  assert.doesNotMatch(show(), /data-av="gps"/);
+  assert.match(show(), /Repos en cours/);
 });

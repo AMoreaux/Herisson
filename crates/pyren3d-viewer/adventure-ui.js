@@ -28,3 +28,54 @@ export const note = (t) => '<p class="av-note">' + esc(t) + "</p>";
 
 export const drop =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C11 4 5 11 5 15a7 7 0 0 0 14 0c0-4-6-11-7-13Z" fill="#6bd3fc"/><path d="M8 15q0 3 3 3" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+export const date = (t) =>
+  new Date(t * 1000).toLocaleDateString("fr-FR", {
+    timeZone: "Europe/Madrid",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+export function accessText(p) {
+  if (!p) return "";
+  const rule = p.closed
+    ? "Fermé dans le jeu · orage ou fortes rafales"
+    : p.minimum > 1
+      ? "Cordée obligatoire · " + p.minimum + " pers. minimum"
+      : p.approaches === 0
+        ? "Approche non étudiée"
+        : p.level;
+  return [rule, p.passage, p.surface].filter(Boolean).join(" · ");
+}
+
+export function conditionsSource(p, compact = false) {
+  if (!p?.reference) return "";
+  const when = p.weatherAt
+    ? " · " +
+      new Date(p.weatherAt * 1000).toLocaleString("fr-FR", {
+        timeZone: "Europe/Madrid",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+  const state =
+    {
+      live: "Météo du massif",
+      cached: "Ancienne météo · estimation",
+      missing: p.weatherAt
+        ? "Météo indisponible · dernière estimation conservée"
+        : "Météo indisponible · estimation saisonnière",
+      scenario: "Météo simulée",
+    }[p.weatherState] || "Conditions estimées";
+  if (compact) return note(state + when);
+  return note(
+    state +
+      when +
+      ". Contours OSM archivés le " +
+      date(Date.parse(p.reference) / 1000) +
+      ". Date de relevé inconnue.",
+  );
+}

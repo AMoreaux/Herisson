@@ -1,6 +1,7 @@
 import { refugeRoom } from "./adventure-room.js";
 import { drop } from "./adventure-ui.js";
 import { esc } from "./course.js";
+import { previewOffers } from "./adventure-expeditions.js";
 import {
   renderBook,
   routePreview,
@@ -162,19 +163,30 @@ export function adventureDesk() {
       for (const canvas of canvases) thumbnails.observe(canvas);
     });
   }
-  function load(view = page, id = remote, keep = false, section = view) {
+  const trail = [];
+  const questPage = () => page === "advice" || page === "board";
+  const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
+  const hasList = () => page === "board" && gear.quest && singleColumn();
+  function load(view = page, id = remote, keep = false, section = view, quest = "") {
     state = command("info", { view, id });
+    if (["incident", "book", "report"].includes(view) || !state.here?.guarded) trail.length = 0;
     if (!keep) {
       sections = {};
-      gear = { section };
-      comparisonTarget = state.journey.pin;
+      gear = { section, quest };
+      comparisonTarget = trail.at(-1)?.target || state.journey.pin;
     }
     page = view;
     remote = id;
+    if (questPage()) {
+      gear.trips = previewOffers(state, command);
+      if (gear.quest && !gear.trips.some(item => item.site.id === gear.quest) &&
+          !["isard", "dplus1500"].includes(gear.quest)) gear.quest = "";
+    }
     paint(keep);
   }
   function paint(keep, focus, filtering = false) {
     const y = keep ? content.scrollTop : 0;
+    const questScroll = keep && questPage() ? [...content.querySelectorAll(".av-quests > div")].map(panel => panel.scrollTop) : [];
     if (keep && at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
     const detailTop = keep && !focus && !filtering ? at(".av-info")?.scrollTop : 0;
     const active = keep ? document.activeElement : null;
@@ -183,6 +195,7 @@ export function adventureDesk() {
     const draft = keep && at("#av-config")?.value;
     const isGear = page === "pack" || page === "shop";
     dialog.toggleAttribute("data-gear", isGear);
+    dialog.toggleAttribute("data-quests", questPage());
     const token = ++serial;
     at("#av-heading").textContent = isGear && !state.store ? "Matériel" : names[page] || "Carnet";
     at("[data-av=back]").hidden = page === "book" || page === "incident";
@@ -217,16 +230,25 @@ export function adventureDesk() {
         if (["cook", "fold", "camp-sleep", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
           b.disabled = true;
     }
-    at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement" : gear.selected ? "Retour à la liste" : "Retour au carnet");
+    const parent = trail.at(-1)?.page;
+    const backLabel = parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
+      : parent === "refuge" || state.status.room && questPage() ? "Retour au refuge" : "Retour au carnet";
+    at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
+      : gear.selected || hasList() ? "Retour à la liste" : backLabel);
     if (!dialog.open) dialog.showModal();
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
     if (at(".av-info")) at(".av-info").scrollTop = detailTop || 0;
     if (draft && at("#av-config")) at("#av-config").value = draft;
     const restore = field ? at('[data-field="' + field + '"]') : active?.id === "av-config" ? at("#av-config") : null;
-    const target = restore || (focus && at(focus));
+    const questButton = keep && questPage() && ["pin", "identify"].includes(active?.dataset.av)
+      ? at('[data-av="' + active.dataset.av + '"]') : null;
+    const target = restore || questButton || (focus && at(focus));
     (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
     if (restore && caret != null) restore.setSelectionRange(caret, caret);
     content.scrollTop = y;
+    if (questScroll.length) content.querySelectorAll(".av-quests > div").forEach((panel, i) => {
+      panel.scrollTop = questScroll[i] || 0;
+    });
     showProducts();
     if (page === "map") drawHistory(content, state);
     if (page === "records")
@@ -247,6 +269,26 @@ export function adventureDesk() {
       import("./adventure-avatar.js").then((m) => {
         if (token === serial) m.inspect(canvas, state.avatar, state.pack.items);
       });
+  }
+  function goBack() {
+    if (gear.kit || gear.selected) return toList();
+    if (hasList()) {
+      const id = gear.quest;
+      gear.quest = "";
+      paint(false);
+      const entry = at('.av-quest-row[data-id="' + CSS.escape(id) + '"]');
+      entry?.focus();
+      return;
+    }
+    const previous = trail.pop();
+    if (previous && state.here?.guarded) {
+      load(previous.page, "", false, previous.page, previous.quest);
+      const origin = at('[data-av="' + previous.action + '"]');
+      origin?.focus();
+      return;
+    }
+    if (state.status.room && questPage()) return dialog.close();
+    load("book", "");
   }
   function change(op, data, message) {
     command(op, data);
@@ -284,7 +326,7 @@ export function adventureDesk() {
     const select = routes.length
       ? `<label>Comparer sur un itinéraire
           <select><option value="">Sans itinéraire</option>${routes.map(o =>
-            `<option value="${esc(o.id)}" ${o.id === comparisonTarget ? "selected" : ""}>${esc(o.name)} · ${metres(o.distance)}</option>`
+            `<option value="${esc(o.id)}" ${o.id === comparisonTarget ? "selected" : ""}>${esc(o.name)} · ${metres(o.distance)} à vol d’oiseau</option>`
           ).join("")}</select></label>` : "";
     const swap = item.replace
       ? `<label><input type="checkbox"> Équiper ce modèle et ranger ${esc(item.replace.name)} dans le coffre</label>` : "";
@@ -342,7 +384,16 @@ export function adventureDesk() {
       if (av === "resume") return document.getElementById("rh-pause").click();
       if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
-      if (av === "back") return gear.kit || gear.selected ? toList() : load("book", "");
+      if (av === "back") return goBack();
+      if (av === "quest") {
+        const list = at(".av-quest-list");
+        const scroll = list?.scrollTop;
+        gear.quest = id;
+        paint(false, ".av-quest-detail");
+        if (list && !singleColumn()) at(".av-quest-list").scrollTop = scroll;
+        if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "nearest" });
+        return;
+      }
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
       if (av === "section") return switchSection(id);
       if (av === "browse") return switchSection("shop", { category: id });
@@ -462,7 +513,10 @@ export function adventureDesk() {
         if (avatar) change("avatar", { avatar }, "Pseudo enregistré.");
         return;
       }
-      if (av === "pin") return change("pin", { id }, id ? "Objectif épinglé." : "Objectif retiré.");
+      if (av === "pin") {
+        if (questPage()) gear.quest = id || state.journey.pin;
+        return change("pin", { id }, id ? "Objectif suivi." : "Objectif retiré.");
+      }
       if (av === "decide") {
         command("decide", { choice: id });
         return dialog.close();
@@ -515,7 +569,13 @@ export function adventureDesk() {
           }[av],
         );
       }
-      if (Object.hasOwn(names, av)) load(av, id);
+      if (Object.hasOwn(names, av)) {
+        const target = at(".av-quest-detail")?.dataset.target;
+        if (dialog.open && (questPage() || page === "refuge" && ["board", "advice"].includes(av))) {
+          trail.push({ page, action: av, quest: gear.quest, target });
+        }
+        load(av, id, false, av, av === "board" && !singleColumn() ? target : "");
+      }
     } catch (error) {
       if (!dialog.open) load("book", "");
       notice(error.message);
@@ -544,11 +604,12 @@ export function adventureDesk() {
     }
   });
   dialog.addEventListener("cancel", (e) => {
-    if (!gear.selected && !gear.kit) return;
+    if (!gear.selected && !gear.kit && !hasList() && !trail.length) return;
     e.preventDefault();
-    toList();
+    goBack();
   });
   dialog.addEventListener("close", () => {
+    trail.length = 0;
     ++serial;
     thumbnails?.disconnect();
     notice("");
@@ -609,7 +670,9 @@ export function adventureDesk() {
         !!state.status.camp?.remaining !== !!j.camp?.remaining);
       const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||
         !!state.status.cold?.blanket !== !!j.cold?.blanket);
-      if (campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
+      const questChanged = questPage() && (state.status.size !== j.size || state.status.waiting !== j.waiting ||
+        !!state.status.rest !== !!j.rest || state.status.guarded !== j.guarded);
+      if (questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
     }
   };
 }
