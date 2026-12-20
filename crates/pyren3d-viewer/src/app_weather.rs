@@ -246,6 +246,19 @@ impl App {
             values.rh_pct = 81.;
             values.wind_kmh = 5. + 4. * crate::parenthese::ease(d.time, 300., 520.);
             match d.story {
+                crate::parenthese::Story::Crossing => {
+                    let (i, u) = d.chapter();
+                    values.t_c = [15., 9., 7., -11., 1., 18., 14.][i];
+                    values.wind_kmh = match i {
+                        1 => 39. + 18. * (u * 24.).sin(),
+                        3 => 26.,
+                        _ => 3.,
+                    };
+                    values.cloud_pct = [18., 56., 6., 91., 14., 8., 0.][i];
+                    if i == 3 {
+                        values.precip_mm_h = 5. * (1. - crate::parenthese::ease(u, 0.65, 1.));
+                    }
+                }
                 crate::parenthese::Story::Wind => {
                     let snow = crate::parenthese::ease(d.time, 300., 475.);
                     values.t_c = 10. - 22. * snow;
