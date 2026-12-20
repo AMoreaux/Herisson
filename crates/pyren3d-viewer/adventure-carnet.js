@@ -42,12 +42,14 @@ const departments = {
   gear: ["shoes", "poles", "axe", "crampons", "harness", "rope"],
   layers: ["top", "middle", "jacket", "bag"],
   light: ["lamp", "battery", "binoculars", "care"],
+  camp: ["camp"],
 };
 const captions = {
   water: "Ravitaillement",
   gear: "Technique",
   layers: "Sacs et habits",
   light: "Accessoires",
+  camp: "Bivouac",
 };
 const num = (n, d = 0) => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });
 export const drops = (n) => num(n) + " goutte" + (n === 1 ? "" : "s");
@@ -176,6 +178,7 @@ export function fact(item) {
   return [
     num(item.massG) + (water ? " g à vide" : " g"),
     article ? productDetails(article) : item.effect,
+    item.kind === "camp" && "Transport uniquement",
     item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
     carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
     item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),

@@ -65,6 +65,14 @@ Dans le jeu, la neige fraîche et le verglas ralentissent le personnage sur le [
 
 La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus du tracé de référence. Elle couvre les liaisons avec le parking et le refuge. Elle ne modifie ni les limites de pente, ni les exigences des glaciers, des névés ou des autres itinéraires. Une partie existante peut reprendre le sentier sans réinitialisation.
 
+## Préparer son bivouac
+
+Dans un refuge gardé, choisir **Acheter du matériel** puis **Bivouac**. Le rayon propose des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
+
+La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste en réserve au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. La réserve ne pèse rien pendant la marche.
+
+La mention **Transport uniquement** indique que le montage, le sommeil sous tente, la cuisine et l’éclairage du camp restent indisponibles. Le duvet ne réchauffe pas le personnage en marche et la lanterne ne remplace pas la frontale.
+
 ## Comparer avant d’acheter
 
 Dans la boutique, choisir une fiche puis une sortie. Le jeu propose les objectifs du tableau et reprend le repère épinglé s’il est disponible. La comparaison part de la position actuelle. Elle simule l’achat sur une copie du sac et du personnage, y compris si le solde est insuffisant. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.

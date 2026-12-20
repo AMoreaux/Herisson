@@ -1,6 +1,9 @@
 //! Game-facing profiles. Manufacturer copies stay separate from simulated
 //! accessories, which must never enter the verified Sac picker.
+mod camp;
+
 use super::{bundled, Entree};
+use camp::CampGear;
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
@@ -16,6 +19,7 @@ pub(crate) struct Extra {
     aventure: bool,
     glucides_g: Option<u32>,
     semelle: Option<Sole>,
+    bivouac: Option<CampGear>,
     id: String,
     produit: String,
     kind: String,
@@ -75,6 +79,7 @@ pub(crate) struct Product {
     pub adventure_only: bool,
     pub carbs: Option<u32>,
     pub sole: Option<&'static Sole>,
+    pub camp: Option<&'static CampGear>,
 }
 
 impl Product {
@@ -127,6 +132,7 @@ impl Product {
             adventure_only: false,
             carbs: None,
             sole: None,
+            camp: None,
             hours: None,
             spare: None,
             zoom: 0,
@@ -148,6 +154,8 @@ impl Product {
                 s.avant_pied_mm,
                 if s.protegee { "élevée" } else { "légère" }
             )
+        } else if let Some(gear) = &a.bivouac {
+            gear.description()
         } else if a.zoom > 0 {
             format!("Grossissement ×{}", a.zoom)
         } else if a.capacite_ml > 0 {
@@ -167,6 +175,7 @@ impl Product {
             adventure_only: a.aventure,
             carbs: a.glucides_g,
             sole: a.semelle.as_ref(),
+            camp: a.bivouac.as_ref(),
             hours: a.hours,
             spare: a.spare.as_deref(),
             zoom: a.zoom,
@@ -219,7 +228,7 @@ mod tests {
     #[test]
     fn one_profile_per_reference_and_valid_accessories() {
         let c = bundled();
-        assert_eq!(c.game.len(), 29);
+        assert_eq!(c.game.len(), 45);
         let mut ids = std::collections::BTreeSet::new();
         for p in products() {
             assert!(ids.insert(p.id));
