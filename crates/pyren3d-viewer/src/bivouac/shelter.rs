@@ -1,0 +1,218 @@
+//! The local shelter is reconstructed from the pack each frame. Its position
+//! depends on the stationary walker and the drawn ground, never on the camera.
+use super::{v, Mat3, Mesh, Part, Vec2, Vec3, FABRICS};
+use pyren3d_terrain::{aventure::pack::CampView, vegetation::smoothstep};
+
+#[derive(Clone, Copy)]
+pub struct Shelter {
+    pub base: Vec3,
+    pub(super) axes: Mat3,
+    kit: CampView,
+    pub sleeping: bool,
+    tarp: bool,
+    size: Vec3,
+    color: u32,
+}
+
+impl Shelter {
+    pub fn place(
+        kit: CampView,
+        sleeping: bool,
+        feet: Vec2,
+        heading: f32,
+        land: impl Fn(Vec2) -> Option<f32>,
+    ) -> Option<Self> {
+        if !heading.is_finite() || !feet.is_finite() {
+            return None;
+        }
+        // Half-width, height, half-length in metres.
+        let (tarp, size, color) = match kit.shelter {
+            "tente-trek" => (false, v(1.23, 1.35, 1.45), FABRICS[0]),
+            "tente-altitude" => (false, v(1.06, 1.09, 1.53), FABRICS[2]),
+            "tarp-rando" => (true, v(1.28, 1.49, 1.52), 0x29867d),
+            "tarp-leger" => (true, v(0.94, 1.22, 1.32), 0x437ec5),
+            _ => return None,
+        };
+        let point = |p: Vec2| land(p).filter(|h| h.is_finite()).map(|h| v(p.x, h, p.y));
+        for turn in [25., -25., 65., -65., 110., -110., 180.] {
+            let (s, c) = (heading + turn).to_radians().sin_cos();
+            let ahead = Vec2::new(s, c);
+            let side = Vec2::new(-c, s);
+            let center = feet + ahead * 3.6;
+            let Some(base) = point(center) else { continue };
+            let corner = |x, z| point(center + side * (size.x * x) - ahead * (size.z * z));
+            let (Some(fl), Some(fr), Some(bl), Some(br)) = (
+                corner(-1., 1.),
+                corner(1., 1.),
+                corner(-1., -1.),
+                corner(1., -1.),
+            ) else {
+                continue;
+            };
+            let x = ((fr - fl) + (br - bl)).normalize();
+            let y = ((fl - bl) + (fr - br)).cross(x).normalize();
+            let axes = Mat3::from_cols(x, y, x.cross(y));
+            return Some(Self {
+                base,
+                axes,
+                kit,
+                sleeping,
+                tarp,
+                size,
+                color,
+            });
+        }
+        None
+    }
+
+    pub fn draw(self, parts: &mut Vec<Part>) {
+        let start = parts.len();
+        let mut mesh = Mesh(parts);
+        let size = self.size;
+        let progress = self.kit.progress;
+        // A contact shadow and the folded fly appear as soon as setup starts.
+        let shadow = if progress < 0.6 {
+            v(0.82, 0.015, 0.29)
+        } else {
+            v(size.x, 0.015, size.z)
+        };
+        mesh.ball(v(0., 0.023, 0.), shadow, 0, 2.);
+        if progress < 0.6 {
+            mesh.ball(v(0., 0.14, 0.), v(0.69, 0.14, 0.18), self.color, 0.);
+            for sign in [-1., 1.] {
+                mesh.ball(
+                    v(0.37 * sign, 0.14, 0.),
+                    v(0.046, 0.135, 0.17),
+                    0x263346,
+                    0.,
+                );
+            }
+        }
+        // The poles lift before the fly is stretched and guy lines secured.
+        if progress >= 0.2 {
+            let height = size.y * (0.14 + 0.86 * smoothstep(0.2, 0.72, progress));
+            if self.tarp {
+                self.ridge(&mut mesh, height);
+            } else {
+                self.arcs(&mut mesh, height);
+            }
+        }
+        if progress >= 0.8 {
+            for sign in [-1., 1.] {
+                let peg = v(sign * (size.x + 0.43), 0.025, size.z * 0.88);
+                let guy = if self.tarp {
+                    v(sign * size.x, 0.23, size.z * 0.9)
+                } else {
+                    size * v(sign * 0.59, 0.57, 0.57)
+                };
+                mesh.rod(guy, peg, 0.012, 0xffcf61);
+                mesh.rod(peg - Vec3::Y * 0.08, peg + Vec3::Y * 0.1, 0.022, 0x293244);
+            }
+        }
+        if progress >= 1. {
+            self.bedding(&mut mesh);
+        }
+        // Build in shelter space, then align every piece with the same slope.
+        for p in &mut mesh.0[start..] {
+            let transform = |a: [f32; 4], offset: Vec3| {
+                (offset + self.axes * Vec3::from_slice(&a))
+                    .extend(a[3])
+                    .to_array()
+            };
+            p.origin = transform(p.origin, self.base);
+            p.x = transform(p.x, Vec3::ZERO);
+            p.y = transform(p.y, Vec3::ZERO);
+            p.z = transform(p.z, Vec3::ZERO);
+        }
+    }
+
+    fn arcs(self, mesh: &mut Mesh, height: f32) {
+        let radii = v(self.size.x, height, self.size.z);
+        if self.kit.progress >= 0.6 {
+            mesh.ball(v(0., 0.018, 0.), v(radii.x, 0.023, radii.z), 0x36333b, 0.);
+            mesh.shape(Vec3::ZERO, Mat3::from_diagonal(radii), self.color, 4.25);
+        }
+        for sign in [-1., 1.] {
+            let point = |i| {
+                let (s, c) = (i as f32 * std::f32::consts::PI / 10.).sin_cos();
+                radii * v(c * sign * 0.74, s, c * 0.68) * 1.02
+            };
+            for i in 0..10 {
+                mesh.rod(point(i), point(i + 1), 0.022, 0x303947);
+            }
+        }
+    }
+
+    fn ridge(self, mesh: &mut Mesh, height: f32) {
+        let x = self.size.x;
+        let z = self.size.z;
+        let top = Vec3::Y * height;
+        mesh.rod(top - Vec3::Z * z, top + Vec3::Z * z, 0.025, 0xe6b956);
+        for sign in [-1., 1.] {
+            let foot = Vec3::Z * (sign * z * 0.94);
+            mesh.rod(foot, foot + top, 0.026, 0x303947);
+            if self.kit.progress >= 0.6 {
+                let edge = v(x * sign, 0.23, 0.);
+                let across = (edge - top) * sign;
+                let normal = Vec3::Z.cross(across).normalize();
+                mesh.shape(
+                    (top + edge) * 0.5,
+                    Mat3::from_cols(across * 0.5, normal * 0.018, Vec3::Z * z),
+                    self.color,
+                    6.,
+                );
+                mesh.rod(edge - Vec3::Z * z, edge + Vec3::Z * z, 0.02, 0x263644);
+            }
+        }
+    }
+
+    fn bedding(self, mesh: &mut Mesh) {
+        let mut y = 0.045;
+        if let Some(pad) = self.kit.pad {
+            let (thickness, tint) = if pad == "matelas-isolant" {
+                (0.09, 0xe4ae42)
+            } else {
+                (0.04, 0x53bbaa)
+            };
+            mesh.shape(
+                v(0., y + thickness * 0.5, 0.),
+                Mat3::from_diagonal(v(0.38, thickness * 0.5, 1.08)),
+                tint,
+                6.,
+            );
+            y += thickness;
+        }
+        if let Some(duvet) = self.kit.duvet {
+            let tint = if duvet == "duvet-montagne" {
+                0x218fa2
+            } else {
+                0xe57743
+            };
+            let loft = if self.sleeping { 0.19 } else { 0.09 };
+            for i in 0..8 {
+                let t = i as f32 / 7.;
+                mesh.ball(
+                    v(0., y + loft, 0.81 - t * 1.52),
+                    v(0.23 + t * 0.12, loft, 0.21),
+                    tint,
+                    0.,
+                );
+            }
+            y += loft;
+        } else if self.sleeping {
+            for sign in [-1., 1.] {
+                mesh.rod(
+                    v(0.12 * sign, y + 0.1, 0.86),
+                    v(0.11 * sign, y + 0.1, -0.06),
+                    0.104,
+                    0x273652,
+                );
+            }
+            mesh.ball(v(0., y + 0.14, -0.33), v(0.29, 0.15, 0.5), 0x455b70, 0.);
+            y += 0.12;
+        }
+        if self.sleeping {
+            mesh.ball(v(0., y, -0.87), v(0.14, 0.13, 0.16), 0x372f30, 0.);
+        }
+    }
+}

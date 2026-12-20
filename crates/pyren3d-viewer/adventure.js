@@ -411,7 +411,7 @@ export function adventureDesk() {
         document.querySelector('[data-h="stop-walk"]').click();
         return dialog.close();
       }
-      if (av === "pitch") {
+      if (av === "pitch" || av === "camp-view") {
         command(av, { id });
         return dialog.close();
       }

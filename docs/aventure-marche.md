@@ -108,7 +108,15 @@ Après avoir quitté le refuge, ouvrir **Carnet > Équipement > Bivouac**. Le je
 | Tarp Rando | 6 | 1 min 51 s |
 | Tente Altitude | 7 | 2 min 09 s |
 
-Le montage interrompt le GPS. Le compteur avance pendant le jeu actif, s’arrête en pause et reprend avec la partie. Toucher le compteur pour annuler. À la fin du montage, l’abri apparaît près du marcheur. Toucher **Bivouac** puis **Replier l’abri** pour repartir. Le repli est immédiat, y compris lors d’un secours. L’abri garde sa place dans le sac pendant toute l’opération.
+Le montage interrompt le GPS. Le compteur avance pendant le jeu actif, s’arrête en pause et reprend avec la partie. Toucher le compteur pour annuler. Pour repartir, toucher **Bivouac** puis **Replier l’abri**. Le repli est immédiat, y compris lors d’un secours. L’abri garde sa place dans le sac pendant toute l’opération.
+
+## Voir le bivouac en 3D
+
+Toucher le décompte ou **Bivouac** puis **Voir le bivouac en 3D**. Sur téléphone, cette commande ouvre la vue Drone près de l’abri. Sur ordinateur, elle centre la vue Orbitale. On peut tourner autour du camp, zoomer et revenir à la carte, y compris pendant le sommeil.
+
+La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mâts du tarp se dressent, puis la toile et les haubans se mettent en place. Une fois le montage terminé, le couchage visible correspond au matériel du sac utilisé pour la nuit. Pendant le sommeil, le marcheur est représenté sous l’abri. Au réveil, il se tient à nouveau près du bivouac.
+
+Le décor est local au joueur. Il suit le relief affiché et cherche de la terre ferme autour du marcheur. Si le terrain manque ou si aucun emplacement voisin ne convient, le jeu conserve le décompte et les actions du carnet sans dessiner l’abri.
 
 ## Dormir en bivouac
 

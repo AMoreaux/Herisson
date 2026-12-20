@@ -857,6 +857,42 @@ fn night_player(shelter: &str, extra: &[&str]) -> Player {
 }
 
 #[test]
+fn camp_view_follows_the_actual_timer_inventory_and_fold() {
+    let mut p = Player::new();
+    p.buy("duvet-montagne"); // stays in reserve
+    p.buy("sac-rando-20");
+    p.buy("tarp-leger");
+    p.buy("matelas-mousse");
+    p.wait();
+    assert!(p.pack.camp_view().is_none());
+    p.pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"pitch","id":"tarp-leger"}),
+            false,
+            false,
+        )
+        .unwrap();
+    assert_eq!(p.pack.camp_view().unwrap().progress, 0.);
+    for _ in 0..120 {
+        p.pack.tick(&mut p.run);
+    }
+    let mut resumed: Pack = serde_json::from_value(serde_json::to_value(&p.pack).unwrap()).unwrap();
+    let halfway = resumed.camp_view().unwrap();
+    assert_eq!(halfway.progress, 0.5);
+    assert_eq!(halfway.shelter, "tarp-leger");
+    assert_eq!((halfway.pad, halfway.duvet), (None, None));
+    for _ in 0..120 {
+        resumed.tick(&mut p.run);
+    }
+    let ready = resumed.camp_view().unwrap();
+    assert_eq!(ready.progress, 1.);
+    assert_eq!((ready.pad, ready.duvet), (Some("matelas-mousse"), None));
+    resumed.clear_camp();
+    assert!(resumed.camp_view().is_none());
+}
+
+#[test]
 fn camp_sleep_requires_the_selected_finished_shelter_and_ignores_reserve() {
     let mut p = Player::new();
     let mut j = crate::aventure::Journey::default();
@@ -957,6 +993,9 @@ fn camp_sleep_uses_the_best_carried_kit_weather_and_preserves_resources() {
             "matelas-isolant",
         ],
     );
+    let gear = best.pack.camp_view().unwrap();
+    assert_eq!(gear.duvet, Some("duvet-montagne"));
+    assert_eq!(gear.pad, Some("matelas-isolant"));
     let view = best.pack.sleep_preview(&best.run);
     assert_eq!(view["duvet"], "Duvet Montagne");
     assert_eq!(view["pad"], "Matelas gonflable isolant");

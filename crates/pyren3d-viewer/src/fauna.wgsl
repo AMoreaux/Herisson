@@ -16,6 +16,14 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     let taper = select(min(center.w,0.9),0.,center.w>3.5);
     let scale = 1.0 - taper*p.z;
     var pos = center.xyz + scale * (a.xyz*p.x + b.xyz*p.y) + c.xyz*p.z;
+    // Project the shared low-poly sphere onto a box for flat flysheets
+    // and sleeping mats. Their thin axis is b, with both faces visible.
+    out.local = p;
+    if center.w == 6. {
+        let q = p / max(max(abs(p.x),abs(p.y)),abs(p.z));
+        out.local = q;
+        pos = center.xyz + a.xyz*q.x + b.xyz*q.y + c.xyz*q.z;
+    }
     if center.w == 3. {
         let phase = frame.cover.w*13.+p.z*4.+center.x*5.;
         pos.x += 0.027*sin(phase)*(1.+p.z);
@@ -24,7 +32,6 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     let nz = p.z + taper*(1.0-2.0*p.z*p.z);
     out.normal = normalize(a.xyz*p.x/dot(a.xyz,a.xyz)+b.xyz*p.y/dot(b.xyz,b.xyz)+c.xyz*nz/dot(c.xyz,c.xyz));
     out.world = pos;
-    out.local = p;
     out.dye = vec4<f32>(pow(vec3<f32>(a.w,b.w,c.w),vec3<f32>(2.2)),center.w);
     out.clip = frame.view_proj*vec4<f32>(pos,1.0);
     return out;
@@ -36,6 +43,12 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
     let view = normalize(frame.camera_pos.xyz - in.world);
     let sun = normalize(frame.sun_dir.xyz);
     let speckle = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
+    if in.dye.w == 6. {
+        let uv = abs(in.local.xz);
+        let edge = smoothstep(0.94,0.98,max(uv.x,uv.y));
+        let canvas = in.dye.rgb * (0.44 + 0.60*max(0.,dot(n,sun)) + 0.22*n.y) * (1.-0.65*edge)*(1.-0.72*night());
+        return vec4<f32>(through_valley(mix(canvas,haze_color(-view),fog_amount(in.world)),in.world),1.);
+    }
     if in.dye.w > 2.5 {
         var color = vec3<f32>(2.,0.38,0.035);
         if in.dye.w < 3.5 {
@@ -44,12 +57,18 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
             let p = in.local;
             let sunlit = max(0.,dot(n,sun));
             let seam = min(abs(p.x-p.z),abs(p.x+p.z));
-            let entry = length(vec2<f32>(p.x*2.35,p.y*1.35));
+            let adventure = in.dye.w == 4.25;
+            let entry = length(vec2<f32>(p.x*select(2.35,1.72,adventure),p.y*1.35));
+            // An open fly reveals the actual bedding. Shade the inside wall.
+            if adventure && (p.y < -0.07 || (p.z>0. && entry<1.)) { discard; }
             let canvas = in.dye.rgb*(0.43+0.6*sunlit+0.24*n.y);
             let lantern = vec3<f32>(0.46,0.16,0.024)*(1.-0.5*abs(p.x))*(1.15-0.65*p.y);
             // Adventure shelters (4.25) have no lantern or hearth.
             let glow = select(0.,night(),in.dye.w == 4.);
             color = mix(canvas,lantern+0.26*in.dye.rgb,glow);
+            if adventure {
+                color *= (1.-0.72*night())*select(0.15,1.,dot(view,n)>=0.);
+            }
             if p.z>0. && entry<1. {
                 color = mix(vec3<f32>(0.038,0.027,0.03),vec3<f32>(1.,0.48,0.095),glow*smoothstep(0.01,0.12,abs(p.x)));
             }

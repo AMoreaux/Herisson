@@ -131,7 +131,7 @@ export function sleepDetails(night, preview) {
 
 function bivouac(s) {
   const camp = s.status?.camp;
-  const title = "<h3>Bivouac</h3>";
+  const title = "<h3>Bivouac</h3>" + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
   if (camp) {
     if (s.status.rest)
       return title + row("Sommeil en cours", camp.name) +

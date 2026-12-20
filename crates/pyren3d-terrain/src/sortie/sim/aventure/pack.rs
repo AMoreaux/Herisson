@@ -8,6 +8,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod camp;
+pub use camp::CampView;
 mod catalog;
 pub(super) mod night;
 mod simulation;

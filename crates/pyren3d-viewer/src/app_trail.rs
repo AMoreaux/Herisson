@@ -2004,6 +2004,73 @@ impl App {
 
     // --- the frame -----------------------------------------------------
 
+    fn adventure_shelter(&self) -> Option<crate::bivouac::Shelter> {
+        let a = self.trail.adventure.as_ref()?;
+        if self.nav.overview() {
+            return None;
+        }
+        let [x, _, z] = self.trail.feet;
+        crate::bivouac::Shelter::place(
+            a.pack.camp_view()?,
+            a.journey.resting(),
+            glam::Vec2::new(x as f32, z as f32),
+            self.trail.free.heading as f32,
+            |p| {
+                let (x, z) = (p.x as f64, p.y as f64);
+                if self
+                    .trail_state
+                    .areas
+                    .as_ref()
+                    .is_some_and(|a| a.in_water(x, z) || a.in_glacier(x, z))
+                {
+                    return None;
+                }
+                self.trail_surface(x, z)
+            },
+        )
+    }
+
+    /// Keep the normal orbit controls and terrain clearance, but frame the
+    /// shelter instead of looking over it or flying forty metres above it.
+    fn shelter_camera(&self, base: Vec3, heading: f32, pitch: f32) -> Camera {
+        let drone = self.nav.view == super::app_navigation::View::Drone;
+        let (yaw, elevation, radius) = if drone {
+            let (yaw, tilt, zoom) = self
+                .mobile
+                .as_ref()
+                .map_or((0., 0., 1.), |v| v.drone_orbit());
+            // Leave room for both pegs on narrow portrait screens.
+            let distance = 7.8_f32.max(4.7 / self.gpu_aspect().max(0.35));
+            (yaw, (20. - tilt).clamp(6., 65.), distance * zoom)
+        } else {
+            (
+                0.,
+                (-pitch + 7.).clamp(6., 65.),
+                (self.trail.camera.distance as f32 + 2.4).max(4.),
+            )
+        };
+        let (s, c) = elevation.to_radians().sin_cos();
+        let shift = if self.mobile.is_some() && self.canvas.has_attribute("data-sheet") {
+            -6.
+        } else {
+            0.
+        };
+        let [x, y, z] = self.trail.feet;
+        let focus = if drone {
+            base
+        } else {
+            base.lerp(Vec3::new(x as f32, y as f32, z as f32), 0.25)
+        };
+        self.follow_camera(
+            focus + Vec3::Y * 0.52,
+            heading + yaw,
+            radius * c,
+            radius * s,
+            shift,
+            51.,
+        )
+    }
+
     /// Once per frame, before drawing. `changing_mode`: the entry or exit
     /// transition is flying the camera.
     pub(super) fn trail_frame(&mut self, dt: f32, changing_mode: bool) {
@@ -2120,6 +2187,8 @@ impl App {
                         fov_y_deg: GROUND_FOV_DEG,
                     }
                 }
+            } else if let Some(shelter) = self.fauna.shelter {
+                self.shelter_camera(shelter.base, heading as f32, pitch as f32)
             } else if self.nav.view == super::app_navigation::View::Drone {
                 let [x, y, z] = self.trail.feet;
                 self.drone_camera(
@@ -2467,6 +2536,12 @@ impl App {
     // --- animation and GPU ---------------------------------------------
 
     fn trail_animate(&mut self, dt: f64) {
+        self.fauna.shelter = self.adventure_shelter();
+        if self.fauna.shelter.is_some_and(|s| s.sleeping) {
+            self.gpu.runner.visible = false;
+            self.gpu.runner.shadow_on = false;
+            return;
+        }
         let Some(rig) = self.trail.rig.take() else {
             self.gpu.runner.visible = false;
             return;
