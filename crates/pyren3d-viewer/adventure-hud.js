@@ -40,7 +40,8 @@ export const adventureHelp = `
     <dt>Heure du massif</dt><dd>Le soleil et la météo suivent l’heure réelle, même en pause. La durée simulée se trouve dans Mesures.</dd>
     <dt>Clic sur le terrain</dt><dd>Rejoindre un point à pied. Un autre clic remplace la destination.</dd>
     <dt>ZQSD ou flèches</dt><dd>Marcher en manuel et interrompre le guidage.</dd>
-    <dt>Échap</dt><dd>Arrêter le trajet GPS.</dd>
+    <dt>Refuge gardé</dt><dd>Suis le GPS jusqu’à la porte puis sélectionne Entrer au refuge pour accéder aux services.</dd>
+    <dt>Échap</dt><dd>Arrêter le trajet GPS ou sortir du refuge.</dd>
     <dt>Espace</dt><dd>Mettre l’aventure en pause ou reprendre.</dd>
     <dt>J / K</dt><dd>Baisser ou augmenter l’intensité d’un point.</dd>
     <dt>État</dt><dd>Suivre les jauges de course. Sélectionne une jauge pour voir son évolution et ses effets.</dd>

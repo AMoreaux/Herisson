@@ -47,7 +47,7 @@ function context() {
     return {
       gain: param(), frequency: param(), detune: param(), pan: param(), Q: param(), playbackRate: param(),
       threshold: param(), ratio: param(), attack: param(), release: param(), knee: param(),
-      connect: dest => dest, start() {}, stop(time) { this.end = time; },
+      connect: dest => dest, start(time) { this.begin = time; }, stop(time) { this.end = time; },
     };
   }
   return {
@@ -108,4 +108,14 @@ test("seek, pause and exit retire the previous music and steps without affecting
   mix({...scene, story: null, storySeconds: null, walking: false}, .45);
   assert.equal(ctx.tones.length, count);
   mix(null, 0);
+});
+
+test("an offline film schedules music and footsteps on the block timeline", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  mix({ story: "traversee", storySeconds: 2, walking: true, walkerDistance: 6,
+    altitude: 1800, sun: 9, azimuth: 80, wind: 4, rain: 0, windPan: 0 }, .45, .65, 1, 1.75);
+  assert.ok(ctx.tones.length > 0);
+  assert.ok(ctx.tones.every(tone => tone.begin >= 1.75));
+  assert.ok(ctx.buffers[1].begin > 1.75);
+  assert.equal(ctx.currentTime, 0);
 });

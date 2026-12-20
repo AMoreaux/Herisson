@@ -157,6 +157,8 @@ struct Seat {
 
 struct App {
     dawn: Option<crate::parenthese::Journey>,
+    // While exporting, the encoder owns the clock and the canvas.
+    film_restore: Option<(u8, f64)>,
     seat: Option<Seat>,
     personal_camp: Option<crate::personal_camp::Camp>,
     dawn_offset_ms: Option<f64>,
@@ -430,6 +432,7 @@ async fn boot() -> Result<(), String> {
         press_y: 0.0,
         flight: None,
         dawn: None,
+        film_restore: None,
         seat: None,
         personal_camp: None,
         dawn_offset_ms: None,
@@ -549,7 +552,10 @@ fn start_loop(app: App) {
     let frame_slot = frame.clone();
     let state_loop = state.clone();
     *frame_slot.borrow_mut() = Some(Closure::wrap(Box::new(move |time: f64| {
-        state_loop.borrow_mut().frame(time);
+        let mut app = state_loop.borrow_mut();
+        if app.film_restore.is_none() {
+            app.frame(time);
+        }
         let window = web_sys::window().expect("window");
         let _ = window.request_animation_frame(
             frame
@@ -748,7 +754,7 @@ fn listen(state: &Rc<RefCell<App>>) {
                 if let Some(a) = app.trail.adventure.as_mut() {
                     event.prevent_default();
                     if !event.repeat() {
-                        a.paused = !a.paused;
+                        a.playback.toggle();
                     }
                 } else if app.trail.free.target.is_some() && !event.repeat() {
                     event.prevent_default();
@@ -857,6 +863,32 @@ fn listen(state: &Rc<RefCell<App>>) {
     let _ = window.add_event_listener_with_callback("keyup", keyup.as_ref().unchecked_ref());
     keyup.forget();
 
+    // Capture input inside the journal and hut as well, even when they stop
+    // propagation. Synthetic HUD clicks and held keys are not activity.
+    let player = state.clone();
+    let activity = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        if !event.is_trusted()
+            || event
+                .dyn_ref::<KeyboardEvent>()
+                .is_some_and(|key| key.repeat())
+        {
+            return;
+        }
+        if let Ok(mut app) = player.try_borrow_mut() {
+            if let Some(a) = app.trail.adventure.as_mut() {
+                a.playback.activity();
+            }
+        }
+    });
+    for name in ["pointerdown", "keydown", "wheel", "input"] {
+        let _ = window.add_event_listener_with_callback_and_bool(
+            name,
+            activity.as_ref().unchecked_ref(),
+            true,
+        );
+    }
+    activity.forget();
+
     // A mobile background transition suspends frames, not the player's
     // controls. Never toggle Play here: a decision or a manual pause can
     // still be active, including after a page-cache restore.
@@ -874,8 +906,10 @@ fn listen(state: &Rc<RefCell<App>>) {
         if hidden {
             app.keys.clear();
             if let Some(adventure) = app.trail.adventure.as_mut() {
-                if !mobile {
-                    adventure.paused = true;
+                if mobile {
+                    adventure.playback.activity();
+                } else if !adventure.playback.paused() {
+                    adventure.playback = crate::adventure_playback::Playback::Paused;
                 }
                 app.save_adventure();
             } else {
@@ -1146,9 +1180,9 @@ fn listen(state: &Rc<RefCell<App>>) {
 }
 
 impl App {
-    fn frame(&mut self, time_ms: f64) {
+    fn frame(&mut self, time_ms: f64) -> bool {
         if self.mobile.is_some() && (self.backgrounded || !mobile_frame_due(time_ms)) {
-            return;
+            return false;
         }
         let frame_ms = time_ms - self.last_time;
         let dt = (frame_ms / 1000.0).clamp(0.0, 0.1) as f32;
@@ -1168,7 +1202,7 @@ impl App {
                 self.sortie_actions();
                 self.sortie_paint();
             }
-            return;
+            return false;
         }
         // US-32: during a run, leaving asks first (after the bilan).
         if let Some(command) = self.pending_mode.take() {
@@ -1333,7 +1367,7 @@ impl App {
         // The full-screen planner still needs the terrain data, profile
         // and weather. Skip the hidden 3D draw once the world is ready.
         if self.presented && hidden {
-            return;
+            return false;
         }
         let overview = self.nav.overview() || self.mode == CameraMode::Map;
         self.gpu.overview = overview;
@@ -1419,15 +1453,15 @@ impl App {
             .iter()
             .filter_map(|id| self.meshes.get(id).map(|mesh| (*id, mesh)))
             .collect();
-        if self.gpu.render(
+        let rendered = self.gpu.render(
             view_proj,
             inv_view_proj,
             self.camera.position,
             &meshes,
             ring,
             self.render_ratio as f32,
-        ) && !self.presented
-        {
+        );
+        if rendered && !self.presented {
             self.presented = true;
             if let Some(window) = web_sys::window() {
                 let _ = js_sys::Reflect::set(&window, &"__pyren3dReady".into(), &JsValue::TRUE);
@@ -1450,6 +1484,7 @@ impl App {
                 }
             }
         }
+        rendered
     }
 
     /// Follow the live chase pose as finer tiles arrive and the runner moves.
@@ -1481,10 +1516,16 @@ impl App {
             native
         };
         self.render_ratio = self.relief.quality.render_ratio(native, self.relief.level);
-        let width =
-            ((f64::from(self.canvas.client_width()) * self.render_ratio).round() as u32).max(1);
-        let height =
-            ((f64::from(self.canvas.client_height()) * self.render_ratio).round() as u32).max(1);
+        let (width, height) = if self.film_restore.is_some() {
+            (3840, 2160)
+        } else {
+            let width =
+                ((f64::from(self.canvas.client_width()) * self.render_ratio).round() as u32).max(1);
+            let height = ((f64::from(self.canvas.client_height()) * self.render_ratio).round()
+                as u32)
+                .max(1);
+            (width, height)
+        };
         if self.canvas.width() != width {
             self.canvas.set_width(width);
         }

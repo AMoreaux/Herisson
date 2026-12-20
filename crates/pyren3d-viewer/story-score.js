@@ -135,7 +135,7 @@ function play(ctx, bus, players, { note, length, voice, side, velocity = 1 }, st
 export function scorePlayer(ctx, bus, story, players) {
   const score = scoreFor(story);
   let cursor = 0, meteor = false;
-  return scene => {
+  return (scene, at = ctx.currentTime) => {
     const seconds = scene.storySeconds;
     // Schedule just ahead of the renderer's 100 ms polls. After a seek
     // pick up sustained notes at their current age, never replay the attacks.
@@ -143,12 +143,12 @@ export function scorePlayer(ctx, bus, story, players) {
       const event = score[cursor++];
       const delta = event.start - seconds;
       if (delta + event.length > .04)
-        play(ctx, bus, players, event, ctx.currentTime + Math.max(0, delta), Math.max(0, -delta));
+        play(ctx, bus, players, event, at + Math.max(0, delta), Math.max(0, -delta));
     }
     if (scene.meteor && !meteor && (story === "etoiles" || (story === "traversee" && seconds >= 500))) {
       const notes = story === "etoiles" && seconds >= 150 && seconds < 200 ? [79, 74, 83, 81] : [74, 81, 78, 76];
       const i = Math.floor(seconds) % notes.length;
-      play(ctx, bus, players, { note: notes[i], length: 4, side: i % 2 ? .56 : -.56, voice: "glass" }, ctx.currentTime);
+      play(ctx, bus, players, { note: notes[i], length: 4, side: i % 2 ? .56 : -.56, voice: "glass" }, at);
     }
     meteor = scene.meteor;
   };

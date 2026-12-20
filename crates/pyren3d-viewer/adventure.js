@@ -1,3 +1,4 @@
+import { refugeRoom } from "./adventure-room.js";
 import { drop, lanternTime } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import {
@@ -46,6 +47,10 @@ export function nextStep(j, gps) {
   if (j.camp) return j.camp.remaining > 0
     ? "Montage · " + clock(Math.ceil(j.camp.remaining / 3.25))
     : "Bivouac · " + j.camp.name;
+  if (j.door && !j.busy && !j.rest) {
+    if (j.door.ready) return "Entrer au refuge";
+    if (gps == null) return "Vers la porte · " + metres(j.door.distance);
+  }
   if (j.waiting) return "Cordée en attente";
   if (j.effect) return j.effect.title + " · " + clock(j.effect.remaining / 3.25);
   if (j.rest?.kind === "recovery" && j.rescueCause)
@@ -83,6 +88,7 @@ export function adventureDesk() {
     drop +
     `<b id="av-balance"></b></strong><button type="button" aria-label="Fermer" data-av="close">×</button></header>
     <div class="av-scroll" tabindex="-1"></div>
+    <button data-av="resume" class="av-primary" hidden>Pause automatique · Reprendre</button>
     <p class="av-notice" role="status" hidden></p>
     <footer><button type="button" data-av="sync" id="adventure-sync"><span id="adventure-status">Enregistré sur cet appareil</span> ›</button><button type="button" data-av="home">Accueil</button></footer>`;
   const party = document.createElement("section");
@@ -119,6 +125,7 @@ export function adventureDesk() {
   }
   const at = (s) => dialog.querySelector(s),
     content = at(".av-scroll"),
+    resume = at('[data-av="resume"]'),
     goal = controls.querySelector(".av-goal");
   let live = null,
     state,
@@ -334,6 +341,8 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "resume") return document.getElementById("rh-pause").click();
+      if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
       if (av === "back") return gear.kit || gear.selected ? toList() : load("book", "");
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
@@ -375,6 +384,12 @@ export function adventureDesk() {
       if (av === "suggest") {
         if (live.journal.incident) return load("incident", "");
         if (live.journal.camp) return load("pack", "");
+        const door = live.journal.door;
+        if (door && !live.journal.busy && !live.journal.rest) {
+          command(door.ready ? "enter" : "gps", { id: door.id });
+          if (live.paused) document.getElementById("rh-pause").click();
+          return;
+        }
         if (live.journal.effect || live.journal.waiting) return load("book", "");
         if (live.journal.rest?.kind === "recovery") return load("report", "");
         if (live.journal.rest || live.journal.busy) return load("book", "");
@@ -414,7 +429,7 @@ export function adventureDesk() {
           '<button class="av-primary" data-av="gps" data-id="' +
           esc(id) +
           '">' +
-          (route.access?.reason ? "Approcher au GPS" : "Lancer le GPS") +
+          (live.journal.room ? "Sortir et lancer le GPS" : route.access?.reason ? "Approcher au GPS" : "Lancer le GPS") +
           "</button></div>";
         content.prepend(card);
         content.scrollTop = 0;
@@ -511,6 +526,7 @@ export function adventureDesk() {
       notice(error.message);
     }
   }
+  const room = refugeRoom(action, party);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   optics.addEventListener("click", action);
@@ -553,6 +569,7 @@ export function adventureDesk() {
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
+    room(s);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
       marker.hidden = optics.hidden = true;
@@ -573,7 +590,9 @@ export function adventureDesk() {
     gap.hidden = !j.ghost;
     gap.textContent = j.ghost || "";
     if (j.sight) optics.querySelector("button").textContent = "Identifier ×" + j.sight;
-    const label = nextStep(j, s.walkRemaining);
+    resume.hidden = !s.idlePaused;
+    const label = s.idlePaused ? resume.textContent : nextStep(j, s.walkRemaining);
+    goal.dataset.av = s.idlePaused ? "resume" : "suggest";
     goal.hidden = !label;
     goal.textContent = label;
     controls.querySelector("b").textContent = j.drops;

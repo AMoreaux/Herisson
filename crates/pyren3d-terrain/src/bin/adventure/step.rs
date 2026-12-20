@@ -26,7 +26,13 @@ impl State {
         }
         let here = self.at;
         let h = w.z(here)?;
-        let len = distance(here, aim);
+        // The last predicted step can differ slightly from replay. While
+        // inside, advance only time, never travel towards the client's aim.
+        let len = if self.book.indoors {
+            0.
+        } else {
+            distance(here, aim)
+        };
         let heading = (aim[0] - here[0]).atan2(aim[1] - here[1]).to_degrees();
         let mut runner = FreeRunner::new(here[0], here[1], heading);
         runner.slope = self.slope;
@@ -123,7 +129,7 @@ impl State {
         let slope = runner.slope.value();
         self.journey.strict_segment(run, here, pos)?;
         run.manual_ground = Some(w.at(pos).0);
-        let out = self.journey.step_with_tracking(
+        let out = self.journey.step_at_site(
             run,
             ManualInput {
                 pos: [pos[0], pos[1], w.z(pos)?],
@@ -134,7 +140,7 @@ impl State {
                 boost,
             },
             false,
-            self.book.shelter_at(&w.atlas, pos).is_some(),
+            self.book.shelter_access(&w.atlas, pos),
         );
         if out.frame.is_none() {
             return Err("Pas refusé par le simulateur.".into());

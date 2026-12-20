@@ -293,7 +293,7 @@ async function submit(op, fields = {}) {
 }
 
 export function invite(id) {
-  if (!people().peers.some((p) => p.id === id && p.distance <= 30)) {
+  if (!people().peers.some((p) => p.id === id && p.nearby)) {
     report(Error("Rapproche-toi de ton partenaire."));
     return Promise.resolve();
   }
@@ -331,7 +331,7 @@ function draw() {
   if (!section) return;
   const peers = people().peers;
   const s = snapshot;
-  const others = peers.filter((p) => p.distance <= 30 && !s.ids.includes(p.id));
+  const others = peers.filter((p) => p.nearby && !s.ids.includes(p.id));
   const names = new Map(peers.map((p) => [p.id, p.name]));
   const name = (id) => (id === s.self ? "Toi" : names.get(id) || "Partenaire");
   const memberText = s.members.map((m) => [name(m.id), m.id, m.absent, m.tied, m.harness, m.rope]);

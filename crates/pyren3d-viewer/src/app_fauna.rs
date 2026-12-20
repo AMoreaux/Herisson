@@ -26,7 +26,7 @@ pub(super) struct Fauna {
     camps: [Vec2; 4],
     pub(super) shelter: Option<crate::bivouac::Shelter>,
     batches: [Vec<Part>; 2],
-    next: f64,
+    pub(super) next: f64,
     saved_at: f64,
     run: Option<(u64, f64)>,
     pub seen: [u32; 7],
@@ -96,11 +96,9 @@ impl App {
         let replay = trail && !self.trail.sub.keyboard();
         let playing = !self.dawn.as_ref().is_some_and(|d| d.paused)
             && !reading()
-            && self
-                .trail
-                .adventure
-                .as_ref()
-                .is_none_or(|a| !a.paused && !a.journey.resting() && !a.journey.waiting())
+            && self.trail.adventure.as_ref().is_none_or(|a| {
+                !a.playback.paused() && !a.journey.resting() && !a.journey.waiting()
+            })
             && (!replay || self.trail.playback.playing)
             && run.is_none_or(|r| r.phase == Phase::Running);
         let session = run.map(|r| {
@@ -261,6 +259,11 @@ impl App {
             }
             let alarm = std::mem::take(&mut a.alarm);
             let may_see = playing
+                && !self
+                    .trail
+                    .adventure
+                    .as_ref()
+                    .is_some_and(|a| a.book.indoors)
                 && in_frame
                 && draw
                 && (walker || trail || self.mode == CameraMode::Flight)

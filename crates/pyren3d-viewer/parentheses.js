@@ -46,7 +46,10 @@ export function parenthese(story) {
       <small>Parenthèses &nbsp; / &nbsp; 0${stories.indexOf(story)+1}</small>
       <h1>${story.title}</h1>
       <p>${story.from}</p>
-      <button data-start disabled>Préparation du sentier…</button>
+      <div class="ph-play">
+        <button data-start disabled>Préparation du sentier…</button>
+        <button data-film hidden aria-haspopup="dialog">Film 4K</button>
+      </div>
       <nav aria-label="Autres récits">
         ${stories.filter(s => s !== story).sort((a,b) => a.minutes-b.minutes).map(s =>
           `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("")}
@@ -81,6 +84,19 @@ export function parenthese(story) {
   const send = (value, seconds) => JSON.parse(window.pyren3dCourse(JSON.stringify({
     action: "hud-control", name: "parenthese", story: story.id, value, seconds,
   })));
+  const movie = el("[data-film]");
+  let cinema;
+  movie.onclick = async () => {
+    movie.disabled = true;
+    try {
+      const { openCinema } = await import("./film.js");
+      if (film.isConnected && (!begun || done)) cinema = openCinema(film, story, send, () => { cinema = null; });
+    } catch {
+      movie.textContent = "Film indisponible";
+    } finally {
+      movie.disabled = false;
+    }
+  };
   const clock = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
   let ready = false, begun = false, paused = true, done = false, timer, hide;
   const signal = new AbortController();
@@ -171,6 +187,7 @@ export function parenthese(story) {
   function destroy() {
     clearInterval(timer);
     clearTimeout(hide);
+    cinema?.close();
     signal.abort();
     const switching = stories.some(s => location.hash === `#vallee/${s.id}`);
     if (!switching) Object.assign(storyMix, { nature: 1, music: .65, muted: false });
@@ -185,6 +202,7 @@ export function parenthese(story) {
   }
   function update(state) {
     if (state.error) {
+      movie.hidden = true;
       clearInterval(timer);
       start.textContent = "Retour à l’accueil";
       el("p").textContent = state.error;
@@ -196,6 +214,8 @@ export function parenthese(story) {
     }
     if (state.loading) return;
     ready = true;
+    movie.hidden = document.body.hasAttribute("data-mobile") ||
+      !(window.VideoEncoder && window.AudioEncoder && window.OfflineAudioContext && window.OffscreenCanvas);
     start.disabled = false;
     const wasDone = done;
     done = state.time >= state.duration;
@@ -281,7 +301,7 @@ export function parenthese(story) {
     if (held) send("fly", held = 0);
   }, {signal:signal.signal});
   window.addEventListener("keydown", e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (cinema || e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
     if (panel.contains(e.target) || mixer.contains(e.target)) return e.stopImmediatePropagation();
     if (begun && !done && e.target !== slider && directions.has(e.code)) {
@@ -297,9 +317,9 @@ export function parenthese(story) {
     e.stopImmediatePropagation();
   }, {capture:true, signal:signal.signal});
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && ready && !paused) update(send("pause"));
+    if (!cinema && document.hidden && ready && !paused) update(send("pause"));
   }, {signal:signal.signal});
   film.showModal();
-  timer = setInterval(() => update(send(ready ? "status" : "prepare")), 200);
+  timer = setInterval(() => { if (!cinema) update(send(ready ? "status" : "prepare")); }, 200);
   return destroy;
 }

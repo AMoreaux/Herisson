@@ -3057,7 +3057,7 @@ impl App {
             "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
             "swimming": st.sub.keyboard() && st.free.swimming,
             "target": st.free.target,
-            "view":self.nav_camera(),"gpsPaused":st.adventure.as_ref().map_or(self.nav.exploration.paused, |a| a.paused) && st.free.target.is_some(),
+            "view":self.nav_camera(),"gpsPaused":st.adventure.as_ref().map_or(self.nav.exploration.paused, |a| a.playback.paused()) && st.free.target.is_some(),
             "walkRemaining":st.walk.remaining(&st.free),
             "speedMps": st.speed,
             "slopeDeg": st.slope,

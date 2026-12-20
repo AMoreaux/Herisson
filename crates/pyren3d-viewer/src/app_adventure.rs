@@ -3,6 +3,7 @@
 use super::{
     now_s, ui, App, CameraMode, FreeRunner, FreeStats, ManualInput, Params, Physio, RunKeys,
 };
+use crate::adventure_playback::Playback;
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
 use pyren3d_terrain::aventure_atlas::{
     distance,
@@ -87,7 +88,7 @@ const SAVE_DELAY: f64 = 15.;
 pub(in crate::app) struct Adventure {
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
-    pub(in crate::app) paused: bool,
+    pub(in crate::app) playback: Playback,
     pub(in crate::app) journey: Journey,
     pub(in crate::app) pack: Pack,
     pub(in crate::app) book: Book,
@@ -151,7 +152,8 @@ impl App {
             || !self.bounds.contains(s.runner.x, s.runner.y)
             || s.pending_m < 0.
             || s.journey.as_ref().is_some_and(|j| !j.rest_matches(&s.pack))
-            || (s.pack.camped() && s.gps.is_some())
+            || (s.pack.camped() && s.book.indoors)
+            || ((s.pack.camped() || s.book.indoors) && s.gps.is_some())
             || s.gps.is_some() != s.runner.target.is_some()
             || s.gps.as_ref().is_some_and(|(path, _)| {
                 path.len() < 2
@@ -276,7 +278,7 @@ impl App {
             ),
             physio,
             acc,
-            paused: false,
+            playback: Default::default(),
             journey,
             pack,
             party: presence::restore_party(&avatar.id),
@@ -322,7 +324,7 @@ impl App {
 
     pub(in crate::app) fn leave_adventure(&mut self, discard: bool) -> Result<(), &'static str> {
         if let Some(a) = self.trail.adventure.as_mut() {
-            a.paused = true;
+            a.playback = Playback::Paused;
             if !discard {
                 self.write_adventure()?;
                 notify("adventure-checkpoint");
@@ -345,7 +347,7 @@ impl App {
     pub(in crate::app) fn save_adventure(&mut self) {
         if let Err(message) = self.write_adventure() {
             if let Some(a) = self.trail.adventure.as_mut() {
-                a.paused = true;
+                a.playback = Playback::Paused;
             }
             ui::show_pill(message, 8., true, now_s());
         }
@@ -363,7 +365,7 @@ impl App {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.save_error = result.err();
             if result.is_err() {
-                a.paused = true;
+                a.playback = Playback::Paused;
                 notify("adventure-unsaved");
             }
         }
@@ -441,6 +443,13 @@ impl App {
             places,
             |[x, y]| pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from),
         );
+        if a.book.indoors
+            && a.book
+                .shelter_access(&a.atlas, [self.trail.free.x, self.trail.free.y])
+                .is_none()
+        {
+            a.book.indoors = false;
+        }
         a.revision += 1;
     }
 
@@ -513,18 +522,6 @@ impl App {
         };
         for idx in places {
             let site = &a.atlas.sites[idx];
-            // Complete a guided approach on entry. A route that only
-            // passes by the refuge keeps its original destination.
-            if site.guarded()
-                && self
-                    .trail
-                    .free
-                    .target
-                    .is_some_and(|dest| distance(dest, site.xy) <= 2.)
-            {
-                self.trail.free.target = None;
-                self.trail.free.speed = 0.;
-            }
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -565,7 +562,7 @@ impl App {
         .get(species) else {
             return;
         };
-        if a.paused || a.journey.resting() || a.journey.waiting() || ui::page_hidden() {
+        if a.playback.paused() || a.journey.resting() || a.journey.waiting() || ui::page_hidden() {
             return;
         }
         let prize = a.journey.observe(&a.physio.run, id, name);
@@ -600,7 +597,16 @@ impl App {
             aventure::refresh(run, now, weather);
             a.journey.prepare(run, a.pack.light(), a.party.size());
         }
-        if a.paused || a.journey.waiting() || hidden {
+        let suspended = a.journey.waiting() || hidden;
+        let idle = a.playback.check_idle(
+            self.last_time,
+            suspended || a.journey.resting() || a.pack.busy_s() > 0,
+        );
+        if a.playback.paused() || suspended {
+            if idle {
+                self.keys.clear();
+                self.save_adventure();
+            }
             self.trail.free.speed = 0.;
             self.trail_place_free();
             return;
@@ -647,7 +653,7 @@ impl App {
                     a.notice = "Sieste terminée".to_string();
                 }
                 if let Err(message) = a.pack.attach(run) {
-                    a.paused = true;
+                    a.playback = Playback::Paused;
                     a.notice = message.to_string();
                 }
                 ui::show_pill(&a.notice, 5., false, now_s());
@@ -660,7 +666,12 @@ impl App {
             return;
         }
         run.real_played_s += dt;
-        if a.party.paused() || a.pack.busy_s() > 0 || a.pack.camped() || a.journey.stopped(run) {
+        if a.book.indoors
+            || a.party.paused()
+            || a.pack.busy_s() > 0
+            || a.pack.camped()
+            || a.journey.stopped(run)
+        {
             keys = RunKeys::default();
         }
         let frame = aventure::frame(&mut a.acc, dt);
@@ -688,7 +699,7 @@ impl App {
                 }
                 let milestones = a.journey.milestones();
                 p.readings.record(&p.run);
-                let out = a.journey.step_with_tracking(
+                let out = a.journey.step_at_site(
                     &mut p.run,
                     ManualInput {
                         pos: [x, y, h],
@@ -699,7 +710,7 @@ impl App {
                         boost: std::mem::take(&mut p.boost),
                     },
                     a.orders.is_some(),
-                    a.book.shelter_at(&a.atlas, [x, y]).is_some(),
+                    a.book.shelter_access(&a.atlas, [x, y]),
                 );
                 let before = a.pack.light();
                 let serving = a.pack.cooking_s() == 1;
@@ -729,6 +740,7 @@ impl App {
                 let revision = a.revision;
                 a.record_tick([x, y], now, a.party.size() as u8);
                 if moved_m > 0. {
+                    a.playback.activity();
                     self.adventure_visits(false);
                 }
                 // A simultaneous arrival may already have saved the reward.
@@ -741,7 +753,13 @@ impl App {
                 {
                     self.adventure_checkpoint();
                 }
-                if pending || self.trail.adventure.as_ref().is_some_and(|a| a.paused) {
+                if pending
+                    || self
+                        .trail
+                        .adventure
+                        .as_ref()
+                        .is_some_and(|a| a.playback.paused())
+                {
                     self.keys.clear();
                     return;
                 }
@@ -760,7 +778,7 @@ impl App {
     fn retirement(&mut self) {
         if let Err(message) = self.adventure_rescue(true) {
             if let Some(a) = self.trail.adventure.as_mut() {
-                a.paused = true;
+                a.playback = Playback::Paused;
                 a.notice = message.to_string();
             }
             ui::show_pill(message, 8., true, now_s());
@@ -775,7 +793,11 @@ impl App {
             .filter(|s| s.guarded())
             .ok_or("Refuge indisponible. Attends le chargement du massif.")?;
         let destination = hut.id.clone();
-        let [x, y] = self.refuge_state.walls.outside(hut.xy.into()).to_array();
+        let [x, y] = self
+            .refuge_state
+            .walls
+            .outside(hut.target(hut.xy).into())
+            .to_array();
         let pos = [x, y, self.trail_ground(x, y)];
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         let mut run = a.physio.run.clone();
@@ -802,6 +824,7 @@ impl App {
             distance,
             ascent,
         );
+        book.cross_door(&a.atlas, [x, y], true)?;
         // Keep the entire old outing until the transfer has been written.
         let old = (
             std::mem::replace(&mut a.physio, Physio::from_run(0, run)),
@@ -827,12 +850,12 @@ impl App {
                 self.trail.stats,
             ) = old;
             a.pack = old_pack;
-            a.paused = true;
+            a.playback = Playback::Paused;
             return Err(message);
         }
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         a.revision = a.revision.wrapping_add(1);
-        a.paused = false;
+        a.playback = Playback::Active;
         let reason = old
             .0
             .run

@@ -36,7 +36,7 @@ export function waterGain(position, fall) {
 export function waterAmbience(ctx) {
   const buffers = [], voices = [];
   let expiry;
-  function start(index) {
+  function start(index, t) {
     if (!buffers[index]) {
       const pcm = waterSample(ctx.sampleRate, index === 1);
       const buffer = ctx.createBuffer(1, pcm.length, ctx.sampleRate);
@@ -54,36 +54,37 @@ export function waterAmbience(ctx) {
     gain.gain.value = 0;
     source.connect(gain).connect(pan).connect(ctx.destination);
     source.onended = () => pan.disconnect();
-    source.start();
+    source.start(t);
     return { source, pan, gain };
   }
-  function stop(i) {
+  function stop(i, t = ctx.currentTime) {
     const voice = voices[i];
     if (!voice) return;
-    voice.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.045);
-    voice.source.stop(ctx.currentTime + 0.3);
+    voice.gain.gain.setTargetAtTime(0, t, 0.045);
+    voice.source.stop(t + 0.3);
     voices[i] = null;
   }
   function mute() {
     stop(0);
     stop(1);
   }
-  return (positions, volume) => {
+  return (positions, volume, at) => {
+    const t = at ?? ctx.currentTime;
     clearTimeout(expiry);
     for (const i of [0, 1]) {
       const p = positions?.[i];
       if (!p || !volume) {
-        stop(i);
+        stop(i, t);
         continue;
       }
-      const { pan, gain } = voices[i] ??= start(i);
+      const { pan, gain } = voices[i] ??= start(i, t);
       const [x,y,z] = p;
       for (const [param, value] of [[pan.positionX,x], [pan.positionY,y], [pan.positionZ,z],
         [gain.gain, volume * waterGain(p, i === 1)]]) {
-        param.setTargetAtTime(value, ctx.currentTime, 0.05);
+        param.setTargetAtTime(value, t, 0.05);
       }
     }
     // A hidden 3D scene stops sending frames (home, planning, teardown).
-    if (voices.some(Boolean)) expiry = setTimeout(mute, 800);
+    if (at == null && voices.some(Boolean)) expiry = setTimeout(mute, 800);
   };
 }

@@ -276,6 +276,9 @@ fn hospice() -> Model {
             0.3,
             if angle == 0. { 0. } else { 2.35 },
         );
+        if x == 0.35 {
+            b.door(&mut m, X, 0., GREEN);
+        }
         let shutters = if wall == TIMBER { None } else { blue };
         for side in [Z, -Z, X] {
             let count = if side == X {

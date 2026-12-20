@@ -210,6 +210,8 @@ impl Journey {
                 let (cold, weather) = night.observe(run);
                 run.rt.thermal_loads.shelter_cold = cold;
                 run.rt.thermal_loads.shelter_weather = weather;
+            } else {
+                run.rt.thermal_loads.shelter_weather = Some(HUT_AIR);
             }
             observe(run);
             run.step(Motion::Manual(ManualInput {

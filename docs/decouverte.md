@@ -28,6 +28,14 @@ Pendant un récit, même en pause, glisse sur le paysage pour tourner et utilise
 
 Pour dégager la vue, les commandes s’effacent après deux secondes d’inactivité, même en pause. Bouge la souris ou touche l’écran pour retrouver les commandes. Le bouton **Plein écran** ou la touche **F** bascule l’affichage si le navigateur le permet. Échap quitte d’abord le plein écran. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. **Explorer ici** ou Échap pendant le récit rend la main sur place, à l’heure de la scène, avec la météo habituelle. Le récit seul n’enregistre aucune progression. Le générique permet de recommencer ou de continuer sur place en exploration libre.
 
+### Film 4K
+
+Sur un ordinateur compatible, choisis un récit puis **Film 4K** et **Préparer le film**. La préparation se fait dans le navigateur. Elle peut durer plus longtemps que le récit. Prévois environ 360 Mo pour trois minutes et 1,5 Go pour douze minutes, en plus de la mémoire nécessaire au rendu. Le poids réel varie selon le paysage et l’encodeur. Tu peux annuler à tout moment. Sur téléphone ou sans les fonctions d’encodage nécessaires, utilise **Lancer le récit** pour la lecture interactive.
+
+Le film reprend la caméra du scénario, sans commandes à l’écran. La partition du récit, le vent, les pas, les oiseaux de l’ambiance, les cours d’eau et le tonnerre suivent la scène. Le film reprend le mixage **Musique** et **Paysage**, la coupure du son et les réglages **Ambiance de la vallée** et **Son des cours d’eau** au début du rendu. Les cris ponctuels du carnet naturaliste restent réservés au jeu. Une fois la vidéo prête, le lecteur permet de la revoir et de la passer en plein écran. **Retour au récit** libère la vidéo. Pour en garder une copie locale, choisis **Télécharger le MP4** avant de fermer. Aucun fichier vidéo n’est envoyé au serveur.
+
+Le [module de rendu](../crates/pyren3d-viewer/film.js) demande au [moteur](../crates/pyren3d-viewer/src/app_parenthese.rs) des images Ultra de 3 840 × 2 160 pixels à pas fixe de 1/24 s. Le premier plan et les transitions sous la montagne peuvent attendre les tuiles à temps constant. Le mixage stéréo à 48 kHz se fait par blocs avec recouvrement. Le MP4 contient une piste H.264 et du son AAC ou Opus selon le navigateur. La construction du site copie le module Mediabunny et sa licence depuis les dépendances npm. L’encodeur se charge à la demande.
+
 ## Carte du mode Contemplatif
 
 Clique ou touche le repère d’un sommet ou d’un refuge pour interrompre le GPS et te téléporter sur place. L’arrivée se fait près du sommet ou devant le refuge, sur un terrain praticable. Un clic sur le terrain conserve le trajet à pied. La téléportation est réservée au mode Contemplatif. En vue Carte, les contours des lacs OpenStreetMap apparaissent en bleu même loin du personnage. Les plus petites mares peuvent disparaître à la résolution de la carte.

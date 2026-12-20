@@ -244,12 +244,14 @@ function ambience() {
     if (!ctx) return;
     const scene = active && !document.hidden && !document.body.matches(".course-mode,.home-mode");
     const running = scene && ctx.state === "running";
+    const inside = document.getElementById("av-room")?.open;
     const film = habitat?.story;
     const enabled = running && !(film && storyMix.muted);
     const nature = film ? storyMix.nature : 1;
-    const outside = nature * storyFade(habitat) * (1 - (habitat?.tunnel ?? 0)) ** 2;
+    const outside = inside ? 0 : nature * storyFade(habitat) * (1 - (habitat?.tunnel ?? 0)) ** 2;
     water(flow, enabled ? waterVolume() * outside : 0);
-    landscape(habitat, enabled ? landscapeVolume() : 0, storyMix.music, nature);
+    const ambient = inside ? { ...habitat, indoor: true, firePan: -0.15 } : habitat;
+    landscape(ambient, enabled ? landscapeVolume() : 0, storyMix.music, nature);
     const t = ctx.currentTime;
     master.gain.setTargetAtTime(enabled ? volume * outside : 0, t, .04);
     const audible = enabled && volume * outside > 0;
@@ -454,7 +456,15 @@ function mount() {
       durable = store(keys.book, JSON.stringify(book));
       if (panel.open) paint();
     }
+    if (landscape?.storySeconds != null && recordScene) {
+      recordScene(landscape, water);
+      return;
+    }
     audio.update(sources, active, water, landscape);
   };
+}
+let recordScene;
+export function captureLandscape(listener) {
+  recordScene = listener;
 }
 if (typeof window !== "undefined") mount();

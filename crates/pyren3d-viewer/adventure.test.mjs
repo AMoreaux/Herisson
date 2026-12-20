@@ -540,3 +540,23 @@ test("les commandes de lanterne suivent le sac, la charge et le montage", () => 
   item.remainingS = 5000;
   assert.doesNotMatch(view(),/data-av="lantern-on"/);
 });
+
+test("l’approche du refuge propose le GPS puis l’entrée au seuil", () => {
+  const door = { distance: 19, ready: false };
+  assert.equal(nextStep({ door }, null), "Vers la porte · 19 m");
+  assert.equal(nextStep({ door }, 12), "");
+  door.ready = true;
+  assert.equal(nextStep({ door }, 1), "Entrer au refuge");
+  assert.match(nextStep({ door, busy: 65 }, null), /Équipement/);
+  assert.match(nextStep({ door, incident: { title: "Froid" } }, null), /Imprévu/);
+});
+
+test("la cuisine, le banc et le dortoir ouvrent les actions de refuge sans démarrage automatique", () => {
+  const s = { here: { guarded: true }, pack: { items: [], shop: [], sipMl: 150 } };
+  assert.match(renderBook("kitchen", s), /data-av="cup"/);
+  assert.doesNotMatch(renderBook("kitchen", s), /data-av="sleep"/);
+  assert.match(renderBook("bench", s), /data-av="nap"/);
+  assert.doesNotMatch(renderBook("bench", s), /data-av="sleep"/);
+  assert.match(renderBook("dorm", s), /data-av="sleep"/);
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="nap"/);
+});

@@ -64,6 +64,11 @@ test("one thunder roll and two reflections per strike, even across repeated poll
   assert.ok(starts[1] < starts[2] && starts[2] < starts[3]);
   play({ ...scene, thunder: [13, 1, 0] }, 1);
   assert.equal(starts.length, 7);
+  // An offline block schedules thunder on the movie clock even though
+  // the audio context has not started processing samples yet.
+  play({ ...scene, thunder: [14, 1, 0] }, 1, .65, 1, 1.5);
+  assert.equal(starts[7], 1.515);
+  assert.equal(starts[9], 1.515 + 1.32);
   play(null, 0);
 });
 
@@ -80,4 +85,11 @@ test("the wind story keeps the canopy audible between trees and calms after the 
   assert.ok(leaves(45) > 3 * leaves(5));
   assert.ok(leaves(0) > 0 && leaves(80) <= 1);
   assert.equal(mix({ forest: false }).leaves, 0);
+});
+
+test("the indoor mix keeps the hearth and muffles only the outdoor weather", () => {
+  const inside = mix({ indoor: true, wind: 40, rain: 6, shore: 0, forest: true });
+  assert.equal(inside.birds + inside.leaves + inside.insects + inside.lake, 0);
+  assert.ok(inside.fire > 0 && inside.rain > 0 && inside.wind > 0);
+  assert.ok(inside.wind < mix({ wind: 40 }).wind && inside.rain < mix({ rain: 6 }).rain);
 });
