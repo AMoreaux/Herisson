@@ -1,0 +1,128 @@
+import { esc } from "./course.js";
+import { actions, button, clock, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { art } from "./adventure-inventory.js";
+import { formReading } from "./race-vitals.js";
+
+export function serviceView(view) {
+  return view === "kitchen" || view === "dorm" || view === "bench";
+}
+
+const scene = view => `<svg class="av-hut-scene" viewBox="0 0 360 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <use href="assets/refuge-services.svg#${view}"/></svg>`;
+
+function blocked(s) {
+  if (s.status?.incident) return note("Règle l’imprévu pour continuer.");
+  if (s.status?.rest) return `<p>Repos en cours · <b class="av-remain">${clock(Math.ceil(s.status.rest.remaining))}</b></p>`;
+  const busy = s.pack.busyS || s.status?.busy;
+  return busy ? `<p data-gear-time>En cours · ${clock(Math.ceil(busy / 3.25))}</p>` : "";
+}
+
+// Use the HUD's readings so absorption never interrupts keyboard focus or a meal selection.
+export function serviceReadings(vitals, view) {
+  const c = vitals?.current;
+  if (!c) return {};
+  const balance = vitals.balanceMl;
+  const water = balance == null ? "Indisponible" :
+    (balance > 0 ? "+" : balance < 0 ? "−" : "") + num(Math.abs(balance)) + " ml";
+  const values = {
+    water,
+    carbs: num(c.carbs / 10) + " %",
+    pending: vitals.digestingG ? num(vitals.digestingG) + " g à digérer" : "",
+    absorbing: vitals.absorbingMl ? num(vitals.absorbingMl) + " ml à absorber" : "",
+  };
+  if (view === "bench") values.condition = num((1000 - c.mental) / 10) + " %";
+  if (view === "dorm") values.condition = num(formReading(vitals).value / 10) + " %";
+  return values;
+}
+
+export function refreshReadings(root, vitals, view) {
+  const values = serviceReadings(vitals, view);
+  for (const field of root.querySelectorAll("[data-hut-value]")) {
+    const value = values[field.dataset.hutValue] ?? "…";
+    if (field.textContent !== value) field.textContent = value;
+  }
+}
+
+function readings(view) {
+  const condition = view === "bench" ? "Fatigue mentale" : "Forme";
+  return `<dl class="av-hut-readings">
+    ${view === "kitchen" ? "" : `<div><dt>${condition}</dt><dd data-hut-value="condition"></dd></div>`}
+    <div><dt>Glucides</dt><dd data-hut-value="carbs"></dd><dd data-hut-value="pending"></dd></div>
+    <div><dt>Hydratation</dt><dd data-hut-value="water"></dd><dd data-hut-value="absorbing"></dd></div>
+  </dl>`;
+}
+
+function fountain(pack, lock) {
+  const bottles = pack.items.filter(i => i.kind === "bottle" && i.qty);
+  const fill = bottles.some(i => i.waterMl < i.capacityMl);
+  const stock = bottles.length ? `<small>Flasques · ${num(pack.waterMl)} ml</small>` : "";
+  return `<div class="av-fountain">
+    <div class="av-hut-heading"><h3>Eau gratuite</h3>${stock}</div>
+    ${actions(button("cup", "Boire · " + num(pack.sipMl) + " ml", "", lock),
+      fill ? button("fill", "Remplir les flasques", "", lock) : "")}
+  </div>`;
+}
+
+export function orderButton(item) {
+  return item ? main("serve", "Manger sur place · " + drops(item.price), item.id)
+    : button("serve", "Choisis un plat", "", "disabled");
+}
+
+function kitchen(s, ui, wait) {
+  const balance = s.journey?.drops ?? 0;
+  const menu = s.pack.shop.filter(i => i.kind === "meal" && i.available);
+  const affordable = menu.filter(i => i.price <= balance);
+  const selected = ui.meal === undefined ? affordable[0] : affordable.find(i => i.id === ui.meal);
+  const hours = !s.here.meal ? "Service chaud fermé" : s.here.hours?.replace(/^Gardé · /, "");
+  const rows = menu.map(i => {
+    const missing = i.price - balance;
+    const hint = missing > 0 ? `<small class="av-short">Manque ${drops(missing)}</small>` : "";
+    return `<label class="av-dish">
+      ${art(i)}
+      <span><b>${esc(i.name)}</b><small>${num(i.carbsG)} g de glucides</small>${hint}</span>
+      <span class="av-prize" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>
+      <input type="radio" name="meal" value="${esc(i.id)}" ${selected === i ? "checked" : ""} ${missing > 0 || wait ? "disabled" : ""}>
+    </label>`;
+  }).join("");
+  return `<div class="av-service">
+    <div class="av-hut-side">${scene("kitchen")}${readings("kitchen")}${fountain(s.pack, wait ? "disabled" : "")}</div>
+    <div class="av-hut-main">
+      <div class="av-hut-heading"><h3 id="av-menu-title">Au menu</h3>${hours ? `<small>${esc(hours)}</small>` : ""}</div>
+      <div role="radiogroup" aria-labelledby="av-menu-title">${rows || note("Aucun repas disponible.")}</div>
+      ${wait || (affordable.length ? `<div class="av-order">${orderButton(selected)}</div>` : "")}
+    </div>
+  </div>`;
+}
+
+function rest(s, view, wait) {
+  const nap = view === "bench";
+  const effects = nap
+    ? "Au réveil, ta fatigue mentale est réduite de moitié. Ta sortie continue."
+    : "Tu récupères et ta tenue sèche. Tes progrès s’appliquent au réveil.";
+  const outing = nap ? "" : `<p class="av-hut-trip">Cette sortie · ${metres(s.distance)} · D+ ${num(s.ascent)} m</p>`;
+  return `<div class="av-service">
+    <div class="av-hut-side">${scene(view)}${readings(view)}
+      ${button("kitchen", "Aller en cuisine")}
+    </div>
+    <div class="av-hut-main">
+      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>Gratuit</small></div>
+      ${outing}
+      <p>${effects}</p>
+      ${nap ? "" : note("Le sommeil simule 2 h de digestion.")}
+      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : main("sleep", "Terminer la sortie et dormir · 2 min"))}
+      ${nap ? button("dorm", "Voir le dortoir") : button("bench", "Voir la sieste · 30 s")}
+    </div>
+  </div>`;
+}
+
+export function refuge(view, s, ui) {
+  const h = s.here;
+  if (!h?.guarded) return note("Rejoins un refuge gardé pour accéder aux services.");
+  if (view === "kitchen") return kitchen(s, ui, blocked(s));
+  if (view === "bench" || view === "dorm") return rest(s, view, blocked(s));
+  return `<h3>${esc(h.name)}</h3>${note(h.hours || "Présence non confirmée.")}
+    ${actions(button("kitchen", "Cuisine"), button("dorm", "Dortoir"), button("bench", "Sieste"))}
+    ${actions(button("shop", "Boutique"), button("pack", "Coffre", "", 'data-section="reserve"'))}
+    ${actions(button("advice", h.meal ? "Demander conseil" : "Conseils écrits"), button("board", "Expéditions"))}
+    ${actions(button("rename", "Modifier mon pseudo"))}`;
+}

@@ -48,6 +48,8 @@ for (const file of [
   "adventure-inventory.js",
   "adventure-expeditions.js",
   "assets/refuge-quests.svg",
+  "adventure-services.js",
+  "assets/refuge-services.svg",
   "adventure-sync.js",
   "adventure-cache.json",
   "adventure-party.js",

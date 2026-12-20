@@ -1,5 +1,6 @@
+import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { refugeRoom } from "./adventure-room.js";
-import { drop } from "./adventure-ui.js";
+import { drop, num } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
@@ -148,7 +149,7 @@ export function adventureDesk() {
     thumbnails?.disconnect();
     const canvases = content.querySelectorAll("canvas[data-product]");
     if (!canvases.length) return;
-    const rows = page === "shop" ? [...state.pack.items, ...state.pack.shop] : state.pack.items;
+    const rows = page === "shop" || page === "kitchen" ? [...state.pack.items, ...state.pack.shop] : state.pack.items;
     const items = new Map(rows.map(item => [item.id, item]));
     import("./adventure-avatar.js").then(({ thumbnail }) => {
       if (!dialog.open || !canvases[0].isConnected) return;
@@ -177,6 +178,7 @@ export function adventureDesk() {
     }
     page = view;
     remote = id;
+    if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
     if (questPage()) {
       gear.trips = previewOffers(state, command);
       if (gear.quest && !gear.trips.some(item => item.site.id === gear.quest) &&
@@ -196,6 +198,7 @@ export function adventureDesk() {
     const isGear = page === "pack" || page === "shop";
     dialog.toggleAttribute("data-gear", isGear);
     dialog.toggleAttribute("data-quests", questPage());
+    dialog.toggleAttribute("data-service", serviceView(page));
     const token = ++serial;
     at("#av-heading").textContent = isGear && !state.store ? "Matériel" : names[page] || "Carnet";
     at("[data-av=back]").hidden = page === "book" || page === "incident";
@@ -217,6 +220,7 @@ export function adventureDesk() {
       workbench.removeAttribute("data-selected");
       workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
     } else content.innerHTML = markup;
+    if (serviceView(page)) refreshReadings(content, live?.vitals, page);
     const card = at(".av-detail[data-item]");
     if (card) {
       const item = (page === "shop" ? state.pack.shop : state.pack.items).find(i => i.id === card.dataset.item);
@@ -232,7 +236,8 @@ export function adventureDesk() {
     }
     const parent = trail.at(-1)?.page;
     const backLabel = parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
-      : parent === "refuge" || state.status.room && questPage() ? "Retour au refuge" : "Retour au carnet";
+      : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
+      : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
       : gear.selected || hasList() ? "Retour à la liste" : backLabel);
     if (!dialog.open) dialog.showModal();
@@ -242,7 +247,10 @@ export function adventureDesk() {
     const restore = field ? at('[data-field="' + field + '"]') : active?.id === "av-config" ? at("#av-config") : null;
     const questButton = keep && questPage() && ["pin", "identify"].includes(active?.dataset.av)
       ? at('[data-av="' + active.dataset.av + '"]') : null;
-    const target = restore || questButton || (focus && at(focus));
+    const serviceFocus = keep && serviceView(page) && active?.closest(".av-service")
+      ? active.name === "meal" ? at('input[name="meal"]:checked') : at('[data-av="' + active.dataset.av + '"]')
+      : null;
+    const target = restore || questButton || serviceFocus || (focus && at(focus));
     (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
     if (restore && caret != null) restore.setSelectionRange(caret, caret);
     content.scrollTop = y;
@@ -287,7 +295,7 @@ export function adventureDesk() {
       origin?.focus();
       return;
     }
-    if (state.status.room && questPage()) return dialog.close();
+    if (state.status.room && (questPage() || serviceView(page))) return dialog.close();
     load("book", "");
   }
   function change(op, data, message) {
@@ -523,10 +531,14 @@ export function adventureDesk() {
       }
       if (av === "serve") {
         const meal = state.pack.shop.find(i => i.id === id && i.kind === "meal");
-        if (!meal) return;
-        return change("buy", { id }, meal.name + " · " + meal.carbsG + " g à digérer. Repose-toi pour reconstituer tes réserves.");
+        if (!meal?.available || id !== at('input[name="meal"]:checked')?.value) return;
+        command("buy", { id });
+        // A second serving always requires a new selection.
+        gear.meal = "";
+        load(page, remote, true);
+        return notice(meal.name + " · −" + drops(meal.price));
       }
-      if (av === "cup") return change("cup", {}, "Eau du refuge · absorption en cours.");
+      if (av === "cup") return change("cup", {}, "Eau du refuge · " + num(state.pack.sipMl) + " ml");
       if (av === "kits") return gear.kit ? toList() : showKit(state.pack.plans[0]?.name || "");
       if (av === "kit-close") return toList();
       if (av === "kit-cancel") return showKit(gear.kit.name || state.pack.plans[0].name);
@@ -571,7 +583,9 @@ export function adventureDesk() {
       }
       if (Object.hasOwn(names, av)) {
         const target = at(".av-quest-detail")?.dataset.target;
-        if (dialog.open && (questPage() || page === "refuge" && ["board", "advice"].includes(av))) {
+        if (dialog.open && serviceView(page) && trail.at(-1)?.page === av) return goBack();
+        if (dialog.open && (questPage() || serviceView(page) ||
+          page === "refuge" && (serviceView(av) || ["board", "advice"].includes(av)))) {
           trail.push({ page, action: av, quest: gear.quest, target });
         }
         load(av, id, false, av, av === "board" && !singleColumn() ? target : "");
@@ -615,6 +629,13 @@ export function adventureDesk() {
     notice("");
   });
   dialog.addEventListener("change", (e) => {
+    if (e.target.matches('input[name="meal"]')) {
+      gear.meal = e.target.value;
+      const item = state.pack.shop.find(i => i.id === gear.meal && i.kind === "meal" && i.available);
+      at(".av-order").innerHTML = orderButton(item);
+      notice("");
+      return;
+    }
     if (e.target.matches("[data-kit-picker]")) return showKit(e.target.value);
     if (e.target.matches("[data-variant]")) {
       gear.selected = e.target.value;
@@ -658,6 +679,7 @@ export function adventureDesk() {
     lastReport = j.rest?.kind;
     if (dialog.open) {
       at("#av-balance").textContent = j.drops;
+      if (serviceView(page)) refreshReadings(content, s.vitals, page);
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
       const busy = at("[data-gear-time]");
       if (busy) busy.textContent = "En cours · " + clock(Math.ceil(j.busy / 3.25));
@@ -672,7 +694,10 @@ export function adventureDesk() {
         !!state.status.cold?.blanket !== !!j.cold?.blanket);
       const questChanged = questPage() && (state.status.size !== j.size || state.status.waiting !== j.waiting ||
         !!state.status.rest !== !!j.rest || state.status.guarded !== j.guarded);
-      if (questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
+      const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
+        !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
+        state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
+      if (serviceChanged || questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
     }
   };
 }
