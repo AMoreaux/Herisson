@@ -359,25 +359,45 @@ impl WalkPath {
         terrain: &impl Terrain,
     ) -> f64 {
         let goal = runner.target;
-        let course = runner.course_deg;
-        if goal.is_none() || keys.axes() != (0., 0.) {
-            return free_step(runner, keys, course, None, dt, terrain);
+        if goal.is_none() || keys.forward || keys.back || keys.left || keys.right {
+            return free_step(runner, keys, runner.course_deg, None, dt, terrain);
         }
-        runner.target = self.bends.last().copied().or(goal);
-        let step = free_step(runner, keys, course, None, dt, terrain);
-        self.remaining = (self.remaining - step).max(0.);
-        if runner.blocked.is_none() {
+        if !dt.is_finite() || dt <= 0. {
+            return 0.;
+        }
+        let mut left = dt;
+        let mut distance = 0.;
+        // Each iteration either ends this step or removes one bend. Even
+        // repeated points at the same coordinates cannot stall the loop.
+        while left > 0. {
+            runner.target = self.bends.last().copied().or(goal);
+            let step = timed_step(runner, keys, runner.course_deg, None, left, terrain);
+            distance += step.distance;
+            if runner.blocked.is_some() {
+                break;
+            }
             if runner.target.is_some() {
                 runner.target = goal;
-            } else if self.bends.pop().is_some() {
-                runner.target = goal;
-                if dt > 0. {
-                    runner.speed = step / dt;
-                }
+                break;
+            }
+            if self.bends.pop().is_none() {
+                break;
+            }
+            runner.target = goal;
+            left -= step.seconds;
+            if left <= 0. {
+                runner.speed = distance / dt;
             }
         }
-        step
+        self.remaining = (self.remaining - distance).max(0.);
+        distance
     }
+}
+
+#[derive(Default)]
+struct Step {
+    distance: f64,
+    seconds: f64,
 }
 
 /// One frame of the free run. `guide` replaces the asked direction when the
@@ -391,6 +411,17 @@ pub fn free_step(
     dt: f64,
     terrain: &impl Terrain,
 ) -> f64 {
+    timed_step(runner, keys, course_deg, guide, dt, terrain).distance
+}
+
+fn timed_step(
+    runner: &mut FreeRunner,
+    keys: RunKeys,
+    course_deg: f64,
+    guide: Option<(f64, [f64; 2])>,
+    dt: f64,
+    terrain: &impl Terrain,
+) -> Step {
     let swimming = terrain.in_water(runner.x, runner.y);
     let mut keys = keys;
     let mut course = course_deg;
@@ -407,10 +438,7 @@ pub fn free_step(
             course = wrap_deg(dx.atan2(dy).to_degrees());
             runner.course_deg = course;
             keys.forward = true;
-            if dt > 0. {
-                // Shorten the last step to avoid oscillating around the target.
-                limit = distance / dt;
-            }
+            limit = distance;
         }
     }
     let step = move_runner::<true>(
@@ -427,7 +455,7 @@ pub fn free_step(
             } else {
                 runner_speed(s, sprint, ice, back)
             };
-            speed.min(limit)
+            (speed, limit)
         },
     );
     if let Some([x, y]) = runner.target {
@@ -447,9 +475,18 @@ pub fn free_step_with(
     guide: Option<(f64, [f64; 2])>,
     dt: f64,
     terrain: &impl Terrain,
-    speed: impl FnMut(f64, bool, bool, bool) -> f64,
+    mut speed: impl FnMut(f64, bool, bool, bool) -> f64,
 ) -> f64 {
-    move_runner::<false>(runner, keys, course_deg, guide, dt, terrain, speed)
+    move_runner::<false>(
+        runner,
+        keys,
+        course_deg,
+        guide,
+        dt,
+        terrain,
+        |s, run, ice, back| (speed(s, run, ice, back), f64::INFINITY),
+    )
+    .distance
 }
 
 fn move_runner<const DISCOVERY: bool>(
@@ -459,8 +496,9 @@ fn move_runner<const DISCOVERY: bool>(
     guide: Option<(f64, [f64; 2])>,
     dt: f64,
     terrain: &impl Terrain,
-    mut speed: impl FnMut(f64, bool, bool, bool) -> f64,
-) -> f64 {
+    // Requested speed and the distance available on this leg.
+    mut pace: impl FnMut(f64, bool, bool, bool) -> (f64, f64),
+) -> Step {
     runner.swimming = terrain.in_water(runner.x, runner.y);
     runner.on_glacier = !runner.swimming && terrain.in_glacier(runner.x, runner.y);
     let guide = if runner.swimming {
@@ -473,10 +511,10 @@ fn move_runner<const DISCOVERY: bool>(
     let Some(asked) = keys.direction(course_deg) else {
         runner.speed = 0.0;
         runner.blocked = None;
-        return 0.0;
+        return Step::default();
     };
     if dt <= 0.0 || !dt.is_finite() {
-        return 0.0;
+        return Step::default();
     }
     let dir = guide.map_or(asked, |(tangent, _)| tangent);
     let back = keys.backward() && guide.is_none();
@@ -486,17 +524,24 @@ fn move_runner<const DISCOVERY: bool>(
     } else {
         dir
     };
-    runner.heading = turn_toward(runner.heading, facing, dt);
     let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
     let raw = if runner.swimming {
         0.0
     } else {
         slope_along(runner.x, runner.y, dir, &sample).unwrap_or(0.0)
     };
-    let s = runner.slope.push(raw, dt);
-    let v = speed(s, keys.run, runner.on_glacier, back);
+    let mut slope = runner.slope;
+    let (v, limit) = pace(slope.push(raw, dt), keys.run, runner.on_glacier, back);
+    let step = (v * dt).min(limit);
+    // Turning and slope smoothing share the same time budget as movement.
+    let seconds = if v * dt > limit { step / v } else { dt };
+    if seconds < dt {
+        runner.slope.push(raw, seconds);
+    } else {
+        runner.slope = slope;
+    }
+    runner.heading = turn_toward(runner.heading, facing, seconds);
     let h = dir.to_radians();
-    let step = v * dt;
     let pull = guide.map_or([0.0, 0.0], |(_, pull)| pull);
     let tx = runner.x + h.sin() * step + pull[0];
     let ty = runner.y + h.cos() * step + pull[1];
@@ -520,12 +565,15 @@ fn move_runner<const DISCOVERY: bool>(
             runner.y = ty;
             runner.speed = v;
             runner.blocked = None;
-            step
+            Step {
+                distance: step,
+                seconds,
+            }
         }
         Err(blocked) => {
             runner.speed = 0.0;
             runner.blocked = Some(blocked);
-            0.0
+            Step::default()
         }
     }
 }
@@ -577,6 +625,111 @@ pub(crate) mod tests {
         runner.x = 3.;
         path.commit_step(&mut runner, 3.);
         assert_eq!(runner.target, None);
+    }
+
+    #[test]
+    fn gps_duration_is_independent_of_point_density_and_frame_rate() {
+        let plane = Plane { deg: 0. };
+        for (start, speed) in [(0., runner_speed(0., false, false, false)), (110., 0.85)] {
+            for (fps, scale) in [
+                (30., 1.),
+                (60., 1.),
+                (120., 1.),
+                (30., 50.),
+                (60., 50.),
+                (120., 50.),
+            ] {
+                let frame = f64::from(1.0_f32 / fps) * scale;
+                let dt = frame / (frame * 10.).ceil();
+                for n in [1, 10, 100, 500, 1000] {
+                    let mut runner = FreeRunner::new(start, 0., 90.);
+                    let mut path = WalkPath::default();
+                    path.start(
+                        &mut runner,
+                        (0..=n)
+                            .map(|k| [start + 100. * k as f64 / n as f64, 0.])
+                            .collect(),
+                    );
+                    let (mut t, mut distance) = (0., 0.);
+                    while runner.target.is_some() && t < 180. {
+                        distance += path.advance(&mut runner, RunKeys::default(), dt, &plane);
+                        t += dt;
+                    }
+                    assert!(
+                        (t - 100. / speed).abs() <= dt + 1e-8,
+                        "{fps} fps x{scale}, {n} segments: {t}"
+                    );
+                    assert!((distance - 100.).abs() < 1e-6);
+                    assert_eq!(runner.speed, 0.);
+                    assert!(runner.target.is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn gps_spends_time_on_each_leg_and_skips_duplicate_points() {
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let mut path = WalkPath::default();
+        path.start(
+            &mut runner,
+            vec![
+                [0., 0.],
+                [0., 0.],
+                [0., 0.05],
+                [0., 0.05],
+                [0.05, 0.05],
+                [0.05, 1.],
+            ],
+        );
+        let plane = Plane { deg: 0. };
+        let keys = RunKeys {
+            run: true,
+            ..Default::default()
+        };
+        let speed = runner_speed(0., true, false, false);
+        let distance = path.advance(&mut runner, keys, 0.1, &plane);
+        assert!((distance - speed * 0.1).abs() < 1e-8);
+        assert!((runner.x - 0.05).abs() < 1e-8 && (runner.y - distance + 0.05).abs() < 1e-8);
+        assert!((path.remaining(&runner).unwrap() + distance - 1.05).abs() < 1e-8);
+        assert_eq!(runner.target, Some([0.05, 1.]));
+        assert!(runner.heading.abs() < 1e-8);
+        assert!((runner.speed - speed).abs() < 1e-8);
+    }
+
+    #[test]
+    fn gps_uses_the_new_terrain_for_the_remaining_time() {
+        let mut runner = FreeRunner::new(99.95, 0., 90.);
+        let mut path = WalkPath::default();
+        path.start(&mut runner, vec![[99.95, 0.], [100.05, 0.], [120., 0.]]);
+        let plane = Plane { deg: 0. };
+        let before = runner;
+        for dt in [0., -1., f64::NAN] {
+            assert_eq!(
+                path.advance(&mut runner, RunKeys::default(), dt, &plane),
+                0.
+            );
+            assert_eq!(runner, before);
+        }
+        let step = path.advance(&mut runner, RunKeys::default(), 0.1, &plane);
+        let water_time = 0.1 - 0.1 / runner_speed(0., false, false, false);
+        assert!(runner.swimming && (step - 0.1 - 0.85 * water_time).abs() < 1e-8);
+        assert_eq!(runner.speed, 0.85);
+    }
+
+    #[test]
+    fn gps_stops_on_a_blocked_second_leg_without_consuming_the_rest() {
+        let mut runner = FreeRunner::new(0., 999.9, 0.);
+        let mut path = WalkPath::default();
+        path.start(
+            &mut runner,
+            vec![[0., 999.9], [0., 999.95], [0., 1001.], [0., 999.]],
+        );
+        let step = path.advance(&mut runner, RunKeys::default(), 0.1, &Plane { deg: 0. });
+        assert!((step - 0.05).abs() < 1e-8);
+        assert_eq!(runner.blocked, Some(Blocked::Edge));
+        assert_eq!(runner.target, None);
+        assert_eq!(runner.speed, 0.);
     }
 
     #[test]
