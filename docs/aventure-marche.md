@@ -8,18 +8,58 @@ Le premier choix consiste à doser son effort pour atteindre La Rencluse sans é
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
+## Suivre son état pendant la marche
+
+Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
+
+- **En bas**, seule une ligne indique la distance, la fréquence cardiaque et la vitesse.
+- **Au milieu**, tu retrouves le GPS actif, le réglage de l’intensité et les actions.
+- **En haut**, tu vois les jauges. Touche **Mesures** pour consulter le profil du terrain et **État** pour revenir aux jauges.
+
+Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
+
+- **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
+- **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**. La fatigue du bandeau inclut aussi les contraintes digestives et thermiques.
+- **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque.
+
+Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
+
+## Quand le personnage a froid
+
+Le froid s’accumule selon l’effort, les vêtements, le vent et l’humidité. Regarde le côté **Froid** de la jauge **Thermique**. Le pourcentage indique la charge accumulée dans le jeu. Il ne mesure pas une température corporelle.
+
+| Froid accumulé | État du personnage | Effet dans le jeu |
+| --- | --- | --- |
+| Moins de 20 % | Confort | Marche habituelle |
+| Dès 20 % | Froid | Dépense d’énergie accrue |
+| Dès 40 % | Frissons | Marche de plus en plus lente |
+| Dès 65 % | Hypothermie légère | Coordination dégradée et risque de chute accru |
+| Dès 85 % | Hypothermie sévère | Arrêt de la sortie et secours automatiques |
+
+Touche l’état du personnage à côté du carnet pour ouvrir **Équipement**. Une couche chaude ou un coupe-vent peut réduire l’exposition. Dans un refuge, la charge de froid diminue progressivement. Dehors, rester immobile peut aggraver le froid. Une pause du jeu fige la jauge.
+
+Dans le sac, ouvre **Couverture de survie** et choisis **Déplier une couverture**. Une unité protège du froid pendant 15 minutes de jeu. Le compte à rebours près du carnet affiche le temps réel de jeu restant. Reprendre la sauvegarde conserve ce délai. Les effets du froid s’atténuent à mesure que la jauge redescend.
+
+Après un secours, le motif reste visible pendant les deux minutes de récupération. Touche le compte à rebours pour ouvrir le bilan de la sortie.
+
 ## Essayer la marche
 
 1. Se connecter puis choisir **Aventure** sur l’accueil. L’apparence du personnage ne change aucune performance.
 2. Choisir **La Rencluse · départ proche** pour commencer sur le sentier. **Parking de La Besurta** conserve l’approche complète. Le raccourci de départ ne crédite aucun mètre ni aucune goutte.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
-4. En haut à gauche, toucher la destination **La Rencluse** près du **Carnet**, puis **Suivre le GPS**. Régler l’intensité dans le bandeau. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
+4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
 5. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Examiner l’objet en 3D, essayer puis confirmer. Le départ guidé suivant reste libre.
 6. Dans **Équipement**, remplir la flasque et attendre la fin du remplissage. Boire retire 150 ml. On peut déposer l’objet en réserve au refuge, le reprendre ou mémoriser une configuration.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
 Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Un secours ramène au dernier refuge gardé ou au départ de repli. Le jeu annonce son prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
+
+### Rejoindre la première boutique en hiver
+
+Dans le jeu, la neige fraîche et le verglas ralentissent le personnage sur le [sentier de La Besurta à La Rencluse](../crates/pyren3d-terrain/src/aventure_atlas/approach.rs), mais le matériel vendu au refuge reste facultatif sur ce trajet. Le personnage peut toujours avoir froid. Si un imprévu suspend le guidage, choisis une réponse pour continuer.
+
+La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus du tracé de référence. Elle couvre les liaisons avec le parking et le refuge. Elle ne modifie ni les limites de pente, ni les exigences des glaciers, des névés ou des autres itinéraires. Une partie existante peut reprendre le sentier sans réinitialisation.
 
 ## Comparer avant d’acheter
 
@@ -36,6 +76,8 @@ Une flasque filtrante emportée permet de remplir les contenants à une source s
 Le [profil fictif](../crates/pyren3d-terrain/src/sortie/sim/aventure.rs) part à 40 de VO₂ max et 65 % d’intensité. L’avatar en sous-vêtements dispose de l’isolation du short pour la simulation. Les neuf aptitudes suivent les montées, descentes, terrains techniques, bâtons, digestion, chaleur, altitude, endurance et récupération. La fiche athlète et le sac de Course restent indépendants. **Contemplatif** conserve le lien `#vallee` et n’attribue aucune récompense.
 
 Le [guidage](../crates/pyren3d-terrain/src/trail_mode/speed.rs) indique la direction du prochain virage. Le [moteur de déplacement](../crates/pyren3d-viewer/src/app_trail.rs) applique la pente, les conditions, l’équipement et la fatigue en manuel comme au GPS. Une liaison manquante ou une pente forte peut imposer un détour. À ×3,25, quatre minutes actives donnent treize minutes simulées. L’heure du soleil et la [météo](meteo.md) suivent l’heure du massif. L’arrêt sur place laisse tourner la simulation. La pause et le passage en arrière-plan suspendent la marche.
+
+Sur mobile, si tu changes d’application pendant une marche au GPS, la partie se sauvegarde et le personnage s’arrête. Quand tu reviens dans la même session, il repart vers la même destination sans rattraper le temps écoulé. Une pause volontaire, un imprévu à résoudre ou une erreur de sauvegarde restent bloquants. Sur ordinateur, relance la marche avec **Lecture**.
 
 Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule une goutte par 100 m parcourus, une par 5 m de montée et 100 par litre de sueur simulée, avec un plafond pour la composante sueur de dix gouttes par minute simulée. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte.
 

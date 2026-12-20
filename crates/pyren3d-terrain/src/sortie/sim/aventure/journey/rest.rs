@@ -79,6 +79,11 @@ impl Journey {
         json!(self.rest)
     }
 
+    pub fn recovery_cause(&self) -> Option<&str> {
+        self.rest.as_ref().filter(|r| r.kind == Kind::Recovery)?;
+        self.history.last().map(|r| r.cause.as_str())
+    }
+
     pub fn resting(&self) -> bool {
         self.rest.is_some()
     }
@@ -114,6 +119,16 @@ impl Journey {
     /// The caller supplies active real seconds only. Posture and digestion
     /// follow simulated time. Neither idle sweat nor recovery earns drops.
     pub fn rest_frame(&mut self, run: &mut Sortie, dt: f64) -> bool {
+        self.rest_frame_observed(run, dt, |_| {})
+    }
+
+    /// A frame may cover several simulated seconds. Sample each before its step.
+    pub fn rest_frame_observed(
+        &mut self,
+        run: &mut Sortie,
+        dt: f64,
+        mut observe: impl FnMut(&Sortie),
+    ) -> bool {
         self.rest_ticks = 0;
         let Some(rest) = &mut self.rest else {
             return false;
@@ -129,6 +144,8 @@ impl Journey {
         while self.rest_fraction >= 1. - 1e-9 {
             self.rest_fraction = (self.rest_fraction - 1.).max(0.);
             self.rest_ticks += 1;
+            run.rt.thermal_loads.sheltered = true;
+            observe(run);
             run.step(Motion::Manual(ManualInput {
                 pos,
                 moved_m: 0.,
@@ -137,6 +154,7 @@ impl Journey {
                 difficulty: None,
                 boost: false,
             }));
+            Self::prepare_cold(run);
             if run.phase == Phase::Ended {
                 self.rest = None;
                 self.rest_fraction = 0.;
@@ -274,6 +292,7 @@ impl Journey {
         match kind {
             Departure::Transfer => {
                 rt.fatigue = run.rt.fatigue;
+                rt.thermal_loads = run.rt.thermal_loads;
                 rt.sleep = run.rt.sleep;
             }
             Departure::Sleep => {

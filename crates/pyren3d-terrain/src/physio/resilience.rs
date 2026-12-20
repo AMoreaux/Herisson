@@ -12,6 +12,7 @@ pub enum Cause {
     Energy,
     Gut,
     Exhaustion,
+    Hypothermia,
 }
 
 impl Cause {
@@ -21,6 +22,7 @@ impl Cause {
             Self::Energy => "réserves et apports insuffisants",
             Self::Gut => "troubles digestifs persistants",
             Self::Exhaustion => "épuisement prolongé",
+            Self::Hypothermia => "hypothermie sévère",
         }
     }
 }

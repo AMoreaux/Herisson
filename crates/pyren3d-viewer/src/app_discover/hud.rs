@@ -7,6 +7,12 @@ pub(super) fn effort(s: &Sortie, hr: f64) -> f64 {
     ((hr - a.hr_rest) / (a.hr_max - a.hr_rest).max(1.)).clamp(0., 1.)
 }
 
+fn add_readings(state: &mut Value, physio: &crate::app::app_trail::Physio) {
+    let run = &physio.run;
+    state["vitals"] = physio.readings.snapshot(run);
+    state["portions"] = json!(run.rt.fuel.stock.iter().map(|item| item.left).sum::<u32>());
+}
+
 fn map_points(r: &pyren3d_terrain::sortie::route::RouteProfile) -> Vec<[f64; 3]> {
     let stride = r.pts.len().div_ceil(4096);
     r.pts
@@ -306,6 +312,7 @@ impl App {
                 let engine = &run.rt.engine;
                 let hr = run.last_readout.map_or(engine.athlete.hr_rest, |r| r.hr);
                 state["adventure"] = json!(true);
+                add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
                 state["adventureEtaS"] = json!(self
                     .trail
@@ -427,10 +434,8 @@ impl App {
                 state["ascent"] = run.rt.session.ascent_m.into();
                 state["descent"] = run.rt.session.descent_m.into();
                 state["runId"] = json!(self.trail.physio.as_ref().map(|p| &p.run_id));
-                state["vitals"] = self.trail.physio.as_ref().unwrap().readings.snapshot(run);
+                add_readings(&mut state, self.trail.physio.as_ref().unwrap());
                 state["station"] = json!(run.station);
-                state["portions"] =
-                    json!(run.rt.fuel.stock.iter().map(|item| item.left).sum::<u32>());
                 state["incidents"] = json!(run.solo.is_some());
                 // Without incidents there is no headlamp snapshot to report daylight.
                 if run.solo.is_none() {

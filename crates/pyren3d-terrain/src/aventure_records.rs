@@ -14,6 +14,12 @@ pub const PARKING: &str = "parking:way/1530149422";
 pub const TRAILHEAD: &str = "start:besurta-sentier";
 pub const TRAILHEAD_POS: [f64; 2] = [2964.7147, 1871.2537];
 
+/// OSM parking way/1530149422, distinct from the nearby cabin.
+pub fn parking_position(projection: &crate::LocalProjection) -> [f64; 2] {
+    let (x, y) = projection.to_local(0.64547, 42.6805);
+    [x, y]
+}
+
 pub fn start_line(pos: [f64; 2]) -> Option<(&'static str, &'static str)> {
     if super::distance(pos, TRAILHEAD_POS) <= 5. {
         Some((TRAILHEAD, "Sentier de La Rencluse"))

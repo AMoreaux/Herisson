@@ -55,9 +55,17 @@ Relief Copernicus DEM GLO-30. Produced using Copernicus WorldDEM-30 © DLR e.V. 
 
 Le [journal des imprévus](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/events.rs) utilise la graine du départ, la seconde simulée et le type d’incident. Le moteur Course fournit les probabilités de base. Aventure ne sélectionne pas son ancien multiplicateur de difficulté. Un arrêt ne produit ni chute, ni ampoule, ni crampe.
 
-La vitesse et la technicité modulent la chute. La visibilité intervient une fois. Le port de chaussures modifie le risque d’ampoule. La crampe utilise l’effort, les jambes, l’endurance et le dénivelé. Les troubles digestifs suivent le modèle nutritionnel. Le froid et la chaleur nécessitent 600 secondes d’exposition simulée. L’alerte d’altitude compare la montée récente et l’exposition prolongée, indépendamment de l’aptitude permanente.
+La vitesse et la technicité modulent la chute. La visibilité intervient une fois. Le port de chaussures modifie le risque d’ampoule. La crampe utilise l’effort, les jambes, l’endurance et le dénivelé. Les troubles digestifs suivent le modèle nutritionnel. Le coup de chaleur nécessite 600 secondes d’exposition simulée. L’alerte d’altitude compare la montée récente et l’exposition prolongée, indépendamment de l’aptitude permanente.
 
 Une décision en attente suspend la progression. Sa réponse identifiée active une limite de vitesse ou un arrêt chronométré. Un objet emporté peut réduire cet arrêt à dix secondes. Les réponses sans achat restent disponibles. La sauvegarde inclut les compteurs d’exposition, la question, sa réponse, la durée et les consommations. Le bilan conserve les épisodes après le sommeil ou le secours.
+
+## Exposition au froid
+
+Le [moteur Aventure](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/cold.rs) lit la [charge thermique commune](../crates/pyren3d-terrain/src/physio/thermal_load.rs) à chaque seconde de jeu, y compris à l’arrêt. Les [seuils de jeu](aventure-marche.md#quand-le-personnage-a-froid) remplacent le choix imposé au bout de dix minutes, qui se répétait même avec une charge modérée. Les décisions déjà enregistrées par le serveur restent disponibles jusqu’à leur résolution.
+
+La fatigue thermique modifie déjà le coût de l’effort. À partir des frissons, le surcoût de locomotion supplémentaire augmente linéairement jusqu’à 0,60. Au-delà de 65 %, le multiplicateur de risque de chute passe progressivement de 1 à 2. À 85 %, le secours interrompt aussi le suivi vérifié. Le bilan conserve le motif de l’arrêt.
+
+Au refuge, pendant le repos ou sous couverture, la cible de froid tombe à zéro et la récupération suit la courbe habituelle. La couverture expire après 900 secondes de simulation et deux protections ne se cumulent pas. La jauge de chaleur reste indépendante. Ces paramètres d’équilibrage ne changent pas les règles du mode Course.
 
 ## Fonctionnement d’une cordée
 

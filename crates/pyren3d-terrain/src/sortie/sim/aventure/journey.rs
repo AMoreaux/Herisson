@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod cold;
 mod conditions;
 mod discoveries;
 mod events;
@@ -136,7 +137,7 @@ impl Journey {
     /// The only place where movement pays. One committed manual tick
     /// serves both steering methods, including a partial final GPS metre.
     pub fn step(&mut self, run: &mut Sortie, input: ManualInput) -> StepOut {
-        self.step_with_tracking(run, input, false)
+        self.step_with_tracking(run, input, false, false)
     }
 
     /// During verified play the viewer predicts movement, but only the
@@ -146,6 +147,7 @@ impl Journey {
         run: &mut Sortie,
         input: ManualInput,
         following: bool,
+        sheltered: bool,
     ) -> StepOut {
         if self.resting() || self.waiting() || run.phase != Phase::Running {
             return StepOut::default();
@@ -155,7 +157,9 @@ impl Journey {
         let sweat = |r: &Sortie| r.rt.hydration.as_ref().map_or(0., |h| h.lost_l);
         let lost = sweat(run);
         let absorbed = run.rt.fuel.absorbed_g;
+        run.rt.thermal_loads.sheltered = sheltered || self.events.blanket_until > run.clock_s;
         let output = run.step(Motion::Manual(input));
+        Self::check_cold(run);
         let rt = &run.rt;
         let s = &rt.session;
         let meters = s.distance_m - d;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { paintAdventure } from "./adventure-hud.js";
+import { adventureStep, paintAdventure } from "./adventure-hud.js";
 import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
 
 const runner = {
@@ -332,4 +332,17 @@ test("GPS keeps distance and ascent while paused and hides after arrival", () =>
   assert.equal(gpsSummary({ ...trip, speed: 3, walkPaused: true }), "1,5 km · D+ 48 m · En pause");
   assert.equal(gpsSummary({ walkRemaining: 15, walkProfile: [0, 7.6] }), "15 m · D+ 0 m · ≈ 8 s");
   assert.equal(gpsSummary({ walkRemaining: null }), "");
+});
+
+test("the adventure grip has compact, actions and readings stops", () => {
+  assert.equal(adventureStep(0, 45), 1);
+  assert.equal(adventureStep(1, 45), 2);
+  assert.equal(adventureStep(2, -45), 1);
+  assert.equal(adventureStep(1, -45), 0);
+  assert.equal(adventureStep(2, -160), 0);
+  assert.equal(adventureStep(0, 160), 2);
+  assert.equal(adventureStep(1, 0), 0);
+  assert.equal(adventureStep(2, 0), 0);
+  assert.equal(adventureStep(0, 0, ""), 1);
+  for (const drawer of ["stats", "state"]) assert.equal(adventureStep(0, 0, drawer), 2);
 });

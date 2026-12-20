@@ -385,7 +385,7 @@ impl Realiste {
             }) * q.arms,
             mental: (0.055 + 0.10 * tech) * q.mental * (1. - 0.70 * mods.finish_drive),
             gut: 0.12 * q.gut + self.nutrition.penalty(),
-            thermal: 0.13 * q.thermal,
+            thermal: 0.13 * q.thermal + self.thermal_loads.extra_cost,
         };
         let terrain_skill = if mods.swimming {
             0.

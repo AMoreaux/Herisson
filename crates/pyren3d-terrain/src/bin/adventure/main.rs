@@ -306,12 +306,8 @@ impl State {
         let op = a["op"].as_str().ok_or("Action invalide.")?;
         let hut = self
             .book
-            .shelter
-            .as_ref()
-            .and_then(|id| w.atlas.get(id))
-            .filter(|h| {
-                h.guarded() && distance(h.xy, self.at) <= Params::v1().refuges.hysteresis_m
-            });
+            .shelter_at(&w.atlas, self.at)
+            .filter(|h| h.guarded());
         let hot = hut
             .and_then(|s| s.hut.as_ref())
             .is_some_and(|h| matches!(h.etat(run.scene_unix_s()), Etat::Ouvert { .. }));
@@ -333,6 +329,7 @@ impl State {
                 &mut self.pack,
                 a["choice"].as_str().ok_or("Choix manquant.")?,
             )?,
+            "blanket" => self.journey.use_blanket(run, &mut self.pack)?,
             "sleep" | "nap" => self.journey.begin_rest(op, hut.is_some())?,
             "fill" if hut.is_none() => {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;

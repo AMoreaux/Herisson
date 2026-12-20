@@ -462,6 +462,14 @@ body:not([data-adventure]) #av-quick,
     min-width: 0;
     font-size: 12px;
   }
+  #av-quick [data-av="pack"] {
+    min-width: min-content;
+  }
+  @media (max-width: 370px) {
+    #av-quick button {
+      padding-inline: 5px;
+    }
+  }
   .av-dialog .av-scroll {
     padding: 14px;
   }
@@ -485,22 +493,6 @@ body:not([data-adventure]) #av-quick,
     font-size: 13px;
   }
 }
-@media (orientation: landscape) and (max-height: 540px) {
-  #av-quick {
-    top: calc(74px + env(safe-area-inset-top));
-    left: 10px;
-    max-width: 235px;
-    gap: 4px;
-  }
-  #av-quick button {
-    padding: 6px 10px;
-    min-height: 38px;
-    font-size: 12px;
-  }
-  .av-dialog[open] {
-    max-height: calc(100dvh - 12px);
-  }
-}
 /* Leave the top row to the clock and weather, and the right side to the camera. */
 body[data-mobile] #av-quick {
   top: calc(var(--top) + 60px);
@@ -511,6 +503,36 @@ body[data-mobile] #av-quick {
   align-items: center;
 }
 body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidden; }
+@media (orientation: landscape) and (max-height: 540px) {
+  #av-quick {
+    top: calc(74px + env(safe-area-inset-top));
+    left: 10px;
+    max-width: 235px;
+    gap: 4px;
+  }
+  /* Leave the lower half free for the adjustable sheet. */
+  body[data-mobile] #av-quick {
+    top: var(--top);
+    left: 50%;
+    transform: translateX(-50%);
+    flex-wrap: nowrap;
+    align-items: center;
+    width: max-content;
+    max-width: calc(100vw - 368px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  body[data-mobile] #av-quick button { min-height: 46px; }
+  body[data-mobile] #av-quick .av-goal { min-width: 90px; }
+  #av-quick button {
+    padding: 6px 10px;
+    min-height: 38px;
+    font-size: 12px;
+  }
+  .av-dialog[open] {
+    max-height: calc(100dvh - 12px);
+  }
+}
 #av-optics:not([hidden]),
 #adventure-party:not([hidden]) {
   position: fixed;

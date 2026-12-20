@@ -84,7 +84,7 @@ fn heat_cold_rapid_ascent_and_gut_distress_are_observed() {
     let mut run = runner();
     let mut state = Events::default();
     let env = super::super::conditions::Environment::default();
-    for (temp, kind) in [(42., Incident::Heat), (-12., Incident::Cold)] {
+    for (temp, kind) in [(42., Some(Incident::Heat)), (-12., None)] {
         run.rt.thermal.as_mut().unwrap().weather = Some(ThermalWeather {
             t_c: temp,
             rh_pct: 70.,
@@ -98,7 +98,7 @@ fn heat_cold_rapid_ascent_and_gut_distress_are_observed() {
                 break;
             }
         }
-        assert_eq!(state.pending.as_ref().unwrap().kind, kind);
+        assert_eq!(state.pending.map(|q| q.kind), kind);
         state = Events::default();
     }
     run.rt.thermal.as_mut().unwrap().weather = None;
@@ -204,4 +204,18 @@ fn verified_care_uses_both_inventories_once() {
     assert_eq!(remote_pack.count("pansement"), 0);
     assert_eq!(host.events.log.len(), 1);
     assert_eq!(mirror.events.log.len(), 1);
+}
+
+#[test]
+fn old_local_cold_prompt_is_dismissed_without_spending_an_item() {
+    let mut j = Journey::default();
+    j.events.open(Incident::Cold, 600);
+    j.resume_events();
+    assert!(!j.waiting());
+    assert!(j.events.log.is_empty());
+    assert!(j.incident().is_null());
+    j.events.open(Incident::Cold, 600);
+    j.bind_incident("prior", &Pack::default());
+    j.resume_events();
+    assert!(j.waiting());
 }

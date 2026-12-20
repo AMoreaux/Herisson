@@ -61,7 +61,7 @@ pub fn set_provisional(json: Option<String>) {
     PROVISIONAL.with(|p| *p.borrow_mut() = json);
 }
 
-/// The tab was hidden since the last frame (the run pauses, no resume).
+/// Desktop consumes this flag to pause even if no hidden frame was drawn.
 pub fn take_hidden() -> bool {
     HIDDEN.with(|h| h.replace(false))
 }
@@ -574,8 +574,8 @@ pub fn wire(document: &web_sys::Document) {
         },
     );
     // Hidden tab or window minimised: no more frames, so the provisional
-    // « Interrompue » bilan is written here, and the run pauses at the next
-    // frame (no automatic resume). Closing or reloading writes it too.
+    // « Interrompue » bilan is written here. Desktop also pauses the run
+    // at the next frame. Closing or reloading writes the report too.
     let doc = document.clone();
     listen(
         document.unchecked_ref::<web_sys::EventTarget>(),

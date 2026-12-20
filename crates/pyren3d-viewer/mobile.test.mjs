@@ -1,7 +1,7 @@
 import { legacySips } from "./race-catalog.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gestures, transform, mobileClock, sheetStep, drinkStock, raceConditions } from "./mobile.js";
+import { gestures, transform, mobileClock, sheetGrip, sheetStep, drinkStock, raceConditions } from "./mobile.js";
 
 test("broadcast and renderer share steady 30 Hz deadlines across jitter and suspend", () => {
   for (const hz of [30, 60, 75, 90, 120, 144]) {
@@ -128,4 +128,38 @@ test("race conditions distinguish night from lamp use and missing readings from 
   assert.match(raceConditions(null, true, true), /Frontale allumée/);
   assert.match(raceConditions({ wind: 0, temp: 0 }, false), /0 km\/h.*0 °C.*Jour/s);
   assert.doesNotMatch(raceConditions(null), /Jour|Nuit|NaN|undefined/);
+});
+
+test("a grip commits only the captured gesture, including taps and keyboard activation", () => {
+  const events = [], preview = [];
+  const handle = { setPointerCapture(id) { assert.equal(id, 1); } };
+  sheetGrip(handle, dy => events.push(dy), dy => preview.push(dy));
+  function send(type, y, x = 0, id = 1) {
+    handle["onpointer" + type]({ pointerId: id, isPrimary: id === 1, button: 0, clientY: y, clientX: x });
+  }
+  send("down", 100);
+  send("move", 60);
+  send("up", 50, 0, 2);
+  send("up", 40);
+  handle.onclick({ detail: 1 });
+  assert.deepEqual(events, [60]);
+  assert.deepEqual(preview, [40, 0]);
+  send("down", 100);
+  send("up", 155);
+  send("down", 100);
+  send("up", 102);
+  handle.onclick({ detail: 0 });
+  assert.deepEqual(events, [60, -55, 0, 0]);
+  send("down", 100);
+  send("up", 80);
+  send("down", 100);
+  send("up", 40, 120);
+  send("down", 100);
+  send("cancel", 20);
+  send("up", 20);
+  send("down", 100);
+  handle.onlostpointercapture({ pointerId: 1 });
+  send("up", 20);
+  assert.deepEqual(events, [60, -55, 0, 0]);
+  assert.equal(preview.at(-1), 0);
 });

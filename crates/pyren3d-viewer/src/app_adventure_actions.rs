@@ -9,10 +9,7 @@ const BUSY: &str = "Termine d’abord l’action en cours.";
 
 impl Adventure {
     fn shelter(&self, p: [f64; 2]) -> Option<&Site> {
-        let id = self.book.shelter.as_deref()?;
-        self.atlas
-            .get(id)
-            .filter(|s| s.hut.is_some() && distance(s.xy, p) <= Params::v1().refuges.hysteresis_m)
+        self.book.shelter_at(&self.atlas, p)
     }
     fn site_view(&self, site: &Site, p: [f64; 2]) -> Value {
         let goal = site.target(p);
@@ -37,7 +34,8 @@ impl Adventure {
         } else {
             None
         };
-        json!({"drops":self.journey.drops,"rest":self.journey.rest_info(),
+        json!({"cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
+            "rescueCause":self.journey.recovery_cause(),
             "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
@@ -493,6 +491,7 @@ impl App {
             "decide" => {
                 journey.decide(&mut run, &mut pack, v["choice"].as_str().ok_or(INVALID)?)?
             }
+            "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "sleep" | "nap" => journey.begin_rest(op, guarded.is_some())?,
             "pin" => {
                 if !journey.pin(id) {
@@ -552,6 +551,7 @@ impl App {
                     | "save"
                     | "load"
                     | "light"
+                    | "blanket"
                     | "battery"
                     | "eat"
                     | "drink"

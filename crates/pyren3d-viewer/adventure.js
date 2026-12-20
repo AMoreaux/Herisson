@@ -31,10 +31,19 @@ export function lampStatus(j) {
   return j.lamp ? "Frontale · " + j.lampPct + " %" : "";
 }
 
+export function packStatus(j) {
+  if (j.rest?.kind === "recovery") return "";
+  const c = j.cold;
+  const protection = c?.blanket ? "Couverture " + clock(Math.ceil(c.blanket / 3.25)) : "";
+  return [c?.alert && c.label, protection, lampStatus(j)].filter(Boolean).join(" · ");
+}
+
 export function nextStep(j, gps) {
   if (j.incident) return "Imprévu · " + j.incident.title;
   if (j.waiting) return "Cordée en attente";
   if (j.effect) return j.effect.title + " · " + clock(j.effect.remaining / 3.25);
+  if (j.rest?.kind === "recovery" && j.rescueCause)
+    return j.rescueCause[0].toUpperCase() + j.rescueCause.slice(1) + " · Récupération " + clock(Math.ceil(j.rest.remaining));
   if (j.rest)
     return (
       (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération") +
@@ -44,7 +53,7 @@ export function nextStep(j, gps) {
   if (j.busy > 0) return "Équipement · " + clock(j.busy / 3.25);
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
-    return "La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
+    return "GPS La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
   return "";
 }
 
@@ -83,11 +92,11 @@ export function adventureDesk() {
   marker.hidden = true;
   const gap = document.createElement("span");
   gap.className = "av-gap";
-  const lamp = document.createElement("button");
-  lamp.type = "button";
-  lamp.dataset.av = "pack";
-  lamp.hidden = true;
-  controls.append(lamp, gap);
+  const pack = document.createElement("button");
+  pack.type = "button";
+  pack.dataset.av = "pack";
+  pack.hidden = true;
+  controls.append(pack, gap);
   document.body.append(controls, dialog, party, optics, marker);
   let group;
   function enableGroup() {
@@ -283,6 +292,7 @@ export function adventureDesk() {
       if (av === "suggest") {
         if (live.journal.incident) return load("incident", "");
         if (live.journal.effect || live.journal.waiting) return load("book", "");
+        if (live.journal.rest?.kind === "recovery") return load("report", "");
         if (live.journal.rest || live.journal.busy) return load("book", "");
         if (live.journal.guarded) return load("refuge", "");
         return load("start", "");
@@ -366,7 +376,7 @@ export function adventureDesk() {
         drawHistory(content, state);
         return;
       }
-      if (["fill", "drink", "move", "eat", "light", "battery", "load"].includes(av)) {
+      if (["fill", "drink", "move", "eat", "light", "battery", "blanket", "load"].includes(av)) {
         return change(
           av,
           { id, slot, name, mode: mode == null ? undefined : Number(mode) },
@@ -376,6 +386,7 @@ export function adventureDesk() {
             eat: "Apport enregistré.",
             load: "Configuration rappelée.",
             battery: "Batterie remplacée.",
+            blanket: "Couverture dépliée. Tu te réchauffes progressivement.",
             light: "Éclairage réglé.",
             move: "Emplacement modifié.",
           }[av],
@@ -416,10 +427,11 @@ export function adventureDesk() {
     if (!group) enableGroup();
     controls.hidden = false;
     marker.hidden = optics.hidden = !j.sight;
-    const power = lampStatus(j);
-    lamp.hidden = !power;
-    lamp.textContent = power;
-    lamp.classList.toggle("av-low", !!power && j.lampPct <= 20);
+    const labelPack = packStatus(j);
+    pack.hidden = !labelPack;
+    pack.textContent = labelPack;
+    pack.title = j.cold?.alert ? j.cold.effect + " " + j.cold.advice : "Équipement";
+    pack.classList.toggle("av-low", !!j.cold?.danger || (j.lampPct != null && j.lampPct <= 20));
     gap.hidden = !j.ghost;
     gap.textContent = j.ghost || "";
     if (j.sight) optics.querySelector("button").textContent = "Identifier ×" + j.sight;
@@ -434,7 +446,9 @@ export function adventureDesk() {
     if (dialog.open) {
       at("#av-balance").textContent = j.drops;
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
-      if (state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
+      const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||
+        !!state.status.cold?.blanket !== !!j.cold?.blanket);
+      if (coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
     }
   };
 }

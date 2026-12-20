@@ -17,6 +17,8 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory crates/pyren3d-viewer/d
 4. Lancer une sieste. Toucher la carte, recharger après quatre secondes et contrôler la reprise du décompte sans guidage au réveil. Comparer le personnage, le solde et l’eau. Refaire le test en fermant l’onglet pendant un imprévu.
 5. Pour vérifier le repli hors ligne, laisser le jeu enregistrer son cache, puis couper le réseau. Depuis le catalogue local, choisir **Reprendre Aventure sur le terrain de base**. Faire un achat au refuge, fermer et reprendre. Dans un profil de test distinct, retirer une tuile essentielle du cache. La reprise doit disparaître et la partie locale rester intacte.
 
+Pour vérifier la première montée en hiver, utiliser [l’injection météo locale](meteo.md) à −4 °C avec de la neige fraîche. Depuis chaque départ, activer **GPS La Rencluse**, choisir **Suivre le GPS**, répondre aux imprévus puis vérifier le tampon et l’accès à la boutique sans équipement. Refaire le test après rechargement sur le sentier. Le test Rust `both_starting_routes_remain_walkable_on_fresh_snow_and_ice_only` vérifie le tracé mètre par mètre et contrôle le maintien des restrictions hors sentier.
+
 La référence utilise le moteur de `main` à la révision [c58bd09](https://github.com/AMoreaux/pyrenees-3d/commit/c58bd09e46874feac821250b14454acca0f61f7c), les règles Aventure 1, le catalogue du 17 décembre 2026 et le terrain Maladeta GLO-30 niveau 4 pour les contrôles de visite. L’activation des détails fins dépend du navigateur. Les deux témoins Chromium utilisent un écran de 1 240 × 780 et une émulation tactile de 390 × 844. Les graines d’imprévu sont respectivement `2412183166` et `1608172851`. Les marches utilisent le scénario de repli Beau froid. La date civile du second témoin est fixée au 14 juillet à 9 h UTC. Un contrôle complémentaire avec Safari 17.0 sur iPhone 15 simulé couvre la création de l’avatar, le départ GPS et l’ouverture des records et des voies. Un téléphone physique reste à tester.
 
 | Témoin après mise à jour du modèle thermique | Distance relevée à l’entrée | D+ | Solde avant et après achat | Temps réel jusqu’à l’achat |
@@ -24,7 +26,7 @@ La référence utilise le moteur de `main` à la révision [c58bd09](https://git
 | Chromium sur ordinateur | 1 549 m | 238 m | 131 puis 81 gouttes | 9 min 20 s |
 | Chromium avec écran tactile émulé | 1 550 m | 238 m | 131 puis 81 gouttes | 9 min 20 s |
 
-Ces temps incluent les décisions de froid simulé et la confirmation de la commande. Le test relève la position toutes les six secondes environ. Le GPS s’arrête dans la zone du refuge. Sur les deux formats, le test hors ligne séparé a aussi retrouvé la flasque avec 350 ml après réouverture. Si le catalogue s’ouvre pendant l’écriture du cache, il vérifie à nouveau la disponibilité une fois l’écriture terminée. Une ressource manquante empêche la reprise sans toucher à la sauvegarde.
+Ces temps historiques incluent les anciennes décisions de froid et la confirmation de la commande. Depuis, le [froid progressif](aventure-conditions.md#exposition-au-froid) a remplacé ces décisions. Le test relève la position toutes les six secondes environ. Le GPS s’arrête dans la zone du refuge. Sur les deux formats, le test hors ligne séparé a aussi retrouvé la flasque avec 350 ml après réouverture. Si le catalogue s’ouvre pendant l’écriture du cache, il vérifie à nouveau la disponibilité une fois l’écriture terminée. Une ressource manquante empêche la reprise sans toucher à la sauvegarde.
 
 Un autre essai avec l’écran tactile émulé et le suivi des commandes a pris 9 min 39 s jusqu’à l’achat. Le personnage a atteint le refuge après 1 550 m et 238 m de montée. Le solde personnel est passé de 131 à 81. Le moteur de vérification a pu rejouer les commandes enregistrées, valider le même refuge et débiter la flasque une fois. Sa trajectoire et ses conditions propres donnent 1 454 m à la validation, puis un solde de 118 après l’achat. Le classement retient les valeurs du moteur de vérification. Cette mesure distingue le rejeu hors réseau du test HTTP avec compte.
 
@@ -36,6 +38,19 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 - Sans compte, tester l’ancien lien `/?visiteur=aventure#aventure` et la reprise depuis le cache. Aucun personnage ne doit s’ouvrir, même si une ancienne sauvegarde visiteur existe.
 - Sans copie locale, simuler une indisponibilité de la synchronisation sur un compte de test. Vérifier que seuls **Réessayer** et **Retour à l’accueil** sont proposés.
 - Le script de préparation du site vérifie les empreintes des fichiers du cache après l’ajout de l’indicateur de compétition dans la page. Tester la reprise hors ligne depuis ce paquet final.
+
+### Hauteur du panneau sur mobile
+
+1. Activer le GPS vers La Rencluse. Glisser la poignée vers le bas. Vérifier que le résumé reste à jour et que le personnage continue à avancer.
+2. Remonter d’un cran pour afficher les actions, puis d’un autre pour consulter les dix jauges. Faire défiler les jauges et régler l’intensité sans changer la hauteur du panneau.
+3. Ouvrir **Mesures**, toucher la poignée deux fois et vérifier le retour aux mesures. Un long glissement vers le bas doit afficher le résumé. Tourner le téléphone et rouvrir le panneau.
+4. Vérifier l’accès au Carnet en paysage, aux actions GPS et à la pause. Sur ordinateur, les jauges ne doivent pas avoir de poignée.
+
+### Reprise sur mobile
+
+1. Sur téléphone, lancer le GPS vers La Rencluse. Relever la distance et le temps de jeu. Passer dans une autre application pendant 30 secondes, puis revenir à la partie. Le GPS doit garder la destination et reprendre sans avancer de 30 secondes réelles.
+2. Mettre la marche en pause et refaire le même aller-retour. La distance et le temps restent fixes jusqu’à la reprise manuelle. Répéter avec un imprévu en attente et vérifier que le choix reste ouvert.
+3. En course solo à ×5, refaire les deux essais et vérifier la conservation de la vitesse. Sur ordinateur, vérifier que le retour sur l’onglet demande toujours une reprise manuelle.
 
 ## Contrôles automatisés
 
