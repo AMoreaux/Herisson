@@ -157,6 +157,13 @@ impl App {
                     let ground =
                         ground_at(a, b, &|x, y| Some(self.trail_ground_at(x, y)), flags, false);
                     let impact = run.gear_eval(ground, height);
+                    let exempt = self
+                        .trail
+                        .adventure
+                        .as_ref()
+                        .and_then(|adventure| adventure.approach.as_ref())
+                        .is_some_and(|path| path.allows([a, b], &impact));
+                    supplies.gear.sample(impact, length + f * len, exempt);
                     run.rt.mods = weather::physio_modifiers(Default::default(), wx.as_ref());
                     run.rt.mods.trail = Some(
                         m_tech(Params::v1(), difficulty, surface) > 1.
@@ -244,11 +251,7 @@ impl App {
             self.nav.destination = None;
             return;
         }
-        self.nav.view = if self.trail.sub == SubMode::FreeRun {
-            View::Orbit
-        } else {
-            View::Chase
-        };
+        self.nav.view = View::Chase;
         self.trail.eye_pitch = None;
         self.map = MapState::new();
         crate::overlay::sync_view_buttons(CameraMode::Trail);

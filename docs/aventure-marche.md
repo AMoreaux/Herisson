@@ -6,6 +6,8 @@ Le premier choix consiste à doser son effort pour atteindre La Rencluse sans é
 
 **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
+Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue de départ reste **Carte**.
+
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
 ## Suivre son état pendant la marche
@@ -33,6 +35,12 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement** ou **Coffre**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
 
 La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
+
+## Vérifier le matériel avant le départ
+
+Dans le carnet, **Matériel conseillé** apparaît au-dessus des provisions quand le trajet le justifie. Le tableau des expéditions, le gardien et la boutique utilisent le même calcul. Le détail indique si tu dois chausser tes crampons, reprendre ton piolet dans le coffre ou chercher un modèle compatible. Sur un passage en cordée, chaque joueur vérifie son baudrier et le groupe vérifie la corde commune. Le jeu conseille aussi une frontale si l’arrivée est prévue après le coucher du soleil.
+
+En montée comme en descente, le [calcul du matériel](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/route.rs) complète les [contrôles des passages](aventure-conditions.md#règles-des-passages) avec les points du profil GPS, espacés de 10 m au maximum. Sur la neige ou le verglas, les crampons peuvent rester facultatifs. Si le jeu risque de bloquer un pas, l’aperçu indique une distance approximative. La pente entre deux points et la météo peuvent changer le résultat pendant la marche. Ces indications concernent uniquement le jeu.
 
 ## Prévoir les provisions et récupérer
 

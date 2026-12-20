@@ -2,11 +2,17 @@
 
 ## Parenthèses
 
-À l’accueil, **Parenthèses** propose trois récits de douze minutes. Choisis un titre avant de lancer la marche ou à la fin du récit. Chaque trajet suit les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
+À l’accueil, **Parenthèses** propose trois récits courts, une traversée de dix minutes et trois promenades de douze minutes. Choisis un titre avant de lancer la marche ou à la fin du récit. Chaque trajet suit les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
 
+- **De l’autre côté du monde** (10 min) relie sept tableaux, du printemps en vallée au bivouac sous les Perséides. Six passages dans le noir masquent les changements de lieu et de saison. Ce sont des transitions visuelles, sans tunnel praticable dans la carte.
+- **Le bois qui chante** (3 min) traverse les pins de Villamuerta. Les rafales font ployer les cimes et la pluie se change en neige.
+- **Le lac des éclairs** (4 min) longe les Boums sous l’orage. Chaque éclair précède le tonnerre. La pluie s’arrête devant les lumières du refuge.
+- **La nuit en une poignée d’étoiles** (5 min) condense une nuit sur le sentier du port de Vénasque. Les étoiles filantes traversent la Voie lactée avant le retour de l’aube.
 - **Avant que le monde ne s’éveille** monte du refuge au port de Vénasque, le 12 août 2026 de 4 h 30 à 7 h 37.
 - **Après la pluie** rejoint l’Ibón de Villamuerta, le 10 septembre 2026 de 14 h 20 à 16 h. L’averse cesse, le ciel se dégage et le vent tombe près du lac.
 - **Une lumière au loin** redescend du port de Vénasque vers les fenêtres éclairées du refuge, le 12 août 2026 de 19 h 50 à 22 h 55. La caméra se lève vers les étoiles.
+
+Pendant un récit, même en pause, glisse sur le paysage pour tourner et utilise la molette pour rapprocher ou éloigner la caméra. Sur ordinateur, les flèches détachent la caméra pour voler, Page haut et Page bas règlent l’altitude. En vol libre, la molette règle le champ de vision. Double-clique sur le paysage pour reprendre le cadrage du récit. Chaque changement de vallée et chaque saut dans le temps rétablissent le cadrage prévu.
 
 Pour dégager la vue, les commandes s’effacent après deux secondes d’inactivité, même en pause. Bouge la souris ou touche l’écran pour retrouver les commandes. Le bouton **Plein écran** ou la touche **F** bascule l’affichage si le navigateur le permet. Échap quitte d’abord le plein écran. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. **Explorer ici** ou Échap pendant le récit rend la main sur place, à l’heure de la scène, avec la météo habituelle. Le récit seul n’enregistre aucune progression. Le générique permet de recommencer ou de continuer sur place en exploration libre.
 

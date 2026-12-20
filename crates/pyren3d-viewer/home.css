@@ -654,22 +654,30 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
 #parenthese::backdrop { background: transparent; }
 #parenthese header {
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
-  box-sizing: border-box; height: 100%; padding: 6vw;
+  box-sizing: border-box; min-height: 100%; padding: 78px 6vw 86px;
   background: linear-gradient(90deg,#061120da,transparent),linear-gradient(0deg,#060d1b99,transparent);
 }
 #parenthese h1 {
-  font: 400 clamp(32px,5.6vw,92px)/1.07 Georgia,serif;
+  font: 400 clamp(31px,min(5.6vw,8vh),88px)/1.07 Georgia,serif;
   letter-spacing: -.035em; margin: .45em 0 .24em; text-wrap: balance;
 }
 #parenthese h1 { max-width: 10em; }
-#parenthese nav { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 22px; }
+#parenthese nav { display: grid; width: min(100%, 390px); margin-top: 22px; }
 #parenthese nav a {
-  color: #fff9ee; padding: 10px 0; text-decoration: underline;
-  text-underline-offset: 5px; text-decoration-color: #ffc499aa;
+  display: flex; justify-content: space-between; gap: 12px; align-items: center;
+  color: #fff9ee; padding: 10px 0; text-decoration: none; border-top: 1px solid #ffffff38;
+  text-shadow: 0 1px 5px #061120;
+}
+#parenthese nav a span:last-child { white-space: nowrap; color: #ffd1a6; font-size: 13px; }
+#parenthese.ph-ended .ph-controls { position: fixed; }
+@media (max-height: 680px) {
+  #parenthese nav { margin-top: 12px; }
+  #parenthese nav a { padding-block: 7px; }
+  #parenthese p { margin-bottom: 12px; }
 }
 #parenthese nav a:hover { color: #ffc499; }
 @media (max-height: 480px) {
-  #parenthese header { height: auto; min-height: 100%; padding-block: 36px 78px; }
+  #parenthese header { height: auto; min-height: 100%; padding-block: 68px 78px; }
   #parenthese nav { margin-top: 6px; }
 }
 #parenthese small { text-transform: uppercase; letter-spacing: .24em; color: #ffc499; }
@@ -716,3 +724,15 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
 }
 .entry-email input:focus-visible { outline: 2px solid var(--orange); }
 #home .entry-email [data-back] { background: transparent; color: white; }
+
+#parenthese.ph-begun:not(.ph-ended) { touch-action: none; }
+#parenthese .ph-rock {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(circle, transparent, #03060ae0 65%),
+    repeating-conic-gradient(#10192191 0deg 7deg, #29344780 8deg 14deg, #070a0f99 15deg 23deg),
+    repeating-radial-gradient(ellipse at 48% 51%, #141821 0 4vmax, #394053 4.1vmax, #0b1017 10vmax);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #parenthese .ph-rock { transition: clip-path .2s linear, filter .2s linear; }
+}

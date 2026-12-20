@@ -1,6 +1,6 @@
 import { esc } from "./course.js";
 import { actions, button, clock, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { inventory, sleepDetails, supplies } from "./adventure-inventory.js";
+import { inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -117,14 +117,15 @@ export function routePreview(r) {
     clock(r.seconds) +
     " à ×3,25</p>" +
     (limits.passage ? note(accessText(limits)) : "") +
-    (kit(limits) ? note(kit(limits)) : "") +
+    (!limits.gear && kit(limits) ? note(kit(limits)) : "") +
     (first
       ? note("Arrêt à " + metres(first.atM) + " · " + first.passage + " · " + first.reason)
       : limits.reason
         ? note(limits.reason)
         : "") +
     (limits.crossingM ? note(metres(limits.crossingM) + " sur les emprises de glace.") : "") +
-    conditionsSource(limits) + (r.metres > 0 ? supplies(r.supplies) : "")
+    conditionsSource(limits) +
+    (r.metres > 0 ? routeKit(limits, r.seconds, r.daylightS) + supplies(r.supplies) : "")
   );
 }
 function hut(s) {
@@ -134,10 +135,10 @@ function hut(s) {
     "<h3>" +
     esc(h.name) +
     "</h3>" +
-    note("Dans le jeu, boutique, réserve, eau et repos sont accessibles à toute heure.") +
+    note("Dans le jeu, boutique, coffre, eau et repos sont accessibles à toute heure.") +
     actions(
       main("shop", "Acheter du matériel"),
-      button("pack", "Ma réserve", "", 'data-section="reserve"'),
+      button("pack", "Coffre", "", 'data-section="reserve"'),
       button("cup", "Boire gratuitement · " + num(s.pack.sipMl) + " ml"),
       s.pack.items.some(i => i.kind === "bottle" && i.qty && i.waterMl < i.capacityMl)
         ? button("fill", "Remplir les flasques") : "",
@@ -251,6 +252,8 @@ function assessTrip(s, site, command) {
   } else if (access.firstBlock || access.reason) {
     // routePreview already explains the first obstruction and its location.
     reason = "Le GPS s’arrêtera avant l’arrivée.";
+  } else if (access.gear?.risk) {
+    reason = "Vérifie ton matériel avant de partir.";
   } else if (access.closed || access.minimum > s.status.size) {
     reason = accessText(access);
   } else if (site.access?.closed || site.access?.minimum > s.status.size) {
@@ -276,30 +279,8 @@ function prepareKit(s, target) {
   if (!target) return "";
   const gate = target.route?.access || target.site.access;
   if (!gate || gate.closed || target.site.access?.closed) return "";
-  const grouped = gate.minimum > 1 || target.site.access?.minimum > 1;
-  const items = [];
-  if (gate.crampons) items.push(["crampons", "Crampons", "worn", "À chausser"]);
-  if (gate.axe) items.push(["axe", "Piolet", "hand", "À prendre en main"]);
-  if (gate.light || target.afterDark) items.push(["lamp", "Frontale", "worn", "À mettre sur la tête"]);
-  if (grouped) items.push(["harness", "Baudrier", "worn", "À enfiler"]);
-  if (!items.length) return "";
-  return (
-    note("Pour " + target.site.name + ", vérifie la compatibilité des modèles.") +
-    items
-      .map(([kind, label, slot, equip]) => {
-        const owned = s.pack.items.filter((i) => i.kind === kind);
-        const active = owned.find((i) => i.slot === slot && i.qty);
-        if (active) {
-          if (kind === "lamp" && active.chargePct === 0) return row(label, "Batterie à changer");
-          if (kind === "lamp" && s.pack.light < (gate.light || 1)) return row(label, "Puissance à régler");
-          return row(label, active.name);
-        }
-        if (owned.some((i) => i.qty)) return row(label, equip);
-        return row(label, owned.some((i) => i.reserve) ? "À reprendre dans le coffre" : "À chercher en boutique");
-      })
-      .join("") +
-    (grouped ? note("Vérifiez aussi la corde commune.") : "")
-  );
+  const access = { ...gate, minimum: Math.max(gate.minimum || 1, target.site.access?.minimum || 1) };
+  return routeKit(access, target.route?.seconds, target.afterDark ? 0 : s.daylightS, s.pack, "Matériel pour " + target.site.name);
 }
 
 function advice(s, command) {

@@ -31,6 +31,10 @@ impl App {
                 return Ok(serde_json::json!({"loading":true}));
             }
             let story = match story {
+                "traversee" => Story::Crossing,
+                "vent" => Story::Wind,
+                "orage" => Story::Storm,
+                "etoiles" => Story::Stars,
                 "lac" => Story::Lake,
                 "retour" => Story::Return,
                 "aube" => Story::Dawn,
@@ -54,15 +58,42 @@ impl App {
             "play" => {
                 if d.time >= END {
                     d.time = 0.;
+                    d.detached = None;
+                    d.framing = [0.; 3];
                 }
                 d.paused = false;
             }
             "pause" => d.paused = true,
-            "seek" => d.time = value.clamp(0., END),
+            "seek" => {
+                d.detached = None;
+                d.framing = [0.; 3];
+                d.seek(value)
+            }
+            "fly" => {
+                d.movement = value as u8;
+                if d.movement != 0 && d.detached.is_none() {
+                    d.detached = Some((
+                        self.camera.position,
+                        self.camera.heading_deg,
+                        self.camera.pitch_deg,
+                    ));
+                    d.framing = [0.; 3];
+                }
+            }
+            "orbit" => d.framing[0] += value,
+            "tilt" => d.framing[1] = (d.framing[1] + value).clamp(-75., 75.),
+            "zoom" => d.framing[2] = (d.framing[2] + value).clamp(-2., 3.),
+            "reset" => {
+                d.detached = None;
+                d.movement = 0;
+                d.framing = [0.; 3];
+            }
             "prepare" | "status" => (),
             _ => return Err("Commande inconnue."),
         }
-        Ok(serde_json::json!({"time":d.time,"paused":d.paused,"duration":END}))
+        Ok(
+            serde_json::json!({"tunnel":d.tunnel(),"time":d.seconds(),"paused":d.paused,"duration":d.story.duration()}),
+        )
     }
 
     pub(super) fn dawn_frame(&mut self, dt: f64) {
@@ -71,13 +102,32 @@ impl App {
         if hidden {
             d.paused = true;
         }
+        let chapter = d.chapter().0;
         d.advance(dt);
+        if d.story == Story::Crossing && chapter != d.chapter().0 {
+            d.detached = None;
+            d.framing = [0.; 3];
+        }
+        if let Some((pos, yaw, pitch)) = &mut d.detached {
+            let axis = |bit: u8| {
+                f32::from(d.movement & bit != 0) - f32::from(d.movement & (bit << 1) != 0)
+            };
+            let a = (*yaw + d.framing[0] as f32).to_radians();
+            let b = (*pitch + d.framing[1] as f32).clamp(-85., 85.).to_radians();
+            let forward = Vec3::new(a.sin() * b.cos(), b.sin(), a.cos() * b.cos());
+            let right = Vec3::new(a.cos(), 0., -a.sin());
+            let dir = forward * axis(1) + right * axis(4) + Vec3::Y * axis(16);
+            *pos += dir.normalize_or_zero() * dt.min(0.1) as f32 * 24.;
+        }
         let p = d.position(0.);
         let dir = d.position(2.) - d.position(-2.);
         let h = dir.x.atan2(dir.y).to_degrees();
-        let heading = h
-            + ((d.story.bearing() - h + 180.).rem_euclid(360.) - 180.)
-                * ease(d.time, ARRIVAL - 4., ARRIVAL + 4.);
+        let heading = if d.story == Story::Crossing {
+            h
+        } else {
+            h + ((d.story.bearing() - h + 180.).rem_euclid(360.) - 180.)
+                * ease(d.time, ARRIVAL - 4., ARRIVAL + 4.)
+        };
         let free = &mut self.trail.free;
         free.x = p.x;
         free.y = p.y;
@@ -94,6 +144,17 @@ impl App {
 
     pub(super) fn dawn_camera(&mut self) {
         let Some(d) = &self.dawn else { return };
+        if let Some((mut position, yaw, pitch)) = d.detached {
+            position.y = position.y.max(self.ground_at(position.x, position.z) + 1.5);
+            self.camera = Camera {
+                position,
+                heading_deg: yaw + d.framing[0] as f32,
+                pitch_deg: (pitch + d.framing[1] as f32).clamp(-85., 85.),
+                fov_y_deg: (55. * d.framing[2].exp() as f32).clamp(20., 95.),
+            };
+            self.dawn.as_mut().unwrap().detached = Some((position, yaw, pitch));
+            return;
+        }
         let t = d.time;
         let [x, h, z] = self.trail.feet.map(|a| a as f32);
         let reduced = super::app_map::reduced_motion();
@@ -101,12 +162,36 @@ impl App {
         // The last shot descends to seated eye height before drawing away.
         let wide = ease(t, 110., 175.) - ease(t, 245., 307.);
         let climb = ease(t, 320., 396.) - ease(t, 461., 526.);
-        let sit = ease(t, ARRIVAL, ARRIVAL + 12.);
-        let back = ease(t, 652., 715.);
+        let crossing = d.story == Story::Crossing;
+        let sit = if crossing {
+            0.
+        } else {
+            ease(t, ARRIVAL, ARRIVAL + 12.)
+        };
+        let back = if crossing { 0. } else { ease(t, 652., 715.) };
         let (az, r, lift) = if reduced {
             (d.story.bearing(), 9. * (1. - sit), 5. * (1. - sit))
         } else {
             match d.story {
+                Story::Crossing => {
+                    let [a, r, h, _] = d.flight();
+                    (a, r, h)
+                }
+                Story::Wind => (
+                    -45. + 50. * wide - 60. * climb + 62. * back,
+                    (6. + 10. * wide + 4. * climb) * (1. - sit) + 18. * back,
+                    (2. + 19. * wide + 2. * climb) * (1. - sit) + 26. * back,
+                ),
+                Story::Storm => (
+                    345. - 55. * wide + 20. * climb - 52. * ease(t, 435., 548.),
+                    (9. + 19. * wide + 5. * climb) * (1. - sit) + 28. * back,
+                    (4. + 9. * wide + 3. * climb) * (1. - sit) + 17. * back,
+                ),
+                Story::Stars => (
+                    165. + 46. * wide - 50. * climb + 15. * sit + 48. * back,
+                    (10. + 9. * wide + 19. * climb) * (1. - sit) + 22. * back,
+                    (6. + 12. * wide + 27. * climb) * (1. - sit) + 32. * back,
+                ),
                 Story::Lake => (
                     -45. + 48. * wide - 28. * climb + 69. * ease(t, 465., 548.),
                     (10. + 16. * wide + 8. * climb) * (1. - sit) + 10. * back,
@@ -127,6 +212,10 @@ impl App {
                 ),
             }
         };
+        let az = az + d.framing[0];
+        let scale = d.framing[2].exp();
+        let r = (r * scale).min(220.);
+        let lift = (lift * scale).min(180.);
         let a = az.to_radians() as f32;
         let mut eye = Vec3::new(
             x - a.sin() * r as f32,
@@ -143,6 +232,18 @@ impl App {
             0.
         } else {
             match d.story {
+                Story::Crossing => d.flight()[3],
+                Story::Wind => {
+                    48. * (ease(t, 32., 68.) - ease(t, 90., 125.)) + 36. * climb + 39. * sit
+                        - 55. * back
+                }
+                Story::Storm => {
+                    29. * (1. - ease(t, 400., 510.))
+                        + 40. * (ease(t, 567., 614.) - ease(t, 630., 700.))
+                }
+                Story::Stars => {
+                    67. * wide + 95. * climb + 62. * (ease(t, 546., 581.) - ease(t, 615., 677.))
+                }
                 Story::Dawn => (ease(t, 10., 22.) - ease(t, 32., 49.)) * 53.,
                 Story::Lake => -6. * sit - 14. * back,
                 Story::Return => 14. * (1. - ease(t, 4., 22.)) + 54. * ease(t, 593., 707.),
@@ -152,7 +253,10 @@ impl App {
         self.camera = Camera {
             position: eye,
             heading_deg: az as f32,
-            pitch_deg: pitch * (1. - sit as f32) + (sky - sit * 2. - back * 7.) as f32,
+            pitch_deg: (d.framing[1] as f32
+                + pitch * (1. - sit as f32)
+                + (sky - sit * 2. - back * 7.) as f32)
+                .clamp(-85., 85.),
             fov_y_deg: 55.,
         };
     }

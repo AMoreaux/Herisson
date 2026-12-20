@@ -2494,6 +2494,11 @@ impl App {
 
         if yaw != 0. {
             self.trail_turn(yaw);
+            // A stationary step has no direction to turn the body toward.
+            // In Orbit the camera stays fixed, so the body must show the turn.
+            if self.contemplative_active() && keys.axes() == (0., 0.) {
+                self.trail.free.heading = self.trail.free.course_deg;
+            }
         }
         keys
     }

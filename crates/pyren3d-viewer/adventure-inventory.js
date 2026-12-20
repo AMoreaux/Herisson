@@ -61,6 +61,56 @@ function variants(list) {
   return [...groups.values()];
 }
 
+// The guardian, GPS and purchase preview share one reading of the loadout.
+// Only the local inventory is known. A teammate can carry the common rope.
+export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel conseillé") {
+  if (!gate) return "";
+  const gear = gate.gear;
+  const pack = gear || fallback;
+  if (!pack) return "";
+  const night = Number.isFinite(daylightS) && seconds > daylightS;
+  const rows = [];
+  function item(kind, label, slot, equip, ready) {
+    const owned = pack.items.filter(i => i.kind === kind);
+    const usable = owned.filter(i => i.compatible !== false);
+    const active = usable.find(i => i.qty && (!slot || i.slot === slot));
+    let status = ready;
+    if (active && kind === "lamp") {
+      if (active.chargePct === 0 || active.remainingRealS === 0) status = "Batterie à changer";
+      else if (pack.light < (gate.light || 1)) status = "Puissance à régler";
+      else if (active.remainingRealS < seconds) status = "Autonomie insuffisante";
+    } else if (!active) {
+      if (kind === "rope") status = "À vérifier avec la cordée";
+      else if (usable.some(i => i.qty)) status = equip;
+      else if (usable.some(i => i.reserve)) status = "À reprendre dans le coffre";
+      else status = owned.length ? "Modèle incompatible" : "À chercher en boutique";
+    }
+    rows.push(row(label, status, status === ready ? "av-enough" : "av-short"));
+  }
+  if (gate.crampons || gear?.crampons) item("crampons", "Crampons", "worn", "À chausser", "Chaussés");
+  if (gate.axe || gear?.axe) item("axe", "Piolet", "hand", "À prendre en main", "En main");
+  if (gate.light || night) {
+    const mode = gate.light === 2 ? " standard" : gate.light ? " éco" : "";
+    item("lamp", "Frontale" + mode, "worn", "À mettre sur la tête", "Allumée");
+  }
+  if (gate.minimum > 1) {
+    item("harness", "Baudrier", "worn", "À enfiler", "Enfilé");
+    item("rope", "Corde commune", null, null, "Emportée");
+  }
+  if (!rows.length) return "";
+  const context = [];
+  if (gear?.optional) context.push("Crampons facultatifs sur ce trajet · " + gear.surface + ".");
+  else if (gear?.crampons) {
+    const terrain = [gear.glacier && "au glacier", gear.axe && "aux pentes raides"].filter(Boolean).join(" et ");
+    const tools = gear.axe ? "Crampons et piolet" : "Crampons";
+    context.push(tools + " requis" + (terrain ? " · modèles adaptés " + terrain : "") + ".");
+  }
+  if (gear?.risk && (!gate.firstBlock || gear.risk.atM < gate.firstBlock.atM))
+    context.push("Blocage possible vers " + metres(gear.risk.atM) + " sur " + gear.risk.surface + ".");
+  if (night && !gate.light) context.push("Trajet prévu en partie de nuit.");
+  return "<h4>" + esc(title) + "</h4>" + (context.length ? note(context.join(" ")) : "") + rows.join("");
+}
+
 export function supplies(plan, title = "Provisions pour l’aller") {
   if (!plan) return "";
   const { waterMl, needMl, carbsG, needG, deficitMl, mixMl } = plan;
@@ -68,8 +118,7 @@ export function supplies(plan, title = "Provisions pour l’aller") {
     if (!need) return row(name + " · " + num(have) + unit + " emportés", "Besoin déjà couvert");
     const missing = Math.max(0, need - have);
     const status = missing ? "Manque " + num(missing) + unit : conditional ? "Vérifie la dilution" : "Suffisant";
-    return `<div class="av-line"><span>${name} · ${num(have)} / ${num(need)}${unit}</span>
-      <b class="${missing || conditional ? "av-short" : "av-enough"}">${status}</b></div>`;
+    return row(name + " · " + num(have) + " / " + num(need) + unit, status, missing || conditional ? "av-short" : "av-enough");
   };
   return "<h4>" + title + "</h4>" + note("Emporté / estimation à effort constant, sans ravitaillement en route.") +
     line("Eau", waterMl, needMl, " ml") + line("Glucides", carbsG, needG, " g", mixMl > waterMl && needG > 0) +
@@ -103,13 +152,15 @@ export function comparison({ before, after, wait, route }, balance) {
   if (balance != null) rows.push(row("Solde après achat", balance < 0 ? "Il manque " + drops(-balance) : drops(balance)));
   if (wait) rows.push(row("Manipulation", num(wait) + " s de jeu"));
   if (route) {
-    const status = (gate) => gate.firstBlock?.reason || gate.reason || "Aucun blocage détecté";
+    const status = (gate) => gate.firstBlock?.reason || gate.reason ||
+      (gate.gear?.risk ? "Blocage possible sur " + gate.gear.risk.surface : "Aucun blocage détecté");
     const old = status(route.current), next = status(route.planned);
     rows.push(
       "<h4>" + metres(route.metres) + " · D+ " + metres(route.up) + "</h4>",
       row("En mouvement", clock(Math.round(route.before)) + " → " + clock(Math.round(route.after))),
       row("Accès", old === next ? next : old + " → " + next),
       note("Estimation à effort constant, hors pauses. Le jeu vérifie chaque passage sur place."),
+      route.metres > 0 ? routeKit(route.planned, route.after, route.daylightS, null, "Matériel après achat") : "",
       supplies(route.supplies, "Provisions après achat"),
     );
   }
