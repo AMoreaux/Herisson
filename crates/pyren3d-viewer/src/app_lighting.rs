@@ -118,6 +118,9 @@ impl App {
         let meteor_time = self.dawn.as_ref().and_then(|d| match d.story {
             crate::parenthese::Story::Stars => Some(d.seconds()),
             crate::parenthese::Story::Crossing => d.crossing_meteors(),
+            crate::parenthese::Story::Firefly if (110. ..132.).contains(&d.seconds()) => {
+                Some(d.seconds() + 52.)
+            }
             _ => None,
         });
         self.gpu.meteor = if let Some(seconds) = meteor_time {

@@ -135,8 +135,11 @@ impl Mesh<'_> {
         if bats && scene.snow {
             return;
         }
+        self.wings(base, t, bats, v(scene.wind.x, 0., scene.wind.y));
+    }
+
+    fn wings(&mut self, base: Vec3, t: f32, bats: bool, wind: Vec3) {
         let size = if bats { 0.39 } else { 1. };
-        let wind = v(scene.wind.x, 0., scene.wind.y);
         for i in 0..5 {
             let k = i as f32;
             let phase = t * (0.43 + 0.012 * k) / size + k * 0.42;
@@ -181,6 +184,44 @@ impl Mesh<'_> {
         }
     }
 }
+
+pub fn bats(parts: &mut Vec<Part>, base: Vec3, t: f32) {
+    Mesh(parts).wings(base, t, true, Vec3::ZERO);
+}
+
+// A pipistrelle crosses the glide path, dipping to hunt and banking away.
+// The arc is fixed in world space even if the viewer turns the camera.
+pub fn swoop(parts: &mut Vec<Part>, origin: Vec3, forward: Vec3, t: f32) {
+    let mut m = Mesh(parts);
+    let right = Vec3::Y.cross(forward);
+    let turn = t * 0.68;
+    let pos = origin
+        + forward * (3.25 + 3.6 * t)
+        + right * turn.sin() * 5.
+        + Vec3::Y * (1.34 + 0.65 * t * t);
+    let dir = (forward * 3.6 + right * turn.cos() * 3.4).normalize();
+    let side = Vec3::Y.cross(dir);
+    let beat = (t * 48.).sin();
+    m.rod(pos - dir * 0.075, pos + dir * 0.055, 0.038, 0x21182b);
+    for sign in [-1., 1.] {
+        let span = side * sign;
+        let elbow = pos + span * 0.12 + dir * 0.03 + Vec3::Y * (beat * 0.067 + sign * 0.032);
+        let tip = elbow + span * 0.145 - dir * 0.08 + Vec3::Y * (beat * 0.095 + sign * 0.04);
+        let ear = pos + dir * 0.046 + span * 0.019;
+        m.rod(ear, ear + Vec3::Y * 0.054 + span * 0.01, 0.011, 0x24182c);
+        for (a, b) in [(pos, elbow), (elbow, tip)] {
+            m.shape(
+                (a + b) * 0.5 - dir * 0.016,
+                Mat3::from_cols(dir * 0.063, Vec3::Y * 0.008, (b - a) * 0.6),
+                0x24192e,
+                0.46,
+            );
+        }
+    }
+}
+
+mod firefly;
+pub use firefly::Firefly;
 
 // The same person at rest on either side of the dream. Use the camp mesh
 // so the fire illuminates the face, clothing and sleeping bag together.

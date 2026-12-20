@@ -42,9 +42,12 @@ const scores = {
     [486, 45, "answer", 23], [520, 38, "home", 29], [584, 43, "sky", 31],
     [642, 45, "answer", 21], [679, 38, "home", 25],
   ],
-  vent: [
-    [0, 40, "wood", 16], [23, 35, "wood", 13], [54, 40, "shadow", 19],
-    [87, 38, "frost", 18], [121, 43, "sky", 23], [153, 38, "frost", 17],
+  // A pair of bright notes answers the lamps. The storm plays alone.
+  luciole: [
+    [0, 45, "water", 12], [15, 40, "answer", 12], [31, 43, "home", 14],
+    [49, 38, "sky", 17], [66, 35, "shadow", 10],
+    [108, 40, "sky", 17], [129, 38, "frost", 12], [145, 43, "home", 13],
+    [161, 45, "water", 12],
   ],
   orage: [
     [0, 35, "shadow", 14], [39, 33, "shadow", 12], [95, 35, "shadow", 13],
@@ -153,7 +156,9 @@ export function scorePlayer(ctx, bus, story, players) {
       if (delta + event.length > .04)
         play(ctx, bus, players, event, at + Math.max(0, delta), Math.max(0, -delta));
     }
-    if (scene.meteor && !meteor && (story === "etoiles" || (story === "traversee" && seconds >= 500))) {
+    const listening = story === "etoiles" || (story === "traversee" && seconds >= 500)
+      || (story === "luciole" && seconds >= 110 && seconds < 132);
+    if (scene.meteor && !meteor && listening) {
       const notes = story === "etoiles" && seconds >= 150 && seconds < 200 ? [79, 74, 83, 81] : [74, 81, 78, 76];
       const i = Math.floor(seconds) % notes.length;
       play(ctx, bus, players, { note: notes[i], length: 4, side: i % 2 ? .56 : -.56, voice: "glass" }, at);

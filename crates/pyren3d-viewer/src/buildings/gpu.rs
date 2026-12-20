@@ -105,7 +105,7 @@ impl Buildings {
         });
         let lights = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("night lights"),
-            size: ((CAPACITY + super::fireflies::LIMIT) * 16) as u64,
+            size: ((CAPACITY + super::fireflies::LIMIT + 1) * 16) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });

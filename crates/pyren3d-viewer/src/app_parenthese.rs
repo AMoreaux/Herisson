@@ -122,7 +122,7 @@ impl App {
         let p = d.position(0.);
         let dir = d.position(2.) - d.position(-2.);
         let h = dir.x.atan2(dir.y).to_degrees();
-        let heading = if matches!(d.story, Story::Crossing | Story::Dream) {
+        let heading = if matches!(d.story, Story::Crossing | Story::Dream | Story::Firefly) {
             h
         } else {
             h + ((d.story.bearing() - h + 180.).rem_euclid(360.) - 180.)
@@ -172,6 +172,25 @@ impl App {
                 fov_y_deg: (55. * d.framing[2].exp() as f32).clamp(20., 95.),
             };
             self.dawn.as_mut().unwrap().detached = Some((position, yaw, pitch));
+            return;
+        }
+        if d.story == Story::Firefly {
+            let shot = d.firefly_shot(d.seconds());
+            let reduced = super::app_map::reduced_motion();
+            let floor = self.trail_ground_at(shot.point.x, shot.point.y);
+            let altitude = shot.altitude.max(floor + if reduced { 12. } else { 1.15 });
+            let pitch = if reduced {
+                shot.pitch.clamp(-10., 10.)
+            } else {
+                shot.pitch
+            };
+            self.camera = Camera {
+                position: Vec3::new(shot.point.x as f32, altitude as f32, shot.point.y as f32),
+                heading_deg: (shot.bearing + d.framing[0]) as f32,
+                pitch_deg: (pitch + d.framing[1]).clamp(-85., 85.) as f32,
+                fov_y_deg: (61. * d.framing[2].exp()).clamp(28., 93.) as f32,
+            };
+            self.gpu.vegetation.runner_fade[3] = 2.;
             return;
         }
         let t = d.time;
@@ -237,11 +256,7 @@ impl App {
                     let [a, r, h, _] = d.flight();
                     (a, r, h)
                 }
-                Story::Wind => (
-                    -45. + 50. * wide - 60. * climb + 62. * back,
-                    (7. + 15. * wide + 6. * climb) * (1. - sit) + 24. * back,
-                    (2. + 9. * wide + 6. * climb) * (1. - sit) + 15. * back,
-                ),
+                Story::Firefly => unreachable!("the flight has its own lens"),
                 Story::Storm => (
                     345. - 55. * wide + 20. * climb - 52. * ease(t, 435., 548.),
                     (9. + 19. * wide + 5. * climb) * (1. - sit) + 28. * back,
@@ -309,10 +324,7 @@ impl App {
             match d.story {
                 Story::Dream => d.dream_camera()[3],
                 Story::Crossing => d.flight()[3],
-                Story::Wind => {
-                    8. * (ease(t, 32., 72.) - ease(t, 90., 130.)) + 7. * climb + 12. * sit
-                        - 17. * back
-                }
+                Story::Firefly => unreachable!("the flight has its own lens"),
                 Story::Storm => {
                     29. * (1. - ease(t, 400., 510.))
                         + 40. * (ease(t, 567., 614.) - ease(t, 630., 700.))
@@ -343,5 +355,30 @@ impl App {
                 .clamp(-85., 85.),
             fov_y_deg: 55.,
         };
+    }
+}
+
+impl App {
+    pub(super) fn firefly(&self) -> Option<crate::bivouac::Firefly> {
+        let d = self.dawn.as_ref()?;
+        if d.story != Story::Firefly || d.detached.is_some() {
+            return None;
+        }
+        let camera = &self.camera;
+        let eye = camera.position;
+        let forward = crate::project::camera_forward(camera.heading_deg, camera.pitch_deg);
+        let clearance = eye.y - self.ground_at(eye.x, eye.z);
+        let t = if super::app_map::reduced_motion() {
+            0.
+        } else {
+            d.seconds() as f32
+        };
+        Some(crate::bivouac::Firefly::new(
+            eye,
+            forward,
+            clearance,
+            camera.fov_y_deg,
+            t,
+        ))
     }
 }

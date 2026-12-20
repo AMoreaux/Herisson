@@ -273,7 +273,24 @@ impl App {
         if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.nav.overview() {
             let eye = self.camera.position;
             let mut lights = Vec::new();
-            if let Some(d) = &self.dawn {
+            if let Some(d) = self
+                .dawn
+                .as_ref()
+                .filter(|d| d.story == crate::parenthese::Story::Firefly)
+            {
+                if let Some(insect) = self.firefly() {
+                    lights.push(insect.glow());
+                }
+                for p in d.firefly_lamps() {
+                    let distance = p.as_vec2().distance(eye.xz());
+                    if (18. ..1600.).contains(&distance) {
+                        let fade =
+                            ((distance - 18.) / 50.).min(1.) * ((1600. - distance) / 600.).min(1.);
+                        let y = self.trail_ground_at(p.x, p.y) as f32;
+                        lights.push([p.x as f32, y + 1.65, p.y as f32, 1.55 * fade]);
+                    }
+                }
+            } else if let Some(d) = &self.dawn {
                 let [x, y, z] = self.trail.feet.map(|a| a as f32);
                 let angle = self.trail.heading.to_radians() as f32;
                 lights.push([x + 0.18 * angle.sin(), y + 1.65, z + 0.18 * angle.cos(), 1.]);
@@ -295,6 +312,11 @@ impl App {
                 } else {
                     (self.last_time / 1000.) as f32
                 };
+                let time = self
+                    .dawn
+                    .as_ref()
+                    .filter(|d| d.story == crate::parenthese::Story::Firefly && time > 0.)
+                    .map_or(time, |d| d.seconds() as f32);
                 for party in &self.trail_state.parties {
                     party.lamps(
                         time,

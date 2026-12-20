@@ -245,6 +245,12 @@ fn vs_glow(@builtin(vertex_index) vi: u32, @location(0) point: vec4<f32>) -> Glo
         let near = 1.-smoothstep(1.,16.,distance(point.xyz,frame.camera_pos.xyz));
         radius = (4.+5.*near)*(0.58+0.42*power)*frame.params.w;
     }
+    // The light carried by the flying protagonist has a broader amber halo.
+    if point.w > 3. {
+        power = point.w - 3.;
+        tint = vec3<f32>(1.,0.89,0.22);
+        radius = (17.+15.*power)*frame.params.w;
+    }
     let clip = frame.view_proj * vec4<f32>(point.xyz,1.);
     let offset = 2.*uv*radius/frame.params.yz;
     let air = (1.-fog_amount(point.xyz))*(1.-valley_cloud(point.xyz).a);

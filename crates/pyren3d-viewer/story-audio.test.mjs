@@ -127,3 +127,10 @@ test("music and footsteps follow the live audio clock", () => {
   assert.ok(ctx.buffers[1].begin > 1.75);
   mix(null, 0);
 });
+
+test("the three-minute firefly leaves the two flashes and their thunder unscored", () => {
+  assert.equal(stories.length, 8);
+  assert.equal(stories.some(s => s.id === "vent"), false);
+  assert.equal(stories.find(s => s.id === "luciole").minutes, 3);
+  assert.ok(scoreFor("luciole").every(e => e.start + e.length < 82 || e.start >= 108));
+});

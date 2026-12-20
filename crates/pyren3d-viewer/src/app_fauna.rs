@@ -137,6 +137,7 @@ impl App {
             |r| r.scene_unix_s() * 1000.,
         );
         let visibility = weather.map_or(20000., |w| w.visibility_m as f32);
+        let insect = self.firefly();
         let f = &mut self.fauna;
         if session != f.run || sim_clock + 1. < f.last_clock {
             f.last_clock = sim_clock;
@@ -357,6 +358,44 @@ impl App {
                 d.seconds(),
             );
         }
+        if let Some(insect) = insect {
+            insect.draw(&mut f.batches[0]);
+            if self.gpu.camp[3] == 0. {
+                self.gpu.camp = insect.light();
+            }
+        }
+        if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Firefly)
+        {
+            let t = if self.gpu.cover[3] == 0. {
+                0.
+            } else {
+                d.seconds() as f32
+            };
+            for at in [5., 9., 173.] {
+                let shot = d.firefly_shot(at);
+                let p = shot.point.as_vec2();
+                if p.distance(eye2) < 60. {
+                    let ground = height(p).unwrap_or(shot.altitude as f32);
+                    crate::bivouac::bats(&mut f.batches[0], Vec3::new(p.x, ground, p.y), t);
+                }
+            }
+            for at in [6., 172.] {
+                let elapsed = t - at;
+                if elapsed.abs() < 4. {
+                    let shot = d.firefly_shot(at.into());
+                    let origin = Vec3::new(
+                        shot.point.x as f32,
+                        shot.altitude as f32,
+                        shot.point.y as f32,
+                    );
+                    let dir = crate::project::camera_forward(shot.bearing as f32, 0.);
+                    crate::bivouac::swoop(&mut f.batches[0], origin, dir, elapsed);
+                }
+            }
+        }
         if poll {
             f.next = now + 100.;
             for (g, seen) in visible.iter().enumerate() {
@@ -404,7 +443,6 @@ impl App {
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
                     "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),
                     "walking":self.dawn.as_ref().map(|d|d.walking()),
-                    "windStory":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Wind),
                     "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
                     "thunder":self.weather.strike.and_then(|s|s.thunder(now,right.xz())),
                     "fire":fire.max(0.), "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
