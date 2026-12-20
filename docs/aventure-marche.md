@@ -26,7 +26,7 @@ Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un lon
 
 - **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
 - **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**.
-- **Forme** reprend la fraîcheur sous forme de batterie. Pleine et verte, tu es en forme. Vide et rouge, tu es à bout. La flèche indique la tendance sur une minute. Touche la batterie pour voir quelle réserve est la plus basse et comment récupérer. **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
+- **Forme** reprend la fraîcheur dans une barre colorée. Pleine et verte, tu es en forme. Vide et rouge, tu es à bout. La flèche indique la tendance sur une minute. Touche la jauge pour voir quelle réserve est la plus basse et comment récupérer. **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
 - **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque.
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.

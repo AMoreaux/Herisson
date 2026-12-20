@@ -28,7 +28,7 @@ export const adventureVitals = `
     <div id="rh-form">
       <dt>Forme <span id="rh-form-trend" aria-hidden="true"></span></dt>
       <dd><button type="button" id="rh-form-button" aria-haspopup="dialog" aria-controls="rh-form-detail">
-        <span class="rh-battery" aria-hidden="true"><i></i></span>
+        <span class="rh-form-bar" aria-hidden="true"><i></i></span>
       </button></dd>
     </div>
   </dl>`;
@@ -44,7 +44,7 @@ export function mountForm(root) {
   dialog.setAttribute("closedby", "any");
   dialog.innerHTML = `<header><h2 id="rh-form-title">Forme</h2><button type="button" aria-label="Fermer">×</button></header>
     <strong></strong><div data-facts></div><p data-advice></p>
-    <p>Batterie pleine, tu es en forme. Vide, tu es à bout. Comme la fraîcheur, elle suit ta réserve la plus basse parmi le cardio, les jambes, les bras et le mental.</p>`;
+    <p>Quand la jauge est pleine, tu es en forme. Quand elle est vide, tu es à bout. Comme la fraîcheur, elle suit ta réserve la plus basse parmi le cardio, les jambes, les bras et le mental.</p>`;
   root.append(dialog);
   dialog.querySelector("button").onclick = () => dialog.close();
   for (const key of ["keydown", "keyup"]) dialog.addEventListener(key, e => e.stopPropagation());
