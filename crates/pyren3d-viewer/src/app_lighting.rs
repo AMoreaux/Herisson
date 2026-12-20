@@ -115,7 +115,19 @@ impl App {
         let eye = self.camera.position;
         let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
         self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
-        self.gpu.meteor = crate::meteors::meteor(real_now, sky_ms, self.gpu.sky_rotation);
+        self.gpu.meteor = if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Stars)
+        {
+            if super::app_map::reduced_motion() {
+                [[0.; 4]; 2]
+            } else {
+                crate::meteors::story(d.seconds(), self.camera.heading_deg, self.camera.pitch_deg)
+            }
+        } else {
+            crate::meteors::meteor(real_now, sky_ms, self.gpu.sky_rotation)
+        };
         self.gpu.moon = crate::celestial::moon(sky_ms, sky_lat, sky_lon, eye.y.into());
         if changed {
             // Preserve the shadow cache between lighting updates.

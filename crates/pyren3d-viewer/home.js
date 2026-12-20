@@ -162,7 +162,7 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
       <div class="hm-actions">
         <a class="hm-primary" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
         <a class="hm-valley" href="#vallee">${icon("compass")}<span>Contemplatif<small>Explorer la vallée</small></span></a>
-        <a class="hm-valley hm-story" href="#vallee/aube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 12 min</small></span></a>
+        <a class="hm-valley hm-story" href="#vallee/vent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 12 min</small></span></a>
         <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
         <a class="hm-prepare" href="#course">${icon("route")}<span>Sortie solo<small>Préparer ma sortie</small></span></a>
       </div>

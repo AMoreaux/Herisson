@@ -31,6 +31,9 @@ impl App {
                 return Ok(serde_json::json!({"loading":true}));
             }
             let story = match story {
+                "vent" => Story::Wind,
+                "orage" => Story::Storm,
+                "etoiles" => Story::Stars,
                 "lac" => Story::Lake,
                 "retour" => Story::Return,
                 "aube" => Story::Dawn,
@@ -58,11 +61,11 @@ impl App {
                 d.paused = false;
             }
             "pause" => d.paused = true,
-            "seek" => d.time = value.clamp(0., END),
+            "seek" => d.seek(value),
             "prepare" | "status" => (),
             _ => return Err("Commande inconnue."),
         }
-        Ok(serde_json::json!({"time":d.time,"paused":d.paused,"duration":END}))
+        Ok(serde_json::json!({"time":d.seconds(),"paused":d.paused,"duration":d.story.duration()}))
     }
 
     pub(super) fn dawn_frame(&mut self, dt: f64) {
@@ -107,6 +110,21 @@ impl App {
             (d.story.bearing(), 9. * (1. - sit), 5. * (1. - sit))
         } else {
             match d.story {
+                Story::Wind => (
+                    -45. + 50. * wide - 60. * climb + 62. * back,
+                    (6. + 10. * wide + 4. * climb) * (1. - sit) + 18. * back,
+                    (2. + 19. * wide + 2. * climb) * (1. - sit) + 26. * back,
+                ),
+                Story::Storm => (
+                    345. - 55. * wide + 20. * climb - 52. * ease(t, 435., 548.),
+                    (9. + 19. * wide + 5. * climb) * (1. - sit) + 28. * back,
+                    (4. + 9. * wide + 3. * climb) * (1. - sit) + 17. * back,
+                ),
+                Story::Stars => (
+                    165. + 46. * wide - 50. * climb + 15. * sit + 48. * back,
+                    (10. + 9. * wide + 19. * climb) * (1. - sit) + 22. * back,
+                    (6. + 12. * wide + 27. * climb) * (1. - sit) + 32. * back,
+                ),
                 Story::Lake => (
                     -45. + 48. * wide - 28. * climb + 69. * ease(t, 465., 548.),
                     (10. + 16. * wide + 8. * climb) * (1. - sit) + 10. * back,
@@ -143,6 +161,17 @@ impl App {
             0.
         } else {
             match d.story {
+                Story::Wind => {
+                    48. * (ease(t, 32., 68.) - ease(t, 90., 125.)) + 36. * climb + 39. * sit
+                        - 55. * back
+                }
+                Story::Storm => {
+                    29. * (1. - ease(t, 400., 510.))
+                        + 40. * (ease(t, 567., 614.) - ease(t, 630., 700.))
+                }
+                Story::Stars => {
+                    67. * wide + 95. * climb + 62. * (ease(t, 546., 581.) - ease(t, 615., 677.))
+                }
                 Story::Dawn => (ease(t, 10., 22.) - ease(t, 32., 49.)) * 53.,
                 Story::Lake => -6. * sit - 14. * back,
                 Story::Return => 14. * (1. - ease(t, 4., 22.)) + 54. * ease(t, 593., 707.),

@@ -1,4 +1,4 @@
-//! Three ephemeral walks on the local OSM paths.
+//! Ephemeral walks on the local OSM paths.
 //! The film clock is independent of exploration speed and never serialized.
 use glam::DVec2;
 use pyren3d_terrain::{LocalProjection, Trail};
@@ -17,14 +17,26 @@ pub enum Story {
     Dawn,
     Lake,
     Return,
+    Wind,
+    Storm,
+    Stars,
 }
 
 impl Story {
+    pub fn duration(self) -> f64 {
+        match self {
+            Self::Wind => 180.,
+            Self::Storm => 240.,
+            Self::Stars => 300.,
+            _ => END,
+        }
+    }
     pub fn bearing(self) -> f64 {
         match self {
-            Self::Dawn => 180.,
+            Self::Wind => 315.,
+            Self::Stars | Self::Dawn => 180.,
             Self::Lake => 24.,
-            Self::Return => 293.,
+            Self::Storm | Self::Return => 293.,
         }
     }
 }
@@ -32,6 +44,7 @@ impl Story {
 pub struct Journey {
     pub story: Story,
     line: Vec<(f64, DVec2)>,
+    // Shared cue timeline, 0..720. Playback and audio use real seconds.
     pub time: f64,
     pub paused: bool,
 }
@@ -44,7 +57,7 @@ impl Journey {
     ) -> Option<Self> {
         let mut points = Vec::new();
         let ways: &[u64] = match story {
-            Story::Lake => &[192728278],
+            Story::Lake | Story::Wind => &[192728278],
             _ => &[1190012181, 219456594, 398181690, 1245189413],
         };
         for &id in ways {
@@ -54,11 +67,11 @@ impl Journey {
                 points.push(DVec2::new(x, z));
             }
         }
-        if story == Story::Return {
+        if matches!(story, Story::Return | Story::Storm) {
             // Stop on the path outside the hut.
             points = points.into_iter().skip(1).collect();
         }
-        if story != Story::Dawn {
+        if !matches!(story, Story::Dawn | Story::Stars) {
             points.reverse();
         }
         if story == Story::Lake {
@@ -98,9 +111,18 @@ impl Journey {
         })
     }
 
+    pub fn seconds(&self) -> f64 {
+        self.time * self.story.duration() / END
+    }
+    pub fn seek(&mut self, seconds: f64) {
+        self.time = seconds.clamp(0., self.story.duration()) * END / self.story.duration();
+        if self.time >= END {
+            self.paused = true;
+        }
+    }
     pub fn advance(&mut self, dt: f64) {
         if !self.paused {
-            self.time = (self.time + dt.clamp(0., 1.)).min(END);
+            self.time = (self.time + dt.clamp(0., 1.) * END / self.story.duration()).min(END);
             self.paused = self.time >= END;
         }
     }
@@ -108,6 +130,9 @@ impl Journey {
     pub fn scene_ms(&self) -> f64 {
         // Local summer time in the Pyrenees, with timestamps in UTC.
         let (start, minutes) = match self.story {
+            Story::Storm => (1_786_555_200_000., 190.),
+            Story::Wind => (1_789_042_800_000., 310.),
+            Story::Stars => (1_786_558_800_000., 680.),
             Story::Dawn => (1_786_501_800_000., 187.), // 12 August, 04:30
             Story::Lake => (1_789_042_800_000., 100.), // 10 September, 14:20
             Story::Return => (1_786_557_000_000., 185.), // 12 August, 19:50
@@ -119,7 +144,14 @@ impl Journey {
         let length = self.line.last().unwrap().0;
         // Start on the path outside the hut, never inside its footprint.
         let u = ((self.time - DEPART) / (ARRIVAL - DEPART)).clamp(0., 1.);
-        let d = (18. + (length - 18.) * u + offset).clamp(0., length);
+        // Short stories use a stretch of the path at normal walking speed.
+        let (start, end) = match self.story {
+            Story::Wind => (18., 310.),
+            Story::Storm => (length - 397., length),
+            Story::Stars => (length - 485., length),
+            _ => (18., length),
+        };
+        let d = (start + (end - start) * u + offset).clamp(0., end);
         let i = self.line.partition_point(|p| p.0 < d).max(1);
         let (a, p) = self.line[i - 1];
         let (b, q) = self.line[i];
@@ -167,6 +199,29 @@ mod tests {
             assert!((j.story.bearing() - direction).abs() < 5.);
             assert!(j.position(0.).distance(DVec2::new(x, z)) < 0.01);
             assert_eq!(j.scene_ms() - start, minutes * 60_000.);
+        }
+    }
+    #[test]
+    fn short_stories_keep_real_seconds_and_walking_speed() {
+        let trails =
+            pyren3d_terrain::parse_trails(include_str!("../assets/trails.geojson")).unwrap();
+        let proj = LocalProjection::local_equirectangular(0.64, 42.69);
+        for (story, seconds) in [
+            (Story::Wind, 180.),
+            (Story::Storm, 240.),
+            (Story::Stars, 300.),
+        ] {
+            let mut j = Journey::from_trails(story, &trails, proj).unwrap();
+            j.seek(seconds / 2.);
+            assert_eq!(j.time, 360.);
+            j.paused = false;
+            let p = j.position(0.);
+            j.advance(1.);
+            assert!((j.seconds() - seconds / 2. - 1.).abs() < 1e-6);
+            assert!(j.walking() && j.position(0.).distance(p) < 2.6);
+            j.seek(seconds);
+            assert!(j.paused && !j.walking());
+            assert_eq!(j.seconds(), seconds);
         }
     }
     #[test]

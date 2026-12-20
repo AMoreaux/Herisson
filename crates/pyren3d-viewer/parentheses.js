@@ -1,8 +1,11 @@
 // The viewer owns the clock. The controls only read it or request a change.
 export const stories = [
-  { id: "aube", title: "Avant que le monde ne s’éveille", from: "Refuge de Vénasque · 4 h 30", to: "Port de Vénasque · 7 h 37" },
-  { id: "lac", title: "Après la pluie", from: "Vallée de Benasque · 14 h 20", to: "Ibón de Villamuerta · 16 h" },
-  { id: "retour", title: "Une lumière au loin", from: "Port de Vénasque · 19 h 50", to: "Refuge de Vénasque · 22 h 55" },
+  { minutes: 12, id: "aube", title: "Avant que le monde ne s’éveille", from: "Refuge de Vénasque · 4 h 30", to: "Port de Vénasque · 7 h 37" },
+  { minutes: 12, id: "lac", title: "Après la pluie", from: "Vallée de Benasque · 14 h 20", to: "Ibón de Villamuerta · 16 h" },
+  { minutes: 12, id: "retour", title: "Une lumière au loin", from: "Port de Vénasque · 19 h 50", to: "Refuge de Vénasque · 22 h 55" },
+  { minutes: 3, id: "vent", title: "Le bois qui chante", from: "Villamuerta · Le vent se lève", to: "Un silence de neige" },
+  { minutes: 4, id: "orage", title: "Le lac des éclairs", from: "Boums de Vénasque · Le ciel gronde", to: "Refuge de Vénasque · La pluie s’est tue" },
+  { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
 ];
 
 // Keep the same fullscreen session when switching stories.
@@ -19,13 +22,13 @@ export function parenthese(story) {
       <p>${story.from}</p>
       <button data-start disabled>Préparation du sentier…</button>
       <nav aria-label="Autres récits">
-        ${stories.filter(s => s !== story).map(s =>
-          `<a href="#vallee/${s.id}">${s.title}</a>`).join("")}
+        ${stories.filter(s => s !== story).sort((a,b) => a.minutes-b.minutes).map(s =>
+          `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("")}
       </nav>
     </header>
     <div class="ph-controls">
       <button data-toggle aria-keyshortcuts="Space">Pause</button>
-      <input type="range" min="0" max="720" step="1" value="0" aria-label="Position dans le récit">
+      <input type="range" min="0" max="${story.minutes*60}" step="1" value="0" aria-label="Position dans le récit">
       <time></time>
       <button data-free>Explorer ici</button>
     </div>
@@ -111,7 +114,7 @@ export function parenthese(story) {
     film.classList.toggle("ph-ended", done);
     film.classList.toggle("ph-paused", paused);
     film.style.setProperty("--black", String(Math.max(0, (state.time - state.duration+6)/6)));
-    start.textContent = done ? "Revoir le récit" : "Lancer le récit · 12 min";
+    start.textContent = done ? "Revoir le récit" : `Lancer le récit · ${state.duration/60} min`;
     toggle.textContent = paused ? "Reprendre" : "Pause";
     el("p").textContent = done ? story.to : story.from;
     slider.max = state.duration;

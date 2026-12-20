@@ -246,6 +246,34 @@ impl App {
             values.rh_pct = 81.;
             values.wind_kmh = 5. + 4. * crate::parenthese::ease(d.time, 300., 520.);
             match d.story {
+                crate::parenthese::Story::Wind => {
+                    let snow = crate::parenthese::ease(d.time, 300., 475.);
+                    values.t_c = 10. - 22. * snow;
+                    values.wind_kmh = 8.
+                        + (36. + 17. * (d.time * 0.088).sin())
+                            * crate::parenthese::ease(d.time, 0., 65.)
+                            * (1. - crate::parenthese::ease(d.time, 455., 625.));
+                    values.wind_dir_deg = 240. + 65. * (d.time * 0.025).sin();
+                    values.cloud_pct =
+                        20. + 64. * snow - 75. * crate::parenthese::ease(d.time, 510., 650.);
+                    values.precip_mm_h =
+                        4. * snow * (1. - crate::parenthese::ease(d.time, 540., 650.));
+                }
+                crate::parenthese::Story::Storm => {
+                    let front = crate::parenthese::ease(d.time, 0., 100.)
+                        - crate::parenthese::ease(d.time, 385., 535.);
+                    values.t_c = 11.;
+                    values.wind_kmh = 4. + 42. * front;
+                    values.cloud_pct = 9. + 90. * front;
+                    values.rh_pct = 76. + 22. * front;
+                    values.precip_mm_h = 10. * front;
+                    values.rain_mm_h = values.precip_mm_h;
+                }
+                crate::parenthese::Story::Stars => {
+                    values.wind_kmh = 3.;
+                    values.cloud_pct = 1.;
+                    values.rh_pct = 50.;
+                }
                 crate::parenthese::Story::Lake => {
                     let clearing = crate::parenthese::ease(d.time, 90., 390.);
                     values.t_c = 13.;
@@ -261,6 +289,7 @@ impl App {
                 }
                 _ => {}
             }
+            values.gust_kmh = values.wind_kmh * 1.35;
             Some(Resolved {
                 values,
                 source: Source::Scenario(id),
@@ -327,6 +356,14 @@ impl App {
                 w.lightning.flashes,
                 self.last_time,
             ));
+        }
+        if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Storm && !reduced && !d.paused)
+        {
+            w.strike =
+                crate::storm::Strike::story(d.seconds(), self.last_time, self.camera.heading_deg);
         }
         if let Some(strike) = w.strike {
             self.gpu.strike = strike.sky(self.last_time);

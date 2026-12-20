@@ -2,8 +2,11 @@
 
 ## Parenthèses
 
-À l’accueil, **Parenthèses** propose trois récits de douze minutes. Choisis un titre avant de lancer la marche ou à la fin du récit. Chaque trajet suit les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
+À l’accueil, **Parenthèses** propose trois récits courts et trois promenades de douze minutes. Choisis un titre avant de lancer la marche ou à la fin du récit. Chaque trajet suit les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
 
+- **Le bois qui chante** (3 min) traverse les pins de Villamuerta. Les rafales font ployer les cimes et la pluie se change en neige.
+- **Le lac des éclairs** (4 min) longe les Boums sous l’orage. Chaque éclair précède le tonnerre. La pluie s’arrête devant les lumières du refuge.
+- **La nuit en une poignée d’étoiles** (5 min) condense une nuit sur le sentier du port de Vénasque. Les étoiles filantes traversent la Voie lactée avant le retour de l’aube.
 - **Avant que le monde ne s’éveille** monte du refuge au port de Vénasque, le 12 août 2026 de 4 h 30 à 7 h 37.
 - **Après la pluie** rejoint l’Ibón de Villamuerta, le 10 septembre 2026 de 14 h 20 à 16 h. L’averse cesse, le ciel se dégage et le vent tombe près du lac.
 - **Une lumière au loin** redescend du port de Vénasque vers les fenêtres éclairées du refuge, le 12 août 2026 de 19 h 50 à 22 h 55. La caméra se lève vers les étoiles.
