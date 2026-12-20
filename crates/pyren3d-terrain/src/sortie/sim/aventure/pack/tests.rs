@@ -12,6 +12,8 @@ use crate::{
 };
 use serde_json::json;
 
+mod multi_day;
+
 const RENCLUSE: &str = "refuge:way/220270171";
 const FLASK: &str = "salomon-soft-flask-500-42";
 const BAR: &str = "clif-bar-chocolate-chip";

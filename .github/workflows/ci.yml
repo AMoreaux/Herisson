@@ -163,6 +163,8 @@ jobs:
       - name: Generate Copernicus and MDT05 tiles
         if: steps.terrain.outputs.cache-hit != 'true'
         run: bash scripts/ci-terrain.sh
+      - name: Replay bivouacs on the Maladeta terrain
+        run: cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
       - name: Build the viewer
         working-directory: crates/pyren3d-viewer
         run: trunk build --release
