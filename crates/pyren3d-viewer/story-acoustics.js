@@ -44,7 +44,7 @@ const surfaces = {
   snow: [260, 1210, 9, .28],
 };
 
-function step(ctx, noise, output, scene, view, index) {
+function step(ctx, noise, output, scene, view, index, at) {
   if (view.foot < .018) return;
   const surface = view.depth > .4 ? "stone" : scene.footing;
   const [sole, grit, grains, release] = surfaces[surface] ?? surfaces.grass;
@@ -52,7 +52,7 @@ function step(ctx, noise, output, scene, view, index) {
   const pan = ctx.createStereoPanner();
   pan.pan.value = Math.max(-1, Math.min(1, (scene.walkerPan ?? 0) * (1 - view.depth) + side));
   pan.connect(output);
-  const t = ctx.currentTime + .012 + .017 * Math.random();
+  const t = at + .012 + .017 * Math.random();
   const weight = view.foot * (.42 + Math.random() * .38);
   const source = ctx.createBufferSource();
   source.buffer = noise;
@@ -79,8 +79,8 @@ function step(ctx, noise, output, scene, view, index) {
 }
 
 // Drops under stone and the small rising resonances at a wet lake edge.
-function drop(ctx, output, level, deep) {
-  const t = ctx.currentTime + Math.random() * .082;
+function drop(ctx, output, level, deep, at) {
+  const t = at + Math.random() * .082;
   const pitch = (deep ? 450 : 760) * (1 + Math.random() ** 2 * 2.2);
   const tone = ctx.createOscillator(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
   pan.pan.value = Math.random() * 1.8 - .9;
@@ -130,8 +130,7 @@ export function storyStage(ctx, output, noise, impulse, story) {
     stop() {
       for (const source of players) source.stop(ctx.currentTime + .32);
     },
-    update(scene, mix, view, musicLevel, nature) {
-      const t = ctx.currentTime;
+    update(scene, mix, view, musicLevel, nature, t = ctx.currentTime) {
       const { depth } = view;
       if (scene.thunder) duckUntil = t + 3;
       near.gain.setTargetAtTime(nature, t, .035);
@@ -140,18 +139,18 @@ export function storyStage(ctx, output, noise, impulse, story) {
       cave.gain.setTargetAtTime(depth * .8, t, .18);
       wet.gain.setTargetAtTime(.45 + 2.6 * depth, t, .16);
       music.gain.setTargetAtTime(musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1), t, .1);
-      play(scene);
+      play(scene, t);
       const n = Math.floor(scene.storySeconds * 2.32 + .22 * Math.sin(scene.storySeconds * 1.1));
       if (n !== stride && (scene.walking || depth > .32))
-        step(ctx, noise.buffer, near, scene, view, n);
+        step(ctx, noise.buffer, near, scene, view, n, t);
       stride = n;
       if (t >= nextDrop) {
         const water = Math.max(mix.rain, mix.lake);
         if (depth > .28) {
-          drop(ctx, near, .062 * depth, true);
+          drop(ctx, near, .062 * depth, true, t);
           nextDrop = t + .53 + 1.07 * Math.random();
         } else if (water > .08) {
-          drop(ctx, outside, .015 * water * view.detail, false);
+          drop(ctx, outside, .015 * water * view.detail, false, t);
           nextDrop = t + (.065 + Math.random() ** 2 * .64) / water;
         }
       }

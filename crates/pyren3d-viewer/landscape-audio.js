@@ -73,7 +73,7 @@ function background(ctx, master, noise, impulse, story) {
   source.connect(sparks).connect(crackle).connect(bands.find(b => b.name === "fire").pan);
   source.start();
   return {
-    thunder: (level, side) => thunder(ctx, output, noise, level, side),
+    thunder: (level, side, t) => thunder(ctx, output, noise, level, side, t),
     output,
     stop() {
       stage?.stop();
@@ -82,7 +82,7 @@ function background(ctx, master, noise, impulse, story) {
     update(mix, t, scene, musicLevel, nature) {
       if (stage) {
         const view = perspective(scene);
-        stage.update(scene, mix, view, musicLevel, nature);
+        stage.update(scene, mix, view, musicLevel, nature, t);
         mix.wind *= view.air;
         mix.leaves *= view.detail;
         mix.lake *= view.detail;
@@ -124,8 +124,8 @@ function background(ctx, master, noise, impulse, story) {
 
 // The scene sends the arrival, after propagation. A low roll and two
 // softer reflections spread across the valley, all on the landscape bus.
-function thunder(ctx, output, noise, level, side) {
-  const t = ctx.currentTime + 0.015;
+function thunder(ctx, output, noise, level, side, at) {
+  const t = at + 0.015;
   for (const [delay, gain, bearing] of [[0, 1, side], [0.47, 0.53, -0.62 * side], [1.32, 0.32, 0.35 * side]]) {
     const source = ctx.createBufferSource(), low = ctx.createBiquadFilter();
     const volume = ctx.createGain(), pan = ctx.createStereoPanner();
@@ -149,12 +149,12 @@ function thunder(ctx, output, noise, level, side) {
   }
 }
 
-function phrase(ctx, output, insect, strength) {
+function phrase(ctx, output, insect, strength, at) {
   const pan = ctx.createStereoPanner();
   pan.pan.value = Math.random() * 1.7 - 0.85;
   pan.connect(output);
   const base = insect ? 3950 + Math.random() * 550 : 1750 + Math.random() * 1050;
-  let t = ctx.currentTime + 0.02;
+  let t = at + 0.02;
   const notes = insect ? 8 : 2 + Math.floor(Math.random() * 4);
   for (let i = 0; i < notes; i++) {
     const tone = ctx.createOscillator(), gain = ctx.createGain();
@@ -187,10 +187,10 @@ export function landscapeAmbience(ctx) {
     bed.stop();
     bed = null;
   }
-  return (scene, volume, musicLevel = .65, nature = 1) => {
+  return (scene, volume, musicLevel = .65, nature = 1, at) => {
     clearTimeout(expiry);
     if (!scene || !volume) return stop();
-    const t = ctx.currentTime;
+    const t = at ?? ctx.currentTime;
     const jump = scene.story && (scene.storySeconds < lastSeconds ||
       Math.abs(scene.storySeconds - lastSeconds - (t - lastPoll)) > .65);
     if (scene.story !== story || jump) {
@@ -216,7 +216,7 @@ export function landscapeAmbience(ctx) {
     if (scene.thunder && scene.thunder[0] !== lastThunder) {
       const [id, level, side] = scene.thunder;
       lastThunder = id;
-      bed.thunder(level, side);
+      bed.thunder(level, side, t);
     }
     // Give the new chorus a chance to enter after a fast sunset.
     if (insect !== (mix.insects > mix.birds)) {
@@ -226,10 +226,10 @@ export function landscapeAmbience(ctx) {
     if (t >= next) {
       const strength = Math.max(mix.birds, mix.insects);
       if (strength > 0.065) {
-        phrase(ctx, bed.output, insect, Math.sqrt(strength));
+        phrase(ctx, bed.output, insect, Math.sqrt(strength), t);
         next = t + (insect ? 2 : 4) + (1 - strength) * 7 + Math.random() * 6;
       }
     }
-    expiry = setTimeout(stop, 900);
+    if (at == null) expiry = setTimeout(stop, 900);
   };
 }

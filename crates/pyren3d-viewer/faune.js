@@ -454,7 +454,15 @@ function mount() {
       durable = store(keys.book, JSON.stringify(book));
       if (panel.open) paint();
     }
+    if (landscape?.storySeconds != null && recordScene) {
+      recordScene(landscape, water);
+      return;
+    }
     audio.update(sources, active, water, landscape);
   };
+}
+let recordScene;
+export function captureLandscape(listener) {
+  recordScene = listener;
 }
 if (typeof window !== "undefined") mount();
