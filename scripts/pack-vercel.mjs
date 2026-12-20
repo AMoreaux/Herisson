@@ -39,6 +39,8 @@ for (const file of [
   "home.js",
   "adventure.js",
   "adventure-avatar.js",
+  "gear-models.js",
+  "gear-render.js",
   "adventure-hud.js",
   "adventure-carnet.js",
   "adventure-sync.js",

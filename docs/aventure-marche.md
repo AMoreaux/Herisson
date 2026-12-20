@@ -28,6 +28,12 @@ Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un lon
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 
+## Examiner le matériel en 3D
+
+Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement**, déplie l’article puis choisis **Voir en 3D**. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
+
+La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
+
 ## Prévoir les provisions et récupérer
 
 Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**. Le [calcul](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies.rs) reprend les pentes, le terrain, la météo, la tenue, la charge et l’effort de la prévision GPS. Il utilise les secondes d’effort simulées, même si le temps de jeu affiché est accéléré. Dans la boutique, choisis une sortie pour voir **Provisions après achat**. Un objet livré en réserve ne compte pas. Une flasque neuve est vide.

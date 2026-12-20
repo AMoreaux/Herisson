@@ -274,6 +274,9 @@ export function comparison({ before, after, wait, route }, balance) {
   return rows.join("");
 }
 
+const thumbnail = item =>
+  `<canvas class="av-thumbnail" width="160" height="128" data-product="${esc(item.id)}" aria-hidden="true"></canvas>`;
+
 export function storeRows(s, key) {
   const list = s.pack.shop
     .filter((i) => !key || departments[key]?.includes(i.kind))
@@ -288,12 +291,13 @@ export function storeRows(s, key) {
         const i = group[0];
         if (group.length > 1) {
           return `<div class="av-item av-flavours"><div><strong>${group.length} variantes</strong>
-            <small>${esc(fact(i))}</small>${actions(...group.map(a => button("buy", a.name, a.id)))}</div>
+            <small>${esc(fact(i))}</small>${actions(...group.map(a =>
+              `<button type="button" data-av="buy" data-id="${esc(a.id)}">${thumbnail(a)}${esc(a.name)}</button>`))}</div>
             <b>${num(i.price)} <i>gouttes</i></b></div>`;
         }
         return `<button class="av-item" data-av="buy" data-id="` +
           esc(i.id) +
-          `"><span><strong>` +
+          `">` + thumbnail(i) + `<span><strong>` +
           esc(i.name) +
           `</strong>
     <small>` +
@@ -418,7 +422,7 @@ function inventory(s) {
       return (
         "<details " +
         (i.kind === "bottle" && i.qty ? "open" : "") +
-        "><summary>" +
+        "><summary>" + thumbnail(i) +
         esc(i.name) +
         "<small>" +
         esc(quantity) +
@@ -433,7 +437,7 @@ function inventory(s) {
                 (i.remainingRealS ? " · " + clock(i.remainingRealS) + " réelles" : ""),
             )
           : "") +
-        actions(...ops, cmd("inspect", i.kind === "camp" ? "Détails" : "Voir en 3D")) +
+        actions(...ops, cmd("inspect", "Voir en 3D")) +
         warnings.map(note).join("") +
         "</details>"
       );

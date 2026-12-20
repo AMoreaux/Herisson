@@ -255,7 +255,8 @@ test("bivouac only offers carried shelters, then cancellation and folding", () =
   const view = () => renderBook("pack",state);
   assert.match(view(), /data-av="pitch" data-id="tente-trek"/);
   assert.match(view(), /5 min/);
-  assert.doesNotMatch(view(), /Transport uniquement|Voir en 3D/);
+  assert.doesNotMatch(view(), /Transport uniquement/);
+  assert.match(view(), /Voir en 3D/);
   state.here = {guarded:false};
   assert.doesNotMatch(view(), /data-av="pitch"/);
   state.here = null;

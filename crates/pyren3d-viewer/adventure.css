@@ -663,3 +663,39 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 
 .av-dialog .av-line .av-short { color: #ffb17a; }
 .av-dialog .av-line .av-enough { color: #70dfb5; }
+
+.av-dialog canvas.av-thumbnail {
+  display: inline-block;
+  flex: none;
+  width: clamp(56px, 17vw, 80px);
+  height: auto;
+  vertical-align: middle;
+  border-radius: 9px;
+  pointer-events: none;
+  touch-action: auto;
+}
+.av-item > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.av-dialog details summary:has(.av-thumbnail) {
+  display: flow-root;
+  list-style: none;
+  padding-right: 20px;
+  position: relative;
+}
+.av-dialog details summary .av-thumbnail { float: left; margin-right: 12px; }
+.av-dialog details summary:has(.av-thumbnail)::after {
+  content: "";
+  position: absolute;
+  top: 42%;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border: solid var(--av-blue);
+  border-width: 0 2px 2px 0;
+}
+.av-dialog details[open] summary:has(.av-thumbnail)::after { transform: rotate(225deg); }
+.av-flavours .av-actions button { display: flex; align-items: center; gap: 8px; text-align: left; }
+.av-flavours canvas.av-thumbnail { width: 44px; }
+.av-dialog .av-preview canvas { cursor: grab; }
+.av-dialog .av-preview canvas:active { cursor: grabbing; }
+.av-dialog .av-preview canvas:focus-visible { outline: 2px solid var(--av-blue); }

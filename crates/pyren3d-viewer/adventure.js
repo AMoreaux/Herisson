@@ -134,6 +134,26 @@ export function adventureDesk() {
     at(".av-notice").hidden = !text;
     if (text) timer = setTimeout(() => notice(""), 4700);
   }
+  let thumbnails;
+  function showProducts() {
+    thumbnails?.disconnect();
+    const canvases = content.querySelectorAll("canvas[data-product]");
+    if (!canvases.length) return;
+    const rows = page === "shop" ? state.pack.shop : state.pack.items;
+    const items = new Map(rows.map(item => [item.id, item]));
+    import("./adventure-avatar.js").then(({ thumbnail }) => {
+      if (!dialog.open || !canvases[0].isConnected) return;
+      // Only draw nearby cards, once each, including after a filter change.
+      thumbnails = new IntersectionObserver((entries, observer) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting || !target.isConnected) continue;
+          observer.unobserve(target);
+          thumbnail(target, items.get(target.dataset.product));
+        }
+      }, { root: content, rootMargin: "200px" });
+      for (const canvas of canvases) thumbnails.observe(canvas);
+    });
+  }
   function load(view = page, id = remote, keep = false) {
     const y = keep ? content.scrollTop : 0;
     state = command("info", { view, id });
@@ -151,6 +171,7 @@ export function adventureDesk() {
     if (!dialog.open) dialog.showModal();
     content.focus({ preventScroll: true });
     content.scrollTop = y;
+    showProducts();
     if (page === "map") drawHistory(content, state);
     if (page === "records")
       import("./adventure-records.js")
@@ -177,7 +198,7 @@ export function adventureDesk() {
     notice(message);
   }
   function preview(item, owned) {
-    const hasModel = !["meal", "camp"].includes(item.kind);
+    const wearable = !["meal", "camp"].includes(item.kind);
     content.querySelector(".av-preview")?.remove();
     const card = document.createElement("section");
     card.className = "av-preview";
@@ -185,13 +206,13 @@ export function adventureDesk() {
       `<h3>` +
       esc(item.name) +
       "</h3>" +
-      (hasModel ? '<canvas width="560" height="336" aria-label="Objet en 3D, glisser pour tourner"></canvas>' : "") +
+      `<canvas width="800" height="480" tabindex="0" aria-label="${esc(item.name)} en 3D. Glisse ou utilise les flèches pour tourner."></canvas>` +
       "<p>" +
       esc(fact(item)) +
       `</p>` +
       (owned ? "" : '<div class="av-compare"></div>') +
       `<div class="av-actions"><button data-av="cancel">Retour</button>` +
-      (hasModel ? '<button data-av="try">Essayer</button>' : "") +
+      (wearable ? '<button data-av="try">Essayer</button>' : "") +
       (owned || !state.here?.guarded || remote
         ? ""
         : `<button class="av-primary" data-av="pay" data-id="` +
@@ -206,7 +227,7 @@ export function adventureDesk() {
     if (!owned) compare(card, item);
     content.prepend(card);
     content.scrollTop = 0;
-    if (hasModel) inspect(card, false);
+    inspect(card, false);
   }
   function compare(card, item) {
     const pane = card.querySelector(".av-compare");
@@ -254,7 +275,7 @@ export function adventureDesk() {
     if (!card.isConnected) return;
     const item = card.item;
     inspect(card.querySelector("canvas"), tryOn ? state.avatar : null, [
-      { ...item, slot: item.defaultSlot === "reserve" ? "worn" : item.defaultSlot || "worn" },
+      { ...item, slot: item.defaultSlot === "hand" || item.slot === "hand" ? "hand" : "worn" },
     ]);
   }
   async function action(e) {
@@ -387,6 +408,7 @@ export function adventureDesk() {
       if (av === "filter") {
         filter = id;
         at(".av-catalogue").innerHTML = storeRows(state, filter);
+        showProducts();
         for (const b of content.querySelectorAll("[data-av=filter]"))
           b.setAttribute("aria-pressed", b.dataset.id === id ? "true" : "false");
         return;
@@ -426,6 +448,7 @@ export function adventureDesk() {
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
   dialog.addEventListener("close", () => {
     ++serial;
+    thumbnails?.disconnect();
     notice("");
   });
   dialog.addEventListener("change", (e) => {
