@@ -334,7 +334,8 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
                 let land = textureLoad(land_cover,vec2<i32>(uv*vec2<f32>(textureDimensions(land_cover))),0);
                 if any(land.gba>vec3<f32>(0.5)) { discard; }
             }
-            if in.world.y > frame.atmosphere.z-30.0 { discard; }
+            let buried = snow_cover(in.world.y) > 0.2+0.7*clamp(in.local.z,0.,1.);
+            if select(in.world.y > frame.atmosphere.z-30.,buried,frame.cloud_sheet.w>0.5) { discard; }
             let top = smoothstep(0.0,0.75,in.local.z);
             let tint = mix(vec3<f32>(0.18,0.32,0.067),vec3<f32>(0.53,0.57,0.14),smoothstep(0.17,0.34,in.local.w));
             painted = mix(vec3<f32>(0.041,0.095,0.05),tint,0.27+0.73*top)*warm*(0.43+0.74*beam);
@@ -365,7 +366,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             painted = mix(vec3<f32>(0.25,0.30,0.43),warm,0.2+0.8*plane*beam);
         }
         painted *= 1.0-0.24*frame.pad1.w;
-        let frost = smoothstep(-55.0,65.0,in.world.y-frame.atmosphere.z)*smoothstep(0.35,0.92,n.y);
+        let frost = snow_cover(in.world.y)*smoothstep(0.35,0.92,n.y);
         let faded = ridge_haze(ridge_tone(mix(painted,vec3<f32>(0.39,0.46,0.56),frost)),dist);
         return vec4<f32>(through_valley(mix(faded+0.43*firelight(in.world),ridge_sky(-view_dir),fog_amount(in.world)),in.world),1.0);
     }

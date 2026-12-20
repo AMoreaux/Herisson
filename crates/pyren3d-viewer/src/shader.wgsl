@@ -61,6 +61,7 @@ struct Frame {
     meteor_head: vec4<f32>,
     meteor_path: vec4<f32>,
     lake_grid: vec4<f32>, // southwest origin, inverse span, texel size
+    snowpack: array<vec4<f32>,4>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -218,11 +219,29 @@ fn ridge_haze(color: vec3<f32>, dist: f32) -> vec3<f32> {
     return mix(color,haze*(1.0-0.85*night()),mist);
 }
 
+// Interpolate adjacent altitude bands. Other modes keep their weather line.
+fn snow_cover(height: f32) -> f32 {
+    if frame.cloud_sheet.w < 0.5 {
+        return smoothstep(-55.,65.,height-frame.atmosphere.z);
+    }
+    let level = clamp((height-600.)/200.,0.,15.);
+    let i = min(u32(level),14u);
+    let j = i+1u;
+    return mix(frame.snowpack[i/4u][i%4u],frame.snowpack[j/4u][j%4u],level-f32(i));
+}
+
+// Patches spread from sheltered pockets. Both endpoints stay exact.
+fn settling_snow(height: f32, north: f32, fleck: f32) -> f32 {
+    let cover = snow_cover(height);
+    let pocket = clamp(0.25*fleck+0.12*north,-0.26,0.26);
+    return smoothstep(0.26,0.74,cover+pocket);
+}
+
 // Shared by the nearby drape and distant ribbon, including packed snow.
 fn ridge_path(height: f32, light: f32) -> vec3<f32> {
     let earth = mix(vec3<f32>(0.30,0.15,0.094),vec3<f32>(0.68,0.43,0.19),daylight());
     let wet = earth*(1.0-0.34*frame.pad1.w);
-    let snow = smoothstep(-55.0,65.0,height-frame.atmosphere.z);
+    let snow = snow_cover(height);
     let packed = mix(vec3<f32>(0.18,0.19,0.26),vec3<f32>(0.43,0.51,0.60),daylight());
     return ridge_tone(mix(wet,packed,snow)*(0.57+0.43*light));
 }
@@ -677,7 +696,9 @@ fn lake_view(world: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
             let dx = vec2<f32>(grid.w,0.);
             let n = normalize(vec3<f32>(lake_height(uv-dx)-lake_height(uv+dx),
                 2.*grid.w/grid.z,lake_height(uv-dx.yx)-lake_height(uv+dx.yx)));
-            let snow = smoothstep(-90.,110.,h+180.*n.z-min(2850.,frame.atmosphere.z))*smoothstep(0.35,0.83,n.y);
+            let permanent = smoothstep(-90.,110.,h+180.*n.z-2850.);
+            let prior = smoothstep(-90.,110.,h+180.*n.z-min(2850.,frame.atmosphere.z));
+            let snow = select(prior,max(snow_cover(h),permanent),frame.cloud_sheet.w>0.5)*smoothstep(0.35,0.83,n.y);
             let incidence = dot(n,sun);
             let direct = max(0.,incidence)*frame.sun_light.r;
             let stone = mix(vec3<f32>(0.044,0.075,0.066),vec3<f32>(0.18,0.15,0.19),smoothstep(1900.,2700.,h));
@@ -757,7 +778,8 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let elevation = world.y + 120.0*n.z + 88.0*fleck;
     let timber = 1.0-smoothstep(1960.0,2240.0,elevation);
     let forest = mapped.r*timber*(1.0-rock)*smoothstep(0.62,0.89,n.y);
-    let fresh = smoothstep(-55.0,65.0,world.y-frame.atmosphere.z+40.0*n.z+22.0*fleck);
+    let fresh = select(smoothstep(-55.,65.,world.y-frame.atmosphere.z+40.*n.z+22.*fleck),
+        settling_snow(world.y,n.z,fleck),frame.cloud_sheet.w>0.5);
     let snowline = world.y+215.0*n.z+115.0*fleck;
     let snow = max(mapped.a,max(fresh,smoothstep(2780.0,2890.0,snowline))*smoothstep(0.57,0.79,n.y));
 
@@ -934,8 +956,12 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // Decorative snow until glacier polygons exist. North aspects carry snow lower.
     let north = clamp(n.z, 0.0, 1.0);
     let snow_line = mix(2750.0, 2500.0, north);
-    let snow = smoothstep(snow_line - 150.0, snow_line + 150.0, height)
-        * (1.0 - smoothstep(35.0, 55.0, slope));
+    let retention = 1.0 - smoothstep(35.0, 55.0, slope);
+    var fresh = 0.;
+    if frame.cloud_sheet.w > 0.5 {
+        fresh = retention * settling_snow(height,n.z,ridge_noise(in.world.xz*0.055));
+    }
+    let snow = max(fresh,retention*smoothstep(snow_line - 150.0, snow_line + 150.0, height));
     color = mix(color, snow_lit, clamp(snow, 0.0, 1.0));
 
     let sun = normalize(frame.sun_dir.xyz);
@@ -996,7 +1022,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     let photo_lit = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
     let k = clamp(frame.pad1.x * photo.a, 0.0, 1.0);
-    lit = alpenglow(mix(lit, photo_lit, k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
+    lit = alpenglow(mix(lit, mix(photo_lit,snow_lit*light,fresh), k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
         + moonlight(in.world,geo_n,snow)+firelight(in.world);
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the

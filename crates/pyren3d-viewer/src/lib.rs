@@ -30,6 +30,8 @@ mod race_camera;
 mod race_gate;
 mod shadow_fit;
 #[cfg(any(target_arch = "wasm32", test))]
+mod snowpack;
+#[cfg(any(target_arch = "wasm32", test))]
 mod storm;
 #[cfg(any(target_arch = "wasm32", test))]
 mod terrain_pack;

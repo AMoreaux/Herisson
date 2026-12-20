@@ -22,6 +22,14 @@ Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauve
 
 Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
 
+## Premières neiges
+
+En Découverte, choisis **Neige** depuis un point de vue qui embrasse plusieurs altitudes. Les premières plaques apparaissent sur les hauteurs froides puis gagnent les pentes où la neige tient. Les faces nord blanchissent plus tôt et les parois raides retiennent peu de neige. Les chemins, les toits, la végétation et les reflets des lacs suivent la couverture.
+
+Passe à **Beau froid** pour observer la neige après la chute, puis à **Chaud** pour voir le dégel. Le jeu interpole la couverture entre seize altitudes de 600 à 3 600 m, selon la température et les précipitations à chaque niveau. Le rythme est volontairement accéléré. En position assise, l’accélération de l’horloge accélère aussi la neige, dans la limite de douze fois le rythme visuel normal.
+
+Cette couche temporaire complète les glaciers et la neige de fond. Elle disparaît en quittant le paysage et ne modifie ni les sauvegardes ni les conditions de progression dans les autres modes.
+
 ## Lucioles
 
 En Découverte, assieds-toi près des herbes de La Besurta lors d’une douce soirée de juin, juillet ou août. Le jeu suit la date et l’heure de la scène, y compris quand tu accélères le temps. Les lueurs apparaissent avec le crépuscule, puis s’atténuent entre 23 h et 1 h, heure locale. Elles ne reviennent pas à l’aube.
