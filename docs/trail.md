@@ -150,6 +150,14 @@ is missing or disconnected, the runner heads directly to the chosen point.
 Rivers, lakes and steep slopes are passable. The HUD estimates remaining distance, ascent and time. Steering or
 Escape cancels navigation. Shift makes the runner sprint.
 
+Contemplatif estimates time at normal effort, including swimming (0.85 m/s)
+and the glacier slowdown. The GPS samples the terrain at most one metre
+apart, including between bends. The forecast and the live ascent counter
+use terrain heights instead of the visible camera mesh. Both confirm a climb
+after a rise above 5 m, follow it to its peak and reset after water. Estimates
+can still change in accuracy as finer terrain loads or when sprinting.
+Aventure keeps its separate physiological forecast.
+
 Returning to the menu (including browser Back), hiding the tab or leaving
 the page suspends movement and the outing clock. In the same loaded viewer,
 returning to Contemplatif keeps the position, speed setting and GPS route.

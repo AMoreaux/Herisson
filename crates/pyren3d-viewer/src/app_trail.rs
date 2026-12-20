@@ -30,6 +30,7 @@ use pyren3d_terrain::trail_mode::anim::{
 use pyren3d_terrain::trail_mode::camera::{ChaseCamera, Recentre};
 use pyren3d_terrain::trail_mode::daylight::daylight_clamp;
 use pyren3d_terrain::trail_mode::glb::parse_glb;
+use pyren3d_terrain::trail_mode::gps::{self, Ascent};
 use pyren3d_terrain::trail_mode::hud::{
     arrival_message, format_alt, format_multiplier, format_pace, format_progress, format_slope,
     format_time, gap_message, stop_message, TrailPrefs, ESTIMATED_LABEL, NO_TRACK_MESSAGE,
@@ -103,6 +104,9 @@ struct FreeStats {
     distance: f64,
     ascent: f64,
     time: f64,
+    /// Only Contemplatif uses the live GPS filter. Keep Adventure saves unchanged.
+    #[serde(skip)]
+    climb: Ascent,
     /// Lowest height since the last counted climb (5 m hysteresis, US-11).
     low: Option<f64>,
     /// (distance, altitude) of the last kilometre.
@@ -111,8 +115,6 @@ struct FreeStats {
 
 impl FreeStats {
     fn push(&mut self, step: f64, h: f64, dt: f64) {
-        self.time += dt;
-        self.distance += step;
         let low = self.low.get_or_insert(h);
         if h < *low {
             *low = h;
@@ -120,6 +122,12 @@ impl FreeStats {
             self.ascent += h - *low;
             *low = h;
         }
+        self.record(step, h, dt);
+    }
+
+    fn record(&mut self, step: f64, h: f64, dt: f64) {
+        self.time += dt;
+        self.distance += step;
         if self
             .history
             .back()
@@ -440,6 +448,10 @@ impl App {
             bounds: &self.bounds,
             areas: self.trail_state.areas.as_deref(),
         }
+    }
+
+    pub(super) fn exploration_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
+        gps::profile(line, &self.trail_world(), self.trail.stats.climb)
     }
 
     /// The drawn ground under `(x, y)` (the runner's feet).
@@ -808,6 +820,7 @@ impl App {
             // Keep the distance, time and ascent earned before the meeting.
             // A change of valley must not count as a climb or a profile segment.
             self.trail.stats.low = None;
+            self.trail.stats.climb = Ascent::Start;
             self.trail.stats.history.clear();
             self.trail.reset_runner(a, b, heading);
             self.trail_place_free();
@@ -2501,6 +2514,14 @@ impl App {
             let elapsed = dt * self.trail_time_multiplier();
             let navigating = self.trail.free.target.is_some();
             let moving = keys.axes() != (0., 0.) || navigating;
+            if moving
+                && matches!(self.trail.stats.climb, Ascent::Start)
+                && !self.trail.free.swimming
+            {
+                let free = &self.trail.free;
+                let start = self.trail_world().height(free.x, free.y).map(f64::from);
+                self.trail.stats.climb.push(start);
+            }
             let steps = if moving {
                 (elapsed * 10.).ceil().max(1.) as usize
             } else {
@@ -2509,7 +2530,17 @@ impl App {
             let interval = elapsed / steps as f64;
             for _ in 0..steps {
                 let step = self.trail_free_substep(keys, false, interval);
-                self.record_trail_step(step, interval);
+                // Keep the outing clock running at rest. Only movement on
+                // the DEM, never a camera mesh refinement, can earn ascent.
+                if step == 0. {
+                    self.trail.stats.time += interval;
+                    continue;
+                }
+                let free = &self.trail.free;
+                let height = self.trail_world().height(free.x, free.y).map(f64::from);
+                let stats = &mut self.trail.stats;
+                stats.ascent += stats.climb.push(if free.swimming { None } else { height });
+                stats.record(step, height.unwrap_or(self.trail.feet[1]), interval);
             }
             if navigating && self.trail.free.target.is_none() {
                 self.stop_walk();

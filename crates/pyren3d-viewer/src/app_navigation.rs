@@ -1,7 +1,7 @@
 //! A camera change never starts or ends a Trail session. Map and free view
 //! borrow the terrain gestures while the same runner continues to advance.
 use super::{app_map, App, Camera, CameraMode, MapState, Vec3, FLIGHT_FOV_DEG};
-use pyren3d_terrain::trail_mode::{keys::SubMode, speed::runner_speed};
+use pyren3d_terrain::trail_mode::keys::SubMode;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(super) enum View {
@@ -86,16 +86,19 @@ impl App {
     }
 
     pub(super) fn nav_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
-        self.nav_profile_for(line, self.trail.adventure.as_ref().map(|a| &a.physio.run))
+        match &self.trail.adventure {
+            Some(a) => self.nav_profile_for(line, &a.physio.run),
+            None => self.exploration_profile(line),
+        }
     }
 
     pub(super) fn nav_profile_for(
         &self,
         line: &[[f64; 2]],
-        run: Option<&pyren3d_terrain::sortie::sim::Sortie>,
+        run: &pyren3d_terrain::sortie::sim::Sortie,
     ) -> Vec<[f64; 3]> {
         // Only the probe's modifiers change. Keep the saved effort and fatigue.
-        let mut probe = run.cloned();
+        let mut run = run.clone();
         let mut profile = vec![[0.; 3]];
         let (mut length, mut climb, mut seconds) = (0., 0., 0.);
         for pair in line.windows(2).rev() {
@@ -117,7 +120,7 @@ impl App {
                     .map(|areas| areas.flags_at(a, b))
                     .unwrap_or_default();
                 let slope = delta / ds.max(1e-6);
-                let speed = if let Some(run) = &mut probe {
+                let speed = {
                     use pyren3d_terrain::{
                         physio::{
                             materiel::ground_at,
@@ -169,8 +172,6 @@ impl App {
                     };
                     let rt = &run.rt;
                     rt.movement_probe(rt.effort(false).0, at).speed_mps
-                } else {
-                    runner_speed(slope, false, flags.glacier, false)
                 };
                 seconds += ds / speed.max(0.01);
                 climb += delta.max(0.);

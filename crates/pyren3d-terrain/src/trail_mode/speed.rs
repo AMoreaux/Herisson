@@ -28,6 +28,12 @@ pub fn runner_speed(s: f64, run: bool, glacier: bool, back: bool) -> f64 {
     v
 }
 
+/// Water overrides both slope and glacier speed in Contemplatif.
+pub(super) fn swim_speed(run: bool, back: bool) -> f64 {
+    let v = if run { 1.25 } else { 0.85 };
+    v * if back { BACK_FACTOR } else { 1.0 }
+}
+
 /// Replay of a track without timestamps (decision 24): Tobler × 2 along the
 /// track slope, no Shift, with the same floor.
 pub fn estimated_track_speed(s: f64) -> f64 {
@@ -422,8 +428,7 @@ pub fn free_step(
         terrain,
         |s, sprint, ice, back| {
             let speed = if swimming {
-                let v = if sprint { 1.25 } else { 0.85 };
-                v * if back { BACK_FACTOR } else { 1.0 }
+                swim_speed(sprint, back)
             } else {
                 runner_speed(s, sprint, ice, back)
             };
