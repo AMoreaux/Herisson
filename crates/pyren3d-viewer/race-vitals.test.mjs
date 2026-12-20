@@ -263,3 +263,21 @@ test("Forme compares the lowest reserves even when the limiting group changes", 
   assert.equal(formReading({ current: previous, previous: current }).arrow, "↗");
   assert.equal(formReading({ current, previous: { ...previous, legs: 684 } }).arrow, "");
 });
+
+test("stopping hides drift until movement resumes in both heart readings", () => {
+  const vitals = { current, drift: 5.3 };
+  for (const frame of [
+    velocity => localReadings({ adventure: true, velocity, hr: 155, vitals }),
+    velocity => localReadings({ velocity, hr: 155, vitals }),
+    speed => ({ speed, bpm: 155, vitals }),
+  ]) {
+    for (const speed of [1, 0, 0.01]) {
+      const state = frame(speed);
+      for (const text of [runnerGauges(state), gaugeDetail("cardio", state).lines.join(" ")]) {
+        assert.match(text, /155 bpm/);
+        assert.match(text, speed === 0 ? /Au repos/ : /Dérive.*\+5,3 %/);
+        assert.doesNotMatch(text, speed === 0 ? /Dérive|5,3 %/ : /Au repos/);
+      }
+    }
+  }
+});
