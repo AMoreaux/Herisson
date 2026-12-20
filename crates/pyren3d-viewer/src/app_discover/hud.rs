@@ -208,6 +208,12 @@ impl App {
             use pyren3d_terrain::trail_mode::keys::SubMode;
             let name = v["name"].as_str().unwrap_or_default();
             let action = match name {
+                "parenthese" => {
+                    return self.dawn_control(
+                        v["value"].as_str().unwrap_or_default(),
+                        v["seconds"].as_f64().unwrap_or_default(),
+                    )
+                }
                 "camp" => return self.camp_control(&v["value"]),
                 "sit"
                     if self.contemplative_active()

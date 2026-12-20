@@ -92,7 +92,8 @@ impl App {
         self.fauna.last_eye = Some(eye);
         let run = self.trail_run();
         let replay = trail && !self.trail.sub.keyboard();
-        let playing = !reading()
+        let playing = !self.dawn.as_ref().is_some_and(|d| d.paused)
+            && !reading()
             && self
                 .trail
                 .adventure
@@ -357,7 +358,7 @@ impl App {
                 }
             }
             let bear = f.pop.animals[0].point;
-            let save = now - f.saved_at >= 3000.;
+            let save = self.dawn.is_none() && now - f.saved_at >= 3000.;
             if save {
                 f.saved_at = now;
             }
@@ -385,6 +386,7 @@ impl App {
                 let [cx,cy,cz,fire] = self.gpu.camp;
                 let delta = Vec3::new(cx,cy,cz)-eye;
                 serde_json::json!({
+                    "dawn":self.dawn.as_ref().map(|d|d.time),
                     "thunder":self.weather.strike.and_then(|s|s.thunder(now,right.xz())),
                     "fire":fire, "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
                     "windPan":scene.wind.normalize_or_zero().dot(right.xz()),
@@ -399,7 +401,7 @@ impl App {
             publish(
                 &serde_json::json!({
                     "water":water, "landscape":landscape,
-                    "sources":sources, "records":records,
+                    "sources":sources, "records":if self.dawn.is_some() { &records[..0] } else { &records[..] },
                     "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
                     "active":playing
                 })

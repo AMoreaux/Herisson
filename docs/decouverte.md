@@ -1,5 +1,11 @@
 # Découverte (US-27)
 
+## Parenthèses
+
+À l’accueil, **Parenthèses** ouvre « Avant que le monde ne s’éveille ». Lancer le récit active le son selon les réglages du jeu. Pendant douze minutes, le personnage suit le sentier du refuge de Vénasque au port de Vénasque. Les lacets sont issus des chemins OpenStreetMap du jeu. La mise en scène utilise une aube du 12 août 2026 de 4 h 30 à 7 h 37, heure de Paris, et une météo composée pour le récit.
+
+Bouge la souris ou touche l’écran pour retrouver les commandes. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. **Explorer ici** ou Échap pendant le récit rend la main sur place, à l’heure de la scène, avec la météo habituelle. Le récit seul n’enregistre aucune progression. Le générique permet de recommencer ou de rejoindre le col en exploration libre.
+
 ## Carte du mode Contemplatif
 
 Clique ou touche le repère d’un sommet ou d’un refuge pour interrompre le GPS et te téléporter sur place. L’arrivée se fait près du sommet ou devant le refuge, sur un terrain praticable. Un clic sur le terrain conserve le trajet à pied. La téléportation est réservée au mode Contemplatif. En vue Carte, les contours des lacs OpenStreetMap apparaissent en bleu même loin du personnage. Les plus petites mares peuvent disparaître à la résolution de la carte.

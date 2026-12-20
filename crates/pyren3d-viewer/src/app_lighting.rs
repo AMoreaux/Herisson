@@ -57,6 +57,11 @@ impl App {
                     .as_ref()
                     .map(|_| minute as f64 * 60_000.)
             })
+            .or_else(|| {
+                self.dawn
+                    .as_ref()
+                    .map(|d| (d.scene_ms() / 5000.).floor() * 5000.)
+            })
             .or(self.trail.sun)
             .or_else(|| {
                 self.seat
@@ -163,6 +168,9 @@ impl App {
     /// at the slider's hour (Europe/Paris = Europe/Madrid rules) with the
     /// hour slider or a preset.
     pub(super) fn scene_unix_ms(&self) -> f64 {
+        if let Some(d) = &self.dawn {
+            return d.scene_ms();
+        }
         let now = js_sys::Date::now();
         if self.trail.adventure.is_some() {
             return now;

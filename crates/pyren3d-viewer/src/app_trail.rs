@@ -2045,9 +2045,13 @@ impl App {
             self.trail.speed,
             dt,
         );
-        self.trail_animate(dt);
+        self.trail_animate(if self.dawn.as_ref().is_some_and(|d| d.paused) {
+            0.
+        } else {
+            dt
+        });
         // US-37: the choice view drives the camera itself (US-16 gestures).
-        if !changing_mode && !self.dest_choosing() && !self.nav.detached() {
+        if self.dawn.is_none() && !changing_mode && !self.dest_choosing() && !self.nav.detached() {
             // US-32: the autoplay recentres like the Rejeu (drag still
             // orbits without leaving it).
             let autoplay = self
@@ -2425,6 +2429,9 @@ impl App {
     }
 
     fn trail_free_frame(&mut self, dt: f64) {
+        if self.dawn.is_some() {
+            return;
+        }
         if self.trail.adventure.is_some() {
             let keys = self.trail_steer(dt);
             self.adventure_frame(dt, keys);

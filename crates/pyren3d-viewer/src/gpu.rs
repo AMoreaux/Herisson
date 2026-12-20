@@ -188,6 +188,7 @@ pub struct Gpu {
     pub atlas: f32,
     pub overview: bool,
     pub landscape_lakes: bool,
+    pub dawn_lamp: bool,
     map_lakes: Option<wgpu::Texture>,
     land_cover: Option<wgpu::Texture>,
     pub cover: [f32; 4],
@@ -645,6 +646,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         atlas: 0.0,
         overview: false,
         landscape_lakes: false,
+        dawn_lamp: false,
         map_lakes: None,
         land_cover: None,
         lake_relief: None,
@@ -795,7 +797,13 @@ impl Gpu {
             x as f32,
             z as f32,
             heading.to_radians() as f32,
-            if swimming { speed as f32 } else { -1. },
+            if self.dawn_lamp {
+                -2.
+            } else if swimming {
+                speed as f32
+            } else {
+                -1.
+            },
         ];
         let half = MASK_SPAN * 0.5;
         if self

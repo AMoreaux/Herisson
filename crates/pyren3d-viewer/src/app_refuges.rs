@@ -205,6 +205,22 @@ impl App {
         if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.nav.overview() {
             let eye = self.camera.position;
             let mut lights = Vec::new();
+            if let Some(d) = &self.dawn {
+                let [x, y, z] = self.trail.feet.map(|a| a as f32);
+                let angle = self.trail.heading.to_radians() as f32;
+                lights.push([x + 0.18 * angle.sin(), y + 1.65, z + 0.18 * angle.cos(), 1.]);
+                for gap in [119., 131., 152.] {
+                    let p = d.position(gap);
+                    if p.distance(d.position(0.)) > 60. && p.distance(d.position(10000.)) > 1. {
+                        lights.push([
+                            p.x as f32,
+                            self.trail_ground_at(p.x, p.y) as f32 + 1.6,
+                            p.y as f32,
+                            0.93,
+                        ]);
+                    }
+                }
+            }
             if self.discovery_active() {
                 let time = if self.gpu.cover[3] == 0. {
                     0.

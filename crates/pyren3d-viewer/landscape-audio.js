@@ -1,7 +1,7 @@
 // The sun follows the rendered scene, including the accelerated seated view.
 // Phrases and gusts keep their natural duration on the audio clock.
 const clamp = x => Math.max(0, Math.min(1, x));
-export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, fire = 0, fireDistance = Infinity }) {
+export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, fire = 0, fireDistance = Infinity }) {
   const high = clamp((altitude - 1900) / 800);
   const exposure = forest ? 0.22 : rock ? 1 : 0.38 + high * 0.62;
   const breeze = clamp(wind / 48);
@@ -10,13 +10,15 @@ export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind
   const sunrise = clamp(1 - Math.abs(sun - 5) / 16) * clamp((200 - azimuth) / 40);
   const dusk = clamp(1 - Math.abs(sun + 1) / 15) * clamp((azimuth - 160) / 40);
   const habitat = (1 - high) * (rock ? 0.12 : 1) * (1 - shower) * (1 - breeze * 0.8);
+  // A few calls from the valley below the pass, falling quiet at the end.
+  const calls = dawn == null ? 0 : 0.35 * clamp((dawn-395)/90) * clamp((620-dawn)/100);
   return {
     fire: clamp(fire) * clamp(1 - fireDistance / 36) ** 2,
     wind: (0.13 + exposure * (0.22 + breeze * 0.65)) * (0.75 + day * 0.25),
     leaves: forest ? (0.2 + 0.7 * breeze) * (snow ? 0.3 : 1) : 0,
     lake: shore == null ? 0 : clamp(1 - shore / 55) ** 2,
     rain: shower * (forest ? 0.65 : 1),
-    birds: habitat * (forest ? 1 : 0.55) * day * (0.28 + sunrise * 0.72),
+    birds: calls + habitat * (forest ? 1 : 0.55) * day * (0.28 + sunrise * 0.72),
     insects: snow ? 0 : habitat * (forest ? 0.5 : 1) * (0.55 * (1 - day) + 0.45 * dusk),
   };
 }
@@ -54,11 +56,27 @@ function background(ctx, output) {
   sparks.frequency.value = 1500;
   crackle.gain.value = 0;
   source.connect(sparks).connect(crackle).connect(bands.find(b => b.name === "fire").pan);
+  const gravel = ctx.createBiquadFilter(), step = ctx.createGain();
+  gravel.type = "bandpass";
+  gravel.Q.value = 0.5;
+  step.gain.value = 0;
+  source.connect(gravel).connect(step).connect(output);
+  let lastStep = -1;
   source.start();
   return {
     thunder: (level, side) => thunder(ctx, output, noise, level, side),
     stop: () => source.stop(ctx.currentTime + 0.45),
     update(mix, t, scene) {
+      if (scene.dawn >= 28 && scene.dawn < 536) {
+        const stride = Math.floor(scene.dawn * 2.45);
+        if (stride !== lastStep) {
+          lastStep = stride;
+          gravel.frequency.setValueAtTime(370 + 120 * Math.random(), t);
+          step.gain.setValueAtTime(0.001, t);
+          step.gain.linearRampToValueAtTime(stride % 2 ? 0.105 : 0.085, t + 0.018);
+          step.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+        }
+      }
       if (mix.fire > 0 && Math.random() < 0.32) {
         const at = t + Math.random() * 0.045;
         crackle.gain.setValueAtTime(mix.fire * (0.012 + 0.054 * Math.random()), at);
@@ -149,7 +167,8 @@ export function landscapeAmbience(ctx) {
       bed = background(ctx, output);
       next = t + 2;
     }
-    output.gain.setTargetAtTime(volume, t, 0.12);
+    const fade = scene.dawn == null ? 1 : clamp((715-scene.dawn)/14);
+    output.gain.setTargetAtTime(volume * fade, t, 0.12);
     const mix = landscapeMix(scene);
     bed.update(mix, t, scene);
     if (scene.thunder && scene.thunder[0] !== lastThunder) {
