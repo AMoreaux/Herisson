@@ -91,3 +91,25 @@ test("fine scores survive qualification, invalid scores cannot fall back to a co
   }
   for (const bad of [null, 50.1, 101, -1, "60"]) assert.equal(qualifyScore(bad).eligible, false);
 });
+
+test("competition access checks either persistent link without reading activities", async () => {
+  let linked, down;
+  const actions = [];
+  const gate = qualifications({ request: async (url, init) => {
+    actions.push(JSON.parse(init.body).action);
+    const service = url.split("/").at(-1);
+    if (service === down) throw Error("offline");
+    return Response.json({ link: service === linked ? "linked" : null });
+  } });
+  assert.equal(await gate.connected("auth"), false);
+  linked = "strava";
+  assert.equal(await gate.connected("auth"), true);
+  linked = "coros";
+  down = "strava";
+  assert.equal(await gate.connected("auth"), true);
+  linked = null;
+  await assert.rejects(gate.connected("auth"));
+  down = null;
+  assert.equal(await gate.connected("auth"), false);
+  assert.ok(actions.every(action => action === "status"));
+});

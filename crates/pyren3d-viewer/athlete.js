@@ -132,7 +132,7 @@ export function canPrefill(info, scope) {
 
 // Keep the real editor mounted so validation, calibration, imports and consent
 // all work against a single draft. Only the in-game HUD uses the modal layout.
-export function mountAthlete(root, { loadProfile, notify, raceId }) {
+export function mountAthlete(root, { loadProfile, notify, raceId, showCompetition }) {
   const main = root.querySelector("main");
   const host = document.getElementById("profil-dialog");
   const anchor = document.createComment("profil-dialog");
@@ -146,6 +146,7 @@ export function mountAthlete(root, { loadProfile, notify, raceId }) {
   const statuses = {};
   let initialized = false, autoReading = false;
   function paintStatus(service) {
+    showCompetition?.(services.some(provider => !!statuses[provider]?.link));
     const button = host.querySelector(`[data-provider="${service}"]`);
     if (!button) return;
     const linked = statuses[service]?.link;

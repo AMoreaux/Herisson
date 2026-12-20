@@ -132,6 +132,7 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
   const service = production({ secret, vapid: { privateKey: "unused", publicKey: "unused" } }, rpc, {
     clock: () => now,
     send: async (_, data) => notifications.push(JSON.parse(data)),
+    sport: async () => Response.json({ link: "fixture" }),
     identify: async (id, registering) => ({ uid: id, name: registering && name(id) }),
     deletionDigest: createHash("sha256").update(uid(3)).digest("hex"),
   });

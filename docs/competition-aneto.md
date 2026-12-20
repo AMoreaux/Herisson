@@ -1,6 +1,6 @@
 # Compétitions dans la Maladeta
 
-Tous les comptes connectés peuvent consulter les compétitions en direct, à venir, terminées et annulées. Les inscriptions sont ouvertes jusqu’au départ dans la limite de dix dossards. Le mode Réaliste conserve ses conditions d’accès. Un QR code personnel donne uniquement accès à son dossard.
+Relie Strava ou COROS dans **Athlète → Mes activités** pour accéder aux compétitions. Le serveur vérifie la liaison sans lire tes sorties. Un import ponctuel ne suffit pas. Les comptes reliés peuvent consulter les compétitions en direct, à venir, terminées et annulées. Les inscriptions sont ouvertes jusqu’au départ dans la limite de dix dossards. Le mode Réaliste conserve ses conditions d’accès. Un QR code personnel donne uniquement accès à son dossard. Un téléphone déjà associé garde cet accès jusqu’à la révocation ou à l’expiration de son autorisation.
 
 Avant le départ, **Mon dossard** identifie les courses où tu es déjà inscrit, même si les dix places sont prises. Tes compétitions en cours apparaissent en premier. Choisis **Reprendre ma course** pour retrouver ton dossard depuis n’importe quel appareil connecté au même compte. Si tu es spectateur, si tu as terminé ou si tu as abandonné, **Suivre en direct** ouvre le classement tant que la course continue.
 
@@ -25,7 +25,7 @@ Le plan d’arrivée ne se rejoue pas en consultant les résultats ou le replay.
 ## Essayer la course à deux
 
 1. Depuis **Compétitions**, ouvrir [Créer une compétition](http://127.0.0.1:4823/#competition). Choisir une carte ou rechercher un parcours du catalogue, puis régler la date, l’heure locale, la vitesse et le mode de jeu dans **Départ**. Choisir les imprévus et la météo dans **Conditions**. **Changer de tracé** conserve les réglages tant que la compétition n’est pas créée. Prévoir assez de temps pour les inscriptions. Le serveur accepte un départ dans 15 secondes à 30 jours.
-2. Créer la compétition. Tous les membres peuvent la retrouver dans **Compétitions**. La course existe sans dossard. L’organisateur peut rester spectateur.
+2. Créer la compétition. Les membres reliés peuvent la retrouver dans **Compétitions**. La course existe sans dossard. L’organisateur peut rester spectateur.
 3. Sur la page de la course, consulte le décompte et les inscrits. Sur téléphone, **Voir le tracé** donne accès à la carte, aux points de passage et à la météo détaillée. Choisis **Préparer mon dossard**, puis compose ton sac dans le catalogue ou complète-le avec un kit. Le sac vide reste autorisé. Sans contenant, tu peux boire sur place au ravito.
 4. Dans **Stratégie**, règle l’effort par secteur et place tes actions sur le profil. Dans **Dossard**, vérifie ton pseudo, le poids du sac, les réserves et la feuille de route. **Rejoindre la course** confirme l’inscription. Jusqu’au départ, choisis **Modifier ma préparation**, puis **Sauvegarder mon plan** dans **Dossard**.
 5. Le départ est automatique si 2 à 10 dossards sont inscrits. Avec moins de deux inscrits, la course est annulée.
@@ -93,7 +93,7 @@ En direct, les dix jauges sont visibles ensemble, sur deux colonnes sur téléph
 
 Les mesures et la référence de tendance sont réservées au dossard. La trace du replay conserve uniquement les distances.
 
-Tous les membres peuvent suivre la compétition et encourager un participant toutes les 30 secondes. Les autres joueurs ne voient ni les notes du profil ni les constantes simulées. Les consignes pour l’eau, les gels, la veste, le ravitaillement, le sommet et le dernier kilomètre restent actives après fermeture du jeu. Une décision manuelle nécessite une connexion et une confirmation du serveur.
+Les membres reliés peuvent suivre la compétition et encourager un participant toutes les 30 secondes. Les autres joueurs ne voient ni les notes du profil ni les constantes simulées. Les consignes pour l’eau, les gels, la veste, le ravitaillement, le sommet et le dernier kilomètre restent actives après fermeture du jeu. Une décision manuelle nécessite une connexion et une confirmation du serveur.
 
 Les **Alertes de course** sont facultatives, par appareil et par course, y compris depuis le dossard QR. Avant le départ ou pendant la course, touche un niveau pour l’enregistrer. « Silencieux » est actif par défaut. « Essentiel » prévient avant le départ, au départ, environ cinq minutes avant le ravito selon l’allure, au sommet, au dernier kilomètre et à l’arrivée. « Immersif » ajoute la pluie, la fatigue et les dépassements. « Tester » envoie un vrai Web Push, même en mode silencieux, sans changer le niveau. Limite d’un test par dossard toutes les 30 secondes. Le navigateur doit autoriser les notifications. La livraison dépend du réseau et des réglages système. Le plan de course continue sans intervention.
 

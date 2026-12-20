@@ -86,7 +86,7 @@ test("the actual worker strips diagnostics and reports warm steps, fallback and 
 });
 
 async function serve(t, rpc, clock = Date.now) {
-  const service = production(config, rpc, { clock, identify: () => ({ uid: sentinel, name: sentinel }) });
+  const service = production(config, rpc, { sport: async () => Response.json({ link: "fixture" }), clock, identify: () => ({ uid: sentinel, name: sentinel }) });
   const server = createServer(service.handle).listen(0, "127.0.0.1");
   t.after(() => { server.close(); service.close(); });
   await once(server, "listening");
