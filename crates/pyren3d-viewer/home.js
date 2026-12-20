@@ -487,9 +487,8 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       if (calendar && document.querySelector('meta[name="aneto-server"]')) {
         import("./competition.js").then(({ upcomingCount }) => upcomingCount(controller.signal))
           .then(count => {
-            showCompetition(true);
             if (current === revision) calendar.textContent = count + " à venir";
-          }).catch(() => { showCompetition(false); });
+          }).catch(() => { /* Keep the calendar link and its default label. */ });
       }
       destroy = () => {
         controller.abort();
