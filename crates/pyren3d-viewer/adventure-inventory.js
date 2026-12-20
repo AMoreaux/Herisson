@@ -19,12 +19,13 @@ const departments = {
   shoes: ["shoes"],
   gear: ["poles", "axe", "crampons", "harness", "rope"],
   light: ["lamp", "battery"],
-  tools: ["binoculars", "care"],
+  tools: ["care"],
+  navigation: ["chart", "watch", "gps", "binoculars"],
   camp: ["camp"],
 };
 const captions = {
   water: "Hydratation", food: "Alimentation", bags: "Sacs", layers: "Hauts", jackets: "Vestes",
-  shoes: "Chaussures", gear: "Technique", light: "Éclairage", tools: "Accessoires", camp: "Bivouac",
+  shoes: "Chaussures", gear: "Technique", light: "Éclairage", tools: "Accessoires", navigation: "Orientation", camp: "Bivouac",
 };
 const strapLabels = { poles: "bâtons", axe: "piolet", crampons: "crampons" };
 export function fact(item) {
@@ -104,10 +105,10 @@ export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel 
   else if (gear?.crampons) {
     const terrain = [gear.glacier && "au glacier", gear.axe && "aux pentes raides"].filter(Boolean).join(" et ");
     const tools = gear.axe ? "Crampons et piolet" : "Crampons";
-    context.push(tools + " requis" + (terrain ? " · modèles adaptés " + terrain : "") + ".");
+    context.push(tools + " conseillés" + (terrain ? " · modèles adaptés " + terrain : "") + ".");
   }
   if (gear?.risk && (!gate.firstBlock || gear.risk.atM < gate.firstBlock.atM))
-    context.push("Blocage possible vers " + metres(gear.risk.atM) + " sur " + gear.risk.surface + ".");
+    context.push("Risque de glissade vers " + metres(gear.risk.atM) + " sur " + gear.risk.surface + ".");
   if (night && !gate.light) context.push("Trajet prévu en partie de nuit.");
   return "<h4>" + esc(title) + "</h4>" + (context.length ? note(context.join(" ")) : "") + rows.join("");
 }
@@ -153,8 +154,8 @@ export function comparison({ before, after, wait, route }, balance) {
   if (balance != null) rows.push(row("Solde après achat", balance < 0 ? "Il manque " + drops(-balance) : drops(balance)));
   if (wait) rows.push(row("Manipulation", num(wait) + " s de jeu"));
   if (route) {
-    const status = (gate) => gate.firstBlock?.reason || gate.reason ||
-      (gate.gear?.risk ? "Blocage possible sur " + gate.gear.risk.surface : "Aucun blocage détecté");
+    const status = (gate) => gate.firstBlock?.reason || gate.reason || gate.advice ||
+      (gate.gear?.risk ? "Risque de glissade sur " + gate.gear.risk.surface : "Aucun blocage détecté");
     const old = status(route.current), next = status(route.planned);
     rows.push(
       "<h4>" + metres(route.metres) + " · D+ " + metres(route.up) + "</h4>",

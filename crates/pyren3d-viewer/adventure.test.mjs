@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
@@ -38,7 +39,7 @@ test("le pseudo est le seul réglage du personnage, le départ reste propre aux 
 
 test("a first approach yields to a running GPS, a decision, then a hut", () => {
   const trail = { goal: { distance: 1347, bearing: 182 } };
-  assert.match(nextStep(trail, null), /^GPS La Rencluse · 1,35 km S$/);
+  assert.match(nextStep(trail, null), /^La Rencluse · 1,35 km S$/);
   assert.equal(nextStep(trail, 2200), "");
   assert.match(nextStep({ ...trail, guarded: true }, 10), /Boutique/);
   assert.match(nextStep({ guarded: true, rest: { kind: "sleep", remaining: 120 } }, null), /02:00/);
@@ -139,7 +140,7 @@ test("visible models exclude the reserve and equipment inside the bag", () => {
     "harness",
     "rope",
     "lamp",
-    "binoculars",
+    "binoculars", "watch", "chart", "gps",
     "top",
     "middle",
     "jacket",
@@ -553,7 +554,7 @@ test("saved kits stay read-only on the trail, at unguarded huts and for stale ed
   }
 });
 
-test("un achat livré dans le coffre ne résout pas le blocage de l’itinéraire", () => {
+test("un achat livré dans le coffre conserve le risque de glissade", () => {
   const risk = { atM: 90, surface: "neige fraîche" };
   const current = { gear: { crampons: true, items: [], risk } };
   function forecast(worn) {
@@ -561,7 +562,7 @@ test("un achat livré dans le coffre ne résout pas le blocage de l’itinérair
     const planned = { gear: { crampons: true, items: [item], risk: worn ? null : risk } };
     return comparison({ before: {}, after: {}, route: { metres: 800, current, planned } });
   }
-  assert.match(forecast(false), /Blocage possible.*Matériel après achat.*À reprendre dans le coffre/s);
+  assert.match(forecast(false), /Risque de glissade.*Matériel après achat.*À reprendre dans le coffre/s);
   assert.doesNotMatch(forecast(false), /Aucun blocage détecté/);
   assert.match(forecast(true), /Aucun blocage détecté.*Matériel après achat.*Chaussés/s);
 });
@@ -700,4 +701,50 @@ test("the daily adventure draws the loop in world metres without changing the sa
   assert.deepEqual(state.track.points, []);
   drawHistory(root, state);
   assert.doesNotMatch(key.innerHTML, /Vénasque/);
+});
+
+test("la carte se débloque après le départ sans changer le nombre de visites", () => {
+  const state = {
+    avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0 },
+    pack: { waterMl: 0, massG: 0 }, status: { mapped: false, gps: false, goal: {} },
+    places: [{ id: "col:1", kind: "col", name: "Port", xy: [500, 300] }],
+    track: { cells: [0] }, tracks: [], grid: { width: 10, height: 10 },
+  };
+  assert.doesNotMatch(renderBook("book", state), /data-av="map"/);
+  assert.doesNotMatch(renderBook("map", state), /<canvas/);
+  const daily = { ...state, dailyRoute: { name: "Vénasque" } };
+  assert.match(renderBook("map", daily), /selected>Massif entier.*<canvas/s);
+  assert.match(renderBook("book", daily), /data-av="map"/);
+  assert.match(renderBook("start", state), /data-av="approach"/);
+  state.status.mapped = true;
+  assert.match(renderBook("book", state), /data-av="map"/);
+  assert.match(renderBook("map", state), /Étendue de la carte/);
+  assert.match(searchPlaces(state, "Port"), /data-av="bearing"/);
+  state.status.gps = true;
+  assert.match(searchPlaces(state, "Port"), /data-av="route"/);
+  assert.equal(territory(state).percent, 1);
+});
+
+test("la mini-carte suit le cap de la caméra", () => {
+  const north = relativePoint([100, 100], 0);
+  assert.deepEqual(north(140, 180), [10, -20]);
+  const east = relativePoint([100, 100], 90);
+  assert.ok(Math.abs(east(140, 100)[0]) < 1e-10);
+  assert.equal(east(140, 100)[1], -10);
+  assert.equal(east(100, 140)[0], -10);
+});
+
+test("la détresse prime sur les autres actions et annonce les pertes avant le délai", () => {
+  const status = { incident: { title: "Chute" }, distress: { cause: "chute", remaining: 12.2 } };
+  const journey = { destination: { name: "La Rencluse" }, earned: 120, rescueCost: 24 };
+  assert.equal(nextStep(status), "Secours · 00:13");
+  const html = renderBook("rescue", { status, journey });
+  assert.match(html, /chute.*00:13.*La Rencluse.*24.*Appeler les secours/s);
+  assert.match(html, /zéro goutte.*contenants vides.*gardes ton matériel/s);
+  assert.doesNotMatch(html, /Annuler/);
+  assert.match(renderBook("rescue", { status: {}, journey }), /Annuler/);
+  status.incident.kind = "fall";
+  const kit = qty => renderBook("rescue", { status, journey, pack: { items: [{ id: "trousse", qty }] } });
+  assert.doesNotMatch(kit(0), /data-first-aid/);
+  assert.match(kit(1), /data-first-aid.*10 s/);
 });

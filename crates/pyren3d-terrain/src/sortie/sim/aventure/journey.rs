@@ -63,6 +63,10 @@ struct Outing {
 pub struct Journey {
     /// Spendable balance. Shop transactions affect only this field.
     pub drops: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    distress_s: Option<f64>,
+    #[serde(default)]
+    deaths: u32,
     #[serde(default)]
     environment: conditions::Environment,
     #[serde(default)]
@@ -117,6 +121,9 @@ impl Journey {
 
     pub fn valid(&self, run: &Sortie) -> bool {
         self.fraction < DROP
+            && self.distress_s.is_none_or(|left| {
+                (0. ..=rest::SOS_SECONDS).contains(&left) && self.distress_cause(run).is_some()
+            })
             && self.active_s >= self.outing.active_s
             && self.outing.active_s <= u64::from(run.clock_s)
             && self.outing.last_move.is_none_or(|t| t <= run.clock_s)
@@ -171,7 +178,11 @@ impl Journey {
         following: bool,
         sheltered: bool,
     ) -> StepOut {
-        if self.resting() || self.waiting() || run.phase != Phase::Running {
+        if self.resting()
+            || self.waiting()
+            || run.rt.resilience.retired.is_some()
+            || run.phase != Phase::Running
+        {
             return StepOut::default();
         }
         let old = &run.rt.session;
@@ -280,7 +291,7 @@ impl Journey {
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,"ascentPaid":self.ascent_paid,
             "rest":self.rest_info(), "rescueCost":self.rescue_cost(),
             "destination":destination,
-            "rescues":self.rescues,"completed":self.completed,"longestM":self.longest_m,
+            "rescues":self.rescues,"deaths":self.deaths,"completed":self.completed,"longestM":self.longest_m,
             "incident":self.incident(),"effect":self.effect(run),
             "last":self.history.last()
         })

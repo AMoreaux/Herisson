@@ -1042,6 +1042,30 @@ export function addGear(g, item, worn) {
         loop(0, 1.16, -0.28 - i * 0.016, 0.123 + i * 0.005, 0.188, 0.012, i % 2 ? color : accent);
       for (let i = -2; i <= 2; i++) box(0, 1.16 + i * 0.017, -0.32, 0.169, 0.009, 0.058, i % 2 ? color : accent);
       break;
+    case "chart":
+      for (let i = -1; i <= 1; i++) {
+        const x = i * .061, z = .15 + Math.abs(i) * .007;
+        box(x, 1.08, z, .061, .148, .009, i ? "#dfd9b8" : "#f4edce");
+        for (let j = 0; j < 5; j++)
+          rod([x - .029, 1.03 + j * .025, z + .006], [x + .029, 1.018 + j * .025, z + .006], .002, "#79a18b");
+        rod([x - .029, 1.08 - i * .018, z + .008], [x + .029, 1.062 - i * .018, z + .008], .004, color);
+        box(x, 1.139, z + .006, .06, .016, .006, color);
+      }
+      break;
+    case "watch":
+    case "gps": {
+      const watch = item.kind === "watch";
+      const x = watch ? -.24 : .105, y = watch ? .895 : 1.18, z = watch ? .04 : .17;
+      if (watch) box(x, y, z, .036, .165, .016, rubber);
+      else rod([x + .021,y + .04,z],[x + .021,y + .093,z], .009, rubber);
+      box(x, y, z, .071, watch ? .07 : .126, .032, watch ? ink : orange);
+      box(x, y, z + .017, .062, watch ? .061 : .111, .007, ink);
+      box(x, y, z + .022, .051, watch ? .05 : .076, .004, "#376b73");
+      rod([x - .018, y - .018, z + .025], [x + .004, y + .002, z + .025], .003, gold);
+      rod([x + .004, y + .002, z + .025], [x - .005, y + .02, z + .025], .003, gold);
+      box(x + .036, y + .009, z, .009, .014, .014, steel);
+      break;
+    }
     case "binoculars":
       for (const side of both) {
         const x = side * 0.035;

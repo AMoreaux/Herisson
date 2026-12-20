@@ -185,17 +185,7 @@ impl Requirement {
         self.closed |= other.closed;
     }
 
-    fn reason(&self, env: Environment, e: Equip) -> Option<&'static str> {
-        let class = if self.ice {
-            Class::Glacier
-        } else {
-            Class::Snow
-        };
-        let need = if self.axe {
-            Need::Piolet
-        } else {
-            Need::Crampons
-        };
+    fn reason(&self, env: Environment) -> Option<&'static str> {
         if self.closed {
             Some("Fermé dans le jeu · orage ou fortes rafales")
         } else if self.minimum >= 2 && !(self.minimum..=4).contains(&env.party) {
@@ -206,20 +196,36 @@ impl Requirement {
             } else {
                 "Cordée obligatoire de 2 à 4 joueurs"
             })
-        } else if self.light > env.lamp {
+        } else {
+            None
+        }
+    }
+
+    fn advice(&self, env: Environment, e: Equip) -> Option<&'static str> {
+        let class = if self.ice {
+            Class::Glacier
+        } else {
+            Class::Snow
+        };
+        let need = if self.axe {
+            Need::Piolet
+        } else {
+            Need::Crampons
+        };
+        if self.light > env.lamp {
             Some(if self.light == 2 {
-                "Frontale standard requise"
+                "Frontale standard conseillée"
             } else {
-                "Frontale éco requise"
+                "Frontale éco conseillée"
             })
         } else if self.crampons && (!e.crampons || !e.usages.crampons.covers(class, need)) {
-            Some("Crampons compatibles requis")
+            Some("Crampons compatibles conseillés")
         } else if self.axe && (!e.piolet || !e.usages.piolet.covers(class, need)) {
-            Some("Piolet compatible requis")
+            Some("Piolet compatible conseillé")
         } else if self.snow_gear && !e.usages.crampons.neve {
-            Some("Crampons pour névé requis")
+            Some("Crampons pour névé conseillés")
         } else if self.snow_axe && !e.usages.piolet.neve {
-            Some("Piolet pour névé requis")
+            Some("Piolet pour névé conseillé")
         } else {
             None
         }
@@ -234,7 +240,7 @@ impl Requirement {
             _ => "Randonnée",
         };
         json!({"level":level,"minimum":self.minimum.max(1),"light":self.light,"axe":self.axe,
-            "crampons":self.crampons,"reason":self.reason(env,e),"passage":self.passage,"surface":self.surface,
+            "crampons":self.crampons,"reason":self.reason(env),"advice":self.advice(env,e),"passage":self.passage,"surface":self.surface,
             "estimated":env.estimated,"weatherAt":env.last_weather_s,"weatherState":env.weather,
             "estimatedCrossing":self.estimated_crossing,"closed":self.closed,"reference":"2026-12-15"})
     }
@@ -250,7 +256,7 @@ impl Environment {
             (
                 req.closed,
                 req.minimum.max(1),
-                req.reason(self, e).is_some(),
+                req.advice(self, e).is_some(),
                 *steep > 0,
                 req.axe,
                 req.crampons,
@@ -436,13 +442,13 @@ impl Journey {
     /// The local trace starts at the last solo point. If an obligation
     /// increases, retreat by the way actually walked, including bends
     /// locally directed towards a summit. Never record the rescue jump.
-    pub(super) fn record_path(&mut self, p: XY, run: &Sortie) {
+    pub(super) fn record_path(&mut self, p: XY, _run: &Sortie) {
         let env = self.environment;
         let gate = env.at(p).0;
         if gate.passage.is_empty() {
             self.backtrack.clear();
             self.backtrack.push(p);
-        } else if gate.reason(env, run.equip()).is_some() {
+        } else if gate.reason(env).is_some() {
             while self.backtrack.len() > 1 {
                 let previous = self.backtrack[self.backtrack.len() - 2];
                 if distance(previous, p) > 2. {
@@ -472,15 +478,14 @@ impl Journey {
     /// Strict replay for a ranked attempt. Include the starting point,
     /// even for a zero-length arrival check. A rescue or retreat never
     /// counts as a successful traversal of a controlled passage.
-    pub fn strict_segment(&self, run: &Sortie, from: XY, to: XY) -> Result<(), String> {
+    pub fn strict_segment(&self, _run: &Sortie, from: XY, to: XY) -> Result<(), String> {
         if !from.into_iter().chain(to).all(|v| v.abs() <= 10_000.) {
             return Err("Segment hors du massif".into());
         }
         let env = self.environment;
-        let equipment = run.equip();
         for p in std::iter::once(from).chain(samples(from, to)) {
             let gate = env.at(p).0;
-            if let Some(reason) = gate.reason(env, equipment) {
+            if let Some(reason) = gate.reason(env) {
                 return Err(format!("{} · {reason}", gate.passage));
             }
         }
@@ -489,14 +494,13 @@ impl Journey {
 
     /// An already committed player caught by worsening conditions can
     /// retreat from the summit, but cannot move deeper into a locked zone.
-    pub fn blocked(&self, run: &Sortie, from: XY, to: XY) -> Option<String> {
-        let e = run.equip();
+    pub fn blocked(&self, _run: &Sortie, from: XY, to: XY) -> Option<String> {
         let env = self.environment;
         let (start, mut radius) = env.at(from);
-        let mut retreating = start.reason(env, e).is_some();
+        let mut retreating = start.reason(env).is_some();
         for point in samples(from, to) {
             let (gate, d) = env.at(point);
-            if let Some(reason) = gate.reason(env, e) {
+            if let Some(reason) = gate.reason(env) {
                 // A short entry may have only the last safe breadcrumb.
                 // With no trace, a radial escape cannot enter a new gate.
                 let reversing = self
@@ -554,7 +558,7 @@ impl Journey {
                 let gate = env.evaluate(control);
                 req.combine(gate);
                 if obstacle.is_none() {
-                    obstacle = gate.reason(env, e).map(|why| {
+                    obstacle = gate.reason(env).map(|why| {
                         json!({
                             "atM":distance_m.round(),"passage":gate.passage,"reason":why
                         })
@@ -670,7 +674,8 @@ mod tests {
         let point = reference().summits[0];
         let gps = j.route_info(&run, &[point]);
         assert_eq!(gps["light"], 2);
-        assert_eq!(gps["reason"], "Frontale standard requise");
+        assert!(gps["reason"].is_null());
+        assert_eq!(gps["advice"], "Frontale standard conseillée");
         assert_eq!(
             j.route_info(&run, &[[200., 2300.], [300., 2400.]])["reason"],
             Value::Null
@@ -680,7 +685,9 @@ mod tests {
         assert!(run.light_cap_mps.unwrap() > limit);
         assert!(j.route_info(&run, &[point])["reason"].is_null());
         j.prepare(&mut run, 0, 3);
-        assert!(j.route_info(&run, &[point])["reason"].is_string());
+        assert!(j.route_info(&run, &[point])["advice"].is_string());
+        assert!(j.strict_segment(&run, point, point).is_ok());
+        assert!(j.blocked(&run, point, point).is_none());
     }
 
     fn start_run(t: f64) -> Sortie {
@@ -725,8 +732,9 @@ mod tests {
         let bare = env.traverse(3200., 39., 750., true);
         assert_eq!(bare.minimum, 2);
         j.environment.party = 2;
+        assert!(bare.reason(j.environment).is_none());
         assert!(bare
-            .reason(j.environment, Equip::default())
+            .advice(j.environment, Equip::default())
             .unwrap()
             .contains("Crampons"));
         j.environment.estimated = true;

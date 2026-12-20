@@ -19,7 +19,6 @@ pub struct World {
     springs: Vec<Point>,
     sources: Vec<physio::points_eau::WaterPoint>,
     pub atlas: Atlas,
-    pub approach: aventure_atlas::FirstApproach,
     pub parking: Point,
 }
 
@@ -97,12 +96,7 @@ impl World {
             )))?,
             |[x, y]| ground_height(&layout, &dem, x, y).map(f64::from),
         );
-        let hut = atlas
-            .get(aventure_atlas::FIRST_HUT)
-            .ok_or("La Rencluse absente.")?;
-        let approach = aventure_atlas::FirstApproach::new(projection, &trails, hut.xy);
         Ok(Self {
-            approach,
             simulation: Simulation::current(crc.sum()),
             dem,
             layout,

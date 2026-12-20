@@ -131,9 +131,9 @@ export const adventureHelp = `
   <dl class="help-list help-adventure">
     <dt>Regarder le paysage</dt><dd>En 3D, reste immobile six secondes. Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le temps continue de passer.</dd>
     <dt>Heure du massif</dt><dd>Le soleil et la météo suivent l’heure réelle, même en pause. La durée simulée se trouve dans Mesures.</dd>
-    <dt>Clic sur le terrain</dt><dd>Rejoindre un point à pied. Un autre clic remplace la destination.</dd>
+    <dt>Clic sur le terrain</dt><dd>Avancer à vue par étapes de 80 m. Avec le GPS de randonnée, le clic calcule un itinéraire.</dd>
     <dt>ZQSD ou flèches</dt><dd>Marcher en manuel et interrompre le guidage.</dd>
-    <dt>Refuge gardé</dt><dd>Suis le GPS jusqu’à la porte puis sélectionne Entrer au refuge pour accéder aux services.</dd>
+    <dt>Refuge gardé</dt><dd>Suis la flèche orange de la boussole jusqu’à la porte puis sélectionne Entrer au refuge pour accéder aux services.</dd>
     <dt>Échap</dt><dd>Arrêter le trajet GPS ou sortir du refuge.</dd>
     <dt>Espace</dt><dd>Mettre l’aventure en pause ou reprendre.</dd>
     <dt>J / K</dt><dd>Baisser ou augmenter l’intensité d’un point.</dd>
@@ -141,7 +141,8 @@ export const adventureHelp = `
     <dt>3 · 4</dt><dd>Boire une gorgée ou manger une portion. Remplis tes flasques près d’une source ou au refuge.</dd>
     <dt>Effort réel</dt><dd>Voir comment le terrain et les six fatigues influencent ton effort.</dd>
     <dt>I</dt><dd>Activer ou couper le suivi des sentiers.</dd>
-    <dt>C · M</dt><dd>Changer de caméra ou basculer entre carte et terrain.</dd>
+    <dt>C</dt><dd>Changer de caméra.</dd>
+    <dt>M · Boussole</dt><dd>Après tes premiers pas, ouvre la carte du carnet. La montre GPS permet de suivre tes traces et d’afficher une mini-carte.</dd>
     <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste.</dd>
   </dl>`;
 

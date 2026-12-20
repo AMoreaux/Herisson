@@ -106,6 +106,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     atlas: Atlas,
+    last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
     pub(in crate::app) people: presence::People,
@@ -155,6 +156,12 @@ fn storage() -> Result<web_sys::Storage, &'static str> {
     web_sys::window()
         .and_then(|w| w.local_storage().ok().flatten())
         .ok_or(UNAVAILABLE)
+}
+
+enum ReturnToHut {
+    Call,
+    CallWithKit,
+    Death,
 }
 
 impl App {
@@ -301,6 +308,7 @@ impl App {
             trip_id,
             orders: None,
             atlas: Atlas::default(),
+            last_survey: None,
             approach: None,
             people: presence::People::default(),
             sight: None,
@@ -457,6 +465,15 @@ impl App {
             places,
             |[x, y]| pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from),
         );
+        // Old saves may have visited publicly named summits without a known entry.
+        a.book.known.extend(
+            a.atlas
+                .sites
+                .iter()
+                .filter(|s| a.journey.visited(&s.id))
+                .map(|s| s.id.clone()),
+        );
+        a.last_survey = None;
         if a.book.indoors
             && a.book
                 .shelter_access(&a.atlas, [self.trail.free.x, self.trail.free.y])
@@ -491,14 +508,6 @@ impl App {
         let height = |[x, y]: [f64; 2]| {
             pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from)
         };
-        let mut water = false;
-        if !receipt {
-            for (&xy, site) in self.water.local.iter().zip(&self.water.points) {
-                if distance(xy, p) <= 180. {
-                    water |= a.book.known.insert(format!("eau:{}", site.id));
-                }
-            }
-        }
         let (places, dirty) = if receipt {
             // The final receipt can arrive while standing on a summit.
             // Never infer another movement, discovery or visit on this path.
@@ -534,6 +543,36 @@ impl App {
                 }
             })
         };
+        let summit = places.iter().any(|&i| a.atlas.sites[i].family == "sommet");
+        let mut discovered = 0;
+        if summit || (!receipt && a.last_survey.is_none_or(|q| distance(p, q) >= 20.)) {
+            a.last_survey = Some(p);
+            let forest = self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|land| land.flags_at(p[0], p[1]).forest);
+            let visibility = self
+                .weather
+                .at(self.trail.feet[1])
+                .map_or(20_000., |w| w.visibility_m);
+            let radius = pyren3d_terrain::aventure_atlas::cartography::survey_radius(
+                summit,
+                forest,
+                self.gpu.lighting.elevation_deg <= -5.,
+                a.pack.light() > 0,
+                visibility,
+            );
+            discovered = a.book.survey(&a.atlas, p, radius, height);
+            for (&xy, site) in self.water.local.iter().zip(&self.water.points) {
+                if distance(xy, p) <= radius.min(180.)
+                    && pyren3d_terrain::aventure_atlas::cartography::visible(p, xy, &height)
+                    && a.book.known.insert(format!("eau:{}", site.id))
+                {
+                    discovered += 1;
+                }
+            }
+        }
         for idx in places {
             let site = &a.atlas.sites[idx];
             let prize = a.journey.visit(
@@ -552,9 +591,13 @@ impl App {
                 String::new()
             };
             a.notice = format!("{}{}", site.name, extra);
+            if site.family == "sommet" && discovered > 0 {
+                a.notice
+                    .push_str(&format!(" · Panorama · {discovered} repère(s)"));
+            }
             ui::show_pill(&a.notice, 4., false, now_s());
         }
-        if dirty || water {
+        if dirty || discovered > 0 {
             self.label_view = None;
             self.adventure_checkpoint();
         }
@@ -576,7 +619,12 @@ impl App {
         .get(species) else {
             return;
         };
-        if a.playback.paused() || a.journey.resting() || a.journey.waiting() || ui::page_hidden() {
+        if a.playback.paused()
+            || a.journey.resting()
+            || a.journey.waiting()
+            || a.journey.distress_cause(&a.physio.run).is_some()
+            || ui::page_hidden()
+        {
             return;
         }
         let prize = a.journey.observe(&a.physio.run, id, name);
@@ -610,6 +658,25 @@ impl App {
         if !hidden {
             aventure::refresh(run, now, weather);
             a.journey.prepare(run, a.pack.light(), a.party.size());
+        }
+        if a.journey.distress_cause(run).is_some() {
+            self.trail.free.speed = 0.;
+            if hidden || a.playback.paused() {
+                return;
+            }
+            a.until_save -= dt;
+            if a.journey.advance_distress(run, dt) {
+                if let Err(message) = self.adventure_return(ReturnToHut::Death) {
+                    if let Some(a) = self.trail.adventure.as_mut() {
+                        a.playback = Playback::Paused;
+                        a.notice = message.to_string();
+                    }
+                    ui::show_pill(message, 8., true, now_s());
+                }
+            } else if a.until_save <= 0. {
+                self.save_adventure();
+            }
+            return;
         }
         let suspended = a.journey.waiting() || hidden;
         let idle = a.playback.check_idle(
@@ -646,7 +713,7 @@ impl App {
                 a.pack.tick(run);
             }
             if run.phase == pyren3d_terrain::sortie::sim::Phase::Ended {
-                self.retirement();
+                self.begin_distress();
                 return;
             }
             if finished {
@@ -741,8 +808,8 @@ impl App {
                     a.journey
                         .prepare(&mut p.run, a.pack.light(), a.party.size());
                 }
-                if p.run.phase == pyren3d_terrain::sortie::sim::Phase::Ended {
-                    self.retirement();
+                if a.journey.distress_cause(&p.run).is_some() {
+                    self.begin_distress();
                     return;
                 }
                 if let Some(mut f) = out.frame {
@@ -789,17 +856,15 @@ impl App {
         }
     }
 
-    fn retirement(&mut self) {
-        if let Err(message) = self.adventure_rescue(true) {
-            if let Some(a) = self.trail.adventure.as_mut() {
-                a.playback = Playback::Paused;
-                a.notice = message.to_string();
-            }
-            ui::show_pill(message, 8., true, now_s());
-        }
+    fn begin_distress(&mut self) {
+        self.keys.clear();
+        self.stop_walk();
+        self.trail.free.speed = 0.;
+        self.adventure_checkpoint();
     }
 
-    fn adventure_rescue(&mut self, forced: bool) -> Result<(), &'static str> {
+    fn adventure_return(&mut self, outcome: ReturnToHut) -> Result<(), &'static str> {
+        let death = matches!(outcome, ReturnToHut::Death);
         let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
         let hut = a
             .atlas
@@ -822,15 +887,25 @@ impl App {
         } else {
             a.journey.rescue_cost()
         };
-        let transferred = if a.party.free_rescue() {
-            journey.rescue_free(&mut run, pos)
-        } else {
-            journey.rescue(&mut run, pos, forced)
-        };
-        if !transferred {
-            return Err("Secours indisponible pendant le repos.");
+        let mut pack = a.pack.clone();
+        match outcome {
+            ReturnToHut::Death => journey.respawn(&mut run, pos, &mut pack)?,
+            ReturnToHut::CallWithKit => {
+                journey.rescue_with_kit(&mut run, pos, &mut pack, a.party.free_rescue())?
+            }
+            ReturnToHut::Call => {
+                let transferred = if a.party.free_rescue() {
+                    journey.rescue_free(&mut run, pos)
+                } else {
+                    journey.rescue(&mut run, pos, false)
+                };
+                if !transferred {
+                    return Err("Secours indisponibles pendant le repos ou après le délai.");
+                }
+            }
         }
         let mut book = a.book.clone();
+        book.current.died = death;
         book.close(
             true,
             (js_sys::Date::now() / 1000.) as u64,
@@ -849,8 +924,8 @@ impl App {
             self.trail.free,
             std::mem::take(&mut self.trail.stats),
         );
-        let old_pack = a.pack.clone();
-        a.pack.clear_camp();
+        pack.clear_camp();
+        let old_pack = std::mem::replace(&mut a.pack, pack);
         self.trail.free = FreeRunner::new(x, y, old.5.heading);
         if let Err(message) = self.write_adventure() {
             let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
@@ -870,15 +945,18 @@ impl App {
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         a.revision = a.revision.wrapping_add(1);
         a.playback = Playback::Active;
-        let reason = old
-            .0
-            .run
-            .rt
-            .resilience
-            .retired
-            .map(|c| format!("{} · ", c.label()))
-            .unwrap_or_default();
-        a.notice = format!("Secours · {reason}{fee} gouttes · Récupération en cours");
+        a.last_survey = None;
+        a.sight = None;
+        a.notice = if death {
+            "Décès · retour au refuge · 0 goutte · contenants vides".into()
+        } else {
+            let reason = old
+                .1
+                .distress_cause(&old.0.run)
+                .map(|cause| format!("{cause} · "))
+                .unwrap_or_default();
+            format!("Secours · {reason}{fee} gouttes · Récupération en cours")
+        };
         ui::show_pill(&a.notice, 6., true, now_s());
         self.keys.clear();
         self.trail.reset_runner(x, y, self.trail.free.heading);

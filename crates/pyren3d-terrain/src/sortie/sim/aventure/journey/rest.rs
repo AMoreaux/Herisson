@@ -72,6 +72,8 @@ pub(super) struct Report {
     fee: u64,
     cause: String,
     assisted: bool,
+    #[serde(default)]
+    died: bool,
     fatigue: Fatigue,
     water_deficit_l: f64,
     glycogen_g: f64,
@@ -91,7 +93,56 @@ fn position(run: &Sortie) -> [f64; 3] {
     [point.x, point.y, point.h]
 }
 
+pub(super) const SOS_SECONDS: f64 = 60.;
+
 impl Journey {
+    pub fn distress(&self, run: &Sortie) -> Value {
+        self.distress_cause(run).map_or(
+            Value::Null,
+            |cause| json!({"cause":cause,"remaining":self.distress_s.unwrap_or(SOS_SECONDS)}),
+        )
+    }
+
+    /// Only foreground, unpaused seconds count. Never catch up on reload.
+    pub fn advance_distress(&mut self, run: &Sortie, dt: f64) -> bool {
+        if self.distress_cause(run).is_none() {
+            return false;
+        }
+        let left = self.distress_s.get_or_insert(SOS_SECONDS);
+        if dt.is_finite() && dt > 0. {
+            *left = (*left - dt).max(0.);
+        }
+        *left == 0.
+    }
+
+    pub fn respawn(
+        &mut self,
+        run: &mut Sortie,
+        pos: [f64; 3],
+        pack: &mut Pack,
+    ) -> Result<(), &'static str> {
+        let cause = self
+            .distress_cause(run)
+            .filter(|_| self.distress_s == Some(0.))
+            .ok_or("Délai des secours non écoulé.")?;
+        let mut next = start_with_profile(
+            pos,
+            run.scene_unix_s(),
+            run.setup.weather.clone(),
+            run.rt.profile.as_ref().expect("Aventure profile"),
+        );
+        let mut saved = pack.clone();
+        saved.after_death(&mut next)?;
+        let lost = std::mem::take(&mut self.drops);
+        self.fraction = 0;
+        self.finish(run, Some(cause), lost, None);
+        self.rest_fraction = 0.;
+        self.rest = None;
+        *run = next;
+        *pack = saved;
+        Ok(())
+    }
+
     // Aventure alone spans successive outings. Transfer only absorbed,
     // unspent carbohydrate, never a second credit for the same portion.
     pub(super) fn replenish(run: &mut Sortie, seconds: f64) {
@@ -296,7 +347,26 @@ impl Journey {
             .unwrap_or(crate::aventure_atlas::FIRST_HUT)
     }
 
-    /// The caller has either confirmed the quote or received a retirement.
+    /// Keep the optional ten-second treatment after a fall, now at the hut.
+    pub fn rescue_with_kit(
+        &mut self,
+        run: &mut Sortie,
+        pos: [f64; 3],
+        pack: &mut Pack,
+        free: bool,
+    ) -> Result<(), &'static str> {
+        if !self.fallen() || self.resting() || self.distress_s == Some(0.) {
+            return Err("Soins après chute indisponibles.");
+        }
+        pack.consume(run, "trousse")?;
+        self.return_to_base(run, pos, false, free);
+        if let Some(recovery) = &mut self.rest {
+            recovery.remaining = 10.;
+        }
+        Ok(())
+    }
+
+    /// The caller has confirmed the quote.
     /// Always commit fee, summary, position and mandatory recovery together.
     pub fn rescue(&mut self, run: &mut Sortie, pos: [f64; 3], forced: bool) -> bool {
         self.return_to_base(run, pos, forced, false)
@@ -313,19 +383,17 @@ impl Journey {
         forced: bool,
         free: bool,
     ) -> bool {
-        if self.resting() || (forced && run.rt.resilience.retired.is_none()) {
+        if self.distress_s == Some(0.)
+            || self.resting()
+            || (forced && run.rt.resilience.retired.is_none())
+        {
             return false;
         }
-        let cause = run
-            .rt
-            .resilience
-            .retired
-            .map_or("Secours demandé", |why| why.label());
-        let cause = if free {
+        let cause = self.distress_cause(run).unwrap_or(if free {
             "Cordée interrompue · repli impossible"
         } else {
-            cause
-        };
+            "Secours demandé"
+        });
         let fee = if free { 0 } else { self.rescue_cost() };
         self.drops -= fee;
         self.finish(run, Some(cause), fee, None);
@@ -339,7 +407,10 @@ impl Journey {
     fn finish(&mut self, run: &Sortie, reason: Option<&str>, fee: u64, camp: Option<Summary>) {
         let rt = &run.rt;
         let s = &rt.session;
-        if reason.is_some() {
+        let died = self.distress_s.take() == Some(0.);
+        if died {
+            self.deaths += 1;
+        } else if reason.is_some() {
             self.rescues += 1;
         } else {
             self.completed += 1;
@@ -362,7 +433,8 @@ impl Journey {
                 })
                 .into(),
             camp,
-            assisted: reason.is_some(),
+            assisted: reason.is_some() && !died,
+            died,
             fatigue: rt.visible_fatigue(),
             carried_kg: rt.mods_now().carried_kg,
             incidents: std::mem::take(&mut self.events.log),

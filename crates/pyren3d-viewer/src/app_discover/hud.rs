@@ -326,6 +326,7 @@ impl App {
                 state["daylightS"] = json!(adventure.clock.daylight_s(scene_ms));
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
+                state["journal"]["heading"] = json!(self.camera.heading_deg);
                 let mut quick = quick_supplies(run, true);
                 let hut = state["journal"]["guarded"] == true;
                 quick["busy"] = json!(

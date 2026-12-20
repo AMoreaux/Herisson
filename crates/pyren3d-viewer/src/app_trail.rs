@@ -1887,6 +1887,17 @@ impl App {
         if self.mode != CameraMode::Trail || self.trail.sub != SubMode::FreeRun {
             return;
         }
+        if self.trail.adventure.as_ref().is_some_and(|a| !a.pack.gps()) {
+            let start = [self.trail.free.x, self.trail.free.y];
+            let [dx, dy] = [goal[0] - start[0], goal[1] - start[1]];
+            let scale = (80. / dx.hypot(dy)).min(1.);
+            let end = [start[0] + scale * dx, start[1] + scale * dy];
+            let line = self.refuge_state.walls.route(vec![start, end]);
+            if let Err(message) = self.start_walk(line, "À vue".into()) {
+                ui::show_pill(message, 4., true, now_s());
+            }
+            return;
+        }
         let (line, name) = match self.discovery_path(goal) {
             Ok(line) => line,
             Err(reason) => {

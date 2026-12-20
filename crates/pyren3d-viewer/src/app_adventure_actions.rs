@@ -56,8 +56,17 @@ impl Adventure {
         } else {
             None
         };
-        json!({"cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
-            "rescueCause":self.journey.recovery_cause(),
+        let objective = self
+            .atlas
+            .get(self.journey.objective())
+            .or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
+        json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
+            "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
+                || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
+            "position":p,"partners":self.people.partners(),
+            "objective":objective.map(|s|self.site_view(s,p)),
+            "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
+            "rescueCause":self.journey.recovery_cause(),"distress":self.journey.distress(&self.physio.run),
             "door":door,"room":here.filter(|s|s.guarded()).map(|s|s.id.as_str()),"light":self.journey.ambient(),
             "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
@@ -65,8 +74,8 @@ impl Adventure {
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
             "campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
     }
-    fn visible(&self, id: &str) -> bool {
-        self.atlas.known(&self.book, id) || self.journey.visited(id)
+    pub(super) fn visible(&self, id: &str) -> bool {
+        self.book.knows(id) || self.journey.visited(id)
     }
     fn table(&self, p: [f64; 2]) -> Vec<Value> {
         ["lac", "refuge", "sommet", "col"]
@@ -257,7 +266,10 @@ impl App {
         name: String,
     ) -> Result<(), &'static str> {
         if let Some(a) = &mut self.trail.adventure {
-            if a.journey.resting() || a.journey.waiting() {
+            if a.journey.resting()
+                || a.journey.waiting()
+                || a.journey.distress_cause(&a.physio.run).is_some()
+            {
                 return Err(BUSY);
             }
             if a.pack.camped() {
@@ -389,6 +401,11 @@ impl App {
                 }
             }
             return Ok(out);
+        }
+        if a.journey.distress_cause(&a.physio.run).is_some()
+            && !matches!(op, "info" | "party" | "party-now" | "radar" | "rescue")
+        {
+            return Err("Appelle les secours.");
         }
         let source = self.adventure_water(p);
         let water_or_glacier =
@@ -580,10 +597,75 @@ impl App {
                 info["hasFilter"] = json!(a.physio.run.rt.has_filter());
                 if v["view"] == "map" {
                     info["sources"] = self.adventure_points(a);
+                    info["terrain"] = self.adventure_terrain(a, None);
+                    info["route"] = json!(self.trail.walk.resume_line(&self.trail.free));
                 }
                 return Ok(info);
             }
+            "radar" if a.pack.tracks_enabled() => {
+                let places: Vec<_> = a
+                    .atlas
+                    .sites
+                    .iter()
+                    .filter(|s| distance(s.xy, p) < 800. && a.visible(&s.id))
+                    .map(|s| json!({"xy":s.xy,"kind":s.family,"visited":a.journey.visited(&s.id)}))
+                    .collect();
+                let points = &a.book.current.points;
+                return Ok(
+                    json!({"terrain":self.adventure_terrain(a,Some(p)), "places":places,
+                    "sources":self.adventure_points(a),"points":&points[points.len().saturating_sub(100)..],
+                    "route":self.trail.walk.resume_line(&self.trail.free)}),
+                );
+            }
+            "radar" => {
+                return Err("Porte une montre GPS ou un GPS de randonnée pour voir la mini-carte.")
+            }
+            "approach" if a.journey.destination().is_some() => {
+                return Err("Première approche déjà terminée.")
+            }
+            "door" | "approach" | "follow" => {
+                let (line, name) =
+                    match op {
+                        "door" => {
+                            let site = a.nearby_door(p).ok_or(NOT_HERE)?;
+                            (vec![p, site.target(p)], "Porte du refuge")
+                        }
+                        // The initial marked approach remains available without equipment.
+                        "approach" => {
+                            let goal = a.atlas.get(FIRST_HUT).ok_or(UNKNOWN)?.target(p);
+                            (
+                                self.discovery_line(p, goal)
+                                    .ok_or("Rejoins le sentier balisé.")?,
+                                "Sentier de La Rencluse",
+                            )
+                        }
+                        "follow" if a.pack.tracks_enabled() => {
+                            let track = if id == "live" {
+                                &a.book.current
+                            } else {
+                                a.book
+                                    .history
+                                    .get(id.parse::<usize>().map_err(|_| UNKNOWN)?)
+                                    .ok_or(UNKNOWN)?
+                            };
+                            (
+                                track
+                                    .follow(p)
+                                    .ok_or("Rejoins une extrémité de la trace à moins de 35 m.")?,
+                                "Ma trace",
+                            )
+                        }
+                        _ => return Err(
+                            "Porte une montre GPS ou un GPS de randonnée pour suivre une trace.",
+                        ),
+                    };
+                self.start_walk(self.refuge_state.walls.route(line), name.into())?;
+                return Ok(json!({"ok":true}));
+            }
             "preview" | "gps" => {
+                if !a.pack.gps() && (op == "gps" || here.is_none()) {
+                    return Err("Porte un GPS de randonnée pour calculer un trajet.");
+                }
                 let target = a
                     .atlas
                     .get(id)
@@ -623,11 +705,16 @@ impl App {
                 } else {
                     a.journey.rescue_cost()
                 })
+                || v["trip"].as_str().is_some_and(|id| id != a.trip_id)
                 || v["destination"].as_str() != Some(a.journey.rescue_destination())
             {
                 return Err("Le coût ou la destination a changé. Vérifie le nouvel appel.");
             }
-            self.adventure_rescue(false)?;
+            self.adventure_return(if v["kit"] == true {
+                ReturnToHut::CallWithKit
+            } else {
+                ReturnToHut::Call
+            })?;
             return Ok(json!({"ok":true}));
         }
         if a.journey.waiting() && op != "decide" && !hide_ghost {
@@ -714,6 +801,13 @@ impl App {
                 }
             }
             _ => pack.apply(&mut run, &mut journey.drops, guarded.as_deref(), hot, v)?,
+        }
+        if op == "buy" && Pack::public_model(id).is_some_and(|(_, kind, _)| kind == "chart") {
+            let hut = guarded
+                .as_deref()
+                .and_then(|id| a.atlas.get(id))
+                .ok_or(NOT_HERE)?;
+            book.learn_sheet(&a.atlas, hut.xy);
         }
         let resting = journey.resting() && !hide_ghost;
         std::mem::swap(&mut a.journey, &mut journey);

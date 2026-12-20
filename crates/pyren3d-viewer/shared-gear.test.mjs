@@ -7,10 +7,10 @@ import { fact } from "./adventure-carnet.js";
 import { quickKit } from "./race-pack.js";
 import { packContents, completePack } from "./course-pack.js";
 
-test("the 48 game articles have unique IDs and only lighting enters a race kit", () => {
+test("the 56 game articles have unique IDs and only lighting enters a race kit", () => {
   const extra = catalogue.x_jeu;
-  assert.equal(extra.length, 48);
-  assert.equal(new Set([...products,...extra].map(a=>a.id)).size, 117);
+  assert.equal(extra.length, 56);
+  assert.equal(new Set([...products,...extra].map(a=>a.id)).size, 125);
   assert.equal(lightingProducts.length,4);
   for (const a of extra) {
     if (a.aventure || !["battery","lamp"].includes(a.kind)) {

@@ -62,7 +62,7 @@ La fiche des chaussures présente une chaussure de trois quarts pour rendre la s
 
 Dans le carnet, **Matériel conseillé** apparaît au-dessus des provisions quand le trajet le justifie. Le tableau des expéditions, le gardien et la boutique utilisent le même calcul. Le détail indique si tu dois chausser tes crampons, reprendre ton piolet dans le coffre ou chercher un modèle compatible. Sur un passage en cordée, chaque joueur vérifie son baudrier et le groupe vérifie la corde commune. Le jeu conseille aussi une frontale si l’arrivée est prévue après le coucher du soleil.
 
-En montée comme en descente, le [calcul du matériel](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/route.rs) complète les [contrôles des passages](aventure-conditions.md#règles-des-passages) avec les points du profil GPS, espacés de 10 m au maximum. Sur la neige ou le verglas, les crampons peuvent rester facultatifs. Si le jeu risque de bloquer un pas, l’aperçu indique une distance approximative. La pente entre deux points et la météo peuvent changer le résultat pendant la marche. Ces indications concernent uniquement le jeu.
+En montée comme en descente, le [calcul du matériel](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/route.rs) complète les [contrôles des passages](aventure-conditions.md#règles-des-passages) avec les points du profil GPS, espacés de 10 m au maximum. Tu peux partir et continuer sans crampons, piolet ou frontale. Le jeu indique où le terrain devient glissant et conserve les ralentissements liés aux conditions. Les fermetures météo, la taille minimale de la cordée et les limites de pente restent en vigueur. La pente entre deux points et la météo peuvent changer le résultat pendant la marche. Ces indications concernent uniquement le jeu.
 
 ## Prévoir les provisions et récupérer
 
@@ -90,20 +90,27 @@ Les [degrés simulés](vetements.md#lire-la-jauge-thermique) décrivent le dépl
 | Dès 20 % | Froid | Dépense d’énergie accrue |
 | Dès 40 % | Frissons | Marche de plus en plus lente |
 | Dès 65 % | Hypothermie légère | Coordination dégradée et risque de chute accru |
-| Dès 85 % | Hypothermie sévère | Arrêt de la sortie et secours automatiques |
+| Dès 85 % | Hypothermie sévère | Marche interrompue et appel aux secours proposé |
 
 Touche l’état du personnage à côté du carnet pour ouvrir **Équipement**. Une couche chaude ou un coupe-vent peut réduire l’exposition. Dans un refuge, la charge de froid diminue progressivement. Dehors, rester immobile peut aggraver le froid. Une pause du jeu fige la jauge.
 
 Dans le sac, ouvre **Couverture de survie** et choisis **Déplier une couverture**. Une unité protège du froid pendant 15 minutes de jeu. Le compte à rebours près du carnet affiche le temps réel de jeu restant. Reprendre la sauvegarde conserve ce délai. Les effets du froid s’atténuent à mesure que la jauge redescend.
 
-Après un secours, le motif reste visible pendant les deux minutes de récupération. Touche le compte à rebours pour ouvrir le bilan de la sortie.
+## Appeler les secours du jeu
+
+Une chute, un épuisement prolongé, une hypothermie sévère ou une défaillance persistante liée à l’eau, aux réserves ou à la digestion interrompt la marche. Tu disposes de **60 secondes réelles de jeu actif** pour appeler. La pause et le passage en arrière-plan suspendent le décompte. Reprendre la sauvegarde conserve le temps restant.
+
+- **Appeler les secours** te ramène au dernier refuge gardé visité. Le coût affiché correspond à 20 % des gains de la sortie, arrondis à l’entier inférieur et limités au solde. Un repli impossible après interruption de cordée reste gratuit. Tu gardes ton eau et tu récupères pendant deux minutes. Après une chute, tu peux cocher **Utiliser une trousse** pour consommer celle que tu emportes et réduire la récupération à dix secondes.
+- **Sans appel**, ton personnage meurt à la fin du décompte. Il réapparaît au refuge avec zéro goutte de monnaie et tous ses contenants vides, boissons préparées comprises. Tu gardes les objets restants, les kits, le coffre et les découvertes. Tu peux reprendre de l’eau au refuge avant de repartir.
+
+Avant ta première visite, le retour se fait à La Rencluse. Le trajet de retour ne rapporte aucune récompense. Le bilan conserve la cause et le montant perdu. Tu peux aussi demander les secours depuis le carnet avant une défaillance.
 
 ## Essayer la marche
 
 1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
 2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon, sans goutte et sans équipement. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
-4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
+4. En haut à gauche, toucher **La Rencluse** près du **Carnet** puis **Suivre le sentier balisé**. Le curseur règle l’effort. Si le guidage a été interrompu, reprendre le sentier depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
 5. Au **Refugio de la Renclusa**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge** et **Boutique**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
 6. Dans **Équipement**, choisir **Remplir d’eau** et attendre la fin du remplissage. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
@@ -254,6 +261,16 @@ Sur mobile, si tu changes d’application pendant une marche au GPS, la partie s
 Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule une goutte par 100 m parcourus, une par 5 m de montée et 100 par litre de sueur simulée, avec un plafond pour la composante sueur de dix gouttes par minute simulée. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte.
 
 ## Explorer et se retrouver
+
+Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction de la caméra, la flèche orange le cap à suivre. Le sentier de La Rencluse et les derniers mètres vers la porte restent accessibles sans appareil. Ailleurs, touche le sol pour avancer à vue par étapes de 80 m au plus ou dirige le personnage manuellement.
+
+Après tes premiers pas, touche la boussole, appuie sur **M** ou ouvre **Carnet > Mes explorations**. La carte reste orientée au nord. Choisis les alentours, le secteur ou le massif entier. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
+
+Au refuge, demande une destination au gardien. **Repérer** mémorise le lieu et **Suivre** indique son cap. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
+
+Dans **Boutique > Orientation**, chaque refuge gardé vend une **carte topographique** de son secteur pour 25 gouttes. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
+
+La **montre GPS** portée au poignet (100 gouttes) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre la carte du carnet, sélectionne ta trace et touche **Suivre la trace** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (250 gouttes) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
 
 Le [passeport](../crates/pyren3d-terrain/src/aventure_atlas.rs) couvre 624 lieux de référence. Un repérage aux jumelles, par le gardien ou par un joueur révèle un lieu. Le tampon exige de le rejoindre. Les lacs se valident au bord. La carte distingue les cellules de 100 m explorées, la fréquence des visites et la trace de chaque sortie. Les exploits suivent aussi les rencontres animales, la distance, le dénivelé et les zones cardiaques du personnage.
 

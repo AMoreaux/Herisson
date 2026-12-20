@@ -27,6 +27,15 @@ pub(in crate::app) struct People {
     line: Vec<String>,
     leader: String,
 }
+impl People {
+    pub(super) fn partners(&self) -> Vec<[f64; 2]> {
+        self.peers
+            .iter()
+            .filter(|peer| peer.partner)
+            .map(|peer| peer.to)
+            .collect()
+    }
+}
 struct Peer {
     id: String,
     from: [f64; 2],
@@ -141,15 +150,7 @@ impl App {
                     a.atlas
                         .sites
                         .iter()
-                        .filter(|site| {
-                            if huts {
-                                site.guarded()
-                            } else {
-                                site.iconic
-                                    || a.atlas.known(&a.book, &site.id)
-                                    || a.journey.visited(&site.id)
-                            }
-                        })
+                        .filter(|site| (!huts || site.guarded()) && a.visible(&site.id))
                         .map(|s| json!({"id":s.id,"name":s.name}))
                         .collect::<Vec<_>>()
                 };
