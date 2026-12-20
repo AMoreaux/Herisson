@@ -30,16 +30,7 @@ impl App {
             if !self.trail_state.loaded {
                 return Ok(serde_json::json!({"loading":true}));
             }
-            let story = match story {
-                "traversee" => Story::Crossing,
-                "vent" => Story::Wind,
-                "orage" => Story::Storm,
-                "etoiles" => Story::Stars,
-                "lac" => Story::Lake,
-                "retour" => Story::Return,
-                "aube" => Story::Dawn,
-                _ => return Err("Récit inconnu."),
-            };
+            let story = Story::from_id(story).ok_or("Récit inconnu.")?;
             let dawn =
                 Journey::from_trails(story, &self.trail_state.trails, self.layout.projection)
                     .ok_or("Sentier indisponible.")?;
