@@ -75,7 +75,6 @@ impl State {
         } else {
             run.gear_tech(tech, impact, surface, wx.is_some_and(|w| w.wet))
         };
-        let mut last = impact;
         let mut moved_m = 0.;
         let parts = (1. / Params::v1().sortie.image_max_s).ceil() as u32;
         let dt = 1. / f64::from(parts);
@@ -117,12 +116,6 @@ impl State {
             if runner.blocked.is_some() {
                 return Err("Pente ou limite du massif.".into());
             }
-            let p = [runner.x, runner.y];
-            let next = run.gear_eval(w.at(p).0, w.z(p)?);
-            if !swimming && !step_allowed(&last, &next) && !w.approach.allows(p, &next) {
-                return Err("Équipement insuffisant sur le parcours.".into());
-            }
-            last = next;
         }
         let pos = [runner.x, runner.y];
         self.slope = runner.slope;

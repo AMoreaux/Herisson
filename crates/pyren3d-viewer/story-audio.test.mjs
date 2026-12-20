@@ -170,3 +170,55 @@ test("each new film keeps its own timing and translates audio cues after a seek"
   assert.equal(perspective({story:"goutte",storySeconds:211}).outside,0);
   assert.equal(perspective({story:"goutte",storySeconds:272}).outside,1);
 });
+
+const adventure = {
+  adventure: true, walkerDistance: 6, story: null, storySeconds: null,
+  altitude: 2050, sun: 12, azimuth: 110, wind: 5, rain: 0, stride: null,
+};
+
+test("Aventure follows each contact once, with no score or steps during a halt", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const contact = stride => mix({ ...adventure, stride, footing: "stone" }, .45);
+  contact(null);
+  assert.equal(ctx.buffers.length, 1);
+  contact(0);
+  contact(0);
+  assert.equal(ctx.buffers.length, 2);
+  contact(1);
+  contact(null);
+  mix({ ...adventure, panorama: true }, .45);
+  assert.equal(ctx.buffers.length, 3);
+  assert.equal(ctx.tones.length, 0);
+  contact(1);
+  assert.equal(ctx.buffers.length, 4);
+  mix(null, 0);
+  assert.ok(ctx.buffers[0].end < .5);
+});
+
+test("Aventure keeps texture in the phone drone and opens up quiet sounds at rest", () => {
+  const drone = { ...adventure, walkerDistance: 43 };
+  const above = perspective(drone), rest = perspective({ ...drone, panorama: true });
+  assert.ok(above.foot > .2 && above.foot < perspective(adventure).foot);
+  assert.ok(rest.detail > above.detail && rest.air < above.air);
+  assert.ok(perspective({ ...adventure, walkerDistance: 300 }).foot < .018);
+});
+
+test("Aventure lake droplets give way to the lodge and leave no stage in free exploration", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const lake = { ...adventure, shore: 1 };
+  mix(lake, 0);
+  assert.equal(ctx.buffers.length, 0);
+  mix(lake, .45);
+  assert.equal(ctx.tones.length, 1);
+  mix({ ...lake, indoor: true, stride: 0, thunder: [5, .8, 0] }, .45);
+  assert.equal(ctx.tones.length, 4); // drop, then the three sounds of the door
+  assert.ok(ctx.buffers[0].end < .5);
+  assert.equal(ctx.buffers.length, 2);
+  mix({ ...lake, thunder: [5, .8, 0] }, .45);
+  assert.equal(ctx.buffers.length, 3);
+  assert.equal(ctx.tones.length, 5);
+  mix({ ...lake, adventure: false, stride: 1 }, .45);
+  assert.equal(ctx.tones.length, 5);
+  assert.equal(ctx.buffers.length, 4);
+  mix(null, 0);
+});

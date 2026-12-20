@@ -55,12 +55,11 @@ impl Adventure {
         for site in &self.atlas.sites {
             let stamped = self.journey.visited(&site.id);
             visited += usize::from(stamped);
-            if site.family == "sommet"
-                && (stamped || site.public() || self.book.known.contains(&site.id))
-            {
+            if site.family == "sommet" && (stamped || self.book.known.contains(&site.id)) {
                 peaks.push(json!({"id":site.id,"name":site.name,"visited":stamped}));
             }
         }
+        view["gps"] = json!(self.pack.gps());
         view["peaks"] = Value::Array(peaks);
         view["catalogue"] = json!(pyren3d_terrain::catalogue::bundled().revision);
         view["visited"] = json!(visited);

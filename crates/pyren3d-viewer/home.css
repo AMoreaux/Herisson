@@ -246,7 +246,6 @@ main > .hm-loading {
   width: fit-content;
 }
 #home .hm-primary:hover { background: #ffa068; }
-#home:not([data-sport]) :is(.hm-nav, .hm-actions) a[href="#competitions"],
 #home:not([data-sport]) .runner-return { display: none; }
 #home > [role=status]:not(:empty), #home .hm-copy {
   position: fixed;
@@ -377,7 +376,7 @@ main > .hm-loading {
   .hm-elevation { width: min(100%, 460px); }
   .hm-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   #home .hm-actions a { min-height: clamp(134px, 19svh, 220px); font-size: clamp(16px, 4vw, 23px); padding: 12px; }
-  #home[data-sport] .hm-adventure { grid-column: 1 / -1; }
+  #home .hm-adventure { grid-column: 1 / -1; }
   .hm-stats { font-size: clamp(15px, 4vw, 19px); }
   .hm-forecast { font-size: 13px; margin-top: 10px; }
   #home .hm-primary { width: 100%; min-height: 54px; font-size: 17px; }

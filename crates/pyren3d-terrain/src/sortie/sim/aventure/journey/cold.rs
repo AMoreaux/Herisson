@@ -18,10 +18,10 @@ fn stage(cold: f64) -> (&'static str, &'static str) {
     if cold >= SEVERE {
         (
             "Hypothermie sévère",
-            "Marche impossible. Les secours interviennent.",
+            "Marche impossible. Appelle les secours du jeu.",
         )
     } else if cold >= MILD {
-        ("Hypothermie légère", "Tu ralentis et le risque de chute augmente. À 85 % de froid, les secours interviennent.")
+        ("Hypothermie légère", "Tu ralentis et le risque de chute augmente. À 85 % de froid, il faudra appeler les secours.")
     } else if cold >= SHIVERS {
         (
             "Frissons",
@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn stationary_exposure_leads_to_one_rescue_even_during_prediction() {
+    fn stationary_exposure_opens_a_rescue_window_even_during_prediction() {
         for following in [false, true] {
             let mut j = Journey::default();
             let mut run = start(POS, 1780000000., storm());
@@ -173,6 +173,8 @@ mod tests {
             );
             assert_eq!(run.rt.resilience.retired, Some(Cause::Hypothermia));
             assert!(j.step(&mut run, idle()).frame.is_none());
+            assert_eq!(j.distress(&run)["remaining"], 60.);
+            assert!(!j.advance_distress(&run, 30.));
             assert!(j.rescue(&mut run, POS, true));
             assert!(!j.rescue(&mut run, POS, true));
             assert_eq!(j.ui(&run)["last"]["cause"], "hypothermie sévère");

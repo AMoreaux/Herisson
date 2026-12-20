@@ -8,6 +8,7 @@ use pyren3d_terrain::{
     },
     physio::model::Surface,
     sortie::sim::Phase,
+    trail_mode::spec::IDLE_BELOW_MPS,
     CameraMode, LocalProjection,
 };
 use wasm_bindgen::prelude::*;
@@ -420,16 +421,22 @@ impl App {
             if save {
                 f.saved_at = now;
             }
-            let water = self.waterways.sounds(eye, height).map(|pos| {
+            // In Aventure the drone can be over the next hillside. Keep the
+            // habitat and streams on the path, oriented like the camera.
+            let adventure = discovery && self.trail.adventure.is_some();
+            let on_path = adventure && self.nav.view != super::app_navigation::View::Free;
+            let person = Vec3::from_array(feet.map(|p| p as f32));
+            let ear = if on_path { person + Vec3::Y * 1.6 } else { eye };
+            let water = self.waterways.sounds(ear, height).map(|pos| {
                 pos.map(|p| {
-                    let rel = p - eye;
+                    let rel = p - ear;
                     [rel.dot(right), rel.dot(up), -rel.dot(forward)]
                 })
             });
             // In the atlas the listener stays on the path, not hundreds of
             // metres above it. Detached ground views follow the camera.
             let landscape = discovery.then(|| {
-                let [x, altitude, z] = if self.nav.overview() {
+                let [x, altitude, z] = if self.nav.overview() || on_path {
                     feet
                 } else {
                     [
@@ -443,7 +450,13 @@ impl App {
                 let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
                 let [cx,cy,cz,fire] = self.gpu.camp;
                 let delta = Vec3::new(cx,cy,cz)-eye;
-                let walker = Vec3::from_array(feet.map(|p|p as f32)) - eye;
+                let walker = if adventure && self.nav.overview() { Vec3::ZERO } else { person - eye };
+                // All moving clips share one cycle. Sample the contact side
+                // rather than synthesizing a cadence from simulation time.
+                let stride = (adventure && playing && !self.nav.overview()
+                    && !self.trail.free.swimming && self.trail.speed >= IDLE_BELOW_MPS
+                    && self.trail.rig.is_some())
+                    .then(|| u8::from(self.trail.phases[1] >= 0.5));
                 let ground=areas.map(|a|a.flags_at(feet[0],feet[2])).unwrap_or_default();
                 let team=self.dawn.as_ref().filter(|d| d.story==crate::parenthese::Story::Storm).map(|d|{
                     d.team().map(|runner|{
@@ -454,6 +467,8 @@ impl App {
                     })
                 });
                 serde_json::json!({
+                    "adventure":adventure, "stride":stride,
+                    "panorama":adventure && self.canvas.has_attribute("data-panorama"),
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
                     "team":team,
                     "walkerDistance":walker.length(),

@@ -46,14 +46,16 @@ function assessTrip(s, site, command) {
   } else if (access.firstBlock || access.reason) {
     const block = access.firstBlock;
     reason = block ? "Arrêt à " + metres(block.atM) + " · " + block.passage + " · " + block.reason : access.reason;
-  } else if (access.gear?.risk) {
-    reason = "Vérifie ton matériel avant de partir.";
   } else if (access.closed || access.minimum > s.status.size) {
     reason = accessText(access);
   } else if (site.access?.closed || site.access?.minimum > s.status.size) {
     reason = accessText(site.access);
   } else if (site.access?.approaches === 0 || access.unresolvedM) {
     reason = "Approche non validée. Compare les voies avant de choisir.";
+  }
+  if (reason) return { site, route, reason, afterDark };
+  if (access.advice || access.gear?.risk) {
+    reason = access.advice || "Vérifie ton matériel avant de partir.";
   } else if (access.light && s.pack.light < access.light) {
     reason = "Vérifie la puissance de ta frontale.";
   } else if (afterDark && !s.pack.light) {
@@ -66,7 +68,7 @@ function assessTrip(s, site, command) {
     if (s.pack.light && lamp?.remainingRealS < route.seconds && (access.light || afterDark))
       reason = "La charge de ta frontale ne couvrira pas le trajet à cette puissance.";
   }
-  return { site, route, reason, afterDark };
+  return { site, route, reason, afterDark, advisory: !!reason };
 }
 
 const kinds = { lac: "Lac", col: "Col", refuge: "Refuge", sommet: "Sommet" };
@@ -165,6 +167,7 @@ function water(s) {
 }
 
 function gps(s, item) {
+  if (s.status.gps === false) return "";
   return main("gps", s.status.room ? "Sortir et lancer le GPS" : "Lancer le GPS", item.site.id);
 }
 
@@ -185,8 +188,8 @@ function routeDetail(s, item, advice, alternative) {
     ${alternative.route.access.gear?.optional ? note("Crampons facultatifs sur ce trajet.") : ""}
     ${actions(button("quest", "Voir le trajet", alternative.site.id), gps(s, alternative))}
   </section>` : "";
-  const go = canStart && !reason && !(advice && stop) ? gps(s, item) : "";
-  const optional = canStart && reason && !advice
+  const go = canStart && (!reason || item.advisory) && !(advice && stop) ? gps(s, item) : "";
+  const optional = s.status.gps !== false && canStart && reason && !item.advisory && !advice
     ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Lancer le GPS quand même", site.id) : "";
   return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
     ${questTitle(site, label)}
@@ -197,6 +200,7 @@ function routeDetail(s, item, advice, alternative) {
     ${fallback}
     ${group > s.status.size && !held(s) ? actions(partners()) : ""}
     ${!site.visited && site.kind === "refuge" && site.prize < 150 && !active ? note(drops(site.prize) + " à l’arrivée, 150 au total si tu suis cet objectif.") : ""}
+    ${s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}
     ${actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
     ${kit}
@@ -212,7 +216,8 @@ function routeDetail(s, item, advice, alternative) {
 function guardian(s, trips, choice, easy, detail) {
   const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
   const high = trips.find(item => item.site.kind === "sommet");
-  const suggestion = pause(s) || (!easy ? "Aucun trajet vérifié ne convient pour le moment."
+  const suggestion = pause(s) || (!easy && choice?.advisory ? "Tu peux partir. Équipe-toi si possible avant de sortir."
+    : !easy ? "Aucun trajet vérifié ne convient pour le moment."
     : choice.reason ? `Je te conseille plutôt de rejoindre ${easy.site.name}.`
     : s.journey.pin === choice.site.id ? `Tu peux rejoindre ${choice.site.name}.`
     : choice.route.supplies?.needMl > choice.route.supplies?.waterMl ? "Pense à prendre de l’eau pour l’aller et le retour."
