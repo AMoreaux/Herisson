@@ -520,9 +520,11 @@ impl App {
             return Err("Limite de la carte");
         }
         let start = [self.trail.free.x, self.trail.free.y];
+        let line = self
+            .discovery_line(start, goal)
+            .unwrap_or_else(|| vec![start, goal]);
         Ok((
-            self.discovery_line(start, goal)
-                .unwrap_or_else(|| vec![start, goal]),
+            self.refuge_state.walls.route(line),
             self.dest_place_name(goal),
         ))
     }
