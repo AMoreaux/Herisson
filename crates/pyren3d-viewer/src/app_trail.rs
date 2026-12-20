@@ -1881,6 +1881,42 @@ impl App {
         self.trail.camera.recentre();
     }
 
+    pub(super) fn teleport_to_marker(&mut self, marker: crate::overlay::Marker) {
+        use crate::overlay::Marker;
+        let projection = self.layout.projection;
+        let (x, y, heading) = match marker {
+            Marker::Peak(id) => {
+                let Some(p) = self.peaks.iter().find(|p| p.id == id) else {
+                    return;
+                };
+                let (x, y) = projection.to_local(p.lon, p.lat);
+                (x, y, self.trail.heading)
+            }
+            Marker::Refuge(id) => {
+                let Some(r) = self.refuge_state.refuges.iter().find(|r| r.matches_id(&id)) else {
+                    return;
+                };
+                let (x, y) = projection.to_local(r.lon, r.lat);
+                // Face the hut from outside its footprint.
+                (x, y - 18., 0.)
+            }
+        };
+        let Some((x, y)) = find_start(&self.trail_world(), x, y) else {
+            ui::show_pill("Terrain inaccessible près de ce repère", 3., false, now_s());
+            return;
+        };
+        self.stop_walk();
+        self.clear_guide();
+        self.trail.swim = Swim::default();
+        self.trail.reset_runner(x, y, heading);
+        self.trail_place_free();
+        self.trail.camera.heading = heading;
+        self.trail.camera.yaw_offset = 0.;
+        self.return_from_teleport();
+        crate::overlay::request_select(None);
+        self.open_refuge(None);
+    }
+
     pub(super) fn trail_walk_to(&mut self, goal: [f64; 2]) {
         if self.mode != CameraMode::Trail || self.trail.sub != SubMode::FreeRun {
             return;

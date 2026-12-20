@@ -329,6 +329,15 @@ impl App {
         }
     }
 
+    pub(super) fn return_from_teleport(&mut self) {
+        self.nav_select(if self.mobile.is_some() {
+            "drone"
+        } else {
+            "orbit"
+        });
+        self.nav.transition = None;
+    }
+
     // Keep an unblended camera for gestures, and blend only the rendered pose.
     pub(super) fn blend_view(&mut self, dt: f32) {
         if let Some(mut transition) = self.nav.transition.take() {

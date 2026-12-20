@@ -155,7 +155,7 @@ pub fn wire(document: &web_sys::Document) {
                 event.prevent_default();
                 event.stop_propagation();
                 if let Some(id) = marker.get_attribute("data-refuge") {
-                    push(RefugeAction::Select(id));
+                    crate::overlay::MARKER_HIT.set(Some(crate::overlay::Marker::Refuge(id)));
                 }
                 blur_after_click(&event);
             }
