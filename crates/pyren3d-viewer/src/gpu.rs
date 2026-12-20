@@ -186,6 +186,9 @@ pub struct Gpu {
     pub wet: f32,
     /// Blend between the illustrated ground view and the atlas.
     pub atlas: f32,
+    pub overview: bool,
+    pub landscape_lakes: bool,
+    map_lakes: Option<wgpu::Texture>,
     land_cover: Option<wgpu::Texture>,
     pub cover: [f32; 4],
     lake_mask: wgpu::Texture,
@@ -346,6 +349,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             sampled_map(4),
             sampled_map(5),
             sampled_map(7),
+            sampled_map(8),
             wgpu::BindGroupLayoutEntry {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ..sampled_map(6)
@@ -382,7 +386,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         &bind_layout,
         &uniform,
         &shadow,
-        [&lake_mask; 3],
+        [&lake_mask; 4],
         &flow,
     );
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -639,6 +643,9 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         ),
         wet: 0.0,
         atlas: 0.0,
+        overview: false,
+        landscape_lakes: false,
+        map_lakes: None,
         land_cover: None,
         lake_relief: None,
         lake_grid: [0.; 4],
@@ -672,7 +679,7 @@ fn frame_bind_group(
     layout: &wgpu::BindGroupLayout,
     uniform: &wgpu::Buffer,
     shadow: &ShadowMap,
-    [lake_mask, land_cover, lake_relief]: [&wgpu::Texture; 3],
+    [lake_mask, land_cover, lake_relief, map_lakes]: [&wgpu::Texture; 4],
     flow: &crate::waterways_gpu::FlowGpu,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -707,6 +714,12 @@ fn frame_bind_group(
                 binding: 6,
                 resource: wgpu::BindingResource::TextureView(
                     &flow.local.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 8,
+                resource: wgpu::BindingResource::TextureView(
+                    &map_lakes.create_view(&Default::default()),
                 ),
             },
             wgpu::BindGroupEntry {
@@ -967,6 +980,44 @@ impl Gpu {
         self.rebind_frame();
     }
 
+    // One byte per cell, shared across pans and zoom levels. The close
+    // mask follows the runner and cannot represent distant lakes.
+    pub fn ensure_map_lakes(
+        &mut self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+        areas: &pyren3d_terrain::OsmAreas,
+    ) {
+        if self.map_lakes.is_some() {
+            return;
+        }
+        let side = self.device.limits().max_texture_dimension_2d.min(2048);
+        let mask = areas.lake_mask(
+            [layout.origin_x, layout.origin_y],
+            layout.root_size_m / f64::from(side),
+            side as usize,
+        );
+        self.map_lakes = Some(self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("map-lakes"),
+                size: wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::R8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &mask,
+        ));
+        self.rebind_frame();
+    }
+
     fn rebind_frame(&mut self) {
         self.bind_group = frame_bind_group(
             &self.device,
@@ -977,6 +1028,7 @@ impl Gpu {
                 &self.lake_mask,
                 self.land_cover.as_ref().unwrap_or(&self.lake_mask),
                 self.lake_relief.as_ref().unwrap_or(&self.lake_mask),
+                self.map_lakes.as_ref().unwrap_or(&self.lake_mask),
             ],
             &self.flow,
         );
@@ -1112,12 +1164,16 @@ impl Gpu {
         self.trails.set_selected(&self.device, segments);
     }
 
-    /// The discovery's routes and the one in focus (US-27).
     /// US-37: the destination's route ribbon.
     pub fn set_destination_route(&mut self, segments: &[TrailSegment]) {
         self.trails.set_destination(&self.device, segments);
     }
 
+    pub fn write_destination_route(&self, first: usize, segments: &[TrailSegment]) {
+        self.trails.write_destination(&self.queue, first, segments);
+    }
+
+    /// The discovery's routes and the one in focus (US-27).
     pub fn set_discover_routes(&mut self, all: &[TrailSegment], focus: &[TrailSegment]) {
         self.trails.set_discover(&self.device, all);
         self.trails.set_discover_focus(&self.device, focus);
@@ -1193,7 +1249,18 @@ impl Gpu {
         let uniforms = FrameUniforms {
             view_proj: view_proj.to_cols_array_2d(),
             inv_view_proj: inv_view_proj.to_cols_array_2d(),
-            camera_pos: [camera.x, camera.y, camera.z, 1.0],
+            camera_pos: [
+                camera.x,
+                camera.y,
+                camera.z,
+                if self.map_lakes.is_none() {
+                    0.
+                } else if self.landscape_lakes {
+                    -1.
+                } else {
+                    f32::from(self.overview)
+                },
+            ],
             sun_dir: sun,
             params: [
                 self.time_s,

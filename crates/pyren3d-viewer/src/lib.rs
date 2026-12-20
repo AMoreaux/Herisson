@@ -14,6 +14,8 @@ mod celestial;
 #[cfg(any(target_arch = "wasm32", test))]
 mod exploration;
 #[cfg(any(target_arch = "wasm32", test))]
+mod gps_ribbon;
+#[cfg(any(target_arch = "wasm32", test))]
 mod graphics;
 #[cfg(any(target_arch = "wasm32", test))]
 mod illustration;

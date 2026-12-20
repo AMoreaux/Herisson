@@ -129,12 +129,11 @@ impl TrailsGpu {
     /// Rewrites the segments from instance `first` on, in place: a re-draped
     /// way keeps its segment count, so only its bytes change (US-23).
     pub fn write_all(&self, queue: &wgpu::Queue, first: usize, segments: &[TrailSegment]) {
-        if let Some((buffer, count)) = &self.all {
-            if first + segments.len() <= *count as usize && !segments.is_empty() {
-                let offset = (first * std::mem::size_of::<TrailSegment>()) as u64;
-                queue.write_buffer(buffer, offset, bytemuck::cast_slice(segments));
-            }
-        }
+        write_segments(&self.all, queue, first, segments);
+    }
+
+    pub fn write_destination(&self, queue: &wgpu::Queue, first: usize, segments: &[TrailSegment]) {
+        write_segments(&self.destination, queue, first, segments);
     }
 
     /// The open trail, drawn again on top (wider, with a halo).
@@ -215,6 +214,20 @@ fn attribute(format: wgpu::VertexFormat, offset: u64, location: u32) -> wgpu::Ve
         format,
         offset,
         shader_location: location,
+    }
+}
+
+fn write_segments(
+    target: &Option<(wgpu::Buffer, u32)>,
+    queue: &wgpu::Queue,
+    first: usize,
+    segments: &[TrailSegment],
+) {
+    if let Some((buffer, count)) = target {
+        if first + segments.len() <= *count as usize && !segments.is_empty() {
+            let offset = (first * std::mem::size_of::<TrailSegment>()) as u64;
+            queue.write_buffer(buffer, offset, bytemuck::cast_slice(segments));
+        }
     }
 }
 

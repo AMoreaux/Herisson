@@ -77,6 +77,7 @@ thread_local! {
 
 /// The terrain as the free run sees it.
 struct World<'a> {
+    walls: &'a crate::buildings::walls::Walls,
     layout: &'a QuadtreeLayout,
     heights: &'a HashMap<TileId, Vec<u16>>,
     bounds: &'a AreaBounds,
@@ -84,6 +85,9 @@ struct World<'a> {
 }
 
 impl Terrain for World<'_> {
+    fn wall_hit(&self, a: [f64; 2], b: [f64; 2]) -> Option<f64> {
+        self.walls.hit(a.into(), b.into())
+    }
     fn height(&self, x: f64, y: f64) -> Option<f32> {
         ground_height(self.layout, self.heights, x, y)
     }
@@ -443,6 +447,7 @@ fn esc(text: &str) -> String {
 impl App {
     fn trail_world(&self) -> World<'_> {
         World {
+            walls: &self.refuge_state.walls,
             layout: &self.layout,
             heights: &self.heights,
             bounds: &self.bounds,
@@ -1881,6 +1886,42 @@ impl App {
         self.trail.camera.recentre();
     }
 
+    pub(super) fn teleport_to_marker(&mut self, marker: crate::overlay::Marker) {
+        use crate::overlay::Marker;
+        let projection = self.layout.projection;
+        let (x, y, heading) = match marker {
+            Marker::Peak(id) => {
+                let Some(p) = self.peaks.iter().find(|p| p.id == id) else {
+                    return;
+                };
+                let (x, y) = projection.to_local(p.lon, p.lat);
+                (x, y, self.trail.heading)
+            }
+            Marker::Refuge(id) => {
+                let Some(r) = self.refuge_state.refuges.iter().find(|r| r.matches_id(&id)) else {
+                    return;
+                };
+                let (x, y) = projection.to_local(r.lon, r.lat);
+                // Face the hut from outside its footprint.
+                (x, y - 18., 0.)
+            }
+        };
+        let Some((x, y)) = find_start(&self.trail_world(), x, y) else {
+            ui::show_pill("Terrain inaccessible près de ce repère", 3., false, now_s());
+            return;
+        };
+        self.stop_walk();
+        self.clear_guide();
+        self.trail.swim = Swim::default();
+        self.trail.reset_runner(x, y, heading);
+        self.trail_place_free();
+        self.trail.camera.heading = heading;
+        self.trail.camera.yaw_offset = 0.;
+        self.return_from_teleport();
+        crate::overlay::request_select(None);
+        self.open_refuge(None);
+    }
+
     pub(super) fn trail_walk_to(&mut self, goal: [f64; 2]) {
         if self.mode != CameraMode::Trail || self.trail.sub != SubMode::FreeRun {
             return;
@@ -2567,14 +2608,29 @@ impl App {
     /// One movement step of the free run; in the Réaliste, the speed of the
     /// model at the effort of the chosen zone (US-26), and the session.
     pub(super) fn trail_free_substep(&mut self, keys: RunKeys, realistic: bool, dt: f64) -> f64 {
+        // Old saves and late-loaded buildings can place the runner indoors.
+        let f = &mut self.trail.free;
+        [f.x, f.y] = self
+            .refuge_state
+            .walls
+            .outside(glam::DVec2::new(f.x, f.y))
+            .to_array();
         // A camera orbit or a sideways step must never rotate the input axis.
         let adventure = self.trail.adventure.is_some();
+        let camped = self
+            .trail
+            .adventure
+            .as_ref()
+            .is_some_and(|a| a.pack.camped());
         let gps = self
             .trail
             .adventure
             .as_ref()
             .is_some_and(|a| {
-                !a.party.paused() && a.pack.busy_s() == 0 && !a.journey.stopped(&a.physio.run)
+                !camped
+                    && !a.party.paused()
+                    && a.pack.busy_s() == 0
+                    && !a.journey.stopped(&a.physio.run)
             })
             .then(|| self.trail.walk.steering(&self.trail.free))
             .flatten();
@@ -2614,6 +2670,7 @@ impl App {
             }
         }
         let world = World {
+            walls: &self.refuge_state.walls,
             layout: &self.layout,
             heights: &self.heights,
             bounds: &self.bounds,
@@ -2747,7 +2804,7 @@ impl App {
                 });
                 let boost = keys.run;
                 let before = free;
-                let mut step = if physio.run.rt.paused {
+                let mut step = if physio.run.rt.paused || camped {
                     free.speed = 0.0;
                     free.blocked = None;
                     0.0

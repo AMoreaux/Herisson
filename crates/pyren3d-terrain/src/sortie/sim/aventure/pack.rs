@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod camp;
 mod catalog;
 mod simulation;
 #[cfg(test)]
@@ -75,6 +76,8 @@ pub struct Pack {
     transfer_seq: u64,
     #[serde(default)]
     loan: Option<Loan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camp: Option<camp::Camp>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -196,6 +199,7 @@ impl Pack {
     }
 
     fn check(&self, run: &Sortie) -> Result<()> {
+        self.check_camp()?;
         if let Some(loan) = self.loan {
             let rope = self.stock.get("corde-30").ok_or(INVALID)?;
             if matches!(loan, Loan::Lent) != (rope.carried == 0) {
@@ -594,6 +598,7 @@ impl Pack {
 
     /// Once per simulated second, including stationary play, never on pause.
     pub fn tick(&mut self, run: &mut Sortie) {
+        self.tick_camp();
         if self.light != 0 {
             if let Some(lamp) = self.worn("lamp") {
                 let h = self.stock.get_mut(lamp.id).expect("worn lamp");

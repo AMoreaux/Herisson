@@ -47,9 +47,11 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
             let entry = length(vec2<f32>(p.x*2.35,p.y*1.35));
             let canvas = in.dye.rgb*(0.43+0.6*sunlit+0.24*n.y);
             let lantern = vec3<f32>(0.46,0.16,0.024)*(1.-0.5*abs(p.x))*(1.15-0.65*p.y);
-            color = mix(canvas,lantern+0.26*in.dye.rgb,night());
+            // Adventure shelters (4.25) have no lantern or hearth.
+            let glow = select(0.,night(),in.dye.w == 4.);
+            color = mix(canvas,lantern+0.26*in.dye.rgb,glow);
             if p.z>0. && entry<1. {
-                color = mix(vec3<f32>(0.038,0.027,0.03),vec3<f32>(1.,0.48,0.095),night()*smoothstep(0.01,0.12,abs(p.x)));
+                color = mix(vec3<f32>(0.038,0.027,0.03),vec3<f32>(1.,0.48,0.095),glow*smoothstep(0.01,0.12,abs(p.x)));
             }
             if seam<0.043 || p.y<0.13 || (p.z>0. && abs(entry-1.)<0.065) {color *= 0.16;}
             color += firelight(in.world)*0.46;

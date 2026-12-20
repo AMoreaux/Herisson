@@ -1182,6 +1182,16 @@ impl App {
         self.trail_actions();
         self.sortie_actions();
         self.sac_actions();
+        if let Some(marker) = overlay::MARKER_HIT.take() {
+            if self.contemplative_active() && self.nav.overview() {
+                self.teleport_to_marker(marker);
+            } else {
+                match marker {
+                    overlay::Marker::Peak(id) => overlay::request_select(Some(id)),
+                    overlay::Marker::Refuge(id) => refuges::push(refuges::RefugeAction::Select(id)),
+                }
+            }
+        }
         if let Some(id) = overlay::take_fly()
             .filter(|_| !self.trail_realiste_active() && self.trail.adventure.is_none())
         {
@@ -1315,9 +1325,16 @@ impl App {
         if self.presented && hidden {
             return;
         }
-        if crate::ortho::illustrated() {
+        let overview = self.nav.overview() || self.mode == CameraMode::Map;
+        self.gpu.overview = overview;
+        let show_lakes = overview || self.contemplative_active();
+        self.gpu.landscape_lakes = show_lakes && !overview;
+        if crate::ortho::illustrated() || show_lakes {
             if let Some(areas) = self.trail_state.areas.as_deref() {
                 self.gpu.ensure_land_cover(&self.layout, areas);
+                if show_lakes {
+                    self.gpu.ensure_map_lakes(&self.layout, areas);
+                }
             }
         }
         self.flow_frame();

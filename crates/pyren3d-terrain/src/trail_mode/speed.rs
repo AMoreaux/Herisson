@@ -86,6 +86,7 @@ impl SlopeSmoother {
 /// Why a step is refused.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Blocked {
+    Wall,
     /// Steeper than 50° along the movement; degrees, negative downhill.
     Slope(f64),
     Edge,
@@ -99,6 +100,7 @@ impl Blocked {
                 format!("Pente trop raide ({:.0}°, descente)", deg.abs())
             }
             Blocked::Slope(deg) => format!("Pente trop raide ({deg:.0}°)"),
+            Blocked::Wall => "Mur du refuge".to_string(),
             Blocked::Edge => "Limite de la carte".to_string(),
         }
     }
@@ -108,6 +110,7 @@ impl Blocked {
         match self {
             Blocked::Slope(deg) if deg < 0.0 => "slope-down",
             Blocked::Slope(_) => "slope-up",
+            Blocked::Wall => "wall",
             Blocked::Edge => "edge",
         }
     }
@@ -115,6 +118,10 @@ impl Blocked {
 
 /// What the free run can ask the world.
 pub trait Terrain {
+    /// First wall contact as a fraction of this movement segment.
+    fn wall_hit(&self, _from: [f64; 2], _to: [f64; 2]) -> Option<f64> {
+        None
+    }
     fn height(&self, x: f64, y: f64) -> Option<f32>;
     fn in_bounds(&self, x: f64, y: f64) -> bool;
     fn in_water(&self, x: f64, y: f64) -> bool;
@@ -550,6 +557,12 @@ fn move_runner<const DISCOVERY: bool>(
     let pull = guide.map_or([0.0, 0.0], |(_, pull)| pull);
     let tx = runner.x + h.sin() * step + pull[0];
     let ty = runner.y + h.cos() * step + pull[1];
+    let hit = terrain.wall_hit([runner.x, runner.y], [tx, ty]);
+    let fraction = hit.map_or(1., |t| (t - 1e-7).max(0.));
+    let (tx, ty) = (
+        runner.x + (tx - runner.x) * fraction,
+        runner.y + (ty - runner.y) * fraction,
+    );
     let allowed = if DISCOVERY {
         check_coverage(terrain, tx, ty)
     } else {
@@ -568,11 +581,11 @@ fn move_runner<const DISCOVERY: bool>(
             }
             runner.x = tx;
             runner.y = ty;
-            runner.speed = v;
-            runner.blocked = None;
+            runner.speed = if hit.is_some() { 0. } else { v };
+            runner.blocked = hit.map(|_| Blocked::Wall);
             Step {
-                distance: step,
-                seconds,
+                distance: step * fraction,
+                seconds: seconds * fraction,
             }
         }
         Err(blocked) => {

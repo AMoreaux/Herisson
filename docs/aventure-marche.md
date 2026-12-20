@@ -87,7 +87,20 @@ Dans un refuge gardé, choisir **Acheter du matériel** puis **Bivouac**. Le ray
 
 La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste en réserve au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. La réserve ne pèse rien pendant la marche.
 
-La mention **Transport uniquement** indique que le montage, le sommeil sous tente, la cuisine et l’éclairage du camp restent indisponibles. Le duvet ne réchauffe pas le personnage en marche et la lanterne ne remplace pas la frontale.
+## Installer un abri
+
+Après avoir quitté le refuge, ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Choisir **Monter** sur l’abri souhaité. Le montage est indisponible dans un refuge, sur l’eau ou sur un glacier.
+
+| Abri | Minutes de jeu | Temps réel approximatif |
+| --- | ---: | ---: |
+| Tarp léger | 4 | 1 min 14 s |
+| Tente Trek | 5 | 1 min 32 s |
+| Tarp Rando | 6 | 1 min 51 s |
+| Tente Altitude | 7 | 2 min 09 s |
+
+Le montage interrompt le GPS. Le compteur avance pendant le jeu actif, s’arrête en pause et reprend avec la partie. Toucher le compteur pour annuler. À la fin du montage, l’abri apparaît près du marcheur. Toucher **Bivouac** puis **Replier l’abri** pour repartir. Le repli est immédiat, y compris lors d’un secours. L’abri garde sa place dans le sac pendant toute l’opération.
+
+Le bivouac ne déclenche ni sommeil, ni feu, ni protection thermique. Le sommeil reste disponible en refuge gardé. La mention **Transport uniquement** concerne les autres articles de bivouac, notamment les duvets, les réchauds et les lanternes. Les conditions de montage sont des règles du jeu et ne permettent pas de choisir un emplacement réel.
 
 ## Comparer avant d’acheter
 

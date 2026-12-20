@@ -26,7 +26,14 @@ struct Ui {
     fly_to: Option<u64>,
 }
 
+pub enum Marker {
+    Peak(u64),
+    Refuge(String),
+}
+
+// Only direct hits on the map, never search or programmatic selections.
 thread_local! {
+    pub static MARKER_HIT: Cell<Option<Marker>> = const { Cell::new(None) };
     static UI: RefCell<Ui> = const { RefCell::new(Ui { hover: None, select: None, select_dirty: false, fly_to: None }) };
     static SELECTED_JSON: RefCell<String> = RefCell::new(String::from("{\"id\":null}"));
     static SEARCH_PEAKS: RefCell<Vec<Peak>> = const { RefCell::new(Vec::new()) };
@@ -88,7 +95,7 @@ pub fn wire(document: &Document) {
     let click = Closure::<dyn FnMut(MouseEvent)>::new(|ev: MouseEvent| {
         ev.stop_propagation();
         if let Some(id) = id_from_event(&ev) {
-            request_select(Some(id));
+            MARKER_HIT.set(Some(Marker::Peak(id)));
         }
     });
     let _ = host.add_event_listener_with_callback("click", click.as_ref().unchecked_ref());

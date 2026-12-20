@@ -196,13 +196,14 @@ test("cold shares the equipment shortcut with lighting and a blanket cannot be s
 
 test("the bivouac department lists only packable camp gear and explains its current use", () => {
   const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", price:650, massG:1900,
-    volumeMl:6500, effect:"Montage 5 min", available:true, defaultSlot:"bag" };
+    volumeMl:6500, setupS:300, effect:"Montage 5 min", available:true, defaultSlot:"bag" };
   const state = { here:{ guarded:true, name:"Rencluse" }, pack:{ handsFree:2, shop:[flask,tent] } };
   const html = renderBook("shop",state,"camp");
   assert.match(html,/Bivouac/);
   assert.match(html,/Tente Trek/);
   assert.match(html,/6,5 L/);
-  assert.match(html,/Transport uniquement/);
+  assert.match(html,/Montage 5 min/);
+  assert.doesNotMatch(html,/Transport uniquement/);
   assert.doesNotMatch(html,/Flasque/);
   assert.doesNotMatch(storeRows(state,"gear"),/Tente Trek/);
   assert.match(storeRows(state,""),/Tente Trek/);
@@ -246,4 +247,29 @@ test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors se
   assert.doesNotMatch(renderBook("refuge", state), /data-id="petit-dejeuner" disabled/);
   state.here.guarded = false;
   assert.doesNotMatch(renderBook("refuge", state), /data-av="cup"|data-av="serve"/);
+});
+
+test("bivouac only offers carried shelters, then cancellation and folding", () => {
+  const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", setupS:300, qty:1, slot:"bag" };
+  const state = { status:{}, pack:{ handsFree:2, items:[tent] } };
+  const view = () => renderBook("pack",state);
+  assert.match(view(), /data-av="pitch" data-id="tente-trek"/);
+  assert.match(view(), /5 min/);
+  assert.doesNotMatch(view(), /Transport uniquement|Voir en 3D/);
+  state.here = {guarded:false};
+  assert.doesNotMatch(view(), /data-av="pitch"/);
+  state.here = null;
+  state.waterOrGlacier = true;
+  assert.doesNotMatch(view(), /data-av="pitch"/);
+  state.waterOrGlacier = false;
+  state.pack.items = [{...tent, qty:0, reserve:1, slot:"reserve"}, {id:"duvet-ete",kind:"camp",qty:1,slot:"bag"}];
+  assert.doesNotMatch(view(), /data-av="pitch"/);
+  state.pack.items = [tent];
+  state.status.camp = {id:tent.id, name:tent.name, remaining:65};
+  assert.match(nextStep(state.status), /Montage.*00:20/);
+  assert.match(view(), /Annuler le montage/);
+  assert.doesNotMatch(view(), /data-av="pitch"/);
+  state.status.camp.remaining = 0;
+  assert.match(nextStep(state.status), /Bivouac/);
+  assert.match(view(), /Replier/);
 });

@@ -1453,6 +1453,10 @@ function init() {
     meter.parentElement.style.setProperty("--zone", colors[s.actual]);
   }
   function paintShared(s) {
+    root.toggleAttribute("data-map", s.camera === "map");
+    set("rh-keys", s.camera === "map" && s.discovery && !s.adventure
+      ? "Sommet ou refuge pour se téléporter · Terrain pour marcher · M Retour"
+      : "Clic pour avancer · Glisser pour regarder · C Caméra · M Carte");
     set("rh-view-label", s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
     for (const b of by("rh-view-list").children)
       b.setAttribute("aria-pressed", b.dataset.h === "view:" + s.camera);

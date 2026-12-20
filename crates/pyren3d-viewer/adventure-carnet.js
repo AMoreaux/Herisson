@@ -194,7 +194,7 @@ export function fact(item) {
   return [
     num(item.massG) + (water ? " g à vide" : " g"),
     article ? productDetails(article) : item.effect,
-    item.kind === "camp" && "Transport uniquement",
+    item.kind === "camp" && !item.setupS && "Transport uniquement",
     item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
     carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
     item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),
@@ -336,6 +336,29 @@ function store(s, key) {
     "</div>"
   );
 }
+function bivouac(s) {
+  const camp = s.status?.camp;
+  const title = "<h3>Bivouac</h3>";
+  if (camp) {
+    const building = camp.remaining > 0;
+    return title +
+      row(camp.name, building ? "Montage en cours" : "Abri installé") +
+      (building ? '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" : "") +
+      note("L’abri garde sa place dans le sac. Replie-le pour repartir. Le sommeil reste réservé aux refuges gardés.") +
+      actions(main("fold", building ? "Annuler le montage" : "Replier l’abri", camp.id));
+  }
+  const shelters = s.pack.items.filter(i => i.setupS);
+  if (!shelters.length)
+    return s.pack.items.some(i => i.kind === "camp") ? title + note("Emporte une tente ou un tarp pour installer ton bivouac.") : "";
+  const packed = shelters.filter(i => i.qty && i.slot === "bag");
+  if (!packed.length) return title + note("Ton abri est en réserve. Reprends-le au refuge pour pouvoir l’installer.");
+  if (s.here) return title + note("Éloigne-toi du refuge pour installer ton bivouac.");
+  if (s.waterOrGlacier) return title + note("Rejoins la terre ferme, hors glacier, pour installer ton bivouac.");
+  return title +
+    note("Le montage arrête le GPS. Tu pourras l’annuler ou replier l’abri pour repartir.") +
+    actions(...packed.map(i => main("pitch", "Monter · " + i.name + " · " + i.setupS / 60 + " min de jeu", i.id)));
+}
+
 function inventory(s) {
   const { pack: p, here } = s;
   const cold = s.status?.cold;
@@ -410,7 +433,7 @@ function inventory(s) {
                 (i.remainingRealS ? " · " + clock(i.remainingRealS) + " réelles" : ""),
             )
           : "") +
-        actions(...ops, cmd("inspect", "Voir en 3D")) +
+        actions(...ops, cmd("inspect", i.kind === "camp" ? "Détails" : "Voir en 3D")) +
         warnings.map(note).join("") +
         "</details>"
       );
@@ -421,6 +444,7 @@ function inventory(s) {
       ? row("Thermique", cold.label) + note(cold.effect + " " + cold.advice)
       : "") +
     loadSummary(p) +
+    bivouac(s) +
     (here?.guarded
       ? actions(main("fill", "Remplir d’eau"), button("shop", "Boutique"))
       : s.water

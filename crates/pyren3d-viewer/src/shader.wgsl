@@ -5,7 +5,7 @@
 struct Frame {
     view_proj: mat4x4<f32>,
     inv_view_proj: mat4x4<f32>,
-    camera_pos: vec4<f32>,
+    camera_pos: vec4<f32>, // w: -1 landscape lakes, 0 local only, 1 map
     // w = 0 for standard shading, 1..2 from illustrated trail to atlas.
     sun_dir: vec4<f32>,
     params: vec4<f32>,
@@ -83,6 +83,7 @@ var land_cover: texture_2d<f32>;
 @group(0) @binding(5) var river_atlas: texture_2d<f32>;
 @group(0) @binding(6) var current_map: texture_2d<f32>;
 
+@group(0) @binding(8) var map_lakes: texture_2d<f32>;
 @group(0) @binding(7) var lake_relief: texture_2d<f32>;
 
 fn cretes() -> bool {
@@ -740,7 +741,22 @@ fn lake_view(world: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
     return ridge_clouds(lunar_sky(sky,ray),ray)+shine*frame.disc.rgb;
 }
 
+// Blend coverage before shading so the two masks never double the reflection.
+// The sub-metre mask follows the walker, the atlas stays fixed to the terrain.
+fn lake_coverage(world: vec3<f32>, radius: f32, local: f32) -> f32 {
+    if frame.camera_pos.w >= 0. {
+        return local*(1.-smoothstep(22.,93.,radius));
+    }
+    if radius <= 55. { return local; }
+    let uv = (world.xz-frame.cover.xy)*frame.cover.z;
+    let lake = textureSampleLevel(map_lakes,ortho_sampler,uv,0.).r;
+    return mix(local,smoothstep(0.25,0.75,lake),smoothstep(55.,93.,radius));
+}
+
 fn lake_surface(world: vec3<f32>, base: vec3<f32>) -> vec3<f32> {
+    let range_m = distance(world,frame.camera_pos.xyz);
+    let reflection = 1.-smoothstep(500.,1200.,range_m);
+    if reflection <= 0. { return base; }
     let eye_ray = normalize(world-frame.camera_pos.xyz);
     let wind = frame.wind.xy;
     let speed = length(wind);
@@ -753,11 +769,12 @@ fn lake_surface(world: vec3<f32>, base: vec3<f32>) -> vec3<f32> {
     let travel = t*(0.12+0.18*min(speed,12.));
     let swell = ridge_noise(vec2<f32>(p.x-travel,p.y)*vec2<f32>(1.6,0.48));
     let chop = ridge_noise(p*vec2<f32>(3.7,1.55)-vec2<f32>(travel*2.,t*0.21));
-    let slope = (axis*(swell+0.55*chop)+crosswind*chop*0.54)*(0.003+0.075*rough);
+    let detail = 1.-smoothstep(80.,450.,range_m);
+    let slope = detail*(axis*(swell+0.55*chop)+crosswind*chop*0.54)*(0.003+0.075*rough);
     let ray = reflect(eye_ray,normalize(vec3<f32>(slope.x,1.,slope.y)));
     let fresnel = 1.-smoothstep(0.02,0.92,abs(eye_ray.y));
     let weight = (0.12+0.76*fresnel)*(1.-0.45*rough);
-    return mix(base*(1.+0.14*rough*chop),lake_view(world,ray),weight);
+    return mix(base*(1.+0.14*rough*chop*detail),lake_view(world,ray),weight*reflection);
 }
 
 // A few planes of colour, defined in linear RGB. Height contours are
@@ -849,6 +866,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     ground = mix(ground, print*(1.0-0.38*contour), atlas);
 
     let r = distance(world.xz,frame.swimmer.xy);
+    var local_lake = 0.;
     if frame.lake.w > 0.0 && r < 93.0 {
         let uv = (world.xz-frame.lake.xy)*frame.lake.z;
         let mask = textureSampleLevel(lake_mask,ortho_sampler,uv,0.0).rg;
@@ -868,11 +886,13 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             let shadow = world.xz-frame.swimmer.xy+0.26*sun.xz;
             ground *= 1.0-(0.18+0.30*direct)*(1.0-smoothstep(0.05,0.40,dot(shadow,shadow)));
         }
-        if mask.r > 0.0 {
-            let water = mix(vec3<f32>(0.17,0.11,0.24),vec3<f32>(0.012,0.29,0.35),day);
-            let surface = lake_surface(world,ridge_tone(water));
-            ground = mix(ground,surface,mask.r*(1.0-smoothstep(22.0,93.0,r)));
-        }
+        local_lake = mask.r;
+    }
+    let coverage = lake_coverage(world,r,local_lake);
+    if coverage > 0. {
+        let water = mix(vec3<f32>(0.17,0.11,0.24),vec3<f32>(0.012,0.29,0.35),day);
+        let surface = lake_surface(world,ridge_tone(water));
+        ground = mix(ground,ridge_haze(surface,dist),coverage);
     }
     return ground;
 }
@@ -941,6 +961,14 @@ fn selection_ring(point: vec2<f32>) -> f32 {
     return (1.0 - smoothstep(0.0, 0.12 * radius, edge)) * frame.pad0.w;
 }
 
+fn map_water(base: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+    if frame.camera_pos.w <= 0. { return base; }
+    let uv = (world.xz-frame.cover.xy)*frame.cover.z;
+    let lake = textureSampleLevel(map_lakes,ortho_sampler,uv,0.).r;
+    let blue = mix(vec3<f32>(0.12,0.64,0.85),vec3<f32>(0.012,0.27,0.60),lake);
+    return mix(base,blue,smoothstep(0.18,0.65,lake));
+}
+
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if cretes() {
@@ -949,7 +977,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
         let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
-        return vec4<f32>(mix(through_valley(mix(color,sky,fog),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
+        return vec4<f32>(mix(map_water(through_valley(mix(color,sky,fog),in.world),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
     }
     let photo = ortho_photo(in.world);
     // Size of one pixel on the ground, for the detail's antialiasing.
@@ -1067,6 +1095,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // character can pass through the waterline even at a tile boundary.
     let delta = in.world.xz - frame.swimmer.xy;
     let radius = length(delta);
+    var local_lake = 0.;
     if (frame.lake.w > 0.0 && radius < 93.0) {
         let uv = (in.world.xz - frame.lake.xy) * frame.lake.z;
         let mask = textureSampleLevel(lake_mask, ortho_sampler, uv, 0.0).rg;
@@ -1076,8 +1105,12 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             let path = ridge_path(in.world.y, direct_lit) * cast_ratio;
             lit = mix(lit, path, 0.62*smoothstep(0.26,0.58,wear)*(1.0-smoothstep(58.0,90.0,radius)));
         }
-        let coverage = mask.r;
-        if (coverage > 0.0) {
+        local_lake = mask.r;
+    }
+    let coverage = lake_coverage(in.world,radius,local_lake);
+    if coverage > 0. {
+        var water = lake_surface(in.world,vec3<f32>(0.016,0.165,0.21)*light);
+        if frame.swimmer.w >= 0.0 && radius < 5.0 {
             let time = frame.params.x;
             let p = in.world.xz;
             // Break up long wave fronts and filter tiny ripples near the horizon.
@@ -1085,19 +1118,16 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             let ripple = sin(p.x*3.1+p.y*5.7+time*1.6+rough.x*4.2)
                 + sin(p.y*8.3-p.x*1.3-time*2.7+rough.y*1.4);
             let chop = sin(p.x*16.0+p.y*11.2+ripple-time*3.1+rough.z);
-            var water = lake_surface(in.world,vec3<f32>(0.016,0.165,0.21)*light);
-            if (frame.swimmer.w >= 0.0 && radius < 5.0) {
-                let forward = vec2<f32>(sin(frame.swimmer.z),cos(frame.swimmer.z));
-                let along = dot(delta,forward);
-                let lateral = abs(dot(delta,vec2<f32>(forward.y,-forward.x)));
-                let trail = lateral+0.41*along-0.42;
-                let wake = exp(-12.0*abs(trail+0.06*ripple))*smoothstep(0.1,0.8,-along)*min(frame.swimmer.w,1.0);
-                let ringlets = pow(0.5+0.5*sin(16.0*radius-time*5.0+ripple*0.55),6.0);
-                let foam = (0.32*ringlets*exp(-1.3*radius)+0.4*wake)*(1.0-smoothstep(1.0,4.0,radius));
-                water += light*foam*(0.68+0.32*chop);
-            }
-            lit = mix(lit,water,coverage*(1.0-smoothstep(22.0,93.0,radius)));
+            let forward = vec2<f32>(sin(frame.swimmer.z),cos(frame.swimmer.z));
+            let along = dot(delta,forward);
+            let lateral = abs(dot(delta,vec2<f32>(forward.y,-forward.x)));
+            let trail = lateral+0.41*along-0.42;
+            let wake = exp(-12.0*abs(trail+0.06*ripple))*smoothstep(0.1,0.8,-along)*min(frame.swimmer.w,1.0);
+            let ringlets = pow(0.5+0.5*sin(16.0*radius-time*5.0+ripple*0.55),6.0);
+            let foam = (0.32*ringlets*exp(-1.3*radius)+0.4*wake)*(1.0-smoothstep(1.0,4.0,radius));
+            water += light*foam*(0.68+0.32*chop);
         }
+        lit = mix(lit,water,coverage);
     }
 
     lit = flowing_water(lit,in.world,normalize(in.normal)) * site_shade(in.world);
@@ -1107,7 +1137,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // Haze in the colour of the sky behind the point.
     let fog = fog_amount(in.world);
     lit = through_valley(mix(lit, haze_color(-view_dir), fog),in.world);
-    return vec4<f32>(lit, 1.0);
+    return vec4<f32>(map_water(lit,in.world), 1.0);
 }
 
 // Imported tracks (US-11): each segment is widened in screen space, so a

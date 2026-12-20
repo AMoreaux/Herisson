@@ -41,6 +41,9 @@ export function packStatus(j) {
 
 export function nextStep(j, gps) {
   if (j.incident) return "Imprévu · " + j.incident.title;
+  if (j.camp) return j.camp.remaining > 0
+    ? "Montage · " + clock(Math.ceil(j.camp.remaining / 3.25))
+    : "Bivouac · " + j.camp.name;
   if (j.waiting) return "Cordée en attente";
   if (j.effect) return j.effect.title + " · " + clock(j.effect.remaining / 3.25);
   if (j.rest?.kind === "recovery" && j.rescueCause)
@@ -294,6 +297,7 @@ export function adventureDesk() {
       if (av === "identify") return change("identify", { id }, "Repère ajouté à ta carte.");
       if (av === "suggest") {
         if (live.journal.incident) return load("incident", "");
+        if (live.journal.camp) return load("pack", "");
         if (live.journal.effect || live.journal.waiting) return load("book", "");
         if (live.journal.rest?.kind === "recovery") return load("report", "");
         if (live.journal.rest || live.journal.busy) return load("book", "");
@@ -347,6 +351,12 @@ export function adventureDesk() {
         document.querySelector('[data-h="stop-walk"]').click();
         return dialog.close();
       }
+      if (av === "pitch") {
+        command(av, { id });
+        return dialog.close();
+      }
+      if (av === "fold")
+        return change(av, { id }, state.status.camp?.remaining ? "Montage annulé." : "Abri replié.");
       if (av === "sleep" || av === "nap") {
         command(av);
         return dialog.close();
@@ -455,9 +465,13 @@ export function adventureDesk() {
     if (dialog.open) {
       at("#av-balance").textContent = j.drops;
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
+      const countdown = at("[data-camp-time]");
+      if (countdown && j.camp?.remaining) countdown.textContent = clock(Math.ceil(j.camp.remaining / 3.25));
+      const campChanged = page === "pack" && (state.status.camp?.id !== j.camp?.id ||
+        !!state.status.camp?.remaining !== !!j.camp?.remaining);
       const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||
         !!state.status.cold?.blanket !== !!j.cold?.blanket);
-      if (coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
+      if (campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
     }
   };
 }
