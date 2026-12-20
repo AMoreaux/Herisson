@@ -69,3 +69,25 @@ for (const engine of [140, 171, 180]) {
       /protocolVersion|workerVersion|workerStats|retainedProfiles/);
   });
 }
+
+test("only new races recover drift at aid, including after a cold restart", () => {
+  const race = simulationFor("aneto");
+  const player = { id: "rest", plan: { ...plan, rest: true }, commands: [] };
+  const replay = (rules, elapsed, extra = {}) => ({
+    ...workerRequest(player, elapsed, { simulation: { ...race, rules } }),
+    protocolVersion: 1, profile: raceProfile().rows, ...extra,
+  });
+  const [approach] = run([replay(2, 10000)]);
+  const at = approach.aid;
+  assert.ok(at > 1000 && approach.stop >= 120);
+  const values = [2, 3].map(rules => {
+    const [before] = run([replay(rules, at + 10, { saveCheckpoint: true })]);
+    assert.ok(before.checkpoint);
+    const [cold] = run([replay(rules, at + 119, { checkpoint: before.checkpoint })]);
+    const [full] = run([replay(rules, at + 119)]);
+    assert.equal(cold.resumedAt, at + 10);
+    assert.deepEqual(cold.vitals, full.vitals);
+    return full.vitals.drift;
+  });
+  assert.ok(values[1] < values[0], JSON.stringify(values));
+});

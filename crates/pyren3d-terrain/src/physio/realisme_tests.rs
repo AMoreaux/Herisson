@@ -532,3 +532,55 @@ fn realiste_exposes_the_new_figures_and_resets() {
         (0.0, 0.0, 0.0)
     );
 }
+
+#[test]
+fn resting_drift_is_progressive_step_independent_and_limited_by_stress() {
+    use super::model::DriftRest;
+    let e = Engine::new(athlete());
+    let rest = |seconds: u32, dt: u32, mods: Modifiers| {
+        let mut s = e.start();
+        s.drift_load_s = 7200.;
+        let effort = Effort { vo2r: 0.65 };
+        for _ in 0..seconds / dt {
+            e.step(&mut s, effort, at(0., false), &mods, dt.into());
+        }
+        let remaining = s.drift_load_s;
+        let resumed = e.step(&mut s, effort, at(0., true), &mods, 1.);
+        assert!(s.drift_load_s > remaining);
+        (remaining, resumed.drift)
+    };
+    let normal = Modifiers::default();
+    let (load, drift) = rest(1800, 1, normal);
+    assert!((load - 3600.).abs() < 1e-8);
+    assert!((load - rest(1800, 60, normal).0).abs() < 1e-8);
+    assert!(drift > 0. && drift < rest(60, 1, normal).1);
+    assert_eq!(rest(7200, 60, normal).1, 0.);
+    let legacy = Modifiers {
+        drift_rest: DriftRest::Legacy,
+        ..normal
+    };
+    assert_eq!(rest(1800, 60, legacy).0, 7200.);
+    let shelter = Modifiers {
+        drift_rest: DriftRest::Shelter,
+        ..normal
+    };
+    let sleep = Modifiers {
+        drift_rest: DriftRest::Sleep,
+        ..normal
+    };
+    assert!(rest(1800, 60, sleep).0 < rest(1800, 60, shelter).0);
+    assert!(rest(1800, 60, shelter).0 < load);
+    for stress in [
+        Modifiers {
+            fluid_deficit: Some(0.02),
+            ..normal
+        },
+        Modifiers {
+            apparent_c: Some(40.),
+            ..normal
+        },
+    ] {
+        let residual = rest(1800, 60, stress).0;
+        assert!(residual > load && residual < 7200.);
+    }
+}
