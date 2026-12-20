@@ -236,7 +236,8 @@ impl App {
             // Keep the lens over the DEM on both ramps. Around the blind
             // bend the vaulted ceiling sets the limit instead.
             let clearance = (ground + 0.88 - y).max(0.);
-            y += clearance.min(0.96) * (1. - cave.depth()) + (clearance - 0.96).max(0.) * outside;
+            y += clearance.min(0.96) * ease(cave.seconds.abs(), 0.55, 1.45)
+                + (clearance - 0.96).max(0.) * outside;
             let tilt = (height + 1.18 - y).atan2(dir.length()).to_degrees();
             self.camera = Camera {
                 position: Vec3::new(eye.x as f32, y as f32, eye.y as f32),

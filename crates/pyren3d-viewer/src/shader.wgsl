@@ -74,7 +74,6 @@ const WET_GLOSS: f32 = 0.6;
 
 @group(0) @binding(0)
 var<uniform> frame: Frame;
-
 @group(0) @binding(1)
 var shadow_map: texture_depth_2d;
 @group(0) @binding(2)
@@ -1045,7 +1044,10 @@ fn map_water(base: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // When the lens is inside a steep slope, clear only the immediate
     // foreground. The ground must still meet the rock across the exit.
-    if frame.passage.w > 0.30 && distance(in.world,frame.camera_pos.xyz)<2.0 { discard; }
+    if frame.passage.w > 0.44 {
+        let radius = 2. * smoothstep(0.44,0.82,frame.passage.w);
+        if distance(in.world,frame.camera_pos.xyz) < radius { discard; }
+    }
     if cretes() {
         let normal=normalize(in.normal);
         let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world) + dawn_beam(in.world.xz);
