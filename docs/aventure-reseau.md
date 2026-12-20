@@ -33,6 +33,12 @@ node scripts/bench-adventure-network.mjs "$essai" 1800
 4. Durant les dix premières minutes, les groupes s’éloignent. Pendant les dix suivantes, leurs trajectoires se croisent. Une tenue change et les premiers de cordée saluent leurs partenaires. Durant les dix dernières, les dix joueurs restent dans un rayon de 30 m de La Rencluse. Le banc coupe deux WebSockets et suspend leurs appels de cordée pendant six secondes. Il vérifie la mise en attente des deux groupes concernés, une nouvelle authentification et la récupération des deux places.
 5. À chaque phase, chacun des dix joueurs doit avoir envoyé sa position et reçu celles des neuf autres. Le test vérifie l’unicité des sept invitations, le destinataire des gestes privés, la tenue après reconnexion et la confirmation finale des trois groupes. Il échoue en cas de perte du canal commun en régime stable ou de fermeture imprévue. À la cadence du jeu, il exige aussi un 95e percentile de 250 ms maximum pour le transit privé et de 500 ms maximum entre deux positions distinctes.
 
+## Retrouver les rencontres après une coupure
+
+Dans **Rencontres**, si le serveur refuse une place, le jeu vérifie avec `adventure_admitted` si le compte en détient déjà une. Dans ce cas, fermer l’autre onglet ou l’autre instance du jeu. Sans renouvellement, la réservation expire 32 secondes après le dernier contact. Si le compte ne détient aucune place, le jeu signale l’indisponibilité sans déduire le nombre de joueurs du refus. En cas d’erreur réseau, il indique un problème de connexion.
+
+Le jeu visible au premier plan réessaie toutes les 5 à 7 secondes après un refus. **Réessayer** permet de devancer cette attente. La fenêtre se met à jour au retour en ligne puis à la réception des premières positions. **Rester invisible** suspend les tentatives. Aucune action ne déconnecte un autre appareil.
+
 ## Reprendre une cordée
 
 Lors d’une coupure, la partie conserve sur cet appareil une échéance de 180 secondes réelles, dans une clé propre au compte et au personnage. Elle ne contient aucune position de partenaire. À la réouverture, [le moteur](../crates/pyren3d-viewer/src/app_adventure_presence.rs) bloque la marche et le GPS dès la première image. Le client reprend le temps restant et vérifie la cordée dès que le serveur répond. Une réponse de la connexion précédente ne peut pas autoriser un passage. La confirmation d’une sortie de groupe lève immédiatement le blocage. Passé le délai sans réseau, la reprise reste soumise aux conditions de repli.

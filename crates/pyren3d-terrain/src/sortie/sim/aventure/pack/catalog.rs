@@ -45,6 +45,9 @@ impl Product {
             return price;
         }
         match self.id {
+            "short-trail" => 50,
+            "short-double" => 100,
+            "short-thermique" => 150,
             "ceinture-trail-2" => 75,
             "sac-rando-20" => 800,
             "sac-alpinisme-35" => 1500,

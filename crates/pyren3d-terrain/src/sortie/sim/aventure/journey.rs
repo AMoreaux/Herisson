@@ -102,6 +102,24 @@ pub struct Journey {
 }
 
 impl Journey {
+    /// The starting allowance is neither an outing reward nor a refill.
+    pub fn new_adventure() -> Self {
+        Self {
+            drops: 300,
+            ..Self::default()
+        }
+    }
+
+    /// The guarded room neutralises exposure, not exertion or wet clothing.
+    pub fn balance_in_hut(run: &mut Sortie) {
+        let rt = &mut run.rt;
+        rt.thermal_loads = Default::default();
+        rt.fatigue.thermal = 0.;
+        if let Some(t) = &mut rt.thermal {
+            t.balance_in_hut();
+        }
+    }
+
     /// Import only measured totals from a walking prototype. Do not replay
     /// any of its movements, discoveries or aptitude gains.
     pub fn from_run(run: &Sortie) -> Self {
@@ -165,7 +183,9 @@ impl Journey {
     ) -> StepOut {
         run.rt.thermal_loads.shelter_weather = shelter.filter(|s| s.guarded()).map(|_| HUT_AIR);
         let result = self.step_with_tracking(run, input, following, shelter.is_some());
-        run.rt.thermal_loads.shelter_weather = None;
+        if run.rt.thermal_loads.shelter_weather.is_some() {
+            Self::balance_in_hut(run);
+        }
         result
     }
 

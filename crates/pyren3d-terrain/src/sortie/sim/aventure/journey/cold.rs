@@ -45,6 +45,8 @@ impl Journey {
         let remaining = self.events.blanket_until.saturating_sub(run.clock_s);
         let advice = if self.sleeping_outside() {
             "Au bivouac, la protection dépend du couchage et de la météo."
+        } else if sheltered && cold == 0. {
+            "À l’abri, ta température est à l’équilibre."
         } else if sheltered || self.resting() {
             "À l’abri, tu te réchauffes progressivement."
         } else if remaining > 0 {

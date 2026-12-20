@@ -700,6 +700,28 @@ export function addGear(g, item, worn) {
   const capacity = item.capacityMl ?? spec?.hydratation?.volume_ml ?? 0;
   const back = item.slot === "strap";
   switch (item.kind) {
+    case "shorts": {
+      const quilted = id === "short-thermique";
+      const hem = quilted ? 0.59 : id === "short-double" ? 0.64 : 0.69;
+      for (const side of both) {
+        const x = side * 0.105;
+        profile(x, hem, 0, [
+          [0, 0.113, 0.112], [0.015, 0.114, 0.114], [0.82 - hem, 0.109, 0.124],
+          [0.90 - hem, 0.097, 0.132, -side * 0.009],
+        ], [ink, color, color]);
+        if (quilted) for (const y of [0.65, 0.71, 0.77])
+          profile(x, y, 0, [[0, 0.115, 0.124], [0.006, 0.115, 0.124]], ink);
+        if (id === "short-double")
+          profile(x, hem - 0.035, 0, [[0, 0.098, 0.102], [0.05, 0.105, 0.108]], ink);
+      }
+      profile(0, 0.805, 0, [
+        [0, 0.209, 0.126], [0.074, 0.213, 0.146], [0.128, 0.20, 0.14],
+        [0.135, 0.20, 0.14], [0.169, 0.198, 0.136],
+      ], [color, color, accent, ink]);
+      for (const side of both) rod([0, 0.945, 0.141], [0.027 * side, 0.897, 0.15], 0.004, snow);
+      box(0.13, hem + 0.045, 0.118, 0.026, 0.005, 0.002, snow);
+      break;
+    }
     case "top":
     case "jacket":
     case "middle": {

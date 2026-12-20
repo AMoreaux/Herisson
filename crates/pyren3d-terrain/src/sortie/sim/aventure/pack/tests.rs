@@ -1849,3 +1849,31 @@ fn preview_reads_the_same_sites_without_packing_or_pitching() {
     assert_eq!(before, serde_json::to_value(&p.pack).unwrap());
     assert!(p.pack.camp_view().is_none());
 }
+
+#[test]
+fn shorts_are_a_single_wearable_layer_with_real_insulation_and_mass() {
+    let mut p = Player::new();
+    p.drops = 300;
+    let clo = |p: &Player| p.pack.comparison_stats(&p.run)["clo"].as_f64().unwrap();
+    let bare = clo(&p);
+    p.buy("short-trail");
+    assert_eq!(p.drops, 250);
+    assert!(p.pack.busy_s() > 0);
+    p.wait();
+    let light = clo(&p);
+    assert!(light > bare);
+    p.ok(json!({"op":"buy","id":"short-double","replace":"short-trail"}));
+    p.wait();
+    let lined = clo(&p);
+    assert!(lined > light);
+    p.ok(json!({"op":"buy","id":"short-thermique","replace":"short-double"}));
+    p.wait();
+    assert_eq!(p.drops, 0);
+    assert!(clo(&p) > lined);
+    assert_eq!(p.pack.mass_g(), 210);
+    assert_eq!(p.run.rt.thermal.as_ref().unwrap().worn().len(), 1);
+    let saved = save(&p.run, &Default::default());
+    let mut restored = restore(saved, p.run.scene_unix_s(), SimWeather::None).unwrap();
+    p.pack.attach(&mut restored).unwrap();
+    assert_eq!(p.pack.comparison_stats(&restored)["clo"], clo(&p));
+}

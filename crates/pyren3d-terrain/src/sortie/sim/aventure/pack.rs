@@ -460,7 +460,7 @@ impl Pack {
                             RangerPiolet { batons: false }
                         }
                         .duration_s(),
-                        ("top" | "middle" | "jacket", Slot::Worn) => {
+                        ("top" | "middle" | "jacket" | "shorts", Slot::Worn) => {
                             run.rt.engine.params.vetements.changement_s
                         }
                         _ => return None,

@@ -151,7 +151,7 @@ function verifierJeu(objets, ids, errs) {
     errs.push("x_jeu doit être une liste");
     return;
   }
-  const categories = ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "camp"];
+  const categories = ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp"];
   const entier = (x, min = 0) => Number.isSafeInteger(x) && x >= min && x <= 0xffffffff;
   for (const [i, a] of objets.entries()) {
     const p = "x_jeu[" + i + "]";
@@ -167,6 +167,8 @@ function verifierJeu(objets, ids, errs) {
     if (a.aventure != null && typeof a.aventure !== "boolean") errs.push(p + " mode invalide");
     if (a.kind === "camp" ? !validCamp(a) : "bivouac" in a) errs.push(p + " profil de bivouac invalide");
     if (a.kind === "meal" && (!entier(a.glucides_g, 1) || a.glucides_g > 100)) errs.push(p + " portion invalide");
+    if (a.kind === "shorts" ? a.aventure !== true || !positif(a.clo) || a.clo > 1 || !a.volume_ml : "clo" in a)
+      errs.push(p + " isolation du short invalide");
     if (a.kind === "shoes") {
       const s = a.semelle;
       if (!s || !estNombre(s.relief_mm) || s.relief_mm < 0 || s.relief_mm > 10 ||
