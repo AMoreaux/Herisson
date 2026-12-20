@@ -1418,6 +1418,7 @@ function init() {
     meter.parentElement.style.setProperty("--zone", colors[s.actual]);
   }
   function paintShared(s) {
+    root.toggleAttribute("data-map", s.camera === "map");
     set("rh-keys", s.camera === "map" && s.discovery && !s.adventure
       ? "Sommet ou refuge pour se téléporter · Terrain pour marcher · M Retour"
       : "Clic pour avancer · Glisser pour regarder · C Caméra · M Carte");

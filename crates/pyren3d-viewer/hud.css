@@ -1438,7 +1438,7 @@ body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden])
   }
   #race-hud .rh-clock :is(#rh-timer, [data-h="reset"]),
   #race-hud > :is(.rh-route, .rh-weather, .rh-stats, .rh-tools),
-  #labels, #leaders {
+  &:not(:has(#race-hud[data-map])) :is(#labels, #leaders) {
     display: none;
   }
   #race-hud :is(#rh-ridge, #rh-keys) {
