@@ -298,7 +298,7 @@ Snow in the shader is decorative and on by default. It is not a glacier map.
 
 ## Rivières et cascades
 
-En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. **Maj + M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
+En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Les rivières et leur écume s’interrompent aux berges des lacs, de près comme à distance. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. **Maj + M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
 
 Les largeurs manquantes sont estimées par type de cours d’eau. Les chutes suivent la pente du relief disponible à proximité de chaque repère. Le débit est illustratif, y compris pour les torrents intermittents. Les tracés ajoutés ne déclenchent ni nage ni pénalité de traversée.
 
