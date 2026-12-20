@@ -468,7 +468,7 @@ impl App {
                 });
                 serde_json::json!({
                     "adventure":adventure, "stride":stride,
-                    "panorama":adventure && self.canvas.has_attribute("data-panorama"),
+                    "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
                     "team":team,
                     "walkerDistance":walker.length(),

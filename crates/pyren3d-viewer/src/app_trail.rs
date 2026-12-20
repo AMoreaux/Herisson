@@ -2266,6 +2266,11 @@ impl App {
                 a.sight = None;
             }
         }
+        if let Some(seat) = &self.seat {
+            self.camera.position.y = y as f32 + 1.05;
+            self.camera.heading_deg = seat.heading;
+            self.camera.pitch_deg = seat.pitch;
+        }
         self.gpu.vegetation.runner_fade = [
             x as f32,
             (y + AIM_HEIGHT_M) as f32,
@@ -2518,7 +2523,7 @@ impl App {
         self.trail.slope = f.slope_deg();
     }
 
-    fn release_trail_input(&mut self) {
+    pub(super) fn release_trail_input(&mut self) {
         self.keys.clear();
         self.trail.held.clear();
         self.trail.steering = Steering::default();
@@ -2567,8 +2572,19 @@ impl App {
             return;
         }
         if self.trail.adventure.is_some() {
-            let keys = self.trail_steer(dt);
+            let keys = if self.seat.is_some() {
+                RunKeys::default()
+            } else {
+                self.trail_steer(dt)
+            };
             self.adventure_frame(dt, keys);
+            if self.seat.is_some() {
+                if !self.seat_available() {
+                    self.stand_up();
+                } else if let Some(seat) = &mut self.seat {
+                    seat.time_ms = js_sys::Date::now();
+                }
+            }
         } else if self.trail.sub == SubMode::Realistic && self.trail.physio.is_some() {
             // Only the internal test drive simulates manual strides.
             if self.trail.drive.is_none() {
@@ -3145,7 +3161,7 @@ impl App {
             "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
             "swimming": st.sub.keyboard() && st.free.swimming,
             "target": st.free.target,
-            "view":self.nav_camera(),"gpsPaused":st.adventure.as_ref().map_or(self.nav.exploration.paused, |a| a.playback.paused()) && st.free.target.is_some(),
+            "view":self.nav_camera(),"gpsPaused":(self.seat.is_some() || st.adventure.as_ref().map_or(self.nav.exploration.paused, |a| a.playback.paused())) && st.free.target.is_some(),
             "walkRemaining":st.walk.remaining(&st.free),
             "speedMps": st.speed,
             "slopeDeg": st.slope,

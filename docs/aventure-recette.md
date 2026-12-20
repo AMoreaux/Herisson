@@ -67,6 +67,14 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 3. Vérifier que la carte, le GPS actif, un carnet ouvert ou une pause explicite conservent leurs commandes. En Immersive et avec la réduction des animations activée, vérifier que les commandes s’effacent sans mouvement de caméra.
 4. Laisser passer trois minutes sans interaction. La pause automatique doit rendre les commandes et attendre une reprise explicite.
 
+### Vérifier l’assise
+
+1. Sur ordinateur et téléphone, choisir **S’asseoir** en pleine montagne. Vérifier la vue basse, le son si activé et l’heure réelle. Les vitesses du soleil et la tente du mode contemplatif restent absentes.
+2. Glisser pour regarder autour de soi. Après disparition des commandes, toucher le paysage puis choisir **Se relever**. Vérifier le retour à la caméra précédente. Répéter avec **Échap**.
+3. Refaire le test en guidage. La distance restante et les coordonnées restent fixes pendant que le temps passe. Le trajet reprend au lever. Vérifier que **Espace** et la pause de sécurité rendent les commandes sans relancer la marche.
+4. Vérifier que les alertes restent lisibles après disparition des commandes, que les décisions urgentes interrompent l’assise et que le bouton disparaît en nage, en intérieur et pendant un repos.
+5. Revenir au mode contemplatif. Vérifier les vitesses du soleil et le bivouac en position assise.
+
 ## Contrôler l’accès et la reprise
 
 - Depuis l’accueil, ouvrir **Aventure** puis utiliser le bouton Retour du navigateur pendant la création du personnage. Les boutons de l’accueil doivent fonctionner immédiatement. Rouvrir **Aventure**, démarrer puis quitter pour retrouver **Reprendre**.

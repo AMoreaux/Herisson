@@ -166,6 +166,27 @@ impl App {
         Ok(self.camp_state())
     }
 
+    // A seat is a viewpoint, never a rest action or a way to skip a decision.
+    // Use the same gate for the button, the command and automatic stand-up.
+    pub(in crate::app) fn seat_available(&self) -> bool {
+        self.walking_landscape()
+            && !self.trail.free.swimming
+            && self.trail.adventure.as_ref().is_none_or(|a| {
+                let run = &a.physio.run;
+                !a.playback.paused()
+                    && a.preview.is_none()
+                    && !run.rt.mods.swimming
+                    && !a.book.indoors
+                    && !a.party.paused()
+                    && !a.journey.resting()
+                    && !a.journey.stopped(run)
+                    && a.journey.distress_cause(run).is_none()
+                    && !run.rt.standing_still()
+                    && a.pack.busy_s() == 0
+                    && a.sight.is_none()
+            })
+    }
+
     pub(super) fn hud(&mut self, cmd: &str, v: &Value) -> Reply {
         if cmd == "touch" {
             self.touch_map(v);
@@ -186,7 +207,8 @@ impl App {
                         adventure.playback.toggle();
                         return Ok(json!({}));
                     }
-                    Some("home" | "camera" | "snap" | "stop-walk") => {}
+                    Some("home" | "sit" | "stand" | "gaze" | "stop-walk") => {}
+                    Some("camera" | "snap") if self.seat.is_none() => {}
                     _ => return Err("Commande indisponible en aventure."),
                 },
                 "now" => {}
@@ -216,11 +238,7 @@ impl App {
                     )
                 }
                 "camp" => return self.camp_control(&v["value"]),
-                "sit"
-                    if self.contemplative_active()
-                        && !self.trail.free.swimming
-                        && self.seat.is_none() =>
-                {
+                "sit" if self.seat_available() && self.seat.is_none() => {
                     let time_ms = self.scene_unix_ms();
                     self.seat = Some(crate::app::Seat {
                         previous: self.nav_camera(),
@@ -231,9 +249,13 @@ impl App {
                         },
                         pitch: 0.,
                         time_ms,
-                        rate: 60.,
+                        rate: if self.trail.adventure.is_some() {
+                            1.
+                        } else {
+                            60.
+                        },
                     });
-                    self.keys.clear();
+                    self.release_trail_input();
                     self.nav_select("eyes");
                     return Ok(json!({"seated":true}));
                 }
@@ -314,7 +336,8 @@ impl App {
                 "walkRemaining":self.trail.walk.remaining(&self.trail.free),
                 "walkName":self.nav.name,"walkPaused":self.nav.exploration.paused,
                 "walkProfile":self.trail.walk.remaining(&self.trail.free).map(|d|self.nav.remaining(d)),
-                "camp":self.seat.as_ref().map(|_|self.camp_state()),
+                "canSit":self.seat_available(),
+                "camp":self.seat.as_ref().filter(|_|self.contemplative_active()).map(|_|self.camp_state()),
                 "weather":weather, "seated":self.seat.is_some(), "scene":scene_ms/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             });
             if let Some(adventure) = &self.trail.adventure {
@@ -363,7 +386,7 @@ impl App {
                 state["paused"] = json!(adventure.playback.paused());
                 state["idlePaused"] =
                     json!(adventure.playback == crate::adventure_playback::Playback::Idle);
-                state["walkPaused"] = json!(adventure.playback.paused());
+                state["walkPaused"] = json!(adventure.playback.paused() || self.seat.is_some());
                 state["intensity"] = json!(run.rt.control.intensity.unwrap_or(65));
                 state["fatigue"] = json!(run.rt.visible_fatigue());
                 state["hr"] = json!(hr);

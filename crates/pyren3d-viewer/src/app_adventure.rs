@@ -359,6 +359,7 @@ impl App {
 
     pub(super) fn detach_adventure(&mut self) {
         if let Some(a) = self.trail.adventure.take() {
+            self.seat = None;
             self.weather.meteo.choice = a.previous_weather;
             self.weather.realiste = None;
             self.trail.snapper.enabled = a.previous_snap;

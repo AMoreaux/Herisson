@@ -455,6 +455,9 @@ impl App {
         let board = || here.is_some() && a.table(p).iter().any(|s| s["id"] == id);
         match op {
             "camp-preview" => {
+                if self.seat.is_some() {
+                    return Err("Relève-toi avant de choisir un emplacement.");
+                }
                 if self.trail.free.target.is_some() || self.trail.speed > 0.01 {
                     return Err("Arrête-toi avant de choisir un emplacement.");
                 }
