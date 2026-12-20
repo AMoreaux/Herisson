@@ -34,10 +34,13 @@ Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un lon
 
 - **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
 - **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**.
+- **Jambes** montre la réserve restante. Touche la jauge pour distinguer la fatigue aiguë, la fatigue profonde et les dommages musculaires. Plus la barre est pleine, plus tes jambes sont disponibles.
 - **Forme** reprend la fraîcheur dans une barre colorée. Pleine et verte, tu es en forme. Vide et rouge, tu es à bout. La flèche indique la tendance sur une minute. Touche la jauge pour voir quelle réserve est la plus basse et comment récupérer. **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
 - **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque. À l’arrêt, « Au repos » remplace la dérive. Elle réapparaît dès que tu repars, après récupération.
 
 La charge qui produit la dérive décroît pendant les haltes. Dans le jeu, sans chaleur ni déficit hydrique, elle diminue de moitié en 60 minutes simulées à l’arrêt, en 15 minutes au refuge gardé ou en 10 minutes pendant une sieste ou le sommeil. La chaleur et le manque d’eau ralentissent cette récupération. Le pourcentage affiché dépend aussi du seuil de déclenchement de la dérive et des conditions à la reprise. Un sommeil complet ouvre toujours une nouvelle sortie. Mettre le jeu en pause fige la simulation.
+
+La fatigue aiguë suit le travail récent et baisse en quelques minutes. Une partie de la fatigue profonde se dissipe rapidement à l’arrêt après un effort très intense, mais le reste demande plusieurs heures. Les dommages viennent surtout des freinages en descente, du poids porté et des efforts intenses. Ils commencent à diminuer après 30 minutes simulées d’arrêt continu ou dès le début du sommeil. Mettre le jeu en pause fige ces trois composantes.
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 
@@ -188,7 +191,7 @@ Le carnet donne une estimation avec les conditions présentes. Pendant les deux 
 
 Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. **Effet du site** compare la récupération à celle du même équipement sur un sol plat et dégagé, avec le même vent de côté. Le pourcentage affiché inclut déjà cet écart. La mention **Vent variable** indique que l’exposition de l’entrée a changé pendant le sommeil.
 
-La récupération réduit la fatigue des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
+La récupération réduit la fatigue aiguë des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue aiguë des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue aiguë. Une nuit au refuge accorde huit heures de récupération supplémentaire aux jambes. En bivouac, ce bonus dépend de la qualité du sommeil. La fatigue profonde et les dommages restants passent à la prochaine sortie. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
 
 Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Le jeu ne simule pas de feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 

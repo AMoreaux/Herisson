@@ -96,7 +96,7 @@ impl Adventure {
         let mut state = json!({"avatar":self.avatar,"here":local,"journey":self.journey.ui(run),
             "status":self.status(p),"pack":self.pack.view(run,guarded.map(|s|s.id.as_str()),hot),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
-            "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.fatigue});
+            "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
         }

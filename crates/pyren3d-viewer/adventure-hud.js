@@ -70,14 +70,7 @@ export function mountForm(root) {
   };
 }
 
-// Display bands only. The refuge keeper recommends resting above 0.6.
-export function fatigueLevel(value) {
-  if (value > 0.85) return { label: "Extrême", color: "#ff9098" };
-  if (value > 0.6) return { label: "Forte", color: "#ffad78" };
-  if (value > 0.35) return { label: "Modérée", color: "#ffcd81" };
-  if (value >= 0.005) return { label: "Faible", color: "#72d7ca" };
-  return { label: "Nulle", color: "#72d7ca" };
-}
+export { fatigueLevel } from "./race-vitals.js";
 
 export function paintAdventure(s, { set, read, num }) {
   set("rh-adv-distance", read("rh-distance"));

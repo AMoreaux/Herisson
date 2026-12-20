@@ -91,3 +91,21 @@ test("only new races recover drift at aid, including after a cold restart", () =
   });
   assert.ok(values[1] < values[0], JSON.stringify(values));
 });
+
+test("a cold restart preserves private leg loads and refuses checkpoints from another rule set", () => {
+  const replay = (rules, elapsed, extra = {}) => ({
+    ...workerRequest({ id: "legs", plan, commands: [] }, elapsed,
+      { simulation: { ...simulationFor("aneto"), rules } }),
+    protocolVersion: 1, profile: raceProfile().rows, ...extra,
+  });
+  const [first] = run([replay(4, 6000, { saveCheckpoint: true })]);
+  assert.ok(first.vitals.legLoads.acute > 0 && first.vitals.legLoads.deep > 0);
+  const [resumed] = run([replay(4, 6200, { checkpoint: first.checkpoint })]);
+  const [full] = run([replay(4, 6200)]);
+  assert.equal(resumed.resumedAt, 6000);
+  assert.deepEqual(resumed.vitals, full.vitals);
+  const [legacy] = run([replay(3, 6200, { checkpoint: first.checkpoint })]);
+  assert.equal(legacy.resumedAt, undefined);
+  assert.equal(legacy.vitals.legLoads, undefined);
+  assert.ok(legacy.vitals.current.legs > full.vitals.current.legs);
+});

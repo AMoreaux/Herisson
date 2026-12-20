@@ -2101,7 +2101,7 @@ impl Sortie {
             let exposure = crate::race_events::Exposure {
                 metres: moved,
                 slope,
-                legs: self.rt.fatigue.legs,
+                legs: self.rt.visible_fatigue().legs,
                 endurance: self.rt.profile.as_ref().map(|p| p.aptitudes.endurance),
                 effort,
                 rain: raining,

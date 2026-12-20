@@ -37,6 +37,15 @@ const pendingLimitG = 80;
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toLocaleString("fr-FR");
 const weakest = (levels) => Object.keys(groups).reduce((a, b) => levels[a] <= levels[b] ? a : b);
 
+// Display bands only. The refuge keeper recommends resting above 0.6.
+export function fatigueLevel(value) {
+  if (value > 0.85) return { label: "Extrême", damage: "Extrêmes", color: "#ff9098" };
+  if (value > 0.6) return { label: "Forte", damage: "Importants", color: "#ffad78" };
+  if (value > 0.35) return { label: "Modérée", damage: "Modérés", color: "#ffcd81" };
+  if (value >= 0.005) return { label: "Faible", damage: "Faibles", color: "#72d7ca" };
+  return { label: "Nulle", damage: "Aucun", color: "#72d7ca" };
+}
+
 export function formReading({ current, previous }) {
   const value = current[weakest(current)];
   const before = previous && previous[weakest(previous)];
@@ -283,6 +292,17 @@ export function gaugeDetail(key, state) {
     const lowest = c[weakest(c)];
     lines.push(Object.keys(groups).filter(k => c[k] === lowest).map(k => groups[k]).join(", "));
   }
+  if (key === "legs" && v.legLoads) {
+    const { acute, deep, damage } = v.legLoads;
+    const level = x => fatigueLevel(x / 1000).label;
+    lines.push("Fatigue aiguë · " + level(acute), "Fatigue profonde · " + level(deep),
+      "Dommages musculaires · " + fatigueLevel(damage / 1000).damage);
+    if (p) lines.push("Réserve il y a 1 min · " + percent(p.legs));
+    return {
+      lines,
+      explanation: "Une halte soulage la fatigue aiguë en quelques minutes. La fatigue profonde demande plusieurs heures. Les dommages liés au freinage en descente et aux efforts intenses diminuent surtout pendant le sommeil ou un repos prolongé.",
+    };
+  }
   if (key === "cardio" && bpm) {
     const drift = atRest(state) ? "Au repos" : "Dérive " + signed(v.drift) + " %";
     lines.push(bpm + " bpm" + (zone ? " · Z" + zone : "") + " · " + drift);
@@ -351,7 +371,8 @@ export function mountReadings(host, compact) {
       const field = dialog.querySelector(selector);
       if (field.textContent !== value) field.textContent = value;
     };
-    set("h2", nutrition ? "Glucides et digestion" : caption.firstChild.textContent);
+    const heading = selected === "legs" ? "Réserve des jambes" : caption.firstChild.textContent;
+    set("h2", nutrition ? "Glucides et digestion" : heading);
     set("strong", title ?? (nutrition ? "" : caption.querySelector("b").lastChild.textContent));
     const scale = dialog.querySelector("[data-thermal]");
     scale.hidden = !display;

@@ -77,6 +77,38 @@ pub fn wind_cost(speed: f64, body_wind: f64, alignment: f64) -> f64 {
 }
 
 impl Realiste {
+    // The existing three loads already affect cost, power and downhill speed.
+    // Combine only for readings and incidents, never as input to accumulation.
+    pub fn leg_loads(&self) -> [f64; 3] {
+        let eccentric = muscle_fatigue(self.engine.params, self.state.ecc_m);
+        [
+            self.fatigue.legs,
+            self.endurance.peripheral,
+            self.resilience.damage.max(eccentric),
+        ]
+    }
+
+    pub fn visible_fatigue(&self) -> Fatigue {
+        let mut result = self.fatigue;
+        if !self.legacy_legs {
+            let [acute, deep, damage] = self.leg_loads();
+            // The slower loads consume a share of the remaining capacity.
+            result.legs = 1. - (1. - acute) * (1. - 0.55 * deep) * (1. - 0.65 * damage);
+        }
+        result
+    }
+
+    pub(crate) fn recover_leg_damage(&mut self, seconds: f64, sleeping: bool) {
+        if seconds <= 0. {
+            return;
+        }
+        let hours = if sleeping { 12. } else { 24. };
+        let left = (-seconds / (hours * 3600.)).exp2();
+        self.resilience.damage *= left;
+        // Only equivalent braking load recovers. Never alter the actual D-.
+        self.state.ecc_m *= left;
+    }
+
     /// Legacy course pace replaces fitted efficiency. A pulse-only
     /// adjustment is independent. Use the same selection in the pilot.
     pub(super) fn profile_efficiency(&self, at: Conditions, mods: &Modifiers) -> Option<f64> {
@@ -581,6 +613,47 @@ mod tests {
         model::{tests::athlete, Engine},
         session::StepInput,
     };
+
+    #[test]
+    fn legs_recover_in_minutes_hours_and_days_without_changing_descent() {
+        let mut r = runner(false);
+        r.fatigue.legs = 0.8;
+        r.endurance.peripheral = 0.28;
+        r.resilience.damage = 0.55;
+        r.state.descent_m = 1300.;
+        r.state.ecc_m = 1800.;
+        let mut rest = input(0.);
+        rest.at.moving = false;
+        rest.moved_m = 0.;
+        let mut legacy = r.clone();
+        legacy.legacy_legs = true;
+        assert_eq!(legacy.visible_fatigue(), legacy.fatigue);
+        let before = r.leg_loads();
+        r.paused = true;
+        r.step(rest);
+        assert_eq!(r.leg_loads(), before);
+        r.paused = false;
+        for _ in 0..1200 {
+            r.step(rest);
+        }
+        let [acute, deep, damage] = r.leg_loads();
+        assert!(acute < 0.2 && deep > 0.26 && deep < before[1]);
+        assert_eq!(damage, before[2]);
+        assert!(r.visible_fatigue().legs > 0.4);
+        assert_eq!(r.leg_loads(), [acute, deep, damage]);
+        rest.dt = 60.;
+        for _ in 0..240 {
+            r.step(rest);
+            legacy.step(rest);
+        }
+        let [acute, deep, damage] = r.leg_loads();
+        assert!(acute < 0.001 && deep < 0.23 && deep > 0.1);
+        assert!(damage < before[2] && damage > 0.45);
+        assert_eq!(r.state.descent_m, 1300.);
+        assert!(r.state.ecc_m < 1800.);
+        assert_eq!(legacy.state.ecc_m, 1800.);
+        assert_eq!(legacy.resilience.damage, 0.55);
+    }
 
     fn athlete_run(key: &str, level: u8) -> Realiste {
         let mut p = crate::physio::profile::tests::draft()

@@ -76,7 +76,7 @@ impl Runner {
             let step = Exposure {
                 metres: s.cursor_d - previous,
                 slope: s.samples.last().map_or(0., |p| p.slope),
-                legs: s.rt.fatigue.legs,
+                legs: s.rt.visible_fatigue().legs,
                 endurance: s.rt.profile.as_ref().map(|p| p.aptitudes.endurance),
                 effort,
                 rain,

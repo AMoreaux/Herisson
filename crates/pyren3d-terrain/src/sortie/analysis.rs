@@ -208,7 +208,7 @@ impl Trace {
             self.requested += u32::from(request);
             self.actual += 100. * effort;
         }
-        let q = rt.fatigue;
+        let q = rt.visible_fatigue();
         let pct = |x: f64| (100. * x.clamp(0., 1.)).round() as u8;
         let e = rt.endurance;
         self.endurance

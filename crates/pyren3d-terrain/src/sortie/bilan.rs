@@ -257,7 +257,7 @@ impl PhysioBilan {
         }
         self.plan_g_h = plan_g_h;
         let f = crate::physio::model::muscle_fatigue(p, rt.state.ecc_m);
-        self.fatigue = rt.control.intensity.map(|_| rt.fatigue);
+        self.fatigue = rt.control.intensity.map(|_| rt.visible_fatigue());
         self.muscle_fatigue = f;
         self.eccentric_m = rt.state.ecc_m;
         self.economy_penalty = crate::physio::model::economy_penalty(p, f, 0.0);

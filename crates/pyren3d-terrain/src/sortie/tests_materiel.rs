@@ -713,7 +713,9 @@ fn continuous_loads_match_at_x1_x50_and_in_forecasts() {
     assert_eq!(a.samples, b.samples);
     assert_eq!(a.samples, g.sortie.samples);
     assert!(a.rt.fatigue.arms > 0.);
-    assert_eq!(a.physio.fatigue, Some(a.rt.fatigue));
+    assert_eq!(a.physio.fatigue, Some(a.rt.visible_fatigue()));
+    assert_eq!(a.physio.fatigue, b.physio.fatigue);
+    assert_eq!(a.physio.fatigue, g.sortie.physio.fatigue);
     assert_eq!(a.rt.fatigue, b.rt.fatigue);
     assert_eq!(a.rt.fatigue, g.sortie.rt.fatigue);
 }

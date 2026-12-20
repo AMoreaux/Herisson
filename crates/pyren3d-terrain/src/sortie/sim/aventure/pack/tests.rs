@@ -1554,6 +1554,8 @@ fn camp_wind(from: f64, wind: f64) -> SimWeather {
 fn camp_exposure_changes_sleep_and_remaining_fatigue() {
     let simulate = |sector: u8| {
         let mut p = night_player("tarp-leger", &["duvet-ete", "matelas-isolant"]);
+        p.run.rt.endurance.peripheral = 0.2;
+        p.run.rt.resilience.damage = 0.4;
         p.pack.clear_camp();
         p.run.setup.weather = camp_wind(0., 32.);
         let sites = p.pack.camp_sites(&p.run, &flat_camp());
@@ -1570,6 +1572,10 @@ fn camp_exposure_changes_sleep_and_remaining_fatigue() {
         assert!(j.rest_frame(&mut p.run, 120.));
         assert_eq!(j.history()[0]["camp"], preview);
         let quality = preview["qualityPct"].as_u64().unwrap();
+        let hours = 8. * quality as f64 / 100.;
+        let expected = 0.4 * (-(hours + 390. / 3600.) / 12.).exp2();
+        assert!((p.run.rt.resilience.damage - expected).abs() < 1e-9);
+        assert!(p.run.rt.endurance.peripheral > 0. && p.run.rt.endurance.peripheral < 0.1);
         let row = sites["tarp-leger"]
             .as_array()
             .unwrap()

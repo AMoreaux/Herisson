@@ -281,3 +281,13 @@ test("stopping hides drift until movement resumes in both heart readings", () =>
     }
   }
 });
+
+test("leg detail separates three fatigue levels from the remaining reserve and supports previous races", () => {
+  const vitals = { current, previous: current };
+  assert.deepEqual(gaugeDetail("legs", { vitals }).lines, ["Il y a 1 min · 77 %"]);
+  vitals.legLoads = { acute: 100, deep: 430, damage: 680 };
+  assert.deepEqual(gaugeDetail("legs", { vitals }).lines, [
+    "Fatigue aiguë · Faible", "Fatigue profonde · Modérée",
+    "Dommages musculaires · Importants", "Réserve il y a 1 min · 77 %",
+  ]);
+});

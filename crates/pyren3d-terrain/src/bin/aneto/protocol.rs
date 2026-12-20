@@ -121,6 +121,8 @@ pub(super) struct Entry {
     pub(super) legacy_slow_walk: bool,
     #[serde(default, rename = "driftRecovery")]
     pub(super) drift_recovery: bool,
+    #[serde(default, rename = "legRecovery")]
+    pub(super) leg_recovery: bool,
     pub(super) route: Option<String>,
     pub(super) limit_s: Option<u32>,
     pub(super) weather: Option<String>,
