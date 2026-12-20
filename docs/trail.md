@@ -199,9 +199,10 @@ simulated time. When the runner reaches a bend, the next leg uses the
 remaining time at its own pace. Duplicate points cost no time. A blocked
 leg stops the trip immediately. In Contemplatif, the viewer receives the
 reason (refuge wall or map edge) once, even if the remaining intervals
-in the frame are spent at rest. The outing clock still counts the whole
-frame. On uniform terrain the arrival time is
-accurate to one simulation interval, even on densely sampled paths.
+in the frame are spent at rest. The alert is also visible on narrow
+screens where the old Trail dock is hidden. The outing clock still counts
+the whole frame. On uniform terrain the arrival time is accurate to one
+simulation interval, even on densely sampled paths.
 
 In Course, terrain clicks never pin or change a destination, including
 before starting. Closing the end-of-run report returns to the main menu.

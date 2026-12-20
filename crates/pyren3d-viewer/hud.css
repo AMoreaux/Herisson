@@ -734,6 +734,14 @@ body.rh-live #trail-pill {
   bottom: auto !important;
   max-width: 36vw;
 }
+@media (max-width: 759px) {
+  /* The legacy Trail dock hides its messages on narrow screens. */
+  body.rh-live:has(#race-hud[data-view="discovery"]:not([hidden])) #trail-pill.is-alert:not([hidden]) {
+    display: block;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+  }
+}
 body.rh-live #realiste-pause {
   bottom: 190px;
 }
