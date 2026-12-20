@@ -389,13 +389,7 @@ impl App {
                     .map(|r| pyren3d_terrain::weather::ui::source_line(r.source)));
                 info["sun"] = json!(self.gpu.lighting.elevation_deg);
                 if matches!(v["view"].as_str(), Some("advice" | "board")) {
-                    let (sunset, now) = self.sortie_sun();
-                    info["daylightS"] =
-                        json!(sunset.map(|end| if self.gpu.lighting.elevation_deg > 0. {
-                            (end - now).max(0.)
-                        } else {
-                            0.
-                        }));
+                    info["daylightS"] = json!(a.clock.daylight_s(self.scene_unix_ms()));
                 }
                 info["water"] = json!(source.as_ref().map(|s| &s.0));
                 info["filteredSource"] = json!(source.as_ref().is_some_and(|s| s.1));

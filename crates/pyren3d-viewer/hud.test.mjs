@@ -1,7 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adventureStep, paintAdventure } from "./adventure-hud.js";
+import { adventureClock, adventureStep, paintAdventure } from "./adventure-hud.js";
 import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
+
+test("l’heure du massif suit les saisons et le jour restant suit le soleil", () => {
+  const winter = Date.parse("2026-01-15T12:42:00Z") / 1000;
+  const summer = Date.parse("2026-07-15T12:42:00Z") / 1000;
+  assert.deepEqual(adventureClock(winter, 7500), { hour: "13:42", light: "Coucher dans 2 h 05" });
+  assert.deepEqual(adventureClock(summer, 600), { hour: "14:42", light: "Coucher dans 10 min" });
+  assert.equal(adventureClock(summer, 59).light, "Coucher dans < 1 min");
+  assert.equal(adventureClock(summer, 0).light, "Il fait nuit");
+  assert.equal(adventureClock(summer, null).light, "Soleil indisponible");
+});
 
 const runner = {
   energy: 0.7, deficit: 0.005, hydrationLimit: 0.02,

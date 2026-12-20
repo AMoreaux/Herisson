@@ -1678,10 +1678,20 @@ body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[a
 body:not([data-adventure]) #help .help-adventure,
 body[data-adventure] #help :is(.help-mode, .help-list:not(.help-adventure)),
 body[data-adventure] :is(#summit-search, #mp-panel, #mp-duo, #weather-toggle, #explore-weather, #sun-time),
-#race-hud:not([data-view="adventure"]) :is(#rh-adventure, #rh-state),
+#race-hud:not([data-view="adventure"]) :is(#rh-adventure, #rh-state, #rh-adv-duration),
+#race-hud[data-view="adventure"] #rh-hour,
 #race-hud[data-view="adventure"] :is([data-h="reset"], [data-h="online"], [data-h="search"], [popovertarget="explore-weather"], #rh-explain footer, #rh-covered, #rh-mobile-toggle, #rh-walk-pause) {
   display: none !important;
 }
+#rh-adv-clock:not([hidden]) {
+  display: grid;
+  margin: 0 5px;
+  line-height: 1.12;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#rh-adv-hour { font-size: 19px; font-weight: 650; }
+#rh-daylight { font-size: 12px; color: #ffbe87; }
 #race-hud[data-view="adventure"] #rh-stop-walk {
   position: static;
   transform: none;

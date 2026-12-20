@@ -1,5 +1,22 @@
 import { sheetGrip, sheetStep } from "./mobile.js";
 
+const massifTime = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Madrid",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+export function adventureClock(scene, daylightS) {
+  const hour = massifTime.format(scene * 1000);
+  if (!Number.isFinite(daylightS)) return { hour, light: "Soleil indisponible" };
+  if (daylightS <= 0) return { hour, light: "Il fait nuit" };
+  const minutes = Math.floor(daylightS / 60);
+  const remaining = minutes >= 60
+    ? Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0")
+    : (minutes || "< 1") + " min";
+  return { hour, light: "Coucher dans " + remaining };
+}
+
 // The walker keeps the free navigation controls and reads the same committed
 // effort as a race. The full breakdown is available under "Effort réel".
 export const adventureVitals = `
@@ -20,6 +37,7 @@ export function paintAdventure(s, { set, read, num, pct }) {
 
 export const adventureHelp = `
   <dl class="help-list help-adventure">
+    <dt>Heure du massif</dt><dd>Le soleil et la météo suivent l’heure réelle, même en pause. La durée simulée se trouve dans Mesures.</dd>
     <dt>Clic sur le terrain</dt><dd>Rejoindre un point à pied. Un autre clic remplace la destination.</dd>
     <dt>ZQSD ou flèches</dt><dd>Marcher en manuel et interrompre le guidage.</dd>
     <dt>Échap</dt><dd>Arrêter le trajet GPS.</dd>

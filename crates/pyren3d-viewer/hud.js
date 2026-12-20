@@ -1,6 +1,6 @@
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureDesk } from "./adventure.js";
-import { adventureHelp, adventureSheet, adventureVitals, paintAdventure } from "./adventure-hud.js";
+import { adventureClock, adventureHelp, adventureSheet, adventureVitals, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
@@ -322,6 +322,10 @@ const markup = () => `
   </div></section>
   <div class="rh-clock rh-glass">
   ${press("pause", icon("pause"), 'id="rh-pause" aria-label="Pause" title="Pause · Espace"')}
+  <div id="rh-adv-clock" hidden>
+    <time id="rh-adv-hour" title="Heure locale du massif"></time>
+    <small id="rh-daylight"></small>
+  </div>
   <time id="rh-timer"></time>
   ${press("speed", '<b id="rh-mult"></b>' + icon("arrow"), 'id="rh-speed" aria-controls="rh-speeds" aria-expanded="false" aria-label="Vitesse de simulation"')}
   ${press("end", icon("stop"), 'title="Terminer la sortie · X" aria-label="Terminer la sortie"')}
@@ -348,6 +352,7 @@ const markup = () => `
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
     <div>${icon("trail")}<span>Distance</span><b id="rh-distance"></b></div>
+    <div id="rh-adv-duration">${icon("watch")}<span>Durée simulée</span><b id="rh-adv-elapsed"></b></div>
   </div>
   <div class="rh-discovery rh-travel">
     <div class="rh-between"><b id="rh-terrain"></b>${press("snap","Sentiers · I",'id="rh-snap" aria-label="Accrochage aux sentiers"')}</div>
@@ -1426,7 +1431,13 @@ function init() {
     bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
     if (preparing) bag.setAttribute("aria-haspopup", "dialog");
     else bag.removeAttribute("aria-haspopup");
-    set("rh-timer", elapsed(Math.floor(s.time)));
+    by("rh-adv-clock").hidden = !s.adventure;
+    if (s.adventure) {
+      const { hour, light } = adventureClock(s.scene, s.daylightS);
+      set("rh-adv-hour", hour);
+      set("rh-daylight", light);
+    }
+    set(s.adventure ? "rh-adv-elapsed" : "rh-timer", elapsed(Math.floor(s.time)));
     by("rh-plan").hidden = preparing;
     by("rh-pause").hidden = discovery && !s.adventure;
     if (!by("rh-pause").hidden) paintPause(s);
@@ -1438,7 +1449,7 @@ function init() {
       for (const b of by("rh-speeds").children)
         b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
     }
-    by("rh-timer").hidden = !!s.ready;
+    by("rh-timer").hidden = !!s.ready || !!s.adventure;
     if (!s.adventure)
       set("rh-route-label", discovery ? "Contemplatif" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
@@ -1457,7 +1468,7 @@ function init() {
     }
     set("rh-temp", w ? num(w.temp) + " °C" : "Indisponible");
     set("rh-wind", w ? num(w.wind) + " km/h" : "Indisponible");
-    set("rh-hour", local(s.scene));
+    if (!s.adventure) set("rh-hour", local(s.scene));
     set("rh-condition", [w?.label, document.querySelector("#meteo-pill .mp-note")?.textContent].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {

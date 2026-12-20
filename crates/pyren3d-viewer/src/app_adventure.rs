@@ -82,6 +82,7 @@ const UNAVAILABLE: &str =
 const SAVE_DELAY: f64 = 15.;
 
 pub(in crate::app) struct Adventure {
+    pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
     pub(in crate::app) paused: bool,
     pub(in crate::app) journey: Journey,
@@ -257,7 +258,12 @@ impl App {
         let mut physio = Physio::from_run(0, run);
         physio.pending_m = pending_m;
         physio.boost = boost;
+        let projection = &self.layout.projection;
         self.trail.adventure = Some(Adventure {
+            clock: crate::adventure_clock::AdventureClock::new(
+                projection.center_lat_deg,
+                projection.center_lon_deg,
+            ),
             physio,
             acc,
             paused: false,
