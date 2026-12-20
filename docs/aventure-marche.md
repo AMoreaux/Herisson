@@ -6,6 +6,8 @@ Le premier choix consiste à doser son effort pour atteindre La Rencluse sans é
 
 **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
+Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue de départ reste **Carte**.
+
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
 ## Suivre son état pendant la marche
