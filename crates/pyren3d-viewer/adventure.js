@@ -176,6 +176,7 @@ export function adventureDesk() {
   const hasList = () => page === "board" && gear.quest && singleColumn();
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
     state = command("info", { view, id });
+    state.dailyRoute = adventureRoute;
     if (state.status.distress) {
       view = "rescue";
       trail.length = 0;
@@ -271,7 +272,7 @@ export function adventureDesk() {
       panel.scrollTop = questScroll[i] || 0;
     });
     showProducts();
-    if (page === "map") drawHistory(content, state, adventureRoute);
+    if (page === "map") drawHistory(content, state, state.dailyRoute);
     if (page === "records")
       import("./adventure-records.js")
         .then((m) => {
@@ -597,7 +598,7 @@ export function adventureDesk() {
         return notice(state.pack.busyS ? "Changement d’équipement en cours." : "Kit équipé.");
       }
       if (av === "history") {
-        drawHistory(content, state, adventureRoute);
+        drawHistory(content, state, state.dailyRoute);
         return;
       }
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
@@ -688,7 +689,7 @@ export function adventureDesk() {
     }
     // Search results update on input. Redrawing on blur would replace the
     // selected button between pointerdown and click.
-    if (e.target.matches('.av-map select, .av-map input[type="checkbox"]')) drawHistory(content, state, adventureRoute);
+    if (e.target.matches('.av-map select, .av-map input[type="checkbox"]')) drawHistory(content, state, state.dailyRoute);
   });
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;

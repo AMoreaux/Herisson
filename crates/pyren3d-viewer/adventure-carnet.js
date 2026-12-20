@@ -267,7 +267,7 @@ function directions(s, id) {
     : button("route", "Voir le trajet", id);
 }
 function mapView(s) {
-  if (s.status?.mapped === false) return note("Marche pour dessiner ta première trace dans le carnet.");
+  if (s.status?.mapped === false && !s.dailyRoute) return note("Marche pour dessiner ta première trace dans le carnet.");
   const { percent, visits } = territory(s);
   const select =
     '<select aria-label="Expédition"><option value="">Toutes les traces</option><option value="live">En cours</option>' +
@@ -295,7 +295,7 @@ function mapView(s) {
       head("Passeport", num((100 * s.journey.stamps.length) / Math.max(1, s.places.length), 1) + " %"),
     ) +
     '<div class="av-actions">' + select +
-    '<select aria-label="Étendue de la carte" class="av-scale"><option value="1600">Alentours · 1,6 km</option><option value="6500">Secteur · 6,5 km</option><option value="0">Massif entier</option></select></div>' +
+    '<select aria-label="Étendue de la carte" class="av-scale"><option value="1600">Alentours · 1,6 km</option><option value="6500">Secteur · 6,5 km</option><option value="0"' + (s.dailyRoute ? " selected" : "") + '>Massif entier</option></select></div>' +
     '<div class="av-actions">' +
     Object.entries(labels)
       .map(([k, label]) => '<label><input type="checkbox" checked name="' + k + '"> ' + label + "</label>")
@@ -466,6 +466,7 @@ const fatigue = {
   legs: "Jambes",
   arms: "Bras",
   mental: "Mental",
+  gut: "Digestion",
   digestive: "Digestion",
   thermal: "Thermique",
 };
@@ -477,7 +478,7 @@ function fatigueRows(f) {
 function report(s) {
   const j = s.journey;
   return (
-    (j.last?.died ? note("Décès · retour à " + j.destination.name + ". Solde remis à zéro et contenants vidés. Matériel et découvertes conservés.") : "") +
+    (j.last?.died ? note("Décès · retour au refuge. Solde remis à zéro et contenants vidés. Matériel et découvertes conservés.") : "") +
     metric(head("Secours", j.rescues), head("Autonomes", j.completed), head("Record", metres(j.longestM))) +
     (s.history.length
       ? [...s.history]
@@ -674,7 +675,7 @@ export function renderBook(view, s, gear = {}, command) {
           "passport",
           "feats",
           "animals",
-          ...(s.status.mapped === false ? [] : ["map"]),
+          ...(s.status.mapped === false && !s.dailyRoute ? [] : ["map"]),
           "passages",
           "people",
           "report",

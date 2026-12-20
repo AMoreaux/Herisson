@@ -680,6 +680,9 @@ test("la carte se débloque après le départ sans changer le nombre de visites"
   };
   assert.doesNotMatch(renderBook("book", state), /data-av="map"/);
   assert.doesNotMatch(renderBook("map", state), /<canvas/);
+  const daily = { ...state, dailyRoute: { name: "Vénasque" } };
+  assert.match(renderBook("map", daily), /selected>Massif entier.*<canvas/s);
+  assert.match(renderBook("book", daily), /data-av="map"/);
   assert.match(renderBook("start", state), /data-av="approach"/);
   state.status.mapped = true;
   assert.match(renderBook("book", state), /data-av="map"/);
