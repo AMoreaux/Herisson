@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import model from "../pyren3d-terrain/src/physio/modele-physio.v1.json" with { type: "json" };
-import { runnerGauges, gaugeDetail, localReadings, mountReadings } from "./race-vitals.js";
+import { formReading, runnerGauges, gaugeDetail, localReadings, mountReadings } from "./race-vitals.js";
 
 const current = {
   water: -190, carbs: 937, gut: 0, comfort: "chaud",
@@ -240,4 +240,26 @@ test("la récupération au refuge est expliquée uniquement en Aventure", () => 
   const detail = adventure => gaugeDetail("carbs", localReadings({ adventure, vitals, portions: 0 }));
   assert.match(detail(true).explanation, /au refuge.*recharge/);
   assert.match(detail(false).explanation, /sans la faire remonter/);
+});
+
+test("Forme follows freshness independently of digestion, temperature and relance", () => {
+  const full = { ...current, cardio: 1000, legs: 1000, mental: 1000, gut: 900, reserve: 0 };
+  const initial = formReading({ current: full });
+  assert.equal(initial.value, 1000);
+  assert.equal(initial.arrow, "");
+  assert.equal(initial.sources, "");
+  const rested = formReading({ current: { ...full, mental: 960, legs: 960 } });
+  assert.equal(rested.label, "Pleine forme");
+  assert.equal(rested.sources, "Jambes, Mental");
+  const empty = formReading({ current: { ...full, legs: 0 } });
+  assert.equal(empty.value, 0);
+  assert.equal(empty.label, "Épuisement");
+  assert.match(empty.advice, /jambes/);
+});
+
+test("Forme compares the lowest reserves even when the limiting group changes", () => {
+  const previous = { ...current, cardio: 900, legs: 685 };
+  assert.equal(formReading({ current, previous }).arrow, "↘");
+  assert.equal(formReading({ current: previous, previous: current }).arrow, "↗");
+  assert.equal(formReading({ current, previous: { ...previous, legs: 684 } }).arrow, "");
 });

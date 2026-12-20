@@ -1,6 +1,6 @@
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk } from "./adventure.js";
-import { adventureClock, adventureHelp, adventureSheet, adventureVitals, fatigueLevel, paintAdventure } from "./adventure-hud.js";
+import { adventureClock, adventureHelp, adventureSheet, adventureVitals, fatigueLevel, mountForm, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
@@ -66,7 +66,6 @@ const read = (id) => by(id)?.textContent || "";
 const set = (id, value) => {
   const el = by(id);
   if (el.textContent !== String(value)) el.textContent = value;
-  return el;
 };
 const call = (cmd, intensity, extra) =>
   JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "hud-" + cmd, intensity, ...extra })));
@@ -841,6 +840,7 @@ function init() {
   }
   body.append(root);
   const adventure = adventureDesk();
+  const updateForm = mountForm(root);
   const updateReadings = mountReadings(by("rh-readings"), true);
   by("help").querySelector(".help-card").insertAdjacentHTML("beforeend", adventureHelp);
   const dialog = by("rh-strategy");
@@ -1554,6 +1554,7 @@ function init() {
       const feedback = performance.now() < supplyUntil ? supplyNotice : "";
       by("rh-limit").hidden = !feedback;
       set("rh-limit", feedback);
+      updateForm(s.vitals);
       paintAdventure(s, { set, read, num });
       if (touchView) {
         set("rh-mini-distance", read("rh-adv-distance"));

@@ -329,12 +329,11 @@ test("Aventure fatigue levels follow the rest advice and fall back after recover
   ]) assert.equal(fatigueLevel(value).label, label);
 });
 
-test("the Aventure strip shows the strongest of the six fatigues and the measured pulse", () => {
+test("the Aventure strip shows distance, ascent, pulse and pause status", () => {
   const fields = { "rh-distance": "265 m", "rh-climb": "20 m", "rh-velocity": "4 km/h" };
   const hud = {
     set(key, value) {
       fields[key] = value;
-      return {style: {}};
     },
     read: key => fields[key],
     num: Math.round,
@@ -343,13 +342,9 @@ test("the Aventure strip shows the strongest of the six fatigues and the measure
   assert.equal(fields["rh-adv-distance"], "265 m");
   assert.equal(fields["rh-adv-ascent"], "20 m");
   assert.equal(fields["rh-adv-hr"], "123 bpm");
-  assert.equal(fields["rh-adv-fatigue"], "Modérée");
   assert.equal(fields["rh-current-pace"], "4 km/h");
   paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
-  assert.equal(fields["rh-adv-fatigue"], "Forte");
   assert.equal(fields["rh-current-pace"], "En pause");
-  paintAdventure({ ...runner, hr: 54, fatigue: { cardio: 0, legs: 0, arms: 0, gut: 0.04, thermal: 0, mental: 0 } }, hud);
-  assert.equal(fields["rh-adv-fatigue"], "Faible");
 });
 
 test("GPS keeps distance and ascent while paused and hides after arrival", () => {

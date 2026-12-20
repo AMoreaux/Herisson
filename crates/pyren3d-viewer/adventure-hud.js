@@ -1,3 +1,4 @@
+import { formReading } from "./race-vitals.js";
 import { sheetGrip, sheetStep } from "./mobile.js";
 
 const massifTime = new Intl.DateTimeFormat("fr-FR", {
@@ -24,8 +25,50 @@ export const adventureVitals = `
     <div><dt>Distance</dt><dd id="rh-adv-distance"></dd></div>
     <div><dt title="Dénivelé positif">D+</dt><dd id="rh-adv-ascent"></dd></div>
     <div><dt title="Fréquence cardiaque">FC</dt><dd id="rh-adv-hr"></dd></div>
-    <div title="Le niveau le plus élevé des six fatigues. Ouvre Effort réel pour voir laquelle domine."><dt>Fatigue</dt><dd id="rh-adv-fatigue"></dd></div>
+    <div id="rh-form">
+      <dt>Forme <span id="rh-form-trend" aria-hidden="true"></span></dt>
+      <dd><button type="button" id="rh-form-button" aria-haspopup="dialog" aria-controls="rh-form-detail">
+        <span class="rh-battery" aria-hidden="true"><i></i></span>
+      </button></dd>
+    </div>
   </dl>`;
+
+export function mountForm(root) {
+  const button = root.querySelector("#rh-form-button");
+  const arrow = root.querySelector("#rh-form-trend");
+  const fill = button.querySelector("i");
+  const dialog = document.createElement("dialog");
+  dialog.id = "rh-form-detail";
+  dialog.className = "gauge-detail";
+  dialog.setAttribute("aria-labelledby", "rh-form-title");
+  dialog.setAttribute("closedby", "any");
+  dialog.innerHTML = `<header><h2 id="rh-form-title">Forme</h2><button type="button" aria-label="Fermer">×</button></header>
+    <strong></strong><div data-facts></div><p data-advice></p>
+    <p>Batterie pleine, tu es en forme. Vide, tu es à bout. Comme la fraîcheur, elle suit ta réserve la plus basse parmi le cardio, les jambes, les bras et le mental.</p>`;
+  root.append(dialog);
+  dialog.querySelector("button").onclick = () => dialog.close();
+  for (const key of ["keydown", "keyup"]) dialog.addEventListener(key, e => e.stopPropagation());
+  button.onclick = () => dialog.showModal();
+  let last;
+  return vitals => {
+    const form = formReading(vitals);
+    const description = [form.label, form.trend, form.sources].filter(Boolean).join(" · ");
+    const key = form.value + description;
+    if (key === last) return;
+    last = key;
+    const color = `hsl(${Math.min(1, form.value / 850) * 157} 70% 66%)`;
+    button.style.color = color;
+    fill.style.width = form.value / 10 + "%";
+    arrow.textContent = form.arrow;
+    button.title = "Forme · " + description + ". Pleine = en forme, vide = à bout.";
+    button.setAttribute("aria-label", button.title);
+    const level = dialog.querySelector("strong");
+    level.textContent = form.label;
+    level.style.color = color;
+    dialog.querySelector("[data-facts]").textContent = [form.trend, form.sources && "Réserve la plus basse · " + form.sources].filter(Boolean).join("\n");
+    dialog.querySelector("[data-advice]").textContent = form.advice;
+  };
+}
 
 // Display bands only. The refuge keeper recommends resting above 0.6.
 export function fatigueLevel(value) {
@@ -40,8 +83,6 @@ export function paintAdventure(s, { set, read, num }) {
   set("rh-adv-distance", read("rh-distance"));
   set("rh-adv-ascent", read("rh-climb"));
   set("rh-adv-hr", num(s.hr) + " bpm");
-  const level = fatigueLevel(Math.max(...Object.values(s.fatigue)));
-  set("rh-adv-fatigue", level.label).style.color = level.color;
   set("rh-current-pace", s.paused ? "En pause" : read("rh-velocity"));
 }
 

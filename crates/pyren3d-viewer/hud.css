@@ -1771,6 +1771,38 @@ body[data-mobile][data-adventure] #trail-pill {
 }
 #rh-adventure dt { color: var(--rh-soft); font-size: 12px; }
 #rh-adventure dd { margin: 1px 0 0; font-weight: 650; }
+#race-hud #rh-form-button {
+  position: static;
+  min-height: 0;
+  border: none;
+  padding: 0;
+  background: none;
+  width: 52px;
+  height: 18px;
+  justify-content: flex-start;
+}
+#rh-form { position: relative; }
+#rh-form-button::after { content: ""; position: absolute; inset: -4px; }
+#rh-form .rh-battery {
+  position: relative;
+  width: 46px;
+  height: 14px;
+  padding: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+}
+.rh-battery::after {
+  content: "";
+  position: absolute;
+  left: calc(100% + 2px);
+  top: 50%;
+  transform: translateY(-50%);
+  background: currentColor;
+  width: 3px;
+  height: 6px;
+  border-radius: 1px;
+}
+.rh-battery i { display: block; height: 100%; background: currentColor; border-radius: 1px; }
 #rh-adv-hr { color: #ff9a9e; }
 #race-hud[data-view="adventure"] .rh-strain {
   grid-template-columns: 78px 1fr 64px 54px;
