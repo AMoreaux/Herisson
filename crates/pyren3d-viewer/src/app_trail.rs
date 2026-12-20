@@ -2598,12 +2598,7 @@ impl App {
                     || a.journey.resting()
                     || a.pack.camped()
                     || a.playback == crate::adventure_playback::Playback::Idle
-                    || self.nav_camera()
-                        != if self.mobile.is_some() {
-                            "drone"
-                        } else {
-                            "orbit"
-                        }
+                    || self.nav_camera() != self.camp_camera()
                     || pyren3d_terrain::aventure_atlas::distance(p, candidate.origin) > 0.5
             })
         }) {

@@ -285,26 +285,24 @@ impl App {
         Ok(())
     }
 
-    fn frame_camp(&mut self, site: Option<u8>) {
-        let bearing = site.map_or(self.trail.free.heading, |n| f64::from(n) * 45. - 17.);
-        self.nav_select(if self.mobile.is_some() {
+    pub(in crate::app) fn camp_camera(&self) -> &'static str {
+        if self.mobile.is_some() {
             "drone"
         } else {
             "orbit"
-        });
+        }
+    }
+
+    fn frame_camp(&mut self, site: Option<u8>) {
+        let bearing = site.map_or(self.trail.free.heading, |n| f64::from(n) * 45. - 17.);
+        self.nav_select(self.camp_camera());
         self.trail.camera.heading = bearing;
         self.trail.camera.yaw_offset = 0.;
     }
 
     pub(in crate::app) fn cancel_camp_preview(&mut self) {
         if let Some(old) = self.trail.adventure.as_mut().and_then(|a| a.preview.take()) {
-            if self.nav_camera()
-                == if self.mobile.is_some() {
-                    "drone"
-                } else {
-                    "orbit"
-                }
-            {
+            if self.nav_camera() == self.camp_camera() {
                 self.nav_select(old.back);
                 self.trail.camera = old.camera;
             }
@@ -470,7 +468,9 @@ impl App {
                 };
                 self.trail.adventure.as_mut().ok_or(CLOSED)?.preview = Some(placement);
                 self.frame_camp(kit.site);
-                return Ok(row);
+                // A blocked site is still a successful preview. Only
+                // command failures may put an error at the top level.
+                return Ok(json!({"candidate":row}));
             }
             "compare" => {
                 let hut = match v["hut"].as_str().filter(|id| !id.is_empty()) {

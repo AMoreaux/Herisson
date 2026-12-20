@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
-import { campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
+import { adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
 import { drawHistory, comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
@@ -294,6 +294,18 @@ test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors se
   assert.match(renderBook("kitchen", state), /data-av="serve" data-id="petit-dejeuner"/);
   state.here.guarded = false;
   assert.doesNotMatch(renderBook("kitchen", state), /data-av="cup"|data-av="serve"/);
+});
+
+test("a refusal inside a preview is a verdict, not a command failure", t => {
+  const candidate = {site:6, direction:"Ouest", error:"Arbre trop proche.", name:"Tente Trek", minutes:5, entrance:"Est"};
+  const previous = globalThis.window;
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
+  globalThis.window = { pyren3dCourse: request => JSON.stringify(
+    JSON.parse(request).op === "camp-preview" ? {candidate} : {error:"Terrain indisponible."}
+  ) };
+  const result = adventureCommand("camp-preview", {id:"tente-trek",site:6});
+  assert.match(campPreviewPanel(result.candidate, [candidate]), /Arbre trop proche.*camp-confirm[^>]*disabled/);
+  assert.throws(() => adventureCommand("camp-confirm"), /Terrain indisponible/);
 });
 
 test("camp preview lets players inspect blocked sites but only pitch on clear ground", () => {

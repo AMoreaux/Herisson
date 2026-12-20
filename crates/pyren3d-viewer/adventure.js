@@ -416,7 +416,7 @@ export function adventureDesk() {
   }
   let candidate;
   function showPlacement(id, site) {
-    const row = command("camp-preview", { id, site });
+    const { candidate: row } = command("camp-preview", { id, site });
     candidate = { id, site };
     placement.innerHTML = campPreviewPanel(row, state.campSites[id]);
     placement.classList.toggle("blocked", !!row.error);
