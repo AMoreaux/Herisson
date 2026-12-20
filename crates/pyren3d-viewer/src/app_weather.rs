@@ -245,6 +245,22 @@ impl App {
             values.cloud_pct = 12.;
             values.rh_pct = 81.;
             values.wind_kmh = 5. + 4. * crate::parenthese::ease(d.time, 300., 520.);
+            match d.story {
+                crate::parenthese::Story::Lake => {
+                    let clearing = crate::parenthese::ease(d.time, 90., 390.);
+                    values.t_c = 13.;
+                    values.rh_pct = 95. - 25. * clearing;
+                    values.cloud_pct = 92. - 67. * clearing;
+                    values.precip_mm_h = 3.5 * (1. - crate::parenthese::ease(d.time, 65., 280.));
+                    values.rain_mm_h = values.precip_mm_h;
+                    values.wind_kmh = 18. - 17. * crate::parenthese::ease(d.time, 150., 545.);
+                }
+                crate::parenthese::Story::Return => {
+                    values.wind_kmh = 15. - 12. * crate::parenthese::ease(d.time, 0., 530.);
+                    values.cloud_pct = 6.;
+                }
+                _ => {}
+            }
             Some(Resolved {
                 values,
                 source: Source::Scenario(id),

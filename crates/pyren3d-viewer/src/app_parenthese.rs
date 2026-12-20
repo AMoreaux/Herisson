@@ -1,9 +1,10 @@
 use super::{App, Camera, Vec3};
-use crate::parenthese::{ease, Dawn, ARRIVAL, END};
+use crate::parenthese::{ease, Journey, Story, ARRIVAL, END};
 
 impl App {
     pub(super) fn dawn_control(
         &mut self,
+        story: &str,
         command: &str,
         value: f64,
     ) -> Result<serde_json::Value, &'static str> {
@@ -29,8 +30,15 @@ impl App {
             if !self.trail_state.loaded {
                 return Ok(serde_json::json!({"loading":true}));
             }
-            let dawn = Dawn::from_trails(&self.trail_state.trails, self.layout.projection)
-                .ok_or("Sentier de Vénasque indisponible.")?;
+            let story = match story {
+                "lac" => Story::Lake,
+                "retour" => Story::Return,
+                "aube" => Story::Dawn,
+                _ => return Err("Récit inconnu."),
+            };
+            let dawn =
+                Journey::from_trails(story, &self.trail_state.trails, self.layout.projection)
+                    .ok_or("Sentier indisponible.")?;
             self.stand_up();
             self.clear_guide();
             self.stop_walk();
@@ -68,7 +76,7 @@ impl App {
         let dir = d.position(2.) - d.position(-2.);
         let h = dir.x.atan2(dir.y).to_degrees();
         let heading = h
-            + ((180. - h + 180.).rem_euclid(360.) - 180.)
+            + ((d.story.bearing() - h + 180.).rem_euclid(360.) - 180.)
                 * ease(d.time, ARRIVAL - 4., ARRIVAL + 4.);
         let free = &mut self.trail.free;
         free.x = p.x;
@@ -96,13 +104,28 @@ impl App {
         let sit = ease(t, ARRIVAL, ARRIVAL + 12.);
         let back = ease(t, 652., 715.);
         let (az, r, lift) = if reduced {
-            (180., 9. * (1. - sit), 5. * (1. - sit))
+            (d.story.bearing(), 9. * (1. - sit), 5. * (1. - sit))
         } else {
-            (
-                288. - 115. * ease(t, 10., 62.) + 55. * wide - 37. * climb + 7. * sit,
-                (8. + 9. * wide + 13. * climb) * (1. - sit) + 38. * back,
-                (3.8 + 9. * wide + 27. * climb) * (1. - sit) + 48. * back,
-            )
+            match d.story {
+                Story::Lake => (
+                    -45. + 48. * wide - 28. * climb + 69. * ease(t, 465., 548.),
+                    (10. + 16. * wide + 8. * climb) * (1. - sit) + 10. * back,
+                    (5. + 8. * wide + 12. * climb) * (1. - sit) + 18. * back,
+                ),
+                Story::Return => (
+                    180. + 175. * ease(t, 4., 76.) - 45. * wide + 25. * climb
+                        - 62. * ease(t, 470., 548.),
+                    (9. + 14. * wide + 6. * climb) * (1. - sit) + 18. * back,
+                    (5. + 28. * (ease(t, 3., 25.) - ease(t, 80., 110.)) + 17. * wide + 10. * climb)
+                        * (1. - sit)
+                        + 10. * back,
+                ),
+                Story::Dawn => (
+                    288. - 115. * ease(t, 10., 62.) + 55. * wide - 37. * climb + 7. * sit,
+                    (8. + 9. * wide + 13. * climb) * (1. - sit) + 38. * back,
+                    (3.8 + 9. * wide + 27. * climb) * (1. - sit) + 48. * back,
+                ),
+            }
         };
         let a = az.to_radians() as f32;
         let mut eye = Vec3::new(
@@ -119,7 +142,11 @@ impl App {
         let sky = if reduced {
             0.
         } else {
-            (ease(t, 10., 22.) - ease(t, 32., 49.)) * 53.
+            match d.story {
+                Story::Dawn => (ease(t, 10., 22.) - ease(t, 32., 49.)) * 53.,
+                Story::Lake => -6. * sit - 14. * back,
+                Story::Return => 14. * (1. - ease(t, 4., 22.)) + 54. * ease(t, 593., 707.),
+            }
         };
         let pitch = -(eye.y - h - 1.05).atan2(r as f32 + 3.).to_degrees();
         self.camera = Camera {

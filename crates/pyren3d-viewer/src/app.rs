@@ -156,7 +156,7 @@ struct Seat {
 }
 
 struct App {
-    dawn: Option<crate::parenthese::Dawn>,
+    dawn: Option<crate::parenthese::Journey>,
     seat: Option<Seat>,
     personal_camp: Option<crate::personal_camp::Camp>,
     dawn_offset_ms: Option<f64>,

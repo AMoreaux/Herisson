@@ -1,14 +1,24 @@
 // The viewer owns the clock. The controls only read it or request a change.
-export function parenthese() {
+export const stories = [
+  { id: "aube", title: "Avant que le monde ne s’éveille", from: "Refuge de Vénasque · 4 h 30", to: "Port de Vénasque · 7 h 37" },
+  { id: "lac", title: "Après la pluie", from: "Vallée de Benasque · 14 h 20", to: "Ibón de Villamuerta · 16 h" },
+  { id: "retour", title: "Une lumière au loin", from: "Port de Vénasque · 19 h 50", to: "Refuge de Vénasque · 22 h 55" },
+];
+
+export function parenthese(story) {
   const film = document.createElement("dialog");
   film.id = "parenthese";
-  film.setAttribute("aria-label", "Avant que le monde ne s’éveille");
+  film.setAttribute("aria-label", story.title);
   film.innerHTML = `
     <header>
-      <small>Parenthèses &nbsp; / &nbsp; 01</small>
-      <h1>Avant que le monde<br>ne s’éveille</h1>
-      <p>Refuge de Vénasque · 4 h 30</p>
+      <small>Parenthèses &nbsp; / &nbsp; 0${stories.indexOf(story)+1}</small>
+      <h1>${story.title}</h1>
+      <p>${story.from}</p>
       <button data-start disabled>Préparation du sentier…</button>
+      <nav aria-label="Autres récits">
+        ${stories.filter(s => s !== story).map(s =>
+          `<a href="#vallee/${s.id}">${s.title}</a>`).join("")}
+      </nav>
     </header>
     <div class="ph-controls">
       <button data-toggle aria-keyshortcuts="Space">Pause</button>
@@ -21,7 +31,7 @@ export function parenthese() {
   const el = selector => film.querySelector(selector);
   const start = el("[data-start]"), toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => JSON.parse(window.pyren3dCourse(JSON.stringify({
-    action: "hud-control", name: "parenthese", value, seconds,
+    action: "hud-control", name: "parenthese", story: story.id, value, seconds,
   })));
   const clock = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
   let ready = false, begun = false, paused = true, done = false, timer, hide;
@@ -61,7 +71,7 @@ export function parenthese() {
     film.style.setProperty("--black", String(Math.max(0, (state.time - state.duration+6)/6)));
     start.textContent = done ? "Revoir le récit" : "Lancer le récit · 12 min";
     toggle.textContent = paused ? "Reprendre" : "Pause";
-    el("p").textContent = done ? "Port de Vénasque · 7 h 37" : "Refuge de Vénasque · 4 h 30";
+    el("p").textContent = done ? story.to : story.from;
     slider.max = state.duration;
     if (!slider.matches(":active")) slider.value = Math.floor(state.time);
     slider.setAttribute("aria-valuetext", clock(state.time));

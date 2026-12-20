@@ -210,6 +210,7 @@ impl App {
             let action = match name {
                 "parenthese" => {
                     return self.dawn_control(
+                        v["story"].as_str().unwrap_or("aube"),
                         v["value"].as_str().unwrap_or_default(),
                         v["seconds"].as_f64().unwrap_or_default(),
                     )

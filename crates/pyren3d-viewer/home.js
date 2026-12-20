@@ -1,4 +1,4 @@
-import { parenthese } from "./parentheses.js";
+import { parenthese, stories } from "./parentheses.js";
 import { appAction } from "./pwa.js";
 import { accountId } from "./access.js";
 import { accountHasAdventure, startAdventure } from "./adventure-sync.js";
@@ -162,7 +162,7 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
       <div class="hm-actions">
         <a class="hm-primary" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
         <a class="hm-valley" href="#vallee">${icon("compass")}<span>Contemplatif<small>Explorer la vallée</small></span></a>
-        <a class="hm-valley hm-story" href="#vallee/aube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>À l’aube · 12 min</small></span></a>
+        <a class="hm-valley hm-story" href="#vallee/aube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 12 min</small></span></a>
         <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
         <a class="hm-prepare" href="#course">${icon("route")}<span>Sortie solo<small>Préparer ma sortie</small></span></a>
       </div>
@@ -319,9 +319,9 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       root.replaceChildren();
       const entering = mobile && hash === "#explorer" && !document.body.hasAttribute("data-trail-live");
       if ((await loadViewer()) === false) return;
-      const dawn = hash === "#vallee/aube";
+      const story = stories.find(s => hash === `#vallee/${s.id}`);
       const adventure = hash === "#aventure";
-      if ((adventure || dawn || hash === "#vallee" || hash === "#bilan" || entering) && current === revision) {
+      if ((adventure || story || hash === "#vallee" || hash === "#bilan" || entering) && current === revision) {
         // WASM starts loading the terrain asynchronously. Leave normal viewer
         // navigation (especially a race launch via #explorer) untouched.
         const open = async () => {
@@ -331,7 +331,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
             const action = report ? "hud-report" : "join-valley";
             const result = JSON.parse(window.pyren3dCourse(JSON.stringify({ action })));
             if (result.error) location.replace(report ? "#courses" : "#explorer");
-            else if (dawn) destroy = parenthese();
+            else if (story) destroy = parenthese(story);
             return;
           }
           const valid = () => current === revision && location.hash === hash;

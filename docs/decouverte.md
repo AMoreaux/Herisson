@@ -2,9 +2,13 @@
 
 ## Parenthèses
 
-À l’accueil, **Parenthèses** ouvre « Avant que le monde ne s’éveille ». Lancer le récit active le son selon les réglages du jeu. Pendant douze minutes, le personnage suit le sentier du refuge de Vénasque au port de Vénasque. Les lacets sont issus des chemins OpenStreetMap du jeu. La mise en scène utilise une aube du 12 août 2026 de 4 h 30 à 7 h 37, heure de Paris, et une météo composée pour le récit.
+À l’accueil, **Parenthèses** propose trois récits de douze minutes. Choisis un titre avant de lancer la marche ou à la fin du récit. Chaque trajet suit les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
 
-Pour dégager la vue, les commandes s’effacent après deux secondes d’inactivité, même en pause. Bouge la souris ou touche l’écran pour retrouver les commandes. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. **Explorer ici** ou Échap pendant le récit rend la main sur place, à l’heure de la scène, avec la météo habituelle. Le récit seul n’enregistre aucune progression. Le générique permet de recommencer ou de rejoindre le col en exploration libre.
+- **Avant que le monde ne s’éveille** monte du refuge au port de Vénasque, le 12 août 2026 de 4 h 30 à 7 h 37.
+- **Après la pluie** rejoint l’Ibón de Villamuerta, le 10 septembre 2026 de 14 h 20 à 16 h. L’averse cesse, le ciel se dégage et le vent tombe près du lac.
+- **Une lumière au loin** redescend du port de Vénasque vers les fenêtres éclairées du refuge, le 12 août 2026 de 19 h 50 à 22 h 55. La caméra se lève vers les étoiles.
+
+Pour dégager la vue, les commandes s’effacent après deux secondes d’inactivité, même en pause. Bouge la souris ou touche l’écran pour retrouver les commandes. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. **Explorer ici** ou Échap pendant le récit rend la main sur place, à l’heure de la scène, avec la météo habituelle. Le récit seul n’enregistre aucune progression. Le générique permet de recommencer ou de continuer sur place en exploration libre.
 
 ## Carte du mode Contemplatif
 
