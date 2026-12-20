@@ -46,6 +46,21 @@ test("lamp warning survives automatic shutdown until the battery is replaced", (
   assert.match(lampStatus({ lamp: 0, lampPct: 0 }), /vide/);
 });
 
+test("the journal keeps sightings in Faune without repeating notices below the menu", () => {
+  const state = {
+    avatar: person,
+    journey: { animals: [{ name: "Vautour fauve", at: 1766000000 }], distanceM: 531, ascentM: 58, earned: 124 },
+    pack: { waterMl: 0, massG: 0 },
+    status: { notice: "Vautour fauve · +50 gouttes" },
+  };
+  const book = renderBook("book", state);
+  assert.match(book, /Faune/);
+  assert.match(book, /Secours/);
+  assert.doesNotMatch(book, /Vautour fauve/);
+  assert.match(renderBook("animals", state), /Vautour fauve/);
+  assert.doesNotMatch(renderBook("book", { ...state, status: {} }), /Les gouttes de sueur/);
+});
+
 test("identifying a place reveals its label, never a visit, and search respects accents", () => {
   const places = [
     { kind: "col", prize: 100 },
