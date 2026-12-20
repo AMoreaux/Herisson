@@ -140,6 +140,23 @@ fn ridge_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>) -> f32 {
     return beam * (1.0-0.82*shadow*strength);
 }
 
+// The lower edge of the light climbs at dusk and descends at dawn.
+// sun.y is the sine of elevation. Fade before cast shadows stop at 0.5°.
+fn alpenglow(base: vec3<f32>, altitude: f32, sun_y: f32, facing: f32, visibility: f32, snow: f32) -> vec3<f32> {
+    if frame.cloud_sheet.w < 0.5 || sun_y <= 0.009 || sun_y >= 0.14 || altitude <= 2180.0 {
+        return base;
+    }
+    let lift = smoothstep(0.009,0.09,sun_y);
+    let line = mix(2980.0,2180.0,lift);
+    let summit = smoothstep(line,line+380.0,altitude);
+    let low_sun = smoothstep(0.009,0.033,sun_y)*(1.0-smoothstep(0.055,0.14,sun_y));
+    let clear = (1.0-smoothstep(0.32,0.94,frame.atmosphere.x))*(1.0-clamp(frame.weather.y,0.0,1.0));
+    let beam = visibility*smoothstep(0.01,0.52,facing)*summit*low_sun*clear;
+    let tint = mix(vec3<f32>(1.0,0.16,0.27),vec3<f32>(1.0,0.46,0.13),lift);
+    let reflected = base*(0.62+0.38*tint) + tint*mix(0.36,0.56,snow);
+    return mix(base,reflected,beam);
+}
+
 fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     let cover = frame.atmosphere.x;
     if cover <= 0.0 || dir.y <= 0.0 { return sky; }
@@ -559,7 +576,8 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let key = facing - day * 0.56;
     let plane = 0.36*smoothstep(0.04,0.09,key) + 0.38*smoothstep(0.21,0.26,key)
         + 0.26*smoothstep(0.35,0.41,key);
-    let direct = frame.sun_light.r * ridge_visibility(world,n,sun);
+    let visibility = ridge_visibility(world,n,sun);
+    let direct = frame.sun_light.r * visibility;
     // A little skylight on tilted faces keeps gullies legible in shade.
     let sky_view = dot(n,normalize(vec3<f32>(-0.38,1.0,0.28)));
     let diffuse = frame.atmosphere.x*(0.14+0.38*smoothstep(0.55,1.0,sky_view));
@@ -619,6 +637,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         grain = ridge_noise(world.xz*0.79 + world.y*0.35)*detail;
         ground *= 1.0 + grain*mix(0.14,0.31,rock)*(1.0-snow);
     }
+    ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
     ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+firelight(world),dist);
 
     let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;
@@ -832,7 +851,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     let photo_lit = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
     let k = clamp(frame.pad1.x * photo.a, 0.0, 1.0);
-    lit = mix(lit, photo_lit, k) + moonlight(in.world,geo_n,snow)+firelight(in.world);
+    lit = alpenglow(mix(lit, photo_lit, k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
+        + moonlight(in.world,geo_n,snow)+firelight(in.world);
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
     // decorative snow, not on meadows and forests).
