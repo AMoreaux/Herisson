@@ -18,6 +18,14 @@ En 3D, tu peux repérer les lacs depuis le sentier. Par temps calme, les sommets
 
 Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la brume se forme dans les vallées et la végétation change de couleur avec les saisons. Les conditions locales déterminent aussi quand la neige s’installe et quand les lucioles apparaissent dans les prairies. Ouvrir la carte conserve la neige accumulée pendant la marche. Ces effets visuels suivent l’heure et la météo d’Aventure sans modifier les conditions de passage.
 
+### Écouter le sentier
+
+En marchant, tu peux entendre les semelles froisser les feuilles, faire rouler de petits cailloux ou tasser la neige. Les pas suivent la foulée, même quand tu accélères. Leur écho porte davantage sur la roche qu’en forêt. En vue Drone, les pas s’éloignent mais tu continues à entendre les ruisseaux et le clapot au bord du sentier. En caméra libre, le point d’écoute suit la caméra.
+
+Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les sons de la rive ou du feuillage ressortent. Le paysage suit l’heure et la météo du massif. Les partitions musicales restent propres aux Parenthèses.
+
+**Ambiance de la vallée** règle les pas, le vent, les gouttes, les rives et le foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
+
 ### Faire une pause contemplative
 
 En vue **Poursuite**, **Orbitale** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.

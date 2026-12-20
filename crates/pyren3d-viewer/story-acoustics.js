@@ -28,13 +28,16 @@ export function outdoorLevel(scene) {
 
 export function perspective(scene) {
   const depth = scene.tunnel ?? 0;
-  const distance = scene.walkerDistance ?? 0;
+  // Keep the walker audible in the default phone drone shot (~43 m).
+  // During a halt let the quiet details through the wind.
+  const distance = (scene.walkerDistance ?? 0) * (scene.adventure ? .55 : 1);
+  const listening = scene.adventure && scene.panorama;
   const high = clamp((distance - 10) / 75);
   const close = clamp(9 / Math.max(distance, 1));
   return {
-    detail: 1 - .84 * high,
+    detail: (1 - .84 * high) * (listening ? 1.24 : 1),
     foot: close ** 1.55 * (1 - depth) + .72 * depth,
-    air: .48 + .45 * high,
+    air: (.48 + .45 * high) * (listening ? .8 : 1),
     outside: outdoorLevel(scene),
     depth,
   };
@@ -100,11 +103,41 @@ function drop(ctx, output, level, deep, at) {
   tone.stop(t + .24);
 }
 
+// Aventure shares the acoustic space, but has no film timeline or score.
+function soundtrack(ctx, story, noise, near, room, compressor) {
+  const score = ctx.createGain(), music = ctx.createGain();
+  music.gain.value = 0;
+  score.connect(music).connect(compressor);
+  const hall = ctx.createGain();
+  hall.gain.value = 1.55;
+  music.connect(hall).connect(room);
+  const rumble = ctx.createBiquadFilter(), cave = ctx.createGain();
+  rumble.type = "bandpass";
+  rumble.frequency.value = 103;
+  rumble.Q.value = 1.8;
+  cave.gain.value = 0;
+  noise.connect(rumble).connect(cave).connect(near);
+  const players = new Set();
+  const play = scorePlayer(ctx, score, story, players);
+  let duckUntil = 0;
+  return {
+    stop() {
+      for (const source of players) source.stop(ctx.currentTime + .32);
+    },
+    update(scene, depth, water, musicLevel, t) {
+      if (scene.thunder) duckUntil = t + 3;
+      cave.gain.setTargetAtTime(depth * .3 + water * .52, t, .18);
+      music.gain.setTargetAtTime(musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1), t, .1);
+      play(scene, t);
+    },
+  };
+}
+
 export function storyStage(ctx, output, noise, impulse, story) {
-  const outside = ctx.createGain(), near = ctx.createGain(), score = ctx.createGain();
+  const outside = ctx.createGain(), near = ctx.createGain();
   const wet = ctx.createGain(), room = ctx.createConvolver(), stone = ctx.createBiquadFilter();
-  const music = ctx.createGain(), compressor = ctx.createDynamicsCompressor();
-  for (const bus of [outside, near, music]) bus.gain.value = 0;
+  const compressor = ctx.createDynamicsCompressor();
+  for (const bus of [outside, near]) bus.gain.value = 0;
   // Leave headroom for the first thunderclap.
   compressor.threshold.value = -13;
   compressor.knee.value = 8;
@@ -118,37 +151,28 @@ export function storyStage(ctx, output, noise, impulse, story) {
   stone.type = "lowpass";
   near.connect(wet).connect(room);
   near.connect(compressor);
-  score.connect(music).connect(compressor);
-  const hall = ctx.createGain();
-  hall.gain.value = 1.55;
-  music.connect(hall).connect(room);
-  const rumble = ctx.createBiquadFilter(), cave = ctx.createGain();
-  rumble.type = "bandpass";
-  rumble.frequency.value = 103;
-  rumble.Q.value = 1.8;
-  cave.gain.value = 0;
-  noise.connect(rumble).connect(cave).connect(near);
-  const players = new Set();
-  const play = scorePlayer(ctx, score, story, players);
-  let stride = -1, nextDrop = 0, duckUntil = 0;
+  const track = story && soundtrack(ctx, story, noise, near, room, compressor);
+  let stride = -1, nextDrop = 0;
   const strides = [];
   return {
     outside,
     stop() {
-      for (const source of players) source.stop(ctx.currentTime + .32);
+      track?.stop();
     },
     update(scene, mix, view, musicLevel, nature, t = ctx.currentTime) {
       const { depth } = view;
       const water = story === "songe" ? (1-view.outside) * (1-dreamLight(scene.storySeconds).sky) : 0;
-      if (scene.thunder) duckUntil = t + 3;
+      track?.update(scene, depth, water, musicLevel, t);
       near.gain.setTargetAtTime(nature, t, .035);
       outside.gain.setTargetAtTime(view.outside * nature, t, .09);
       stone.frequency.setTargetAtTime(16500 * view.outside + 480, t, .09);
-      cave.gain.setTargetAtTime(depth * .3 + water * .52, t, .18);
-      wet.gain.setTargetAtTime(.45 + 1.45 * depth + water, t, .16);
-      music.gain.setTargetAtTime(musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1), t, .1);
-      play(scene, t);
-      if (scene.team) {
+      const reflection = scene.adventure ? (scene.rock ? .68 : scene.forest ? .18 : .35) : .45;
+      wet.gain.setTargetAtTime(reflection + 1.45 * depth + water, t, .16);
+      if (scene.adventure) {
+        if (scene.stride != null && scene.stride !== stride)
+          step(ctx, noise.buffer, near, scene, view, scene.stride, t);
+        stride = scene.stride;
+      } else if (scene.team) {
         // Contacts come from each skeleton, including the staggered stops.
         scene.team.forEach((runner, i) => {
           if (runner.moving && runner.stride !== strides[i]) {
