@@ -219,3 +219,51 @@ fn old_local_cold_prompt_is_dismissed_without_spending_an_item() {
     j.resume_events();
     assert!(j.waiting());
 }
+
+#[test]
+fn a_fall_freezes_progress_and_accepts_a_single_call_before_the_deadline() {
+    let mut run = runner();
+    let mut j = Journey::default();
+    let mut pack = Pack::default();
+    let pos = [0., 0., 1900.];
+    j.drops = 230;
+    j.events.open(Incident::Fall, run.clock_s);
+    assert_eq!(j.distress_cause(&run), Some("chute"));
+    assert!(j.stopped(&run));
+    assert!(!j.advance_distress(&run, 59.9));
+    assert!(j.decide(&mut run, &mut pack, "continue").is_err());
+    assert!(j.rescue(&mut run, pos, false));
+    assert_eq!(j.drops, 230);
+    assert_eq!(j.history()[0]["cause"], "chute");
+    assert_eq!(j.history()[0]["died"], false);
+    assert!(!j.waiting());
+    assert!(j.resting());
+    assert!(j.distress(&run).is_null());
+    assert!(!j.advance_distress(&run, 60.));
+    assert!(!j.rescue(&mut run, pos, false));
+}
+
+#[test]
+fn a_carried_first_aid_kit_shortens_recovery_only_on_request_after_a_fall() {
+    let mut run = runner();
+    let mut j = Journey::default();
+    let mut pack = Pack::default();
+    j.drops = 500;
+    pack.apply(
+        &mut run,
+        &mut j.drops,
+        Some(crate::aventure_atlas::FIRST_HUT),
+        false,
+        &json!({"op":"buy","id":"trousse"}),
+    )
+    .unwrap();
+    let pos = [0., 0., 1900.];
+    assert!(j.rescue_with_kit(&mut run, pos, &mut pack, false).is_err());
+    assert_eq!(pack.count("trousse"), 1);
+    j.events.open(Incident::Fall, run.clock_s);
+    assert_eq!(j.incident()["choices"], json!([]));
+    j.rescue_with_kit(&mut run, pos, &mut pack, false).unwrap();
+    assert_eq!(pack.count("trousse"), 0);
+    assert_eq!(j.rest_info()["remaining"], 10.);
+    assert!(j.rest_frame(&mut run, 10.));
+}

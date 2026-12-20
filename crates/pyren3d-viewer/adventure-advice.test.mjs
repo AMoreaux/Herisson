@@ -88,7 +88,7 @@ test("remaining real daylight and battery are compared with the preview, without
   assert.match(today, /Temps de jour restant · 01:00/);
   assert.match(today, /data-av="gps" data-id="hut"/);
   s.daylightS = 0;
-  assert.doesNotMatch(consult(s, routes), /data-av="gps"/);
+  assert.match(consult(s, routes), /data-av="gps"/);
   s.pack.light = 1;
   s.pack.items = [{ kind: "lamp", slot: "worn", remainingRealS: 59 }];
   assert.match(consult(s, routes), /charge de ta frontale/);
@@ -123,17 +123,17 @@ test("the locally calculated route outranks straight-line distance and is recomp
   assert.match(consult(s, routes), /data-av="gps" data-id="hut"/);
   s.journey.pin = lake.id;
   assert.match(consult(s, routes), /data-av="gps" data-id="lake"/);
-  routes.lake.access.reason = "Crampons compatibles requis";
+  routes.lake.access.advice = "Crampons compatibles conseillés";
   const changed = consult(s, routes);
-  assert.match(changed, /Crampons compatibles requis/);
+  assert.match(changed, /Crampons compatibles conseillés/);
   assert.match(changed, /data-av="gps" data-id="hut"/);
-  assert.doesNotMatch(changed, /data-av="gps" data-id="lake"/);
+  assert.match(changed, /data-av="gps" data-id="lake"/);
   s.daylightS = null;
   s.sun = -5;
-  assert.doesNotMatch(consult(s, routes), /data-av="gps"/);
+  assert.match(consult(s, routes), /data-av="gps"/);
 });
 
-test("le gardien propose la descente de repli si un autre trajet risque de bloquer sur le verglas", () => {
+test("le gardien propose la descente de repli si un autre trajet traverse du verglas", () => {
   const s = fresh();
   s.offers = [lake, hut];
   s.journey.pin = lake.id;
@@ -142,10 +142,10 @@ test("le gardien propose la descente de repli si un autre trajet risque de bloqu
     lake: route(45, { gear: { ...gear, risk: { atM: 44, surface: "verglas" } } }),
     hut: route(120, { gear: { ...gear, optional: true } }),
   });
-  assert.match(html, /Blocage possible vers 44 m sur verglas/);
+  assert.match(html, /Risque de glissade vers 44 m sur verglas/);
   assert.match(html, /Crampons facultatifs/);
   assert.match(html, /data-av="gps" data-id="hut"/);
-  assert.doesNotMatch(html, /data-av="gps" data-id="lake"/);
+  assert.match(html, /data-av="gps" data-id="lake"/);
 });
 
 

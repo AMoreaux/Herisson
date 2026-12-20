@@ -17,7 +17,7 @@ impl RouteGear {
         let need = if (first_approach && impact.need.requires())
             || (impact.class == Class::Frozen && impact.need == Need::None)
         {
-            // The introductory trail waives the refusal, not the traction penalty.
+            // On the introductory trail, show traction advice as optional.
             Need::Slowed
         } else {
             impact.need

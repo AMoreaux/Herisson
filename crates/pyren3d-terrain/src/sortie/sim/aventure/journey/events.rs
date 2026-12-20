@@ -28,7 +28,7 @@ enum Incident {
 impl Incident {
     fn detail(self) -> (&'static str, &'static str) {
         match self {
-            Self::Fall => ("Chute légère", "Une descente exposée, l’allure et la fatigue augmentent le risque de chute."),
+            Self::Fall => ("Chute", "Une descente exposée, l’allure et la fatigue augmentent le risque de chute."),
             Self::Blister => ("Ampoule", "La distance et les frottements s’accumulent, surtout pieds nus ou sous la pluie."),
             Self::Cramp => ("Crampe", "L’effort en pente et le dénivelé sollicitent les jambes."),
             Self::Cold => ("Froid", "Le personnage a froid depuis plusieurs minutes. Vérifie ses couches et leur humidité."),
@@ -75,7 +75,7 @@ impl Question {
             cap,
         };
         let (slow, rest) = match self.kind {
-            Incident::Fall => (360, 50),
+            Incident::Fall => return Vec::new(),
             Incident::Blister => (240, 30),
             Incident::Cramp => (150, 45),
             Incident::Altitude => (600, 120),
@@ -321,6 +321,20 @@ impl Journey {
         }
     }
 
+    pub(super) fn fallen(&self) -> bool {
+        self.events
+            .pending
+            .is_some_and(|q| q.kind == Incident::Fall)
+    }
+
+    pub fn distress_cause(&self, run: &Sortie) -> Option<&'static str> {
+        run.rt
+            .resilience
+            .retired
+            .map(|cause| cause.label())
+            .or_else(|| self.fallen().then_some("chute"))
+    }
+
     pub fn waiting(&self) -> bool {
         self.events.pending.is_some()
     }
@@ -410,6 +424,9 @@ impl Journey {
         pack: &mut Pack,
         action: &str,
     ) -> Result<(), &'static str> {
+        if self.distress_cause(run).is_some() {
+            return Err("Appelle les secours.");
+        }
         let ev = &mut self.events;
         let q = ev
             .pending

@@ -120,6 +120,19 @@ fn selected(cmd: &Value) -> Result<Slot> {
 }
 
 impl Pack {
+    /// Cancel unfinished actions and discard drinks, including dissolved doses.
+    /// The new simulation rebuilds its food stock from unconsumed portions.
+    pub(super) fn after_death(&mut self, fresh: &mut Sortie) -> Result<()> {
+        self.clear_camp();
+        self.busy = 0;
+        self.target = None;
+        self.dissolved_g = 0;
+        for item in self.stock.values_mut() {
+            item.water_ml = 0;
+        }
+        self.attach(fresh)
+    }
+
     /// Resolve a visible public article without exposing a private inventory.
     pub fn public_model(id: &str) -> Option<(&'static str, &'static str, u32)> {
         product(id).map(|p| (p.id, p.kind, p.capacity))
@@ -165,6 +178,20 @@ impl Pack {
 
     pub fn count(&self, id: &str) -> u32 {
         self.stock.get(id).map_or(0, |h| h.carried)
+    }
+
+    pub fn gps(&self) -> bool {
+        self.worn("gps").is_some()
+    }
+
+    pub fn tracks_enabled(&self) -> bool {
+        self.gps() || self.worn("watch").is_some()
+    }
+
+    pub fn charts(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.carried()
+            .filter(|(p, _)| p.kind == "chart")
+            .filter_map(|(p, _)| p.only())
     }
 
     pub fn harness_on(&self) -> bool {

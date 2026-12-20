@@ -1,0 +1,186 @@
+//! Map knowledge is independent of stamps, paid objectives and travelled cells.
+use super::*;
+
+pub const SHEET_RADIUS: f64 = 3000.;
+
+pub fn survey_radius(summit: bool, forest: bool, night: bool, lamp: bool, visibility: f64) -> f64 {
+    let terrain: f64 = if summit {
+        2000.
+    } else if forest {
+        80.
+    } else {
+        300.
+    };
+    let light = if !night {
+        terrain
+    } else if lamp {
+        80.
+    } else {
+        15.
+    };
+    terrain.min(light).min(visibility.max(0.))
+}
+
+pub fn visible(from: Point, to: Point, height: &impl Fn(Point) -> Option<f64>) -> bool {
+    let (Some(a), Some(b)) = (height(from), height(to)) else {
+        return false;
+    };
+    let steps = (distance(from, to) / 15.).ceil() as usize;
+    (1..steps).all(|i| {
+        let t = i as f64 / steps as f64;
+        let p = [
+            from[0] + t * (to[0] - from[0]),
+            from[1] + t * (to[1] - from[1]),
+        ];
+        height(p).is_some_and(|h| h < a + 1.65 + t * (b - a - 0.65))
+    })
+}
+
+impl Atlas {
+    pub fn center(&self, cell: u32) -> Point {
+        let w = self.cells_wide.max(1);
+        [
+            self.origin[0] + (f64::from(cell % w) + 0.5) * CELL_M,
+            self.origin[1] + (f64::from(cell / w) + 0.5) * CELL_M,
+        ]
+    }
+
+    fn around(&self, p: Point, radius: f64, mut visit: impl FnMut(u32, Point)) {
+        if self.cells_wide == 0 || self.cells_high == 0 {
+            return;
+        }
+        let lo = self.cell(p.map(|x| x - radius));
+        let hi = self.cell(p.map(|x| x + radius));
+        let w = self.cells_wide;
+        for y in lo / w..=hi / w {
+            for x in lo % w..=hi % w {
+                let id = y * w + x;
+                let xy = self.center(id);
+                if distance(xy, p) <= radius {
+                    visit(id, xy);
+                }
+            }
+        }
+    }
+}
+
+impl Book {
+    pub fn survey(
+        &mut self,
+        atlas: &Atlas,
+        p: Point,
+        radius: f64,
+        height: impl Fn(Point) -> Option<f64>,
+    ) -> usize {
+        let before = self.known.len();
+        atlas.around(p, radius, |id, xy| {
+            if !self.charted.contains(&id) && visible(p, xy, &height) {
+                self.charted.insert(id);
+            }
+        });
+        for site in &atlas.sites {
+            if site.near(p) <= radius
+                && !self.known.contains(&site.id)
+                && visible(p, site.target(p), &height)
+            {
+                self.known.insert(site.id.clone());
+            }
+        }
+        self.known.len() - before
+    }
+
+    pub fn learn_sheet(&mut self, atlas: &Atlas, center: Point) {
+        self.known.extend(
+            atlas
+                .sites
+                .iter()
+                .filter(|s| s.near(center) <= SHEET_RADIUS)
+                .map(|s| s.id.clone()),
+        );
+    }
+
+    pub fn map_cells(&self, atlas: &Atlas, sheets: &[Point]) -> BTreeSet<u32> {
+        let mut cells = self.charted.clone();
+        for t in self.history.iter().chain([&self.current]) {
+            cells.extend(&t.cells);
+        }
+        for &p in sheets {
+            atlas.around(p, SHEET_RADIUS, |id, _| {
+                cells.insert(id);
+            });
+        }
+        cells
+    }
+}
+
+impl Track {
+    /// Follow the recorded geometry from the nearest end. Never calculate
+    /// a connector across the massif or bridge a rescue gap.
+    pub fn follow(&self, from: Point) -> Option<Vec<Point>> {
+        let mut line: Vec<Point> = self
+            .points
+            .iter()
+            .map(|q| [q[0] as f64 / 10., q[1] as f64 / 10.])
+            .collect();
+        if line.len() < 2 {
+            return None;
+        }
+        if distance(from, *line.last()?) < distance(from, line[0]) {
+            line.reverse();
+        }
+        if distance(from, line[0]) > 35. {
+            return None;
+        }
+        line[0] = from;
+        Some(line)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ridge_hides_cells_but_a_sheet_does_not_count_as_walking() {
+        let atlas = Atlas {
+            cells_wide: 40,
+            cells_high: 1,
+            ..Default::default()
+        };
+        let mut book = Book::default();
+        let p = [50., 50.];
+        book.survey(&atlas, p, 2000., |[x, _]| {
+            Some(if (190.0..210.).contains(&x) { 200. } else { 0. })
+        });
+        assert!(book.charted.contains(&1));
+        assert!(!book.charted.contains(&3));
+        assert!(book.map_cells(&atlas, &[p]).contains(&3));
+        assert!(!book.map_cells(&atlas, &[p]).contains(&31));
+        assert!(book.current.cells.is_empty() && book.current.arrivals.is_empty());
+        book.survey(&atlas, p, 2000., |_| Some(0.));
+        assert!(book.charted.contains(&20));
+        assert!(!book.charted.contains(&21));
+        let old: Book = serde_json::from_str(r#"{"history":[{"cells":[32]}]}"#).unwrap();
+        assert_eq!(old.map_cells(&atlas, &[]), BTreeSet::from([32]));
+    }
+    #[test]
+    fn fog_and_darkness_limit_the_panorama() {
+        assert_eq!(survey_radius(true, false, false, false, 50.), 50.);
+        assert_eq!(survey_radius(true, false, true, false, 8000.), 15.);
+        assert_eq!(survey_radius(false, true, false, false, 8000.), 80.);
+        assert_eq!(survey_radius(false, false, true, true, 8000.), 80.);
+        assert_eq!(survey_radius(false, false, false, false, 8000.), 300.);
+    }
+    #[test]
+    fn watch_only_follows_existing_points_from_either_end() {
+        let track = Track {
+            points: vec![[0, 0, 0], [500, 0, 10], [1000, 0, 20]],
+            ..Default::default()
+        };
+        assert_eq!(
+            track.follow([101., 0.]).unwrap(),
+            vec![[101., 0.], [50., 0.], [0., 0.]]
+        );
+        assert_eq!(track.follow([0., 0.]).unwrap()[2], [100., 0.]);
+        assert!(track.follow([50., 0.]).is_none());
+    }
+}

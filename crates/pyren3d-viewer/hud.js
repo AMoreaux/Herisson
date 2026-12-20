@@ -1354,6 +1354,12 @@ function init() {
         return activate("bag");
       }
       if (inPanel || raceMenuBlocked(live.free)) return;
+      if (live.adventure && e.key.toLowerCase() === "m" && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat && live.journal?.mapped && !live.journal.sight) document.querySelector("#av-compass .av-dial")?.click();
+        return;
+      }
       if (live.quick && !e.shiftKey && !["bag", "more", "athlete", "effort"].includes(menu)) {
         const digit = /^(?:Digit|Numpad)([03-9])$/.exec(e.code)?.[1];
         const shortcut = digit && by("rh-slots").querySelector(`[aria-keyshortcuts="${digit}"]`);
@@ -1458,13 +1464,19 @@ function init() {
   }
   function paintShared(s) {
     root.toggleAttribute("data-map", s.camera === "map");
-    set("rh-keys", s.camera === "map" && s.discovery && !s.adventure
+    set("rh-keys", s.adventure && !s.journal?.mapped
+      ? "Clic pour avancer · Glisser pour regarder · C Caméra"
+      : s.camera === "map" && s.discovery && !s.adventure
       ? "Sommet ou refuge pour se téléporter · Terrain pour marcher · M Retour"
       : "Clic pour avancer · Glisser pour regarder · C Caméra · M Carte");
     set("rh-view-label", s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
     for (const b of by("rh-view-list").children)
       b.setAttribute("aria-pressed", b.dataset.h === "view:" + s.camera);
-    if (touchView && touchView.value !== s.camera) touchView.value = s.camera;
+    if (touchView) {
+      const map = touchView.querySelector('[value="map"]');
+      map.disabled = map.hidden = !!s.adventure;
+      if (touchView.value !== s.camera) touchView.value = s.camera;
+    }
     by("rh-center").hidden = !touchView && s.camera !== "free" && s.camera !== "map";
     by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
     const discovery = !!s.discovery;
@@ -1550,7 +1562,7 @@ function init() {
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
     set("rh-move-help", body.hasAttribute("data-mobile")
       ? "Touche le terrain pour avancer. Glisse pour déplacer la caméra."
-      : s.adventure ? "Clic pour le GPS, ZQSD ou flèches pour marcher. J et K règlent l’intensité."
+      : s.adventure ? "Clic pour avancer, ZQSD ou flèches pour marcher. J et K règlent l’intensité."
       : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
     if (s.adventure) {
       paintQuick(s, [], quickActions(s, []));
@@ -1691,7 +1703,8 @@ function init() {
         if (next.discovery) by("rh-more").before(by("rh-speed"));
         else by("rh-timer").after(by("rh-speed"));
         by("viewport").toggleAttribute("data-sheet", next.adventure || (root.hasAttribute("data-expanded") && !next.discovery));
-        if (next.camera !== "map") control("camera", "map");
+        const initialCamera = next.adventure ? "drone" : "map";
+        if (next.camera !== initialCamera) control("camera", initialCamera);
       }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
       if (next?.adventure && !body.hasAttribute("data-mobile") &&

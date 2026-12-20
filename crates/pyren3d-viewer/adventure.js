@@ -1,5 +1,6 @@
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
+import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
 import { drop, lanternTime } from "./adventure-ui.js";
 import { esc } from "./course.js";
@@ -45,6 +46,7 @@ export function packStatus(j) {
 }
 
 export function nextStep(j, gps) {
+  if (j.distress) return "Secours · " + clock(Math.ceil(j.distress.remaining));
   if (j.incident) return "Imprévu · " + j.incident.title;
   if (j.camp && j.rest?.kind === "sleep") return "Sommeil · " + clock(Math.ceil(j.rest.remaining));
   if (j.camp?.cooking) return "Cuisson · " + clock(Math.ceil(j.camp.cooking.remaining / 3.25));
@@ -68,7 +70,7 @@ export function nextStep(j, gps) {
   if (j.busy > 0) return "Équipement · " + clock(j.busy / 3.25);
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
-    return "GPS La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
+    return "La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
   return "";
 }
 
@@ -174,6 +176,11 @@ export function adventureDesk() {
   const hasList = () => page === "board" && gear.quest && singleColumn();
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
     state = command("info", { view, id });
+    state.dailyRoute = adventureRoute;
+    if (state.status.distress) {
+      view = "rescue";
+      trail.length = 0;
+    }
     if (["incident", "book", "report"].includes(view) || !state.here?.guarded) trail.length = 0;
     if (!keep) {
       sections = {};
@@ -205,7 +212,10 @@ export function adventureDesk() {
     dialog.toggleAttribute("data-service", serviceView(page));
     const token = ++serial;
     at("#av-heading").textContent = isGear && !state.store ? "Matériel" : names[page] || "Carnet";
-    at("[data-av=back]").hidden = page === "book" || page === "incident";
+    const emergency = !!state.status.distress;
+    at("[data-av=back]").hidden = emergency || page === "book" || page === "incident";
+    at("[data-av=close]").hidden = emergency;
+    dialog.toggleAttribute("data-emergency", emergency);
     at("#av-balance").textContent = state.journey.drops;
     if (gear.kit && !state.here?.guarded) {
       const plans = state.pack.plans;
@@ -262,7 +272,7 @@ export function adventureDesk() {
       panel.scrollTop = questScroll[i] || 0;
     });
     showProducts();
-    if (page === "map") drawHistory(content, state, adventureRoute);
+    if (page === "map") drawHistory(content, state, state.dailyRoute);
     if (page === "records")
       import("./adventure-records.js")
         .then((m) => {
@@ -393,7 +403,7 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
-      if (av === "resume") return document.getElementById("rh-pause").click();
+      if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
       if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
       if (av === "back") return goBack();
@@ -443,11 +453,12 @@ export function adventureDesk() {
       }
       if (av === "identify") return change("identify", { id }, "Repère ajouté à ta carte.");
       if (av === "suggest") {
+        if (live.journal.distress) return load("rescue", "");
         if (live.journal.incident) return load("incident", "");
         if (live.journal.camp) return load("pack", "");
         const door = live.journal.door;
         if (door && !live.journal.busy && !live.journal.rest) {
-          command(door.ready ? "enter" : "gps", { id: door.id });
+          command(door.ready ? "enter" : "door", { id: door.id });
           if (live.paused) document.getElementById("rh-pause").click();
           return;
         }
@@ -476,6 +487,10 @@ export function adventureDesk() {
         const place = item.kind === "meal" ? "Consommé sur place" : slotNames[replace ? "worn" : item.defaultSlot];
         return change("buy", { id, replace }, item.name + " · " + place + " · −" + drops(item.price));
       }
+      if (av === "bearing") {
+        compass.aim(state.places.find(x => x.id === id));
+        return dialog.close();
+      }
       if (av === "route") {
         const route = command("preview", { id });
         content.querySelector(".av-preview")?.remove();
@@ -496,8 +511,9 @@ export function adventureDesk() {
         content.scrollTop = 0;
         return;
       }
-      if (av === "gps") {
-        command("gps", { id });
+      if (["gps", "approach", "follow"].includes(av)) {
+        command(av, { id });
+        compass.aim(null);
         if (live.paused) document.getElementById("rh-pause").click();
         return dialog.close();
       }
@@ -527,7 +543,10 @@ export function adventureDesk() {
         return dialog.close();
       }
       if (av === "call") {
-        command("rescue", { fee: state.journey.rescueCost, destination: state.journey.destination.id });
+        command("rescue", {
+          trip: state.trip, fee: state.journey.rescueCost, destination: state.journey.destination.id,
+          kit: !!at("[data-first-aid]")?.checked,
+        });
         return dialog.close();
       }
       if (av === "rename") {
@@ -537,6 +556,7 @@ export function adventureDesk() {
         return;
       }
       if (av === "pin") {
+        compass.aim(null);
         if (questPage()) gear.quest = id || state.journey.pin;
         return change("pin", { id }, id ? "Objectif suivi." : "Objectif retiré.");
       }
@@ -578,7 +598,7 @@ export function adventureDesk() {
         return notice(state.pack.busyS ? "Changement d’équipement en cours." : "Kit équipé.");
       }
       if (av === "history") {
-        drawHistory(content, state, adventureRoute);
+        drawHistory(content, state, state.dailyRoute);
         return;
       }
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
@@ -614,6 +634,7 @@ export function adventureDesk() {
     }
   }
   const room = refugeRoom(action, party);
+  const compass = navigation(command, () => load("map", ""));
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-camp-site]")) {
       target.closest(".av-camp-sites").querySelector("[data-site-estimate]").textContent =
@@ -642,6 +663,7 @@ export function adventureDesk() {
     }
   });
   dialog.addEventListener("cancel", (e) => {
+    if (state?.status.distress) return e.preventDefault();
     if (!gear.selected && !gear.kit && !hasList() && !trail.length) return;
     e.preventDefault();
     goBack();
@@ -665,12 +687,15 @@ export function adventureDesk() {
       gear.selected = e.target.value;
       paint(true, "[data-variant]");
     }
-    if (e.target.closest(".av-map")) drawHistory(content, state, adventureRoute);
+    // Search results update on input. Redrawing on blur would replace the
+    // selected button between pointerdown and click.
+    if (e.target.matches('.av-map select, .av-map input[type="checkbox"]')) drawHistory(content, state, state.dailyRoute);
   });
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
     room(s);
+    compass.update(s);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
       marker.hidden = optics.hidden = true;
@@ -698,6 +723,24 @@ export function adventureDesk() {
     goal.hidden = !label;
     goal.textContent = label;
     controls.querySelector("b").textContent = j.drops;
+    if (j.distress) {
+      if (!dialog.open || !at(".av-distress")) load("rescue", "");
+      const timer = at(".av-distress");
+      if (timer) {
+        timer.textContent = clock(Math.ceil(j.distress.remaining));
+        at("[data-av=sos-pause]").textContent = s.paused ? "Reprendre" : "Pause";
+        at("[data-av=call]").disabled = j.distress.remaining <= 0;
+      }
+      lastReport = null;
+      lastIncident = null;
+      return;
+    }
+    if (dialog.open && at(".av-distress")) {
+      // The room opens above the distress prompt. Put the result on top.
+      dialog.close();
+      if (j.room && !j.rest) load("report", "");
+      return;
+    }
     if (j.incident && !lastIncident) load("incident", "");
     else if (changeSession && adventureRoute && !j.incident && !dialog.open)
       load("map", "");

@@ -251,9 +251,7 @@ impl App {
             physio.run.rt.control = target;
             distance
         };
-        // US-34: the step into a point whose gear is missing is
-        // refused (after the US-22 50° rule, which stays first);
-        // the runner stands, may turn and go back.
+        // Aventure keeps the terrain penalties but lets the player take the risk.
         if let Some(hi) = here_imp.filter(|_| step > 0.0 && !free.swimming) {
             let tg = self.gear.cache.get(free.x, free.y, &sampler);
             let th = height(free.x, free.y).unwrap_or(altitude);
@@ -262,6 +260,17 @@ impl App {
                 !step_allowed(&hi, &ti)
                     && !approach.is_some_and(|path| path.allows([free.x, free.y], &ti))
             }) {
+                Some(missing) if adventure => {
+                    if hi.missing != Some(missing) {
+                        use pyren3d_terrain::physio::materiel::Missing;
+                        let advice = match missing {
+                            Missing::Crampons => "Crampons conseillés",
+                            Missing::Piolet => "Piolet conseillé",
+                            Missing::Both => "Crampons et piolet conseillés",
+                        };
+                        ui::show_pill(advice, 5., true, now_s());
+                    }
+                }
                 Some(missing) => {
                     free.x = before.x;
                     free.y = before.y;
@@ -285,19 +294,6 @@ impl App {
                         theta_deg: ti.theta_deg,
                         in_sac,
                     };
-                    if adventure && physio.run.gear_block.is_none() {
-                        ui::show_pill(
-                            &pyren3d_terrain::physio::materiel::block_title(
-                                missing,
-                                ti.class,
-                                ti.label,
-                                ti.theta_deg,
-                            ),
-                            5.,
-                            true,
-                            now_s(),
-                        );
-                    }
                     physio.run.note_block(Some(block));
                 }
                 None => physio.run.note_block(None),
@@ -339,16 +335,7 @@ impl App {
             frame.readout.speed_mps = free.speed;
         }
         if gps.is_some() {
-            if self
-                .trail
-                .adventure
-                .as_ref()
-                .is_some_and(|a| a.physio.run.gear_block.is_some())
-            {
-                free.target = None;
-            } else {
-                self.trail.walk.commit_step(&mut free, step);
-            }
+            self.trail.walk.commit_step(&mut free, step);
         }
 
         let changed = self.trail.free.swimming != free.swimming;

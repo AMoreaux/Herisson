@@ -20,6 +20,12 @@ pub(super) fn shelter(id: Option<&str>) -> Option<&'static str> {
 impl Product {
     fn exclusive(&self) -> Option<(usize, u64)> {
         match self.id {
+            "carte-1" => Some((0, 25)),
+            "carte-2" => Some((1, 25)),
+            "carte-3" => Some((2, 25)),
+            "carte-4" => Some((3, 25)),
+            "carte-5" => Some((4, 25)),
+            "carte-6" => Some((5, 25)),
             "salomon-s-lab-pulsar-4" => Some((0, 175)),
             "petzl-gully-45-panne" => Some((1, 950)),
             "maurten-gel-160" => Some((2, 20)),
@@ -47,6 +53,8 @@ impl Product {
             "frontale-endurance" => 250,
             "piles-aaa" => 20,
             "batterie-endurance" => 50,
+            "montre-gps" => 100,
+            "gps-randonnee" => 250,
             "jumelles-4" => 150,
             "jumelles-8" => 400,
             "jumelles-12" => 900,

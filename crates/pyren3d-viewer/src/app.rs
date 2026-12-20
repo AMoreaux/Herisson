@@ -1961,12 +1961,11 @@ impl App {
         let eye = self.camera.position;
         let mut inputs = Vec::with_capacity(self.peaks.len());
         for (peak, &anchor) in self.peaks.iter().zip(self.anchors.iter()) {
-            if !peak.catalog
-                && self
-                    .trail
-                    .adventure
-                    .as_ref()
-                    .is_some_and(|a| !a.book.known.contains(&format!("sommet:node/{}", peak.id)))
+            if self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| !a.book.known.contains(&format!("sommet:node/{}", peak.id)))
             {
                 continue;
             }
