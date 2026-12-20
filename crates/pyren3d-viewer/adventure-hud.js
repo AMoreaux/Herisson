@@ -24,14 +24,24 @@ export const adventureVitals = `
     <div><dt>Distance</dt><dd id="rh-adv-distance"></dd></div>
     <div><dt title="Dénivelé positif">D+</dt><dd id="rh-adv-ascent"></dd></div>
     <div><dt title="Fréquence cardiaque">FC</dt><dd id="rh-adv-hr"></dd></div>
-    <div title="La plus élevée des six fatigues. Détail dans Effort réel."><dt>Fatigue</dt><dd id="rh-adv-fatigue"></dd></div>
+    <div title="Le niveau le plus élevé des six fatigues. Ouvre Effort réel pour voir laquelle domine."><dt>Fatigue</dt><dd id="rh-adv-fatigue"></dd></div>
   </dl>`;
 
-export function paintAdventure(s, { set, read, num, pct }) {
+// Display bands only. The refuge keeper recommends resting above 0.6.
+export function fatigueLevel(value) {
+  if (value > 0.85) return { label: "Extrême", color: "#ff9098" };
+  if (value > 0.6) return { label: "Forte", color: "#ffad78" };
+  if (value > 0.35) return { label: "Modérée", color: "#ffcd81" };
+  if (value >= 0.005) return { label: "Faible", color: "#72d7ca" };
+  return { label: "Nulle", color: "#72d7ca" };
+}
+
+export function paintAdventure(s, { set, read, num }) {
   set("rh-adv-distance", read("rh-distance"));
   set("rh-adv-ascent", read("rh-climb"));
   set("rh-adv-hr", num(s.hr) + " bpm");
-  set("rh-adv-fatigue", pct(Math.max(...Object.values(s.fatigue))));
+  const level = fatigueLevel(Math.max(...Object.values(s.fatigue)));
+  set("rh-adv-fatigue", level.label).style.color = level.color;
   set("rh-current-pace", s.paused ? "En pause" : read("rh-velocity"));
 }
 
