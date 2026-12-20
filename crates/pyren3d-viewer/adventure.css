@@ -959,12 +959,12 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   .av-doll .av-anchor {
     display: flex;
     gap: 5px;
-    width: 88px;
+    width: 96px;
     padding-block: 0;
   }
   .av-anchor .av-art { width: 31px; height: 31px; }
   .av-doll > canvas { height: 142px; }
-  .av-doll .av-anchor[data-av=browse]::before { margin: -24px 0 0 69px; }
+  .av-doll .av-anchor[data-av=browse]::before { margin: -24px 0 0 77px; }
 }
 @media (max-width: 525px) {
   .av-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
