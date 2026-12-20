@@ -1,6 +1,7 @@
+import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk } from "./adventure.js";
-import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, adventureVitals, fatigueLevel, mountForm, paintAdventure } from "./adventure-hud.js";
+import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, adventureVitals, fatigueLevel, mountForm, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
@@ -398,7 +399,7 @@ const markup = () => `
   <div class="rh-controls rh-course">
   <section class="rh-effort rh-glass">
   ${adventureVitals}
-  <div class="rh-between"><label for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace"></small><strong id="rh-target"></strong></div>
+  <div class="rh-between"><label for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité")}
   <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
   <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
@@ -413,6 +414,7 @@ const markup = () => `
   </nav>
   ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
   <div id="rh-options" class="rh-pop rh-glass" hidden>
+  ${press("layout", "Déplacer les commandes")}
   ${press("home", "Retour à l’accueil")}
   ${press("incidents", "Imprévus de course", 'class="rh-course" id="rh-incidents-open" aria-haspopup="dialog"')}
   <small class="rh-course">Décisions en course</small>
@@ -839,6 +841,7 @@ function init() {
     root.append(sheet);
   }
   body.append(root);
+  const layout = hudLayout(root);
   const adventure = adventureDesk();
   const panorama = adventurePanorama(by("viewport"));
   const updateForm = mountForm(root);
@@ -1224,6 +1227,9 @@ function init() {
       return panel(menu === action ? "" : action);
     if (/^s\d$/.test(action)) control("mult", action[1]);
     switch (action) {
+      case "layout":
+        panel();
+        return layout.start();
       case "online":
         panel("");
         return by("mp-toggle")?.click();
@@ -1292,6 +1298,7 @@ function init() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (layout.open) return;
       if (seat.open) {
         e.stopImmediatePropagation();
         if (e.key === "Tab") revealSeat();
@@ -1558,7 +1565,7 @@ function init() {
     history.style.display = points.trim().includes(" ") ? "block" : "none";
     history.firstElementChild.setAttribute("points", points);
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
-    set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : s.metrics.paceOrSlope);
+    set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : [s.metrics.paceOrSlope, slopePercent(s)].filter(Boolean).join(" · "));
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");
     set("rh-move-help", body.hasAttribute("data-mobile")
       ? "Touche le terrain pour avancer. Glisse pour déplacer la caméra."

@@ -40,6 +40,10 @@ Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pou
 
 L’heure, le soleil et la météo suivent le temps réel, même en pause. Seuls la marche et l’effort sont accélérés (×3,25). En 10 minutes de marche réelle, la **Durée simulée** dans **Mesures** avance de 32 min 30 s et il reste 10 minutes de jour en moins.
 
+À côté de la vitesse, la pente indique le dénivelé pour 100 m horizontaux. Par exemple, +8 % correspond à 8 m de montée et -5 % à 5 m de descente. **Mesures** affiche aussi l’angle en degrés. La pente disparaît pendant la nage.
+
+Pour dégager la vue, ouvre **Options** puis **Déplacer les commandes**. Fais glisser les blocs entourés en orange avec la souris ou le doigt, ou sélectionne un bloc avec Tab et déplace-le avec les flèches. Choisis **Terminé** pour reprendre les commandes. **Réinitialiser** rétablit la disposition d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
+
 Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
 
 - **En bas**, seule une ligne indique la distance, la fréquence cardiaque et la vitesse.

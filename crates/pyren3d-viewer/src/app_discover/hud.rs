@@ -310,6 +310,7 @@ impl App {
             let mut state = json!({
                 "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
                 "alt":alt, "velocity":self.trail.speed,
+                "slope":self.trail.slope.to_radians().tan(),
                 "camera":self.nav_camera(), "following":self.nav.following,
                 "walkRemaining":self.trail.walk.remaining(&self.trail.free),
                 "walkName":self.nav.name,"walkPaused":self.nav.exploration.paused,

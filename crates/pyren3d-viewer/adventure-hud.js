@@ -72,11 +72,18 @@ export function mountForm(root) {
 
 export { fatigueLevel } from "./race-vitals.js";
 
+export function slopePercent(s) {
+  if (s.swimming || !Number.isFinite(s.slope)) return "";
+  const percent = Math.sign(s.slope) * Math.round(Math.abs(s.slope) * 100);
+  return (percent > 0 ? "+" : "") + percent + " %";
+}
+
 export function paintAdventure(s, { set, read, num }) {
   set("rh-adv-distance", read("rh-distance"));
   set("rh-adv-ascent", read("rh-climb"));
   set("rh-adv-hr", num(s.hr) + " bpm");
-  set("rh-current-pace", s.paused ? "En pause" : read("rh-velocity"));
+  const speed = s.paused ? "En pause" : read("rh-velocity");
+  set("rh-current-pace", [speed, slopePercent(s)].filter(Boolean).join(" · "));
 }
 
 // A visual pause only. Movement, hazards and the three-minute safety pause
@@ -163,7 +170,7 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   grip.title = "Glisser pour ajuster le panneau ou toucher pour le replier et le rouvrir";
   grip.innerHTML = `<span>${icon("trail")}<b id="rh-mini-distance"></b></span>
     <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
-    <b id="rh-mini-speed"></b>${icon("arrow")}`;
+    <b id="rh-mini-speed" title="Vitesse et pente"></b>${icon("arrow")}`;
   sheet.prepend(grip);
   let restore = "";
   function fold(closed) {
