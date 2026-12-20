@@ -8,20 +8,6 @@ const UNKNOWN: &str = "Repère non identifié.";
 const BUSY: &str = "Termine d’abord l’action en cours.";
 
 impl Adventure {
-    fn camp_ground<'a>(
-        &'a self,
-        origin: [f64; 2],
-        areas: Option<&'a pyren3d_terrain::OsmAreas>,
-        height: &'a dyn Fn([f64; 2]) -> Option<f64>,
-    ) -> Option<aventure::pack::CampGround<'a>> {
-        Some(aventure::pack::CampGround {
-            origin,
-            atlas: &self.atlas,
-            areas: areas?,
-            height,
-        })
-    }
-
     pub(in crate::app) fn nearby_door(&self, p: [f64; 2]) -> Option<&Site> {
         self.book
             .shelter_at(&self.atlas, p)
@@ -378,19 +364,33 @@ impl App {
             layout.max_level = 4;
             layout
         });
+        let incomplete = std::cell::Cell::new(false);
         let height = |[x, y]: [f64; 2]| {
             if !self.bounds.contains(x, y) {
                 return None;
             }
-            pyren3d_terrain::ground_height_and_level(&reference, &self.heights, x, y)
+            let sample = pyren3d_terrain::ground_height_and_level(&reference, &self.heights, x, y)
                 .filter(|(_, level)| *level == 4)
-                .map(|(z, _)| f64::from(z))
+                .map(|(z, _)| f64::from(z));
+            if sample.is_none() {
+                incomplete.set(true);
+            }
+            sample
         };
-        let areas = self
-            .trail_state
-            .areas
-            .as_deref()
-            .filter(|_| self.refuge_state.loaded);
+        let camp_ground = || {
+            let trails = &self.trail_state;
+            if !self.refuge_state.loaded || !trails.loaded {
+                return None;
+            }
+            let areas = trails.areas.as_deref()?;
+            let paths = trails.camp_paths.get_or_init(|| {
+                aventure::pack::CampGround::path_index(&self.layout.projection, &trails.trails)
+            });
+            let land = aventure::pack::CampGround::new(p, &a.atlas, areas, &height, paths);
+            // Even a neighbouring tile used only for a gradient or cliff
+            // probe can change the set of obstacles. Wait for its DEM.
+            (!incomplete.get()).then_some(land)
+        };
         let here = shelter.filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
         let hot = here
@@ -495,8 +495,8 @@ impl App {
                     info["daylightS"] = json!(a.clock.daylight_s(self.scene_unix_ms()));
                 }
                 info["waterOrGlacier"] = json!(water_or_glacier);
-                if v["view"] == "pack" && !a.pack.camped() && !water_or_glacier && !at_hut {
-                    if let Some(land) = a.camp_ground(p, areas, &height) {
+                if v["view"] == "pack" && a.pack.can_survey_camp() && !water_or_glacier && !at_hut {
+                    if let Some(land) = camp_ground() {
                         info["campSites"] = a.pack.camp_sites(&a.physio.run, &land);
                     }
                 }
@@ -605,9 +605,8 @@ impl App {
             "decide" => {
                 journey.decide(&mut run, &mut pack, v["choice"].as_str().ok_or(INVALID)?)?
             }
-            "pitch" | "fold" => {
-                pack.camp_action(&run, v, at_hut, a.camp_ground(p, areas, &height).as_ref())?
-            }
+            "pitch" => pack.camp_action(&run, v, at_hut, camp_ground().as_ref())?,
+            "fold" => pack.camp_action(&run, v, at_hut, None)?,
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
             "sleep" | "nap" => journey.begin_rest(op, guarded.is_some() && !pack.camped())?,

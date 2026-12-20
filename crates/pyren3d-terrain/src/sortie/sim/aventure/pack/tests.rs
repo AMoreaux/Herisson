@@ -1453,6 +1453,7 @@ fn flat_camp() -> CampGround<'static> {
     CampGround {
         origin: [0., 0.],
         atlas: &ATLAS,
+        obstacles: vec![],
         areas: &AREAS,
         height: &|_| Some(1800.),
     }

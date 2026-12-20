@@ -2,13 +2,45 @@
 //! depends on the stationary walker and the drawn ground, never on the camera.
 use super::{v, Mat3, Mesh, Part, Vec2, Vec3, FABRICS};
 use pyren3d_terrain::{
-    aventure::pack::{shelter_size, CampView, CAMP_DISTANCE},
-    vegetation::smoothstep,
+    aventure::pack::{shelter_size, CampFootprint, CampView, CAMP_DISTANCE},
+    vegetation::{
+        place::{kind_of_model, tree_model, Species, VegKind},
+        smoothstep,
+    },
 };
+
+/// The reference survey handles trunks. Only the renderer knows the
+/// actual vertical offset of the crown relative to the drawn roof.
+#[derive(Clone, Copy, PartialEq)]
+pub struct CampClearance {
+    pub footprint: CampFootprint,
+    roof: f32,
+}
+
+impl CampClearance {
+    pub fn hides(&self, model: u8, [x, y, z]: [f32; 3], size: f32) -> bool {
+        let kind = kind_of_model(model);
+        let point = [f64::from(x), f64::from(z)];
+        if kind == VegKind::Tree {
+            // Low conifer skirts start much closer to the ground than
+            // broadleaf crowns. Leave high canopies over the shelter.
+            let fraction = if model < tree_model(Species::Beech, 0) {
+                0.10
+            } else {
+                0.28
+            };
+            if y + fraction * size <= self.roof {
+                return self.footprint.overlaps(point, f64::from(size * 0.27));
+            }
+        }
+        self.footprint.intersects(kind, point, size)
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct Shelter {
     pub base: Vec3,
+    pub clearance: CampClearance,
     pub(super) axes: Mat3,
     kit: CampView,
     pub sleeping: bool,
@@ -66,6 +98,14 @@ impl Shelter {
             let axes = Mat3::from_cols(x, y, x.cross(y));
             return Some(Self {
                 base,
+                clearance: CampClearance {
+                    roof: base.y + h + 0.20,
+                    footprint: CampFootprint::new(
+                        center.as_dvec2().to_array(),
+                        ahead.as_dvec2().to_array(),
+                        [w, l],
+                    ),
+                },
                 axes,
                 kit,
                 sleeping,

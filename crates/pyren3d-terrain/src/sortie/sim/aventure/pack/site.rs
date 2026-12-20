@@ -1,10 +1,12 @@
 //! A site is a compass sector around the stationary walker. Its centre and
 //! footprint are recomputed from the reference terrain, never client heights.
-use super::{Pack, Result, Sortie, INVALID};
+use super::{CampFootprint, Pack, Result, Sortie, INVALID};
 use crate::{
     aventure_atlas::{distance, Atlas},
     physio::params::Params,
-    segment_distance, AreaKind, OsmAreas,
+    segment_distance,
+    vegetation::place::{kind_of_model, Placed, VegKind},
+    AreaKind, OsmAreas,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -40,6 +42,7 @@ pub struct CampGround<'a> {
     pub origin: Point,
     pub atlas: &'a Atlas,
     pub areas: &'a OsmAreas,
+    pub(super) obstacles: Vec<Placed>,
     pub height: &'a dyn Fn(Point) -> Option<f64>,
 }
 
@@ -129,12 +132,11 @@ impl CampGround<'_> {
         if flags.water || flags.glacier {
             return Err("Rejoins la terre ferme, hors glacier, pour installer ton bivouac.");
         }
-        let [width, length] = shelter_size(id).ok_or(INVALID)?;
-        // Include guy pegs and the cooking area in the clearance.
-        let w = f64::from(width) + 0.43;
-        let l = f64::from(length) + 0.65;
+        let size = shelter_size(id).ok_or(INVALID)?;
         let (s, c) = (f64::from(site) * 45.).to_radians().sin_cos();
         let center = [x + s * CAMP_DISTANCE, y + c * CAMP_DISTANCE];
+        let footprint = CampFootprint::new(center, [s, c], size);
+        let [w, l] = footprint.half;
         let clearance = w.hypot(l);
         if self.atlas.sites.iter().any(|a| {
             a.hut.is_some()
@@ -165,6 +167,15 @@ impl CampGround<'_> {
         if slope > f64::from(MAX_SLOPE_PCT) / 100. {
             return Err(STEEP);
         }
+        for object in &self.obstacles {
+            let kind = kind_of_model(object.model);
+            if footprint.intersects(kind, [object.x, object.y], object.size) {
+                return Err(match kind {
+                    VegKind::Tree | VegKind::Snag => "Arbre trop proche.",
+                    _ => "Rocher trop proche.",
+                });
+            }
+        }
         Ok(Pitch {
             site,
             terrain: Terrain {
@@ -190,6 +201,10 @@ impl CampGround<'_> {
 }
 
 impl Pack {
+    pub fn can_survey_camp(&self) -> bool {
+        !self.camped() && self.carried().any(|(p, _)| shelter_size(p.id).is_some())
+    }
+
     pub fn camp_sites(&self, run: &Sortie, land: &CampGround<'_>) -> Value {
         let mut sites = json!({});
         for (p, _) in self.carried().filter(|(p, _)| shelter_size(p.id).is_some()) {
@@ -248,10 +263,50 @@ fn the_size_of_the_carried_shelter_affects_clearance() {
         .push(("track".into(), vec![[3.5, 0.], [3.5, 6.]]));
     let land = CampGround {
         origin: [0., 0.],
+        obstacles: vec![],
         areas: &areas,
         atlas: &Atlas::default(),
         height: &|_| Some(1600.),
     };
     assert!(land.inspect("tarp-leger", 0).is_ok());
     assert_eq!(land.inspect("tente-trek", 0), Err("Route ou piste."));
+}
+
+#[test]
+fn trees_and_blocks_prevent_setup() {
+    use crate::vegetation::place::{generate, JobKind, PhotoRule, PlacementEnv, TileJob};
+    struct Flat;
+    impl PlacementEnv for Flat {
+        fn ground(&self, _: f64, _: f64) -> Option<f32> {
+            Some(1800.)
+        }
+        fn areas(&self, _: f64, _: f64) -> crate::AreaFlags {
+            Default::default()
+        }
+        fn photo(&self, _: f64, _: f64) -> Option<crate::vegetation::photo::PhotoSample> {
+            None
+        }
+        fn exclusion(&self, _: f64, _: f64) -> f32 {
+            1.
+        }
+    }
+    for kind in [JobKind::Trees, JobKind::Blocks] {
+        let placed = generate(TileJob::of_kind(kind, -1, 0, PhotoRule::Cretes), &Flat);
+        let obj = placed.first().unwrap();
+        let atlas = Atlas::default();
+        let areas = OsmAreas::default();
+        let land = CampGround::new(
+            [obj.x, obj.y - CAMP_DISTANCE],
+            &atlas,
+            &areas,
+            &|_| Some(1800.),
+            &crate::trail_mode::snap::SnapIndex::new(&[]),
+        );
+        let reason = if kind == JobKind::Trees {
+            "Arbre trop proche."
+        } else {
+            "Rocher trop proche."
+        };
+        assert_eq!(land.inspect("tente-trek", 0), Err(reason), "{obj:?}");
+    }
 }

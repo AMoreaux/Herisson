@@ -1108,6 +1108,39 @@ impl TileJob {
     }
 }
 
+/// Only evaluate tree and block candidates whose jittered positions can
+/// reach the requested window. The tile owns the *grid origin*, which may
+/// lie across a 256 m boundary from the final position.
+pub(crate) fn solids_near(env: &dyn PlacementEnv, [x, y]: [f64; 2], radius: f64) -> Vec<Placed> {
+    let mut out = Vec::new();
+    for kind in [JobKind::Trees, JobKind::Blocks] {
+        let mut job = TileJob::of_kind(kind, 0, 0, PhotoRule::Cretes);
+        let step = job.step_m();
+        let indices =
+            |v: f64| ((v - radius) / step).floor() as i64..=((v + radius) / step).floor() as i64;
+        for gj in indices(y) {
+            for gi in indices(x) {
+                let (col, row) = tile_of(gi as f64 * step, gj as f64 * step);
+                let seed = tile_seed(col, row, job.seed_kind(), GENERATOR_VERSION);
+                let offset =
+                    |g: i64, t: i32| (g - (f64::from(t) * TILE_M / step).ceil() as i64) as u32;
+                let mut rng = CandidateRng::new(seed, offset(gi, col), offset(gj, row));
+                if kind == JobKind::Trees {
+                    job.tree(env, &mut rng, gi, gj)
+                } else {
+                    job.block(env, &mut rng, gi, gj)
+                }
+            }
+        }
+        out.extend(
+            job.out
+                .into_iter()
+                .filter(|p| (p.x - x).abs() <= radius && (p.y - y).abs() <= radius),
+        );
+    }
+    out
+}
+
 /// Runs a whole job (tests, small tiles).
 pub fn generate(mut job: TileJob, env: &dyn PlacementEnv) -> Vec<Placed> {
     while !job.step(env, 64) {}
@@ -1168,6 +1201,29 @@ mod tests {
         let mut w = flat(1_600.0);
         w.photo = Some(sample(PhotoClass::Canopy, 0.9, 1.0));
         w
+    }
+
+    #[test]
+    fn nearby_solids_match_full_jobs_on_both_sides_of_a_tile_seam() {
+        let world = flat(1800.);
+        let center = [-TILE_M, TILE_M];
+        let mut nearby = solids_near(&world, center, 40.);
+        let mut full = Vec::new();
+        for col in [-2, -1] {
+            for row in [0, 1] {
+                for kind in [JobKind::Trees, JobKind::Blocks] {
+                    let job = TileJob::of_kind(kind, col, row, PhotoRule::Cretes);
+                    full.extend(generate(job, &world).into_iter().filter(|p| {
+                        (p.x - center[0]).abs() <= 40. && (p.y - center[1]).abs() <= 40.
+                    }));
+                }
+            }
+        }
+        assert!(!full.is_empty());
+        for items in [&mut full, &mut nearby] {
+            items.sort_by_key(|p| (p.model, p.grid));
+        }
+        assert_eq!(nearby, full);
     }
 
     #[test]

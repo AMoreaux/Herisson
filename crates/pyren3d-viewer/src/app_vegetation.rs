@@ -15,6 +15,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
+use crate::bivouac::CampClearance;
 use glam::Mat4;
 use pyren3d_terrain::vegetation::lod::{
     fade_width, height_visibility, initial_state, layer_visible, lod_distances, update_state,
@@ -196,6 +197,7 @@ struct BinView {
 }
 
 pub(super) struct VegetationState {
+    camp: Option<CampClearance>,
     records: HashMap<RecKey, Record>,
     job: Option<ActiveJob>,
     queue: Vec<RecKey>,
@@ -247,6 +249,12 @@ impl VegetationState {
                     if foot.x < lo.x || foot.z < lo.z || foot.x > hi.x || foot.z > hi.z {
                         continue;
                     }
+                    if self
+                        .camp
+                        .is_some_and(|c| c.hides(item.b[3] as u8, item.pos, item.a[0]))
+                    {
+                        continue;
+                    }
                     let t = (foot - eye).xz().dot(delta.xz()) / len;
                     if !(0.0..1.0).contains(&t) {
                         continue;
@@ -272,6 +280,7 @@ impl VegetationState {
 
     pub fn new() -> Self {
         Self {
+            camp: None,
             records: HashMap::new(),
             job: None,
             queue: Vec::new(),
@@ -667,6 +676,18 @@ impl App {
                 self.mode as u8,
                 ((height / 50.0) as i32).min(40),
             ));
+            // The approved sector stays fixed when photos, density or LOD
+            // change. Clear only the drawing lists, never the source tiles.
+            let camp = self
+                .trail
+                .adventure
+                .as_ref()
+                .and(self.fauna.shelter)
+                .map(|s| s.clearance);
+            if camp != self.vegetation.camp {
+                self.vegetation.camp = camp;
+                self.vegetation.binned = None;
+            }
             let stale = match self.vegetation.binned {
                 None => true,
                 Some((last, gen, k)) => {
@@ -1140,6 +1161,9 @@ impl App {
                     dx * dx + dz * dz < radius * radius
                 };
                 if inst.b[2] >= vis[group]
+                    || state
+                        .camp
+                        .is_some_and(|c| c.hides(inst.b[3] as u8, inst.pos, inst.a[0]))
                     || (group != 2
                         && (clearing.is_some_and(|[x, z]| inside(x, z, 9.))
                             || stand.is_some_and(|p| inside(p.x, p.z, 8.))))
@@ -1192,7 +1216,11 @@ impl App {
                     break;
                 }
                 let (x, z) = (p.x as f64, p.y as f64);
-                if self.trail_state.lakes.in_water(x, z) {
+                if state
+                    .camp
+                    .is_some_and(|c| c.footprint.intersects(VegKind::Block, [x, z], size))
+                    || self.trail_state.lakes.in_water(x, z)
+                {
                     continue;
                 }
                 if self
@@ -1278,6 +1306,13 @@ impl App {
                     continue;
                 };
                 if (x - cam.x).powi(2) + (z - cam.z).powi(2) > (edge * edge) as f32 {
+                    continue;
+                }
+                if self
+                    .vegetation
+                    .camp
+                    .is_some_and(|c| c.footprint.overlaps([x as f64, z as f64], size as f64))
+                {
                     continue;
                 }
                 let Some(y) = height(x, z) else {
