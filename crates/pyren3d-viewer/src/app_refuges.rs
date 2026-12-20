@@ -290,6 +290,16 @@ impl App {
                         lights.push([p.x as f32, y + 1.65, p.y as f32, 1.55 * fade]);
                     }
                 }
+            } else if let Some(d) = self
+                .dawn
+                .as_ref()
+                .filter(|d| d.story == crate::parenthese::Story::Storm)
+            {
+                for runner in d.team() {
+                    let p = runner.point + runner.direction * 0.18;
+                    let h = self.trail_ground_at(runner.point.x, runner.point.y);
+                    lights.push([p.x as f32, h as f32 + 1.65, p.y as f32, 1.3]);
+                }
             } else if let Some(d) = &self.dawn {
                 let [x, y, z] = self.trail.feet.map(|a| a as f32);
                 let angle = self.trail.heading.to_radians() as f32;

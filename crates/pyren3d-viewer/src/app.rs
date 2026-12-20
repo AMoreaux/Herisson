@@ -41,6 +41,8 @@ use crate::trails::{self, TrailAction};
 #[path = "app_account.rs"]
 mod app_account;
 // « Découvrir » (US-27): routes on the trail graph, the left panel.
+#[path = "app_ascent.rs"]
+mod app_ascent;
 #[path = "app_discover.rs"]
 mod app_discover;
 // « Destination au clic et panneau d'actions » (US-37).
@@ -1355,6 +1357,13 @@ impl App {
         } else if self.trail.adventure.is_some() {
             self.mp_bodies(f64::from(dt) * 1000., now_ms());
         }
+        if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Storm)
+        {
+            self.ascent_team(d.team());
+        }
         self.discover_frame(view_proj);
         let ring = self.selection_ring();
         self.ortho_frame(&selected, view_proj, dt);
@@ -1437,7 +1446,7 @@ impl App {
                 use crate::parenthese::{dream, Story};
                 match d.story {
                     Story::Dream => !(dream::RISE..dream::TAKEOFF).contains(&d.seconds()),
-                    Story::Crossing => false,
+                    Story::Crossing | Story::Storm => false,
                     Story::Firefly => true,
                     _ => d.time >= crate::parenthese::ARRIVAL + 8.,
                 }

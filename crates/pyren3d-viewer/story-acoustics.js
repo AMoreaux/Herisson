@@ -131,6 +131,7 @@ export function storyStage(ctx, output, noise, impulse, story) {
   const players = new Set();
   const play = scorePlayer(ctx, score, story, players);
   let stride = -1, nextDrop = 0, duckUntil = 0;
+  const strides = [];
   return {
     outside,
     stop() {
@@ -147,11 +148,23 @@ export function storyStage(ctx, output, noise, impulse, story) {
       wet.gain.setTargetAtTime(.45 + 1.45 * depth + water, t, .16);
       music.gain.setTargetAtTime(musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1), t, .1);
       play(scene, t);
-      const cadence = story === "traversee" ? 2.84 : 2.32;
-      const n = Math.floor(scene.storySeconds * cadence + .22 * Math.sin(scene.storySeconds * 1.1));
-      if (n !== stride && (scene.walking || depth > .32))
-        step(ctx, noise.buffer, near, scene, view, n, t);
-      stride = n;
+      if (scene.team) {
+        // Contacts come from each skeleton, including the staggered stops.
+        scene.team.forEach((runner, i) => {
+          if (runner.moving && runner.stride !== strides[i]) {
+            const ear = perspective(runner);
+            ear.foot *= .62;
+            step(ctx, noise.buffer, near, { ...runner, footing: scene.footing }, ear, runner.stride, t);
+          }
+          strides[i] = runner.stride;
+        });
+      } else {
+        const cadence = story === "traversee" ? 2.84 : 2.32;
+        const n = Math.floor(scene.storySeconds * cadence + .22 * Math.sin(scene.storySeconds * 1.1));
+        if (n !== stride && (scene.walking || depth > .32))
+          step(ctx, noise.buffer, near, scene, view, n, t);
+        stride = n;
+      }
       if (t >= nextDrop) {
         const rain = Math.max(mix.rain, mix.lake);
         if (water > .15) {
