@@ -1,6 +1,6 @@
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { refugeRoom } from "./adventure-room.js";
-import { drop, num } from "./adventure-ui.js";
+import { drop } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
@@ -8,6 +8,7 @@ import {
   routePreview,
   drawHistory,
   metres,
+  num,
   drops,
   names,
   clock,

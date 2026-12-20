@@ -4,7 +4,7 @@ import { expeditions } from "./adventure-expeditions.js";
 import { accessText, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
 import { inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
-export { clock, drops, metres } from "./adventure-ui.js";
+export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
 
 export const names = {
