@@ -109,7 +109,7 @@ function trialMap(route, position) {
   );
 }
 
-export function privateTrial({ origin, starts, visible, paint, notice, pauseGame = () => {}, request = trialRequest }) {
+export function privateTrial({ origin, starts, gps = true, visible, paint, notice, pauseGame = () => {}, request = trialRequest }) {
   let from = Object.hasOwn(starts, origin) ? origin : "start:besurta-sentier";
   let intensity = "65",
     opening = false,
@@ -162,7 +162,7 @@ export function privateTrial({ origin, starts, visible, paint, notice, pauseGame
           " m</p>" +
           "<small>Le serveur a conservé le journal privé de cette tentative.</small>" +
           actions(
-            (from === origin ? control("race", "Suivre ce fantôme au GPS") : "") +
+            (gps && from === origin ? control("race", "Suivre ce fantôme au GPS") : "") +
               control("reset", "Nouvelle tentative"),
           );
       } else {
@@ -325,6 +325,7 @@ export function records(
   const trial = localServer
     ? privateTrial({
         origin: state.origin,
+        gps: state.gps,
         starts,
         visible,
         notice,
@@ -358,7 +359,7 @@ export function records(
         "<h3>Parcours de référence</h3><p>" +
         esc(starts[state.origin]) +
         " → La Rencluse</p>" +
-        actions(button("gps", "Suivre le parcours au GPS"));
+        (state.gps === false ? "<p>Porte le GPS de randonnée pour suivre le parcours.</p>" : actions(button("gps", "Suivre le parcours au GPS")));
       if (localServer)
         html +=
           '<details data-ar-pane="reference" ' +

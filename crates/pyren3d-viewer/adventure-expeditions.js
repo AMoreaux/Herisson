@@ -165,6 +165,7 @@ function water(s) {
 }
 
 function gps(s, item) {
+  if (s.status.gps === false) return "";
   return main("gps", s.status.room ? "Sortir et lancer le GPS" : "Lancer le GPS", item.site.id);
 }
 
@@ -186,7 +187,7 @@ function routeDetail(s, item, advice, alternative) {
     ${actions(button("quest", "Voir le trajet", alternative.site.id), gps(s, alternative))}
   </section>` : "";
   const go = canStart && !reason && !(advice && stop) ? gps(s, item) : "";
-  const optional = canStart && reason && !advice
+  const optional = s.status.gps !== false && canStart && reason && !advice
     ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Lancer le GPS quand même", site.id) : "";
   return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
     ${questTitle(site, label)}
@@ -197,6 +198,7 @@ function routeDetail(s, item, advice, alternative) {
     ${fallback}
     ${group > s.status.size && !held(s) ? actions(partners()) : ""}
     ${!site.visited && site.kind === "refuge" && site.prize < 150 && !active ? note(drops(site.prize) + " à l’arrivée, 150 au total si tu suis cet objectif.") : ""}
+    ${s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}
     ${actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
     ${kit}

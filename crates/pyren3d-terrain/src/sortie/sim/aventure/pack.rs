@@ -167,6 +167,20 @@ impl Pack {
         self.stock.get(id).map_or(0, |h| h.carried)
     }
 
+    pub fn gps(&self) -> bool {
+        self.worn("gps").is_some()
+    }
+
+    pub fn tracks_enabled(&self) -> bool {
+        self.gps() || self.worn("watch").is_some()
+    }
+
+    pub fn charts(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.carried()
+            .filter(|(p, _)| p.kind == "chart")
+            .filter_map(|(p, _)| p.only())
+    }
+
     pub fn harness_on(&self) -> bool {
         self.worn("harness").is_some()
     }

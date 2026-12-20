@@ -95,6 +95,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     atlas: Atlas,
+    last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
     pub(in crate::app) people: presence::People,
@@ -289,6 +290,7 @@ impl App {
             trip_id,
             orders: None,
             atlas: Atlas::default(),
+            last_survey: None,
             approach: None,
             people: presence::People::default(),
             sight: None,
@@ -445,6 +447,15 @@ impl App {
             places,
             |[x, y]| pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from),
         );
+        // Old saves may have visited publicly named summits without a known entry.
+        a.book.known.extend(
+            a.atlas
+                .sites
+                .iter()
+                .filter(|s| a.journey.visited(&s.id))
+                .map(|s| s.id.clone()),
+        );
+        a.last_survey = None;
         if a.book.indoors
             && a.book
                 .shelter_access(&a.atlas, [self.trail.free.x, self.trail.free.y])
@@ -479,14 +490,6 @@ impl App {
         let height = |[x, y]: [f64; 2]| {
             pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from)
         };
-        let mut water = false;
-        if !receipt {
-            for (&xy, site) in self.water.local.iter().zip(&self.water.points) {
-                if distance(xy, p) <= 180. {
-                    water |= a.book.known.insert(format!("eau:{}", site.id));
-                }
-            }
-        }
         let (places, dirty) = if receipt {
             // The final receipt can arrive while standing on a summit.
             // Never infer another movement, discovery or visit on this path.
@@ -522,6 +525,36 @@ impl App {
                 }
             })
         };
+        let summit = places.iter().any(|&i| a.atlas.sites[i].family == "sommet");
+        let mut discovered = 0;
+        if summit || (!receipt && a.last_survey.is_none_or(|q| distance(p, q) >= 20.)) {
+            a.last_survey = Some(p);
+            let forest = self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|land| land.flags_at(p[0], p[1]).forest);
+            let visibility = self
+                .weather
+                .at(self.trail.feet[1])
+                .map_or(20_000., |w| w.visibility_m);
+            let radius = pyren3d_terrain::aventure_atlas::cartography::survey_radius(
+                summit,
+                forest,
+                self.gpu.lighting.elevation_deg <= -5.,
+                a.pack.light() > 0,
+                visibility,
+            );
+            discovered = a.book.survey(&a.atlas, p, radius, height);
+            for (&xy, site) in self.water.local.iter().zip(&self.water.points) {
+                if distance(xy, p) <= radius.min(180.)
+                    && pyren3d_terrain::aventure_atlas::cartography::visible(p, xy, &height)
+                    && a.book.known.insert(format!("eau:{}", site.id))
+                {
+                    discovered += 1;
+                }
+            }
+        }
         for idx in places {
             let site = &a.atlas.sites[idx];
             let prize = a.journey.visit(
@@ -540,9 +573,13 @@ impl App {
                 String::new()
             };
             a.notice = format!("{}{}", site.name, extra);
+            if site.family == "sommet" && discovered > 0 {
+                a.notice
+                    .push_str(&format!(" · Panorama · {discovered} repère(s)"));
+            }
             ui::show_pill(&a.notice, 4., false, now_s());
         }
-        if dirty || water {
+        if dirty || discovered > 0 {
             self.label_view = None;
             self.adventure_checkpoint();
         }

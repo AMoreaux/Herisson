@@ -19,12 +19,13 @@ const departments = {
   shoes: ["shoes"],
   gear: ["poles", "axe", "crampons", "harness", "rope"],
   light: ["lamp", "battery"],
-  tools: ["binoculars", "care"],
+  tools: ["care"],
+  navigation: ["chart", "watch", "gps", "binoculars"],
   camp: ["camp"],
 };
 const captions = {
   water: "Hydratation", food: "Alimentation", bags: "Sacs", layers: "Hauts", jackets: "Vestes",
-  shoes: "Chaussures", gear: "Technique", light: "Éclairage", tools: "Accessoires", camp: "Bivouac",
+  shoes: "Chaussures", gear: "Technique", light: "Éclairage", tools: "Accessoires", navigation: "Orientation", camp: "Bivouac",
 };
 const strapLabels = { poles: "bâtons", axe: "piolet", crampons: "crampons" };
 export function fact(item) {

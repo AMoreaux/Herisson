@@ -150,7 +150,7 @@ fn all_verified_references_and_six_restricted_shops() {
                 essentials.insert(id.to_owned(), row["price"].as_u64().unwrap());
             }
         }
-        assert_eq!(unique, 1);
+        assert_eq!(unique, 2);
         assert_eq!(essentials[FLASK], 50);
         assert_eq!(essentials[BAR], 10);
         assert_eq!(essentials[BAG], 200);
@@ -1742,4 +1742,23 @@ fn camp_without_terrain_keeps_legacy_sleep_and_history() {
     assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
     assert!(j.rest_frame(&mut p.run, 60.));
     assert_eq!(j.history()[0]["camp"], preview);
+}
+
+#[test]
+fn navigation_depends_on_equipped_items_and_local_sheets() {
+    let mut p = Player::new();
+    assert!(!p.pack.tracks_enabled());
+    assert!(p
+        .at(Some(RENCLUSE), json!({"op":"buy","id":"carte-2"}))
+        .is_err());
+    p.buy("carte-1");
+    assert_eq!(p.pack.charts().collect::<Vec<_>>(), ["way/220270171"]);
+    p.buy("montre-gps");
+    assert!(p.pack.tracks_enabled() && !p.pack.gps());
+    p.ok(json!({"op":"move","id":"montre-gps","slot":"reserve"}));
+    assert!(!p.pack.tracks_enabled());
+    p.buy("gps-randonnee");
+    assert!(p.pack.gps() && p.pack.tracks_enabled());
+    p.ok(json!({"op":"move","id":"carte-1","slot":"reserve"}));
+    assert_eq!(p.pack.charts().count(), 0);
 }

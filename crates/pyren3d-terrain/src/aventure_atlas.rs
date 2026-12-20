@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod approach;
+pub mod cartography;
 pub use approach::FirstApproach;
 #[path = "aventure_records.rs"]
 pub mod records;
@@ -72,9 +73,6 @@ impl Site {
         self.hut
             .as_ref()
             .is_some_and(|s| s.kind == RefugeKind::Garde)
-    }
-    pub fn public(&self) -> bool {
-        self.iconic || self.hut.is_some()
     }
     pub fn prize(&self) -> u64 {
         match self.family {
@@ -255,10 +253,9 @@ impl Atlas {
         self.sites.iter().find(|s| s.id == id)
     }
     pub fn known(&self, book: &Book, id: &str) -> bool {
-        self.get(id)
-            .is_some_and(|s| s.public() || book.known.contains(id))
+        book.knows(id) && self.get(id).is_some()
     }
-    fn cell(&self, p: Point) -> u32 {
+    pub fn cell(&self, p: Point) -> u32 {
         let x = (((p[0] - self.origin[0]) / CELL_M) as u32).min(self.cells_wide.saturating_sub(1));
         let y = (((p[1] - self.origin[1]) / CELL_M) as u32).min(self.cells_high.saturating_sub(1));
         x + self.cells_wide * y
@@ -274,6 +271,8 @@ pub struct Book {
     #[serde(default)]
     pub records: records::Records,
     pub known: BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub charted: BTreeSet<u32>,
     inside: BTreeSet<String>,
     pub shelter: Option<String>,
     // Proximity still controls stamps and the no-camping zone. Only an
@@ -297,6 +296,10 @@ pub struct Track {
     pub ascent_m: f64,
 }
 impl Book {
+    pub fn knows(&self, id: &str) -> bool {
+        id == FIRST_HUT || self.known.contains(id)
+    }
+
     pub fn shelter_at<'a>(&self, atlas: &'a Atlas, p: Point) -> Option<&'a Site> {
         atlas
             .get(self.shelter.as_deref()?)
@@ -420,9 +423,6 @@ impl Book {
             if d > 40. {
                 self.inside.remove(&s.id);
             }
-            if d <= if s.family == "lac" { 180. } else { 300. } && !s.public() {
-                self.known.insert(s.id.clone());
-            }
             if d <= 25. && s.reached(p, &height) && nearest.is_none_or(|(_, best)| d < best) {
                 nearest = Some((i, d));
             }
@@ -435,6 +435,7 @@ impl Book {
             }
         }
         for &idx in &arrivals {
+            self.known.insert(atlas.sites[idx].id.clone());
             self.mark_arrival(&atlas.sites[idx], second);
         }
         let changed = before != self.known.len() || !arrivals.is_empty();
@@ -559,6 +560,7 @@ mod tests {
         let target = a.sites.iter().find(|s| s.family == "col").unwrap();
         let [x, y] = target.xy;
         let mut book = Book::default();
+        book.survey(&a, [x + 70., y], 300., |_| Some(2500.));
         let (found, _) = book.advance(&a, [x + 70., y], 1, |_| Some(2500.));
         assert!(book.known.contains(&target.id));
         assert!(!found.iter().any(|&i| a.sites[i].id == target.id));

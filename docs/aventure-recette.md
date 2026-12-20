@@ -11,13 +11,20 @@ Construire le terrain comme indiqué dans le [README](../README.md#generate-the-
 python3 -m http.server 8080 --bind 127.0.0.1 --directory crates/pyren3d-viewer/dist
 ```
 
-1. Dans un profil de navigateur neuf, ouvrir [le jeu](http://127.0.0.1:8080/), se connecter avec un compte de test et choisir **Aventure**. Pour reproduire le scénario de repli, bloquer les requêtes météo. Vérifier que **La Rencluse · dernier virage** est présélectionné, à environ 100 m par le GPS. Garder l’intensité à 65 %. Au départ, le solde est nul et la boutique est inaccessible.
-2. Démarrer le chronomètre réel après la création. Ouvrir la suggestion **La Rencluse** et suivre le GPS. En cas d’imprévu, vérifier que les mètres et l’horloge d’effort restent fixes, puis choisir la première réponse. À l’arrivée, vérifier que le tampon est attribué avant la porte. Laisser le GPS atteindre les marches. Vérifier que les achats, les kits et l’eau gratuite restent verrouillés à l’extérieur. Choisir **Entrer au refuge** puis **Boutique**.
+1. Dans un profil de navigateur neuf, ouvrir [le jeu](http://127.0.0.1:8080/), se connecter avec un compte de test et choisir **Aventure**. Pour reproduire le scénario de repli, bloquer les requêtes météo. Vérifier que **La Rencluse · dernier virage** est présélectionné, à environ 100 m par le sentier balisé. Garder l’intensité à 65 %. Au départ, le solde est nul et la boutique est inaccessible.
+2. Démarrer le chronomètre réel après la création. Ouvrir la suggestion **La Rencluse** et suivre le sentier balisé. En cas d’imprévu, vérifier que les mètres et l’horloge d’effort restent fixes, puis choisir la première réponse. À l’arrivée, vérifier que le tampon est attribué avant la porte. Laisser le GPS atteindre les marches. Vérifier que les achats, les kits et l’eau gratuite restent verrouillés à l’extérieur. Choisir **Entrer au refuge** puis **Boutique**.
 3. Relever les gouttes, acheter la flasque de 500 ml et arrêter le chronomètre à la confirmation. Vérifier le débit de 50 gouttes, l’unique flasque vide en main, la capacité du sac à 0 et la charge de 33 g. Remplir, puis boire. Le contenu doit passer à 350 ml et la charge à 383 g.
 4. Lancer une sieste. Toucher la carte, recharger après quatre secondes et contrôler la reprise du décompte sans guidage au réveil. Comparer le personnage, le solde et l’eau. Refaire le test en fermant l’onglet pendant un imprévu.
 5. Pour vérifier le repli hors ligne, laisser le jeu enregistrer son cache, puis couper le réseau. Depuis le catalogue local, choisir **Reprendre Aventure sur le terrain de base**. Faire un achat au refuge, fermer et reprendre. Dans un profil de test distinct, retirer une tuile essentielle du cache. La reprise doit disparaître et la partie locale rester intacte.
 
-Pour vérifier la première montée en hiver, utiliser [l’injection météo locale](meteo.md) à −4 °C avec de la neige fraîche. Depuis chaque départ, activer **GPS La Rencluse**, choisir **Suivre le GPS**, répondre aux imprévus puis vérifier le tampon et l’accès à la boutique sans équipement. Refaire le test après rechargement sur le sentier. Le test Rust `starting_routes_remain_walkable_on_fresh_snow_and_ice_only` vérifie le tracé mètre par mètre et contrôle le maintien des restrictions hors sentier.
+### Cartographie progressive
+
+1. Vérifier sur ordinateur et mobile qu’au départ la boussole indique le refuge, que la vue Carte est absente et que le carnet ne propose aucune carte. Marcher plus de 10 m et ouvrir le carnet. Les secteurs inexplorés restent masqués aux trois échelles.
+2. Noter le pourcentage parcouru et les tampons. Acheter la carte locale et vérifier que le relief et les sentiers apparaissent sans progression supplémentaire. La déposer au coffre et vérifier que la trace et les lieux identifiés subsistent après rechargement.
+3. Équiper la montre, réduire puis rouvrir la mini-carte. Reprendre la trace en sens inverse. Le calcul vers un autre repère reste indisponible jusqu’à ce que le GPS de randonnée soit porté. Vérifier les conseils du gardien sans appareil.
+4. Sortir d’Aventure et vérifier que la carte complète reste disponible en mode Contemplatif.
+
+Pour vérifier la première montée en hiver, utiliser [l’injection météo locale](meteo.md) à −4 °C avec de la neige fraîche. Depuis chaque départ, activer **La Rencluse**, choisir **Suivre le sentier balisé**, répondre aux imprévus puis vérifier le tampon et l’accès à la boutique sans équipement. Refaire le test après rechargement sur le sentier. Le test Rust `starting_routes_remain_walkable_on_fresh_snow_and_ice_only` vérifie le tracé mètre par mètre et contrôle le maintien des restrictions hors sentier.
 
 Les temps ci-dessous datent d’avant l’ajout du dernier virage. Pour les reproduire, sélectionner **Sentier de La Rencluse**. La référence utilise le moteur de `main` à la révision [c58bd09](https://github.com/AMoreaux/pyrenees-3d/commit/c58bd09e46874feac821250b14454acca0f61f7c), les règles Aventure 1, le catalogue du 17 décembre 2026 et le terrain Maladeta GLO-30 niveau 4 pour les contrôles de visite. L’activation des détails fins dépend du navigateur. Les deux témoins Chromium utilisent un écran de 1 240 × 780 et une émulation tactile de 390 × 844. Les graines d’imprévu sont respectivement `2412183166` et `1608172851`. Les marches utilisent le scénario de repli Beau froid. La date civile du second témoin est fixée au 14 juillet à 9 h UTC. Un contrôle complémentaire avec Safari 17.0 sur iPhone 15 simulé couvre la création de l’avatar, le départ GPS et l’ouverture des records et des voies. Un téléphone physique reste à tester.
 
@@ -55,14 +62,14 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 
 ### Hauteur du panneau sur mobile
 
-1. Activer le GPS vers La Rencluse. Glisser la poignée vers le bas. Vérifier que le résumé reste à jour et que le personnage continue à avancer.
+1. Suivre le sentier balisé vers La Rencluse. Glisser la poignée vers le bas. Vérifier que le résumé reste à jour et que le personnage continue à avancer.
 2. Remonter d’un cran pour afficher les actions, puis d’un autre pour consulter les dix jauges. Faire défiler les jauges et régler l’intensité sans changer la hauteur du panneau.
 3. Ouvrir **Mesures**, toucher la poignée deux fois et vérifier le retour aux mesures. Un long glissement vers le bas doit afficher le résumé. Tourner le téléphone et rouvrir le panneau.
 4. Vérifier l’accès au Carnet en paysage, aux actions GPS et à la pause. Sur ordinateur, les jauges ne doivent pas avoir de poignée.
 
 ### Reprise sur mobile
 
-1. Sur téléphone, lancer le GPS vers La Rencluse. Relever la distance et le temps de jeu. Passer dans une autre application pendant 30 secondes, puis revenir à la partie. Le GPS doit garder la destination et reprendre sans avancer de 30 secondes réelles.
+1. Sur téléphone, suivre le sentier balisé vers La Rencluse. Relever la distance et le temps de jeu. Passer dans une autre application pendant 30 secondes, puis revenir à la partie. Le GPS doit garder la destination et reprendre sans avancer de 30 secondes réelles.
 2. Mettre la marche en pause et refaire le même aller-retour. La distance et le temps restent fixes jusqu’à la reprise manuelle. Répéter avec un imprévu en attente et vérifier que le choix reste ouvert.
 3. En course solo à ×5, refaire les deux essais et vérifier la conservation de la vitesse. Sur ordinateur, vérifier que le retour sur l’onglet demande toujours une reprise manuelle.
 

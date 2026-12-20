@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { lampStatus, nextStep, packStatus } from "./adventure.js";
@@ -38,7 +39,7 @@ test("le pseudo est le seul réglage du personnage, le départ reste propre aux 
 
 test("a first approach yields to a running GPS, a decision, then a hut", () => {
   const trail = { goal: { distance: 1347, bearing: 182 } };
-  assert.match(nextStep(trail, null), /^GPS La Rencluse · 1,35 km S$/);
+  assert.match(nextStep(trail, null), /^La Rencluse · 1,35 km S$/);
   assert.equal(nextStep(trail, 2200), "");
   assert.match(nextStep({ ...trail, guarded: true }, 10), /Boutique/);
   assert.match(nextStep({ guarded: true, rest: { kind: "sleep", remaining: 120 } }, null), /02:00/);
@@ -139,7 +140,7 @@ test("visible models exclude the reserve and equipment inside the bag", () => {
     "harness",
     "rope",
     "lamp",
-    "binoculars",
+    "binoculars", "watch", "chart", "gps",
     "top",
     "middle",
     "jacket",
@@ -668,4 +669,32 @@ test("the daily adventure draws the loop in world metres without changing the sa
   assert.deepEqual(state.track.points, []);
   drawHistory(root, state);
   assert.doesNotMatch(key.innerHTML, /Vénasque/);
+});
+
+test("la carte se débloque après le départ sans changer le nombre de visites", () => {
+  const state = {
+    avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0 },
+    pack: { waterMl: 0, massG: 0 }, status: { mapped: false, gps: false, goal: {} },
+    places: [{ id: "col:1", kind: "col", name: "Port", xy: [500, 300] }],
+    track: { cells: [0] }, tracks: [], grid: { width: 10, height: 10 },
+  };
+  assert.doesNotMatch(renderBook("book", state), /data-av="map"/);
+  assert.doesNotMatch(renderBook("map", state), /<canvas/);
+  assert.match(renderBook("start", state), /data-av="approach"/);
+  state.status.mapped = true;
+  assert.match(renderBook("book", state), /data-av="map"/);
+  assert.match(renderBook("map", state), /Étendue de la carte/);
+  assert.match(searchPlaces(state, "Port"), /data-av="bearing"/);
+  state.status.gps = true;
+  assert.match(searchPlaces(state, "Port"), /data-av="route"/);
+  assert.equal(territory(state).percent, 1);
+});
+
+test("la mini-carte suit le cap de la caméra", () => {
+  const north = relativePoint([100, 100], 0);
+  assert.deepEqual(north(140, 180), [10, -20]);
+  const east = relativePoint([100, 100], 90);
+  assert.ok(Math.abs(east(140, 100)[0]) < 1e-10);
+  assert.equal(east(140, 100)[1], -10);
+  assert.equal(east(100, 140)[0], -10);
 });

@@ -21,6 +21,45 @@ impl App {
         }).collect())
     }
 
+    // The wrist display only needs a local portion of the journal map.
+    pub(super) fn adventure_terrain(&self, a: &Adventure, around: Option<[f64; 2]>) -> Value {
+        let sheets: Vec<_> = a
+            .pack
+            .charts()
+            .filter_map(|raw| a.atlas.get(&format!("refuge:{raw}")).map(|s| s.xy))
+            .collect();
+        let cells = a.book.map_cells(&a.atlas, &sheets);
+        let mut tiles = vec![];
+        for &id in &cells {
+            let xy @ [x, y] = a.atlas.center(id);
+            if around.is_some_and(|p| distance(p, xy) > 850.) {
+                continue;
+            }
+            let z = ground_height(&self.layout, &self.heights, x, y).map(|h| h.round() as i32);
+            tiles.push((x, y, z));
+        }
+        let mut trails = vec![];
+        if !cells.is_empty() {
+            for path in &self.trail_state.world {
+                for seg in path.windows(2) {
+                    let [x, _, y] = seg[0];
+                    if around.is_some_and(|p| {
+                        (f64::from(x) - p[0]).abs() > 650. || (f64::from(y) - p[1]).abs() > 650.
+                    }) {
+                        continue;
+                    }
+                    let [u, _, v] = seg[1];
+                    if cells.contains(&a.atlas.cell([x.into(), y.into()]))
+                        && cells.contains(&a.atlas.cell([u.into(), v.into()]))
+                    {
+                        trails.push([x, y, u, v].map(|n| n.round() as i32));
+                    }
+                }
+            }
+        }
+        json!({"tiles":tiles,"trails":trails,"step":CELL_M})
+    }
+
     pub(super) fn adventure_sight(&self) -> Reply {
         let a = self.trail.adventure.as_ref().ok_or("Aventure inactive.")?;
         let zoom = f32::from(a.pack.zoom());
@@ -42,8 +81,8 @@ impl App {
             .weather
             .at(h)
             .map_or(20_000., |w| w.visibility_m as f32);
-        let range =
-            (zoom * 550.).min(visibility * 0.6) * (a.journey.ambient() as f32).clamp(0.1, 1.);
+        let range = (zoom * 550.).min(3000.).min(visibility * 0.6)
+            * (a.journey.ambient() as f32).clamp(0.1, 1.);
         let aim = crate::project::camera_forward(self.camera.heading_deg, self.camera.pitch_deg);
         let mut best = (0.22 * self.camera.fov_y_deg.to_radians()).cos();
         let mut found = None;

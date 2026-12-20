@@ -1,5 +1,6 @@
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
+import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
 import { drop, lanternTime } from "./adventure-ui.js";
 import { esc } from "./course.js";
@@ -68,7 +69,7 @@ export function nextStep(j, gps) {
   if (j.busy > 0) return "Équipement · " + clock(j.busy / 3.25);
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
-    return "GPS La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
+    return "La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
   return "";
 }
 
@@ -447,7 +448,7 @@ export function adventureDesk() {
         if (live.journal.camp) return load("pack", "");
         const door = live.journal.door;
         if (door && !live.journal.busy && !live.journal.rest) {
-          command(door.ready ? "enter" : "gps", { id: door.id });
+          command(door.ready ? "enter" : "door", { id: door.id });
           if (live.paused) document.getElementById("rh-pause").click();
           return;
         }
@@ -476,6 +477,10 @@ export function adventureDesk() {
         const place = item.kind === "meal" ? "Consommé sur place" : slotNames[replace ? "worn" : item.defaultSlot];
         return change("buy", { id, replace }, item.name + " · " + place + " · −" + drops(item.price));
       }
+      if (av === "bearing") {
+        compass.aim(state.places.find(x => x.id === id));
+        return dialog.close();
+      }
       if (av === "route") {
         const route = command("preview", { id });
         content.querySelector(".av-preview")?.remove();
@@ -496,8 +501,9 @@ export function adventureDesk() {
         content.scrollTop = 0;
         return;
       }
-      if (av === "gps") {
-        command("gps", { id });
+      if (["gps", "approach", "follow"].includes(av)) {
+        command(av, { id });
+        compass.aim(null);
         if (live.paused) document.getElementById("rh-pause").click();
         return dialog.close();
       }
@@ -537,6 +543,7 @@ export function adventureDesk() {
         return;
       }
       if (av === "pin") {
+        compass.aim(null);
         if (questPage()) gear.quest = id || state.journey.pin;
         return change("pin", { id }, id ? "Objectif suivi." : "Objectif retiré.");
       }
@@ -614,6 +621,7 @@ export function adventureDesk() {
     }
   }
   const room = refugeRoom(action, party);
+  const compass = navigation(command, () => load("map", ""));
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-camp-site]")) {
       target.closest(".av-camp-sites").querySelector("[data-site-estimate]").textContent =
@@ -665,12 +673,15 @@ export function adventureDesk() {
       gear.selected = e.target.value;
       paint(true, "[data-variant]");
     }
-    if (e.target.closest(".av-map")) drawHistory(content, state, adventureRoute);
+    // Search results update on input. Redrawing on blur would replace the
+    // selected button between pointerdown and click.
+    if (e.target.matches('.av-map select, .av-map input[type="checkbox"]')) drawHistory(content, state, adventureRoute);
   });
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
     room(s);
+    compass.update(s);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
       marker.hidden = optics.hidden = true;

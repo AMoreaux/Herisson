@@ -139,7 +139,7 @@ export function departureInfo(paths, start) {
       (Object.values(paths).some((p) => p?.open) ? " Choisis un autre départ." : "")
     );
   return (
-    "GPS vers La Rencluse · " +
+    "Sentier vers La Rencluse · " +
     (path.distance < 1000
       ? Math.round(path.distance) + " m"
       : (path.distance / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " km") +

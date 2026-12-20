@@ -246,7 +246,11 @@ impl App {
         self.nav = Navigation::default();
         if self.mobile.is_some() && self.trail.sub.keyboard() {
             self.mobile = Some(Default::default());
-            self.nav_select("map");
+            self.nav_select(if self.trail.adventure.is_some() {
+                "drone"
+            } else {
+                "map"
+            });
             self.nav.transition = None;
             self.nav.destination = None;
             return;
@@ -273,6 +277,7 @@ impl App {
     pub(super) fn nav_cycle(&mut self) {
         self.nav_select(match self.nav_camera() {
             "orbit" => "chase",
+            "chase" if self.trail.adventure.is_some() => "eyes",
             "chase" => "free",
             "free" => "eyes",
             _ => "orbit",
@@ -295,6 +300,9 @@ impl App {
         }
         if kind == "center" {
             kind = if self.nav.overview() { "map" } else { "orbit" };
+        }
+        if self.trail.adventure.is_some() && matches!(kind, "map" | "free") {
+            return;
         }
         let next = match kind {
             "map" => View::Map,

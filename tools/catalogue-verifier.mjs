@@ -151,7 +151,7 @@ function verifierJeu(objets, ids, errs) {
     errs.push("x_jeu doit être une liste");
     return;
   }
-  const categories = ["bag", "lamp", "battery", "binoculars", "harness", "rope", "care", "meal", "shoes", "camp"];
+  const categories = ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "camp"];
   const entier = (x, min = 0) => Number.isSafeInteger(x) && x >= min && x <= 0xffffffff;
   for (const [i, a] of objets.entries()) {
     const p = "x_jeu[" + i + "]";

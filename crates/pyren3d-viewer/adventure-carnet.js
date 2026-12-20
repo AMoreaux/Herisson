@@ -1,3 +1,4 @@
+import { drawTerrain, drawRoute } from "./adventure-navigation.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { expeditions } from "./adventure-expeditions.js";
@@ -143,7 +144,7 @@ function passages(s) {
               (routes.length === 1 ? " approche" : " approches") +
               "</summary>" +
               routes.map(card).join("") +
-              (first.target ? actions(button("route", "Calculer depuis ma position", first.target)) : "") +
+              (first.target && s.status?.gps !== false ? actions(button("route", "Calculer depuis ma position", first.target)) : "") +
               "</details>"
             );
           })
@@ -208,7 +209,7 @@ function passport(s) {
             )
             .join("") +
           actions(
-            button("route", "Voir le trajet", site.id),
+            directions(s, site.id),
             button("share", "Montrer ce lieu", site.id),
             site.guarded && stamp ? button("shop", "Voir la boutique", site.id) : "",
           ) +
@@ -259,7 +260,13 @@ export function territory(s) {
   }
   return { visits, percent: (100 * visits.size) / Math.max(1, s.grid.width * s.grid.height) };
 }
+function directions(s, id) {
+  return s.status?.gps === false
+    ? button("bearing", "Indiquer le cap", id)
+    : button("route", "Voir le trajet", id);
+}
 function mapView(s) {
+  if (s.status?.mapped === false) return note("Marche pour dessiner ta première trace dans le carnet.");
   const { percent, visits } = territory(s);
   const select =
     '<select aria-label="Expédition"><option value="">Toutes les traces</option><option value="live">En cours</option>' +
@@ -286,7 +293,8 @@ function mapView(s) {
       head("Secteurs", visits.size),
       head("Passeport", num((100 * s.journey.stamps.length) / Math.max(1, s.places.length), 1) + " %"),
     ) +
-    select +
+    '<div class="av-actions">' + select +
+    '<select aria-label="Étendue de la carte" class="av-scale"><option value="1600">Alentours · 1,6 km</option><option value="6500">Secteur · 6,5 km</option><option value="0">Massif entier</option></select></div>' +
     '<div class="av-actions">' +
     Object.entries(labels)
       .map(([k, label]) => '<label><input type="checkbox" checked name="' + k + '"> ' + label + "</label>")
@@ -324,28 +332,32 @@ export function searchPlaces(s, value) {
           (x.access ? note(accessText(x.access)) : "") +
           (x.kind === "eau"
             ? ""
-            : actions(button("route", "Voir le trajet", x.id), button("share", "Montrer ce lieu", x.id))) +
+            : actions(directions(s, x.id), button("share", "Montrer ce lieu", x.id))) +
           "</article>",
       )
       .join("") || note("Aucun repère identifié sous ce nom.")
   );
 }
 export function drawHistory(root, s, adventureRoute) {
-  const board = root.querySelector(".av-map"),
-    canvas = board.querySelector("canvas");
+  const board = root.querySelector(".av-map");
+  if (!board) return;
+  const canvas = board.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   const grid = s.grid,
-    cell = canvas.width / Math.max(grid.width, grid.height, 1),
+    span = Number(board.querySelector(".av-scale").value),
+    origin = span ? s.p.map(x => x - span / 2) : grid.origin,
+    cell = canvas.width / (span ? span / grid.step : Math.max(grid.width, grid.height, 1)),
     selection = board.querySelector("select").value;
   const tracks =
     selection === "" ? [...s.tracks, s.track] : [selection === "live" ? s.track : s.tracks[+selection]];
   const show = (key) => board.querySelector('[name="' + key + '"]').checked;
   const at = (x, y) => [
-    ((x - grid.origin[0]) * cell) / grid.step,
-    canvas.height - ((y - grid.origin[1]) * cell) / grid.step,
+    ((x - origin[0]) * cell) / grid.step,
+    canvas.height - ((y - origin[1]) * cell) / grid.step,
   ];
   ctx.fillStyle = "#112939";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  drawTerrain(ctx, s.terrain, at, cell);
   ctx.strokeStyle = "#ffffff12";
   ctx.lineWidth = 1;
   for (let i = 0; i < canvas.width; i += cell * 10) {
@@ -358,8 +370,8 @@ export function drawHistory(root, s, adventureRoute) {
   }
   const rect = (id, spread) =>
     ctx.fillRect(
-      ((id % grid.width) - spread) * cell,
-      canvas.height - (Math.floor(id / grid.width) + 1 + spread) * cell,
+      ((id % grid.width) - spread + (grid.origin[0] - origin[0]) / grid.step) * cell,
+      canvas.height - (Math.floor(id / grid.width) + 1 + spread + (grid.origin[1] - origin[1]) / grid.step) * cell,
       (2 * spread + 1) * cell,
       (2 * spread + 1) * cell,
     );
@@ -390,6 +402,7 @@ export function drawHistory(root, s, adventureRoute) {
       for (const [x, y] of track.points) ctx.lineTo(...at(x / 10, y / 10));
       ctx.stroke();
     }
+  drawRoute(ctx, s.route, s.status?.partners, at);
   for (const place of [...s.places, ...(s.sources || [])]) {
     if (!place.xy) continue;
     const type =
@@ -409,8 +422,8 @@ export function drawHistory(root, s, adventureRoute) {
       water: "#57e6d6",
     }[type];
     ctx.lineWidth = 2;
-    if (place.visited) ctx.fillRect(x - 6, y - 6, 12, 12);
-    else ctx.strokeRect(x - 4, y - 4, 8, 8);
+    if (place.visited) ctx.fillRect(x - 8, y - 8, 16, 16);
+    else ctx.strokeRect(x - 6, y - 6, 12, 12);
     if (place.access?.closed || place.access?.minimum > 1) {
       ctx.font = "bold 17px sans-serif";
       ctx.fillStyle = place.access.closed ? "#ff766e" : "#ffe6c8";
@@ -420,14 +433,24 @@ export function drawHistory(root, s, adventureRoute) {
   board.querySelector(".av-results").innerHTML = searchPlaces(s, board.querySelector(".av-search").value);
   const here = at(...s.p);
   ctx.beginPath();
-  ctx.arc(...here, 7, 0, Math.PI * 2);
+  ctx.arc(...here, 9, 0, Math.PI * 2);
+  ctx.strokeStyle = "#132b3f";
+  ctx.lineWidth = 4;
+  ctx.stroke();
   ctx.fillStyle = "white";
   ctx.fill();
   const t = tracks[0];
   board.querySelector(".av-map-key").innerHTML =
     (adventureRoute ? note("Parcours du jour en bleu clair · " + adventureRoute.name) : "") +
+    (s.status?.watch
+      ? selection && t?.points.length > 1
+        ? actions(button("follow", s.status.room ? "Sortir et suivre la trace" : "Suivre la trace", selection)) +
+          note("Pars à moins de 35 m d’une extrémité. La trace peut se suivre dans les deux sens.")
+        : note("Choisis une expédition pour suivre sa trace.")
+      : note("La montre GPS débloque la mini-carte et le suivi de tes traces. Le GPS de randonnée permet aussi de calculer un trajet.")) +
+    note("Le relief se dévoile en marchant. Les cartes des refuges révèlent les sentiers du secteur tant que tu les emportes. Seuls tes pas comptent pour le territoire exploré.") +
     note(
-      "Nord en haut · Position blanche · Sommets orange · Refuges bleus · Faune verte · Lacs et cols violets · Eau turquoise. Les carrés pleins indiquent les visites. Le chiffre indique l’effectif minimum de la cordée et × un accès fermé.",
+      "Nord en haut · Cordée rose · Itinéraire bleu · Position blanche · Sommets orange · Refuges bleus · Faune verte · Lacs et cols violets · Eau turquoise. Les carrés pleins indiquent les visites. Le chiffre indique l’effectif minimum de la cordée et × un accès fermé.",
     ) +
     (tracks.length === 1 && t.end_s
       ? row(
@@ -497,13 +520,10 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         "<h3>Rejoindre La Rencluse</h3>" +
         note(
-          "Suis le GPS jusqu’à la porte et choisis « Entrer au refuge ». Tu pourras te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
+          "Suis la flèche orange de la boussole ou le sentier balisé jusqu’à la porte et choisis « Entrer au refuge ». Tu pourras te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
         ) +
         (s.status.goal
-          ? '<div data-preview="' +
-            esc(s.status.goal.id) +
-            '"></div>' +
-            actions(main("gps", "Suivre le GPS", s.status.goal.id))
+          ? actions(main("approach", "Suivre le sentier balisé"))
           : note("Destination indisponible.")) +
         note(
           "Règle l’intensité pour doser ton effort. Le sentier de départ est accessible sans crampons. Dirige-toi au clavier ou au toucher pour changer de cap.",
@@ -627,7 +647,7 @@ export function renderBook(view, s, gear = {}, command) {
         (j.pin
           ? actions(
               button("pin", "Retirer l’objectif"),
-              j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "",
+              s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "",
             )
           : "") +
         (s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : "") +
@@ -637,7 +657,7 @@ export function renderBook(view, s, gear = {}, command) {
           "passport",
           "feats",
           "animals",
-          "map",
+          ...(s.status.mapped === false ? [] : ["map"]),
           "passages",
           "people",
           "report",

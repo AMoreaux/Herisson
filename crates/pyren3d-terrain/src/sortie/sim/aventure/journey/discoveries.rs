@@ -13,6 +13,10 @@ pub(super) struct Stamp {
 }
 
 impl Journey {
+    pub fn objective(&self) -> &str {
+        &self.pin
+    }
+
     pub fn visited(&self, id: &str) -> bool {
         self.stamps.contains_key(id)
     }
