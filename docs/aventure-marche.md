@@ -50,7 +50,7 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 - **Glucides** compare les portions et la boisson préparée aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. Une poudre nécessite le volume indiqué pour sa préparation.
 - Le calcul porte sur un aller à effort constant, sans arrêt, retour ni point d’eau intermédiaire. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
 
-Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau près d’un refuge gardé ou d’une source. Sur une source non balisée, il faut porter le filtre.
+Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
 
 Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds.
 
@@ -82,14 +82,26 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon, sans goutte et sans équipement. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
-5. À l’entrée du **Refugio de la Renclusa**, entrer dans la boutique via **Refuge · Boutique**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
+5. Au **Refugio de la Renclusa**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge** et **Boutique**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
 6. Dans **Équipement**, choisir **Remplir d’eau** et attendre la fin du remplissage. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
 À la première observation d’une espèce, une notification affiche son nom et les gouttes gagnées pendant quatre secondes. Sur téléphone en portrait, elle apparaît sous les commandes de caméra. En paysage et sur ordinateur, elle apparaît en haut au centre. Pour retrouver les observations datées, ouvre **Carnet > Faune**.
 
-Les six refuges gardés proposent boutique, coffre, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Les secours, automatiques ou demandés, te déposent devant le dernier refuge gardé que tu as visité. Si tu n’en as encore visité aucun, ils te déposent à **La Rencluse**, quel que soit ton point de départ. Le transport ne valide aucune découverte. Pour un appel manuel, le jeu annonce le refuge et le prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
+### Franchir la porte et préparer sa sortie
+
+À proximité du bâtiment, **Vers la porte** guide le personnage jusqu’aux marches en contournant les murs. Un tampon de visite ne donne pas accès aux services. À moins de 1,65 m du point d’entrée, **Entrer au refuge** interrompt la marche et ouvre la salle. Les anciennes sauvegardes à proximité reprennent dehors. Une partie sauvegardée dans la salle y reprend au même seuil.
+
+- Le **Gardien** conseille une sortie. La **Boutique** permet les achats. La table **Équipement** donne accès au coffre et à **Mes kits**.
+- La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
+- La **Cuisine** propose l’eau, le remplissage et les repas. **Se reposer** ouvre la sieste et le **Dortoir** le sommeil complet. Confirmer la durée pour démarrer.
+- En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
+- **Sortir** ou Échap ramène sur les marches. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
+
+Dans la [salle](../crates/pyren3d-viewer/adventure-room.js), le temps de simulation continue pendant la préparation. Le froid diminue progressivement et les glucides déjà digérés rechargent les réserves. Pour le séchage des couches portées, le simulateur utilise un air intérieur à 18 °C et 55 % d’humidité, sans pluie ni vent. Les prévisions restent celles du massif. Le son suit le volume du paysage. L’option de réduction des animations du système fige les flammes.
+
+Les six refuges gardés proposent boutique, coffre, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Les secours, automatiques ou demandés, te déposent dans le dernier refuge gardé que tu as visité. Si tu n’en as encore visité aucun, ils te déposent à **La Rencluse**, quel que soit ton point de départ. Le transport ne valide aucune découverte. Pour un appel manuel, le jeu annonce le refuge et le prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
 
 ### Rejoindre la première boutique en hiver
 
@@ -97,7 +109,7 @@ Le dernier virage limite le temps passé dans le froid avant le premier achat. A
 
 Dans le jeu, la neige fraîche et le verglas ralentissent le personnage sur le [sentier de La Besurta à La Rencluse](../crates/pyren3d-terrain/src/aventure_atlas/approach.rs), mais le matériel vendu au refuge reste facultatif sur ce trajet. Le personnage peut toujours avoir froid. Si un imprévu suspend le guidage, choisis une réponse pour continuer.
 
-La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus du tracé de référence. Elle couvre les liaisons avec le parking et le refuge. Elle ne modifie ni les limites de pente, ni les exigences des glaciers, des névés ou des autres itinéraires. Une partie existante peut reprendre le sentier sans réinitialisation.
+La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus du tracé de référence. Elle couvre les liaisons avec le parking et le refuge, ainsi que les vingt derniers mètres autour de La Rencluse pour contourner les murs. Elle ne modifie ni les limites de pente, ni les exigences des glaciers, des névés ou des autres itinéraires. Une partie existante peut reprendre le sentier sans réinitialisation.
 
 ## Préparer son bivouac
 

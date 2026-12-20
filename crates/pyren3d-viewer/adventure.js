@@ -424,7 +424,7 @@ export function adventureDesk() {
           '<button class="av-primary" data-av="gps" data-id="' +
           esc(id) +
           '">' +
-          (route.access?.reason ? "Approcher au GPS" : "Lancer le GPS") +
+          (live.journal.room ? "Sortir et lancer le GPS" : route.access?.reason ? "Approcher au GPS" : "Lancer le GPS") +
           "</button></div>";
         content.prepend(card);
         content.scrollTop = 0;

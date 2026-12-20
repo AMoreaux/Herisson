@@ -8,6 +8,11 @@ const UNKNOWN: &str = "Repère non identifié.";
 const BUSY: &str = "Termine d’abord l’action en cours.";
 
 impl Adventure {
+    pub(in crate::app) fn nearby_door(&self, p: [f64; 2]) -> Option<&Site> {
+        self.book
+            .shelter_at(&self.atlas, p)
+            .filter(|s| s.guarded() && !self.book.indoors)
+    }
     fn shelter(&self, p: [f64; 2]) -> Option<&Site> {
         self.book.shelter_access(&self.atlas, p)
     }
@@ -30,9 +35,7 @@ impl Adventure {
     pub(in crate::app) fn status(&self, p: [f64; 2]) -> Value {
         let here = self.shelter(p);
         let door = self
-            .book
-            .shelter_at(&self.atlas, p)
-            .filter(|s| s.guarded() && !self.book.indoors)
+            .nearby_door(p)
             .map(|s| json!({"id":s.id,"distance": distance(p, s.target(p)), "ready":s.at_door(p)}));
         let goal = if self.journey.destination().is_none() {
             self.atlas.get(FIRST_HUT)

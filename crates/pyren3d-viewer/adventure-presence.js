@@ -33,7 +33,7 @@ const text = (value, limit) =>
   !/[\x00-\x1f\u202a-\u202e]/.test(value);
 const finite = (n) => Number.isFinite(n) && Math.abs(n) < 100000;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const near = (a, b) => distance(a, b) < 30;
+const near = (a, b) => a.room === b.room && distance(a, b) < 30;
 const signal = (event, detail) => window.dispatchEvent(new CustomEvent(event, { detail }));
 const sample = (event, fields) => {
   const result = JSON.parse(
@@ -269,6 +269,7 @@ export function people() {
           heading: p.heading,
           speed: p.speed,
           distance: distance(world.me, p),
+          nearby: near(world.me, p),
         }))
     : [];
   return { self: state?.id, session: state?.session, online: !!state?.online, peers };
@@ -444,7 +445,7 @@ export function connectPeople(owner, lifetime, eligible) {
   }
   state.send = (kind, ids, values) => {
     const to = people()
-      .peers.filter((p) => p.distance < 30 && ids.includes(p.id))
+      .peers.filter((p) => p.nearby && ids.includes(p.id))
       .map((p) => p.id);
     if (!to.length || !state.online || performance.now() < throttle) return false;
     throttle = performance.now() + 1800;
@@ -674,7 +675,7 @@ function board(dialog, state) {
 }
 
 function wheel(dialog, state, site) {
-  const peers = people().peers.filter((p) => p.distance < 30);
+  const peers = people().peers.filter((p) => p.nearby);
   const partners = [...state.party].filter((id) => id !== state.id);
   if (!peers.length && (!partners.length || site)) {
     add(dialog, "p", "Aucun aventurier visible à moins de 30 m.");
@@ -782,7 +783,7 @@ export function openPeople(view = "people", site) {
               " m" +
               (stats ? " · Montée " + stats.rank + " · " + stats.summits + " sommets" : ""),
           );
-          if (peer.distance < 30 && !state.party.has(peer.id)) {
+          if (peer.nearby && !state.party.has(peer.id)) {
             button(row, "Inviter", async () => {
               dialog.close();
               try {

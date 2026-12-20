@@ -26,10 +26,13 @@ impl State {
         }
         let here = self.at;
         let h = w.z(here)?;
-        let len = distance(here, aim);
-        if self.book.indoors && len > 0.001 {
-            return Err("Sors du refuge avant de marcher.".into());
-        }
+        // The last predicted step can differ slightly from replay. While
+        // inside, advance only time, never travel towards the client's aim.
+        let len = if self.book.indoors {
+            0.
+        } else {
+            distance(here, aim)
+        };
         let heading = (aim[0] - here[0]).atan2(aim[1] - here[1]).to_degrees();
         let mut runner = FreeRunner::new(here[0], here[1], heading);
         runner.slope = self.slope;

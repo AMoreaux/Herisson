@@ -164,3 +164,19 @@ test("dix places au refuge, uniquement les tenues publiques des joueurs entrés 
   assert.deepEqual(guests(a, room).map(p => p.id), ["p-5", "p-6", "p-7", "p-8", "p-9"]);
   assert.deepEqual(guests(a, "<script>"), []);
 });
+
+test("une porte sépare les rencontres de la salle et celles du sentier", () => {
+  const [a] = group(2);
+  const room = "refuge:way/220270171";
+  a.move(sample(0), 0);
+  const packet = motion(1, 1);
+  packet.point.room = room;
+  a.receive(packet, 10);
+  assert.deepEqual(guests(a, room), []);
+  a.meetings(100);
+  assert.deepEqual(a.meetings(11000), []);
+  a.move({ ...sample(0), room }, 12000);
+  assert.equal(guests(a, room).length, 1);
+  a.meetings(13000);
+  assert.deepEqual(a.meetings(23000), ["p-1"]);
+});

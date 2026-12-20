@@ -14,6 +14,7 @@
   overscroll-behavior: contain;
   pointer-events: auto;
 }
+#av-room [hidden] { display: none !important; }
 #av-room[open] { display: flex; flex-direction: column; }
 #av-room::backdrop { background: #10191f; }
 #av-room :is(header,footer) {
@@ -109,8 +110,9 @@
 }
 @media (orientation: landscape) and (max-height: 600px) {
   #av-room header small { display: none; }
+  #av-room :is(header,footer) { padding-block: 4px; }
   #av-room .hut-stage { display: flex; align-items: center; background: #10191f; }
-  .hut-stage canvas { width: calc(100% - 245px); }
+  .hut-stage canvas { width: calc(100% - 245px); height: clamp(236px, 100dvh - 106px, 42vw); object-fit: cover; }
   #av-room nav { width: 245px; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 4px 8px; gap: 4px; }
   #av-room nav button { font-size: 13px; }
   #av-room nav button:last-child { grid-column: span 2; }

@@ -1,3 +1,4 @@
+import { adventureClock } from "./adventure-hud.js";
 import { clock, drop } from "./adventure-ui.js";
 
 // Each point is anchored in the fixed view. On small screens the same buttons
@@ -20,8 +21,9 @@ export function refugeRoom(action, party) {
   room.setAttribute("aria-labelledby", "hut-name");
   room.innerHTML = `
     <header>
-      <div><small>Refuge gardé</small><h2 id="hut-name"></h2></div>
+      <div><small>Refuge gardé<time></time></small><h2 id="hut-name"></h2></div>
       <strong>${drop}<span></span></strong>
+      <button data-av="incident" hidden>Imprévu</button>
       <button data-av="resume" hidden>Reprendre</button>
       <button data-av="book">Carnet</button>
     </header>
@@ -101,14 +103,18 @@ export function refugeRoom(action, party) {
         }).catch(() => room.classList.add("hut-offline"));
     }
     show(el("strong span"), String(j.drops));
+    show(el("time"), Number.isFinite(s.scene) ? " · " + adventureClock(s.scene, s.daylightS).hour : "");
+    el('[data-av="incident"]').hidden = !j.incident;
     const timer = j.rest ? (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération")
       + " · " + clock(Math.ceil(j.rest.remaining)) : "";
     el('[data-av="resume"]').hidden = !s.paused;
     show(label, s.paused ? "En pause" : timer || (j.busy ? "Équipement · " + clock(Math.ceil(j.busy / 3.25))
       : j.cold?.alert ? j.cold.label + " · Réchauffement" : "À l’abri · " + (j.size > 1 ? "Cordée de " + j.size : "Solo")));
     show(el(".hut-state small"), s.weather ? "Dehors · " + Math.round(s.weather.temp) + " °C · " + s.weather.label : "");
-    for (const button of room.querySelectorAll("nav button")) button.disabled = !!j.rest || !!j.incident;
-    exit.disabled ||= !!j.busy;
+    for (const button of room.querySelectorAll("nav button")) {
+      const locked = !!j.rest || !!j.incident || (button === exit && !!j.busy);
+      if (button.disabled !== locked) button.disabled = locked;
+    }
     if (modules) paint(s);
   };
 }
