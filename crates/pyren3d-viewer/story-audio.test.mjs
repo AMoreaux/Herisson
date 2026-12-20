@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { stories } from "./parentheses.js";
 import { landscapeAmbience, storyFade } from "./landscape-audio.js";
 import { perspective, reflections } from "./story-acoustics.js";
-import { scoreFor, scorePlayer } from "./story-score.js";
+import { haltPlayer, haltTheme, scoreFor, scorePlayer } from "./story-score.js";
 
 test("each story has its own playable score with breathing space before the final fade", () => {
   const scores = new Set();
@@ -176,7 +176,7 @@ const adventure = {
   altitude: 2050, sun: 12, azimuth: 110, wind: 5, rain: 0, stride: null,
 };
 
-test("Aventure follows each contact once, with no score or steps during a halt", () => {
+test("Aventure follows each contact once and a silent halt still keeps the landscape", () => {
   const ctx = context(), mix = landscapeAmbience(ctx);
   const contact = stride => mix({ ...adventure, stride, footing: "stone" }, .45);
   contact(null);
@@ -186,13 +186,77 @@ test("Aventure follows each contact once, with no score or steps during a halt",
   assert.equal(ctx.buffers.length, 2);
   contact(1);
   contact(null);
-  mix({ ...adventure, panorama: true }, .45);
+  mix({ ...adventure, panorama: true }, .45, 0);
   assert.equal(ctx.buffers.length, 3);
   assert.equal(ctx.tones.length, 0);
   contact(1);
   assert.equal(ctx.buffers.length, 4);
   mix(null, 0);
   assert.ok(ctx.buffers[0].end < .5);
+});
+
+test("Aventure chooses playable phrases from the light, weather and surroundings", () => {
+  for (const [conditions, story, motif] of [
+    [{}, "traversee", "answer"], [{ forest: true }, "automnes", "wood"],
+    [{ altitude: 2800 }, "traversee", "frost"], [{ snow: true }, "eclipse", "frost"],
+    [{ rain: 1 }, "goutte", "water"], [{ wind: 32 }, "gypaete", "sky"],
+    [{ altitude: 1700 }, "souffle", "wood"], [{ forest: true, sun: -12 }, "loup", "wood"],
+    [{ altitude: 2800, sun: -12 }, "frontales", "sky"],
+    [{ sun: -3, azimuth: 280, rock: true }, "braise", "wood"],
+    [{ shore: 0 }, "lac", "water"], [{ shore: 5, sun: -12 }, "songe", "water"],
+    [{ sun: -12 }, "etoiles", "sky"], [{ sun: 4 }, "aube", "dawn"],
+    [{ sun: -3, azimuth: 280 }, "luciole", "sky"],
+    [{ sun: 4, azimuth: 260 }, "retour", "home"], [{ rain: 5, shore: 5 }, "orage", "shadow"],
+  ]) {
+    const scene = { ...adventure, ...conditions };
+    assert.deepEqual(haltTheme(scene), [story, motif]);
+    const ctx = context();
+    haltPlayer(ctx, ctx.destination, new Set())(scene, 8);
+    assert.ok(ctx.tones.length && ctx.tones.every(n => n.begin >= 8));
+  }
+});
+
+test("a halt uses the audio clock, leaves silence and waits for the next phrase to change theme", () => {
+  const ctx = context(), play = haltPlayer(ctx, ctx.destination, new Set());
+  play({ ...adventure, shore: 3 }, 40);
+  const initial = ctx.tones.length;
+  assert.equal(ctx.tones[0].frequency.value, 440 * 2 ** ((40 - 69) / 12));
+  const night = { ...adventure, sun: -16 };
+  play(night, 40.1);
+  assert.equal(ctx.tones.length, initial);
+  for (let i = 2; i < 210; i++) play(night, 40 + i / 10);
+  const count = ctx.tones.length;
+  assert.ok(count > initial);
+  const end = Math.max(...ctx.tones.map(t => t.end));
+  play(night, end + 11.9);
+  assert.equal(ctx.tones.length, count);
+  play(night, end + 12.1);
+  assert.equal(ctx.tones[count].frequency.value, 440 * 2 ** ((35 - 69) / 12));
+  // The next cue of the same night moves on from the first bass note.
+  const second = ctx.tones.length;
+  play(night, end + 55);
+  assert.equal(ctx.tones[second].frequency.value, 440 * 2 ** ((43 - 69) / 12));
+});
+
+test("only panorama starts the music, waking cancels the phrase without restarting the wind", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  // Above the tree line there is no birdsong to count as a score voice.
+  const halt = { ...adventure, altitude: 3000, panorama: true };
+  mix(adventure, .45, .3);
+  mix({ ...halt, stride: 0 }, .45, .3);
+  assert.equal(ctx.tones.length, 0);
+  mix(halt, .45, .3);
+  const first = ctx.tones.slice();
+  assert.ok(first.some(t => t.end > 10));
+  ctx.currentTime = 1;
+  mix(adventure, .45, .3);
+  assert.ok(first.every(t => t.end <= 2));
+  ctx.currentTime = 7;
+  mix(halt, .45, .3);
+  assert.ok(ctx.tones.length > first.length);
+  assert.equal(ctx.buffers.filter(b => b.loop).length, 1);
+  mix(null, 0);
+  assert.ok(ctx.tones.every(t => t.end < 7.5));
 });
 
 test("Aventure keeps texture in the phone drone and opens up quiet sounds at rest", () => {

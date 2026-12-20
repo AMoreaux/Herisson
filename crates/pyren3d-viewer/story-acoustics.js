@@ -1,5 +1,5 @@
 import { dreamLight, immersion, windowLevel } from "./dream.js";
-import { scorePlayer } from "./story-score.js";
+import { haltPlayer, scorePlayer } from "./story-score.js";
 
 const clamp = x => Math.max(0, Math.min(1, x));
 
@@ -105,7 +105,8 @@ function drop(ctx, output, level, deep, at) {
   tone.stop(t + .24);
 }
 
-// Aventure shares the acoustic space, but has no film timeline or score.
+// Both modes send the instruments through the same hall. Only a story
+// has underground passages and a timeline controlled by the viewer.
 function soundtrack(ctx, story, noise, near, room, compressor) {
   const score = ctx.createGain(), music = ctx.createGain();
   music.gain.value = 0;
@@ -113,24 +114,39 @@ function soundtrack(ctx, story, noise, near, room, compressor) {
   const hall = ctx.createGain();
   hall.gain.value = 1.55;
   music.connect(hall).connect(room);
-  const rumble = ctx.createBiquadFilter(), cave = ctx.createGain();
-  rumble.type = "bandpass";
-  rumble.frequency.value = 103;
-  rumble.Q.value = 1.8;
-  cave.gain.value = 0;
-  noise.connect(rumble).connect(cave).connect(near);
+  let cave;
+  if (story) {
+    const rumble = ctx.createBiquadFilter();
+    cave = ctx.createGain();
+    rumble.type = "bandpass";
+    rumble.frequency.value = 103;
+    rumble.Q.value = 1.8;
+    cave.gain.value = 0;
+    noise.connect(rumble).connect(cave).connect(near);
+  }
   const players = new Set();
-  const play = scorePlayer(ctx, score, story, players);
-  let duckUntil = 0;
+  const play = story ? scorePlayer(ctx, score, story, players) : haltPlayer(ctx, score, players);
+  let duckUntil = 0, playing = false;
   return {
     stop() {
       for (const source of players) source.stop(ctx.currentTime + .32);
     },
     update(scene, depth, water, musicLevel, t) {
       if (scene.thunder) duckUntil = t + 3;
-      cave.gain.setTargetAtTime(depth * .3 + water * .52, t, .18);
-      music.gain.setTargetAtTime(musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1), t, .1);
+      if (!story && (!scene.panorama || scene.stride != null || !musicLevel)) {
+        if (playing) {
+          play(null);
+          music.gain.setTargetAtTime(0, t, .18);
+          for (const source of players) source.stop(t + 1);
+          playing = false;
+        }
+        return;
+      }
+      cave?.gain.setTargetAtTime(depth * .3 + water * .52, t, .18);
+      const level = musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1);
+      music.gain.setTargetAtTime(level, t, story || t < duckUntil ? .1 : .85);
       play(scene, t);
+      playing = true;
     },
   };
 }
@@ -153,7 +169,7 @@ export function storyStage(ctx, output, noise, impulse, story) {
   stone.type = "lowpass";
   near.connect(wet).connect(room);
   near.connect(compressor);
-  const track = story && soundtrack(ctx, story, noise, near, room, compressor);
+  let track;
   let stride = -1, nextDrop = 0;
   const strides = [];
   const accents = story && filmSounds(ctx, near, noise.buffer, story);
@@ -165,6 +181,8 @@ export function storyStage(ctx, output, noise, impulse, story) {
     update(scene, mix, view, musicLevel, nature, t = ctx.currentTime) {
       const { depth } = view;
       const water = story === "goutte" ? 1-view.outside : story === "songe" ? (1-view.outside) * (1-dreamLight(scene.storySeconds).sky) : 0;
+      if (story || (scene.adventure && scene.panorama && musicLevel))
+        track ??= soundtrack(ctx, story, noise, near, room, compressor);
       track?.update(scene, depth, water, musicLevel, t);
       accents?.(scene, mix, t);
       near.gain.setTargetAtTime(nature, t, .035);

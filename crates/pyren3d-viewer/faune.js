@@ -126,21 +126,22 @@ function ambience() {
   function volumeControl(id, key, fallback, mute) {
     const slider = document.getElementById(id);
     const label = slider.parentElement.querySelector("output");
-    const saved = Number(read(key, String(fallback)));
+    const saved = key ? Number(read(key, String(fallback))) : fallback;
     slider.value = Math.round(100 * (Number.isFinite(saved) ? saved : fallback));
     const paint = () => { label.value = slider.valueAsNumber ? slider.value + " %" : "Coupé"; };
     paint();
     slider.oninput = () => {
-      store(key, String(slider.valueAsNumber / 100));
+      if (key) store(key, String(slider.valueAsNumber / 100));
       paint();
       unlock();
-      if (!slider.valueAsNumber) mute();
+      if (!slider.valueAsNumber) mute?.();
     };
     return () => slider.valueAsNumber / 100;
   }
   const waterVolume = volumeControl("water-volume", keys.water, volume ? 0.45 : 0, () => water?.([], 0));
   const landscapeVolume = volumeControl("landscape-volume", keys.landscape,
     volume || waterVolume() ? 0.45 : 0, () => landscape?.(null, 0));
+  const haltVolume = volumeControl("halt-volume", null, .3);
   const samples = new Map(),
     voices = new Set(),
     cooldowns = new Map();
@@ -253,7 +254,7 @@ function ambience() {
     const outside = inside ? 0 : nature * storyFade(habitat) * outdoorLevel(habitat);
     water(flow, enabled ? waterVolume() * outside : 0);
     const ambient = inside ? { ...habitat, indoor: true, firePan: -0.15 } : habitat;
-    landscape(ambient, enabled ? landscapeVolume() : 0, storyMix.music, nature);
+    landscape(ambient, enabled ? landscapeVolume() : 0, film ? storyMix.music : haltVolume(), nature);
     const t = ctx.currentTime;
     master.gain.setTargetAtTime(enabled ? volume * outside : 0, t, .04);
     const audible = enabled && volume * outside > 0;

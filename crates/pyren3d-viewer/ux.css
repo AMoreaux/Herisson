@@ -209,6 +209,7 @@ html[data-reglages="open"] {
   background: rgba(255, 255, 255, 0.08);
 }
 
+body:not([data-adventure]) label[for="halt-volume"] { display: none; }
 .water-volume {
   display: grid;
   grid-template-columns: 1fr auto;

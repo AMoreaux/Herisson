@@ -22,9 +22,9 @@ Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la bru
 
 En marchant, tu peux entendre les semelles froisser les feuilles, faire rouler de petits cailloux ou tasser la neige. Les pas suivent la foulée, même quand tu accélères. Leur écho porte davantage sur la roche qu’en forêt. En vue Drone, les pas s’éloignent mais tu continues à entendre les ruisseaux et le clapot au bord du sentier. En caméra libre, le point d’écoute suit la caméra.
 
-Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les sons de la rive ou du feuillage ressortent. Le paysage suit l’heure et la météo du massif. Les partitions musicales restent propres aux Parenthèses.
+Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les sons de la rive ou du feuillage ressortent. Une phrase musicale des [Parenthèses](decouverte.md#écouter-les-récits) entre doucement. Au bord d’un lac en journée, tu peux reconnaître le thème d’**Après la pluie**. À l’aube, c’est celui d’**Avant que le monde ne s’éveille**. Le lieu, la lumière et la météo guident le choix de chaque phrase. Entre deux phrases, tu entends le paysage seul pendant douze secondes. Le premier geste fait disparaître la musique en fondu.
 
-**Ambiance de la vallée** règle les pas, le vent, les gouttes, les rives et le foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
+Dans **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
 ### Faire une pause contemplative
 
