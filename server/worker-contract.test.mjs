@@ -109,3 +109,22 @@ test("a cold restart preserves private leg loads and refuses checkpoints from an
   assert.equal(legacy.vitals.legLoads, undefined);
   assert.ok(legacy.vitals.current.legs > full.vitals.current.legs);
 });
+
+test("using poles builds private arm loads preserved on cold resume only from rules 5", () => {
+  const player = { id: "arms", plan: { ...plan, poles: true }, commands: [{ at: 20, action: "poles", value: 1 }] };
+  const replay = (rules, elapsed, extra = {}) => ({
+    ...workerRequest(player, elapsed, { simulation: { ...simulationFor("aneto"), rules } }),
+    protocolVersion: 1, profile: raceProfile().rows, ...extra,
+  });
+  const [first] = run([replay(5, 1800, { saveCheckpoint: true })]);
+  assert.ok(first.vitals.armLoads.deep > 0 && first.vitals.armLoads.acute > 0);
+  const [resumed] = run([replay(5, 2000, { checkpoint: first.checkpoint })]);
+  const [full] = run([replay(5, 2000)]);
+  assert.equal(resumed.resumedAt, 1800);
+  assert.deepEqual(resumed.vitals, full.vitals);
+  const [old] = run([replay(4, 2000, { checkpoint: first.checkpoint })]);
+  assert.equal(old.resumedAt, undefined);
+  assert.equal(old.vitals.armLoads, undefined);
+  assert.ok(old.vitals.legLoads);
+  assert.ok(old.vitals.current.arms > full.vitals.current.arms);
+});

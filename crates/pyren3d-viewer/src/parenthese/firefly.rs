@@ -93,19 +93,23 @@ impl Journey {
     }
 
     pub fn firefly_shot(&self, seconds: f64) -> Shot {
+        self.sample_flight(KEYS, seconds)
+    }
+
+    pub(super) fn sample_flight(&self, keys: &[[f64; 6]], seconds: f64) -> Shot {
         let t = seconds.clamp(0., self.story.duration());
-        let i = KEYS.partition_point(|k| k[0] < t).clamp(1, KEYS.len() - 1);
-        let dt = KEYS[i][0] - KEYS[i - 1][0];
-        let u = (t - KEYS[i - 1][0]) / dt;
+        let i = keys.partition_point(|k| k[0] < t).clamp(1, keys.len() - 1);
+        let dt = keys[i][0] - keys[i - 1][0];
+        let u = (t - keys[i - 1][0]) / dt;
         let sample = |j: usize| {
             let value = |k: usize| match j {
                 1 => self.line[k].1.x,
                 2 => self.line[k].1.y,
-                _ => KEYS[k][j],
+                _ => keys[k][j],
             };
-            let slope = |k: usize| (value(k + 1) - value(k)) / (KEYS[k + 1][0] - KEYS[k][0]);
+            let slope = |k: usize| (value(k + 1) - value(k)) / (keys[k + 1][0] - keys[k][0]);
             let speed = |k: usize| {
-                if k == 0 || k + 1 == KEYS.len() {
+                if k == 0 || k + 1 == keys.len() {
                     0.
                 } else {
                     tangent(slope(k - 1), slope(k))

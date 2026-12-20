@@ -292,15 +292,18 @@ export function gaugeDetail(key, state) {
     const lowest = c[weakest(c)];
     lines.push(Object.keys(groups).filter(k => c[k] === lowest).map(k => groups[k]).join(", "));
   }
-  if (key === "legs" && v.legLoads) {
-    const { acute, deep, damage } = v.legLoads;
+  const loads = key === "arms" ? v.armLoads : key === "legs" ? v.legLoads : null;
+  if (loads) {
+    const { acute, deep, damage } = loads;
     const level = x => fatigueLevel(x / 1000).label;
     lines.push("Fatigue aiguë · " + level(acute), "Fatigue profonde · " + level(deep),
       "Dommages musculaires · " + fatigueLevel(damage / 1000).damage);
-    if (p) lines.push("Réserve il y a 1 min · " + percent(p.legs));
+    if (p) lines.push("Réserve il y a 1 min · " + percent(p[key]));
     return {
       lines,
-      explanation: "Une halte soulage la fatigue aiguë en quelques minutes. La fatigue profonde demande plusieurs heures. Les dommages liés au freinage en descente et aux efforts intenses diminuent surtout pendant le sommeil ou un repos prolongé.",
+      explanation: key === "arms"
+        ? "Range les bâtons sur terrain facile pour reposer tes bras. La fatigue aiguë baisse en quelques minutes, la fatigue profonde en plusieurs heures. Les dommages liés aux appuis, aux tractions et à la nage intense diminuent plus lentement. Le sommeil accélère la récupération."
+        : "Une halte soulage la fatigue aiguë en quelques minutes. La fatigue profonde demande plusieurs heures. Les dommages liés au freinage en descente et aux efforts intenses diminuent surtout pendant le sommeil ou un repos prolongé.",
     };
   }
   if (key === "cardio" && bpm) {
@@ -371,7 +374,8 @@ export function mountReadings(host, compact) {
       const field = dialog.querySelector(selector);
       if (field.textContent !== value) field.textContent = value;
     };
-    const heading = selected === "legs" ? "Réserve des jambes" : caption.firstChild.textContent;
+    const heading = selected === "legs" ? "Réserve des jambes"
+      : selected === "arms" && state.vitals.armLoads ? "Réserve des bras" : caption.firstChild.textContent;
     set("h2", nutrition ? "Glucides et digestion" : heading);
     set("strong", title ?? (nutrition ? "" : caption.querySelector("b").lastChild.textContent));
     const scale = dialog.querySelector("[data-thermal]");

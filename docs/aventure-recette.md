@@ -52,6 +52,13 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 3. Basculer sur la carte puis revenir en vue Orbitale ou Drone. Les lacs sont bleus sur la carte et retrouvent leurs reflets en 3D. Contrôler que le guidage reste disponible et que le passage sur la carte ne fait pas disparaître la neige accumulée.
 4. Vérifier que la météo et l’heure restent celles d’Aventure et que les commandes des Parenthèses restent absentes.
 
+### Vérifier le paysage sonore
+
+1. Après une interaction, marcher en vue Poursuite puis en Drone sur téléphone. Comparer les pas en forêt et sur les éboulis, puis près d’un lac. Vérifier que les pas s’arrêtent à l’arrêt, sur la carte et en nage.
+2. Près d’une rive, attendre la disparition des commandes. Le vent doit s’adoucir sans couper le clapot. Reprendre la marche puis entrer dans un refuge. Écouter le foyer, puis ressortir et retrouver les sons du sentier.
+3. Mettre **Ambiance de la vallée** à zéro. Vérifier que les pas cessent et que les volumes des cours d’eau et de la faune restent indépendants. Rétablir le son, mettre en pause puis reprendre. Vérifier aussi le passage en arrière-plan.
+4. Quitter Aventure pour une Parenthèse puis revenir. La musique doit rester dans le récit et aucun son de pas ne doit se superposer.
+
 ### Vérifier les pauses contemplatives
 
 1. En Poursuite sur ordinateur puis en Drone sur téléphone, arrêter le GPS et rester immobile. Après six secondes, vérifier la disparition des commandes et des repères. Le cadre s’ouvre progressivement pendant huit secondes et conserve le cap. Vérifier que le marcheur reste en place et que l’horloge avance.

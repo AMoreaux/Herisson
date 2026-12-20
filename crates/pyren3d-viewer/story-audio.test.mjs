@@ -129,7 +129,7 @@ test("music and footsteps follow the live audio clock", () => {
 });
 
 test("the three-minute firefly leaves the two flashes and their thunder unscored", () => {
-  assert.equal(stories.length, 8);
+  assert.equal(stories.length, 16);
   assert.equal(stories.some(s => s.id === "vent"), false);
   assert.equal(stories.find(s => s.id === "luciole").minutes, 3);
   assert.ok(scoreFor("luciole").every(e => e.start + e.length < 82 || e.start >= 108));
@@ -151,5 +151,74 @@ test("the Aneto trio has three independent footfalls and stops one by one", () =
   play();
   assert.equal(ctx.buffers.length, 5);
   assert.ok(scoreFor("orage").every(e => e.start + e.length < 175 || e.start >= 208));
+  mix(null, 0);
+});
+
+test("each new film keeps its own timing and translates audio cues after a seek", () => {
+  const cues = { frontales:115, gypaete:10, goutte:174, eclipse:121, loup:165, automnes:68, braise:86, souffle:105 };
+  for (const [story, storySeconds] of Object.entries(cues)) {
+    const ctx = context(), mix = landscapeAmbience(ctx);
+    const scene = { story, storySeconds, dawn:333, walking:false, walkerDistance:10, altitude:2400, sun:-6, azimuth:99, wind:20, rain:0, windPan:0 };
+    mix(scene,.55);
+    if(story === "eclipse") assert.equal(storyFade(scene),0);
+    else assert.ok(ctx.buffers.length>1 || ctx.tones.length>0,story);
+    mix(null,0);
+  }
+  for(const storySeconds of [115,120,125,130])
+    assert.equal(storyFade({story:"eclipse",storySeconds,dawn:360}),0);
+  assert.equal(storyFade({story:"eclipse",storySeconds:148,dawn:440}),1);
+  assert.equal(perspective({story:"goutte",storySeconds:211}).outside,0);
+  assert.equal(perspective({story:"goutte",storySeconds:272}).outside,1);
+});
+
+const adventure = {
+  adventure: true, walkerDistance: 6, story: null, storySeconds: null,
+  altitude: 2050, sun: 12, azimuth: 110, wind: 5, rain: 0, stride: null,
+};
+
+test("Aventure follows each contact once, with no score or steps during a halt", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const contact = stride => mix({ ...adventure, stride, footing: "stone" }, .45);
+  contact(null);
+  assert.equal(ctx.buffers.length, 1);
+  contact(0);
+  contact(0);
+  assert.equal(ctx.buffers.length, 2);
+  contact(1);
+  contact(null);
+  mix({ ...adventure, panorama: true }, .45);
+  assert.equal(ctx.buffers.length, 3);
+  assert.equal(ctx.tones.length, 0);
+  contact(1);
+  assert.equal(ctx.buffers.length, 4);
+  mix(null, 0);
+  assert.ok(ctx.buffers[0].end < .5);
+});
+
+test("Aventure keeps texture in the phone drone and opens up quiet sounds at rest", () => {
+  const drone = { ...adventure, walkerDistance: 43 };
+  const above = perspective(drone), rest = perspective({ ...drone, panorama: true });
+  assert.ok(above.foot > .2 && above.foot < perspective(adventure).foot);
+  assert.ok(rest.detail > above.detail && rest.air < above.air);
+  assert.ok(perspective({ ...adventure, walkerDistance: 300 }).foot < .018);
+});
+
+test("Aventure lake droplets give way to the lodge and leave no stage in free exploration", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const lake = { ...adventure, shore: 1 };
+  mix(lake, 0);
+  assert.equal(ctx.buffers.length, 0);
+  mix(lake, .45);
+  assert.equal(ctx.tones.length, 1);
+  mix({ ...lake, indoor: true, stride: 0, thunder: [5, .8, 0] }, .45);
+  assert.equal(ctx.tones.length, 4); // drop, then the three sounds of the door
+  assert.ok(ctx.buffers[0].end < .5);
+  assert.equal(ctx.buffers.length, 2);
+  mix({ ...lake, thunder: [5, .8, 0] }, .45);
+  assert.equal(ctx.buffers.length, 3);
+  assert.equal(ctx.tones.length, 5);
+  mix({ ...lake, adventure: false, stride: 1 }, .45);
+  assert.equal(ctx.tones.length, 5);
+  assert.equal(ctx.buffers.length, 4);
   mix(null, 0);
 });

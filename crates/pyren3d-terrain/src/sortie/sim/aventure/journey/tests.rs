@@ -363,6 +363,8 @@ fn sleep_and_reload_preserve_residual_leg_fatigue_without_reapplying_the_bonus()
     let mut run = new();
     run.rt.fatigue.legs = 0.8;
     run.rt.endurance.peripheral = 0.28;
+    run.rt.arms.deep = 0.6;
+    run.rt.arms.damage = 0.4;
     run.rt.resilience.damage = 0.6;
     run.rt.state.ecc_m = 2600.;
     let prior = run.rt.visible_fatigue().legs;
@@ -381,6 +383,10 @@ fn sleep_and_reload_preserve_residual_leg_fatigue_without_reapplying_the_bonus()
     for (a, b) in run.rt.leg_loads().into_iter().zip(other.rt.leg_loads()) {
         assert!((a - b).abs() < 1e-10);
     }
+    let hours = 2. * (8. + 390. / 3600.);
+    assert!((run.rt.arms.deep - 0.6 * (-hours / 4.0_f64).exp2()).abs() < 1e-9);
+    assert!((run.rt.arms.damage - 0.4 * (-hours / 18.0_f64).exp2()).abs() < 1e-9);
     let (_, resumed) = reload(&saved, &other);
+    assert!((run.rt.visible_fatigue().arms - resumed.rt.visible_fatigue().arms).abs() < 1e-9);
     assert!((resumed.rt.visible_fatigue().legs - other.rt.visible_fatigue().legs).abs() < 1e-10);
 }

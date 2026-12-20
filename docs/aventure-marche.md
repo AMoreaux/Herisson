@@ -18,6 +18,14 @@ En 3D, tu peux repérer les lacs depuis le sentier. Par temps calme, les sommets
 
 Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la brume se forme dans les vallées et la végétation change de couleur avec les saisons. Les conditions locales déterminent aussi quand la neige s’installe et quand les lucioles apparaissent dans les prairies. Ouvrir la carte conserve la neige accumulée pendant la marche. Ces effets visuels suivent l’heure et la météo d’Aventure sans modifier les conditions de passage.
 
+### Écouter le sentier
+
+En marchant, tu peux entendre les semelles froisser les feuilles, faire rouler de petits cailloux ou tasser la neige. Les pas suivent la foulée, même quand tu accélères. Leur écho porte davantage sur la roche qu’en forêt. En vue Drone, les pas s’éloignent mais tu continues à entendre les ruisseaux et le clapot au bord du sentier. En caméra libre, le point d’écoute suit la caméra.
+
+Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les sons de la rive ou du feuillage ressortent. Le paysage suit l’heure et la météo du massif. Les partitions musicales restent propres aux Parenthèses.
+
+**Ambiance de la vallée** règle les pas, le vent, les gouttes, les rives et le foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
+
 ### Faire une pause contemplative
 
 En vue **Poursuite**, **Orbitale** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.
@@ -43,12 +51,15 @@ Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un lon
 - **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
 - **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**.
 - **Jambes** montre la réserve restante. Touche la jauge pour distinguer la fatigue aiguë, la fatigue profonde et les dommages musculaires. Plus la barre est pleine, plus tes jambes sont disponibles.
+- **Bras** montre la réserve restante. Touche la jauge pour voir la fatigue aiguë, la fatigue profonde et les dommages musculaires. Les bâtons soulagent moins les jambes quand les bras fatiguent. Le piolet, les passages où il faut les mains et la nage sollicitent aussi les bras.
 - **Forme** reprend la fraîcheur dans une barre colorée. Pleine et verte, tu es en forme. Vide et rouge, tu es à bout. La flèche indique la tendance sur une minute. Touche la jauge pour voir quelle réserve est la plus basse et comment récupérer. **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
 - **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque. À l’arrêt, « Au repos » remplace la dérive. Elle réapparaît dès que tu repars, après récupération.
 
 La charge qui produit la dérive décroît pendant les haltes. Dans le jeu, sans chaleur ni déficit hydrique, elle diminue de moitié en 60 minutes simulées à l’arrêt, en 15 minutes au refuge gardé ou en 10 minutes pendant une sieste ou le sommeil. La chaleur et le manque d’eau ralentissent cette récupération. Le pourcentage affiché dépend aussi du seuil de déclenchement de la dérive et des conditions à la reprise. Un sommeil complet ouvre toujours une nouvelle sortie. Mettre le jeu en pause fige la simulation.
 
-La fatigue aiguë suit le travail récent et baisse en quelques minutes. Une partie de la fatigue profonde se dissipe rapidement à l’arrêt après un effort très intense, mais le reste demande plusieurs heures. Les dommages viennent surtout des freinages en descente, du poids porté et des efforts intenses. Ils commencent à diminuer après 30 minutes simulées d’arrêt continu ou dès le début du sommeil. Mettre le jeu en pause fige ces trois composantes.
+Pour les jambes, la fatigue aiguë suit le travail récent et baisse en quelques minutes. Une partie de la fatigue profonde se dissipe rapidement à l’arrêt après un effort très intense, mais le reste demande plusieurs heures. Les dommages viennent surtout des freinages en descente, du poids porté et des efforts intenses. Ils commencent à diminuer après 30 minutes simulées d’arrêt continu ou dès le début du sommeil. Mettre le jeu en pause fige ces trois composantes.
+
+Pour les bras, ranger les bâtons sur terrain facile permet de récupérer en marchant. Dans le jeu, sans sollicitation, la fatigue aiguë baisse de moitié en environ 6 minutes simulées en conditions favorables, la fatigue profonde en 4 heures et les dommages en 18 heures. Les longs appuis en descente, les tractions et la nage intense favorisent les dommages. Le sommeil double la vitesse de récupération des deux charges durables. Le bonus de nuit dépend de la qualité du bivouac. Les charges restantes passent à la prochaine sortie.
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 

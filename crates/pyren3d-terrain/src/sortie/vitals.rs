@@ -91,9 +91,15 @@ impl Readings {
             "dilution": (s.rt.nutrition.dilution_risk * 100.).round(),
             "drift": (s.physio.drift_end * 1000.).round() / 10.,
         });
+        let loads = |values: [f64; 3]| {
+            let [acute, deep, damage] = values.map(|x| (x * 1000.).round() as u16);
+            json!({"acute":acute,"deep":deep,"damage":damage})
+        };
         if !s.rt.legacy_legs {
-            let [acute, deep, damage] = s.rt.leg_loads().map(|x| (x * 1000.).round() as u16);
-            snapshot["legLoads"] = json!({"acute":acute,"deep":deep,"damage":damage});
+            snapshot["legLoads"] = loads(s.rt.leg_loads());
+        }
+        if !s.rt.legacy_arms {
+            snapshot["armLoads"] = loads(s.rt.arm_loads());
         }
         snapshot
     }

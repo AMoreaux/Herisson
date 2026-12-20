@@ -291,3 +291,15 @@ test("leg detail separates three fatigue levels from the remaining reserve and s
     "Dommages musculaires · Importants", "Réserve il y a 1 min · 77 %",
   ]);
 });
+
+test("arm detail keeps prior frames and leg loads separate", () => {
+  const vitals = { current, previous: current, legLoads: { acute: 800, deep: 700, damage: 910 } };
+  assert.deepEqual(gaugeDetail("arms", { vitals }).lines, ["Il y a 1 min · 100 %"]);
+  vitals.armLoads = { acute: 120, deep: 430, damage: 0 };
+  const detail = gaugeDetail("arms", { vitals });
+  assert.deepEqual(detail.lines, [
+    "Fatigue aiguë · Faible", "Fatigue profonde · Modérée",
+    "Dommages musculaires · Aucun", "Réserve il y a 1 min · 100 %",
+  ]);
+  assert.match(detail.explanation, /bâtons/);
+});

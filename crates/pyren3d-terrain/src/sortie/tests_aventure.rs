@@ -229,7 +229,22 @@ fn refuge_services_follow_local_time_instead_of_the_effort_clock() {
 fn reject_unknown_version_invalid_fraction_and_inconsistent_time() {
     let run = start(ORIGIN, START, SimWeather::None);
     let saved = serde_json::to_value(save(&run, &Accumulator::default())).unwrap();
-    for field in ["/version", "/acc/owed_s", "/clock_s"] {
+    let mut previous = saved.clone();
+    previous.as_object_mut().unwrap().remove("arms");
+    let run = restore(
+        serde_json::from_value(previous).unwrap(),
+        START,
+        SimWeather::None,
+    )
+    .unwrap();
+    assert_eq!(run.rt.arm_loads(), [0.; 3]);
+    for field in [
+        "/version",
+        "/acc/owed_s",
+        "/clock_s",
+        "/arms/deep",
+        "/arms/damage",
+    ] {
         let mut value = saved.clone();
         *value.pointer_mut(field).unwrap() = 9.into();
         let bad = serde_json::from_value(value).unwrap();

@@ -203,7 +203,7 @@ impl Shelter {
             if let Some(allowed) = self.preview {
                 // Preview materials in fauna.wgsl: dome, tarp and frame.
                 p.origin[3] = if p.origin[3] == 4.25 {
-                    8.
+                    11.
                 } else if p.origin[3] == 6. {
                     9.
                 } else {

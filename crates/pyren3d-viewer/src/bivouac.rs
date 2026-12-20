@@ -1,6 +1,7 @@
 //! Camps in Discovery and Adventure. Reuse the instanced wildlife mesh
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
 mod shelter;
+pub mod tales;
 use crate::personal_camp::{Camp, FABRICS};
 use glam::{vec3 as v, Mat3, Vec2, Vec3};
 #[cfg(test)]
@@ -418,8 +419,8 @@ mod tests {
     #[test]
     fn preview_preserves_the_pitched_geometry_without_light_or_bedding() {
         for (id, tag) in [
-            ("tente-trek", 8.),
-            ("tente-altitude", 8.),
+            ("tente-trek", 11.),
+            ("tente-altitude", 11.),
             ("tarp-leger", 9.),
             ("tarp-rando", 9.),
         ] {

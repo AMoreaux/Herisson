@@ -45,10 +45,10 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
     let speckle = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
     // Screen-door transparency keeps the real depth test and the shared
     // opaque batch. Use the same mask on both sides of the fly.
-    if in.dye.w >= 8. {
+    if in.dye.w >= 9. && in.dye.w <= 11. {
         let p = in.local;
         let entry = length(vec2<f32>(p.x*1.72,p.y*1.35));
-        let dome = in.dye.w == 8.;
+        let dome = in.dye.w == 11.;
         if dome && (p.y < -0.07 || (p.z > 0. && entry < 1.)) { discard; }
         let rim = 1. - abs(dot(n,view));
         let edge = select(max(abs(p.x),abs(p.z)) > 0.965,
@@ -57,6 +57,14 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         if !solid && speckle > 0.44 { discard; }
         let tint = in.dye.rgb * (0.62 + 0.31 * abs(n.y) + 0.26 * rim);
         return vec4<f32>(select(tint, mix(in.dye.rgb,vec3<f32>(1.),0.32),solid),1.);
+    }
+    if in.dye.w == 8. {
+        let q = in.world.xz + in.world.y*vec2<f32>(0.31,-0.43);
+        let ripple = ridge_noise(q*vec2<f32>(3.,1.4)-frame.film.x*vec2<f32>(0.78,2.1));
+        let froth = smoothstep(0.65,0.96,ripple+0.12*ridge_noise(q*7.+frame.film.x));
+        let reflection = mix(vec3<f32>(0.09,0.22,0.27),vec3<f32>(0.34,0.55,0.59),clamp(ripple,0.,1.));
+        let water = mix(reflection,vec3<f32>(0.66,0.84,0.87),froth*0.74);
+        return vec4<f32>(through_valley(water*(1.-0.73*night()),in.world),1.);
     }
     if in.dye.w == 7. {
         let bulb = in.dye.rgb * (1.45 + 0.45 * abs(dot(n,view)));

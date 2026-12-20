@@ -44,7 +44,7 @@ function stereoNoise(ctx) {
 function background(ctx, master, noise, impulse, story) {
   const source = ctx.createBufferSource();
   source.buffer = noise;
-  const stage = story && storyStage(ctx, master, source, impulse, story);
+  const stage = impulse && storyStage(ctx, master, source, impulse, story);
   const output = stage ? stage.outside : master;
   source.loop = true;
   const bands = [
@@ -181,7 +181,12 @@ function phrase(ctx, output, insect, strength, at) {
 
 export function storyFade(scene) {
   if (scene?.dawn == null) return 1;
-  return clamp((720 - scene.dawn) / 18);
+  const t = scene.storySeconds;
+  let level = clamp((720 - scene.dawn) / 18);
+  if (scene.story === "eclipse") level *= 1-clamp((t-95)/20)+clamp((t-130)/11);
+  if (scene.story === "frontales") level *= clamp((t-4)/13);
+  if (scene.story === "souffle") level *= 1-clamp((t-280)/14);
+  return level;
 }
 
 // Short, filtered tones on the landscape bus. The muted syllables are
@@ -207,7 +212,7 @@ function lodgeSound(ctx, output, door) {
 export function landscapeAmbience(ctx) {
   let inside = false;
   let bed, output, expiry, next = 0, insect, lastThunder;
-  let noise, impulse, story, lastSeconds, lastPoll;
+  let noise, impulse, story, adventure, lastSeconds, lastPoll;
   function stop() {
     if (!bed) return;
     output.gain.setTargetAtTime(0, ctx.currentTime, 0.055);
@@ -220,10 +225,12 @@ export function landscapeAmbience(ctx) {
     const t = ctx.currentTime;
     const jump = scene.story && (scene.storySeconds < lastSeconds ||
       Math.abs(scene.storySeconds - lastSeconds - (t - lastPoll)) > .65);
-    if (scene.story !== story || jump) {
+    const trail = !!scene.adventure && !scene.indoor;
+    if (scene.story !== story || jump || trail !== adventure) {
       stop();
-      lastThunder = undefined;
+      if (scene.story !== story || jump) lastThunder = undefined;
     }
+    adventure = trail;
     story = scene.story;
     lastSeconds = scene.storySeconds;
     lastPoll = t;
@@ -232,8 +239,9 @@ export function landscapeAmbience(ctx) {
       output.gain.value = 0;
       output.connect(ctx.destination);
       noise ??= stereoNoise(ctx);
-      if (story) impulse ??= reflections(ctx);
-      bed = background(ctx, output, noise, impulse, story);
+      const spatial = story || adventure;
+      if (spatial) impulse ??= reflections(ctx);
+      bed = background(ctx, output, noise, spatial ? impulse : null, story);
       next = t + 2;
     }
     const fade = storyFade(scene);
@@ -245,7 +253,7 @@ export function landscapeAmbience(ctx) {
     if (scene.thunder && scene.thunder[0] !== lastThunder) {
       const [id, level, side] = scene.thunder;
       lastThunder = id;
-      bed.thunder(level, side, t);
+      if (!inside) bed.thunder(level, side, t);
     }
     // Give the new chorus a chance to enter after a fast sunset.
     if (insect !== (mix.insects > mix.birds)) {

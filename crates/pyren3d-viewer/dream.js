@@ -5,6 +5,9 @@ const ease = (t, a, b) => {
   return x*x*(3-2*x);
 };
 
+export const windowLevel = (t,a,b,c,d) => ease(t,a,b)-ease(t,c,d);
+export const immersion = t => windowLevel(t,172,179,255,269);
+
 export function dreamLight(t) {
   return {
     meteor: ease(t, 26, 28) * (1-ease(t, 38, 41)),
@@ -244,18 +247,19 @@ function randRay(i) {
 
 // Between UI clock samples interpolate at most one poll. A suspended tab,
 // pause or scrub can never carry the dream into the following shot.
-export function dreamOverlay(parent) {
+export function dreamOverlay(parent, story = "songe") {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
   parent.prepend(canvas);
   const ctx=canvas.getContext("2d");
-  const render=dreamRenderer(matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const render=story==="songe"?dreamRenderer(reduced):elements(story,reduced);
   let frame, sampled, state, yaw=0, tilt=0, zoom=0;
   function paint() {
     cancelAnimationFrame(frame);
     const time=state.time+(state.paused ? 0 : Math.min(.2,(performance.now()-sampled)/1000));
-    canvas.hidden= !(time>=26 && time<=41 || time>=122 && time<=270);
+    canvas.hidden= story==="songe" && !(time>=26 && time<=41 || time>=122 && time<=270);
     if(canvas.hidden) return;
     const w=parent.clientWidth, h=parent.clientHeight;
     const scale=Math.min(devicePixelRatio,1920/Math.max(w,h));
@@ -283,5 +287,135 @@ export function dreamOverlay(parent) {
       if(state?.paused)paint();
     },
     stop(){cancelAnimationFrame(frame);}
+  };
+}
+
+// Particles in camera space. The world, ridge silhouettes, bodies and
+// celestial alignment stay in the viewer's depth-tested scene.
+function elements(story,reduced) {
+  const rand=randomStream(642);
+  const motes=Array.from({length:380},()=>[rand(),rand(),rand(),rand()]);
+  let sky;
+  return (ctx,t,yaw,tilt,zoom)=>{
+    const {width:w,height:h}=ctx.canvas, unit=Math.min(w,h);
+    const m=reduced?0:t;
+    const windowAt=(a,b,c,d)=>windowLevel(t,a,b,c,d);
+    ctx.save();
+    if(story==="braise") {
+      const space=windowAt(49,72,109,133);
+      if(space>0) {
+        sky??=galaxy();
+        ctx.save();
+        ctx.globalAlpha=space;
+        ctx.translate(w*.5,h*.5);
+        ctx.rotate(-.63+.005*m+yaw*.004);
+        const size=Math.hypot(w,h)*(1.12+.32*ease(m,62,110));
+        ctx.drawImage(sky,-size*.5,-size*.5,size,size);
+        ctx.restore();
+      }
+      ctx.globalCompositeOperation="lighter";
+      const scatter=windowAt(10,48,140,172);
+      for(const [x,y,z,a] of motes) {
+        const depth=1-((m*.069+z)%1);
+        const motion=(.17+.77*scatter)/(depth+.09);
+        const angle=x*tau+Math.sin(m*.23+z)*.34;
+        const px=w*.5+unit*(y*Math.cos(angle)*motion-yaw*.012);
+        const py=h*.52+unit*(y*Math.sin(angle)*motion+tilt*.014);
+        const r=unit*(.0011+.0017*a)/(depth+.25);
+        ctx.globalAlpha=(.28+.67*scatter)*Math.sin(depth*Math.PI);
+        ctx.fillStyle=space>.6 && a>.26?"#b8e4ff":"#ff8b38";
+        ctx.fillRect(px,py,r,r*(2-space));
+        if(a>.89)glow(ctx,px,py,6*r,"#ff6c2549");
+      }
+      ctx.globalAlpha=windowAt(1,9,164,179);
+      star(ctx,w*.5+unit*.064*Math.sin(m*.62),h*.55+unit*.038*Math.cos(m*.73),unit*(.005+.004*(1-space)),true);
+    }
+    if(story==="goutte") {
+      const water=immersion(t), torrent=windowAt(30,40,124,145), fall=windowAt(137,160,174,181);
+      if(torrent+fall>0) {
+        ctx.globalAlpha=.38*torrent+.84*fall;
+        const foam=ctx.createLinearGradient(0,h*.36,0,h);
+        foam.addColorStop(0,"#39d8ff00");foam.addColorStop(1,"#69deff");
+        ctx.fillStyle=foam;ctx.fillRect(0,h*.36,w,h*.64);
+        ctx.globalCompositeOperation="lighter";
+        for(const [x,y,z,a] of motes) {
+          const u=(m*(.52+a*.63)+z)%1;
+          const px=w*(.5+(x-.5)*(.21+u*1.55)), py=h*(.5+.56*u-.27*y-.45*fall);
+          ctx.strokeStyle="#c8f5ff9f";ctx.lineWidth=unit*(.0007+.003*a);
+          ctx.beginPath();ctx.moveTo(px,py);
+          ctx.lineTo(px+unit*(x-.5)*.09,py+unit*(.03+.09*fall)*a);ctx.stroke();
+        }
+      }
+      if(water>0) {
+        ctx.globalCompositeOperation="source-over";
+        const line=h*(1.12-1.26*water);
+        ctx.beginPath();ctx.moveTo(0,h);
+        for(let x=0;x<=w+7;x+=7) ctx.lineTo(x,line+h*.016*Math.sin(x*11/w+m*2.7));
+        ctx.lineTo(w,h);ctx.clip();
+        const depth=windowAt(174,209,221,263);
+        const sea=ctx.createLinearGradient(0,0,0,h);
+        sea.addColorStop(0,"#4cbac4");sea.addColorStop(.42,"#09526d");sea.addColorStop(1,"#021125");
+        ctx.globalAlpha=1;ctx.fillStyle=sea;ctx.fillRect(0,0,w,h);
+        ctx.fillStyle="rgba(1,10,35,"+depth*.58+")";ctx.fillRect(0,0,w,h);
+        ctx.globalCompositeOperation="lighter";
+        for(let i=0;i<19;i++) {
+          const x=w*(randRay(i)+.025*Math.cos(i+m*.36));
+          const shaft=ctx.createLinearGradient(0,0,0,h*.82);
+          shaft.addColorStop(0,"#90fff42a");shaft.addColorStop(1,"#53ffff00");
+          ctx.fillStyle=shaft;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+.033*w,0);
+          ctx.lineTo(x*1.6-.23*w,h);ctx.lineTo(x*1.6-.48*w,h);ctx.fill();
+        }
+        for(const [x,y,z,a] of motes) {
+          const px=(x+.027*Math.sin(m*.72+z*70)-yaw*.007)*w;
+          const py=h*(1-(y+m*(.014+.05*a))%1)+tilt*.008*h;
+          const r=unit*(.001+.006*z**5);
+          ctx.strokeStyle="#b9fbff85";ctx.lineWidth=.8;
+          ctx.beginPath();ctx.arc(px,py,r,0,tau);ctx.stroke();
+        }
+        ctx.globalCompositeOperation="source-over";
+        for(let i=0;i<17;i++) {
+          const dir=i<11?1:-1;
+          const u=(randRay(i+9)+m*.045)%1;
+          ctx.save();ctx.translate(w*(dir===1?u:1-u),h*(.27+.29*randRay(i)+.23*Number(dir<0)+.017*Math.sin(m+i)));
+          const scale=unit*(.012+.033*randRay(i+123))*Math.exp(-zoom*.3);
+          ctx.scale(dir*scale,scale);ctx.fillStyle="#031f30b8";
+          ctx.beginPath();ctx.ellipse(0,0,1,.26,0,0,tau);ctx.fill();
+          ctx.beginPath();ctx.moveTo(-.67,0);ctx.lineTo(-1.32,-.37);ctx.lineTo(-1.16+.15*Math.sin(6*m+i),.32);ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+    if(story==="souffle" || story==="automnes") {
+      const leaves=story==="automnes"?windowAt(81,96,124,140):windowAt(15,35,67,86);
+      const snow=story==="souffle"?windowAt(147,171,205,225):windowAt(141,157,184,207);
+      if(leaves+snow>0) for(const [x,y,z,a] of motes) {
+        if(leaves && a<.81)continue;
+        const size=unit*(.003+.013*a)*(.3+z);
+        const px=w*((x+m*(.11+.58*z))%1),py=h*((y+m*.078+.07*Math.sin(m*.73+z*60)+1)%1);
+        ctx.globalAlpha=(leaves+.57*snow)*Math.sin(Math.PI*px/w);
+        ctx.fillStyle=snow?"#edfaff":a>.9?"#db6c25":"#ffc159";
+        ctx.beginPath();ctx.ellipse(px,py,size,size*(snow?.1:.41),snow?-.17:m*3+z*91,0,tau);ctx.fill();
+      }
+    }
+    if(story==="gypaete") {
+      const spread=windowAt(0,5,21,34)+windowAt(68,86,139,160)+windowAt(204,222,230,240);
+      for(const sign of [-1,1]) {
+        ctx.save();ctx.translate(sign<0?0:w,h*(1.16-.37*spread+.031*Math.sin(m*2.61)));
+        ctx.scale(sign*unit,unit);ctx.rotate(-.22+.085*Math.cos(m*.31));
+        for(let j=0;j<8;j++) {
+          ctx.save();
+          ctx.translate(-.085,.024*j);
+          ctx.rotate(-.31+j*.125);
+          const tip=.24+.046*Math.sin(.53*j);
+          ctx.fillStyle=j%2?"#262430":"#332c34";
+          ctx.beginPath();ctx.moveTo(0,0);
+          ctx.quadraticCurveTo(.14,-.024,tip,-.012);
+          ctx.quadraticCurveTo(.16,.047,0,.074);ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+    ctx.restore();
   };
 }
