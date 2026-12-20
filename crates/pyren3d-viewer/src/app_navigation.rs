@@ -244,11 +244,7 @@ impl App {
             self.nav.destination = None;
             return;
         }
-        self.nav.view = if self.trail.sub == SubMode::FreeRun {
-            View::Orbit
-        } else {
-            View::Chase
-        };
+        self.nav.view = View::Chase;
         self.trail.eye_pitch = None;
         self.map = MapState::new();
         crate::overlay::sync_view_buttons(CameraMode::Trail);
