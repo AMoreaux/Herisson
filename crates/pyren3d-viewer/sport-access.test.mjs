@@ -11,7 +11,7 @@ const providers = ["custom:strava", "custom:coros"];
 test("both logo buttons start OAuth without requesting activity scopes", async () => {
   const page = accessMarkup();
   for (const name of ["Strava", "COROS"]) {
-    assert.match(page, new RegExp(`<button type="button" disabled data-sport="custom:${name.toLowerCase()}" aria-label="${name}">\\s*<img [^>]+alt="">\\s*</button>`));
+    assert.match(page, new RegExp(`<button type="button" disabled data-sport="custom:${name.toLowerCase()}">\\s*Continuer avec <img [^>]+alt="${name}">`));
   }
   for (const provider of providers) {
     const url = SUPABASE_URL + "/auth/v1/authorize?provider=" + encodeURIComponent(provider);

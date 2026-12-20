@@ -19,7 +19,7 @@ export function watchVersion(current, win = window) {
   let checking = false, deferred = false;
   function safe() {
     return !location.search && ["", "#accueil", "#courses", "#competitions"].includes(location.hash)
-      && !document.querySelector("body[data-trail-live], .is-live, dialog[open], #auth-dialog:not([hidden]), .entry-sports[hidden], [data-switch]:disabled");
+      && !document.querySelector("body[data-trail-live], .is-live, dialog[open], #auth-dialog:not([hidden]), .entry-sports[hidden], .entry-sports[aria-busy=true]");
   }
   async function check() {
     if (checking || document.hidden || !navigator.onLine) return;

@@ -17,6 +17,7 @@ const paths = {
   pulse: "M2 12h5l3-9 4 18 3-9h5",
   thermometer: "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 10v8m6-12h2m-2 4h2",
   bolt: "M14 2 4 14h7l-1 8 10-13h-7z",
+  tent: "M2 20 14 3M22 20 10 3M2 20h20M8 20l4-7 4 7",
   ridge: "M1 19 9 5l5 8 3-5 6 11ZM6 10l3 2 3-2",
   arrow: "m6 9 6 6 6-6",
   stop: "M6 6h12v12H6z",
@@ -655,21 +656,92 @@ function init() {
   seat.id = "landscape-seat";
   seat.setAttribute("aria-label", "Pause dans le paysage");
   seat.innerHTML = `<div>
+    <aside id="seat-camp" hidden aria-label="Mon bivouac">
+      <div class="camp-row">
+        <strong>Mon bivouac</strong>
+        <div role="group" aria-label="Couleur de la tente">
+          ${["Ocre","Sapin","Framboise"].map((name,i) => `<button data-fabric="${i}" aria-label="${name}" title="${name}" aria-pressed="${i===0}"></button>`).join("")}
+        </div>
+      </div>
+      <small id="camp-note" role="status"></small>
+      <div class="camp-row">
+        <button data-camp="pitch">Installer ici</button>
+        <button data-camp="fire" hidden>Allumer le feu</button>
+        <button data-camp="sleep" hidden>Dormir jusqu’à l’aube</button>
+      </div>
+      <div class="camp-row">
+        <button data-camp="pack" hidden>Replier</button>
+        <button data-camp="reset" hidden>Heure réelle</button>
+      </div>
+    </aside>
     <p>Glisse pour regarder · Touche le paysage pour afficher les commandes</p>
     <section aria-label="Vitesse du soleil">
       <time></time>
       ${[1, 60, 600].map(rate => `<button data-rate="${rate}" aria-pressed="${rate === 60}">×${rate}</button>`).join("")}
+      <button id="seat-tent" aria-controls="seat-camp" aria-expanded="false" aria-label="Bivouac">${icon("tent")}<span>Bivouac</span></button>
       <button id="seat-stand">Se relever</button>
     </section>
   </div>`;
   body.append(seat);
   const controls = seat.firstElementChild;
-  let timer, drag;
+  let timer, drag, fabric = 0, campError = "";
+  const tent = by("seat-tent"), camp = by("seat-camp");
+  const campButton = name => camp.querySelector(`[data-camp="${name}"]`);
+  function showCamp(open) {
+    camp.hidden = !open;
+    tent.setAttribute("aria-expanded", String(open));
+    campError = "";
+    revealSeat();
+  }
+  function paintCamp(state) {
+    if (!state) return;
+    if (state.near) fabric = state.fabric;
+    for (const b of camp.querySelectorAll("[data-fabric]"))
+      b.setAttribute("aria-pressed", String(Number(b.dataset.fabric) === fabric));
+    for (const b of seat.querySelectorAll("[data-rate]"))
+      b.setAttribute("aria-pressed", String(Number(b.dataset.rate) === state.rate));
+    const pitched = state.fabric != null;
+    campButton("pitch").hidden = state.near;
+    campButton("pitch").textContent = pitched ? "Déplacer ici" : "Installer ici";
+    campButton("pack").hidden = !pitched;
+    campButton("reset").hidden = !state.shifted;
+    campButton("sleep").hidden = campButton("fire").hidden = !state.near;
+    campButton("fire").disabled = !state.canLight && !state.lit;
+    campButton("fire").textContent = state.lit ? "Éteindre le feu" : "Allumer le feu";
+    const hint = !pitched ? "Choisis la couleur de ta tente."
+      : !state.near ? `Ton bivouac est à ${dist(state.distance)}.`
+      : !state.canLight ? "Feu éteint à cause de la météo."
+      : state.shifted ? "Réveil au lever du soleil." : "Ton camp reste ici quand tu te relèves.";
+    set("camp-note",campError || hint);
+  }
+  tent.onclick = () => {showCamp(camp.hidden); tick();};
+  camp.onclick = e => {
+    const button = e.target.closest("button");
+    if (!button) return;
+    const action = button.dataset.camp || "fabric";
+    campError = "";
+    if (action === "fabric") {
+      fabric = Number(button.dataset.fabric);
+      if (!live?.camp?.near) {paintCamp(live?.camp); return;}
+    }
+    const result = control("camp", {action, fabric});
+    if (result.error) campError = result.error;
+    else {
+      paintCamp(result);
+      if (action === "sleep") {
+        seat.animate([{backgroundColor:"#07111b"},{backgroundColor:"transparent"}],
+          {duration:matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1250});
+        showCamp(false);
+        seat.focus();
+      }
+    }
+    tick();
+  };
   function revealSeat() {
     controls.hidden = false;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!controls.contains(document.activeElement)) controls.hidden = true;
+      if (camp.hidden && !controls.contains(document.activeElement)) controls.hidden = true;
     }, 4500);
   }
   function stand() {
@@ -678,7 +750,7 @@ function init() {
     control("stand");
     seat.close();
   }
-  seat.oncancel = e => { e.preventDefault(); stand(); };
+  seat.oncancel = e => { e.preventDefault(); if (camp.hidden) stand(); else { showCamp(false); seat.focus(); } };
   by("seat-stand").onclick = stand;
   seat.querySelectorAll("[data-rate]").forEach(button => {
     button.onclick = e => {
@@ -1073,6 +1145,7 @@ function init() {
     if (action === "sit") {
       showViews(false);
       if (!control("sit").seated) return;
+      showCamp(false);
       seat.showModal();
       seat.focus();
       for (const b of seat.querySelectorAll("[data-rate]")) b.setAttribute("aria-pressed", String(b.dataset.rate === "60"));
@@ -1366,8 +1439,8 @@ function init() {
         b.setAttribute("aria-pressed", +b.dataset.h[1] === s.speed);
     }
     by("rh-timer").hidden = !!s.ready;
-    const activity = s.adventure ? "Aventure" : "Contemplatif";
-    set("rh-route-label", discovery ? activity : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
+    if (!s.adventure)
+      set("rh-route-label", discovery ? "Contemplatif" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
     if (discovery) by("rh-quick").hidden = true;
@@ -1389,7 +1462,7 @@ function init() {
   }
   function paintDiscovery(s) {
     by("rh-sit").hidden = s.swimming || !!s.adventure;
-    if (seat.open) seat.querySelector("time").textContent = local(s.scene);
+    if (seat.open) {seat.querySelector("time").textContent = local(s.scene); paintCamp(s.camp);}
     const stop = by("rh-stop-walk");
     stop.hidden = s.walkRemaining == null;
     if (!stop.hidden) {
@@ -1405,9 +1478,11 @@ function init() {
     }
     set("rh-ridge-alt", num(s.alt) + " m");
     set("rh-ridge-distance", dist(s.distance));
-    set("rh-name", s.adventure ? "Aventure" : s.swimming ? "Nage libre" : "Exploration libre");
-    set("rh-left", "Choisis un point à rejoindre, même hors sentier.");
-    set("rh-up", "");
+    if (!s.adventure) {
+      set("rh-name", s.swimming ? "Nage libre" : "Exploration libre");
+      set("rh-left", "Choisis un point à rejoindre, même hors sentier.");
+      set("rh-up", "");
+    }
     set("rh-alt", num(s.alt) + " m");
     set("rh-climb", num(s.ascent) + " m");
     set("rh-distance", dist(s.distance));
@@ -1549,7 +1624,7 @@ function init() {
       root.hidden = !next;
       root.dataset.view = trailView(next);
       resetSheet?.(!!next?.adventure);
-      by("rh-route").setAttribute("aria-label", next?.adventure ? "Aventure" : "Parcours");
+      root.querySelector(".rh-route").hidden = !!next?.adventure;
       // Keep GPS and effort together above the terrain on small screens.
       if (next?.adventure) root.querySelector(".rh-controls").prepend(by("rh-stop-walk"));
       else if (live?.adventure) by("rh-fork").before(by("rh-stop-walk"));

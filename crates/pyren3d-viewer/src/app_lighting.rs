@@ -38,7 +38,12 @@ thread_local! {
 impl App {
     /// Once per frame, before drawing.
     pub(super) fn lighting_frame(&mut self, frame_ms: f64) {
-        let now = js_sys::Date::now();
+        let real_now = js_sys::Date::now();
+        let request = ui::take_request().filter(|_| self.trail.adventure.is_none());
+        if request.is_some() {
+            self.dawn_offset_ms = None;
+        }
+        let now = real_now + self.dawn_offset_ms.unwrap_or_default();
         let minute = (now / 60_000.0).floor() as i64;
         let lat = self.layout.projection.center_lat_deg;
         let lon = self.layout.projection.center_lon_deg;
@@ -68,7 +73,7 @@ impl App {
                 state.trail_sun = trail_sun;
                 changed = true;
             }
-            if let Some(mode) = ui::take_request().filter(|_| self.trail.adventure.is_none()) {
+            if let Some(mode) = request {
                 state.mode = mode;
                 changed = true;
             }
@@ -83,7 +88,7 @@ impl App {
                 state.governor.reset();
                 false
             };
-            let mode = if self.trail.adventure.is_some() {
+            let mode = if self.trail.adventure.is_some() || self.dawn_offset_ms.is_some() {
                 SunMode::RealTime
             } else {
                 state.mode
@@ -105,7 +110,7 @@ impl App {
         let eye = self.camera.position;
         let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
         self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
-        self.gpu.meteor = crate::meteors::meteor(now, sky_ms, self.gpu.sky_rotation);
+        self.gpu.meteor = crate::meteors::meteor(real_now, sky_ms, self.gpu.sky_rotation);
         self.gpu.moon = crate::celestial::moon(sky_ms, sky_lat, sky_lon, eye.y.into());
         if changed {
             // Preserve the shadow cache between lighting updates.
@@ -161,6 +166,9 @@ impl App {
         let now = js_sys::Date::now();
         if self.trail.adventure.is_some() {
             return now;
+        }
+        if let Some(offset) = self.dawn_offset_ms {
+            return now + offset;
         }
         match STATE.with(|s| s.borrow().mode) {
             mode @ (SunMode::Hour(_) | SunMode::Preset(_)) => {

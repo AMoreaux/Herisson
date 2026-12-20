@@ -122,7 +122,7 @@ pub(super) struct SortieState {
     guard: bool,
     home_after_bilan: bool,
     pub bilan: Option<StoredBilan>,
-    bilan_open: bool,
+    pub(super) bilan_open: bool,
     /// Real time at the finish. The report is already saved while the shot plays.
     finish_at: Option<f64>,
     axis: Axis,
@@ -288,10 +288,7 @@ impl App {
         if self.sortie_guard() {
             return;
         }
-        // Keep the GPS destination, but do not walk behind the home screen.
-        if self.trail.free.target.is_some() {
-            self.nav.paused = true;
-        }
+        self.leave_exploration();
         if let Some(window) = web_sys::window() {
             let _ = window.location().set_hash("accueil");
         }

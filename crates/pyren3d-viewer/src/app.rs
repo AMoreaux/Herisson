@@ -155,6 +155,8 @@ struct Seat {
 
 struct App {
     seat: Option<Seat>,
+    personal_camp: Option<crate::personal_camp::Camp>,
+    dawn_offset_ms: Option<f64>,
     nav: app_navigation::Navigation,
     mobile: Option<app_mobile::MobileMap>,
     race: Option<app_race::Broadcast>,
@@ -424,6 +426,8 @@ async fn boot() -> Result<(), String> {
         press_y: 0.0,
         flight: None,
         seat: None,
+        personal_camp: None,
+        dawn_offset_ms: None,
         mode: CameraMode::Flight,
         pending_mode: None,
         bounds,
@@ -743,7 +747,7 @@ fn listen(state: &Rc<RefCell<App>>) {
                     }
                 } else if app.trail.free.target.is_some() && !event.repeat() {
                     event.prevent_default();
-                    app.nav.paused = !app.nav.paused;
+                    app.nav.exploration.paused = !app.nav.exploration.paused;
                 }
                 return;
             }
@@ -754,7 +758,7 @@ fn listen(state: &Rc<RefCell<App>>) {
                     // Even a tap between two frames cancels a Discovery GPS target.
                     let mut app = keys.borrow_mut();
                     if !matches!(code.as_str(), "ShiftLeft" | "ShiftRight") {
-                        app.trail.free.target = None;
+                        app.stop_walk();
                     }
                     app.keys.insert(code);
                     return;
@@ -805,7 +809,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         }
         if key_closes_card(&code) {
             event.prevent_default();
-            keys.borrow_mut().trail.free.target = None;
+            keys.borrow_mut().stop_walk();
             if keys.borrow().label_layout.selected().is_some() {
                 overlay::request_select(None);
             }
@@ -890,6 +894,26 @@ fn listen(state: &Rc<RefCell<App>>) {
     }) as Box<dyn FnMut(_)>);
     let _ = window.add_event_listener_with_callback("blur", blur.as_ref().unchecked_ref());
     blur.forget();
+
+    // A hidden page may not get another animation frame before it returns.
+    let app = Rc::clone(state);
+    let suspend = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        if let Ok(mut app) = app.try_borrow_mut() {
+            if let Some(a) = app.trail.adventure.as_mut() {
+                a.paused = true;
+                app.keys.clear();
+                app.save_adventure();
+            } else if event.type_() == "pagehide" || app.page_hidden() {
+                app.suspend_exploration();
+            }
+        }
+    });
+    let _ = window.add_event_listener_with_callback("pagehide", suspend.as_ref().unchecked_ref());
+    if let Some(document) = window.document() {
+        let _ = document
+            .add_event_listener_with_callback("visibilitychange", suspend.as_ref().unchecked_ref());
+    }
+    suspend.forget();
 
     if let Some(document) = window.document() {
         let lock_canvas = canvas.clone();
@@ -1184,9 +1208,11 @@ impl App {
         if let Some(to) = self.nav.destination.take() {
             self.camera = to;
         }
-        if self.seat.is_some()
-            && (!self.discovery_active() || self.race.is_some() || self.discover.open)
-        {
+        if !self.contemplative_active() {
+            self.seat = None;
+            self.personal_camp = None;
+            self.dawn_offset_ms = None;
+        } else if self.discover.open {
             self.seat = None;
         }
         self.nav_frame();
@@ -1223,8 +1249,7 @@ impl App {
                     (z - previous[2]) as f32,
                 );
             }
-            if let Some(seat) = &mut self.seat {
-                seat.time_ms += f64::from(dt) * 1000. * seat.rate;
+            if let Some(seat) = &self.seat {
                 self.camera.position.y = self.trail.feet[1] as f32 + 1.05;
                 self.camera.heading_deg = seat.heading;
                 self.camera.pitch_deg = seat.pitch;

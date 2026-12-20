@@ -8,11 +8,11 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 test("the login page offers both sports services and a separate camera button for bibs", () => {
   const page = accessMarkup();
   assert.doesNotMatch(page, /continuer sans|<form|e-mail|Créer mon compte|\bConnect\b/i);
-  assert.match(page, /data-adventure-visitor href="\/\?visiteur=aventure#aventure"/);
-  assert.match(page, /Si tu effaces les données du navigateur/);
+  assert.match(page, /<h1>Connexion<\/h1>/);
+  assert.doesNotMatch(page, /visiteur|sans compte|data-adventure-visitor/i);
   assert.equal(page.match(/<button/g).length, 3);
   assert.equal(page.match(/data-sport=/g).length, 2);
-  assert.match(page, /data-scan-bib[^>]+Scanner le QR code de mon dossard/);
+  assert.match(page, /data-scan-bib[\s\S]*Scanner mon dossard/);
   assert.doesNotMatch(page, /<input|préremplir|entry-import/i);
   const settings = readFileSync(new URL("./src/store.rs", import.meta.url), "utf8");
   for (const value of [SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY]) assert.ok(settings.includes(value));
@@ -147,10 +147,10 @@ test("switching service links the second identity to the verified player in eith
   };
   const button = provider => ({ dataset: { sport: provider }, focus() {}, setAttribute() {} });
   const logos = providers.map(button);
-  const pair = button(), single = button(), back = button(), change = button(), note = {};
+  const pair = button(), back = button(), change = button(), note = {};
   const elements = {
     ".entry-sports": { querySelectorAll: () => logos },
-    ".entry-choice": { querySelector: sel => ({ "[data-pair]": pair, "[data-single]": single, "[data-back]": back, "[data-switch]": change })[sel] },
+    ".entry-choice": { querySelector: sel => ({ "[data-pair]": pair, "[data-back]": back, "[data-switch]": change })[sel] },
     "[role=status]": {}, ".runner-account-note": note,
   };
   const root = {
@@ -206,8 +206,15 @@ test("switching service links the second identity to the verified player in eith
     go("/" + next);
     assert.equal(await requireAccount(), false);
     const add = logos.find(b => b.dataset.sport === second);
-    assert.equal(add.dataset.action, "Associer");
     await add.onclick();
+    assert.deepEqual(calls, []);
+    assert.equal(elements[".entry-sports"].hidden, true);
+    assert.ok(elements[".entry-choice"].innerHTML.includes("confirme d’abord ton compte " + (first === providers[0] ? "COROS" : "Strava")));
+    back.onclick();
+    assert.equal(elements[".entry-sports"].hidden, false);
+    assert.deepEqual(calls, []);
+    await add.onclick();
+    await pair.onclick();
     assert.deepEqual(calls, [["login", first]]);
     user = players("original", [first]);
     go("/?code=first");
@@ -238,6 +245,7 @@ test("switching service links the second identity to the verified player in eith
   go("/");
   await requireAccount();
   await logos[0].onclick();
+  await pair.onclick();
   user = players("someone-else", [providers[1]]);
   go("/?code=different");
   assert.equal(await requireAccount(), true);
@@ -248,28 +256,42 @@ test("switching service links the second identity to the verified player in eith
   user = null;
   go("/");
   await requireAccount();
-  change.onclick();
   await logos[0].onclick();
+  await change.onclick();
   assert.deepEqual(calls.splice(0), [["login", providers[0]]]);
 
-  // A new browser must offer both paths. If both methods already belong to
-  // this account, signing in with the first one needs no second redirect.
+  // A first visit starts the chosen service immediately, without linking.
   globalThis.localStorage = storage();
+  for (const logo of logos) {
+    go("/");
+    await requireAccount();
+    await logo.onclick();
+    assert.deepEqual(calls.splice(0), [["login", logo.dataset.sport]]);
+    const intent = JSON.parse(sessionStorage.getItem("pyrenees3d.sport"));
+    assert.equal(intent.next, "#accueil");
+    assert.equal(intent.thenLink, undefined);
+    assert.equal(intent.expectedTag, undefined);
+    assert.equal(elements[".entry-sports"].ariaBusy, "true");
+  }
+
+  // A failed redirect leaves all login methods available for another try.
   go("/");
   await requireAccount();
+  globalThis.fetch = async () => { throw Error("offline"); };
   await logos[1].onclick();
-  assert.deepEqual(calls, []);
-  assert.match(elements[".entry-choice"].innerHTML, /Reconnecte-toi d’abord avec COROS/);
-  assert.match(elements[".entry-choice"].innerHTML, /Ajouter Strava à ma fiche/);
-  assert.doesNotMatch(elements[".entry-choice"].innerHTML, / via /);
-  back.onclick();
-  assert.equal(elements[".entry-sports"].hidden, false);
-  await logos[0].onclick();
-  assert.match(elements[".entry-choice"].innerHTML, /Reconnecte-toi d’abord avec Strava/);
-  assert.match(elements[".entry-choice"].innerHTML, /Ajouter COROS à ma fiche/);
-  await single.onclick();
-  assert.deepEqual(calls.splice(0), [["login", providers[0]]]);
-  back.onclick();
+  assert.deepEqual(calls.splice(0), [["login", providers[1]]]);
+  assert.equal(elements[".entry-sports"].ariaBusy, "false");
+  assert.ok(logos.every(b => !b.disabled));
+  assert.match(elements["[role=status]"].textContent, /Impossible d’ouvrir Strava/);
+  globalThis.fetch = async () => ({ type: "opaqueredirect" });
+
+  // A second identity may already be linked on another device.
+  user = players("original", [providers[0]]);
+  go("/");
+  await requireAccount();
+  user = null;
+  go("/");
+  await requireAccount();
   await logos[1].onclick();
   await pair.onclick();
   user = players("original", providers);

@@ -10,6 +10,8 @@ mod buildings;
 #[cfg(any(target_arch = "wasm32", test))]
 mod celestial;
 #[cfg(any(target_arch = "wasm32", test))]
+mod exploration;
+#[cfg(any(target_arch = "wasm32", test))]
 mod graphics;
 #[cfg(any(target_arch = "wasm32", test))]
 mod illustration;
@@ -17,12 +19,16 @@ mod illustration;
 mod meteors;
 #[cfg(any(target_arch = "wasm32", test))]
 mod outfit;
+#[cfg(any(target_arch = "wasm32", test))]
+mod personal_camp;
 mod project;
 #[cfg(any(target_arch = "wasm32", test))]
 mod race_camera;
 #[cfg(any(target_arch = "wasm32", test))]
 mod race_gate;
 mod shadow_fit;
+#[cfg(any(target_arch = "wasm32", test))]
+mod storm;
 #[cfg(any(target_arch = "wasm32", test))]
 mod terrain_pack;
 

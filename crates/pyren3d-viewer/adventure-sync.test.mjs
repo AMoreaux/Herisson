@@ -10,7 +10,8 @@ import {
   summary,
   visitor,
 } from "./adventure-sync.js";
-import { offlineOwner } from "./access.js";
+import { offlineOwner, requireAccount } from "./access.js";
+import { useClientForTests } from "./auth.js";
 import { SUPABASE_URL } from "./project.js";
 
 function memory() {
@@ -48,15 +49,11 @@ function server() {
   };
 }
 
-test("a visitor never publishes, and replacing that character leaves all account slots intact", async () => {
+test("legacy visitor slots remain recoverable but cannot open a playable save", () => {
   const storage = memory();
-  const a = new SaveReplica(visitor, storage, () => assert.fail("unexpected network request"));
-  storage.setItem(saveKey("alice"), character(2));
-  await a.replace(character(25));
-  assert.equal(await a.push(), "Enregistré sur cet appareil");
-  assert.equal(a.read(), character(25));
-  assert.equal(storage.getItem(saveKey("alice")), character(2));
-  assert.match(summary(a.read()), /Éloïse.*Est 25 m.*1 h 10 min.*50 gouttes/);
+  storage.setItem(saveKey(visitor), character(25));
+  assert.throws(() => new SaveReplica(visitor, storage, server()), /session/);
+  assert.match(summary(storage.getItem(saveKey(visitor))), /Éloïse.*Est 25 m.*1 h 10 min.*50 gouttes/);
 });
 
 test("checkpoint bytes and full-width seeds survive first publication, resume and clean fast-forward", async () => {
@@ -248,16 +245,30 @@ test("Back during avatar creation cancels the dialog and releases the save lock"
   };
   const globals = {
     window: new EventTarget(),
-    document: { body: { dataset: { account: visitor }, hasAttribute: () => true } },
+    document: {
+      getElementById: () => ({ replaceChildren() {} }),
+      body: { dataset: { account: visitor }, hasAttribute: () => false, classList: { add() {} } },
+    },
+    fetch: async () => Response.json({ revision: 0 }),
     navigator: { locks, onLine: true },
     localStorage: memory(),
-    location: { search: "?visiteur=aventure" },
+    location: new URL("https://game.example/#aventure"),
   };
   for (const [name, value] of Object.entries(globals)) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name);
     t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
     Object.defineProperty(globalThis, name, { value, configurable: true });
   }
+  await assert.rejects(startAdventure(() => assert.fail("guest avatar")), /session/);
+  const user = { id: "alice", identities: [{ provider: "custom:strava", user_id: "alice", id: "42" }] };
+  useClientForTests({ auth: {
+    getSession: async () => ({ data: { session: { user, access_token: "game" } } }),
+    getUser: async () => ({ data: { user } }),
+    onAuthStateChange() {},
+  } });
+  t.after(() => useClientForTests(null));
+  assert.equal(await requireAccount(), true);
+  assert.equal(document.body.dataset.account, user.id);
   const session = await startAdventure(signal => {
     valid = false;
     window.dispatchEvent(new Event("hashchange"));
@@ -266,5 +277,5 @@ test("Back during avatar creation cancels the dialog and releases the save lock"
   }, () => valid);
   assert.equal(session, null);
   assert.equal(released, true);
-  assert.equal(localStorage.getItem(saveKey(visitor)), null);
+  assert.equal(localStorage.getItem(saveKey(user.id)), null);
 });

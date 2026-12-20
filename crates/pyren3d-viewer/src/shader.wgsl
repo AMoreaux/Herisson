@@ -57,6 +57,7 @@ struct Frame {
     moon: vec4<f32>,
     moon_light: vec4<f32>,
     camp: vec4<f32>,
+    strike: vec4<f32>,
     meteor_head: vec4<f32>,
     meteor_path: vec4<f32>,
 }
@@ -291,7 +292,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let disc = 1.0-smoothstep(0.029,0.032,d);
         let halo = 0.36*(1.0-smoothstep(0.018,0.45,d));
         let sky = ridge_sky(dir) + stars + frame.disc.rgb*(disc+halo)*frame.disc.w;
-        return vec4<f32>(through_valley(ridge_clouds(lunar_sky(sky,dir),dir),frame.camera_pos.xyz+dir*30000.),1.0);
+        return vec4<f32>(through_valley(ridge_clouds(lunar_sky(sky,dir),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.),1.0);
     }
     var sky = sky_gradient(dir) + stars;
     let sun = normalize(frame.sun_dir.xyz);
@@ -301,7 +302,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     sky = sky + frame.disc.rgb * (disc + halo) * frame.disc.w;
     sky = lunar_sky(sky,dir);
     if frame.cloud_sheet.w > 0.5 || frame.sun_dir.y < -0.035 || frame.moon.y > 0. { sky = ridge_clouds(sky,dir); }
-    return vec4<f32>(through_valley(sky,frame.camera_pos.xyz+dir*30000.), 1.0);
+    return vec4<f32>(through_valley(sky+lightning(dir),frame.camera_pos.xyz+dir*30000.), 1.0);
 }
 
 struct TerrainIn {

@@ -36,7 +36,7 @@ body:not([data-adventure]) #av-quick,
   position: fixed;
   z-index: 25;
   left: 22px;
-  top: 88px;
+  top: 16px;
   max-width: min(290px, 32vw);
 }
 #av-quick button,
@@ -493,6 +493,16 @@ body:not([data-adventure]) #av-quick,
     font-size: 13px;
   }
 }
+/* Leave the top row to the clock and weather, and the right side to the camera. */
+body[data-mobile] #av-quick {
+  top: calc(var(--top) + 60px);
+  left: 10px;
+  max-width: min(360px, 100vw - 178px);
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 540px) {
   #av-quick {
     top: calc(74px + env(safe-area-inset-top));
@@ -505,7 +515,7 @@ body:not([data-adventure]) #av-quick,
     top: var(--top);
     left: 50%;
     transform: translateX(-50%);
-    flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
     width: max-content;
     max-width: calc(100vw - 368px);

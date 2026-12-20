@@ -198,6 +198,9 @@ impl App {
         let Some(focus) = scene.riders.first() else {
             return false;
         };
+        if self.race.is_none() {
+            self.leave_exploration();
+        }
         let previous = self.camera;
         let ground = self.trail_ground_at(focus.x.into(), focus.z.into()) as f32;
         let target = Vec3::new(focus.x, ground + 1.15, focus.z);
