@@ -1,0 +1,267 @@
+import { esc } from "./course.js";
+import { accessText, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { routeKit, supplies } from "./adventure-inventory.js";
+
+const specialties = {
+  "refuge:way/220270171": [
+    "à la Rencluse",
+    "Même sans sac, tu peux garder une flasque en main.",
+  ],
+  "refuge:way/326817179": [
+    "sur le versant du Portillon",
+    "Inspecte chaque passage glaciaire et les places disponibles dans ta cordée.",
+  ],
+  "refuge:way/390374444": [
+    "à Cap de Llauset",
+    "Regarde tes réserves et la digestion en cours avant une longue marche.",
+  ],
+  "refuge:way/1190012180": [
+    "à Vénasque",
+    "Compare ton eau disponible à la durée du trajet et aux services à l’arrivée.",
+  ],
+  "refuge:node/11190742937": [
+    "au Maupas",
+    "Le poids de tes affaires compte. Dépose le surplus dans le coffre avant de comparer tes temps.",
+  ],
+  "refuge:way/63820853": [
+    "à l’Hospice de France",
+    "Pense à garder une place pour la veste si tu dois la ranger après la montée.",
+  ],
+};
+// The GPS preview runs the local simulator at the current effort and checks
+// the actual path. A summit may have another open approach besides this one.
+function assessTrip(s, site, command) {
+  let route;
+  try {
+    route = command?.("preview", { id: site.id });
+  } catch {
+    // The local trail graph or terrain can be incomplete offline.
+  }
+  const access = route?.access;
+  const afterDark = Number.isFinite(s.daylightS) ? route?.seconds > s.daylightS : s.sun < 0;
+  let reason;
+  if (!access || !(route.metres > 0) || !(route.seconds > 0) || !Number.isFinite(route.up)) {
+    reason = "Trajet non vérifiable pour le moment.";
+    route = null;
+  } else if (access.firstBlock || access.reason) {
+    const block = access.firstBlock;
+    reason = block ? "Arrêt à " + metres(block.atM) + " · " + block.passage + " · " + block.reason : access.reason;
+  } else if (access.gear?.risk) {
+    reason = "Vérifie ton matériel avant de partir.";
+  } else if (access.closed || access.minimum > s.status.size) {
+    reason = accessText(access);
+  } else if (site.access?.closed || site.access?.minimum > s.status.size) {
+    reason = accessText(site.access);
+  } else if (site.access?.approaches === 0 || access.unresolvedM) {
+    reason = "Approche non validée. Compare les voies avant de choisir.";
+  } else if (access.light && s.pack.light < access.light) {
+    reason = "Vérifie la puissance de ta frontale.";
+  } else if (afterDark && !s.pack.light) {
+    reason =
+      s.daylightS === 0 || s.sun < 0
+        ? "Il fait nuit. Allume une frontale ou attends le jour."
+        : "La nuit devrait tomber avant ton arrivée. Prépare une frontale ou pars plus tôt.";
+  } else {
+    const lamp = s.pack.items.find((i) => i.kind === "lamp" && i.slot === "worn");
+    if (s.pack.light && lamp?.remainingRealS < route.seconds && (access.light || afterDark))
+      reason = "La charge de ta frontale ne couvrira pas le trajet à cette puissance.";
+  }
+  return { site, route, reason, afterDark };
+}
+
+const kinds = { lac: "Lac", col: "Col", refuge: "Refuge", sommet: "Sommet" };
+const art = kind => `<svg class="av-illustration" aria-hidden="true" viewBox="${kind === "gardien" ? "0 0 120 124" : "0 0 80 68"}"><use href="assets/refuge-quests.svg#${esc(kind)}"/></svg>`;
+const duration = sec => sec < 60 ? Math.ceil(sec) + " s" : Math.ceil(sec / 60) + " min";
+const stats = route => route ? `${metres(route.metres)} · D+ ${num(route.up)} m · ≈ ${duration(route.seconds)}` : "Trajet indisponible";
+const minParty = item => Math.max(item.route?.access.minimum || 1, item.site.access?.minimum || 1);
+const held = s => !!(s.status.rest || s.status.busy || s.status.incident);
+
+function reward(site) {
+  const value = site.visited ? 0 : Math.max(site.prize, site.kind === "refuge" ? 150 : 0);
+  return value ? `<span class="av-prize" aria-label="${drops(value)}">${drop}${num(value)}</span>` : "";
+}
+
+function challenges(s) {
+  const list = [];
+  if (!s.journey.animals?.some(a => a.id === "isard"))
+    list.push({ id: "isard", name: "Observer un isard", prize: 75, goal: "Première observation" });
+  if (!s.journey.ascentPaid)
+    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: 400, goal: "En une seule sortie" });
+  return list;
+}
+
+// Calculate each route once per snapshot, never on a list selection.
+export function previewOffers(s, command) {
+  return s.here?.guarded ? (s.offers || []).map(site => assessTrip(s, site, command)) : [];
+}
+
+function questRow(s, item, selected) {
+  const { site, route, reason } = item;
+  const hint = !reason || !route ? "" : route.access.closed || site.access?.closed ? "Voie fermée"
+    : minParty(item) > s.status.size ? "Cordée requise" : route.access.firstBlock ? "Passage bloqué" : "À vérifier";
+  const state = [s.journey.pin === site.id && "Suivi", hint].filter(Boolean).join(" · ");
+  return `<button class="av-quest-row" data-av="quest" data-id="${esc(site.id)}" ${selected ? 'aria-current="true"' : ""}>
+    ${art(site.kind || site.id)}
+    <span><b>${esc(site.name)}</b><small>${site.goal || stats(route)}</small>
+      ${state ? `<strong>${state}</strong>` : ""}</span>
+    ${reward(site)}<span aria-hidden="true">›</span>
+  </button>`;
+}
+
+function pin(s, site) {
+  if (site.visited) return "";
+  const active = s.journey.pin === site.id;
+  const style = site.goal && !active ? 'class="av-primary"' : "";
+  return button("pin", active ? "Ne plus suivre" : s.journey.pin ? "Remplacer l’objectif" : "Suivre",
+    active ? "" : site.id, held(s) ? "disabled" : style);
+}
+
+function partners() {
+  return globalThis.navigator?.onLine === false
+    ? note("Annonces indisponibles hors ligne.")
+    : button("notices", "Trouver une cordée");
+}
+
+function questTitle(site, label) {
+  return `<div class="av-quest-title">${art(site.kind || site.id)}<div>
+    <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${reward(site)}</div>`;
+}
+
+function challengeDetail(s, site) {
+  const isard = site.id === "isard";
+  const up = Math.floor(s.ascent || 0);
+  const active = s.journey.pin === site.id;
+  const message = isard
+    ? "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol."
+    : up >= 1500 ? "Seuil déjà franchi. Relève ce défi lors de ta prochaine sortie."
+    : "Atteins 1 500 m de montée en une sortie, avant de dormir.";
+  return `<div class="av-quest-detail" tabindex="-1">
+    ${questTitle(site, active ? "Défi suivi" : "Défi")}
+    <p>${message}</p>
+    ${isard ? "" : `<progress aria-label="Dénivelé positif" max="1500" value="${up}"></progress><p>${num(up)} / 1 500 m D+</p>`}
+    ${active ? "" : note(isard ? "50 gouttes pour l’observation, 75 si tu suis ce défi." : "Suis ce défi avant de franchir le seuil pour gagner les 400 gouttes.")}
+    ${actions(pin(s, site), button(isard ? "animals" : "athlete", isard ? "Voir la faune" : "Mes aptitudes"))}
+  </div>`;
+}
+
+function daylight(s) {
+  if (!Number.isFinite(s.daylightS)) return "Heure du coucher du soleil indisponible.";
+  return s.daylightS > 0 ? "Temps de jour restant · " + clock(s.daylightS) : "Il fait nuit.";
+}
+
+function pause(s) {
+  if (s.status.waiting) return "Attends que la cordée soit de nouveau réunie avant de partir.";
+  if (s.status.rest) return "Repos en cours. Tu pourras repartir au réveil.";
+  if (s.status.busy) return "Action en cours. Attends la fin pour repartir.";
+  if (s.status.incident) return "Règle l’imprévu avant de repartir.";
+  return Math.max(...Object.values(s.fatigue || {})) > 0.6 ? "Repose-toi avant de repartir." : "";
+}
+
+function water(s) {
+  const bottles = s.pack.items.filter(i => i.kind === "bottle");
+  if (!bottles.some(i => i.qty)) return bottles.some(i => i.reserve)
+    ? "Ta flasque est dans le coffre." : "Prends une flasque pour boire en chemin.";
+  return s.pack.waterMl ? "Tu emportes " + num(s.pack.waterMl) + " ml." : "Il reste à remplir ta flasque.";
+}
+
+function gps(s, item) {
+  return main("gps", s.status.room ? "Sortir et lancer le GPS" : "Lancer le GPS", item.site.id);
+}
+
+function routeDetail(s, item, advice, alternative) {
+  const { site, route, reason, afterDark } = item;
+  const gate = route?.access || site.access;
+  const group = minParty(item);
+  const active = s.journey.pin === site.id;
+  const stop = pause(s);
+  const canStart = !held(s) && !s.status.waiting && route && !gate.closed && !site.access?.closed;
+  const kit = gate && !gate.closed && !site.access?.closed
+    ? routeKit({ ...gate, minimum: group }, route?.seconds, afterDark ? 0 : s.daylightS, s.pack) : "";
+  const altitude = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+  const label = [kinds[site.kind], altitude, active && "Objectif suivi"].filter(Boolean).join(" · ");
+  const fallback = alternative && !stop ? `<section class="av-fallback">
+    <strong>Autre trajet possible maintenant</strong>
+    <p>${esc(alternative.site.name)} · ${stats(alternative.route)}</p>
+    ${alternative.route.access.gear?.optional ? note("Crampons facultatifs sur ce trajet.") : ""}
+    ${actions(button("quest", "Voir le trajet", alternative.site.id), gps(s, alternative))}
+  </section>` : "";
+  const go = canStart && !reason && !(advice && stop) ? gps(s, item) : "";
+  const optional = canStart && reason && !advice
+    ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Lancer le GPS quand même", site.id) : "";
+  return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
+    ${questTitle(site, label)}
+    ${route ? `<p class="av-path-stats">${stats(route)}</p>` : ""}
+    ${stop && !advice ? note(stop) : ""}
+    ${reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
+    ${group > 1 ? note("Cordée · " + s.status.size + " sur " + group + " minimum") : ""}
+    ${fallback}
+    ${group > s.status.size && !held(s) ? actions(partners()) : ""}
+    ${!site.visited && site.kind === "refuge" && site.prize < 150 && !active ? note(drops(site.prize) + " à l’arrivée, 150 au total si tu suis cet objectif.") : ""}
+    ${actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
+    ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
+    ${kit}
+    ${gate?.crossingM ? note("Passage sur glace · " + metres(gate.crossingM)) : ""}
+    ${advice && !route?.supplies ? note(water(s)) : ""}
+    ${supplies(route?.supplies)}
+    ${actions(button("pack", "Équipement"), button("shop", "Boutique"))}
+    ${optional ? actions(optional) : ""}
+    <div class="av-quest-source">${s.weather ? note(s.weather) : ""}${gate?.weatherState === "missing" && s.weather ? "" : conditionsSource(gate, true)}</div>
+  </div>`;
+}
+
+function guardian(s, trips, choice, easy, detail) {
+  const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
+  const high = trips.find(item => item.site.kind === "sommet");
+  const suggestion = pause(s) || (!easy ? "Aucun trajet vérifié ne convient pour le moment."
+    : choice.reason ? `Je te conseille plutôt de rejoindre ${easy.site.name}.`
+    : s.journey.pin === choice.site.id ? `Tu peux rejoindre ${choice.site.name}.`
+    : choice.route.supplies?.needMl > choice.route.supplies?.waterMl ? "Pense à prendre de l’eau pour l’aller et le retour."
+    : `Je te propose ${choice.site.name}. Prévois aussi le retour.`);
+  const last = s.journey.last;
+  const needParty = choice && minParty(choice) > s.status.size;
+  const otherPeak = high && high !== choice;
+  const localLinks = [!needParty && partners(), otherPeak && button("passages", "Comparer les voies")].filter(Boolean);
+  return `<div class="av-keeper">
+    <div class="av-greeting">${art("gardien")}<div>
+      <h3>${esc((s.here.meal ? "Bienvenue " : "Notes du gardien ") + where)}</h3>
+      <p>${esc(suggestion)}</p></div></div>
+    ${note(daylight(s))}
+    ${s.status.size > 1 ? note("Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chacun.") : ""}
+    ${actions(button("board", "Expéditions"), otherPeak ? button("quest", "Viser le sommet", high.site.id) : button("passages", "Comparer les voies"))}
+  </div>
+  ${detail}
+  <div class="av-local">
+    <h4>Conseil du refuge</h4>
+    <p>${esc(tip)}</p>
+    ${localLinks.length ? actions(...localLinks) : ""}
+    <h4>Progression</h4>
+    ${note((last ? "Dernière sortie · " + num(last.ascentM) + " m de D+. " : "") + "Le D+ améliore ton aptitude en montée. Tes progrès s’appliquent après une nuit.")}
+    ${actions(button("athlete", "Mes rangs"), button("animals", "Faune"))}
+  </div>`;
+}
+
+export function expeditions(view, s, ui, command) {
+  const advice = view === "advice";
+  if (!s.here?.guarded || !s.offers)
+    return note(advice ? "Rejoins un gardien pour en savoir plus." : "Ouvre le tableau dans un refuge gardé.");
+  const trips = ui.trips || previewOffers(s, command);
+  const open = trips.filter(item => !item.reason).sort((a, b) => a.route.seconds - b.route.seconds);
+  const easy = open.find(item => item.site.kind !== "sommet") || open[0];
+  const goals = challenges(s).map(site => ({ site }));
+  const all = advice ? trips : [...trips, ...goals];
+  const find = id => all.find(item => item.site.id === id);
+  const selected = find(ui.quest);
+  const choice = selected || find(s.journey.pin) || easy || all[0];
+  const rows = items => items.map(item => questRow(s, item, choice === item)).join("");
+  const list = !advice && `<div class="av-quest-list" aria-label="Objectifs">
+    <h3>Itinéraires</h3>${rows(trips) || note("Aucun nouvel itinéraire.")}
+    ${goals.length ? "<h3>Défis</h3>" + rows(goals) : ""}
+    ${actions(button("passages", "Comparer les voies"), button("notices", "Annonces du refuge"))}
+  </div>`;
+  const detail = !choice ? `<div class="av-quest-detail">${note(advice ? "Aucune suggestion de trajet." : "Tous les objectifs sont terminés.")}</div>`
+    : choice.site.goal ? challengeDetail(s, choice.site)
+    : routeDetail(s, choice, advice, advice && choice.reason ? easy : null);
+  return `<div class="av-quests" ${advice ? "data-guardian" : selected ? "data-chosen" : ""}>
+    ${advice ? guardian(s, trips, choice, easy, detail) : list + detail}
+  </div>`;
+}

@@ -1,5 +1,6 @@
 import { esc } from "./course.js";
-import { actions, button, clock, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
+import { expeditions } from "./adventure-expeditions.js";
+import { accessText, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
 import { inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres } from "./adventure-ui.js";
@@ -33,13 +34,6 @@ const families = {
   lac: "Lacs",
   col: "Cols",
 };
-const date = (t) =>
-  new Date(t * 1000).toLocaleDateString("fr-FR", {
-    timeZone: "Europe/Madrid",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 const metric = (...a) => '<div class="av-kpis">' + a.join("") + "</div>";
 const menu = (keys) => '<div class="av-menu">' + keys.map((k) => button(k, names[k])).join("") + "</div>";
 const kit = (p) =>
@@ -51,48 +45,6 @@ const kit = (p) =>
   ]
     .filter(Boolean)
     .join(" · ");
-
-function accessText(p) {
-  if (!p) return "";
-  const rule = p.closed
-    ? "Fermé dans le jeu · orage ou fortes rafales"
-    : p.minimum > 1
-      ? "Cordée obligatoire · " + p.minimum + " pers. minimum"
-      : p.approaches === 0
-        ? "Approche non étudiée"
-        : p.level;
-  return [rule, p.passage, p.surface].filter(Boolean).join(" · ");
-}
-
-function conditionsSource(p) {
-  if (!p?.reference) return "";
-  const when = p.weatherAt
-    ? " · " +
-      new Date(p.weatherAt * 1000).toLocaleString("fr-FR", {
-        timeZone: "Europe/Madrid",
-        day: "numeric",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "";
-  const state =
-    {
-      live: "Météo du massif",
-      cached: "Ancienne météo · estimation",
-      missing: p.weatherAt
-        ? "Météo indisponible · dernière estimation conservée"
-        : "Météo indisponible · estimation saisonnière",
-      scenario: "Météo simulée",
-    }[p.weatherState] || "Conditions estimées";
-  return note(
-    state +
-      when +
-      ". Contours OSM archivés le " +
-      date(Date.parse(p.reference) / 1000) +
-      ". Date de relevé inconnue.",
-  );
-}
 
 function silhouettes(items) {
   const groups = new Map();
@@ -160,237 +112,6 @@ function hut(s) {
       button("board", "Tableau des expéditions"),
       button("rename", "Modifier mon pseudo"),
     )
-  );
-}
-
-function trip(site, s, preview) {
-  if (!site) return "";
-  const pinned = s.journey.pin === site.id;
-  const amount = site.visited ? 0 : Math.max(site.prize, site.kind === "refuge" ? 150 : 0);
-  return (
-    "<article><h3>" +
-    esc(site.name) +
-    "</h3>" +
-    (preview ? routePreview(preview) : '<div data-preview="' + esc(site.id) + '"></div>') +
-    note(site.visited ? "Déjà visité" : drops(amount) + " au total si épinglé") +
-    actions(
-      main("gps", "Lancer le GPS", site.id),
-      button("identify", "Repérer", site.id),
-      site.visited ? "" : button("pin", pinned ? "Désépingler" : "Épingler", pinned ? "" : site.id),
-    ) +
-    "</article>"
-  );
-}
-
-function board(s) {
-  if (!s.offers) return note("Ouvre le tableau dans un refuge gardé.");
-  const objectives = [
-    ["isard", "Observer un isard", 75],
-    ["dplus1500", "Cumuler 1 500 m de D+ sur une sortie", 400],
-  ];
-  return (
-    actions(button("notices", "Annonces du refuge"), button("passages", "Comparer les voies")) +
-    note((s.weather || "Météo indisponible") + " · " + (s.sun < 0 ? "Nuit" : "Jour")) +
-    s.offers.map((site) => trip(site, s)).join("") +
-    objectives
-      .map(([id, label, prize]) => {
-        if (id === "isard" && s.journey.animals.some((a) => a.id === id)) return "";
-        return (
-          "<article><h3>" +
-          esc(label) +
-          "</h3>" +
-          note(drops(prize) + " au total" + (id === "isard" ? " · Rencontre non garantie" : "")) +
-          (s.journey.pin === id ? button("pin", "Désépingler") : button("pin", "Épingler", id)) +
-          "</article>"
-        );
-      })
-      .join("")
-  );
-}
-
-const specialties = {
-  "refuge:way/220270171": [
-    "au départ des sentiers",
-    "Commence par une flasque en main. Tu peux tester le poids de l’eau avant de choisir un sac.",
-  ],
-  "refuge:way/326817179": [
-    "sur le versant du Portillon",
-    "Inspecte chaque passage glaciaire et les places disponibles dans ta cordée.",
-  ],
-  "refuge:way/390374444": [
-    "à Cap de Llauset",
-    "Regarde tes réserves et la digestion en cours avant une longue marche.",
-  ],
-  "refuge:way/1190012180": [
-    "à Vénasque",
-    "Compare ton eau disponible à la durée du trajet et aux services à l’arrivée.",
-  ],
-  "refuge:node/11190742937": [
-    "au Maupas",
-    "Le poids de tes affaires compte. Dépose le surplus dans le coffre avant de comparer tes temps.",
-  ],
-  "refuge:way/63820853": [
-    "à l’Hospice de France",
-    "Pense à garder une place pour la veste si tu dois la ranger après la montée.",
-  ],
-};
-// The GPS preview runs the local simulator at the current effort and checks
-// the actual path. A summit may have another open approach besides this one.
-function assessTrip(s, site, command) {
-  let route;
-  try {
-    route = command?.("preview", { id: site.id });
-  } catch {
-    // The local trail graph or terrain can be incomplete offline.
-  }
-  const access = route?.access;
-  const afterDark = Number.isFinite(s.daylightS) ? route?.seconds > s.daylightS : s.sun < 0;
-  let reason;
-  if (!access || !(route.metres > 0) || !(route.seconds > 0) || !Number.isFinite(route.up)) {
-    reason = "Je ne peux pas vérifier ce trajet avec les données disponibles.";
-    route = null;
-  } else if (access.firstBlock || access.reason) {
-    // routePreview already explains the first obstruction and its location.
-    reason = "Le GPS s’arrêtera avant l’arrivée.";
-  } else if (access.gear?.risk) {
-    reason = "Vérifie ton matériel avant de partir.";
-  } else if (access.closed || access.minimum > s.status.size) {
-    reason = accessText(access);
-  } else if (site.access?.closed || site.access?.minimum > s.status.size) {
-    reason = accessText(site.access);
-  } else if (site.access?.approaches === 0 || access.unresolvedM) {
-    reason = "Approche non validée. Compare les voies avant de choisir.";
-  } else if (access.light && s.pack.light < access.light) {
-    reason = "Vérifie la puissance de ta frontale.";
-  } else if (afterDark && !s.pack.light) {
-    reason =
-      s.daylightS === 0 || s.sun < 0
-        ? "Il fait nuit. Allume une frontale ou attends le jour."
-        : "La nuit devrait tomber avant ton arrivée. Prépare une frontale ou pars plus tôt.";
-  } else {
-    const lamp = s.pack.items.find((i) => i.kind === "lamp" && i.slot === "worn");
-    if (s.pack.light && lamp?.remainingRealS < route.seconds && (access.light || afterDark))
-      reason = "La charge de ta frontale ne couvrira pas le trajet à cette puissance.";
-  }
-  return { site, route, reason, afterDark };
-}
-
-function prepareKit(s, target) {
-  if (!target) return "";
-  const gate = target.route?.access || target.site.access;
-  if (!gate || gate.closed || target.site.access?.closed) return "";
-  const access = { ...gate, minimum: Math.max(gate.minimum || 1, target.site.access?.minimum || 1) };
-  return routeKit(access, target.route?.seconds, target.afterDark ? 0 : s.daylightS, s.pack, "Matériel pour " + target.site.name);
-}
-
-function advice(s, command) {
-  if (!s.here?.guarded || !s.offers) return note("Rejoins un gardien pour en savoir plus.");
-  const [where, text] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
-  const tired = Math.max(...Object.values(s.fatigue)) > 0.6;
-  const offers = s.offers.map((site) => assessTrip(s, site, command));
-  const high = offers.find((o) => o.site.kind === "sommet");
-  const pinned = offers.find((o) => o.site.id === s.journey.pin);
-  const open = offers.filter((o) => !o.reason).sort((a, b) => a.route.seconds - b.route.seconds);
-  const easy = open.find((o) => o !== high) || open[0];
-  const choice = pinned && !pinned.reason ? pinned : easy;
-  const pause = s.status.waiting
-    ? "Attends que la cordée soit de nouveau réunie avant de partir."
-    : tired
-      ? "Tes fatigues sont élevées. Repose-toi avant de repartir."
-      : "";
-  const unavailable = note(
-    "Aucun trajet vérifié ne convient pour le moment. Repose-toi ou adapte ton équipement.",
-  );
-  const blocked = (o) =>
-    note(o.site.name + " · " + o.reason) +
-    (o.route ? routePreview(o.route) : conditionsSource(o.site.access));
-  const answer = (q, a) => "<details><summary>" + esc(q) + "</summary>" + a + "</details>";
-  const bottles = s.pack.items.filter((i) => i.kind === "bottle");
-  const flask = bottles.find((i) => i.qty) || bottles[0];
-  const last = s.journey.last;
-  const suggestion = (o) => trip(o.site, s, o.route);
-  function today() {
-    if (pause) return note(pause);
-    if (!choice) {
-      const first = pinned || offers[0];
-      return (first ? blocked(first) : "") + unavailable;
-    }
-    const intro =
-      choice === pinned
-        ? "Ton objectif épinglé est accessible avec ta préparation actuelle."
-        : "À ton allure actuelle, compte environ " +
-          clock(choice.route.seconds) +
-          " pour l’aller. Prévois aussi le retour.";
-    return (pinned?.reason ? blocked(pinned) : "") + note(intro) + suggestion(choice);
-  }
-  function summit() {
-    if (pause) return note(pause);
-    if (!high) return note("Pas de sommet proposé aujourd’hui.");
-    if (!high.reason) return suggestion(high);
-    return (
-      blocked(high) +
-      (easy ? note("Voici un autre trajet possible maintenant.") + suggestion(easy) : unavailable)
-    );
-  }
-  return (
-    "<h3>" +
-    esc((s.here.meal ? "Bienvenue " : "Notes du gardien ") + where) +
-    "</h3><p>" +
-    esc(text) +
-    "</p>" +
-    note((s.weather || "Conditions indisponibles") + " · Conseils pour le jeu") +
-    note(
-      Number.isFinite(s.daylightS)
-        ? s.daylightS > 0
-          ? "Temps de jour restant · " + clock(s.daylightS)
-          : "Il fait nuit."
-        : "Heure du coucher du soleil indisponible.",
-    ) +
-    answer("Que me conseilles-tu aujourd’hui ?", today()) +
-    answer(
-      "Suis-je prêt pour un sommet ?",
-      note(
-        s.status.size > 1
-          ? "Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chaque membre."
-          : "Tu es seul. Vérifie les voies accessibles en solo.",
-      ) +
-        summit() +
-        button("passages", "Comparer les voies"),
-    ) +
-    answer(
-      "Que manque-t-il dans mon sac ?",
-      prepareKit(s, pinned || high || choice) +
-        note(
-          !flask
-            ? "Une flasque te permet de boire en route."
-            : !flask.qty
-              ? "Ta flasque est dans le coffre."
-              : s.pack.waterMl === 0
-                ? "Il reste à remplir ta flasque."
-                : "Tu emportes " + num(s.pack.waterMl) + " ml et " + num(s.pack.massG) + " g au total.",
-        ) +
-        actions(button("pack", "Équipement"), button("shop", "Boutique")),
-    ) +
-    answer(
-      "Comment progresser ?",
-      note(
-        (last ? "Dernière sortie · " + num(last.ascentM) + " m de D+. " : "") +
-          "La montée progresse avec le dénivelé réellement parcouru. Les nouveaux rangs s’appliquent après une nuit.",
-      ) + button("athlete", "Mes rangs"),
-    ) +
-    answer(
-      "Qui cherche un partenaire ?",
-      globalThis.navigator?.onLine === false
-        ? note("Hors ligne, les annonces des autres joueurs sont indisponibles.")
-        : button("notices", "Annonces du refuge"),
-    ) +
-    answer(
-      "Quels animaux puis-je observer ici ?",
-      note(
-        "Cherche la marmotte dans les pelouses rocheuses et l’isard sur les éboulis. Leur présence reste incertaine.",
-      ),
-    ) +
-    actions(main("board", "Tableau des expéditions"))
   );
 }
 
@@ -849,15 +570,15 @@ export function renderBook(view, s, gear = {}, command) {
     case "passport":
       return passport(s);
     case "advice":
-      return advice(s, command);
     case "board":
-      return board(s);
+      return expeditions(view, s, gear, command);
     case "animals":
       return (
         "<h3>" +
         j.animals.length +
         " / 7 espèces</h3>" +
-        note("Garde un animal en vue depuis le sol. La première observation rapporte 50 gouttes.") +
+        note("Garde l’animal en vue depuis le sol. La première observation rapporte 50 gouttes.") +
+        note("Cherche la marmotte dans les pelouses rocheuses et l’isard dans les éboulis.") +
         j.animals.map((a) => row(a.name, date(a.at))).join("") +
         actions(button("map", "Secteurs observés"))
       );

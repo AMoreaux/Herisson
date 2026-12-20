@@ -24,6 +24,16 @@ fn reload(j: &Journey, r: &Sortie) -> (Journey, Sortie) {
 }
 
 #[test]
+fn the_board_can_hide_the_completed_ascent_challenge() {
+    let run = new();
+    let mut journey = Journey::default();
+    assert_eq!(journey.ui(&run)["ascentPaid"], false);
+    journey.ascent_paid = true;
+    assert_eq!(journey.ui(&run)["ascentPaid"], true);
+    assert!(!journey.pin("dplus1500"));
+}
+
+#[test]
 fn effort_uses_integer_parts_across_saves_and_caps_only_sweat() {
     let mut run = new();
     let mut j = Journey::default();

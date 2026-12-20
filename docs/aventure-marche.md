@@ -84,7 +84,7 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
 5. À l’entrée du **Refugio de la Renclusa**, entrer dans la boutique via **Refuge · Boutique**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
 6. Dans **Équipement**, choisir **Remplir d’eau** et attendre la fin du remplissage. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
-7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
+7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
 À la première observation d’une espèce, une notification affiche son nom et les gouttes gagnées pendant quatre secondes. Sur téléphone en portrait, elle apparaît sous les commandes de caméra. En paysage et sur ordinateur, elle apparaît en haut au centre. Pour retrouver les observations datées, ouvre **Carnet > Faune**.
@@ -136,6 +136,14 @@ Au réveil, le bilan reprend le matériel utilisé, la météo observée et le p
 
 Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. La mention **Transport uniquement** concerne notamment les réchauds et les lanternes. Le jeu ne simule ni cuisine ni feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
+## Choisir une expédition au refuge
+
+Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. Sinon, il privilégie un trajet court hors sommet. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Les temps de marche sont estimés pour l’aller, à l’effort actuel.
+
+Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Repérer** ajoute le lieu à la carte. **Suivre** remplace l’objectif en cours sans démarrer la marche. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
+
+Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 50 gouttes ou 150 avec suivi. La première observation d’un isard rapporte 50 ou 75 gouttes. Pour les 400 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
+
 ## Gérer ses kits
 
 Dans **Équipement**, ouvrir **Mes kits**. Au refuge gardé, nommer le premier kit ou choisir **Nouveau** pour enregistrer les objets emportés, leurs quantités et leurs emplacements. **Équiper** reprend les objets nécessaires dans le coffre et y dépose le surplus. Le kit ne rétablit ni les consommables utilisés ni l’eau bue.
@@ -148,7 +156,7 @@ Dans **Équipement**, le personnage montre les objets portés. Sélectionner un 
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. On peut consulter le coffre en chemin, mais il faut rejoindre un refuge gardé pour transférer des objets. La boutique ouverte depuis le passeport permet uniquement de consulter le catalogue.
 
-Dans la boutique, choisir une fiche puis une sortie. Le jeu propose les objectifs du tableau et reprend le repère épinglé s’il est disponible. La comparaison part de la position actuelle. Elle simule l’achat sur une copie du sac et du personnage, y compris si le solde est insuffisant. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
+Dans la boutique, choisir une fiche puis une sortie. Depuis une fiche d’expédition, la boutique reprend le trajet consulté. Sinon, elle propose l’objectif suivi s’il est disponible. La comparaison part de la position actuelle. Elle simule l’achat sur une copie du sac et du personnage, y compris si le solde est insuffisant. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
 
 Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le paiement et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
 
