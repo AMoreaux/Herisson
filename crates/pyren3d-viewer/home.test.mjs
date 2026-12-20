@@ -26,6 +26,7 @@ test("home separates adventure, free exploration, route selection and daily weat
     const html = hero({ route, day: "2026-12-16", weather: null });
     assert.match(html, /href="#aventure".*Aventure.*Commencer/);
     assert.match(html, /href="#vallee".*Contemplatif.*Explorer la vallée/);
+    assert.match(html, /href="#vallee\/aube".*Parenthèses.*12 min/);
     assert.doesNotMatch(html, /Découverte/);
     assert.match(html, /class="hm-prepare" href="#course".*Préparer une course/);
     assert.ok(html.includes('<h1><a href="#course/' + route.id + '"'));

@@ -37,6 +37,7 @@ for (const file of [
   "project.js",
   "feedback.js",
   "home.js",
+  "parentheses.js",
   "adventure.js",
   "adventure-avatar.js",
   "adventure-hud.js",

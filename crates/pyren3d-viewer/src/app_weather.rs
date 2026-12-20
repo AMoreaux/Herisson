@@ -238,7 +238,20 @@ impl App {
                 page::store_cache(&w.meteo.cache);
             }
         }
-        w.resolved = w.meteo.resolve(now, cell);
+        w.resolved = if let Some(d) = &self.dawn {
+            let id = pyren3d_terrain::weather::ScenarioId::BeauFroid;
+            let mut values = id.scenario().values;
+            values.t_c = 4.;
+            values.cloud_pct = 12.;
+            values.rh_pct = 81.;
+            values.wind_kmh = 5. + 4. * crate::parenthese::ease(d.time, 300., 520.);
+            Some(Resolved {
+                values,
+                source: Source::Scenario(id),
+            })
+        } else {
+            w.meteo.resolve(now, cell)
+        };
         // US-35: the run's interpolated weather at the runner.
         let run_c = self
             .sortie
@@ -417,6 +430,12 @@ impl App {
                 1.
             } else {
                 1. - (-dt * 1.4).exp()
+            };
+            let (top, density) = if let Some(d) = &self.dawn {
+                let rise = crate::parenthese::ease(d.time, 220., 540.) as f32;
+                (1920. + 270. * rise, 0.0004 + 0.0031 * rise)
+            } else {
+                (top, density)
             };
             valley[0] += (top - valley[0]) * blend;
             valley[1] += (density - valley[1]) * blend;

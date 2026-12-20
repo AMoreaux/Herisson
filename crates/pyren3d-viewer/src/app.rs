@@ -58,6 +58,8 @@ mod app_multiplayer;
 mod app_navigation;
 #[path = "app_ortho.rs"]
 mod app_ortho;
+#[path = "app_parenthese.rs"]
+mod app_parenthese;
 #[path = "app_race.rs"]
 mod app_race;
 #[path = "app_redrape.rs"]
@@ -154,6 +156,7 @@ struct Seat {
 }
 
 struct App {
+    dawn: Option<crate::parenthese::Dawn>,
     seat: Option<Seat>,
     personal_camp: Option<crate::personal_camp::Camp>,
     dawn_offset_ms: Option<f64>,
@@ -426,6 +429,7 @@ async fn boot() -> Result<(), String> {
         press_x: 0.0,
         press_y: 0.0,
         flight: None,
+        dawn: None,
         seat: None,
         personal_camp: None,
         dawn_offset_ms: None,
@@ -578,7 +582,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         if overlay::keyboard_in_text_field(&event) {
             return;
         }
-        if keys.borrow().seat.is_some() {
+        if keys.borrow().seat.is_some() || keys.borrow().dawn.is_some() {
             return;
         }
         let code = event.code();
@@ -1203,6 +1207,7 @@ impl App {
             self.camera = to;
         }
         if !self.contemplative_active() {
+            self.dawn = None;
             self.seat = None;
             self.personal_camp = None;
             self.dawn_offset_ms = None;
@@ -1233,6 +1238,9 @@ impl App {
             }
         }
         let previous = self.trail.feet;
+        if self.dawn.is_some() {
+            self.dawn_frame(frame_ms / 1000.);
+        }
         self.trail_frame(dt, changing_mode);
         if self.mode == CameraMode::Trail {
             if self.nav.following && self.nav.overview() {
@@ -1256,6 +1264,7 @@ impl App {
         }
         self.descend_to_runner(dt);
         self.solo_finish_camera();
+        self.dawn_camera();
         if self.mode == CameraMode::Ground {
             self.update_ground_hud();
         }
@@ -1377,10 +1386,16 @@ impl App {
         };
         // The illustrated ground shader already paints the runner's shadow.
         self.gpu.runner.shadow_on &= !illustrated || path.is_none();
-        if self.seat.is_some() {
+        if self.seat.is_some()
+            || self
+                .dawn
+                .as_ref()
+                .is_some_and(|d| d.time >= crate::parenthese::ARRIVAL + 8.)
+        {
             self.gpu.runner.visible = false;
             self.gpu.runner.shadow_on = false;
         }
+        self.gpu.dawn_lamp = self.dawn.is_some();
         self.gpu.ground_mask(
             path,
             if self.mode == CameraMode::Trail {

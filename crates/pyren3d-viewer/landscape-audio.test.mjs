@@ -66,3 +66,10 @@ test("one thunder roll and two reflections per strike, even across repeated poll
   assert.equal(starts.length, 7);
   play(null, 0);
 });
+
+test("the Vénasque chorus rises on the ascent and settles at the pass", () => {
+  const birds = dawn => mix({ altitude: 2450, rock: true, dawn }).birds;
+  assert.equal(birds(20), birds(undefined));
+  assert.ok(birds(493) > birds(20) + 0.3);
+  assert.equal(birds(700), birds(undefined));
+});

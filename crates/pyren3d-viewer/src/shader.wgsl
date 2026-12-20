@@ -996,6 +996,18 @@ fn selection_ring(point: vec2<f32>) -> f32 {
     return (1.0 - smoothstep(0.0, 0.12 * radius, edge)) * frame.pad0.w;
 }
 
+// Negative speed normally denotes dry ground. The scripted walk also
+// carries a headlamp which fades with the first light.
+fn dawn_beam(p: vec2<f32>) -> vec3<f32> {
+    if frame.swimmer.w > -1.5 { return vec3<f32>(0.); }
+    let dir = vec2<f32>(sin(frame.swimmer.z),cos(frame.swimmer.z));
+    let delta = p-frame.swimmer.xy;
+    let along = dot(dir,delta);
+    let crossroad = dot(vec2<f32>(-dir.y,dir.x),delta);
+    let v = vec2<f32>((along-4.)*0.19,crossroad/max(0.6,0.85+along*0.24));
+    return vec3<f32>(0.21,0.22,0.19)*night()*exp(-1.5*dot(v,v))*smoothstep(-0.2,1.4,along);
+}
+
 fn map_water(base: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     if frame.camera_pos.w <= 0. { return base; }
     let uv = (world.xz-frame.cover.xy)*frame.cover.z;
@@ -1008,7 +1020,7 @@ fn map_water(base: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if cretes() {
         let normal=normalize(in.normal);
-        let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world);
+        let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world) + dawn_beam(in.world.xz);
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
         let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
@@ -1165,7 +1177,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         lit = mix(lit,water,coverage);
     }
 
-    lit = flowing_water(lit,in.world,normalize(in.normal)) * site_shade(in.world);
+    lit = flowing_water(lit,in.world,normalize(in.normal)) * site_shade(in.world) + dawn_beam(in.world.xz);
     let ring = selection_ring(in.world.xz);
     lit = mix(lit, vec3<f32>(1.0, 0.478, 0.239), clamp(ring, 0.0, 0.85));
 
