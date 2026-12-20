@@ -46,7 +46,8 @@ export function simulationFor(route, engine = currentEngine, activeWalking = eng
       course.id, course.m, course.aid, course.summit, raceLimitHours(course), sectors.map(s => s.end), rows,
     ]));
   }
-  return { engine, rules: activeWalking ? 2 : 1, catalogue, profile: profiles.get(data) };
+  const rules = !activeWalking ? 1 : engine === currentEngine ? 3 : 2;
+  return { engine, rules, catalogue, profile: profiles.get(data) };
 }
 
 // These are optional accelerators. Invalid metadata always falls back to
@@ -80,7 +81,11 @@ export async function resolveSimulation(room, forecast) {
   const activeWalking = room.activeWalking === true;
   if (room.simulation !== undefined) {
     const pin = room.simulation;
-    if (!pin || !isDeepStrictEqual(pin, simulationFor(room.route, pin.engine, activeWalking)))
+    if (!pin) throw new SimulationUnavailable();
+    const expected = simulationFor(room.route, pin.engine, activeWalking);
+    // Engine 180 also replays pre-recovery rooms without changing their clock.
+    if (expected.engine === 180 && expected.rules === 3 && pin.rules === 2) expected.rules = 2;
+    if (!isDeepStrictEqual(pin, expected))
       throw new SimulationUnavailable();
     return pin;
   }

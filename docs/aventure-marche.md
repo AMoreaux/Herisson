@@ -27,7 +27,9 @@ Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un lon
 - **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
 - **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**.
 - **Forme** reprend la fraîcheur dans une barre colorée. Pleine et verte, tu es en forme. Vide et rouge, tu es à bout. La flèche indique la tendance sur une minute. Touche la jauge pour voir quelle réserve est la plus basse et comment récupérer. **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
-- **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque. À l’arrêt, « Au repos » remplace la dérive. Elle réapparaît dès que tu repars, sans remise à zéro.
+- **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque. À l’arrêt, « Au repos » remplace la dérive. Elle réapparaît dès que tu repars, après récupération.
+
+La charge qui produit la dérive décroît pendant les haltes. Dans le jeu, sans chaleur ni déficit hydrique, elle diminue de moitié en 60 minutes simulées à l’arrêt, en 15 minutes au refuge gardé ou en 10 minutes pendant une sieste ou le sommeil. La chaleur et le manque d’eau ralentissent cette récupération. Le pourcentage affiché dépend aussi du seuil de déclenchement de la dérive et des conditions à la reprise. Un sommeil complet ouvre toujours une nouvelle sortie. Mettre le jeu en pause fige la simulation.
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 

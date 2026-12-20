@@ -453,6 +453,9 @@ pub struct Realiste {
     pub mods: Modifiers,
     pub control: ZoneControl,
     pub paused: bool,
+    /// Derived from the replay contract or the current rest action.
+    #[serde(skip)]
+    pub drift_rest: super::model::DriftRest,
     pub session: Session,
     /// US-28: the run's food, gut pool and reminder (ticks with the session).
     pub fuel: Fuel,
@@ -486,6 +489,7 @@ impl Realiste {
             mods: Modifiers::default(),
             control: ZoneControl::default(),
             paused: false,
+            drift_rest: Default::default(),
             fuel: Fuel::default(),
             hydration: None,
             thermal: None,
@@ -504,7 +508,17 @@ impl Realiste {
     /// live carried mass and, with the hydration model, the fluid deficit
     /// and the fluid drift factor. Neutral inputs give `mods` unchanged.
     pub fn mods_now(&self) -> Modifiers {
+        use super::model::DriftRest;
         let mut m = self.mods;
+        m.drift_rest = match self.drift_rest {
+            DriftRest::Standing if self.sleep.sleeping() => DriftRest::Sleep,
+            DriftRest::Standing
+                if self.at_refuge() || self.thermal_loads.shelter_weather.is_some() =>
+            {
+                DriftRest::Shelter
+            }
+            rest => rest,
+        };
         // The walking end of the slider also constrains downhill speed.
         // Tighter equipment limits always win.
         if let Some(i) = self.control.intensity.filter(|i| *i <= 20) {

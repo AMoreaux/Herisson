@@ -22,7 +22,7 @@
 //!   (bi-exponential recovery), plus a ±1,5 bpm deterministic
 //!   micro-variability while moving, bounded to `[FC_repos, FCmax]`;
 //! * standing, the VO2 returns to rest exponentially (τ = 30 s);
-//! * the drift clock is the moving time weighted by the intensity;
+//! * the drift clock accumulates weighted effort and decays during active rest;
 //! * a muscular fatigue gauge (equivalent eccentric D−) adds an energy
 //!   surcharge on climbs and the flat and lowers the descent cap.
 
@@ -401,6 +401,37 @@ pub fn drift(p: &Params, t: f64) -> f64 {
     ((t - p.drift.delay_s).max(0.0) / 6_000.0) * p.drift.per_100_min
 }
 
+/// Gameplay half-lives in simulated time. Historical competitions keep
+/// their original clock, including after a checkpoint restore.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DriftRest {
+    Legacy,
+    #[default]
+    Standing,
+    Shelter,
+    Sleep,
+}
+
+impl DriftRest {
+    fn recover(self, p: &Params, load: f64, dt: f64, mods: &Modifiers) -> f64 {
+        if load <= 0. {
+            return 0.;
+        }
+        let minutes = match self {
+            Self::Legacy => return load,
+            Self::Standing => 60.,
+            Self::Shelter => 15.,
+            Self::Sleep => 10.,
+        };
+        // At their respective limits each stressor halves the recovery rate.
+        // Keep the normal weather and hydration factors on the readout.
+        let deficit = mods.fluid_deficit.unwrap_or(0.) / p.hydratation.seuil_deshydratation;
+        let heat = mods.thermal_bpm(p) / p.fc_chaleur.plafond_bpm;
+        let penalty = (1. + deficit.clamp(0., 1.)) * (1. + heat.clamp(0., 1.));
+        load * (-dt / (minutes * 60. * penalty)).exp2()
+    }
+}
+
 /// Weight of one second of exercise in the drift clock at share `f` of
 /// VO2R (passe réalisme): 1 at the middle of Z2, more in Z3 / Z4.
 pub fn drift_weight(p: &Params, f: f64) -> f64 {
@@ -600,6 +631,8 @@ pub struct Modifiers {
     pub wind_alignment: Option<f64>,
     /// US-29 / US-30: multiplies the drift term (none = × 1).
     pub drift_scale: Option<f64>,
+    #[serde(skip)]
+    pub drift_rest: DriftRest,
     /// US-31: multiplies the Souffle's recharge rate (none = × 1). Set to
     /// `1 − souffle_recharge_froid` (0,70) in the thermal state « Froid »
     /// by [`super::session::Realiste::mods_now`]; HR and the intensity cap
@@ -1286,6 +1319,7 @@ impl Engine {
             state.stopped = None;
             state.gait = Some(r.gait);
         } else {
+            state.drift_load_s = mods.drift_rest.recover(p, state.drift_load_s, dt, mods);
             let (f0, t) = state.stopped.unwrap_or((state.vo2r, 0.0));
             state.stopped = Some((f0, t + dt));
         }

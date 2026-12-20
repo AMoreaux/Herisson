@@ -214,6 +214,12 @@ impl Journey {
                 run.rt.thermal_loads.shelter_weather = Some(HUT_AIR);
             }
             observe(run);
+            use crate::physio::model::DriftRest;
+            let previous = run.rt.drift_rest;
+            run.rt.drift_rest = match rest.kind {
+                Kind::Sleep | Kind::Nap => DriftRest::Sleep,
+                Kind::Recovery => DriftRest::Shelter,
+            };
             run.step(Motion::Manual(ManualInput {
                 pos,
                 moved_m: 0.,
@@ -222,6 +228,7 @@ impl Journey {
                 difficulty: None,
                 boost: false,
             }));
+            run.rt.drift_rest = previous;
             run.rt.thermal_loads.shelter_cold = 0.;
             run.rt.thermal_loads.shelter_weather = None;
             if rest.camp.is_some() {

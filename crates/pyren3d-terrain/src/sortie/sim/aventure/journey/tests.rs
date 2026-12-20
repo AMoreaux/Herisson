@@ -336,3 +336,23 @@ fn storing_carbs_is_bounded_by_capacity_and_available_fuel() {
     assert_eq!(run.rt.state.glycogen_g, full);
     assert_eq!(run.rt.state.dietary.available_g, 5.);
 }
+
+#[test]
+fn a_saved_nap_recovers_drift_once_per_simulated_second() {
+    let mut journey = Journey::default();
+    let mut run = new();
+    run.rt.state.drift_load_s = 7200.;
+    // Keep the deficit at zero despite sweat during these 97 idle seconds.
+    run.rt.hydration.as_mut().unwrap().absorbed_l = 0.1;
+    journey.begin_rest("nap", true).unwrap();
+    journey.rest_frame(&mut run, 10.);
+    let (mut resumed, mut other) = reload(&journey, &run);
+    assert!(journey.rest_frame(&mut run, 20.));
+    resumed.rest_frame(&mut other, 5.);
+    assert!(resumed.rest_frame(&mut other, 15.));
+    assert_eq!(run.rt.hydration.as_ref().unwrap().deficit(), 0.);
+    let expected = 7200. * (-97.0_f64 / 600.).exp2();
+    assert!((run.rt.state.drift_load_s - expected).abs() < 1e-7);
+    assert!((run.rt.state.drift_load_s - other.rt.state.drift_load_s).abs() < 1e-7);
+    assert_eq!(run.rt.drift_rest, Default::default());
+}

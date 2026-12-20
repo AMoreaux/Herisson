@@ -217,6 +217,9 @@ impl Runner {
         let rt = realiste_for_with(&profile, &bag, &gear);
         let mut run = Sortie::new(rt, Some(route.clone()), entry.setup());
         run.legacy_slow_walk = entry.legacy_slow_walk;
+        if !entry.drift_recovery {
+            run.rt.drift_rest = pyren3d_terrain::physio::model::DriftRest::Legacy;
+        }
         run.lamp_kg = match plan.light {
             Some(light) => f64::from(light.grams) / 1000.,
             None if plan.lamp => 0.09,

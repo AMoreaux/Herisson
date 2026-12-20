@@ -8,9 +8,9 @@ import { simulationFor } from "./simulation.mjs";
 const start = 36_000_000;
 const plan = { flasks: 2, gels: 6, climb: 65, descent: 64, poles: false, jacket: true, refill: true };
 const create = { op: "create", start, mode: "strategie", weather: "storm", route: "aneto", name: "Ana", plan };
-// This plan reaches the same station at four different times. Never
+// This plan reaches the same station at different times. Never
 // advance the historical orders to the newer worker's arrival time.
-const aid140 = 6496, aid166 = 6494, aid171 = 6743, aid180 = 6742;
+const aid140 = 6496, aid166 = 6494, aid171 = 6743, aid180 = 6742, aidRecovery = 6740;
 const skip = { at: aid140 - 2, action: "refill", value: 0 };
 const pace = { at: skip.at + 10, action: "pace", value: 58 };
 
@@ -96,12 +96,12 @@ test("the server pins the simulation privately, independent of client input and 
   const r = await setup(t);
   const pin = structuredClone(r.row().room.simulation);
   assert.equal(pin?.engine, 180);
-  assert.equal(pin.rules, 2);
+  assert.equal(pin.rules, 3);
   for (const k of ["rules", "catalogue", "profile"]) assert.ok(pin[k]);
   await r.send("prepare", { revision: 0, plan, simulation: { engine: 140 } });
   r.at(8200);
   const view = await r.send("act", { revision: 0, action: "pace", value: 58 });
-  assert.equal(view.me.state.aid, aid180);
+  assert.equal(view.me.state.aid, aidRecovery);
   assert.deepEqual(r.row().room.simulation, pin);
   assert.equal(view.version, 4);
   for (const data of [view, r.row().frame, await r.send("read", {}, "guest")])
@@ -136,8 +136,8 @@ test("a persisted failure on a pinned engine stops at the first command and pres
   const r = await setup(t);
   r.at(8200);
   r.row().room.players[1].commands = [
-    { ...skip, at: aid180 },
-    { ...pace, at: aid180 + 10 },
+    { ...skip, at: aidRecovery },
+    { ...pace, at: aidRecovery + 10 },
   ];
   const snapshot = structuredClone(r.row());
   for (const op of ["read", "act"]) {
@@ -252,7 +252,7 @@ test("a conflicting adoption reloads the winning version instead of publishing t
     r.row().version++;
     return false;
   };
-  assert.equal((await r.send("read")).me.state.aid, aid180);
+  assert.equal((await r.send("read")).me.state.aid, aidRecovery);
   assert.deepEqual(r.row().room, modern);
 });
 
@@ -283,9 +283,19 @@ test("a pinned 171 runner can still skip the stop one second before its original
 
 test("a new late decision cannot select a different engine or change the journal", async t => {
   const r = await setup(t);
-  r.at(aid180);
+  r.at(aidRecovery);
   const snapshot = structuredClone(r.row());
   await assert.rejects(r.send("act", { ...skip, revision: 0, simulation: { engine: 140 } }),
     e => e instanceof RaceError && /déjà passé/.test(e.message));
   assert.deepEqual(r.row(), snapshot);
+});
+
+test("a room pinned to rules 2 stays on pre-recovery rules after restart", async t => {
+  const r = await setup(t);
+  r.row().room.simulation.rules = 2;
+  r.restart();
+  r.at(8200);
+  const view = await r.send("act", { revision: 0, action: "pace", value: 58 });
+  assert.equal(view.me.state.aid, aid180);
+  assert.equal(r.row().room.simulation.rules, 2);
 });

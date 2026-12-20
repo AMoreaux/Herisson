@@ -70,6 +70,9 @@ impl Runner {
         // Never duplicate the metre profile or the weather series in storage.
         runner.run.route = Some(route.clone());
         runner.run.setup = runner.entry.setup();
+        if !runner.entry.drift_recovery {
+            runner.run.rt.drift_rest = pyren3d_terrain::physio::model::DriftRest::Legacy;
+        }
         Some(runner)
     }
 }

@@ -39,6 +39,7 @@ export function workerRequest({ id, plan, ability, commands, evolving, route = "
       eventConfig,
       dark,
       legacySlowWalk: simulation.rules === 1,
+      driftRecovery: simulation.rules === 3 || undefined,
       route,
       weather,
       limit_s: raceLimitHours(course) * 3600,
