@@ -34,6 +34,22 @@ create table realtime.messages(extension text);
 \i supabase/migrations/20261219123000_adventure_records.sql
 \i supabase/migrations/20261219130000_adventure_verified.sql
 \i supabase/migrations/20261219140000_adventure_equipment.sql
+alter table auth.users add column email text, add column email_confirmed_at timestamptz,
+    add column is_anonymous boolean default false;
+\i supabase/migrations/20261220120000_email_members.sql
+do $$
+declare player uuid := '00000000-0000-0000-0000-000000000003';
+begin
+    perform set_config('request.jwt.claim.sub',player::text,true);
+    update auth.users set email='player@example.org' where id=player;
+    begin perform public.adventure_sync(player);
+        raise exception 'unconfirmed account accepted'; exception when insufficient_privilege then null; end;
+    update auth.users set email_confirmed_at=now() where id=player;
+    perform public.adventure_sync(player);
+    begin perform public.adventure_sync('00000000-0000-0000-0000-000000000001');
+        raise exception 'wrong owner accepted'; exception when insufficient_privilege then null; end;
+    update auth.users set email_confirmed_at=null where id=player;
+end $$;
 insert into adventure_private.config(digest) values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'));
 insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,payload)
   select id,gen_random_uuid(),1,gen_random_uuid(),jsonb_build_object('avatar',jsonb_build_object('id',id,'name','Marcheur '||right(id::text,1)),

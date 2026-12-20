@@ -699,3 +699,18 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
   #parenthese h1 { font-size: 30px; }
   #parenthese p { margin-bottom: 12px; }
 }
+
+.entry-email { display: grid; gap: 12px; }
+.entry-email label { display: grid; gap: 6px; text-align: left; font-weight: 600; }
+.entry-email input {
+  box-sizing: border-box;
+  width: 100%;
+  border-radius: 10px;
+  padding: 13px;
+  border: 1px solid #c9e6f97a;
+  color: #fff;
+  background: #041022c9;
+  font-size: 16px;
+}
+.entry-email input:focus-visible { outline: 2px solid var(--orange); }
+#home .entry-email [data-back] { background: transparent; color: white; }

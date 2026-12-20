@@ -152,6 +152,20 @@ export const backend = {
     });
   },
 
+  async passwordAuth(email, password, register) {
+    try {
+      const { data, error } = register
+        ? await client.auth.signUp({
+            email, password, options: { emailRedirectTo: globalThis.location.origin + "/" },
+          })
+        : await client.auth.signInWithPassword({ email, password });
+      if (error) return fail(error);
+      return ok(sessionInfo(data.session));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+
   /** Exchange the OAuth authorization code using the locally stored PKCE verifier. */
   async completeLink(payloadJson, provider) {
     corosGrant = undefined;

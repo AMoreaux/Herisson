@@ -13,5 +13,9 @@ export function sportIdentity(user, provider) {
 }
 
 export function member(user) {
-  return !!user?.id && !user.is_anonymous && Object.keys(sportProviders).some((key) => sportIdentity(user, key));
+  if (!user?.id || user.is_anonymous) return false;
+  if (user.email && user.email_confirmed_at && user.identities?.some(
+    identity => identity.provider === "email" && identity.user_id === user.id && identity.id,
+  )) return true;
+  return Object.keys(sportProviders).some((key) => sportIdentity(user, key));
 }
