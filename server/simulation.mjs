@@ -46,7 +46,7 @@ export function simulationFor(route, engine = currentEngine, activeWalking = eng
       course.id, course.m, course.aid, course.summit, raceLimitHours(course), sectors.map(s => s.end), rows,
     ]));
   }
-  const rules = !activeWalking ? 1 : engine === currentEngine ? 5 : 2;
+  const rules = !activeWalking ? 1 : engine === currentEngine ? 6 : 2;
   return { engine, rules, catalogue, profile: profiles.get(data) };
 }
 
@@ -84,7 +84,7 @@ export async function resolveSimulation(room, forecast) {
     if (!pin) throw new SimulationUnavailable();
     const expected = simulationFor(room.route, pin.engine, activeWalking);
     // The same worker keeps the exact recovery rules of older rooms.
-    if (expected.engine === 180 && expected.rules === 5 && [2, 3, 4].includes(pin.rules))
+    if (expected.engine === 180 && expected.rules === 6 && [2, 3, 4, 5].includes(pin.rules))
       expected.rules = pin.rules;
     if (!isDeepStrictEqual(pin, expected))
       throw new SimulationUnavailable();
