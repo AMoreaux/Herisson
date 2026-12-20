@@ -253,7 +253,7 @@ impl Journey {
             "stamps":self.stamps.values().collect::<Vec<_>>(),
             "animals":self.animals.values().collect::<Vec<_>>(),
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,
-            "rest":self.rest, "rescueCost":self.rescue_cost(),
+            "rest":self.rest_info(), "rescueCost":self.rescue_cost(),
             "destination":destination,
             "rescues":self.rescues,"completed":self.completed,"longestM":self.longest_m,
             "incident":self.incident(),"effect":self.effect(run),

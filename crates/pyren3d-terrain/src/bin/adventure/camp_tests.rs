@@ -58,6 +58,39 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     }
     reply = batch(Some(saved(&reply)), None, vec![walk()]).unwrap();
     assert_eq!(reply["display"]["distance"], 0.);
+    let sleep = || Input::Action {
+        action: json!({"op":"camp-sleep","id":"tarp-leger","qualityPct":100}),
+    };
+    assert!(batch(
+        Some(saved(&reply)),
+        None,
+        vec![Input::Action {
+            action: json!({"op":"sleep"})
+        }]
+    )
+    .is_err());
+    reply = batch(Some(saved(&reply)), None, vec![sleep()]).unwrap();
+    assert_eq!(
+        reply["display"]["rest"],
+        json!({"kind":"sleep","remaining":120.})
+    );
+    assert!(batch(
+        Some(saved(&reply)),
+        Some(Pack::default()),
+        vec![Input::Rest { rest: 10. }]
+    )
+    .is_err());
+    assert!(batch(Some(saved(&reply)), None, vec![walk()]).is_err());
+    for _ in 0..12 {
+        reply = batch(Some(saved(&reply)), None, vec![Input::Rest { rest: 10. }]).unwrap();
+    }
+    assert!(reply["display"]["rest"].is_null());
+    let state: State = serde_json::from_str(&saved(&reply)).unwrap();
+    assert_eq!(state.pack.pitched_shelter(), Some("tarp-leger"));
+    let report = state.journey.history();
+    assert_eq!(report.as_array().unwrap().len(), 1);
+    assert!(report[0]["camp"]["qualityPct"].as_u64().unwrap() < 100);
+    assert_eq!(reply["display"]["distance"], 0.);
     let fold = Input::Action {
         action: json!({"op":"fold","id":"tarp-leger"}),
     };

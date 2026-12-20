@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod camp;
 mod catalog;
+pub(super) mod night;
 mod simulation;
 #[cfg(test)]
 mod tests;

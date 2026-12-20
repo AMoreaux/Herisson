@@ -57,7 +57,7 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 5. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Examiner l’objet en 3D, essayer puis confirmer. Le départ guidé suivant reste libre.
 6. Dans **Équipement**, remplir la flasque et attendre la fin du remplissage. Boire retire 150 ml. On peut déposer l’objet en réserve au refuge, le reprendre ou mémoriser une configuration.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
-8. Une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
+8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
 À la première observation d’une espèce, une notification affiche son nom et les gouttes gagnées pendant quatre secondes. Sur téléphone en portrait, elle apparaît sous les commandes de caméra. En paysage et sur ordinateur, elle apparaît en haut au centre. Pour retrouver les observations datées, ouvre **Carnet > Faune**.
 
@@ -88,7 +88,15 @@ Après avoir quitté le refuge, ouvrir **Carnet > Équipement > Bivouac**. Le je
 
 Le montage interrompt le GPS. Le compteur avance pendant le jeu actif, s’arrête en pause et reprend avec la partie. Toucher le compteur pour annuler. À la fin du montage, l’abri apparaît près du marcheur. Toucher **Bivouac** puis **Replier l’abri** pour repartir. Le repli est immédiat, y compris lors d’un secours. L’abri garde sa place dans le sac pendant toute l’opération.
 
-Le bivouac ne déclenche ni sommeil, ni feu, ni protection thermique. Le sommeil reste disponible en refuge gardé. La mention **Transport uniquement** concerne les autres articles de bivouac, notamment les duvets, les réchauds et les lanternes. Les conditions de montage sont des règles du jeu et ne permettent pas de choisir un emplacement réel.
+## Dormir en bivouac
+
+Une fois l’abri monté, toucher **Bivouac** puis **Dormir · 2 min**. Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé en réserve ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
+
+Le carnet donne une estimation avec les conditions présentes. Pendant les deux minutes de jeu actif en temps réel, la température à l’altitude du marcheur, les rafales et les précipitations modifient la récupération. Le vent et la pluie pénètrent davantage sous un tarp. La pause suspend le décompte et la reprise conserve le sommeil déjà effectué. Le froid peut encore imposer un secours si l’abri et le couchage protègent trop peu le marcheur.
+
+Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. Ce pourcentage réduit la fatigue des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
+
+Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. La mention **Transport uniquement** concerne notamment les réchauds et les lanternes. Le jeu ne simule ni cuisine ni feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
 ## Comparer avant d’acheter
 

@@ -1,4 +1,4 @@
-//! Fictional bivouac specifications. Shelters use their own setup time.
+//! Fictional bivouac specifications for shelter setup and sleep.
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CampGear {
