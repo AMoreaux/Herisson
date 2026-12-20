@@ -56,6 +56,13 @@ pyren3d-terrain vegetation osm_areas mesh_height`).
   25 m), none above 40–50° of slope.
 * Scree: slope 22–42° (smooth edges), 0.8 clast / m² on sure scree, generated
   in 64 m sub-tiles within 120 m of the camera.
+* In the illustrated style, high mineral slopes have clusters of larger
+  blocks aligned roughly along the contours, with scattered chips in between.
+  Each scree instance draws a split slab and a chip in 20 triangles. Nearby
+  fragments vary in size together. The trail exclusion still limits block
+  size. These are visual features shared by the illustrated views and do
+  not change collision, GPS routes or the elevation model. The granite
+  shading fades under snow and as the facets become smaller than a pixel.
 * Névés (decision 17): in Photo only on sure snow (class snow
   ≥ 0.7 confidence, patch ≥ 50 m²); in Relief, and on any tile without photo
   (Relief fallback), from z_eff (Δ = 250 m, limit 2 800 m ± 100 m), slope

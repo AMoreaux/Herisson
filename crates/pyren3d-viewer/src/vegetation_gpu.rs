@@ -37,7 +37,8 @@ pub const MESH_IMPOSTOR: usize = 31;
 pub const MESH_TUFT: usize = 32;
 pub const MESH_OUTCROP: usize = 33;
 pub const MESH_CONIFER: usize = MESH_OUTCROP + 3;
-const MESH_COUNT: usize = MESH_CONIFER + 12;
+pub const MESH_TALUS: usize = MESH_CONIFER + 12;
+const MESH_COUNT: usize = MESH_TALUS + 1;
 
 /// What the shader does with a draw (`info.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +138,7 @@ pub fn all_meshes() -> Vec<VegMesh> {
             out.extend((0..VARIANTS).map(|v| ridge_conifer(fir, v, lod)));
         }
     }
+    out.push(crate::illustration::talus_mesh());
     debug_assert_eq!(out.len(), MESH_COUNT);
     out
 }

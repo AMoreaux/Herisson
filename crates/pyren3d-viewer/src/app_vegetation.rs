@@ -37,8 +37,8 @@ use super::{now_ms, App};
 use crate::vegetation as page;
 use crate::vegetation_gpu::{
     DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CONIFER,
-    MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TREE_FULL,
-    MESH_TREE_SIMPLE, MESH_TUFT,
+    MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TALUS,
+    MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
 };
 
 /// Lists are rebuilt when the camera moved this far or turned this much.
@@ -429,6 +429,7 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
         25 => (MESH_SNAG_FULL, DrawKind::Snag, 0),
         26 => (MESH_SNAG_SIMPLE, DrawKind::Snag, 1),
         27..=29 => (MESH_BLOCK + slot - 27, DrawKind::Block, 0),
+        30 if illustrated => (MESH_TALUS, DrawKind::Clast, 0),
         30 => (MESH_CLAST, DrawKind::Clast, 0),
         TUFT_SLOT => (MESH_TUFT, DrawKind::Tuft, 0),
         _ => (MESH_NEVE, DrawKind::Neve, 0),
