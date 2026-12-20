@@ -250,16 +250,7 @@ impl App {
                 }
                 crate::parenthese::Story::Crossing => d.crossing_weather(&mut values),
                 crate::parenthese::Story::Firefly => d.firefly_weather(&mut values),
-                crate::parenthese::Story::Storm => {
-                    let front = crate::parenthese::ease(d.time, 0., 100.)
-                        - crate::parenthese::ease(d.time, 385., 535.);
-                    values.t_c = 11.;
-                    values.wind_kmh = 4. + 42. * front;
-                    values.cloud_pct = 9. + 90. * front;
-                    values.rh_pct = 76. + 22. * front;
-                    values.precip_mm_h = 10. * front;
-                    values.rain_mm_h = values.precip_mm_h;
-                }
+                crate::parenthese::Story::Storm => d.ascent_weather(&mut values),
                 crate::parenthese::Story::Stars => {
                     values.wind_kmh = 3.;
                     values.cloud_pct = 1.;
@@ -492,6 +483,12 @@ impl App {
                 .filter(|d| d.story == crate::parenthese::Story::Crossing)
             {
                 d.crossing_mist()
+            } else if self
+                .dawn
+                .as_ref()
+                .is_some_and(|d| d.story == crate::parenthese::Story::Storm)
+            {
+                (2880., 0.002)
             } else if self.dawn.as_ref().is_some_and(|d| {
                 matches!(
                     d.story,

@@ -49,9 +49,12 @@ const scores = {
     [108, 40, "sky", 17], [129, 38, "frost", 12], [145, 43, "home", 13],
     [161, 45, "water", 12],
   ],
+  // Low strings on the approach. Let the final two rolls of thunder
+  // decay in the valley before the first high notes on the crest.
   orage: [
-    [0, 35, "shadow", 14], [39, 33, "shadow", 12], [95, 35, "shadow", 13],
-    [164, 38, "water", 19], [189, 43, "answer", 16], [212, 38, "home", 20],
+    [0, 35, "shadow", 12], [35, 38, "shadow", 11], [72, 33, "shadow", 12],
+    [96, 35, "shadow", 10], [136, 38, "shadow", 12],
+    [208, 43, "sky", 11], [221, 38, "answer", 12],
   ],
   etoiles: [
     [0, 38, "frost", 21], [34, 43, "dawn", 17], [66, 38, "shadow", 29],

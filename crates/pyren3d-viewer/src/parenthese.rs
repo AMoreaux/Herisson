@@ -1,5 +1,6 @@
 //! Ephemeral walks on the local OSM paths.
 //! The film clock is independent of exploration speed and never serialized.
+pub mod ascent;
 pub mod crossing;
 pub mod dream;
 pub mod firefly;
@@ -70,7 +71,8 @@ impl Story {
             Self::Firefly => 90.,
             Self::Dream | Self::Stars | Self::Dawn => 180.,
             Self::Lake => 24.,
-            Self::Storm | Self::Return => 293.,
+            Self::Storm => 150.,
+            Self::Return => 293.,
         }
     }
 }
@@ -108,6 +110,7 @@ impl Journey {
         let mut points = Vec::new();
         let ways: &[u64] = match story {
             Story::Lake => &[192728278],
+            Story::Storm => &[1498147180, 451568261, 314843271],
             _ => &[1190012181, 219456594, 398181690, 1245189413],
         };
         for &id in ways {
@@ -117,11 +120,11 @@ impl Journey {
                 points.push(DVec2::new(x, z));
             }
         }
-        if matches!(story, Story::Return | Story::Storm) {
+        if story == Story::Return {
             // Stop on the path outside the hut.
             points = points.into_iter().skip(1).collect();
         }
-        if !matches!(story, Story::Dawn | Story::Stars) {
+        if !matches!(story, Story::Dawn | Story::Stars | Story::Storm) {
             points.reverse();
         }
         if story == Story::Lake {
@@ -153,7 +156,7 @@ impl Journey {
             }
             line.push((length, p));
         }
-        (if matches!(story, Story::Crossing | Story::Dream) {
+        (if matches!(story, Story::Crossing | Story::Dream | Story::Storm) {
             length > 200.
         } else {
             length > 1000. && length < 1500.
@@ -198,7 +201,7 @@ impl Journey {
         let (start, minutes) = match self.story {
             Story::Crossing => return self.crossing_clock(),
             Story::Dream => (1_786_568_700_000., 95.),
-            Story::Storm => (1_786_555_200_000., 190.),
+            Story::Storm => (1_786_509_120_000., 84.), // 12 August, 06:32
             Story::Firefly => (1_786_566_900_000., 60.), // 12 August, 22:35
             Story::Stars => (1_786_558_800_000., 680.),
             Story::Dawn => (1_786_501_800_000., 187.), // 12 August, 04:30
@@ -264,12 +267,14 @@ impl Journey {
         let (start, end) = match self.story {
             Story::Crossing => (0., length),
             Story::Dream => (0., length),
-            Story::Storm => (length - 397., length),
+            Story::Storm => (0., length),
             Story::Stars => (length - 485., length),
             _ => (18., length),
         };
         let distance = if self.story == Story::Crossing {
             Self::crossing_distance(i, progress, length)
+        } else if self.story == Story::Storm {
+            self.ascent_distance(seconds)
         } else if self.story == Story::Dream {
             self.dream_distance(seconds)
         } else {
@@ -292,6 +297,8 @@ impl Journey {
                 (dream::RISE..dream::TAKEOFF).contains(&self.seconds())
             } else if self.story == Story::Crossing {
                 self.seconds() < self.story.duration() - crossing::REST
+            } else if self.story == Story::Storm {
+                self.seconds() < ascent::ARRIVE
             } else {
                 (DEPART..ARRIVAL).contains(&self.time)
             }

@@ -5,7 +5,7 @@ export const stories = [
   { minutes: 12, id: "lac", title: "Après la pluie", from: "Vallée de Benasque · 14 h 20", to: "Ibón de Villamuerta · 16 h" },
   { minutes: 12, id: "retour", title: "Une lumière au loin", from: "Port de Vénasque · 19 h 50", to: "Refuge de Vénasque · 22 h 55" },
   { minutes: 3, id: "luciole", title: "À la lueur d’une luciole", from: "La Besurta · La nuit prend son envol", to: "Vénasque · Une dernière lueur sur l’eau" },
-  { minutes: 4, id: "orage", title: "Le lac des éclairs", from: "Boums de Vénasque · Le ciel gronde", to: "Refuge de Vénasque · La pluie s’est tue" },
+  { minutes: 4, id: "orage", title: "L’Aneto sous les éclairs", from: "Col de Coronas · Trois frontales sous la pluie", to: "Sommet de l’Aneto · Le jour se lève" },
   { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
   { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Vingt paysages · De la brume aux étoiles", to: "Un feu sous les Perséides" },
   { minutes: 5, id: "songe", title: "Là où dorment les étoiles", from: "Villamuerta · Une étoile tombe derrière la crête", to: "La braise veille encore" },

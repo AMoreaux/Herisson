@@ -134,3 +134,22 @@ test("the three-minute firefly leaves the two flashes and their thunder unscored
   assert.equal(stories.find(s => s.id === "luciole").minutes, 3);
   assert.ok(scoreFor("luciole").every(e => e.start + e.length < 82 || e.start >= 108));
 });
+
+test("the Aneto trio has three independent footfalls and stops one by one", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const scene = { story: "orage", storySeconds: 30, footing:"stone", walking:true,
+    walkerDistance:6, altitude:3250, sun:-3, azimuth:90, wind:20, rain:0, windPan:0 };
+  const team = [-.6, 0, .6].map((walkerPan, stride) => ({ walkerPan, stride, walkerDistance:6, moving:true }));
+  const play = () => mix({...scene, team}, .5);
+  play();
+  assert.equal(ctx.buffers.length, 4);
+  play();
+  assert.equal(ctx.buffers.length, 4);
+  team[0].moving = false;
+  team[0].stride++;
+  team[2].stride++;
+  play();
+  assert.equal(ctx.buffers.length, 5);
+  assert.ok(scoreFor("orage").every(e => e.start + e.length < 175 || e.start >= 208));
+  mix(null, 0);
+});

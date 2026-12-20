@@ -2113,11 +2113,18 @@ impl App {
             self.trail.speed,
             dt,
         );
-        self.trail_animate(if self.dawn.as_ref().is_some_and(|d| d.paused) {
-            0.
-        } else {
-            dt
-        });
+        // The ascent poses the whole trio together after the camera is set.
+        if !self
+            .dawn
+            .as_ref()
+            .is_some_and(|d| d.story == crate::parenthese::Story::Storm)
+        {
+            self.trail_animate(if self.dawn.as_ref().is_some_and(|d| d.paused) {
+                0.
+            } else {
+                dt
+            });
+        }
         // US-37: the choice view drives the camera itself (US-16 gestures).
         if self.dawn.is_none() && !changing_mode && !self.dest_choosing() && !self.nav.detached() {
             // US-32: the autoplay recentres like the Rejeu (drag still

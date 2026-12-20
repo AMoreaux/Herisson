@@ -433,8 +433,17 @@ impl App {
                 let delta = Vec3::new(cx,cy,cz)-eye;
                 let walker = Vec3::from_array(feet.map(|p|p as f32)) - eye;
                 let ground=areas.map(|a|a.flags_at(feet[0],feet[2])).unwrap_or_default();
+                let team=self.dawn.as_ref().filter(|d| d.story==crate::parenthese::Story::Storm).map(|d|{
+                    d.team().map(|runner|{
+                        let p=runner.point.as_vec2();
+                        let delta=Vec3::new(p.x,height(p).unwrap_or(feet[1] as f32),p.y)-eye;
+                        serde_json::json!({"stride":(runner.phase*2.).floor(),"moving":runner.moving,
+                            "walkerPan":delta.normalize_or_zero().dot(right),"walkerDistance":delta.length()})
+                    })
+                });
                 serde_json::json!({
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
+                    "team":team,
                     "walkerDistance":walker.length(),
                     "walkerPan":walker.normalize_or_zero().dot(right),
                     "footing":if scene.snow || ground.glacier {"snow"} else if ground.scree || ground.bare_rock {"stone"} else if ground.forest {"leaves"} else {"grass"},

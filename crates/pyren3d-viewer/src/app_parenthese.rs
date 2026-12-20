@@ -122,7 +122,10 @@ impl App {
         let p = d.position(0.);
         let dir = d.position(2.) - d.position(-2.);
         let h = dir.x.atan2(dir.y).to_degrees();
-        let heading = if matches!(d.story, Story::Crossing | Story::Dream | Story::Firefly) {
+        let heading = if matches!(
+            d.story,
+            Story::Crossing | Story::Dream | Story::Firefly | Story::Storm
+        ) {
             h
         } else {
             h + ((d.story.bearing() - h + 180.).rem_euclid(360.) - 180.)
@@ -138,6 +141,8 @@ impl App {
         free.speed = if d.walking() {
             if d.story == Story::Crossing {
                 crate::parenthese::crossing::SPEED
+            } else if d.story == Story::Storm {
+                d.team()[1].speed
             } else {
                 d.position(1.).distance(d.position(-1.)) * 1.22
             }
@@ -237,7 +242,7 @@ impl App {
         // The last shot descends to seated eye height before drawing away.
         let wide = ease(t, 110., 175.) - ease(t, 245., 307.);
         let climb = ease(t, 320., 396.) - ease(t, 461., 526.);
-        let crossing = matches!(d.story, Story::Crossing | Story::Dream);
+        let crossing = matches!(d.story, Story::Crossing | Story::Dream | Story::Storm);
         let sit = if crossing {
             0.
         } else {
@@ -245,7 +250,11 @@ impl App {
         };
         let back = if crossing { 0. } else { ease(t, 652., 715.) };
         let (az, r, lift) = if reduced {
-            (d.story.bearing(), 9. * (1. - sit), 5. * (1. - sit))
+            if d.story == Story::Storm {
+                (d.story.bearing(), 19., 9.)
+            } else {
+                (d.story.bearing(), 9. * (1. - sit), 5. * (1. - sit))
+            }
         } else {
             match d.story {
                 Story::Dream => {
@@ -257,11 +266,10 @@ impl App {
                     (a, r, h)
                 }
                 Story::Firefly => unreachable!("the flight has its own lens"),
-                Story::Storm => (
-                    345. - 55. * wide + 20. * climb - 52. * ease(t, 435., 548.),
-                    (9. + 19. * wide + 5. * climb) * (1. - sit) + 28. * back,
-                    (4. + 9. * wide + 3. * climb) * (1. - sit) + 17. * back,
-                ),
+                Story::Storm => {
+                    let [a, r, h, _] = d.ascent_camera();
+                    (a, r, h)
+                }
                 Story::Stars => (
                     165. + 46. * wide - 50. * climb + 15. * sit + 48. * back,
                     (10. + 9. * wide + 19. * climb) * (1. - sit) + 22. * back,
@@ -303,6 +311,14 @@ impl App {
             r += (3.55 - r) * follow;
             lift += (0.5 - lift) * follow;
         }
+        // The ascent frames a group spread over several metres. Leave
+        // horizontal room for the lead and tail runners in portrait.
+        let ascent = d.story == Story::Storm;
+        if ascent {
+            let portrait = (1. / f64::from(self.gpu_aspect()) - 1.).clamp(0., 1.);
+            let spread = 26. - 16. * ease(d.seconds(), 216., 224.);
+            r = r.hypot(portrait * spread);
+        }
         let scale = (d.framing[2] * (1. - follow)).exp();
         let r = (r * scale).min(220.);
         let lift = (lift * scale).min(180.);
@@ -325,10 +341,7 @@ impl App {
                 Story::Dream => d.dream_camera()[3],
                 Story::Crossing => d.flight()[3],
                 Story::Firefly => unreachable!("the flight has its own lens"),
-                Story::Storm => {
-                    29. * (1. - ease(t, 400., 510.))
-                        + 40. * (ease(t, 567., 614.) - ease(t, 630., 700.))
-                }
+                Story::Storm => d.ascent_camera()[3],
                 Story::Stars => {
                     49. * wide + 57. * climb + 22. * (ease(t, 546., 591.) - ease(t, 615., 677.))
                 }
@@ -339,8 +352,9 @@ impl App {
         };
         // Keep the hiker in the lower third on high passes. The line
         // towards the torso is steeper than the centre of the frame.
-        let pitch = -(eye.y - h - 1.05).atan2(r as f32 + 3.).to_degrees();
-        let horizon = if reduced || d.story == Story::Dream {
+        let aim = if ascent { r as f32 } else { r as f32 + 3. };
+        let pitch = -(eye.y - h - 1.05).atan2(aim).to_degrees();
+        let horizon = if reduced || d.story == Story::Dream || ascent {
             0.
         } else {
             (-pitch - 17.).clamp(0., 10.)

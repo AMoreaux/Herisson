@@ -31,7 +31,7 @@ impl Strike {
 
     // Place the discharge in the shot and keep the original propagation delay.
     pub fn story(seconds: f64, now: f64, heading: f32) -> Option<Self> {
-        let beats = [12., 31., 52., 64., 87., 111., 130., 153.];
+        let beats = [12., 31., 52., 64., 87., 111., 130., 153., 178., 199.];
         let index = beats.iter().rposition(|&s| s <= seconds)?;
         let age = seconds - beats[index];
         if age > 9. {
@@ -85,7 +85,9 @@ mod tests {
         assert!(s
             .thunder(1100. + f64::from(s.distance_m) / 0.343, Vec2::X)
             .is_some());
-        assert!(Strike::story(180., 0., 0.).is_none());
+        assert_eq!(Strike::story(180., 0., 0.).unwrap().id, 1008);
+        assert_eq!(Strike::story(199., 0., 0.).unwrap().id, 1009);
+        assert!(Strike::story(209., 0., 0.).is_none());
     }
     #[test]
     fn light_precedes_a_single_directional_arrival_window() {

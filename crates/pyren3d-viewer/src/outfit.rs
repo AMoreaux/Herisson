@@ -48,6 +48,23 @@ pub struct Outfit {
 }
 
 impl Outfit {
+    pub fn ascent(index: usize) -> Self {
+        Self {
+            top: Some(
+                [
+                    TypeCouche::Veste,
+                    TypeCouche::VesteIsolante,
+                    TypeCouche::MaillotLong,
+                ][index],
+            ),
+            bottom: Some(TypeCouche::Collant),
+            waterproof: index == 0,
+            pack: true,
+            flasks: 2,
+            ..Self::default()
+        }
+    }
+
     pub fn race(worn: bool, poles: bool, flasks: usize) -> Self {
         Self {
             top: Some(if worn {
@@ -548,6 +565,16 @@ impl Kit<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ascent_kits_distinguish_the_three_runners() {
+        let team = [0, 1, 2].map(Outfit::ascent);
+        assert!(team.iter().all(|look| look.pack && look.flasks == 2));
+        assert!(team[0].waterproof);
+        assert_ne!(team[0].top, team[1].top);
+        assert_ne!(team[1].top, team[2].top);
+        assert_ne!(team[0].top, team[2].top);
+    }
 
     #[test]
     fn race_kit_matches_the_current_decisions() {
