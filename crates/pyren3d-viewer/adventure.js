@@ -515,7 +515,8 @@ export function adventureDesk() {
         if (live.journal.camp) return load("pack", "");
         const door = live.journal.door;
         if (door && !live.journal.busy && !live.journal.rest) {
-          command(door.ready ? "enter" : "door", { id: door.id });
+          const result = command(door.ready ? "enter" : "door", { id: door.id });
+          if (result.starter) starter = true;
           if (live.paused) document.getElementById("rh-pause").click();
           return;
         }
@@ -698,6 +699,7 @@ export function adventureDesk() {
       notice(error.message);
     }
   }
+  let starter = false;
   const room = refugeRoom(action, party);
   const compass = navigation(command, () => load("map", ""));
   dialog.addEventListener("change", ({target}) => {
@@ -767,7 +769,8 @@ export function adventureDesk() {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
-    room(s);
+    room(s, starter);
+    if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {

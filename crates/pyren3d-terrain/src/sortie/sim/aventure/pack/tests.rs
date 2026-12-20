@@ -1905,3 +1905,32 @@ fn outdoor_actions_keep_their_timer_and_label_after_reload() {
     p.wait();
     assert_eq!(p.pack.busy_label(&p.run), None);
 }
+
+#[test]
+fn first_hut_kit_is_free_ready_and_never_replenished_on_reentry() {
+    use crate::{aventure::Journey, aventure_atlas::FIRST_HUT};
+    let mut p = Player::new();
+    let mut j = Journey::new_adventure();
+    assert!(!j
+        .enter_hut(&mut p.run, &mut p.pack, "refuge:way/326817179")
+        .unwrap());
+    assert_eq!(p.pack.mass_g(), 0);
+    assert!(j.enter_hut(&mut p.run, &mut p.pack, FIRST_HUT).unwrap());
+    assert_eq!(j.drops, 300);
+    for kind in ["top", "shorts", "jacket", "lamp", "shoes", "bag"] {
+        assert!(p.pack.worn(kind).is_some(), "{kind}");
+    }
+    assert_eq!(p.pack.stock[FLASK].slot, Slot::Pocket);
+    assert_eq!(p.pack.stock[FLASK].water_ml, 500);
+    assert_eq!(p.pack.load().hands, 0);
+    assert_eq!(p.pack.busy_s(), 0);
+    p.mass();
+    p.ok(json!({"op":"drink","id":FLASK}));
+    p.ok(json!({"op":"eat","id":BAR}));
+    p.resume();
+    let mut j: Journey = serde_json::from_slice(&serde_json::to_vec(&j).unwrap()).unwrap();
+    assert!(!j.enter_hut(&mut p.run, &mut p.pack, FIRST_HUT).unwrap());
+    assert_eq!(p.pack.count(BAR), 0);
+    assert_eq!(p.pack.stock[FLASK].water_ml, 350);
+    assert_eq!(j.drops, 300);
+}

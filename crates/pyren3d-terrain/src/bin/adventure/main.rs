@@ -327,7 +327,11 @@ impl State {
             "enter" | "exit" if !self.pack.camped() => {
                 self.book.cross_door(&w.atlas, self.at, op == "enter")?;
                 if self.book.indoors {
-                    Journey::balance_in_hut(run);
+                    let site = self
+                        .book
+                        .shelter_access(&w.atlas, self.at)
+                        .ok_or("Refuge introuvable.")?;
+                    self.journey.enter_hut(run, &mut self.pack, &site.id)?;
                 }
             }
             "pin" => {
@@ -455,6 +459,10 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
         .action(&world, &mut run, &json!({"op":"enter"}))
         .unwrap();
     assert_eq!(run.rt.fatigue.thermal, 0.);
+    assert_eq!(state.pack.count("chaussures-sentier"), 1);
+    assert_eq!(state.pack.count("sac-rando-20"), 1);
+    assert_eq!(state.pack.count("ceinture-trail-2"), 0);
+    assert_eq!(state.pack.busy_s(), 0);
     let mut state: State = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
     state
         .walk(&world, &mut run, [at[0] + 5., at[1]], 65, false)

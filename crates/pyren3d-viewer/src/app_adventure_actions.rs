@@ -742,6 +742,7 @@ impl App {
         let mut run = a.physio.run.clone();
         let mut avatar = a.avatar.clone();
         let mut book = a.book.clone();
+        let mut starter = false;
         match op {
             "enter" | "exit" => {
                 if pack.camped() {
@@ -749,7 +750,8 @@ impl App {
                 }
                 book.cross_door(&a.atlas, p, op == "enter")?;
                 if book.indoors {
-                    Journey::balance_in_hut(&mut run);
+                    let site = book.shelter_access(&a.atlas, p).ok_or(NOT_HERE)?;
+                    starter = journey.enter_hut(&mut run, &mut pack, &site.id)?;
                 }
             }
             "observe" => {
@@ -880,6 +882,9 @@ impl App {
         self.label_view = None;
         self.refresh_adventure_eta();
         notify("adventure-checkpoint");
+        if starter {
+            return Ok(json!({"ok":true,"starter":true}));
+        }
         Ok(sight.unwrap_or_else(|| json!({"ok":true})))
     }
 }

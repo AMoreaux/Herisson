@@ -422,6 +422,47 @@ impl Pack {
         Ok(())
     }
 
+    pub(super) fn starter_kit(&mut self, run: &mut Sortie) -> Result<bool> {
+        let mut next = self.clone();
+        let mut granted = false;
+        // Equip the belt before stowing the flask and snack. Leave existing
+        // choices intact, including equipment deliberately kept in the chest.
+        for id in [
+            "icebreaker-merino-200-oasis-ls-crew-homme-m",
+            "kiprun-run-100-vent-h",
+            "short-trail",
+            "chaussures-sentier",
+            "frontale-compacte",
+            "ceinture-trail-2",
+            "salomon-soft-flask-500-42",
+            "clif-bar-chocolate-chip",
+        ] {
+            let item = product(id).ok_or(UNKNOWN)?;
+            if self
+                .stock
+                .keys()
+                .any(|key| product(key).is_some_and(|p| p.kind == item.kind))
+            {
+                continue;
+            }
+            let slot = next.delivery(item, run);
+            next.acquire(item)?;
+            if slot != Slot::Reserve {
+                next.relocate(item, slot, true)?;
+                if item.kind == "bottle" {
+                    next.stock.get_mut(id).ok_or(INVALID)?.water_ml = item.capacity;
+                }
+            }
+            granted = true;
+        }
+        if granted {
+            next.check(run)?;
+            next.install(run);
+            *self = next;
+        }
+        Ok(granted)
+    }
+
     fn delivery(&self, p: &Product, run: &Sortie) -> Slot {
         let mut test = self.clone();
         if test.acquire(p).is_err() {

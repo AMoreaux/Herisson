@@ -63,6 +63,8 @@ struct Outing {
 pub struct Journey {
     /// Spendable balance. Shop transactions affect only this field.
     pub drops: u64,
+    #[serde(default)]
+    starter_received: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     distress_s: Option<f64>,
     #[serde(default)]
@@ -108,6 +110,22 @@ impl Journey {
             drops: 300,
             ..Self::default()
         }
+    }
+
+    /// Called only after crossing the door. The stamp is earned earlier, outside.
+    pub fn enter_hut(
+        &mut self,
+        run: &mut Sortie,
+        pack: &mut super::pack::Pack,
+        hut: &str,
+    ) -> Result<bool, &'static str> {
+        let mut granted = false;
+        if hut == crate::aventure_atlas::FIRST_HUT && !self.starter_received {
+            granted = pack.starter_kit(run)?;
+            self.starter_received = true;
+        }
+        Self::balance_in_hut(run);
+        Ok(granted)
     }
 
     /// The guarded room neutralises exposure, not exertion or wet clothing.

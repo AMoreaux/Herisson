@@ -167,7 +167,7 @@ export function avatarForm(existing) {
           <option value="trail">Sentier de La Rencluse</option>
           <option value="parking">Parking de La Besurta</option>
         </select>
-      </label><small>Tu pars avec 300 gouttes à dépenser au refuge.</small>`}
+      </label><small>Tu pars avec 300 gouttes. Un kit de départ gratuit t’attend à La Rencluse.</small>`}
     </div>
     <footer>
       <button type="button" value="cancel">Annuler</button>

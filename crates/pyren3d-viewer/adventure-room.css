@@ -109,7 +109,7 @@
   #av-room .hut-visitors:not(:empty) { order: 1; width: 100%; max-width: 100%; }
 }
 @media (orientation: landscape) and (max-height: 600px) {
-  #av-room header small { display: none; }
+  #av-room:not([data-starter]) header small, #av-room[data-starter] time { display: none; }
   #av-room :is(header,footer) { padding-block: 4px; }
   #av-room .hut-stage { display: flex; align-items: center; background: #10191f; }
   .hut-stage canvas { width: calc(100% - 245px); height: clamp(236px, 100dvh - 106px, 42vw); object-fit: cover; }
