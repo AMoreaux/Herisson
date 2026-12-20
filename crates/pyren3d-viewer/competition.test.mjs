@@ -1,8 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPlan, timer, gap, validStart, departureTime, competitionCards, planSummary, raceConditions } from "./competition.js";
+import { phaseCount, buildPlan, timer, gap, validStart, departureTime, competitionCards, planSummary, raceConditions } from "./competition.js";
 import { raceNameIssue } from "./race-catalog.js";
 import { destination } from "./home.js";
+
+test("home and calendar only count waiting competitions as upcoming", () => {
+  const races = ["waiting", "live", "finished", "cancelled", "waiting"].map(phase => ({ phase }));
+  assert.equal(phaseCount(races, "waiting"), 2);
+  assert.equal(phaseCount([], "waiting"), 0);
+  assert.equal(phaseCount(races, "all"), 5);
+});
 
 test("the bib shows the simulated profile and only one relevant tip, never an old finish time", () => {
   const race = { mode: "realiste", sectors: [], weather: "heat" };

@@ -163,7 +163,8 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
         <a class="hm-primary" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
         <a class="hm-valley" href="#vallee">${icon("compass")}<span>Contemplatif<small>Explorer la vallée</small></span></a>
         <a class="hm-valley hm-story" href="#vallee/aube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>À l’aube · 12 min</small></span></a>
-        <a class="hm-prepare" href="#course">${icon("route")}Préparer une course</a>
+        <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
+        <a class="hm-prepare" href="#course">${icon("route")}<span>Sortie solo<small>Préparer ma sortie</small></span></a>
       </div>
     </div>
     <div class="hm-foot">
@@ -470,7 +471,16 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
         const loop = routes.find((r) => r.id === c.dataset.route) ?? route;
         return elevation(c, loop.points);
       });
+      const calendar = root.querySelector('.hm-actions [href="#competitions"] small');
+      const controller = new AbortController();
+      if (calendar && document.querySelector('meta[name="aneto-server"]')) {
+        import("./competition.js").then(({ upcomingCount }) => upcomingCount(controller.signal))
+          .then(count => {
+            if (current === revision) calendar.textContent = count + " à venir";
+          }).catch(() => { /* Keep the calendar link available offline. */ });
+      }
       destroy = () => {
+        controller.abort();
         if (browsing) list.scroll = root.scrollTop;
         charts.forEach((dispose) => dispose());
       };

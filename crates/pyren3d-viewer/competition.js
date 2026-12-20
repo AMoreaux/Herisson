@@ -86,6 +86,16 @@ async function raceRequest(payload, signal, authorization) {
   return { response, data: await response.json() };
 }
 
+export function phaseCount(races, phase) {
+  return phase === "all" ? races.length : races.filter(r => r.phase === phase).length;
+}
+
+export async function upcomingCount(signal) {
+  const { response, data } = await raceRequest({ op: "list" }, signal);
+  if (!response.ok || !Array.isArray(data.races)) throw new Error("Calendrier indisponible");
+  return phaseCount(data.races, "waiting");
+}
+
 const phases = {
   live: "En direct",
   waiting: "À venir",
@@ -290,7 +300,7 @@ export function mountCompetitions(root, routes, elevation) {
       const selected = filters.querySelector('[aria-pressed="true"]').dataset.filter;
       for (const button of buttons) {
         const phase = button.dataset.filter;
-        const count = phase === "all" ? races.length : races.filter((r) => r.phase === phase).length;
+        const count = phaseCount(races, phase);
         button.querySelector("span").textContent = count;
         button.hidden = !count;
       }
