@@ -113,7 +113,7 @@ export function adventurePanorama(viewport) {
     if (!panoramaReady(state) || blocked || document.hidden || document.querySelector(
       "dialog[open], :is(:popover-open), #credits-box[open], #race-hud :focus-visible, #av-quick :focus-visible, " +
       "#viewport:active, #help:not([hidden]), #fiche:not([hidden]), #trail-card:not([hidden]), " +
-      "#rh-readings:not([hidden]) .is-strained, " +
+      "#reglages-drawer:not([hidden]), #rh-readings:not([hidden]) .is-strained, " +
       "#refuge-card:not([hidden]), #track-card:not([hidden]), #rh-view-list:not([hidden]), #rh-limit:not([hidden])"
     )) {
       wake();

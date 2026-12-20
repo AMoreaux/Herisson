@@ -81,7 +81,11 @@ const scores = {
 };
 
 export function scoreFor(story) {
-  return scores[story].flatMap(([start, bass, name, length]) => {
+  return arrange(scores[story]);
+}
+
+function arrange(cues) {
+  return cues.flatMap(([start, bass, name, length]) => {
     const glass = name === "sky" || name === "frost";
     return [
       { start, note: bass, length, voice: "bow", side: -.26 },
@@ -146,11 +150,9 @@ function play(ctx, bus, players, { note, length, voice, side, velocity = 1 }, st
   }
 }
 
-export function scorePlayer(ctx, bus, story, players) {
-  const score = scoreFor(story);
-  let cursor = 0, meteor = false;
-  return (scene, at = ctx.currentTime) => {
-    const seconds = scene.storySeconds;
+function schedule(ctx, bus, players, score) {
+  let cursor = 0;
+  return (seconds, at) => {
     // Schedule just ahead of the renderer's 100 ms polls. After a seek
     // pick up sustained notes at their current age, never replay the attacks.
     while (cursor < score.length && score[cursor].start <= seconds + .18) {
@@ -159,6 +161,55 @@ export function scorePlayer(ctx, bus, story, players) {
       if (delta + event.length > .04)
         play(ctx, bus, players, event, at + Math.max(0, delta), Math.max(0, -delta));
     }
+  };
+}
+
+// Borrow a complete phrase, including its original harmony and timing.
+// Weather or light changes can colour the next entrance without cutting a note.
+export function haltTheme(scene) {
+  if (scene.rain >= 4 || scene.thunder) return ["orage", "shadow"];
+  const lake = scene.shore != null && scene.shore <= 55;
+  if (scene.sun < -6) return lake ? ["songe", "water"] : ["etoiles", "sky"];
+  if (scene.sun < 0 && scene.azimuth > 180 && !lake && !scene.snow && !scene.rock && !scene.forest)
+    return ["luciole", "sky"];
+  if (scene.sun < 10) return scene.azimuth < 180 ? ["aube", "dawn"] : ["retour", "home"];
+  if (lake) return ["lac", "water"];
+  if (scene.snow || scene.altitude >= 2600) return ["traversee", "frost"];
+  if (scene.forest) return ["songe", "wood"];
+  return ["traversee", "answer"];
+}
+
+export function haltPlayer(ctx, bus, players) {
+  let phrase, start, next, entrance, index;
+  return (scene, at) => {
+    if (!scene) {
+      phrase = null;
+      return;
+    }
+    if (!phrase || at >= next) {
+      const [story, motif] = haltTheme(scene);
+      // Start on the chosen motif, then follow the score's progression
+      // until the landscape calls for another theme.
+      const cues = scores[story];
+      const first = cues.findIndex(cue => cue[2] === motif);
+      index = entrance === cues[first] ? (index + 1) % cues.length : first;
+      entrance = cues[first];
+      const [, bass, name, length] = cues[index];
+      const notes = arrange([[0, bass, name, length]]);
+      phrase = schedule(ctx, bus, players, notes);
+      start = at;
+      next = start + Math.max(...notes.map(n => n.start + n.length)) + 12;
+    }
+    phrase(at - start, at);
+  };
+}
+
+export function scorePlayer(ctx, bus, story, players) {
+  const advance = schedule(ctx, bus, players, scoreFor(story));
+  let meteor = false;
+  return (scene, at = ctx.currentTime) => {
+    const seconds = scene.storySeconds;
+    advance(seconds, at);
     const listening = story === "etoiles" || (story === "traversee" && seconds >= 500)
       || (story === "luciole" && seconds >= 110 && seconds < 132);
     if (scene.meteor && !meteor && listening) {

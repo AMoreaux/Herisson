@@ -57,7 +57,8 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 1. Après une interaction, marcher en vue Poursuite puis en Drone sur téléphone. Comparer les pas en forêt et sur les éboulis, puis près d’un lac. Vérifier que les pas s’arrêtent à l’arrêt, sur la carte et en nage.
 2. Près d’une rive, attendre la disparition des commandes. Le vent doit s’adoucir sans couper le clapot. Reprendre la marche puis entrer dans un refuge. Écouter le foyer, puis ressortir et retrouver les sons du sentier.
 3. Mettre **Ambiance de la vallée** à zéro. Vérifier que les pas cessent et que les volumes des cours d’eau et de la faune restent indépendants. Rétablir le son, mettre en pause puis reprendre. Vérifier aussi le passage en arrière-plan.
-4. Quitter Aventure pour une Parenthèse puis revenir. La musique doit rester dans le récit et aucun son de pas ne doit se superposer.
+4. Rester immobile sur la rive. Vérifier que la musique entre après la disparition des commandes, que les sons de la rive restent audibles et qu’un geste fait disparaître la musique. Attendre une nouvelle halte et écouter deux phrases séparées de douze secondes de paysage seul.
+5. Régler **Options > Réglages > Musique des haltes** à zéro. Refermer les réglages, attendre une halte et vérifier que le clapot reste audible. Quitter Aventure pour une Parenthèse puis revenir. Le récit doit garder sa musique. Aucun extrait ni bruit de pas du récit ne doit continuer au retour.
 
 ### Vérifier les pauses contemplatives
 
