@@ -105,8 +105,8 @@ pub struct VegetationGpu {
     draws: Vec<DrawCall>,
     /// Draw anything this frame.
     pub active: bool,
-    /// Trail runner (US-22): torso position and 1 while the runner is
-    /// shown; written into every draw's `pad` for the fades around it.
+    /// Torso position and fade mode. Stories and 3D adventure views use
+    /// mode 2 to clear nearby crowns and shade individual boughs.
     pub runner_fade: [f32; 4],
 }
 

@@ -32,6 +32,13 @@ Un autre essai avec l’écran tactile émulé et le suivi des commandes a pris 
 
 Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps de marche du personnage neuf avec le scénario Chaud. Depuis le parking, le trajet simulé prend 11 min 30 s à 65 %, contre 8 min 05 s depuis le sentier. Les deux départs restent distincts dans les records. L’avance au départ ne vaut ni entraînement, ni tampon, ni gain de monnaie.
 
+## Vérifier les paysages en Aventure
+
+1. Sur ordinateur puis sur téléphone, rejoindre les abords de l’Ibón de Villamuerta en Aventure. En vue 3D, chercher une vue dégagée à plus de 100 m de la rive. Vérifier que le lac reste visible même quand le marcheur est loin de l’eau.
+2. S’approcher de la rive nord, regarder vers le sud et comparer un vent faible puis fort avec [l’injection météo locale](meteo.md). Le relief se reflète dans l’eau calme et le vent trouble le reflet. Vérifier que les arbres tout près de la caméra s’effacent sans masquer le marcheur.
+3. Basculer sur la carte puis revenir en vue Orbitale ou Drone. Les lacs sont bleus sur la carte et retrouvent leurs reflets en 3D. Contrôler que le guidage reste disponible et que le passage sur la carte ne fait pas disparaître la neige accumulée.
+4. Vérifier que la météo et l’heure restent celles d’Aventure et que les commandes des Parenthèses restent absentes.
+
 ## Contrôler l’accès et la reprise
 
 - Depuis l’accueil, ouvrir **Aventure** puis utiliser le bouton Retour du navigateur pendant la création du personnage. Les boutons de l’accueil doivent fonctionner immédiatement. Rouvrir **Aventure**, démarrer puis quitter pour retrouver **Reprendre**.

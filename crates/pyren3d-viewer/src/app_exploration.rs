@@ -11,7 +11,7 @@ impl App {
     }
 
     pub(in crate::app) fn contemplative_active(&self) -> bool {
-        self.discovery_active() && self.trail.adventure.is_none() && self.race.is_none()
+        self.walking_landscape() && self.trail.adventure.is_none()
     }
 
     pub(in crate::app) fn page_hidden(&self) -> bool {

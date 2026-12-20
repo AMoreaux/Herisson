@@ -19,7 +19,7 @@ struct VegDraw {
     thresholds: vec4<f32>,
     // x height visibility, y shadow range, z flatten distance, w small-block range.
     params: vec4<f32>,
-    // Torso xyz. w = 1 for the runner, 2 for a guided story shot.
+    // Torso xyz. w = 1 for the runner, 2 adds crown detail and lens clearance.
     runner: vec4<f32>,
 }
 
