@@ -30,7 +30,9 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 
 ## Quand le personnage a froid
 
-Le froid s’accumule selon l’effort, les vêtements, le vent et l’humidité. Regarde le côté **Froid** de la jauge **Thermique**. Le pourcentage indique la charge accumulée dans le jeu. Il ne mesure pas une température corporelle.
+La jauge **Thermique** va du froid à gauche au chaud à droite. Vise le centre vert. Après une minute de jeu, la flèche montre le sens du changement. Un curseur dans le bleu avec **→ +3 °C/h** indique que tu as encore froid et que tu te réchauffes.
+
+Les [degrés simulés](vetements.md#lire-la-jauge-thermique) décrivent le déplacement du curseur. Le jeu ne mesure pas la température corporelle. L’effort, les vêtements, le vent et l’humidité influencent la charge de froid qui déclenche les effets ci-dessous.
 
 | Froid accumulé | État du personnage | Effet dans le jeu |
 | --- | --- | --- |
@@ -56,6 +58,8 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 6. Dans **Équipement**, remplir la flasque et attendre la fin du remplissage. Boire retire 150 ml. On peut déposer l’objet en réserve au refuge, le reprendre ou mémoriser une configuration.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
+
+À la première observation d’une espèce, une notification affiche son nom et les gouttes gagnées pendant quatre secondes. Sur téléphone en portrait, elle apparaît sous les commandes de caméra. En paysage et sur ordinateur, elle apparaît en haut au centre. Pour retrouver les observations datées, ouvre **Carnet > Faune**.
 
 Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Un secours ramène au dernier refuge gardé ou au départ de repli. Le jeu annonce son prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
 

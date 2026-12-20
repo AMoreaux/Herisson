@@ -1286,10 +1286,7 @@ export function renderBook(view, s, filter = "", command) {
           "report",
           "records",
           "rescue",
-        ]) +
-        note(
-          s.status.notice || "Les gouttes de sueur récompensent ta marche, ton dénivelé et tes découvertes.",
-        )
+        ])
       );
   }
 }
