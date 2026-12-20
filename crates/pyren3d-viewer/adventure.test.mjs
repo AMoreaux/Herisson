@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { previewMesh } from "./adventure-avatar.js";
 import { lampStatus, nextStep, packStatus } from "./adventure.js";
-import { comparison, renderBook, routePreview, searchPlaces, storeRows, territory } from "./adventure-carnet.js";
+import { comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
+
+function storeRows(state, category) {
+  return renderBook("shop", { here: { guarded: true, name: "Refuge" }, ...state }, { category });
+}
 
 const person = { name: "<Théo>", skin: 1, hair: 0, style: 1, shorts: 3 };
 const flask = {
@@ -162,11 +166,14 @@ test("equivalent flavours share a row while distinct recipes and prices stay sep
   const shop = ["decathlon-iso-plus-orange", "decathlon-iso-plus-neutre", "maurten-drink-mix-160"].map(
     (id) => ({ id, kind: "food", name: id, price: 15, available: true, massG: id.startsWith("maurten") ? 42 : 38 }),
   );
-  const html = storeRows({ pack: { shop } }, "water");
+  const html = storeRows({ pack: { shop } }, "food");
   assert.equal((html.match(/class="av-item/g) || []).length, 2);
-  for (const item of shop) assert.ok(html.includes('data-id="' + item.id + '"'));
+  const flavours = renderBook("shop", { here: { guarded: true }, pack: { shop } },
+    { selected: shop[1].id, category: "food" });
+  for (const item of shop.slice(0, 2)) assert.ok(flavours.includes('value="' + item.id + '"'));
+  assert.ok(flavours.includes('data-av="pay" data-id="' + shop[1].id + '"'));
   shop[0].price++;
-  assert.equal((storeRows({ pack: { shop } }, "water").match(/class="av-item/g) || []).length, 3);
+  assert.equal((storeRows({ pack: { shop } }, "food").match(/class="av-item/g) || []).length, 3);
 });
 
 test("comparison explains both cost and the remaining barrier without promising access", () => {
@@ -200,7 +207,10 @@ test("the fill action reflects the actual carried filter and the type of point",
   assert.doesNotMatch(renderBook("pack", state), /data-av="fill"/);
   assert.match(renderBook("pack", { ...state, hasFilter: true }), /Filtrer et remplir/);
   assert.match(renderBook("pack", { ...state, filteredSource: false }), /Remplir · Source/);
-  assert.match(renderBook("pack", { ...state, here: { guarded: true } }), /Remplir d’eau/);
+  const hut = { ...state, here: { guarded: true } };
+  assert.doesNotMatch(renderBook("pack", hut), /Remplir d’eau/);
+  hut.pack.items.push(flask);
+  assert.match(renderBook("pack", hut), /Remplir d’eau/);
 });
 
 test("cold shares the equipment shortcut with lighting and a blanket cannot be stacked", () => {
@@ -210,10 +220,10 @@ test("cold shares the equipment shortcut with lighting and a blanket cannot be s
   const state = { status, pack: { items: [blanket], handsFree: 2 } };
   assert.equal(packStatus(status), "Frissons · Frontale vide");
   assert.match(renderBook("pack", state), /Rejoins un refuge/);
-  assert.match(renderBook("pack", state), /data-av="blanket"/);
+  assert.match(renderBook("pack", state, { selected: blanket.id }), /data-av="blanket"/);
   cold.blanket = 195;
   assert.match(packStatus(status), /Couverture 01:00/);
-  assert.doesNotMatch(renderBook("pack", state), /data-av="blanket"/);
+  assert.doesNotMatch(renderBook("pack", state, { selected: blanket.id }), /data-av="blanket"/);
   assert.equal(packStatus({ cold: { alert: false } }), "");
   const rescue = { cold, rest: { kind: "recovery", remaining: 120 }, rescueCause: "hypothermie sévère" };
   assert.equal(packStatus(rescue), "");
@@ -224,7 +234,7 @@ test("the bivouac department lists only packable camp gear and explains its curr
   const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", price:650, massG:1900,
     volumeMl:6500, setupS:300, effect:"Montage 5 min", available:true, defaultSlot:"bag" };
   const state = { here:{ guarded:true, name:"Rencluse" }, pack:{ handsFree:2, shop:[flask,tent] } };
-  const html = renderBook("shop",state,"camp");
+  const html = renderBook("shop",state,{ category: "camp" });
   assert.match(html,/Bivouac/);
   assert.match(html,/Tente Trek/);
   assert.match(html,/6,5 L/);
@@ -258,6 +268,92 @@ test("bivouac only offers carried shelters, then cancellation and folding", () =
   state.status.camp.remaining = 0;
   assert.match(nextStep(state.status), /Bivouac/);
   assert.match(view(), /Replier/);
+});
+
+const refuge = { name: "La Rencluse", guarded: true };
+const vendor = {
+  here: refuge,
+  journey: { drops: 50 },
+  pack: {
+    shop: [
+      { ...flask, defaultSlot: "hand" },
+      { id: "cap", name: "Éclairage léger", kind: "lamp", available: true, price: 90, massG: 32 },
+      { id: "shoes", name: "Paire", kind: "shoes", owned: true, available: false, price: 30, massG: 320 },
+    ],
+    items: [],
+    handsFree: 2,
+  },
+};
+
+test("shop narrows by budget, accent-insensitive name, category and weight", () => {
+  const view = (options) => renderBook("shop", vendor, options);
+  assert.match(view({ budget: true }), /Flasque/);
+  assert.doesNotMatch(view({ budget: true }), /Éclairage léger|Paire/);
+  assert.match(view({ query: "ECLAIRAGE" }), /Éclairage léger/);
+  assert.match(view({ query: "ECLAIRAGE", category: "water" }), /Effacer les filtres/);
+  assert.doesNotMatch(view({ query: '"><script>' }), /<script>/);
+  const byMass = view({ sort: "mass" });
+  assert.ok(byMass.indexOf("Éclairage léger") < byMass.indexOf("Flasque"));
+  assert.doesNotMatch(byMass, /<details/);
+});
+
+test("remote shop, owned items and non-guarded stops never expose payment", () => {
+  assert.match(renderBook("shop", vendor), /data-av="pay"[^>]+disabled/);
+  assert.doesNotMatch(renderBook("shop", vendor, { selected: "shoes" }), /data-av="pay"/);
+  const preview = renderBook("shop", { ...vendor, store: refuge });
+  assert.match(preview, /Achat sur place/);
+  assert.doesNotMatch(preview, /data-av="pay"|data-av="section"/);
+  assert.doesNotMatch(renderBook("shop", { ...vendor, here: null }), /data-av="pay"|Flasque/);
+});
+
+test("split stock keeps use, deposit and withdrawal actions in the correct section", () => {
+  const item = { id: "food", name: "Barre", kind: "food", qty: 2, reserve: 1, slot: "bag",
+    moves: [{ slot: "reserve" }, { slot: "bag" }, { slot: "hand" }] };
+  const state = { here: refuge, pack: { items: [item], handsFree: 2 } };
+  const view = section => renderBook("pack", state, { section, selected: item.id });
+  assert.match(view("pack"), /Manger/);
+  assert.match(view("pack"), /Déposer en réserve/);
+  assert.doesNotMatch(view("pack"), /Reprendre une unité|<details/);
+  assert.match(view("reserve"), /Reprendre une unité/);
+  assert.doesNotMatch(view("reserve"), /Manger|Prendre en main|Déposer/);
+  state.here = null;
+  assert.doesNotMatch(view("reserve"), /data-av="move"|data-av="eat"/);
+  assert.doesNotMatch(view("pack"), /Déposer|data-av="browse"/);
+});
+
+test("gear slots open a specific department and never sell from the trail", () => {
+  const state = { here: refuge, pack: { items: [flask], handsFree: 1 } };
+  const inventory = renderBook("pack", state);
+  assert.match(inventory, /data-av="browse" data-id="bags"/);
+  assert.doesNotMatch(inventory, /data-av="browse" data-id="water"/);
+  assert.match(renderBook("refuge", { ...state, status: {}, journey: {} }), /data-section="reserve"/);
+  assert.doesNotMatch(renderBook("pack", { ...state, here: null }), /data-av="browse"|data-id="shop"/);
+});
+
+test("saved kits name each item and do not offer invalid configurations", () => {
+  const plan = { name: "<Kit>", items: { [flask.id]: ["hand", 1] }, missing: [], error: "Incompatible" };
+  const state = { here: refuge, pack: { items: [flask], handsFree: 1, plans: [plan] } };
+  const view = () => renderBook("pack", state, { section: "plans" });
+  assert.match(view(), /Flasque · En main/);
+  assert.match(view(), /&lt;Kit&gt;/);
+  assert.doesNotMatch(view(), /data-av="load"/);
+  plan.error = null;
+  assert.match(view(), /data-av="load"/);
+});
+
+test("item details restore truncated product names and support search by the omitted words", () => {
+  const product = { id: "icebreaker-merino-200-oasis-ls-crew-homme-m", name: "Icebreaker Merino 200 Oasis Long Sleeve…",
+    kind: "top", massG: 217, qty: 1, slot: "worn" };
+  const state = { pack: { items: [product], handsFree: 2 } };
+  const html = renderBook("pack", state, { query: "crew", selected: product.id });
+  assert.match(html, /Long Sleeve Crew · homme, taille M/);
+  assert.match(html, /data-selected/);
+});
+
+test("comparison omits unchanged load and an amount already shown at checkout", () => {
+  const trial = { before: { g: 100 }, after: { g: 100 } };
+  assert.equal(comparison(trial, null), "");
+  assert.match(comparison(trial, 20), /20 gouttes/);
 });
 
 test("sleep at camp shows a private estimate, countdown and the recorded outcome", () => {

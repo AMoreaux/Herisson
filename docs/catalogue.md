@@ -48,6 +48,8 @@ de la charge. Les règles de passage et de cordée restent propres au parcours.
 
 Les 114 références d’Aventure couvrent 18 catégories. Chaque refuge gardé propose 108 références communes et une exclusivité. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
 
+La [grille de la boutique](../crates/pyren3d-viewer/adventure-inventory.js) présente d’abord un choix de familles différentes pour éviter que les aliments les moins chers occupent tout le premier écran. Le tri par prix ou poids remplace cet ordre. **Mon budget** limite la liste aux offres disponibles dont le prix ne dépasse pas le solde. Les goûts équivalents partagent une fiche. Le choix du goût détermine la référence achetée et chaque référence conserve son stock.
+
 | Ajout en boutique | Modèles | Effet dans le jeu |
 | --- | --- | --- |
 | Chaussures | Sentier, Roche | Masse de la paire, relief, épaisseur de l’avant-pied et protection |
