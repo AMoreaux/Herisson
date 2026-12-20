@@ -274,12 +274,34 @@ test("le trajet et la boutique comparent le stock aux provisions de l’aller", 
   assert.doesNotMatch(routePreview({ ...route, metres: 0 }), /Provisions/);
 });
 
+test("au refuge, les repas sont classés par prix et le sommeil annonce la fin de sortie", () => {
+  const meal = { kind: "meal", available: true, carbsG: 60, price: 30, id: "hot", name: "Repas chaud" };
+  const shop = [meal, { ...meal, name: "Soupe", id: "soup", price: 15, carbsG: 25 }];
+  const pack = { sipMl: 150, shop, items: [{ ...flask, qty: 0, reserve: 1, waterMl: 0 }] };
+  const state = { here: { guarded: true, meal: true, hours: "Gardé · ouvert jusqu’à 21 h" }, journey: { drops: 20 }, pack };
+  const html = renderBook("refuge", state);
+  assert.match(html, /data-av="pack" data-section="reserve"/);
+  assert.match(html, /data-id="soup"[^>]*aria-label="Soupe, 25 g de glucides, 15 gouttes"[^]*data-id="hot" disabled/);
+  assert.equal(shop[0], meal);
+  assert.match(html, /Dormir<small>2 min · Fin de sortie/);
+  assert.match(html, /Présent jusqu’à 21 h/);
+  assert.match(html, /Demander conseil/);
+  assert.doesNotMatch(html, /Remplir les flasques|Conseils écrits/);
+  pack.items[0].qty = 1;
+  pack.busyS = 2;
+  const busy = renderBook("refuge", state);
+  for (const action of ["cup", "fill", "nap", "sleep", "serve"])
+    assert.match(busy, new RegExp('data-av="' + action + '"[^>]* disabled'));
+});
+
 test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors service", () => {
   const breakfast = { id: "petit-dejeuner", kind: "meal", name: "Petit-déjeuner froid", price: 20, available: true, carbsG: 45 };
   const shop = [breakfast, { ...breakfast, id: "repas-chaud", available: false }];
   const state = { here: { guarded: true, name: "La Rencluse" }, journey: { drops: 19 }, pack: { sipMl: 150, shop, items: [] } };
   const html = renderBook("refuge", state);
-  assert.match(html, /Boire gratuitement · 150 ml/);
+  assert.match(html, /Boire · 150 ml<small>· Gratuit/);
+  assert.match(html, /Conseils écrits/);
+  assert.match(html, /repas chauds/);
   assert.doesNotMatch(html, /Remplir les flasques/);
   state.pack.items.push({ ...flask, waterMl: 0 });
   assert.match(renderBook("refuge", state), /Remplir les flasques/);

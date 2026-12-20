@@ -1,5 +1,5 @@
 import { esc } from "./course.js";
-import { actions, button, clock, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
+import { actions, button, clock, drop, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
 import { inventory, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres } from "./adventure-ui.js";
@@ -127,39 +127,64 @@ export function routePreview(r) {
     conditionsSource(limits) + (r.metres > 0 ? supplies(r.supplies) : "")
   );
 }
+const hutPaths = {
+  shop: "M3 10v11h18V10M2 9l2-6h16l2 6a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0ZM9 21v-6h6v6",
+  pack: "M9 5V3h6v2M5 10a7 5 0 0 1 14 0v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1ZM8 21v-7h8v7M9 10h6M2 13v5m20-5v5",
+  chest: "M2 11V8a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v11H2Zm0 0h8m4 0h8m-12-1h4v4h-4ZM6 5v6m12-6v6",
+  water: "M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13ZM9 15a3 3 0 0 0 3 3",
+  nap: "M3 18h18M5 21h14M6 15a6 6 0 0 1 12 0M12 3v2M3 7l2 2m16-2-2 2M2 14h1m18 0h1",
+  sleep: "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11ZM17 3v6m-3-3h6",
+  advice: "M5 18H3V4h18v14H10l-5 4ZM7 9h10m-10 4h6",
+  board: "M2 19 10 4l5 9 3-5 5 11ZM7 10l3 2 3-2",
+  next: "m9 6 6 6-6 6",
+};
+const hutIcon = key => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${hutPaths[key]}"/></svg>`;
+
 function hut(s) {
   const h = s.here;
-  if (!h?.guarded) return note("Les services du jeu sont disponibles dans les six refuges gardés.");
-  return (
-    "<h3>" +
-    esc(h.name) +
-    "</h3>" +
-    note("Dans le jeu, boutique, réserve, eau et repos sont accessibles à toute heure.") +
-    actions(
-      main("shop", "Acheter du matériel"),
-      button("pack", "Ma réserve", "", 'data-section="reserve"'),
-      button("cup", "Boire gratuitement · " + num(s.pack.sipMl) + " ml"),
-      s.pack.items.some(i => i.kind === "bottle" && i.qty && i.waterMl < i.capacityMl)
-        ? button("fill", "Remplir les flasques") : "",
-    ) +
-    "<h3>À manger sur place</h3>" +
-    note("Petit-déjeuner à toute heure. Les repas chauds suivent les horaires du gardien.") +
-    s.pack.shop.filter(i => i.kind === "meal" && i.available).map(i =>
-      actions(button("serve", i.name + " · " + num(i.carbsG) + " g de glucides · " + drops(i.price),
-        i.id, i.price > s.journey.drops ? "disabled" : ""))).join("") +
-    "<h3>Récupération gratuite</h3>" +
-    note(
-      "À l’arrêt au refuge, les glucides digérés rechargent tes réserves. Dormir accélère la digestion, clôture la sortie, sèche tes vêtements et applique les progrès. Pense à boire et à remplir tes flasques.",
-    ) +
-    actions(button("nap", "Sieste · 30 s"), button("sleep", "Dormir · 2 min")) +
-    "<h3>Gardien et expéditions</h3>" +
-    note(h.hours || "Présence non confirmée.") +
-    actions(
-      button("advice", h.meal ? "Demander conseil" : "Conseils écrits"),
-      button("board", "Tableau des expéditions"),
-      button("rename", "Modifier mon pseudo"),
-    )
-  );
+  if (!h?.guarded) return note("Rejoins un refuge gardé pour accéder aux services.");
+  const { shop, items, sipMl, busyS } = s.pack;
+  const meals = shop.filter(i => i.kind === "meal" && i.available).sort((a, b) => a.price - b.price);
+  const refill = items.some(i => i.kind === "bottle" && i.qty && i.waterMl < i.capacityMl);
+  const blocked = busyS ? " disabled" : "";
+  const hours = h.hours?.replace(/^Gardé · ouvert /, "Présent ").replace(/^Hors horaires · ouvre /, "De retour ");
+  const mealRow = i => {
+    const short = i.price > s.journey.drops;
+    const label = `${i.name}, ${num(i.carbsG)} g de glucides, ${drops(i.price)}`;
+    return `<div class="av-meal">
+      <span>${esc(i.name)}</span><span>${num(i.carbsG)} g</span>
+      <button data-av="serve" data-id="${esc(i.id)}"${short || busyS ? " disabled" : ""}
+        aria-label="${esc(label)}"${short ? ' title="Solde insuffisant"' : ""}>${drop}${num(i.price)}</button>
+    </div>`;
+  };
+  return `<div class="av-hut">
+    <nav aria-label="Matériel">
+      <button data-av="pack">${hutIcon("pack")}Équipement</button>
+      <button data-av="pack" data-section="reserve">${hutIcon("chest")}Coffre</button>
+      <button data-av="shop" class="av-primary">${hutIcon("shop")}Boutique</button>
+    </nav>
+    <div class="av-hut-food">
+      <div class="av-water">
+        <button data-av="cup"${blocked}>${hutIcon("water")}Boire · ${num(sipMl)} ml<small>· Gratuit</small></button>
+        ${refill ? `<button data-av="fill"${blocked}>Remplir les flasques</button>` : ""}
+      </div>
+      <div class="av-meal av-meal-head"><h3>Repas</h3><span>Glucides</span><span>Prix</span></div>
+      ${meals.map(mealRow).join("") || note("Aucun repas disponible.")}
+      ${h.meal ? "" : note("Les repas chauds sont servis en présence du gardien.")}
+    </div>
+    <div class="av-hut-stay">
+      <h3>Repos <small>Gratuit</small></h3>
+      <div class="av-rest">
+        <button data-av="nap"${blocked}>${hutIcon("nap")}<span>Sieste<small>30 s</small></span></button>
+        <button data-av="sleep"${blocked}>${hutIcon("sleep")}<span>Dormir<small>2 min · Fin de sortie</small></span></button>
+      </div>
+      <h3>Gardien <small>${esc(hours || "Présence non confirmée")}</small></h3>
+      <button data-av="advice">${hutIcon("advice")}${h.meal ? "Demander conseil" : "Conseils écrits"}${hutIcon("next")}</button>
+      <button data-av="board">${hutIcon("board")}Expéditions${hutIcon("next")}</button>
+      <button data-av="rename">Modifier mon pseudo</button>
+    </div>
+  </div>`;
 }
 
 function trip(site, s, preview) {

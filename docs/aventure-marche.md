@@ -44,7 +44,7 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 
 Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau près d’un refuge gardé ou d’une source. Sur une source non balisée, il faut porter le filtre.
 
-Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds.
+Dans les six refuges gardés, **Boire** permet de boire gratuitement sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les repas chauds apparaissent pendant les horaires du gardien. Les repas sont classés par prix. Toucher le prix en gouttes achète le repas et lance la digestion sur place.
 
 En marche, les glucides digérés économisent le glycogène. À l’arrêt dans un refuge, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité. La sieste et le bivouac conservent le rythme habituel. Au refuge, les deux minutes de sommeil représentent deux heures de digestion dans le jeu, sans avancer l’heure du massif. Seuls les aliments et l’eau effectivement consommés participent à cette récupération. La nuit ne remplit ni la flasque ni le sac. La sauvegarde en cours de repos conserve les quantités en attente.
 
@@ -93,7 +93,7 @@ La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus d
 
 ## Préparer son bivouac
 
-Dans un refuge gardé, choisir **Acheter du matériel** puis **Bivouac**. Le rayon propose des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
+Dans un refuge gardé, choisir **Boutique** puis **Bivouac**. Le rayon propose des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
 
 La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste en réserve au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. La réserve ne pèse rien pendant la marche.
 

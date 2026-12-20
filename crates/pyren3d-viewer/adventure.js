@@ -121,6 +121,7 @@ export function adventureDesk() {
     state,
     page = "book",
     remote = "",
+    fromRefuge = false,
     comparisonTarget,
     gear = {},
     sections = {},
@@ -157,6 +158,7 @@ export function adventureDesk() {
   function load(view = page, id = remote, keep = false, section = view) {
     state = command("info", { view, id });
     if (!keep) {
+      fromRefuge = dialog.open && page === "refuge" && ["pack", "shop", "advice", "board"].includes(view);
       sections = {};
       gear = { section };
       comparisonTarget = state.journey.pin;
@@ -175,9 +177,12 @@ export function adventureDesk() {
     const draft = keep && at("#av-config")?.value;
     const isGear = page === "pack" || page === "shop";
     dialog.toggleAttribute("data-gear", isGear);
+    const hut = page === "refuge" && state.here?.guarded;
+    dialog.toggleAttribute("data-refuge", !!hut);
     const token = ++serial;
     at("#av-heading").textContent = names[page] || "Carnet";
     at("[data-av=back]").hidden = page === "book" || page === "incident";
+    if (hut) at("#av-heading").textContent = state.here.name;
     at("#av-balance").textContent = state.journey.drops;
     const markup = renderBook(page, state, gear, command);
     // Keep the search field mounted while typing, including mobile IME composition.
@@ -213,6 +218,8 @@ export function adventureDesk() {
     const target = restore || (focus && at(focus));
     (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
     if (restore && caret != null) restore.setSelectionRange(caret, caret);
+    if (fromRefuge && !at("[data-selected]"))
+      at("[data-av=back]").setAttribute("aria-label", "Retour au refuge");
     content.scrollTop = y;
     showProducts();
     if (page === "map") drawHistory(content, state);
@@ -317,6 +324,7 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "back" && fromRefuge && !at("[data-selected]")) return load("refuge", "");
       if (av === "close") return dialog.close();
       if (av === "back") return gear.selected ? toList() : load("book", "");
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
@@ -439,7 +447,7 @@ export function adventureDesk() {
       if (av === "serve") {
         const meal = state.pack.shop.find(i => i.id === id && i.kind === "meal");
         if (!meal) return;
-        return change("buy", { id }, meal.name + " · " + meal.carbsG + " g à digérer. Repose-toi pour reconstituer tes réserves.");
+        return change("buy", { id }, meal.name + " · " + meal.carbsG + " g de glucides à digérer.");
       }
       if (av === "cup") return change("cup", {}, "Eau du refuge · absorption en cours.");
       if (av === "save") {
@@ -546,6 +554,8 @@ export function adventureDesk() {
         !!state.status.camp?.remaining !== !!j.camp?.remaining);
       const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||
         !!state.status.cold?.blanket !== !!j.cold?.blanket);
+      if (!j.guarded) fromRefuge = false;
+      if (page === "refuge" && !j.guarded) return load("book", "");
       if (campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
     }
   };

@@ -983,3 +983,143 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 
 .av-dialog .av-line .av-short { color: #ffb17a; }
 .av-dialog .av-line .av-enough { color: #70dfb5; }
+
+/* Refuge services share the carnet's balance and keyboard navigation. */
+.av-dialog[data-refuge][open] {
+  width: min(840px, calc(100vw - 28px));
+  height: fit-content;
+  font-variant-numeric: tabular-nums;
+}
+[data-refuge] .av-scroll { padding: 0; }
+[data-refuge] #av-heading { text-wrap: balance; overflow-wrap: anywhere; }
+.av-hut {
+  --gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
+}
+.av-hut nav {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 14px var(--gap);
+  gap: 10px;
+  border-bottom: 1px solid var(--av-line);
+}
+.av-hut button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 7px 10px;
+}
+.av-hut svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+.av-hut-food, .av-hut-stay { padding: var(--gap); }
+.av-hut-stay {
+  border-left: 1px solid var(--av-line);
+  background: #102434;
+}
+.av-hut h3 {
+  font-size: 17px;
+  margin: var(--gap) 0 10px;
+}
+.av-hut h3 small { margin-left: 4px; }
+.av-water, .av-rest {
+  display: flex;
+  gap: 8px;
+}
+.av-water button, .av-rest button { flex: 1 1 auto; }
+.av-water [data-av=cup] {
+  background: #123647;
+  border-color: #356378;
+  color: #a6e8ff;
+}
+.av-water [data-av=cup] small { color: inherit; }
+.av-water:has([data-av=fill]) small { display: none; }
+.av-meal {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 74px 72px;
+  gap: 10px;
+  border-bottom: 1px solid var(--av-line);
+  padding-block: 6px;
+  font-weight: 600;
+}
+.av-meal-head {
+  color: var(--av-muted);
+  font-size: 13px;
+  margin-top: var(--gap);
+  padding-block: 0 9px;
+}
+.av-meal-head h3 { margin: 0; color: var(--av-fg); }
+.av-meal > :nth-child(2) { text-align: right; }
+.av-meal-head > :last-child { text-align: center; }
+.av-meal button {
+  gap: 4px;
+  padding-inline: 5px;
+  color: var(--av-blue);
+  min-height: 42px;
+  background: #163247;
+  border-color: #365367;
+}
+.av-meal button svg { width: 16px; height: 18px; }
+.av-hut .av-note { margin: 6px 0 0; }
+.av-hut-stay h3 { margin-bottom: 6px; }
+.av-rest button {
+  text-align: left;
+  min-height: 60px;
+}
+.av-rest small { display: block; margin-top: 2px; }
+.av-rest svg { color: #ffb580; }
+.av-hut-stay > button {
+  justify-content: flex-start;
+  width: 100%;
+  border: none;
+  background: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--av-line);
+  padding-inline: 0;
+}
+.av-hut-stay > button svg { color: var(--av-muted); }
+.av-hut-stay > button svg:last-child {
+  margin-left: auto;
+  width: 16px;
+  color: var(--av-gold);
+}
+.av-hut-stay > [data-av=rename] {
+  font-size: 13px;
+  color: var(--av-muted);
+  border: 0;
+  min-height: 42px;
+}
+@media (max-width: 720px) {
+  .av-dialog[data-refuge][open] {
+    width: min(480px, 100vw);
+    max-width: 100vw;
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .av-hut {
+    --gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-refuge] :is(header, footer) { padding: 6px 10px; gap: 6px; }
+  [data-refuge] #av-heading { font-size: 16px; }
+  .av-hut nav { gap: 7px; padding-block: 10px; }
+  .av-hut nav button { flex-direction: column; font-size: 13px; gap: 5px; padding-inline: 2px; }
+  .av-hut .av-meal { grid-template-columns: minmax(0, 1fr) 65px 62px; gap: 7px; padding-block: 3px; }
+  .av-hut .av-meal-head { padding-bottom: 7px; }
+  .av-hut-stay { border-left: 0; padding-block: 12px 0; }
+  .av-hut h3 { font-size: 16px; }
+  .av-hut .av-water button, .av-hut .av-rest button { padding-inline: 6px; gap: 6px; }
+  .av-hut-stay > button { min-height: 42px; }
+}
+@media (max-width: 365px) {
+  .av-hut { --gap: 10px; }
+  .av-hut button, .av-meal { font-size: 13px; }
+  .av-hut nav button, .av-rest small { font-size: 12px; }
+  .av-rest svg { display: none; }
+}
