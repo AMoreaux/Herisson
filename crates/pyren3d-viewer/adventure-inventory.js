@@ -14,7 +14,8 @@ const departments = {
   water: ["bottle"],
   food: ["food", "meal"],
   bags: ["bag"],
-  layers: ["top", "middle"],
+  layers: ["top"],
+  insulation: ["middle"],
   shorts: ["shorts"],
   jackets: ["jacket"],
   shoes: ["shoes"],
@@ -25,7 +26,8 @@ const departments = {
   camp: ["camp"],
 };
 const captions = {
-  water: "Hydratation", food: "Alimentation", bags: "Sacs", layers: "Hauts", shorts: "Shorts", jackets: "Vestes",
+  water: "Hydratation", food: "Alimentation", bags: "Sacs", layers: "Hauts", insulation: "Isolation",
+  jackets: "Vestes", shorts: "Shorts",
   shoes: "Chaussures", gear: "Technique", light: "Éclairage", tools: "Accessoires", navigation: "Orientation", camp: "Bivouac",
 };
 const strapLabels = { poles: "bâtons", axe: "piolet", crampons: "crampons" };
@@ -285,7 +287,7 @@ function bivouac(s) {
     actions(button("camp-refresh", "Actualiser les emplacements"));
 }
 
-const emptySlots = { shorts: "shorts", bottle: "flask", jacket: "jacket", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
+const emptySlots = { shorts: "shorts", bottle: "flask", jacket: "jacket", middle: "insulation", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
 export function art(i) {
   if (!i.id) return `<svg class="av-art" viewBox="0 0 64 64" aria-hidden="true"><use href="assets/race-pack.svg#${emptySlots[i.kind]}"/></svg>`;
   return `<canvas class="av-art" width="160" height="160" data-product="${esc(i.id)}" aria-hidden="true"></canvas>`;
@@ -514,8 +516,8 @@ function loadout(pack) {
 
 function character(s) {
   const anchors = [
-    ["lamp", "Lampe", "light"], ["top", "Haut", "layers"], ["jacket", "Veste", "jackets"], ["shorts", "Short", "shorts"],
-    ["bag", "Sac", "bags"], ["bottle", "Eau", "water"], ["shoes", "Pieds", "shoes"],
+    ["lamp", "Lampe", "light"], ["top", "Haut", "layers"], ["middle", "Isolation", "insulation"], ["jacket", "Veste", "jackets"],
+    ["bag", "Sac", "bags"], ["bottle", "Eau", "water"], ["shorts", "Short", "shorts"], ["shoes", "Pieds", "shoes"],
   ];
   const slots = anchors.map(([kind, label, category]) => {
     const item = s.pack.items?.find(i => i.kind === kind && i.qty && !["bag", "strap"].includes(i.slot));

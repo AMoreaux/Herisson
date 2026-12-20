@@ -151,6 +151,10 @@ Les six refuges gardés proposent boutique, coffre, eau et repos à toute heure 
 
 La boussole et la mini-carte s’effacent pendant la consultation d’une fiche sur la carte. Appuie sur la croix pour retrouver la navigation.
 
+### Superposer les vêtements
+
+Dans **Équipement**, la case **Isolation**, entre **Haut** et **Veste**, indique la doudoune ou la polaire portée. Un vêtement rangé dans le sac ou le coffre ne remplit pas cette case. Touche la case pour ouvrir la fiche du vêtement. Si elle est vide et que tu es dans un refuge gardé, elle ouvre le rayon **Isolation** de la boutique.
+
 ### Choisir un short
 
 Les six boutiques proposent trois **Shorts**. Le modèle léger coûte 50 gouttes (90 g, 0,10 clo), le doublé 100 (145 g, 0,16 clo) et le thermique matelassé 150 (210 g, 0,23 clo). Le clo mesure l’isolation dans le simulateur. Un seul short peut être porté à la fois, en complément d’un haut et d’une veste. Un short rangé dans le sac ajoute du poids sans isoler.
