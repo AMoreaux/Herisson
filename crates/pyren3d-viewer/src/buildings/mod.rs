@@ -43,6 +43,8 @@ pub struct Model {
     pub view: Vec3,
     pub span: f32,
     pub doorstep: Option<Vec2>,
+    pub entrance: Option<(Vec3, Vec3)>,
+    floors: Vec<(Wing, Vec3, Vec3)>,
     pub wings: Vec<Wing>,
 }
 
@@ -56,8 +58,22 @@ impl Model {
             view: vec3(east, 0.42, north),
             span,
             doorstep: None,
+            entrance: None,
+            floors: Vec::new(),
             wings: Vec::new(),
         }
+    }
+
+    /// Highest walkable tread or landing, relative to the OSM anchor.
+    pub fn floor(&self, at: Vec2) -> Option<f32> {
+        self.floors
+            .iter()
+            .filter_map(|&(wing, center, size)| {
+                let offset = wing.local(vec3(at.x, 0., at.y)) - center;
+                (offset.xz().abs().cmple(size.xz() * 0.5 + 0.002).all())
+                    .then_some(wing.center.y + center.y + size.y * 0.5)
+            })
+            .max_by(f32::total_cmp)
     }
 
     /// Keep a runner visible if the chase camera passes through a wall.
@@ -422,8 +438,22 @@ impl Wing {
         };
         raised.panel(m, side, at, 0.29, [0.95, 1.98], finish);
         let p = side * vec3(self.x, 0., self.z) + side.abs().zyx() * at;
+        m.entrance = Some((
+            self.center + self.rotate(p + side * 0.09 + Vec3::Y * 1.55),
+            self.rotate(side),
+        ));
         m.doorstep = Some((self.center + self.rotate(p + side * 1.3)).xz());
         self.steps(m, side, p + Vec3::Y * 0.24);
+    }
+
+    fn landing(self, m: &mut Model, center: Vec3, size: Vec3, finish: Finish, detail: bool) {
+        m.floors.push((self, center, size));
+        self.block(
+            if detail { &mut m.detail } else { &mut m.shell },
+            center,
+            size,
+            finish,
+        );
     }
 
     fn steps(self, m: &mut Model, side: Vec3, start: Vec3) {
@@ -431,6 +461,7 @@ impl Wing {
         let size = side.abs() * 0.31 + side.abs().zyx() * 1.55 + Vec3::Y * 6.;
         for i in 0..7 {
             let p = start + side * (0.155 + 0.31 * i as f32) - Vec3::Y * (3. + 0.18 * i as f32);
+            m.floors.push((self, p, size));
             self.slab(&mut m.detail, p, size, BASE);
         }
     }
@@ -485,11 +516,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn renclusa_steps_join_the_forecourt_above_the_terrain() {
+        let m = model("way/220270171").unwrap();
+        let (door, normal) = m.entrance.unwrap();
+        let at = |depth: f32| m.floor((door + normal * (depth - 0.09)).xz()).unwrap();
+        assert!((at(0.45) - 0.06).abs() < 0.001);
+        assert!((at(0.75) + 0.12).abs() < 0.001);
+        assert!((at(1.3) + 0.32).abs() < 0.001);
+        assert!(m.floor(Vec2::splat(100.)).is_none());
+    }
+
+    #[test]
     fn each_catalogue_point_has_a_finite_mesh_at_real_world_scale() {
         let sites =
             pyren3d_terrain::parse_refuges(include_str!("../../assets/refuges.geojson")).unwrap();
         for r in sites {
             let m = model(&r.id).unwrap_or_else(|| panic!("missing {}", r.name));
+            if r.kind == pyren3d_terrain::RefugeKind::Garde {
+                let step = m.doorstep.unwrap();
+                let (door, normal) = m.entrance.unwrap();
+                assert!(m.floor(step).is_some(), "{}", r.name);
+                assert_eq!(
+                    m.opacity(door + normal * 4. + Vec3::Y, Some(door + normal * 0.45)),
+                    1.,
+                    "{}",
+                    r.name
+                );
+            }
             assert!((3.0..14.).contains(&m.top));
             assert!((4.0..65.).contains(&m.span));
             assert!(m.view.xz().is_normalized() && m.view.y > 0.);

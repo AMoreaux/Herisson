@@ -60,6 +60,28 @@ impl RefugeState {
         }
     }
 
+    pub(super) fn surface(
+        &self,
+        sites: &[Option<crate::buildings::gpu::Site>],
+        x: f32,
+        z: f32,
+        terrain: f32,
+    ) -> f32 {
+        let at = glam::vec2(x, z);
+        for (anchor, site) in self.world.iter().zip(sites) {
+            let offset = at - anchor.xz();
+            if offset.length_squared() > 65. * 65. {
+                continue;
+            }
+            if let Some(model) = site.as_ref().map(|s| &s.model) {
+                if let Some(h) = model.floor(offset) {
+                    return terrain.max(anchor.y - model.top - MARKER_LIFT_M + h);
+                }
+            }
+        }
+        terrain
+    }
+
     fn index_of(&self, id: &str) -> Option<usize> {
         self.refuges.iter().position(|r| r.matches_id(id))
     }
@@ -84,6 +106,9 @@ impl App {
             self.apply_refuge_action(action);
         }
         self.place_refuge_markers(view_proj);
+        if self.trail.adventure.is_some() {
+            refuges::paint_entrance(self.entrance_position(view_proj));
+        }
         if self.refuge_state.ui_dirty {
             self.refuge_state.ui_dirty = false;
             let state = &self.refuge_state;
@@ -96,6 +121,32 @@ impl App {
         }
         let state = &self.refuge_state;
         refuges::set_info(state.loaded, state.failed, state.selected, &state.markers);
+    }
+
+    fn entrance_position(&self, vp: Mat4) -> Option<(f32, f32)> {
+        if self.nav.overview() || self.mode != CameraMode::Trail {
+            return None;
+        }
+        let f = &self.trail.free;
+        let p = [f.x, f.y];
+        let hut = self.trail.adventure.as_ref()?.nearby_door(p)?;
+        if !hut.at_door(p) {
+            return None;
+        }
+        let i = self
+            .refuge_state
+            .index_of(hut.id.strip_prefix("refuge:")?)?;
+        let model = &self.gpu.buildings.sites[i].as_ref()?.model;
+        let base = self.refuge_state.world[i] - Vec3::Y * (model.top + MARKER_LIFT_M);
+        let (door, normal) = model.entrance?;
+        let eye = self.camera.position - base;
+        if (eye - door).dot(normal) <= 0. || model.opacity(eye, Some(door + normal * 0.45)) < 1. {
+            return None;
+        }
+        let w = self.canvas.client_width() as f32;
+        let h = self.canvas.client_height() as f32;
+        let (x, y) = project_css(vp, base + door, w, h)?;
+        (x >= 78. && x <= w - 78. && y >= 70. && y <= h - 68.).then_some((x, y))
     }
 
     fn install_refuges(&mut self, list: Vec<Refuge>) {

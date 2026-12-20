@@ -81,7 +81,7 @@ export function adventureDesk() {
     book +
     "Carnet <span>" +
     drop +
-    '<b>0</b></span></button><button type="button" class="av-goal" data-av="suggest" hidden></button>';
+    '<b>0</b></span></button><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden></button>';
   const dialog = document.createElement("dialog");
   dialog.id = "av-dialog";
   dialog.className = "av-dialog";
@@ -693,6 +693,7 @@ export function adventureDesk() {
     resume.hidden = !s.idlePaused;
     const label = s.idlePaused ? resume.textContent : nextStep(j, s.walkRemaining);
     goal.dataset.av = s.idlePaused ? "resume" : "suggest";
+    goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
     goal.hidden = !label;
     goal.textContent = label;
     controls.querySelector("b").textContent = j.drops;
