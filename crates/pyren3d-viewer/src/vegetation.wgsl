@@ -267,6 +267,7 @@ fn vs_veg(in: VegIn) -> VegOut {
 
 @fragment
 fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
+    if frame.passage.w > 0. && distance(in.world,frame.camera_pos.xyz)<7. { discard; }
     let b = veg_bayer(in.clip.xy);
     // Band fading in: the complementary pixels of the one fading out.
     if (in.fade.x < 0.999 && b < 1.0 - in.fade.x) {

@@ -101,6 +101,7 @@ struct FrameUniforms {
     snowpack: [[f32; 4]; 4],
     seasons: [[f32; 4]; 4],
     depth_delta: [f32; 4],
+    passage: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -1089,6 +1090,13 @@ impl Gpu {
         self.vegetation.set_draws(&self.queue, draws);
     }
 
+    pub fn set_cave(
+        &mut self,
+        shot: Option<(crate::parenthese::passage::Passage, glam::Vec3, glam::Vec3)>,
+    ) {
+        self.buildings.set_cave(&self.device, &self.queue, shot);
+    }
+
     pub fn set_station(&mut self, station: Option<crate::buildings::aid::Layout>) {
         if station.is_some() {
             self.load_race_print();
@@ -1322,6 +1330,7 @@ impl Gpu {
             snowpack: self.snowpack,
             seasons: self.seasons,
             depth_delta: crate::project::depth_delta(view_proj).to_array(),
+            passage: self.buildings.passage,
             atmosphere: self.atmosphere,
             cover: self.cover,
             wind: self.wind,
@@ -1418,7 +1427,9 @@ impl Gpu {
             // Transparent, last: rain or snow (US-30).
             self.flow.draw(&mut pass);
             self.buildings.draw_lights(&mut pass);
-            self.precip.draw(&mut pass);
+            if self.buildings.passage[3] < 0.32 {
+                self.precip.draw(&mut pass);
+            }
         }
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);

@@ -2616,7 +2616,14 @@ impl App {
             let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
             (height(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
         };
-        if st.ik > 0.0 && st.swim.blend < 1.0 {
+        if st.ik > 0.0
+            && st.swim.blend < 1.0
+            && !self
+                .dawn
+                .as_ref()
+                .and_then(|d| d.passage())
+                .is_some_and(|p| p.inside())
+        {
             let normal = |mx: f32, mz: f32| {
                 let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
                 inverse.transform_vector3(normal_at(w.x, w.z)).normalize()

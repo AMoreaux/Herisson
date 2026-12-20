@@ -23,18 +23,9 @@ export function patchFile(file, { position, data }) {
     { type: "video/mp4" });
 }
 
-function compose(ctx, canvas, tunnel, fade, dream, time) {
+function compose(ctx, canvas, fade, dream, time) {
   ctx.drawImage(canvas, 0, 0);
   dream?.(ctx, time);
-  if (tunnel > 0) {
-    // The interactive tunnel is a DOM overlay. Close a soft iris on the cut.
-    const r = width * 0.86 * (1 - tunnel) ** 2;
-    const iris = ctx.createRadialGradient(width/2, height/2, r, width/2, height/2, r + 180);
-    iris.addColorStop(0, "rgba(3,6,10," + tunnel**5 + ")");
-    iris.addColorStop(1, "#03060a");
-    ctx.fillStyle = iris;
-    ctx.fillRect(0, 0, width, height);
-  }
   if (fade < 1) {
     ctx.fillStyle = "rgba(3,8,16," + (1 - fade) + ")";
     ctx.fillRect(0, 0, width, height);
@@ -168,7 +159,7 @@ export async function renderFilm(story, send, signal, progress) {
       }
       if (canvas.width !== width || canvas.height !== height || Math.abs(state.time - time) > 0.001)
         throw new Error("Le récit a été interrompu.");
-      compose(ctx, canvas, state.tunnel, fade, dream, time);
+      compose(ctx, canvas, fade, dream, time);
       await video.add(time, 1/fps);
       const last = index + 1 === count;
       if (last || (index + 1) % (fps * 16) === 0)

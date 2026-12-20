@@ -252,7 +252,8 @@ impl App {
                     values.cloud_pct = 0.;
                 }
                 crate::parenthese::Story::Crossing => {
-                    let (i, u) = d.chapter();
+                    let (_, u) = d.chapter();
+                    let i = d.crossing_landscape();
                     values.t_c = [15., 9., 7., -11., 1., 18., 14.][i];
                     values.wind_kmh = match i {
                         1 => 39. + 18. * (u * 24.).sin(),
@@ -260,7 +261,13 @@ impl App {
                         _ => 3.,
                     };
                     values.cloud_pct = [18., 56., 6., 91., 14., 8., 0.][i];
-                    if i == 3 {
+                    if d.crossing_rain() {
+                        values.cloud_pct = 97.;
+                        values.wind_kmh = 32.;
+                        values.rh_pct = 96.;
+                        values.precip_mm_h = 8.;
+                        values.rain_mm_h = 8.;
+                    } else if i == 3 {
                         values.precip_mm_h = 5. * (1. - crate::parenthese::ease(u, 0.65, 1.));
                     }
                 }
@@ -375,13 +382,27 @@ impl App {
                 self.last_time,
             ));
         }
-        if let Some(d) = self
-            .dawn
-            .as_ref()
-            .filter(|d| d.story == crate::parenthese::Story::Storm && !reduced && !d.paused)
-        {
+        if let Some(d) = self.dawn.as_ref().filter(|d| {
+            !reduced
+                && !d.paused
+                && (d.story == crate::parenthese::Story::Storm
+                    || (d.story == crate::parenthese::Story::Crossing && d.crossing_rain()))
+        }) {
+            let seconds = if d.story == crate::parenthese::Story::Crossing {
+                let (i, u) = d.chapter();
+                (if i == 6 {
+                    12.
+                } else if i == 7 {
+                    31.
+                } else {
+                    52.
+                }) + u * 20.
+                    - 7.
+            } else {
+                d.seconds()
+            };
             w.strike =
-                crate::storm::Strike::story(d.seconds(), self.last_time, self.camera.heading_deg);
+                crate::storm::Strike::story(seconds, self.last_time, self.camera.heading_deg);
         }
         if let Some(strike) = w.strike {
             self.gpu.strike = strike.sky(self.last_time);
@@ -507,7 +528,7 @@ impl App {
                 .as_ref()
                 .filter(|d| d.story == crate::parenthese::Story::Crossing)
             {
-                match d.chapter().0 {
+                match d.crossing_landscape() {
                     1 => (1940., 0.0015),
                     4 => (2700., 0.0035),
                     6 => (1500., 0.0001),

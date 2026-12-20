@@ -145,6 +145,10 @@ impl App {
             d.detached = None;
             d.framing = [0.; 3];
         }
+        if d.passage().is_some_and(|p| p.seconds.abs() <= 5.) {
+            d.detached = None;
+            d.framing = [0.; 3];
+        }
         if let Some((pos, yaw, pitch)) = &mut d.detached {
             let axis = |bit: u8| {
                 f32::from(d.movement & bit != 0) - f32::from(d.movement & (bit << 1) != 0)
@@ -165,6 +169,7 @@ impl App {
             h + ((d.story.bearing() - h + 180.).rem_euclid(360.) - 180.)
                 * ease(d.time, ARRIVAL - 4., ARRIVAL + 4.)
         };
+        let passage = d.passage().filter(|p| p.inside());
         let free = &mut self.trail.free;
         free.x = p.x;
         free.y = p.y;
@@ -172,11 +177,29 @@ impl App {
         free.look_deg = heading;
         free.course_deg = heading;
         free.speed = if d.walking() {
-            d.position(1.).distance(d.position(-1.)) * 1.22
+            if d.story == Story::Crossing {
+                crate::parenthese::crossing::SPEED
+            } else {
+                d.position(1.).distance(d.position(-1.)) * 1.22
+            }
         } else {
             0.
         };
         self.trail_place_free();
+        // Keep free exploration on the real path. Only the shot and the
+        // animated model follow the curved floor under the mountain.
+        if let Some(portal) = passage {
+            let (local, angle) = portal.runner();
+            let pos = portal.anchor + local;
+            let at = if portal.seconds.abs() < 2. {
+                portal.mouth()
+            } else {
+                pos
+            };
+            let h = self.trail_ground_at(at.x, at.y);
+            self.trail.feet = [pos.x, h, pos.y];
+            self.trail.heading = angle.to_degrees();
+        }
     }
 
     pub(super) fn dawn_camera(&mut self) {
@@ -193,9 +216,37 @@ impl App {
             return;
         }
         let t = d.time;
+        let passage = d.passage();
         let anchor = d.camera_anchor();
         let (mut x, z) = (anchor.x as f32, anchor.y as f32);
         let h = self.trail_ground_at(anchor.x, anchor.y) as f32;
+        if let Some(cave) = passage.filter(|p| p.inside()) {
+            let eye = cave.anchor + cave.eye();
+            let [rx, height, rz] = self.trail.feet;
+            let dir = glam::DVec2::new(rx, rz) - eye;
+            let ground = self.trail_ground_at(eye.x, eye.y);
+            let floor = cave.mouth();
+            let level = self.trail_ground_at(floor.x, floor.y);
+            let outside = if cave.seconds < 0. {
+                ease(-cave.seconds, 0.82, 1.3)
+            } else {
+                ease(cave.seconds, 2.7, 3.35)
+            };
+            let mut y = level + 1.55 + (height - level) * outside;
+            // Keep the lens over the DEM on both ramps. Around the blind
+            // bend the vaulted ceiling sets the limit instead.
+            let clearance = (ground + 0.88 - y).max(0.);
+            y += clearance.min(0.96) * (1. - cave.depth()) + (clearance - 0.96).max(0.) * outside;
+            let tilt = (height + 1.18 - y).atan2(dir.length()).to_degrees();
+            self.camera = Camera {
+                position: Vec3::new(eye.x as f32, y as f32, eye.y as f32),
+                heading_deg: dir.x.atan2(dir.y).to_degrees() as f32,
+                pitch_deg: tilt as f32,
+                fov_y_deg: 55.,
+            };
+            self.gpu.vegetation.runner_fade[3] = 2.;
+            return;
+        }
         if d.story == Story::Dream {
             x += d.dream_target_east() as f32;
         }
@@ -261,8 +312,23 @@ impl App {
                 ),
             }
         };
-        let az = az + d.framing[0];
-        let scale = d.framing[2].exp();
+        let mut az = az + d.framing[0];
+        let mut lift = lift;
+        let mut r = r;
+        let follow = passage.map_or(0., |p| p.follow());
+        if let Some(cave) = passage {
+            let target = cave.runner().1.to_degrees();
+            let reference = if reduced {
+                d.story.bearing()
+            } else {
+                d.scene_bearing()
+            };
+            let bearing = reference + (target - reference + 180.).rem_euclid(360.) - 180.;
+            az += (bearing - az) * follow;
+            r += (3.55 - r) * follow;
+            lift += (0.5 - lift) * follow;
+        }
+        let scale = (d.framing[2] * (1. - follow)).exp();
         let r = (r * scale).min(220.);
         let lift = (lift * scale).min(180.);
         let a = az.to_radians() as f32;
@@ -310,9 +376,10 @@ impl App {
         self.camera = Camera {
             position: eye,
             heading_deg: az as f32,
-            pitch_deg: (d.framing[1] as f32
-                + (pitch + horizon) * (1. - sit as f32)
-                + (sky - sit * 2. - back * 7.) as f32)
+            pitch_deg: ((d.framing[1] * (1. - follow)) as f32
+                + ((pitch + horizon) * (1. - sit as f32) + (sky - sit * 2. - back * 7.) as f32)
+                    * (1. - follow as f32)
+                + (h + 1.18 - eye.y).atan2(r as f32).to_degrees() * follow as f32)
                 .clamp(-85., 85.),
             fov_y_deg: 55.,
         };

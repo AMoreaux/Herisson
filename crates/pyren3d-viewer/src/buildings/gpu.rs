@@ -11,6 +11,8 @@ pub struct Buildings {
     light_count: u32,
     pub sites: Vec<Option<Site>>,
     pub station: Option<(Layout, Site)>,
+    cave: Option<(usize, bool, Site)>,
+    pub passage: [f32; 4],
     print: Option<(wgpu::Buffer, u32)>,
     pub shadows: [[f32; 4]; 12],
 }
@@ -149,9 +151,46 @@ impl Buildings {
             pipeline,
             sites: Vec::new(),
             station: None,
+            cave: None,
+            passage: [0.; 4],
             print: None,
             shadows: [[0.; 4]; 12],
         }
+    }
+
+    // follows the terrain as the local tiles are refined.
+    pub fn set_cave(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        shot: Option<(crate::parenthese::passage::Passage, Vec3, Vec3)>,
+    ) {
+        let Some((cave, base, feet)) = shot else {
+            self.cave = None;
+            self.passage = [0.; 4];
+            return;
+        };
+        let entering = cave.seconds < 0.;
+        if !self
+            .cave
+            .as_ref()
+            .is_some_and(|(g, e, _)| *g == cave.gate && *e == entering)
+        {
+            self.cave = Some((
+                cave.gate,
+                entering,
+                Site::new(device, super::cave::model(cave)),
+            ));
+        }
+        let site = &mut self.cave.as_mut().unwrap().2;
+        let opacity = crate::parenthese::ease(cave.seconds, -7.2, -6.1) as f32;
+        let placement = base.extend(opacity).to_array();
+        if site.last != placement {
+            queue.write_buffer(&site.placement, 0, bytemuck::cast_slice(&placement));
+            site.last = placement;
+        }
+        site.count = site.full;
+        self.passage = feet.extend(cave.depth() as f32).to_array();
     }
 
     // Keep the closest aid stop and its print. Gestures use the vertex
@@ -315,6 +354,7 @@ impl Buildings {
             .iter()
             .flatten()
             .chain(station)
+            .chain(self.cave.iter().map(|(_, _, s)| s))
             .filter(|s| s.count > 0)
         {
             pass.set_pipeline(&self.pipeline);
