@@ -56,3 +56,18 @@ La géométrie GPX et la météo horaire sont identiques dans chaque paire. Les 
 Les tronçons recalés progressent sur les cinq éditions. L'erreur d'arrivée augmente sur les cinq. Seules 2 des 15 médianes d'arrivée se trouvent entre les scénarios extrêmes, avant comme après. Cette plage reflète uniquement la sensibilité aux équipements choisis. Elle est trop étroite pour prédire l'incertitude d'un chrono individuel.
 
 Le contrôle échoue si une mesure de terrain se dégrade de plus de 0,5 point sur une édition, si une série manque, si les tolérances expérimentales sont dépassées ou si l'une des trois familles ne progresse plus en moyenne par rapport au moteur gelé. La marge de 0,5 point est un seuil pratique du projet. Elle ne constitue pas un test de significativité statistique. Les données de course ne permettent pas d'identifier le matériel effectivement porté, le niveau de chaque athlète ou les arrêts individuels.
+
+## Fatigue des jambes à distance égale
+
+Exécuter `cargo test -p pyren3d-terrain --lib pole_routes -- --nocapture`. Le même coureur porte les mêmes bâtons dans les deux essais, rangés puis utilisés sur tout le trajet. Chaque tronçon couvre 3 km horizontaux à une consigne de 65 %, avec une altitude de calcul fixée à 1 500 m et une technicité de 1,2. La vitesse évolue avec la fatigue. Le parcours mixte enchaîne montée, plat et descente sans pause.
+
+Les valeurs ci-dessous donnent les charges finales des jambes sur une échelle de 0 à 100, dans l’ordre **rangés → utilisés**. Ce sont des sorties du modèle de la version e0a59ae, distinctes de la réserve globale affichée.
+
+| Parcours | Durée (s) | Fatigue aiguë | Fatigue profonde | Dommages |
+| --- | ---: | ---: | ---: | ---: |
+| Plat | 1 335 → 1 351 | 13,70 → 13,90 | 0,01 → 0,01 | 0 → 0 |
+| Montée +25 % | 3 614 → 3 720 | 66,10 → 65,26 | 0,91 → 0,95 | 0,01 → 0,02 |
+| Descente −25 % | 1 159 → 1 154 | 27,51 → 21,67 | 0,01 → 0,01 | 4,95 → 0 |
+| Mixte 9 km | 6 550 → 6 682 | 64,73 → 59,25 | 3,01 → 2,85 | 3,34 → 0,02 |
+
+La charge des jambes après transfert aux bâtons entre dans le calcul de la fatigue profonde. En montée, le temps supplémentaire peut compenser ce soulagement. Le test vérifie donc le gain de fatigue profonde sur le parcours mixte uniquement. La baisse des dommages en descente dépend des seuils du modèle. Ces quatre profils synthétiques avec un seul coureur ne permettent pas de recalibrer les coefficients.
