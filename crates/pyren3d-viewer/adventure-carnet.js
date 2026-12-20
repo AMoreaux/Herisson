@@ -1248,7 +1248,7 @@ export function renderBook(view, s, filter = "", command) {
     case "rescue":
       return (
         "<h3>Appeler les secours du jeu ?</h3>" +
-        row("Retour", j.destination?.name || departure(s.avatar)) +
+        row("Retour", j.destination.name) +
         row("Gains de cette sortie", drops(j.earned)) +
         row("Coût du secours", drops(j.rescueCost)) +
         note(
@@ -1318,10 +1318,7 @@ export function renderBook(view, s, filter = "", command) {
           "report",
           "records",
           "rescue",
-        ]) +
-        note(
-          s.status.notice || "Les gouttes de sueur récompensent ta marche, ton dénivelé et tes découvertes.",
-        )
+        ])
       );
   }
 }

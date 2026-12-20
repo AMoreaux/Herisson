@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     aventure::{restore, save, start, SPEED},
+    aventure_atlas::FIRST_HUT,
     physio::{
         hydratation::Contenant,
         model::Surface,
@@ -65,6 +66,26 @@ fn rest_readings_cover_each_simulated_second_even_in_a_single_frame() {
 }
 
 #[test]
+fn rescue_prefers_the_last_guarded_hut_even_after_a_revisit_and_reload() {
+    let mut j = Journey::default();
+    let run = new();
+    assert_eq!(j.rescue_destination(), FIRST_HUT);
+    assert_eq!(
+        j.ui(&run)["destination"],
+        json!({"id":FIRST_HUT,"name":"La Rencluse"})
+    );
+    j.outing.last_move = Some(run.clock_s);
+    j.visit(&run, "a", "Refuge A", "refuge", 1900., false, true);
+    j.visit(&run, "b", "Refuge B", "refuge", 2000., false, true);
+    assert_eq!(j.rescue_destination(), "b");
+    j.visit(&run, "a", "Refuge A", "refuge", 1900., false, true);
+    j.visit(&run, "c", "Abri", "refuge", 2020., false, false);
+    let (j, run) = reload(&j, &run);
+    assert_eq!(j.rescue_destination(), "a");
+    assert_eq!(j.ui(&run)["destination"]["name"], "Refuge A");
+}
+
+#[test]
 fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
     for (earned, balance, fee) in [(400, 400, 80), (400, 30, 30), (400, 0, 0), (4, 100, 0)] {
         let mut j = Journey::default();
@@ -91,6 +112,8 @@ fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
         assert_eq!(run.rt.hydration.as_ref().unwrap().deficit(), 0.);
         assert_eq!(run.rt.session.distance_m, 0.);
         assert!(j.destination().is_none());
+        assert_eq!(j.rescue_destination(), FIRST_HUT);
+        assert!(!j.visited(FIRST_HUT));
     }
 }
 
@@ -113,7 +136,7 @@ fn abandon_carries_its_cause_and_never_credits_the_transfer() {
     run.rt.resilience.retired = Some(crate::physio::resilience::Cause::Energy);
     run.end();
     assert!(j.rescue(&mut run, [123., 0., 2100.], true));
-    assert_eq!(j.destination(), Some("hut"));
+    assert_eq!(j.rescue_destination(), "hut");
     assert_eq!(j.drops, 40);
     assert_eq!(j.distance_m, 1.);
     assert_eq!(run.origin.unwrap().x, 123.);

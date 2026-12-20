@@ -383,7 +383,7 @@ export function adventureDesk() {
         return dialog.close();
       }
       if (av === "call") {
-        command("rescue", { fee: state.journey.rescueCost, destination: state.journey.destination?.id });
+        command("rescue", { fee: state.journey.rescueCost, destination: state.journey.destination.id });
         return dialog.close();
       }
       if (av === "rename") {

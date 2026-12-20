@@ -667,7 +667,7 @@ impl App {
             let count = (elapsed / Params::v1().sortie.image_max_s).ceil().max(1.) as u32;
             let interval = elapsed / f64::from(count);
             for _ in 0..count {
-                let step = self.trail_free_substep(keys, true, interval);
+                let step = self.trail_physio_substep(keys, interval);
                 self.record_trail_step(step, interval);
             }
             if tick {
@@ -759,16 +759,13 @@ impl App {
 
     fn adventure_rescue(&mut self, forced: bool) -> Result<(), &'static str> {
         let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
-        let destination = a.journey.destination().map(str::to_owned);
-        let point = if let Some(id) = &destination {
-            a.atlas
-                .get(id)
-                .ok_or("Refuge indisponible. Attends le chargement du massif.")?
-                .xy
-        } else {
-            self.adventure_origin(&a.avatar)
-        };
-        let [x, y] = point;
+        let hut = a
+            .atlas
+            .get(a.journey.rescue_destination())
+            .filter(|s| s.guarded())
+            .ok_or("Refuge indisponible. Attends le chargement du massif.")?;
+        let destination = hut.id.clone();
+        let [x, y] = self.refuge_state.walls.outside(hut.xy.into()).to_array();
         let pos = [x, y, self.trail_ground(x, y)];
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         let mut run = a.physio.run.clone();
@@ -791,7 +788,7 @@ impl App {
         book.close(
             true,
             (js_sys::Date::now() / 1000.) as u64,
-            destination,
+            Some(destination),
             distance,
             ascent,
         );

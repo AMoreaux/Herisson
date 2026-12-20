@@ -41,12 +41,38 @@ test("a first approach yields to a running GPS, a decision, then a hut", () => {
   assert.match(nextStep({ busy: 65 }, null), /00:20/);
 });
 
+test("la confirmation de secours indique le refuge prévu quel que soit le départ", () => {
+  for (const avatar of [{ approach: true, nearHut: true }, { approach: true }, { approach: false }]) {
+    for (const name of ["La Rencluse", "Refuge de Vénasque"]) {
+      const journey = { destination: { name }, earned: 0, rescueCost: 0 };
+      const html = renderBook("rescue", { avatar, journey });
+      assert.ok(html.includes(name));
+      assert.doesNotMatch(html, /La Besurta|Sentier de La Rencluse|Dernier virage/);
+    }
+  }
+});
+
 test("lamp warning survives automatic shutdown until the battery is replaced", () => {
   assert.equal(lampStatus({ lamp: 0 }), "");
   assert.equal(lampStatus({ lamp: 0, lampPct: 90 }), "");
   assert.match(lampStatus({ lamp: 2, lampPct: 83 }), /83 %/);
   assert.match(lampStatus({ lamp: 0, lampPct: 20 }), /faible/);
   assert.match(lampStatus({ lamp: 0, lampPct: 0 }), /vide/);
+});
+
+test("the journal keeps sightings in Faune without repeating notices below the menu", () => {
+  const state = {
+    avatar: person,
+    journey: { animals: [{ name: "Vautour fauve", at: 1766000000 }], distanceM: 531, ascentM: 58, earned: 124 },
+    pack: { waterMl: 0, massG: 0 },
+    status: { notice: "Vautour fauve · +50 gouttes" },
+  };
+  const book = renderBook("book", state);
+  assert.match(book, /Faune/);
+  assert.match(book, /Secours/);
+  assert.doesNotMatch(book, /Vautour fauve/);
+  assert.match(renderBook("animals", state), /Vautour fauve/);
+  assert.doesNotMatch(renderBook("book", { ...state, status: {} }), /Les gouttes de sueur/);
 });
 
 test("identifying a place reveals its label, never a visit, and search respects accents", () => {
@@ -236,14 +262,6 @@ test("le trajet et la boutique comparent le stock aux provisions de l’aller", 
   assert.match(html, /500 ml d’eau au total/);
   assert.match(comparison({ before: {}, after: {}, route }, 90), /Provisions après achat.*Manque 500 ml/s);
   assert.doesNotMatch(routePreview({ ...route, metres: 0 }), /Provisions/);
-});
-
-test("le secours conserve le départ des anciennes parties et privilégie le dernier refuge", () => {
-  const rescue = (avatar, destination) => renderBook("rescue", { avatar, journey: { earned: 0, rescueCost: 0, destination } });
-  assert.match(rescue({ approach: true, nearHut: true }), /Dernier virage de La Rencluse/);
-  assert.match(rescue({ approach: true }), /Sentier de La Rencluse/);
-  assert.match(rescue({ approach: false }), /La Besurta/);
-  assert.match(rescue({ approach: true, nearHut: true }, { name: "Refuge visité" }), /Refuge visité/);
 });
 
 test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors service", () => {

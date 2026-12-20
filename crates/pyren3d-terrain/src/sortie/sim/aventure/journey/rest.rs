@@ -223,6 +223,12 @@ impl Journey {
         self.last_hut.as_deref()
     }
 
+    /// A rescue can reach the first hut before the player has earned a visit.
+    pub fn rescue_destination(&self) -> &str {
+        self.destination()
+            .unwrap_or(crate::aventure_atlas::FIRST_HUT)
+    }
+
     /// The caller has either confirmed the quote or received a retirement.
     /// Always commit fee, summary, position and mandatory recovery together.
     pub fn rescue(&mut self, run: &mut Sortie, pos: [f64; 3], forced: bool) -> bool {

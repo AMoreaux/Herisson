@@ -28,8 +28,6 @@ const thermalCauses = {
   layers: "Tenue trop chaude",
   wet: "Vêtements mouillés",
   insulation: "Isolation faible",
-  recovery: "Récupération",
-  neutral: "Équilibre",
 };
 const percent = (level) => Math.round(level / 10) + " %";
 const precisePercent = level => (level / 10).toLocaleString("fr-FR") + " %";
@@ -53,35 +51,48 @@ function thermalReading(levels) {
   return t && [t.heat, t.cold].every(n => Number.isFinite(n) && n >= 0 && n <= 1000) ? t : null;
 }
 
-function thermalGauge(current, previous) {
+const thermalNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const thermalAxis = ["Froid", "Équilibre", "Chaud"];
+// Display convention only. The engine keeps both loads for fatigue and rescue.
+const degreesPerSide = 2;
+const comfortLimit = 80; // The green band runs from 46% to 54% of the track.
+const balance = t => t.heat - t.cold;
+
+function thermalDisplay(current, previous) {
   const t = thermalReading(current);
-  if (!t) {
-    // Older frames only have a clothing category. Keep its label and
-    // direction, without implying a measured position on the new scale.
+  if (!t) return null;
+  const prior = thermalReading(previous);
+  const position = balance(t);
+  const side = position < -comfortLimit ? "cold" : position > comfortLimit ? "heat" : "neutral";
+  const mixed = side === "neutral" && Math.max(t.cold, t.heat) > comfortLimit;
+  const label = mixed ? "Charges mixtes" : { cold: "Froid", neutral: "Équilibre", heat: "Chaud" }[side];
+  const delta = prior ? position - balance(prior) : null;
+  const bar = `<div aria-hidden="true" class="tv-track tv-balance tv-thermal" data-side="${side}"
+    style="--v:${(1000 + position) / 20}%"><i></i></div>`;
+  if (delta == null) return { bar, label, value: label, direction: "Première minute de mesure", arrow: "" };
+  if (Math.abs(delta) < 3) return { bar, label, value: "Stable", direction: "Stable", arrow: "" };
+  // The reference is exactly one simulated minute old, independent of playback speed.
+  const hourlyChange = delta / 1000 * degreesPerSide * 60;
+  const rate = Math.round(hourlyChange * 10) / 10;
+  const direction = rate > 0 ? "Tu te réchauffes" : "Tu te refroidis";
+  const arrow = trend(position, balance(prior), ["Refroidissement simulé", "Réchauffement simulé"]);
+  return { bar, label, value: signed(rate) + " °C/h", direction, arrow };
+}
+
+function thermalGauge(current, previous) {
+  const display = thermalDisplay(current, previous);
+  if (!display) {
+    // Older frames only have a clothing category, with no numerical position.
     const rank = { froid: -1, confort: 0, chaud: 1 };
     return gauge("comfort", "Thermique", clothing[current.comfort] ?? "En attente",
       trend(rank[current.comfort], rank[previous?.comfort], ["Plus froid", "Plus chaud"], 1),
       '<div aria-hidden="true" class="tv-track"></div>');
   }
-  const prior = thermalReading(previous);
-  // Compare the same component even after a switch from heat to cold.
-  // A residual load must never cancel the other side of the scale.
-  const dominant = t.cold === t.heat && prior ? prior : t;
-  const side = dominant.cold > dominant.heat ? "cold" : "heat";
-  const value = t[side] ? (side === "cold" ? "Froid " : "Chaud ") + thermalPercent(t[side]) : "Confort";
-  const bar = `<div aria-hidden="true" class="tv-track tv-thermal" data-side="${t[side] ? side : "neutral"}"
-    style="--cold:${t.cold / 20}%;--heat:${t.heat / 20}%"></div>`;
-  return gauge("comfort", "Thermique", value,
-    trend(t[side], prior?.[side]), bar, ["Froid", thermalCauses[t.cause] ?? "", "Chaud"]);
-}
-
-const thermalNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
-function thermalPercent(level) {
-  return thermalNumber.format(level / 10) + " %";
+  return gauge("comfort", "Thermique", display.value, display.arrow, display.bar, thermalAxis);
 }
 
 function thermalPair(t) {
-  return "Froid " + thermalPercent(t.cold) + " · Chaud " + thermalPercent(t.heat);
+  return "Froid " + thermalNumber.format(t.cold / 10) + " % · Chaud " + thermalNumber.format(t.heat / 10) + " %";
 }
 
 // History counts seconds of active exposure. Its peaks include any load
@@ -213,23 +224,26 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food, cold, ad
   const c = v.current, p = v.previous;
   if (key === "carbs" || key === "gut") return nutritionDetail(v, food, adventure);
   const lines = [];
-  let explanation = explanations[key];
+  const explanation = explanations[key];
   if (key === "water") lines.push((v.absorbingMl ?? 0) + " ml à absorber");
   if (key === "water" && v.dilution > 0) lines.push("Risque de dilution");
   if (key === "comfort") {
-    if (cold?.alert || cold?.blanket) {
-      lines.push(cold.label + " · " + cold.effect, cold.advice);
-    }
     const t = thermalReading(c);
-    if (t) {
-      explanation = "La jauge suit la fatigue accumulée. Chaque côté part du centre et peut rester chargé quand les conditions changent.";
-      lines.push(thermalPair(t));
-      if (thermalCauses[t.cause]) lines.push("En ce moment · " + thermalCauses[t.cause]);
-      if (clothing[c.comfort]) lines.push("Tenue · " + clothing[c.comfort]);
-      const prior = thermalReading(p);
-      if (prior) lines.push("Il y a 1 min · " + thermalPair(prior));
-      for (const row of thermalRows(v.thermalHistory)) lines.push(row.join(" · "));
+    const display = thermalDisplay(c, p);
+    if (display) {
+      const title = cold?.alert ? cold.label : display.label;
+      if (cold?.alert) lines.push(cold.effect);
+      if (t.heat && t.cold) lines.push(thermalPair(t));
+      else if (!cold?.alert && thermalCauses[t.cause]) {
+        lines.push(thermalCauses[t.cause]);
+      }
+      return {
+        title, display, lines,
+        advice: cold?.alert || cold?.blanket ? cold.advice : "",
+        explanation: `Sur 1 min de jeu · Échelle simulée ±${degreesPerSide} °C`,
+      };
     }
+    if (cold?.alert || cold?.blanket) lines.push(cold.label + " · " + cold.effect, cold.advice);
     if (Number.isFinite(weather?.temp) && Number.isFinite(weather.wind)) {
       lines.push(Math.round(weather.temp) + " °C · Vent " + Math.round(weather.wind) + " km/h");
     }
@@ -251,14 +265,17 @@ export function localReadings(s) {
 }
 
 export function mountReadings(host, compact) {
-  let last, state, selected, dialog;
+  let last, state, selected, dialog, lastScale;
   if (!compact) {
     // The exposure clock can advance while all rounded levels stay unchanged.
     host.addEventListener("pointerover", e => {
       const gauge = e.target.closest('[data-gauge="comfort"]');
-      if (!gauge || !thermalReading(state?.vitals?.current)) return;
-      const { lines, explanation } = gaugeDetail("comfort", state);
-      gauge.title = [...lines, explanation].join("\n");
+      if (!gauge) return;
+      const t = thermalReading(state?.vitals?.current);
+      if (!t) return gauge.removeAttribute("title");
+      const history = thermalRows(state.vitals.thermalHistory)
+        .map(row => row.join(" · "));
+      gauge.title = [thermalPair(t), ...history].join("\n");
     });
   }
   host.addEventListener("click", e => {
@@ -271,7 +288,7 @@ export function mountReadings(host, compact) {
       dialog.setAttribute("aria-labelledby", titleId);
       dialog.setAttribute("closedby", "any");
       dialog.innerHTML = `<header><h2 id="${titleId}"></h2><button type="button" aria-label="Fermer">×</button></header>
-        <strong></strong><div data-facts></div><p data-advice></p><p data-explanation></p>`;
+        <strong></strong><div data-thermal hidden></div><div data-facts></div><p data-advice></p><p data-explanation></p>`;
       host.after(dialog);
       dialog.querySelector("button").onclick = () => dialog.close();
       for (const key of ["keydown", "keyup"]) dialog.addEventListener(key, e => e.stopPropagation());
@@ -284,12 +301,13 @@ export function mountReadings(host, compact) {
   function showDetail() {
     const caption = host.querySelector(`[data-gauge="${selected}"] .tv-caption`);
     if (!caption) return dialog.close();
-    const { explanation, lines, advice } = gaugeDetail(selected, state);
+    const { explanation, lines, advice, title, display } = gaugeDetail(selected, state);
     const nutrition = selected === "carbs" || selected === "gut";
-    const side = caption.parentElement.querySelector(".tv-thermal")?.dataset.side ?? "";
+    const side = selected === "comfort" && state.cold?.alert ? "cold"
+      : caption.parentElement.querySelector(".tv-thermal")?.dataset.side ?? "";
     if (dialog.dataset.thermalSide !== side) dialog.dataset.thermalSide = side;
     const trend = caption.querySelector(".tv-trend");
-    if (trend && ["water", "comfort", "gut"].includes(selected)) {
+    if (trend && !display && ["water", "comfort", "gut"].includes(selected)) {
       lines.push(selected === "gut" ? "Charge · " + trend.title : trend.title);
     }
     if (selected === "carbs" && state.vitals.previous) {
@@ -300,7 +318,19 @@ export function mountReadings(host, compact) {
       if (field.textContent !== value) field.textContent = value;
     };
     set("h2", nutrition ? "Glucides et digestion" : caption.firstChild.textContent);
-    set("strong", nutrition ? "" : caption.querySelector("b").lastChild.textContent);
+    set("strong", title ?? (nutrition ? "" : caption.querySelector("b").lastChild.textContent));
+    const scale = dialog.querySelector("[data-thermal]");
+    scale.hidden = !display;
+    if (display) {
+      const rate = display.arrow ? `<b>${display.arrow}${display.value}</b>` : "";
+      const direction = advice && rate ? "Tendance" : display.direction;
+      const html = `<div class="tv-caption">${direction}${rate}</div>${display.bar}` +
+        `<div class="tv-legend">${thermalAxis.map(label => `<span>${label}</span>`).join("")}</div>`;
+      if (lastScale !== html) {
+        scale.innerHTML = html;
+        lastScale = html;
+      }
+    }
     set("[data-facts]", lines.join("\n"));
     set("[data-advice]", advice ?? "");
     set("[data-explanation]", explanation);
@@ -333,7 +363,11 @@ export function mountReadings(host, compact) {
       }
       for (const button of host.querySelectorAll(".gauge-hit")) {
         const caption = button.parentElement.querySelector(".tv-caption");
-        button.setAttribute("aria-label", caption.firstChild.textContent + " · " + caption.querySelector("b").textContent);
+        const thermal = button.parentElement.dataset.gauge === "comfort" &&
+          thermalDisplay(state.vitals.current, state.vitals.previous);
+        const reading = thermal ? [thermal.label, thermal.direction, thermal.arrow && thermal.value].filter(Boolean).join(" · ")
+          : caption.querySelector("b").textContent;
+        button.setAttribute("aria-label", caption.firstChild.textContent + " · " + reading);
       }
     }
     if (dialog?.open) showDetail();

@@ -242,6 +242,11 @@ impl Journey {
     /// metres, and dates Unix seconds. Rest timers use real active seconds.
     pub fn ui(&self, run: &Sortie) -> Value {
         let active = run.rt.profile.as_ref().expect("Aventure profile");
+        let hut = self.rescue_destination();
+        let destination = self.stamps.get(hut).map_or_else(
+            || json!({"id":hut, "name":"La Rencluse"}),
+            |stamp| json!(stamp),
+        );
         json!({
             "drops":self.drops, "earned":self.outing.earned_units/DROP,
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,
@@ -252,7 +257,7 @@ impl Journey {
             "animals":self.animals.values().collect::<Vec<_>>(),
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,
             "rest":self.rest, "rescueCost":self.rescue_cost(),
-            "destination":self.destination().and_then(|id| self.stamps.get(id)),
+            "destination":destination,
             "rescues":self.rescues,"completed":self.completed,"longestM":self.longest_m,
             "incident":self.incident(),"effect":self.effect(run),
             "last":self.history.last()

@@ -81,54 +81,58 @@ test("compact gauges retain every reading without repeating the weakest group", 
 
 const thermalRow = panel => panel.split('data-gauge="comfort"')[1].split('data-gauge="fresh"')[0];
 
-test("the thermal gauge varies within a clothing state and keeps both exposures visible", () => {
-  const reading = (heat, cold, cause) => ({ ...current, comfort: "confort", thermal: { heat, cold, cause } });
-  const previous = reading(110, 30, "ambient");
-  const active = reading(423, 20, "ambient");
-  const row = thermalRow(render({ previous, current: active }));
-  assert.match(row, /Chaud 42,3 %/);
-  assert.match(row, /En hausse sur 1 min/);
-  assert.match(row, /Air ambiant/);
-  assert.match(row, /--heat:21.15%/);
-  assert.match(row, /--cold:1%/);
-  const cold = reading(200, 201, "wet");
-  const mixed = thermalRow(render({ previous: active, current: cold }, true));
-  assert.match(mixed, /Froid 20,1 %/);
-  assert.match(mixed, /En hausse sur 1 min/);
-  assert.doesNotMatch(mixed, /Confort/);
-  const recovering = thermalRow(render({
-    previous: cold, current: { ...reading(0, 144, "recovery"), comfort: null },
-  }));
-  assert.match(recovering, /Froid 14,4 %/);
-  assert.match(recovering, /En baisse sur 1 min/);
-  assert.match(recovering, /Récupération/);
-  const resolved = thermalRow(render({
-    previous: reading(0, 3, "recovery"), current: reading(0, 0, "neutral"),
-  }));
-  assert.match(resolved, /En baisse sur 1 min.*Confort/);
+const reading = (cold, heat, cause = "neutral") => ({
+  ...current, comfort: "confort", thermal: { cold, heat, cause },
 });
 
-test("thermal detail separates clothing from fatigue, including on mobile and old frames", () => {
+test("one thermal marker goes from cold through balance to heat on both layouts", () => {
+  for (const compact of [false, true]) {
+    for (const [cold, heat, side, pos] of [
+      [1000, 0, "cold", 0], [612, 0, "cold", 19.4], [0, 0, "neutral", 50],
+      [80, 0, "neutral", 46], [0, 80, "neutral", 54], [81, 0, "cold", 45.95], [0, 81, "heat", 54.05],
+      [0, 612, "heat", 80.6], [0, 1000, "heat", 100],
+    ]) {
+      const row = thermalRow(render({ current: reading(cold, heat) }, compact));
+      assert.match(row, /tv-track tv-balance tv-thermal/);
+      assert.ok(row.includes('data-side="' + side + '"'));
+      assert.ok(row.includes('--v:' + pos + '%"><i></i>'));
+      assert.match(row, /Froid.*Équilibre.*Chaud/);
+      assert.doesNotMatch(row, /tv-trend|°C|--cold|--heat/);
+    }
+  }
+});
+
+test("the signed rate follows movement over one game minute, even during recovery", () => {
+  const change = (previous, current) => thermalRow(render({ previous, current }, true));
+  const warming = change(reading(637, 0), reading(612, 0, "recovery"));
+  assert.match(warming, /→.*\+3 °C\/h.*data-side="cold"/s);
+  assert.match(change(reading(0, 637), reading(0, 612)), /←.*−3 °C\/h.*data-side="heat"/s);
+  assert.match(change(reading(0, 0), reading(13, 0)), /←.*−1,6 °C\/h/s);
+  assert.match(change(reading(5, 0), reading(0, 5)), /→.*\+1,2 °C\/h/s);
+  assert.match(change(reading(0, 550), reading(0, 550)), /Stable/);
+  assert.doesNotMatch(change(reading(0, 8), reading(0, 10)), /tv-trend|°C/);
+  assert.doesNotMatch(change(current, reading(300, 0)), /tv-trend|°C/);
+});
+
+test("thermal detail distinguishes mixed loads, retains alerts and omits the recap", () => {
   const vitals = {
-    current: { ...current, comfort: "confort", thermal: { heat: 30, cold: 530, cause: "wet" } },
-    previous: current,
+    current: reading(400, 400, "wet"), previous: reading(405, 380),
     thermalHistory: { heatS: 62, coldS: 120, heatPeak: 0.62, coldPeak: 0.71 },
   };
-  const lines = gaugeDetail("comfort", { vitals }).lines.join(" ");
-  assert.match(lines, /Vêtements mouillés/);
-  assert.match(lines, /Tenue · Confort/);
-  assert.match(lines, /Froid 53 % · Chaud 3 %/);
-  assert.match(lines, /71 %.*62 %/);
-  assert.doesNotMatch(thermalRow(render(vitals, true)), /tv-trend/);
-  assert.doesNotMatch(thermalRow(render()), /\d+ %/);
-  vitals.current = { ...current, comfort: null, thermal: { heat: 38, cold: 0, cause: "ambient" } };
-  assert.match(thermalRow(render(vitals, true)), /Chaud 3,8 %/);
-  assert.match(gaugeDetail("comfort", { vitals }).lines[0], /Chaud 3,8 %/);
-  assert.doesNotMatch(gaugeDetail("comfort", { vitals }).lines.join(" "), /Tenue/);
-  vitals.current.thermal = { heat: 0, cold: 0, cause: "neutral" };
-  assert.match(thermalRow(render(vitals)), /Confort/);
-  vitals.current.thermal = { heat: null, cold: 22, cause: "ambient" };
+  const detail = gaugeDetail("comfort", { vitals });
+  assert.equal(detail.title, "Charges mixtes");
+  assert.deepEqual(detail.lines, ["Froid 40 % · Chaud 40 %"]);
+  assert.match(detail.display.bar, /--v:50%/);
+  assert.equal(detail.display.direction, "Tu te réchauffes");
+  assert.match(detail.explanation, /1 min de jeu/);
+  assert.doesNotMatch(detail.lines.join(" "), /pic|Tenue|Il y a/);
+  const cold = { label: "Frissons", alert: true, effect: "Marche ralentie.", advice: "Rejoins un refuge." };
+  assert.equal(gaugeDetail("comfort", { vitals, cold }).title, "Frissons");
+  vitals.current = reading(530, 0, "wet");
+  assert.deepEqual(gaugeDetail("comfort", { vitals }).lines, ["Vêtements mouillés"]);
+  vitals.current = { ...current, comfort: null, thermal: { heat: null, cold: 22 } };
   assert.match(thermalRow(render(vitals)), /En attente/);
+  assert.doesNotMatch(thermalRow(render(vitals)), /tv-balance|°C/);
 });
 
 test("the desktop thermal detail shows elapsed exposure even at a stable level", () => {
@@ -224,9 +228,11 @@ test("the last portion may still be digesting when the pack is empty", () => {
 test("the local thermal detail explains the current adventure stage and recovery", () => {
   const cold = { label: "Frissons", alert: true, effect: "Marche ralentie.", advice: "Rejoins un refuge." };
   const vitals = { current: { ...current, thermal: { cold: 530, heat: 0, cause: "wet" } } };
-  const lines = journal => gaugeDetail("comfort", localReadings({ journal, vitals })).lines.join(" ");
-  assert.match(lines({ cold }), /Frissons · Marche ralentie. Rejoins un refuge/);
-  assert.doesNotMatch(lines(), /Frissons/);
+  const detail = journal => gaugeDetail("comfort", localReadings({ journal, vitals }));
+  assert.equal(detail({ cold }).title, "Frissons");
+  assert.equal(detail({ cold }).advice, "Rejoins un refuge.");
+  assert.deepEqual(detail({ cold }).lines, ["Marche ralentie."]);
+  assert.equal(detail().title, "Froid");
 });
 
 test("la récupération au refuge est expliquée uniquement en Aventure", () => {

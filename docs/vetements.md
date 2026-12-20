@@ -132,16 +132,26 @@ un plancher de 0,15 à 0,20 clo. Le multiplicateur de sueur augmente dès
 l’excès brut, jusqu’à 1,5. Une tenue confortable peut donc coexister avec
 une forte fatigue due à la chaleur ambiante.
 
-La jauge **Thermique** représente les charges accumulées de froid et de
-chaleur sur deux demi-axes indépendants. La valeur centrale nomme la plus
-élevée au dixième de point près. La flèche compare cette même composante à sa valeur 60 s plus tôt.
-La cause correspond à la contrainte dominante du moment. Par exemple, au
-retour dans le froid, la chaleur passée peut encore dominer la fatigue.
-Les deux charges diminuent en récupération. Les pics et les secondes
-d’exposition sont privés. Le bilan enregistre aussi les deux pics par
-secteur, y compris la charge résiduelle en récupération. Seuls les maxima
-du secteur repartent de zéro au passage suivant. Les anciennes sauvegardes
-sans mesures gardent les informations disponibles.
+### Lire la jauge thermique
+
+Le curseur représente la différence entre les charges de chaleur et de froid.
+À gauche, le froid domine. À droite, la chaleur domine. Le vert indique
+la zone d’équilibre, jusqu’à 8 points d’écart entre les charges. Les deux charges peuvent encore être présentes au
+centre. Les effets de la fatigue et les alertes de froid restent indépendants
+de la position du curseur.
+
+L’échelle de jeu attribue 2 °C simulés à chaque demi-jauge. La tendance
+compare les positions à 60 secondes de jeu d’intervalle et ramène la
+variation à une heure. Elle décrit le mouvement récent du curseur et
+ne prédit ni la température corporelle ni celle de l’air. Par exemple,
+une charge de froid qui passe de 63,7 % à 61,2 % en une minute, sans
+chaleur, donne **→ +3 °C/h**. Une variation inférieure à 0,3 point
+affiche **Stable**. Sans minute de référence, seul l’état est affiché.
+
+Le bilan garde les durées d’exposition et les pics privés, y compris les
+charges résiduelles en récupération. Seuls les maxima par secteur repartent
+de zéro au passage suivant. Les anciennes sauvegardes sans mesures gardent
+les informations disponibles.
 
 Les coefficients de [thermal_load.rs](../crates/pyren3d-terrain/src/physio/thermal_load.rs)
 sont des choix de jeu. Le modèle à intensité continue utilise la plus

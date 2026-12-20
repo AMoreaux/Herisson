@@ -1701,6 +1701,31 @@ body[data-adventure] :is(#summit-search, #mp-panel, #mp-duo, #weather-toggle, #e
 #race-hud[data-view="adventure"] :is([data-h="reset"], [data-h="online"], [data-h="search"], [popovertarget="explore-weather"], #rh-explain footer, #rh-covered, #rh-mobile-toggle, #rh-walk-pause) {
   display: none !important;
 }
+/* Keep temporary messages visible in Adventure, including on small screens. */
+body[data-adventure] #trail-pill:not([hidden]) {
+  display: block;
+  background: #0c1c2bef;
+  color: #f3f8fc;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 12px;
+  text-wrap: balance;
+}
+body[data-mobile][data-adventure] #trail-pill {
+  top: calc(var(--top) + 60px) !important;
+  width: max-content;
+  max-width: max(148px, 100vw - 340px);
+  z-index: 10;
+  /* Below the camera controls, clear of the expanded gauges. */
+  @media (orientation: portrait), (min-height: 541px) {
+    top: calc(var(--top) + 116px) !important;
+    left: auto;
+    right: 10px;
+    transform: none;
+    width: 148px;
+    max-width: none;
+  }
+}
 #rh-adv-clock:not([hidden]) {
   display: grid;
   margin: 0 5px;

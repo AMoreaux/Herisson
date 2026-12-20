@@ -26,7 +26,7 @@ pub(super) struct Navigation {
     pub following: bool,
     pub destination: Option<Camera>,
     transition: Option<ViewTransition>,
-    pub exploration: crate::exploration::Exploration,
+    pub exploration: pyren3d_terrain::trail_mode::exploration::Exploration,
     /// Local to this outing. Camera changes and new targets keep the rate.
     pub speed_index: usize,
     pub route: Vec<[f64; 2]>,

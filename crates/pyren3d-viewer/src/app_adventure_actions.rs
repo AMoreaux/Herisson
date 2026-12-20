@@ -457,7 +457,7 @@ impl App {
                 } else {
                     a.journey.rescue_cost()
                 })
-                || v["destination"].as_str() != a.journey.destination()
+                || v["destination"].as_str() != Some(a.journey.rescue_destination())
             {
                 return Err("Le coût ou la destination a changé. Vérifie le nouvel appel.");
             }
