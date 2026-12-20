@@ -251,26 +251,7 @@ impl App {
                     values.t_c = 14.;
                     values.cloud_pct = 0.;
                 }
-                crate::parenthese::Story::Crossing => {
-                    let (_, u) = d.chapter();
-                    let i = d.crossing_landscape();
-                    values.t_c = [15., 9., 7., -11., 1., 18., 14.][i];
-                    values.wind_kmh = match i {
-                        1 => 39. + 18. * (u * 24.).sin(),
-                        3 => 26.,
-                        _ => 3.,
-                    };
-                    values.cloud_pct = [18., 56., 6., 91., 14., 8., 0.][i];
-                    if d.crossing_rain() {
-                        values.cloud_pct = 97.;
-                        values.wind_kmh = 32.;
-                        values.rh_pct = 96.;
-                        values.precip_mm_h = 8.;
-                        values.rain_mm_h = 8.;
-                    } else if i == 3 {
-                        values.precip_mm_h = 5. * (1. - crate::parenthese::ease(u, 0.65, 1.));
-                    }
-                }
+                crate::parenthese::Story::Crossing => d.crossing_weather(&mut values),
                 crate::parenthese::Story::Wind => {
                     let snow = crate::parenthese::ease(d.time, 300., 475.);
                     values.t_c = 10. - 22. * snow;
@@ -382,25 +363,16 @@ impl App {
                 self.last_time,
             ));
         }
-        if let Some(d) = self.dawn.as_ref().filter(|d| {
-            !reduced
-                && !d.paused
-                && (d.story == crate::parenthese::Story::Storm
-                    || (d.story == crate::parenthese::Story::Crossing && d.crossing_rain()))
-        }) {
-            let seconds = if d.story == crate::parenthese::Story::Crossing {
-                let (i, u) = d.chapter();
-                (if i == 6 {
-                    12.
-                } else if i == 7 {
-                    31.
-                } else {
-                    52.
-                }) + u * 20.
-                    - 7.
-            } else {
-                d.seconds()
-            };
+        if let Some(seconds) = self
+            .dawn
+            .as_ref()
+            .filter(|d| !reduced && !d.paused)
+            .and_then(|d| match d.story {
+                crate::parenthese::Story::Storm => Some(d.seconds()),
+                crate::parenthese::Story::Crossing => d.crossing_storm(),
+                _ => None,
+            })
+        {
             w.strike =
                 crate::storm::Strike::story(seconds, self.last_time, self.camera.heading_deg);
         }
@@ -528,12 +500,7 @@ impl App {
                 .as_ref()
                 .filter(|d| d.story == crate::parenthese::Story::Crossing)
             {
-                match d.crossing_landscape() {
-                    1 => (1940., 0.0015),
-                    4 => (2700., 0.0035),
-                    6 => (1500., 0.0001),
-                    _ => (1850., 0.0004),
-                }
+                d.crossing_mist()
             } else if self
                 .dawn
                 .as_ref()

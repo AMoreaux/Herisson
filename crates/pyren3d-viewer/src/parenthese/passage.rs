@@ -24,8 +24,8 @@ impl Passage {
     // A shallow turn off the path followed by a blind bend inside the rock.
     // The change of valley happens while the outside is occluded on both sides.
     fn local(gate: usize, s: f64) -> (DVec2, f64) {
-        let sign = if gate % 4 < 2 { 1. } else { -1. };
-        let turn = sign * (0.68 + 0.07 * (gate % 4) as f64);
+        let turn = Journey::crossing_turn(gate);
+        let sign = turn.signum();
         let elbow = sign * (2.28 + 0.05 * (gate % 3) as f64);
         let mut p = DVec2::ZERO;
         let mut heading = 0.;

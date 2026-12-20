@@ -7,7 +7,7 @@ export const stories = [
   { minutes: 3, id: "vent", title: "Le bois qui chante", from: "Villamuerta · Le vent se lève", to: "Un silence de neige" },
   { minutes: 4, id: "orage", title: "Le lac des éclairs", from: "Boums de Vénasque · Le ciel gronde", to: "Refuge de Vénasque · La pluie s’est tue" },
   { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
-  { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Trente scènes · Par les grottes des Pyrénées", to: "Un feu sous les Perséides" },
+  { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Vingt paysages · De la brume aux étoiles", to: "Un feu sous les Perséides" },
   { minutes: 5, id: "songe", title: "Là où dorment les étoiles", from: "Villamuerta · Une étoile tombe derrière la crête", to: "La braise veille encore" },
 ];
 

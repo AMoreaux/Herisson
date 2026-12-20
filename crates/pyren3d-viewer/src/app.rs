@@ -1437,9 +1437,12 @@ impl App {
             self.gpu.runner.shadow_on = false;
         }
         self.gpu.dawn_lamp = self.dawn.as_ref().is_some_and(|d| {
-            d.story != crate::parenthese::Story::Dream
-                || (crate::parenthese::dream::RISE..crate::parenthese::dream::TAKEOFF)
+            if d.story == crate::parenthese::Story::Dream {
+                (crate::parenthese::dream::RISE..crate::parenthese::dream::TAKEOFF)
                     .contains(&d.seconds())
+            } else {
+                !d.in_firefly_meadow()
+            }
         });
         self.gpu.ground_mask(
             path,

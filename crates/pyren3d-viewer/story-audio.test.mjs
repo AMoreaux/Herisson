@@ -110,6 +110,13 @@ test("seek, pause and exit retire the previous music and steps without affecting
   mix(null, 0);
 });
 
+test("the gale, thunderstorm and meadow have room for the landscape alone", () => {
+  const score = scoreFor("traversee");
+  for (const start of [150, 330, 450]) {
+    assert.ok(score.every(e => e.start + e.length <= start || e.start >= start + 30));
+  }
+});
+
 test("music and footsteps follow the live audio clock", () => {
   const ctx = context(), mix = landscapeAmbience(ctx);
   ctx.currentTime = 1.75;

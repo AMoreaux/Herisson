@@ -115,22 +115,16 @@ impl App {
         let eye = self.camera.position;
         let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
         self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
-        self.gpu.meteor = if let Some(d) = self.dawn.as_ref().filter(|d| {
-            d.story == crate::parenthese::Story::Stars
-                || (d.story == crate::parenthese::Story::Crossing && d.chapter().0 >= 26)
-        }) {
+        let meteor_time = self.dawn.as_ref().and_then(|d| match d.story {
+            crate::parenthese::Story::Stars => Some(d.seconds()),
+            crate::parenthese::Story::Crossing => d.crossing_meteors(),
+            _ => None,
+        });
+        self.gpu.meteor = if let Some(seconds) = meteor_time {
             if super::app_map::reduced_motion() {
                 [[0.; 4]; 2]
             } else {
-                crate::meteors::story(
-                    if d.story == crate::parenthese::Story::Crossing {
-                        d.seconds() - 355.
-                    } else {
-                        d.seconds()
-                    },
-                    self.camera.heading_deg,
-                    self.camera.pitch_deg,
-                )
+                crate::meteors::story(seconds, self.camera.heading_deg, self.camera.pitch_deg)
             }
         } else {
             crate::meteors::meteor(real_now, sky_ms, self.gpu.sky_rotation)

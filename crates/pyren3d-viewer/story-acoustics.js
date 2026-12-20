@@ -143,8 +143,8 @@ export function storyStage(ctx, output, noise, impulse, story) {
       near.gain.setTargetAtTime(nature, t, .035);
       outside.gain.setTargetAtTime(view.outside * nature, t, .09);
       stone.frequency.setTargetAtTime(16500 * view.outside + 480, t, .09);
-      cave.gain.setTargetAtTime(depth * .8 + water * .52, t, .18);
-      wet.gain.setTargetAtTime(.45 + 2.6 * depth + water, t, .16);
+      cave.gain.setTargetAtTime(depth * .3 + water * .52, t, .18);
+      wet.gain.setTargetAtTime(.45 + 1.45 * depth + water, t, .16);
       music.gain.setTargetAtTime(musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1), t, .1);
       play(scene, t);
       const cadence = story === "traversee" ? 2.84 : 2.32;
@@ -158,7 +158,7 @@ export function storyStage(ctx, output, noise, impulse, story) {
           drop(ctx, near, .038 * water, true, t);
           nextDrop = t + .12 + Math.random()**2*.7;
         } else if (depth > .28) {
-          drop(ctx, near, .062 * depth, true, t);
+          drop(ctx, near, .033 * depth, true, t);
           nextDrop = t + .53 + 1.07 * Math.random();
         } else if (rain > .08) {
           drop(ctx, outside, .015 * rain * view.detail, false, t);
