@@ -76,7 +76,7 @@ impl App {
         let eye = self.camera.position;
         let eye2 = eye.xz();
         let trail = self.mode == CameraMode::Trail;
-        let discovery = self.discovery_active() && self.race.is_none();
+        let discovery = self.walking_landscape();
         let walker = self.mode == CameraMode::Ground;
         let feet = self.trail.feet;
         let runner = if trail {

@@ -1365,7 +1365,7 @@ impl App {
         }
         let overview = self.nav.overview() || self.mode == CameraMode::Map;
         self.gpu.overview = overview;
-        let show_lakes = overview || self.contemplative_active();
+        let show_lakes = overview || self.walking_landscape();
         self.gpu.landscape_lakes = show_lakes && !overview;
         if crate::ortho::illustrated() || show_lakes {
             if let Some(areas) = self.trail_state.areas.as_deref() {

@@ -2219,7 +2219,11 @@ impl App {
             x as f32,
             (y + AIM_HEIGHT_M) as f32,
             z as f32,
-            if self.trail.fade > 0.0 { 1.0 } else { 0.0 },
+            if self.trail.adventure.is_some() && !self.nav.overview() {
+                2.
+            } else {
+                f32::from(self.trail.fade > 0.)
+            },
         ];
         ui::tick_pill(now);
         self.trail_paint_dock();
@@ -2723,6 +2727,12 @@ impl App {
 
     pub(super) fn discovery_active(&self) -> bool {
         self.mode == CameraMode::Trail && self.trail.sub == SubMode::FreeRun
+    }
+
+    /// Contemplatif and Aventure share the same landscape, including while
+    /// consulting the map. Only Contemplatif owns the story and time controls.
+    pub(super) fn walking_landscape(&self) -> bool {
+        self.discovery_active() && self.race.is_none()
     }
 
     pub(super) fn discovery_metrics(&self) -> (f64, f64, f64) {

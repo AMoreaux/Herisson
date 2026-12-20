@@ -10,6 +10,12 @@ Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvre
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
+## Regarder le paysage
+
+En 3D, tu peux repérer les lacs depuis le sentier. Par temps calme, les sommets et le ciel se reflètent dans l’eau. Le vent et la pluie troublent le reflet. Au-delà de 500 m de la caméra, le reflet s’estompe progressivement jusqu’à 1 200 m pour limiter le coût du rendu. Le lac reste visible. Sur la carte, les lacs restent indiqués en bleu pour faciliter la lecture de l’itinéraire.
+
+Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la brume se forme dans les vallées et la végétation change de couleur avec les saisons. Les conditions locales déterminent aussi quand la neige s’installe et quand les lucioles apparaissent dans les prairies. Ouvrir la carte conserve la neige accumulée pendant la marche. Ces effets visuels suivent l’heure et la météo d’Aventure sans modifier les conditions de passage.
+
 ## Suivre son état pendant la marche
 
 À côté de **Pause**, tu vois l’heure locale du massif et le temps restant avant le coucher du soleil. Pour prévoir ton retour, compare ce délai au temps de marche indiqué par le GPS. Le calcul utilise l’horizon astronomique au centre du massif. Une crête peut te faire passer à l’ombre plus tôt. La nuit, la mention **Il fait nuit** remplace le décompte.

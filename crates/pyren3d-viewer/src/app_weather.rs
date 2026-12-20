@@ -183,15 +183,12 @@ impl App {
         // Clear the previous local light even for cameras that skip the fauna pass.
         self.gpu.camp = [0.; 4];
         self.gpu.strike = [0.; 4];
-        let discovery = self.discovery_active()
-            && self.trail.adventure.is_none()
-            && self.race.is_none()
-            && !self.nav.overview();
+        let walking = self.walking_landscape();
+        let walking_3d = walking && !self.nav.overview();
         let now = js_sys::Date::now();
-        let landscape = self.race.is_none()
-            && self.trail.adventure.is_none()
-            && (matches!(self.mode, CameraMode::Ground | CameraMode::Flight)
-                || (self.discovery_active() && !self.nav.overview()));
+        let landscape = walking_3d
+            || (self.race.is_none()
+                && matches!(self.mode, CameraMode::Ground | CameraMode::Flight));
         self.weather_reference(now);
         let Some(cell) = self.weather.cell else {
             return;
@@ -360,7 +357,8 @@ impl App {
         let reduced = w
             .forced_reduced
             .unwrap_or_else(super::app_map::reduced_motion);
-        let shower = discovery
+        let shower = walking_3d
+            && self.trail.adventure.is_none()
             && w.conditions.is_some_and(|c| {
                 matches!(
                     c.source,
@@ -374,7 +372,7 @@ impl App {
             storm || shower,
             reduced,
         );
-        if !discovery || reduced || !(storm || shower) {
+        if !walking_3d || reduced || !(storm || shower) {
             w.strike = None;
         } else if w.lightning.flashes != previous {
             w.strike = Some(crate::storm::Strike::new(
@@ -408,7 +406,7 @@ impl App {
             self.gpu.strike = strike.sky(self.last_time);
         }
         // Local cloud illumination replaces most of the full-screen flash.
-        let flash = if discovery { pulse * 0.12 } else { pulse };
+        let flash = if walking_3d { pulse * 0.12 } else { pulse };
         if render != w.render || flash != w.flash {
             w.render = render;
             w.flash = flash;
@@ -433,9 +431,11 @@ impl App {
         w.fade = particle_fade(height);
         // US-35: at most 10 % of the budget per real second (no jump at
         // ×50), the rain / snow mix by the phase.
+        // Opening the map must not erase the snow or end a recent shower.
+        let track_weather = landscape || walking;
         let rain = w
             .conditions
-            .filter(|c| landscape && !c.snowing)
+            .filter(|c| track_weather && !c.snowing)
             .map(|c| c.precip_mm_h as f32);
         let elapsed = if w.last_frame_ms > 0. {
             ((now - w.last_frame_ms) / 1000.).max(0.) as f32
@@ -443,7 +443,7 @@ impl App {
             0.
         };
         let dt = elapsed.min(1.0);
-        if landscape {
+        if track_weather {
             let resolved = w.resolved;
             // Keep accelerated contemplation readable, even at x600.
             let speed = self
@@ -508,7 +508,7 @@ impl App {
         );
         // Preserve the landscape flag for cloud lighting, and indicate
         // whether there is an observer to project onto the mist.
-        if discovery {
+        if walking_3d {
             self.gpu.cloud_sheet[3] = if self.seat.is_some() { 3. } else { 2. };
         }
         // Resolve humidity at a fixed valley altitude so climbing through

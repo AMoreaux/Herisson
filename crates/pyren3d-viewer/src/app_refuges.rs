@@ -252,9 +252,7 @@ impl App {
                         &mut lights,
                     );
                 }
-                if self.trail.adventure.is_none() {
-                    self.meadow_lights(time, &mut lights);
-                }
+                self.meadow_lights(time, &mut lights);
             }
             self.gpu
                 .buildings
