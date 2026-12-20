@@ -4,10 +4,9 @@ use super::{Pack, Result, Sortie, INVALID};
 use crate::{
     aventure_atlas::{distance, Atlas},
     physio::params::Params,
-    segment_distance,
-    weather::Source,
-    AreaKind, OsmAreas,
+    segment_distance, AreaKind, OsmAreas,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 type Point = [f64; 2];
@@ -23,6 +22,7 @@ const DIRECTIONS: [&str; 8] = [
     "Nord-ouest",
 ];
 const UNKNOWN: &str = "Terrain indisponible. Réessaie après le chargement.";
+pub(super) const MAX_SLOPE_PCT: u8 = 15;
 const STEEP: &str = "Pente supérieure à 15 %.";
 
 /// Half width and half length shared with the 3D shelter.
@@ -43,9 +43,32 @@ pub struct CampGround<'a> {
     pub height: &'a dyn Fn(Point) -> Option<f64>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Terrain {
+    pub slope: u8,
+    pub forest: bool,
+}
+
+impl Terrain {
+    pub fn label(self) -> &'static str {
+        if self.forest {
+            "Forêt"
+        } else {
+            "Sol ouvert"
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Pitch {
+    pub site: u8,
+    pub terrain: Terrain,
+}
+
 // Check whole polygons against a circle enclosing the footprint. A narrow
 // shoreline can otherwise slip between two elevation samples.
-fn ground(areas: &OsmAreas, [x, y]: Point, clearance: f64) -> Result<&'static str> {
+fn ground(areas: &OsmAreas, [x, y]: Point, clearance: f64) -> Result<bool> {
     let flags = areas.flags_at(x, y);
     for (inside, kind, reason) in [
         (flags.water, AreaKind::Water, "Eau."),
@@ -57,7 +80,7 @@ fn ground(areas: &OsmAreas, [x, y]: Point, clearance: f64) -> Result<&'static st
             return Err(reason);
         }
     }
-    Ok(if flags.forest { "Forêt" } else { "Sol ouvert" })
+    Ok(flags.forest)
 }
 
 pub(super) fn direction(site: u8) -> Result<&'static str> {
@@ -67,20 +90,39 @@ pub(super) fn direction(site: u8) -> Result<&'static str> {
         .ok_or("Emplacement inconnu.")
 }
 
-fn exposure(site: u8, from_deg: f64) -> &'static str {
-    // The entrance faces back towards the walker.
-    let facing = (f64::from(site) * 45. + 180. - from_deg).to_radians().cos();
-    if facing > 0.5 {
-        "Entrée face au vent"
-    } else if facing < -0.5 {
-        "Entrée sous le vent"
-    } else {
-        "Vent de côté"
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Exposure {
+    Head,
+    Cross,
+    Lee,
+    Variable,
+}
+
+impl Exposure {
+    pub fn at(site: u8, from_deg: f64) -> Self {
+        // The entrance faces back towards the walker.
+        let facing = (f64::from(site) * 45. + 180. - from_deg).to_radians().cos();
+        if facing > 0.5 {
+            Self::Head
+        } else if facing < -0.5 {
+            Self::Lee
+        } else {
+            Self::Cross
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Head => "Entrée face au vent",
+            Self::Lee => "Entrée sous le vent",
+            Self::Cross => "Vent de côté",
+            Self::Variable => "Vent variable",
+        }
     }
 }
 
 impl CampGround<'_> {
-    fn inspect(&self, id: &str, site: u8) -> Result<(u32, &'static str)> {
+    fn inspect(&self, id: &str, site: u8) -> Result<Pitch> {
         direction(site)?;
         let [x, y] = self.origin;
         let flags = self.areas.flags_at(x, y);
@@ -106,7 +148,7 @@ impl CampGround<'_> {
         }) {
             return Err("Route ou piste.");
         }
-        let terrain = ground(self.areas, center, clearance)?;
+        let forest = ground(self.areas, center, clearance)?;
         let sample = |p: Point| (self.height)(p).filter(|v| v.is_finite()).ok_or(UNKNOWN);
         let base = sample(center)?;
         let mut slope = 0_f64;
@@ -120,50 +162,46 @@ impl CampGround<'_> {
                 slope = slope.max((z - base).abs() / dx.hypot(dy));
             }
         }
-        if slope > 0.15 {
+        if slope > f64::from(MAX_SLOPE_PCT) / 100. {
             return Err(STEEP);
         }
-        Ok(((100. * slope).round() as u32, terrain))
+        Ok(Pitch {
+            site,
+            terrain: Terrain {
+                slope: (100. * slope).round() as u8,
+                forest,
+            },
+        })
     }
 
-    pub(super) fn choose(&self, id: &str, cmd: &Value) -> Result<u8> {
+    pub(super) fn choose(&self, id: &str, cmd: &Value) -> Result<Pitch> {
         if let Some(value) = cmd.get("site") {
             let site = value
                 .as_u64()
                 .and_then(|n| u8::try_from(n).ok())
                 .ok_or(INVALID)?;
-            self.inspect(id, site)?;
-            return Ok(site);
+            return self.inspect(id, site);
         }
         // Old queued pitch orders have no sector. Still validate the ground.
         (0..8)
-            .find(|&n| self.inspect(id, n).is_ok())
+            .find_map(|n| self.inspect(id, n).ok())
             .ok_or("Aucun emplacement disponible. Déplace-toi.")
     }
 }
 
 impl Pack {
     pub fn camp_sites(&self, run: &Sortie, land: &CampGround<'_>) -> Value {
-        let [x, y] = land.origin;
-        let wind = run
-            .setup
-            .weather
-            .values_at_position(run.scene_unix_s(), Some((x, y)))
-            .filter(|(v, source)| !matches!(source, Source::Fallback) && v.wind_kmh >= 5.)
-            .map(|(v, _)| v.wind_dir_deg);
         let mut sites = json!({});
         for (p, _) in self.carried().filter(|(p, _)| shelter_size(p.id).is_some()) {
+            let mut estimate = self.site_estimator(run, p.id);
             let mut rows: Vec<_> = (0..8)
                 .map(|site: u8| {
-                    let mut row = json!({"site":site,"direction":DIRECTIONS[site as usize]});
-                    match land.inspect(p.id, site) {
-                        Err(e) => row["error"] = json!(e),
-                        Ok((slope, terrain)) => {
-                            row["slope"] = json!(slope);
-                            row["ground"] = json!(terrain);
-                            row["wind"] = json!(wind.map(|w| exposure(site, w)));
-                        }
-                    }
+                    let mut row = match land.inspect(p.id, site) {
+                        Err(e) => json!({"error":e}),
+                        Ok(pitch) => estimate(pitch),
+                    };
+                    row["site"] = json!(site);
+                    row["direction"] = json!(DIRECTIONS[site as usize]);
                     row
                 })
                 .collect();
@@ -176,9 +214,9 @@ impl Pack {
 
 #[test]
 fn the_entrance_faces_the_walker() {
-    assert_eq!(exposure(0, 0.), "Entrée sous le vent");
-    assert_eq!(exposure(4, 0.), "Entrée face au vent");
-    assert_eq!(exposure(6, 0.), "Vent de côté");
+    assert_eq!(Exposure::at(0, 0.).label(), "Entrée sous le vent");
+    assert_eq!(Exposure::at(4, 0.).label(), "Entrée face au vent");
+    assert_eq!(Exposure::at(6, 0.).label(), "Vent de côté");
 }
 
 #[test]

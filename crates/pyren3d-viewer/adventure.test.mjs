@@ -300,12 +300,13 @@ test("bivouac only offers carried shelters, then cancellation and folding", () =
   const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", setupS:300, qty:1, slot:"bag" };
   const state = { status:{}, pack:{ handsFree:2, items:[tent] },
     campSites: { "tente-trek": [
-      {site:2, direction:"Est", slope:4, ground:"Sol ouvert", wind:"Entrée sous le vent"},
+      {site:2, direction:"Est", slope:4, ground:"Sol ouvert", wind:"Entrée sous le vent", qualityPct:76},
       {site:3, direction:"Sud-est", error:"Éboulis"},
     ] } };
   const view = () => renderBook("pack",state);
   assert.match(view(), /data-av="pitch" data-id="tente-trek"/);
   assert.match(view(), /value="2".*Est.*4 %.*Sol ouvert.*Entrée sous le vent/s);
+  assert.match(view(), /Récupération estimée · 76 %/);
   assert.match(view(), /disabled[^>]*>Sud-est.*Éboulis/s);
   const sites = state.campSites;
   state.campSites = {"tente-trek": [sites["tente-trek"][1]]};
@@ -457,12 +458,20 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   assert.match(view(),/Sans matelas/);
   assert.match(view(),/62 %/);
   assert.match(view(),/Météo indisponible/);
+  assert.doesNotMatch(view(),/Effet du site/);
+  night.site = {direction:"Nord",slope:10,ground:"Forêt",wind:"Entrée sous le vent",deltaPoints:3};
+  assert.match(view(),/Nord · Forêt · Pente 10 %/);
+  assert.match(view(),/Effet du site.*\+3 points/s);
+  night.site.wind = "Vent variable";
+  night.site.deltaPoints = -1;
   state.status.rest = {kind:"sleep",remaining:85};
   assert.match(nextStep(state.status),/Sommeil.*01:25/);
   assert.doesNotMatch(view(),/data-av="(camp-sleep|fold)"/);
   const html = renderBook("report",{journey:{},history:[{at:1780000000,cause:"Sommeil en bivouac",camp:night}]});
   assert.match(html,/Duvet Été/);
   assert.match(html,/62 %/);
+  assert.match(html,/Vent variable/);
+  assert.match(html,/Effet du site.*-1 point\b/s);
 });
 
 test("la cuisine affiche le coût réel et la progression, sans proposer deux cuissons", () => {
