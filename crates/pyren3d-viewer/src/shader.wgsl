@@ -675,10 +675,15 @@ fn canopy_weight(linear: vec3<f32>) -> f32 {
         * smoothstep(CANOPY_MIN_LUMA - 8.0, CANOPY_MIN_LUMA + 8.0, luma);
 }
 
-fn firelight(world: vec3<f32>) -> vec3<f32> {
+fn camp_light(world: vec3<f32>) -> vec3<f32> {
     let delta = world-frame.camp.xyz;
     let d2 = dot(delta,delta);
-    if frame.camp.w<=0. || d2>49. {return vec3<f32>(0.);}
+    if frame.camp.w==0. || d2>49. {return vec3<f32>(0.);}
+    // A lantern casts a steady warm light. Only a hearth flickers.
+    if frame.camp.w < 0. {
+        let strength = -frame.camp.w*(1.-smoothstep(4.,25.,d2))/(1.+1.4*d2);
+        return vec3<f32>(1.,0.68,0.31)*strength*mix(0.16,1.,night());
+    }
     let t = frame.cover.w;
     let flicker = 1.+0.10*sin(t*12.)+0.07*sin(t*19.)+0.05*sin(t*7.);
     let strength = flicker*frame.camp.w*(1.-smoothstep(8.,49.,d2))/(1.+1.2*d2);
@@ -896,7 +901,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         ground *= 1.0 + grain*mix(0.14,0.31,rock)*(1.0-snow);
     }
     ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
-    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+firelight(world),dist);
+    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+camp_light(world),dist);
 
     let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;
     let width = max(fwidth(world.y),0.1);
@@ -1133,7 +1138,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     let photo_lit = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
     let k = clamp(frame.pad1.x * photo.a, 0.0, 1.0);
     lit = alpenglow(mix(lit, mix(photo_lit,snow_lit*light,fresh), k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
-        + moonlight(in.world,geo_n,snow)+firelight(in.world);
+        + moonlight(in.world,geo_n,snow)+camp_light(in.world);
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
     // decorative snow, not on meadows and forests).

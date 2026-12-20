@@ -1,6 +1,6 @@
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
-import { actions, button, clock, drop, drops, litres, main, metres, note, num, row } from "./adventure-ui.js";
+import { actions, button, clock, drop, drops, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
 
 export const slotNames = {
   worn: "Sur moi",
@@ -34,7 +34,8 @@ export function fact(item) {
   return [
     num(item.massG) + (water ? " g à vide" : " g"),
     article ? productDetails(article) : item.effect,
-    item.kind === "camp" && !item.setupS && (item.bedding ? "Couchage en bivouac" : item.cooking ? "Cuisine au bivouac" : "Transport uniquement"),
+    item.lanternS && "Recharge gratuite en refuge gardé",
+    item.kind === "camp" && !item.setupS && !item.lanternS && (item.bedding ? "Couchage en bivouac" : item.cooking ? "Cuisine au bivouac" : "Transport uniquement"),
     item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
     carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
     item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),
@@ -180,6 +181,26 @@ export function sleepDetails(night, preview) {
     note("Réduction de la fatigue restante des jambes, des bras, du cœur et du mental.");
 }
 
+function lanternRow(label, item, active) {
+  return row(label, lanternTime(active?.remaining ?? item.remainingS), active ? "av-lantern-time" : "");
+}
+
+function campLighting(s) {
+  const lamps = s.pack.items.filter(i => i.lanternS && i.qty && i.slot === "bag");
+  if (!lamps.length) return "";
+  const { camp, rest } = s.status;
+  const rows = lamps.map(i => {
+    const active = camp.lantern?.id === i.id ? camp.lantern : null;
+    const runtime = lanternRow(i.name + (active ? " · Allumée" : ""), i, active);
+    if (!i.remainingS || camp.cooking || rest) return runtime;
+    return runtime + actions(active ? button("lantern-off", "Éteindre", i.id) :
+      button("lantern-on", camp.lantern ? "Changer de lanterne" : "Allumer", i.id));
+  });
+  return "<h3>Éclairage</h3>" + rows.join("") +
+    (camp.lantern ? note("La lanterne reste allumée pendant le sommeil.") : "") +
+    (lamps.some(i => !i.remainingS) ? note("Recharge gratuite en refuge gardé.") : "");
+}
+
 function kitchen(k) {
   if (!k) return "";
   const ingredients = row("Gaz disponible", num(k.gasG) + " g") +
@@ -195,13 +216,14 @@ function bivouac(s) {
   const camp = s.status?.camp;
   const title = "<h3>Bivouac</h3>" + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
   if (camp) {
+    const lighting = camp.remaining ? "" : campLighting(s);
     if (camp.cooking)
       return title + row("Cuisson en cours", camp.cooking.name) +
         '<p>Repas dans <b data-cook-time>' + clock(Math.ceil(camp.cooking.remaining / 3.25)) + "</b></p>" +
-        note("Tu mangeras automatiquement à la fin de la cuisson.");
+        note("Tu mangeras automatiquement à la fin de la cuisson.") + lighting;
     if (s.status.rest)
       return title + row("Sommeil en cours", camp.name) +
-        '<p>Réveil dans <b class="av-remain">' + clock(Math.ceil(s.status.rest.remaining)) + "</b></p>";
+        '<p>Réveil dans <b class="av-remain">' + clock(Math.ceil(s.status.rest.remaining)) + "</b></p>" + lighting;
     if (camp.remaining > 0)
       return title + row(camp.name, "Montage en cours") +
         '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" +
@@ -209,7 +231,7 @@ function bivouac(s) {
     return title +
       (s.night ? sleepDetails(s.night, true) : row(camp.name, "Abri installé")) +
       note("Dormir clôture la sortie. Le froid peut persister au réveil. Replie l’abri pour repartir.") +
-      actions(main("camp-sleep", "Dormir · 2 min", camp.id), button("fold", "Replier l’abri", camp.id)) + kitchen(s.pack.kitchen);
+      actions(main("camp-sleep", "Dormir · 2 min", camp.id), button("fold", "Replier l’abri", camp.id)) + lighting + kitchen(s.pack.kitchen);
   }
   const shelters = s.pack.items.filter(i => i.setupS);
   if (!shelters.length)
@@ -293,6 +315,8 @@ function useItem(i, s, reserve) {
       ops.push(ml ? button("eat", "Préparer · " + num(ml) + " ml", i.id, 'class="av-primary" data-mix="1"') : main("eat", "Manger", i.id));
     }
     if (i.kind === "bottle" && i.waterMl) ops.push(main("drink", "Boire", i.id));
+    if (i.lanternS && i.remainingS < i.lanternS && s.here?.guarded)
+      ops.push(main("lantern-charge", "Recharger gratuitement", i.id));
     if (i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
     if (i.kind === "lamp" && i.slot === "worn") {
       ops.push(...["Éteindre", "Éco", "Standard", "Puissant"].map((label, mode) =>
@@ -343,6 +367,7 @@ function describe(i, s, ui, group) {
       <h3>${esc(fullName(i))}</h3>${choices}
       ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
       ${!shop && i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : ""}${lamp}
+      ${!shop && i.lanternS ? lanternRow("Autonomie", i, s.status?.camp?.lantern?.id === i.id ? s.status.camp.lantern : null) : ""}
       ${!shop && i.unit ? row(reserve ? "Restant dans le coffre" : "Restant dans le sac",
         num(reserve ? i.unitsReserve : i.unitsLeft) + " " + i.unit) : ""}
       ${!shop ? useItem(i, s, reserve) : ""}

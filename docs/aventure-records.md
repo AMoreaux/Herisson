@@ -32,6 +32,8 @@ Au départ, le [moteur](../crates/pyren3d-terrain/src/bin/adventure/version.rs) 
 
 Les commandes privées `pitch` et `fold` identifient l’abri. Le serveur vérifie le contenu du sac et la position, puis décompte les secondes de simulation sur place. La durée vient du catalogue. Le montage et l’abri installé bloquent la marche jusqu’au repli. Les sauvegardes sans champ `camp` restent valides.
 
+Les commandes privées `lantern-on` et `lantern-off` désignent une lanterne emportée et exigent un abri monté. Le serveur déduit le temps consommé à chaque pas, y compris au repos. La charge et la lampe active restent privées. Les anciennes lanternes sans compteur sont pleines. Seule la commande `lantern-charge` au refuge gardé remet le compteur à zéro.
+
 La commande privée `cook` désigne la ration. Le moteur déduit du sac et du catalogue le réchaud, le coût, la durée et les glucides. La sauvegarde privée conserve la ration, les secondes restantes et la consommation partielle de chaque référence. Un transfert ne peut pas modifier la cuisson. Le dernier pas de simulation débite les provisions et lance la digestion.
 
 La commande privée `camp-sleep` désigne l’abri monté. Le serveur vérifie le couchage à partir de l’inventaire et refuse une reprise avec un autre équipement de nuit. Les lots de repos gardent le format du sommeil au refuge. Le compte à rebours expose uniquement le type de repos et sa durée restante.

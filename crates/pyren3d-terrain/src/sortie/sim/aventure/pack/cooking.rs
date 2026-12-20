@@ -19,7 +19,7 @@ impl Cooking {
 }
 
 impl Product {
-    fn units(&self) -> u32 {
+    pub(super) fn units(&self) -> u32 {
         match self.camp {
             Some(CampGear::Gaz { gaz_g }) => u32::from(*gaz_g),
             Some(CampGear::Briquet { allumages } | CampGear::Allumettes { allumages }) => {
@@ -42,12 +42,8 @@ impl Product {
 }
 
 impl Holding {
-    // At most one opened unit per reference. Pack it first and put it
+    // At most one opened consumable per reference. Pack it first and put it
     // away last, even across kit changes. All others are full.
-    pub(super) fn valid_spent(&self, p: &Product) -> bool {
-        self.spent == 0 || self.spent < p.units()
-    }
-
     fn available(&self, p: &Product) -> u32 {
         (self.carried * p.units()).saturating_sub(self.spent)
     }
@@ -164,7 +160,7 @@ impl Pack {
     }
 
     // A party transfer may change stock but cannot start, rewind or cancel a meal.
-    pub fn same_cooking(&self, other: &Self) -> bool {
+    pub(super) fn same_cooking(&self, other: &Self) -> bool {
         self.cooking() == other.cooking()
             && (self.cooking().is_none() || self.pitched_shelter() == other.pitched_shelter())
     }

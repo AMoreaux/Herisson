@@ -1313,3 +1313,106 @@ fn route_advice_checks_the_equipped_model_even_when_the_axe_is_missing() {
     assert_eq!(steep["axe"], true);
     assert_eq!(steep["risk"]["atM"], 80.);
 }
+
+#[test]
+fn lanterns_require_a_pitched_shelter_and_the_correct_carried_item() {
+    let mut p = night_player("tarp-leger", &["lanterne-poche", "duvet-ete"]);
+    let on = json!({"op":"lantern-on","id":"lanterne-poche","remaining":999999});
+    for id in ["lanterne-camp", "duvet-ete"] {
+        assert!(p.at(None, json!({"op":"lantern-on","id":id})).is_err());
+    }
+    p.pack.clear_camp();
+    assert!(p.at(None, on.clone()).is_err());
+    p.pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"pitch","id":"tarp-leger"}),
+            false,
+            false,
+        )
+        .unwrap();
+    assert!(p.at(None, on.clone()).is_err());
+    for _ in 0..240 {
+        p.pack.tick(&mut p.run);
+    }
+    p.at(None, on.clone()).unwrap();
+    assert_eq!(p.pack.camp_status()["lantern"]["remaining"], 28800);
+    assert_eq!(p.pack.light(), 0);
+    p.pack.tick(&mut p.run);
+    p.resume();
+    assert_eq!(p.pack.camp_status()["lantern"]["remaining"], 28799);
+    assert!(p
+        .at(None, json!({"op":"lantern-charge","id":"lanterne-poche"}))
+        .is_err());
+    p.pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"fold","id":"tarp-leger"}),
+            false,
+            false,
+        )
+        .unwrap();
+    p.pack.tick(&mut p.run);
+    assert_eq!(p.pack.stock["lanterne-poche"].spent, 1);
+    p.ok(json!({"op":"move","id":"lanterne-poche","slot":"reserve"}));
+    p.wait();
+    p.pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"pitch","id":"tarp-leger"}),
+            false,
+            false,
+        )
+        .unwrap();
+    for _ in 0..240 {
+        p.pack.tick(&mut p.run);
+    }
+    assert!(p.at(None, on).is_err());
+}
+
+#[test]
+fn lanterns_switch_preserve_charge_and_stop_at_zero() {
+    let mut p = night_player("tente-trek", &["lanterne-camp", "lanterne-poche"]);
+    let on = json!({"op":"lantern-on","id":"lanterne-camp"});
+    p.at(None, on.clone()).unwrap();
+    assert_eq!(p.pack.camp_status()["lantern"]["remaining"], 86400);
+    p.pack.tick(&mut p.run);
+    p.at(None, json!({"op":"lantern-on","id":"lanterne-poche"}))
+        .unwrap();
+    p.pack.tick(&mut p.run);
+    assert_eq!(p.pack.stock["lanterne-camp"].spent, 1);
+    p.at(None, json!({"op":"lantern-off","id":"lanterne-poche"}))
+        .unwrap();
+    p.pack.tick(&mut p.run);
+    assert_eq!(p.pack.stock["lanterne-poche"].spent, 1);
+    p.at(None, on.clone()).unwrap();
+    p.pack.stock.get_mut("lanterne-camp").unwrap().spent = 86399;
+    p.resume();
+    p.pack.tick(&mut p.run);
+    assert!(p.pack.camp_status().get("lantern").is_none());
+    assert!(p.at(None, on.clone()).is_err());
+    p.resume();
+    let charge = json!({"op":"lantern-charge","id":"lanterne-camp"});
+    assert!(p.at(Some(RENCLUSE), charge.clone()).is_err());
+    p.pack.clear_camp();
+    assert!(p.at(None, charge.clone()).is_err());
+    p.ok(charge);
+    assert_eq!(p.pack.stock["lanterne-camp"].spent, 0);
+    assert_eq!(p.pack.stock["lanterne-poche"].spent, 1);
+}
+
+#[test]
+fn lanterns_validate_resume_and_preserve_legacy_stock() {
+    let mut p = night_player("tente-trek", &["lanterne-camp"]);
+    let mut saved = serde_json::to_value(&p.pack).unwrap();
+    assert!(saved["stock"]["lanterne-camp"].get("spent").is_none());
+    p.resume();
+    saved["camp"]["lantern"] = json!("lanterne-camp");
+    saved["stock"]["lanterne-camp"]["spent"] = json!(86400);
+    let invalid: Pack = serde_json::from_value(saved.clone()).unwrap();
+    assert!(invalid.attach(&mut p.run).is_err());
+    saved["camp"].as_object_mut().unwrap().remove("lantern");
+    saved["stock"]["lanterne-camp"]["spent"] = json!(86401);
+    let invalid: Pack = serde_json::from_value(saved).unwrap();
+    assert!(invalid.attach(&mut p.run).is_err());
+}

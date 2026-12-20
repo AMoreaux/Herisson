@@ -43,11 +43,15 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
     let view = normalize(frame.camera_pos.xyz - in.world);
     let sun = normalize(frame.sun_dir.xyz);
     let speckle = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
+    if in.dye.w == 7. {
+        let bulb = in.dye.rgb * (1.45 + 0.45 * abs(dot(n,view)));
+        return vec4<f32>(through_valley(mix(bulb,haze_color(-view),fog_amount(in.world)),in.world),1.);
+    }
     if in.dye.w == 6. {
         let uv = abs(in.local.xz);
         let edge = smoothstep(0.94,0.98,max(uv.x,uv.y));
         let canvas = in.dye.rgb * (0.44 + 0.60*max(0.,dot(n,sun)) + 0.22*n.y) * (1.-0.65*edge)*(1.-0.72*night());
-        return vec4<f32>(through_valley(mix(canvas,haze_color(-view),fog_amount(in.world)),in.world),1.);
+        return vec4<f32>(through_valley(mix(canvas+0.48*camp_light(in.world),haze_color(-view),fog_amount(in.world)),in.world),1.);
     }
     if in.dye.w > 2.5 {
         var color = vec3<f32>(2.,0.38,0.035);
@@ -63,7 +67,7 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
             if adventure && (p.y < -0.07 || (p.z>0. && entry<1.)) { discard; }
             let canvas = in.dye.rgb*(0.43+0.6*sunlit+0.24*n.y);
             let lantern = vec3<f32>(0.46,0.16,0.024)*(1.-0.5*abs(p.x))*(1.15-0.65*p.y);
-            // Adventure shelters (4.25) have no lantern or hearth.
+            // Only decorative tents have a permanent glow.
             let glow = select(0.,night(),in.dye.w == 4.);
             color = mix(canvas,lantern+0.26*in.dye.rgb,glow);
             if adventure {
@@ -73,7 +77,7 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
                 color = mix(vec3<f32>(0.038,0.027,0.03),vec3<f32>(1.,0.48,0.095),glow*smoothstep(0.01,0.12,abs(p.x)));
             }
             if seam<0.043 || p.y<0.13 || (p.z>0. && abs(entry-1.)<0.065) {color *= 0.16;}
-            color += firelight(in.world)*0.46;
+            color += camp_light(in.world)*0.46;
         }
         return vec4<f32>(through_valley(mix(color,haze_color(-view),fog_amount(in.world)),in.world),1.);
     }
@@ -85,12 +89,12 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         let beam = frame.sun_light.rgb * ridge_visibility(in.world,n,sun);
         let tone = vec3<f32>(0.26,0.25,0.36)+0.70*beam*smoothstep(0.04,0.10,dot(n,sun));
         let fur = ridge_tone(in.dye.rgb*tone + vec3<f32>(0.012,0.012,0.028));
-        return vec4<f32>(through_valley(mix(fur+0.34*firelight(in.world),ridge_sky(-view),fog_amount(in.world)),in.world),1.0);
+        return vec4<f32>(through_valley(mix(fur+0.34*camp_light(in.world),ridge_sky(-view),fog_amount(in.world)),in.world),1.0);
     }
     let light = frame.ambient.rgb * (0.76 + 0.24*n.y) + frame.bounce.rgb * max(n.y,0.0)
          + frame.sun_light.rgb * (0.09+0.91*ridge_visibility(in.world,n,sun)) * max(0.0,0.23+0.77*dot(n,sun));
     let rim = pow(1.0-clamp(dot(view,n),0.0,1.0),3.0);
     let coat = in.dye.rgb * (0.95+0.1*speckle);
     let lit = (coat+rim*(0.016+0.17*coat)) * light;
-    return vec4<f32>(through_valley(mix(lit+0.34*firelight(in.world),haze_color(-view),fog_amount(in.world)),in.world),1.0);
+    return vec4<f32>(through_valley(mix(lit+0.34*camp_light(in.world),haze_color(-view),fog_amount(in.world)),in.world),1.0);
 }

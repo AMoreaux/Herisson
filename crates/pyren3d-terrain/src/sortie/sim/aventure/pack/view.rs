@@ -11,6 +11,9 @@ impl Product {
             "effect":self.effect, "carbsG":self.carbs, "exclusive":self.only().is_some(), "slots":self.slots(),
             "consumable":self.consumable(), "spare":self.spare, "zoom":self.zoom,
         });
+        if let Some(capacity) = self.lantern_s() {
+            row["lanternS"] = json!(capacity);
+        }
         if let Some(seconds) = self.camp.and_then(|gear| gear.setup_seconds()) {
             row["setupS"] = json!(seconds);
         }
@@ -124,6 +127,11 @@ impl Pack {
                 row["reserve"] = json!(h.total - h.carried);
                 row["waterMl"] = json!(h.water_ml);
                 row["moves"] = json!(self.moves(p, run, hut.is_some()));
+                if let Some(capacity) = p.lantern_s() {
+                    let seconds = capacity - h.spent;
+                    row["remainingS"] = json!(seconds);
+                    row["chargePct"] = json!((100 * seconds).div_ceil(capacity));
+                }
                 if p.kind == "lamp" {
                     let mode = if h.slot == Slot::Worn { self.light } else { 0 };
                     let seconds = h.charge.div_ceil(p.mode_cost(mode));

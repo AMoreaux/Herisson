@@ -262,6 +262,7 @@ mod tests {
             progress,
             duvet: None,
             cooking: false,
+            lantern: None,
             pad: None,
         }
     }
@@ -321,6 +322,19 @@ mod tests {
             );
             assert_eq!(base, cooking);
             assert!(prepared.len() > made.len());
+            for lamp in ["lanterne-poche", "lanterne-camp"] {
+                let lit = CampView {
+                    lantern: Some(lamp),
+                    cooking: true,
+                    ..kit
+                };
+                let (_, parts) = draw(lit, false);
+                let site = Shelter::place(lit, false, Vec2::ZERO, 0., |_| Some(1800.)).unwrap();
+                let source = site.light();
+                assert!(source[3] < 0.);
+                let bulb = parts.iter().find(|p| p.origin[3] == 7.).unwrap();
+                assert_eq!(source[..3], bulb.origin[..3]);
+            }
             let (asleep, occupied) = draw(kit, true);
             assert_eq!(base, asleep);
             assert!(bare.len() < made.len() && made.len() < occupied.len());

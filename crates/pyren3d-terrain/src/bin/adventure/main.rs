@@ -99,8 +99,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         let mut run = aventure::restore(s.snapshot.clone(), at_s, weather.clone())
             .ok_or("État vérifié expiré.")?;
         if let Some(inventory) = b.inventory {
-            if !s.pack.same_cooking(&inventory) {
-                return Err("La cuisson ne correspond plus à la partie.".into());
+            if !s.pack.same_camp_activity(&inventory) {
+                return Err("Le bivouac ne correspond plus à la partie.".into());
             }
             s.pack = inventory;
         }
@@ -353,14 +353,16 @@ impl State {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
                 self.pack.fill_at_source(run, !source.potable)?;
             }
-            "buy" | "move" | "save" | "load" | "light" | "battery" | "cook" | "eat" | "drink"
-            | "cup" | "fill" => self.pack.apply(
-                run,
-                &mut self.journey.drops,
-                hut.map(|h| h.id.as_str()),
-                hot,
-                a,
-            )?,
+            "buy" | "move" | "save" | "load" | "light" | "battery" | "lantern-on"
+            | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink" | "cup" | "fill" => {
+                self.pack.apply(
+                    run,
+                    &mut self.journey.drops,
+                    hut.map(|h| h.id.as_str()),
+                    hot,
+                    a,
+                )?
+            }
             _ => return Err("Commande non reconnue.".into()),
         }
         Ok(())

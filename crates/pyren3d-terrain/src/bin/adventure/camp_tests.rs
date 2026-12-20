@@ -39,6 +39,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
         "tarp-leger",
         "rechaud-compact",
         "gaz-100",
+        "lanterne-poche",
         "briquet",
         "ration-soupe",
     ] {
@@ -69,6 +70,12 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     }
     reply = batch(Some(saved(&reply)), None, vec![walk()]).unwrap();
     assert_eq!(reply["display"]["distance"], 0.);
+    let light = Input::Action {
+        action: json!({"op":"lantern-on","id":"lanterne-poche","remaining":999999}),
+    };
+    let unlit: Pack = serde_json::from_value(reply["inventory"].clone()).unwrap();
+    reply = batch(Some(saved(&reply)), None, vec![light]).unwrap();
+    assert!(batch(Some(saved(&reply)), Some(unlit), vec![walk()]).is_err());
     let previous = serde_json::from_value(reply["inventory"].clone()).unwrap();
     reply = batch(Some(saved(&reply)), None, vec![cook()]).unwrap();
     assert_eq!(reply["inventory"]["camp"]["cooking"]["remaining"], 120);
@@ -90,6 +97,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     }
     assert!(reply["inventory"]["camp"]["cooking"].is_null());
     let stock = &reply["inventory"]["stock"];
+    assert_eq!(stock["lanterne-poche"]["spent"], 120);
     assert_eq!(stock["gaz-100"]["spent"], 8);
     assert_eq!(stock["briquet"]["spent"], 1);
     assert!(stock["ration-soupe"].is_null());
@@ -120,6 +128,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
         reply = batch(Some(saved(&reply)), None, vec![Input::Rest { rest: 10. }]).unwrap();
     }
     assert!(reply["display"]["rest"].is_null());
+    assert_eq!(reply["inventory"]["stock"]["lanterne-poche"]["spent"], 510);
     let state: State = serde_json::from_str(&saved(&reply)).unwrap();
     assert_eq!(state.pack.pitched_shelter(), Some("tarp-leger"));
     let report = state.journey.history();
@@ -131,5 +140,6 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     };
     reply = batch(Some(saved(&reply)), None, vec![fold, walk()]).unwrap();
     assert!(reply["inventory"].get("camp").is_none());
+    assert_eq!(reply["inventory"]["stock"]["lanterne-poche"]["spent"], 510);
     assert!(reply["display"]["distance"].as_f64().unwrap() > 0.);
 }

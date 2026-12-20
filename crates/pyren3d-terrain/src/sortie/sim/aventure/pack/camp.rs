@@ -11,6 +11,8 @@ pub(super) struct Camp {
     // Simulation seconds. Zero means the shelter is ready, not folded.
     remaining: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) lantern: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) cooking: Option<super::cooking::Cooking>,
 }
 
@@ -21,6 +23,7 @@ pub struct CampView {
     pub progress: f32,
     pub duvet: Option<&'static str>,
     pub cooking: bool,
+    pub lantern: Option<&'static str>,
     pub pad: Option<&'static str>,
 }
 
@@ -38,6 +41,7 @@ impl Pack {
             shelter: shelter.id,
             progress: 1. - camp.remaining as f32 / duration as f32,
             cooking: camp.cooking.is_some(),
+            lantern: camp.lantern.as_deref().and_then(product).map(|p| p.id),
             duvet,
             pad,
         })
@@ -56,11 +60,21 @@ impl Pack {
             if camp.remaining > self.setup_seconds(&camp.id).ok_or(INVALID)? {
                 return Err(INVALID);
             }
+            if let Some(id) = &camp.lantern {
+                if camp.remaining != 0 || self.lantern_remaining(id).unwrap_or_default() == 0 {
+                    return Err(INVALID);
+                }
+            }
             if let Some(cook) = &camp.cooking {
                 self.check_cooking(cook)?;
             }
         }
         Ok(())
+    }
+
+    // A transfer can affect the stock, never the active shelter or its timers.
+    pub fn same_camp_activity(&self, other: &Self) -> bool {
+        self.same_cooking(other) && self.lit_lantern() == other.lit_lantern()
     }
 
     pub fn camped(&self) -> bool {
@@ -79,6 +93,9 @@ impl Pack {
             return Value::Null;
         };
         let mut status = json!({"id":camp.id,"name":product(&camp.id).map(|p| &p.name),"remaining":camp.remaining});
+        if let Some(id) = &camp.lantern {
+            status["lantern"] = json!({"id":id, "remaining":self.lantern_remaining(id)});
+        }
         if let Some(c) = &camp.cooking {
             status["cooking"] = c.status();
         }
@@ -115,6 +132,7 @@ impl Pack {
                 self.camp = Some(Camp {
                     id: id.to_owned(),
                     remaining,
+                    lantern: None,
                     cooking: None,
                 });
             }

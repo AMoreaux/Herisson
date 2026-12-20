@@ -8,6 +8,13 @@ export const clock = (s) =>
     .slice(s >= 3600 ? 0 : 1)
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
+export function lanternTime(seconds) {
+  if (!seconds) return "Déchargée";
+  if (seconds < 60) return seconds + " s de jeu";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return [hours && hours + " h", minutes && minutes + " min"].filter(Boolean).join(" ") + " de jeu";
+}
 export const litres = (ml) => num(ml / 1000, 2) + " L";
 export const button = (key, label, id = "", extra = "") =>
   `<button type="button" data-av="` +

@@ -126,6 +126,16 @@ La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mât
 
 Le décor est local au joueur. Il suit le relief affiché et cherche de la terre ferme autour du marcheur. Si le terrain manque ou si aucun emplacement voisin ne convient, le jeu conserve le décompte et les actions du carnet sans dessiner l’abri.
 
+## Éclairer le bivouac
+
+Après le montage, toucher **Bivouac** puis **Allumer** sous la lanterne souhaitée. La lanterne de poche offre 8 h de jeu et la lanterne de camp 24 h. Seules celles du sac apparaissent ici. **Changer de lanterne** éteint la précédente. **Éteindre** conserve la charge restante.
+
+En 3D, la lanterne éclaire l’entrée de l’abri et le sol à proximité. Elle est indépendante de la frontale et ne sert pas à marcher de nuit. L’autonomie restante s’affiche dans le jeu et sur la fiche de la lanterne.
+
+Une lanterne allumée consomme une seconde d’autonomie par seconde simulée, même de jour, pendant la cuisson et pendant le sommeil. Éteins-la avant de dormir pour économiser sa batterie. La pause et la sortie du jeu suspendent la consommation. La reprise retrouve la lanterne et sa charge. Le repli, les secours et la décharge complète l’éteignent.
+
+Pour la recharger, rejoins un refuge gardé avec la lanterne dans le sac. Ouvre sa fiche dans **Équipement** et touche **Recharger gratuitement**. La recharge est immédiate. Aucune pile de frontale n’est utilisée.
+
 ## Cuisiner au bivouac
 
 Après le montage, toucher **Bivouac** puis **Cuisiner** sur la ration choisie. Le sac doit contenir le repas, un réchaud, du gaz et un briquet ou des allumettes. Le coffre du refuge reste inaccessible. Ces plats sont prêts à réchauffer et ne demandent pas d’eau de la gourde.
@@ -147,7 +157,7 @@ Le carnet donne une estimation avec les conditions présentes. Pendant les deux 
 
 Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. Ce pourcentage réduit la fatigue des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
 
-Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Les lanternes portent encore la mention **Transport uniquement**. Le jeu ne simule pas de feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
+Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Le jeu ne simule pas de feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
 ## Gérer ses kits
 

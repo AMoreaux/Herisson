@@ -11,6 +11,7 @@ mod camp;
 pub use camp::CampView;
 mod catalog;
 mod cooking;
+mod lantern;
 pub(super) mod night;
 mod route;
 pub use route::RouteGear;
@@ -63,7 +64,8 @@ struct Holding {
     water_ml: u32,
     // Integer seconds at the eco setting. The profile determines the drain per mode.
     charge: u32,
-    // Grams of fuel or ignitions already used on the opened unit.
+    // Gas grams, ignitions, or seconds of lantern use. Legacy lamps were
+    // never usable, so an absent counter correctly means a full charge.
     #[serde(default, skip_serializing_if = "is_zero")]
     spent: u32,
 }
@@ -531,6 +533,9 @@ impl Pack {
                 return Ok(());
             }
             Some("battery") => next.battery(id)?,
+            Some(op @ ("lantern-on" | "lantern-off" | "lantern-charge")) => {
+                return self.lantern_action(op, id, hut.is_some());
+            }
             Some("cook") => return self.begin_cooking(id),
             Some("eat") => return self.eat(run, id),
             Some("cup") => {
@@ -613,6 +618,7 @@ impl Pack {
     /// Once per simulated second, including stationary play, never on pause.
     pub fn tick(&mut self, run: &mut Sortie) {
         self.tick_camp();
+        self.tick_lantern();
         self.tick_cooking(run);
         if self.light != 0 {
             if let Some(lamp) = self.worn("lamp") {
