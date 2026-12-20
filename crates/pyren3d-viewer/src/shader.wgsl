@@ -64,6 +64,7 @@ struct Frame {
     snowpack: array<vec4<f32>,4>,
     seasons: array<vec4<f32>,4>,
     depth_delta: vec4<f32>, // clip.z - clip.w, before world-space rounding
+    passage: vec4<f32>, // runner feet, shelter inside a crossing
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -1041,6 +1042,12 @@ fn map_water(base: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
+    // When the lens is inside a steep slope, clear only the immediate
+    // foreground. The ground must still meet the rock across the exit.
+    if frame.passage.w > 0.44 {
+        let radius = 2. * smoothstep(0.44,0.82,frame.passage.w);
+        if distance(in.world,frame.camera_pos.xyz) < radius { discard; }
+    }
     if cretes() {
         let normal=normalize(in.normal);
         let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world) + dawn_beam(in.world.xz);

@@ -195,6 +195,21 @@ impl App {
             })
         });
         self.gpu.set_station(station);
+        let cave = self
+            .dawn
+            .as_ref()
+            .and_then(|d| d.passage())
+            .filter(|p| (-7.2..3.5).contains(&p.seconds))
+            .map(|p| {
+                let at = p.mouth();
+                let base = Vec3::new(
+                    p.anchor.x as f32,
+                    self.trail_ground_at(at.x, at.y) as f32,
+                    p.anchor.y as f32,
+                );
+                (p, base, Vec3::from_array(self.trail.feet.map(|x| x as f32)))
+            });
+        self.gpu.set_cave(cave);
         self.gpu.buildings.prepare(
             &self.gpu.queue,
             view_proj,

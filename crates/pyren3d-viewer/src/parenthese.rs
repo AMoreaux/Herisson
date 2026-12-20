@@ -1,7 +1,8 @@
 //! Ephemeral walks on the local OSM paths.
 //! The film clock is independent of exploration speed and never serialized.
-mod crossing;
+pub mod crossing;
 pub mod dream;
+pub mod passage;
 use glam::DVec2;
 use pyren3d_terrain::{LocalProjection, Trail};
 
@@ -249,40 +250,36 @@ impl Journey {
 
     /// Predict the next shot without advancing the clock or leaving a pause.
     pub fn ahead(&self) -> DVec2 {
+        if self.story == Story::Crossing {
+            let next = (self.chapter().0 + 1) as f64 * crossing::DURATION;
+            return self.position_at((next + 4.).min(self.story.duration()), 0.);
+        }
         self.position_at((self.seconds() + 25.).min(self.story.duration()), 0.)
     }
 
     fn position_at(&self, seconds: f64, offset: f64) -> DVec2 {
         let (i, progress) = Self::chapter_at(seconds);
-        let line = self.legs.get(i).unwrap_or(&self.line);
+        let line = if self.story == Story::Crossing {
+            &self.legs[Self::crossing_track(i)]
+        } else {
+            &self.line
+        };
         let length = line.last().unwrap().0;
         // Start on the path outside the hut, never inside its footprint.
         let u =
             ((seconds * END / self.story.duration() - DEPART) / (ARRIVAL - DEPART)).clamp(0., 1.);
         // Short stories use a stretch of the path at normal walking speed.
         let (start, end) = match self.story {
-            Story::Crossing => {
-                let end = match i {
-                    0 => 300.,
-                    1 => 150.,
-                    3 => 820.,
-                    6 => length - 3.,
-                    _ => length,
-                };
-                (end - 125., end)
-            }
+            Story::Crossing => (0., length),
             Story::Dream => (0., length),
             Story::Wind => (18., 310.),
             Story::Storm => (length - 397., length),
             Story::Stars => (length - 485., length),
             _ => (18., length),
         };
-        let u = if self.story == Story::Crossing {
-            (progress / 0.8).min(1.)
-        } else {
-            u
-        };
-        let distance = if self.story == Story::Dream {
+        let distance = if self.story == Story::Crossing {
+            Self::crossing_distance(i, progress, length)
+        } else if self.story == Story::Dream {
             self.dream_distance(seconds)
         } else {
             start + (end - start) * u
@@ -299,7 +296,7 @@ impl Journey {
             && if self.story == Story::Dream {
                 (dream::RISE..dream::TAKEOFF).contains(&self.seconds())
             } else if self.story == Story::Crossing {
-                self.chapter().1 < 0.8
+                self.seconds() < 594.
             } else {
                 (DEPART..ARRIVAL).contains(&self.time)
             }

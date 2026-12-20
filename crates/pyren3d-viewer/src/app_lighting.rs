@@ -117,14 +117,14 @@ impl App {
         self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
         self.gpu.meteor = if let Some(d) = self.dawn.as_ref().filter(|d| {
             d.story == crate::parenthese::Story::Stars
-                || (d.story == crate::parenthese::Story::Crossing && d.chapter().0 == 6)
+                || (d.story == crate::parenthese::Story::Crossing && d.chapter().0 >= 26)
         }) {
             if super::app_map::reduced_motion() {
                 [[0.; 4]; 2]
             } else {
                 crate::meteors::story(
                     if d.story == crate::parenthese::Story::Crossing {
-                        d.seconds() - 334.
+                        d.seconds() - 355.
                     } else {
                         d.seconds()
                     },

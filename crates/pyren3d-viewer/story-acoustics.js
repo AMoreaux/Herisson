@@ -147,7 +147,8 @@ export function storyStage(ctx, output, noise, impulse, story) {
       wet.gain.setTargetAtTime(.45 + 2.6 * depth + water, t, .16);
       music.gain.setTargetAtTime(musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1), t, .1);
       play(scene, t);
-      const n = Math.floor(scene.storySeconds * 2.32 + .22 * Math.sin(scene.storySeconds * 1.1));
+      const cadence = story === "traversee" ? 2.84 : 2.32;
+      const n = Math.floor(scene.storySeconds * cadence + .22 * Math.sin(scene.storySeconds * 1.1));
       if (n !== stride && (scene.walking || depth > .32))
         step(ctx, noise.buffer, near, scene, view, n, t);
       stride = n;

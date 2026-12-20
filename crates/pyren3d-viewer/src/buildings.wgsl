@@ -75,6 +75,11 @@ fn vs_building(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     out.clip = frame.view_proj * world;
     // Keep centimetre-scale separation between the shell and its trim.
     out.clip.z = out.clip.w + dot(frame.depth_delta, world);
+    if motion>=7. {
+        // The procedural interior and the runner share a depth range in
+        // front of the DEM, including when a hillside fills the corridor.
+        out.clip.z *= 1.-0.995*smoothstep(0.19,0.82,frame.passage.w);
+    }
     out.normal = normal;
     out.uv = uv;
     out.finish = vec4<f32>(srgb_to_linear(finish.rgb),finish.w*255.);
@@ -118,6 +123,31 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     if speckle > in.opacity { discard; }
     var glow = vec3<f32>(0.);
     var color = in.finish.rgb;
+    // From outside, the far end of the hairpin can poke through the cliff.
+    if kind == 17 && frame.passage.w == 0. { discard; }
+    if kind == 15 || kind == 16 || kind == 17 {
+        let edge = smoothstep(3.,7.,abs(uv.x));
+        let local = in.world - frame.passage.xyz;
+        let strata = vec2<f32>(uv.x+uv.y,in.height+0.23*uv.y);
+        let grain = 0.80 + 0.28*ridge_noise(strata*2.7)+0.12*ridge_noise(strata*13.);
+        let shade = 0.48+0.52*abs(dot(n,view));
+        let rock = color*grain*shade;
+        let exterior = ridge_tone(rock*(0.78+0.28*abs(n.y)+0.4*abs(dot(n,sun))));
+        if kind == 16 {
+            let mouth = length(vec2<f32>(uv.y,in.height-1.48));
+            return vec4<f32>(mix(rock*0.035,exterior,0.17+0.83*smoothstep(1.37,3.6,mouth)),1.);
+        }
+        // Light carried around the bend, cool reflected light at the mouths.
+        let lamp = vec3<f32>(0.95,0.55,0.24)*exp(-0.15*dot(local,local));
+        let sky = vec3<f32>(0.13,0.20,0.37) + vec3<f32>(0.13,0.28,0.48)*edge;
+        let foot = smoothstep(0.06,0.75,length(local.xz));
+        let pool = mix(0.34,1.,foot);
+        let seam = 1.-smoothstep(0.01,0.026,abs(uv.y+0.18*sin(uv.x*2.7))-1.42);
+        let vein = seam*smoothstep(1.37,1.43,abs(uv.y+0.18*sin(uv.x*2.7)))
+            * smoothstep(0.,0.4,in.height)*(1.-smoothstep(1.1,2.4,in.height));
+        let inner = pool*rock*(lamp+sky)+vec3<f32>(0.012,0.04,0.062)*vein;
+        return vec4<f32>(mix(inner,exterior,edge*(1.-frame.passage.w)*0.62),1.);
+    }
     if kind == 5 {
         // A single inset pane with a soft reflection. Resolve the trim only
         // when there are enough pixels for it, especially on the long bays.

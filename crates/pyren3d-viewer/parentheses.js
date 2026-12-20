@@ -7,32 +7,9 @@ export const stories = [
   { minutes: 3, id: "vent", title: "Le bois qui chante", from: "Villamuerta · Le vent se lève", to: "Un silence de neige" },
   { minutes: 4, id: "orage", title: "Le lac des éclairs", from: "Boums de Vénasque · Le ciel gronde", to: "Refuge de Vénasque · La pluie s’est tue" },
   { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
-  { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Sept paysages · Six passages sous la montagne", to: "Un feu sous les Perséides" },
+  { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Trente scènes · Par les grottes des Pyrénées", to: "Un feu sous les Perséides" },
   { minutes: 5, id: "songe", title: "Là où dorment les étoiles", from: "Villamuerta · Une étoile tombe derrière la crête", to: "La braise veille encore" },
 ];
-
-// Project an uneven rock opening over the live landscape. Its radius
-// reaches zero before the viewer changes trails, even at low frame rates.
-function passage(film) {
-  const wall = document.createElement("div");
-  wall.className = "ph-rock";
-  wall.hidden = true;
-  film.prepend(wall);
-  const edge = Array.from({length: 48}, (_, i) => {
-    const a = i * Math.PI / 24;
-    const r = 1 + .11*Math.sin(7*a) + .05*Math.cos(17*a);
-    return [r*Math.cos(a), r*Math.sin(a)];
-  });
-  return depth => {
-    wall.hidden = !depth;
-    if (!depth) return;
-    const radius = 86 * (1-depth)**2;
-    const hole = edge.map(([x,y]) =>
-      `calc(50% + ${x*radius}vmax) calc(50% + ${y*radius}vmax)`);
-    wall.style.clipPath = `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${hole},${hole[0]})`;
-    wall.style.filter = `brightness(${1-depth**5})`;
-  };
-}
 
 // Keep the same fullscreen session when switching stories.
 let storyFullscreen = false;
@@ -82,7 +59,6 @@ export function parenthese(story) {
   document.body.append(film);
   const el = selector => film.querySelector(selector);
   const dream = story.id === "songe" ? dreamOverlay(film) : null;
-  const tunnel = story.id === "traversee" ? passage(film) : null;
   const start = el("[data-start]"), toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {
     dream?.move(value, seconds);
@@ -227,7 +203,6 @@ export function parenthese(story) {
     const wasDone = done;
     done = state.time >= state.duration;
     paused = state.paused;
-    tunnel?.(state.tunnel);
     dream?.sync(state);
     film.classList.toggle("ph-ended", done);
     film.classList.toggle("ph-paused", paused);

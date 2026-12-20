@@ -62,6 +62,7 @@ fn vs_runner(in: RunnerIn) -> RunnerOut {
     let m = runner.model * runner_skin(in);
     let world = (m * vec4<f32>(in.position, 1.0)).xyz;
     out.clip = frame.view_proj * vec4<f32>(world, 1.0);
+    out.clip.z *= 1.-0.995*smoothstep(0.19,0.82,frame.passage.w);
     out.world = world;
     out.normal = (m * vec4<f32>(in.normal, 0.0)).xyz;
     out.color = in.color;
@@ -90,6 +91,8 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         lantern = (color + vec3<f32>(0.12)) * camp_light(in.world) * diffuse;
     }
     let ndl = dot(n, sun);
+    let rim_light = 1.-smoothstep(0.08,0.5,abs(dot(n,view_dir)));
+    let cave = color*(0.19+0.12*abs(n.y))+vec3<f32>(0.09,0.15,0.26)*rim_light;
     if cretes() {
         let plane = smoothstep(0.10,0.16,ndl);
         let edge = (1.0-smoothstep(0.04,0.29,dot(n,view_dir)))*smoothstep(0.1,0.7,ndl);
@@ -98,7 +101,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         let sky = (0.27+0.36*max(n.y,0.0))*frame.atmosphere.x;
         let ink = color * (shade+sky+0.72*beam*plane) + vec3<f32>(0.008,0.011,0.029);
         let rim = edge*beam*0.52 + sky*0.09*smoothstep(0.66,1.0,1.0-dot(n,view_dir));
-        return vec4<f32>(ridge_tone(ink + rim + lantern),1.0);
+        return vec4<f32>(mix(ridge_tone(ink + rim + lantern),cave,frame.passage.w),1.0);
     }
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
@@ -109,7 +112,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     // A soft rim keeps the silhouette readable against the photo.
     let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.12;
     var lit = color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim) + lantern;
-    lit = through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world);
+    lit = mix(through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world),cave,frame.passage.w);
     return vec4<f32>(lit, 1.0);
 }
 
