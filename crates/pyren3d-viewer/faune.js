@@ -1,4 +1,5 @@
-import { landscapeAmbience } from "./landscape-audio.js";
+import { storyMix } from "./parentheses.js";
+import { landscapeAmbience, storyFade } from "./landscape-audio.js";
 import { waterAmbience } from "./water-audio.js";
 
 // The journal lives on this device. No wildlife coordinates go to multiplayer.
@@ -240,10 +241,15 @@ function ambience() {
     if (!ctx) return;
     const scene = active && !document.hidden && !document.body.matches(".course-mode,.home-mode");
     const running = scene && ctx.state === "running";
-    water(flow, running ? waterVolume() : 0);
-    landscape(habitat, running ? landscapeVolume() : 0);
+    const film = habitat?.story;
+    const enabled = running && !(film && storyMix.muted);
+    const nature = film ? storyMix.nature : 1;
+    const outside = nature * storyFade(habitat) * (1 - (habitat?.tunnel ?? 0)) ** 2;
+    water(flow, enabled ? waterVolume() * outside : 0);
+    landscape(habitat, enabled ? landscapeVolume() : 0, storyMix.music, nature);
     const t = ctx.currentTime;
-    const audible = scene && volume > 0;
+    master.gain.setTargetAtTime(enabled ? volume * outside : 0, t, .04);
+    const audible = enabled && volume * outside > 0;
     for (const v of voices) {
       const s = audible && sources.find((p) => p[0] === v.id);
       if (s) positionVoice(v, s, t);

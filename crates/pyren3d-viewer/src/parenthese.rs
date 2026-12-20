@@ -25,6 +25,30 @@ pub enum Story {
 }
 
 impl Story {
+    const ALL: [Self; 7] = [
+        Self::Dawn,
+        Self::Lake,
+        Self::Return,
+        Self::Wind,
+        Self::Storm,
+        Self::Stars,
+        Self::Crossing,
+    ];
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.id() == id)
+    }
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Dawn => "aube",
+            Self::Lake => "lac",
+            Self::Return => "retour",
+            Self::Wind => "vent",
+            Self::Storm => "orage",
+            Self::Stars => "etoiles",
+            Self::Crossing => "traversee",
+        }
+    }
+
     pub fn duration(self) -> f64 {
         match self {
             Self::Crossing => 600.,
@@ -239,6 +263,13 @@ impl Journey {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn soundtrack_ids_round_trip() {
+        for story in Story::ALL {
+            assert!(Story::from_id(story.id()) == Some(story));
+        }
+        assert!(Story::from_id("").is_none());
+    }
     #[test]
     fn actual_route_connects_refuge_and_pass() {
         let trails =
