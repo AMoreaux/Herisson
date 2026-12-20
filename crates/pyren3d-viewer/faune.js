@@ -103,14 +103,17 @@ export function note(book, r) {
 
 // Coordinates already use the camera's right/up/front axes, in metres.
 // One voice per cue, recomputed as the listener turns, with terrain filtering.
-export function positionVoice(voice, s, now) {
+export function positionVoice(voice, s, now, film = false) {
   const [, , x, y, z, clear] = s;
+  // Close recorded calls can otherwise drown out the campfire. Leave
+  // the much softer bells, wingbeats and exploration mix unchanged.
+  const trim = film && voice.recorded ? .15 : 1;
   for (const [param, value] of [
     [voice.pan.positionX, x],
     [voice.pan.positionY, y],
     [voice.pan.positionZ, z],
     [voice.filter.frequency, clear ? 14500 : 720],
-    [voice.level.gain, clear ? 1 : 0.22],
+    [voice.level.gain, trim * (clear ? 1 : 0.22)],
   ]) {
     param.setTargetAtTime(value, now, 0.038);
   }
@@ -165,7 +168,7 @@ function ambience() {
   }
   for (const event of ["pointerdown", "keydown"])
     window.addEventListener(event, unlock, { capture: true });
-  function sound(s, bell) {
+  function sound(s, bell, film) {
     const [, k, , , , , , motion, seed] = s;
     const t = ctx.currentTime;
     const pan = new PannerNode(ctx, {
@@ -178,7 +181,7 @@ function ambience() {
       level = ctx.createGain(),
       mix = ctx.createGain();
     mix.connect(filter).connect(level).connect(pan).connect(master);
-    const voice = { pan, filter, level, id: s[0] };
+    const voice = { pan, filter, level, id: s[0], recorded: !bell && samples.has(k) };
     for (const [param, n] of [
       [pan.positionX, s[2]],
       [pan.positionY, s[3]],
@@ -186,7 +189,7 @@ function ambience() {
       [level.gain, 0],
     ])
       param.value = n;
-    positionVoice(voice, s, t);
+    positionVoice(voice, s, t, film);
     voices.add(voice);
     let source;
     if (k === 0 || k === 2 || k === 3 || k === 4) {
@@ -252,7 +255,7 @@ function ambience() {
     const audible = enabled && volume * outside > 0;
     for (const v of voices) {
       const s = audible && sources.find((p) => p[0] === v.id);
-      if (s) positionVoice(v, s, t);
+      if (s) positionVoice(v, s, t, film);
       else v.level.gain.setTargetAtTime(0, t, 0.03);
     }
     if (!audible || ctx.state !== "running") return;
@@ -262,7 +265,7 @@ function ambience() {
       if (voices.size >= 5) break;
       if (k === 0 || k === 2 || k === 3 || k === 4) {
         if (motion > 0.42 && dist(s) < (k === 0 ? 36 : 24) && t >= (cooldowns.get(k) ?? 0)) {
-          sound(s, false);
+          sound(s, false, film);
           cooldowns.set(k, t + (k === 0 ? 0.47 : k === 2 ? 0.28 : 0.62));
         }
         continue;
@@ -271,7 +274,7 @@ function ambience() {
       const bell = k !== 1 && seed < 0.28 && (motion > 0.1 || alarm);
       const key = k + (bell ? 10 : 0);
       if ((cooldowns.get(key) ?? 0) > t || (!bell && !samples.has(k))) continue;
-      sound(s, bell);
+      sound(s, bell, film);
       cooldowns.set(
         key,
         t + (bell ? 1.2 + Math.random() * 3 : k === 1 ? 6 : 15 + Math.random() * 16),
