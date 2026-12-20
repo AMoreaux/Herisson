@@ -148,11 +148,17 @@ function gauge(key, label, value, arrow, bar, notes = [], alert = false) {
     ${bar}${notes.length ? `<div class="tv-legend">${notes.map((n) => `<span>${n}</span>`).join("")}</div>` : ""}</div></div>`;
 }
 
+// Local frames use m/s, competition frames use km/h. Only an explicit zero
+// means rest. A paused simulation can still hold a moving sample.
+function atRest({ velocity, speed }) {
+  return (velocity ?? speed) === 0;
+}
+
 export function runnerGauges(s, compact = false) {
   const v = s.vitals;
   const heart = `<div class="tv-heart"><b>${icon("heart")}${s.bpm ? s.bpm + " bpm" : "Départ"}</b>
     ${s.bpm && s.zone ? `<span>Z${s.zone}</span>` : ""}
-    ${v ? `<span>Dérive <b>${signed(v.drift)} %</b></span>` : ""}</div>`;
+    ${v && atRest(s) ? "<span>Au repos</span>" : v ? `<span>Dérive <b>${signed(v.drift)} %</b></span>` : ""}</div>`;
   if (!v) return heart; // Older frames have no private readings.
   const { current: c, previous: p } = v;
   const weak = weakest(c);
@@ -244,7 +250,8 @@ function nutritionDetail(v, portions, adventure) {
   };
 }
 
-export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food, cold, adventure }) {
+export function gaugeDetail(key, state) {
+  const { vitals: v, bpm, zone, weather, food, cold, adventure } = state;
   const c = v.current, p = v.previous;
   if (key === "carbs" || key === "gut") return nutritionDetail(v, food, adventure);
   const lines = [];
@@ -276,7 +283,10 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food, cold, ad
     const lowest = c[weakest(c)];
     lines.push(Object.keys(groups).filter(k => c[k] === lowest).map(k => groups[k]).join(", "));
   }
-  if (key === "cardio" && bpm) lines.push(bpm + " bpm" + (zone ? " · Z" + zone : "") + " · Dérive " + signed(v.drift) + " %");
+  if (key === "cardio" && bpm) {
+    const drift = atRest(state) ? "Au repos" : "Dérive " + signed(v.drift) + " %";
+    lines.push(bpm + " bpm" + (zone ? " · Z" + zone : "") + " · " + drift);
+  }
   if (p && !["water", "comfort"].includes(key)) {
     lines.push("Il y a 1 min · " + percent(key === "fresh" ? p[weakest(p)] : p[key]));
   }
@@ -285,7 +295,7 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food, cold, ad
 
 // Both local modes expose the runner's private readings from the same engine.
 export function localReadings(s) {
-  return { ...(s.adventure && { adventure: true }), vitals: s.vitals, cold: s.journal?.cold, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather };
+  return { ...(s.adventure && { adventure: true }), vitals: s.vitals, velocity: s.velocity, cold: s.journal?.cold, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather };
 }
 
 export function mountReadings(host, compact) {
