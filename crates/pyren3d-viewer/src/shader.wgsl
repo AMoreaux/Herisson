@@ -5,7 +5,7 @@
 struct Frame {
     view_proj: mat4x4<f32>,
     inv_view_proj: mat4x4<f32>,
-    camera_pos: vec4<f32>,
+    camera_pos: vec4<f32>, // w enables the overview lake mask
     // w = 0 for standard shading, 1..2 from illustrated trail to atlas.
     sun_dir: vec4<f32>,
     params: vec4<f32>,
@@ -83,6 +83,7 @@ var land_cover: texture_2d<f32>;
 @group(0) @binding(5) var river_atlas: texture_2d<f32>;
 @group(0) @binding(6) var current_map: texture_2d<f32>;
 
+@group(0) @binding(8) var map_lakes: texture_2d<f32>;
 @group(0) @binding(7) var lake_relief: texture_2d<f32>;
 
 fn cretes() -> bool {
@@ -941,6 +942,14 @@ fn selection_ring(point: vec2<f32>) -> f32 {
     return (1.0 - smoothstep(0.0, 0.12 * radius, edge)) * frame.pad0.w;
 }
 
+fn map_water(base: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+    if frame.camera_pos.w == 0. { return base; }
+    let uv = (world.xz-frame.cover.xy)*frame.cover.z;
+    let lake = textureSampleLevel(map_lakes,ortho_sampler,uv,0.).r;
+    let blue = mix(vec3<f32>(0.12,0.64,0.85),vec3<f32>(0.012,0.27,0.60),lake);
+    return mix(base,blue,smoothstep(0.18,0.65,lake));
+}
+
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     if cretes() {
@@ -949,7 +958,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
         let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
-        return vec4<f32>(mix(through_valley(mix(color,sky,fog),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
+        return vec4<f32>(mix(map_water(through_valley(mix(color,sky,fog),in.world),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
     }
     let photo = ortho_photo(in.world);
     // Size of one pixel on the ground, for the detail's antialiasing.
@@ -1107,7 +1116,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // Haze in the colour of the sky behind the point.
     let fog = fog_amount(in.world);
     lit = through_valley(mix(lit, haze_color(-view_dir), fog),in.world);
-    return vec4<f32>(lit, 1.0);
+    return vec4<f32>(map_water(lit,in.world), 1.0);
 }
 
 // Imported tracks (US-11): each segment is widened in screen space, so a

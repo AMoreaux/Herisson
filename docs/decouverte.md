@@ -1,5 +1,9 @@
 # Découverte (US-27)
 
+## Carte du mode Contemplatif
+
+Clique ou touche le repère d’un sommet ou d’un refuge pour interrompre le GPS et te téléporter sur place. L’arrivée se fait près du sommet ou devant le refuge, sur un terrain praticable. Un clic sur le terrain conserve le trajet à pied. La téléportation est réservée au mode Contemplatif. En vue Carte, les contours des lacs OpenStreetMap apparaissent en bleu même loin du personnage. Les plus petites mares peuvent disparaître à la résolution de la carte.
+
 > Les itinéraires et les filtres sont désormais dans [Parcours, puis Tous les itinéraires](preparation-course.md). Les descriptions de l’ancien panneau ci-dessous documentent son fonctionnement historique et les outils de diagnostic.
 
 « Que puis-je faire en 3 h depuis ce refuge ? » Routes on the US-19 trail
