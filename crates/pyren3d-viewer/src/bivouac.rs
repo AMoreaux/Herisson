@@ -350,6 +350,7 @@ mod tests {
     fn gear(shelter: &'static str, progress: f32) -> CampView {
         CampView {
             shelter,
+            site: None,
             progress,
             duvet: None,
             cooking: false,
@@ -369,6 +370,23 @@ mod tests {
         assert!(site.base.x < 0.);
         assert!(site.axes.y_axis.y > 0.99);
         assert!((site.base.y - 1800. - site.base.x * 0.1).abs() < 0.01);
+    }
+
+    #[test]
+    fn chosen_sector_never_moves_with_the_camera_or_falls_back_to_another_site() {
+        let kit = CampView {
+            site: Some(2),
+            ..gear("tarp-leger", 1.)
+        };
+        for heading in [0., 145., -78.] {
+            let s = Shelter::place(kit, false, Vec2::ZERO, heading, |_| Some(1600.)).unwrap();
+            assert!((s.base - v(3.6, 1600., 0.)).length() < 0.001);
+            assert!(
+                Shelter::place(kit, false, Vec2::ZERO, heading, |p| (p.x < 2.)
+                    .then_some(1600.))
+                .is_none()
+            );
+        }
     }
 
     #[test]

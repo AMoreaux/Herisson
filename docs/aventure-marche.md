@@ -124,7 +124,11 @@ La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans 
 
 ## Installer un abri
 
-Après avoir quitté le refuge, ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Choisir **Monter** sur l’abri souhaité. Le montage est indisponible dans un refuge, sur l’eau ou sur un glacier.
+Après avoir quitté le refuge, s’arrêter et ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.
+
+Les emplacements disponibles apparaissent par pente estimée croissante. L’indication de vent, lorsqu’elle est disponible, décrit l’orientation de l’entrée. Elle ne modifie pas la récupération. Le jeu refuse les emplacements trop proches d’un refuge, d’une route ou d’une piste, sur l’eau, un glacier, des éboulis ou de la roche nue. Si le terrain est encore en cours de chargement, utiliser **Actualiser les emplacements**. Si tout est bloqué, se déplacer puis consulter de nouveau le carnet.
+
+Le jeu estime la pente entre le centre et huit points du pourtour, en tenant compte des dimensions de l’abri, des piquets et du coin cuisine. Au-delà de 15 %, le montage est bloqué. Le relief de référence est échantillonné tous les 20 m environ. Il ne permet pas de distinguer chaque bosse, rocher ou arbre.
 
 | Abri | Minutes de jeu | Temps réel approximatif |
 | --- | ---: | ---: |
@@ -141,7 +145,7 @@ Toucher le décompte ou **Bivouac** puis **Voir le bivouac en 3D**. Sur téléph
 
 La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mâts du tarp se dressent, puis la toile et les haubans se mettent en place. Une fois le montage terminé, le couchage visible correspond au matériel du sac utilisé pour la nuit. Pendant le sommeil, le marcheur est représenté sous l’abri. Au réveil, il se tient à nouveau près du bivouac.
 
-Le décor est local au joueur. Il suit le relief affiché et cherche de la terre ferme autour du marcheur. Si le terrain manque ou si aucun emplacement voisin ne convient, le jeu conserve le décompte et les actions du carnet sans dessiner l’abri.
+Le décor est local au joueur. La 3D garde la direction choisie même après une reprise et suit le relief affiché. Si le terrain manque, le décompte et les actions du carnet restent disponibles pendant le chargement. Pour les anciens bivouacs sans direction, le jeu cherche encore un emplacement automatiquement.
 
 ## Éclairer le bivouac
 

@@ -768,7 +768,10 @@ fn camp_requires_a_packed_shelter_and_free_ground() {
     let mut p = Player::new();
     let pitch = |id| json!({"op":"pitch","id":id});
     let tent = pitch("tente-trek");
-    assert!(p.pack.camp_action(&p.run, &tent, false, false).is_err());
+    assert!(p
+        .pack
+        .camp_action(&p.run, &tent, false, Some(&flat_camp()))
+        .is_err());
     p.buy("tente-trek");
     p.buy("sac-rando-20");
     p.buy("duvet-ete");
@@ -776,15 +779,20 @@ fn camp_requires_a_packed_shelter_and_free_ground() {
     for id in ["tente-trek", "duvet-ete", "lanterne-poche", "sac-rando-20"] {
         assert!(p
             .pack
-            .camp_action(&p.run, &pitch(id), false, false)
+            .camp_action(&p.run, &pitch(id), false, Some(&flat_camp()))
             .is_err());
     }
     p.ok(json!({"op":"move","id":"tente-trek","slot":"bag"}));
     p.wait();
-    assert!(p.pack.camp_action(&p.run, &tent, true, false).is_err());
-    assert!(p.pack.camp_action(&p.run, &tent, false, true).is_err());
+    assert!(p
+        .pack
+        .camp_action(&p.run, &tent, true, Some(&flat_camp()))
+        .is_err());
+    assert!(p.pack.camp_action(&p.run, &tent, false, None).is_err());
     assert!(!p.pack.camped());
-    p.pack.camp_action(&p.run, &tent, false, false).unwrap();
+    p.pack
+        .camp_action(&p.run, &tent, false, Some(&flat_camp()))
+        .unwrap();
     assert!(p
         .at(
             Some(RENCLUSE),
@@ -810,20 +818,34 @@ fn camp_timing_resume_and_packing_preserve_the_same_shelter() {
         let initial = serde_json::to_value(&p.pack).unwrap();
         let pitch = json!({"op":"pitch","id":id,"remaining":0});
         let fold = json!({"op":"fold","id":id});
-        p.pack.camp_action(&p.run, &pitch, false, false).unwrap();
+        p.pack
+            .camp_action(&p.run, &pitch, false, Some(&flat_camp()))
+            .unwrap();
         assert_eq!(p.pack.camp_status()["remaining"], seconds);
         assert!(p.pack.pitched_shelter().is_none());
-        assert!(p.pack.camp_action(&p.run, &pitch, false, false).is_err());
         assert!(p
             .pack
-            .camp_action(&p.run, &json!({"op":"fold","id":"wrong"}), false, false)
+            .camp_action(&p.run, &pitch, false, Some(&flat_camp()))
+            .is_err());
+        assert!(p
+            .pack
+            .camp_action(
+                &p.run,
+                &json!({"op":"fold","id":"wrong"}),
+                false,
+                Some(&flat_camp())
+            )
             .is_err());
         p.second();
         p.resume();
         assert_eq!(p.pack.camp_status()["remaining"], seconds - 1);
-        p.pack.camp_action(&p.run, &fold, false, false).unwrap();
+        p.pack
+            .camp_action(&p.run, &fold, false, Some(&flat_camp()))
+            .unwrap();
         assert_eq!(serde_json::to_value(&p.pack).unwrap(), initial);
-        p.pack.camp_action(&p.run, &pitch, false, false).unwrap();
+        p.pack
+            .camp_action(&p.run, &pitch, false, Some(&flat_camp()))
+            .unwrap();
         for _ in 0..=seconds {
             p.second();
         }
@@ -832,7 +854,9 @@ fn camp_timing_resume_and_packing_preserve_the_same_shelter() {
         assert_eq!(p.pack.camp_status()["remaining"], 0);
         assert_eq!(p.pack.pitched_shelter(), Some(id));
         assert_eq!(p.pack.visible(), vec![("sac-rando-20", "worn")]);
-        p.pack.camp_action(&p.run, &fold, false, false).unwrap();
+        p.pack
+            .camp_action(&p.run, &fold, false, Some(&flat_camp()))
+            .unwrap();
         assert_eq!(serde_json::to_value(&p.pack).unwrap(), initial);
         for bad in [
             json!({"id":id,"remaining":seconds+1}),
@@ -871,7 +895,12 @@ fn night_player(shelter: &str, extra: &[&str]) -> Player {
     }
     p.wait();
     p.pack
-        .camp_action(&p.run, &json!({"op":"pitch","id":shelter}), false, false)
+        .camp_action(
+            &p.run,
+            &json!({"op":"pitch","id":shelter}),
+            false,
+            Some(&flat_camp()),
+        )
         .unwrap();
     for _ in 0..420 {
         p.pack.tick(&mut p.run);
@@ -895,7 +924,7 @@ fn camp_view_follows_the_actual_timer_inventory_and_fold() {
             &p.run,
             &json!({"op":"pitch","id":"tarp-leger"}),
             false,
-            false,
+            Some(&flat_camp()),
         )
         .unwrap();
     assert_eq!(p.pack.camp_view().unwrap().progress, 0.);
@@ -932,7 +961,7 @@ fn camp_sleep_requires_the_selected_finished_shelter_and_ignores_reserve() {
             &p.run,
             &json!({"op":"pitch","id":"tente-trek"}),
             false,
-            false,
+            Some(&flat_camp()),
         )
         .unwrap();
     assert!(j.begin_camp_sleep(&p.pack, "tente-trek").is_err());
@@ -1083,7 +1112,7 @@ fn cooking_needs_a_finished_shelter_and_the_carried_supplies() {
                 &p.run,
                 &json!({"op":"pitch","id":"tarp-leger"}),
                 false,
-                false,
+                Some(&flat_camp()),
             )
             .unwrap();
         for _ in 0..240 {
@@ -1118,7 +1147,7 @@ fn cooking_resumes_and_spends_one_meal_fuel_and_ignition_only_at_completion() {
             &p.run,
             &json!({"op":"fold","id":"tente-trek"}),
             false,
-            false
+            Some(&flat_camp())
         )
         .is_err());
     assert!(crate::aventure::Journey::default()
@@ -1228,7 +1257,7 @@ fn cooking_cannot_start_during_setup_or_survive_rescue() {
             &p.run,
             &json!({"op":"pitch","id":"tarp-leger"}),
             false,
-            false,
+            Some(&flat_camp()),
         )
         .unwrap();
     let cook = json!({"op":"cook","id":"ration-risotto"});
@@ -1328,7 +1357,7 @@ fn lanterns_require_a_pitched_shelter_and_the_correct_carried_item() {
             &p.run,
             &json!({"op":"pitch","id":"tarp-leger"}),
             false,
-            false,
+            Some(&flat_camp()),
         )
         .unwrap();
     assert!(p.at(None, on.clone()).is_err());
@@ -1349,7 +1378,7 @@ fn lanterns_require_a_pitched_shelter_and_the_correct_carried_item() {
             &p.run,
             &json!({"op":"fold","id":"tarp-leger"}),
             false,
-            false,
+            Some(&flat_camp()),
         )
         .unwrap();
     p.pack.tick(&mut p.run);
@@ -1361,7 +1390,7 @@ fn lanterns_require_a_pitched_shelter_and_the_correct_carried_item() {
             &p.run,
             &json!({"op":"pitch","id":"tarp-leger"}),
             false,
-            false,
+            Some(&flat_camp()),
         )
         .unwrap();
     for _ in 0..240 {
@@ -1415,4 +1444,99 @@ fn lanterns_validate_resume_and_preserve_legacy_stock() {
     saved["stock"]["lanterne-camp"]["spent"] = json!(86401);
     let invalid: Pack = serde_json::from_value(saved).unwrap();
     assert!(invalid.attach(&mut p.run).is_err());
+}
+
+fn flat_camp() -> CampGround<'static> {
+    use std::sync::LazyLock;
+    static ATLAS: LazyLock<crate::aventure_atlas::Atlas> = LazyLock::new(Default::default);
+    static AREAS: LazyLock<crate::OsmAreas> = LazyLock::new(Default::default);
+    CampGround {
+        origin: [0., 0.],
+        atlas: &ATLAS,
+        areas: &AREAS,
+        height: &|_| Some(1800.),
+    }
+}
+
+#[test]
+fn camp_rechecks_the_selected_footprint_and_keeps_it_on_resume() {
+    let mut p = night_player("tente-trek", &[]);
+    p.pack.clear_camp();
+    let mut flat = flat_camp();
+    let east = json!({"op":"pitch","id":"tente-trek","site":2,"slope":0,"valid":true});
+    for value in [
+        json!(-1),
+        json!(8),
+        json!(256),
+        json!(1.5),
+        json!("2"),
+        Value::Null,
+    ] {
+        let mut bad = east.clone();
+        bad["site"] = value;
+        assert!(p
+            .pack
+            .camp_action(&p.run, &bad, false, Some(&flat))
+            .is_err());
+    }
+    flat.height = &|[x, _]| Some(1800. + 0.16 * x);
+    assert!(p
+        .pack
+        .camp_action(&p.run, &east, false, Some(&flat))
+        .is_err());
+    // The centre is available, one of the outer corners isn't.
+    flat.height = &|[x, y]| (!(x > 4. && y > 1.)).then_some(1800.);
+    let preview = p.pack.camp_sites(&p.run, &flat);
+    let sectors = preview["tente-trek"].as_array().unwrap();
+    assert_eq!(sectors.len(), 8);
+    assert_eq!(sectors[0]["direction"], "Nord");
+    assert!(sectors
+        .iter()
+        .any(|r| r["site"] == 2 && r["error"].is_string()));
+    assert!(p
+        .pack
+        .camp_action(&p.run, &east, false, Some(&flat))
+        .is_err());
+    assert!(!p.pack.camped());
+    flat.height = &|[x, _]| Some(1800. + 0.14 * x);
+    p.pack
+        .camp_action(&p.run, &east, false, Some(&flat))
+        .unwrap();
+    p.resume();
+    assert_eq!(p.pack.camp_view().unwrap().site, Some(2));
+    assert_eq!(p.pack.camp_status()["direction"], "Est");
+    let mut saved = serde_json::to_value(&p.pack).unwrap();
+    saved["camp"]["site"] = json!(9);
+    let invalid: Pack = serde_json::from_value(saved.clone()).unwrap();
+    assert!(invalid.attach(&mut p.run).is_err());
+    saved["camp"].as_object_mut().unwrap().remove("site");
+    let legacy: Pack = serde_json::from_value(saved).unwrap();
+    assert!(legacy.attach(&mut p.run).is_ok());
+    assert!(legacy.camp_view().unwrap().site.is_none());
+    assert!(!p.pack.same_camp_activity(&legacy));
+}
+
+#[test]
+fn a_track_can_block_one_direction_without_moving_an_explicit_choice() {
+    let mut p = night_player("tarp-leger", &[]);
+    p.pack.clear_camp();
+    let mut areas = crate::OsmAreas::default();
+    areas
+        .roads
+        .push(("track".into(), vec![[3.6, -5.], [3.6, 5.]]));
+    let land = CampGround {
+        areas: &areas,
+        ..flat_camp()
+    };
+    let east = json!({"op":"pitch","id":"tarp-leger","site":2});
+    assert_eq!(
+        p.pack.camp_action(&p.run, &east, false, Some(&land)),
+        Err("Route ou piste.")
+    );
+    // A legacy order still needs a free sector.
+    let old = json!({"op":"pitch","id":"tarp-leger"});
+    p.pack
+        .camp_action(&p.run, &old, false, Some(&land))
+        .unwrap();
+    assert_eq!(p.pack.camp_view().unwrap().site, Some(0));
 }

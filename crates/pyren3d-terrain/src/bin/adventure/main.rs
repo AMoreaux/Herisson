@@ -343,7 +343,7 @@ impl State {
                 run,
                 a,
                 self.book.shelter_at(&w.atlas, self.at).is_some(),
-                matches!(w.at(self.at).1, Surface::Water | Surface::Glacier),
+                Some(&w.camp_ground(self.at, &|p| w.height(p))),
             )?,
             "blanket" => self.journey.use_blanket(run, &mut self.pack)?,
             "camp-sleep" => self

@@ -16,6 +16,8 @@ pub(super) mod night;
 mod route;
 pub use route::RouteGear;
 mod simulation;
+mod site;
+pub use site::{shelter_size, CampGround, CAMP_DISTANCE};
 #[cfg(test)]
 mod tests;
 mod view;

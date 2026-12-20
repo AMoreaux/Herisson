@@ -1010,3 +1010,25 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 
 .av-dialog .av-line .av-short { color: #ffb17a; }
 .av-dialog .av-line .av-enough { color: #70dfb5; }
+
+.av-camp-sites {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--av-line);
+}
+.av-camp-sites label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 700;
+}
+.av-dialog .av-camp-sites select {
+  appearance: auto;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 8px;
+}
+.av-camp-sites [data-site-wind]:empty {
+  display: none;
+}

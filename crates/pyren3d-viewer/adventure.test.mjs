@@ -298,9 +298,22 @@ test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors se
 
 test("bivouac only offers carried shelters, then cancellation and folding", () => {
   const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", setupS:300, qty:1, slot:"bag" };
-  const state = { status:{}, pack:{ handsFree:2, items:[tent] } };
+  const state = { status:{}, pack:{ handsFree:2, items:[tent] },
+    campSites: { "tente-trek": [
+      {site:2, direction:"Est", slope:4, ground:"Sol ouvert", wind:"Entrée sous le vent"},
+      {site:3, direction:"Sud-est", error:"Éboulis"},
+    ] } };
   const view = () => renderBook("pack",state);
   assert.match(view(), /data-av="pitch" data-id="tente-trek"/);
+  assert.match(view(), /value="2".*Est.*4 %.*Sol ouvert.*Entrée sous le vent/s);
+  assert.match(view(), /disabled[^>]*>Sud-est.*Éboulis/s);
+  const sites = state.campSites;
+  state.campSites = {"tente-trek": [sites["tente-trek"][1]]};
+  assert.doesNotMatch(view(), /data-av="pitch"/);
+  assert.match(view(), /Éboulis/);
+  state.campSites = null;
+  assert.doesNotMatch(view(), /data-av="pitch"/);
+  state.campSites = sites;
   assert.match(view(), /5 min/);
   assert.doesNotMatch(view(), /Transport uniquement/);
   assert.match(renderBook("pack", state, { selected: tent.id }), /Tente Trek en 3D/);

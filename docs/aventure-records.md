@@ -30,7 +30,9 @@ Le poids affiché sur demande correspond à la charge au départ du tronçon, é
 
 Au départ, le [moteur](../crates/pyren3d-terrain/src/bin/adventure/version.rs) enregistre dans la sauvegarde privée les versions du format, du moteur et des règles, ainsi que les références du terrain et du catalogue. Le sommeil renouvelle l’identifiant de la sortie et conserve ces références. Les sommes de contrôle CRC32 couvrent les tuiles des niveaux 0 à 4, les paramètres de projection, les données géographiques utilisées et le catalogue embarqué. Elles détectent les changements de contenu, y compris une modification de mise en forme. Elles ne servent pas à authentifier la sauvegarde.
 
-Les commandes privées `pitch` et `fold` identifient l’abri. Le serveur vérifie le contenu du sac et la position, puis décompte les secondes de simulation sur place. La durée vient du catalogue. Le montage et l’abri installé bloquent la marche jusqu’au repli. Les sauvegardes sans champ `camp` restent valides.
+Les commandes privées `pitch` et `fold` identifient l’abri. Le nouveau client transmet avec `pitch` un secteur `site` de 0 à 7, du nord au nord-ouest par pas de 45° dans le sens horaire. Le serveur vérifie le contenu du sac et recalcule l’emprise depuis la position vérifiée, le relief de niveau 4 et les obstacles cartographiés. Un secteur explicite invalide est refusé. Pour une ancienne commande sans secteur, il prend le premier secteur valide dans le sens horaire. Le secteur persiste dans `camp.site` jusqu’au repli. Les transferts ne peuvent pas le changer. Les anciens camps sans secteur restent valides.
+
+Le serveur décompte les secondes de simulation sur place. La durée vient du catalogue. Le montage et l’abri installé bloquent la marche jusqu’au repli. Les sauvegardes sans champ `camp` restent valides.
 
 Les commandes privées `lantern-on` et `lantern-off` désignent une lanterne emportée et exigent un abri monté. Le serveur déduit le temps consommé à chaque pas, y compris au repos. La charge et la lampe active restent privées. Les anciennes lanternes sans compteur sont pleines. Seule la commande `lantern-charge` au refuge gardé remet le compteur à zéro.
 
